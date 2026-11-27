@@ -626,15 +626,16 @@
   }
 }
 
-/* In the Simple view a row without its plumbing panel gives its room to the panels left (VEY-83). */
-@media (min-width: 1280px) {
-  [data-view="simple"] .ov-row-wide:not(.ov-row-tables):has(> .advanced-only) {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-  }
+/* The Simple view (VEY-88): four figures, and the rows' panels side by side as they fit, at least 460 pixels each so a
+   table shows its columns; the panels only Advanced shows leave no gap. */
+[data-view="simple"] .ov-figures {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
 }
 
-@media (min-width: 1920px) {
-  [data-view="simple"] .ov-row-tables:has(> .advanced-only) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+.ov[data-view="simple"] > .ov-row {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr));
+}
+
+.ov[data-view="simple"] > .ov-row > :last-child {
+  grid-column: auto;
 }

@@ -1696,3 +1696,36 @@ button.cn-pill {
 [data-view="simple"] .cn-columns:has(> .advanced-only) {
   grid-template-columns: minmax(0, 1fr);
 }
+
+/* A detail screen's head with the drawing of what it is about beside its title (VEY-88). */
+.cn-head-art {
+  align-items: center;
+  gap: 16px;
+}
+
+/* A head with a drawing keeps the drawing beside the title on a desktop and on a phone alike: the drawing, the
+   title, and the actions in a row, or the actions on a row of their own on a phone (VEY-88). */
+.cn-head-art {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+@media (max-width: 719px) {
+  .cn-head-art,
+  .sq-head:has(> svg) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+  }
+
+  .cn-head-art > .cn-head-actions,
+  .sq-head:has(> svg) > .cn-head-actions {
+    grid-column: 1 / -1;
+  }
+
+  .cn-head-art > svg,
+  .sq-head > svg {
+    width: 56px;
+    height: 75px;
+  }
+}

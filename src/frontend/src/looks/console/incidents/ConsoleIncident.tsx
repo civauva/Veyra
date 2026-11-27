@@ -17,7 +17,9 @@ import { LineChart } from "../../../metrics/LineChart";
 import { FixSteps } from "../../../ui/FixSteps";
 import { HelpTip } from "../../../ui/HelpTip";
 import { ScreenBar } from "../../../ui/ScreenBar";
+import { BlockArt } from "../../../ui/BlockArt";
 import { useHashPulse } from "../../../ui/useHashPulse";
+import { useViewMode } from "../../../ui/ViewToggle";
 import { SqlFigure, stepWords, timeWords } from "../database/sqlParts";
 import "./consoleIncidents.css";
 
@@ -37,6 +39,7 @@ interface Moment {
  */
 export function ConsoleIncident() {
   const navigate = useNavigate();
+  const [viewMode] = useViewMode();
   const { id = "" } = useParams();
   const view = useIncident(id);
   const mayAcknowledge = useMayAcknowledge();
@@ -68,9 +71,14 @@ export function ConsoleIncident() {
   const ongoing = incident.state !== "resolved";
 
   return (
-    <main className="cn-screen in">
-      <ScreenBar trail={[{ label: "Incidents", to: "/incidents" }, { label: incident.key }]} />
-      <div className="cn-head">
+    <main className="cn-screen in" data-view={viewMode}>
+      <ScreenBar trail={[{ label: "Incidents", to: "/incidents" }, { label: incident.key }]} view />
+      <div className="cn-head cn-head-art">
+        <BlockArt
+          kind="incident"
+          tone={!ongoing ? "ok" : incident.severity === "Warning" ? "bad" : "warn"}
+          size="medium"
+        />
         <div>
           <h1>
             {incident.title}
@@ -119,6 +127,7 @@ export function ConsoleIncident() {
 
       <section className="sq-figures in-figures" aria-label="Figures">
         <SqlFigure
+          advanced
           label="First detected"
           value={formatClock(figures.firstDetectedAt)}
           detail={`${timeWords(figures.durationSeconds)} ${ongoing ? "ago" : "long"}`}
@@ -142,6 +151,7 @@ export function ConsoleIncident() {
           onOpen={incident.blocks[0] ? () => void navigate(blockLink(incident.blocks[0] as AlertBlock).to) : undefined}
         />
         <SqlFigure
+          advanced
           label="Alerts"
           value={incident.alertCount}
           detail={`${details.alerts.filter((alert) => alert.resolvedAt === null).length} still open`}
@@ -155,6 +165,7 @@ export function ConsoleIncident() {
           help="From the first alert opening to the last one resolving, or to now."
         />
         <SqlFigure
+          advanced
           label="Notified"
           value={new Set(details.timeline.flatMap((moment) => moment.deliveries.map((one) => one.channelName))).size}
           detail="channels told"
@@ -164,7 +175,10 @@ export function ConsoleIncident() {
 
       <div className="sq-row sq-row-main">
         <PathAndException context={view.context} />
-        <Timeline details={details} context={view.context} />
+        {/* The timeline and the logs are for the Advanced view; Simple keeps what failed and how to fix it (VEY-88). */}
+        <div className="advanced-only">
+          <Timeline details={details} context={view.context} />
+        </div>
       </div>
 
       {view.context && view.context.charts.length > 0 && (
@@ -176,7 +190,9 @@ export function ConsoleIncident() {
       )}
 
       <div className="sq-row sq-row-main">
-        <Logs context={view.context} />
+        <div className="advanced-only">
+          <Logs context={view.context} />
+        </div>
         <Investigation details={details} context={view.context} />
       </div>
     </main>
@@ -465,11 +481,11 @@ function Investigation({ details, context }: { details: IncidentDetails; context
             </div>
           ) : null;
         })}
-        <h3 className="cn-section">Affected components</h3>
+        <h3 className="cn-section advanced-only">Affected components</h3>
         {!context ? (
           <p className="sq-muted">Reading…</p>
         ) : (
-          <dl className="in-components">
+          <dl className="in-components advanced-only">
             {context.components.map((component) => (
               <div key={component.block.id}>
                 <dt>

@@ -6,6 +6,7 @@ import { deliveryTag, eventTitle, formatDuration, headline, isErrorRate } from "
 import { DiskChart } from "../../../alerts/DiskChart";
 import { ErrorRateChart } from "../../../alerts/ErrorRateChart";
 import { LatencyChart } from "../../../alerts/LatencyChart";
+import { isFlagRule } from "../../../alerts/ruleCatalog";
 import { ruleGuidance } from "../../../alerts/ruleGuidance";
 import {
   formatDays,
@@ -26,6 +27,7 @@ import { useSession } from "../../../session/useSession";
 import { FixSteps } from "../../../ui/FixSteps";
 import { HelpTip } from "../../../ui/HelpTip";
 import { ScreenBar } from "../../../ui/ScreenBar";
+import { BlockArt } from "../../../ui/BlockArt";
 import { useHashPulse } from "../../../ui/useHashPulse";
 import { useViewMode } from "../../../ui/ViewToggle";
 import { ConsoleIcon, type ConsoleIconName } from "../ConsoleIcon";
@@ -91,21 +93,22 @@ function AlertView({ alert, error }: { alert: AlertDetails; error: string | null
   const open = alert.resolvedAt === null;
 
   return (
-    <main className="cn-screen sq al">
+    <main className="cn-screen sq al" data-view={mode}>
       <ScreenBar
-        trail={[{ label: "Alerts", to: "/alerts" }, { label: `${alert.block.name} · ${ruleName(alert.rule)}` }]}
+        trail={[
+          { label: "Alerts", to: "/alerts" },
+          { label: `${subjectLabel(alert.block)} · ${ruleName(alert.rule)}` },
+        ]}
         view
       />
       <div className="sq-head">
-        <span className={`sq-icon tr-icon al-icon ${pill.tone}`} aria-hidden="true">
-          <ConsoleIcon name={blockIcons[alert.block.kind]} size={22} />
-        </span>
+        <BlockArt kind="alert" tone={pill.tone === "off" ? "ok" : pill.tone} size="medium" />
         <div className="tr-head-text">
           <h1>
             {headline(alert)}
             <span className={`cn-pill ${pill.tone}`}>{pill.words}</span>
           </h1>
-          <p className="sq-facts tr-facts">
+          <p className="sq-facts tr-facts advanced-only">
             <span>Rule: {ruleName(alert.rule)}</span>
             <span>
               Opened {formatClock(alert.openedAt)},{" "}
@@ -127,13 +130,13 @@ function AlertView({ alert, error }: { alert: AlertDetails; error: string | null
             {block.label}
           </Link>
           {alert.incidentId && (
-            <Link className="cn-button" to={`/incidents/${encodeURIComponent(alert.incidentId)}`}>
+            <Link className="cn-button advanced-only" to={`/incidents/${encodeURIComponent(alert.incidentId)}`}>
               <ConsoleIcon name="incidents" />
               {alert.incidentKey ? `Incident ${alert.incidentKey}` : "Its incident"}
             </Link>
           )}
           {admin && (
-            <Link className="cn-button" to="/settings?section=Rules">
+            <Link className="cn-button advanced-only" to="/settings?section=Rules">
               <ConsoleIcon name="settings" />
               Rule settings
             </Link>
@@ -156,6 +159,7 @@ function AlertView({ alert, error }: { alert: AlertDetails; error: string | null
             detail={figure.detail}
             tone={figure.tone}
             help={figure.help}
+            advanced={figure.advanced}
           />
         ))}
       </section>
@@ -165,17 +169,12 @@ function AlertView({ alert, error }: { alert: AlertDetails; error: string | null
           <Chart alert={alert} />
           <Guidance alert={alert} />
           {alert.serverErrors && alert.serverErrors.length > 0 && <ServerErrorList alert={alert} />}
-          <Logs alert={alert} context={context.data} error={context.error} />
+          {/* Simple keeps what it is, its chart, and how to fix it; the rest is for Advanced (VEY-88). */}
+          {advanced && <Logs alert={alert} context={context.data} error={context.error} />}
           {advanced && <Breakdowns alert={alert} />}
         </div>
-        <div className="tr-side">
-          {advanced ? (
-            <Timeline alert={alert} />
-          ) : (
-            <p className="cn-empty al-note">
-              The timeline is in the Advanced view, with the errors, routes, or disks behind the alert.
-            </p>
-          )}
+        <div className="tr-side advanced-only">
+          {advanced && <Timeline alert={alert} />}
           <Rule alert={alert} told={told} />
           <Affected context={context.data} />
         </div>
@@ -365,7 +364,7 @@ function Logs({ alert, context, error }: LogsProps) {
           Warnings and worse from the alert&apos;s block and the blocks related to it, from an hour before the alert
           opened until it closed or now, newest first. The server picks them, at most 50.
         </HelpTip>
-        <span className="cn-meta">{alert.block.name} · from an hour before</span>
+        <span className="cn-meta">{subjectLabel(alert.block)} · from an hour before</span>
       </header>
       {!logs ? (
         <p className={error ? "cn-error sq-pad" : "cn-empty"}>
@@ -401,7 +400,7 @@ function Logs({ alert, context, error }: LogsProps) {
           </table>
         </div>
       )}
-      {logs && context && (
+      {logs && context && logs.items.length > 0 && (
         <footer>
           <span>
             {formatCount(logs.items.length)}
@@ -610,10 +609,20 @@ function Rule({ alert, told }: { alert: AlertDetails; told: string[] }) {
       <dl className="sq-pad tr-kv">
         <dt>Rule</dt>
         <dd>{ruleName(alert.rule)}</dd>
-        <dt>Caution when</dt>
-        <dd>{formatThreshold(alert.rule, alert.cautionThreshold)}</dd>
-        <dt>Warning when</dt>
-        <dd>{formatThreshold(alert.rule, alert.warningThreshold)}</dd>
+        {isFlagRule(alert.rule) ? (
+          // A yes-or-no rule has one condition, not a caution and a warning level (VEY-88).
+          <>
+            <dt>Raised when</dt>
+            <dd>{formatMeasure(alert.rule, 1)}</dd>
+          </>
+        ) : (
+          <>
+            <dt>Caution when</dt>
+            <dd>{formatThreshold(alert.rule, alert.cautionThreshold)}</dd>
+            <dt>Warning when</dt>
+            <dd>{formatThreshold(alert.rule, alert.warningThreshold)}</dd>
+          </>
+        )}
         <dt>Looks back</dt>
         <dd>{alert.windowSeconds > 0 ? formatDuration(alert.windowSeconds * 1000) : "its last reading"}</dd>
         <dt>Applies to</dt>
@@ -658,7 +667,7 @@ function Affected({ context }: { context: AlertContext | null }) {
                   <tr key={component.block.id}>
                     <td>
                       <Link className="cn-table-name" to={link.to}>
-                        {component.block.name}
+                        {subjectLabel(component.block)}
                       </Link>
                       <span className="cn-table-sub">
                         {component.block.kind}

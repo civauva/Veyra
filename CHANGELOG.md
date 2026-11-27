@@ -8,6 +8,26 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-11-27
+
+The Simple view is short on every screen, and every screen draws what it is about.
+
+### Changed
+
+- The Simple view is short on every screen: a name and its state, a few figures, one chart, and what needs you with
+  how to fix it. An alert shows its state, how long, its chart, and its fix; the rest is in the Advanced view.
+- An incident and a job have Simple and Advanced views too.
+- A database server's screen opens with its card: a picture lit in its state, its name, and its facts with icons;
+  its figures and cards carry icons, and each card opens its tab from a chevron.
+- Every detail screen shows a drawing of what it is about beside its title, lit in its state: a host, a service, a
+  job, a trace, an incident, an alert, and an integration.
+
+### Fixed
+
+- An alert's trail and its affected blocks name a database server as people say it, not by its engine's code name.
+- An alert whose logs are empty no longer shows a stray 0 under them.
+- A yes-or-no rule shows one condition, not a caution and a warning level that say the same.
+
 ## [0.5.1] - 2026-11-27
 
 Alerts that only check whether something is true say what they found, and How to fix reads clearly.

@@ -179,6 +179,7 @@ export function OverviewScreen() {
         </OverviewPanel>
         <OverviewPanel
           title="Host resource trends"
+          className="advanced-only"
           to="/resources/hosts"
           whole
           help="The average CPU and memory across hosts, and the fullest disk of any host, in each step of the time range."
@@ -218,6 +219,8 @@ function AlertsPill({ alerts }: { alerts: HomeAlert[] }) {
 /** Props for one figure tile. */
 interface FigureProps {
   label: string;
+  /** Whether only the Advanced view shows it (VEY-88). */
+  advanced?: boolean;
   /** The screen with the details, which the whole tile opens in the same range (VEY-82). */
   to: string;
   value: ReactNode;
@@ -231,11 +234,11 @@ interface FigureProps {
  * One figure tile: its name with its question mark, the figure, a line under it, and its trend when known. The whole
  * tile opens the screen behind the figure; its name is the link, so a screen reader hears where it leads.
  */
-function Figure({ label, to, value, detail, help, tone, line }: FigureProps) {
+function Figure({ label, to, value, detail, help, tone, line, advanced = false }: FigureProps) {
   const [params] = useSearchParams();
 
   return (
-    <div className={["ov-figure", tone].filter(Boolean).join(" ")}>
+    <div className={["ov-figure", tone, advanced ? "advanced-only" : ""].filter(Boolean).join(" ")}>
       <div className="ov-figure-name">
         <Link className="ov-figure-link" to={carryTime(to, params)}>
           {label}
@@ -326,6 +329,7 @@ function Figures({ overview }: { overview: Overview | null }) {
         help="Hosts and containers that reported lately, of every one Veyra has seen while its metrics are kept."
       />
       <Figure
+        advanced
         label="Database instances"
         to="/resources/databases"
         value={databases.servers}
@@ -333,6 +337,7 @@ function Figures({ overview }: { overview: Overview | null }) {
         help="Database servers Veyra watches, and their databases without the system ones."
       />
       <Figure
+        advanced
         label="Request volume"
         to="/traces"
         line={overview.activity.points.map((point) => point.requests)}
@@ -362,6 +367,7 @@ function Figures({ overview }: { overview: Overview | null }) {
         help="Alerts open now, by severity. They become incidents when incidents arrive (VEY-69, step 5)."
       />
       <Figure
+        advanced
         label="Jobs succeeded"
         to={jobs.failed > 0 ? "/jobs?status=failing" : "/jobs"}
         value={formatRatio(jobs.succeededRatio)}
@@ -370,6 +376,7 @@ function Figures({ overview }: { overview: Overview | null }) {
         help="Job runs in the time range that succeeded, of all finished runs: SQL Server Agent jobs, and jobs recognised from traces."
       />
       <Figure
+        advanced
         label="Availability"
         to="/alerts"
         value={availabilityWords(availability.ratio)}

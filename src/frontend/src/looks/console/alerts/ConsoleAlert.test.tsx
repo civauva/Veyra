@@ -105,13 +105,16 @@ describe("ConsoleAlert", () => {
     expect(screen.getByRole("region", { name: /Used space and forecast/ })).toBeVisible();
   });
 
-  it("ConsoleAlert_SimpleView_KeepsTheTimelineToAdvanced", async () => {
+  it("ConsoleAlert_SimpleView_KeepsToWhatItIsAndHowToFixIt", async () => {
     localStorage.setItem("veyra.view", "simple");
     vi.mocked(api.alert).mockResolvedValue(resolvedLatency);
     renderAs("Viewer", resolvedLatency.id);
 
     expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Resolved");
+    // Simple keeps the headline, two figures, the chart, and how to fix it (VEY-88); the rest is for Advanced.
     expect(screen.queryByRole("region", { name: "Timeline" })).not.toBeInTheDocument();
-    expect(screen.getByText(/The timeline is in the Advanced view/)).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Logs around this" })).not.toBeInTheDocument();
+    expect(screen.getByRole("main")).toHaveAttribute("data-view", "simple");
+    expect(screen.getByRole("region", { name: "Rule" }).closest(".advanced-only")).not.toBeNull();
   });
 });

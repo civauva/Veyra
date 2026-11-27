@@ -31,6 +31,7 @@ export function SqlBlockingTab({ overview, onLive }: SqlBlockingTabProps) {
     <>
       <section className="sq-figures sq-figures-five" aria-label="Figures">
         <SqlFigure
+          icon="lock"
           label="Blocking sessions"
           value={chains.length}
           detail="at the head of a chain now"
@@ -39,6 +40,7 @@ export function SqlBlockingTab({ overview, onLive }: SqlBlockingTabProps) {
           onOpen={() => showPart("sq-chains-card")}
         />
         <SqlFigure
+          icon="users"
           label="Blocked sessions"
           value={blocked}
           detail="waiting behind them"
@@ -48,6 +50,7 @@ export function SqlBlockingTab({ overview, onLive }: SqlBlockingTabProps) {
           onOpen={() => showPart(blocked > 0 ? "sq-tree-card" : "sq-blocked-range-card")}
         />
         <SqlFigure
+          icon="close"
           label="Deadlocks"
           value={overview.blocking.deadlocks}
           detail="in the range"
@@ -55,6 +58,8 @@ export function SqlBlockingTab({ overview, onLive }: SqlBlockingTabProps) {
           onOpen={() => showPart("blocking-deadlocks-part")}
         />
         <SqlFigure
+          advanced
+          icon="clock"
           label="Total wait time"
           value={timeWords(overview.waits.totalSeconds)}
           detail="idle waits left out"
@@ -62,6 +67,8 @@ export function SqlBlockingTab({ overview, onLive }: SqlBlockingTabProps) {
           onOpen={() => showPart("sq-waits-card")}
         />
         <SqlFigure
+          advanced
+          icon="activity"
           label="Largest blocker"
           value={longest ? `SPID ${longest.headSessionId}` : "—"}
           detail={longest ? `blocking for ${timeWords(longest.waitSeconds)}` : "nothing is blocked"}

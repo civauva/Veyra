@@ -1,4 +1,5 @@
 import { useShell } from "../app/shellContext";
+import { BlockArt } from "../ui/BlockArt";
 import { Link, useParams, useSearchParams } from "react-router";
 
 import { api } from "../api/client";
@@ -9,7 +10,6 @@ import { defaultFilters, filtersToUrl } from "../logs/logFilters";
 import { BlockPage } from "./BlockPage";
 import { BlockStatus } from "./BlockStatus";
 import { LineChart } from "./LineChart";
-import { ServiceIcon } from "./MetricCards";
 import { formatAmount, formatRate, formatSeconds, formatShare } from "./metricFormat";
 import { parentCrumbs, rangeOf, rangeWords, withRange } from "./metricRange";
 import { RangePicker } from "./RangePicker";
@@ -46,9 +46,13 @@ export function ServiceScreen() {
       </ScreenBar>
       <BlockPage kind="service" name={service} alerts={alerts}>
         <div className="metrics-detail-head">
-          <span className="metric-icon large service">
-            <ServiceIcon size={26} />
-          </span>
+          <BlockArt
+            kind="service"
+            tone={
+              !alerts || alerts.length === 0 ? "ok" : alerts.some((one) => one.severity === "Warning") ? "bad" : "warn"
+            }
+            size="medium"
+          />
           <div>
             <h1>{service}</h1>
             {data && <Tags service={data} />}

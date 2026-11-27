@@ -34,6 +34,8 @@ export interface AlertFigure {
   help: string;
   /** The frame of the measure while the alert is open: red for a warning, amber for a caution. */
   tone?: "warn" | "bad";
+  /** Whether only the Advanced view shows it; Simple keeps the state and how long (VEY-88). */
+  advanced?: boolean;
 }
 
 /**
@@ -48,6 +50,7 @@ export function alertFigures(alert: AlertDetails): AlertFigure[] {
   const tone = open ? (alert.severity === "Warning" ? "bad" : "warn") : undefined;
   const other = alert.severity === "Warning" ? alert.cautionThreshold : alert.warningThreshold;
   const threshold: AlertFigure = {
+    advanced: true,
     label: "Threshold",
     value: formatMeasure(alert.rule, alert.threshold),
     detail: `${severityWord(alert.severity)} · ${alert.severity === "Warning" ? "caution" : "warning"} ${formatThreshold(alert.rule, other)}`,
@@ -72,6 +75,7 @@ export function alertFigures(alert: AlertDetails): AlertFigure[] {
         tone,
       },
       {
+        advanced: true,
         label: "Growing",
         value: growth === null ? "not filling" : `${Number(growth.toFixed(1))} pt a day`,
         detail: "at the pace of the last day",
@@ -104,6 +108,7 @@ export function alertFigures(alert: AlertDetails): AlertFigure[] {
       tone,
     },
     {
+      advanced: true,
       label: "Peak",
       value: formatMeasure(alert.rule, alert.peak),
       detail: alert.peakAt ? atMoment(alert.peakAt, alert.updatedAt) : "time not recorded",
@@ -184,12 +189,14 @@ function flagFigures(
       tone: open && alert.value >= 1 ? tone : undefined,
     },
     {
+      advanced: true,
       label: open ? "Since" : "Began",
       value: formatClock(alert.openedAt),
       detail: words.on,
       help: `When the rule first found it ${words.on.toLowerCase()}, and opened the alert as a ${severityWord(alert.severity)}.`,
     },
     {
+      advanced: true,
       label: "Back to normal",
       value: alert.resolvedAt ? formatClock(alert.resolvedAt) : "not yet",
       detail: alert.resolvedAt ? words.off : `still ${words.on.toLowerCase()}`,

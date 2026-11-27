@@ -4,6 +4,7 @@ import type { ChartLine, ChartPoint } from "../../../api/types";
 import { MiniLine } from "../../../resources/MiniLine";
 import { changeTone, changeWords } from "../../../resources/resourceFormat";
 import { HelpTip } from "../../../ui/HelpTip";
+import { ConsoleIcon, type ConsoleIconName } from "../ConsoleIcon";
 
 /*
  * The small parts the Console SQL Server tabs share (VEY-75): a figure with its line and change, a donut of shares,
@@ -26,16 +27,21 @@ export interface SqlFigureProps {
   help: string;
   /** Opens the tab with its details, when it has one; the whole tile is then a button (VEY-82). */
   onOpen?: () => void;
+  /** Whether only the Advanced view shows it (VEY-88). */
+  advanced?: boolean;
+  /** Its picture before its name, as the reference mockup draws the tiles (VEY-88). */
+  icon?: ConsoleIconName;
 }
 
 /**
  * One figure of a tab's strip: its name and question mark, the value, a line of detail, and a small line. A figure
  * with a tab behind it opens that tab from anywhere on the tile.
  */
-export function SqlFigure({ label, value, detail, line, tone, help, onOpen }: SqlFigureProps) {
+export function SqlFigure({ label, value, detail, line, tone, help, onOpen, advanced = false, icon }: SqlFigureProps) {
   return (
-    <div className={["cn-figure", "sq-figure", tone].filter(Boolean).join(" ")}>
+    <div className={["cn-figure", "sq-figure", tone, advanced ? "advanced-only" : ""].filter(Boolean).join(" ")}>
       <div className="cn-figure-name">
+        {icon && <ConsoleIcon name={icon} size={15} className="sq-figure-icon" />}
         {onOpen ? (
           <button type="button" className="cn-figure-link" onClick={onOpen}>
             {label}
@@ -258,4 +264,51 @@ export function growthWords(bytes: number | null, format: (bytes: number) => str
   }
 
   return bytes > 0 ? `+${format(bytes)}` : bytes < 0 ? `−${format(-bytes)}` : format(0);
+}
+
+/** Props for {@link CardTitle}. */
+interface CardTitleProps {
+  /** The heading's ID, which names the card. */
+  id: string;
+  /** Its picture. */
+  icon: ConsoleIconName;
+  /** Its name. */
+  title: string;
+  /** A few words on what it holds, after a dash. */
+  subtitle: string;
+}
+
+/**
+ * A card's title as the reference mockup draws it (VEY-88): a picture in a small tile, the name, and a few words on what
+ * the card holds, such as "Backups – History & status".
+ */
+export function CardTitle({ id, icon, title, subtitle }: CardTitleProps) {
+  return (
+    <>
+      <span className="sq-card-icon" aria-hidden="true">
+        <ConsoleIcon name={icon} size={15} />
+      </span>
+      <h2 id={id}>
+        {title}
+        <span className="sq-card-sub"> – {subtitle}</span>
+      </h2>
+    </>
+  );
+}
+
+/** Props for {@link CardGo}. */
+interface CardGoProps {
+  /** What it opens, for its name. */
+  name: string;
+  /** Opens it. */
+  onOpen(): void;
+}
+
+/** The chevron at the right of a card's head, which opens the card's own tab (VEY-88). */
+export function CardGo({ name, onOpen }: CardGoProps) {
+  return (
+    <button type="button" className="sq-card-go" aria-label={`Open ${name}`} onClick={onOpen}>
+      <ConsoleIcon name="forward" size={15} />
+    </button>
+  );
 }

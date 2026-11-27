@@ -25,6 +25,7 @@ import { MiniLine } from "../../../resources/MiniLine";
 import { serverStateWords } from "../../../settings/monitoringFormat";
 import { HelpTip } from "../../../ui/HelpTip";
 import { ScreenBar } from "../../../ui/ScreenBar";
+import { BlockArt } from "../../../ui/BlockArt";
 import { lineOver } from "../database/sqlParts";
 import { ConsoleIcon, type ConsoleIconName } from "../ConsoleIcon";
 import { BigState, ModuleRows, ScriptBlock } from "./integrationParts";
@@ -136,9 +137,7 @@ function PackagePage({ view, details, trail }: PackagePageProps) {
     <main className="cn-screen ig">
       <ScreenBar trail={trail} />
       <div className="cn-head">
-        <span className="ig-icon" aria-hidden="true">
-          <ConsoleIcon name="database" size={22} />
-        </span>
+        <BlockArt kind="integration" tone={collector.healthy ? "ok" : "bad"} size="medium" />
         <div className="ig-head-text">
           <h1>
             {pack.name}

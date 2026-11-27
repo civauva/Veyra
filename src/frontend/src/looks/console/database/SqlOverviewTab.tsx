@@ -7,7 +7,18 @@ import { LineChart } from "../../../metrics/LineChart";
 import { formatAmount } from "../../../metrics/metricFormat";
 import { MiniLine } from "../../../resources/MiniLine";
 import { HelpTip } from "../../../ui/HelpTip";
-import { Change, Donut, growthWords, lineOver, partColors, SqlFigure, timeWords, waitClock } from "./sqlParts";
+import {
+  CardGo,
+  CardTitle,
+  Change,
+  Donut,
+  growthWords,
+  lineOver,
+  partColors,
+  SqlFigure,
+  timeWords,
+  waitClock,
+} from "./sqlParts";
 
 /** Props for {@link SqlOverviewTab}. */
 export interface SqlOverviewTabProps {
@@ -65,6 +76,7 @@ export function SqlOverviewTab({ overview, backups, alerts, onTab }: SqlOverview
     <>
       <section className="sq-figures" aria-label="Figures">
         <SqlFigure
+          icon="cpu"
           label="Instance CPU"
           onOpen={() => onTab("live")}
           value={figures.cpu.value === null ? "—" : `${Math.round(figures.cpu.value * 100)}%`}
@@ -73,6 +85,8 @@ export function SqlOverviewTab({ overview, backups, alerts, onTab }: SqlOverview
           help="The share of the machine's CPU that SQL Server used, now and over the range, against the period before."
         />
         <SqlFigure
+          advanced
+          icon="memory"
           label="SQL memory"
           value={
             <>
@@ -85,6 +99,8 @@ export function SqlOverviewTab({ overview, backups, alerts, onTab }: SqlOverview
           help="The memory SQL Server holds, against the machine's physical memory. SQL Server keeps what it takes, so a high share is normal; a falling page life says it is short."
         />
         <SqlFigure
+          advanced
+          icon="users"
           label="Active sessions"
           onOpen={() => onTab("live")}
           value={figures.sessions.value === null ? "—" : Math.round(figures.sessions.value).toLocaleString("en")}
@@ -93,6 +109,7 @@ export function SqlOverviewTab({ overview, backups, alerts, onTab }: SqlOverview
           help="User connections to the instance, against the period before."
         />
         <SqlFigure
+          icon="lock"
           label="Blocked sessions"
           onOpen={() => onTab("blocking")}
           value={figures.blocked.value === null ? "—" : Math.round(figures.blocked.value)}
@@ -102,6 +119,8 @@ export function SqlOverviewTab({ overview, backups, alerts, onTab }: SqlOverview
           help="Sessions waiting for a lock another session holds. Blocking opens the chains and the statement at their head."
         />
         <SqlFigure
+          advanced
+          icon="database"
           label="Database size"
           onOpen={() => onTab("storage")}
           value={formatAmount(figures.size.value)}
@@ -110,6 +129,7 @@ export function SqlOverviewTab({ overview, backups, alerts, onTab }: SqlOverview
           help="Data and log files of every database together, and how much they grew in the last 24 hours."
         />
         <SqlFigure
+          icon="archive"
           label="Last full backup"
           onOpen={() => onTab("backups")}
           value={timeWords(figures.lastFullBackupSeconds.value)}
@@ -117,6 +137,8 @@ export function SqlOverviewTab({ overview, backups, alerts, onTab }: SqlOverview
           help="How long ago the database with the oldest full backup had its last one. Backups shows each database against the policy."
         />
         <SqlFigure
+          advanced
+          icon="activity"
           label="Batch requests"
           onOpen={() => onTab("queries")}
           value={
@@ -132,6 +154,7 @@ export function SqlOverviewTab({ overview, backups, alerts, onTab }: SqlOverview
           help="Statement batches the instance ran per second: how busy it is, against the period before."
         />
         <SqlFigure
+          icon="disk"
           label={`Volume ${figures.volumeFree.volume ?? ""} free`.replace("  ", " ")}
           onOpen={() => onTab("storage")}
           value={free === null ? "—" : `${Math.round(free * 100)}%`}
@@ -145,7 +168,7 @@ export function SqlOverviewTab({ overview, backups, alerts, onTab }: SqlOverview
       <div className="sq-row sq-row-main">
         <section className="cn-card" aria-labelledby="sq-performance">
           <header>
-            <h2 id="sq-performance">Instance performance</h2>
+            <CardTitle id="sq-performance" icon="activity" title="Performance" subtitle="CPU, memory & waits" />
             <HelpTip label="Instance performance">
               SQL Server&apos;s share of the CPU and of the machine&apos;s memory over the range, and the time sessions
               spent waiting each second, idle waits left out.
@@ -278,9 +301,9 @@ export function Waits({ overview, onMore }: { overview: ServerOverview; onMore?:
   const types = overview.waits.types;
 
   return (
-    <section id="sq-waits-card" className="cn-card" aria-labelledby="sq-waits" tabIndex={-1}>
+    <section id="sq-waits-card" className="cn-card advanced-only" aria-labelledby="sq-waits" tabIndex={-1}>
       <header>
-        <h2 id="sq-waits">Top wait types</h2>
+        <CardTitle id="sq-waits" icon="clock" title="Waits" subtitle="Where the time goes" />
         <HelpTip label="Top wait types">
           What sessions waited for over the range, by share of the time, idle waits left out. Locks mean blocking,
           PAGEIOLATCH means reading from disk, CXPACKET means parallel plans.
@@ -335,11 +358,12 @@ function BackupsPanel({ backups, onMore }: { backups: ServerBackups | null; onMo
   return (
     <section className="cn-card" aria-labelledby="sq-backups">
       <header>
-        <h2 id="sq-backups">Backups</h2>
+        <CardTitle id="sq-backups" icon="archive" title="Backups" subtitle="History & status" />
         <HelpTip label="Backups">
           The newest backup of each type in the range, and how long full backups took each day. A database is overdue
           when its backups are older than the backup alert rules allow.
         </HelpTip>
+        <CardGo name="Backups" onOpen={onMore} />
       </header>
       {!backups ? (
         <p className="cn-empty">Reading the backup history…</p>
@@ -416,11 +440,12 @@ function BlockingPanel({ overview, onMore }: { overview: ServerOverview; onMore(
   return (
     <section className="cn-card" aria-labelledby="sq-blocking">
       <header>
-        <h2 id="sq-blocking">Blocking</h2>
+        <CardTitle id="sq-blocking" icon="lock" title="Blocking" subtitle="Sessions & locks" />
         <HelpTip label="Blocking">
           Sessions at the head of a blocking chain in the latest live read, and how many sessions were blocked over the
           range.
         </HelpTip>
+        <CardGo name="Blocking" onOpen={onMore} />
       </header>
       <div className={chains.length > 0 ? "sq-banner bad" : "sq-banner ok"}>
         <b>
@@ -480,11 +505,12 @@ function StoragePanel({ overview, onMore }: { overview: ServerOverview; onMore()
   return (
     <section className="cn-card" aria-labelledby="sq-storage">
       <header>
-        <h2 id="sq-storage">Storage</h2>
+        <CardTitle id="sq-storage" icon="disk" title="Storage" subtitle="Size & growth" />
         <HelpTip label="Storage">
           All databases together and their growth in 24 hours, the fullest volume, and the largest databases with what
           they grew.
         </HelpTip>
+        <CardGo name="Storage" onOpen={onMore} />
       </header>
       <div className="sq-minis">
         <div>
@@ -527,7 +553,7 @@ function StoragePanel({ overview, onMore }: { overview: ServerOverview; onMore()
 /** Each database with its files, growth, recovery model, and state. */
 function Inventory({ overview }: { overview: ServerOverview }) {
   return (
-    <section className="cn-card" aria-labelledby="sq-inventory">
+    <section className="cn-card advanced-only" aria-labelledby="sq-inventory">
       <header>
         <h2 id="sq-inventory">Database inventory</h2>
         <HelpTip label="Database inventory">

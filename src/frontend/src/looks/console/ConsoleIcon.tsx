@@ -35,6 +35,17 @@ const paths = {
   jobs: "M3 6h8M3 12h5M3 18h8M13.5 12a4.5 4.5 0 1 0 9 0 4.5 4.5 0 0 0-9 0zM18 9.5V12l1.6 1.2M14 4.5l2 1.5-2 1.5",
   book: "M4 4h6a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4zM20 4h-6a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h7z",
   keyboard: "M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M7 14h10",
+  // The pictures of the figure tiles and the server's facts (VEY-88).
+  cpu: "M7 7h10v10H7zM10 10h4v4h-4zM9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4",
+  memory: "M2 7h20v9H2zM6 10v3M10 10v3M14 10v3M18 10v3M5 16v3M19 16v3",
+  clock: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM12 7v5l3 2",
+  monitor: "M3 4h18v12H3zM8 20h8M12 16v4",
+  activity: "M3 12h4l3-8 4 16 3-8h4",
+  lock: "M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4M12 15v2",
+  disk: "M3 13l3-8h12l3 8v6H3zM3 13h18M17 16h.01",
+  archive: "M3 4h18v5H3zM5 9v11h14V9M10 13h4",
+  growth: "M3 17l6-6 4 4 8-8M15 7h6v6",
+  forward: "M9 6l6 6-6 6",
 } as const;
 
 /** A picture's name. */

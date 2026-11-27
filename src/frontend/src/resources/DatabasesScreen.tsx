@@ -178,6 +178,7 @@ export function DatabasesScreen() {
                 to: header.silent > 0 ? "/resources/databases?health=silent" : undefined,
               },
               {
+                advanced: true,
                 label: "Databases",
                 value: header.databases,
                 detail: params.get("system") === "true" ? "system databases counted" : "system databases left out",
@@ -185,6 +186,7 @@ export function DatabasesScreen() {
                 to: "/#databases",
               },
               {
+                advanced: true,
                 label: "Data size",
                 value: bytes(header.dataBytes),
                 detail:

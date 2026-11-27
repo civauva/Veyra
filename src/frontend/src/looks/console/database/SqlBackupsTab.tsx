@@ -68,6 +68,7 @@ export function SqlBackupsTab({ backups, error, block }: SqlBackupsTabProps) {
     <>
       <section className="sq-figures sq-figures-five" aria-label="Figures">
         <SqlFigure
+          icon="database"
           label="Databases backed up"
           value={
             <>
@@ -81,6 +82,7 @@ export function SqlBackupsTab({ backups, error, block }: SqlBackupsTabProps) {
           onOpen={() => showPart("sq-freshness-card")}
         />
         <SqlFigure
+          icon="archive"
           label="Backups in the range"
           value={backups.backups.length.toLocaleString("en")}
           detail={`${counts("full")} full · ${counts("differential")} diff · ${counts("log")} log`}
@@ -88,6 +90,8 @@ export function SqlBackupsTab({ backups, error, block }: SqlBackupsTabProps) {
           onOpen={() => showPart("sq-history-card")}
         />
         <SqlFigure
+          advanced
+          icon="clock"
           label="Full backup time"
           value={timeWords(fullSeconds)}
           detail="on average in the range"
@@ -95,6 +99,8 @@ export function SqlBackupsTab({ backups, error, block }: SqlBackupsTabProps) {
           onOpen={() => showPart("sq-duration-card")}
         />
         <SqlFigure
+          advanced
+          icon="disk"
           label="Backed up"
           value={formatBytes(backups.backups.reduce((sum, one) => sum + (one.compressedBytes ?? one.bytes ?? 0), 0))}
           detail="written in the range"
@@ -102,6 +108,8 @@ export function SqlBackupsTab({ backups, error, block }: SqlBackupsTabProps) {
           onOpen={() => showPart("sq-history-card")}
         />
         <SqlFigure
+          advanced
+          icon="layers"
           label="Copy-only backups"
           value={backups.backups.filter((one) => one.copyOnly).length}
           detail="outside the chain"
@@ -169,7 +177,7 @@ export function SqlBackupsTab({ backups, error, block }: SqlBackupsTabProps) {
             </table>
           </div>
         </section>
-        <section id="sq-duration-card" className="cn-card" aria-labelledby="sq-duration" tabIndex={-1}>
+        <section id="sq-duration-card" className="cn-card advanced-only" aria-labelledby="sq-duration" tabIndex={-1}>
           <header>
             <h2 id="sq-duration">Backup time per day</h2>
             <HelpTip label="Backup time per day">
@@ -244,7 +252,7 @@ export function SqlBackupsTab({ backups, error, block }: SqlBackupsTabProps) {
             </table>
           </div>
         </section>
-        <section id="sq-history-card" className="cn-card" aria-labelledby="sq-history" tabIndex={-1}>
+        <section id="sq-history-card" className="cn-card advanced-only" aria-labelledby="sq-history" tabIndex={-1}>
           <header>
             <h2 id="sq-history">Backup history</h2>
             <HelpTip label="Backup history">

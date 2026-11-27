@@ -139,6 +139,7 @@ export function ServicesScreen() {
                         : undefined,
               },
               {
+                advanced: true,
                 label: "Requests",
                 value: shortCount(header.requests),
                 detail: (
@@ -171,6 +172,7 @@ export function ServicesScreen() {
                 to: "/traces?show=slow&order=worst",
               },
               {
+                advanced: true,
                 label: "Instances",
                 value: header.instances,
                 detail: `on ${header.hosts} ${header.hosts === 1 ? "host" : "hosts"}`,

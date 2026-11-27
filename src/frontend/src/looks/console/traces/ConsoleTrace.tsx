@@ -11,6 +11,7 @@ import { clockSeconds } from "../../../traces/traceWords";
 import { useTrace, useTraceRecords } from "../../../traces/useTrace";
 import { HelpTip } from "../../../ui/HelpTip";
 import { ScreenBar } from "../../../ui/ScreenBar";
+import { BlockArt } from "../../../ui/BlockArt";
 import { useViewMode } from "../../../ui/ViewToggle";
 import { ConsoleIcon } from "../ConsoleIcon";
 import { SqlFigure } from "../database/sqlParts";
@@ -116,9 +117,7 @@ function TraceView({ trace, root, error, errorsOnly, onErrorsOnly }: TraceViewPr
     <main className="cn-screen sq tr">
       <ScreenBar trail={[{ label: "Traces", to: "/traces" }, { label: trace.traceId.slice(0, 8) }]} view />
       <div className="sq-head">
-        <span className={failed ? "sq-icon tr-icon bad" : "sq-icon tr-icon"} aria-hidden="true">
-          <ConsoleIcon name="traces" size={22} />
-        </span>
+        <BlockArt kind="trace" tone={failed ? "bad" : "ok"} size="medium" />
         <div className="tr-head-text">
           <h1>
             {root.name}

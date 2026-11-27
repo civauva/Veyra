@@ -18,6 +18,8 @@ import { formatClockTime } from "../../../metrics/metricFormat";
 import { shortCount } from "../../../resources/resourceFormat";
 import { HelpTip } from "../../../ui/HelpTip";
 import { ScreenBar } from "../../../ui/ScreenBar";
+import { BlockArt } from "../../../ui/BlockArt";
+import { useViewMode } from "../../../ui/ViewToggle";
 import { SqlFigure } from "../database/sqlParts";
 import { DurationBars, StatusPill, successFrame } from "./jobParts";
 import "./consoleJobs.css";
@@ -32,6 +34,7 @@ export function ConsoleJob() {
   const [params, setParams] = useSearchParams();
   const { details, notFound, error } = useJob(id);
   const list = { label: "Jobs & pipelines", to: carryTime("/jobs", params) };
+  const [viewMode] = useViewMode();
 
   if (notFound) {
     return (
@@ -71,9 +74,10 @@ export function ConsoleJob() {
   }
 
   return (
-    <main className="cn-screen jb">
-      <ScreenBar trail={[list, { label: job.name }]} />
-      <div className="cn-head">
+    <main className="cn-screen jb" data-view={viewMode}>
+      <ScreenBar trail={[list, { label: job.name }]} view />
+      <div className="cn-head cn-head-art">
+        <BlockArt kind="job" tone={job.lastRun?.status === "failed" ? "bad" : "ok"} size="medium" />
         <div>
           <h1>
             {job.name}
@@ -149,12 +153,14 @@ export function ConsoleJob() {
           help="The duration half of the finished runs stayed under: what a run usually takes. The chart draws it as a dashed line."
         />
         <SqlFigure
+          advanced
           label="p95"
           value={durationWords(figures.p95Seconds)}
           detail="95% were faster"
           help="The duration 95 of 100 finished runs stayed under. Far above the median, some runs wait on something: a lock, a slow call, or a retry."
         />
         <SqlFigure
+          advanced
           label="Records"
           value={figures.recordsProcessed === null ? "—" : shortCount(figures.recordsProcessed)}
           detail={figures.recordsProcessed === null ? "not reported" : "processed in the range"}
@@ -217,13 +223,13 @@ function Runs({ details, chosen, onPick }: { details: JobDetails; chosen: JobRun
                 <th scope="col" className="num">
                   Duration
                 </th>
-                <th scope="col" className="num wide">
+                <th scope="col" className="num wide advanced-only">
                   Records
                 </th>
-                <th scope="col" className="num wide">
+                <th scope="col" className="num wide advanced-only">
                   Retries
                 </th>
-                <th scope="col" className="wide">
+                <th scope="col" className="wide advanced-only">
                   Message
                 </th>
               </tr>
@@ -257,9 +263,13 @@ function Runs({ details, chosen, onPick }: { details: JobDetails; chosen: JobRun
                         durationWords(run.durationSeconds)
                       )}
                     </td>
-                    <td className="num wide">{recordsWords(run.recordsProcessed, run.recordsTotal)}</td>
-                    <td className={run.retries ? "num wide jb-retried" : "num wide sq-muted"}>{run.retries ?? "—"}</td>
-                    <td className="wide jb-message" title={run.message ?? undefined}>
+                    <td className="num wide advanced-only">{recordsWords(run.recordsProcessed, run.recordsTotal)}</td>
+                    <td
+                      className={run.retries ? "num wide jb-retried advanced-only" : "num wide sq-muted advanced-only"}
+                    >
+                      {run.retries ?? "—"}
+                    </td>
+                    <td className="wide jb-message advanced-only" title={run.message ?? undefined}>
                       {run.message ?? <span className="sq-muted">—</span>}
                     </td>
                   </tr>

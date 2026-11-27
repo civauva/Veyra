@@ -77,7 +77,7 @@ export function ConsoleTraces() {
   );
 
   return (
-    <main className="cn-screen sq tr">
+    <main className="cn-screen sq tr" data-view={mode}>
       <ScreenBar trail={[{ label: "Traces" }]} view />
       <div className="cn-head">
         <div>
@@ -144,6 +144,7 @@ export function ConsoleTraces() {
           onOpen={() => apply({ ...filters, show: "slow" })}
         />
         <SqlFigure
+          advanced
           label="Median"
           value={summary?.p50Ms != null ? formatDuration(summary.p50Ms) : "—"}
           detail="half of the traces were faster"
@@ -151,6 +152,7 @@ export function ConsoleTraces() {
           onOpen={() => showPart("tr-chart-card")}
         />
         <SqlFigure
+          advanced
           label="Services"
           value={summary ? formatCount(summary.services) : "—"}
           detail="that sent traces"
@@ -488,7 +490,7 @@ interface SlowestServicesProps {
 /** The services of the range, slowest p95 first, each filtering the list by itself when clicked. */
 function SlowestServices({ services, chosen, onPick }: SlowestServicesProps) {
   return (
-    <section id="tr-services-card" className="cn-card" aria-labelledby="tr-services" tabIndex={-1}>
+    <section id="tr-services-card" className="cn-card advanced-only" aria-labelledby="tr-services" tabIndex={-1}>
       <header>
         <h2 id="tr-services">Slowest services</h2>
         <HelpTip label="Slowest services">

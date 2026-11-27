@@ -68,6 +68,11 @@
   grid-template-columns: minmax(0, 1fr) minmax(320px, 0.62fr);
 }
 
+/* In the Simple view the chart takes the row the slowest services leave (VEY-88). */
+[data-view="simple"] .tr-row:has(> .advanced-only) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .tr-chart {
   padding: 6px 8px 0;
 }
@@ -176,6 +181,11 @@
 .tr-main {
   grid-template-columns: minmax(0, 1fr) minmax(320px, 0.5fr);
   align-items: start;
+}
+
+/* In the Simple view a page whose side column only Advanced shows gives its main column the width (VEY-88). */
+[data-view="simple"] .tr-main:has(> .advanced-only) {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .tr-side {

@@ -5,7 +5,7 @@ import { api } from "../api/client";
 import type { AlertListItem, ContainerCard, MetricRange } from "../api/types";
 import { alertTitle, containerAnchor } from "../alerts/ruleWords";
 import { defaultFilters, filtersToUrl } from "../logs/logFilters";
-import { ContainerIcon } from "./MetricCards";
+import { BlockArt } from "../ui/BlockArt";
 import { formatAmount, formatCpuPercent, formatShare, formatSpan, shareTone } from "./metricFormat";
 import { rangeWords } from "./metricRange";
 import { Sparkline } from "./Sparkline";
@@ -130,9 +130,12 @@ function ContainerRow({ container, range, alerts, picked }: ContainerRowProps) {
     <tr id={containerAnchor(container.name)} className={classes || undefined}>
       <th scope="row">
         <div className="container-name">
-          <span className="metric-icon container">
-            <ContainerIcon size={18} />
-          </span>
+          {/* The container's drawing (VEY-88), lit by its worst open alert. */}
+          <BlockArt
+            kind="container"
+            tone={!worst ? "ok" : worst.severity === "Warning" ? "bad" : "warn"}
+            size="small"
+          />
           <span>
             <b>{container.name}</b>
             <small>{[container.image, container.id].filter(Boolean).join(" · ") || "image not reported"}</small>

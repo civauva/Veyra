@@ -5,6 +5,13 @@
  */
 
 :root {
+  /* The drawings of what a screen is about (VEY-88): light slate and white, metal for a plug's prongs. */
+  --art-dark: #b9ccd3;
+  --art-light: #eef5f7;
+  --art-top: #ffffff;
+  --art-rim: rgba(12, 40, 52, 0.2);
+  --art-metal-light: #9db3bb;
+  --art-metal-dark: #3f5a64;
   --font: "Inter Tight Variable", "Inter Tight", "Segoe UI", system-ui, sans-serif;
   --mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
 
@@ -85,6 +92,13 @@
 /* Dark theme: when the system prefers it and the person did not pick light, or when the person picked dark. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
+    /* The drawings of what a screen is about (VEY-88): dark slate, metal for a plug's prongs. */
+    --art-dark: #0a161d;
+    --art-light: #2a4a56;
+    --art-top: #3b6574;
+    --art-rim: rgba(170, 225, 235, 0.4);
+    --art-metal-light: #d6e4e8;
+    --art-metal-dark: #7d97a1;
     --bg: #0b1022;
     --panel: #101833;
     --panel-2: #0e152c;
@@ -125,6 +139,13 @@
 }
 
 :root[data-theme="dark"] {
+  /* The drawings of what a screen is about (VEY-88): dark slate, metal for a plug's prongs. */
+  --art-dark: #0a161d;
+  --art-light: #2a4a56;
+  --art-top: #3b6574;
+  --art-rim: rgba(170, 225, 235, 0.4);
+  --art-metal-light: #d6e4e8;
+  --art-metal-dark: #7d97a1;
   --bg: #0b1022;
   --panel: #101833;
   --panel-2: #0e152c;

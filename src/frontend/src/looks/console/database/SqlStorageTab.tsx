@@ -23,6 +23,7 @@ export function SqlStorageTab({ overview, block }: { overview: ServerOverview; b
     <>
       <section className="sq-figures sq-figures-five" aria-label="Figures">
         <SqlFigure
+          icon="database"
           label="Database size"
           value={formatAmount(storage.totalBytes)}
           detail={`${overview.inventory.length} databases`}
@@ -31,6 +32,7 @@ export function SqlStorageTab({ overview, block }: { overview: ServerOverview; b
           onOpen={() => showPart("sq-largest-card")}
         />
         <SqlFigure
+          icon="growth"
           label="Growth, 24 h"
           value={growthWords(storage.growth24hBytes, formatBytes)}
           detail="since yesterday"
@@ -38,6 +40,8 @@ export function SqlStorageTab({ overview, block }: { overview: ServerOverview; b
           onOpen={() => showPart("sq-growth-card")}
         />
         <SqlFigure
+          advanced
+          icon="growth"
           label="Growth, 7 days"
           value={growthWords(storage.growth7dBytes, formatBytes)}
           detail={storage.growth7dBytes === null ? undefined : `${formatBytes(storage.growth7dBytes / 7)} a day`}
@@ -45,6 +49,8 @@ export function SqlStorageTab({ overview, block }: { overview: ServerOverview; b
           onOpen={() => showPart("sq-growth-card")}
         />
         <SqlFigure
+          advanced
+          icon="growth"
           label="Growth, 30 days"
           value={growthWords(storage.growth30dBytes, formatBytes)}
           detail="kept 30 days"
@@ -52,6 +58,7 @@ export function SqlStorageTab({ overview, block }: { overview: ServerOverview; b
           onOpen={() => showPart("sq-growth-card")}
         />
         <SqlFigure
+          icon="disk"
           label={fullest ? `Volume ${fullest.name} free` : "Volumes"}
           value={fullest ? `${Math.round(fullest.freeRatio * 100)}%` : "—"}
           detail={

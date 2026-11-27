@@ -22,6 +22,8 @@ export interface ResourceFigure {
   help: string;
   /** The screen behind the figure, which the whole tile opens in the same range (VEY-83). */
   to?: string;
+  /** Whether only the Advanced view shows it (VEY-88). */
+  advanced?: boolean;
 }
 
 /** A filter the server applies, kept in the address under its parameter name. */
@@ -140,7 +142,10 @@ export function ResourceScreen<TItem>(props: ResourceScreenProps<TItem>) {
 
       <section className="rs-figures" aria-label="Figures">
         {props.figures.map((figure) => (
-          <div key={figure.label} className={["rs-figure", figure.tone].filter(Boolean).join(" ")}>
+          <div
+            key={figure.label}
+            className={["rs-figure", figure.tone, figure.advanced ? "advanced-only" : ""].filter(Boolean).join(" ")}
+          >
             <div className="rs-figure-name">
               {figure.to ? (
                 <Link className="rs-figure-link" to={carryTime(figure.to, params)}>

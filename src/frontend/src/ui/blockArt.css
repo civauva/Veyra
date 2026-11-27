@@ -1,0 +1,19 @@
+/*
+ * The drawings of what a screen is about (VEY-88). Their shapes take the theme's --art colours (styles/tokens.css),
+ * and their lit seams the thing's state.
+ */
+
+.block-art {
+  --art-lit: var(--accent);
+  display: block;
+  flex: none;
+  filter: drop-shadow(0 8px 18px color-mix(in srgb, var(--art-lit) 30%, transparent));
+}
+
+.block-art.warn {
+  --art-lit: var(--warning-fg);
+}
+
+.block-art.bad {
+  --art-lit: var(--error-fg);
+}

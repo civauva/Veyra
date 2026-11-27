@@ -220,6 +220,15 @@ says what each shows. A monitoring screen puts `data-view` on its root; panels a
 rules card and the rule and duration columns; the lists leave out their extra columns. Rows are never hidden in the
 browser.
 
+Simple is short (VEY-88): the name and its state, at most four figures that say whether it is healthy, at most one
+chart, and what needs you with how to fix it. Figures carry `advanced` (`SqlFigure`, the Overview's and the lists'
+figures, an alert's figures), and strips size their columns to the figures shown. An alert in Simple keeps its state,
+how long, its chart, and its fix; an incident its figures, what failed, its chart, and its steps; a job its runs. A
+database server's screen opens with its card, its figures carry icons, and its overview's cards carry `CardTitle` and
+`CardGo`. Every detail screen draws what it is about beside its title (`ui/BlockArt.tsx`): a database server, a host,
+a service, a job, a trace, an incident, an alert, or an integration, lit in its state and in the theme's `--art`
+colours (`styles/tokens.css`).
+
 Charts read out the moment under the pointer (VEY-83): `LineChart` marks each line and lists their values at that time,
 `StackedBars` dims the other bars and lists the layers of the one under the pointer. Both take the focus and move with
 the arrow keys. A chart's Overview panel opens on a click anywhere, so its chart keeps the hover.

@@ -16,8 +16,10 @@ import { useSystemShown } from "../../../metrics/database/SystemFilter";
 import { useOpenAlerts } from "../../../metrics/database/useOpenAlerts";
 import { useServerBackups, useServerOverview } from "../../../metrics/database/useServerOverview";
 import { rangeOf } from "../../../metrics/metricRange";
+import { BlockArt } from "../../../ui/BlockArt";
 import { ScreenBar } from "../../../ui/ScreenBar";
 import { useViewMode } from "../../../ui/ViewToggle";
+import { ConsoleIcon, type ConsoleIconName } from "../ConsoleIcon";
 import { SqlBackupsTab } from "./SqlBackupsTab";
 import { SqlBlockingTab } from "./SqlBlockingTab";
 import { SqlOverviewTab } from "./SqlOverviewTab";
@@ -106,16 +108,18 @@ function SqlServerScreen() {
         ]}
         view
       />
-      <div className="sq-head">
-        <span className="sq-icon" aria-hidden="true">
-          ▤
-        </span>
-        <div>
+      {/* The server's card (VEY-88): its picture lit in its state, its name and state, and its facts with icons. */}
+      <div className="sq-hero">
+        <BlockArt kind="database" tone={!alerts || open === 0 ? "ok" : warnings > 0 ? "bad" : "warn"} />
+        <div className="sq-hero-text">
           <h1>
             {server}
             {alerts &&
               (open === 0 ? (
-                <span className="cn-pill ok">Healthy</span>
+                <span className="cn-pill ok">
+                  <ConsoleIcon name="check" size={11} />
+                  Healthy
+                </span>
               ) : (
                 // The server's open alerts, each with what it means and how to fix it (VEY-83).
                 <Link
@@ -129,6 +133,7 @@ function SqlServerScreen() {
           {overview.data && <MachineFacts machine={overview.data.machine} />}
         </div>
         <Link className="cn-button sq-monitoring" to="/settings?section=Databases">
+          <ConsoleIcon name="settings" />
           Monitoring settings
         </Link>
       </div>
@@ -199,22 +204,38 @@ function SqlServerScreen() {
 
 /** The instance and its machine in one line, as the reference's header: version, edition, OS, CPUs, memory, uptime. */
 function MachineFacts({ machine }: { machine: ServerMachine }) {
-  const facts = [
-    machine.version && productName(machine.version, machine.updateLevel),
-    machine.edition,
-    machine.osName && [machine.osName, machine.osRelease && `(${machine.osRelease})`].filter(Boolean).join(" "),
-    [machine.cpus && `${machine.cpus} vCPU`, machine.memoryBytes && `${formatBytes(machine.memoryBytes)} RAM`]
-      .filter(Boolean)
-      .join(" · "),
-    machine.uptimeSeconds !== null && `Up ${timeWords(machine.uptimeSeconds)}`,
-    `${machine.databases} ${machine.databases === 1 ? "database" : "databases"}`,
-  ].filter((fact): fact is string => typeof fact === "string" && fact.length > 0);
+  // The engine, the machine, its size, and how long it has run; the edition and the databases are for Advanced.
+  const os =
+    machine.osName && [machine.osName, machine.osRelease && `(${machine.osRelease})`].filter(Boolean).join(" ");
+  const size = [
+    machine.cpus && `${machine.cpus} vCPU`,
+    machine.memoryBytes && `${formatBytes(machine.memoryBytes)} RAM`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const facts: { icon: ConsoleIconName; text: string | false | null | undefined; advanced?: boolean }[] = [
+    { icon: "database", text: machine.version && productName(machine.version, machine.updateLevel) },
+    { icon: "monitor", text: os },
+    { icon: "cpu", text: size },
+    { icon: "clock", text: machine.uptimeSeconds !== null && `Up ${timeWords(machine.uptimeSeconds)}` },
+    { icon: "layers", text: machine.edition, advanced: true },
+    {
+      icon: "archive",
+      text: `${machine.databases} ${machine.databases === 1 ? "database" : "databases"}`,
+      advanced: true,
+    },
+  ];
 
   return (
-    <p className="sq-facts">
-      {facts.map((fact, index) => (
-        <span key={index}>{fact}</span>
-      ))}
-    </p>
+    <ul className="sq-hero-facts">
+      {facts
+        .filter((fact) => typeof fact.text === "string" && fact.text.length > 0)
+        .map((fact) => (
+          <li key={fact.icon} className={fact.advanced ? "advanced-only" : undefined}>
+            <ConsoleIcon name={fact.icon} size={15} />
+            {fact.text}
+          </li>
+        ))}
+    </ul>
   );
 }

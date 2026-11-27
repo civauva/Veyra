@@ -22,12 +22,12 @@ test.describe("Console SQL Server (VEY-75)", () => {
     await expect(figures).toContainText("1,842");
 
     for (const panel of [
-      "Instance performance",
+      "Performance – CPU, memory & waits",
       "Core counters",
-      "Top wait types",
-      "Backups",
-      "Blocking",
-      "Storage",
+      "Waits – Where the time goes",
+      "Backups – History & status",
+      "Blocking – Sessions & locks",
+      "Storage – Size & growth",
       "Database inventory",
       "Alerts and coverage",
     ]) {

@@ -163,6 +163,7 @@ export function HostsScreen() {
                 to: silent > 0 ? "/resources/hosts?state=silent" : undefined,
               },
               {
+                advanced: true,
                 label: "Containers",
                 value: header.containers,
                 detail: "among them",
@@ -179,6 +180,7 @@ export function HostsScreen() {
                 to: header.cpuBusiest ? hostPath(header.cpuBusiest.name) : undefined,
               },
               {
+                advanced: true,
                 label: "Memory, average",
                 value: formatRatio(header.memoryAverage),
                 detail: header.memoryFullest

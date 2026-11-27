@@ -1,4 +1,5 @@
 import { useShell } from "../app/shellContext";
+import { BlockArt } from "../ui/BlockArt";
 import { useParams, useSearchParams } from "react-router";
 
 import { api } from "../api/client";
@@ -10,7 +11,6 @@ import { BlockStatus } from "./BlockStatus";
 import { ContainerPanel } from "./ContainerPanel";
 import { LineChart } from "./LineChart";
 import { HostIssues } from "./HostIssues";
-import { HostIcon } from "./MetricCards";
 import { formatAgo, formatAmount, formatFull, formatRate, formatShare, shareTone } from "./metricFormat";
 import { parentCrumbs, rangeOf, rangeWords, withRange } from "./metricRange";
 import { RangePicker } from "./RangePicker";
@@ -44,9 +44,13 @@ export function HostScreen() {
       </ScreenBar>
       <BlockPage kind="host" name={host} alerts={alerts}>
         <div className="metrics-detail-head">
-          <span className="metric-icon large">
-            <HostIcon size={26} />
-          </span>
+          <BlockArt
+            kind="host"
+            tone={
+              !alerts || alerts.length === 0 ? "ok" : alerts.some((one) => one.severity === "Warning") ? "bad" : "warn"
+            }
+            size="medium"
+          />
           <div>
             <h1>{host}</h1>
             {data && <Tags host={data} />}

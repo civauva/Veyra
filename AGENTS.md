@@ -110,6 +110,9 @@ folders without updating this map.
   (`/alerts/rules/:rule`). A link to a part of a screen scrolls to it and pulses it (`ui/useHashPulse.ts`).
 - Every monitoring screen honours Simple and Advanced: parts only Advanced shows carry `advanced-only` under a
   root with `data-view`. Rows are never hidden in the browser; the server filters them.
+- Simple is short: the name and its state, at most four figures that say whether it is healthy, at most one chart,
+  and what needs you with how to fix it. Inventories, histories, breakdowns, configuration, logs, timelines, and
+  Veyra's own plumbing are Advanced.
 - Every chart shows the values under the pointer, and the keyboard reaches them.
 
 ### General
