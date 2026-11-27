@@ -5,7 +5,7 @@ import { api } from "../api/client";
 import type { AlertListItem, AlertRule, AlertSummary, BlockKind } from "../api/types";
 import { useShell } from "../app/shellContext";
 import { useSession } from "../session/useSession";
-import { CommandBlock } from "../ui/CommandBlock";
+import { FixSteps } from "../ui/FixSteps";
 import { HelpTip } from "../ui/HelpTip";
 import { ScreenBar } from "../ui/ScreenBar";
 import { useHashPulse } from "../ui/useHashPulse";
@@ -131,14 +131,7 @@ export function RuleScreen() {
                 under the threshold, an open alert resolves by itself.
               </HelpTip>
             </h2>
-            <ol className="ru-steps">
-              {guidance.steps.map((step) => (
-                <li key={step.text}>
-                  {step.text}
-                  {step.script && <CommandBlock label={step.text} text={step.script} />}
-                </li>
-              ))}
-            </ol>
+            <FixSteps steps={guidance.steps} />
           </section>
         </div>
       ) : (

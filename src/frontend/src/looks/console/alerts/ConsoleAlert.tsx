@@ -23,7 +23,7 @@ import { formatClock, formatCount, formatTime } from "../../../logs/format";
 import { levelName } from "../../../logs/levelWords";
 import { formatRate, formatSeconds, formatShare } from "../../../metrics/metricFormat";
 import { useSession } from "../../../session/useSession";
-import { CommandBlock } from "../../../ui/CommandBlock";
+import { FixSteps } from "../../../ui/FixSteps";
 import { HelpTip } from "../../../ui/HelpTip";
 import { ScreenBar } from "../../../ui/ScreenBar";
 import { useHashPulse } from "../../../ui/useHashPulse";
@@ -292,14 +292,9 @@ function Guidance({ alert }: { alert: AlertDetails }) {
             alert resolves by itself.
           </HelpTip>
         </header>
-        <ol className="sq-pad al-steps">
-          {guidance.steps.map((step) => (
-            <li key={step.text}>
-              {step.text}
-              {step.script && <CommandBlock label={step.text} text={step.script} />}
-            </li>
-          ))}
-        </ol>
+        <div className="sq-pad">
+          <FixSteps steps={guidance.steps} />
+        </div>
       </section>
     </div>
   );

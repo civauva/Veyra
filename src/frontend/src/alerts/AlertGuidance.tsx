@@ -1,5 +1,5 @@
 import type { AlertDetails } from "../api/types";
-import { CommandBlock } from "../ui/CommandBlock";
+import { FixSteps } from "../ui/FixSteps";
 import { ruleGuidance } from "./ruleGuidance";
 
 /** Props for {@link AlertGuidance}. */
@@ -31,14 +31,7 @@ export function AlertGuidance({ alert }: AlertGuidanceProps) {
         {resolved ? "What it meant and how to keep it away" : "What it means and how to fix it"}
       </h2>
       <p className="alert-guide-meaning">{guidance.meaning}</p>
-      <ol className="alert-guide-steps">
-        {guidance.steps.map((step) => (
-          <li key={step.text}>
-            <p>{step.text}</p>
-            {step.script && <CommandBlock label={step.text} text={step.script} />}
-          </li>
-        ))}
-      </ol>
+      <FixSteps steps={guidance.steps} />
     </section>
   );
 }

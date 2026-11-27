@@ -19,6 +19,45 @@ describe("alertFigures", () => {
     expect(figures[3]?.value).toBe("14 days");
   });
 
+  it("alertFigures_YesOrNoRuleResolved_TellsTheStateWhenItBeganAndWhenItWasBack", () => {
+    // SQL Server Agent stopped for a minute: the rule measures 1 while stopped and 0 once running (VEY-86).
+    const figures = alertFigures({
+      ...openWarning,
+      rule: "db-agent-stopped",
+      value: 0,
+      peak: 1,
+      threshold: 1,
+      openedAt: "2026-11-27T16:24:00Z",
+      updatedAt: "2026-11-27T16:25:00Z",
+      resolvedAt: "2026-11-27T16:25:00Z",
+      block: { kind: "database", name: "microsoft.sql_server sql-prod-01", part: null, id: "database:sql-prod-01" },
+    });
+
+    expect(figures.map((figure) => figure.label)).toEqual(["At the end", "Began", "Back to normal", "Lasted"]);
+    expect(figures[0]).toMatchObject({ value: "Running" });
+    expect(figures[1]).toMatchObject({ value: "16:24", detail: "Stopped" });
+    expect(figures[2]).toMatchObject({ value: "16:25" });
+    expect(figures[3]).toMatchObject({ value: "1 min" });
+    expect(figures.map((figure) => String(figure.value))).not.toContain("yes");
+  });
+
+  it("alertFigures_YesOrNoRuleOpen_SaysItIsNotBackYet", () => {
+    const figures = alertFigures({
+      ...openWarning,
+      rule: "db-agent-stopped",
+      value: 1,
+      peak: 1,
+      threshold: 1,
+      openedAt: "2026-11-27T16:24:00Z",
+      updatedAt: "2026-11-27T16:32:00Z",
+      resolvedAt: null,
+    });
+
+    expect(figures.map((figure) => figure.label)).toEqual(["Now", "Since", "Back to normal", "Open for"]);
+    expect(figures[0]).toMatchObject({ value: "Stopped", detail: "checked at 16:32", tone: "bad" });
+    expect(figures[2]).toMatchObject({ value: "not yet" });
+  });
+
   it("alertFigures_ErrorRateAlert_TellsNowPeakThresholdAndOpenFor", () => {
     const figures = alertFigures(openWarning);
 

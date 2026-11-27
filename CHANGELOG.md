@@ -8,6 +8,17 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-11-27
+
+Alerts that only check whether something is true say what they found, and How to fix reads clearly.
+
+### Fixed
+
+- A yes-or-no alert, such as SQL Server Agent stopped, says what it found in its own words, Stopped or Running, and
+  shows when it began and when it was back instead of a peak and a threshold of "yes".
+- The steps of How to fix are numbered beside their sentences, with each script under its sentence and apart from the
+  next step, on every screen that shows them.
+
 ## [0.5.0] - 2026-11-27
 
 Everything you see leads somewhere: details behind every tile, a fix behind every warning, and a lens for how much

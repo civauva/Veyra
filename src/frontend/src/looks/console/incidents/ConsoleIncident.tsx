@@ -14,6 +14,7 @@ import { formatClock, formatTime } from "../../../logs/format";
 import { levelName } from "../../../logs/levelWords";
 import { showPart } from "../../../metrics/database/drill";
 import { LineChart } from "../../../metrics/LineChart";
+import { FixSteps } from "../../../ui/FixSteps";
 import { HelpTip } from "../../../ui/HelpTip";
 import { ScreenBar } from "../../../ui/ScreenBar";
 import { useHashPulse } from "../../../ui/useHashPulse";
@@ -460,14 +461,7 @@ function Investigation({ details, context }: { details: IncidentDetails; context
             <div key={alert.id} className="in-guidance">
               <b>{ruleName(alert.rule)}</b>
               <small>{guidance.meaning}</small>
-              <ol>
-                {guidance.steps.slice(0, 4).map((step, index) => (
-                  <li key={index}>
-                    {step.text}
-                    {step.script && <pre className="cn-code">{step.script}</pre>}
-                  </li>
-                ))}
-              </ol>
+              <FixSteps steps={guidance.steps.slice(0, 4)} />
             </div>
           ) : null;
         })}

@@ -3,6 +3,7 @@ import { formatBytes, severityWord } from "../home/homeFormat";
 import { formatClock } from "../logs/format";
 import { shortDate } from "../time/zone";
 import { atMoment, formatDuration } from "./alertFormat";
+import { flagWords, isCatalogRule, isFlagRule, type CatalogRuleId } from "./ruleCatalog";
 import {
   containerName,
   containerPath,
@@ -90,6 +91,10 @@ export function alertFigures(alert: AlertDetails): AlertFigure[] {
   const minutes = Math.round(alert.windowSeconds / 60);
   const end = alert.resolvedAt ?? alert.updatedAt;
 
+  if (isCatalogRule(alert.rule) && isFlagRule(alert.rule)) {
+    return flagFigures(alert, alert.rule, open, tone, end);
+  }
+
   return [
     {
       label: open ? "Now" : "At the end",
@@ -147,4 +152,56 @@ export function blockLink(block: AlertBlock): { to: string; label: string } {
     default:
       return { to: `/metrics/services/${encodeURIComponent(block.name)}`, label: `Open ${block.name}` };
   }
+}
+
+/**
+ * The figures of a yes-or-no rule, such as SQL Server Agent stopped (VEY-86). Such a rule has no amount, peak, or
+ * threshold to show, only a state: what it is now or was at the end, in the rule's own words, when the trouble began,
+ * when it was back to normal, and how long it lasted.
+ *
+ * @param alert - The alert.
+ * @param rule - Its yes-or-no rule.
+ * @param open - Whether it is still open.
+ * @param tone - Its tone while open.
+ * @param end - When it resolved, or its last check.
+ * @returns Four figures.
+ */
+function flagFigures(
+  alert: AlertDetails,
+  rule: CatalogRuleId,
+  open: boolean,
+  tone: AlertFigure["tone"],
+  end: string,
+): AlertFigure[] {
+  const words = flagWords(rule);
+
+  return [
+    {
+      label: open ? "Now" : "At the end",
+      value: alert.value >= 1 ? words.on : words.off,
+      detail: `checked ${atMoment(alert.updatedAt, alert.updatedAt)}`,
+      help: `${open ? "What the rule found at its last check." : "What the rule found when the alert resolved."} It checks: ${ruleMeasures(alert.rule, alert.windowSeconds)}`,
+      tone: open && alert.value >= 1 ? tone : undefined,
+    },
+    {
+      label: open ? "Since" : "Began",
+      value: formatClock(alert.openedAt),
+      detail: words.on,
+      help: `When the rule first found it ${words.on.toLowerCase()}, and opened the alert as a ${severityWord(alert.severity)}.`,
+    },
+    {
+      label: "Back to normal",
+      value: alert.resolvedAt ? formatClock(alert.resolvedAt) : "not yet",
+      detail: alert.resolvedAt ? words.off : `still ${words.on.toLowerCase()}`,
+      help: "When a check found it back to normal, which resolved the alert by itself. The rule checks every 30 seconds.",
+    },
+    {
+      label: open ? "Open for" : "Lasted",
+      value: formatDuration(Date.parse(end) - Date.parse(alert.openedAt)),
+      detail: open ? `since ${formatClock(alert.openedAt)}` : `${formatClock(alert.openedAt)}–${formatClock(end)}`,
+      help: open
+        ? "How long the alert has been open, to its last check."
+        : "How long the alert was open, from when it opened to when it resolved.",
+    },
+  ];
 }

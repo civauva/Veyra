@@ -140,6 +140,44 @@ export function catalogName(rule: CatalogRuleId): string {
 }
 
 /**
+ * What a yes-or-no rule finds, in its own words (VEY-86): the state that raises the alert, and the state that resolves
+ * it. A bare "yes" or "no" never said what was true.
+ */
+const flagStates: Partial<Record<CatalogRuleId, { on: string; off: string }>> = {
+  "db-offline": { on: "Offline", off: "Online" },
+  "db-log-chain": { on: "Broken", off: "Intact" },
+  "db-os-memory-low": { on: "Low on memory", off: "Enough memory" },
+  "db-agent-stopped": { on: "Stopped", off: "Running" },
+  "db-restart": { on: "Restarted", off: "Running" },
+  "db-unsupported": { on: "Out of support", off: "Supported" },
+  "db-job-late": { on: "Did not run", off: "Ran" },
+  "db-ag-unhealthy": { on: "Not healthy", off: "Healthy" },
+  "db-ag-sync": { on: "Not synchronizing", off: "Synchronizing" },
+  "db-ag-failover": { on: "Failed over", off: "Stable" },
+};
+
+/**
+ * Whether a rule only says whether something is true, as SQL Server Agent stopped does, rather than measuring an
+ * amount against a threshold.
+ *
+ * @param rule - The rule.
+ * @returns True for a yes-or-no rule.
+ */
+export function isFlagRule(rule: AlertRule): boolean {
+  return isCatalogRule(rule) && (catalog.get(rule)?.unit ?? fallback[rule].unit) === "flag";
+}
+
+/**
+ * The two states of a yes-or-no rule in its own words.
+ *
+ * @param rule - The rule.
+ * @returns The state that raises the alert and the one that resolves it, such as Stopped and Running.
+ */
+export function flagWords(rule: CatalogRuleId): { on: string; off: string } {
+  return flagStates[rule] ?? { on: "Found", off: "Clear" };
+}
+
+/**
  * A measurement in a catalog rule's unit.
  *
  * @param rule - The rule.
@@ -164,8 +202,11 @@ export function catalogValue(rule: CatalogRuleId, value: number): string {
       return formatAmount(value);
     case "days":
       return Math.round(value) === 1 ? "1 day" : `${Math.round(value)} days`;
-    case "flag":
-      return value >= 1 ? "yes" : "no";
+    case "flag": {
+      const words = flagWords(rule);
+
+      return value >= 1 ? words.on : words.off;
+    }
   }
 }
 

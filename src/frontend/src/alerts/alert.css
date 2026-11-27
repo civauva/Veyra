@@ -217,46 +217,6 @@
   line-height: 1.5;
 }
 
-.alert-guide-steps {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  counter-reset: fix-step;
-  min-width: 0;
-}
-
-.alert-guide-steps li {
-  position: relative;
-  padding-left: 34px;
-  min-width: 0;
-  counter-increment: fix-step;
-}
-
-.alert-guide-steps li::before {
-  content: counter(fix-step);
-  position: absolute;
-  top: 0;
-  left: 0;
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: var(--accent);
-  color: var(--accent-fg);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.alert-guide-steps p {
-  margin: 1px 0 8px;
-  font-size: var(--size-body);
-  line-height: 1.5;
-}
-
 /* ---- Chart ---- */
 
 .alert-chart {

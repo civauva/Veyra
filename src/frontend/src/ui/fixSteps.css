@@ -1,0 +1,57 @@
+/*
+ * The steps that fix what a rule found (VEY-86): a numbered marker in the accent, the sentence beside it, and its
+ * script under the sentence, lined up with it. Steps are set apart by a thin rule, so each reads as one thing to do.
+ */
+
+.fix-steps {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fix-steps > li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.fix-steps > li:first-child {
+  padding-top: 2px;
+  border-top: 0;
+}
+
+.fix-steps > li:last-child {
+  padding-bottom: 0;
+}
+
+.fix-step-n {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--selected);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.fix-step-body {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.fix-step-body p {
+  margin: 2px 0 0;
+  line-height: 1.5;
+}
+
+/* The script sits under its sentence; the step's own spacing sets it apart, not the block's. */
+.fix-step-body .command-block {
+  margin: 0;
+}

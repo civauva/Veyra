@@ -163,14 +163,6 @@
   font-size: 12.5px;
 }
 
-.in-guidance ol {
-  display: grid;
-  gap: 4px;
-  margin: 4px 0 0;
-  padding-left: 18px;
-  color: var(--fg);
-}
-
 .in-components {
   display: grid;
   gap: 8px;
