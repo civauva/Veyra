@@ -126,6 +126,13 @@ internal sealed class FakeMetricHealth : IMetricHealth
         CancellationToken cancellationToken) =>
         throw new NotSupportedException();
 
+    public Task<MemoryPicture> ReadMemoryAsync(
+        string server,
+        DateTimeOffset periodStart,
+        DateTimeOffset periodEnd,
+        CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+
     public Task<DiskHistory> ReadDiskAsync(
         string host,
         string mountpoint,

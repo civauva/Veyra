@@ -33,6 +33,17 @@ CREATE TABLE dbo.Totals (Id int IDENTITY PRIMARY KEY, Region nvarchar(20) NOT NU
 CREATE INDEX IX_Totals_Region ON dbo.Totals (Region);
 GO
 
+-- A multi-statement table-valued function whose table has a key: sys.indexes lists that key as an index, and the
+-- index usage functions refuse it (Msg 5238), which failed the whole indexes read (VEY-108).
+CREATE FUNCTION dbo.SplitList (@list nvarchar(max))
+RETURNS @items TABLE (Item nvarchar(100) NOT NULL PRIMARY KEY)
+AS
+BEGIN
+  INSERT @items (Item) SELECT DISTINCT value FROM STRING_SPLIT(@list, N',');
+  RETURN;
+END;
+GO
+
 USE shop;
 CREATE TABLE dbo.Orders (Id int IDENTITY PRIMARY KEY, CustomerId int NOT NULL, Status nvarchar(20) NOT NULL);
 INSERT dbo.Orders (CustomerId, Status)

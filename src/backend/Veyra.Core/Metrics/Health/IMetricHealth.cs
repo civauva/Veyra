@@ -74,6 +74,20 @@ public interface IMetricHealth
         DateTimeOffset periodEnd,
         CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Reads what a low-memory alert's page shows of a database server's machine and memory over a period (VEY-106).
+    /// </summary>
+    /// <param name="server">The server's block, such as <c>microsoft.sql_server sql-prod-01</c>.</param>
+    /// <param name="periodStart">The start of the period.</param>
+    /// <param name="periodEnd">The end of the period.</param>
+    /// <param name="cancellationToken">Cancels the reads.</param>
+    /// <returns>The picture; without figures when the server sends none.</returns>
+    Task<MemoryPicture> ReadMemoryAsync(
+        string server,
+        DateTimeOffset periodStart,
+        DateTimeOffset periodEnd,
+        CancellationToken cancellationToken);
+
     /// <summary>Reads the share of one disk in use over a period.</summary>
     /// <param name="host">The host.</param>
     /// <param name="mountpoint">The disk's mount point.</param>

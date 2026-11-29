@@ -96,6 +96,10 @@ internal sealed record RuleSettings(double Caution, double Warning, double Clear
     {
         var (caution, warning) = RuleCatalog.Levels(rule, settings);
 
-        return new RuleSettings(caution ?? warning, warning, caution ?? warning, TimeSpan.Zero);
+        return new RuleSettings(
+            caution ?? warning,
+            warning,
+            caution ?? warning,
+            TimeSpan.FromMinutes(RuleCatalog.HoldMinutes(rule, settings)));
     }
 }

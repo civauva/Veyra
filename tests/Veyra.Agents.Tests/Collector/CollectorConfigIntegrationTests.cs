@@ -92,11 +92,28 @@ public partial class CollectorConfigIntegrationTests
             _connection,
             [new SqlServerTarget(_prod with { TemplateVersion = SqlServerTemplates.Previous.Version }, "a")]);
 
-        // 0.3.0 reads deadlocks and events in one read, from a bookmark; 0.2.1 read them apart (VEY-96).
+        // 0.3.1 gathers the indexes read's rows before sending any; 0.3.0 sent them as they came (VEY-108).
         Assert.NotEqual(current, previous);
-        Assert.Contains("veyra-agent: deadlocks", previous, StringComparison.Ordinal);
-        Assert.DoesNotContain("veyra-agent: deadlocks", current, StringComparison.Ordinal);
-        Assert.Contains("tracking_column: bookmark", current, StringComparison.Ordinal);
+        Assert.Contains("INSERT #indexes EXEC sp_executesql", current, StringComparison.Ordinal);
+        Assert.DoesNotContain("INSERT #indexes", previous, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Build_IndexesRead_ReadsOnlyTablesAndViewsAndGathersItsRowsFirst()
+    {
+        var root = Parse(CollectorConfig.Build(_connection, [new SqlServerTarget(_prod, "a")]));
+
+        var sql = Scalar(
+            (YamlMappingNode)((YamlSequenceNode)((YamlMappingNode)((YamlMappingNode)root["receivers"])
+                [$"sqlquery/indexes/{_suffix}"])["queries"]).Children[0],
+            "sql");
+
+        // A table-valued function's table is listed in sys.indexes, and the usage functions refuse it (Msg 5238). An
+        // error after the first row is lost by the receiver, so every row waits until the batch has read them all.
+        Assert.Equal(2, sql.Split("AND o.type IN (''U'', ''V'')").Length - 1);
+        Assert.Contains("INSERT #indexes EXEC sp_executesql", sql, StringComparison.Ordinal);
+        Assert.Contains("THROW;", sql, StringComparison.Ordinal);
+        Assert.EndsWith("SELECT * FROM #indexes;", sql, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -122,13 +139,13 @@ public partial class CollectorConfigIntegrationTests
 
         var root = Parse(CollectorConfig.Build(_connection, [new SqlServerTarget(server, "a")]));
 
-        // 0.2.1 read the live view every 10 seconds; the module's default is now 30, and the server says so.
+        // The module's default is 30 seconds, and 0.3.0 reads the live view at it, as the server says.
         Assert.Equal("30s", Scalar(root, "receivers", $"sqlquery/live/{_suffix}", "collection_interval"));
         Assert.Equal("15s", Scalar(root, "receivers", $"sqlserver/{_suffix}", "collection_interval"));
     }
 
     [Fact]
-    public void Build_PreviousVersionAtTenSeconds_IsItsTemplateWordForWord()
+    public void Build_PreviousVersionAtTenSeconds_ReadsTheLiveViewEveryTenSeconds()
     {
         var server = _prod with
         {
@@ -260,8 +277,8 @@ public partial class CollectorConfigIntegrationTests
     [Fact]
     public void Templates_CurrentAndPrevious_StateTheirVersionCollectorAndSqlServer()
     {
-        Assert.Equal("0.3.0", SqlServerTemplates.Current.Version);
-        Assert.Equal("0.2.1", SqlServerTemplates.Previous.Version);
+        Assert.Equal("0.3.1", SqlServerTemplates.Current.Version);
+        Assert.Equal("0.3.0", SqlServerTemplates.Previous.Version);
         Assert.Equal("otelcol-contrib 0.140", SqlServerTemplates.Current.CollectorCompatibility);
         Assert.Equal("SQL Server 2019", SqlServerTemplates.Current.MinimumSqlServer);
         Assert.Null(SqlServerTemplates.Find("0.0.9"));

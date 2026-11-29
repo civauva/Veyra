@@ -1,0 +1,54 @@
+/*
+ * What Veyra saw of a machine's memory on a low-memory alert (VEY-106): four figures that wrap to the width, a
+ * sentence that says what they mean, and the fix. The same in every look; the look's card frames it.
+ */
+
+.memory-seen {
+  display: grid;
+  gap: 14px;
+}
+
+.memory-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.memory-figures > div {
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--chip);
+}
+
+.memory-figures dt {
+  font-size: 13px;
+  opacity: 0.75;
+}
+
+.memory-figures dd {
+  margin: 2px 0 0;
+  font-size: 20px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.memory-figures dd small {
+  font-size: 13px;
+  font-weight: 400;
+  opacity: 0.75;
+}
+
+.memory-figures dd.memory-note {
+  font-size: 13px;
+  font-weight: 400;
+  opacity: 0.8;
+}
+
+.memory-verdict {
+  margin: 0;
+  font-size: var(--size-body, 15px);
+  line-height: 1.5;
+}

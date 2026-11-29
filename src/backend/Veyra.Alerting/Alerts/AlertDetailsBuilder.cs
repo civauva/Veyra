@@ -44,6 +44,9 @@ internal sealed class AlertDetailsBuilder(
     private static readonly HashSet<string> _errorRules =
         new(StringComparer.Ordinal) { "db-severe-error", "db-memory-error", "db-login-failures" };
 
+    // The catalog rule whose details show the machine's and SQL Server's memory (VEY-106).
+    private const string _memoryRule = "db-os-memory-low";
+
     // They count over the last 15 minutes (ADR 0020).
     private static readonly TimeSpan _errorWindow = TimeSpan.FromMinutes(15);
 
@@ -74,6 +77,7 @@ internal sealed class AlertDetailsBuilder(
         DiskDetailsResponse? disk = null;
         LatencyDetailsResponse? latency = null;
         IReadOnlyList<ServerErrorResponse>? serverErrors = null;
+        MemoryDetailsResponse? memory = null;
 
         switch (alert.Rule)
         {
@@ -93,6 +97,13 @@ internal sealed class AlertDetailsBuilder(
                 break;
             case AlertRules.LatencyP95:
                 latency = await LatencyAsync(alert, now, cancellationToken);
+                break;
+            case _memoryRule:
+                // The last day up to now, or to when it resolved: how often the flag came and went, and the figures
+                // that tell a passing moment from a machine short of memory (VEY-106).
+                var end = alert.ResolvedAt ?? now;
+                memory = MemoryDetailsResponse.From(
+                    await metrics.ReadMemoryAsync(alert.Subject.Name, end.AddDays(-1), end, cancellationToken));
                 break;
             case AlertRules.DatabaseBlocking
                 or AlertRules.DatabaseDeadlocks
@@ -173,7 +184,8 @@ internal sealed class AlertDetailsBuilder(
             Latency: latency,
             ServerErrors: serverErrors,
             IncidentId: incident?.Id,
-            IncidentKey: incident is { } member ? IncidentState.KeyOf(member.Number) : null);
+            IncidentKey: incident is { } member ? IncidentState.KeyOf(member.Number) : null,
+            Memory: memory);
     }
 
     private async Task<DiskDetailsResponse> DiskAsync(

@@ -33,6 +33,10 @@ namespace Veyra.Alerting.Catalog;
 /// <param name="MeasurementLabel">The label of the measurement in a notification, such as "Waited:".</param>
 /// <param name="PartLabel">The label of the part in a notification, such as "Database:", for rules about parts.</param>
 /// <param name="LowerIsWorse">Whether a lower value is worse.</param>
+/// <param name="DefaultHoldMinutes">
+/// How many minutes in a row the level must be reached before an alert opens, for a figure that comes and goes on its
+/// own, such as the low-memory flag (VEY-106); 0 judges the newest reading alone.
+/// </param>
 internal sealed record CatalogRule(
     string Id,
     string Setting,
@@ -49,4 +53,5 @@ internal sealed record CatalogRule(
     string Recovery,
     string MeasurementLabel,
     string? PartLabel = null,
-    bool LowerIsWorse = false);
+    bool LowerIsWorse = false,
+    int DefaultHoldMinutes = 0);

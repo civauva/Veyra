@@ -1455,10 +1455,15 @@ The alert details screen and the link in every notification. Open alerts, and re
   `[{ "id": "…", "name": "#ops-alerts" }]` (VEY-68).
 - `incidentId` and `incidentKey` name the alert's incident, as on the list; `null` when it belongs to none.
 - Each rule fills its own part and leaves the others `null` (or `topErrors` empty): `series` and `topErrors` for
-  `error-rate`, `latency` for `latency-p95`, `disk` for `disk-space` and `disk-filling`, and `serverErrors` for
-  `db-severe-error`, `db-memory-error`, and `db-login-failures`.
+  `error-rate`, `latency` for `latency-p95`, `disk` for `disk-space` and `disk-filling`, `serverErrors` for
+  `db-severe-error`, `db-memory-error`, and `db-login-failures`, and `memory` for `db-os-memory-low`.
 - `serverErrors` lists the errors the rule counted, from 15 minutes before the alert opened to its end or now, newest
   first, each with `at` (when the server was read with it), `error`, `severity`, and `message` (VEY-61).
+- `memory` is what Veyra saw over the day up to the alert's end or now (VEY-106): `machineBytes`, `freeBytes` and
+  `freeLowestBytes`, SQL Server's `targetBytes`, `targetLowestBytes`, and `committedBytes` (`null` when not sent),
+  `flagMinutes`, `flagTimes`, and `longestMinutes` of the low-memory signal, `maxServerMemoryMegabytes` (`null` when
+  not set or not read) with `maxServerMemoryRead`, and `suggestedMaxMegabytes` with the `script` that sets it (`null`
+  when the setting already leaves the machine room).
 - `clearThreshold` is where a caution of the rule ends: half the caution ratio for error rate, five points below it
   for disk space, 80 % of it for latency, and 1.5 times it for days until full. `lowerIsWorse` is `true` only for
   `disk-filling`.

@@ -3,6 +3,7 @@ using Veyra.Core.Activity;
 using Veyra.Core.Alerts;
 using Veyra.Core.Metrics;
 using Veyra.Core.Metrics.Health;
+using Veyra.Core.Telemetry;
 using Veyra.Query.Live;
 
 namespace Veyra.Query.Metrics;
@@ -224,6 +225,39 @@ internal sealed class MetricHealth(IMetricSearch search, IDatabaseActivitySearch
                 one.ErrorSeverity,
                 string.IsNullOrWhiteSpace(one.Message) ? one.Words : one.Message))
             .ToList();
+    }
+
+    /// <inheritdoc />
+    public async Task<MemoryPicture> ReadMemoryAsync(
+        string server,
+        DateTimeOffset periodStart,
+        DateTimeOffset periodEnd,
+        CancellationToken cancellationToken)
+    {
+        // One-minute buckets, so a flag that comes on for one reading shows as one minute; a day at most.
+        var minutes = Math.Clamp((int)Math.Ceiling((periodEnd - periodStart).TotalMinutes), 1, 1_440);
+        var window = MetricWindow.Covering(periodEnd.AddMinutes(-minutes), periodEnd, minutes);
+        var data = await _reader.ReadAsync(
+            new MetricSeriesQuery(
+                window.ReadStart,
+                Names: [.. MemoryView.Names],
+                Block: new TelemetryBlock(AlertBlockKind.Database, server)),
+            window,
+            cancellationToken);
+
+        // The configuration is read hourly and kept once a day per setting, so two days hold its newest value.
+        var snapshots = activity is null
+            ? []
+            : await activity.ListRecordsAsync(
+                server,
+                Server.ConfigurationViewBuilder.SnapshotKind,
+                periodEnd.AddDays(-2),
+                periodEnd,
+                [MemoryView.MaxServerMemoryKey],
+                10,
+                cancellationToken);
+
+        return MemoryView.Picture(data, snapshots);
     }
 
     /// <summary>The measure of the plan-regression rule (ADR 0020).</summary>

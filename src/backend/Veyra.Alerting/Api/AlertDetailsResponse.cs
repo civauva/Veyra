@@ -45,6 +45,10 @@ namespace Veyra.Alerting.Api;
 /// </param>
 /// <param name="IncidentId">The incident the alert belongs to (ADR 0026); <see langword="null"/> for none.</param>
 /// <param name="IncidentKey">That incident's key, such as <c>INC-42</c>.</param>
+/// <param name="Memory">
+/// What Veyra saw of the machine and SQL Server's memory, for a low-memory alert (VEY-106); otherwise
+/// <see langword="null"/>.
+/// </param>
 public sealed record AlertDetailsResponse(
     Guid Id,
     string Rule,
@@ -74,7 +78,8 @@ public sealed record AlertDetailsResponse(
     LatencyDetailsResponse? Latency,
     IReadOnlyList<ServerErrorResponse>? ServerErrors = null,
     Guid? IncidentId = null,
-    string? IncidentKey = null)
+    string? IncidentKey = null,
+    MemoryDetailsResponse? Memory = null)
 {
     /// <summary>
     /// The channels the alert told, each once, in the order they were first told, for its facts and its timeline

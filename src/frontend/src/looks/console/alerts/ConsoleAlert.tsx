@@ -7,6 +7,8 @@ import { deliveryTag, eventTitle, formatDuration, headline, isErrorRate } from "
 import { DiskChart } from "../../../alerts/DiskChart";
 import { ErrorRateChart } from "../../../alerts/ErrorRateChart";
 import { LatencyChart } from "../../../alerts/LatencyChart";
+import { MemorySeen } from "../../../alerts/MemorySeen";
+import { memoryHelp } from "../../../alerts/memoryWords";
 import { headlineParts } from "../../../alerts/headlineParts";
 import { isFlagRule } from "../../../alerts/ruleCatalog";
 import { ruleGuidance } from "../../../alerts/ruleGuidance";
@@ -176,6 +178,17 @@ function AlertView({ alert, error }: { alert: AlertDetails; error: string | null
       <div className="sq-row tr-main">
         <div className="tr-side">
           <Chart alert={alert} />
+          {alert.memory && (
+            <section className="cn-card" aria-labelledby="al-memory">
+              <header>
+                <h2 id="al-memory">What Veyra saw</h2>
+                <HelpTip label="What Veyra saw">{memoryHelp}</HelpTip>
+              </header>
+              <div className="sq-pad">
+                <MemorySeen memory={alert.memory} />
+              </div>
+            </section>
+          )}
           <Guidance alert={alert} />
           {alert.serverErrors && alert.serverErrors.length > 0 && <ServerErrorList alert={alert} />}
           {/* Simple keeps what it is, its chart, and how to fix it; the rest is for Advanced (VEY-88). */}

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { openAgentLoss } from "../src/alerts/testAlerts";
+import { openAgentLoss, openMemoryLow } from "../src/alerts/testAlerts";
 import { answerApi } from "./api";
 
 test.describe("Console Alerts (VEY-73)", () => {
@@ -41,6 +41,26 @@ test.describe("Console Alerts (VEY-73)", () => {
     await page.getByRole("menuitemradio", { name: /^Advanced/ }).click();
     const wrote = page.getByRole("region", { name: "What the agent wrote" });
     await expect(wrote).toContainText("Refusing data.");
+
+    const sideways = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    expect(sideways).toBe(false);
+  });
+
+  test("shows what Veyra saw of a machine low on memory, with the fix, in the Simple view (VEY-106)", async ({
+    page,
+  }) => {
+    await answerApi(page, { look: "console", alert: openMemoryLow, view: "simple" });
+    await page.goto(`/alerts/${openMemoryLow.id}`);
+
+    const seen = page.getByRole("region", { name: "What Veyra saw" });
+    await expect(seen).toContainText("12 GB of 64 GB");
+    await expect(seen).toContainText("110 times");
+    await expect(seen).toContainText("Not set");
+    await expect(seen).toContainText("came and went within moments");
+    await expect(seen.getByText("N'max server memory (MB)', 58368;", { exact: false })).toBeAttached();
+
+    await seen.getByRole("button", { name: "What What Veyra saw means" }).click();
+    await expect(page.getByText(/SQL Server trimming its caches for a moment/)).toBeVisible();
 
     const sideways = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     expect(sideways).toBe(false);

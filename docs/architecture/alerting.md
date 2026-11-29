@@ -116,8 +116,10 @@ close an alert every 30 seconds.
   of one catalog in the Alerting module rather than classes of their own: an ID, the measure the Query module
   reports for each database server (`IMetricHealth.ListDatabaseMeasuresAsync`), its unit, its default levels, and
   its words. They all judge alike: at or above the warning level a warning, at or above the caution level a
-  caution, below it they clear. Their settings live under `Veyra:Alerting:Catalog:{Setting}` (`Enabled`,
-  `Caution`, `Warning`), and screens word their alerts from `GET /api/v1/alerts/catalog`. The first are
+  caution, below it they clear. A rule with a hold, such as the machine low on memory, opens only when its level is
+  reached in every minute of the hold, and an open alert lasts while the newest reading still reaches it (VEY-106).
+  Their settings live under `Veyra:Alerting:Catalog:{Setting}` (`Enabled`, `Caution`, `Warning`, and `HoldMinutes`
+  for a rule with a hold), and screens word their alerts from `GET /api/v1/alerts/catalog`. The first are
   `db-head-blocker`, `db-open-transaction`, and `db-tempdb-session`, from the live view.
 - **One alert per episode.** An alert keeps its identity and its opening time while its severity rises and falls.
   It records the latest and the worst measurement, and when the worst was measured: the highest, or for days until

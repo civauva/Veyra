@@ -2,7 +2,13 @@ import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { openDiskFilling, openWarning, openWarningContext, resolvedLatency } from "../../../alerts/testAlerts";
+import {
+  openDiskFilling,
+  openMemoryLow,
+  openWarning,
+  openWarningContext,
+  resolvedLatency,
+} from "../../../alerts/testAlerts";
 import type * as client from "../../../api/client";
 import { api } from "../../../api/client";
 import type { Role } from "../../../api/types";
@@ -54,6 +60,24 @@ describe("ConsoleAlert", () => {
     );
     expect(screen.getByRole("link", { name: "Incident INC-42" })).toHaveAttribute("href", "/incidents/inc-42");
     expect(screen.getByRole("link", { name: "Rule settings" })).toHaveAttribute("href", "/settings?section=Rules");
+  });
+
+  it("ConsoleAlert_LowMemory_ShowsWhatVeyraSawWithTheFixInBothViews", async () => {
+    for (const view of ["advanced", "simple"]) {
+      localStorage.setItem("veyra.view", view);
+      vi.mocked(api.alert).mockResolvedValue(openMemoryLow);
+
+      const { unmount } = renderAs("Viewer", openMemoryLow.id);
+
+      // The machine, the signal, SQL Server, and its setting: a passing moment, and the fix for the setting (VEY-106).
+      const seen = await screen.findByRole("region", { name: "What Veyra saw" });
+      expect(seen).toHaveTextContent("12 GB of 64 GB");
+      expect(seen).toHaveTextContent("110 times");
+      expect(seen).toHaveTextContent("Not set");
+      expect(seen).toHaveTextContent(/came and went within moments/);
+      expect(seen).toHaveTextContent("N'max server memory (MB)', 58368;");
+      unmount();
+    }
   });
 
   it("ConsoleAlert_Viewer_HasNoRuleSettings", async () => {

@@ -591,6 +591,22 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
 
         yield return Switch(section, rule.Name, $"Whether the {rule.Name.ToLowerInvariant()} rule runs.");
 
+        if (rule.DefaultHoldMinutes > 0)
+        {
+            var hold = Whole(
+                SettingSection.Rules,
+                $"{section}:HoldMinutes",
+                rule.Name,
+                "Held for",
+                "How many minutes in a row it must last before an alert opens, so a moment that passes by itself "
+                + "opens none.",
+                rule.DefaultHoldMinutes,
+                "min");
+
+            // The measures are read over the last 15 minutes, so a longer hold could never be met.
+            yield return hold with { Maximum = RuleCatalog.MaxHoldMinutes };
+        }
+
         if (rule.Unit == MeasureUnit.Flag)
         {
             yield break;

@@ -16,6 +16,8 @@ import { DiskChart } from "./DiskChart";
 import { ErrorRateChart } from "./ErrorRateChart";
 import { HostDisks } from "./HostDisks";
 import { LatencyChart } from "./LatencyChart";
+import { MemorySeen } from "./MemorySeen";
+import { memoryHelp } from "./memoryWords";
 import {
   containerPath,
   databasePath,
@@ -100,6 +102,17 @@ export function AlertScreen() {
         )}
         <AlertHero alert={alert} />
         <AlertFacts alert={alert} />
+        {alert.memory && (
+          <section className="glass alert-panel" aria-labelledby="alert-memory">
+            <div className="alert-name">
+              <h2 id="alert-memory" className="cap">
+                What Veyra saw
+              </h2>
+              <HelpTip label="What Veyra saw">{memoryHelp}</HelpTip>
+            </div>
+            <MemorySeen memory={alert.memory} />
+          </section>
+        )}
         <AlertGuidance alert={alert} />
         {alert.serverErrors && <ServerErrors alert={alert} errors={alert.serverErrors} />}
         <AlertChart alert={alert} />

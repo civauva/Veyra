@@ -786,6 +786,41 @@ export interface AlertDetails {
   incidentId?: string | null;
   /** That incident's key, such as "INC-42". */
   incidentKey?: string | null;
+  /**
+   * What Veyra saw of the machine and SQL Server's memory over the alert's last day, for a low-memory alert; otherwise
+   * null or absent (VEY-106).
+   */
+  memory?: MemoryDetails | null;
+}
+
+/** What Veyra saw of a database server's machine and memory over a low-memory alert's last day (VEY-106). */
+export interface MemoryDetails {
+  /** The machine's memory in bytes, or null when not sent. */
+  machineBytes: number | null;
+  /** Its free memory now, or when the alert resolved. */
+  freeBytes: number | null;
+  /** The least free memory in any minute of the day. */
+  freeLowestBytes: number | null;
+  /** The memory SQL Server aims for now. */
+  targetBytes: number | null;
+  /** The lowest it aimed for: it shrinks when the machine signals low memory. */
+  targetLowestBytes: number | null;
+  /** The memory SQL Server holds now. */
+  committedBytes: number | null;
+  /** The minutes of the day in which the machine signalled low memory. */
+  flagMinutes: number;
+  /** How many separate times the signal came on. */
+  flagTimes: number;
+  /** The most minutes in a row it stayed on. */
+  longestMinutes: number;
+  /** SQL Server's max server memory in MB, or null when it is not set (no limit) or was not read. */
+  maxServerMemoryMegabytes: number | null;
+  /** Whether the setting was read at all. */
+  maxServerMemoryRead: boolean;
+  /** The max server memory to set in MB, or null when the setting already leaves the machine room. */
+  suggestedMaxMegabytes: number | null;
+  /** The statements that set the suggestion, or null without one. */
+  script: string | null;
 }
 
 /** One error a database server's error alert counted (VEY-61). */

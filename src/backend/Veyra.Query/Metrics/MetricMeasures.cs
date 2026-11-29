@@ -59,9 +59,15 @@ internal static class MetricMeasures
         {
             if (part.Length == 0)
             {
-                if (server.Latest(server.Levels(server.Named(metric))) is { } whole and >= 0)
+                var levels = server.Levels(server.Named(metric));
+
+                if (server.Latest(levels) is { } whole and >= 0)
                 {
-                    yield return new DatabaseMeasure(block, environment, measure, null, whole);
+                    // Each minute of the window, so a rule can wait for its level to hold (VEY-106).
+                    yield return new DatabaseMeasure(block, environment, measure, null, whole)
+                    {
+                        Minutes = [.. server.Window.Starts.Where(levels.ContainsKey).Select(start => levels[start])],
+                    };
                 }
 
                 continue;

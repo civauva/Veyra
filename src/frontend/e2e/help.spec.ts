@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { openIntegrity, openSevereError } from "../src/alerts/testAlerts";
+import { openIntegrity, openMemoryLow, openSevereError } from "../src/alerts/testAlerts";
 import { postgresMetrics } from "../src/metrics/testMetrics";
 import { answerApi } from "./api";
 
@@ -17,6 +17,7 @@ const screens: [string, string][] = [
   ["alerts", "/alerts"],
   ["alert details", `/alerts/${openIntegrity.id}`],
   ["severe error alert", `/alerts/${openSevereError.id}`],
+  ["low memory alert", `/alerts/${openMemoryLow.id}`],
   ["logs", "/logs"],
   ["traces", "/traces"],
   ["metrics", "/metrics"],
@@ -52,7 +53,7 @@ for (const scheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: scheme });
       await answerApi(page, {
         look: "forecast",
-        alert: path.includes(openSevereError.id) ? openSevereError : openIntegrity,
+        alert: [openSevereError, openMemoryLow].find((alert) => path.includes(alert.id)) ?? openIntegrity,
       });
       await page.route("**/api/v1/metrics/databases/postgresql/pg-main**", (route) =>
         route.fulfill({ json: postgresMetrics }),

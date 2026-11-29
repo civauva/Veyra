@@ -12,6 +12,7 @@ import { setRuleCatalog } from "./ruleCatalog";
 import {
   integrityRule,
   openIntegrity,
+  openMemoryLow,
   openSevereError,
   openWarning,
   resolvedCaution,
@@ -337,5 +338,37 @@ describe("AlertScreen errors a server's error rule counted (VEY-61)", () => {
 
     expect(await screen.findByRole("heading", { level: 1 })).toBeVisible();
     expect(screen.queryByRole("region", { name: "Errors it counted" })).not.toBeInTheDocument();
+  });
+});
+
+describe("AlertScreen what Veyra saw of a machine's memory (VEY-106)", () => {
+  it("shows the free memory, the signal, SQL Server's memory, and max server memory with its fix, in both views", async () => {
+    for (const view of ["advanced", "simple"]) {
+      localStorage.setItem("veyra.view", view);
+      vi.mocked(api.alert).mockResolvedValue(openMemoryLow);
+
+      const { unmount } = renderAt(`/alerts/${openMemoryLow.id}`);
+
+      const seen = await screen.findByRole("region", { name: "What Veyra saw" });
+      expect(seen).toHaveTextContent("12 GB of 64 GB");
+      expect(seen).toHaveTextContent("110 times");
+      expect(seen).toHaveTextContent("never longer than a minute");
+      expect(seen).toHaveTextContent("Not set");
+      expect(seen).toHaveTextContent("SQL Server may take all 64 GB");
+      expect(seen).toHaveTextContent(/came and went within moments/);
+      expect(seen).toHaveTextContent("Set max server memory to 57 GB");
+      expect(seen).toHaveTextContent("N'max server memory (MB)', 58368;");
+      expect(within(seen).getByRole("button", { name: "What What Veyra saw means" })).toBeVisible();
+      unmount();
+    }
+  });
+
+  it("has no such card for other rules", async () => {
+    vi.mocked(api.alert).mockResolvedValue(openSevereError);
+
+    renderAt(`/alerts/${openSevereError.id}`);
+
+    expect(await screen.findByRole("heading", { level: 1 })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "What Veyra saw" })).not.toBeInTheDocument();
   });
 });

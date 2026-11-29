@@ -135,11 +135,16 @@ encrypted while it runs and deleted when it finishes.
 
 ### Template versions, Update, and Roll back
 
-The template carries its version in its header, such as `# veyra-template: sqlserver 0.3.0`, with the Collector it is
+The template carries its version in its header, such as `# veyra-template: sqlserver 0.3.1`, with the Collector it is
 tested with and the oldest SQL Server it reads. Veyra ships the current version and the one before it
-(`integrations/sqlserver/collector.0.2.1.yaml`). A new server takes the current version. A server still on 0.1.0 or
-0.2.0, which Veyra no longer ships, reads with 0.2.1: it reads what 0.2.0 did, and marks the security records of the
-agent's own sessions, so its own logins are not counted as failed logins (VEY-97).
+(`integrations/sqlserver/collector.0.3.0.yaml`). A new server takes the current version. A server still on a version
+Veyra no longer ships, 0.2.1 or older, reads with 0.3.0.
+
+0.3.1 fixes the indexes read (VEY-108). On a database with a multi-statement table-valued function, SQL Server
+refused the read (Msg 5238): `sys.indexes` lists the function's table, which the index usage functions do not
+take. The read now reads only tables and indexed views. It also gathers its rows before it sends any, so an error
+reaches Veyra and shows under the server's checks. Before, the Collector dropped an error that came once the rows had
+begun, and the Indexes tab stayed empty without saying why.
 
 0.3.0 reads less of a busy server (VEY-96; see [What each read costs](#what-each-read-costs)):
 
@@ -153,7 +158,7 @@ agent's own sessions, so its own logins are not counted as failed logins (VEY-97
 - The indexes read works on a server with databases of its own, including databases whose collation differs from
   the server's (VEY-102). Before 0.3.0 it failed there with a syntax error, so the Indexes tab stayed empty.
 
-A server rolled back to 0.2.1 reads as before, at the intervals its modules are set to.
+A server rolled back to 0.3.0 reads as before, at the intervals its modules are set to.
 
 On the integration page, **Update** moves a server to the current version and **Roll back** to the previous one. The
 agent reads with it from its next poll, and the change is recorded in the settings history with both versions. Agent
@@ -321,7 +326,8 @@ part of a connection string; `p@ss` becomes `p%40ss`.
   batch requests and deadlocks, under names ending in `.rate`. Veyra computes the rate from how the total changes, so
   deadlocks from before a window are never counted again. Deadlocks and the seconds waited per wait type are counted
   from how much the total rose, not from the rate, so one deadlock counts once however the samples fall in the minute
-  (VEY-103).
+  (VEY-103). A total restarts only when it falls, as when SQL Server restarts: the agent stamps the totals with its own
+  start time, so a restart of the agent alone counts nothing new (ADR 0033).
 - **Only the server.** On Windows the receiver also reads the local machine's performance counters, whatever server
   it is told to read. The `filter/connection-only` processor drops them, so the server's figures arrive once, and
   never another machine's.
@@ -447,7 +453,7 @@ Each rule has a switch and its levels on the **Settings** screen, under Alert ru
 | CPU taken by other processes | 25 % | 50 % | below caution |
 | Worker threads in use | 80 % | 95 % | below caution |
 | Memory grants waiting | 1 | 5 | none |
-| Machine low on memory | | low | memory again |
+| Machine low on memory, for 5 minutes in a row | | low | memory again |
 | Memory dump in the last day | | 1 | none for a day |
 | SQL Server Agent stopped | | stopped | running |
 | Restart in the last 15 minutes | | restarted | 15 minutes up |
@@ -467,6 +473,13 @@ A client's connection that closed or broke while it logged in or sent a request 
 and 17836) is severity 20 too, but says nothing of the server: usually the client gave up or timed out. The severe
 error rule leaves them out, and the Events tab shows them as cautions. The details of a severe error, memory error, or
 failed logins alert list each error the rule counted, with its number, severity, and message (VEY-61).
+
+The low-memory rule opens only when the machine signals low memory for 5 minutes in a row; Settings changes the
+minutes under "Held for". Windows signals for a moment now and then while plenty stays free, and SQL Server only
+trims its caches, so a single reading opened and resolved a warning every few minutes (VEY-106). Its details show
+what Veyra saw over the last day: the free memory and its lowest, how often and how long the signal came on, the
+memory SQL Server holds and aims for, and its max server memory. When max server memory is not set, or leaves the
+machine less than the larger of 4 GB and a tenth of its memory, they suggest a value with the statements to set it.
 
 Each of the Veyra agent's own logins makes SQL Server's security record note Windows error 5023, and an agent that
 restarts logs in with every reader at once. From template 0.2.1 the agent marks the records of its own sessions: a
@@ -555,5 +568,5 @@ logical reads (see [What each read costs](#what-each-read-costs)). It takes abou
 
 ```bash
 bash integrations/sqlserver/test/measure.sh                           # the current version
-bash integrations/sqlserver/test/measure.sh ../collector.0.2.1.yaml   # the previous one
+bash integrations/sqlserver/test/measure.sh ../collector.0.3.0.yaml   # the previous one
 ```

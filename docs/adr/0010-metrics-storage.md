@@ -1,7 +1,7 @@
 # 0010. Metrics storage: series and points in PostgreSQL
 
 Date: 2026-11-10
-Status: Accepted
+Status: Accepted; its restart rule for database servers superseded by 0033
 
 ## Context
 

@@ -123,6 +123,35 @@ public class DatabaseHealthTests
     }
 
     [Fact]
+    public async Task ListDatabasesAsync_AgentRestartWithADeadlockFromBefore_IsNoNewDeadlock()
+    {
+        // SQL Server's running total holds one deadlock from the morning. At 12:20 the agent restarted and stamped the
+        // total with its own start time; the total stayed at 1 (VEY-105).
+        var series = Add("sqlserver.deadlock.rate", [], _ => double.NaN);
+        var agentStart = new DateTimeOffset(2026, 11, 10, 12, 19, 50, TimeSpan.Zero);
+
+        for (var minute = 0; minute <= 30; minute++)
+        {
+            var start = new DateTimeOffset(2026, 11, 10, 12, minute, 0, TimeSpan.Zero);
+
+            _store.Buckets.Add(new MetricBucket(
+                series.Id,
+                start,
+                4,
+                1,
+                1,
+                start.AddSeconds(48),
+                minute >= 20 ? agentStart : series.FirstSeen,
+                1,
+                null));
+        }
+
+        var server = Assert.Single(await new MetricHealth(_store).ListDatabasesAsync(_now, default));
+
+        Assert.Equal((0d, 0d), (server.DeadlocksQuarter, server.DeadlocksHalfHour));
+    }
+
+    [Fact]
     public async Task ListDatabasesAsync_ServerSendingForTwoMinutes_HasNotBeenBlockedThroughout()
     {
         Add("sqlserver.processes.blocked", [], minute => minute >= 29 ? 3 : double.NaN);

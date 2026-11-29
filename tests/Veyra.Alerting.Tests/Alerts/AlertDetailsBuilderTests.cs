@@ -141,10 +141,70 @@ public class AlertDetailsBuilderTests(PostgresFixture postgres)
 
         var error = Assert.Single(details.ServerErrors!);
         Assert.Equal((824, 24, "SQL Server detected an I/O error"), (error.Error, error.Severity, error.Message));
+        Assert.Null(details.Memory);
         // From 15 minutes before it opened, the window the rule counts over, to now.
         Assert.Equal(
             ("microsoft.sql_server PC-01", "severe-errors", _opened.AddMinutes(-15), _clock.GetUtcNow()),
             _metrics.ErrorReads.Single());
+    }
+
+    [Fact]
+    public async Task BuildAsync_LowMemory_ShowsWhatVeyraSawAndSuggestsMaxServerMemory()
+    {
+        // PC-DRAZAN-2023: 64 GB, 12 GB free, the flag on for one minute at a time, and max server memory not set
+        // (VEY-106).
+        const double gib = 1024d * 1024 * 1024;
+        await using var database = await AlertingDatabase.CreateAsync(postgres);
+        var alert = await OpenAsync(database) with
+        {
+            Id = Guid.CreateVersion7(),
+            Rule = "db-os-memory-low",
+            Subject = AlertSubject.Database("microsoft.sql_server PC-01"),
+            Value = 1,
+            Peak = 1,
+            Threshold = 1,
+            Window = TimeSpan.FromMinutes(5),
+        };
+        await new AlertStore(database).InsertAsync(alert, CancellationToken.None);
+        _metrics.Memory = new MemoryPicture(
+            64 * gib,
+            12 * gib,
+            11.5 * gib,
+            13.6 * gib,
+            3.9 * gib,
+            4 * gib,
+            110,
+            110,
+            1,
+            2147483647);
+
+        var details = (await Builder(database).BuildAsync(alert.Id, CancellationToken.None))!;
+
+        var memory = details.Memory!;
+        Assert.Equal((110, 110, 1), (memory.FlagMinutes, memory.FlagTimes, memory.LongestMinutes));
+        Assert.Equal((64 * gib, 12 * gib), (memory.MachineBytes, memory.FreeBytes));
+        Assert.Null(memory.MaxServerMemoryMegabytes);
+        Assert.Equal(58_368, memory.SuggestedMaxMegabytes);
+        Assert.Contains("N'max server memory (MB)', 58368;", memory.Script);
+        // The day before now, as the alert is still open.
+        Assert.Equal(
+            ("microsoft.sql_server PC-01", "memory", _clock.GetUtcNow().AddDays(-1), _clock.GetUtcNow()),
+            _metrics.Reads.Single(read => read.Detail == "memory"));
+    }
+
+    [Theory]
+    [InlineData(32_768, null)]
+    [InlineData(65_536, 58_368)]
+    public void Memory_MaxServerMemoryAlreadyLeavingRoom_SuggestsNothing(double setMegabytes, int? expected)
+    {
+        const double gib = 1024d * 1024 * 1024;
+        var picture = new MemoryPicture(64 * gib, 12 * gib, 12 * gib, 8 * gib, 8 * gib, 8 * gib, 0, 0, 0, setMegabytes);
+
+        var memory = MemoryDetailsResponse.From(picture);
+
+        Assert.Equal(expected, memory.SuggestedMaxMegabytes);
+        Assert.Equal(setMegabytes, memory.MaxServerMemoryMegabytes);
+        Assert.Equal(expected is null, memory.Script is null);
     }
 
     [Fact]

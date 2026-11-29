@@ -46,6 +46,69 @@ public class CatalogRuleTests
     }
 
     [Fact]
+    public void Judge_FlagOnForOneReadingOfTheHold_OpensNothing()
+    {
+        // Windows' low-memory flag came on for one reading of the last five minutes, as it did every 11 minutes on
+        // PC-DRAZAN-2023 while 12 of 64 GB stayed free (VEY-106).
+        var rule = RuleCatalog.Find("db-os-memory-low")!;
+
+        var verdict = MetricRuleEvaluator.Judge(rule, Flag(0, 0, 0, 0, 1), null, 1, holdMinutes: 5);
+
+        Assert.Null(verdict.Severity);
+    }
+
+    [Fact]
+    public void Judge_FlagHeldThroughTheHold_OpensAWarningOverItsWindow()
+    {
+        var rule = RuleCatalog.Find("db-os-memory-low")!;
+
+        var verdict = MetricRuleEvaluator.Judge(rule, Flag(0, 1, 1, 1, 1, 1), null, 1, holdMinutes: 5);
+
+        Assert.Equal(AlertSeverity.Warning, verdict.Severity);
+        Assert.Equal(TimeSpan.FromMinutes(5), verdict.Window);
+    }
+
+    [Fact]
+    public void Judge_FlagWithFewerMinutesThanTheHold_OpensNothing()
+    {
+        var rule = RuleCatalog.Find("db-os-memory-low")!;
+
+        Assert.Null(MetricRuleEvaluator.Judge(rule, Flag(1, 1), null, 1, holdMinutes: 5).Severity);
+    }
+
+    [Theory]
+    [InlineData(1, AlertSeverity.Warning)]
+    [InlineData(0, null)]
+    public void Judge_OpenAlert_LastsWhileTheNewestReadingReachesTheLevel(double newest, AlertSeverity? expected)
+    {
+        var rule = RuleCatalog.Find("db-os-memory-low")!;
+
+        var verdict = MetricRuleEvaluator.Judge(
+            rule,
+            Flag(1, 1, 1, 0, newest),
+            null,
+            1,
+            holdMinutes: 5,
+            current: AlertSeverity.Warning);
+
+        Assert.Equal(expected, verdict.Severity);
+    }
+
+    [Fact]
+    public void HoldMinutes_LowMemoryHoldsFiveMinutesByDefault_AndSettingsChangeIt()
+    {
+        var rule = RuleCatalog.Find("db-os-memory-low")!;
+        var options = new AlertingOptions();
+
+        Assert.Equal(5, RuleCatalog.HoldMinutes(rule, options));
+        Assert.Equal(0, RuleCatalog.HoldMinutes(RuleCatalog.Find("db-head-blocker")!, options));
+
+        options.Catalog[rule.Setting] = new CatalogRuleOptions { HoldMinutes = 10 };
+
+        Assert.Equal(10, RuleCatalog.HoldMinutes(rule, options));
+    }
+
+    [Fact]
     public void Levels_SettingsInTheScreensUnit_AreTurnedIntoTheMeasuresUnit()
     {
         var rule = RuleCatalog.Find("db-open-transaction")!;
@@ -118,4 +181,8 @@ public class CatalogRuleTests
 
     private static DatabaseMeasure Measure(double value) =>
         new(_server, "production", "head-blocker-seconds", null, value);
+
+    // The flag's last minutes, oldest first; the newest is the measure's value.
+    private static DatabaseMeasure Flag(params double[] minutes) =>
+        new(_server, "production", "os-memory-low", null, minutes[^1]) { Minutes = minutes };
 }

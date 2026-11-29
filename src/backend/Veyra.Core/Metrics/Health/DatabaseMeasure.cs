@@ -20,4 +20,11 @@ public sealed record DatabaseMeasure(
     string? Environment,
     string Measure,
     string? Part,
-    double Value);
+    double Value)
+{
+    /// <summary>
+    /// The figure in each minute of the window read, oldest first, for a rule that opens only when its level holds for
+    /// some minutes (VEY-106). Empty for a figure about one part of a server.
+    /// </summary>
+    public IReadOnlyList<double> Minutes { get; init; } = [];
+}

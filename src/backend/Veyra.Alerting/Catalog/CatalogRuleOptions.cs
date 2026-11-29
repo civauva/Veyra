@@ -18,4 +18,10 @@ public sealed class CatalogRuleOptions
     /// The warning level, in the Settings screen's unit for the rule; <see langword="null"/> for the default.
     /// </summary>
     public double? Warning { get; set; }
+
+    /// <summary>
+    /// How many minutes in a row the level must be reached before an alert opens, for a rule that has a hold;
+    /// <see langword="null"/> for the default.
+    /// </summary>
+    public int? HoldMinutes { get; set; }
 }

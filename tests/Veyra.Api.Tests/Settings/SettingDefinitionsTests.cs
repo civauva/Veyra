@@ -203,7 +203,10 @@ public sealed class SettingDefinitionsTests
                     ? new[] { $"{section}:Warning" }
                     : new[] { $"{section}:Caution", $"{section}:Warning" };
 
-            return levels.Prepend($"{section}:Enabled");
+            // A rule with a hold also has its minutes, "Held for" (VEY-106).
+            var hold = rule.DefaultHoldMinutes > 0 ? new[] { $"{section}:HoldMinutes" } : [];
+
+            return levels.Prepend($"{section}:Enabled").Concat(hold);
         });
 
     // Every leaf property an options class binds, with its key and the default a fresh instance has.

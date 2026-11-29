@@ -277,7 +277,8 @@ internal static class RuleCatalog
             1,
             "{server}: the machine is low on memory",
             "{server}: the machine has memory again",
-            "Low:"),
+            "Low:",
+            DefaultHoldMinutes: 5),
         new(
             "db-memory-dump",
             "MemoryDump",
@@ -532,6 +533,29 @@ internal static class RuleCatalog
         var warning = options?.Warning is { } setWarning ? setWarning * rule.SettingScale : rule.DefaultWarning;
 
         return (rule.DefaultCaution is null ? null : caution, warning);
+    }
+
+    /// <summary>The most minutes a rule can wait for its level to hold: the minutes the measures are read over.</summary>
+    public const int MaxHoldMinutes = 15;
+
+    /// <summary>
+    /// How many minutes in a row a catalog rule's level must be reached before an alert opens; 0 for a rule without a
+    /// hold, which judges the newest reading alone (VEY-106).
+    /// </summary>
+    /// <param name="rule">The rule.</param>
+    /// <param name="settings">The Alerting settings.</param>
+    /// <returns>The minutes, at most <see cref="MaxHoldMinutes"/>.</returns>
+    public static int HoldMinutes(CatalogRule rule, AlertingOptions settings)
+    {
+        ArgumentNullException.ThrowIfNull(rule);
+        ArgumentNullException.ThrowIfNull(settings);
+
+        if (rule.DefaultHoldMinutes <= 0)
+        {
+            return 0;
+        }
+
+        return Math.Clamp(Options(rule, settings)?.HoldMinutes ?? rule.DefaultHoldMinutes, 1, MaxHoldMinutes);
     }
 
     private static CatalogRuleOptions? Options(CatalogRule rule, AlertingOptions settings) =>

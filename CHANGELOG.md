@@ -8,6 +8,27 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+## [0.5.4] - 2026-11-29
+
+The low-memory alert waits for memory to stay low and shows what Veyra saw, an agent restart raises no false
+alerts, and the Indexes tab fills on servers with table-valued functions.
+
+### Added
+
+- A low-memory alert shows what Veyra saw over the last day: the free memory and its lowest, how often and how long
+  the machine signalled, the memory SQL Server holds and aims for, and its max server memory, with a value to set and
+  the statements that set it when SQL Server may take the whole machine.
+
+### Fixed
+
+- When a database server's agent restarts, such as after Update on its integration page, Veyra no longer counts the
+  server's totals as new: no false deadlock alert, and no spike in its waits, I/O, or operations.
+- The machine low on memory alert opens only when the signal lasts 5 minutes in a row, so a moment that passes by
+  itself no longer opens and resolves a warning every few minutes. Settings changes the minutes under Held for.
+- SQL Server template 0.3.1: the Indexes tab fills on a server with a table-valued function in a database. The
+  indexes read failed there without a word; it now skips those functions, and any error it meets shows under the
+  server's checks.
+
 ## [0.5.3] - 2026-11-29
 
 Ignore an alert where it does not matter, let Veyra watch its own agents, and see the new brand. SQL Server is read

@@ -1,4 +1,5 @@
 using Veyra.Core.Metrics;
+using Veyra.Core.Telemetry;
 using Veyra.Query.Metrics;
 
 namespace Veyra.Query.Tests.Metrics;
@@ -73,6 +74,37 @@ public class MetricMathTests
         var bucket = Counter(0, 0) with { Total = 120 };
 
         Assert.Equal(120, MetricMath.Rises(Series(MetricTemporality.Delta), [bucket])[_noon]);
+    }
+
+    [Fact]
+    public void Rises_DatabaseServerTotalWithANewStartTime_IsNotARestart()
+    {
+        // The agent restarted and stamped SQL Server's running total with its own start; the total did not move
+        // (VEY-105).
+        var restarted = Counter(1, 1) with { LastStart = _noon.AddSeconds(50) };
+
+        var rises = MetricMath.Rises(DatabaseSeries(), [Counter(0, 1), restarted]);
+
+        Assert.Equal(0, rises[_noon.AddMinutes(1)]);
+    }
+
+    [Fact]
+    public void Rates_DatabaseServerTotalWithANewStartTime_IsTheIncreaseSinceTheBucketBefore()
+    {
+        var restarted = Counter(1, 900) with { LastStart = _noon.AddSeconds(50) };
+
+        var rates = MetricMath.Rates(DatabaseSeries(), [Counter(0, 600), restarted], _minute);
+
+        Assert.Equal(5, rates[_noon.AddMinutes(1)]);
+    }
+
+    [Fact]
+    public void Rises_DatabaseServerTotalThatFell_IsARestart()
+    {
+        // SQL Server itself restarted: its totals start again from zero.
+        var rises = MetricMath.Rises(DatabaseSeries(), [Counter(0, 40), Counter(1, 2)]);
+
+        Assert.Equal(2, rises[_noon.AddMinutes(1)]);
     }
 
     [Fact]
@@ -151,6 +183,14 @@ public class MetricMathTests
         new Dictionary<string, string>(),
         _noon,
         _noon);
+
+    private static MetricSeries DatabaseSeries() =>
+        Series(MetricTemporality.Cumulative) with
+        {
+            Name = "sqlserver.deadlock.rate",
+            ServiceName = null,
+            Block = TelemetryBlock.Database("microsoft.sql_server", "sql-prod-01"),
+        };
 
     private static MetricBucket Counter(int minute, double value) => new(
         1,

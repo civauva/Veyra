@@ -189,6 +189,9 @@ const totals = indexes.find((row) => row.row_type === "usage" && row.index_name 
 expect(indexes.some((row) => row.row_type === "usage" && row.database_name === "shop"), "no index of shop arrived");
 expect(totals !== undefined && totals.database_name === "reporting" && totals.table_name === "dbo.Totals"
   && totals.key_columns === "Region", `reporting's index did not arrive whole: ${JSON.stringify(totals)}`);
+// reporting also has a table-valued function with a key, which the usage functions refuse: the read leaves it out, and
+// reporting's index after it still arrives (VEY-108).
+expect(!indexes.some((row) => row.table_name === "dbo.SplitList"), "the function's table arrived as an index");
 
 // The machine and the backup history (ADR 0025): the seed took a full, a differential, and a log backup of shop.
 expect((value("sqlserver.os.memory.total") ?? 0) > 0, "the machine's memory never arrived");

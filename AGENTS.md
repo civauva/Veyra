@@ -46,6 +46,7 @@ Do not re-open these without a new ADR (see section 7).
 | Versions | One version in Directory.Build.props; CHANGELOG.md served in the app; notice of a newer build | `docs/adr/0030` |
 | Ignoring alerts | Ignore a line or a rule on a target, with an end; everywhere is the rule's switch | `docs/adr/0031` |
 | Watching agents | Agents ship warnings only; their lines are Advanced; a rule alerts when one loses telemetry | `docs/adr/0032` |
+| Server totals | A database server's running totals restart only when they fall, not on an agent restart | `docs/adr/0033` |
 | Monitoring scope | Targets, supported versions, and retention | `docs/architecture/monitoring-scope.md` |
 | Tech stack | Libraries and tools beyond the ADRs | `docs/architecture/tech-stack.md` |
 

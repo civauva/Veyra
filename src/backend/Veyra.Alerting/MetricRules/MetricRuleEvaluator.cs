@@ -98,17 +98,35 @@ internal sealed class MetricRuleEvaluator(
     /// <param name="measure">The subject's measure.</param>
     /// <param name="caution">The caution level, or <see langword="null"/> when the rule has none.</param>
     /// <param name="warning">The warning level.</param>
+    /// <param name="holdMinutes">
+    /// How many minutes in a row the level must be reached before an alert opens; 0 judges the newest reading alone.
+    /// </param>
+    /// <param name="current">The severity of the open alert, or <see langword="null"/> when none is open.</param>
     /// <returns>What the rule decided.</returns>
-    public static RuleVerdict Judge(CatalogRule rule, DatabaseMeasure measure, double? caution, double warning)
+    public static RuleVerdict Judge(
+        CatalogRule rule,
+        DatabaseMeasure measure,
+        double? caution,
+        double warning,
+        int holdMinutes = 0,
+        AlertSeverity? current = null)
     {
         ArgumentNullException.ThrowIfNull(rule);
         ArgumentNullException.ThrowIfNull(measure);
 
-        bool Reaches(double level) => rule.LowerIsWorse ? measure.Value <= level : measure.Value >= level;
+        bool Reaches(double value, double level) => rule.LowerIsWorse ? value <= level : value >= level;
 
-        AlertSeverity? severity = Reaches(warning)
+        // A new alert waits for the level to hold through every minute of the hold, so a flag that comes on for one
+        // reading opens nothing (VEY-106). An open alert lasts while the newest reading still reaches its level.
+        IReadOnlyList<double> judged = holdMinutes > 1 && current is null
+            ? measure.Minutes.Count >= holdMinutes ? [.. measure.Minutes.TakeLast(holdMinutes)] : []
+            : [measure.Value];
+
+        bool Held(double level) => judged.Count > 0 && judged.All(value => Reaches(value, level));
+
+        AlertSeverity? severity = Held(warning)
             ? AlertSeverity.Warning
-            : caution is { } level && Reaches(level) ? AlertSeverity.Caution : null;
+            : caution is { } level && Held(level) ? AlertSeverity.Caution : null;
 
         return new RuleVerdict(
             rule.Id,
@@ -117,7 +135,7 @@ internal sealed class MetricRuleEvaluator(
             severity,
             measure.Value,
             severity == AlertSeverity.Caution ? caution!.Value : warning,
-            TimeSpan.Zero);
+            TimeSpan.FromMinutes(holdMinutes));
     }
 
     // Every catalog rule over the figures the Query module measured, read once for all rules.
@@ -138,6 +156,7 @@ internal sealed class MetricRuleEvaluator(
         foreach (var rule in rules)
         {
             var (caution, warning) = RuleCatalog.Levels(rule, settings);
+            var hold = RuleCatalog.HoldMinutes(rule, settings);
 
             await ApplyAsync(
                 rule.Id,
@@ -146,7 +165,7 @@ internal sealed class MetricRuleEvaluator(
                     .Select(measure => (
                         new Key(measure.Environment, AlertSubject.Database(measure.Server.Name, measure.Part)),
                         measure))),
-                (measure, _) => Judge(rule, measure, caution, warning),
+                (measure, current) => Judge(rule, measure, caution, warning, hold, current?.Severity),
                 now,
                 cancellationToken);
         }

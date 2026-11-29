@@ -1,10 +1,12 @@
+using Veyra.Core.Alerts;
 using Veyra.Core.Metrics;
 
 namespace Veyra.Query.Metrics;
 
 /// <summary>
 /// Turns stored buckets into what charts show (ADR 0010): rates of counters, levels of gauges, and increases of
-/// histograms. Cumulative values are compared with the bucket before; a lower value or a new start time is a restart.
+/// histograms. Cumulative values are compared with the bucket before; a lower value or a new start time is a restart,
+/// except that a database server's own running totals restart only when they fall (ADR 0033).
 /// </summary>
 internal static class MetricMath
 {
@@ -35,7 +37,7 @@ internal static class MetricMath
             return rates;
         }
 
-        foreach (var step in Steps(buckets))
+        foreach (var step in Steps(series, buckets))
         {
             rates[step.Start] = step.Increase / step.Seconds;
         }
@@ -70,7 +72,7 @@ internal static class MetricMath
             return rises;
         }
 
-        foreach (var step in Steps(buckets))
+        foreach (var step in Steps(series, buckets))
         {
             rises[step.Start] = step.Increase;
         }
@@ -176,10 +178,15 @@ internal static class MetricMath
 
     // A cumulative series restarted when its value fell or its start time changed.
     // What a cumulative sum added from each bucket's last point to the next's, and over how many seconds. A value
-    // below the one before, or a new start time, is a restart: the new value is then all that was added.
+    // below the one before, or a new start time, is a restart: the new value is then all that was added. A database
+    // server's own running total restarts only when it falls: the start time on it is the agent's, which restarts on
+    // its own while the server's total runs on (ADR 0033).
     private static IEnumerable<(DateTimeOffset Start, double Increase, double Seconds)> Steps(
+        MetricSeries series,
         IReadOnlyList<MetricBucket> buckets)
     {
+        var serverTotal = series.Block?.Kind == AlertBlockKind.Database;
+
         for (var index = 1; index < buckets.Count; index++)
         {
             var previous = buckets[index - 1];
@@ -191,7 +198,9 @@ internal static class MetricMath
                 continue;
             }
 
-            var increase = Restarted(previous, current, value < before) ? value : value - before;
+            var fell = value < before;
+            var restarted = serverTotal ? fell : Restarted(previous, current, fell);
+            var increase = restarted ? value : value - before;
 
             yield return (current.Start, increase, seconds);
         }

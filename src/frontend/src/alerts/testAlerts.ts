@@ -405,6 +405,37 @@ export const openSevereError: AlertDetails = {
 };
 
 /**
+ * A low-memory warning on a developer's PC, as on PC-DRAZAN-2023 (VEY-106): 64 GB with 12 GB free, Windows' flag on
+ * for a minute at a time, SQL Server trimming its target for a moment, and max server memory not set.
+ */
+export const openMemoryLow: AlertDetails = {
+  ...openSevereError,
+  id: "0193a2b4-0000-7000-8000-000000000106",
+  rule: "db-os-memory-low",
+  serverErrors: null,
+  memory: {
+    machineBytes: 64 * 1024 ** 3,
+    freeBytes: 12 * 1024 ** 3,
+    freeLowestBytes: 11.5 * 1024 ** 3,
+    targetBytes: 13.6 * 1024 ** 3,
+    targetLowestBytes: 3.9 * 1024 ** 3,
+    committedBytes: 4 * 1024 ** 3,
+    flagMinutes: 110,
+    flagTimes: 110,
+    longestMinutes: 1,
+    maxServerMemoryMegabytes: null,
+    maxServerMemoryRead: true,
+    suggestedMaxMegabytes: 58368,
+    script: [
+      "EXEC sys.sp_configure N'show advanced options', 1;",
+      "RECONFIGURE;",
+      "EXEC sys.sp_configure N'max server memory (MB)', 58368;",
+      "RECONFIGURE;",
+    ].join("\n"),
+  },
+};
+
+/**
  * What surrounds the payments-gateway warning (ADR 0029): its service failing, the database it calls in caution, the
  * host it runs on, and the warnings and errors they logged from an hour before it opened.
  */

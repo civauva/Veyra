@@ -15,7 +15,7 @@ supersedes the old one and update both status lines.
 | [0007](0007-home-dashboards-blocks-and-groups.md) | Home dashboards on a shared block and group model | Accepted; its top bar superseded by 0013, its shell split by 0021 |
 | [0008](0008-authentication-roles-and-ingestion-keys.md) | Authentication, roles, and ingestion keys | Accepted |
 | [0009](0009-alert-notifications.md) | Alert notifications: channels, a delivery outbox, and the webhook payload | Accepted |
-| [0010](0010-metrics-storage.md) | Metrics storage: series and points in PostgreSQL | Accepted |
+| [0010](0010-metrics-storage.md) | Metrics storage: series and points in PostgreSQL | Accepted; its restart rule for database servers superseded by 0033 |
 | [0011](0011-two-factor-sign-in.md) | Two-factor sign-in, sessions, and sign-in history | Accepted |
 | [0012](0012-metric-alert-rules-and-alert-subjects.md) | Metric alert rules, alerts on hosts, and alert history | Accepted |
 | [0013](0013-left-sidebar-navigation.md) | Left sidebar navigation | Accepted; the Forecast look's shell since 0021 |
@@ -38,6 +38,7 @@ supersedes the old one and update both status lines.
 | [0030](0030-versions-and-release-notes.md) | Versions, release notes in the app, and the notice of a newer version | Accepted |
 | [0031](0031-ignoring-alerts.md) | Ignoring an alert on one line, on one target, or everywhere | Accepted |
 | [0032](0032-veyra-watches-its-agents.md) | Veyra watches its agents, so people do not have to | Accepted |
+| [0033](0033-server-totals-restart-when-they-fall.md) | A database server's running totals restart only when they fall | Accepted |
 
 ## Template
 

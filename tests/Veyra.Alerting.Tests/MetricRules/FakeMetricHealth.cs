@@ -19,6 +19,8 @@ internal sealed class FakeMetricHealth : IMetricHealth
 
     public LatencyHistory LatencyHistory { get; set; } = new(TimeSpan.FromMinutes(1), [], []);
 
+    public MemoryPicture Memory { get; set; } = new(null, null, null, null, null, null, 0, 0, 0, null);
+
     public List<(string Name, string? Detail, DateTimeOffset Start, DateTimeOffset End)> Reads { get; } = [];
 
     public int ListCalls { get; private set; }
@@ -60,6 +62,17 @@ internal sealed class FakeMetricHealth : IMetricHealth
         ListCalls++;
 
         return Task.FromResult(Latencies);
+    }
+
+    public Task<MemoryPicture> ReadMemoryAsync(
+        string server,
+        DateTimeOffset periodStart,
+        DateTimeOffset periodEnd,
+        CancellationToken cancellationToken)
+    {
+        Reads.Add((server, "memory", periodStart, periodEnd));
+
+        return Task.FromResult(Memory);
     }
 
     public Task<DiskHistory> ReadDiskAsync(
