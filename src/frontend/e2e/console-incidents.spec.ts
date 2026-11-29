@@ -19,7 +19,10 @@ test.describe("Console Incidents (VEY-76)", () => {
 
     await list.getByRole("link", { name: "CustomerSync error rate 8.4%" }).click();
     await expect(page).toHaveURL(/\/incidents\/inc-42/);
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("CustomerSync error rate 8.4%");
+    // The title is two lines (VEY-90): what it is about, then what happened.
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      "Service CustomerSync: Error rate 8.4% Warning · ongoing",
+    );
   });
 
   test("shows every part of the reference, without scrolling sideways", async ({ page }) => {

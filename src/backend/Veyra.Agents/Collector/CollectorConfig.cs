@@ -286,9 +286,23 @@ internal static partial class CollectorConfig
             { "receivers", receivers },
             { "processors", processors },
             { "exporters", exporters },
-            { "service", new YamlMappingNode { { "pipelines", pipelines } } },
+            { "service", Service(pipelines) },
         };
     }
+
+    /// <summary>
+    /// The <c>service</c> section: the pipelines, and the agent's own logs at Warn and worse (VEY-94). The agent sends
+    /// its own logs to Veyra (ADR 0019); its Info lines, such as "Memory usage after GC.", are nothing for people to act
+    /// on, while its warnings and errors tell when it loses telemetry or cannot read what it watches.
+    /// </summary>
+    /// <param name="pipelines">The pipelines.</param>
+    /// <returns>The section.</returns>
+    private static YamlMappingNode Service(YamlMappingNode pipelines) =>
+        new()
+        {
+            { "telemetry", new YamlMappingNode { { "logs", new YamlMappingNode { { "level", "warn" } } } } },
+            { "pipelines", pipelines },
+        };
 
     // One PostgreSQL server's reads from integrations/postgres (VEY-33): each receiver, processor that names the
     // server, and pipeline named after the server's ID, as a SQL Server's are. Its other processors and its exporter
@@ -449,23 +463,18 @@ internal static partial class CollectorConfig
             { "exporters", new YamlMappingNode { { "nop", new YamlMappingNode() } } },
             {
                 "service",
-                new YamlMappingNode
-                {
+                Service(
+                    new YamlMappingNode
                     {
-                        "pipelines",
-                        new YamlMappingNode
                         {
+                            "logs/idle",
+                            new YamlMappingNode
                             {
-                                "logs/idle",
-                                new YamlMappingNode
-                                {
-                                    { "receivers", new YamlSequenceNode(new YamlScalarNode("nop")) },
-                                    { "exporters", new YamlSequenceNode(new YamlScalarNode("nop")) },
-                                }
-                            },
-                        }
-                    },
-                }
+                                { "receivers", new YamlSequenceNode(new YamlScalarNode("nop")) },
+                                { "exporters", new YamlSequenceNode(new YamlScalarNode("nop")) },
+                            }
+                        },
+                    })
             },
         };
 
@@ -550,7 +559,7 @@ internal static partial class CollectorConfig
 
         foreach (var (name, body) in receivers)
         {
-            if (body is not null && Shape(name, body, server.Choices) is { } shaped)
+            if (body is not null && Shape(name, body, template, server.Choices) is { } shaped)
             {
                 yield return (name, shaped);
             }
@@ -558,12 +567,15 @@ internal static partial class CollectorConfig
     }
 
     // A receiver as its module's choice wants it (ADR 0028). Switched off, it keeps only the reads that always run,
-    // at the template's interval, or is left out. At another interval than the module's default, each receiver keeps
-    // its ratio to the module's first one: Core at 30 seconds reads the sqlserver receiver every 30 seconds and the
-    // minute's queries every 2 minutes. At the default, the receiver is the template's, word for word.
+    // at the template's interval, or is left out. At another interval than the template's own for the module, each
+    // receiver keeps its ratio to the module's first one: Core at 30 seconds reads the sqlserver receiver every 30
+    // seconds and the minute's queries every 2 minutes. At the template's own, the receiver is the template's, word for
+    // word. The ratio is to the template's interval, not the module's default, because the previous version may read
+    // at another one (VEY-96: before 0.3.0 the live view was read every 10 seconds, from 0.3.0 every 30).
     private static YamlMappingNode? Shape(
         string name,
         YamlMappingNode receiver,
+        YamlMappingNode template,
         IReadOnlyList<SqlServerModuleChoice> choices)
     {
         var module = SqlServerModules.ModuleOf(name);
@@ -574,17 +586,39 @@ internal static partial class CollectorConfig
             return AlwaysRun(receiver);
         }
 
-        if (choice.IntervalSeconds == module.DefaultIntervalSeconds
+        var own = OwnInterval(module, template);
+
+        if (choice.IntervalSeconds == own
             || !receiver.Children.TryGetValue(new YamlScalarNode("collection_interval"), out var interval))
         {
             return receiver;
         }
 
-        var seconds = Seconds(Text(interval)) * (double)choice.IntervalSeconds / module.DefaultIntervalSeconds;
+        var seconds = Seconds(Text(interval)) * (double)choice.IntervalSeconds / own;
 
         return new YamlMappingNode(receiver.Children.Select(pair => Text(pair.Key) == "collection_interval"
             ? new KeyValuePair<YamlNode, YamlNode>(pair.Key, new YamlScalarNode(Interval(seconds)))
             : pair));
+    }
+
+    // The interval a template reads a module at: its first receiver's, or the module's default when the template has
+    // none of the module's receivers.
+    private static double OwnInterval(SqlServerModule module, YamlMappingNode template)
+    {
+        var receivers = Mapping(template, "receivers");
+
+        foreach (var name in module.Receivers)
+        {
+            if (receivers.Children.TryGetValue(new YamlScalarNode(name), out var receiver)
+                && ((YamlMappingNode)receiver).Children.TryGetValue(
+                    new YamlScalarNode("collection_interval"),
+                    out var interval))
+            {
+                return Seconds(Text(interval));
+            }
+        }
+
+        return module.DefaultIntervalSeconds;
     }
 
     // A receiver of a module that is off, with only its reads that always run, or null when it has none.

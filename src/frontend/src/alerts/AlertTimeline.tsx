@@ -58,7 +58,12 @@ export function AlertTimeline({ alert }: AlertTimelineProps) {
 }
 
 function EventRow({ event, rule, day }: { event: AlertEvent; rule: AlertRule; day: string }) {
-  const tone = event.kind === "Resolved" ? "resolved" : event.severity === "Warning" ? "warning" : "caution";
+  const tone =
+    event.kind === "Resolved" || event.kind === "Ignored"
+      ? "resolved"
+      : event.severity === "Warning"
+        ? "warning"
+        : "caution";
 
   return (
     <li className={`timeline-row event ${tone}`}>
@@ -134,6 +139,8 @@ function eventMeasure(rule: AlertRule, value: number): string {
       return `no backup for ${formatMeasure(rule, value)}`;
     case "db-agent-job":
       return `last run ${formatMeasure(rule, value)}`;
+    case "agent-loss":
+      return `lost ${formatMeasure(rule, value)}`;
     case "db-connections":
       return `${formatMeasure(rule, value)} of the maximum`;
     case "db-wraparound":

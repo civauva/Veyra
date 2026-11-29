@@ -16,6 +16,9 @@ namespace Veyra.Query.Logs;
 /// <param name="Host">The hosts, from repeated <c>host</c> (ADR 0024).</param>
 /// <param name="Level">The exact levels, from repeated <c>level</c> (ADR 0024).</param>
 /// <param name="Q">The query of the log bar, from <c>q</c> (ADR 0024).</param>
+/// <param name="Simple">
+/// Whether the Simple view asks, from <c>simple</c>: it leaves out the Veyra agent's own lines (ADR 0032).
+/// </param>
 internal sealed record LogFilterParameters(
     LogSeverity? Severity,
     string[]? Service,
@@ -26,4 +29,5 @@ internal sealed record LogFilterParameters(
     string[]? Attribute,
     string[]? Host,
     LogSeverity[]? Level,
-    string? Q);
+    string? Q,
+    bool Simple = false);

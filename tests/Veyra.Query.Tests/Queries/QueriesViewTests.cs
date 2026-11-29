@@ -19,6 +19,7 @@ public class QueriesViewTests
     private static readonly TelemetryBlock _server = TelemetryBlock.Database("microsoft.sql_server", "sql-prod-01");
 
     private readonly FakeMetricSearch _store = new();
+    private readonly FakeActivitySearch _activity = new();
 
     [Fact]
     public async Task ListAsync_SystemStatements_AreMarked()
@@ -140,10 +141,60 @@ public class QueriesViewTests
         Assert.StartsWith("0xD", simple.Busiest!.QueryHash, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task ListAsync_TextSentApart_IsReadFromTheStatementsRecord()
+    {
+        // From template 0.3.0 the series carry no text; it comes as a record per query hash, kept once a day, so the
+        // newest may be from the day before the window (VEY-96).
+        AddStatement("0xA1", "shop", "", seconds: 2);
+        AddText("0xA1", "SELECT * FROM dbo.Orders WHERE CustomerId = 7", _now.AddHours(-20));
+        AddText("0xA1", "SELECT * FROM dbo.Orders WHERE CustomerId = 3", _now.AddMinutes(-5));
+
+        var tab = await ListAsync(new QueryListing(System: false));
+
+        Assert.Equal("SELECT * FROM dbo.Orders WHERE CustomerId = 3", Assert.Single(tab.Statements).Text);
+    }
+
+    [Fact]
+    public async Task ListAsync_SystemStatementWithItsTextSentApart_IsHidden()
+    {
+        AddStatement("0xA1", "shop", "", seconds: 2);
+        AddStatement("0xC3", "shop", "", seconds: 3);
+        AddText("0xA1", "SELECT * FROM dbo.Orders WHERE CustomerId = @id", _now.AddMinutes(-5));
+        AddText("0xC3", "delete top(@batch_size) from sys.[change_tracking_2089058478]", _now.AddMinutes(-5));
+
+        var tab = await ListAsync(new QueryListing(System: false));
+
+        Assert.Equal(["0xA1"], tab.Statements.Select(statement => statement.QueryHash));
+        Assert.Equal(1, tab.HiddenStatements.Count);
+    }
+
+    [Fact]
+    public async Task QueryAsync_TextSentApart_IsReadFromTheStatementsRecord()
+    {
+        AddStatement("0xA1", "shop", "", seconds: 2);
+        AddText("0xA1", "SELECT * FROM dbo.Orders", _now.AddMinutes(-5));
+
+        var page = await Builder().QueryAsync("microsoft.sql_server", "sql-prod-01", "0xA1", "1h", default);
+
+        Assert.Equal("SELECT * FROM dbo.Orders", page!.Text);
+    }
+
     private Task<QueriesResponse> ListAsync(QueryListing listing) =>
         Builder().ListAsync("microsoft.sql_server", "sql-prod-01", "1h", listing, default);
 
-    private QueriesViewBuilder Builder() => new(_store, new NoActivity(), new FakeTimeProvider(_now));
+    private QueriesViewBuilder Builder() => new(_store, _activity, new FakeTimeProvider(_now));
+
+    // A statement's text as template 0.3.0 sends it: a record keyed by its query hash.
+    private void AddText(string hash, string text, DateTimeOffset at) =>
+        _activity.Records.Add(new ActivityRecord(
+            _server.Name,
+            "production",
+            at,
+            StatementTexts.Kind,
+            hash,
+            new Dictionary<string, string> { ["database_name"] = "shop" },
+            text));
 
     // A statement as the agent sends it: one minute of the given time, with the given runs, CPU, and reads.
     private void AddStatement(
@@ -197,58 +248,5 @@ public class QueriesViewTests
 
             _store.Point(series, _baseline.AddMinutes(1), value);
         }
-    }
-
-    // The activity store, with nothing in it: no plans and no Query Store rows.
-    private sealed class NoActivity : IDatabaseActivitySearch
-    {
-        public Task<SessionSnapshot?> GetSessionsAsync(
-            string block,
-            DateTimeOffset at,
-            TimeSpan maxAge,
-            CancellationToken cancellationToken) =>
-            Task.FromResult<SessionSnapshot?>(null);
-
-        public Task<IReadOnlyList<SessionSnapshot>> ListLatestSessionsAsync(
-            DateTimeOffset now,
-            TimeSpan maxAge,
-            CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<SessionSnapshot>>([]);
-
-        public Task<IReadOnlyList<ActivityRecord>> ListRecordsAsync(
-            string block,
-            string kind,
-            DateTimeOffset periodStart,
-            DateTimeOffset periodEnd,
-            IReadOnlyCollection<string>? keys,
-            int limit,
-            CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<ActivityRecord>>([]);
-
-        public Task<IReadOnlyList<ActivityRecord>> ListRecordsMatchingAsync(
-            string block,
-            string kind,
-            DateTimeOffset periodStart,
-            DateTimeOffset periodEnd,
-            ActivityAttributeMatch match,
-            int limit,
-            CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<ActivityRecord>>([]);
-
-        public Task<IReadOnlyList<SessionSample>> ListBlockingAsync(
-            string block,
-            DateTimeOffset periodStart,
-            DateTimeOffset periodEnd,
-            int limit,
-            CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<SessionSample>>([]);
-
-        public Task<IReadOnlyList<SessionCaller>> ListCallersAsync(
-            string block,
-            string queryHash,
-            DateTimeOffset periodStart,
-            DateTimeOffset periodEnd,
-            CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<SessionCaller>>([]);
     }
 }

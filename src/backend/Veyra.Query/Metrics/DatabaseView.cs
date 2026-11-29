@@ -142,10 +142,9 @@ internal static class DatabaseView
     {
         ArgumentNullException.ThrowIfNull(data);
 
-        var seconds = data.Window.Bucket.TotalSeconds;
-
-        return data.Rates(data.Named(SqlServerNames.DeadlockRate, MetricNames.PostgresDeadlocks))
-            .ToDictionary(pair => pair.Key, pair => pair.Value * seconds);
+        // What the totals rose by in each bucket, not a rate times the bucket's width: that made one deadlock four
+        // when the newest bucket's only point came 15 seconds after the bucket before's (VEY-103).
+        return data.Rises(data.Named(SqlServerNames.DeadlockRate, MetricNames.PostgresDeadlocks));
     }
 
     /// <summary>The newest value of a metric's series, per value of an attribute, such as per database.</summary>
@@ -371,7 +370,9 @@ internal static class DatabaseView
                 var first = statement.First();
 
                 return (
-                    Text: MetricNames.Attribute(first, "query_text") ?? "",
+                    Text: MetricNames.Attribute(first, "query_text") is { Length: > 0 } carried
+                        ? carried
+                        : statements.Texts.GetValueOrDefault(statement.Key.Hash) ?? "",
                     statement.Key.Database,
                     Agent: MetricNames.Attribute(first, "agent") == "true",
                     Seconds: Sum(SqlServerNames.StatementElapsed),

@@ -92,8 +92,53 @@ public partial class CollectorConfigIntegrationTests
             _connection,
             [new SqlServerTarget(_prod with { TemplateVersion = SqlServerTemplates.Previous.Version }, "a")]);
 
-        // 0.2.0 changed only the template's header; what the agent reads is the same.
-        Assert.Equal(current, previous);
+        // 0.3.0 reads deadlocks and events in one read, from a bookmark; 0.2.1 read them apart (VEY-96).
+        Assert.NotEqual(current, previous);
+        Assert.Contains("veyra-agent: deadlocks", previous, StringComparison.Ordinal);
+        Assert.DoesNotContain("veyra-agent: deadlocks", current, StringComparison.Ordinal);
+        Assert.Contains("tracking_column: bookmark", current, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Build_Events_MarkTheSecurityRecordsOfTheAgentsOwnSessions()
+    {
+        var text = CollectorConfig.Build(_connection, [new SqlServerTarget(_prod, "a")]);
+        var events = EventsQuery(text);
+
+        // A record counts as the agent's own only when its session is one of the agent's and logged in at that moment,
+        // so a reused session ID never hides another login's failure.
+        Assert.Contains("data[@name=\"session_id\"]", events, StringComparison.Ordinal);
+        Assert.Contains("program_name = N'veyra-collector'", events, StringComparison.Ordinal);
+        Assert.Contains("login_time", events, StringComparison.Ordinal);
+        var columns = (YamlSequenceNode)((YamlMappingNode)((YamlSequenceNode)EventsEntry(text)["logs"]).Children[0])
+            ["attribute_columns"];
+        Assert.Contains("own", columns.Children.Select(child => ((YamlScalarNode)child).Value));
+    }
+
+    [Fact]
+    public void Build_PreviousVersionAtTheDefaults_ReadsAtTheIntervalsTheServerShows()
+    {
+        var server = _prod with { TemplateVersion = SqlServerTemplates.Previous.Version };
+
+        var root = Parse(CollectorConfig.Build(_connection, [new SqlServerTarget(server, "a")]));
+
+        // 0.2.1 read the live view every 10 seconds; the module's default is now 30, and the server says so.
+        Assert.Equal("30s", Scalar(root, "receivers", $"sqlquery/live/{_suffix}", "collection_interval"));
+        Assert.Equal("15s", Scalar(root, "receivers", $"sqlserver/{_suffix}", "collection_interval"));
+    }
+
+    [Fact]
+    public void Build_PreviousVersionAtTenSeconds_IsItsTemplateWordForWord()
+    {
+        var server = _prod with
+        {
+            TemplateVersion = SqlServerTemplates.Previous.Version,
+            Modules = With("activity", enabled: true, seconds: 10),
+        };
+
+        var root = Parse(CollectorConfig.Build(_connection, [new SqlServerTarget(server, "a")]));
+
+        Assert.Equal("10s", Scalar(root, "receivers", $"sqlquery/live/{_suffix}", "collection_interval"));
     }
 
     [Fact]
@@ -134,7 +179,7 @@ public partial class CollectorConfigIntegrationTests
         Assert.Equal("30s", Scalar(root, "receivers", $"sqlserver/{_suffix}", "collection_interval"));
         Assert.Equal("2m", Scalar(root, "receivers", $"sqlquery/{_suffix}", "collection_interval"));
         Assert.Equal("2m", Scalar(root, "receivers", $"sqlquery/server/{_suffix}", "collection_interval"));
-        Assert.Equal("10s", Scalar(root, "receivers", $"sqlquery/live/{_suffix}", "collection_interval"));
+        Assert.Equal("30s", Scalar(root, "receivers", $"sqlquery/live/{_suffix}", "collection_interval"));
     }
 
     [Fact]
@@ -215,8 +260,8 @@ public partial class CollectorConfigIntegrationTests
     [Fact]
     public void Templates_CurrentAndPrevious_StateTheirVersionCollectorAndSqlServer()
     {
-        Assert.Equal("0.2.0", SqlServerTemplates.Current.Version);
-        Assert.Equal("0.1.0", SqlServerTemplates.Previous.Version);
+        Assert.Equal("0.3.0", SqlServerTemplates.Current.Version);
+        Assert.Equal("0.2.1", SqlServerTemplates.Previous.Version);
         Assert.Equal("otelcol-contrib 0.140", SqlServerTemplates.Current.CollectorCompatibility);
         Assert.Equal("SQL Server 2019", SqlServerTemplates.Current.MinimumSqlServer);
         Assert.Null(SqlServerTemplates.Find("0.0.9"));
@@ -235,17 +280,67 @@ public partial class CollectorConfigIntegrationTests
             {
                 Assert.True(SqlServerModules.Names(((YamlScalarNode)name).Value!), $"{name} has no module.");
             }
+        }
 
-            foreach (var module in SqlServerModules.All)
+        // The previous version may read at other intervals; a server's choice scales from its own (VEY-96).
+        var current = (YamlMappingNode)SqlServerTemplates.Current.Root["receivers"];
+
+        foreach (var module in SqlServerModules.All)
+        {
+            var first = module.Receivers
+                .Select(receiver => new YamlScalarNode(receiver))
+                .First(current.Children.ContainsKey);
+            var interval = ((YamlScalarNode)((YamlMappingNode)current[first])["collection_interval"]).Value!;
+
+            Assert.Equal(module.DefaultIntervalSeconds, Seconds(interval));
+            Assert.Contains(module.DefaultIntervalSeconds, module.Choices);
+        }
+    }
+
+    [Fact]
+    public void Template_EveryRead_GivesWayToTheServersOwnWork()
+    {
+        var receivers = (YamlMappingNode)SqlServerTemplates.Current.Root["receivers"];
+        var queries = receivers.Children.Values
+            .Cast<YamlMappingNode>()
+            .Where(receiver => receiver.Children.ContainsKey(new YamlScalarNode("queries")))
+            .SelectMany(receiver => ((YamlSequenceNode)receiver["queries"]).Children.Cast<YamlMappingNode>())
+            .Select(query => ((YamlScalarNode)query["sql"]).Value!)
+            .ToList();
+
+        Assert.NotEmpty(queries);
+        Assert.All(queries, sql =>
+        {
+            // A read takes no shared locks, waits at most five seconds for any other, and is the one SQL Server ends
+            // in a deadlock (VEY-96).
+            Assert.Matches(Guards(), sql);
+        });
+    }
+
+    [Fact]
+    public void Template_EveryMetricsReceiver_GivesUpBeforeItsNextRead()
+    {
+        var receivers = (YamlMappingNode)SqlServerTemplates.Current.Root["receivers"];
+
+        foreach (var (name, body) in receivers.Children)
+        {
+            var receiver = (YamlMappingNode)body;
+            var sends = receiver.Children.TryGetValue(new YamlScalarNode("queries"), out var queries)
+                ? ((YamlSequenceNode)queries).Children.Cast<YamlMappingNode>()
+                    .Any(query => query.Children.ContainsKey(new YamlScalarNode("metrics")))
+                : true;
+
+            if (!sends)
             {
-                var first = module.Receivers
-                    .Select(receiver => new YamlScalarNode(receiver))
-                    .First(receivers.Children.ContainsKey);
-                var interval = ((YamlScalarNode)((YamlMappingNode)receivers[first])["collection_interval"]).Value!;
-
-                Assert.Equal(module.DefaultIntervalSeconds, Seconds(interval));
-                Assert.Contains(module.DefaultIntervalSeconds, module.Choices);
+                continue;
             }
+
+            // The Collector ends a metrics read at its timeout; logs reads have none, and rely on the lock timeout.
+            Assert.True(receiver.Children.ContainsKey(new YamlScalarNode("timeout")), $"{name} has no timeout.");
+            Assert.True(
+                Seconds(((YamlScalarNode)receiver["timeout"]).Value!)
+                    < Seconds(((YamlScalarNode)receiver["collection_interval"]).Value!),
+                $"{name} may still read when its next read is due.");
         }
     }
 
@@ -290,6 +385,11 @@ public partial class CollectorConfigIntegrationTests
     private static IEnumerable<string> Permissions(string sql) =>
         PermissionLiteral().Matches(sql).Select(match => match.Groups["name"].Value);
 
+    [GeneratedRegex(
+        @"^/\* veyra-agent: [^*]+\*/ SET NOCOUNT ON; SET LOCK_TIMEOUT 5000; SET DEADLOCK_PRIORITY LOW; "
+        + "SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;")]
+    private static partial Regex Guards();
+
     [GeneratedRegex(@"\(N'(?<name>[^']+)'")]
     private static partial Regex PermissionLiteral();
 
@@ -329,6 +429,19 @@ public partial class CollectorConfigIntegrationTests
 
         return (YamlMappingNode)stream.Documents[0].RootNode;
     }
+
+    // The query of system_health's events other than deadlocks, which the agent reads every minute.
+    private static YamlMappingNode EventsEntry(string text)
+    {
+        var queries = (YamlSequenceNode)Node(Parse(text), "receivers", $"sqlquery/events/{_suffix}", "queries");
+
+        return queries.Children
+            .Cast<YamlMappingNode>()
+            .Single(query => (((YamlScalarNode)query["sql"]).Value ?? "")
+                .Contains("veyra-agent: events", StringComparison.Ordinal));
+    }
+
+    private static string EventsQuery(string text) => ((YamlScalarNode)EventsEntry(text)["sql"]).Value ?? "";
 
     private static YamlNode Node(YamlMappingNode root, params string[] path) =>
         path.Aggregate((YamlNode)root, (node, key) => ((YamlMappingNode)node)[key]);

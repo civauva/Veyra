@@ -36,6 +36,9 @@ every 30 seconds too, because spans of other services may still be arriving, and
 
 The Log Explorer asks for the records and the histogram's counts together and shows each as it arrives
 (`logs/useLogSearch.ts`): the list never waits for the counts, and the histogram says it is counting until they come.
+In the Simple view it sends `simple=true`, and the server leaves out the Veyra agent's own lines (ADR 0032). A
+record's attributes are named in plain words (`logs/AttributeName.tsx`, `logs/attributeNames.ts`), with the key under
+the name in the Advanced view and on hover.
 
 The shell asks for the home snapshot every 15 seconds on every screen (`app/useShellStatus.ts`) and keeps the last
 picture when a refresh fails. The Forecast look draws the sidebar of every screen (`looks/forecast/Sidebar.tsx`,
@@ -214,8 +217,16 @@ without an alert of its own, such as a late backup, a filling volume, or an ambe
 finding means, the steps with their scripts, and the subject's open alerts. A link to an anchor, or a figure that shows
 a part of its screen (`showPart`), scrolls to it and pulses its border once (`ui/useHashPulse.ts`, `.pulse-once`).
 
+An open alert's line can be ignored (ADR 0031). `alerts/IgnoreMenu.tsx` is the bell-off button that Editors and Admins
+see on Needs attention, the Alerts list, and the alert's page. Its panel sits on the page and opens above the button
+when the screen ends first. It offers the line, the rule on the whole target, and for Admins the rule's switch in
+Settings, with durations from `alerts/ignoreWords.ts`. After a change, `announceAlertsChanged`
+(`alerts/alertsChanged.ts`) makes the home snapshot, the Alerts list, an alert, and the ignore lists ask again at
+once. The rule's page lists its ignores, and the Advanced view of a host, service, or database server lists those on
+it (`IgnoredHere`), each with Stop ignoring.
+
 Simple and Advanced (VEY-83) is a lens in Console's top bar (`ViewSwitch`): a button naming the view and a menu that
-says what each shows. A monitoring screen puts `data-view` on its root; panels and columns only Advanced shows carry
+says what each shows. On a phone the top bar is full, so the lens, an eye alone, sits at the end of the trail's row. A monitoring screen puts `data-view` on its root; panels and columns only Advanced shows carry
 `advanced-only`. The Overview's Simple view leaves out telemetry arriving and the collectors; Alerts leaves out the
 rules card and the rule and duration columns; the lists leave out their extra columns. Rows are never hidden in the
 browser.
@@ -228,6 +239,21 @@ database server's screen opens with its card, its figures carry icons, and its o
 `CardGo`. Every detail screen draws what it is about beside its title (`ui/BlockArt.tsx`): a database server, a host,
 a service, a job, a trace, an incident, an alert, or an integration, lit in its state and in the theme's `--art`
 colours (`styles/tokens.css`).
+
+The brand comes from the kit in `marketing/brand-kit` (VEY-92):
+
+- **The mark.** `ui/BrandMark.tsx` draws the signal ribbon and the rounded wordmark from the kit's own paths
+  (`ui/brandPaths.ts`). The `lockup` variant is for a sidebar and the sign-in card; the `mark` variant is the ribbon
+  alone, for a narrow sidebar or a phone's top bar. The wordmark takes the text colour.
+- **Icons and tagline.** `public/` holds the favicons, the app icons, and the web manifest; `public/brand/` holds the
+  tagline the sign-in card shows, in one artwork per theme.
+- **Colours.** Console's colours are the brand's: navy `#0B1525` and ink `#131D2C` with cyan `#05D8F4` in the dark,
+  and Light `#F5F8FC` with blue `#0066EF` in the light. The sign-in card, which comes before any look, sets the same
+  colours in `auth/auth.css`.
+
+A detail screen's title is two lines (VEY-90, `looks/console/SubjectTitle.tsx`): what it is about, its kind dimmed and
+its name strong, and below it in bold what happened, with the state chip at its end. `alerts/headlineParts.ts` splits a
+headline into the kind, the name, and the event. The head adds no other line in Simple; its facts are Advanced.
 
 Charts read out the moment under the pointer (VEY-83): `LineChart` marks each line and lists their values at that time,
 `StackedBars` dims the other bars and lists the layers of the one under the pointer. Both take the focus and move with
@@ -340,7 +366,7 @@ src/
   test/       Vitest setup
   traces/     Traces screens: trace list with the duration chart, trace view with the waterfall and span panel
   twofactor/  shared two-factor parts: QR code, code field, setup steps, recovery codes
-  ui/         pieces every look and feature uses: HelpTip, ScreenBar, ViewToggle, CommandBlock, Logo, NavIcon
+  ui/         pieces every look and feature uses: HelpTip, ScreenBar, ViewToggle, CommandBlock, BrandMark, NavIcon
   users/      Users screen: security strip, role bar, badges, person panel, add user, reset password
 e2e/          Playwright tests, run at desktop, tablet, and phone sizes
 scripts/      checks that ESLint does not cover, run by npm run lint

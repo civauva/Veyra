@@ -1,0 +1,11 @@
+# Merged over ../collector.yaml by measure.sh only: the reads of every 15 minutes and every hour run every 2 minutes,
+# so a measurement of a few minutes sees what each of them costs a run.
+receivers:
+  sqlquery/plans:
+    collection_interval: 2m
+  sqlquery/querystore:
+    collection_interval: 2m
+  sqlquery/indexes:
+    collection_interval: 2m
+  sqlquery/config:
+    collection_interval: 2m

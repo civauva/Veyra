@@ -1,3 +1,4 @@
+using Veyra.Core.Activity;
 using Veyra.Core.Metrics;
 using Veyra.Core.Telemetry;
 using Veyra.Query.Metrics.Api;
@@ -12,8 +13,13 @@ namespace Veyra.Query.Metrics;
 /// </summary>
 /// <param name="search">The stored metrics.</param>
 /// <param name="events">The stored events of blocks.</param>
+/// <param name="activity">The records the agent sends, where a statement's text is kept (VEY-96).</param>
 /// <param name="clock">The clock that decides what now is.</param>
-internal sealed class DatabaseViewBuilder(IMetricSearch search, IBlockEvents events, TimeProvider clock)
+internal sealed class DatabaseViewBuilder(
+    IMetricSearch search,
+    IBlockEvents events,
+    IDatabaseActivitySearch activity,
+    TimeProvider clock)
 {
     // The query samples arrive every 15 seconds; this keeps the newest scrape even when one is late.
     private static readonly TimeSpan _samplesWithin = TimeSpan.FromSeconds(45);
@@ -198,7 +204,15 @@ internal sealed class DatabaseViewBuilder(IMetricSearch search, IBlockEvents eve
             window.End - window.Start,
             cancellationToken);
 
-        return new StatementTotals(series, buckets);
+        var texts = await Queries.StatementTexts.ReadAsync(
+            activity,
+            block.Name,
+            series,
+            window.Start,
+            window.End,
+            cancellationToken);
+
+        return new StatementTotals(series, buckets) { Texts = texts };
     }
 
     /// <summary>The last 15 minutes in one-minute buckets, for counting deadlocks.</summary>

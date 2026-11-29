@@ -66,6 +66,17 @@ internal sealed class SeriesBook(MetricWindow window)
         return series;
     }
 
+    /// <summary>
+    /// Moves the last point of a series' newest bucket to soon after its start, as when the newest minute holds only
+    /// its first sample so far: that point is then closer to the bucket before's than a bucket's width (VEY-103).
+    /// </summary>
+    public void LastPointAt(MetricSeries series, TimeSpan afterStart)
+    {
+        var buckets = _buckets[series.Id].ToList();
+        buckets[^1] = buckets[^1] with { LastTimestamp = buckets[^1].Start + afterStart };
+        _buckets[series.Id] = buckets;
+    }
+
     // Each bucket's last point sits at its middle, so consecutive buckets are one bucket apart.
     private MetricBucket Bucket(MetricSeries series, DateTimeOffset start, double value) =>
         new(series.Id, start, 1, value, value, start + (window.Bucket / 2), series.FirstSeen, value, null);

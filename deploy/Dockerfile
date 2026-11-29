@@ -24,7 +24,7 @@ COPY src/backend/ src/backend/
 
 # The tested Collector template the Agents module builds its agents' configuration from (ADR 0019).
 COPY integrations/sqlserver/collector.yaml integrations/sqlserver/collector.yaml
-COPY integrations/sqlserver/collector.0.1.0.yaml integrations/sqlserver/collector.0.1.0.yaml
+COPY integrations/sqlserver/collector.0.2.1.yaml integrations/sqlserver/collector.0.2.1.yaml
 COPY integrations/sqlserver/probe.yaml integrations/sqlserver/probe.yaml
 COPY integrations/sqlserver/azure-sql-database.yaml integrations/sqlserver/azure-sql-database.yaml
 COPY integrations/windows/collector.yaml integrations/windows/collector.yaml

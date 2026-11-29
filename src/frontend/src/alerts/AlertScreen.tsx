@@ -106,7 +106,7 @@ export function AlertScreen() {
         {mode === "advanced" ? (
           <div className="alert-lower">
             <AlertTimeline alert={alert} />
-            {isErrorRate(alert) && <TopErrors alert={alert} />}
+            {(isErrorRate(alert) || alert.rule === "agent-loss") && <TopErrors alert={alert} />}
             {alert.disk && <HostDisks alert={alert} disk={alert.disk} />}
             {alert.latency && <SlowRoutes latency={alert.latency} />}
           </div>

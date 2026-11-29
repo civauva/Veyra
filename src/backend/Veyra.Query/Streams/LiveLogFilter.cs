@@ -18,6 +18,7 @@ internal sealed class LiveLogFilter
     private readonly HashSet<string>? _hosts;
     private readonly HashSet<LogSeverity>? _levels;
     private readonly IReadOnlyList<string> _phrases;
+    private readonly HashSet<string>? _excluded;
 
     private LiveLogFilter(
         LogSeverity? severity,
@@ -29,7 +30,8 @@ internal sealed class LiveLogFilter
         IReadOnlyDictionary<string, string>? attributes,
         HashSet<string>? hosts = null,
         HashSet<LogSeverity>? levels = null,
-        IReadOnlyList<string>? phrases = null)
+        IReadOnlyList<string>? phrases = null,
+        HashSet<string>? excluded = null)
     {
         _severity = severity;
         _services = services;
@@ -41,6 +43,7 @@ internal sealed class LiveLogFilter
         _hosts = hosts;
         _levels = levels;
         _phrases = phrases ?? [];
+        _excluded = excluded;
     }
 
     /// <summary>Takes every record.</summary>
@@ -70,7 +73,8 @@ internal sealed class LiveLogFilter
             query.Attributes is { Count: > 0 } attributes ? attributes : null,
             query.Hosts is { Count: > 0 } hosts ? hosts.ToHashSet(StringComparer.Ordinal) : null,
             query.Levels?.ToHashSet(),
-            query.Phrases);
+            query.Phrases,
+            query.ExcludedServices is { Count: > 0 } excluded ? excluded.ToHashSet(StringComparer.Ordinal) : null);
     }
 
     /// <summary>Whether a record passes every filter.</summary>
@@ -90,6 +94,11 @@ internal sealed class LiveLogFilter
         }
 
         if (_services is not null && !_services.Contains(record.ServiceName))
+        {
+            return false;
+        }
+
+        if (_excluded is not null && _excluded.Contains(record.ServiceName))
         {
             return false;
         }

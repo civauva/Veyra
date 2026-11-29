@@ -1,25 +1,31 @@
 using Microsoft.Extensions.Options;
+using Veyra.Alerting.AgentLoss;
 using Veyra.Alerting.Alerts;
 using Veyra.Alerting.ErrorRates;
+using Veyra.Alerting.Ignores;
 using Veyra.Alerting.MetricRules;
 
 namespace Veyra.Alerting;
 
 /// <summary>
 /// One run of every built-in rule: drops alerts that resolved longer ago than the history is kept, then evaluates the
-/// error-rate rule and the metric rules.
+/// error-rate rule, the metric rules, and the rule for agents losing telemetry.
 /// </summary>
 /// <param name="store">Where alerts are kept.</param>
 /// <param name="errorRates">The error-rate rule.</param>
 /// <param name="metrics">The metric rules.</param>
 /// <param name="options">The Alerting settings with the history length.</param>
 /// <param name="clock">The clock that decides what now is.</param>
+/// <param name="ignores">The ignores (ADR 0031), read again before the rules, so an ended one stops holding.</param>
+/// <param name="agentLoss">The rule for agents losing telemetry (ADR 0032); none in tests of the other rules.</param>
 internal sealed class AlertRuleRun(
     AlertStore store,
     ErrorRateEvaluator errorRates,
     MetricRuleEvaluator metrics,
     IOptionsMonitor<AlertingOptions> options,
-    TimeProvider clock)
+    TimeProvider clock,
+    AlertIgnores? ignores = null,
+    AgentLossEvaluator? agentLoss = null)
 {
     /// <summary>Runs every rule once.</summary>
     /// <remarks>
@@ -33,7 +39,18 @@ internal sealed class AlertRuleRun(
         var history = TimeSpan.FromDays(options.CurrentValue.HistoryDays);
 
         await store.DeleteResolvedBeforeAsync(clock.GetUtcNow() - history, cancellationToken);
+
+        if (ignores is not null)
+        {
+            await ignores.RefreshAsync(cancellationToken);
+        }
+
         await errorRates.EvaluateAsync(cancellationToken);
         await metrics.EvaluateAsync(cancellationToken);
+
+        if (agentLoss is not null)
+        {
+            await agentLoss.EvaluateAsync(cancellationToken);
+        }
     }
 }

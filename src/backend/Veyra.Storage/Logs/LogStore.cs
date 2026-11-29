@@ -306,6 +306,10 @@ internal sealed class LogStore(NpgsqlDataSource dataSource) : ILogWriter, ILogSe
         var errors = new long[starts.Count];
         var levels = starts.Select(_ => new SortedDictionary<LogSeverity, long>()).ToList();
         var services = query.Services is { Count: > 0 } chosen ? chosen.ToHashSet(StringComparer.Ordinal) : null;
+        var excluded = (query.ExcludedServices ?? []).ToHashSet(StringComparer.Ordinal);
+
+        // The counts are read for every service; the ones the query leaves out are dropped here (ADR 0032).
+        rows = rows.Where(row => !excluded.Contains(row.ServiceName)).ToList();
 
         // The buckets honour the service filter; the service counts do not, so other services can still be added.
         // Records of other blocks, such as a database's query events, are in the buckets but never a service.
@@ -385,9 +389,11 @@ internal sealed class LogStore(NpgsqlDataSource dataSource) : ILogWriter, ILogSe
         var query = new LogQuery(windowStart, windowEnd, null, null, null, null, 0, null);
         var rows = await LogCounts.CountAsync(dataSource, query, null, cancellationToken);
 
-        // Only services have an error rate: a database's query events are not its errors (ADR 0018).
+        // Only services have an error rate: a database's query events are not its errors (ADR 0018). The agent sends
+        // only its warnings and errors, so its ratio says nothing; its own rule watches it instead (ADR 0032).
         return rows
             .Where(row => row.Kind == AlertBlockKind.Service)
+            .Where(row => !string.Equals(row.ServiceName, AgentTelemetry.Service, StringComparison.Ordinal))
             .GroupBy(row => (row.Environment, row.ServiceName))
             .Select(group => new ServiceLogRate(
                 group.Key.Environment,
@@ -488,6 +494,11 @@ internal sealed class LogStore(NpgsqlDataSource dataSource) : ILogWriter, ILogSe
         if (includeServices && query.Services is { Count: > 0 } services)
         {
             sql.Append(Condition(command, "service_name = ANY({0})", services.ToArray()));
+        }
+
+        if (includeServices && query.ExcludedServices is { Count: > 0 } excluded)
+        {
+            sql.Append(Condition(command, "service_name <> ALL({0})", excluded.ToArray()));
         }
 
         if (query.Environments is { Count: > 0 } environments)

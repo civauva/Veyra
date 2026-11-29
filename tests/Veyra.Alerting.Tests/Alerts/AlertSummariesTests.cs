@@ -37,6 +37,7 @@ public class AlertSummariesTests
                 (AlertRules.DiskFilling, 1),
                 (AlertRules.ContainerRestarts, 0),
                 (AlertRules.ContainerMemory, 0),
+                (AlertRules.AgentLoss, 0),
                 (AlertRules.DatabaseBlocking, 0),
                 (AlertRules.DatabaseDeadlocks, 0),
                 (AlertRules.DatabaseLongQuery, 0),

@@ -1,0 +1,14 @@
+/* An attribute's plain name, with its key under it in the Advanced view (VEY-94). */
+.attr-name {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.attr-key {
+  overflow-wrap: anywhere;
+  color: var(--faint);
+  font-family: var(--mono);
+  font-size: 0.86em;
+  font-weight: 400;
+}

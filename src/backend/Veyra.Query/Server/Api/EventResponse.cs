@@ -9,6 +9,10 @@ namespace Veyra.Query.Server.Api;
 /// <param name="ErrorSeverity">SQL Server's severity, or 0.</param>
 /// <param name="Wait">The wait type of a long wait, or empty.</param>
 /// <param name="Message">SQL Server's message, or empty.</param>
+/// <param name="Own">
+/// Whether it is a security record of one of the Veyra agent's own sessions, which the agent marks as it reads it
+/// (VEY-97).
+/// </param>
 public sealed record EventResponse(
     DateTimeOffset At,
     string Name,
@@ -17,4 +21,5 @@ public sealed record EventResponse(
     int Error,
     int ErrorSeverity,
     string Wait,
-    string Message);
+    string Message,
+    bool Own = false);

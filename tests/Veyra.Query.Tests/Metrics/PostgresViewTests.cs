@@ -170,7 +170,12 @@ public class PostgresViewTests
         Assert.Equal("transactions", card.Requests.Label);
     }
 
-    private DatabaseViewBuilder Builder() => new(_store, new NoEvents(), new FakeTimeProvider(_now));
+    private DatabaseViewBuilder Builder() =>
+        new(
+            _store,
+            new NoEvents(),
+            new FakeActivitySearch(),
+            new FakeTimeProvider(_now));
 
     private static (string Key, string Value)[] Database(string name) => [("postgresql.database.name", name)];
 

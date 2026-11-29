@@ -80,6 +80,9 @@ and `GET /api/v1/session/antiforgery` answer `400` with a problem that says so, 
 | `GET /api/v1/alerts` | Viewer | The alerts of the last days, newest first, a page at a time, with filters |
 | `GET /api/v1/alerts/summary` | Viewer | The counts of the last days: open, total, per rule, per day; the rules' thresholds |
 | `GET /api/v1/alerts/areas` | Viewer | How each area of a database server is from its open alerts, the worst first |
+| `GET /api/v1/alerts/ignores` | Viewer | The ignores that hold, of one rule or one target |
+| `POST /api/v1/alerts/ignores` | Editor | Ignores a rule on one line or one target, for a while or until undone |
+| `DELETE /api/v1/alerts/ignores/{id}` | Editor | Undoes an ignore |
 | `GET /api/v1/alerts/{id}` | Viewer | One alert: timeline with notifications and the measure of its rule |
 | `GET /api/v1/alerts/{id}/context` | Viewer | What surrounds an alert: its block and related blocks, and their logs |
 | `GET /api/v1/incidents` | Viewer | The incidents of the last days, open and acknowledged first, then newest |
@@ -171,6 +174,7 @@ the version.
 | `host` | all | Only these hosts, by `host.name`; repeat for several (ADR 0024) |
 | `level` | all | Only exactly these levels, for example `Warning`; repeat for several. Beside `severity` (ADR 0024) |
 | `q` | none | A query of the log bar, at most 2,000 characters (see [the query language](#the-query-language)) |
+| `simple` | `false` | `true` for the Simple view: leaves out the Veyra agent's own lines (`otelcol-contrib`) unless `service` or `q` names it (ADR 0032). The counts, the export, and the live stream take it too |
 | `limit` | 100 | Page size, 1 to `Veyra:Query:MaxPageSize` (1,000) |
 | `cursor` | none | `nextCursor` from the previous page |
 | `order` | `newest` | `newest` first, or `oldest` first, as a trace lists its records (VEY-68); not with words |
@@ -899,8 +903,9 @@ view can tell a server without jobs from one whose jobs are all well (VEY-67).
 ### `GET /api/v1/metrics/databases/{engine}/{server}/events`
 
 The server's `system_health` events over `range` (ADR 0020), the newest first: `at`, `name`, `severity`, `words` for
-anyone, `error`, `errorSeverity`, `wait`, and `message`. With `simple=true` the events whose `severity` is `ok` are
-left out, as the Simple view shows (VEY-67). Storage leaves them out before it reads the newest 1,000 records of the
+anyone, `error`, `errorSeverity`, `wait`, `message`, and `own`, `true` for a security record of one of the Veyra
+agent's own sessions, which needs nothing (VEY-97). With `simple=true` the events whose `severity` is `ok` are left
+out, as the Simple view shows (VEY-67). Storage leaves them out before it reads the newest 1,000 records of the
 range (VEY-68), so an event that needs something is found behind any number of quiet ones.
 
 ### `GET /api/v1/metrics/databases/{engine}/{server}/availability`
@@ -1246,7 +1251,7 @@ opened, a page at a time (ADR 0012).
 | `days` | `30` | How many days back, today counting as one; 1 to `Veyra:Alerting:HistoryDays` (90) |
 | `timeZone` | UTC | The viewer's IANA zone, such as `Europe/Berlin`, whose midnight starts each day; `400` when unknown |
 | `state` | `all` | `open`, `resolved`, or `all` |
-| `rule` | all | Only these rules; repeat for several: `error-rate`, `latency-p95`, `disk-space`, `disk-filling`, `container-restarts`, `container-memory`, `db-blocking`, `db-deadlocks`, `db-long-query`, `db-backup-age`, `db-agent-job`, `db-connections`, `db-wraparound` |
+| `rule` | all | Only these rules; repeat for several: `error-rate`, `latency-p95`, `disk-space`, `disk-filling`, `container-restarts`, `container-memory`, `db-blocking`, `db-deadlocks`, `db-long-query`, `db-backup-age`, `db-agent-job`, `db-connections`, `db-wraparound`, `agent-loss` |
 | `severity` | all | Only alerts whose worst severity was `Warning`, or `Caution` |
 | `environment` | all | Only alerts of this environment |
 | `kind` | all | Only alerts about a `service`, a `host`, a `database` server, or a `container` |
@@ -1273,7 +1278,8 @@ opened, a page at a time (ADR 0012).
   `null` for alerts opened before Veyra kept incidents.
 
 - `value`, `peak`, and `threshold` are in the rule's unit: a ratio from 0 to 1 for `error-rate` and `disk-space`,
-  seconds for `latency-p95`, and days until full for `disk-filling`, where 365 means not filling. `peak` is the worst
+  seconds for `latency-p95`, days until full for `disk-filling`, where 365 means not filling, and lines that lost
+  telemetry in 10 minutes for `agent-loss` (ADR 0032). `peak` is the worst
   measurement: the highest, or for days until full the fewest.
 - `severity` is the severity now, or the last one of a resolved alert; `worst` the highest it ever had.
 - `area` is, for a database server's alert, the area of its screen it belongs to, such as `blocking` (VEY-68);
@@ -1471,6 +1477,39 @@ The alert details screen and the link in every notification. Open alerts, and re
   Points are one minute wide, wider for long alerts, so there are at most 240.
 - `topErrors` are the five most frequent error messages, compared exactly, from the window that opened the alert
   until it resolved.
+
+## Ignoring an alert: `/api/v1/alerts/ignores`
+
+Ignores a rule on one target, on one part of it or on every part (ADR 0031); see
+[`docs/architecture/alerting.md`](../architecture/alerting.md#ignoring-an-alert). Turning a rule off everywhere is its
+switch in `PUT /api/v1/settings`.
+
+`POST /api/v1/alerts/ignores`, for Editors and Admins:
+
+```json
+{ "rule": "disk-space", "kind": "host", "name": "web-01", "part": "/boot", "hours": 24 }
+```
+
+- `kind` is `service`, `host`, `database`, or `container`, and `name` the block's name as its alerts give it; a
+  database server's is its engine and server, such as `microsoft.sql_server sql-prod-01`.
+- Leave `part` out, or send `null`, to ignore every part of the target.
+- `hours` is 1 to 8,760. Leave it out, or send `null`, to ignore until someone undoes it.
+- The open alerts it covers end at once, as ignored. Ignoring the same line again replaces its end and its author.
+- `400` for an unknown rule or kind, an empty name, or hours out of range; `403` for a Viewer.
+
+It answers `201` with the ignore:
+
+```json
+{ "id": "0193a2b4-…", "rule": "disk-space", "kind": "host", "name": "web-01", "part": "/boot",
+  "until": "2026-11-28T12:00:00Z", "at": "2026-11-27T12:00:00Z", "by": "Ana" }
+```
+
+`GET /api/v1/alerts/ignores` lists the ignores that hold, the newest first, as an array of the same objects. `rule`
+keeps one rule's; `kind` and `name` keep one target's. `DELETE /api/v1/alerts/ignores/{id}` undoes one: `204`, or
+`404` when no ignore has the ID. The next rule run judges its lines again.
+
+An alert that ended because of an ignore has `resolvedAt` set and, last in its `events`, one of `kind` `Ignored` with
+`by`, the name of the person who ignored it.
 
 ## Incidents: `GET /api/v1/incidents`
 
@@ -1794,7 +1833,7 @@ modules, and package page. Passwords go in and never come back.
 {
   "id": "0195…", "kind": "sqlserver", "name": "sql-prod-01", "environment": "production",
   "agent": { "id": "0195…", "name": "Built in" },
-  "version": "0.2.0", "latestVersion": "0.2.0", "state": "Receiving",
+  "version": "0.2.1", "latestVersion": "0.2.1", "state": "Receiving",
   "modules": [{ "id": "core", "enabled": true, "intervalSeconds": 15 }],
   "createdAt": "2026-11-26T09:00:00Z", "changedAt": "2026-11-26T09:00:00Z"
 }
@@ -1812,7 +1851,7 @@ order: `[{ "id": "core", "name": "Core", "description": "…", "defaultIntervalS
 {
   "integration": { "…": "the item above" },
   "package": {
-    "name": "veyra-sqlserver-integration", "version": "0.2.0", "latestVersion": "0.2.0", "previousVersion": "0.1.0",
+    "name": "veyra-sqlserver-integration", "version": "0.2.1", "latestVersion": "0.2.1", "previousVersion": "0.2.0",
     "setAt": "2026-11-26T09:00:00Z", "setBy": "Dana Kim", "collectorVersion": "0.140.1",
     "collectorCompatibility": "otelcol-contrib 0.140", "minimumSqlServer": "SQL Server 2019",
     "login": "veyra_monitor", "authentication": "sql", "loginLacks": ["VIEW SERVER STATE"]
@@ -1827,7 +1866,7 @@ order: `[{ "id": "core", "name": "Core", "description": "…", "defaultIntervalS
   "checks": [{ "name": "sessions", "module": "activity", "secondsPerRun": 0.012, "runs": 2160, "ok": true }],
   "nextSteps": [{ "id": "channel", "text": "Add a notification channel, so alerts reach someone.", "done": false,
                   "link": "/notifications" }],
-  "history": [{ "at": "2026-11-26T09:00:00Z", "by": "Dana Kim", "kind": "version", "from": "0.1.0", "to": "0.2.0" }]
+  "history": [{ "at": "2026-11-26T09:00:00Z", "by": "Dana Kim", "kind": "version", "from": "0.2.0", "to": "0.2.1" }]
 }
 ```
 

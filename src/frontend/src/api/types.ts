@@ -207,7 +207,8 @@ export type AlertSeverity = "Caution" | "Warning";
  * is full, `container-restarts` restarts in 15 minutes, `container-memory` a share of a container's memory limit
  * from 0 to 1, `db-blocking` sessions, `db-deadlocks` deadlocks, `db-long-query` and `db-backup-age` seconds,
  * `db-agent-job` 1 for a failed run, `db-connections` a share of the server's maximum connections from 0 to 1, and
- * `db-wraparound` a database's transaction ID age of the wraparound limit from 0 to 1. The catalog rules (ADR 0020)
+ * `db-wraparound` a database's transaction ID age of the wraparound limit from 0 to 1, and `agent-loss` the times a
+ * Veyra agent refused or dropped telemetry in 10 minutes (ADR 0032). The catalog rules (ADR 0020)
  * word themselves from {@link CatalogRule}.
  */
 export type AlertRule =
@@ -217,6 +218,7 @@ export type AlertRule =
   | "disk-filling"
   | "container-restarts"
   | "container-memory"
+  | "agent-loss"
   | "db-blocking"
   | "db-deadlocks"
   | "db-long-query"
@@ -557,7 +559,7 @@ export interface HomeDisk {
 }
 
 /** What changed about an alert. */
-export type AlertEventKind = "Opened" | "Escalated" | "Eased" | "Resolved";
+export type AlertEventKind = "Opened" | "Escalated" | "Eased" | "Resolved" | "Ignored";
 
 /** How a notification channel delivers. */
 export type ChannelKind = "Webhook" | "Email";
@@ -601,6 +603,42 @@ export interface AlertEvent {
   at: string;
   /** One message per channel. */
   deliveries: AlertDelivery[];
+  /** Who ignored it, for an ignored alert (ADR 0031); null or absent when a rule changed it. */
+  by?: string | null;
+}
+
+/** A rule ignored on one target, on one part of it or on every part (ADR 0031). */
+export interface AlertIgnore {
+  /** The ignore's ID, to undo it. */
+  id: string;
+  /** The rule it quiets. */
+  rule: AlertRule;
+  /** The kind of block. */
+  kind: BlockKind;
+  /** The block's name, as its alerts name it. */
+  name: string;
+  /** The part it covers, such as a disk; null for every part. */
+  part: string | null;
+  /** When it ends; null until someone undoes it. */
+  until: string | null;
+  /** When it was made. */
+  at: string;
+  /** Who made it. */
+  by: string;
+}
+
+/** What to ignore, and for how long (ADR 0031). */
+export interface AlertIgnoreRequest {
+  /** The rule. */
+  rule: AlertRule;
+  /** The kind of block. */
+  kind: BlockKind;
+  /** The block's name. */
+  name: string;
+  /** The part, to ignore one line only; null for every part. */
+  part: string | null;
+  /** How many hours; null until someone undoes it. */
+  hours: number | null;
 }
 
 /** One point of the alert's error-rate chart. */

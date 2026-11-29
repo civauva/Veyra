@@ -36,6 +36,15 @@ public class LiveLogFilterTests
         Assert.False(filter.Matches(Record("x", environment: null)));
     }
 
+    [Fact]
+    public void Matches_ExcludedService_LeavesItOut()
+    {
+        var filter = LiveLogFilter.From(Query() with { ExcludedServices = [AgentTelemetry.Service] });
+
+        Assert.True(filter.Matches(Record("x", service: "orders")));
+        Assert.False(filter.Matches(Record("x", service: AgentTelemetry.Service)));
+    }
+
     [Theory]
     [InlineData("Payment DECLINED: card expired", true)]
     [InlineData("payment-declined", true)]
@@ -115,7 +124,17 @@ public class LiveLogFilterTests
         string[]? environments = null,
         IReadOnlyDictionary<string, string>? attributes = null,
         string? spanId = null) =>
-        LiveLogFilter.From(new LogQuery(
+        LiveLogFilter.From(Query(severity, services, text, traceId, environments, attributes, spanId));
+
+    private static LogQuery Query(
+        LogSeverity? severity = null,
+        string[]? services = null,
+        string? text = null,
+        string? traceId = null,
+        string[]? environments = null,
+        IReadOnlyDictionary<string, string>? attributes = null,
+        string? spanId = null) =>
+        new(
             DateTimeOffset.UnixEpoch,
             DateTimeOffset.UnixEpoch.AddHours(1),
             severity,
@@ -126,5 +145,5 @@ public class LiveLogFilterTests
             null,
             environments,
             attributes,
-            spanId));
+            spanId);
 }

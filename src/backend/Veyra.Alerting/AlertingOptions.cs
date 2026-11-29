@@ -1,3 +1,4 @@
+using Veyra.Alerting.AgentLoss;
 using Veyra.Alerting.Catalog;
 using Veyra.Alerting.ErrorRates;
 using Veyra.Alerting.Incidents;
@@ -64,6 +65,11 @@ public sealed class AlertingOptions
 
     /// <summary>The transaction ID wraparound rule for PostgreSQL databases (ADR 0018).</summary>
     public DatabaseWraparoundOptions DatabaseWraparound { get; set; } = new();
+
+    /// <summary>
+    /// The built-in rule for a Veyra agent losing telemetry, bound from <c>Veyra:Alerting:AgentLoss</c> (ADR 0032).
+    /// </summary>
+    public AgentLossOptions AgentLoss { get; set; } = new();
 
     /// <summary>
     /// The catalog rules' settings, by each rule's section, such as <c>HeadBlocker</c> (ADR 0020). A rule left out

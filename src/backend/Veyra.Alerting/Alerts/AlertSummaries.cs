@@ -88,6 +88,7 @@ internal static class AlertSummaries
         AlertRules.DatabaseLongQuery => settings.DatabaseLongQuery.Enabled,
         AlertRules.DatabaseBackupAge => settings.DatabaseBackupAge.Enabled,
         AlertRules.DatabaseAgentJob => settings.DatabaseAgentJob.Enabled,
+        AlertRules.AgentLoss => settings.AgentLoss.Enabled,
         AlertRules.DatabaseConnections => settings.DatabaseConnections.Enabled,
         AlertRules.DatabaseWraparound => settings.DatabaseWraparound.Enabled,
         _ when RuleCatalog.Find(rule) is { } catalog => RuleCatalog.Enabled(catalog, settings),

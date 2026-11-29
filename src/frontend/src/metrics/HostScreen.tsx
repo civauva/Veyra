@@ -19,6 +19,7 @@ import { PanelName } from "./TileName";
 import { useOpenAlerts } from "./database/useOpenAlerts";
 import { useMetricData } from "./useMetricData";
 import "./metrics.css";
+import { IgnoredHere } from "../alerts/IgnoredHere";
 
 /**
  * One host over the chosen range. Simple shows how it is, its rings now, CPU and memory, and its disks; Advanced adds
@@ -70,6 +71,7 @@ export function HostScreen() {
         )}
         {data && <HostNow host={data} />}
         {data && <HostIssues host={host} />}
+        {mode === "advanced" && <IgnoredHere kind="host" name={host} />}
         {data &&
           (mode === "advanced" ? <HostPanels host={data} range={range} /> : <HostBasics host={data} range={range} />)}
         {data && data.containers.length > 0 && (

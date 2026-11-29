@@ -15,7 +15,10 @@ import { FilterChip, FindingActions, LiveTile, WaitPill } from "./liveParts";
 import { SelectedSession } from "./selectedSession";
 import { SessionPanel } from "./SessionPanel";
 
-/** How often the Live tab asks again: the agent reads every 10 seconds (ADR 0020). */
+/**
+ * How often the Live tab asks again. The agent reads every 30 seconds by default, and as often as every 10 when an
+ * Admin sets it (VEY-96); asking every 10 seconds shows each read soon after it arrives.
+ */
 export const liveRefreshMilliseconds = 10_000;
 
 /** What the Simple view's tiles mean, in words for whoever owns the application (VEY-60). */
@@ -26,14 +29,14 @@ const simpleHelp = {
     "sudden drop can mean the applications cannot reach it.",
   waiting:
     "Requests waiting right now for another connection to let go of what it holds, " +
-    "from the read every 10 seconds. 0 is normal. Any for more than a few seconds " +
+    "from the read every 30 seconds. 0 is normal. Any for more than a few seconds " +
     "means one connection holds up others: see who waits for whom below.",
   longest:
     "How long the longest request running now has been running, from the read every " +
-    "10 seconds. Reports and maintenance can run for minutes; an application's " +
+    "30 seconds. Reports and maintenance can run for minutes; an application's " +
     "request should not. Amber from 5 minutes.",
   oldest:
-    "How long the oldest unfinished transaction has been open, from the read every 10 " +
+    "How long the oldest unfinished transaction has been open, from the read every 30 " +
     "seconds. Until it finishes it holds what it changed, so others wait. Amber from " +
     "5 minutes; the tile opens the connection that holds it.",
 };
@@ -238,7 +241,7 @@ function Simple({ live, filters, onSession, onAdvanced }: ViewProps & { onAdvanc
             id="live-chains"
             name="Who waits for whom"
             help={
-              "Each chain of connections held up right now, from the read every 10 seconds: on " +
+              "Each chain of connections held up right now, from the read every 30 seconds: on " +
               "the left the one that holds the lock, on the right those that wait for it. The " +
               "one on the left is the one to deal with; it often changed data and never " +
               "finished its transaction."
@@ -258,7 +261,7 @@ function Simple({ live, filters, onSession, onAdvanced }: ViewProps & { onAdvanc
           name="Running now"
           help={
             "Every request running right now, longest first, from sys.dm_exec_requests, read " +
-            "every 10 seconds. A request that finishes within 10 seconds may never show here. " +
+            "every 30 seconds. A request that finishes within 30 seconds may never show here. " +
             "Open one to see its statement, what it waits for, and its transaction."
           }
         >
@@ -268,7 +271,7 @@ function Simple({ live, filters, onSession, onAdvanced }: ViewProps & { onAdvanc
           <p className="metrics-empty">
             {filters.filters.length > 0
               ? "No request that meets the filters is running."
-              : "Nothing is running right now. Veyra reads the server every 10 seconds; a request " +
+              : "Nothing is running right now. Veyra reads the server every 30 seconds; a request " +
                 "shows here while it runs."}
           </p>
         ) : (
@@ -301,7 +304,7 @@ function Simple({ live, filters, onSession, onAdvanced }: ViewProps & { onAdvanc
             name="Also worth a look"
             help={
               "Veyra's other findings in the latest read, after the one at the top: its rules " +
-              "applied to the sessions and server figures read every 10 seconds. Each says what " +
+              "applied to the sessions and server figures read every 30 seconds. Each says what " +
               "it found and what can be done."
             }
           />
@@ -484,7 +487,7 @@ function Advanced({ live, filters, onSession, block }: ViewProps & { block: stri
           label="Blocked"
           help={
             "Sessions whose request waits for another session now (blocking_session_id in " +
-            "sys.dm_exec_requests), read every 10 seconds; the line covers the last 15 " +
+            "sys.dm_exec_requests), read every 30 seconds; the line covers the last 15 " +
             "minutes. 0 is normal. When any wait, the tile opens the blocking tree."
           }
           value={String(tiles.blocked)}
@@ -498,7 +501,7 @@ function Advanced({ live, filters, onSession, block }: ViewProps & { block: stri
           label="Longest request"
           help={
             "The total_elapsed_time of the longest request running now, from " +
-            "sys.dm_exec_requests, read every 10 seconds. Amber from 5 minutes. A long one " +
+            "sys.dm_exec_requests, read every 30 seconds. Amber from 5 minutes. A long one " +
             "usually waits on a lock or reads far too much; its row in Sessions says which."
           }
           value={clock(tiles.longestRequestSeconds)}
@@ -511,7 +514,7 @@ function Advanced({ live, filters, onSession, block }: ViewProps & { block: stri
           label="Oldest open transaction"
           help={
             "The age of the oldest open transaction, from transaction_begin_time in " +
-            "sys.dm_tran_active_transactions, read every 10 seconds. It holds its locks and " +
+            "sys.dm_tran_active_transactions, read every 30 seconds. It holds its locks and " +
             "keeps the log from being reused until it commits or rolls back. Amber from 5 " +
             "minutes; the tile opens its session."
           }
@@ -528,7 +531,7 @@ function Advanced({ live, filters, onSession, block }: ViewProps & { block: stri
           label="Grants waiting"
           help={
             "Requests waiting for a memory grant before they can run: waiter_count in " +
-            "sys.dm_exec_query_resource_semaphores, read every 10 seconds. It should be 0. " +
+            "sys.dm_exec_query_resource_semaphores, read every 30 seconds. It should be 0. " +
             "Any waiting means memory is short, or a few queries ask for far more than they " +
             "use."
           }
@@ -541,7 +544,7 @@ function Advanced({ live, filters, onSession, block }: ViewProps & { block: stri
           label="tempdb free"
           help={
             "The share of tempdb's data files still free, from " +
-            "tempdb.sys.dm_db_file_space_usage, read every 10 seconds. Sorts, hashes, " +
+            "tempdb.sys.dm_db_file_space_usage, read every 30 seconds. Sorts, hashes, " +
             "temporary tables, and row versions use tempdb, and queries fail when it fills. " +
             "Amber below 10%; the tempdb column of Sessions shows who uses it."
           }
@@ -563,7 +566,7 @@ function Advanced({ live, filters, onSession, block }: ViewProps & { block: stri
             id="live-tree-head"
             name="Blocking now"
             help={
-              "The blocking tree from the read every 10 seconds: each head blocker first, the " +
+              "The blocking tree from the read every 30 seconds: each head blocker first, the " +
               "sessions waiting for it under it, with their wait types and how long they " +
               "waited. The head blocker often sleeps with an open transaction: it changed data " +
               "and did not commit."
@@ -593,7 +596,7 @@ function Advanced({ live, filters, onSession, block }: ViewProps & { block: stri
           help={
             "Every session that runs, blocks or waits, holds a transaction open, or holds " +
             "over 8 MB of tempdb, at most 200, from sys.dm_exec_sessions and " +
-            "sys.dm_exec_requests every 10 seconds. Time is the request's, or tx and the " +
+            "sys.dm_exec_requests every 30 seconds. Time is the request's, or tx and the " +
             "transaction's age for a sleeping session. CPU, Reads, and tempdb are what it " +
             "used so far."
           }

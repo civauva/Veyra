@@ -3,7 +3,7 @@
 //
 // Usage: node check.mjs out/telemetry.jsonl
 
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 
 const file = process.argv[2];
 const lines = readFileSync(file, "utf8").split("\n").filter(Boolean);
@@ -36,8 +36,17 @@ const backups = [];
 let info = {};
 const kinds = new Map();
 
+/** The rows of the indexes read (ADR 0020, area 9), with their attributes and key columns, which are the body. */
+const indexes = [];
+
 /** Every point of the statement metrics, with its attributes and whether it is a delta (VEY-43). */
 const statements = [];
+
+/** The text of each statement, by query hash, as the statement text read sends it apart (VEY-96). */
+const texts = new Map();
+
+/** The key of every deadlock record, which the bookmarked events read sends once (VEY-96). */
+const deadlocks = [];
 
 const text = (value) => Object.values(value ?? {})[0];
 const attributes = (list) => Object.fromEntries((list ?? []).map((one) => [one.key, text(one.value)]));
@@ -93,6 +102,18 @@ for (const line of lines) {
 
         if (row.veyra_record === "sqlserver.probe") {
           probes.push(row);
+        }
+
+        if (row.veyra_record === "sqlserver.statement") {
+          texts.set(row.key, text(record.body) ?? "");
+        }
+
+        if (row.veyra_record === "sqlserver.index") {
+          indexes.push({ ...row, key_columns: text(record.body) ?? "" });
+        }
+
+        if (row.veyra_record === "sqlserver.deadlock") {
+          deadlocks.push(row.key);
         }
 
         if (row.veyra_record === "sqlserver.backup") {
@@ -157,6 +178,17 @@ expect(value("sqlserver.database.size", "shop,data") > 0, "shop has no data size
 // run.sh fires a deadlock while the Collector reads; its graph must arrive (ADR 0020, area 3).
 const received = [...kinds].map(([kind, count]) => `${kind} ${count}`).join(", ");
 expect(kinds.has("sqlserver.deadlock"), `no deadlock record arrived; records: ${received}`);
+// The events read reads on from its bookmark, so a deadlock arrives once, and every read ends with the bookmark.
+expect(new Set(deadlocks).size === deadlocks.length, `a deadlock arrived ${deadlocks.length} times`);
+expect(kinds.has("sqlserver.bookmark"), `the events read sent no bookmark; records: ${received}`);
+// The indexes read is one batch over every database; shop's indexes must arrive (VEY-96).
+expect(kinds.has("sqlserver.index"), `no index record arrived; records: ${received}`);
+// reporting has a collation other than the server's, so its names arrive beside shop's only if the read gives them one
+// collation (VEY-102).
+const totals = indexes.find((row) => row.row_type === "usage" && row.index_name === "IX_Totals_Region");
+expect(indexes.some((row) => row.row_type === "usage" && row.database_name === "shop"), "no index of shop arrived");
+expect(totals !== undefined && totals.database_name === "reporting" && totals.table_name === "dbo.Totals"
+  && totals.key_columns === "Region", `reporting's index did not arrive whole: ${JSON.stringify(totals)}`);
 
 // The machine and the backup history (ADR 0025): the seed took a full, a differential, and a log backup of shop.
 expect((value("sqlserver.os.memory.total") ?? 0) > 0, "the machine's memory never arrived");
@@ -198,7 +230,8 @@ const reads = new Map();
 for (const row of sessions) {
   reads.set(row.sample, [...(reads.get(row.sample) ?? []), row]);
 }
-expect(reads.size >= 5, `only ${reads.size} reads of the live view arrived`);
+// The live view is read every 30 seconds (VEY-96): three reads in the 90 seconds, one of them perhaps cut short.
+expect(reads.size >= 2, `only ${reads.size} reads of the live view arrived`);
 expect([...reads.values()].every((rows) => rows.some((row) => row.session_id === "0")), "a read without its server row");
 expect(sessions.some((row) => row.session_id === "0" && Number(row.tempdb_size_kb) > 0), "tempdb's size never arrived");
 const sleeper = sessions.find(
@@ -214,10 +247,21 @@ expect(!sessions.some((row) => row.program === "veyra-collector" && row.blocking
 expect(plans === 0, `${plans} log records still carry a query plan`);
 
 // The statements, as what each minute added: the query run once arrives counted in full, in its database, as the
-// application's; the agent's own statements are marked as its own.
+// application's; the agent's own statements are marked as its own and carry their read's name. An application's
+// statement carries no text: it comes once as a record of its own (VEY-96).
 expect(statements.length > 0 && statements.every((point) => point.delta), "statement metrics are not deltas");
+expect(
+  statements.every((point) => point.agent === "true" || (point.query_text ?? "") === ""),
+  "an application's statement metric carries its text",
+);
+expect(
+  statements.some((point) => /^\/\* veyra-agent: [^*]+\*\/$/.test(point.query_text ?? "")),
+  "no statement of the agent carries its read's name",
+);
+const oneOffHash = [...texts].find(([, body]) => body.includes("TOP (2000) object_id"))?.[0];
+expect(oneOffHash !== undefined, `the query run once sent no text; texts: ${texts.size}`);
 const oneOff = statements.filter(
-  (point) => point.name === "sqlserver.statement.executions" && (point.query_text ?? "").includes("TOP (2000) object_id"),
+  (point) => point.name === "sqlserver.statement.executions" && point.query_hash === oneOffHash,
 );
 expect(oneOff.reduce((sum, point) => sum + point.value, 0) >= 1, "the query run once was not counted");
 expect(oneOff.every((point) => point.database_name === "shop" && point.agent === "false"), "the query run once is not shop's");
@@ -245,11 +289,18 @@ if (probe !== undefined) {
   expect(JSON.stringify(parse(probe.missing)) === "[]", `the probe says the login lacks ${probe.missing}`);
 }
 
-// The template states its version, and the previous version ships beside it (ADR 0028).
+// The template states its version, and the previous version ships beside it, named after its version (ADR 0028).
 const template = readFileSync(new URL("../collector.yaml", import.meta.url), "utf8");
-const previous = readFileSync(new URL("../collector.0.1.0.yaml", import.meta.url), "utf8");
+const older = readdirSync(new URL("..", import.meta.url))
+  .filter((name) => /^collector\.\d+\.\d+\.\d+\.yaml$/.test(name));
+expect(older.length === 1, `one previous version should ship beside collector.yaml: ${older.join(", ")}`);
 expect(/^# veyra-template: sqlserver \d+\.\d+\.\d+$/m.test(template), "collector.yaml states no version");
-expect(/^# veyra-template: sqlserver 0\.1\.0$/m.test(previous), "collector.0.1.0.yaml is not version 0.1.0");
+for (const name of older) {
+  const previous = readFileSync(new URL(`../${name}`, import.meta.url), "utf8");
+  const version = name.slice("collector.".length, -".yaml".length);
+  expect(previous.includes(`# veyra-template: sqlserver ${version}\n`), `${name} is not version ${version}`);
+  expect(!template.includes(`# veyra-template: sqlserver ${version}\n`), `collector.yaml is still ${version}`);
+}
 expect(/^# veyra-collector: .+$/m.test(template) && /^# veyra-sql-server: .+$/m.test(template),
   "collector.yaml states no Collector or SQL Server");
 

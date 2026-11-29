@@ -231,6 +231,32 @@ public class NotificationMessagesTests
     }
 
     [Theory]
+    [InlineData(AlertEventKind.Opened, 3, "Warning: The Veyra agent on web-01 is losing telemetry (production)")]
+    [InlineData(AlertEventKind.Resolved, 0, "Resolved: The Veyra agent on web-01 has lost nothing for 10 min (production)")]
+    public void For_AgentLoss_SaysTheHostsAgentLosesTelemetryAndWhenItStopped(
+        AlertEventKind kind,
+        double value,
+        string expected)
+    {
+        var alert = Alert() with
+        {
+            Rule = "agent-loss",
+            Subject = AlertSubject.Host("web-01"),
+            Value = value,
+            Peak = 3,
+            Threshold = 1,
+            Window = TimeSpan.FromMinutes(10),
+        };
+
+        var message = NotificationMessages.For(Event(kind, value), alert, _site);
+        var body = NotificationMessages.ToEmailBody(message, "On-call");
+
+        // A resolution also says how long it lasted, after the words checked here.
+        Assert.StartsWith(expected, message.Text, StringComparison.Ordinal);
+        Assert.Contains("Host:         web-01", body, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("db-backup-age", "shop", 31 * 3600, "Warning: SQL Server sql-prod-01: shop has no backup for 1 d 7 h (production)")]
     [InlineData("db-long-query", "shop", 840, "Warning: SQL Server sql-prod-01: a query in shop has run for 14 min (production)")]
     [InlineData("db-blocking", null, 3, "Warning: SQL Server sql-prod-01: 3 sessions blocked for 5 min (production)")]

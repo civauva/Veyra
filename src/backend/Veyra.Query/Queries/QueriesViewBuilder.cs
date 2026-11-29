@@ -53,7 +53,14 @@ internal sealed class QueriesViewBuilder(IMetricSearch search, IDatabaseActivity
         var (series, totals) = await TotalsAsync(block, window, cancellationToken);
         ArgumentNullException.ThrowIfNull(listing);
 
-        var statements = Statements(series, totals);
+        var texts = await StatementTexts.ReadAsync(
+            activity,
+            block.Name,
+            series,
+            window.Start,
+            window.End,
+            cancellationToken);
+        var statements = Statements(series, totals, texts);
         var measure = Measure(listing.Sort);
         // The server's own statements are left out unless asked for, and listed apart when they are, so its
         // housekeeping never crowds out the applications' work. Both happen before the cut to 100 (VEY-66).
@@ -175,7 +182,15 @@ internal sealed class QueriesViewBuilder(IMetricSearch search, IDatabaseActivity
         var window = MetricWindow.Of(span, clock.GetUtcNow());
         var block = TelemetryBlock.Database(engine, server);
         var (all, totals) = await TotalsAsync(block, window, cancellationToken);
-        var statement = Statements(all, totals).FirstOrDefault(one => one.Hash == queryHash);
+        var mine = all.Where(series => MetricNames.Attribute(series, "query_hash") == queryHash).ToList();
+        var texts = await StatementTexts.ReadAsync(
+            activity,
+            block.Name,
+            mine,
+            window.Start,
+            window.End,
+            cancellationToken);
+        var statement = Statements(mine, totals, texts).FirstOrDefault(one => one.Hash == queryHash);
 
         if (statement is null)
         {
@@ -313,10 +328,14 @@ internal sealed class QueriesViewBuilder(IMetricSearch search, IDatabaseActivity
     /// </summary>
     /// <param name="series">The statement series.</param>
     /// <param name="totals">Each series' total over the range.</param>
+    /// <param name="texts">
+    /// The text of the statements whose series do not carry it, by query hash (<see cref="StatementTexts"/>).
+    /// </param>
     /// <returns>The statements, by total time.</returns>
     public static List<Statement> Statements(
         IReadOnlyList<MetricSeries> series,
-        IReadOnlyDictionary<long, double> totals)
+        IReadOnlyDictionary<long, double> totals,
+        IReadOnlyDictionary<string, string>? texts = null)
     {
         ArgumentNullException.ThrowIfNull(series);
         ArgumentNullException.ThrowIfNull(totals);
@@ -354,7 +373,9 @@ internal sealed class QueriesViewBuilder(IMetricSearch search, IDatabaseActivity
                     .Sum(one => totals.GetValueOrDefault(one.Id));
                 var text = group
                     .Select(one => MetricNames.Attribute(one, "query_text") ?? "")
-                    .MaxBy(one => one.Length) ?? "";
+                    .MaxBy(one => one.Length) is { Length: > 0 } carried
+                    ? carried
+                    : texts?.GetValueOrDefault(group.Key.Hash) ?? "";
 
                 return new Statement(
                     group.Key.Hash,

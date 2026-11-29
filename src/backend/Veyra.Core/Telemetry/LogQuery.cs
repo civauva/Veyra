@@ -26,6 +26,10 @@ namespace Veyra.Core.Telemetry;
 /// Phrases the message must hold as written, ignoring case (ADR 0024). Their words are in <paramref name="Text"/> too,
 /// so the word index finds the candidates and only those are checked for the phrase.
 /// </param>
+/// <param name="ExcludedServices">
+/// Records from these services are left out, as the Simple view of Logs leaves out the Veyra agent's own lines
+/// (ADR 0032).
+/// </param>
 public sealed record LogQuery(
     DateTimeOffset From,
     DateTimeOffset To,
@@ -41,4 +45,5 @@ public sealed record LogQuery(
     bool OldestFirst = false,
     IReadOnlyList<string>? Hosts = null,
     IReadOnlyList<LogSeverity>? Levels = null,
-    IReadOnlyList<string>? Phrases = null);
+    IReadOnlyList<string>? Phrases = null,
+    IReadOnlyList<string>? ExcludedServices = null);

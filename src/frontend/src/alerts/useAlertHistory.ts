@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "../api/client";
 import type { AlertListItem, AlertQuery, AlertSummary } from "../api/types";
 import { useRefreshEvery } from "../app/shellContext";
+import { useAlertsChanged } from "./alertsChanged";
 
 /** How often the Alerts screen fetches again while it shows only its first page: twice a minute. */
 export const historyRefreshMilliseconds = 30_000;
@@ -35,7 +36,8 @@ interface Loaded {
 
 /**
  * Fetches the counts and the first page of alerts for the filters, and keeps them fresh while only the first page is
- * shown. Older pages are added on request; a refresh would drop them, so it waits until the filters change.
+ * shown. Older pages are added on request; a refresh would drop them, so it waits until the filters change. An alert
+ * someone ignored asks again at once (ADR 0031).
  *
  * @param query - The filters of the Alerts screen.
  * @returns The counts, the alerts, and a way to load older ones.
@@ -54,6 +56,9 @@ export function useAlertHistory(query: AlertQuery): AlertHistoryState {
 
   // The shell's refresh interval, or the history's own outside a shell (ADR 0022).
   const every = useRefreshEvery(historyRefreshMilliseconds);
+  const [asked, setAsked] = useState(0);
+
+  useAlertsChanged(() => setAsked((times) => times + 1));
 
   useEffect(() => {
     if (pages > 1) {
@@ -101,7 +106,7 @@ export function useAlertHistory(query: AlertQuery): AlertHistoryState {
       }
       controller?.abort();
     };
-  }, [key, pages, every]);
+  }, [key, pages, every, asked]);
 
   const loadMore = useCallback(() => {
     if (!state.next || state.loadingMore) {

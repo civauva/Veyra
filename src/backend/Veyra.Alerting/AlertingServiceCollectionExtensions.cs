@@ -4,9 +4,11 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Npgsql;
+using Veyra.Alerting.AgentLoss;
 using Veyra.Alerting.Alerts;
 using Veyra.Alerting.Api;
 using Veyra.Alerting.ErrorRates;
+using Veyra.Alerting.Ignores;
 using Veyra.Alerting.Incidents;
 using Veyra.Alerting.MetricRules;
 using Veyra.Alerting.Notifications;
@@ -71,9 +73,12 @@ public static class AlertingServiceCollectionExtensions
         services.AddSingleton<IAlertReader>(provider => provider.GetRequiredService<AlertStore>());
         services.AddSingleton<IAlertHistory>(provider => provider.GetRequiredService<AlertStore>());
         services.AddSingleton<IBackupThresholds, BackupRuleThresholds>();
+        services.AddSingleton<AlertIgnoreStore>();
+        services.AddSingleton<AlertIgnores>();
         services.AddSingleton<AlertTransitions>();
         services.AddSingleton<ErrorRateEvaluator>();
         services.AddSingleton<MetricRuleEvaluator>();
+        services.AddSingleton<AgentLossEvaluator>();
         services.AddSingleton<AlertRuleRun>();
         services.AddSingleton<AlertDetailsBuilder>();
         services.AddHostedService<AlertEvaluation>();
@@ -125,6 +130,9 @@ public static class AlertingServiceCollectionExtensions
             provider.GetRequiredService<IncidentStore>(),
             provider.GetRequiredService<IncidentDetailsBuilder>(),
             provider.GetRequiredService<IOptionsMonitor<AlertingOptions>>(),
+            provider.GetRequiredService<TimeProvider>()));
+        services.AddTransient(provider => new AlertIgnoresController(
+            provider.GetRequiredService<AlertIgnores>(),
             provider.GetRequiredService<TimeProvider>()));
         services.AddTransient(provider => new NotificationChannelsController(
             provider.GetRequiredService<ChannelService>(),

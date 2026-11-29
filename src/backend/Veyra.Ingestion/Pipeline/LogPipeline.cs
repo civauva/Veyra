@@ -68,6 +68,10 @@ internal sealed class LogPipeline(
             {
                 answers.Add(new AgentProbeReport(key.KeyId, record.Attributes, record.Timestamp));
             }
+            else if (ActivityRecordMapper.IsBookmark(record))
+            {
+                continue;
+            }
             else if (ActivityRecordMapper.IsActivity(record))
             {
                 rows.Add(ActivityRecordMapper.Map(record));

@@ -103,6 +103,19 @@ public class ServerOverviewTests
     }
 
     [Fact]
+    public void Build_WaitsWithANewestMinuteOfOneSample_CountTheSecondsWaited()
+    {
+        // One second waited each second, so 60 a bucket. The newest bucket's last point came 45 seconds after the
+        // bucket before's, not 60: a rate times the bucket's width made its 60 seconds 80 (VEY-103).
+        var series = _lines.Total("sqlserver.os.wait.duration", _ => 1, ("wait.type", "LCK_M_U"));
+        _lines.LastPointAt(series, TimeSpan.FromSeconds(15));
+
+        var waits = Build().Waits;
+
+        Assert.Equal(_window.Starts.Count * 60d, waits.TotalSeconds, 6);
+    }
+
+    [Fact]
     public void Build_WaitsAndCounters_LeaveIdleWaitsOutAndKeepTheTopFiveAndTheRest()
     {
         string[] types =

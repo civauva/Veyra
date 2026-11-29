@@ -5,6 +5,7 @@ import { formatDuration } from "../../alerts/alertFormat";
 import { alertFixPath, rulePath } from "../../alerts/rulePath";
 import { daysOfWindow, readQuery, stateCount, summarySentence, writeQuery } from "../../alerts/alertQuery";
 import { alertTitle, formatMeasure, formatThreshold, ruleMeasures, ruleName, ruleOrder } from "../../alerts/ruleWords";
+import { IgnoreMenu } from "../../alerts/IgnoreMenu";
 import { useAlertHistory } from "../../alerts/useAlertHistory";
 import type { AlertListItem, AlertQuery, AlertRule, AlertSummary } from "../../api/types";
 import { useShell } from "../../app/shellContext";
@@ -13,6 +14,7 @@ import { formatClock } from "../../logs/format";
 import { StackedBars } from "../../overview/StackedBars";
 import { localDay, localDayName } from "../../time/zone";
 import { HelpTip } from "../../ui/HelpTip";
+import { useMayEdit } from "../../session/useMayEdit";
 import { ScreenBar } from "../../ui/ScreenBar";
 import { useViewMode } from "../../ui/ViewToggle";
 
@@ -253,6 +255,9 @@ function Figure({ label, onOpen, value, detail, help, tone }: FigureProps) {
 
 /** The alerts as a table, a heading row for each day. */
 function AlertTable({ items, now }: { items: AlertListItem[] | null; now: Date | null }) {
+  // Editors and Admins get a column of bell-off buttons on the open alerts (ADR 0031).
+  const mayEdit = useMayEdit();
+
   if (items === null) {
     return <p className="cn-empty">Reading the alerts…</p>;
   }
@@ -293,12 +298,17 @@ function AlertTable({ items, now }: { items: AlertListItem[] | null; now: Date |
             <th scope="col" className="num wide advanced-only">
               Lasted
             </th>
+            {mayEdit && (
+              <th scope="col" className="cn-ignore-col">
+                <span className="visually-hidden">Ignore</span>
+              </th>
+            )}
           </tr>
         </thead>
         {days.map((group) => (
           <tbody key={group.day}>
             <tr className="cn-table-day">
-              <th scope="rowgroup" colSpan={6}>
+              <th scope="rowgroup" colSpan={mayEdit ? 7 : 6}>
                 {localDayName(group.day, now ?? new Date(0))}
               </th>
             </tr>
@@ -337,6 +347,20 @@ function AlertTable({ items, now }: { items: AlertListItem[] | null; now: Date |
                   <td className="num wide advanced-only">
                     {formatDuration(Date.parse(end) - Date.parse(item.openedAt))}
                   </td>
+                  {mayEdit && (
+                    <td className="cn-ignore-col">
+                      {open && (
+                        <IgnoreMenu
+                          line={{
+                            rule: item.rule,
+                            kind: item.block.kind,
+                            name: item.block.name,
+                            part: item.block.part,
+                          }}
+                        />
+                      )}
+                    </td>
+                  )}
                 </tr>
               );
             })}

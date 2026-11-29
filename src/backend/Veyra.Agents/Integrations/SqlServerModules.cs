@@ -35,7 +35,7 @@ internal static class SqlServerModules
             "activity",
             "Activity and blocking",
             "The busy sessions, blocking chains, and open transactions, for the live view.",
-            defaultSeconds: 10,
+            defaultSeconds: 30,
             min: 10,
             max: 60,
             required: false,

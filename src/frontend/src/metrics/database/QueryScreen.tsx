@@ -304,14 +304,14 @@ function Body({ query, range, advanced, engine, server }: BodyProps) {
           name="Who runs it"
           help={
             "The programs and machines seen running the statement, each by its share of the " +
-            "Live tab's reads every 10 seconds that caught it. A statement that always " +
-            "finishes within 10 seconds may not be caught at all."
+            "Live tab's reads every 30 seconds that caught it. A statement that always " +
+            "finishes within 30 seconds may not be caught at all."
           }
         >
           <span>from the live view</span>
         </PanelHead>
         {query.callers.length === 0 ? (
-          <p className="metrics-empty">The live view did not see it run: it finishes within its 10 seconds.</p>
+          <p className="metrics-empty">The live view did not see it run: it finishes within its 30 seconds.</p>
         ) : (
           <ul className="live-plain">
             {query.callers.map((caller) => (

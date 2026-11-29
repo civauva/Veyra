@@ -456,13 +456,13 @@
 
 .look-preview-console {
   background:
-    linear-gradient(90deg, #0a141c 0 16%, transparent 16%),
-    repeating-linear-gradient(90deg, transparent 0 18%, #0e1922 18% 33%, transparent 33% 34%) 0 14px / 100% 22px
+    linear-gradient(90deg, #0d1829 0 16%, transparent 16%),
+    repeating-linear-gradient(90deg, transparent 0 18%, #131d2c 18% 33%, transparent 33% 34%) 0 14px / 100% 22px
       no-repeat,
-    linear-gradient(#0e1922, #0e1922) 20% 46px / 36% 40px no-repeat,
-    linear-gradient(#0e1922, #0e1922) 60% 46px / 36% 40px no-repeat,
-    linear-gradient(135deg, #081017, #0b1a22);
-  box-shadow: inset 0 0 0 1px rgba(45, 212, 180, 0.35);
+    linear-gradient(#131d2c, #131d2c) 20% 46px / 36% 40px no-repeat,
+    linear-gradient(#131d2c, #131d2c) 60% 46px / 36% 40px no-repeat,
+    linear-gradient(135deg, #0b1525, #101c30);
+  box-shadow: inset 0 0 0 1px rgba(5, 216, 244, 0.35);
 }
 
 .look-preview-forecast {

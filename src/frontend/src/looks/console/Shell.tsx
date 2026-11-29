@@ -33,7 +33,7 @@ interface ShellProps {
  * The Console frame (VEY-69 mockups): the grouped sidebar on the left; across the top the environment, the search,
  * the time range, Simple and Advanced, the open alerts, and the person; and the screen below, which scrolls on its own
  * so the frame stays put. The top bar is the one place to change the time range, so screens leave out range choices
- * of their own; on phones the Simple and Advanced toggle stays in the screen's bar, where there is room for it.
+ * of their own; on phones the Simple and Advanced lens sits at the end of the screen's trail, where there is room for it.
  *
  * Console paints no weather: the condition a screen is about shows in the screen itself, so a scene a screen asks for
  * is accepted and left unpainted.

@@ -116,12 +116,8 @@ internal sealed class ServerViewBuilder(IMetricSearch search, TimeProvider clock
         var waits = data.Named(SqlServerNames.WaitTime)
             .GroupBy(one => MetricNames.Attribute(one, "wait.type") ?? "")
             .Where(group => group.Key.Length > 0)
-            .Select(group =>
-            {
-                var rates = data.Rates(group);
-
-                return (Type: group.Key, Seconds: rates.Values.Sum() * data.Window.Bucket.TotalSeconds);
-            })
+            // The seconds waited are what the running totals rose by, not their rates times a bucket's width (VEY-103).
+            .Select(group => (Type: group.Key, Seconds: data.Rises(group).Values.Sum()))
             .Where(wait => wait.Seconds > 0)
             // Idle waits are ranked apart (VEY-64), so a background timer never pushes a real wait out of the list.
             .GroupBy(wait => SystemObjects.IsIdleWait(wait.Type))

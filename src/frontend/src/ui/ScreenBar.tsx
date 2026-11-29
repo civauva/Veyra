@@ -29,7 +29,8 @@ export interface ScreenBarProps {
  * Simple and Advanced toggle always at the right end, so it never moves between screens, tabs, or views. Inside the
  * app's frame it fills the frame's own bar, which stays put while the screen scrolls; outside it, as in a component
  * test, it is drawn in place. Where the shell's top bar has a place for the toggle, as Console's on wider screens, the
- * toggle goes there instead, beside the time range. A look may ask for one Advanced switch instead of the pair.
+ * toggle goes there instead, beside the time range. A look may ask for one Advanced switch instead of the pair; on a
+ * phone that lens sits at the end of the trail's row.
  *
  * @param props - The trail, whether the screen has views, and its controls.
  * @returns The bar's content.
@@ -38,6 +39,8 @@ export function ScreenBar({ trail, view = false, children }: ScreenBarProps) {
   const { bar, viewSlot, viewSwitch } = useShell();
   const toggleInSlot = view && viewSlot;
   const toggle = viewSwitch ? <ViewSwitch /> : <ViewToggle />;
+  // On a phone the lens is an eye alone, small enough for the trail's row, so it does not take a row of its own.
+  const toolsToggle = viewSwitch ? <ViewSwitch className="beside-trail" /> : toggle;
   const content = (
     <>
       <nav className="screen-trail" aria-label="Where you are">
@@ -57,7 +60,7 @@ export function ScreenBar({ trail, view = false, children }: ScreenBarProps) {
       </nav>
       <div className="screen-tools">
         {children}
-        {view && !toggleInSlot && toggle}
+        {view && !toggleInSlot && toolsToggle}
       </div>
     </>
   );

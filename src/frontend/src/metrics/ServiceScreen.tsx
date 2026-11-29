@@ -17,6 +17,7 @@ import { FigureName, PanelName } from "./TileName";
 import { useOpenAlerts } from "./database/useOpenAlerts";
 import { useMetricData } from "./useMetricData";
 import "./metrics.css";
+import { IgnoredHere } from "../alerts/IgnoredHere";
 
 /**
  * One service over the chosen range. Simple shows how it is, requests, p95 latency, server errors, and its slowest
@@ -59,6 +60,7 @@ export function ServiceScreen() {
           </div>
         </div>
         {data && <BlockStatus kind="service" name={service} alerts={alerts} />}
+        {mode === "advanced" && <IgnoredHere kind="service" name={service} />}
 
         {error && (
           <p className="metrics-error" role="alert">

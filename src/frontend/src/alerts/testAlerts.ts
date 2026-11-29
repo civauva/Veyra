@@ -408,6 +408,37 @@ export const openSevereError: AlertDetails = {
  * What surrounds the payments-gateway warning (ADR 0029): its service failing, the database it calls in caution, the
  * host it runs on, and the warnings and errors they logged from an hour before it opened.
  */
+/** The Veyra agent on a host losing telemetry (ADR 0032): what it wrote, on that host's alert. */
+export const openAgentLoss: AlertDetails = {
+  ...openWarning,
+  id: "0193a2b4-5c6d-7e8f-9a0b-1c2d3e4f5a99",
+  rule: "agent-loss",
+  block: { kind: "host", name: "web-01", part: null, id: "host:production/web-01" },
+  service: null,
+  value: 3,
+  peak: 3,
+  threshold: 1,
+  cautionThreshold: 1,
+  warningThreshold: 1,
+  clearThreshold: 1,
+  windowSeconds: 600,
+  series: null,
+  topErrors: [
+    {
+      message: "Memory usage is above soft limit. Refusing data.",
+      count: 2,
+      first: openWarning.openedAt,
+      last: openWarning.updatedAt,
+    },
+    {
+      message: "Exporting failed. Dropping data.",
+      count: 1,
+      first: openWarning.openedAt,
+      last: openWarning.openedAt,
+    },
+  ],
+};
+
 export const openWarningContext: AlertContext = {
   from: "2026-11-10T05:58:00Z",
   to: "2026-11-10T07:34:00Z",

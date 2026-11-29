@@ -8,7 +8,7 @@ import type { ShellStatus } from "../../app/shellContext";
 import { carryTime } from "../../time/carryTime";
 import type { ThemeName } from "../../app/useTheme";
 import type { Times } from "../../app/useTimes";
-import { Logo } from "../../ui/Logo";
+import { BrandMark } from "../../ui/BrandMark";
 import { NavIcon, type NavIconName } from "../../ui/NavIcon";
 import { AccountMenu } from "./AccountMenu";
 import { forecastNav } from "./nav";
@@ -154,12 +154,8 @@ export function Brand({ compact = false }: { compact?: boolean }) {
 
   return (
     <Link to="/" className={compact ? "sb-brand compact" : "sb-brand"} onClick={(event) => blend(event, "/")}>
-      <Logo />
-      {!compact && (
-        <span className="sb-name" aria-hidden="true">
-          veyra
-        </span>
-      )}
+      {!compact && <BrandMark className="sb-lockup" height={26} />}
+      <BrandMark className={compact ? undefined : "sb-mark"} variant="mark" height={22} />
       <span className="visually-hidden">Veyra home</span>
     </Link>
   );

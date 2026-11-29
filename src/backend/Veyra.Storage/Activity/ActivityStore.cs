@@ -399,6 +399,7 @@ internal sealed class ActivityStore(NpgsqlDataSource dataSource)
     public static readonly IReadOnlySet<string> OncePerDayKinds = new HashSet<string>(StringComparer.Ordinal)
     {
         "sqlserver.plan",
+        "sqlserver.statement",
         "sqlserver.deadlock",
         "sqlserver.event",
         "sqlserver.querystore",

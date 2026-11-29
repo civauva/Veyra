@@ -13,7 +13,7 @@ namespace Veyra.Agents.SqlServers;
 internal sealed class SqlServerSignals(ILogSearch logs, IMetricSearch metrics)
 {
     /// <summary>The service name the official Collector gives its own logs.</summary>
-    public const string CollectorService = "otelcol-contrib";
+    public const string CollectorService = AgentTelemetry.Service;
 
     /// <summary>The <c>db.system.name</c> of SQL Server, which the template sets on everything it reads.</summary>
     public const string SqlServerEngine = "microsoft.sql_server";

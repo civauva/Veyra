@@ -142,6 +142,25 @@ public class LogPipelineTests
     }
 
     [Fact]
+    public void Accept_EventsReadsBookmark_IsDroppedAndNeverALogRecord()
+    {
+        var queue = Queue(capacity: 10);
+        var activity = Activity(10);
+        var row = Record("");
+        row.Attributes.Add(Attribute("veyra_record", "sqlserver.bookmark"));
+        row.Attributes.Add(Attribute("sample", "1764000000000"));
+
+        var result = new LogPipeline(queue, activity, new RecordingProbes(), TimeProvider.System)
+            .Accept(Single("sql-prod-01", null, row, Record("a")), _anyEnvironment);
+
+        // The events read ends with its bookmark for the Collector to pass to the next read (VEY-96). It is accepted,
+        // so the sender never retries it, and Veyra keeps nothing of it.
+        Assert.Equal(2, result.Accepted);
+        Assert.Equal(1, queue.QueuedRecords);
+        Assert.Equal(0, activity.QueuedRecords);
+    }
+
+    [Fact]
     public void Accept_ProbeAnswer_GoesToTheProbesWithTheSendersKeyAndNotToTheLogs()
     {
         var queue = Queue(capacity: 10);

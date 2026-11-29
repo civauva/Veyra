@@ -46,6 +46,9 @@ internal static class AlertRules
     /// <summary>The transaction ID age of a database, of the wraparound limit (PostgreSQL).</summary>
     public const string DatabaseWraparound = "db-wraparound";
 
+    /// <summary>A Veyra agent that refused or dropped telemetry in the last ten minutes (ADR 0032).</summary>
+    public const string AgentLoss = "agent-loss";
+
     /// <summary>Every built-in rule, in the order screens list them.</summary>
     public static readonly IReadOnlyList<string> All =
     [
@@ -55,6 +58,7 @@ internal static class AlertRules
         DiskFilling,
         ContainerRestarts,
         ContainerMemory,
+        AgentLoss,
         DatabaseBlocking,
         DatabaseDeadlocks,
         DatabaseLongQuery,

@@ -175,6 +175,21 @@ describe("LogExplorer", () => {
     expect(screen.getByRole("tooltip")).toHaveTextContent(/service.name/);
   });
 
+  it("asks the server to leave out the agent's own lines in the Simple view only (VEY-94)", async () => {
+    renderExplorer();
+
+    await waitFor(() => expect(lastParams(api.searchLogs).get("simple")).toBe("true"));
+    expect(lastParams(api.summarizeLogs).get("simple")).toBe("true");
+  });
+
+  it("asks for every line, the agent's included, in the Advanced view", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    renderExplorer();
+
+    await waitFor(() => expect(api.searchLogs).toHaveBeenCalled());
+    expect(lastParams(api.searchLogs).has("simple")).toBe(false);
+  });
+
   it("filters by minimum severity and keeps the choice in the URL", async () => {
     const user = userEvent.setup();
     renderExplorer();
@@ -251,6 +266,30 @@ describe("LogExplorer", () => {
     expect(within(detail).getByText(/System.TimeoutException: The PSP did not answer/)).toBeInTheDocument();
     expect(within(detail).getByText("/checkout/confirm")).toBeInTheDocument();
     expect(within(detail).queryByText("web-02")).not.toBeInTheDocument();
+  });
+
+  it("names a record's attributes in plain words, with the key in the Advanced view", async () => {
+    const user = userEvent.setup();
+    renderExplorer();
+
+    await user.click(await screen.findByRole("button", { name: /Payment declined by PSP/ }));
+
+    const detail = screen.getByRole("region", { name: "Selected record" });
+    expect(within(detail).getByText("Route")).toHaveAttribute("title", "http.route");
+    expect(within(detail).queryByText("http.route")).not.toBeInTheDocument();
+  });
+
+  it("shows each attribute's key beside its name in the Advanced view", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("veyra.view", "advanced");
+    renderExplorer();
+
+    await user.click(await screen.findByRole("button", { name: /Payment declined by PSP/ }));
+
+    const detail = screen.getByRole("region", { name: "Selected record" });
+    expect(within(detail).getByText("http.route")).toBeInTheDocument();
+    expect(within(detail).getByText("Version")).toBeInTheDocument();
+    expect(within(detail).getByText("service.version")).toBeInTheDocument();
   });
 
   it("opens the selected record with its stack trace, attributes, resource, and trace", async () => {

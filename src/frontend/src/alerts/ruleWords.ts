@@ -28,6 +28,7 @@ export const ruleOrder: AlertRule[] = [
   "disk-filling",
   "container-restarts",
   "container-memory",
+  "agent-loss",
   "db-blocking",
   "db-deadlocks",
   "db-long-query",
@@ -158,6 +159,8 @@ export function ruleName(rule: AlertRule): string {
       return "Backup age";
     case "db-agent-job":
       return "SQL Agent job";
+    case "agent-loss":
+      return "Agent losing telemetry";
     case "db-connections":
       return "Connections";
     case "db-wraparound":
@@ -231,6 +234,8 @@ export function formatMeasure(rule: AlertRule, value: number): string {
       return formatSpan(value);
     case "db-agent-job":
       return value >= 1 ? "failed" : "succeeded";
+    case "agent-loss":
+      return count(value, "time");
     case "db-connections":
     case "db-wraparound":
       return formatDiskShare(value);
@@ -294,6 +299,8 @@ export function alertTitle(rule: AlertRule, subject: Subject, value: number, res
       return `${server}: a query in ${subject.part ?? "a database"} ${resolved ? "ran" : "has run"} for ${formatSpan(value)}`;
     case "db-backup-age":
       return `${server}: ${subject.part ?? "a database"} ${resolved ? "had" : "has"} no full backup for ${formatSpan(value)}`;
+    case "agent-loss":
+      return `The Veyra agent on ${subject.name} ${resolved ? "was" : "is"} losing telemetry`;
     case "db-agent-job":
       return `${server}: SQL Agent job ${subject.part ?? ""} ${resolved ? "had failed" : "failed"}`;
     case "db-connections":
@@ -354,6 +361,8 @@ export function ruleSummary(rule: AlertRule, threshold: number, windowSeconds: n
       return `Backup age · no full backup for ${formatSpan(threshold)}`;
     case "db-agent-job":
       return "SQL Agent job · the last run failed";
+    case "agent-loss":
+      return `Agent losing telemetry · refused or dropped in ${minutes} min`;
     case "db-connections":
       return `Connections · above ${formatDiskShare(threshold)} of the maximum`;
     case "db-wraparound":
@@ -406,6 +415,8 @@ export function ruleSentence(
       return `Built-in rule: ${word} when a database has had no full backup for ${formatSpan(threshold)}. A new backup clears it.`;
     case "db-agent-job":
       return `Built-in rule: ${word} when the last run of a SQL Agent job failed. The next successful run clears it.`;
+    case "agent-loss":
+      return `Built-in rule: ${word} when a Veyra agent refuses or drops telemetry. It clears after ${minutes} minutes without a loss.`;
     case "db-connections":
       return `Built-in rule: ${word} when ${formatDiskShare(threshold)} or more of the server's maximum connections are in use.`;
     case "db-wraparound":
@@ -453,6 +464,8 @@ export function ruleMeasures(rule: AlertRule, windowSeconds: number): string {
       return "Time since a database's last full backup";
     case "db-agent-job":
       return "The last run of a SQL Agent job";
+    case "agent-loss":
+      return `Times a Veyra agent refused or dropped telemetry in ${minutes} minutes`;
     case "db-connections":
       return "Connections in use of a server's maximum (PostgreSQL)";
     case "db-wraparound":

@@ -1,4 +1,4 @@
-# veyra-template: sqlserver 0.1.0
+# veyra-template: sqlserver 0.2.1
 # veyra-collector: otelcol-contrib 0.140
 # veyra-sql-server: SQL Server 2019
 # The previous version of collector.yaml, kept so Veyra can roll a server back to it (ADR 0028). Do not edit.
@@ -21,6 +21,15 @@
 #   SQLSERVER_PASSWORD     its password, URL-encoded if it has characters such as @ : / ? # & or %
 #   SQLSERVER_ENCRYPT      true to require TLS, false to let the server choose, disable to turn it off
 #   SQLSERVER_TRUST_CERT   true only for a server with a self-signed certificate the Collector cannot check
+#
+# A named instance replaces ":${env:SQLSERVER_PORT}" with "/INSTANCE" in each datasource, and needs UDP 1434 open to
+# the SQL Server Browser. Windows authentication puts DOMAIN%5Clogin as the user; on a Windows Collector an empty user
+# and password sign in as its service account. Veyra's agents write these datasources themselves.
+#
+# Veyra groups the receivers into modules that an Admin switches and times per server (ADR 0028): Core (sqlserver,
+# sqlquery, sqlquery/server), Activity (sqlquery/live), Queries (sqlquery/plans, sqlquery/querystore), Storage,
+# Backups, Jobs, Events, Configuration (sqlquery/config), and Indexes. The permissions read in sqlquery/storage runs
+# even when Storage is off.
 
 receivers:
   sqlserver:
@@ -453,6 +462,10 @@ receivers:
             attribute_columns: [veyra_record, sample, key]
       # Every other event system_health keeps: errors of severity 20 and above and memory errors, long lock and latch
       # waits, non-yielding schedulers, and security and connectivity records, of the last five minutes.
+      # A security record of one of the agent's own sessions is marked own (0.2.1, VEY-97): each of the agent's logins
+      # records Windows error 5023, which is no failed login. A record is the agent's when its session is still open, is
+      # named veyra-collector, and logged in within ten seconds of it, so a session ID used again later never hides
+      # another login's failure. A record whose session has closed stays unmarked and counts.
       - sql: >-
           /* veyra-agent: events */
           SET NOCOUNT ON;
@@ -486,6 +499,7 @@ receivers:
                    ISNULL(e.value('(data[@name="wait_type"]/text)[1]', 'varchar(100)'), '') AS wait_type,
                    ISNULL(e.value('(data[@name="duration"]/value)[1]', 'bigint'), 0) AS duration,
                    LEFT(ISNULL(e.value('(data[@name="message"]/value)[1]', 'nvarchar(2000)'), ''), 2000) AS message,
+                   ISNULL(e.value('(data[@name="session_id"]/value)[1]', 'int'), 0) AS session_id,
                    CONVERT(nvarchar(max), e.query('.')) AS xml
             FROM @events AS v
             CROSS APPLY v.data.nodes('event') AS x(e)
@@ -495,12 +509,19 @@ receivers:
                  CONVERT(varchar(64), HASHBYTES('SHA2_256', xml), 2) AS [key],
                  event_name, CONVERT(varchar(10), severity) AS severity,
                  CONVERT(varchar(10), error_number) AS error_number, wait_type,
-                 CONVERT(varchar(20), duration) AS duration, message
+                 CONVERT(varchar(20), duration) AS duration, message,
+                 CASE WHEN event_name = 'security_error_ring_buffer_recorded' AND EXISTS (
+                   SELECT 1 FROM sys.dm_exec_sessions AS s
+                   WHERE s.session_id = found.session_id AND s.program_name = N'veyra-collector'
+                     AND ABS(DATEDIFF(SECOND, s.login_time,
+                       DATEADD(MINUTE, DATEDIFF(MINUTE, SYSUTCDATETIME(), SYSDATETIME()), at))) <= 10)
+                   THEN '1' ELSE '0' END AS own
           FROM found
           WHERE at > DATEADD(MINUTE, -5, SYSUTCDATETIME())
         logs:
           - body_column: message
-            attribute_columns: [veyra_record, sample, key, event_name, severity, error_number, wait_type, duration]
+            attribute_columns:
+              [veyra_record, sample, key, event_name, severity, error_number, wait_type, duration, own]
 
   # Query Store (ADR 0020): every 15 minutes, each plan's runs, time, CPU, reads, and waits in the intervals that ended
   # in the last 20 minutes, from every database with Query Store on, and whether each user database has it on. One

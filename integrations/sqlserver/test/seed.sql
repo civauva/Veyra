@@ -23,7 +23,14 @@ GRANT SELECT ON dbo.log_shipping_monitor_secondary TO veyra_monitor;
 GO
 
 CREATE DATABASE shop;
-CREATE DATABASE reporting;
+-- reporting has a collation of its own, as databases restored from elsewhere often do: reads that combine every
+-- database's names must still work (VEY-102).
+CREATE DATABASE reporting COLLATE SQL_Latin1_General_CP1250_CS_AS;
+GO
+
+USE reporting;
+CREATE TABLE dbo.Totals (Id int IDENTITY PRIMARY KEY, Region nvarchar(20) NOT NULL);
+CREATE INDEX IX_Totals_Region ON dbo.Totals (Region);
 GO
 
 USE shop;

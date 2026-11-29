@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 
 import type { LogEntry } from "../../api/types";
+import { AttributeName } from "../../logs/AttributeName";
 import { formatTime } from "../../logs/format";
 import { levelName } from "../../logs/levelWords";
 import { useRelatedLogs } from "../../logs/useRelatedLogs";
@@ -182,7 +183,9 @@ function Details({ entry, host, onAround }: { entry: LogEntry; host: string | nu
         <dl className="cn-kv">
           {attributes.map(([key, value]) => (
             <div key={key}>
-              <dt>{key}</dt>
+              <dt>
+                <AttributeName name={key} />
+              </dt>
               <dd>{value}</dd>
             </div>
           ))}

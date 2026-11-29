@@ -59,6 +59,28 @@ public class ServerErrorTests
     }
 
     [Fact]
+    public async Task ListDatabaseMeasuresAsync_TheAgentsOwnLogin_IsNoFailedLogin()
+    {
+        // Each of the agent's own logins records Windows error 5023 (VEY-97). The agent marks the records of its own
+        // sessions; a 5023 of anyone else may be a login that cannot get in, and still counts.
+        _activity.Own(_now.AddMinutes(-4), 5023);
+        _activity.Own(_now.AddMinutes(-3), 5023);
+        _activity.Add(_now.AddMinutes(-2), "security_error_ring_buffer_recorded", 5023, 0, "");
+        _activity.Add(_now.AddMinutes(-1), "security_error_ring_buffer_recorded", 18456, 0, "");
+
+        var measures = await Health().ListDatabaseMeasuresAsync(_now, CancellationToken.None);
+        var errors = await Health().ListServerErrorsAsync(
+            _server,
+            "login-failures",
+            _now.AddMinutes(-15),
+            _now,
+            CancellationToken.None);
+
+        Assert.Equal(2, measures.Single(measure => measure.Measure == "login-failures").Value);
+        Assert.Equal([18456, 5023], errors.Select(error => error.Error));
+    }
+
+    [Fact]
     public async Task ListServerErrorsAsync_FailedLogins_AreWordedWhenTheyHaveNoMessage()
     {
         _activity.Add(_now.AddMinutes(-1), "security_error_ring_buffer_recorded", 18456, 0, "");
@@ -111,6 +133,16 @@ public class ServerErrorTests
 
         public void Add(DateTimeOffset at, string name, int error, int severity, string message) =>
             _records.Add(Record(at, name, error, severity, message));
+
+        public void Own(DateTimeOffset at, int error)
+        {
+            var record = Record(at, "security_error_ring_buffer_recorded", error, 0, "");
+            _records.Add(record with
+            {
+                Key = record.Key + "-own",
+                Attributes = new Dictionary<string, string>(record.Attributes) { ["own"] = "1" },
+            });
+        }
 
         public Task<SessionSnapshot?> GetSessionsAsync(
             string block,

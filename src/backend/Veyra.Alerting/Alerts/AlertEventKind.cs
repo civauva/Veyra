@@ -14,4 +14,7 @@ public enum AlertEventKind
 
     /// <summary>The rule stopped firing and the alert closed.</summary>
     Resolved = 4,
+
+    /// <summary>Someone ignored the line and the alert ended without being fixed (ADR 0031).</summary>
+    Ignored = 5,
 }

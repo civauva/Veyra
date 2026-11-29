@@ -32,6 +32,7 @@ internal static class ActivityRecordMapper
     public static readonly IReadOnlySet<string> RecordKinds = new HashSet<string>(StringComparer.Ordinal)
     {
         "sqlserver.plan",
+        "sqlserver.statement",
         "sqlserver.deadlock",
         "sqlserver.event",
         "sqlserver.snapshot",
@@ -41,6 +42,22 @@ internal static class ActivityRecordMapper
         "sqlserver.ag",
         "sqlserver.backup",
     };
+
+    /// <summary>The kind of the row the events read ends with, which only the Collector needs (VEY-96).</summary>
+    public const string BookmarkKind = "sqlserver.bookmark";
+
+    /// <summary>
+    /// Whether a record is the bookmark an agent's read ends with: the value the Collector passes to the next read, so
+    /// that it reads only what is new. Veyra drops it.
+    /// </summary>
+    /// <param name="record">The record.</param>
+    /// <returns><see langword="true"/> for a bookmark.</returns>
+    public static bool IsBookmark(LogRecord record)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+
+        return record.Attributes.TryGetValue(KindAttribute, out var kind) && kind == BookmarkKind;
+    }
 
     /// <summary>Whether a record is a row of one of Veyra's own queries.</summary>
     /// <param name="record">The record.</param>

@@ -35,22 +35,47 @@ internal static class MetricMath
             return rates;
         }
 
-        for (var index = 1; index < buckets.Count; index++)
+        foreach (var step in Steps(buckets))
         {
-            var previous = buckets[index - 1];
-            var current = buckets[index];
-            var seconds = (current.LastTimestamp - previous.LastTimestamp).TotalSeconds;
-
-            if (seconds <= 0 || current.LastValue is not { } value || previous.LastValue is not { } before)
-            {
-                continue;
-            }
-
-            var increase = Restarted(previous, current, value < before) ? value : value - before;
-            rates[current.Start] = increase / seconds;
+            rates[step.Start] = step.Increase / step.Seconds;
         }
 
         return rates;
+    }
+
+    /// <summary>
+    /// How much a monotonic sum rose in each bucket, such as the deadlocks a server counted. Unlike a rate times the
+    /// bucket's width, this stays exact when the bucket's last point is closer to the bucket before than a bucket's
+    /// width, as the newest bucket's often is (VEY-103).
+    /// </summary>
+    /// <param name="series">The series, for its temporality.</param>
+    /// <param name="buckets">
+    /// Its buckets, oldest first. The first cumulative bucket only serves as the baseline.
+    /// </param>
+    /// <returns>The rise per bucket start.</returns>
+    public static Dictionary<DateTimeOffset, double> Rises(MetricSeries series, IReadOnlyList<MetricBucket> buckets)
+    {
+        ArgumentNullException.ThrowIfNull(series);
+        ArgumentNullException.ThrowIfNull(buckets);
+
+        var rises = new Dictionary<DateTimeOffset, double>();
+
+        if (series.Temporality == MetricTemporality.Delta)
+        {
+            foreach (var bucket in buckets)
+            {
+                rises[bucket.Start] = bucket.Total ?? 0;
+            }
+
+            return rises;
+        }
+
+        foreach (var step in Steps(buckets))
+        {
+            rises[step.Start] = step.Increase;
+        }
+
+        return rises;
     }
 
     /// <summary>The average level of a gauge, or of a sum that can fall, in each bucket.</summary>
@@ -150,6 +175,28 @@ internal static class MetricMath
     }
 
     // A cumulative series restarted when its value fell or its start time changed.
+    // What a cumulative sum added from each bucket's last point to the next's, and over how many seconds. A value
+    // below the one before, or a new start time, is a restart: the new value is then all that was added.
+    private static IEnumerable<(DateTimeOffset Start, double Increase, double Seconds)> Steps(
+        IReadOnlyList<MetricBucket> buckets)
+    {
+        for (var index = 1; index < buckets.Count; index++)
+        {
+            var previous = buckets[index - 1];
+            var current = buckets[index];
+            var seconds = (current.LastTimestamp - previous.LastTimestamp).TotalSeconds;
+
+            if (seconds <= 0 || current.LastValue is not { } value || previous.LastValue is not { } before)
+            {
+                continue;
+            }
+
+            var increase = Restarted(previous, current, value < before) ? value : value - before;
+
+            yield return (current.Start, increase, seconds);
+        }
+    }
+
     private static bool Restarted(MetricBucket previous, MetricBucket current, bool fell) =>
         fell || (previous.LastStart is { } before && current.LastStart is { } after && before != after);
 }

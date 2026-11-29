@@ -3,6 +3,7 @@ import { Link } from "react-router";
 
 import type { LogEntry } from "../api/types";
 import { HelpTip } from "../ui/HelpTip";
+import { AttributeName } from "./AttributeName";
 import { formatInstant, formatUtc } from "./format";
 import { SeverityBadge } from "./SeverityBadge";
 import { useViewMode } from "../ui/ViewToggle";
@@ -114,8 +115,8 @@ export function LogDetail({ entry, onSameTrace, onAround, onClose }: LogDetailPr
         <Fields
           title="Trace"
           fields={[
-            ["trace_id", entry.traceId],
-            ...(entry.spanId ? ([["span_id", entry.spanId]] as [string, string][]) : []),
+            ["Trace ID", entry.traceId],
+            ...(entry.spanId ? ([["Span ID", entry.spanId]] as [string, string][]) : []),
           ]}
           help={
             <>
@@ -181,7 +182,9 @@ function Fields({ title, fields, empty, help }: FieldsProps) {
         <dl>
           {fields.map(([name, value]) => (
             <div key={name}>
-              <dt>{name}</dt>
+              <dt>
+                <AttributeName name={name} />
+              </dt>
               <dd className="mono">{value}</dd>
             </div>
           ))}

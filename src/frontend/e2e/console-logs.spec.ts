@@ -31,6 +31,23 @@ test.describe("Console Log explorer (VEY-74)", () => {
     expect(sideways).toBe(false);
   });
 
+  test("names attributes in plain words, with the key under the name in the Advanced view (VEY-94)", async ({
+    page,
+  }) => {
+    await answerApi(page, { look: "console", view: "simple" });
+    await page.goto("/logs");
+    const inspector = page.getByRole("region", { name: "Event", exact: true });
+    const route = inspector.getByRole("term").filter({ hasText: "Route" });
+
+    await expect(route).toHaveText("Route");
+    await expect(route.locator("[title='http.route']")).toBeVisible();
+
+    await page.getByRole("button", { name: "Simple view" }).click();
+    await page.getByRole("menuitemradio", { name: /^Advanced/ }).click();
+
+    await expect(route).toContainText("http.route");
+  });
+
   test("runs a query on the server, shows its terms as chips, and removes one", async ({ page }) => {
     const searches = await answerApi(page, { look: "console" });
     await page.goto("/logs");

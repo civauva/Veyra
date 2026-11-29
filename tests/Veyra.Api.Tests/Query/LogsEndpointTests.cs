@@ -118,6 +118,34 @@ public class LogsEndpointTests(PostgresFixture postgres)
         Assert.Equal("payments", Assert.Single(summary.Services).Name);
     }
 
+    [Fact]
+    public async Task GetLogs_Simple_LeavesOutTheAgentsOwnLinesUnlessAskedFor()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        var to = DateTimeOffset.UtcNow;
+        var window = $"from={Escape(to.AddHours(-1))}&to={Escape(to)}";
+        await WriteAsync(
+            factory,
+            Record(to.AddMinutes(-3), "payment declined", LogSeverity.Error),
+            Record(to.AddMinutes(-2), "Memory usage is above soft limit. Refusing data.", LogSeverity.Warning) with
+            {
+                ServiceName = AgentTelemetry.Service,
+            });
+
+        var simple = await admin.GetFromJsonAsync<LogsPage>($"/api/v1/logs?{window}&simple=true");
+        var advanced = await admin.GetFromJsonAsync<LogsPage>($"/api/v1/logs?{window}");
+        var asked = await admin.GetFromJsonAsync<LogsPage>(
+            $"/api/v1/logs?{window}&simple=true&service={AgentTelemetry.Service}");
+        var counted = await admin.GetFromJsonAsync<Summary>($"/api/v1/logs/summary?{window}&simple=true");
+
+        Assert.Equal(["payment declined"], simple!.Items.Select(item => item.Body));
+        Assert.Equal(2, advanced!.Items.Count);
+        Assert.Equal(AgentTelemetry.Service, Assert.Single(asked!.Items).ServiceName);
+        Assert.Equal((1L, 1L), (counted!.Total, counted.Errors));
+        Assert.Equal("payments", Assert.Single(counted.Services).Name);
+    }
+
     [Theory]
     [InlineData("/api/v1/logs/summary?attribute=broken")]
     [InlineData("/api/v1/logs?attribute=no-separator")]

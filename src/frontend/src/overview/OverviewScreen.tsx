@@ -1,6 +1,7 @@
 import type { ReactNode, RefObject } from "react";
 import { Link, useSearchParams } from "react-router";
 
+import { IgnoreMenu } from "../alerts/IgnoreMenu";
 import { alertFixPath } from "../alerts/rulePath";
 import { formatMeasure, ruleSentence, ruleSummary, subjectLabel } from "../alerts/ruleWords";
 import { api } from "../api/client";
@@ -408,7 +409,7 @@ function NeedsAttention({
     <OverviewPanel
       title="Needs attention"
       to="/alerts"
-      help="The open alerts, warnings first, numbered as the alert bell counts them. Open one for what it means and how to fix it."
+      help="The open alerts, warnings first, numbered as the alert bell counts them. Open one for what it means and how to fix it. Editors can ignore one with its bell-off button: this line, the rule on its target, or for a while."
       meta={`${alerts.length} open`}
       foot={<Link to="/alerts">All alerts →</Link>}
       flush
@@ -429,6 +430,7 @@ function NeedsAttention({
                 <b>{formatMeasure(alert.rule, alert.value)}</b>
                 <small>{formatAge(alert.since, now)}</small>
               </span>
+              <IgnoreMenu line={{ rule: alert.rule, kind: alert.kind, name: alert.name, part: alert.part }} />
               {alert === first && (
                 <p className="ov-needs-why">
                   {ruleSentence(alert.rule, alert.severity, alert.threshold, alert.windowSeconds)}{" "}

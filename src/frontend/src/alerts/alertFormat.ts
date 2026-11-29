@@ -100,6 +100,8 @@ export function headline(alert: AlertDetails): string {
       return `${serverName(alert.block.name)}: ${alert.block.part ?? "the database"} has a new full backup`;
     case "db-agent-job":
       return `${serverName(alert.block.name)}: SQL Agent job ${alert.block.part ?? ""} succeeded again`;
+    case "agent-loss":
+      return `The Veyra agent on ${alert.block.name} has lost nothing for 10 minutes`;
     case "db-connections":
       return `${serverName(alert.block.name)}: connections are back to ${formatDiskShare(alert.value)} of the maximum`;
     case "db-wraparound":
@@ -254,6 +256,11 @@ export function alertStory(alert: AlertDetails): string {
 
       return cleared ? `${rose} A new backup cleared it ${cleared}.` : `${rose} The next full backup clears it.`;
     }
+    case "agent-loss": {
+      const lost = `The Veyra agent${where} refused or dropped telemetry ${formatMeasure(alert.rule, alert.peak)} in ${minutes} minutes.`;
+
+      return cleared ? `${lost} It cleared ${cleared}.` : `${lost} It clears after ${minutes} minutes without a loss.`;
+    }
     case "db-agent-job": {
       const failed = `The last run of SQL Agent job ${alert.block.part ?? ""}${where} failed.`;
 
@@ -343,6 +350,8 @@ export function eventTitle(event: AlertEvent): string {
       return `Eased to ${severityWord(event.severity)}`;
     case "Resolved":
       return "Resolved";
+    case "Ignored":
+      return event.by ? `Ignored by ${event.by}` : "Ignored";
   }
 }
 

@@ -165,6 +165,22 @@ test.describe("Console Overview (VEY-73)", () => {
     await expect(page.getByRole("region", { name: "Telemetry ingestion" })).toBeVisible();
   });
 
+  test("keeps the lens on a row with others: the top bar, or the trail's row on a phone", async ({ page }) => {
+    await answerApi(page, { look: "console", view: "simple" });
+    await page.goto("/");
+    const lens = await page.getByRole("button", { name: "Simple view" }).boundingBox();
+    const trail = await page.getByRole("navigation", { name: "Where you are" }).boundingBox();
+    const top = await page.locator(".cn-top").boundingBox();
+    if (!lens || !trail || !top) {
+      throw new Error("The lens, the trail, or the top bar is not drawn.");
+    }
+
+    // The lens's middle lies within the top bar or within the trail's row, never on a row of its own.
+    const middle = lens.y + lens.height / 2;
+    const within = (box: { y: number; height: number }) => middle >= box.y && middle <= box.y + box.height;
+    expect(within(top) || within(trail)).toBe(true);
+  });
+
   test("asks the server once for the whole Overview, in the shared range", async ({ page }) => {
     await answerApi(page, { look: "console" });
     const asked = page.waitForRequest((request) => request.url().includes("/api/v1/overview?"));

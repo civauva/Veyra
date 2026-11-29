@@ -66,8 +66,8 @@ flowchart LR
   - Azure SQL Database and Azure SQL Managed Instance.
   - PostgreSQL 14 and newer.
 - **What you see on SQL Server.** All fourteen areas of ADR 0020, each in a Simple and an Advanced view: the server
-  and instance, waits, live activity (every 10 seconds), queries and plans with Query Store, blocking and deadlocks,
-  databases and storage, backups, integrity, indexes and statistics, SQL Server Agent, errors and events,
+  and instance, waits, live activity (every 30 seconds by default), queries and plans with Query Store, blocking and
+  deadlocks, databases and storage, backups, integrity, indexes and statistics, SQL Server Agent, errors and events,
   availability, configuration and security, and capacity. The details are in
   [`docs/integrations/sqlserver.md`](../integrations/sqlserver.md).
 - **What you see on PostgreSQL.** Connections against the maximum, database size and growth, transaction ID

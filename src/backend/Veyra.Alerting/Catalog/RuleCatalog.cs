@@ -406,7 +406,8 @@ internal static class RuleCatalog
             "LoginFailures",
             "login-failures",
             "Failed logins",
-            "Failed logins and permission checks system_health recorded in the last 15 minutes.",
+            "Failed logins and permission checks system_health recorded in the last 15 minutes. The Veyra agent's own "
+            + "logins do not count.",
             MeasureUnit.Count,
             "failure",
             DefaultCaution: 10,

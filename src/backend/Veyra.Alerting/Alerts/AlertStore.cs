@@ -321,7 +321,7 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
     {
         await using var command = dataSource.CreateCommand(
             """
-            SELECT id, alert_id, kind, severity, value, at
+            SELECT id, alert_id, kind, severity, value, at, by_name
             FROM alerting.alert_event
             WHERE alert_id = $1
             ORDER BY at, id
@@ -340,10 +340,83 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
                 (AlertEventKind)reader.GetInt16(2),
                 (AlertSeverity)reader.GetInt16(3),
                 reader.GetDouble(4),
-                reader.GetFieldValue<DateTimeOffset>(5)));
+                reader.GetFieldValue<DateTimeOffset>(5),
+                reader.IsDBNull(6) ? null : reader.GetString(6)));
         }
 
         return events;
+    }
+
+    /// <summary>
+    /// Ends an open alert because someone ignored its line (ADR 0031): records the ignored event with their name and
+    /// resolves the incident if it was its last open alert. No message is queued, because nothing was fixed.
+    /// </summary>
+    /// <param name="id">The alert's ID.</param>
+    /// <param name="by">The name of the person who ignored it.</param>
+    /// <param name="at">When it ended.</param>
+    /// <param name="cancellationToken">Cancels the update.</param>
+    /// <returns>A task that completes when the alert has ended; an alert already closed stays as it is.</returns>
+    public async Task IgnoreAsync(Guid id, string by, DateTimeOffset at, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+
+        AlertSeverity severity;
+        double value;
+
+        await using (var command = new NpgsqlCommand(
+            """
+            UPDATE alerting.alert
+            SET updated_at = $2, resolved_at = $2
+            WHERE id = $1 AND resolved_at IS NULL
+            RETURNING severity, value
+            """,
+            connection,
+            transaction))
+        {
+            command.Parameters.AddWithValue(id);
+            command.Parameters.AddWithValue(at);
+
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+
+            if (!await reader.ReadAsync(cancellationToken))
+            {
+                return;
+            }
+
+            severity = (AlertSeverity)reader.GetInt16(0);
+            value = reader.GetDouble(1);
+        }
+
+        await AddEventAsync(transaction, id, AlertEventKind.Ignored, severity, value, at, cancellationToken, by);
+        await IncidentStore.ResolveIfLastAsync(transaction, id, at, cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    /// <summary>Lists the open alerts of one rule on one block, every part of it.</summary>
+    /// <param name="rule">The rule's name.</param>
+    /// <param name="kind">The kind of block.</param>
+    /// <param name="name">The block's name.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The open alerts, in no particular order.</returns>
+    public async Task<IReadOnlyList<AlertState>> ListOpenOfRuleAndBlockAsync(
+        string rule,
+        AlertBlockKind kind,
+        string name,
+        CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand(
+            $"""
+            SELECT {_columns}
+            FROM alerting.alert
+            WHERE rule = $1 AND block_kind = $2 AND block_name = $3 AND resolved_at IS NULL
+            """);
+        command.Parameters.AddWithValue(rule);
+        command.Parameters.AddWithValue(AlertSubject.KindNameOf(kind));
+        command.Parameters.AddWithValue(name);
+
+        return await ReadAllAsync(command, cancellationToken);
     }
 
     /// <summary>Lists the open alerts of one rule.</summary>
@@ -707,12 +780,13 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
         AlertSeverity severity,
         double value,
         DateTimeOffset at,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? by = null)
     {
         await using var command = new NpgsqlCommand(
             """
-            INSERT INTO alerting.alert_event (alert_id, kind, severity, value, at)
-            VALUES ($1, $2, $3, $4, $5)
+            INSERT INTO alerting.alert_event (alert_id, kind, severity, value, at, by_name)
+            VALUES ($1, $2, $3, $4, $5, $6)
             RETURNING id
             """,
             transaction.Connection,
@@ -722,6 +796,7 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
         command.Parameters.AddWithValue((short)severity);
         command.Parameters.AddWithValue(value);
         command.Parameters.AddWithValue(at);
+        command.Parameters.AddWithValue(NpgsqlDbType.Text, (object?)by ?? DBNull.Value);
 
         return (long)(await command.ExecuteScalarAsync(cancellationToken))!;
     }

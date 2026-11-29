@@ -67,7 +67,12 @@ close an alert every 30 seconds.
 | `db-agent-job` | The last run of a SQL Agent job failed | failed | | The next run succeeds |
 | `db-connections` | Connections in use of a database server's maximum, now (PostgreSQL) | 80 % | 90 % | 5 points below its threshold |
 | `db-wraparound` | Transaction ID age of a database, of the wraparound limit, now (PostgreSQL) | 50 % | 75 % | Caution below 45 %; warning 5 points below |
+| `agent-loss` | Lines a host's Veyra agent wrote, last 10 minutes, that refused or dropped telemetry (ADR 0032) | | 1 | 10 minutes without one |
 
+- **The agent's own trouble (ADR 0032).** `agent-loss` reads the agents' own warnings, not their routine lines: the
+  memory limiter's "Refusing data." and "above hard limit", and an exporter's "Dropping data." and "Rejecting
+  data.". A retry or a cleanup loses nothing and does not count. Its details list what the agent wrote on that host.
+  The agent is left out of `error-rate`: it ships only warnings and errors, so its ratio would say nothing.
 - **Too little to judge by.** With fewer than 20 records (error rate) or 20 requests (latency) in the window, nothing
   changes: no alert opens, and an open one keeps its last measurement. One error in a quiet service is not a 100 %
   error rate worth an alert.
@@ -121,7 +126,8 @@ close an alert every 30 seconds.
 ## Lifecycle and history
 
 An alert opens when its rule first fires and resolves when the rule clears. Every change is an event in
-`alerting.alert_event`: opened, escalated (caution to warning), eased (warning to caution), and resolved. The events
+`alerting.alert_event`: opened, escalated (caution to warning), eased (warning to caution), resolved, and ignored
+(see [Ignoring an alert](#ignoring-an-alert)). The events
 are the alert's timeline on its details screen. The alert also keeps the worst severity it ever had, so the history
 can say "was warning" for an alert that eased before it resolved.
 
@@ -131,6 +137,30 @@ with their events and notifications. Open alerts are never deleted.
 
 Every alert that opens, changes severity, or resolves is also written to Veyra's own log, at Warning for openings
 and changes and at Information for resolutions.
+
+## Ignoring an alert
+
+Editors and Admins can quiet one line without losing the rule for everything else (ADR 0031). The bell-off button on
+an alert's line (Needs attention on the Overview, the Alerts list, and the alert's page) offers three choices:
+
+- **Ignore this line.** The rule on this target and this part, such as the disk `/boot` on `web-01`. It is offered
+  when the alert is about a part.
+- **Ignore the rule on the target.** Every part of it, such as every disk of `web-01`.
+- **Turn the rule off everywhere.** For Admins: it opens the rule's switch on the Settings screen.
+
+An ignore lasts 1 hour, 1 day, 1 week, or until someone undoes it, which is the default. Ignores are kept in
+`alerting.alert_ignore`, one per line, and cover the target in every environment.
+
+While an ignore holds:
+
+- the rule opens no alert for what it covers, so nothing is sent and nothing counts toward health or Needs attention;
+- an alert that is open when the ignore is made ends at once as **Ignored**, with an `ignored` event naming who did
+  it. No resolved message is sent, because nothing was fixed. Its incident resolves if it was the last open alert.
+
+When the ignore ends or is undone, the next rule run judges the line again, and a problem that is still there opens a
+new alert. The rule run reads the ignores into memory at its start and after every change, and deletes the ones that
+ended. A rule's page lists its ignores with Stop ignoring, and in the Advanced view a host's, service's, or database
+server's screen lists the rules ignored on it.
 
 ## The Alerts screen
 
@@ -370,6 +400,7 @@ SMTP server (`VEYRA_PUBLIC_URL`, `VEYRA_SMTP_*` in `deploy/.env`) as first value
 | `Veyra:Alerting:DatabaseBackupAge:WarningHours` | `50` | Hours without a full backup that open a warning |
 | `Veyra:Alerting:DatabaseBackupAge:IgnoredDatabases` | empty | Databases not backed up on purpose, separated by commas |
 | `Veyra:Alerting:DatabaseAgentJob:Enabled` | `true` | Whether the SQL Agent job rule runs |
+| `Veyra:Alerting:AgentLoss:Enabled` | `true` | Whether the rule for a Veyra agent losing telemetry runs (ADR 0032) |
 | `Veyra:Alerting:DatabaseConnections:Enabled` | `true` | Whether the connections rule for database servers runs |
 | `Veyra:Alerting:DatabaseConnections:CautionRatio` | `0.8` | The share of the maximum connections in use, from 0 to 1, that opens a caution |
 | `Veyra:Alerting:DatabaseConnections:WarningRatio` | `0.9` | The share of the maximum connections in use that opens a warning |

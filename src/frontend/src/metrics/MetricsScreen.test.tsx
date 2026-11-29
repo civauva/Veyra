@@ -24,6 +24,7 @@ vi.mock("../api/client", async (importOriginal) => {
   return {
     ...original,
     api: {
+      alertIgnores: vi.fn(),
       setupStatus: vi.fn(),
       currentSession: vi.fn(),
       signOut: vi.fn(),
@@ -80,6 +81,7 @@ const diskAlert: AlertListItem = {
 beforeEach(() => {
   localStorage.clear();
   vi.mocked(api.alerts).mockResolvedValue({ items: [], next: null });
+  vi.mocked(api.alertIgnores).mockResolvedValue([]);
   vi.mocked(api.currentSession).mockResolvedValue(viewer);
   vi.mocked(api.metricsOverview).mockResolvedValue(overview);
   vi.mocked(api.hostMetrics).mockResolvedValue(hostMetrics);

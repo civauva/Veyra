@@ -100,7 +100,7 @@ const areaWords: Record<AreaId, { label: string; help: string }> = {
     label: "Live",
     help:
       "What runs now: batch requests a second and the requests that have run for over 10 seconds. It turns " +
-      "showery or stormy when a session fills tempdb. Opens the Live tab, read every 10 seconds.",
+      "showery or stormy when a session fills tempdb. Opens the Live tab, read every 30 seconds.",
   },
   queries: {
     label: "Queries",

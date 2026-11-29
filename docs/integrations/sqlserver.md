@@ -72,7 +72,7 @@ The template's reads come in modules, each switched on or off and timed per serv
 | Module | Reads | Default | Choices |
 | --- | --- | --- | --- |
 | Core | the `sqlserver` receiver, the minute's queries (sizes, backup age, jobs' last runs, the longest request, each statement's time), the server | 15 s | 10 s, 15 s, 30 s, 1 min |
-| Activity and blocking | the live view's sessions | 10 s | 10 s, 15 s, 30 s, 1 min |
+| Activity and blocking | the live view's sessions | 30 s | 10 s, 15 s, 30 s, 1 min |
 | Queries | execution plans and Query Store | 15 min | 5 min, 15 min, 1 h |
 | Storage | databases, files, volumes, the log, integrity | 5 min | 1 min, 5 min, 15 min, 1 h |
 | Backups | every backup msdb records | 5 min | 1 min, 5 min, 15 min, 1 h |
@@ -86,8 +86,43 @@ The template's reads come in modules, each switched on or off and timed per serv
 - **One interval per module.** A module's other receivers keep their ratio to its first: Core at 30 seconds reads the
   `sqlserver` receiver every 30 seconds and the minute's queries every 2 minutes. Each statement's time stays in Core,
   since the integration page's active checks and the top queries need it every minute.
+- **The live view every 30 seconds.** Until template 0.3.0 the live view was read every 10 seconds. For a server
+  where blocking comes and goes within seconds, choose 10 seconds for Activity and blocking; the Live tab still asks
+  every 10 seconds, so it shows each read soon after it arrives.
 - **At the defaults,** the agent reads exactly as the template says. A switched-off module's tabs say Veyra cannot read
   them, as for a missing permission.
+
+### What each read costs
+
+What the agent costs the server, measured with `integrations/sqlserver/test/measure.sh` (VEY-96). The test server was
+SQL Server 2022 CU14 in a container. An application sent the same few statements with their values written into the
+SQL, about 100 a second, so the plan cache held about 20,000 statements. The `system_health` event file was 44 MB. The
+figures are SQL Server's own CPU time of the agent's statements, which are marked `veyra-agent`; the integration page
+shows the same for each server under its checks. 0.2.1 reads what 0.2.0 does, with one more column in the events
+read, so it costs the same.
+
+| Module | One read | An hour at the default | 0.2.0, an hour |
+| --- | --- | --- | --- |
+| Core | 47 ms for the `sqlserver` receiver; 49 ms and 34 logical reads for the statements; 65 ms for their text; under 5 ms for each other read | 19 s | 20 s |
+| Activity and blocking | 10 ms | 1.3 s at 30 s; 3.8 s at 10 s | 3 s |
+| Queries | 100 ms and 37,000 logical reads for the plans; 26 ms and 600 for Query Store | 0.5 s | the same reads |
+| Storage | 13 ms for all its reads | 0.2 s | the same reads |
+| Backups | under 1 ms | under 0.1 s | the same read |
+| Jobs | under 1 ms | under 0.1 s | the same reads |
+| Events | 70 ms; 12 s for the first read after the Collector starts | 4 s, and 12 s at each start | 650 s |
+| Configuration | 2 ms | under 0.1 s | the same read |
+| Indexes | 20 ms and 4,900 logical reads, for two small databases | under 0.1 s | failed |
+
+- **The whole agent** takes about 25 seconds of CPU an hour on this server, under 1% of one core. 0.2.0 took about 11
+  minutes, about 18% of one core, almost all of it in the events read: it read the whole event file twice a minute.
+- **What makes a read dearer.** The statements and plans grow with the plan cache, the live view with the number of
+  busy sessions, the events read's first read with the size of the `system_health` file, Storage and Indexes with the
+  number of databases and indexes. Every other read stays about the same on any server.
+- **The first events read.** After the Collector starts, and so after every change of the agent's configuration,
+  such as Test connection, the events read reads the current file once, which on a large file takes seconds of CPU.
+  Every read after it reads only what is new.
+- **For a busy production server** every module can stay on at its default. Activity at 10 seconds costs about three
+  times as much as at 30, still a few seconds an hour.
 
 ### Test connection and Validate now
 
@@ -100,10 +135,25 @@ encrypted while it runs and deleted when it finishes.
 
 ### Template versions, Update, and Roll back
 
-The template carries its version in its header, such as `# veyra-template: sqlserver 0.2.0`, with the Collector it is
+The template carries its version in its header, such as `# veyra-template: sqlserver 0.3.0`, with the Collector it is
 tested with and the oldest SQL Server it reads. Veyra ships the current version and the one before it
-(`integrations/sqlserver/collector.0.1.0.yaml`). A new server takes the current version; a server added before
-versions existed is on 0.1.0, which reads exactly what it did.
+(`integrations/sqlserver/collector.0.2.1.yaml`). A new server takes the current version. A server still on 0.1.0 or
+0.2.0, which Veyra no longer ships, reads with 0.2.1: it reads what 0.2.0 did, and marks the security records of the
+agent's own sessions, so its own logins are not counted as failed logins (VEY-97).
+
+0.3.0 reads less of a busy server (VEY-96; see [What each read costs](#what-each-read-costs)):
+
+- Each statement's statistics pick the busiest 100 from `sys.dm_exec_query_stats` alone, and only those are looked
+  up for their text and database. The text comes once, as a record of its own, instead of on every metric point.
+- Deadlocks and events are one read a minute, which reads only what `system_health` wrote since the last read.
+- The live view is read every 30 seconds by default instead of every 10.
+- Every read gives way to the server's own work: it takes no shared locks, waits at most five seconds for any lock,
+  and is the one SQL Server ends in a deadlock. A metrics read still running at its timeout is ended.
+- The security records of the agent's own sessions are marked as in 0.2.1.
+- The indexes read works on a server with databases of its own, including databases whose collation differs from
+  the server's (VEY-102). Before 0.3.0 it failed there with a syntax error, so the Indexes tab stayed empty.
+
+A server rolled back to 0.2.1 reads as before, at the intervals its modules are set to.
 
 On the integration page, **Update** moves a server to the current version and **Roll back** to the previous one. The
 agent reads with it from its next poll, and the change is recorded in the settings history with both versions. Agent
@@ -257,27 +307,39 @@ part of a connection string; `p@ss` becomes `p%40ss`.
 | Backup history: each full, differential, and log backup with its start, finish, size, compressed size, copy-only, and device | `sqlserver.backup` rows (`sqlquery/backups`), kept as database activity | 5 min |
 | Indexes: missing, use, writes, size, keys, escalations; statistics age of large tables | `sqlserver.index` rows (`sqlquery/indexes`) | 1 h |
 | Query Store: each plan per interval, with waits; whether each database keeps it | `sqlserver.querystore` rows (`sqlquery/querystore`) | 15 min |
-| Deadlocks with their graphs, from `system_health` | `sqlserver.deadlock` rows (`sqlquery/events`) | 60 s |
-| Errors of severity 20 and above, memory errors, long waits, non-yielding schedulers, security and connectivity records, from `system_health` | `sqlserver.event` rows (`sqlquery/events`) | 60 s |
+| Deadlocks with their graphs, from `system_health` | `sqlserver.deadlock` rows (`sqlquery/events`), each once | 60 s |
+| Errors of severity 20 and above, memory errors, long waits, non-yielding schedulers, security and connectivity records, from `system_health` | `sqlserver.event` rows (`sqlquery/events`), each once | 60 s |
 | Plans of the 10 busiest statements, once per plan | `sqlserver.plan` rows (`sqlquery/plans`) | 15 min |
-| The live view: busy sessions and blocking | `sqlserver.session` rows (`sqlquery/live`), kept as database activity | 10 s |
+| The live view: busy sessions and blocking | `sqlserver.session` rows (`sqlquery/live`), kept as database activity | 30 s |
 | Top queries over the range, per database | `sqlserver.statement.elapsed`, `.cpu`, `.executions`, `.logical_reads` (`sqlquery`) | 60 s |
+| The text of those statements | `sqlserver.statement` rows (`sqlquery`), kept once a day | 60 s, a few each time |
 
 - **Identity.** The `resource` processor adds `db.system.name=microsoft.sql_server` and `server.address` from
   `SQLSERVER_NAME` to everything, which makes the server one database block in Veyra, and each database a part of
   it. Telemetry from another Collector setup lands in the same block if it carries the same two attributes.
 - **Rates.** Over a connection the receiver sends SQL Server's running totals for its "…/sec" counters, such as
   batch requests and deadlocks, under names ending in `.rate`. Veyra computes the rate from how the total changes, so
-  deadlocks from before a window are never counted again.
+  deadlocks from before a window are never counted again. Deadlocks and the seconds waited per wait type are counted
+  from how much the total rose, not from the rate, so one deadlock counts once however the samples fall in the minute
+  (VEY-103).
 - **Only the server.** On Windows the receiver also reads the local machine's performance counters, whatever server
   it is told to read. The `filter/connection-only` processor drops them, so the server's figures arrive once, and
   never another machine's.
 - **Statements.** Each minute the `sqlquery` receiver reads the busiest 100 statements of the last two minutes from
-  `sys.dm_exec_query_stats`, with their database, their text (up to 1,000 characters), and SQL Server's totals since
-  the plan was cached. The `cumulativetodelta/statements` processor turns the totals into what each minute added; a
-  plan cached after the agent started counts in full, so a query run once appears too. Veyra adds the minutes of the
-  chosen range. Statements of Veyra's own agent are marked and kept out of the ranking. The receiver's own top-query
-  events are off: they count a statement only from the second time they see it (VEY-43).
+  `sys.dm_exec_query_stats`, with SQL Server's totals since the plan was cached. The busiest are picked from that
+  view alone, in one pass; only those 100 are looked up in `sys.dm_exec_sql_text` and `sys.dm_exec_plan_attributes`
+  for their text and database, which are their latest run's (VEY-96). A statement whose plan runs in several databases
+  is counted under the database of its latest run. The `cumulativetodelta/statements` processor turns the totals into
+  what each minute added; a plan cached after the agent started counts in full, so a query run once appears too.
+  Veyra adds the minutes of the chosen range. Statements of Veyra's own agent are marked, carry their read's name,
+  and are kept out of the ranking. The receiver's own top-query events are off: they count a statement only from the
+  second time they see it (VEY-43).
+- **Statement text (VEY-96).** The text, up to 4,000 characters, is not a metric attribute, which would make a series
+  of every text: a second query of `sqlquery` sends it as a `sqlserver.statement` row keyed by the query hash, and
+  Veyra keeps it once a day. It sends every text on its first read after the Collector starts, then the text of the
+  statements first cached since its last read, and each of the others every seven minutes. A statement that turns busy
+  shows its text within seven minutes. The text holds what the application sent, values included where the
+  application writes them into the SQL instead of passing parameters.
 - **Statements and plans (ADR 0020).** The statement series carry `plan_hash` too, so each plan of a statement is
   measured on its own and a plan change shows. Every 15 minutes `sqlquery/plans` sends the plan XML of the 10
   busiest statements, up to 2 MB each; Veyra keeps a plan once a day, reads its operators and warnings (implicit
@@ -289,7 +351,7 @@ part of a connection string; `p@ss` becomes `p%40ss`.
   backups, gaps in the log chain since the last full backup, the last good CHECKDB, and damaged pages. The Databases
   tab says what needs doing, with the statement to run, and when each volume fills at the pace of the last week.
 - **Errors and events (ADR 0020).** `sqlquery/events` also sends every other event `system_health` keeps in its
-  current event file, each once: errors of severity 20 and above and errors 823 and 824, memory errors, lock waits
+  event files, each once: errors of severity 20 and above and errors 823 and 824, memory errors, lock waits
   over 30 seconds and latch waits over 15, non-yielding schedulers, and security and connectivity records. The Events
   tab words them. Errors below severity 20, such as 825 and failed SQL logins (18456), are only in SQL Server's error
   log. Reading it needs an agent on the server's own machine, and Veyra does not read it yet.
@@ -328,19 +390,29 @@ part of a connection string; `p@ss` becomes `p%40ss`.
   cache, over restarts. A database without Query Store is listed with the statement that turns it on, for a DBA.
   The `db-plan-regression` rule warns when a statement runs many times slower on its newest plan than its best.
 - **Blocking and deadlocks (ADR 0020).** Blocking episodes come from the live view: the same head blocker in reads
-  at most 35 seconds apart is one episode. Deadlocks come from the current event file of SQL Server's built-in
-  `system_health` session: every minute `sqlquery/events` sends those of the last five minutes with a hash of their
-  graph, and Veyra keeps each once, for 90 days by default. The session's ring buffer returns at most 4 MB of XML,
-  and on a server that has run for days the newest events are the ones it cuts off, so the agent reads it only where
-  `system_health` writes no file. The session writes its file up to two minutes after an event, so a deadlock can
-  reach Veyra that much later.
-- **The live view (ADR 0020).** Every 10 seconds `sqlquery/live` reads each session that runs a request, blocks or
-  waits for another, holds a transaction open, or holds more than 8 MB of tempdb, at most 200, with its wait,
-  blocker, transaction age, tempdb use, memory grant, program, host, login, and statement, plus one row of
+  at most 75 seconds apart is one episode, so a server read every minute keeps its episodes whole. Deadlocks come
+  from the event files of SQL Server's built-in `system_health` session, with a hash of their graph, and Veyra keeps
+  each once, for 90 days by default. Every minute `sqlquery/events` reads on from where its last read stopped: each
+  read ends with a bookmark, the file and offset of the last buffer it read, which the Collector passes to the next
+  (VEY-96). The first read after the Collector starts, and one whose file the session has since dropped, reads the
+  current file for the last five minutes. The session's ring buffer returns at most 4 MB of XML, and on a server that
+  has run for days the newest events are the ones it cuts off, so the agent reads it only where `system_health`
+  writes no file. The session writes its file up to two minutes after an event, so a deadlock can reach Veyra that
+  much later. The bookmark arrives as a `sqlserver.bookmark` row, which Veyra drops.
+- **The live view (ADR 0020).** Every 30 seconds by default `sqlquery/live` reads each session that runs a request,
+  blocks or waits for another, holds a transaction open, or holds more than 8 MB of tempdb, at most 200, with its
+  wait, blocker, transaction age, tempdb use, memory grant, program, host, login, and statement, plus one row of
   server-wide figures. It sees a session that sleeps with an open transaction, the usual head of a blocking chain,
   which the receiver's query samples miss; they are off. Each row arrives as a log record with a `veyra_record`
   column, which Veyra keeps in its store for database activity instead of the Log Explorer, for 7 days by
   default (Settings → Data and retention). Veyra's own sessions are left out unless they block or wait.
+- **Light on the server (VEY-96).** Every read starts with `SET LOCK_TIMEOUT 5000`, `SET DEADLOCK_PRIORITY LOW`, and
+  `SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED`: it takes no shared locks on `msdb` or the databases, gives up
+  after five seconds behind another lock, and is the one SQL Server ends in a deadlock. A read that gives up shows on
+  the integration page as a failing check and is tried again at its next interval. The metrics receivers end a read
+  still running at their `timeout` (10 seconds for `sqlserver`, 30 for the minute's reads, one minute for storage).
+  The reads that send rows have no timeout in the Collector, so the lock timeout is their guard. The Collector never
+  starts a receiver's next read while its last still runs, so a slow read skips its turn instead of piling up.
 - **Volume.** Around 300 series for a server with a few databases, plus four series for each statement that ranks
   among the busiest of a minute, and the live view's rows: a few hundred kilobytes a day for a quiet server, a few
   tens of megabytes for a busy one.
@@ -384,7 +456,7 @@ Each rule has a switch and its levels on the **Settings** screen, under Alert ru
 | Job did not run: 15 minutes after its scheduled time, per job | | late | it runs |
 | Severe error: severity 20 and above, or 823/824, in 15 minutes, but not a client's broken connection | | 1 | none for 15 minutes |
 | Memory error in 15 minutes | | 1 | none for 15 minutes |
-| Failed logins and permission checks in 15 minutes | 10 | 50 | below caution |
+| Failed logins and permission checks in 15 minutes, but not the Veyra agent's own logins | 10 | 50 | below caution |
 | Replica not healthy, per replica | | not healthy | healthy |
 | Replica falling behind: log to send or redo, per database | 100 MB | 1 GB | below caution |
 | Database not synchronizing, per database | | not synchronizing | synchronizing |
@@ -395,6 +467,13 @@ A client's connection that closed or broke while it logged in or sent a request 
 and 17836) is severity 20 too, but says nothing of the server: usually the client gave up or timed out. The severe
 error rule leaves them out, and the Events tab shows them as cautions. The details of a severe error, memory error, or
 failed logins alert list each error the rule counted, with its number, severity, and message (VEY-61).
+
+Each of the Veyra agent's own logins makes SQL Server's security record note Windows error 5023, and an agent that
+restarts logs in with every reader at once. From template 0.2.1 the agent marks the records of its own sessions: a
+session that is still open, is named `veyra-collector`, and logged in within ten seconds of the record. The failed
+logins rule leaves those out, and the Events tab shows them as needing nothing, so only the Advanced view lists them
+(VEY-97). Error 5023 from any other login still counts: it can mean a Windows login whose account was made again and
+no longer matches the one SQL Server knows.
 
 The backup rule leaves `tempdb` alone, and every database that has never had a full backup. Databases that are not
 backed up on purpose can be listed by name on the Settings screen.
@@ -437,7 +516,7 @@ not a parse tree, so an unusual one can land on the other side of the switch; no
 
 Every 5 minutes the agent asks SQL Server which of the permissions above its login has (`HAS_PERMS_BY_NAME`) and
 sends the answer as `sqlserver.login.permission.missing`: 1 for each permission the login lacks. A tab that needs a
-missing permission says so at the top: what it cannot read, which permission is missing, and the statements that grant
+missing permission says so at the top, in every look: what it cannot read, which permission is missing, and the statements that grant
 it. Until then the tab does not claim that all is well, since an empty answer proves nothing.
 
 A login created before Veyra read job steps, Query Store, indexes, and the configuration lacks some of the newer
@@ -468,4 +547,13 @@ connection probe of `probe.yaml` against the server and checks the template's ve
 
 ```bash
 bash integrations/sqlserver/test/run.sh
+```
+
+To see what a change costs the server, measure the agent with each version. It fills the plan cache and the
+`system_health` file as a busy server has them, runs the Collector for six minutes, and prints each read's CPU and
+logical reads (see [What each read costs](#what-each-read-costs)). It takes about 15 minutes:
+
+```bash
+bash integrations/sqlserver/test/measure.sh                           # the current version
+bash integrations/sqlserver/test/measure.sh ../collector.0.2.1.yaml   # the previous one
 ```

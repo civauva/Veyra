@@ -143,7 +143,12 @@ export function ErrorRateChart({ alert }: ErrorRateChartProps) {
 
         {changes.map((event, index) => {
           const at = x(event.at);
-          const tone = event.kind === "Resolved" ? "resolved" : event.severity === "Warning" ? "warning" : "caution";
+          const tone =
+            event.kind === "Resolved" || event.kind === "Ignored"
+              ? "resolved"
+              : event.severity === "Warning"
+                ? "warning"
+                : "caution";
           const label = labels[index];
 
           return (
@@ -224,6 +229,8 @@ function changeLabel(event: AlertEvent): string {
   switch (event.kind) {
     case "Resolved":
       return `${clock} resolved`;
+    case "Ignored":
+      return `${clock} ignored`;
     case "Opened":
       return `${clock} opened`;
     default:

@@ -1,3 +1,4 @@
+using Veyra.Alerting.AgentLoss;
 using Veyra.Alerting.Catalog;
 using Veyra.Alerting.MetricRules;
 
@@ -68,6 +69,9 @@ internal sealed record RuleSettings(double Caution, double Warning, double Clear
 
             // A failed run is a caution only; the warning level equals it, so it is never crossed separately.
             AlertRules.DatabaseAgentJob => new(1, 1, 1, DatabaseAgentJobRule.Window),
+
+            // One lost line is a warning; the alert closes once a window passes without one.
+            AlertRules.AgentLoss => new(1, 1, 1, AgentLossRule.Window),
             AlertRules.DatabaseConnections => new(
                 settings.DatabaseConnections.CautionRatio,
                 settings.DatabaseConnections.WarningRatio,

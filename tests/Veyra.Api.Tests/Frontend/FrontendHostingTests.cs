@@ -48,6 +48,22 @@ public sealed class FrontendHostingTests : IDisposable
         Assert.Equal("console.log('veyra');", await response.Content.ReadAsStringAsync());
     }
 
+    [Theory]
+    [InlineData("/manifest.webmanifest", "application/manifest+json")]
+    [InlineData("/favicon.ico", "image/x-icon")]
+    [InlineData("/icon-192.png", "image/png")]
+    public async Task AppIcon_Anonymous_IsServedWithItsType(string path, string type)
+    {
+        // The brand kit's icons and manifest (VEY-92): a browser asks for them before anyone signs in.
+        File.WriteAllText(Path.Combine(_webRoot, path.TrimStart('/')), "icon");
+        using var client = _factory.CreateClient();
+
+        using var response = await client.GetAsync(new Uri(path, UriKind.Relative));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(type, response.Content.Headers.ContentType?.MediaType);
+    }
+
     [Fact]
     public async Task MissingFile_Anonymous_IsNotAnsweredWithTheApp()
     {

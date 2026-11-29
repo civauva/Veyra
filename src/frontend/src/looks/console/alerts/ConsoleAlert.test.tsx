@@ -117,4 +117,33 @@ describe("ConsoleAlert", () => {
     expect(screen.getByRole("main")).toHaveAttribute("data-view", "simple");
     expect(screen.getByRole("region", { name: "Rule" }).closest(".advanced-only")).not.toBeNull();
   });
+
+  it("ConsoleAlert_AgentLoss_ShowsWhatTheAgentWroteAndHowToFixIt", async () => {
+    vi.mocked(api.alert).mockResolvedValue({
+      ...openWarning,
+      rule: "agent-loss",
+      block: { kind: "host", name: "web-01", part: null, id: "host:production/web-01" },
+      service: null,
+      value: 3,
+      peak: 3,
+      threshold: 1,
+      windowSeconds: 600,
+      series: null,
+      topErrors: [
+        {
+          message: "Exporting failed. Dropping data.",
+          count: 3,
+          first: openWarning.openedAt,
+          last: openWarning.updatedAt,
+        },
+      ],
+    });
+    renderAs("Admin");
+
+    expect(await screen.findByText("Rule: Agent losing telemetry")).toBeVisible();
+    const wrote = screen.getByRole("region", { name: "What the agent wrote" });
+    expect(within(wrote).getByText("Exporting failed. Dropping data.")).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Most frequent errors" })).not.toBeInTheDocument();
+    expect(screen.getByText(/may have gaps/)).toBeVisible();
+  });
 });

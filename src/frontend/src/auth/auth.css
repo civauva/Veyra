@@ -1,5 +1,17 @@
-/* The sign-in and setup card. Centred on every screen size, full width on phones. */
+/*
+ * The sign-in and setup card. Centred on every screen size, full width on phones. It comes before any look, so it
+ * takes the brand kit's colours itself (VEY-92): Light and brand blue, or navy, ink, and cyan in the dark.
+ */
 .auth {
+  --bg: #f5f8fc;
+  --panel: #ffffff;
+  --fg: #0b1525;
+  --accent: #0066ef;
+  --accent-fg: #ffffff;
+  --focus: #0066ef;
+
+  background: var(--bg);
+  color: var(--fg);
   min-height: 100dvh;
   display: grid;
   place-items: center;
@@ -17,13 +29,58 @@
   box-sizing: border-box;
 }
 
+/* The brand kit's lockup and tagline (VEY-92); the wordmark takes the text colour. */
 .auth-brand {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 600;
-  font-size: 18px;
-  color: var(--accent);
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 4px 0 6px;
+  color: var(--fg);
+}
+
+/* As wide as the logo: the tagline, at 100%, adds nothing to the width. */
+.auth-lockup {
+  display: grid;
+  gap: 12px;
+  width: min-content;
+}
+
+/* The logo keeps its width and sets the column's; it fits the card on a phone. */
+.auth-lockup svg {
+  display: block;
+}
+
+/*
+ * The tagline spans the logo from the ribbon's left tip to the wordmark's last letter. Both drawings carry blank room
+ * at their edges, so the tagline is as wide as the logo and moves left by the difference of their left margins.
+ */
+.auth-tagline {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-left: -1.6%;
+}
+
+.auth-tagline.on-dark {
+  display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .auth-tagline.on-light {
+    display: none;
+  }
+
+  :root:not([data-theme="light"]) .auth-tagline.on-dark {
+    display: block;
+  }
+}
+
+:root[data-theme="dark"] .auth-tagline.on-light {
+  display: none;
+}
+
+:root[data-theme="dark"] .auth-tagline.on-dark {
+  display: block;
 }
 
 .auth-card h1 {
@@ -116,4 +173,24 @@
   background: color-mix(in srgb, var(--metric-violet) 10%, var(--panel));
   font-size: 13px;
   line-height: 1.45;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .auth {
+    --bg: #0b1525;
+    --panel: #131d2c;
+    --fg: #f5f8fc;
+    --accent: #05d8f4;
+    --accent-fg: #0b1525;
+    --focus: #5ee7f8;
+  }
+}
+
+:root[data-theme="dark"] .auth {
+  --bg: #0b1525;
+  --panel: #131d2c;
+  --fg: #f5f8fc;
+  --accent: #05d8f4;
+  --accent-fg: #0b1525;
+  --focus: #5ee7f8;
 }

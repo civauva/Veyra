@@ -1,10 +1,32 @@
 import { expect, test } from "@playwright/test";
 
+import { permissionsMissingJobSteps } from "../src/metrics/database/testDatabase";
 import { answerApi } from "./api";
 
 const server = "/metrics/databases/microsoft.sql_server/sql-prod-01";
 
 test.describe("Console SQL Server (VEY-75)", () => {
+  test("says on a tab what the login cannot read, with the grant, instead of saying all is well (VEY-58)", async ({
+    page,
+  }) => {
+    await answerApi(page, { look: "console", view: "simple" });
+    await page.route("**/api/v1/metrics/databases/*/*/permissions", (route) =>
+      route.fulfill({ json: permissionsMissingJobSteps }),
+    );
+    await page.goto(`${server}?tab=jobs`);
+
+    const notice = page.getByRole("list", { name: "What Veyra cannot read" });
+    await expect(notice).toContainText("Veyra cannot read the steps of each job run on sql-prod-01");
+    await expect(notice).toContainText("GRANT SELECT ON dbo.sysjobsteps TO [veyra_monitor];");
+    await expect(page.getByText("Every job ran when it should")).toHaveCount(0);
+    const sideways = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    expect(sideways).toBe(false);
+
+    await page.goto(`${server}?tab=live`);
+    await expect(page.getByRole("heading", { level: 1, name: /sql-prod-01/ })).toBeVisible();
+    await expect(notice).toBeHidden();
+  });
+
   test("shows the machine, the figures, and every panel of the overview, without scrolling sideways", async ({
     page,
   }) => {

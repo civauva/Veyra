@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 
+import { openAgentLoss } from "../src/alerts/testAlerts";
 import { answerApi } from "./api";
 
 test.describe("Console Alerts (VEY-73)", () => {
@@ -21,6 +22,25 @@ test.describe("Console Alerts (VEY-73)", () => {
     await list.getByRole("button", { name: /^Open/ }).click();
     await asked;
     await expect(page).toHaveURL(/state=open/);
+
+    const sideways = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    expect(sideways).toBe(false);
+  });
+
+  test("says what an agent losing telemetry wrote and how to fix it, on its host (VEY-94)", async ({ page }) => {
+    await answerApi(page, { look: "console", alert: openAgentLoss, view: "simple" });
+    await page.goto(`/alerts/${openAgentLoss.id}`);
+
+    await expect(
+      page.getByRole("heading", { level: 1, name: /The Veyra agent on web-01 is losing telemetry/ }),
+    ).toBeVisible();
+    await expect(page.getByText(/may have gaps/)).toBeVisible();
+    await expect(page.getByText("Restart-Service veyra-agent", { exact: false }).first()).toBeAttached();
+
+    await page.getByRole("button", { name: "Simple view" }).click();
+    await page.getByRole("menuitemradio", { name: /^Advanced/ }).click();
+    const wrote = page.getByRole("region", { name: "What the agent wrote" });
+    await expect(wrote).toContainText("Refusing data.");
 
     const sideways = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     expect(sideways).toBe(false);

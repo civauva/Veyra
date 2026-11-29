@@ -17,6 +17,10 @@ import type {
   AgentHostInput,
   AlertContext,
   AlertDetails,
+  AlertRule,
+  BlockKind,
+  AlertIgnore,
+  AlertIgnoreRequest,
   AlertAreaState,
   AlertList,
   CatalogRule,
@@ -733,6 +737,26 @@ export const api = {
     request<JobDetails>(`/api/v1/jobs/${encodeURIComponent(id)}?${new URLSearchParams(window).toString()}`, {
       signal,
     }),
+
+  /** The ignores that hold, of one rule or one target, the newest first (ADR 0031). */
+  alertIgnores: (filter: { rule?: AlertRule; kind?: BlockKind; name?: string }, signal?: AbortSignal) => {
+    const params = new URLSearchParams();
+
+    for (const [key, value] of Object.entries(filter)) {
+      if (value) {
+        params.set(key, value);
+      }
+    }
+
+    return request<AlertIgnore[]>(`/api/v1/alerts/ignores?${params.toString()}`, { signal });
+  },
+
+  /** Ignores a rule on one line or one target; its open alerts end as ignored (ADR 0031). Editors and Admins. */
+  ignoreAlert: (body: AlertIgnoreRequest) => request<AlertIgnore>("/api/v1/alerts/ignores", { method: "POST", body }),
+
+  /** Undoes an ignore, so the next rule run judges its lines again. Editors and Admins. */
+  stopIgnoring: (id: string) =>
+    request<undefined>(`/api/v1/alerts/ignores/${encodeURIComponent(id)}`, { method: "DELETE" }),
 
   /** One alert with its timeline and the measure of its rule. */
   alert: (id: string, signal?: AbortSignal) =>

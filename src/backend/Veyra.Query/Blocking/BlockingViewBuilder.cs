@@ -22,8 +22,10 @@ internal sealed class BlockingViewBuilder(IDatabaseActivitySearch activity, Time
     private const int _maxRows = 50_000;
     private const int _maxDeadlocks = 200;
 
-    // Reads further apart than this belong to different episodes: the agent reads every 10 seconds.
-    private static readonly TimeSpan _gap = TimeSpan.FromSeconds(35);
+    // Reads further apart than this belong to different episodes. The agent reads the live view every 30 seconds by
+    // default and every 10 to 60 as an Admin sets it (VEY-96), so a read of a 60-second server a little late still
+    // joins its episode.
+    private static readonly TimeSpan _gap = TimeSpan.FromSeconds(75);
 
     /// <summary>Builds the tab.</summary>
     /// <param name="engine">The engine.</param>
@@ -62,7 +64,7 @@ internal sealed class BlockingViewBuilder(IDatabaseActivitySearch activity, Time
     }
 
     /// <summary>
-    /// Joins the reads of blocking sessions into episodes: the same head blocker in reads no more than 35 seconds
+    /// Joins the reads of blocking sessions into episodes: the same head blocker in reads no more than 75 seconds
     /// apart.
     /// Pure; tested without a database.
     /// </summary>

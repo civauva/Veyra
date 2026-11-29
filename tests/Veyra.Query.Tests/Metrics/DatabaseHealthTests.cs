@@ -93,6 +93,36 @@ public class DatabaseHealthTests
     }
 
     [Fact]
+    public async Task ListDatabasesAsync_DeadlockInANewMinuteOfOneSample_IsOneDeadlock()
+    {
+        // The agent reads every 15 seconds, so each minute's last sample is at :48. The running total rose to 1 in the
+        // sample at 12:30:03, the only one of the newest minute so far: 15 seconds after the minute before's last.
+        var series = Add("sqlserver.deadlock.rate", [], _ => double.NaN);
+
+        for (var minute = 0; minute <= 30; minute++)
+        {
+            var start = new DateTimeOffset(2026, 11, 10, 12, minute, 0, TimeSpan.Zero);
+            var value = minute == 30 ? 1 : 0;
+            var last = minute == 30 ? start.AddSeconds(3) : start.AddSeconds(48);
+
+            _store.Buckets.Add(new MetricBucket(
+                series.Id,
+                start,
+                4,
+                value,
+                value,
+                last,
+                series.FirstSeen,
+                value,
+                null));
+        }
+
+        var server = Assert.Single(await new MetricHealth(_store).ListDatabasesAsync(_now, default));
+
+        Assert.Equal((1d, 1d), (server.DeadlocksQuarter, server.DeadlocksHalfHour));
+    }
+
+    [Fact]
     public async Task ListDatabasesAsync_ServerSendingForTwoMinutes_HasNotBeenBlockedThroughout()
     {
         Add("sqlserver.processes.blocked", [], minute => minute >= 29 ? 3 : double.NaN);
@@ -110,7 +140,7 @@ public class DatabaseHealthTests
         Assert.Empty(await new MetricHealth(_store).ListDatabasesAsync(_now, default));
     }
 
-    private void Add(
+    private MetricSeries Add(
         string name,
         (string Key, string Value)[] attributes,
         Func<int, double> valueAtMinute,
@@ -143,5 +173,7 @@ public class DatabaseHealthTests
                 _store.Point(series, new DateTimeOffset(2026, 11, 10, 12, minute, 0, TimeSpan.Zero), value);
             }
         }
+
+        return series;
     }
 }

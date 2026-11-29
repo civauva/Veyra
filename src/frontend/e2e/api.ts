@@ -9,7 +9,16 @@ import {
   resolvedLatency,
 } from "../src/alerts/testAlerts";
 import type { LookId } from "../src/api/looks";
-import type { AlertDetails, HomeSnapshot, IngestionKey, LogEntry, LogSummary, SavedView } from "../src/api/types";
+import type {
+  AlertDetails,
+  AlertIgnore,
+  AlertIgnoreRequest,
+  HomeSnapshot,
+  IngestionKey,
+  LogEntry,
+  LogSummary,
+  SavedView,
+} from "../src/api/types";
 import { environmentChoicesOf, stormSnapshot } from "../src/home/testSnapshots";
 import { incidentContext, incidentDetails, openIncident, resolvedIncident } from "../src/incidents/testIncidents";
 import {
@@ -291,6 +300,16 @@ export async function answerApi(
   // the next, a server the wizard saves receives once the wizard asks again, and Update or Roll back sets a version.
   const probeReads = new Map<string, number>();
   const integrations = { added: null as { id: string; name: string } | null, version: "0.2.0" };
+  // The ignores the test makes (ADR 0031): the home leaves out the alerts they cover, as the rule run would end them.
+  const ignores: AlertIgnore[] = [];
+  const ignored = (alert: { rule: string; kind: string; name: string; part: string | null }) =>
+    ignores.some(
+      (one) =>
+        one.rule === alert.rule &&
+        one.kind === alert.kind &&
+        one.name === alert.name &&
+        (one.part === null || one.part === alert.part),
+    );
 
   // Only when the browser has no choice yet, so a test that switches the view and reloads keeps its own.
   await page.addInitScript((view) => {
@@ -406,8 +425,39 @@ export async function answerApi(
       }
       case "/api/v1/ingestion-keys":
         return route.fulfill({ json: keys });
-      case "/api/v1/home":
-        return route.fulfill({ json: options.home ?? stormSnapshot });
+      case "/api/v1/home": {
+        const home = options.home ?? stormSnapshot;
+
+        return route.fulfill({ json: { ...home, alerts: home.alerts.filter((alert) => !ignored(alert)) } });
+      }
+      case "/api/v1/alerts/ignores": {
+        if (request.method() === "POST") {
+          const input = request.postDataJSON() as AlertIgnoreRequest;
+          const made: AlertIgnore = {
+            id: `ignore-${ignores.length + 1}`,
+            rule: input.rule,
+            kind: input.kind,
+            name: input.name,
+            part: input.part,
+            until: input.hours === null ? null : new Date(Date.now() + input.hours * 3_600_000).toISOString(),
+            at: new Date().toISOString(),
+            by: "Lena Admin",
+          };
+          ignores.unshift(made);
+
+          return route.fulfill({ status: 201, json: made });
+        }
+
+        const rule = url.searchParams.get("rule");
+        const kind = url.searchParams.get("kind");
+        const name = url.searchParams.get("name");
+
+        return route.fulfill({
+          json: ignores.filter(
+            (one) => (!rule || one.rule === rule) && (!kind || one.kind === kind) && (!name || one.name === name),
+          ),
+        });
+      }
       case "/api/v1/home/environments":
         return route.fulfill({
           json: environmentChoicesOf(
@@ -630,6 +680,18 @@ export async function answerApi(
           };
 
           return route.fulfill({ json: incident.value });
+        }
+
+        if (url.pathname.startsWith("/api/v1/alerts/ignores/") && request.method() === "DELETE") {
+          const at = ignores.findIndex((one) => url.pathname.endsWith(`/${one.id}`));
+
+          if (at < 0) {
+            return route.fulfill({ status: 404, json: { title: "No such ignore" } });
+          }
+
+          ignores.splice(at, 1);
+
+          return route.fulfill({ status: 204, body: "" });
         }
 
         if (url.pathname.startsWith("/api/v1/alerts/") && url.pathname.endsWith("/context")) {

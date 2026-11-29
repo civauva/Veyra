@@ -57,6 +57,25 @@ public class SimpleViewTests
         Assert.Equal(3, advanced.Count);
     }
 
+    [Fact]
+    public void Event_TheAgentsOwnLogin_NeedsNothingAndSimpleLeavesItOut()
+    {
+        ActivityRecord[] records =
+        [
+            Record("1", "security_error_ring_buffer_recorded", ("error_number", "5023"), ("own", "1")),
+            Record("2", "security_error_ring_buffer_recorded", ("error_number", "5023")),
+        ];
+
+        var own = EventsViewBuilder.Event(records[0]);
+        var other = EventsViewBuilder.Event(records[1]);
+        var simple = EventsViewBuilder.Shown(records, simple: true);
+
+        Assert.Equal(("ok", true), (own.Severity, own.Own));
+        Assert.Contains("Veyra agent", own.Words, StringComparison.Ordinal);
+        Assert.Equal(("caution", false), (other.Severity, other.Own));
+        Assert.False(Assert.Single(simple).Own);
+    }
+
     [Theory]
     [InlineData("error_reported")]
     [InlineData("wait_info")]

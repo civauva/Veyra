@@ -103,6 +103,22 @@ internal sealed class AlertDetailsBuilder(
                 or AlertRules.DatabaseWraparound:
                 // The server's own screen shows its metrics and queries; the details link to it.
                 break;
+            case AlertRules.AgentLoss:
+                // What the agent wrote on that host while it lost telemetry: the lines say why (ADR 0032).
+                topErrors = await logs.GroupMessagesAsync(
+                    new LogQuery(
+                        From: alert.OpenedAt - alert.Window,
+                        To: alert.ResolvedAt ?? now,
+                        MinimumSeverity: LogSeverity.Warning,
+                        Services: [AgentTelemetry.Service],
+                        Text: null,
+                        TraceId: null,
+                        Limit: 1,
+                        After: null,
+                        Hosts: [alert.Subject.Name]),
+                    TopErrorCount,
+                    cancellationToken);
+                break;
             case AlertRules.ContainerRestarts or AlertRules.ContainerMemory:
                 // The host screen lists its containers with their memory and restarts; the details link to it.
                 break;
@@ -148,7 +164,8 @@ internal sealed class AlertDetailsBuilder(
                     e.Severity,
                     e.Value,
                     e.At,
-                    sent.Where(d => d.EventId == e.Id).Select(Delivery).ToList()))
+                    sent.Where(d => d.EventId == e.Id).Select(Delivery).ToList(),
+                    e.By))
                 .ToList(),
             Series: series,
             TopErrors: topErrors,

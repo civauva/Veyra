@@ -16,8 +16,9 @@ namespace Veyra.Query.Live;
 internal sealed class LiveViewBuilder(IDatabaseActivitySearch activity, IMetricSearch search, TimeProvider clock)
 {
     /// <summary>
-    /// How old the newest read may be and still count as now. The agent reads every 10 seconds and its batch adds a
-    /// little; two minutes rides out a slow network without showing a stale read as current for long.
+    /// How old the newest read may be and still count as now. The agent reads every 30 seconds by default, at most
+    /// every 60, and its batch adds a little; two minutes rides out a slow network without showing a stale read as
+    /// current for long.
     /// </summary>
     public static readonly TimeSpan MaxAge = TimeSpan.FromMinutes(2);
 

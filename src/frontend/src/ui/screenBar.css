@@ -86,6 +86,7 @@
  * Phones: the trail keeps its last two steps, the way back and the screen, on a row of its own; the controls take the
  * row under it, the view toggle still at its right end. A small control that asks to (`beside-trail`, such as the
  * System switch) stays on the trail's row instead, so the row under it keeps room for the range and the toggle.
+ * Console's lens, an eye alone on a phone, is one of them.
  */
 @media (max-width: 767px) {
   .screen-bar {
@@ -110,7 +111,8 @@
     order: 2;
   }
 
-  .screen-bar:has(.screen-tools:empty)::after {
+  /* With nothing but such controls, or none, there is no row under the trail. */
+  .screen-bar:not(:has(.screen-tools > :not(.beside-trail)))::after {
     display: none;
   }
 

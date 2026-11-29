@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { api, ApiError } from "../api/client";
 import type { AlertDetails } from "../api/types";
+import { useAlertsChanged } from "./alertsChanged";
 
 /** How often an open alert is fetched again: as often as the home, so both tell the same story. */
 export const refreshMilliseconds = 15_000;
@@ -17,7 +18,8 @@ export interface AlertDetailsState {
 }
 
 /**
- * Fetches one alert and keeps it fresh while it is open. A resolved alert does not change, so polling stops.
+ * Fetches one alert and keeps it fresh while it is open. A resolved alert does not change, so polling stops. When
+ * someone ignores an alert, it asks at once, so an ignored one shows it ended (ADR 0031).
  *
  * @param id - The alert ID from the URL.
  * @returns The details, whether the alert exists, and the latest error.
@@ -36,6 +38,9 @@ export function useAlertDetails(id: string): AlertDetailsState {
   }
 
   const resolved = state.id === id && state.alert?.resolvedAt != null;
+  const [asked, setAsked] = useState(0);
+
+  useAlertsChanged(() => setAsked((times) => times + 1));
 
   useEffect(() => {
     let controller: AbortController | null = null;
@@ -79,7 +84,7 @@ export function useAlertDetails(id: string): AlertDetailsState {
 
       controller?.abort();
     };
-  }, [id, resolved]);
+  }, [id, resolved, asked]);
 
   return { alert: state.alert, notFound: state.notFound, error: state.error };
 }

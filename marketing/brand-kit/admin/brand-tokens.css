@@ -1,0 +1,5 @@
+/* Veyra brand tokens - proposed implementation palette */
+:root { --veyra-navy:#0B1525; --veyra-ink:#131D2C; --veyra-cyan:#05D8F4; --veyra-blue:#0066EF; --veyra-light:#F5F8FC; --veyra-text-muted:#64748B; --veyra-font:Inter, system-ui, sans-serif; }
+.veyra-brand { display:inline-flex; align-items:center; }
+.veyra-brand img { display:block; width:150px; height:auto; }
+.veyra-brand--compact img { width:42px; }

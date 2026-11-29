@@ -8,7 +8,8 @@ import type { RouteId } from "../../app/routes";
 import type { ShellStatus } from "../../app/shellContext";
 import { carryTime } from "../../time/carryTime";
 import { useAgentsSummary } from "../../app/useAgentsSummary";
-import { ConsoleIcon, ConsoleMark, type ConsoleIconName } from "./ConsoleIcon";
+import { BrandMark } from "../../ui/BrandMark";
+import { ConsoleIcon, type ConsoleIconName } from "./ConsoleIcon";
 import { consoleNav, consoleOwners } from "./nav";
 import type { ConsoleForm } from "./useConsoleForm";
 
@@ -86,11 +87,8 @@ export function ConsoleSidebar({
     >
       <div className="cn-brand-row">
         <Link to="/" className="cn-brand">
-          <ConsoleMark />
-          <span className="cn-word" aria-hidden="true">
-            <b>Veyra</b>
-            <small>Observability</small>
-          </span>
+          <BrandMark className="cn-lockup" height={30} />
+          <BrandMark className="cn-mini-mark" variant="mark" height={22} />
           <span className="visually-hidden">Veyra home</span>
         </Link>
         {form === "drawer" && (

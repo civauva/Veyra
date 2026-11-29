@@ -84,8 +84,10 @@ const viewWords: Record<ViewMode, { name: string; what: string }> = {
  * The same choice as {@link ViewToggle} as a lens (VEY-83): one button that names the view in force and opens a small
  * menu with a sentence about each, so people learn what Advanced adds. It is for a look whose top bar is dense, as
  * Console's. Escape or a press outside closes the menu; the arrow keys move between the two views.
+ *
+ * @param props - An extra class, for placing it in a screen's bar.
  */
-export function ViewSwitch() {
+export function ViewSwitch({ className }: ViewToggleProps) {
   const [mode, setMode] = useViewMode();
   const { open, toggle, close, rootRef, buttonRef } = usePopover();
 
@@ -95,7 +97,7 @@ export function ViewSwitch() {
   }
 
   return (
-    <div ref={rootRef} className="view-lens">
+    <div ref={rootRef} className={className ? `view-lens ${className}` : "view-lens"}>
       <button
         ref={buttonRef}
         type="button"

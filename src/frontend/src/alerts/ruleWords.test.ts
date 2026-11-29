@@ -155,6 +155,22 @@ describe("PostgreSQL rules", () => {
   });
 });
 
+describe("the agent-loss rule (VEY-94)", () => {
+  const host = { kind: "host" as const, name: "web-01", part: null };
+
+  it("names the host's agent and how often it lost telemetry", () => {
+    expect(ruleName("agent-loss")).toBe("Agent losing telemetry");
+    expect(formatMeasure("agent-loss", 3)).toBe("3 times");
+    expect(alertTitle("agent-loss", host, 3, false)).toBe("The Veyra agent on web-01 is losing telemetry");
+    expect(alertTitle("agent-loss", host, 3, true)).toBe("The Veyra agent on web-01 was losing telemetry");
+    expect(ruleSummary("agent-loss", 1, 600)).toBe("Agent losing telemetry · refused or dropped in 10 min");
+    expect(ruleSentence("agent-loss", "Warning", 1, 600)).toBe(
+      "Built-in rule: warning when a Veyra agent refuses or drops telemetry. It clears after 10 minutes without a loss.",
+    );
+    expect(ruleOrder).toContain("agent-loss");
+  });
+});
+
 describe("container rules", () => {
   const container = { kind: "container" as const, name: "shop-api", part: "web-01" };
 

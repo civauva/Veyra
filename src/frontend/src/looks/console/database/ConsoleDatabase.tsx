@@ -7,7 +7,9 @@ import { BlockingTab } from "../../../metrics/database/BlockingTab";
 import { EventsTab } from "../../../metrics/database/EventsTab";
 import { JobsTab } from "../../../metrics/database/JobsTab";
 import { LiveTab } from "../../../metrics/database/LiveTab";
+import { blindingGaps, PermissionNotice } from "../../../metrics/database/PermissionNotice";
 import { tabsLeftOut } from "../../../metrics/database/platforms";
+import { usePermissions } from "../../../metrics/database/usePermissions";
 import { isPostgres } from "../../../metrics/database/postgres";
 import { QueriesTab } from "../../../metrics/database/QueriesTab";
 import { ServerTab } from "../../../metrics/database/ServerTab";
@@ -26,6 +28,7 @@ import { SqlOverviewTab } from "./SqlOverviewTab";
 import { SqlStorageTab } from "./SqlStorageTab";
 import { productName, timeWords } from "./sqlParts";
 import "./consoleDatabase.css";
+import { IgnoredHere } from "../../../alerts/IgnoredHere";
 
 /** Console's tabs of a SQL Server, in the order of reference screenshots 1 and 3. */
 const tabs = [
@@ -46,7 +49,8 @@ type TabId = (typeof tabs)[number]["id"];
 /**
  * Console's SQL Server screen (VEY-75, reference screenshots 1, 3, and 8): the machine in the header, then Overview,
  * Blocking, Backups, and Storage drawn from one overview read and the backup history (ADR 0025), and the tabs every
- * look shares for Live, Queries, Jobs, Events, and Server. A PostgreSQL server keeps the shared screen.
+ * look shares for Live, Queries, Jobs, Events, and Server. A PostgreSQL server keeps the shared screen. A tab the
+ * monitoring login may not read says so above it, with the grant that fixes it, instead of claiming all is well (VEY-58).
  */
 export function ConsoleDatabase() {
   const { engine = "" } = useParams();
@@ -68,6 +72,8 @@ function SqlServerScreen() {
   const shown = tabs.filter((one) => !leftOut?.tabs.includes(one.id));
   const tab: TabId = shown.find((one) => one.id === params.get("tab"))?.id ?? "overview";
   const backups = useServerBackups(engine, server, range, system);
+  const permissions = usePermissions(engine, server);
+  const blind = blindingGaps(permissions, tab).length > 0;
   const warnings = alerts?.filter((alert) => alert.severity === "Warning").length ?? 0;
   const open = alerts?.length ?? 0;
 
@@ -157,6 +163,8 @@ function SqlServerScreen() {
         </p>
       )}
       {overview.notFound && <p className="cn-empty">{server} has sent nothing yet. Its agent reads it every minute.</p>}
+      <PermissionNotice permissions={permissions} tab={tab} server={server} />
+      {tab === "overview" && <IgnoredHere kind="database" name={`${engine} ${server}`} className="advanced-only" />}
 
       {tab === "overview" && overview.data && (
         <SqlOverviewTab overview={overview.data} backups={backups.data} alerts={alerts} onTab={(next) => go(next)} />
@@ -179,7 +187,7 @@ function SqlServerScreen() {
       {tab === "storage" && overview.data && (
         <>
           <SqlStorageTab overview={overview.data} block={`${engine} ${server}`} />
-          <StorageTab engine={engine} server={server} advanced={advanced} blind={false} />
+          <StorageTab engine={engine} server={server} advanced={advanced} blind={blind} />
         </>
       )}
       {tab === "live" && (
@@ -193,10 +201,10 @@ function SqlServerScreen() {
         />
       )}
       {tab === "queries" && <QueriesTab engine={engine} server={server} range={range} advanced={advanced} />}
-      {tab === "jobs" && <JobsTab engine={engine} server={server} advanced={advanced} blind={false} />}
+      {tab === "jobs" && <JobsTab engine={engine} server={server} advanced={advanced} blind={blind} />}
       {tab === "events" && <EventsTab engine={engine} server={server} range={range} advanced={advanced} />}
       {tab === "server" && (
-        <ServerTab engine={engine} server={server} range={range} advanced={advanced} blind={false} />
+        <ServerTab engine={engine} server={server} range={range} advanced={advanced} blind={blind} />
       )}
     </main>
   );

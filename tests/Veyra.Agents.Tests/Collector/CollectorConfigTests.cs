@@ -91,6 +91,7 @@ public class CollectorConfigTests
             Sequence(root, "service", "pipelines", $"metrics/queries/{test}", "processors"));
         Assert.Equal(
             [
+                $"sqlquery/{test}",
                 $"sqlquery/live/{test}",
                 $"sqlquery/plans/{test}",
                 $"sqlquery/events/{test}",
@@ -149,6 +150,17 @@ public class CollectorConfigTests
         Assert.Equal(["nop"], Sequence(root, "service", "pipelines", "logs/idle", "receivers"));
         Assert.Equal(["nop"], Sequence(root, "service", "pipelines", "logs/idle", "exporters"));
         Assert.False(((YamlMappingNode)Node(root, "receivers")).Children.ContainsKey(new YamlScalarNode("sqlserver")));
+    }
+
+    [Fact]
+    public void Build_AnyAgent_ShipsOnlyItsOwnWarningsAndErrors()
+    {
+        // The agent's own Info chatter, such as "Memory usage after GC.", is nothing for people to act on (VEY-94).
+        var idle = Parse(CollectorConfig.Build(_connection, []));
+        var reading = Parse(CollectorConfig.Build(_connection, [new SqlServerTarget(_prod, "s3cret")]));
+
+        Assert.Equal("warn", Scalar(idle, "service", "telemetry", "logs", "level"));
+        Assert.Equal("warn", Scalar(reading, "service", "telemetry", "logs", "level"));
     }
 
     [Fact]

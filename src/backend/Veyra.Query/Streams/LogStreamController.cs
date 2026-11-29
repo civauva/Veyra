@@ -57,6 +57,10 @@ public sealed class LogStreamController : ControllerBase
     /// </param>
     /// <param name="host">Only these hosts. Repeat the parameter for several (ADR 0024).</param>
     /// <param name="level">Only exactly these levels. Repeat the parameter for several (ADR 0024).</param>
+    /// <param name="simple">
+    /// <c>true</c> for the Simple view, which leaves out the Veyra agent's own lines unless the search names the agent
+    /// (ADR 0032).
+    /// </param>
     /// <param name="q">The query of the log bar, ANDed with the other filters (ADR 0024).</param>
     /// <param name="cancellationToken">Ends the stream when the browser goes away.</param>
     /// <returns>
@@ -82,6 +86,7 @@ public sealed class LogStreamController : ControllerBase
         [FromQuery] string[]? host,
         [FromQuery] LogSeverity[]? level,
         [FromQuery] string? q,
+        [FromQuery] bool simple,
         CancellationToken cancellationToken)
     {
         var now = _clock.GetUtcNow();
@@ -95,7 +100,8 @@ public sealed class LogStreamController : ControllerBase
             attribute,
             host,
             level,
-            q);
+            q,
+            simple);
 
         if (LogRequests.TryBuild(filters, now, now, out var query) is { } problem)
         {

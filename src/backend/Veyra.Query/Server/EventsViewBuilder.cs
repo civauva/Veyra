@@ -34,7 +34,8 @@ internal sealed class EventsViewBuilder(IDatabaseActivitySearch activity, TimePr
 
     /// <summary>
     /// The events whose severity is not <c>ok</c>, by their name, for storage to read in the Simple view (VEY-68).
-    /// It names the same events <see cref="Event"/> words as a caution or a warning; a test keeps the two alike.
+    /// It names the same events <see cref="Event"/> words as a caution or a warning, and the Veyra agent's own security
+    /// records too, which <see cref="Shown"/> then leaves out (VEY-97); a test keeps the two alike.
     /// </summary>
     public static readonly ActivityAttributeMatch NeedsSomething = new(
         "event_name",
@@ -46,7 +47,8 @@ internal sealed class EventsViewBuilder(IDatabaseActivitySearch activity, TimePr
 
     /// <summary>
     /// Whether an error rule counts an event (ADR 0020, VEY-61): severe errors of severity 20 and above or about
-    /// damaged pages, but not a client's broken connection; memory errors; failed logins and permission checks.
+    /// damaged pages, but not a client's broken connection; memory errors; failed logins and permission checks, but not
+    /// those of the Veyra agent's own sessions, which it marks as it reads them (VEY-97).
     /// </summary>
     /// <param name="measure">
     /// The rule's measure: <c>severe-errors</c>, <c>memory-errors</c>, or <c>login-failures</c>.
@@ -63,7 +65,7 @@ internal sealed class EventsViewBuilder(IDatabaseActivitySearch activity, TimePr
                 && !ConnectionErrors.Contains(shown.Error)
                 && (shown.ErrorSeverity >= 20 || DamageErrors.Contains(shown.Error)),
             "memory-errors" => MemoryErrors.Contains(shown.Error),
-            "login-failures" => shown.Name == "security_error_ring_buffer_recorded",
+            "login-failures" => shown.Name == "security_error_ring_buffer_recorded" && !shown.Own,
             _ => false,
         };
     }
@@ -137,6 +139,9 @@ internal sealed class EventsViewBuilder(IDatabaseActivitySearch activity, TimePr
         var wait = record.Attributes.GetValueOrDefault("wait_type") ?? "";
         var seconds = Number(record, "duration") / 1000;
 
+        // The agent marks a record of one of its own sessions, which logged in at that moment (VEY-97).
+        var own = record.Attributes.GetValueOrDefault("own") == "1";
+
         var (level, words) = name switch
         {
             "error_reported" when DamageErrors.Contains(error) =>
@@ -158,13 +163,18 @@ internal sealed class EventsViewBuilder(IDatabaseActivitySearch activity, TimePr
                 (
                     "warning",
                     "A scheduler stopped yielding: SQL Server could not run anything else on that CPU for a while."),
+            "security_error_ring_buffer_recorded" when own =>
+                (
+                    "ok",
+                    $"The Veyra agent's own login recorded a note from Windows (error {error}) and went ahead; it "
+                    + "needs nothing."),
             "security_error_ring_buffer_recorded" =>
                 ("caution", $"A login or permission check failed (error {error})."),
             "connectivity_ring_buffer_recorded" => ("ok", "A connection was closed or failed at the network level."),
             _ => ("ok", name.Replace('_', ' ')),
         };
 
-        return new EventResponse(record.SampledAt, name, level, words, error, severity, wait, record.Body);
+        return new EventResponse(record.SampledAt, name, level, words, error, severity, wait, record.Body, own);
     }
 
     private static double Number(ActivityRecord record, string key) =>

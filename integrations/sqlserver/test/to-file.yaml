@@ -4,9 +4,11 @@ exporters:
     path: /out/telemetry.jsonl
 
 # A read that sends log records first runs one interval after the Collector starts; the check collects for 90 seconds,
-# so the backup history (every 5 minutes in the template) is read every 30 seconds here.
+# so the backup history (every 5 minutes in the template) and the indexes (every hour) are read every 30 seconds here.
 receivers:
   sqlquery/backups:
+    collection_interval: 30s
+  sqlquery/indexes:
     collection_interval: 30s
 
 service:

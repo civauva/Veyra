@@ -55,6 +55,12 @@ internal static class LogRequests
 
         query = LogQueryFilters.Apply(given, parse.Terms);
 
+        // The Simple view leaves out the agent's own lines (ADR 0032), unless the search names the agent itself.
+        if (filters.Simple && query.Services?.Contains(AgentTelemetry.Service, StringComparer.Ordinal) != true)
+        {
+            query = query with { ExcludedServices = [AgentTelemetry.Service] };
+        }
+
         return null;
     }
 

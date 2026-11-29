@@ -348,10 +348,10 @@ internal sealed class ServerOverviewBuilder(
             Line(window, writes));
     }
 
-    // The seconds each wait type waited within the window, the five longest and the rest as Other.
+    // The seconds each wait type waited within the window, the five longest and the rest as Other: what the running
+    // totals rose by, not their rates times a bucket's width (VEY-103).
     private static WaitsSummaryResponse Waits(MetricWindow window, SeriesData lines)
     {
-        var seconds = window.Bucket.TotalSeconds;
         var types = lines.Named(SqlServerNames.WaitTime)
             .Where(one => !SystemObjects.IsIdleWait(MetricNames.Attribute(one, "wait.type")))
             .GroupBy(one => MetricNames.Attribute(one, "wait.type") ?? "", StringComparer.Ordinal)
@@ -359,7 +359,7 @@ internal sealed class ServerOverviewBuilder(
             .Select(group => (
                 Type: group.Key,
                 Category: group.Select(one => MetricNames.Attribute(one, "wait.category")).FirstOrDefault(),
-                Seconds: lines.Rates(group).Where(pair => pair.Key >= window.Start).Sum(pair => pair.Value) * seconds))
+                Seconds: lines.Rises(group).Where(pair => pair.Key >= window.Start).Sum(pair => pair.Value)))
             .Where(wait => wait.Seconds > 0)
             .OrderByDescending(wait => wait.Seconds)
             .ThenBy(wait => wait.Type, StringComparer.Ordinal)

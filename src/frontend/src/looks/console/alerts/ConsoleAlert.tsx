@@ -1,11 +1,13 @@
 import { useRef } from "react";
 import { Link, useParams } from "react-router";
 
+import { IgnoreMenu } from "../../../alerts/IgnoreMenu";
 import { alertFigures, alertState, blockLink } from "../../../alerts/alertFigures";
 import { deliveryTag, eventTitle, formatDuration, headline, isErrorRate } from "../../../alerts/alertFormat";
 import { DiskChart } from "../../../alerts/DiskChart";
 import { ErrorRateChart } from "../../../alerts/ErrorRateChart";
 import { LatencyChart } from "../../../alerts/LatencyChart";
+import { headlineParts } from "../../../alerts/headlineParts";
 import { isFlagRule } from "../../../alerts/ruleCatalog";
 import { ruleGuidance } from "../../../alerts/ruleGuidance";
 import {
@@ -31,6 +33,7 @@ import { BlockArt } from "../../../ui/BlockArt";
 import { useHashPulse } from "../../../ui/useHashPulse";
 import { useViewMode } from "../../../ui/ViewToggle";
 import { ConsoleIcon, type ConsoleIconName } from "../ConsoleIcon";
+import { SubjectTitle } from "../SubjectTitle";
 import { SqlFigure } from "../database/sqlParts";
 import "../traces/consoleTraces.css";
 import "./consoleAlert.css";
@@ -104,10 +107,11 @@ function AlertView({ alert, error }: { alert: AlertDetails; error: string | null
       <div className="sq-head">
         <BlockArt kind="alert" tone={pill.tone === "off" ? "ok" : pill.tone} size="medium" />
         <div className="tr-head-text">
-          <h1>
-            {headline(alert)}
-            <span className={`cn-pill ${pill.tone}`}>{pill.words}</span>
-          </h1>
+          <SubjectTitle
+            parts={headlineParts(headline(alert), alert.block)}
+            resolved={!open}
+            open={{ words: pill.words, tone: alert.severity === "Warning" ? "bad" : "warn" }}
+          />
           <p className="sq-facts tr-facts advanced-only">
             <span>Rule: {ruleName(alert.rule)}</span>
             <span>
@@ -125,6 +129,11 @@ function AlertView({ alert, error }: { alert: AlertDetails; error: string | null
           </p>
         </div>
         <div className="cn-head-actions tr-actions">
+          {open && (
+            <IgnoreMenu
+              line={{ rule: alert.rule, kind: alert.block.kind, name: alert.block.name, part: alert.block.part }}
+            />
+          )}
           <Link className="cn-button" to={block.to}>
             <ConsoleIcon name={blockIcons[alert.block.kind]} />
             {block.label}
@@ -420,17 +429,26 @@ function Logs({ alert, context, error }: LogsProps) {
   );
 }
 
-/** What is behind the alert, by kind: the most frequent errors, the slowest routes, or the host's disks. */
+/**
+ * What is behind the alert, by kind: the most frequent errors, the slowest routes, or the host's disks. For an agent
+ * losing telemetry, the lines its agent wrote, which say why (ADR 0032), so no one has to read the agent's log.
+ */
 function Breakdowns({ alert }: { alert: AlertDetails }) {
+  const agent = alert.rule === "agent-loss";
+  const linesTitle = agent ? "What the agent wrote" : "Most frequent errors";
+
   return (
     <>
       {alert.topErrors.length > 0 && (
         <section className="cn-card" aria-labelledby="al-top-errors">
           <header>
-            <h2 id="al-top-errors">Most frequent errors</h2>
-            <HelpTip label="Most frequent errors">
-              The error messages the service logged most while the alert was open, with how many records have each and
-              when the last one came.
+            <h2 id="al-top-errors">{linesTitle}</h2>
+            <HelpTip label={linesTitle}>
+              {agent
+                ? "The warnings the Veyra agent on this host wrote while it lost telemetry, most frequent first. They " +
+                  "say whether it ran out of memory or could not send; How to fix says what to do about each."
+                : "The error messages the service logged most while the alert was open, with how many records have " +
+                  "each and when the last one came."}
             </HelpTip>
           </header>
           <div className="cn-table-scroll">
@@ -555,7 +573,15 @@ function Timeline({ alert }: { alert: AlertDetails }) {
           <li key={`${event.kind}-${event.at}`}>
             <span className="mono">{formatClock(event.at)}</span>
             <i
-              className={event.kind === "Resolved" ? "ok" : event.severity === "Warning" ? "bad" : "warn"}
+              className={
+                event.kind === "Resolved"
+                  ? "ok"
+                  : event.kind === "Ignored"
+                    ? "off"
+                    : event.severity === "Warning"
+                      ? "bad"
+                      : "warn"
+              }
               aria-hidden="true"
             />
             <div>
@@ -564,10 +590,16 @@ function Timeline({ alert }: { alert: AlertDetails }) {
             </div>
             <span
               className={
-                event.kind === "Resolved" ? "cn-pill ok" : event.severity === "Warning" ? "cn-pill bad" : "cn-pill warn"
+                event.kind === "Resolved"
+                  ? "cn-pill ok"
+                  : event.kind === "Ignored"
+                    ? "cn-pill off"
+                    : event.severity === "Warning"
+                      ? "cn-pill bad"
+                      : "cn-pill warn"
               }
             >
-              {event.kind === "Resolved" ? "Resolved" : event.severity}
+              {event.kind === "Resolved" || event.kind === "Ignored" ? event.kind : event.severity}
             </span>
           </li>,
           ...event.deliveries.map((delivery) => {

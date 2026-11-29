@@ -37,6 +37,12 @@ internal sealed record SeriesData(
     public Dictionary<DateTimeOffset, double> Rates(IEnumerable<MetricSeries> series) =>
         MetricMath.Sum(series.Select(one => MetricMath.Rates(one, BucketsOf(one), Window.Bucket)));
 
+    /// <summary>How much some monotonic sums rose in each bucket, added up: counts, not rates.</summary>
+    /// <param name="series">The series.</param>
+    /// <returns>The rise per bucket start.</returns>
+    public Dictionary<DateTimeOffset, double> Rises(IEnumerable<MetricSeries> series) =>
+        MetricMath.Sum(series.Select(one => MetricMath.Rises(one, BucketsOf(one))));
+
     /// <summary>The levels of some gauges or sums that can fall, added up.</summary>
     /// <param name="series">The series.</param>
     /// <returns>The level per bucket start.</returns>

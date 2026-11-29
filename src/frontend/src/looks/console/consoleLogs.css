@@ -519,8 +519,10 @@ span.cn-chip {
   gap: 14px;
 }
 
+/* Names are words (VEY-94); the values keep the mono face. */
 .cn-kv dt {
   color: var(--muted);
+  font-family: var(--font);
 }
 
 .cn-kv dd {

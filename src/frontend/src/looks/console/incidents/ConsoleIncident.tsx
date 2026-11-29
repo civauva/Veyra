@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { blockLink } from "../../../alerts/alertFigures";
 import { alertFixPath } from "../../../alerts/rulePath";
 
+import { headlineParts } from "../../../alerts/headlineParts";
 import { ruleGuidance } from "../../../alerts/ruleGuidance";
 import { alertTitle, formatMeasure, formatThreshold, ruleName } from "../../../alerts/ruleWords";
 import type { AlertBlock, IncidentChart, IncidentContext, IncidentDetails } from "../../../api/types";
@@ -17,6 +18,7 @@ import { LineChart } from "../../../metrics/LineChart";
 import { FixSteps } from "../../../ui/FixSteps";
 import { HelpTip } from "../../../ui/HelpTip";
 import { ScreenBar } from "../../../ui/ScreenBar";
+import { SubjectTitle } from "../SubjectTitle";
 import { BlockArt } from "../../../ui/BlockArt";
 import { useHashPulse } from "../../../ui/useHashPulse";
 import { useViewMode } from "../../../ui/ViewToggle";
@@ -80,17 +82,20 @@ export function ConsoleIncident() {
           size="medium"
         />
         <div>
-          <h1>
-            {incident.title}
-            <span
-              className={!ongoing ? "cn-pill off" : incident.severity === "Warning" ? "cn-pill bad" : "cn-pill warn"}
-            >
-              {ongoing
-                ? `${incident.severity} · ${incident.state === "acknowledged" ? "acknowledged" : "ongoing"}`
-                : "Resolved"}
-            </span>
-          </h1>
-          <p>
+          {incident.blocks[0] ? (
+            <SubjectTitle
+              parts={headlineParts(incident.title, incident.blocks[0])}
+              resolved={!ongoing}
+              open={{
+                words: `${incident.severity} · ${incident.state === "acknowledged" ? "acknowledged" : "ongoing"}`,
+                tone: incident.severity === "Warning" ? "bad" : "warn",
+              }}
+            />
+          ) : (
+            <h1>{incident.title}</h1>
+          )}
+          {/* Two lines in the head, beside its drawing; the key and the blocks are for Advanced (VEY-90). */}
+          <p className="advanced-only">
             <span className="mono">{incident.key}</span> · {incident.alertCount}{" "}
             {incident.alertCount === 1 ? "alert" : "alerts"} on {incident.blocks.map((block) => block.name).join(", ")}{" "}
             · opened {formatClock(incident.openedAt)}

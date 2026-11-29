@@ -234,6 +234,28 @@ export function ruleGuidance(alert: GuidedAlert): Guidance | null {
           step("Keep the backups on another machine as well, and restore one now and then to know that they work."),
         ],
       };
+    case "agent-loss":
+      return {
+        meaning:
+          `The Veyra agent on ${name} turned away or dropped some of what it read in the last 10 minutes. What it lost ` +
+          "never reached Veyra, so this host's charts and alerts may have gaps for that time.",
+        steps: [
+          step(
+            'See why in the agent\'s lines on this alert. "Refusing data" or "above hard limit" means the agent ran ' +
+              'out of memory; "Dropping data" or "Rejecting data" means it could not send to Veyra.',
+          ),
+          step(
+            "Out of memory: the agent holds what it reads within its limit, and this host gives it more than that. Free " +
+              "memory on the host, or have this agent read fewer servers or modules on Settings, then restart it.",
+            "# Windows\nRestart-Service veyra-agent\n\n# Linux\nsudo systemctl restart veyra-agent",
+          ),
+          step(
+            "Could not send: check that this host reaches Veyra's address and that Veyra was running. The agent " +
+              "retries for a few minutes before it gives up on what it holds.",
+          ),
+          step("The alert closes by itself once 10 minutes pass without a loss."),
+        ],
+      };
     case "db-agent-job":
       return {
         meaning:

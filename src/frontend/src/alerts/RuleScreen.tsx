@@ -9,9 +9,11 @@ import { FixSteps } from "../ui/FixSteps";
 import { HelpTip } from "../ui/HelpTip";
 import { ScreenBar } from "../ui/ScreenBar";
 import { useHashPulse } from "../ui/useHashPulse";
+import { IgnoredRows } from "./IgnoredRows";
 import { ruleGuidance } from "./ruleGuidance";
 import { alertFixPath } from "./rulePath";
 import { formatThreshold, ruleMeasures, ruleName, ruleOrder, subjectLabel, titleOnScreen } from "./ruleWords";
+import { useIgnores } from "./useIgnores";
 import "./rule.css";
 
 /** The block kinds an address may name. */
@@ -21,7 +23,8 @@ const kinds: BlockKind[] = ["service", "host", "database", "container"];
  * A rule and how to fix what it finds (VEY-83): the page a warning leads to when it has no alert of its own to open,
  * such as a late backup in a list. It says what the rule measures and where its thresholds stand, what a finding
  * means and the steps to fix it, named for the subject the address gives, and the subject's open alerts of the rule,
- * each a click from its own page. The address may point at `#fix`, which scrolls to the steps and pulses them.
+ * each a click from its own page. The address may point at `#fix`, which scrolls to the steps and pulses them. What
+ * people ignored of the rule is listed under them, with Stop ignoring (ADR 0031).
  */
 export function RuleScreen() {
   const { rule: named = "" } = useParams();
@@ -157,8 +160,31 @@ export function RuleScreen() {
           </ul>
         )}
       </section>
+      {rule && <Ignored rule={rule} />}
       <RulesLink />
     </main>
+  );
+}
+
+/** What people ignored of the rule (ADR 0031); nothing while nothing is. */
+function Ignored({ rule }: { rule: AlertRule }) {
+  const { ignores, stop } = useIgnores({ rule });
+
+  if (!ignores || ignores.length === 0) {
+    return null;
+  }
+
+  return (
+    <section className="ru-card" aria-labelledby="ru-ignored">
+      <h2 id="ru-ignored">
+        Ignored
+        <HelpTip label="Ignored">
+          Lines and targets someone ignored: the rule opens no alert for them until the ignore ends or is stopped.
+          Ignore a line from its bell-off button on the alert.
+        </HelpTip>
+      </h2>
+      <IgnoredRows ignores={ignores} name="target" onStop={(id) => void stop(id)} />
+    </section>
   );
 }
 

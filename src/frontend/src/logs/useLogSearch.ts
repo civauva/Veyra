@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api } from "../api/client";
 import type { LogEntry, LogSummary } from "../api/types";
+import { useViewMode } from "../ui/ViewToggle";
 import { filtersFromUrl, filtersToApiParams, filtersToUrl, timeWindow, type LogFilters } from "./logFilters";
 
 /** How often "Follow new" asks for new records. */
@@ -63,7 +64,8 @@ function messageOf(failure: unknown): string {
 
 /**
  * Searches logs for the filters, and searches again when they change or, while following, every five seconds.
- * Earlier requests are cancelled, so a slow answer never replaces a newer one.
+ * Earlier requests are cancelled, so a slow answer never replaces a newer one. The Simple view asks the server to leave
+ * out the Veyra agent's own lines (ADR 0032), so it searches again when the view changes.
  *
  * @param filters - What the person chose.
  * @param follow - Whether to look for new records every {@link followIntervalMilliseconds}.
@@ -74,8 +76,10 @@ export function useLogSearch(filters: LogFilters, follow: boolean, environment: 
   // The URL form is a stable value for the effect: equal filters give an equal string, a new object does not matter.
   const filtersKey = filtersToUrl(filters);
   const environmentKey = environment ?? "";
+  const [mode] = useViewMode();
+  const simple = mode === "simple";
   const [refreshes, setRefreshes] = useState(0);
-  const requestKey = `${filtersKey}#${environmentKey}#${refreshes}`;
+  const requestKey = `${filtersKey}#${environmentKey}#${mode}#${refreshes}`;
   const [result, setResult] = useState<SearchResult | null>(null);
   const [summaryResult, setSummaryResult] = useState<SummaryResult | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -86,9 +90,9 @@ export function useLogSearch(filters: LogFilters, follow: boolean, environment: 
   useEffect(() => {
     const controller = new AbortController();
     const now = new Date();
-    const params = withEnvironment(
-      filtersToApiParams(filtersFromUrl(new URLSearchParams(filtersKey)), now),
-      environmentKey,
+    const params = withView(
+      withEnvironment(filtersToApiParams(filtersFromUrl(new URLSearchParams(filtersKey)), now), environmentKey),
+      simple,
     );
     const summaryParams = new URLSearchParams(params);
     summaryParams.delete("limit");
@@ -121,7 +125,7 @@ export function useLogSearch(filters: LogFilters, follow: boolean, environment: 
     );
 
     return () => controller.abort();
-  }, [filtersKey, environmentKey, requestKey]);
+  }, [filtersKey, environmentKey, simple, requestKey]);
 
   useEffect(() => {
     if (!follow) {
@@ -138,7 +142,10 @@ export function useLogSearch(filters: LogFilters, follow: boolean, environment: 
       return;
     }
 
-    const params = withEnvironment(filtersToApiParams(filters, result.now, result.nextCursor), environmentKey);
+    const params = withView(
+      withEnvironment(filtersToApiParams(filters, result.now, result.nextCursor), environmentKey),
+      simple,
+    );
     loadingMoreRef.current = true;
     setLoadingMore(true);
 
@@ -160,7 +167,7 @@ export function useLogSearch(filters: LogFilters, follow: boolean, environment: 
         loadingMoreRef.current = false;
         setLoadingMore(false);
       });
-  }, [filters, environmentKey, requestKey, result]);
+  }, [filters, environmentKey, simple, requestKey, result]);
 
   const window = timeWindow(filters, result?.now ?? mountedAt);
 
@@ -176,6 +183,21 @@ export function useLogSearch(filters: LogFilters, follow: boolean, environment: 
     to: window.to,
     loadMore,
   };
+}
+
+/**
+ * Marks a search as the Simple view's, which leaves out the Veyra agent's own lines on the server (ADR 0032).
+ *
+ * @param params - The search's parameters.
+ * @param simple - Whether the Simple view is on.
+ * @returns The parameters, with `simple=true` in the Simple view.
+ */
+export function withView(params: URLSearchParams, simple: boolean): URLSearchParams {
+  if (simple) {
+    params.set("simple", "true");
+  }
+
+  return params;
 }
 
 /** Narrows a search to one environment; an empty name leaves it across all of them. */

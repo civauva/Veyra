@@ -130,11 +130,11 @@ export function alertFigures(alert: AlertDetails): AlertFigure[] {
  * An alert's state in a pill.
  *
  * @param alert - The alert.
- * @returns The words, and the tone: red for a warning, amber for a caution, grey once resolved.
+ * @returns The words, and the tone: red for a warning, amber for a caution, grey once resolved or ignored.
  */
 export function alertState(alert: AlertDetails): { words: string; tone: "bad" | "warn" | "off" } {
   if (alert.resolvedAt !== null) {
-    return { words: "Resolved", tone: "off" };
+    return { words: alert.events.at(-1)?.kind === "Ignored" ? "Ignored" : "Resolved", tone: "off" };
   }
 
   return { words: `${alert.severity} · open`, tone: alert.severity === "Warning" ? "bad" : "warn" };

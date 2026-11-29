@@ -21,7 +21,10 @@ export type NavIconName =
   | "close"
   | "more"
   | "choose"
-  | "check";
+  | "check"
+  | "mute"
+  | "target"
+  | "globe";
 
 /** Props for {@link NavIcon}. */
 interface NavIconProps {
@@ -60,6 +63,10 @@ const paths: Record<NavIconName, string> = {
   more: "M6 12h.01M12 12h.01M18 12h.01",
   choose: "M8 9.5l4-4 4 4M8 14.5l4 4 4-4",
   check: "M6 12.5l4 4 8-9",
+  mute: "M6.5 16.5V11a5.5 5.5 0 0 1 8.4-4.7M17.5 10.5v6l1.5 1.5H9M10 20.5h4M4 4l16 16",
+  target: "M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM12 10.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6z",
+  globe:
+    "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM3.5 12h17M12 3.5c2.4 2.6 3.4 5.4 3.4 8.5s-1 5.9-3.4 8.5c-2.4-2.6-3.4-5.4-3.4-8.5s1-5.9 3.4-8.5z",
 };
 
 /**

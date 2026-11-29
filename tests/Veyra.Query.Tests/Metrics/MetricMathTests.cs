@@ -49,6 +49,33 @@ public class MetricMathTests
     }
 
     [Fact]
+    public void Rises_LastPointCloserThanABucket_IsTheIncreaseNotARateTimesTheWidth()
+    {
+        // The newest bucket's only point came 15 seconds after the bucket before's last (VEY-103).
+        var newest = Counter(1, 1) with { LastTimestamp = _noon.AddSeconds(45) };
+
+        var rises = MetricMath.Rises(Series(MetricTemporality.Cumulative), [Counter(0, 0), newest]);
+
+        Assert.Equal(1, rises[_noon.AddMinutes(1)]);
+    }
+
+    [Fact]
+    public void Rises_CounterThatFell_CountsFromZeroAgain()
+    {
+        var rises = MetricMath.Rises(Series(MetricTemporality.Cumulative), [Counter(0, 500), Counter(1, 30)]);
+
+        Assert.Equal(30, rises[_noon.AddMinutes(1)]);
+    }
+
+    [Fact]
+    public void Rises_DeltaSum_IsTheTotal()
+    {
+        var bucket = Counter(0, 0) with { Total = 120 };
+
+        Assert.Equal(120, MetricMath.Rises(Series(MetricTemporality.Delta), [bucket])[_noon]);
+    }
+
+    [Fact]
     public void Levels_AreTheAverages()
     {
         var levels = MetricMath.Levels([Counter(0, 1) with { Average = 4.5 }]);

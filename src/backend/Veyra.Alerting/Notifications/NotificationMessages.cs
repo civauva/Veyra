@@ -168,6 +168,7 @@ internal static class NotificationMessages
         AlertRules.DatabaseDeadlocks => Count(value, "deadlock"),
         AlertRules.DatabaseLongQuery or AlertRules.DatabaseBackupAge => Duration(TimeSpan.FromSeconds(value)),
         AlertRules.DatabaseAgentJob => value >= 1 ? "failed" : "succeeded",
+        AlertRules.AgentLoss => Count(value, "time"),
         _ when RuleCatalog.Find(rule) is { } catalog => CatalogWords.Value(catalog, value),
         _ => Percent(value),
     };
@@ -229,6 +230,7 @@ internal static class NotificationMessages
             $"{Server(alert.Subject.Name)}: connections at {Percent(value)} of the maximum",
         AlertRules.DatabaseWraparound =>
             $"{Server(alert.Subject.Name)}: {alert.Subject.Part} is at {Percent(value)} of transaction ID wraparound",
+        AlertRules.AgentLoss => $"The Veyra agent on {alert.Subject.Name} is losing telemetry",
         _ when RuleCatalog.Find(alert.Rule) is { } catalog => CatalogWords.Fill(
             catalog.Headline,
             Server(alert.Subject.Name),
@@ -261,6 +263,7 @@ internal static class NotificationMessages
         AlertRules.DatabaseWraparound =>
             $"{Server(alert.Subject.Name)}: {alert.Subject.Part} is back to {Percent(value)} of transaction ID "
             + "wraparound",
+        AlertRules.AgentLoss => $"The Veyra agent on {alert.Subject.Name} has lost nothing for 10 min",
         _ when RuleCatalog.Find(alert.Rule) is { } catalog => CatalogWords.Fill(
             catalog.Recovery,
             Server(alert.Subject.Name),
@@ -315,6 +318,9 @@ internal static class NotificationMessages
             case AlertRules.DatabaseWraparound:
                 Line(body, "Wraparound:", $"{Percent(alert.Value)} of the transaction ID limit ({from})");
                 break;
+            case AlertRules.AgentLoss:
+                Line(body, "Lost:", $"{Measure(alert.Rule, alert.Value)} in {window}");
+                break;
             case var rule when RuleCatalog.Find(rule) is { } catalog:
                 Line(body, catalog.MeasurementLabel, $"{Measure(alert.Rule, alert.Value)} ({from})");
                 break;
@@ -332,6 +338,7 @@ internal static class NotificationMessages
         AlertRules.DatabaseBlocking => "sessions",
         AlertRules.DatabaseDeadlocks => "deadlocks",
         AlertRules.DatabaseAgentJob => "failed",
+        AlertRules.AgentLoss => "times",
         _ when RuleCatalog.Find(rule) is { } catalog => catalog.Unit switch
         {
             MeasureUnit.Count => (catalog.Noun ?? "item") + "s",

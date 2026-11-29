@@ -68,8 +68,17 @@
   letter-spacing: -0.01em;
 }
 
-.sb-brand svg {
-  color: var(--accent);
+/* The brand kit's lockup (VEY-92); the narrow sidebar shows its ribbon alone. */
+.sb-mark {
+  display: none;
+}
+
+.sb-mini .sb-lockup {
+  display: none;
+}
+
+.sb-mini .sb-mark {
+  display: block;
 }
 
 .sb-icon-button {
@@ -580,7 +589,6 @@
   justify-content: center;
 }
 
-.sb-mini .sb-name,
 .sb-mini .sb-cap,
 .sb-mini .env-switch-chevron,
 .sb-mini .sb-me-more {

@@ -32,6 +32,7 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
         [AlertRules.DiskFilling] = "Disk filling",
         [AlertRules.ContainerRestarts] = "Container restarts",
         [AlertRules.ContainerMemory] = "Container memory",
+        [AlertRules.AgentLoss] = "Agent losing telemetry",
         [AlertRules.DatabaseBlocking] = "Database blocking",
         [AlertRules.DatabaseDeadlocks] = "Deadlocks",
         [AlertRules.DatabaseLongQuery] = "Long query",
@@ -79,6 +80,7 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
         ["DatabaseAgentJob"] = "The SQL Agent job rule",
         ["DatabaseConnections"] = "The connections rule",
         ["DatabaseWraparound"] = "The wraparound rule",
+        ["AgentLoss"] = "The agent telemetry rule",
     };
 
     /// <inheritdoc />
@@ -381,6 +383,12 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
             },
 
             Switch("DatabaseAgentJob", "SQL Agent jobs", "Whether the rule for failed SQL Agent jobs runs."),
+
+            Switch(
+                "AgentLoss",
+                "Agent losing telemetry",
+                "Whether the rule runs that warns when a Veyra agent refuses or drops telemetry, so you need not read "
+                + "the agent's own log."),
 
             Switch(
                 "DatabaseConnections",

@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Veyra.Alerting.Ignores;
 using Veyra.Core.Alerts;
 
 namespace Veyra.Alerting.Alerts;
@@ -9,7 +10,13 @@ namespace Veyra.Alerting.Alerts;
 /// </summary>
 /// <param name="store">Where alerts are kept.</param>
 /// <param name="logger">Receives every alert that opens, changes severity, or resolves.</param>
-internal sealed partial class AlertTransitions(AlertStore store, ILogger<AlertTransitions> logger)
+/// <param name="ignores">
+/// The ignores that hold (ADR 0031): a line they cover opens no alert, and its open alert ends as ignored.
+/// </param>
+internal sealed partial class AlertTransitions(
+    AlertStore store,
+    ILogger<AlertTransitions> logger,
+    AlertIgnores? ignores = null)
 {
     /// <summary>Brings the subject's alert in line with the rule's verdict.</summary>
     /// <param name="verdict">What the rule decided.</param>
@@ -28,6 +35,17 @@ internal sealed partial class AlertTransitions(AlertStore store, ILogger<AlertTr
         ArgumentNullException.ThrowIfNull(verdict);
 
         var subject = Describe(verdict.Subject);
+
+        if (ignores?.Covering(verdict.Rule, verdict.Subject, now) is { } ignore)
+        {
+            if (current is not null)
+            {
+                await store.IgnoreAsync(current.Id, ignore.CreatedByName, now, cancellationToken);
+                LogIgnored(verdict.Rule, subject, verdict.Environment, ignore.CreatedByName);
+            }
+
+            return;
+        }
 
         if (current is null)
         {
@@ -86,6 +104,11 @@ internal sealed partial class AlertTransitions(AlertStore store, ILogger<AlertTr
                 measured);
         }
     }
+
+    [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "{Rule} alert for {Subject} in {Environment} ended because {By} ignored it")]
+    private partial void LogIgnored(string rule, string subject, string? environment, string by);
 
     private static string Describe(AlertSubject subject) =>
         subject.Part is null ? subject.Name : $"{subject.Part} on {subject.Name}";

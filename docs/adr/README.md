@@ -36,6 +36,8 @@ supersedes the old one and update both status lines.
 | [0028](0028-integrations.md) | Integrations: setup wizard, modules, probes through the agent, and versioned templates | Accepted |
 | [0029](0029-console-remaining-screens.md) | Console traces, metrics, alerts, and settings; Console the default look | Accepted |
 | [0030](0030-versions-and-release-notes.md) | Versions, release notes in the app, and the notice of a newer version | Accepted |
+| [0031](0031-ignoring-alerts.md) | Ignoring an alert on one line, on one target, or everywhere | Accepted |
+| [0032](0032-veyra-watches-its-agents.md) | Veyra watches its agents, so people do not have to | Accepted |
 
 ## Template
 

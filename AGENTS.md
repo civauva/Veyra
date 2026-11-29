@@ -44,6 +44,8 @@ Do not re-open these without a new ADR (see section 7).
 | Integrations | Modules and intervals per server; probes through the agent; versioned templates | `docs/adr/0028` |
 | Console screens | Worst-first traces, line figures, alert context; Console is the default look | `docs/adr/0029` |
 | Versions | One version in Directory.Build.props; CHANGELOG.md served in the app; notice of a newer build | `docs/adr/0030` |
+| Ignoring alerts | Ignore a line or a rule on a target, with an end; everywhere is the rule's switch | `docs/adr/0031` |
+| Watching agents | Agents ship warnings only; their lines are Advanced; a rule alerts when one loses telemetry | `docs/adr/0032` |
 | Monitoring scope | Targets, supported versions, and retention | `docs/architecture/monitoring-scope.md` |
 | Tech stack | Libraries and tools beyond the ADRs | `docs/architecture/tech-stack.md` |
 
@@ -61,6 +63,7 @@ tests/             test projects mirroring src/backend
 integrations/      OpenTelemetry Collector configs per target (azure, linux, docker, postgres, sqlserver)
 samples/           instrumented sample app and telemetry generator
 deploy/            Dockerfile, docker-compose.yml, reverse-proxy examples
+marketing/         the brand kit (logos, icons, palette, guide), the source of the app's brand
 scripts/           build, test, and local-stack helpers
 ```
 

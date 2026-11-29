@@ -13,7 +13,13 @@ vi.mock("../api/client", async (importOriginal) => {
 
   return {
     ...original,
-    api: { setupStatus: vi.fn(), currentSession: vi.fn(), alerts: vi.fn(), alertSummary: vi.fn() },
+    api: {
+      setupStatus: vi.fn(),
+      currentSession: vi.fn(),
+      alerts: vi.fn(),
+      alertSummary: vi.fn(),
+      alertIgnores: vi.fn(),
+    },
   };
 });
 
@@ -40,6 +46,7 @@ beforeEach(() => {
     look: { chosen: null, default: "console", mayChoose: true },
   });
   vi.mocked(api.alertSummary).mockResolvedValue(historySummary);
+  vi.mocked(api.alertIgnores).mockResolvedValue([]);
   vi.mocked(api.alerts).mockResolvedValue({ items: historyItems.slice(0, 1), next: null });
 });
 

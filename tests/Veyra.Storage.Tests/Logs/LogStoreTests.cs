@@ -252,6 +252,29 @@ public class LogStoreTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task GetServiceRatesAsync_TheAgentsOwnLogs_HaveNoErrorRate()
+    {
+        // The agent ships only its warnings and errors (ADR 0032), so a ratio of them would always look alarming; its
+        // own rule watches it instead.
+        await using var database = await CreateAsync();
+        var store = new LogStore(database);
+        await store.WriteAsync(
+            [
+                Record(_noon.AddMinutes(-2), "ok"),
+                Record(_noon.AddMinutes(-1), "Exporting failed. Dropping data.") with
+                {
+                    ServiceName = AgentTelemetry.Service,
+                    Severity = LogSeverity.Error,
+                },
+            ],
+            CancellationToken.None);
+
+        var rates = await store.GetServiceRatesAsync(_noon.AddMinutes(-5), _noon, CancellationToken.None);
+
+        Assert.Equal("payments", Assert.Single(rates).ServiceName);
+    }
+
+    [Fact]
     public async Task GroupMessagesAsync_CountsEqualMessagesMostFirstWithFirstAndLastTime()
     {
         await using var database = await CreateAsync();

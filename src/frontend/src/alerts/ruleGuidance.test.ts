@@ -24,6 +24,7 @@ const builtIn: [AlertRule, AlertDetails["block"]["kind"], string, string | null]
   ["db-agent-job", "database", "microsoft.sql_server sql-prod-01", "Nightly backup"],
   ["db-connections", "database", "postgresql pg-01", null],
   ["db-wraparound", "database", "postgresql pg-01", "orders"],
+  ["agent-loss", "host", "web-01", null],
 ];
 
 describe("ruleGuidance", () => {
@@ -51,10 +52,20 @@ describe("ruleGuidance", () => {
       "db-agent-job",
       "db-connections",
       "db-wraparound",
+      "agent-loss",
     ];
 
     expect(all.filter((rule) => !named.has(rule))).toEqual([]);
     expect(all.some((rule) => (catalogRuleIds as readonly string[]).includes(rule))).toBe(false);
+  });
+
+  it("tells what an agent losing telemetry means for its host, without asking to read the agent's log", () => {
+    const guidance = ruleGuidance(alertOf("agent-loss", "host", "web-01", null));
+
+    expect(guidance?.meaning).toContain("web-01");
+    expect(guidance?.meaning).toMatch(/gaps/);
+    expect(guidance?.steps.map((step) => step.text).join(" ")).toMatch(/memory/);
+    expect(guidance?.steps.some((step) => step.script?.includes("Restart-Service veyra-agent"))).toBe(true);
   });
 
   it("gives the steps of the server's own engine", () => {

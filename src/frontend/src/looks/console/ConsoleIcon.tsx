@@ -80,19 +80,3 @@ export function ConsoleIcon({ name, size = 16, className }: ConsoleIconProps) {
     </svg>
   );
 }
-
-/** The Veyra mark of the Console look: a V in the teal of the look. */
-export function ConsoleMark() {
-  return (
-    <svg width="30" height="26" viewBox="0 0 30 26" aria-hidden="true">
-      <defs>
-        <linearGradient id="cn-mark-fill" x1="0" x2="1" y1="0" y2="1">
-          <stop offset="0" stopColor="#5eead4" />
-          <stop offset="1" stopColor="#0d9488" />
-        </linearGradient>
-      </defs>
-      <path d="M1 1h8l6 13 6-13h8L18 25h-6z" fill="url(#cn-mark-fill)" />
-      <path d="M9 1l6 13" stroke="rgba(0,0,0,.25)" strokeWidth="1.2" />
-    </svg>
-  );
-}

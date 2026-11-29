@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Time.Testing;
+using Veyra.Core.Activity;
 using Veyra.Core.Alerts;
 using Veyra.Core.Metrics;
 using Veyra.Core.Telemetry;
@@ -17,6 +18,7 @@ public class DatabaseViewTests
 
     private readonly FakeMetricSearch _store = new();
     private readonly FakeBlockEvents _events = new();
+    private readonly FakeActivitySearch _activity = new();
 
     [Fact]
     public async Task DatabaseAsync_SqlServer_HasTheHeadlineNumbers()
@@ -134,6 +136,26 @@ public class DatabaseViewTests
         Assert.Equal((12.5d, 400L, "shop"), (lookup.TotalSeconds, lookup.Executions, lookup.Database));
         Assert.Equal((6.25d, 4000L), (lookup.WorkerSeconds, lookup.LogicalReads));
         Assert.Equal("reporting", view.TopQueries[0].Database);
+    }
+
+    [Fact]
+    public async Task DatabaseAsync_TopQueryWithItsTextSentApart_ShowsTheStatementsRecord()
+    {
+        // From template 0.3.0 the series carry no text; it comes as a record per query hash (VEY-96).
+        AddLevel("sqlserver.batch.request.rate", 10);
+        AddStatement("0xA1", "shop", "", agent: false, [(6, 200)]);
+        _activity.Records.Add(new ActivityRecord(
+            "microsoft.sql_server sql-prod-01",
+            "production",
+            _now.AddMinutes(-3),
+            "sqlserver.statement",
+            "0xA1",
+            new Dictionary<string, string> { ["database_name"] = "shop" },
+            "SELECT * FROM dbo.Orders WHERE CustomerId = 7"));
+
+        var view = (await Builder().DatabaseAsync("microsoft.sql_server", "sql-prod-01", "1h", system: true, default))!;
+
+        Assert.Equal("SELECT * FROM dbo.Orders WHERE CustomerId = 7", Assert.Single(view.TopQueries).Text);
     }
 
     [Fact]
@@ -295,7 +317,7 @@ public class DatabaseViewTests
         Assert.Equal(["alpha", "sql-prod-01"], overview.Databases.Select(card => card.Server));
     }
 
-    private DatabaseViewBuilder Builder() => new(_store, _events, new FakeTimeProvider(_now));
+    private DatabaseViewBuilder Builder() => new(_store, _events, _activity, new FakeTimeProvider(_now));
 
     // A statement as the agent sends it: what each minute added to its time and runs, with CPU half its time and ten
     // reads a run.

@@ -132,6 +132,11 @@
   background: var(--ok-fg);
 }
 
+/* Ended without being fixed: someone ignored it (ADR 0031). */
+.in-timeline i.off {
+  background: var(--faint);
+}
+
 .in-timeline small,
 .in-guidance small,
 .in-components small {

@@ -333,7 +333,7 @@
   list-style: none;
 }
 
-.ov-needs li {
+.ov-needs > li {
   display: grid;
   grid-template-columns: 22px minmax(0, 1fr) auto;
   gap: 2px 10px;
@@ -341,7 +341,16 @@
   border-bottom: 1px solid var(--line);
 }
 
-.ov-needs li:last-child {
+/* With the bell-off button of an Editor (ADR 0031), a fourth column. */
+.ov-needs > li:has(> div) {
+  grid-template-columns: 22px minmax(0, 1fr) auto auto;
+}
+
+.ov-needs > li > div {
+  align-self: center;
+}
+
+.ov-needs > li:last-child {
   border-bottom: 0;
 }
 
@@ -357,7 +366,7 @@
   font-weight: 700;
 }
 
-.ov-needs .bad .ov-n {
+.ov-needs > .bad .ov-n {
   background: var(--error-bg);
   color: var(--error-fg);
 }
@@ -396,7 +405,7 @@
 }
 
 .ov-needs-why {
-  grid-column: 2 / 4;
+  grid-column: 2 / -1;
   margin: 6px 0 0;
   padding: 8px 10px;
   border: 1px solid var(--line);

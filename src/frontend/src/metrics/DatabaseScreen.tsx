@@ -24,6 +24,7 @@ import { ServerTab, WaitTypes } from "./database/ServerTab";
 import { JobsTab } from "./database/JobsTab";
 import { EventsTab } from "./database/EventsTab";
 import { blindingGaps, PermissionNotice } from "./database/PermissionNotice";
+import { usePermissions } from "./database/usePermissions";
 import { platformNote, tabsLeftOut } from "./database/platforms";
 import { isPostgres } from "./database/postgres";
 import { PostgresDatabases, PostgresOverview } from "./database/PostgresTabs";
@@ -69,13 +70,7 @@ export function DatabaseScreen() {
   const [mode, setMode] = useViewMode();
   const advanced = mode === "advanced";
   const postgres = isPostgres(engine);
-  // What the monitoring login may not read, and on which platform: the agent checks every 5 minutes (VEY-58, VEY-57).
-  // No agent reads a PostgreSQL server, so it is not asked.
-  const { data: permissions } = useMetricData(
-    `permissions-${engine}-${server}`,
-    (signal) => (postgres ? Promise.resolve(null) : api.databasePermissions(engine, server, signal)),
-    { refreshMs: 60_000 },
-  );
+  const permissions = usePermissions(engine, server, postgres);
   const leftOut = tabsLeftOut(permissions?.platform);
   const tabs = tabsOf(engine, advanced).filter((one) => postgres || !leftOut?.tabs.includes(one.id));
   const first = tabs[0]?.id ?? "overview";

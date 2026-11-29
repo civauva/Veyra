@@ -124,7 +124,7 @@ export function ConsoleLogs() {
                     type="button"
                     className="cn-menu-option"
                     onClick={() => {
-                      exportLogs(filters, status.environment, format);
+                      exportLogs(filters, status.environment, format, viewMode === "simple");
                       close();
                     }}
                   >

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import { useAlertsChanged } from "../alerts/alertsChanged";
 import { api, ApiError } from "../api/client";
 import type { HomeSnapshot } from "../api/types";
 
@@ -16,13 +17,17 @@ export interface HomeSnapshotState {
 
 /**
  * Fetches the home snapshot and keeps it fresh every 15 seconds. A failed refresh keeps the last picture on screen
- * and reports the error beside it, so a short outage does not blank the home.
+ * and reports the error beside it, so a short outage does not blank the home. When someone ignores an alert, it asks
+ * at once, so the alert leaves the bell and Needs attention without waiting (ADR 0031).
  *
  * @param environment - The environment to show, or null for all of them.
  * @returns The latest snapshot and the latest error.
  */
 export function useHomeSnapshot(environment: string | null): HomeSnapshotState {
   const [state, setState] = useState<HomeSnapshotState>({ snapshot: null, error: null });
+  const [asked, setAsked] = useState(0);
+
+  useAlertsChanged(() => setAsked((times) => times + 1));
 
   useEffect(() => {
     let controller: AbortController | null = null;
@@ -56,7 +61,7 @@ export function useHomeSnapshot(environment: string | null): HomeSnapshotState {
       window.clearInterval(timer);
       controller?.abort();
     };
-  }, [environment]);
+  }, [environment, asked]);
 
   return state;
 }

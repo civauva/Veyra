@@ -124,6 +124,7 @@ public sealed class SettingDefinitionsTests
             "Veyra:Alerting:DatabaseBackupAge:CautionHours",
             "Veyra:Alerting:DatabaseBackupAge:WarningHours",
             "Veyra:Alerting:DatabaseAgentJob:Enabled",
+            "Veyra:Alerting:AgentLoss:Enabled",
             "Veyra:Alerting:DatabaseConnections:Enabled",
             "Veyra:Alerting:DatabaseConnections:CautionRatio",
             "Veyra:Alerting:DatabaseConnections:WarningRatio",

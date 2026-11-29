@@ -1,0 +1,172 @@
+/*
+ * The bell-off button on an alert's line and its menu (ADR 0031). The panel sits on the page itself, placed under the
+ * button by the component, so a tile that clips its rows does not clip it.
+ */
+
+.ignore-menu {
+  display: inline-flex;
+  flex: none;
+}
+
+.ignore-button {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.ignore-button:hover,
+.ignore-button[aria-expanded="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.ignore-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ignore-panel {
+  position: fixed;
+  z-index: 1000;
+  width: min(360px, calc(100vw - 24px));
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--popover);
+  color: var(--fg);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22);
+  font-size: 13px;
+  text-align: left;
+}
+
+.ignore-panel ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ignore-panel li > button,
+.ignore-panel li > a {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.ignore-panel li > button:hover,
+.ignore-panel li > a:hover,
+.ignore-panel li > button:focus-visible,
+.ignore-panel li > a:focus-visible {
+  background: var(--chip);
+  outline: none;
+}
+
+.ignore-panel li > button:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+/* The picture of each choice: the accent for this line and this target, quiet for everywhere. */
+.ignore-panel li .nav-icon {
+  margin-top: 1px;
+  color: var(--accent);
+}
+
+.ignore-panel li .ignore-everywhere .nav-icon {
+  color: var(--muted);
+}
+
+.ignore-panel li span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ignore-panel b {
+  font-weight: 550;
+}
+
+.ignore-panel small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ignore-panel fieldset {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 0;
+  padding: 8px 10px 6px;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.ignore-panel legend {
+  float: left;
+  flex: none;
+  margin-right: 2px;
+  padding: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ignore-panel label {
+  flex: none;
+  padding: 3px 8px;
+  white-space: nowrap;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ignore-panel label.on {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.ignore-panel label:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* The radio itself is the chip: the input stays for the keyboard and screen readers. */
+.ignore-panel input[type="radio"] {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ignore-error {
+  margin: 6px 10px;
+  color: var(--error-fg);
+  font-size: 12px;
+}
+
+@media (pointer: coarse) {
+  .ignore-button {
+    width: 36px;
+    height: 36px;
+  }
+}

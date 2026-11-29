@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { Logo } from "../ui/Logo";
+import { BrandMark } from "../ui/BrandMark";
 import "./auth.css";
 
 /** Props for {@link AuthLayout}. */
@@ -19,8 +19,14 @@ export function AuthLayout({ title, children, wide = false }: AuthLayoutProps) {
     <main className="auth">
       <div className={wide ? "auth-card wide" : "auth-card"}>
         <div className="auth-brand">
-          <Logo />
-          <span>veyra</span>
+          {/* One column as wide as the logo, so the tagline lines up with it on both sides. */}
+          <div className="auth-lockup">
+            <BrandMark height={60} />
+            <span className="visually-hidden">Veyra</span>
+            {/* The kit's outlined tagline, in the artwork for the theme on screen. */}
+            <img className="auth-tagline on-light" src="/brand/tagline-light.svg" alt="See Everything. Fix Faster." />
+            <img className="auth-tagline on-dark" src="/brand/tagline-dark.svg" alt="" />
+          </div>
         </div>
         <h1>{title}</h1>
         {children}

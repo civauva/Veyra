@@ -91,6 +91,10 @@ public sealed class LogsController : ControllerBase
     /// </param>
     /// <param name="host">Only these hosts, by <c>host.name</c>. Repeat the parameter for several (ADR 0024).</param>
     /// <param name="level">Only exactly these levels. Repeat the parameter for several (ADR 0024).</param>
+    /// <param name="simple">
+    /// <c>true</c> for the Simple view, which leaves out the Veyra agent's own lines unless the search names the agent
+    /// (ADR 0032).
+    /// </param>
     /// <param name="q">
     /// The query of the log bar, such as <c>service:orders AND level&gt;=warning "timed out"</c>, ANDed with the other
     /// filters (ADR 0024).
@@ -122,6 +126,7 @@ public sealed class LogsController : ControllerBase
         [FromQuery] string[]? host,
         [FromQuery] LogSeverity[]? level,
         [FromQuery] string? q,
+        [FromQuery] bool simple,
         [FromQuery] int? limit,
         [FromQuery] string? cursor,
         [FromQuery] string? order,
@@ -168,7 +173,8 @@ public sealed class LogsController : ControllerBase
             attribute,
             host,
             level,
-            q);
+            q,
+            simple);
 
         if (TryBuildQuery(from, to, filters, out var query) is { } error)
         {
@@ -211,6 +217,10 @@ public sealed class LogsController : ControllerBase
     /// <param name="attribute">Only records with this attribute value, written <c>key:value</c>.</param>
     /// <param name="host">Only these hosts (ADR 0024).</param>
     /// <param name="level">Only exactly these levels (ADR 0024).</param>
+    /// <param name="simple">
+    /// <c>true</c> for the Simple view, which leaves out the Veyra agent's own lines unless the search names the agent
+    /// (ADR 0032).
+    /// </param>
     /// <param name="q">The query of the log bar, ANDed with the other filters (ADR 0024).</param>
     /// <param name="cancellationToken">Cancels the counting when the client goes away.</param>
     /// <returns>The buckets and the service counts.</returns>
@@ -232,6 +242,7 @@ public sealed class LogsController : ControllerBase
         [FromQuery] string[]? host,
         [FromQuery] LogSeverity[]? level,
         [FromQuery] string? q,
+        [FromQuery] bool simple,
         CancellationToken cancellationToken)
     {
         var filters = new LogFilterParameters(
@@ -244,7 +255,8 @@ public sealed class LogsController : ControllerBase
             attribute,
             host,
             level,
-            q);
+            q,
+            simple);
 
         if (TryBuildQuery(from, to, filters, out var query) is { } error)
         {
@@ -328,6 +340,10 @@ public sealed class LogsController : ControllerBase
     /// <param name="attribute">Only records with this attribute value, written <c>key:value</c>.</param>
     /// <param name="host">Only these hosts.</param>
     /// <param name="level">Only exactly these levels.</param>
+    /// <param name="simple">
+    /// <c>true</c> for the Simple view, which leaves out the Veyra agent's own lines unless the search names the agent
+    /// (ADR 0032).
+    /// </param>
     /// <param name="q">The query of the log bar, ANDed with the other filters.</param>
     /// <param name="format"><c>ndjson</c>, the default, or <c>csv</c>.</param>
     /// <param name="cancellationToken">Stops the export when the client goes away.</param>
@@ -350,6 +366,7 @@ public sealed class LogsController : ControllerBase
         [FromQuery] string[]? host,
         [FromQuery] LogSeverity[]? level,
         [FromQuery] string? q,
+        [FromQuery] bool simple,
         [FromQuery] string? format,
         CancellationToken cancellationToken)
     {
@@ -363,7 +380,8 @@ public sealed class LogsController : ControllerBase
             attribute,
             host,
             level,
-            q);
+            q,
+            simple);
 
         if (TryBuildQuery(from, to, filters, out var query) is { } error)
         {

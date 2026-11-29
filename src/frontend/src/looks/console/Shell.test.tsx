@@ -18,6 +18,7 @@ vi.mock("../../api/client", async (importOriginal) => {
   return {
     ...original,
     api: {
+      alertIgnores: vi.fn(),
       setupStatus: vi.fn(),
       currentSession: vi.fn(),
       signOut: vi.fn(),
@@ -66,6 +67,7 @@ beforeEach(() => {
   localStorage.clear();
   vi.mocked(api.currentSession).mockResolvedValue(sessionAs("Viewer"));
   vi.mocked(api.home).mockResolvedValue(stormSnapshot);
+  vi.mocked(api.alertIgnores).mockResolvedValue([]);
   vi.mocked(api.homeEnvironments).mockImplementation((search) =>
     Promise.resolve(environmentChoicesOf(stormSnapshot.environments, search)),
   );

@@ -48,7 +48,7 @@ export function BlockingTab({ engine, server, range, advanced, onMoment }: Block
           name="Blocking"
           help={
             "The times one session held up others over the range. Veyra builds them from the " +
-            "Live tab's reads every 10 seconds: the same head blocker in reads at most 35 " +
+            "Live tab's reads every 30 seconds: the same head blocker in reads at most 75 " +
             "seconds apart is one episode. Each opens the Live tab at the moment it began, to " +
             "see who held what."
           }

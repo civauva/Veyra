@@ -8,6 +8,63 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-11-29
+
+Ignore an alert where it does not matter, let Veyra watch its own agents, and see the new brand. SQL Server is read
+far more lightly, and its deadlocks and waits are counted right.
+
+### Added
+
+- Ignore an alert from its bell-off button on Needs attention, the Alerts list, or the alert's page. You can ignore
+  just this line (such as one disk), the rule on the whole server or service, or, as an Admin, turn the rule off
+  everywhere. It lasts an hour, a day, a week, or until you undo it.
+- While a line is ignored it opens no alert, sends nothing, and leaves the health of its target alone. An alert that
+  was open ends as Ignored, with who ignored it.
+- A rule's page lists what is ignored with Stop ignoring, and a server's or service's screen does too in the Advanced
+  view.
+- Veyra watches its agents, so you do not have to: when the agent on a host refuses or drops telemetry, an alert on
+  that host says so, shows what the agent wrote, and says how to fix it.
+- A log's attributes read in plain words, such as Function and Source file instead of `code.function.name`; the key
+  is under the name in the Advanced view.
+
+### Changed
+
+- Veyra wears its new brand. The signal ribbon and the rounded "Veyra" lockup appear in the sidebar of every look, and
+  the ribbon alone when the sidebar is narrow.
+- The sign-in card shows the lockup and the tagline "See Everything. Fix Faster."
+- The app has a new icon and favicon, and can be installed with it.
+- The Console look takes the brand's colours: navy and ink with cyan in the dark theme, and Light with blue in the
+  light theme.
+- Agents send only their own warnings and errors, not their routine lines such as "Memory usage after GC.".
+- The Simple view of Logs leaves out the agents' own lines; the Advanced view shows them.
+- An agent no longer counts as a service with an error rate.
+- An alert's and an incident's title is two lines: what it is about, its kind dimmed and its name strong, and below it
+  in bold what happened, such as "SQL Server PC-DRAZAN-2023" over "The machine has memory again".
+- Resolved reads as good news: green with a tick, at the end of the title's second line. An open alert or incident
+  keeps its severity's colour there.
+- The SQL Server agent reads a busy server far more lightly (template 0.3.0): each statement's statistics look up
+  text and database only for the busiest 100, deadlocks and events are one read that reads only what is new, and the
+  live view is read every 30 seconds by default instead of every 10.
+- Every read of the SQL Server agent gives way to the server's own work: it takes no shared locks, waits at most five
+  seconds for a lock, and is the one SQL Server ends in a deadlock. A read still running at its timeout is ended.
+- A statement's text arrives once, apart from its figures, so a statement whose values change no longer makes new
+  series.
+
+### Fixed
+
+- In the Console look, a SQL Server tab the monitoring login may not read says so, with the statements that grant
+  what it lacks, instead of saying all is well.
+- On a phone, Simple and Advanced sits at the end of the trail's row instead of on a row of its own.
+- The Veyra agent's own logins no longer count as failed logins, so an agent that restarts raises no Failed logins
+  alert. The agent marks them from SQL Server template 0.2.1 on; Update a server on its integration page. The same
+  error from any other login still counts.
+- A blocking episode on a server whose live view is read every minute no longer breaks into one episode per read.
+- The Indexes tab of a SQL Server with databases of its own now fills: the agent's indexes read failed there. It
+  also fills when a database has a collation other than the server's.
+- One deadlock opens a deadlock alert of one deadlock, not four: deadlocks are counted from how much the server's
+  total rose, not from its rate. The seconds each wait type waited, on a SQL Server's Overview and Server tabs, are
+  counted the same way and no longer run slightly high.
+
 ## [0.5.2] - 2026-11-27
 
 The Simple view is short on every screen, and every screen draws what it is about.
