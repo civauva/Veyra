@@ -8,6 +8,10 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+## [0.5.10] - 2026-11-30
+
+A tuning advisor for SQL Server says what to change first, and agents on Windows hosts use far less CPU.
+
 ### Added
 
 - A tuning advisor for SQL Server: the Queries tab opens with what to do first across the busiest statements, and
