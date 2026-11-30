@@ -19,6 +19,8 @@ node_modules/
 src/frontend/dist/
 src/frontend/test-results/
 src/frontend/playwright-report/
+# The browser sample's OpenTelemetry bundle, built by `npm run build` in its browser-sdk/ folder.
+samples/Veyra.Sample.BlazorWasm/wwwroot/js/
 *.tsbuildinfo
 src/frontend/.vite/
 npm-debug.log*

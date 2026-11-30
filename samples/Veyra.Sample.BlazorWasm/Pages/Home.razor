@@ -1,0 +1,45 @@
+@page "/"
+@inject HttpClient Http
+@inject ILogger<Home> Logger
+
+<h1>Veyra browser sample</h1>
+
+<p>
+    Each button makes something for Veyra to show: an error log, an unhandled exception, or an API call that fails.
+    They appear on Veyra under the service its browser app names.
+</p>
+
+<button @onclick="LogError">Log an error</button>
+<button @onclick="Throw">Throw an exception</button>
+<button @onclick="CallDownApiAsync">Call an API that is down</button>
+
+<p>@_said</p>
+
+@code {
+    private string _said = string.Empty;
+
+    private void LogError()
+    {
+        // Masked by Veyra before storing: the address becomes [email].
+        Logger.LogError("Saving the vehicle failed for {User}", "jane@example.com");
+        _said = "Logged an error.";
+    }
+
+    private void Throw() => throw new InvalidOperationException("The sample threw on purpose.");
+
+    private async Task CallDownApiAsync()
+    {
+        // Nothing listens on port 9, so the call fails and its span is sent: failed, 5xx, and slow calls are; successful
+        // ones never leave the browser. A call to the app's own origin also carries traceparent, so its span joins the
+        // API's own trace; this one goes to another host and carries none. Veyra drops the query string.
+        try
+        {
+            using var response = await Http.GetAsync("http://127.0.0.1:9/api/orders?vehicle=42");
+            _said = $"The API answered {(int)response.StatusCode}.";
+        }
+        catch (HttpRequestException)
+        {
+            _said = "The API is down; the failed call was sent to Veyra.";
+        }
+    }
+}

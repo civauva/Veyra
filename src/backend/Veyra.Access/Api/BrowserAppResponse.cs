@@ -1,0 +1,30 @@
+using Veyra.Core.Telemetry;
+
+namespace Veyra.Access.Api;
+
+/// <summary>A browser app, without its send key, and what it sent over the last hour (ADR 0038).</summary>
+/// <param name="Id">The app's ID.</param>
+/// <param name="Name">What people call the app.</param>
+/// <param name="Service">The service Veyra writes its telemetry as.</param>
+/// <param name="Environment">The environment Veyra writes its telemetry as.</param>
+/// <param name="Origins">The sites its requests may come from.</param>
+/// <param name="VisitorRecordsPerMinute">Records a minute one client address may send.</param>
+/// <param name="AppRecordsPerMinute">Records a minute the whole app may send.</param>
+/// <param name="DisplayPrefix">The start of its send key, for example <c>vbk_AbCdEfGh</c>.</param>
+/// <param name="CreatedAt">When the app was added.</param>
+/// <param name="KeyReplacedAt">When its key was last replaced.</param>
+/// <param name="LastUsedAt">When a browser last sent with its key.</param>
+/// <param name="LastHour">Its records taken and refused over the last hour, counted since Veyra started.</param>
+public sealed record BrowserAppResponse(
+    Guid Id,
+    string Name,
+    string Service,
+    string Environment,
+    IReadOnlyList<string> Origins,
+    int VisitorRecordsPerMinute,
+    int AppRecordsPerMinute,
+    string DisplayPrefix,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? KeyReplacedAt,
+    DateTimeOffset? LastUsedAt,
+    BrowserTrafficCounts LastHour);

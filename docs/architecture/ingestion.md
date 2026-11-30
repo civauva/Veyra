@@ -31,6 +31,13 @@ flowchart LR
   success.
 - **Wrong keys.** After 20 wrong keys from one address in a minute, that address gets `429` or `RESOURCE_EXHAUSTED`
   for the rest of the minute, before any database lookup.
+- **Browsers.** Web apps send to `/browser/v1/logs`, `/browser/v1/traces`, and `/browser/v1/metrics` on port 8080
+  with a browser app's send key, `vbk_…` (ADR 0038). The request's `Origin` must be one of the app's sites, and a
+  preflight is answered for any app's site. Bodies are limited to 256 KB. Each app has limits per visitor and per app,
+  in records a minute, counted in memory. Before the pipeline, `BrowserScrubber` sets every resource's service and
+  environment to the app's, keeps only the resource attributes that describe the app, strips query strings from URLs,
+  masks e-mail addresses and secrets, shortens user agents, and drops end users, client addresses, and Veyra's own
+  attributes. The two endpoints never accept each other's keys.
 
 ## Mapping
 
@@ -134,6 +141,9 @@ Veyra answers success once records are queued, before they are written. That kee
   store, are dropped by design, and reported to the sender.
 - **Too many series.** Points of new series beyond the series limit are dropped and logged, but not reported to the
   sender, which got its answer when they were queued.
+- **Browsers over a limit.** A browser request over its app's limit per visitor or per app, or from a site the app
+  does not list, is refused whole with `429` or `403` and never queued. The browser SDK drops it. Settings → Browser
+  apps counts these refusals per app over the last hour, in memory, so a restart starts the counts again.
 - **Not lost: wrong clocks.** Records with a timestamp far in the past or future land in the default partition and
   are kept and searchable.
 

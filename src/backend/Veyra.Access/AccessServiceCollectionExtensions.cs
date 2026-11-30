@@ -28,6 +28,7 @@ using Veyra.Core.Maintenance;
 using Veyra.Core.Schema;
 using Veyra.Core.Security;
 using Veyra.Core.Settings;
+using Veyra.Core.Telemetry;
 
 namespace Veyra.Access;
 
@@ -116,6 +117,14 @@ public static class AccessServiceCollectionExtensions
         services.AddSingleton<IngestionKeyValidator>();
         services.AddSingleton<IIngestionKeyValidator>(provider => provider.GetRequiredService<IngestionKeyValidator>());
         services.AddSingleton<IIngestionKeyIssuer, IngestionKeyIssuer>();
+        services.AddSingleton<BrowserAppStore>();
+        services.AddSingleton<BrowserAppKeys>();
+        services.AddSingleton<IBrowserAppKeys>(provider => provider.GetRequiredService<BrowserAppKeys>());
+        services.AddSingleton<BrowserAppService>();
+
+        // The Ingestion module counts what browser apps send; its registration wins over this stand-in whichever
+        // module is added first.
+        services.TryAddSingleton<IBrowserTraffic, NoBrowserTraffic>();
 
         // A fixed application name keeps cookies readable when the image or its path changes between versions.
         services.AddDataProtection().SetApplicationName("Veyra");
@@ -155,6 +164,9 @@ public static class AccessServiceCollectionExtensions
             provider.GetRequiredService<SessionService>()));
         services.AddTransient(provider =>
             new IngestionKeysController(provider.GetRequiredService<IngestionKeyService>()));
+        services.AddTransient(provider => new BrowserAppsController(
+            provider.GetRequiredService<BrowserAppService>(),
+            provider.GetRequiredService<IBrowserTraffic>()));
         services.AddTransient(provider => new SettingsController(provider.GetRequiredService<SettingsService>()));
         services.AddTransient(provider => new ViewsController(provider.GetRequiredService<SavedViewService>()));
         services.AddTransient(provider => new ClearTelemetryController(

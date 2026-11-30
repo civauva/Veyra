@@ -110,12 +110,14 @@ beyond those decisions are listed in [`docs/architecture/tech-stack.md`](docs/ar
 - [x] SQL Server: waits, blocking, deadlocks, backup age, failed SQL Agent jobs, with a tested Collector configuration
 - [x] Veyra's built-in agent: add a SQL Server on the Settings screen, with no file or variable to edit (ADR 0019)
 - [x] Agents in other networks, installed on Windows or Linux with a one-time code from the Settings screen
-- [ ] Windows hosts and IIS: Event Log errors and IIS sites as services
+- [x] Windows hosts and IIS: Event Log errors and IIS sites as services
+- [x] Browser telemetry from Blazor WebAssembly: send-only keys per app, its own sites, limits, and personal data
+  removed before storage (ADR 0038)
 
 ### Later milestones
 
 - Background job and data-pipeline monitoring
-- Browser telemetry: Blazor WebAssembly, then React, Angular, and Blazor Server
+- Browser telemetry guides for React, Angular, and Blazor Server
 - macOS hosts, Azure platform services, uptime and certificate checks, and message queues
 - Advanced incident workflows, alert routing, and multi-user access
 - Optional storage adapters and visual collector configuration

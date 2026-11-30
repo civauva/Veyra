@@ -43,6 +43,7 @@ supersedes the old one and update both status lines.
 | [0036](0036-issues.md) | Issues: errors grouped by kind and place, and regressions after a release | Accepted |
 | [0034](0034-code-sources.md) | Code sources: the code around a stack frame, and how often it failed there | Accepted |
 | [0037](0037-weekly-digest.md) | The weekly digest: alerts, job runs, and Veyra's own use, by email once a week | Accepted |
+| [0038](0038-browser-ingestion.md) | Browser ingestion: send-only keys per app, allowed sites, limits, and personal data removed | Accepted |
 
 ## Template
 

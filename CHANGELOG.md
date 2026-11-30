@@ -8,6 +8,13 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+### Added
+
+- Browser apps: web apps such as Blazor WebAssembly send their errors, failed and slow API calls, and Web Vitals from
+  the browser to `/browser/v1`. Settings → Browser apps gives each a key that can only send, the sites it may send
+  from, and limits, and shows what it sent over the last hour. Veyra writes what arrives as the app's own service and
+  removes personal data first. See `docs/integrations/blazor-webassembly.md`.
+
 ## [0.5.8] - 2026-11-30
 
 Errors are grouped into issues that say when a release broke something, traces name N+1 queries, email channels can

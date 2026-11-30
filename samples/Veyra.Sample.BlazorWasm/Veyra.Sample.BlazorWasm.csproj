@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+
+  <!-- A Blazor WebAssembly app that sends its errors, failed and slow API calls, and Web Vitals to Veyra's browser
+       endpoint (ADR 0038) with the standard OpenTelemetry JavaScript web SDK, loaded next to Blazor. No Veyra package
+       is used. See docs/integrations/blazor-webassembly.md. -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!-- The JavaScript SDK's source and its npm packages are built into wwwroot/js/otel.js by `npm run build`; only the
+       bundle is served. -->
+  <ItemGroup>
+    <Content Remove="browser-sdk/**" />
+    <None Remove="browser-sdk/**" />
+  </ItemGroup>
+
+</Project>

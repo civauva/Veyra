@@ -1,0 +1,16 @@
+namespace Veyra.Access.Api;
+
+/// <summary>Adds or changes a browser app (ADR 0038).</summary>
+/// <param name="Name">What people call the app, for example <c>VPower 2</c>.</param>
+/// <param name="Service">The service Veyra writes the app's telemetry as, for example <c>vpower-web</c>.</param>
+/// <param name="Environment">The environment Veyra writes it as, for example <c>production</c>.</param>
+/// <param name="Origins">The sites its requests come from, such as <c>https://app.example.com</c>: one to twenty.</param>
+/// <param name="VisitorRecordsPerMinute">Records a minute one client address may send; leave out for 600.</param>
+/// <param name="AppRecordsPerMinute">Records a minute the whole app may send; leave out for 20,000.</param>
+public sealed record BrowserAppRequest(
+    string Name,
+    string Service,
+    string Environment,
+    IReadOnlyList<string> Origins,
+    int? VisitorRecordsPerMinute,
+    int? AppRecordsPerMinute);

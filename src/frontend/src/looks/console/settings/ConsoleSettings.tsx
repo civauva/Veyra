@@ -5,6 +5,7 @@ import { lookOptions, useLookChoice, type LookOption } from "../../../account/us
 import type { Setting } from "../../../api/types";
 import { AgentsPanel } from "../../../settings/AgentsPanel";
 import { ClearTelemetry } from "../../../settings/ClearTelemetry";
+import { BrowserApps } from "../../../settings/BrowserApps";
 import { CodeSources } from "../../../settings/CodeSources";
 import { DatabaseMonitoring } from "../../../settings/DatabaseMonitoring";
 import { DigestPreview } from "../../../settings/DigestPreview";
@@ -206,6 +207,10 @@ function SectionBody({ editor }: { editor: SettingsEditor }) {
 
   if (plain && section === "Agents") {
     return <AgentsPanel />;
+  }
+
+  if (plain && section === "Browser") {
+    return <BrowserApps />;
   }
 
   if (plain && section === "Code") {

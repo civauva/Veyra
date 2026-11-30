@@ -1,0 +1,28 @@
+{
+  "name": "veyra-sample-browser-telemetry",
+  "version": "1.0.0",
+  "scripts": {
+    "check": "tsc -p tsconfig.json",
+    "build": "npm run check && esbuild otel.ts --bundle --format=iife --platform=browser --target=es2022 --minify --sourcemap --outfile=../wwwroot/js/otel.js"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2"
+  },
+  "dependencies": {
+    "@opentelemetry/api": "1.10.0",
+    "@opentelemetry/core": "3.1.1",
+    "@opentelemetry/exporter-logs-otlp-http": "0.301.2",
+    "@opentelemetry/exporter-metrics-otlp-http": "0.301.2",
+    "@opentelemetry/exporter-trace-otlp-http": "0.301.2",
+    "@opentelemetry/instrumentation": "0.301.2",
+    "@opentelemetry/instrumentation-fetch": "0.301.2",
+    "@opentelemetry/resources": "3.1.1",
+    "@opentelemetry/sdk-logs": "3.1.1",
+    "@opentelemetry/sdk-metrics": "3.1.1",
+    "@opentelemetry/sdk-trace": "3.1.1",
+    "web-vitals": "6.2.3"
+  },
+  "private": true,
+  "description": "The OpenTelemetry JavaScript web SDK for the Blazor WebAssembly sample (ADR 0038)"
+}

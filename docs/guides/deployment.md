@@ -221,7 +221,7 @@ DEPLOY_HOST=my-server bash scripts/deploy.sh [branch-or-tag]
 - It writes the proxy's site file, `/opt/edge/sites/veyra.caddy` (`EDGE_SITES` changes the folder), validates the
   proxy's configuration, reloads it, and waits until the site answers over HTTPS. Once, as root on the server:
   `touch /opt/edge/sites/veyra.caddy`, then `chown <user> /opt/edge/sites/veyra.caddy`.
-- The site sends the app to `veyra-web:8080`, OTLP over HTTP (`/v1/logs`, `/v1/metrics`, `/v1/traces`) to
+- The site sends the app to `veyra-web:8080`, browsers' telemetry (`/browser/v1/*`, ADR 0038) with it, OTLP over HTTP (`/v1/logs`, `/v1/metrics`, `/v1/traces`) to
   `veyra-web:4318`, and OTLP over gRPC (`/opentelemetry.proto.collector.*`) to `veyra-web:4317` as `h2c`, since
   that port speaks HTTP/2 only. Once the site answers, the script sends an export without a key over gRPC and expects
   gRPC's own answer; a proxy that sends gRPC to the web port answers `426 Upgrade Required`, and the script stops

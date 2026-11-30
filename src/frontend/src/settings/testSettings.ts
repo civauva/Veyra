@@ -333,6 +333,6 @@ export function listingOf(page: SettingsPage, choices: SettingsListingChoices): 
 
   return {
     keys: shown.map((setting) => setting.key),
-    sections: [...withSettings, "Databases", "Agents", "Code", ...(advanced ? ["System"] : [])],
+    sections: [...withSettings, "Databases", "Agents", "Code", "Browser", ...(advanced ? ["System"] : [])],
   };
 }

@@ -123,6 +123,11 @@ and `GET /api/v1/session/antiforgery` answer `400` with a problem that says so, 
 | `GET /api/v1/ingestion-keys` | Admin | Lists ingestion keys, without secrets |
 | `POST /api/v1/ingestion-keys` | Admin | Creates a key; the response holds the secret once |
 | `DELETE /api/v1/ingestion-keys/{id}` | Admin | Revokes a key |
+| `GET /api/v1/browser-apps` | Admin | Browser apps with their sites, limits, and last hour, without keys (ADR 0038) |
+| `POST /api/v1/browser-apps` | Admin | Adds a browser app; the response holds its send key once |
+| `PUT /api/v1/browser-apps/{id}` | Admin | Changes a browser app; its key stays |
+| `POST /api/v1/browser-apps/{id}/key` | Admin | Gives a browser app a new send key, shown once; the old one stops at once |
+| `DELETE /api/v1/browser-apps/{id}` | Admin | Removes a browser app; its key stops at once |
 | `GET /api/v1/notification-channels` | Admin | The email server and every channel with 14 days of activity |
 | `POST /api/v1/notification-channels` | Admin | Adds a channel |
 | `PUT /api/v1/notification-channels/{id}` | Admin | Changes a channel; a webhook without `webhookUrl` keeps its URL |
@@ -2121,6 +2126,39 @@ and the times, plus `token`.
 
 **Errors.** `400` when a field breaks a rule, with the rule as the title; `409` when another code source explains
 the service, ignoring case; `404` on `PUT` and `DELETE` for an unknown ID.
+
+## Browser apps: `/api/v1/browser-apps`
+
+A browser app is a web app that sends from the visitor's browser to `/browser/v1` (ADR 0038), with a send key, its
+sites, and its limits. Admins only.
+
+```json
+{
+  "id": "0193f6c2-…",
+  "name": "Shop web app",
+  "service": "shop-web",
+  "environment": "production",
+  "origins": ["https://shop.example.com"],
+  "visitorRecordsPerMinute": 600,
+  "appRecordsPerMinute": 20000,
+  "displayPrefix": "vbk_AbCdEfGh",
+  "createdAt": "2026-11-30T09:00:00+00:00",
+  "keyReplacedAt": null,
+  "lastUsedAt": "2026-11-30T09:05:00+00:00",
+  "lastHour": { "taken": 4812, "refusedByOrigin": 3, "refusedByLimit": 0 }
+}
+```
+
+- `POST` and `PUT` take `name`, `service`, `environment`, `origins`, and optionally `visitorRecordsPerMinute` (1 to
+  100,000, default 600) and `appRecordsPerMinute` (1 to 1,000,000, default 20,000; never below the visitor's).
+- `origins` are one to twenty sites as scheme, host, and an optional port, such as `https://shop.example.com`. Veyra
+  stores them in lower case without the scheme's default port.
+- `POST /api/v1/browser-apps` and `POST /api/v1/browser-apps/{id}/key` answer `{ "app": {…}, "secret": "vbk_…" }`.
+  The secret is shown this once; only its hash is stored.
+- `lastHour` counts the records, spans, and points taken and refused since Veyra started, over the last hour.
+
+**Errors.** `400` when a field breaks a rule, with the rule as the title; `409` when another app has the same service
+and environment; `404` on `PUT`, `POST …/key`, and `DELETE` for an unknown ID.
 
 ## The code around a stack frame: `GET /api/v1/code`
 

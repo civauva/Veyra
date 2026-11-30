@@ -6,6 +6,7 @@ import { LookPanel } from "../account/LookPanel";
 import { AgentsPanel } from "./AgentsPanel";
 import { ClearTelemetry } from "./ClearTelemetry";
 import { DigestPreview } from "./DigestPreview";
+import { BrowserApps } from "./BrowserApps";
 import { CodeSources } from "./CodeSources";
 import { DatabaseMonitoring } from "./DatabaseMonitoring";
 import { ReviewDialog } from "./ReviewDialog";
@@ -186,6 +187,8 @@ export function SettingsScreen() {
               <DatabaseMonitoring />
             ) : section === "Agents" && !query ? (
               <AgentsPanel />
+            ) : section === "Browser" && !query ? (
+              <BrowserApps />
             ) : section === "Code" && !query ? (
               <CodeSources />
             ) : section === "System" && !query ? (

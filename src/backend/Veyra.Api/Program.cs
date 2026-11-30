@@ -116,16 +116,17 @@ app.MapHealthChecks("/readyz", new HealthCheckOptions
 
 app.MapControllers();
 
-// OTLP receivers. They check ingestion keys themselves (ADR 0008).
+// OTLP receivers, for servers and for browsers. They check their keys themselves (ADR 0008, ADR 0038).
 app.MapVeyraOtlp();
 
 // OpAMP, where Veyra's agents poll for their configuration. It checks agent keys itself (ADR 0019).
 app.MapVeyraAgents();
 
-// Every other path is a route of the single-page app, except the API and OTLP, which answer 404 for unknown paths.
+// Every other path is a route of the single-page app, except the API and OTLP for servers and browsers, which answer
+// 404 for unknown paths.
 // nonfile keeps paths with a file extension out: they belong to UseStaticFiles, and a missing file is a 404, not
 // the app. Without it the fallback matches /assets/app.js first, and the static file middleware steps aside.
-app.MapFallbackToFile("{*path:nonfile:regex(^(?!api/|v1/).*$)}", "index.html", FrontendFiles.Options())
+app.MapFallbackToFile("{*path:nonfile:regex(^(?!api/|v1/|browser/).*$)}", "index.html", FrontendFiles.Options())
     .AllowAnonymous();
 
 // The catch-all above does not match the empty path, so the start page gets its own route.

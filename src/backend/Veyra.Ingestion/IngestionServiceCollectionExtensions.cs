@@ -8,6 +8,7 @@ using Veyra.Core;
 using Veyra.Core.Agents;
 using Veyra.Core.Settings;
 using Veyra.Core.Telemetry;
+using Veyra.Ingestion.Browser;
 using Veyra.Ingestion.Otlp;
 using Veyra.Ingestion.Pipeline;
 using Veyra.Ingestion.Settings;
@@ -50,6 +51,13 @@ public static class IngestionServiceCollectionExtensions
         // Probe answers go to the Agents module, whose registration wins over this stand-in in the same way.
         services.TryAddSingleton<IAgentProbeReports, NoAgentProbeReports>();
         services.AddSingleton<FailedKeyThrottle>();
+
+        // Browser apps (ADR 0038): their limits, and the counts that win over the Access module's stand-in.
+        services.AddSingleton<BrowserLimiter>();
+        services.AddSingleton<BrowserTraffic>();
+        services.AddSingleton<IBrowserTraffic>(provider => provider.GetRequiredService<BrowserTraffic>());
+        services.AddSingleton<BrowserGate>();
+
         services.AddSingleton<LogQueue>();
         services.AddSingleton<ActivityQueue>();
         services.AddHostedService<ActivityWriterService>();
@@ -69,7 +77,7 @@ public static class IngestionServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Maps the OTLP endpoints. They are open to anonymous callers because they check ingestion keys themselves.
+    /// Maps the OTLP endpoints, for servers and for browsers (ADR 0038). They are open to anonymous callers because they check ingestion keys themselves.
     /// </summary>
     /// <param name="endpoints">The application's endpoint builder.</param>
     /// <returns>The same <paramref name="endpoints"/> instance, so calls can be chained.</returns>
@@ -79,6 +87,7 @@ public static class IngestionServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(endpoints);
 
         OtlpHttpEndpoint.Map(endpoints);
+        BrowserHttpEndpoint.Map(endpoints);
         endpoints.MapGrpcService<OtlpGrpcLogsService>().AllowAnonymous();
         endpoints.MapGrpcService<OtlpGrpcMetricsService>().AllowAnonymous();
         endpoints.MapGrpcService<OtlpGrpcTraceService>().AllowAnonymous();

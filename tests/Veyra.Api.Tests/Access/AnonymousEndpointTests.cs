@@ -24,6 +24,14 @@ public class AnonymousEndpointTests(WebApplicationFactory<Program> factory)
         "POST /v1/logs",
         "POST /v1/metrics",
         "POST /v1/traces",
+        // Browser apps send with their send keys, which the endpoints check themselves; a preflight carries no key
+        // and is answered from the apps' sites (ADR 0038).
+        "POST /browser/v1/logs",
+        "POST /browser/v1/metrics",
+        "POST /browser/v1/traces",
+        "OPTIONS /browser/v1/logs",
+        "OPTIONS /browser/v1/metrics",
+        "OPTIONS /browser/v1/traces",
         // OpAMP checks agent keys itself (ADR 0019).
         "POST /v1/opamp",
         // Installers in other networks: the scripts, and the one-time code as the credential (VEY-40).
@@ -33,11 +41,11 @@ public class AnonymousEndpointTests(WebApplicationFactory<Program> factory)
         "POST /opentelemetry.proto.collector.logs.v1.LogsService/Export",
         "POST /opentelemetry.proto.collector.metrics.v1.MetricsService/Export",
         "POST /opentelemetry.proto.collector.trace.v1.TraceService/Export",
-        // The single-page app: index.html for its own routes, never for the API or OTLP.
+        // The single-page app: index.html for its own routes, never for the API or OTLP, for servers or browsers.
         "GET /",
         "HEAD /",
-        "GET /{*path:nonfile:regex(^(?!api/|v1/).*$)}",
-        "HEAD /{*path:nonfile:regex(^(?!api/|v1/).*$)}",
+        "GET /{*path:nonfile:regex(^(?!api/|v1/|browser/).*$)}",
+        "HEAD /{*path:nonfile:regex(^(?!api/|v1/|browser/).*$)}",
     ];
 
     [Fact]

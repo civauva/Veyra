@@ -10,8 +10,8 @@ namespace Veyra.Access.Settings;
 internal static class SettingsListing
 {
     // Sections that hold no settings but pages of their own, listed in either view: the database servers and agents
-    // (ADR 0019), and the code sources (ADR 0034).
-    private static readonly string[] _pages = ["Databases", "Agents", "Code"];
+    // (ADR 0019), the code sources (ADR 0034), and the browser apps (ADR 0038).
+    private static readonly string[] _pages = ["Databases", "Agents", "Code", "Browser"];
 
     // What the running installation says about itself: listed only in the Advanced view.
     private const string _system = "System";

@@ -3,12 +3,13 @@ import { describeValue } from "./settingsFormat";
 
 /**
  * Where the screen is: one of the sections; Databases or Agents, which manage what Veyra watches (ADR 0019); Code,
- * the repositories that explain stack traces (ADR 0034); or System, which shows what is set where Veyra is installed.
+ * the repositories that explain stack traces (ADR 0034); Browser, the web apps that send from the browser (ADR 0038);
+ * or System, which shows what is set where Veyra is installed.
  */
-export type SectionId = SettingSection | "Databases" | "Agents" | "Code" | "System";
+export type SectionId = SettingSection | "Databases" | "Agents" | "Code" | "Browser" | "System";
 
 /** The sections that hold no settings but pages of their own, shown in either view. */
-export const pageSections: SectionId[] = ["Databases", "Agents", "Code"];
+export const pageSections: SectionId[] = ["Databases", "Agents", "Code", "Browser"];
 
 /** What the Database monitoring and Agents sections summarise: the server's counts of servers and agents. */
 export type Watched = AgentsSummary;
@@ -61,6 +62,12 @@ export const sections: SectionInfo[] = [
     title: "Code sources",
     intro:
       "Each service's repository, so a frame of its stack traces in Logs shows its code and how often it failed there.",
+  },
+  {
+    id: "Browser",
+    title: "Browser apps",
+    intro:
+      "Web apps that send their errors, failed API calls, and Web Vitals from the browser, each with a key that can only send, its own sites, and its limits.",
   },
   {
     id: "Email",
@@ -157,6 +164,8 @@ export function sectionSummary(id: SectionId, page: SettingsPage, watched: Watch
     }
     case "Code":
       return "Repositories behind stack traces";
+    case "Browser":
+      return "Send keys, sites, and limits";
     case "Email":
       return value("Veyra:Alerting:Notifications:Smtp:Host")?.value || "No email server";
     case "Security":

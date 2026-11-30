@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Veyra browser sample</title>
+    <base href="/" />
+  </head>
+  <body>
+    <div id="app">Loading…</div>
+
+    <!-- The OpenTelemetry JavaScript web SDK, bundled from browser-sdk/ by `npm run build`. It sends nothing until
+         Program.cs calls veyraTelemetry.start with an endpoint and a key. -->
+    <script src="js/otel.js"></script>
+    <script src="_framework/blazor.webassembly.js"></script>
+  </body>
+</html>

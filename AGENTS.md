@@ -51,6 +51,7 @@ Do not re-open these without a new ADR (see section 7).
 | Issues | Errors grouped by service, type, and function as they arrive; regressions after a release | `docs/adr/0036` |
 | Code sources | Services mapped to repositories; the server reads a frame's code; `stack:` terms | `docs/adr/0034` |
 | Weekly digest | Email channels opt in; built once a week, stored, sent through its own outbox rows | `docs/adr/0037` |
+| Browser ingestion | `/browser/v1` with send-only keys per app; allowed sites; limits; personal data removed | `docs/adr/0038` |
 | Monitoring scope | Targets, supported versions, and retention | `docs/architecture/monitoring-scope.md` |
 | Tech stack | Libraries and tools beyond the ADRs | `docs/architecture/tech-stack.md` |
 

@@ -9,6 +9,7 @@ Veyra receives telemetry over OTLP only: logs, metrics, and traces. The behaviou
 | --- | --- | --- |
 | OTLP/gRPC | `http://127.0.0.1:4317` | `https://<host>` |
 | OTLP/HTTP | `http://127.0.0.1:4318/v1/logs`, `/v1/metrics`, `/v1/traces` | `https://<host>/v1/...`, the same paths |
+| Browsers, OTLP/HTTP | — | `https://<host>/browser/v1/logs`, `/traces`, `/metrics` (ADR 0038) |
 
 Senders on the Veyra server itself, such as a Collector watching the host, can use the local ports. Everything else
 goes through Caddy, so the key never travels unencrypted.
@@ -79,6 +80,25 @@ The same statuses as for logs; `partial_success` counts the refused data points.
 ## OTLP/gRPC: `opentelemetry.proto.collector.trace.v1.TraceService/Export`
 
 The same statuses as for logs; `partial_success` counts the refused spans.
+
+## Browsers: `POST /browser/v1/logs`, `/browser/v1/traces`, `/browser/v1/metrics`
+
+Web apps send from the visitor's browser to endpoints of their own (ADR 0038), on the app's address:
+`https://<host>/browser/v1/...`. See [the Blazor WebAssembly guide](../integrations/blazor-webassembly.md).
+
+- **Key.** A browser app's send key from Settings → Browser apps, `Authorization: Bearer vbk_...`. It works only here,
+  and a server's `vyk_` key does not; the key is not accepted in the query string.
+- **Origin.** The request's `Origin` must be one of the app's sites: `403` otherwise. A preflight (`OPTIONS`) is
+  answered `204` for any app's site, with `POST`, the headers `authorization` and `content-type`, and a day's
+  `Access-Control-Max-Age`; `403` for any other.
+- **Bodies.** The same formats as the server endpoints, at most 256 KB after decompression: `413` otherwise.
+- **Limits.** Records a minute per visitor (client address) and per app, set per app. Over either: `429` with
+  `Retry-After` until the minute ends, and nothing of the request is stored.
+- **Stored as the app.** Veyra replaces `service.name` and `deployment.environment.name` with the app's and removes
+  personal data before the pipeline: URLs lose their query, secrets and e-mail addresses are masked, user agents are
+  shortened, and end users, client addresses, and resource attributes other than the app's own are dropped.
+- **Other statuses.** `401` for a missing or wrong key, `415` for another body type, `400` for a body that does not
+  parse, and `503` with `Retry-After` when Veyra's queue is full, as on the server endpoints.
 
 ## What happens next
 

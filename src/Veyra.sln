@@ -43,6 +43,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Veyra.Agents", "backend\Vey
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Veyra.Agents.Tests", "..\tests\Veyra.Agents.Tests\Veyra.Agents.Tests.csproj", "{7A24AD68-80C3-474A-B3DE-5F23E4F74FBB}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Veyra.Sample.BlazorWasm", "..\samples\Veyra.Sample.BlazorWasm\Veyra.Sample.BlazorWasm.csproj", "{96174867-06ED-48D5-8A96-8746BC891391}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -269,6 +271,18 @@ Global
 		{7A24AD68-80C3-474A-B3DE-5F23E4F74FBB}.Release|x64.Build.0 = Release|Any CPU
 		{7A24AD68-80C3-474A-B3DE-5F23E4F74FBB}.Release|x86.ActiveCfg = Release|Any CPU
 		{7A24AD68-80C3-474A-B3DE-5F23E4F74FBB}.Release|x86.Build.0 = Release|Any CPU
+		{96174867-06ED-48D5-8A96-8746BC891391}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{96174867-06ED-48D5-8A96-8746BC891391}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{96174867-06ED-48D5-8A96-8746BC891391}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{96174867-06ED-48D5-8A96-8746BC891391}.Debug|x64.Build.0 = Debug|Any CPU
+		{96174867-06ED-48D5-8A96-8746BC891391}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{96174867-06ED-48D5-8A96-8746BC891391}.Debug|x86.Build.0 = Debug|Any CPU
+		{96174867-06ED-48D5-8A96-8746BC891391}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{96174867-06ED-48D5-8A96-8746BC891391}.Release|Any CPU.Build.0 = Release|Any CPU
+		{96174867-06ED-48D5-8A96-8746BC891391}.Release|x64.ActiveCfg = Release|Any CPU
+		{96174867-06ED-48D5-8A96-8746BC891391}.Release|x64.Build.0 = Release|Any CPU
+		{96174867-06ED-48D5-8A96-8746BC891391}.Release|x86.ActiveCfg = Release|Any CPU
+		{96174867-06ED-48D5-8A96-8746BC891391}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -283,5 +297,6 @@ Global
 		{17246289-41C9-4BE2-BD15-BE0C938649AC} = {1AE8ACA6-933B-BF2A-3671-3E2EAC007D16}
 		{C0E4393E-37C4-40D3-B29A-508F597335B2} = {5D20AA90-6969-D8BD-9DCD-8634F4692FDA}
 		{D6064189-2B9C-4651-9197-B7FE453F634F} = {1AE8ACA6-933B-BF2A-3671-3E2EAC007D16}
+		{96174867-06ED-48D5-8A96-8746BC891391} = {5D20AA90-6969-D8BD-9DCD-8634F4692FDA}
 	EndGlobalSection
 EndGlobal

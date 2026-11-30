@@ -4726,3 +4726,65 @@ export interface IssueDetails {
   /** The log query that finds its errors (ADR 0024). */
   query: string;
 }
+
+/** What a browser app sent over the last hour, counted in memory since Veyra started (ADR 0038). */
+export interface BrowserTraffic {
+  /** Records, spans, and points queued for storage. */
+  taken: number;
+  /** Refused because their request came from a site the app does not list. */
+  refusedByOrigin: number;
+  /** Refused because a visitor or the whole app was over its limit. */
+  refusedByLimit: number;
+}
+
+/** A web app that sends from the browser, without its send key (ADR 0038). */
+export interface BrowserApp {
+  /** The app's ID. */
+  id: string;
+  /** What people call the app. */
+  name: string;
+  /** The service Veyra writes its telemetry as, whatever the browser says. */
+  service: string;
+  /** The environment Veyra writes its telemetry as. */
+  environment: string;
+  /** The sites its requests may come from, as origins such as `https://app.example.com`. */
+  origins: string[];
+  /** Records a minute that one visitor, one client address, may send. */
+  visitorRecordsPerMinute: number;
+  /** Records a minute that the whole app may send. */
+  appRecordsPerMinute: number;
+  /** The start of its send key, such as `vbk_AbCdEfGh`. */
+  displayPrefix: string;
+  /** When the app was added. */
+  createdAt: string;
+  /** When its key was last replaced, or null. */
+  keyReplacedAt: string | null;
+  /** When a browser last sent with its key, or null. */
+  lastUsedAt: string | null;
+  /** What it sent over the last hour. */
+  lastHour: BrowserTraffic;
+}
+
+/** What an Admin sets for a browser app. */
+export interface BrowserAppInput {
+  /** What people call the app. */
+  name: string;
+  /** The service Veyra writes its telemetry as. */
+  service: string;
+  /** The environment Veyra writes its telemetry as. */
+  environment: string;
+  /** The sites its requests come from, one to twenty origins. */
+  origins: string[];
+  /** Records a minute one visitor may send. */
+  visitorRecordsPerMinute: number;
+  /** Records a minute the whole app may send. */
+  appRecordsPerMinute: number;
+}
+
+/** A browser app with its new send key, shown once. */
+export interface BrowserAppKey {
+  /** The app. */
+  app: BrowserApp;
+  /** The full send key, for the app's configuration. */
+  secret: string;
+}

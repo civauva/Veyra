@@ -1,5 +1,3 @@
-using System.IO.Compression;
-using System.Net.Http.Headers;
 using Google.Protobuf;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -30,9 +28,9 @@ namespace Veyra.Ingestion.Otlp;
 /// </remarks>
 internal static class OtlpHttpEndpoint
 {
-    private const string _protobuf = "application/x-protobuf";
+    private const string _protobuf = OtlpHttpBodies.Protobuf;
 
-    private const string _json = "application/json";
+    private const string _json = OtlpHttpBodies.Json;
 
     // OTLP bodies are batches; the SDKs keep them far below this. The same limit applies after decompression, so a
     // small gzip bomb cannot expand into gigabytes.
@@ -129,7 +127,7 @@ internal static class OtlpHttpEndpoint
             return Results.StatusCode(StatusCodes.Status429TooManyRequests);
         }
 
-        var key = await keys.ValidateAsync(BearerToken(context.Request), cancellationToken);
+        var key = await keys.ValidateAsync(OtlpHttpBodies.BearerToken(context.Request), cancellationToken);
 
         if (!key.IsValid)
         {
@@ -139,16 +137,14 @@ internal static class OtlpHttpEndpoint
             return Results.Unauthorized();
         }
 
-        var mediaType = MediaTypeHeaderValue.TryParse(context.Request.ContentType, out var parsed)
-            ? parsed.MediaType
-            : null;
+        var mediaType = OtlpHttpBodies.MediaType(context.Request);
 
-        if (mediaType is not (_protobuf or _json))
+        if (mediaType is null)
         {
             return Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
         }
 
-        var body = await ReadBodyAsync(context.Request, cancellationToken);
+        var body = await OtlpHttpBodies.ReadAsync(context.Request, _maxBodyBytes, cancellationToken);
 
         if (body is null)
         {
@@ -181,34 +177,5 @@ internal static class OtlpHttpEndpoint
         return mediaType == _json
             ? Results.Text(OtlpJson.Format(response), _json)
             : Results.Bytes(response.ToByteArray(), _protobuf);
-    }
-
-    private static string BearerToken(HttpRequest request) =>
-        AuthenticationHeaderValue.TryParse(request.Headers.Authorization, out var header)
-        && string.Equals(header.Scheme, "Bearer", StringComparison.OrdinalIgnoreCase)
-            ? header.Parameter ?? string.Empty
-            : string.Empty;
-
-    /// <summary>Reads the body, decompressing gzip, and stops at the size limit.</summary>
-    /// <returns>The bytes, or <see langword="null"/> when the body is larger than the limit.</returns>
-    private static async Task<byte[]?> ReadBodyAsync(HttpRequest request, CancellationToken cancellationToken)
-    {
-        var gzip = string.Equals(request.Headers.ContentEncoding, "gzip", StringComparison.OrdinalIgnoreCase);
-        await using var source = gzip ? new GZipStream(request.Body, CompressionMode.Decompress) : request.Body;
-        using var buffer = new MemoryStream();
-        var chunk = new byte[81920];
-        int read;
-
-        while ((read = await source.ReadAsync(chunk, cancellationToken)) > 0)
-        {
-            if (buffer.Length + read > _maxBodyBytes)
-            {
-                return null;
-            }
-
-            buffer.Write(chunk, 0, read);
-        }
-
-        return buffer.ToArray();
     }
 }

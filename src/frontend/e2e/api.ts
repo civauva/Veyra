@@ -10,6 +10,7 @@ import {
 } from "../src/alerts/testAlerts";
 import type { LookId } from "../src/api/looks";
 import type {
+  BrowserApp,
   AlertDetails,
   AlertIgnore,
   AlertIgnoreRequest,
@@ -176,6 +177,24 @@ const codeSources: CodeSource[] = [
     hasToken: true,
     createdAt: "2026-11-30T09:00:00Z",
     updatedAt: "2026-11-30T09:00:00Z",
+  },
+];
+
+/** The browser apps Settings lists (ADR 0038). */
+const browserApps: BrowserApp[] = [
+  {
+    id: "b1",
+    name: "Shop web app",
+    service: "shop-web",
+    environment: "production",
+    origins: ["https://shop.example.com", "https://staging.shop.example.com"],
+    visitorRecordsPerMinute: 600,
+    appRecordsPerMinute: 20_000,
+    displayPrefix: "vbk_AbCdEfGh",
+    createdAt: "2026-11-30T09:00:00Z",
+    keyReplacedAt: null,
+    lastUsedAt: "2026-11-30T09:05:00Z",
+    lastHour: { taken: 4_812, refusedByOrigin: 3, refusedByLimit: 0 },
   },
 ];
 
@@ -533,6 +552,8 @@ export async function answerApi(
       }
       case "/api/v1/code-sources":
         return route.fulfill({ json: { items: codeSources } });
+      case "/api/v1/browser-apps":
+        return route.fulfill({ json: browserApps });
       case "/api/v1/logs/parse":
         return route.fulfill(parseQuery(url.searchParams.get("q") ?? ""));
       case "/api/v1/views":

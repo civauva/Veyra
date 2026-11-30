@@ -90,6 +90,10 @@ Status: agreed. A choice that is hard to reverse has an ADR in
 
 ## Collection and operations
 
+- **Browser sample.** `samples/Veyra.Sample.BlazorWasm` bundles the OpenTelemetry JavaScript SDK 3.x and `web-vitals`
+  with esbuild into one file, as a monitored web app would (ADR 0038). .NET in the browser has no mature OpenTelemetry
+  exporter, so the JavaScript SDK is the standard way; these packages belong to the sample, not to Veyra.
+
 - **Collector.** The OpenTelemetry Collector Contrib distribution, pinned to one tested version for all
   configurations in `integrations/`: 0.140.0.
 - **Metrics.** Stored in PostgreSQL as series and daily-partitioned points; rates and percentiles are computed when

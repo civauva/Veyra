@@ -14,5 +14,6 @@ configuration in `/integrations/<target>/`.
 | SQL Server | `sqlserver`, `sqlquery` | [`sqlserver.md`](sqlserver.md) |
 | Veyra agents | the Collector and its OpAMP supervisor, configured by Veyra | [`agents.md`](agents.md) |
 | .NET applications | OpenTelemetry .NET SDK, OTLP exporter | [`dotnet.md`](dotnet.md) |
+| Blazor WebAssembly | OpenTelemetry JavaScript web SDK, Veyra's browser endpoint (ADR 0038) | [`blazor-webassembly.md`](blazor-webassembly.md) |
 | Traces and sampling | OTLP exporter, `tail_sampling` processor | [`traces.md`](traces.md) |
 | Jobs and pipelines | Root spans with a job name, from the OpenTelemetry SDKs | [`jobs.md`](jobs.md) |

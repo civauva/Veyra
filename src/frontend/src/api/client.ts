@@ -1,4 +1,7 @@
 import type {
+  BrowserApp,
+  BrowserAppInput,
+  BrowserAppKey,
   RouteCalls,
   IssueDetails,
   IssueItem,
@@ -1245,6 +1248,25 @@ export const api = {
   /** Removes a code source. */
   deleteCodeSource: (id: string) =>
     request<undefined>(`/api/v1/code-sources/${encodeURIComponent(id)}`, { method: "DELETE" }),
+
+  /** Every browser app, by service and environment, without keys (ADR 0038); Admins only. */
+  browserApps: (signal?: AbortSignal) => request<BrowserApp[]>("/api/v1/browser-apps", { signal }),
+
+  /** Adds a browser app; the answer holds its send key, shown once. */
+  createBrowserApp: (input: BrowserAppInput) =>
+    request<BrowserAppKey>("/api/v1/browser-apps", { method: "POST", body: input }),
+
+  /** Changes a browser app's name, service, environment, sites, or limits; its key stays. */
+  updateBrowserApp: (id: string, input: BrowserAppInput) =>
+    request<BrowserApp>(`/api/v1/browser-apps/${encodeURIComponent(id)}`, { method: "PUT", body: input }),
+
+  /** Gives a browser app a new send key, shown once; the old key stops at once. */
+  replaceBrowserAppKey: (id: string) =>
+    request<BrowserAppKey>(`/api/v1/browser-apps/${encodeURIComponent(id)}/key`, { method: "POST" }),
+
+  /** Removes a browser app; its key stops at once. */
+  deleteBrowserApp: (id: string) =>
+    request<undefined>(`/api/v1/browser-apps/${encodeURIComponent(id)}`, { method: "DELETE" }),
 
   /**
    * The lines around a stack frame, read by the server from the service's repository (ADR 0034). A failure is an
