@@ -8,6 +8,13 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+### Fixed
+
+- An agent watching a Windows host uses far less CPU: Windows hands it only the Event Log's errors and critical
+  events, instead of every event of the busy Application and System logs for the agent to throw away.
+- A Windows host with a volume that has no drive letter, such as a recovery partition, no longer makes its agent
+  warn about it every 30 seconds.
+
 ## [0.5.9] - 2026-11-30
 
 Web apps in the browser, such as Blazor WebAssembly, React, and Angular, send their errors, failed calls, and Web

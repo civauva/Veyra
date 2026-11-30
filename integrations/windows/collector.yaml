@@ -24,6 +24,13 @@ receivers:
             - CDFS
             - UDF
           match_type: strict
+        # A volume with neither a drive letter nor a folder, such as a recovery partition, has no mount point: its
+        # usage cannot be read, and the scraper wrote a warning for it at every scrape (VEY-130). Every disk Veyra
+        # shows has one.
+        exclude_mount_points:
+          mount_points:
+            - ^$
+          match_type: regexp
       # system.disk.io per disk and direction.
       disk:
       # system.network.io per interface and direction. Loopback is local traffic only.
@@ -36,13 +43,27 @@ receivers:
       paging:
 
   # Errors and critical events of the System and Application logs (ADR 0018). The receiver maps each event's level to
-  # the log severity: Critical to fatal, Error to error, Warning to warn, Information to info. Only new events are
-  # read; the filter below keeps errors and worse.
+  # the log severity: Critical to fatal and Error to error. Only new events are read.
+  #
+  # Windows itself hands over only levels 1 (Critical) and 2 (Error) through the query (VEY-130). Reading the whole
+  # channel and filtering afterwards rendered every event first: a busy host writes tens of thousands of warnings and
+  # information a day, nearly all thrown away, and that cost the agent real CPU. One query per log: a query that lists
+  # both logs delivered only System's events.
   windowseventlog/system:
-    channel: System
+    query: |
+      <QueryList>
+        <Query Id="0" Path="System">
+          <Select Path="System">*[System[(Level=1 or Level=2)]]</Select>
+        </Query>
+      </QueryList>
     start_at: end
   windowseventlog/application:
-    channel: Application
+    query: |
+      <QueryList>
+        <Query Id="0" Path="Application">
+          <Select Path="Application">*[System[(Level=1 or Level=2)]]</Select>
+        </Query>
+      </QueryList>
     start_at: end
 
 processors:
@@ -62,7 +83,8 @@ processors:
       - key: deployment.environment.name
         value: ${env:VEYRA_ENVIRONMENT:-production}
         action: upsert
-  # Warnings and information stay on the host: a busy server writes thousands of them a day.
+  # Warnings and information stay on the host: a busy server writes thousands of them a day. The receivers' queries
+  # already ask Windows for errors only; this filter stays as a guard, should a query ever be widened.
   filter/errors:
     error_mode: ignore
     logs:

@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Veyra.Agents.Collector;
 using Veyra.Agents.SqlServers;
 using YamlDotNet.RepresentationModel;
@@ -334,6 +335,45 @@ public class CollectorConfigTests
         Assert.Contains("staging", text, StringComparison.Ordinal);
         AssertEveryPipelineReceiverExists(root);
         AssertEveryPipelineProcessorExists(root);
+    }
+
+    [Theory]
+    [InlineData("windowseventlog/system", "System")]
+    [InlineData("windowseventlog/application", "Application")]
+    public void Build_WindowsHostWithEventLog_AsksWindowsForErrorsOnly(string receiver, string channel)
+    {
+        // Windows hands over only errors and critical events, so the agent never reads and renders the thousands of
+        // milder ones a busy host writes (VEY-130). One query per log: a query listing both delivered only System.
+        var root = Parse(CollectorConfig.Build(
+            _connection,
+            [],
+            new HostReads(Windows: true, EventLog: true, Iis: false, Environment: "production")));
+        var settings = Keys(root, "receivers", receiver);
+        var query = ((YamlScalarNode)Node(root, "receivers", receiver, "query")).Value!;
+
+        Assert.DoesNotContain("channel", settings);
+        Assert.Contains($"<Select Path=\"{channel}\">*[System[(Level=1 or Level=2)]]</Select>", query, StringComparison.Ordinal);
+        Assert.Single(Regex.Matches(query, "<Select "));
+    }
+
+    [Fact]
+    public void Build_WindowsHost_LeavesOutVolumesWithoutAMountPoint()
+    {
+        // Their usage cannot be read, and the scraper warned about them at every scrape (VEY-130).
+        var root = Parse(CollectorConfig.Build(
+            _connection,
+            [],
+            new HostReads(Windows: true, EventLog: false, Iis: false, Environment: "production")));
+        var excluded = (YamlMappingNode)Node(
+            root,
+            "receivers",
+            "hostmetrics",
+            "scrapers",
+            "filesystem",
+            "exclude_mount_points");
+
+        Assert.Equal("^$", ((YamlScalarNode)((YamlSequenceNode)excluded["mount_points"]).Children.Single()).Value);
+        Assert.Equal("regexp", Text(excluded, "match_type"));
     }
 
     [Fact]

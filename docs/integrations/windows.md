@@ -48,9 +48,12 @@ The key is a secret: only administrators can read the service's registry key.
 - **Host metrics** (`hostmetrics`, every 30 seconds): `system.cpu.time`, `system.memory.usage`,
   `system.filesystem.usage` per drive, `system.disk.io`, `system.network.io`, and `system.paging.usage`, under
   `host.name` and `deployment.environment.name`. They fill the host's card and page like a Linux host's, and the
-  disk-space and disk-filling rules watch its drives.
+  disk-space and disk-filling rules watch its drives. A volume without a drive letter or folder, such as a recovery
+  partition, is left out.
 - **Event Log errors** (`windowseventlog`): new events of the System and Application logs at Error and Critical;
-  warnings and information stay on the host. Each is a log of the host, its text the event's message, with
+  warnings and information stay on the host. Windows hands over only those, through a query per log, so the agent
+  never reads the thousands of milder events a busy host writes (VEY-130). Each is a log of the host, its text the
+  event's message, with
   `windows.event.id`, `windows.event.provider`, and `windows.event.channel`. An event whose provider's message files
   are gone, such as an uninstalled driver's, reads `Event 7023 from Service Control Manager`; the Collector logs an
   error about it, which is harmless.
