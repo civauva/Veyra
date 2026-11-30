@@ -155,8 +155,17 @@ public class IngestCountTests(PostgresFixture postgres)
 
         var result = await retention.ApplyAsync(default);
 
-        Assert.Equal(["ingest_count_minute_20261026"], result.DroppedPartitions);
+        Assert.Equal(
+            ["ingest_count_minute_20261026"],
+            result.DroppedPartitions.Where(name => name.StartsWith("ingest_", StringComparison.Ordinal)));
         Assert.Equal(1, result.DeletedDefaultRows);
+
+        // The calls between services (ADR 0043) are kept 7 days, as the spans they came from.
+        Assert.All(
+            result.DroppedPartitions.Where(name => name.StartsWith("call_", StringComparison.Ordinal)),
+            name => Assert.True(
+                string.CompareOrdinal(name, $"call_minute_{_noon.AddDays(-7):yyyyMMdd}") < 0,
+                $"{name} is within the 7 days kept"));
         Assert.Equal(
             ["10-27 12:00 production logs 1", "11-26 12:00 production logs 1"],
             await RowsAsync(database, "MM-DD HH24:MI"));

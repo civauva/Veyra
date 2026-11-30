@@ -1,0 +1,184 @@
+import { expect, test, type Page } from "@playwright/test";
+
+import { answerApi } from "./api";
+
+/*
+ * The topology map (VEY-125, ADR 0043): a tab of the Console Overview in the Advanced view, one line in Simple, and a
+ * service's Dependencies panel, at every size and without the page scrolling sideways. Forecast's home is fitted to one
+ * screen and keeps no tab; its screens reach the map through a service's Dependencies.
+ */
+
+/** Whether the page, or any screen's own scrolling area, is wider than the window. */
+async function scrollsSideways(page: Page): Promise<boolean> {
+  return page.evaluate(
+    () =>
+      document.documentElement.scrollWidth > window.innerWidth ||
+      [...document.querySelectorAll("main")].some((main) => main.scrollWidth > main.clientWidth + 1),
+  );
+}
+
+test.describe("Topology (VEY-125)", () => {
+  test("opens the map from the Overview and shows what breaks if orders-api fails", async ({ page }, testInfo) => {
+    await answerApi(page, { look: "console" });
+    await page.goto("/");
+
+    await page.getByRole("tab", { name: "Topology" }).click();
+    await expect(page).toHaveURL(/tab=topology/);
+    const map = page.getByRole("region", { name: "Topology map" });
+    await expect(map.getByText("SERVICES · 4")).toBeVisible();
+    await expect(map.getByText("140/s · 6.2% err")).toBeAttached();
+
+    await map.getByRole("button", { name: /^orders-api,/ }).click();
+
+    const side = page.getByRole("complementary", { name: "Selected block" });
+    await expect(side.getByRole("heading", { name: "orders-api" })).toBeVisible();
+    await expect(side.getByRole("link", { name: /1 warning open on orders-api/ })).toBeVisible();
+    await expect(side.getByRole("link", { name: "Open orders-api" })).toBeVisible();
+    await expect(page.getByText("Blast radius of orders-api: 2 callers · 4 possible causes")).toBeVisible();
+    await expect(map.getByRole("button", { name: /^shop-web,/ })).toHaveClass(/blast/);
+    await expect(map.getByRole("button", { name: /^orders-db,/ })).toHaveClass(/cause/);
+
+    // The panel sits beside the map on a desktop, and under it on tablets and phones.
+    const canvas = await page.locator(".topo-canvas").boundingBox();
+    const panel = await side.boundingBox();
+
+    if (testInfo.project.name === "desktop") {
+      expect(panel?.x ?? 0).toBeGreaterThan((canvas?.x ?? 0) + (canvas?.width ?? 0) - 1);
+    } else {
+      expect(panel?.y ?? 0).toBeGreaterThan((canvas?.y ?? 0) + (canvas?.height ?? 0) - 1);
+    }
+
+    expect(await scrollsSideways(page)).toBe(false);
+  });
+
+  test("selects a block from the keyboard and finds blocks without hiding any", async ({ page }) => {
+    await answerApi(page, { look: "console" });
+    await page.goto("/?tab=topology");
+
+    const map = page.getByRole("region", { name: "Topology map" });
+    const payments = map.getByRole("button", { name: /^payments-api,/ });
+    await payments.focus();
+    await page.keyboard.press("Enter");
+    await expect(payments).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("complementary", { name: "Selected block" })).toContainText("payments-api");
+
+    const blocks = await map.locator("[data-node]").count();
+    await map.getByRole("searchbox", { name: "Find a block" }).fill("orders");
+    await expect(map.getByText("2 found")).toBeVisible();
+    await expect(map.getByRole("button", { name: /^orders-db,/ })).toHaveClass(/found/);
+    expect(await map.locator("[data-node]").count()).toBe(blocks);
+  });
+
+  test("explains the map's tiles inside the window", async ({ page }) => {
+    await answerApi(page, { look: "console" });
+    await page.goto("/?tab=topology");
+    await page
+      .getByRole("region", { name: "Topology map" })
+      .getByRole("button", { name: /^orders-api,/ })
+      .click();
+
+    const buttons = page.getByRole("region", { name: "Topology map" }).getByRole("button", { name: /^What .* means$/ });
+    await expect(buttons.first()).toBeVisible();
+
+    for (const button of await buttons.all()) {
+      await button.scrollIntoViewIfNeeded();
+      await button.click();
+      const tip = page.getByRole("tooltip");
+      await expect(tip).toBeVisible();
+      const box = await tip.boundingBox();
+      expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
+      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
+      await page.keyboard.press("Escape");
+    }
+
+    expect(await scrollsSideways(page)).toBe(false);
+  });
+
+  test("keeps the Simple view to one line that opens the map", async ({ page }) => {
+    await answerApi(page, { look: "console", view: "simple" });
+    await page.goto("/");
+
+    const strip = page.getByRole("region", { name: "Topology" });
+    await expect(strip).toContainText("13 blocks");
+    await expect(strip).toContainText("3 degraded paths");
+    await expect(strip).toContainText("9 blocks healthy");
+    await expect(page.getByRole("tab", { name: "Topology" })).toHaveCount(0);
+    expect(await scrollsSideways(page)).toBe(false);
+
+    await strip.getByRole("button", { name: "Open the map in Advanced →" }).click();
+
+    await expect(page.getByRole("region", { name: "Topology map" })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "Topology" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  test("shows a service's dependencies, as a graph or on a phone as a list", async ({ page }, testInfo) => {
+    await answerApi(page, { look: "console" });
+    await page.goto("/metrics/services/orders-api?environment=production");
+
+    const panel = page.getByRole("region", { name: "Dependencies" });
+    await panel.scrollIntoViewIfNeeded();
+    await expect(panel).toBeVisible();
+
+    if (testInfo.project.name === "phone") {
+      await expect(panel.getByRole("group", { name: "Dependencies of orders-api" })).toBeHidden();
+      await expect(panel.getByRole("region", { name: "Calls it" })).toContainText("api-gateway");
+      await expect(panel.getByRole("region", { name: "It calls" })).toContainText("orders-db");
+    } else {
+      const graph = panel.getByRole("group", { name: "Dependencies of orders-api" });
+      await expect(graph).toBeVisible();
+      await expect(graph.getByRole("button", { name: /^shop-web,/ })).toHaveClass(/blast/);
+      await expect(panel.getByRole("region", { name: "Calls it" })).toBeHidden();
+    }
+
+    const breaks = page.getByRole("region", { name: "What breaks if orders-api fails" });
+    await expect(breaks).toContainText("calls it directly");
+    expect(await scrollsSideways(page)).toBe(false);
+
+    await breaks.getByRole("link", { name: "shop-web" }).click();
+    await expect(page).toHaveURL(/\/metrics\/services\/shop-web/);
+  });
+
+  test("edits the map: connects two blocks with the dialog and saves it for everyone", async ({ page }, testInfo) => {
+    await answerApi(page, { look: "console" });
+    await page.goto("/?tab=topology");
+
+    const map = page.getByRole("region", { name: "Topology map" });
+    await expect(map.getByRole("button", { name: /^orders-api,/ })).toBeVisible();
+    // What was set by hand shows in view mode too: the declared queue and its dashed edge, and the systems.
+    await expect(map.getByText("writes · declared")).toBeAttached();
+    await expect(map.getByRole("button", { name: /^order-events,/ })).toHaveClass(/declared/);
+    await expect(map.locator('[data-frame="system:sys-1"]')).toContainText("Shop");
+
+    if (testInfo.project.name === "phone") {
+      // A phone keeps the map read only and says why, instead of an editor that does not fit.
+      await expect(map.getByText("Editing needs a wider screen")).toBeVisible();
+      await expect(map.getByRole("button", { name: "Edit topology" })).toHaveCount(0);
+      expect(await scrollsSideways(page)).toBe(false);
+
+      return;
+    }
+
+    await map.getByRole("button", { name: "Edit topology" }).click();
+    await expect(page.getByText("Editors and Admins can edit · Save applies it for everyone")).toBeVisible();
+    const bar = map.getByRole("toolbar", { name: "Edit the topology" });
+    await bar.getByRole("button", { name: "Connect" }).click();
+    await map.getByRole("button", { name: /^payments-api,/ }).click();
+    await map.getByRole("button", { name: /^catalog-db,/ }).click();
+
+    const dialog = page.getByRole("dialog", { name: "New dependency" });
+    await expect(dialog.getByRole("combobox")).toHaveValue("catalog-db");
+    await dialog.getByRole("button", { name: "reads" }).click();
+    await dialog.getByPlaceholder("Why it is there, such as a fallback").fill("Prices for refunds");
+    expect(await scrollsSideways(page)).toBe(false);
+    await dialog.getByRole("button", { name: "Add dependency" }).click();
+
+    await expect(bar.getByText("1 change")).toBeVisible();
+    await bar.getByRole("button", { name: "Save" }).click();
+
+    // Saved: edit mode ends, and the map read again draws the new dependency dashed.
+    await expect(bar).toBeHidden();
+    await expect(map.getByText("reads · declared")).toBeAttached();
+    await expect(map.locator('.topo-edge.declared[data-edge$="#reads"]')).toHaveCount(1);
+    expect(await scrollsSideways(page)).toBe(false);
+  });
+});

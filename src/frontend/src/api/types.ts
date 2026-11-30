@@ -4897,3 +4897,392 @@ export interface WebVitals {
   /** The pages with the most page loads, most first, at most 50. */
   pages: WebVitalsPage[];
 }
+
+/** What a node on the topology map is (ADR 0043): a Veyra agent is "agent"; a declared block is "external" by default. */
+export type TopologyNodeKind = "service" | "database" | "external" | "host" | "container" | "agent";
+
+/** How much a block, a system, or a declared dependency matters (ADR 0043, "Managing it by hand"). */
+export type TopologyCriticality = "critical" | "normal" | "low";
+
+/** A place on the topology map, in map units: the map's own coordinates, before any zoom. */
+export interface TopologyPoint {
+  /** From the map's left edge. */
+  x: number;
+  /** From the map's top edge. */
+  y: number;
+}
+
+/** The column a node sits in on the topology map, left to right: nobody calls it, a service, or data and outside. */
+export type TopologyColumn = "entry" | "services" | "data";
+
+/** How a node of the topology map stands, from its worst open alert. */
+export type TopologyState = "ok" | "caution" | "warning";
+
+/** One block on the topology map (ADR 0043). */
+export interface TopologyNode {
+  /** Stable ID: `${kind}:${environment ?? ""}:${name}`. */
+  id: string;
+  /** What it is. */
+  kind: TopologyNodeKind;
+  /** Its name, such as `orders-api`. */
+  name: string;
+  /** Its environment, or null when it has none. */
+  environment: string | null;
+  /** The host it runs on, or null. */
+  host: string | null;
+  /** The column it sits in. */
+  column: TopologyColumn;
+  /** Order within its column, top to bottom, as the server laid it out. */
+  row: number;
+  /** A short kind word shown above the name: "Service", "PostgreSQL", "SQL Server", "HTTP host", "Host", "Container". */
+  label: string;
+  /** Its worst open alert: ok, caution, or warning. */
+  state: TopologyState;
+  /** How many alerts are open on it. */
+  alerts: number;
+  /** Incoming calls per second (requests for a service, statements for a database), or null when unknown. */
+  callsPerSecond: number | null;
+  /** The share of incoming calls that failed, 0..1, or null. */
+  errorRatio: number | null;
+  /** The 95th percentile of an incoming call in milliseconds, or null. */
+  p95Ms: number | null;
+  /** The screen that shows it, such as `/metrics/services/orders-api?environment=production`, or null. */
+  href: string | null;
+  /** The ID of the system it belongs to, or null. */
+  system: string | null;
+  /** Its criticality, or null when nobody set one. */
+  criticality: TopologyCriticality | null;
+  /** Where someone pinned it, in map units, or null to let the layout place it. */
+  pinned: TopologyPoint | null;
+  /** True for a block only a declared edge names: no telemetry has seen it. Its label is "Declared". */
+  declared: boolean;
+}
+
+/**
+ * What an edge of the topology map means: a call from traces, an agent reading a database, running on a host, or,
+ * declared by hand, writing to or feeding another block.
+ */
+export type TopologyEdgeKind = "calls" | "reads" | "writes" | "runs-on" | "feeds";
+
+/** One dependency on the topology map: `from` depends on `to`. */
+export interface TopologyEdge {
+  /** `${from}->${to}`. */
+  id: string;
+  /** The ID of the node that depends. */
+  from: string;
+  /** The ID of the node it depends on. */
+  to: string;
+  /** What the dependency is. */
+  kind: TopologyEdgeKind;
+  /** Calls per second over the window, or null for runs-on and reads. */
+  callsPerSecond: number | null;
+  /** The share of calls that failed, 0..1, or null. */
+  errorRatio: number | null;
+  /** The 95th percentile of one call in milliseconds, or null. */
+  p95Ms: number | null;
+  /** ok, degraded (at least 1 % errors), or failing (at least 5 %). */
+  health: "ok" | "degraded" | "failing";
+  /** Where it comes from: traces, hosts (host.name on metrics), agents, or declared by hand. */
+  source: "traces" | "hosts" | "agents" | "declared";
+  /** For a declared edge: its criticality, or null. */
+  criticality: TopologyCriticality | null;
+  /** For a declared edge: why it is there, or null. */
+  note: string | null;
+}
+
+/** A frame around the nodes of one host, for Group by host, or of one system, for Group by system. */
+export interface TopologyGroup {
+  /** Its stable ID; a system's is its ID in the catalog. */
+  id: string;
+  /** What groups the nodes: the host they run on, or a system someone made. */
+  kind: "host" | "system";
+  /** The host's or the system's name. */
+  name: string;
+  /** The IDs of the nodes that run on it or belong to it. */
+  nodeIds: string[];
+  /** A system's criticality, or null; a host has none. */
+  criticality?: TopologyCriticality | null;
+}
+
+/** A block someone hid: left out of the map's nodes and edges, listed for the "Hidden" tray. */
+export interface TopologyHiddenNode {
+  /** Its node ID. */
+  id: string;
+  /** Its name. */
+  name: string;
+  /** Its kind word, such as "Service". */
+  label: string;
+}
+
+/** The focus of a block's Dependencies panel, and the blast radius on the map. */
+export interface TopologyFocus {
+  /** The ID of the focused node. */
+  node: string;
+  /** The callers that would break if it fails, followed upstream two hops. */
+  blastRadius: string[];
+  /** What it calls, which may be the cause, two hops downstream. */
+  suspects: string[];
+}
+
+/** The topology map of a window, from `GET /api/v1/topology?from&to&environment&focus` (ADR 0043). */
+export interface Topology {
+  /** The window's start, as an ISO instant. */
+  from: string;
+  /** The window's end, as an ISO instant. */
+  to: string;
+  /** Every block seen in the window. */
+  nodes: TopologyNode[];
+  /** Every dependency seen in the window. */
+  edges: TopologyEdge[];
+  /** The hosts' frames. */
+  groups: TopologyGroup[];
+  /** With `?focus=<node id>`: only the node, two hops each way, and the focus; otherwise null and the whole map. */
+  focus: TopologyFocus | null;
+  /** The Simple strip: the blocks, the healthy ones, the degraded paths (degraded or failing edges), and the worst. */
+  summary: {
+    /** How many blocks the map has. */
+    nodes: number;
+    /** How many of them have no open alert. */
+    healthy: number;
+    /** How many edges are degraded or failing. */
+    degradedEdges: number;
+    /** The worst edge in words, such as "orders-api → orders-db · 4.2% errors", or null when none is degraded. */
+    worstEdge: string | null;
+  };
+  /** Blocks someone hid: left out of nodes and edges, listed here for the "Hidden" tray. */
+  hidden: TopologyHiddenNode[];
+  /** Whether the person may edit the topology: Editors and Admins. */
+  mayEdit: boolean;
+}
+
+/** A system of the topology catalog: blocks grouped by hand. */
+export interface TopologySystem {
+  /** Its ID, the client's own: a new one is any new string, such as "sys-1". */
+  id: string;
+  /** Its name, 1 to 100 characters, unique among the systems. */
+  name: string;
+  /** Its criticality, or null. */
+  criticality: TopologyCriticality | null;
+}
+
+/** What someone set on one block in the topology catalog; a block with nothing set is left out. */
+export interface TopologyNodeSetting {
+  /** The block's node ID, `kind:environment:name`. */
+  id: string;
+  /** The ID of the system it belongs to, or null. */
+  system: string | null;
+  /** Its criticality, or null. */
+  criticality: TopologyCriticality | null;
+  /** Where it is pinned, in map units, or null. */
+  pinned: TopologyPoint | null;
+  /** Whether it is hidden from the map. */
+  hidden: boolean;
+}
+
+/** A dependency telemetry cannot see, declared by hand in the topology catalog. */
+export interface TopologyDeclaredEdge {
+  /** The node ID of the block that depends. */
+  from: string;
+  /**
+   * The node ID of the block it depends on. It may name a block nobody has seen yet, such as `external::adyen.com`
+   * for an outside host or queue, which the map then shows as a declared block.
+   */
+  to: string;
+  /** What the dependency is. */
+  kind: TopologyEdgeKind;
+  /** Its criticality, or null. */
+  criticality: TopologyCriticality | null;
+  /** Why it is there, at most 500 characters, or null. */
+  note: string | null;
+}
+
+/**
+ * The whole hand-made part of the topology (ADR 0043), read by `GET /api/v1/topology/catalog` and saved at once by
+ * "Save" in edit mode with `PUT /api/v1/topology/catalog`, which replaces the saved one.
+ */
+export interface TopologyCatalog {
+  /** The systems. */
+  systems: TopologySystem[];
+  /** What someone set on blocks. */
+  nodes: TopologyNodeSetting[];
+  /** The declared dependencies. */
+  edges: TopologyDeclaredEdge[];
+}
+
+/** Health of one part of the data flow into Veyra (VEY-125 part 3), worst first: warning, caution, ok, unknown. */
+export type FlowState = "warning" | "caution" | "ok" | "unknown";
+
+/** Who sends telemetry to Veyra: apps with an OpenTelemetry SDK, Collectors, Veyra agents, or browser apps. */
+export type SenderKind = "sdk" | "collector" | "agent" | "browser";
+
+/** A signal as Veyra queues and stores it. */
+export type FlowSignal = "logs" | "metrics" | "traces";
+
+/** The five figures across the top of the data flow. */
+export interface DataFlowFigures {
+  /** Records accepted into the queues per second, as a 10-second average. */
+  receivedPerSecond: number;
+  /** Distinct senders seen in the last 10 minutes. */
+  senders: number;
+  /** Records stored per second, as a 10-second average. */
+  storedPerSecond: number;
+  /** The writers' average batch over the last minute, in records, or null without writes. */
+  averageBatch: number | null;
+  /** Requests refused in the last minute because a queue was full (HTTP 503, gRPC RESOURCE_EXHAUSTED). */
+  refusedPerMinute: number;
+  /** Why, in words, such as "traces queue is full", or null when nothing was refused. */
+  refusedReason: string | null;
+  /** Records dropped in the last hour: refused for a full queue, so lost unless the sender retried. */
+  lostLastHour: number;
+  /** The signal that lost the most in the last hour, or null. */
+  lostSignal: FlowSignal | null;
+  /** Seconds from received to searchable, from the queues' depth and the writers' pace; null without writes. */
+  lagSeconds: number | null;
+}
+
+/** One kind of sender in the data flow. */
+export interface DataFlowSender {
+  /** The kind. */
+  kind: SenderKind;
+  /** "OTel SDKs", "Collectors", "Veyra agents", or "Browser apps". */
+  label: string;
+  /** How many distinct senders of this kind were seen in the last 10 minutes. */
+  count: number;
+  /** Up to 5 of their names, most active first: services, hosts, agents, or apps. */
+  names: string[];
+  /** The signals they sent in the last 10 minutes. */
+  signals: FlowSignal[];
+  /** Records accepted per second, as a 10-second average. */
+  perSecond: number;
+  /** Requests refused in the last minute for a full queue. */
+  refusedPerMinute: number;
+  /** How the kind stands: caution or warning while its requests are refused. */
+  state: FlowState;
+  /** The screen that lists them. */
+  href: string;
+}
+
+/** Veyra's OTLP receiver in the data flow. */
+export interface DataFlowReceiver {
+  /** The ports Veyra listens on for OTLP, such as "HTTP 4318 · gRPC 4317", or null when unknown. */
+  endpoints: string | null;
+  /** Requests refused in the last hour for a missing or wrong ingestion key. */
+  keysRefusedLastHour: number;
+}
+
+/** One signal's queue between the receiver and its writer. */
+export interface DataFlowQueue {
+  /** The signal it holds. */
+  signal: FlowSignal;
+  /** "Logs queue", "Metrics queue", or "Traces queue". */
+  label: string;
+  /** Records waiting now. */
+  queued: number;
+  /** The queue's limit, set in Settings → Ingestion. */
+  capacity: number;
+  /** How full it is: queued / capacity, from 0 to 1. */
+  ratio: number;
+  /** Records entering per second, as a 10-second average. */
+  inPerSecond: number;
+  /** Records stored per second from this queue, as a 10-second average. */
+  outPerSecond: number;
+  /** Records refused in the last hour because it was full. */
+  droppedLastHour: number;
+  /** Caution from 80 % full or any drop in the last hour; warning from 95 % or a drop in the last minute. */
+  state: FlowState;
+}
+
+/** The writers that drain the queues: one per signal, each writing batches with COPY. */
+export interface DataFlowWriters {
+  /** How many writers run. */
+  count: number;
+  /** The most records one batch writes. */
+  maxBatch: number;
+}
+
+/** One signal's store in PostgreSQL. */
+export interface DataFlowStore {
+  /** The signal it keeps. */
+  signal: FlowSignal;
+  /** "Logs", "Metrics", or "Traces". */
+  label: string;
+  /** Its size in bytes, or null when unknown. */
+  usedBytes: number | null;
+  /** How many days it is kept. */
+  retentionDays: number;
+  /** A word on how it is kept, such as "daily partitions", "18.2k series", or "spans and job runs". */
+  detail: string;
+}
+
+/** PostgreSQL in the data flow. */
+export interface DataFlowStorage {
+  /** The database's name, or null. */
+  database: string | null;
+  /** The whole database's size in bytes, or null when it cannot be read. */
+  usedBytes: number | null;
+  /** The stores, one per signal. */
+  stores: DataFlowStore[];
+}
+
+/** What reads the stored telemetry: the screens, the alert rules, and the notifications. */
+export interface DataFlowConsumers {
+  /** Live streams (SSE) open now: screens following Live. */
+  liveStreams: number;
+  /** Open alerts. */
+  openAlerts: number;
+  /** How many of the open alerts are warnings. */
+  openWarnings: number;
+  /** How often the alert rules are evaluated, in seconds. */
+  evaluationSeconds: number;
+  /** Notifications waiting to be sent. */
+  pendingNotifications: number;
+  /** Notifications that failed and will be tried again. */
+  retryingNotifications: number;
+}
+
+/** One piece of Veyra's own background work that keeps the flow running. */
+export interface DataFlowWork {
+  /**
+   * A stable ID: "alert-evaluation", "notification-delivery", "storage-maintenance", "issue-tracking", "digest",
+   * "agent-probes", "access-cleanup", or "settings-refresh".
+   */
+  id: string;
+  /** Its name, such as "Alert evaluation" or "Outbox delivery". */
+  name: string;
+  /** How often it runs, such as "every 30 s" or "hourly". */
+  schedule: string;
+  /** When it last finished a run, or null before its first. */
+  lastRunAt: string | null;
+  /** What its last run said, such as "1 retrying" or "dropped 3 partitions", or null. */
+  detail: string | null;
+  /** Ok after a good run; caution when its last run failed or it is two intervals overdue; unknown before its first. */
+  state: FlowState;
+}
+
+/**
+ * How telemetry moves through Veyra itself, from `GET /api/v1/data-flow` (VEY-125 part 3): senders, the OTLP receiver
+ * and its queues, the PostgreSQL stores, what reads them, and Veyra's own background work. Figures are counted in
+ * Veyra's memory since it started: rates over the last 10 seconds, counts over the last hour.
+ */
+export interface DataFlow {
+  /** When this answer was made, as an ISO instant. */
+  at: string;
+  /** When Veyra started counting, as an ISO instant; the figures cover at most the time since. */
+  since: string;
+  /** The five figures across the top. */
+  figures: DataFlowFigures;
+  /** Each kind of sender, in the order sdk, collector, agent, browser; kinds never seen are listed with 0. */
+  senders: DataFlowSender[];
+  /** The OTLP receiver. */
+  receiver: DataFlowReceiver;
+  /** One queue per signal: logs, metrics, traces. */
+  queues: DataFlowQueue[];
+  /** The writers that drain the queues. */
+  writers: DataFlowWriters;
+  /** PostgreSQL. */
+  storage: DataFlowStorage;
+  /** What reads the stored telemetry. */
+  consumers: DataFlowConsumers;
+  /** Veyra's own background work. */
+  work: DataFlowWork[];
+}

@@ -2,6 +2,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Veyra.Core.Metrics;
 using Veyra.Core.Telemetry;
+using Veyra.Ingestion.Flow;
 
 namespace Veyra.Ingestion.Pipeline;
 
@@ -14,12 +15,14 @@ namespace Veyra.Ingestion.Pipeline;
 /// <param name="live">Counts each stored batch, for the live rates (ADR 0022).</param>
 /// <param name="clock">The clock for retry pauses.</param>
 /// <param name="logger">Receives write failures.</param>
+/// <param name="flow">Counts each stored batch and how long it took (ADR 0045).</param>
 internal sealed partial class MetricWriterService(
     MetricQueue queue,
     IMetricWriter writer,
     ILiveTelemetry live,
     TimeProvider clock,
-    ILogger<MetricWriterService> logger) : BackgroundService
+    ILogger<MetricWriterService> logger,
+    IngestionFlow? flow = null) : BackgroundService
 {
     // Points are narrow; a large batch keeps COPY efficient and the series lookups few.
     private const int _maxBatchPoints = 10_000;
@@ -65,8 +68,10 @@ internal sealed partial class MetricWriterService(
         {
             try
             {
+                var started = clock.GetTimestamp();
                 await writer.WriteAsync(batch, stoppingToken);
                 queue.MarkWritten(batch.Count);
+                flow?.Stored(IngestSignal.Points, batch.Count, clock.GetElapsedTime(started));
                 TellLive(batch);
 
                 return;

@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using Npgsql;
 using Veyra.Core;
 using Veyra.Core.Activity;
+using Veyra.Core.Flow;
 using Veyra.Core.Jobs;
 using Veyra.Core.Maintenance;
 using Veyra.Core.Metrics;
@@ -13,8 +14,11 @@ using Veyra.Core.Schema;
 using Veyra.Core.Search;
 using Veyra.Core.Settings;
 using Veyra.Core.Telemetry;
+using Veyra.Core.Topology;
 using Veyra.Core.Traces;
 using Veyra.Storage.Activity;
+using Veyra.Storage.Calls;
+using Veyra.Storage.Flow;
 using Veyra.Storage.Ingest;
 using Veyra.Storage.Jobs;
 using Veyra.Storage.Logs;
@@ -99,6 +103,8 @@ public static class StorageServiceCollectionExtensions
             services.AddSingleton<ITraceSearch>(provider => provider.GetRequiredService<SpanStore>());
             services.AddSingleton<ISignalSearch, SignalSearchStore>();
             services.AddSingleton<IIngestCounts, IngestCountStore>();
+            services.AddSingleton<ICallCounts, CallCountStore>();
+            services.AddSingleton<IStorageSizes, StorageSizeStore>();
             services.AddSingleton<IJobRuns, JobRunStore>();
             services.AddSingleton<ActivityStore>();
             services.AddSingleton<IDatabaseActivityWriter>(provider => provider.GetRequiredService<ActivityStore>());
@@ -130,6 +136,8 @@ public static class StorageServiceCollectionExtensions
             services.AddSingleton<ITraceSearch>(provider => provider.GetRequiredService<UnconfiguredSpanStore>());
             services.AddSingleton<ISignalSearch, UnconfiguredSignalSearch>();
             services.AddSingleton<IIngestCounts, UnconfiguredIngestCounts>();
+            services.AddSingleton<ICallCounts, UnconfiguredCallCounts>();
+            services.AddSingleton<IStorageSizes, UnconfiguredStorageSizes>();
             services.AddSingleton<IJobRuns, UnconfiguredJobRuns>();
             services.AddSingleton<UnconfiguredActivityStore>();
             services.AddSingleton<IDatabaseActivityWriter>(

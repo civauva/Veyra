@@ -30,6 +30,9 @@ internal class BoundedBatchQueue<T>(Func<int> capacity)
     /// <summary>The number of items accepted but not yet written.</summary>
     public int Queued => Volatile.Read(ref _queued);
 
+    /// <summary>The most items it holds at once, as set now.</summary>
+    public int Capacity => capacity();
+
     /// <summary>Queues a batch when it fits as a whole.</summary>
     /// <param name="batch">The items of one request.</param>
     /// <returns><see langword="true"/> when queued; <see langword="false"/> when it does not fit.</returns>

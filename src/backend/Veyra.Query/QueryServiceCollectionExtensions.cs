@@ -6,15 +6,20 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Veyra.Core;
+using Veyra.Core.Agents;
 using Veyra.Core.Alerts;
+using Veyra.Core.Flow;
 using Veyra.Core.Maintenance;
+using Veyra.Core.Metrics;
 using Veyra.Core.Metrics.Health;
 using Veyra.Core.Schema;
 using Veyra.Core.Settings;
 using Veyra.Core.Telemetry;
+using Veyra.Core.Topology;
 using Veyra.Query.Backups;
 using Veyra.Query.Blocking;
 using Veyra.Query.Code;
+using Veyra.Query.Flow;
 using Veyra.Query.Home;
 using Veyra.Query.Incidents;
 using Veyra.Query.Jobs;
@@ -29,6 +34,8 @@ using Veyra.Query.ServerOverview;
 using Veyra.Query.Settings;
 using Veyra.Query.Storage;
 using Veyra.Query.Streams;
+using Veyra.Query.Topology;
+using Veyra.Query.Topology.Catalog;
 
 namespace Veyra.Query;
 
@@ -87,6 +94,7 @@ public static class QueryServiceCollectionExtensions
         // Incidents (ADR 0026): the Alerting module groups alerts with the relations read here, and the incident's
         // context is gathered here from the incident Alerting keeps; an alert's context too (ADR 0029).
         services.AddSingleton<BlockRelations>();
+        services.AddSingleton<TopologyCatalogStore>();
         services.AddSingleton<IBlockRelations>(provider => provider.GetRequiredService<BlockRelations>());
         services.AddSingleton<IncidentContextBuilder>();
         services.AddSingleton<AlertContextBuilder>();
@@ -104,6 +112,27 @@ public static class QueryServiceCollectionExtensions
         // The controller is public, as MVC requires, but its builder is internal, so the module builds it. The host's
         // AddControllersAsServices() only adds controllers that are not registered yet.
         services.AddTransient(provider => new HomeController(provider.GetRequiredService<SharedHomeSnapshots>()));
+        services.AddSingleton<BackgroundWorkBoard>();
+        services.AddSingleton<IBackgroundWork>(provider => provider.GetRequiredService<BackgroundWorkBoard>());
+        var otlpEndpoints = OtlpEndpoints.Describe(configuration);
+        services.AddTransient(provider => new DataFlowController(new DataFlowSources(
+            provider.GetRequiredService<IIngestionFlow>(),
+            provider.GetRequiredService<IAgentReads>(),
+            provider.GetRequiredService<IAgentStatuses>(),
+            provider.GetRequiredService<ILogStorageUsage>(),
+            provider.GetRequiredService<IMetricSearch>(),
+            provider.GetRequiredService<IStorageSizes>(),
+            provider.GetRequiredService<IAlertStates>(),
+            provider.GetRequiredService<LiveTelemetryHub>(),
+            provider.GetRequiredService<IBackgroundWork>(),
+            otlpEndpoints)));
+        services.AddTransient(provider => new TopologyController(
+            provider.GetRequiredService<ICallCounts>(),
+            provider.GetRequiredService<BlockRelations>(),
+            provider.GetRequiredService<IAlertStates>(),
+            provider.GetRequiredService<TopologyCatalogStore>(),
+            provider.GetRequiredService<IAgentReads>(),
+            provider.GetRequiredService<TimeProvider>()));
         services.AddTransient(provider => new MetricsController(
             provider.GetRequiredService<MetricViewBuilder>(),
             provider.GetRequiredService<DatabaseViewBuilder>(),

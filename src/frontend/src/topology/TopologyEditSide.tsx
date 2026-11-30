@@ -1,0 +1,853 @@
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+
+import type {
+  Topology,
+  TopologyCatalog,
+  TopologyCriticality,
+  TopologyDeclaredEdge,
+  TopologyEdgeKind,
+  TopologyNode,
+} from "../api/types";
+import { HelpTip } from "../ui/HelpTip";
+import {
+  changeSystem,
+  criticalities,
+  declaredKinds,
+  addDependency,
+  dependencyWords,
+  externalId,
+  groupInto,
+  nodeSetting,
+  parseNodeId,
+  putEdge,
+  removeEdge,
+  removeSystem,
+  sameEdge,
+  setNode,
+  setNodes,
+} from "./topologyCatalog";
+import { edgeSentence, kindWord } from "./topologyFormat";
+import { iconOf, TopologyIcon } from "./TopologyParts";
+
+/** What is selected on the map in edit mode: blocks, one edge, or one system, by their IDs. */
+export type EditSelection =
+  { kind: "nodes"; ids: string[] } | { kind: "edge"; id: string } | { kind: "system"; id: string } | null;
+
+/** The dialog open beside the map in edit mode, if any. */
+export type EditDialog =
+  | {
+      /** A new dependency, or one being edited. */
+      kind: "dependency";
+      /** The node ID of the block that depends. */
+      from: string;
+      /** The node ID of the block it depends on, or null to name it in the dialog. */
+      to: string | null;
+      /** The declared dependency it edits, or null for a new one. */
+      replacing: TopologyDeclaredEdge | null;
+    }
+  | {
+      /** Grouping blocks into a system. */
+      kind: "group";
+      /** The blocks' node IDs. */
+      ids: string[];
+    }
+  | null;
+
+/** Props for {@link TopologyEditSide}. */
+export interface TopologyEditSideProps {
+  /** The map as the edit copy draws it. */
+  map: Topology;
+  /** The edit copy of the catalog. */
+  draft: TopologyCatalog;
+  /** What is selected. */
+  selection: EditSelection;
+  /** The dialog open, if any. */
+  dialog: EditDialog;
+  /** Replaces the edit copy with a changed one. */
+  onChange: (next: TopologyCatalog) => void;
+  /** Changes the selection. */
+  onSelect: (selection: EditSelection) => void;
+  /** Opens or closes a dialog. */
+  onDialog: (dialog: EditDialog) => void;
+  /** Starts connecting from a block, as the Connect tool does. */
+  onConnectFrom: (id: string) => void;
+  /** Where the layout put a block, in map units, for pinning it where it is. */
+  placeOf: (id: string) => { x: number; y: number } | null;
+  /** Draws the dependency the New dependency dialog would add, or nothing; it ends with the dialog. */
+  onPreview?: (edge: TopologyDeclaredEdge | null) => void;
+}
+
+/**
+ * The panel beside the map in edit mode (VEY-125 part 2), as the approved mockup draws it: the dialog for a new
+ * dependency or a new system when one is open; otherwise what can be set on the selection (a block's system,
+ * criticality, pin, and visibility; a declared edge's edit and delete; a system's name, criticality, and blocks); and
+ * under it the card that tells the two kinds of edges apart.
+ *
+ * @param props - The map, the edit copy, the selection, and what changes them.
+ * @returns The panel.
+ */
+export function TopologyEditSide(props: TopologyEditSideProps) {
+  const { map, draft, selection, dialog } = props;
+  const byId = new Map(map.nodes.map((node) => [node.id, node]));
+  const nodes = selection?.kind === "nodes" ? selection.ids.flatMap((id) => byId.get(id) ?? []) : [];
+  const edge = selection?.kind === "edge" ? map.edges.find((one) => one.id === selection.id) : undefined;
+  const system = selection?.kind === "system" ? draft.systems.find((one) => one.id === selection.id) : undefined;
+
+  return (
+    <aside className="topo-side topo-edit-side" aria-label="Edit the selection">
+      {dialog?.kind === "dependency" ? (
+        <DependencyDialog key={`${dialog.from}>${dialog.to ?? ""}`} {...props} dialog={dialog} />
+      ) : dialog?.kind === "group" ? (
+        <GroupDialog {...props} ids={dialog.ids} />
+      ) : nodes.length === 1 && nodes[0] ? (
+        <BlockPanel {...props} node={nodes[0]} />
+      ) : nodes.length > 1 ? (
+        <BlocksPanel {...props} nodes={nodes} />
+      ) : edge ? (
+        <EdgePanel {...props} edge={edge} byId={byId} />
+      ) : system ? (
+        <SystemPanel key={system.id} {...props} system={system} />
+      ) : (
+        <section className="topo-edit-card">
+          <header className="topo-side-head">
+            <h2 className="topo-caps">Editing the map</h2>
+            <HelpTip label="editing the map">
+              Changes stay on this screen until you save them; Save applies them for everyone. Undo takes them back one
+              at a time, and Cancel drops them all.
+            </HelpTip>
+          </header>
+          <p className="topo-hint">
+            Select a block or an edge to change it; Shift adds blocks to the selection, and dragging over empty space
+            selects every block inside. Pick Connect to draw a dependency telemetry cannot see. Drag a block to pin it.
+          </p>
+        </section>
+      )}
+
+      <TwoKinds />
+    </aside>
+  );
+}
+
+/** The card that tells telemetry's edges from declared ones, as the approved mockup draws it. */
+function TwoKinds() {
+  return (
+    <section className="topo-edit-card topo-two-kinds" aria-labelledby="topo-two-kinds">
+      <header className="topo-side-head">
+        <h2 id="topo-two-kinds" className="topo-caps">
+          Two kinds of edges
+        </h2>
+        <HelpTip label="the two kinds of edges">
+          Veyra draws an edge when telemetry shows one block calling or reading another. What telemetry cannot see, such
+          as a queue between two services or a fallback provider, you declare by hand.
+        </HelpTip>
+      </header>
+      <dl>
+        <div>
+          <dt>
+            <span className="topo-key-line" aria-hidden="true" />
+            From telemetry
+          </dt>
+          <dd>Solid. Can be hidden, not deleted or edited.</dd>
+        </div>
+        <div>
+          <dt className="declared">
+            <span className="topo-key-line declared" aria-hidden="true" />
+            Declared
+          </dt>
+          <dd>Dashed. Edit, move or delete; kept until someone removes it.</dd>
+        </div>
+      </dl>
+    </section>
+  );
+}
+
+/** Props for {@link CriticalityChoice}. */
+interface CriticalityChoiceProps {
+  /** The criticality chosen, or null for none. */
+  value: TopologyCriticality | null;
+  /** Chooses one; choosing the one chosen clears it. */
+  onChange: (value: TopologyCriticality | null) => void;
+  /** What it sets, for screen readers. */
+  label: string;
+}
+
+/** Critical, Normal, and Low as one row of buttons, the chosen one pressed. */
+function CriticalityChoice({ value, onChange, label }: CriticalityChoiceProps) {
+  return (
+    <div className="topo-edit-seg" role="group" aria-label={label}>
+      {criticalities.map((one) => (
+        <button
+          key={one.value}
+          type="button"
+          className={one.value}
+          aria-pressed={value === one.value}
+          onClick={() => onChange(value === one.value ? null : one.value)}
+        >
+          {one.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** A dialog's heading with its close button. */
+function DialogHead({ id, title, lead, onClose }: { id: string; title: string; lead: string; onClose: () => void }) {
+  return (
+    <header className="topo-dialog-head">
+      <div>
+        <h2 id={id}>{title}</h2>
+        <p>{lead}</p>
+      </div>
+      <button type="button" className="topo-edit-icon" aria-label="Close" onClick={onClose}>
+        <TopologyIcon name="close" />
+      </button>
+    </header>
+  );
+}
+
+/**
+ * The New dependency dialog, as the approved mockup draws it: From, To (a block on the map, or a new outside host or
+ * queue typed in, marked "new external"), Kind, what the dependency means in words, Criticality, and a Note. It also
+ * edits a declared dependency.
+ */
+function DependencyDialog({
+  map,
+  draft,
+  dialog,
+  onChange,
+  onDialog,
+  onSelect,
+  onPreview,
+}: TopologyEditSideProps & { dialog: Extract<EditDialog, { kind: "dependency" }> }) {
+  const titleId = useId();
+  const listId = useId();
+  const toRef = useRef<HTMLInputElement>(null);
+  const replacing = dialog.replacing;
+  const from = map.nodes.find((node) => node.id === dialog.from);
+  const nameOf = (id: string | null) =>
+    id === null ? "" : (map.nodes.find((node) => node.id === id)?.name ?? parseNodeId(id).name);
+  const [toText, setToText] = useState(nameOf(dialog.to));
+  const [kind, setKind] = useState<TopologyEdgeKind>(replacing?.kind ?? "calls");
+  const [criticality, setCriticality] = useState<TopologyCriticality | null>(replacing?.criticality ?? null);
+  const [note, setNote] = useState(replacing?.note ?? "");
+  const [problem, setProblem] = useState<string | null>(null);
+  const fromName = from?.name ?? parseNodeId(dialog.from).name;
+  const others = map.nodes.filter((node) => node.id !== dialog.from);
+  const typed = toText.trim();
+  // A typed name picks the block of that name, the one in the same environment first; otherwise it is new.
+  const matches = others.filter((node) => node.name.toLowerCase() === typed.toLowerCase());
+  const target =
+    (dialog.to !== null && nameOf(dialog.to) === toText
+      ? map.nodes.find((node) => node.id === dialog.to)
+      : undefined) ??
+    matches.find((node) => node.environment === from?.environment) ??
+    matches[0];
+  const toId = target ? target.id : typed ? externalId(typed) : null;
+
+  useEffect(() => {
+    toRef.current?.focus();
+  }, []);
+
+  // The map draws what the dialog would add while it is open, as the approved mockup shows the line being connected.
+  useEffect(() => {
+    if (!onPreview || replacing) {
+      return undefined;
+    }
+
+    onPreview(toId ? { from: dialog.from, to: toId, kind, criticality, note: null } : null);
+
+    return () => onPreview(null);
+  }, [onPreview, replacing, dialog.from, toId, kind, criticality]);
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+
+    if (!toId) {
+      setProblem("Name the block it depends on.");
+
+      return;
+    }
+
+    if (toId === dialog.from) {
+      setProblem("A block cannot depend on itself.");
+
+      return;
+    }
+
+    if (typed.length > 100) {
+      setProblem("A name has at most 100 characters.");
+
+      return;
+    }
+
+    const edge: TopologyDeclaredEdge = {
+      from: dialog.from,
+      to: toId,
+      kind,
+      criticality,
+      note: note.trim() || null,
+    };
+
+    if (draft.edges.some((one) => sameEdge(one, edge) && !(replacing && sameEdge(one, replacing)))) {
+      setProblem(`${fromName} already ${kindWord(kind)} ${target?.name ?? typed} as a declared dependency.`);
+
+      return;
+    }
+
+    onChange(replacing ? putEdge(draft, edge, replacing) : addDependency(draft, edge, !target));
+    onDialog(null);
+    onSelect(null);
+  };
+
+  return (
+    <form className="topo-edit-card topo-dialog" role="dialog" aria-labelledby={titleId} onSubmit={submit} noValidate>
+      <DialogHead
+        id={titleId}
+        title={replacing ? "Edit dependency" : "New dependency"}
+        lead="Draw what telemetry cannot see."
+        onClose={() => onDialog(null)}
+      />
+
+      <div className="topo-field">
+        <span className="topo-field-label" id={`${titleId}-from`}>
+          From
+        </span>
+        <p className="topo-input topo-input-fixed" aria-labelledby={`${titleId}-from`}>
+          {from && <TopologyIcon name={iconOf(from)} className="accent" />}
+          <span>{fromName}</span>
+        </p>
+      </div>
+
+      <label className="topo-field">
+        <span className="topo-field-label">To</span>
+        <span className="topo-input">
+          <TopologyIcon name={target ? iconOf(target) : "globe"} className="accent" />
+          <input
+            ref={toRef}
+            list={listId}
+            value={toText}
+            maxLength={100}
+            placeholder="A block, or a host or queue outside"
+            onChange={(event) => {
+              setToText(event.target.value);
+              setProblem(null);
+            }}
+          />
+          {!target && typed && <span className="topo-new">new external</span>}
+        </span>
+        <datalist id={listId}>
+          {others.map((node) => (
+            <option key={node.id} value={node.name}>
+              {[node.label, node.environment].filter(Boolean).join(" · ")}
+            </option>
+          ))}
+        </datalist>
+      </label>
+
+      <fieldset className="topo-field">
+        <legend className="topo-field-label">Kind</legend>
+        <div className="topo-kinds">
+          {declaredKinds.map((one) => (
+            <button key={one.value} type="button" aria-pressed={kind === one.value} onClick={() => setKind(one.value)}>
+              {one.label}
+            </button>
+          ))}
+        </div>
+        <p className="topo-field-help">{dependencyWords(kind, fromName, target?.name ?? (typed || "…"))}</p>
+      </fieldset>
+
+      <div className="topo-field">
+        <span className="topo-field-label">Criticality</span>
+        <CriticalityChoice value={criticality} onChange={setCriticality} label="Criticality of the dependency" />
+      </div>
+
+      <label className="topo-field">
+        <span className="topo-field-label">Note</span>
+        <span className="topo-input">
+          <input
+            value={note}
+            maxLength={500}
+            placeholder="Why it is there, such as a fallback"
+            onChange={(event) => setNote(event.target.value)}
+          />
+        </span>
+      </label>
+
+      {problem && (
+        <p className="topo-edit-problem" role="alert">
+          {problem}
+        </p>
+      )}
+
+      <div className="topo-dialog-actions">
+        <button type="button" className="button" onClick={() => onDialog(null)}>
+          Cancel
+        </button>
+        <button type="submit" className="button primary">
+          {replacing ? "Save dependency" : "Add dependency"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** The dialog that groups the selected blocks into a system: a new one, or one that exists, by its name. */
+function GroupDialog({ map, draft, ids, onChange, onDialog, onSelect }: TopologyEditSideProps & { ids: string[] }) {
+  const titleId = useId();
+  const listId = useId();
+  const nameRef = useRef<HTMLInputElement>(null);
+  const [name, setName] = useState("");
+  const [criticality, setCriticality] = useState<TopologyCriticality | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const trimmed = name.trim();
+  const existing = draft.systems.find((one) => one.name.toLowerCase() === trimmed.toLowerCase());
+  const names = ids.map((id) => map.nodes.find((node) => node.id === id)?.name ?? parseNodeId(id).name);
+
+  useEffect(() => {
+    nameRef.current?.focus();
+  }, []);
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+
+    if (!trimmed) {
+      setProblem("Name the system.");
+
+      return;
+    }
+
+    if (trimmed.length > 100) {
+      setProblem("A name has at most 100 characters.");
+
+      return;
+    }
+
+    const grouped = groupInto(draft, trimmed, criticality, ids);
+    onChange(grouped.catalog);
+    onDialog(null);
+    onSelect({ kind: "system", id: grouped.system });
+  };
+
+  return (
+    <form className="topo-edit-card topo-dialog" role="dialog" aria-labelledby={titleId} onSubmit={submit} noValidate>
+      <DialogHead
+        id={titleId}
+        title="Group into a system"
+        lead={`${names.length} ${names.length === 1 ? "block" : "blocks"}: ${names.join(", ")}`}
+        onClose={() => onDialog(null)}
+      />
+
+      <label className="topo-field">
+        <span className="topo-field-label">System name</span>
+        <span className="topo-input">
+          <TopologyIcon name="group" className="accent" />
+          <input
+            ref={nameRef}
+            list={listId}
+            value={name}
+            maxLength={100}
+            placeholder="Such as Shop or Billing"
+            onChange={(event) => {
+              setName(event.target.value);
+              setProblem(null);
+            }}
+          />
+          {existing && <span className="topo-new">adds to it</span>}
+        </span>
+        <datalist id={listId}>
+          {draft.systems.map((one) => (
+            <option key={one.id} value={one.name} />
+          ))}
+        </datalist>
+      </label>
+
+      <div className="topo-field">
+        <span className="topo-field-label">Criticality</span>
+        <CriticalityChoice value={criticality} onChange={setCriticality} label="Criticality of the system" />
+        <p className="topo-field-help">
+          {existing
+            ? `The blocks join ${existing.name}${criticality ? `, which becomes ${criticality}` : ""}.`
+            : "A system is a frame around blocks that work together, such as everything behind the shop."}
+        </p>
+      </div>
+
+      {problem && (
+        <p className="topo-edit-problem" role="alert">
+          {problem}
+        </p>
+      )}
+
+      <div className="topo-dialog-actions">
+        <button type="button" className="button" onClick={() => onDialog(null)}>
+          Cancel
+        </button>
+        <button type="submit" className="button primary">
+          Group
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** What can be set on one selected block: its system, criticality, pin, and visibility. */
+function BlockPanel({
+  map,
+  draft,
+  node,
+  onChange,
+  onSelect,
+  onConnectFrom,
+  placeOf,
+}: TopologyEditSideProps & { node: TopologyNode }) {
+  const setting = nodeSetting(draft, node.id);
+  const systemId = useId();
+  const pinned = node.pinned;
+
+  return (
+    <section className="topo-edit-card" aria-labelledby={`${systemId}-title`}>
+      <header className="topo-side-head">
+        <h2 id={`${systemId}-title`} className="topo-caps">
+          Selected block
+        </h2>
+        <HelpTip label="the selected block in edit mode">
+          Put the block in a system, say how much it matters, pin it where you want it, or hide it. Changes show on the
+          map at once and are saved for everyone with Save.
+        </HelpTip>
+      </header>
+      <div className="topo-who">
+        <span className="topo-who-icon">
+          <TopologyIcon name={iconOf(node)} size={18} />
+        </span>
+        <div>
+          <h3>{node.name}</h3>
+          <p>
+            {[node.declared ? "Declared · no telemetry" : node.label, node.environment].filter(Boolean).join(" · ")}
+          </p>
+        </div>
+      </div>
+
+      <label className="topo-field" htmlFor={systemId}>
+        <span className="topo-field-label">System</span>
+        <select
+          id={systemId}
+          className="topo-select"
+          value={setting.system ?? ""}
+          onChange={(event) => onChange(setNode(draft, node.id, { system: event.target.value || null }))}
+        >
+          <option value="">No system</option>
+          {draft.systems.map((one) => (
+            <option key={one.id} value={one.id}>
+              {one.name}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <div className="topo-field">
+        <span className="topo-field-label">Criticality</span>
+        <CriticalityChoice
+          value={setting.criticality}
+          onChange={(criticality) => onChange(setNode(draft, node.id, { criticality }))}
+          label={`Criticality of ${node.name}`}
+        />
+      </div>
+
+      <div className="topo-field">
+        <span className="topo-field-label">Place</span>
+        {pinned ? (
+          <p className="topo-edit-place">
+            <TopologyIcon name="pin" className="accent" />
+            Pinned at {Math.round(pinned.x)}, {Math.round(pinned.y)}
+            <button
+              type="button"
+              className="button small"
+              onClick={() => onChange(setNode(draft, node.id, { pinned: null }))}
+            >
+              Unpin
+            </button>
+          </p>
+        ) : (
+          <p className="topo-field-help">
+            Placed by the layout. Drag it, or move it with the arrow keys, to pin it.
+            <button
+              type="button"
+              className="button small"
+              onClick={() => {
+                const place = placeOf(node.id);
+
+                if (place) {
+                  onChange(setNode(draft, node.id, { pinned: place }));
+                }
+              }}
+            >
+              Pin here
+            </button>
+          </p>
+        )}
+      </div>
+
+      <div className="topo-dialog-actions">
+        <button type="button" className="button" onClick={() => onConnectFrom(node.id)}>
+          <TopologyIcon name="connect" />
+          Connect from here
+        </button>
+        <button
+          type="button"
+          className="button"
+          onClick={() => {
+            onChange(setNode(draft, node.id, { hidden: true }));
+            onSelect(null);
+          }}
+        >
+          <TopologyIcon name="hide" />
+          Hide
+        </button>
+      </div>
+      {node.declared && (
+        <p className="topo-hint">
+          Only declared edges name {node.name}; it leaves the map with the last of them.{" "}
+          {map.edges.filter((edge) => edge.from === node.id || edge.to === node.id).length} on the map now.
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** What can be done with several selected blocks: group them, or hide them. */
+function BlocksPanel({
+  draft,
+  nodes,
+  onChange,
+  onSelect,
+  onDialog,
+}: TopologyEditSideProps & { nodes: TopologyNode[] }) {
+  return (
+    <section className="topo-edit-card" aria-labelledby="topo-edit-blocks">
+      <header className="topo-side-head">
+        <h2 id="topo-edit-blocks" className="topo-caps">
+          {nodes.length} blocks selected
+        </h2>
+        <HelpTip label="the selected blocks">
+          Group them into a system, or hide them. Shift and a click adds a block or takes it out of the selection.
+        </HelpTip>
+      </header>
+      <ul className="topo-edit-list">
+        {nodes.map((node) => (
+          <li key={node.id}>
+            <TopologyIcon name={iconOf(node)} />
+            <span>{node.name}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="topo-dialog-actions">
+        <button
+          type="button"
+          className="button primary"
+          onClick={() => onDialog({ kind: "group", ids: nodes.map((node) => node.id) })}
+        >
+          <TopologyIcon name="group" />
+          Group…
+        </button>
+        <button
+          type="button"
+          className="button"
+          onClick={() => {
+            onChange(
+              setNodes(
+                draft,
+                nodes.map((node) => node.id),
+                { hidden: true },
+              ),
+            );
+            onSelect(null);
+          }}
+        >
+          <TopologyIcon name="hide" />
+          Hide
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/** A selected edge: a declared one can be edited or deleted; one from telemetry says why it cannot. */
+function EdgePanel({
+  draft,
+  edge,
+  byId,
+  onChange,
+  onSelect,
+  onDialog,
+}: TopologyEditSideProps & { edge: Topology["edges"][number]; byId: Map<string, TopologyNode> }) {
+  const from = byId.get(edge.from)?.name ?? edge.from;
+  const to = byId.get(edge.to)?.name ?? edge.to;
+  const declared = draft.edges.find((one) => sameEdge(one, edge));
+
+  return (
+    <section className="topo-edit-card" aria-labelledby="topo-edit-edge">
+      <header className="topo-side-head">
+        <h2 id="topo-edit-edge" className="topo-caps">
+          {declared ? "Declared edge" : "Edge from telemetry"}
+        </h2>
+        <HelpTip label="the selected edge">
+          {declared
+            ? "Declared by hand: edit what it is, how much it matters, and why it is there, or delete it with the Delete key."
+            : "Telemetry shows this dependency, so it cannot be edited or deleted. Hide one of its blocks to leave it out."}
+        </HelpTip>
+      </header>
+      <p className="topo-edit-sentence">{edgeSentence(edge, from, to)}</p>
+      {declared ? (
+        <div className="topo-dialog-actions">
+          <button
+            type="button"
+            className="button primary"
+            onClick={() => onDialog({ kind: "dependency", from: declared.from, to: declared.to, replacing: declared })}
+          >
+            <TopologyIcon name="edit" />
+            Edit…
+          </button>
+          <button
+            type="button"
+            className="button danger"
+            onClick={() => {
+              onChange(removeEdge(draft, declared));
+              onSelect(null);
+            }}
+          >
+            Delete
+          </button>
+        </div>
+      ) : (
+        <p className="topo-hint">
+          From telemetry: solid, drawn from what {from} sends. It can be hidden with one of its blocks, not deleted or
+          edited.
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** A selected system: its name, its criticality, its blocks, each of which can be moved out, and removing it. */
+function SystemPanel({
+  map,
+  draft,
+  system,
+  onChange,
+  onSelect,
+}: TopologyEditSideProps & { system: TopologyCatalog["systems"][number] }) {
+  const nameId = useId();
+  const [name, setName] = useState(system.name);
+  const [problem, setProblem] = useState<string | null>(null);
+  const members = map.nodes.filter((node) => node.system === system.id);
+  const rename = (event: FormEvent) => {
+    event.preventDefault();
+    const trimmed = name.trim();
+
+    if (!trimmed || trimmed.length > 100) {
+      setProblem("A system's name has 1 to 100 characters.");
+
+      return;
+    }
+
+    if (draft.systems.some((one) => one.id !== system.id && one.name.toLowerCase() === trimmed.toLowerCase())) {
+      setProblem(`Another system is called ${trimmed}.`);
+
+      return;
+    }
+
+    if (trimmed !== system.name) {
+      onChange(changeSystem(draft, system.id, { name: trimmed }));
+    }
+  };
+
+  return (
+    <section className="topo-edit-card" aria-labelledby={`${nameId}-title`}>
+      <header className="topo-side-head">
+        <h2 id={`${nameId}-title`} className="topo-caps">
+          System
+        </h2>
+        <HelpTip label="the selected system">
+          A frame around blocks that work together. Rename it, say how much it matters, move blocks out, or remove it;
+          its blocks stay on the map.
+        </HelpTip>
+      </header>
+      <form className="topo-field" onSubmit={rename} noValidate>
+        <label className="topo-field-label" htmlFor={nameId}>
+          Name
+        </label>
+        <span className="topo-edit-rename">
+          <span className="topo-input">
+            <TopologyIcon name="group" className="accent" />
+            <input
+              id={nameId}
+              value={name}
+              maxLength={100}
+              onChange={(event) => {
+                setName(event.target.value);
+                setProblem(null);
+              }}
+            />
+          </span>
+          <button type="submit" className="button small" disabled={name.trim() === system.name}>
+            Rename
+          </button>
+        </span>
+        {problem && (
+          <span className="topo-edit-problem" role="alert">
+            {problem}
+          </span>
+        )}
+      </form>
+
+      <div className="topo-field">
+        <span className="topo-field-label">Criticality</span>
+        <CriticalityChoice
+          value={system.criticality}
+          onChange={(criticality) => onChange(changeSystem(draft, system.id, { criticality }))}
+          label={`Criticality of ${system.name}`}
+        />
+      </div>
+
+      <div className="topo-field">
+        <span className="topo-field-label">
+          {members.length} {members.length === 1 ? "block" : "blocks"}
+        </span>
+        {members.length === 0 ? (
+          <p className="topo-field-help">
+            Select blocks and pick Group, or choose this system on a block, to add them.
+          </p>
+        ) : (
+          <ul className="topo-edit-list">
+            {members.map((node) => (
+              <li key={node.id}>
+                <TopologyIcon name={iconOf(node)} />
+                <span>{node.name}</span>
+                <button
+                  type="button"
+                  className="button small quiet"
+                  aria-label={`Move ${node.name} out of ${system.name}`}
+                  onClick={() => onChange(setNode(draft, node.id, { system: null }))}
+                >
+                  Move out
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div className="topo-dialog-actions">
+        <button
+          type="button"
+          className="button danger"
+          onClick={() => {
+            onChange(removeSystem(draft, system.id));
+            onSelect(null);
+          }}
+        >
+          Remove system
+        </button>
+      </div>
+    </section>
+  );
+}

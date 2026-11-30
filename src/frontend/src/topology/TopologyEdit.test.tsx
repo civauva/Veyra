@@ -1,0 +1,405 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type * as client from "../api/client";
+import { api, ApiError } from "../api/client";
+import type { TopologyCatalog } from "../api/types";
+import { applyCatalog } from "./topologyCatalog";
+import { orderEventsId, shopCatalog, shopNodes, shopSeen, shopTopology } from "./testTopology";
+import { TopologyMap } from "./TopologyMap";
+
+vi.mock("../api/client", async (importOriginal) => {
+  const original = await importOriginal<typeof client>();
+
+  return { ...original, api: { topology: vi.fn(), topologyCatalog: vi.fn(), saveTopologyCatalog: vi.fn() } };
+});
+
+/** The catalog as the server keeps it: a save replaces it, and the map is drawn with it, as the server does. */
+let saved: TopologyCatalog;
+
+beforeEach(() => {
+  saved = shopCatalog;
+  vi.mocked(api.topology).mockImplementation(() => Promise.resolve(applyCatalog(shopSeen, saved)));
+  vi.mocked(api.topologyCatalog).mockImplementation(() => Promise.resolve(saved));
+  vi.mocked(api.saveTopologyCatalog).mockImplementation((catalog) => {
+    saved = catalog;
+
+    return Promise.resolve(catalog);
+  });
+});
+
+function renderMap() {
+  return render(
+    <MemoryRouter initialEntries={["/?range=1h"]}>
+      <TopologyMap />
+    </MemoryRouter>,
+  );
+}
+
+/** A block's card on the map, by its name. */
+function card(name: string): HTMLElement {
+  return screen.getByRole("button", { name: new RegExp(`^${name.replace(".", "\\.")},`) });
+}
+
+/** Opens the map and enters edit mode. */
+async function startEditing() {
+  const user = userEvent.setup();
+  const view = renderMap();
+
+  await user.click(await screen.findByRole("button", { name: "Edit topology" }));
+  await screen.findByRole("toolbar", { name: "Edit the topology" });
+
+  return { user, ...view };
+}
+
+/** The bar of edit mode. */
+function bar(): HTMLElement {
+  return screen.getByRole("toolbar", { name: "Edit the topology" });
+}
+
+describe("TopologyMap in edit mode", () => {
+  it("TopologyMap_NotAnEditor_ShowsNoEdit", async () => {
+    vi.mocked(api.topology).mockResolvedValue({ ...shopTopology, mayEdit: false });
+    renderMap();
+
+    await screen.findByRole("button", { name: /^orders-api,/ });
+
+    expect(screen.queryByRole("button", { name: "Edit topology" })).not.toBeInTheDocument();
+  });
+
+  it("TopologyMap_ViewMode_ShowsWhatWasSetByHand", async () => {
+    const { container } = renderMap();
+
+    await screen.findByRole("button", { name: /^orders-api,/ });
+
+    const declared = container.querySelector(`[data-edge="${shopNodes.orders.id}->${orderEventsId}#writes"]`);
+    expect(declared).toHaveClass("topo-edge", "declared");
+    expect(screen.getByText("writes · declared")).toBeInTheDocument();
+    expect(card("order-events")).toHaveClass("declared");
+    expect(within(card("order-events")).getByText("Declared")).toBeInTheDocument();
+    expect(within(card("order-events")).getByText("no telemetry")).toBeInTheDocument();
+    expect(within(card("orders-api")).getByText("Critical")).toBeInTheDocument();
+    expect(within(card("billing-worker")).getByText("Low")).toBeInTheDocument();
+    expect(within(card("catalog-api")).queryByText(/Critical|Normal|Low/)).not.toBeInTheDocument();
+    expect(container.querySelector('[data-frame="system:sys-1"]')).toHaveTextContent("Shop 7 blocksCritical");
+    expect(container.querySelector('[data-frame="system:sys-2"]')).toHaveTextContent("Billing 4 blocksNormal");
+    expect(container.querySelector(`[data-edge="${shopNodes.agent.id}->${shopNodes.ordersDb.id}"]`)).toHaveClass(
+      "reads",
+    );
+    expect(within(card("agent-sql-01")).getByText("reads 1 database")).toBeInTheDocument();
+  });
+
+  it("TopologyMap_PinnedAndHidden_ArePlacedAndListed", async () => {
+    saved = {
+      ...shopCatalog,
+      nodes: [
+        ...shopCatalog.nodes,
+        { id: shopNodes.app01.id, system: null, criticality: null, pinned: { x: 700, y: 900 }, hidden: false },
+        { id: shopNodes.sql01.id, system: null, criticality: null, pinned: null, hidden: true },
+      ],
+    };
+    const { container } = renderMap();
+
+    await screen.findByRole("button", { name: /^orders-api,/ });
+
+    const pinned = card("app-01");
+    expect(pinned.querySelector(".topo-pin")).not.toBeNull();
+    expect(pinned.querySelector(".topo-card")).toHaveAttribute("x", "700");
+    expect(pinned.querySelector(".topo-card")).toHaveAttribute("y", "900");
+    expect(screen.queryByRole("button", { name: /^sql-01,/ })).not.toBeInTheDocument();
+    const tray = screen.getByRole("region", { name: "Hidden blocks" });
+    expect(tray).toHaveTextContent("Hidden · 1");
+    expect(tray).toHaveTextContent("sql-01");
+    // Show is for edit mode only.
+    expect(within(tray).queryByRole("button", { name: "Show sql-01" })).not.toBeInTheDocument();
+    expect(container.querySelector(".topo-svg.editing")).toBeNull();
+  });
+
+  it("TopologyMap_Connect_AddsADeclaredEdgeAndSavePutsTheCatalog", async () => {
+    const { user, container } = await startEditing();
+
+    expect(api.topologyCatalog).toHaveBeenCalledTimes(1);
+    await user.click(within(bar()).getByRole("button", { name: "Connect" }));
+    await user.click(card("payments-api"));
+    await user.click(card("catalog-db"));
+
+    const dialog = screen.getByRole("dialog", { name: "New dependency" });
+    expect(within(dialog).getByText("payments-api")).toBeInTheDocument();
+    expect(within(dialog).getByRole("combobox")).toHaveValue("catalog-db");
+    await user.click(within(dialog).getByRole("button", { name: "reads" }));
+    expect(within(dialog).getByText("payments-api reads data from catalog-db")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Critical" }));
+    await user.type(within(dialog).getByPlaceholderText("Why it is there, such as a fallback"), "Prices for refunds");
+    await user.click(within(dialog).getByRole("button", { name: "Add dependency" }));
+
+    const id = `${shopNodes.payments.id}->${shopNodes.catalogDb.id}#reads`;
+    expect(container.querySelector(`[data-edge="${id}"]`)).toHaveClass("declared");
+    expect(screen.getByText("reads · declared")).toBeInTheDocument();
+    expect(within(bar()).getByText("1 change")).toBeInTheDocument();
+    expect(api.saveTopologyCatalog).not.toHaveBeenCalled();
+
+    await user.click(within(bar()).getByRole("button", { name: "Save" }));
+
+    expect(api.saveTopologyCatalog).toHaveBeenCalledWith({
+      ...shopCatalog,
+      edges: [
+        ...shopCatalog.edges,
+        {
+          from: shopNodes.payments.id,
+          to: shopNodes.catalogDb.id,
+          kind: "reads",
+          criticality: "critical",
+          note: "Prices for refunds",
+        },
+      ],
+    });
+    await waitFor(() => expect(screen.queryByRole("toolbar", { name: "Edit the topology" })).not.toBeInTheDocument());
+    // The map is read again, and the server's answer draws the new edge.
+    await waitFor(() => expect(vi.mocked(api.topology).mock.calls.length).toBeGreaterThan(1));
+    expect(container.querySelector(`[data-edge="${id}"]`)).toHaveClass("declared");
+  });
+
+  it("TopologyMap_ConnectToANewName_AddsADeclaredBlock", async () => {
+    const { user } = await startEditing();
+
+    await user.click(within(bar()).getByRole("button", { name: "Connect" }));
+    await user.click(card("payments-api"));
+    await user.click(screen.getByRole("button", { name: "name one outside the map" }));
+
+    const dialog = screen.getByRole("dialog", { name: "New dependency" });
+    await user.type(within(dialog).getByRole("combobox"), "adyen.com");
+    expect(within(dialog).getByText("new external")).toBeInTheDocument();
+    // The map draws what the dialog would add before it is added.
+    expect(card("adyen.com")).toHaveClass("fresh");
+    expect(screen.getByText("calls · new")).toBeInTheDocument();
+    expect(within(bar()).getByText("No changes")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Add dependency" }));
+
+    expect(card("adyen.com")).toHaveClass("declared");
+    expect(card("adyen.com")).not.toHaveClass("fresh");
+    await user.click(within(bar()).getByRole("button", { name: "Save" }));
+    expect(vi.mocked(api.saveTopologyCatalog).mock.calls[0]?.[0].edges).toContainEqual({
+      from: shopNodes.payments.id,
+      to: "external::adyen.com",
+      kind: "calls",
+      criticality: null,
+      note: null,
+    });
+    // The new outside block joins the system of the block that depends on it.
+    expect(vi.mocked(api.saveTopologyCatalog).mock.calls[0]?.[0].nodes).toContainEqual({
+      id: "external::adyen.com",
+      system: "sys-2",
+      criticality: null,
+      pinned: null,
+      hidden: false,
+    });
+  });
+
+  it("TopologyMap_EscapeWhileConnecting_CancelsIt", async () => {
+    const { user, container } = await startEditing();
+
+    await user.click(within(bar()).getByRole("button", { name: "Connect" }));
+    await user.click(card("payments-api"));
+    expect(screen.getByRole("status")).toHaveTextContent("From payments-api");
+    fireEvent.pointerMove(container.querySelector(".topo-svg") as Element, { clientX: 300, clientY: 300 });
+    expect(container.querySelector(".topo-edge.pending")).not.toBeNull();
+
+    await user.keyboard("{Escape}");
+
+    expect(container.querySelector(".topo-edge.pending")).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("Pick the block that depends on another.");
+    await user.click(card("catalog-db"));
+    expect(screen.queryByRole("dialog", { name: "New dependency" })).not.toBeInTheDocument();
+  });
+
+  it("TopologyMap_Group_MakesASystemOfTheSelectedBlocks", async () => {
+    const { user, container } = await startEditing();
+
+    expect(within(bar()).getByRole("button", { name: "Group" })).toBeDisabled();
+    await user.click(card("app-01"));
+    await user.keyboard("{Shift>}");
+    await user.click(card("sql-01"));
+    await user.keyboard("{/Shift}");
+    expect(screen.getByRole("heading", { name: "2 blocks selected" })).toBeInTheDocument();
+    await user.click(within(bar()).getByRole("button", { name: "Group" }));
+
+    const dialog = screen.getByRole("dialog", { name: "Group into a system" });
+    await user.type(within(dialog).getByRole("combobox"), "Infrastructure");
+    await user.click(within(dialog).getByRole("button", { name: "Low" }));
+    await user.click(within(dialog).getByRole("button", { name: "Group" }));
+
+    expect(container.querySelector('[data-frame="system:sys-3"]')).toHaveTextContent("Infrastructure 2 blocksLow");
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Infrastructure");
+
+    await user.click(within(bar()).getByRole("button", { name: "Save" }));
+    const put = vi.mocked(api.saveTopologyCatalog).mock.calls[0]?.[0];
+    expect(put?.systems).toContainEqual({ id: "sys-3", name: "Infrastructure", criticality: "low" });
+    expect(put?.nodes).toContainEqual({
+      id: shopNodes.app01.id,
+      system: "sys-3",
+      criticality: null,
+      pinned: null,
+      hidden: false,
+    });
+  });
+
+  it("TopologyMap_System_RenamesAndRemoves", async () => {
+    const { user, container } = await startEditing();
+
+    await user.click(screen.getByRole("button", { name: "Billing, system" }));
+    const name = screen.getByRole("textbox", { name: "Name" });
+    await user.clear(name);
+    await user.type(name, "Payments");
+    await user.click(screen.getByRole("button", { name: "Rename" }));
+    expect(container.querySelector('[data-frame="system:sys-2"]')).toHaveTextContent("Payments 4 blocks");
+
+    await user.click(screen.getByRole("button", { name: "Move billing-worker out of Payments" }));
+    expect(container.querySelector('[data-frame="system:sys-2"]')).toHaveTextContent("Payments 3 blocks");
+
+    await user.click(screen.getByRole("button", { name: "Remove system" }));
+    expect(container.querySelector('[data-frame="system:sys-2"]')).toBeNull();
+    expect(card("payments-api")).toBeInTheDocument();
+    expect(within(bar()).getByText("3 changes")).toBeInTheDocument();
+  });
+
+  it("TopologyMap_Criticality_SetsTheBadge", async () => {
+    const { user } = await startEditing();
+
+    await user.click(card("catalog-api"));
+    await user.click(screen.getByRole("button", { name: "Critical" }));
+
+    expect(within(card("catalog-api")).getByText("Critical")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Normal" }));
+
+    expect(within(card("catalog-api")).queryByText(/Critical|Normal/)).not.toBeInTheDocument();
+  });
+
+  it("TopologyMap_HideAndShow_MoveABlockToTheTrayAndBack", async () => {
+    const { user } = await startEditing();
+
+    await user.click(card("catalog-api"));
+    await user.click(within(bar()).getByRole("button", { name: "Hide" }));
+
+    expect(screen.queryByRole("button", { name: /^catalog-api,/ })).not.toBeInTheDocument();
+    const tray = screen.getByRole("region", { name: "Hidden blocks" });
+    expect(tray).toHaveTextContent("Hidden · 1");
+
+    await user.click(within(tray).getByRole("button", { name: "Show catalog-api" }));
+
+    expect(card("catalog-api")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Hidden blocks" })).not.toBeInTheDocument();
+    expect(within(bar()).getByText("2 changes")).toBeInTheDocument();
+  });
+
+  it("TopologyMap_UndoAndRedo_StepThroughTheChanges", async () => {
+    const { user } = await startEditing();
+
+    expect(within(bar()).getByRole("button", { name: "Undo" })).toBeDisabled();
+    await user.click(card("catalog-api"));
+    await user.click(within(bar()).getByRole("button", { name: "Hide" }));
+    expect(screen.queryByRole("button", { name: /^catalog-api,/ })).not.toBeInTheDocument();
+
+    await user.click(within(bar()).getByRole("button", { name: "Undo" }));
+    expect(card("catalog-api")).toBeInTheDocument();
+    expect(within(bar()).getByText("No changes")).toBeInTheDocument();
+
+    await user.click(within(bar()).getByRole("button", { name: "Redo" }));
+    expect(screen.queryByRole("button", { name: /^catalog-api,/ })).not.toBeInTheDocument();
+
+    await user.keyboard("{Control>}z{/Control}");
+    expect(card("catalog-api")).toBeInTheDocument();
+
+    await user.keyboard("{Control>}y{/Control}");
+    expect(screen.queryByRole("button", { name: /^catalog-api,/ })).not.toBeInTheDocument();
+  });
+
+  it("TopologyMap_DragABlock_PinsItWhereItIsLetGo", async () => {
+    const { user } = await startEditing();
+
+    const catalog = card("catalog-api");
+    const before = catalog.querySelector(".topo-card");
+    const x = Number(before?.getAttribute("x"));
+    const y = Number(before?.getAttribute("y"));
+    fireEvent.pointerDown(catalog, { button: 0, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(window, { clientX: 140, clientY: 160 });
+    fireEvent.pointerMove(window, { clientX: 160, clientY: 190 });
+    fireEvent.pointerUp(window, { clientX: 160, clientY: 190 });
+
+    const after = card("catalog-api");
+    expect(after.querySelector(".topo-card")).toHaveAttribute("x", String(x + 60));
+    expect(after.querySelector(".topo-card")).toHaveAttribute("y", String(y + 90));
+    expect(after.querySelector(".topo-pin")).not.toBeNull();
+    expect(screen.getByText(`Pinned at ${x + 60}, ${y + 90}`)).toBeInTheDocument();
+
+    await user.click(within(bar()).getByRole("button", { name: "Save" }));
+    expect(vi.mocked(api.saveTopologyCatalog).mock.calls[0]?.[0].nodes).toContainEqual({
+      id: shopNodes.catalog.id,
+      system: "sys-1",
+      criticality: null,
+      pinned: { x: x + 60, y: y + 90 },
+      hidden: false,
+    });
+  });
+
+  it("TopologyMap_Unpin_PutsTheBlockBackInTheLayout", async () => {
+    const { user } = await startEditing();
+
+    await user.click(card("catalog-api"));
+    await user.click(screen.getByRole("button", { name: "Pin here" }));
+    expect(card("catalog-api").querySelector(".topo-pin")).not.toBeNull();
+    expect(within(bar()).getByRole("button", { name: "Unpin" })).toBeInTheDocument();
+
+    await user.click(within(bar()).getByRole("button", { name: "Unpin" }));
+
+    expect(card("catalog-api").querySelector(".topo-pin")).toBeNull();
+  });
+
+  it("TopologyMap_DeclaredEdge_DeletesWithTheDeleteKey", async () => {
+    const { user, container } = await startEditing();
+
+    const edge = screen.getByRole("button", { name: /^orders-api writes order-events/ });
+    await user.click(edge);
+    expect(screen.getByRole("heading", { name: "Declared edge" })).toBeInTheDocument();
+
+    await user.keyboard("{Delete}");
+
+    expect(container.querySelector(`[data-edge="${shopNodes.orders.id}->${orderEventsId}#writes"]`)).toBeNull();
+    expect(screen.queryByRole("button", { name: /^order-events,/ })).not.toBeInTheDocument();
+    expect(within(bar()).getByText("1 change")).toBeInTheDocument();
+  });
+
+  it("TopologyMap_Cancel_AsksAndDiscardsTheChanges", async () => {
+    const { user } = await startEditing();
+
+    await user.click(card("catalog-api"));
+    await user.click(within(bar()).getByRole("button", { name: "Hide" }));
+    await user.click(within(bar()).getByRole("button", { name: "Cancel" }));
+
+    expect(within(bar()).getByText("Discard 1 change?")).toBeInTheDocument();
+    await user.click(within(bar()).getByRole("button", { name: "Keep editing" }));
+    expect(screen.queryByRole("button", { name: /^catalog-api,/ })).not.toBeInTheDocument();
+
+    await user.click(within(bar()).getByRole("button", { name: "Cancel" }));
+    await user.click(within(bar()).getByRole("button", { name: "Discard" }));
+
+    expect(screen.queryByRole("toolbar", { name: "Edit the topology" })).not.toBeInTheDocument();
+    expect(card("catalog-api")).toBeInTheDocument();
+    expect(api.saveTopologyCatalog).not.toHaveBeenCalled();
+  });
+
+  it("TopologyMap_SaveRefused_ShowsTheProblemBesideSave", async () => {
+    vi.mocked(api.saveTopologyCatalog).mockRejectedValue(new ApiError(400, "Two systems share the name Shop."));
+    const { user } = await startEditing();
+
+    await user.click(card("catalog-api"));
+    await user.click(within(bar()).getByRole("button", { name: "Hide" }));
+    await user.click(within(bar()).getByRole("button", { name: "Save" }));
+
+    expect(await within(bar()).findByRole("alert")).toHaveTextContent("Two systems share the name Shop.");
+    expect(bar()).toBeInTheDocument();
+    expect(within(bar()).getByText("1 change")).toBeInTheDocument();
+  });
+});

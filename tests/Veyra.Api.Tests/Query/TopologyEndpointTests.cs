@@ -1,0 +1,186 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Veyra.Core.Traces;
+using Veyra.Testing;
+
+namespace Veyra.Api.Tests.Query;
+
+/// <summary>The topology over the API: spans stored, then the map of who calls whom (VEY-125, ADR 0043).</summary>
+[Collection(PostgresGroup.Name)]
+public class TopologyEndpointTests(PostgresFixture postgres)
+{
+    [Fact]
+    public async Task Get_AfterSpans_AnswersTheMapAndAFocus()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        var now = DateTimeOffset.UtcNow.AddMinutes(-2);
+        await factory.Services.GetRequiredService<ISpanWriter>().WriteAsync(
+        [
+            Span("a1", null, "shop-web", SpanKind.Server, now),
+            Span("a2", "a1", "shop-web", SpanKind.Client, now, ("server.address", "orders-api")),
+            Span("b1", "a2", "orders-api", SpanKind.Server, now),
+            Span(
+                "b2",
+                "b1",
+                "orders-api",
+                SpanKind.Client,
+                now,
+                ("db.system.name", "postgresql"),
+                ("server.address", "pg-01")),
+        ], CancellationToken.None);
+
+        var map = await admin.GetFromJsonAsync<JsonElement>("/api/v1/topology?environment=production");
+        var focus = await admin.GetFromJsonAsync<JsonElement>(
+            $"/api/v1/topology?environment=production&focus={Uri.EscapeDataString("service:production:orders-api")}");
+
+        var nodes = map.GetProperty("nodes").EnumerateArray()
+            .Select(node => node.GetProperty("id").GetString())
+            .ToList();
+        Assert.Contains("service:production:shop-web", nodes);
+        Assert.Contains("service:production:orders-api", nodes);
+        Assert.Contains("database:production:postgresql pg-01", nodes);
+        Assert.Equal(2, map.GetProperty("edges").GetArrayLength());
+        Assert.Equal(
+            ["service:production:shop-web"],
+            focus.GetProperty("focus").GetProperty("blastRadius").EnumerateArray().Select(id => id.GetString()));
+        Assert.Equal(
+            ["database:production:postgresql pg-01"],
+            focus.GetProperty("focus").GetProperty("suspects").EnumerateArray().Select(id => id.GetString()));
+    }
+
+    [Fact]
+    public async Task Get_WindowTooLong_Returns400()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+
+        using var response = await admin.GetAsync(new Uri(
+            "/api/v1/topology?from=2026-01-01T00:00:00Z&to=2026-03-01T00:00:00Z",
+            UriKind.Relative));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task SaveCatalog_Editor_SavesIt_AndTheMapShowsIt()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        var catalog = new
+        {
+            systems = new[] { new { id = "sys-1", name = "Shop", criticality = "critical" } },
+            nodes = new[]
+            {
+                new
+                {
+                    id = "external::adyen.com",
+                    system = "sys-1",
+                    criticality = (string?)null,
+                    pinned = new { x = 400, y = 120 },
+                    hidden = false,
+                },
+            },
+            edges = new[]
+            {
+                new
+                {
+                    from = "service:production:payments-api",
+                    to = "external::adyen.com",
+                    kind = "calls",
+                    criticality = "critical",
+                    note = "Fallback",
+                },
+            },
+        };
+
+        using var saved = await admin.PutAsJsonAsync("/api/v1/topology/catalog", catalog);
+        var back = await admin.GetFromJsonAsync<JsonElement>("/api/v1/topology/catalog");
+        var map = await admin.GetFromJsonAsync<JsonElement>("/api/v1/topology");
+
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        Assert.Equal("Shop", back.GetProperty("systems")[0].GetProperty("name").GetString());
+        Assert.True(map.GetProperty("mayEdit").GetBoolean());
+        var edge = Assert.Single(map.GetProperty("edges").EnumerateArray().ToList());
+        Assert.Equal(
+            ("declared", "Fallback"),
+            (edge.GetProperty("source").GetString(), edge.GetProperty("note").GetString()));
+        var adyen = map.GetProperty("nodes")
+            .EnumerateArray()
+            .Single(node => node.GetProperty("id").GetString() == "external::adyen.com");
+        Assert.Equal(400, adyen.GetProperty("pinned").GetProperty("x").GetDouble());
+        Assert.Contains(
+            map.GetProperty("groups").EnumerateArray(),
+            group => group.GetProperty("kind").GetString() == "system");
+    }
+
+    [Fact]
+    public async Task SaveCatalog_BadCatalog_Returns400WithWhy_AndAViewerIsForbidden()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        using var user = await admin.PostAsJsonAsync(
+            "/api/v1/users",
+            new
+            {
+                email = "viewer@example.com",
+                displayName = "Viewer",
+                role = "Viewer",
+                password = "another long secret",
+            });
+        user.EnsureSuccessStatusCode();
+        using var viewer = await factory.CreateSignedInClientAsync("viewer@example.com", "another long secret");
+        var looping = new
+        {
+            systems = Array.Empty<object>(),
+            nodes = Array.Empty<object>(),
+            edges = new[]
+            {
+                new
+                {
+                    from = "service::a",
+                    to = "service::a",
+                    kind = "calls",
+                    criticality = (string?)null,
+                    note = (string?)null,
+                },
+            },
+        };
+
+        using var bad = await admin.PutAsJsonAsync("/api/v1/topology/catalog", looping);
+        using var forbidden = await viewer.PutAsJsonAsync("/api/v1/topology/catalog", looping);
+        var map = await viewer.GetFromJsonAsync<JsonElement>("/api/v1/topology");
+
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+        Assert.Contains("itself", await bad.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+        Assert.False(map.GetProperty("mayEdit").GetBoolean());
+    }
+
+    private static Span Span(
+        string id,
+        string? parent,
+        string service,
+        SpanKind kind,
+        DateTimeOffset at,
+        params (string Key, string Value)[] attributes) => new(
+        "0af7651916cd43dd8448eb211c80319c",
+        id.PadLeft(16, '0'),
+        parent?.PadLeft(16, '0'),
+        "call",
+        kind,
+        at,
+        TimeSpan.FromMilliseconds(20),
+        SpanStatus.Unset,
+        null,
+        service,
+        "production",
+        null,
+        attributes.ToDictionary(pair => pair.Key, pair => pair.Value),
+        new Dictionary<string, string> { ["service.name"] = service },
+        [],
+        [],
+        SpanDropped.None);
+}

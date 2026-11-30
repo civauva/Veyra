@@ -4,6 +4,7 @@ using Veyra.Core.Agents;
 using Veyra.Core.Security;
 using Veyra.Core.Telemetry;
 using Veyra.Ingestion.Activity;
+using Veyra.Ingestion.Flow;
 using Veyra.Ingestion.Otlp;
 
 namespace Veyra.Ingestion.Pipeline;
@@ -17,11 +18,13 @@ namespace Veyra.Ingestion.Pipeline;
 /// <param name="activity">The bounded queue to the database activity writer.</param>
 /// <param name="probes">Takes the probes' answers; it refuses them when its own bounded queue is full.</param>
 /// <param name="clock">The clock for records that carry no time.</param>
+/// <param name="flow">Counts what the queue accepted or refused, by sender (ADR 0045).</param>
 internal sealed class LogPipeline(
     LogQueue queue,
     ActivityQueue activity,
     IAgentProbeReports probes,
-    TimeProvider clock)
+    TimeProvider clock,
+    IngestionFlow? flow = null)
 {
     /// <summary>
     /// Accepts the records of one request from a sender whose key was already checked.
@@ -101,11 +104,18 @@ internal sealed class LogPipeline(
 
         if (!queue.TryEnqueue(logs))
         {
+            flow?.Refused(IngestSignal.Logs, key, logs, Origin);
+
             return new IngestResult(0, 0, null, QueueFull: true);
         }
 
+        flow?.Accepted(IngestSignal.Logs, key, logs, Origin);
+
         return new IngestResult(accepted.Count, records.Count - accepted.Count, reason, QueueFull: false);
     }
+
+    private static (string, string?, IReadOnlyDictionary<string, string>) Origin(LogRecord record) =>
+        (record.ServiceName, record.HostName, record.ResourceAttributes);
 
     private static bool IsProbeAnswer(LogRecord record) =>
         record.Attributes.TryGetValue(ActivityRecordMapper.KindAttribute, out var kind)

@@ -219,7 +219,9 @@ internal static class BrowserHttpEndpoint
         signal.Scrub(request, app);
 
         // The filter wrote every resource as the app's environment, which is the only one its key may send for.
-        var result = signal.Accept(request, new IngestionKeyCheck(true, app.AppId, [app.Environment]));
+        var result = signal.Accept(
+            request,
+            new IngestionKeyCheck(true, app.AppId, [app.Environment]) { FromBrowser = true });
 
         if (result.QueueFull)
         {

@@ -13,4 +13,10 @@ public sealed record IngestionKeyCheck(bool IsValid, Guid? KeyId, IReadOnlyList<
 {
     /// <summary>The result for a missing, unknown, revoked, or expired key.</summary>
     public static IngestionKeyCheck Invalid { get; } = new(false, null, null);
+
+    /// <summary>
+    /// Whether the records come from the browser endpoint (ADR 0038), where <see cref="KeyId"/> is the browser app;
+    /// the Data flow screen counts them as a browser app's (ADR 0045).
+    /// </summary>
+    public bool FromBrowser { get; init; }
 }

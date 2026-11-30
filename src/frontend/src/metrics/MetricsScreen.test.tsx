@@ -8,6 +8,7 @@ import { api, ApiError } from "../api/client";
 import type { AlertListItem } from "../api/types";
 import { App } from "../app/App";
 import { SessionProvider } from "../session/SessionProvider";
+import { focusOf, shopTopology } from "../topology/testTopology";
 import {
   durationChart,
   hostMetrics,
@@ -31,6 +32,7 @@ vi.mock("../api/client", async (importOriginal) => {
       metricsOverview: vi.fn(),
       hostMetrics: vi.fn(),
       serviceMetrics: vi.fn(),
+      topology: vi.fn(),
       traceRoutes: vi.fn(),
       metricNames: vi.fn(),
       metricChart: vi.fn(),
@@ -85,6 +87,9 @@ beforeEach(() => {
   vi.mocked(api.alertIgnores).mockResolvedValue([]);
   vi.mocked(api.currentSession).mockResolvedValue(viewer);
   vi.mocked(api.metricsOverview).mockResolvedValue(overview);
+  vi.mocked(api.topology).mockImplementation((params) =>
+    Promise.resolve(focusOf(shopTopology, params.get("focus") ?? "")),
+  );
   vi.mocked(api.hostMetrics).mockResolvedValue(hostMetrics);
   vi.mocked(api.serviceMetrics).mockResolvedValue(serviceMetrics);
   // What the service's requests called, from its traces (VEY-99): nothing yet.
@@ -579,6 +584,20 @@ describe("MetricsScreen", () => {
     await user.click(screen.getByRole("button", { name: "What 5xx answers means" }));
 
     expect(screen.getByRole("tooltip")).toHaveTextContent(/5xx/);
+  });
+
+  it("shows a service's dependencies in the Advanced view only", async () => {
+    const user = userEvent.setup();
+    renderAt("/metrics/services/orders-api?environment=production");
+
+    await screen.findByRole("region", { name: "Slowest routes" });
+    expect(screen.queryByRole("region", { name: "Dependencies" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Advanced" }));
+
+    const dependencies = await screen.findByRole("region", { name: "Dependencies" });
+    expect(await within(dependencies).findByRole("group", { name: "Dependencies of orders-api" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "What breaks if orders-api fails" })).toBeVisible();
   });
 
   it("explains what the chart of the chosen metric shows", async () => {

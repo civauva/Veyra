@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Veyra.Core.Flow;
 
 namespace Veyra.Alerting.Notifications;
 
@@ -16,11 +17,13 @@ namespace Veyra.Alerting.Notifications;
 /// <param name="options">The Alerting settings with the interval and the batch size.</param>
 /// <param name="clock">The clock behind the timer.</param>
 /// <param name="logger">Receives failures of the run itself, which are retried on the next tick.</param>
+/// <param name="work">Hears each run, for the Data flow screen (ADR 0045).</param>
 internal sealed partial class NotificationDispatch(
     IServiceProvider services,
     IOptionsMonitor<AlertingOptions> options,
     TimeProvider clock,
-    ILogger<NotificationDispatch> logger) : BackgroundService
+    ILogger<NotificationDispatch> logger,
+    IBackgroundWork? work = null) : BackgroundService
 {
     /// <summary>Dispatches now and then on every tick until Veyra stops.</summary>
     /// <param name="stoppingToken">Signals that Veyra is stopping.</param>
@@ -33,6 +36,8 @@ internal sealed partial class NotificationDispatch(
 
         do
         {
+            DeliveryBacklog? waiting = null;
+
             try
             {
                 var dispatcher = services.GetRequiredService<NotificationDispatcher>();
@@ -43,6 +48,8 @@ internal sealed partial class NotificationDispatch(
                     tried = await dispatcher.DispatchAsync(stoppingToken);
                 }
                 while (tried >= options.CurrentValue.Notifications.BatchSize);
+
+                waiting = await services.GetRequiredService<DeliveryStore>().CountWaitingAsync(stoppingToken);
 
                 if (failing)
                 {
@@ -63,6 +70,18 @@ internal sealed partial class NotificationDispatch(
                     failing = true;
                 }
             }
+
+            work?.Ran(new BackgroundRun(
+                "notification-delivery",
+                "Outbox delivery",
+                options.CurrentValue.Notifications.DispatchInterval,
+                clock.GetUtcNow(),
+                !failing,
+                waiting is { Retrying: > 0 } ? $"{waiting.Retrying} retrying"
+                    : waiting is { Pending: > 0 } ? $"{waiting.Pending} waiting" : null,
+                waiting is null
+                    ? null
+                    : new Dictionary<string, long> { ["pending"] = waiting.Pending, ["retrying"] = waiting.Retrying }));
         }
         while (await NextAsync(timer, stoppingToken));
     }

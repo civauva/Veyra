@@ -163,6 +163,9 @@ internal sealed class SpanStore(NpgsqlDataSource dataSource, IOptionsMonitor<Sto
             IngestSignal.Spans,
             spans.Select(span => (span.Start, span.Environment)),
             cancellationToken);
+
+        // Who calls whom, per minute, for the topology (ADR 0043), exact as the batch is.
+        await Calls.CallCounts.AddAsync(connection, spans, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
 

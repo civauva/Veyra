@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Veyra.Core.Flow;
 
 namespace Veyra.Access.Users;
 
@@ -12,10 +13,12 @@ namespace Veyra.Access.Users;
 /// <param name="services">The application services, for the clean-up.</param>
 /// <param name="clock">The clock for the hourly timer.</param>
 /// <param name="logger">Receives what was deleted and failures.</param>
+/// <param name="work">Hears each run, for the Data flow screen (ADR 0045).</param>
 internal sealed partial class AccessCleanupService(
     IServiceProvider services,
     TimeProvider clock,
-    ILogger<AccessCleanupService> logger) : BackgroundService
+    ILogger<AccessCleanupService> logger,
+    IBackgroundWork? work = null) : BackgroundService
 {
     private static readonly TimeSpan _interval = TimeSpan.FromHours(1);
 
@@ -28,9 +31,11 @@ internal sealed partial class AccessCleanupService(
 
         do
         {
+            var deleted = -1;
+
             try
             {
-                var deleted = await services.GetRequiredService<AccessCleanup>().RunAsync(stoppingToken);
+                deleted = await services.GetRequiredService<AccessCleanup>().RunAsync(stoppingToken);
 
                 if (deleted > 0)
                 {
@@ -41,6 +46,14 @@ internal sealed partial class AccessCleanupService(
             {
                 LogFailed(exception);
             }
+
+            work?.Ran(new BackgroundRun(
+                "access-cleanup",
+                "Sign-in cleanup",
+                _interval,
+                clock.GetUtcNow(),
+                deleted >= 0,
+                deleted > 0 ? $"deleted {deleted} old sign-ins" : null));
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }

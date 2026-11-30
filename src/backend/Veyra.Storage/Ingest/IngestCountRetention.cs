@@ -48,8 +48,26 @@ internal sealed partial class IngestCountRetention(
         await using var command = dataSource.CreateCommand(
             $"DELETE FROM storage.{IngestCounts.Table}_default WHERE minute < $1");
         command.Parameters.AddWithValue(new DateTimeOffset(firstDayKept.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero));
+        var deleted = await command.ExecuteNonQueryAsync(cancellationToken);
 
-        return new RetentionResult(dropped, await command.ExecuteNonQueryAsync(cancellationToken));
+        // The calls between services (ADR 0043) are kept as long as the spans they came from.
+        var firstCallDayKept = DateOnly.FromDateTime(now.UtcDateTime).AddDays(-Calls.CallCounts.Days);
+        var calls = await DailyPartitions.ListAsync(dataSource, Calls.CallCounts.Table, cancellationToken);
+
+        foreach (var (name, _, _) in calls.Where(partition => partition.Day < firstCallDayKept))
+        {
+            await using var drop = dataSource.CreateCommand($"DROP TABLE IF EXISTS storage.{name}");
+            await drop.ExecuteNonQueryAsync(cancellationToken);
+            dropped.Add(name);
+            LogDropped(name, Calls.CallCounts.Days);
+        }
+
+        await using var old = dataSource.CreateCommand(
+            $"DELETE FROM storage.{Calls.CallCounts.Table}_default WHERE minute < $1");
+        old.Parameters.AddWithValue(new DateTimeOffset(firstCallDayKept.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero));
+        deleted += await old.ExecuteNonQueryAsync(cancellationToken);
+
+        return new RetentionResult(dropped, deleted);
     }
 
     [LoggerMessage(

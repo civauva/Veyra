@@ -14,3 +14,5 @@ Written pages:
   TypeScript, SQL, the REST API, and tests.
 - [`methodology.md`](methodology.md) — how work is planned, built, delivered, and released.
 - [`releasing.md`](releasing.md) — version numbers, release notes, and cutting a release.
+- [`topology.md`](topology.md) — read the map of who depends on whom, edit what telemetry cannot see, and follow
+  the data flow into Veyra.

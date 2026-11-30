@@ -1,6 +1,8 @@
 using OpenTelemetry.Proto.Collector.Trace.V1;
 using Veyra.Core.Security;
+using Veyra.Core.Telemetry;
 using Veyra.Core.Traces;
+using Veyra.Ingestion.Flow;
 using Veyra.Ingestion.Otlp;
 
 namespace Veyra.Ingestion.Pipeline;
@@ -10,7 +12,8 @@ namespace Veyra.Ingestion.Pipeline;
 /// queued as it arrives; nothing waits for the rest of a trace (ADR 0014).
 /// </summary>
 /// <param name="queue">The bounded queue to the span writer.</param>
-internal sealed class SpanPipeline(SpanQueue queue)
+/// <param name="flow">Counts what the queue accepted or refused, by sender (ADR 0045).</param>
+internal sealed class SpanPipeline(SpanQueue queue, IngestionFlow? flow = null)
 {
     /// <summary>Maps, filters, and queues the spans of a request.</summary>
     /// <param name="request">The OTLP request.</param>
@@ -56,8 +59,12 @@ internal sealed class SpanPipeline(SpanQueue queue)
 
         if (!queue.TryEnqueue(accepted))
         {
+            flow?.Refused(IngestSignal.Spans, key, accepted, Origin);
+
             return new IngestResult(0, 0, null, QueueFull: true);
         }
+
+        flow?.Accepted(IngestSignal.Spans, key, accepted, Origin);
 
         return new IngestResult(
             accepted.Count,
@@ -65,4 +72,7 @@ internal sealed class SpanPipeline(SpanQueue queue)
             reasons.Count > 0 ? string.Join(" ", reasons) : null,
             QueueFull: false);
     }
+
+    private static (string, string?, IReadOnlyDictionary<string, string>) Origin(Span span) =>
+        (span.ServiceName, span.HostName, span.ResourceAttributes);
 }

@@ -1,6 +1,8 @@
 using OpenTelemetry.Proto.Collector.Metrics.V1;
 using Veyra.Core.Metrics;
 using Veyra.Core.Security;
+using Veyra.Core.Telemetry;
+using Veyra.Ingestion.Flow;
 using Veyra.Ingestion.Otlp;
 
 namespace Veyra.Ingestion.Pipeline;
@@ -11,7 +13,8 @@ namespace Veyra.Ingestion.Pipeline;
 /// </summary>
 /// <param name="queue">The bounded queue to the metric writer.</param>
 /// <param name="clock">The clock for points that carry no time.</param>
-internal sealed class MetricPipeline(MetricQueue queue, TimeProvider clock)
+/// <param name="flow">Counts what the queue accepted or refused, by sender (ADR 0045).</param>
+internal sealed class MetricPipeline(MetricQueue queue, TimeProvider clock, IngestionFlow? flow = null)
 {
     /// <summary>Accepts the points of one request from a sender whose key was already checked.</summary>
     /// <param name="request">The decoded OTLP request.</param>
@@ -57,8 +60,12 @@ internal sealed class MetricPipeline(MetricQueue queue, TimeProvider clock)
 
         if (!queue.TryEnqueue(accepted))
         {
+            flow?.Refused(IngestSignal.Points, key, accepted, Origin);
+
             return new IngestResult(0, 0, null, QueueFull: true);
         }
+
+        flow?.Accepted(IngestSignal.Points, key, accepted, Origin);
 
         var rejected = mapped.Refused + (mapped.Points.Count - accepted.Count);
 
@@ -68,4 +75,7 @@ internal sealed class MetricPipeline(MetricQueue queue, TimeProvider clock)
             reasons.Count > 0 ? string.Join(" ", reasons) : null,
             QueueFull: false);
     }
+
+    private static (string, string?, IReadOnlyDictionary<string, string>) Origin(MetricPoint point) =>
+        (point.ServiceName ?? "unknown_service", point.HostName, point.ResourceAttributes);
 }

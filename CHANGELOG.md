@@ -8,6 +8,17 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+### Added
+
+- Topology: the Overview's Advanced view maps who calls whom, from the traces, with each block's health, each
+  call's rate and errors, the hosts as frames, and a block's blast radius: what breaks if it fails, and what may be the
+  cause. A service's screen shows its own dependencies, two hops each way.
+- Topology edit mode: Editors draw the dependencies telemetry cannot see, group blocks into systems, mark what is
+  critical, pin blocks where they belong, and hide noise; Veyra agents show beside the databases they read.
+- Data flow: the Overview's Advanced view shows how telemetry moves through Veyra, from each kind of sender through
+  the receiver's queues into PostgreSQL and on to the screens, alerts, and notifications, with what was refused or
+  lost, the ingest lag, and Veyra's own background work.
+
 ## [0.5.10] - 2026-11-30
 
 A tuning advisor for SQL Server says what to change first, and agents on Windows hosts use far less CPU.

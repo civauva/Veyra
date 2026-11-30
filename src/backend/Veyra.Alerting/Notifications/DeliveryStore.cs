@@ -114,6 +114,25 @@ internal sealed class DeliveryStore(NpgsqlDataSource dataSource)
         return claimed;
     }
 
+    /// <summary>
+    /// Counts the deliveries still to be sent: never tried yet, and failed but to be tried again (ADR 0045).
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the count.</param>
+    /// <returns>The counts.</returns>
+    public async Task<DeliveryBacklog> CountWaitingAsync(CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand(
+            """
+            SELECT count(*) FILTER (WHERE attempts = 0), count(*) FILTER (WHERE attempts > 0)
+            FROM alerting.delivery
+            WHERE state = 0
+            """);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        await reader.ReadAsync(cancellationToken);
+
+        return new DeliveryBacklog(reader.GetInt64(0), reader.GetInt64(1));
+    }
+
     /// <summary>Settles a delivery the channel accepted.</summary>
     /// <param name="id">The delivery's ID.</param>
     /// <param name="status">The HTTP status of a webhook's response; <see langword="null"/> for email.</param>

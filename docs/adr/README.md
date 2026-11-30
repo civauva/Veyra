@@ -45,7 +45,9 @@ supersedes the old one and update both status lines.
 | [0037](0037-weekly-digest.md) | The weekly digest: alerts, job runs, and Veyra's own use, by email once a week | Accepted |
 | [0038](0038-browser-ingestion.md) | Browser ingestion: send-only keys per app, allowed sites, limits, and personal data removed | Accepted |
 | [0042](0042-browser-metrics.md) | Browser metrics: deltas added up into one series per page, and Web Vitals per page | Accepted |
+| [0043](0043-topology.md) | Topology: calls counted per minute from spans; a map in columns with health and blast radius | Accepted |
 | [0044](0044-query-tuning-advisor.md) | Query tuning advisor: rules over plans and figures, per statement and per server | Accepted |
+| [0045](0045-data-flow.md) | Data flow: ingestion measured in memory per sender and queue; background work reports its runs | Accepted |
 
 ## Template
 

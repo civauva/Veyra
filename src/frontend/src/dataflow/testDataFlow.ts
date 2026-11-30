@@ -1,0 +1,211 @@
+import type { DataFlow } from "../api/types";
+
+/** A gigabyte, as the stores' sizes are counted. */
+const gigabyte = 1024 ** 3;
+
+/**
+ * The data flow of the approved mockup (VEY-125 part 3): 4.70k records a second from 13 senders, the traces queue 91 %
+ * full and refusing the Collectors, 120 spans lost in the last hour, and the outbox retrying one notification.
+ */
+export const busyFlow: DataFlow = {
+  at: "2026-11-30T10:00:00Z",
+  since: "2026-11-30T08:12:00Z",
+  figures: {
+    receivedPerSecond: 4700,
+    senders: 13,
+    storedPerSecond: 4690,
+    averageBatch: 500,
+    refusedPerMinute: 42,
+    refusedReason: "traces queue is full",
+    lostLastHour: 120,
+    lostSignal: "traces",
+    lagSeconds: 0.4,
+  },
+  senders: [
+    {
+      kind: "sdk",
+      label: "OTel SDKs",
+      count: 6,
+      names: ["orders-api", "payments-api", "storefront-api", "catalog-api", "billing-worker"],
+      signals: ["logs", "traces", "metrics"],
+      perSecond: 1900,
+      refusedPerMinute: 0,
+      state: "ok",
+      href: "/resources/services",
+    },
+    {
+      kind: "collector",
+      label: "Collectors",
+      count: 4,
+      names: ["web-01", "web-02", "db-01", "docker-01"],
+      signals: ["metrics", "logs", "traces"],
+      perSecond: 2400,
+      refusedPerMinute: 42,
+      state: "caution",
+      href: "/resources/hosts",
+    },
+    {
+      kind: "agent",
+      label: "Veyra agents",
+      count: 2,
+      names: ["sql-01", "sql-02"],
+      signals: ["metrics", "logs"],
+      perSecond: 310,
+      refusedPerMinute: 0,
+      state: "ok",
+      href: "/settings?section=Agents",
+    },
+    {
+      kind: "browser",
+      label: "Browser apps",
+      count: 1,
+      names: ["shop-web"],
+      signals: ["logs", "traces"],
+      perSecond: 85,
+      refusedPerMinute: 0,
+      state: "ok",
+      href: "/settings?section=Browser",
+    },
+  ],
+  receiver: { endpoints: "HTTP 4318 · gRPC 4317", keysRefusedLastHour: 0 },
+  queues: [
+    {
+      signal: "logs",
+      label: "Logs queue",
+      queued: 11_500,
+      capacity: 50_000,
+      ratio: 0.23,
+      inPerSecond: 2100,
+      outPerSecond: 2100,
+      droppedLastHour: 0,
+      state: "ok",
+    },
+    {
+      signal: "metrics",
+      label: "Metrics queue",
+      queued: 4000,
+      capacity: 50_000,
+      ratio: 0.08,
+      inPerSecond: 1900,
+      outPerSecond: 1900,
+      droppedLastHour: 0,
+      state: "ok",
+    },
+    {
+      signal: "traces",
+      label: "Traces queue",
+      queued: 45_500,
+      capacity: 50_000,
+      ratio: 0.91,
+      inPerSecond: 700,
+      outPerSecond: 690,
+      droppedLastHour: 120,
+      state: "caution",
+    },
+  ],
+  writers: { count: 3, maxBatch: 500 },
+  storage: {
+    database: "veyra-db",
+    usedBytes: 96.4 * gigabyte,
+    stores: [
+      { signal: "logs", label: "Logs", usedBytes: 41.2 * gigabyte, retentionDays: 14, detail: "daily partitions" },
+      { signal: "metrics", label: "Metrics", usedBytes: 18.6 * gigabyte, retentionDays: 30, detail: "18.2k series" },
+      { signal: "traces", label: "Traces", usedBytes: 22 * gigabyte, retentionDays: 7, detail: "spans and job runs" },
+    ],
+  },
+  consumers: {
+    liveStreams: 7,
+    openAlerts: 3,
+    openWarnings: 1,
+    evaluationSeconds: 30,
+    pendingNotifications: 2,
+    retryingNotifications: 1,
+  },
+  work: [
+    {
+      id: "alert-evaluation",
+      name: "Alert evaluation",
+      schedule: "every 30 s",
+      lastRunAt: "2026-11-30T09:59:56Z",
+      detail: null,
+      state: "ok",
+    },
+    {
+      id: "notification-delivery",
+      name: "Outbox delivery",
+      schedule: "every 5 s",
+      lastRunAt: "2026-11-30T09:59:58Z",
+      detail: "1 retrying",
+      state: "caution",
+    },
+    {
+      id: "storage-maintenance",
+      name: "Partitions and retention",
+      schedule: "hourly",
+      lastRunAt: "2026-11-30T09:00:00Z",
+      detail: "dropped 3 partitions",
+      state: "ok",
+    },
+    {
+      id: "agent-probes",
+      name: "Agent supervision",
+      schedule: "every 15 s",
+      lastRunAt: "2026-11-30T09:59:50Z",
+      detail: "2 of 2 connected",
+      state: "ok",
+    },
+    {
+      id: "issue-tracking",
+      name: "Issue tracking",
+      schedule: "every 1 min",
+      lastRunAt: "2026-11-30T09:59:30Z",
+      detail: null,
+      state: "ok",
+    },
+    {
+      id: "digest",
+      name: "Weekly digest",
+      schedule: "weekly",
+      lastRunAt: null,
+      detail: null,
+      state: "unknown",
+    },
+  ],
+};
+
+/**
+ * A quiet flow after a restart: nothing refused or lost, the queues all but empty, and nothing written yet, so the
+ * batch and the lag are unknown.
+ */
+export const quietFlow: DataFlow = {
+  ...busyFlow,
+  figures: {
+    receivedPerSecond: 0,
+    senders: 0,
+    storedPerSecond: 0,
+    averageBatch: null,
+    refusedPerMinute: 0,
+    refusedReason: null,
+    lostLastHour: 0,
+    lostSignal: null,
+    lagSeconds: null,
+  },
+  senders: busyFlow.senders.map((sender) => ({
+    ...sender,
+    count: 0,
+    names: [],
+    signals: [],
+    perSecond: 0,
+    refusedPerMinute: 0,
+    state: "unknown",
+  })),
+  queues: busyFlow.queues.map((queue) => ({
+    ...queue,
+    queued: 0,
+    ratio: 0,
+    inPerSecond: 0,
+    outPerSecond: 0,
+    droppedLastHour: 0,
+    state: "ok",
+  })),
+};

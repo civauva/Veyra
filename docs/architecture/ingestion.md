@@ -70,6 +70,8 @@ flowchart LR
 - **Writing.** One background writer takes everything waiting, up to 5,000 records, and stores it with one binary
   `COPY`. A failed write is retried with pauses that double up to 30 seconds. The batch is never dropped while
   Veyra runs.
+- **Seeing it.** The Overview's **Data flow** tab shows each queue's depth, the requests refused for a full queue
+  and the records they held, and the senders they came from, as Veyra counts them in memory (ADR 0045).
 
 ## Metrics
 
@@ -201,6 +203,11 @@ Veyra answers success once records are queued, before they are written. That kee
   daily partitions, created with the others and dropped after 30 days, the longest range a screen offers, whatever
   the retention of the signals. Counting starts with the migration `V0010__create_ingest_counts.sql`; telemetry stored
   before it is not counted.
+- **Call counts (ADR 0043).** `storage.call_minute` holds, per minute, environment, calling service, and target
+  (another service, a database, a queue, or an HTTP host), the calls, their errors, and 14 latency buckets; a
+  service's own requests are rows with the target kind `inbound`. The span writer adds them in the batch's
+  transaction, as it adds the ingest counts, and they are kept 7 days, as the spans are. The topology reads them
+  through `ICallCounts` in `Veyra.Core`, never the spans.
 - **Job runs (ADR 0027).** `storage.job_run` holds one row per run of a job: its source (`trace` or `sqlagent`),
   block, environment, name, run ID, start, duration, status, steps, records, retries, trace, and message. The span
   writer adds a run for each root span of the batch that carries one of `Jobs:NameAttributes`, in the transaction of

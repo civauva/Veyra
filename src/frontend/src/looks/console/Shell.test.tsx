@@ -11,6 +11,7 @@ import { App } from "../../app/App";
 import { environmentChoicesOf, stormSnapshot } from "../../home/testSnapshots";
 import { overview } from "../../metrics/testMetrics";
 import { SessionProvider } from "../../session/SessionProvider";
+import { shopTopology } from "../../topology/testTopology";
 
 vi.mock("../../api/client", async (importOriginal) => {
   const original = await importOriginal<typeof client>();
@@ -23,6 +24,7 @@ vi.mock("../../api/client", async (importOriginal) => {
       currentSession: vi.fn(),
       signOut: vi.fn(),
       home: vi.fn(),
+      topology: vi.fn(),
       homeEnvironments: vi.fn(),
       searchLogs: vi.fn(),
       summarizeLogs: vi.fn(),
@@ -67,6 +69,7 @@ beforeEach(() => {
   localStorage.clear();
   vi.mocked(api.currentSession).mockResolvedValue(sessionAs("Viewer"));
   vi.mocked(api.home).mockResolvedValue(stormSnapshot);
+  vi.mocked(api.topology).mockResolvedValue(shopTopology);
   vi.mocked(api.alertIgnores).mockResolvedValue([]);
   vi.mocked(api.homeEnvironments).mockImplementation((search) =>
     Promise.resolve(environmentChoicesOf(stormSnapshot.environments, search)),

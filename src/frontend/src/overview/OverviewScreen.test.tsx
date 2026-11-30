@@ -1,22 +1,35 @@
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type * as client from "../api/client";
 import { api } from "../api/client";
 import { hostsList, servicesList } from "../resources/testResources";
+import { focusOf, shopCatalog, shopTopology } from "../topology/testTopology";
+import { busyFlow } from "../dataflow/testDataFlow";
 import { availabilityWords, OverviewScreen } from "./OverviewScreen";
 import { overview } from "./testOverview";
 
 vi.mock("../api/client", async (importOriginal) => {
   const original = await importOriginal<typeof client>();
 
-  return { ...original, api: { overview: vi.fn(), resourceServices: vi.fn(), resourceHosts: vi.fn() } };
+  return {
+    ...original,
+    api: {
+      overview: vi.fn(),
+      resourceServices: vi.fn(),
+      resourceHosts: vi.fn(),
+      topology: vi.fn(),
+      topologyCatalog: vi.fn(),
+      dataFlow: vi.fn(),
+    },
+  };
 });
 
-function renderOverview() {
+function renderOverview(path = "/") {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[path]}>
       <OverviewScreen />
     </MemoryRouter>,
   );
@@ -26,6 +39,13 @@ beforeEach(() => {
   vi.mocked(api.overview).mockResolvedValue(overview);
   vi.mocked(api.resourceServices).mockResolvedValue(servicesList);
   vi.mocked(api.resourceHosts).mockResolvedValue(hostsList);
+  vi.mocked(api.topology).mockImplementation((params) => {
+    const focus = params.get("focus");
+
+    return Promise.resolve(focus ? focusOf(shopTopology, focus) : shopTopology);
+  });
+  vi.mocked(api.dataFlow).mockResolvedValue(busyFlow);
+  localStorage.clear();
 });
 
 describe("OverviewScreen", () => {
@@ -157,5 +177,113 @@ describe("OverviewScreen", () => {
     ]) {
       expect(screen.getByRole("button", { name: `What ${name} means` })).toBeInTheDocument();
     }
+  });
+
+  it("OverviewScreen_Simple_ShowsTheTopologyStripAndNoTabs", async () => {
+    renderOverview();
+
+    const strip = await screen.findByRole("region", { name: "Topology" });
+    expect(strip).toHaveTextContent("13 blocks");
+    expect(strip).toHaveTextContent("3 degraded paths");
+    expect(strip).toHaveTextContent("orders-api → orders-db · 6.2% errors");
+    expect(strip).toHaveTextContent("9 blocks healthy");
+    expect(screen.queryByRole("tab", { name: "Topology" })).not.toBeInTheDocument();
+  });
+
+  it("OverviewScreen_SimpleStrip_OpensTheMapInAdvanced", async () => {
+    const user = userEvent.setup();
+    renderOverview();
+
+    await user.click(await screen.findByRole("button", { name: "Open the map in Advanced →" }));
+
+    expect(localStorage.getItem("veyra.view")).toBe("advanced");
+    expect(await screen.findByRole("tab", { name: "Topology" })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByRole("button", { name: /^orders-api,/ })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Figures" })).not.toBeInTheDocument();
+  });
+
+  it("OverviewScreen_Advanced_SwitchesBetweenTheBoardAndTheMap", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    const user = userEvent.setup();
+    renderOverview();
+
+    expect(await screen.findByRole("tab", { name: "Board" })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByRole("region", { name: "Figures" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Topology" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Topology" }));
+
+    expect(await screen.findByRole("region", { name: "Topology map" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Figures" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Board" }));
+
+    expect(await screen.findByRole("region", { name: "Figures" })).toBeInTheDocument();
+  });
+
+  it("OverviewScreen_TopologyTabInTheAddress_OpensTheMap", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    renderOverview("/?tab=topology&range=1h");
+
+    expect(await screen.findByRole("button", { name: /^orders-api,/ })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Topology" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("OverviewScreen_EditingTheMap_MarksTheHeader", async () => {
+    vi.mocked(api.topologyCatalog).mockResolvedValue(shopCatalog);
+    localStorage.setItem("veyra.view", "advanced");
+    const user = userEvent.setup();
+    renderOverview("/?tab=topology&range=1h");
+
+    expect(screen.queryByText("Editing")).not.toBeInTheDocument();
+
+    await user.click(await screen.findByRole("button", { name: "Edit topology" }));
+
+    expect(await screen.findByText("Editing")).toBeInTheDocument();
+    expect(screen.getByText("Editors and Admins can edit · Save applies it for everyone")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(screen.queryByText("Editing")).not.toBeInTheDocument();
+  });
+
+  it("OverviewScreen_DataFlowTab_ShowsTheFlowWithItsTools", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    const user = userEvent.setup();
+    renderOverview("/?range=1h");
+
+    await user.click(await screen.findByRole("tab", { name: "Data flow" }));
+
+    expect(screen.getByRole("tab", { name: "Data flow" })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByRole("region", { name: "Data flow" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pause" })).toBeInTheDocument();
+    expect(screen.getByText("How telemetry moves through Veyra itself.")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Figures" })).not.toBeInTheDocument();
+  });
+
+  it("OverviewScreen_Tabs_MoveWithTheArrowKeys", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    const user = userEvent.setup();
+    renderOverview("/?tab=topology");
+
+    const topology = await screen.findByRole("tab", { name: "Topology" });
+    topology.focus();
+    await user.keyboard("{ArrowRight}");
+
+    expect(screen.getByRole("tab", { name: "Data flow" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Data flow" })).toHaveFocus();
+
+    await user.keyboard("{ArrowRight}");
+
+    expect(screen.getByRole("tab", { name: "Board" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("OverviewScreen_SimpleView_KeepsNoDataFlowTab", async () => {
+    renderOverview("/?tab=flow");
+
+    expect(await screen.findByRole("region", { name: "Figures" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Data flow" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Data flow" })).not.toBeInTheDocument();
+    expect(api.dataFlow).not.toHaveBeenCalled();
   });
 });

@@ -6,9 +6,11 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Veyra.Core;
 using Veyra.Core.Agents;
+using Veyra.Core.Flow;
 using Veyra.Core.Settings;
 using Veyra.Core.Telemetry;
 using Veyra.Ingestion.Browser;
+using Veyra.Ingestion.Flow;
 using Veyra.Ingestion.Otlp;
 using Veyra.Ingestion.Pipeline;
 using Veyra.Ingestion.Settings;
@@ -50,6 +52,8 @@ public static class IngestionServiceCollectionExtensions
 
         // Probe answers go to the Agents module, whose registration wins over this stand-in in the same way.
         services.TryAddSingleton<IAgentProbeReports, NoAgentProbeReports>();
+        services.AddSingleton<IngestionFlow>();
+        services.AddSingleton<IIngestionFlow>(provider => provider.GetRequiredService<IngestionFlow>());
         services.AddSingleton<FailedKeyThrottle>();
 
         // Browser apps (ADR 0038): their limits, and the counts that win over the Access module's stand-in.

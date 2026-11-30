@@ -18,6 +18,14 @@
   flex-shrink: 0;
 }
 
+/* The title, and in the Advanced view the Board and Topology tabs beside it (VEY-125). */
+.ov-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 32px;
+}
+
 .ov-head h1 {
   display: flex;
   flex-wrap: wrap;

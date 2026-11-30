@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Veyra.Core.Flow;
 using Veyra.Storage.Activity;
 using Veyra.Storage.Ingest;
 using Veyra.Storage.Jobs;
@@ -28,6 +29,7 @@ namespace Veyra.Storage;
 /// <param name="jobRetention">Removes job runs older than their retention.</param>
 /// <param name="clock">The clock behind the hourly timer.</param>
 /// <param name="logger">Receives failures, which are retried on the next run.</param>
+/// <param name="work">Hears each run, for the Data flow screen (ADR 0045).</param>
 internal sealed partial class StorageMaintenance(
     LogPartitions logPartitions,
     LogRetention logRetention,
@@ -42,7 +44,8 @@ internal sealed partial class StorageMaintenance(
     JobRunPartitions jobPartitions,
     JobRunRetention jobRetention,
     TimeProvider clock,
-    ILogger<StorageMaintenance> logger) : BackgroundService
+    ILogger<StorageMaintenance> logger,
+    IBackgroundWork? work = null) : BackgroundService
 {
     // Hourly is far more often than daily partitions need, and keeps the size budget reasonably tight.
     private static readonly TimeSpan _interval = TimeSpan.FromHours(1);
@@ -56,6 +59,8 @@ internal sealed partial class StorageMaintenance(
 
         do
         {
+            var failed = 0;
+
             // Logs, metrics, and traces are kept apart, so a failure in one does not hold up the others.
             try
             {
@@ -65,6 +70,7 @@ internal sealed partial class StorageMaintenance(
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
                 // A short database outage must not stop maintenance for good; the next run tries again.
+                failed++;
                 LogFailed(exception, "Log");
             }
 
@@ -75,6 +81,7 @@ internal sealed partial class StorageMaintenance(
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
+                failed++;
                 LogFailed(exception, "Metric");
             }
 
@@ -85,6 +92,7 @@ internal sealed partial class StorageMaintenance(
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
+                failed++;
                 LogFailed(exception, "Trace");
             }
 
@@ -95,6 +103,7 @@ internal sealed partial class StorageMaintenance(
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
+                failed++;
                 LogFailed(exception, "Database activity");
             }
 
@@ -105,6 +114,7 @@ internal sealed partial class StorageMaintenance(
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
+                failed++;
                 LogFailed(exception, "Ingest count");
             }
 
@@ -115,8 +125,17 @@ internal sealed partial class StorageMaintenance(
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
+                failed++;
                 LogFailed(exception, "Job run");
             }
+
+            work?.Ran(new BackgroundRun(
+                "storage-maintenance",
+                "Partitions and retention",
+                _interval,
+                clock.GetUtcNow(),
+                failed == 0,
+                failed == 0 ? null : $"{failed} of 6 stores failed"));
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }

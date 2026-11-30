@@ -1,0 +1,40 @@
+namespace Veyra.Query.Topology;
+
+/// <summary>One block on the map (VEY-125, ADR 0043).</summary>
+/// <param name="Id">Stable ID: <c>kind:environment:name</c>.</param>
+/// <param name="Kind"><c>service</c>, <c>database</c>, <c>external</c>, or <c>agent</c>.</param>
+/// <param name="Name">Its name.</param>
+/// <param name="Environment">Its environment, or <see langword="null"/>.</param>
+/// <param name="Host">The host it runs on, or <see langword="null"/>.</param>
+/// <param name="Column"><c>entry</c>, <c>services</c>, or <c>data</c>, left to right.</param>
+/// <param name="Row">Its order within its column, top to bottom.</param>
+/// <param name="Label">A short kind word: Service, PostgreSQL, SQL Server, HTTP host, Queue.</param>
+/// <param name="State"><c>ok</c>, <c>caution</c>, or <c>warning</c>: its worst open alert.</param>
+/// <param name="Alerts">Its open alerts.</param>
+/// <param name="CallsPerSecond">Incoming calls per second, or <see langword="null"/>.</param>
+/// <param name="ErrorRatio">The share of incoming calls that failed, or <see langword="null"/>.</param>
+/// <param name="P95Ms">The 95th percentile of an incoming call in milliseconds, or <see langword="null"/>.</param>
+/// <param name="Href">The screen that shows it, or <see langword="null"/> for an outside block.</param>
+/// <param name="System">The system it belongs to, by ID, or <see langword="null"/>.</param>
+/// <param name="Criticality"><c>critical</c>, <c>normal</c>, <c>low</c>, or <see langword="null"/>.</param>
+/// <param name="Pinned">Where someone pinned it, in map units, or <see langword="null"/>.</param>
+/// <param name="Declared">Whether only a declared dependency names it: no telemetry has seen it.</param>
+public sealed record TopologyNodeResponse(
+    string Id,
+    string Kind,
+    string Name,
+    string? Environment,
+    string? Host,
+    string Column,
+    int Row,
+    string Label,
+    string State,
+    int Alerts,
+    double? CallsPerSecond,
+    double? ErrorRatio,
+    double? P95Ms,
+    string? Href,
+    string? System = null,
+    string? Criticality = null,
+    Catalog.TopologyPoint? Pinned = null,
+    bool Declared = false);

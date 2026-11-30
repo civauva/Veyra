@@ -16,6 +16,7 @@ using Veyra.Agents.SqlServers;
 using Veyra.Core;
 using Veyra.Core.Agents;
 using Veyra.Core.Schema;
+using Veyra.Core.Topology;
 
 namespace Veyra.Agents;
 
@@ -62,6 +63,7 @@ public static class AgentsServiceCollectionExtensions
         services.AddDataProtection();
 
         services.AddSingleton<AgentStore>();
+        services.AddSingleton<IAgentReads, AgentReads>();
         services.AddSingleton<BuiltInAgentSetup>();
         services.AddSingleton<SqlServerStore>();
         services.AddSingleton<SqlServerPasswordProtector>();

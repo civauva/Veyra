@@ -20,13 +20,15 @@ import { useOpenAlerts } from "./database/useOpenAlerts";
 import { useMetricData } from "./useMetricData";
 import { NPlusOneNote, RouteCallsPanel } from "./RouteCallsPanel";
 import { useRouteCalls, type RouteCallsState } from "../traces/useRouteCalls";
+import { DependenciesPanel } from "../topology/DependenciesPanel";
 import "./metrics.css";
 import { IgnoredHere } from "../alerts/IgnoredHere";
 
 /**
  * One service over the chosen range. Simple shows how it is, requests, p95 latency, server errors, and its slowest
  * routes; Advanced adds request durations by percentile, requests by status class, every route, and CPU, memory, and
- * runtime where the SDK sends them (VEY-37).
+ * runtime where the SDK sends them (VEY-37), and its dependencies: who calls it, what it calls, and what breaks if it
+ * fails (VEY-125).
  */
 export function ServiceScreen() {
   const { trailParents } = useShell();
@@ -86,6 +88,7 @@ export function ServiceScreen() {
               <ServiceBasics service={data} />
             </>
           ))}
+        {mode === "advanced" && <DependenciesPanel service={service} environment={environment} />}
       </BlockPage>
     </main>
   );

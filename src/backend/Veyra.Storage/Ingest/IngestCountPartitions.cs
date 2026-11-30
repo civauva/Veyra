@@ -37,6 +37,12 @@ internal sealed partial class IngestCountPartitions(
             {
                 LogDayStaysInDefault(day);
             }
+
+            // The calls between services (ADR 0043) are counted per minute the same way, in a table of their own.
+            if (!await DailyPartitions.EnsureDayAsync(dataSource, Calls.CallCounts.Table, day, cancellationToken))
+            {
+                LogDayStaysInDefault(day);
+            }
         }
     }
 

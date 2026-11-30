@@ -68,6 +68,10 @@ and `GET /api/v1/session/antiforgery` answer `400` with a problem that says so, 
 | `GET /api/v1/traces/durations` | Viewer | The durations of the newest traces, for the list's chart |
 | `GET /api/v1/traces/services` | Viewer | The services that received requests in the window, with p95 and failures |
 | `GET /api/v1/traces/routes` | Viewer | What one service's newest requests called, route by route, with N+1s |
+| `GET /api/v1/topology` | Viewer | Who calls whom in a window, with health; with `focus`, one block's hops and blast radius |
+| `GET /api/v1/topology/catalog` | Viewer | The hand-made part of the topology: systems, blocks' settings, declared edges |
+| `PUT /api/v1/topology/catalog` | Editor | Replaces the hand-made part of the topology at once |
+| `GET /api/v1/data-flow` | Viewer | How telemetry moves through Veyra now: senders, queues, stores, readers, work |
 | `GET /api/v1/traces/summary` | Viewer | The figures of the window: traces, failed, slow, median, p95, services, period before |
 | `GET /api/v1/traces/{traceId}` | Viewer | One trace with the spans that have arrived and the figures of all of them |
 | `GET /api/v1/metrics/overview` | Viewer | Every host, service, database server, and container that sent metrics, and metric storage use |
@@ -595,6 +599,63 @@ above; any other is a call to its `server.address`.
 
 The log records of a trace come from `GET /api/v1/logs?traceId=…`, and those of one span from
 `GET /api/v1/logs?traceId=…&spanId=…`.
+
+## The topology: `GET /api/v1/topology`
+
+Who depends on whom in a window (VEY-125, ADR 0043), from the calls counted per minute when spans are stored, the
+hosts the metrics name, and the open alerts. Takes `from` and `to` (the last hour by default, at most 7 days),
+`environment`, and `focus`, a node's `id`.
+
+- `nodes`: `id` (`kind:environment:name`), `kind` (`service`, `database`, `external`, `agent`), `name`, `environment`,
+  `host`, `column` (`entry`, `services`, `data`) and `row`, as the server lays the map out, `label` (Service,
+  PostgreSQL, SQL Server, HTTP host, Queue, Veyra agent, Declared), `state` and `alerts` from the open alerts,
+  `callsPerSecond`, `errorRatio`, and `p95Ms` of its incoming calls, `href`, its screen, and from the catalog its
+  `system`, `criticality`, `pinned` (`x`, `y`), and `declared` (only a declared edge names it).
+- `edges`: `from` depends on `to`, with `kind` (`calls`, `reads`, `writes`, `runs-on`, `feeds`),
+  `callsPerSecond` (`null` without calls), `errorRatio`, `p95Ms`, `health` (`ok`, `degraded` from 1 % errors,
+  `failing` from 5 %), `source` (`traces`, `agents` for an agent reading a database, `declared`), and a declared
+  edge's `criticality` and `note`.
+- `groups`: one per host (`kind` `host`) and one per system (`kind` `system`, with its `criticality`), with the
+  `nodeIds` in it.
+- `hidden`: the blocks someone hid (`id`, `name`, `label`), left out of `nodes` and `edges`.
+- `mayEdit`: whether the person may edit the topology (Editors and Admins).
+- `focus` (with `?focus=`): the node, its `blastRadius` (the callers that would break if it fails, two hops up)
+  and its `suspects` (what it calls, two hops down); `nodes` and `edges` are then that part of the map only.
+- `summary`: `nodes`, `healthy`, `degradedEdges`, and `worstEdge` in words, for the Simple view.
+- A window that is not positive or longer than 7 days answers `400`.
+
+`GET /api/v1/topology/catalog` answers the hand-made part as saved: `systems` (`id`, `name`, `criticality`),
+`nodes` (`id`, `system`, `criticality`, `pinned`, `hidden`; only blocks with something set), and `edges` (`from`,
+`to`, `kind`, `criticality`, `note`). `PUT` takes the same document and replaces the saved one in one
+transaction, for Editors and Admins, and answers it back. It answers `400` with the reason as the problem's title
+when a name is empty or over 100 characters, two systems share a name, a block or edge names a system not in the
+list, an edge goes from a block to itself or repeats, a note is over 500 characters, an ID is not
+`kind:environment:name`, or there are over 200 systems, 2,000 blocks, or 2,000 edges.
+
+## The data flow: `GET /api/v1/data-flow`
+
+How telemetry moves through Veyra now (VEY-125, ADR 0045), as Veyra counts it in memory since it started (`since`).
+Rates are over the last 10 seconds; refusals over the last minute; losses over the last hour. Takes no parameters.
+
+- `figures`: `receivedPerSecond`, `senders` (distinct, last 10 minutes), `storedPerSecond`, `averageBatch`
+  (records per write over the last minute, or `null`), `refusedPerMinute` (requests refused for a full queue) and
+  `refusedReason`, `lostLastHour` (records those requests held) and `lostSignal`, and `lagSeconds` (received to
+  searchable, estimated from the queues' depth and the writers' pace, or `null` without writes).
+- `senders`: one per kind, `sdk`, `collector`, `agent`, `browser`, with `label`, `count`, up to five `names`,
+  `signals`, `perSecond`, `refusedPerMinute`, `state` (`caution` when refused or an agent is not connected,
+  `unknown` when none sent), and `href`.
+- `receiver`: `endpoints` (the OTLP ports, or `null`) and `keysRefusedLastHour`.
+- `queues`: `logs`, `metrics`, `traces`, each with `queued`, `capacity`, `ratio`, `inPerSecond`, `outPerSecond`,
+  `droppedLastHour`, and `state`: `caution` from 80 % full or a drop in the last hour, `warning` from 95 % or a
+  drop in the last minute.
+- `writers`: `count` and `maxBatch`.
+- `storage`: `database` and its `usedBytes` (read at most once a minute), and `stores` for logs, metrics, and
+  traces with `usedBytes`, `retentionDays`, and `detail`.
+- `consumers`: `liveStreams` open now, `openAlerts` and `openWarnings`, `evaluationSeconds`, and
+  `pendingNotifications` and `retryingNotifications` in the outbox.
+- `work`: Veyra's background work, each with `id`, `name`, `schedule`, `lastRunAt`, `detail`, and `state`
+  (`caution` after a failed run or two intervals overdue, `unknown` before the first run), and
+  `agent-supervision` with how many agents are connected.
 
 ## The home snapshot: `GET /api/v1/home`
 

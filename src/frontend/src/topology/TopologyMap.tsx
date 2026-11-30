@@ -1,0 +1,1101 @@
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type RefObject,
+} from "react";
+
+import type { Topology, TopologyDeclaredEdge, TopologyHiddenNode } from "../api/types";
+import { HelpTip } from "../ui/HelpTip";
+import { addDependency, applyCatalog, declaredEdge, removeEdge, sameEdge, setNode, setNodes } from "./topologyCatalog";
+import { TopologyEditBar, type EditTool } from "./TopologyEditBar";
+import { TopologyEditSide, type EditDialog, type EditSelection } from "./TopologyEditSide";
+import { edgeLabel, edgeSentence, kindWord, nodeFigures } from "./topologyFormat";
+import { layoutMap, type Box, type GroupBy, type MapLayout, type PlacedNode } from "./topologyLayout";
+import {
+  EdgeLine,
+  EdgePill,
+  edgeTone,
+  FrameBox,
+  Markers,
+  markerIds,
+  NodeCard,
+  TopologyIcon,
+  type CardBadge,
+} from "./TopologyParts";
+import { TopologySide } from "./TopologySide";
+import { useTopology } from "./useTopology";
+import { useNarrowScreen, useTopologyEdit } from "./useTopologyEdit";
+import "./topology.css";
+
+/** The steps of the zoom, smallest to largest. */
+const zooms = [0.4, 0.5, 0.6, 0.75, 0.9, 1, 1.25, 1.5, 2];
+
+/** The groupings the map offers: the systems people made, the hosts, and the environments. */
+const groupings: { value: GroupBy; label: string }[] = [
+  { value: "system", label: "system" },
+  { value: "host", label: "host" },
+  { value: "environment", label: "environment" },
+];
+
+/** How far the pointer moves, in map units, before a press on a block becomes a drag. */
+const dragThreshold = 4;
+
+/** How far an arrow key moves a block in edit mode, in map units; with Shift, a finer step. */
+const arrowStep = 10;
+
+/** A place on the map, in map units. */
+interface Point {
+  /** From the left. */
+  x: number;
+  /** From the top. */
+  y: number;
+}
+
+/** A block being dragged in edit mode. */
+interface Drag {
+  /** Its node ID. */
+  id: string;
+  /** Where the pointer went down. */
+  start: Point;
+  /** Where the block was then. */
+  origin: Point;
+  /** Where it is now. */
+  at: Point;
+  /** Whether the pointer moved far enough to count as a drag rather than a click. */
+  moved: boolean;
+}
+
+/** A box being dragged over empty space in edit mode, which selects the blocks it touches. */
+interface BoxDrag {
+  /** Where the pointer went down. */
+  from: Point;
+  /** Where it is now. */
+  to: Point;
+  /** Whether Shift was held, which adds to the selection. */
+  add: boolean;
+}
+
+/** Props for {@link TopologyMap}. */
+export interface TopologyMapProps {
+  /** Tells the screen when edit mode starts and ends, for the "Editing" chip in its header. */
+  onEditingChange?: (editing: boolean) => void;
+}
+
+/**
+ * The topology map (ADR 0043, VEY-125): every block of the time range and environment, who calls whom, what runs on
+ * which host, and which agent reads which database, laid out from the server's columns: entry, services, and data and
+ * outside. Failing calls are red and degraded ones amber; declared dependencies are dashed blue. Selecting a block
+ * opens it in the side panel and, with the blast radius on, reads the map again around it: the callers that would
+ * break if it fails are tinted amber, and what it calls is marked as a possible cause. Find highlights blocks and hides
+ * none.
+ *
+ * Editors and Admins can edit the map (part 2): group blocks into systems, set criticality, pin blocks by dragging,
+ * hide blocks, and declare dependencies telemetry cannot see. Edit mode works on a copy of the catalog with Undo and
+ * Redo; Save applies the copy for everyone, and on a phone the map stays read only.
+ *
+ * @param props - What tells the screen about edit mode.
+ * @returns The map with its controls, its legend, the hidden blocks, and the side panel.
+ */
+export function TopologyMap({ onEditingChange }: TopologyMapProps) {
+  const { data, error, reload } = useTopology();
+  const edit = useTopologyEdit(reload);
+  const narrow = useNarrowScreen();
+  const [groupBy, setGroupBy] = useState<GroupBy>("system");
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState<string | null>(null);
+  const [highlight, setHighlight] = useState(true);
+  const [zoom, setZoom] = useState(1);
+  const [tool, setTool] = useState<EditTool>("select");
+  const [selection, setSelection] = useState<EditSelection>(null);
+  const [dialog, setDialog] = useState<EditDialog>(null);
+  const [pendingFrom, setPendingFrom] = useState<string | null>(null);
+  const [pointer, setPointer] = useState<Point | null>(null);
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const [box, setBox] = useState<BoxDrag | null>(null);
+  const [preview, setPreview] = useState<TopologyDeclaredEdge | null>(null);
+  const draft = edit.draft;
+  const editing = draft !== null;
+  const interactive = editing && !narrow;
+  const focused = useTopology({ focus: selected, enabled: highlight && selected !== null && !editing });
+  // The dependency the open dialog would add is drawn before it is added, with the new block it names, if any.
+  const adding =
+    preview && draft && dialog?.kind === "dependency" && !dialog.replacing && preview.from !== preview.to
+      ? draft.edges.some((one) => sameEdge(one, preview))
+        ? null
+        : preview
+      : null;
+  const fresh = useMemo(() => {
+    if (!adding || !data || !draft) {
+      return null;
+    }
+
+    const before = applyCatalog(data, draft);
+
+    return {
+      edge: declaredEdge(adding).id,
+      node: before.nodes.some((node) => node.id === adding.to) ? null : adding.to,
+      kind: adding.kind,
+    };
+  }, [adding, data, draft]);
+  const shown = useMemo(() => {
+    if (!data || !draft) {
+      return data;
+    }
+
+    const drawn = applyCatalog(data, adding ? addDependency(draft, adding, fresh?.node != null) : draft);
+
+    return drag?.moved
+      ? { ...drawn, nodes: drawn.nodes.map((node) => (node.id === drag.id ? { ...node, pinned: drag.at } : node)) }
+      : drawn;
+  }, [data, draft, drag, adding, fresh]);
+  const layout = useMemo(() => (shown ? layoutMap(shown, groupBy) : null), [shown, groupBy]);
+  const scroller = useRef<HTMLDivElement>(null);
+  const svg = useRef<SVGSVGElement>(null);
+  const find = useRef<HTMLInputElement>(null);
+  const justDragged = useRef(false);
+  const markers = markerIds(useId());
+  const { change, undo, redo } = edit;
+
+  useEffect(() => {
+    onEditingChange?.(editing);
+  }, [editing, onEditingChange]);
+
+  // "/" finds a block, as the approved map's search box shows, unless the person is typing somewhere.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "/" && !event.ctrlKey && !event.metaKey && !event.altKey && !isTyping(event.target)) {
+        event.preventDefault();
+        find.current?.focus();
+      }
+    };
+
+    document.addEventListener("keydown", onKey);
+
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+
+  /** Leaves edit mode's own state behind, as Save and Cancel do. */
+  const resetEdit = useCallback(() => {
+    setTool("select");
+    setSelection(null);
+    setDialog(null);
+    setPendingFrom(null);
+    setPointer(null);
+    setDrag(null);
+    setBox(null);
+  }, []);
+
+  /** A pointer's place on the map, in map units, whatever the zoom. */
+  const toMap = useCallback(
+    (event: { clientX: number; clientY: number }): Point => {
+      const rect = svg.current?.getBoundingClientRect();
+      const width = layout?.width ?? 1;
+      const scale = rect && rect.width > 0 ? width / rect.width : 1 / zoom;
+
+      return { x: (event.clientX - (rect?.left ?? 0)) * scale, y: (event.clientY - (rect?.top ?? 0)) * scale };
+    },
+    [layout, zoom],
+  );
+
+  // Dragging a block pins it where it is let go; dragging over empty space selects the blocks the box touches.
+  useEffect(() => {
+    if (!drag && !box) {
+      return undefined;
+    }
+
+    const move = (event: PointerEvent) => {
+      const at = toMap(event);
+
+      if (drag) {
+        const dx = at.x - drag.start.x;
+        const dy = at.y - drag.start.y;
+        const moved = drag.moved || Math.hypot(dx, dy) > dragThreshold;
+        setDrag({
+          ...drag,
+          moved,
+          at: { x: Math.max(0, Math.round(drag.origin.x + dx)), y: Math.max(0, Math.round(drag.origin.y + dy)) },
+        });
+      }
+
+      if (box) {
+        setBox({ ...box, to: at });
+      }
+    };
+    const up = () => {
+      if (drag) {
+        if (drag.moved && draft) {
+          // The click that ends a drag is not a selection; a drag let go elsewhere has no click to swallow.
+          justDragged.current = true;
+          window.setTimeout(() => {
+            justDragged.current = false;
+          }, 0);
+          change(setNode(draft, drag.id, { pinned: drag.at }));
+          setSelection({ kind: "nodes", ids: [drag.id] });
+        }
+
+        setDrag(null);
+      }
+
+      if (box) {
+        // A drag selects the blocks the box touches; a click on empty space ends a connection, or clears.
+        const rect = boxOf(box);
+        setBox(null);
+
+        if (rect.width > dragThreshold || rect.height > dragThreshold) {
+          const inside = (layout?.nodes ?? []).filter((one) => touches(one, rect)).map((one) => one.node.id);
+          const before = box.add && selection?.kind === "nodes" ? selection.ids : [];
+          const ids = [...new Set([...before, ...inside])];
+          setSelection(ids.length > 0 ? { kind: "nodes", ids } : null);
+        } else if (tool === "connect" && pendingFrom) {
+          setDialog({ kind: "dependency", from: pendingFrom, to: null, replacing: null });
+          setPendingFrom(null);
+          setPointer(null);
+        } else if (!box.add) {
+          setSelection(null);
+        }
+      }
+    };
+    const cancel = () => {
+      setDrag(null);
+      setBox(null);
+    };
+
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
+
+    return () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
+    };
+  }, [drag, box, draft, change, toMap, layout, selection, tool, pendingFrom]);
+
+  // Edit mode's keys: Escape cancels a connection or a dialog, Ctrl+Z and Ctrl+Y undo and redo, Delete deletes the
+  // selected declared edge, and the arrow keys move the focused, selected block.
+  useEffect(() => {
+    if (!interactive || !draft || !layout) {
+      return undefined;
+    }
+
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        if (dialog) {
+          event.preventDefault();
+          setDialog(null);
+        } else if (pendingFrom) {
+          event.preventDefault();
+          setPendingFrom(null);
+          setPointer(null);
+        } else if (drag) {
+          setDrag(null);
+        }
+
+        return;
+      }
+
+      if (isTyping(event.target)) {
+        return;
+      }
+
+      const key = event.key.toLowerCase();
+
+      if ((event.ctrlKey || event.metaKey) && key === "z") {
+        event.preventDefault();
+
+        if (event.shiftKey) {
+          redo();
+        } else {
+          undo();
+        }
+
+        return;
+      }
+
+      if ((event.ctrlKey || event.metaKey) && key === "y") {
+        event.preventDefault();
+        redo();
+
+        return;
+      }
+
+      if ((event.key === "Delete" || event.key === "Backspace") && selection?.kind === "edge") {
+        const edge = shown?.edges.find((one) => one.id === selection.id);
+        const declared = edge && draft.edges.find((one) => sameEdge(one, edge));
+
+        if (declared) {
+          event.preventDefault();
+          change(removeEdge(draft, declared));
+          setSelection(null);
+        }
+
+        return;
+      }
+
+      const arrows: Record<string, Point> = {
+        ArrowLeft: { x: -1, y: 0 },
+        ArrowRight: { x: 1, y: 0 },
+        ArrowUp: { x: 0, y: -1 },
+        ArrowDown: { x: 0, y: 1 },
+      };
+      const step = arrows[event.key];
+      const id = (event.target as Element | null)?.closest?.("[data-node]")?.getAttribute("data-node");
+
+      if (step && id && selection?.kind === "nodes" && selection.ids.length === 1 && selection.ids[0] === id) {
+        const placed = layout.nodes.find((one) => one.node.id === id);
+
+        if (placed) {
+          event.preventDefault();
+          const size = event.shiftKey ? 1 : arrowStep;
+          change(
+            setNode(draft, id, {
+              pinned: { x: Math.max(0, placed.x + step.x * size), y: Math.max(0, placed.y + step.y * size) },
+            }),
+          );
+        }
+      }
+    };
+
+    document.addEventListener("keydown", onKey);
+
+    return () => document.removeEventListener("keydown", onKey);
+  }, [interactive, draft, layout, shown, dialog, pendingFrom, drag, selection, change, undo, redo]);
+
+  if (!data || !shown || !layout) {
+    return (
+      <section className="topo" aria-label="Topology map">
+        {error ? (
+          <p className="topo-message" role="alert">
+            The map could not be read: {error}
+          </p>
+        ) : (
+          <p className="topo-message">Reading the map…</p>
+        )}
+      </section>
+    );
+  }
+
+  const selectedNodes = selection?.kind === "nodes" ? selection.ids : [];
+  const node = shown.nodes.find((one) => one.id === selected) ?? null;
+  const focus = !editing && highlight && focused.data?.focus?.node === selected ? focused.data.focus : null;
+  const words = query.trim().toLowerCase();
+  const found = new Set(
+    words ? shown.nodes.filter((one) => one.name.toLowerCase().includes(words)).map((one) => one.id) : [],
+  );
+  const fit = () => {
+    const room = (scroller.current?.clientWidth ?? layout.width) - 2;
+    setZoom(Math.max(zooms[0] ?? 0.4, Math.min(1.5, room / layout.width)));
+  };
+  const step = (direction: 1 | -1) =>
+    setZoom((now) => {
+      const next =
+        direction > 0 ? zooms.find((one) => one > now + 0.001) : [...zooms].reverse().find((one) => one < now - 0.001);
+
+      return next ?? now;
+    });
+  const placeOf = (id: string) => {
+    const placed = layout.nodes.find((one) => one.node.id === id);
+
+    return placed ? { x: placed.x, y: placed.y } : null;
+  };
+  const connectFrom = (id: string) => {
+    setTool("connect");
+    setDialog(null);
+    setPendingFrom(id);
+    setPointer(null);
+  };
+  const onNode = (id: string, add: boolean) => {
+    if (!interactive) {
+      setSelected(id);
+
+      return;
+    }
+
+    if (justDragged.current) {
+      justDragged.current = false;
+
+      return;
+    }
+
+    if (tool === "connect") {
+      if (!pendingFrom) {
+        setPendingFrom(id);
+        setPointer(null);
+      } else if (pendingFrom === id) {
+        setPendingFrom(null);
+      } else {
+        setDialog({ kind: "dependency", from: pendingFrom, to: id, replacing: null });
+        setPendingFrom(null);
+        setPointer(null);
+      }
+
+      return;
+    }
+
+    if (add) {
+      const ids = selectedNodes.includes(id) ? selectedNodes.filter((one) => one !== id) : [...selectedNodes, id];
+      setSelection(ids.length > 0 ? { kind: "nodes", ids } : null);
+    } else {
+      setSelection({ kind: "nodes", ids: [id] });
+    }
+
+    setDialog(null);
+  };
+  const onDragStart = (id: string, event: ReactPointerEvent<SVGGElement>) => {
+    const placed = layout.nodes.find((one) => one.node.id === id);
+
+    if (!interactive || tool !== "select" || event.button !== 0 || !placed) {
+      return;
+    }
+
+    const start = toMap(event);
+    setDrag({ id, start, origin: { x: placed.x, y: placed.y }, at: { x: placed.x, y: placed.y }, moved: false });
+  };
+  const onCanvasDown = (event: ReactPointerEvent<SVGSVGElement>) => {
+    const target = event.target as Element;
+
+    if (!interactive || event.button !== 0 || target.closest("[data-node], .topo-edge-pick, .topo-frame-head")) {
+      return;
+    }
+
+    const at = toMap(event);
+    setBox({ from: at, to: at, add: event.shiftKey });
+  };
+  const hide = (ids: string[]) => {
+    if (draft) {
+      change(setNodes(draft, ids, { hidden: true }));
+      setSelection(null);
+    }
+  };
+  const allPinned =
+    selectedNodes.length > 0 && selectedNodes.every((id) => shown.nodes.find((one) => one.id === id)?.pinned);
+  const pending = pendingFrom ? (layout.nodes.find((one) => one.node.id === pendingFrom) ?? null) : null;
+  const pendingName = pending?.node.name ?? null;
+
+  return (
+    <section className={editing ? "topo editing" : "topo"} aria-label="Topology map">
+      <div className="topo-tools">
+        <p className="topo-count">
+          {shown.nodes.length - (fresh?.node ? 1 : 0)} blocks ·{" "}
+          {shown.edges.filter((edge) => edge.kind === "calls" && edge.source !== "declared").length} calls
+          <HelpTip label="the topology map">
+            Every block seen in the time range and who depends on whom: calls from traces, what runs on which host from
+            metrics, which agent reads which database, and dependencies declared by hand, dashed. Red paths are failing
+            (5% errors or more), amber ones degraded (1% or more). Select a block to see what would break if it fails.
+          </HelpTip>
+        </p>
+        {data.mayEdit &&
+          !editing &&
+          (narrow ? (
+            <span className="topo-edit-narrow small">
+              <TopologyIcon name="edit" />
+              Editing needs a wider screen
+            </span>
+          ) : (
+            <button type="button" className="button topo-edit-start" disabled={edit.starting} onClick={edit.start}>
+              <TopologyIcon name="edit" />
+              {edit.starting ? "Opening…" : "Edit topology"}
+            </button>
+          ))}
+        <div className="topo-group" role="group" aria-label="Group by">
+          <span>Group by</span>
+          <div className="topo-seg">
+            {groupings.map((one) => (
+              <button
+                key={one.value}
+                type="button"
+                aria-pressed={groupBy === one.value}
+                onClick={() => setGroupBy(one.value)}
+              >
+                {one.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <label className="topo-find">
+          <TopologyIcon name="search" />
+          <span className="visually-hidden">Find a block</span>
+          <input
+            ref={find}
+            type="search"
+            placeholder="Find a block…"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+          {words ? (
+            <span className="topo-found" aria-live="polite">
+              {found.size} found
+            </span>
+          ) : (
+            <kbd aria-hidden="true">/</kbd>
+          )}
+        </label>
+      </div>
+
+      {!editing && edit.error && (
+        <p className="topo-message" role="alert">
+          {edit.error}
+        </p>
+      )}
+
+      <div className="topo-body">
+        <div className="topo-canvas">
+          {editing && (
+            <TopologyEditBar
+              tool={tool}
+              onTool={(next) => {
+                setTool(next);
+                setPendingFrom(null);
+                setPointer(null);
+              }}
+              selectedBlocks={selectedNodes.length}
+              allPinned={allPinned}
+              onGroup={() => setDialog({ kind: "group", ids: selectedNodes })}
+              onPin={() => {
+                if (!draft) {
+                  return;
+                }
+
+                change(
+                  selectedNodes.reduce(
+                    (now, id) => setNode(now, id, { pinned: allPinned ? null : placeOf(id) }),
+                    draft,
+                  ),
+                );
+              }}
+              onHide={() => hide(selectedNodes)}
+              canUndo={edit.canUndo}
+              canRedo={edit.canRedo}
+              onUndo={undo}
+              onRedo={redo}
+              changes={edit.changes}
+              saving={edit.saving}
+              error={edit.error}
+              onCancel={() => {
+                edit.stop();
+                resetEdit();
+              }}
+              onSave={() => {
+                void edit.save().then((saved) => {
+                  if (saved) {
+                    resetEdit();
+                  }
+                });
+              }}
+              narrow={narrow}
+            />
+          )}
+          {interactive && tool === "connect" && !dialog && (
+            <p className="topo-connect-hint" role="status">
+              {pendingName ? (
+                <>
+                  From <b>{pendingName}</b>: pick the block it depends on, or{" "}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDialog({ kind: "dependency", from: pendingFrom as string, to: null, replacing: null });
+                      setPendingFrom(null);
+                      setPointer(null);
+                    }}
+                  >
+                    name one outside the map
+                  </button>
+                  . Escape cancels.
+                </>
+              ) : (
+                "Pick the block that depends on another."
+              )}
+            </p>
+          )}
+          {shown.nodes.length === 0 ? (
+            <p className="topo-message">
+              No blocks in this range. Services show once they send traces, hosts once they send metrics.
+            </p>
+          ) : (
+            <div
+              ref={scroller}
+              className="topo-scroll"
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && selected && !interactive) {
+                  setSelected(null);
+                }
+              }}
+            >
+              <MapDrawing
+                svgRef={svg}
+                map={shown}
+                layout={layout}
+                zoom={zoom}
+                markers={markers}
+                selected={interactive ? null : selected}
+                found={found}
+                blast={new Set(focus?.blastRadius ?? [])}
+                causes={new Set(focus?.suspects ?? [])}
+                onSelect={onNode}
+                fresh={fresh}
+                edit={
+                  interactive
+                    ? {
+                        tool,
+                        nodes: new Set(selectedNodes),
+                        edge: selection?.kind === "edge" ? selection.id : null,
+                        system: selection?.kind === "system" ? selection.id : null,
+                        dragging: drag?.moved ? drag.id : null,
+                        pending,
+                        pointer,
+                        box: box ? boxOf(box) : null,
+                        onEdge: (id) => {
+                          if (tool === "select") {
+                            setSelection({ kind: "edge", id });
+                            setDialog(null);
+                          }
+                        },
+                        onSystem: (id) => {
+                          setSelection({ kind: "system", id });
+                          setDialog(null);
+                        },
+                        onDragStart,
+                        onCanvasDown,
+                        onPointerMove: (event) => {
+                          if (pendingFrom) {
+                            setPointer(toMap(event));
+                          }
+                        },
+                      }
+                    : null
+                }
+              />
+            </div>
+          )}
+
+          <div className="topo-foot">
+            {node && focus ? (
+              <p className="topo-banner" role="status">
+                <TopologyIcon name="incident" />
+                <span>
+                  Blast radius of {node.name}: {focus.blastRadius.length}{" "}
+                  {focus.blastRadius.length === 1 ? "caller" : "callers"} · {focus.suspects.length} possible{" "}
+                  {focus.suspects.length === 1 ? "cause" : "causes"}
+                </span>
+                <button type="button" onClick={() => setSelected(null)}>
+                  Clear
+                </button>
+              </p>
+            ) : (
+              <span />
+            )}
+            <div className="topo-zoom" role="group" aria-label="Zoom">
+              <button type="button" aria-label="Zoom out" onClick={() => step(-1)}>
+                <TopologyIcon name="minus" size={12} />
+              </button>
+              <span aria-live="polite">{Math.round(zoom * 100)}%</span>
+              <button type="button" aria-label="Zoom in" onClick={() => step(1)}>
+                <TopologyIcon name="plus" size={12} />
+              </button>
+              <button type="button" className="topo-fit" onClick={fit}>
+                <TopologyIcon name="fit" size={12} />
+                Fit
+              </button>
+            </div>
+          </div>
+
+          <Legend map={shown} groupBy={groupBy} editing={editing} />
+          <HiddenTray
+            hidden={shown.hidden}
+            onShow={
+              interactive && draft
+                ? (id) => {
+                    change(setNode(draft, id, { hidden: false }));
+                  }
+                : null
+            }
+          />
+        </div>
+
+        {interactive && draft ? (
+          <TopologyEditSide
+            // The dialog names blocks that exist, not the new one it draws itself.
+            map={fresh?.node ? { ...shown, nodes: shown.nodes.filter((one) => one.id !== fresh.node) } : shown}
+            draft={draft}
+            selection={selection}
+            dialog={dialog}
+            onChange={change}
+            onSelect={setSelection}
+            onDialog={setDialog}
+            onConnectFrom={connectFrom}
+            placeOf={placeOf}
+            onPreview={setPreview}
+          />
+        ) : (
+          <TopologySide
+            map={shown}
+            node={node}
+            focus={focus}
+            highlight={highlight}
+            onHighlight={setHighlight}
+            onSelect={setSelected}
+          />
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** Whether a key went to a field the person is typing in. */
+function isTyping(target: EventTarget | null): boolean {
+  const element = target as HTMLElement | null;
+
+  return Boolean(
+    element && (element.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(element.tagName ?? "")),
+  );
+}
+
+/** The rectangle a box drag spans, whichever way it was dragged. */
+function boxOf(drag: BoxDrag): Box {
+  return {
+    x: Math.min(drag.from.x, drag.to.x),
+    y: Math.min(drag.from.y, drag.to.y),
+    width: Math.abs(drag.to.x - drag.from.x),
+    height: Math.abs(drag.to.y - drag.from.y),
+  };
+}
+
+/** Whether two rectangles overlap. */
+function touches(a: Box, b: Box): boolean {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
+/** What the drawing needs in edit mode. */
+interface MapEdit {
+  /** The tool in use. */
+  tool: EditTool;
+  /** The selected blocks. */
+  nodes: Set<string>;
+  /** The selected edge's ID, or null. */
+  edge: string | null;
+  /** The selected system's ID, or null. */
+  system: string | null;
+  /** The block being dragged, or null. */
+  dragging: string | null;
+  /** The block a connection starts from, or null. */
+  pending: PlacedNode | null;
+  /** The pointer while connecting, or null. */
+  pointer: Point | null;
+  /** The selection box being dragged, or null. */
+  box: Box | null;
+  /** Selects an edge. */
+  onEdge: (id: string) => void;
+  /** Selects a system from its frame. */
+  onSystem: (id: string) => void;
+  /** Starts dragging a block. */
+  onDragStart: (id: string, event: ReactPointerEvent<SVGGElement>) => void;
+  /** A press on empty space, which starts a selection box. */
+  onCanvasDown: (event: ReactPointerEvent<SVGSVGElement>) => void;
+  /** The pointer moving over the map, for the line drawn while connecting. */
+  onPointerMove: (event: ReactPointerEvent<SVGSVGElement>) => void;
+}
+
+/** Props for {@link MapDrawing}. */
+interface MapDrawingProps {
+  /** The SVG element, for turning the pointer's place into map units. */
+  svgRef: RefObject<SVGSVGElement | null>;
+  /** The map. */
+  map: Topology;
+  /** Where everything goes. */
+  layout: MapLayout;
+  /** How large it is drawn. */
+  zoom: number;
+  /** Its arrowheads. */
+  markers: ReturnType<typeof markerIds>;
+  /** The selected block's ID, or null. */
+  selected: string | null;
+  /** The blocks Find found. */
+  found: Set<string>;
+  /** The callers that would break if the selected block fails. */
+  blast: Set<string>;
+  /** What the selected block calls, which may be the cause. */
+  causes: Set<string>;
+  /** Selects a block; `add` is true with Shift. */
+  onSelect: (id: string, add: boolean) => void;
+  /** Edit mode's selection and handlers, or null outside edit mode. */
+  edit: MapEdit | null;
+  /** The dependency the open dialog would add, and the new block it names, drawn as being connected; or null. */
+  fresh?: { edge: string; node: string | null; kind: TopologyDeclaredEdge["kind"] } | null;
+}
+
+/** The map itself: its column headings, frames, edges with their labels, and cards, and in edit mode what is drawn. */
+function MapDrawing({
+  svgRef,
+  map,
+  layout,
+  zoom,
+  markers,
+  selected,
+  found,
+  blast,
+  causes,
+  onSelect,
+  edit,
+  fresh = null,
+}: MapDrawingProps) {
+  const names = new Map(map.nodes.map((node) => [node.id, node.name]));
+  const related = (id: string) =>
+    map.edges.filter(
+      (edge) => (edge.kind === "runs-on" && edge.to === id) || (edge.kind === "reads" && edge.from === id),
+    ).length;
+  const finding = found.size > 0;
+  const sentence = (edge: (typeof layout.edges)[number]["edge"]) =>
+    edgeSentence(edge, names.get(edge.from) ?? edge.from, names.get(edge.to) ?? edge.to);
+  const badgeOf = (id: string): CardBadge | null =>
+    blast.has(id)
+      ? { text: "↑ would break", tone: "blast" }
+      : causes.has(id)
+        ? { text: "possible cause", tone: "cause" }
+        : null;
+  const pending = edit?.pending ?? null;
+  const pointer = edit?.pointer ?? null;
+  const classes = ["topo-svg", edit ? `editing ${edit.tool}` : ""].filter(Boolean).join(" ");
+
+  return (
+    <svg
+      ref={svgRef}
+      className={classes}
+      viewBox={`0 0 ${layout.width} ${layout.height}`}
+      width={layout.width * zoom}
+      height={layout.height * zoom}
+      role="group"
+      aria-label={`Map of ${map.nodes.length} blocks`}
+      onPointerDown={edit?.onCanvasDown}
+      onPointerMove={edit?.onPointerMove}
+    >
+      <Markers ids={markers} />
+      {layout.heads.map((head) => (
+        <text key={head.key} className="topo-head" x={head.x} y={head.y}>
+          {`${head.text.toUpperCase()} · ${head.count}`}
+        </text>
+      ))}
+      {layout.frames.map((frame) => (
+        <FrameBox
+          key={frame.key}
+          frame={frame}
+          onSelect={(id) => onSelect(id, false)}
+          onSelectSystem={edit?.onSystem}
+          selected={
+            (frame.hostId !== null && (frame.hostId === selected || (edit?.nodes.has(frame.hostId) ?? false))) ||
+            (frame.systemId !== null && frame.systemId === edit?.system)
+          }
+        />
+      ))}
+      {layout.edges.map((placed) => (
+        <EdgeLine
+          key={placed.edge.id}
+          placed={placed}
+          markers={markers}
+          title={sentence(placed.edge)}
+          dim={finding && !found.has(placed.edge.from) && !found.has(placed.edge.to)}
+          selected={edit?.edge === placed.edge.id}
+          onSelect={edit && edit.tool === "select" ? edit.onEdge : undefined}
+          fresh={fresh?.edge === placed.edge.id}
+        />
+      ))}
+      {layout.edges.map((placed) => {
+        const isFresh = fresh?.edge === placed.edge.id;
+        const text = isFresh ? `${kindWord(fresh.kind)} · new` : edgeLabel(placed.edge);
+
+        return (
+          text && (
+            <EdgePill
+              key={`pill-${placed.edge.id}`}
+              x={placed.label.x}
+              y={placed.label.y}
+              text={text}
+              tone={isFresh ? "pending" : edgeTone(placed.edge)}
+              title={sentence(placed.edge)}
+              dim={finding && !found.has(placed.edge.from) && !found.has(placed.edge.to)}
+            />
+          )
+        );
+      })}
+      {pending && pointer && (
+        <path
+          className="topo-edge pending"
+          d={rubberBand(pending, pointer)}
+          markerEnd={`url(#${markers.pending})`}
+          aria-hidden="true"
+        />
+      )}
+      {layout.nodes.map((placed) => (
+        <NodeCard
+          key={placed.node.id}
+          node={placed.node}
+          box={placed}
+          figures={nodeFigures(placed.node, related(placed.node.id))}
+          selected={
+            edit ? edit.nodes.has(placed.node.id) || pending?.node.id === placed.node.id : placed.node.id === selected
+          }
+          tint={blast.has(placed.node.id) ? "blast" : causes.has(placed.node.id) ? "cause" : null}
+          badge={badgeOf(placed.node.id)}
+          found={found.has(placed.node.id)}
+          dim={finding && !found.has(placed.node.id)}
+          onSelect={onSelect}
+          onDragStart={edit?.onDragStart}
+          dragging={edit?.dragging === placed.node.id}
+          fresh={fresh?.node === placed.node.id}
+        />
+      ))}
+      {edit?.box && (
+        <rect
+          className="topo-select-box"
+          x={edit.box.x}
+          y={edit.box.y}
+          width={edit.box.width}
+          height={edit.box.height}
+          rx={4}
+        />
+      )}
+    </svg>
+  );
+}
+
+/** The dashed line from the block a connection starts at to the pointer. */
+function rubberBand(from: PlacedNode, to: Point): string {
+  const right = to.x >= from.x + from.width / 2;
+  const x1 = right ? from.x + from.width : from.x;
+  const y1 = from.y + from.height / 2;
+  const middle = (x1 + to.x) / 2;
+
+  return `M${x1} ${y1}C${middle} ${y1} ${middle} ${to.y} ${to.x} ${to.y}`;
+}
+
+/** Props for {@link Legend}. */
+interface LegendProps {
+  /** The map, for the marks it uses. */
+  map: Topology;
+  /** How it is grouped. */
+  groupBy: GroupBy;
+  /** Whether edit mode is on, which explains every mark of editing. */
+  editing: boolean;
+}
+
+/** The legend under the map: health, the kinds of edges, the blast radius's marks, and what was set by hand. */
+function Legend({ map, groupBy, editing }: LegendProps) {
+  const declared = editing || map.edges.some((edge) => edge.source === "declared");
+  const pinned = editing || map.nodes.some((node) => node.pinned);
+  const critical = editing || map.nodes.some((node) => node.criticality === "critical" || node.criticality === "low");
+
+  return (
+    <ul className="topo-legend" aria-label="Legend">
+      <li>
+        <span className="topo-key-dots" aria-hidden="true">
+          <i className="ok" />
+          <i className="caution" />
+          <i className="warning" />
+        </span>
+        health
+      </li>
+      <li>
+        <span className="topo-key-line" aria-hidden="true" />
+        {editing ? "from telemetry · hide only" : "call (traces)"}
+      </li>
+      <li>
+        <span className="topo-key-line degraded" aria-hidden="true" />
+        degraded
+      </li>
+      <li>
+        <span className="topo-key-line failing" aria-hidden="true" />
+        failing
+      </li>
+      <li>
+        <span className="topo-key-line reads" aria-hidden="true" />
+        agent reads
+      </li>
+      {declared && (
+        <li>
+          <span className="topo-key-line declared" aria-hidden="true" />
+          {editing ? "declared · edit or delete" : "declared"}
+        </li>
+      )}
+      {groupBy === "environment" && (
+        <li>
+          <span className="topo-key-line runs-on" aria-hidden="true" />
+          runs on
+        </li>
+      )}
+      {groupBy === "system" && (
+        <li>
+          <span className="topo-key-box system" aria-hidden="true" />
+          system
+        </li>
+      )}
+      {pinned && (
+        <li>
+          <TopologyIcon name="pin" size={12} className="accent" />
+          pinned position
+        </li>
+      )}
+      {critical && (
+        <li>
+          <span className="topo-key-box critical" aria-hidden="true" />
+          criticality
+        </li>
+      )}
+      {!editing && (
+        <>
+          <li>
+            <span className="topo-key-box blast" aria-hidden="true" />
+            would break
+          </li>
+          <li>
+            <span className="topo-key-box cause" aria-hidden="true" />
+            possible cause
+          </li>
+        </>
+      )}
+    </ul>
+  );
+}
+
+/** Props for {@link HiddenTray}. */
+interface HiddenTrayProps {
+  /** The hidden blocks. */
+  hidden: TopologyHiddenNode[];
+  /** Brings one back, in edit mode; null outside it. */
+  onShow: ((id: string) => void) | null;
+}
+
+/** The blocks someone hid, under the map, each with Show in edit mode; nothing when none is hidden. */
+function HiddenTray({ hidden, onShow }: HiddenTrayProps) {
+  if (hidden.length === 0) {
+    return null;
+  }
+
+  return (
+    <section className="topo-hidden" aria-label="Hidden blocks">
+      <h3>
+        <TopologyIcon name="hide" />
+        Hidden · {hidden.length}
+        <HelpTip label="hidden blocks">
+          Blocks someone hid from the map, with their edges. They still send telemetry and keep their alerts. In edit
+          mode, Show brings one back.
+        </HelpTip>
+      </h3>
+      <ul>
+        {hidden.map((one) => (
+          <li key={one.id}>
+            <span title={one.label}>{one.name}</span>
+            {onShow && (
+              <button type="button" aria-label={`Show ${one.name}`} onClick={() => onShow(one.id)}>
+                Show
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Veyra.Core.Flow;
 
 namespace Veyra.Alerting.Digest;
 
@@ -14,10 +15,12 @@ namespace Veyra.Alerting.Digest;
 /// </param>
 /// <param name="clock">The clock behind the timer.</param>
 /// <param name="logger">Logs failed rounds.</param>
+/// <param name="work">Hears each run, for the Data flow screen (ADR 0045).</param>
 internal sealed partial class DigestSending(
     IServiceProvider services,
     TimeProvider clock,
-    ILogger<DigestSending> logger) : BackgroundService
+    ILogger<DigestSending> logger,
+    IBackgroundWork? work = null) : BackgroundService
 {
     /// <summary>How often a round runs.</summary>
     public static readonly TimeSpan Interval = TimeSpan.FromMinutes(1);
@@ -44,6 +47,8 @@ internal sealed partial class DigestSending(
                     failing = true;
                 }
             }
+
+            work?.Ran(new BackgroundRun("digest", "Weekly digest", Interval, clock.GetUtcNow(), !failing));
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }

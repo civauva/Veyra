@@ -1,0 +1,22 @@
+namespace Veyra.Query.Topology;
+
+/// <summary>The map of a window: who depends on whom (VEY-125, ADR 0043).</summary>
+/// <param name="From">The start of the window.</param>
+/// <param name="To">The end of the window.</param>
+/// <param name="Nodes">The blocks.</param>
+/// <param name="Edges">The dependencies.</param>
+/// <param name="Groups">The hosts, as frames.</param>
+/// <param name="Focus">With a focus, the block's blast radius and suspects; otherwise <see langword="null"/>.</param>
+/// <param name="Summary">The map in one line.</param>
+/// <param name="Hidden">Blocks someone hid: left out of the nodes and edges, listed for the screen's tray.</param>
+/// <param name="MayEdit">Whether the person asking may edit the topology: Editors and Admins.</param>
+public sealed record TopologyResponse(
+    DateTimeOffset From,
+    DateTimeOffset To,
+    IReadOnlyList<TopologyNodeResponse> Nodes,
+    IReadOnlyList<TopologyEdgeResponse> Edges,
+    IReadOnlyList<TopologyGroupResponse> Groups,
+    TopologyFocusResponse? Focus,
+    TopologySummaryResponse Summary,
+    IReadOnlyList<TopologyHiddenResponse>? Hidden = null,
+    bool MayEdit = false);

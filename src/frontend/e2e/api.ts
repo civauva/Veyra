@@ -23,8 +23,12 @@ import type {
   RouteCalls,
   LogSummary,
   SavedView,
+  TopologyCatalog,
 } from "../src/api/types";
+import { busyFlow } from "../src/dataflow/testDataFlow";
 import { environmentChoicesOf, stormSnapshot } from "../src/home/testSnapshots";
+import { applyCatalog } from "../src/topology/topologyCatalog";
+import { focusOf, shopCatalog, shopSeen } from "../src/topology/testTopology";
 import { incidentContext, incidentDetails, openIncident, resolvedIncident } from "../src/incidents/testIncidents";
 import {
   branchIntegration,
@@ -488,6 +492,8 @@ export async function answerApi(
     }
   }, options.view ?? "advanced");
   let signedIn = options.signIn === undefined;
+  // The topology's catalog as the test saves it (VEY-125 part 2): the map is drawn with it, as the server does.
+  let topologyCatalog: TopologyCatalog = shopCatalog;
 
   await page.route("**/api/v1/**", async (route) => {
     const request = route.request();
@@ -544,6 +550,23 @@ export async function answerApi(
         });
       case "/api/v1/overview":
         return route.fulfill({ json: overviewAnswer });
+      case "/api/v1/topology": {
+        // The shop of the approved map (VEY-125) with the catalog as saved; a focus answers the block's two hops each
+        // way, as the server does.
+        const focus = url.searchParams.get("focus");
+        const map = applyCatalog(shopSeen, topologyCatalog);
+
+        return route.fulfill({ json: focus ? focusOf(map, focus) : map });
+      }
+      case "/api/v1/data-flow":
+        // The busy flow of the approved mockup (VEY-125 part 3): the traces queue 91 % full, refusing the Collectors.
+        return route.fulfill({ json: busyFlow });
+      case "/api/v1/topology/catalog":
+        if (request.method() === "PUT") {
+          topologyCatalog = request.postDataJSON() as TopologyCatalog;
+        }
+
+        return route.fulfill({ json: topologyCatalog });
       case "/api/v1/resources/services":
         return route.fulfill({ json: servicesList });
       case "/api/v1/resources/hosts":

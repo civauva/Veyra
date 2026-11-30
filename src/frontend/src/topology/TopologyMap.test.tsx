@@ -1,0 +1,213 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type * as client from "../api/client";
+import { api } from "../api/client";
+import { focusOf, shopNodes, shopTopology } from "./testTopology";
+import { TopologyMap } from "./TopologyMap";
+
+vi.mock("../api/client", async (importOriginal) => {
+  const original = await importOriginal<typeof client>();
+
+  return { ...original, api: { topology: vi.fn() } };
+});
+
+beforeEach(() => {
+  vi.mocked(api.topology).mockImplementation((params) => {
+    const focus = params.get("focus");
+
+    return Promise.resolve(focus ? focusOf(shopTopology, focus) : shopTopology);
+  });
+});
+
+function renderMap() {
+  return render(
+    <MemoryRouter initialEntries={["/?range=1h"]}>
+      <TopologyMap />
+    </MemoryRouter>,
+  );
+}
+
+/** A block's card on the map, by its name. */
+function card(name: string): HTMLElement {
+  return screen.getByRole("button", { name: new RegExp(`^${name.replace(".", "\\.")},`) });
+}
+
+describe("TopologyMap", () => {
+  it("TopologyMap_Answer_DrawsEveryBlockAndEdgeWithTheirFigures", async () => {
+    const { container } = renderMap();
+
+    await screen.findByRole("button", { name: /^orders-api,/ });
+
+    // By system, every block is a card in its system's band, and the hosts' cards say what runs on them.
+    expect(container.querySelectorAll("[data-node]")).toHaveLength(shopTopology.nodes.length);
+    expect(container.querySelectorAll("[data-edge]")).toHaveLength(
+      shopTopology.edges.filter((edge) => edge.kind !== "runs-on").length,
+    );
+    expect(screen.getByText("ENTRY · 3")).toBeInTheDocument();
+    expect(screen.getByText("SERVICES · 4")).toBeInTheDocument();
+    expect(screen.getByText("DATA & OUTSIDE · 7")).toBeInTheDocument();
+    expect(screen.getByText("140/s · 6.2% err")).toBeInTheDocument();
+    expect(screen.getByText("12/s · 2.1%")).toBeInTheDocument();
+    expect(screen.getByText("reads")).toBeInTheDocument();
+    expect(within(card("orders-api")).getByText("p95 1.84s · 4.2%")).toHaveClass("topo-sub", "warn");
+    expect(within(card("catalog-db")).getByText("400 calls/s")).toBeInTheDocument();
+    expect(container.querySelector('[data-edge$="->service:production:orders-api"].failing')).toBeNull();
+    expect(container.querySelector(`[data-edge="${shopNodes.orders.id}->${shopNodes.ordersDb.id}"]`)).toHaveClass(
+      "failing",
+    );
+    expect(within(card("app-01")).getByText("2 blocks run here")).toBeInTheDocument();
+  });
+
+  it("TopologyMap_GroupByHost_FramesTheHostsWithBlocksOnThem", async () => {
+    const user = userEvent.setup();
+    const { container } = renderMap();
+
+    await user.click(await screen.findByRole("button", { name: "host" }));
+
+    expect(container.querySelectorAll("[data-node]")).toHaveLength(shopTopology.nodes.length - 2);
+    expect(screen.getByRole("button", { name: "app-01, host" })).toBeInTheDocument();
+    expect(container.querySelectorAll(".topo-edge.runs-on")).toHaveLength(0);
+  });
+
+  it("TopologyMap_GroupByEnvironment_ShowsTheHostsAndWhatRunsOnThem", async () => {
+    const user = userEvent.setup();
+    const { container } = renderMap();
+
+    await user.click(await screen.findByRole("button", { name: "environment" }));
+
+    expect(container.querySelectorAll("[data-node]")).toHaveLength(shopTopology.nodes.length);
+    expect(container.querySelectorAll("[data-edge]")).toHaveLength(shopTopology.edges.length);
+    expect(container.querySelectorAll(".topo-edge.runs-on")).toHaveLength(4);
+  });
+
+  it("TopologyMap_Select_OpensTheSidePanel", async () => {
+    const user = userEvent.setup();
+    renderMap();
+
+    await user.click(await screen.findByRole("button", { name: /^orders-api,/ }));
+
+    const side = screen.getByRole("complementary", { name: "Selected block" });
+    expect(within(side).getByRole("heading", { name: "orders-api" })).toBeInTheDocument();
+    expect(within(side).getByText("Service · app-01 · production")).toBeInTheDocument();
+    expect(within(side).getByText("84/s")).toBeInTheDocument();
+    expect(within(side).getByText("4.2%")).toBeInTheDocument();
+    expect(within(side).getByText("1.84s")).toBeInTheDocument();
+    expect(within(side).getByRole("link", { name: /1 warning open on orders-api/ })).toHaveAttribute(
+      "href",
+      "/alerts?state=open&q=orders-api&range=1h",
+    );
+    const upstream = within(side).getByRole("region", { name: "Upstream · calls it" });
+    expect(within(upstream).getByRole("button", { name: /shop-web/ })).toHaveTextContent("46/s · 0.4%");
+    expect(within(upstream).getByRole("button", { name: /api-gateway/ })).toHaveTextContent("38/s · 3.9%");
+    const downstream = within(side).getByRole("region", { name: "Downstream · it calls" });
+    expect(within(downstream).getByRole("button", { name: /orders-db/ })).toHaveTextContent("140/s · 6.2% err");
+    expect(await within(downstream).findByRole("button", { name: /api\.stripe\.com/ })).toHaveTextContent(
+      "via payments-api",
+    );
+    expect(within(side).getByRole("link", { name: "Open orders-api" })).toHaveAttribute(
+      "href",
+      "/metrics/services/orders-api?environment=production&range=1h",
+    );
+    expect(within(side).getByRole("link", { name: "Traces" })).toHaveAttribute(
+      "href",
+      "/traces?service=orders-api&environment=production&range=1h",
+    );
+  });
+
+  it("TopologyMap_Select_TintsTheBlastRadiusAndMarksPossibleCauses", async () => {
+    const user = userEvent.setup();
+    renderMap();
+
+    await user.click(await screen.findByRole("button", { name: /^orders-api,/ }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Blast radius of orders-api: 2 callers · 4 possible causes",
+    );
+    expect(vi.mocked(api.topology).mock.calls.some(([params]) => params.get("focus") === shopNodes.orders.id)).toBe(
+      true,
+    );
+    expect(card("shop-web")).toHaveClass("blast");
+    expect(card("api-gateway")).toHaveClass("blast");
+    expect(within(card("shop-web")).getByText("↑ would break")).toBeInTheDocument();
+    expect(card("orders-db")).toHaveClass("cause");
+    expect(card("api.stripe.com")).toHaveClass("cause");
+    expect(within(card("payments-api")).getByText("possible cause")).toBeInTheDocument();
+    expect(card("catalog-api")).not.toHaveClass("blast");
+    expect(card("catalog-api")).not.toHaveClass("cause");
+
+    await user.click(within(screen.getByRole("status")).getByRole("button", { name: "Clear" }));
+
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(card("shop-web")).not.toHaveClass("blast");
+  });
+
+  it("TopologyMap_BlastRadiusOff_ReadsNoFocusAndTintsNothing", async () => {
+    const user = userEvent.setup();
+    renderMap();
+
+    await user.click(await screen.findByRole("switch", { name: /Highlight blast radius/ }));
+    await user.click(screen.getByRole("button", { name: /^orders-api,/ }));
+
+    expect(screen.getByRole("complementary", { name: "Selected block" })).toHaveTextContent("orders-api");
+    expect(vi.mocked(api.topology).mock.calls.every(([params]) => !params.has("focus"))).toBe(true);
+    expect(card("shop-web")).not.toHaveClass("blast");
+  });
+
+  it("TopologyMap_Find_HighlightsMatchesAndHidesNothing", async () => {
+    const user = userEvent.setup();
+    const { container } = renderMap();
+
+    await user.type(await screen.findByRole("searchbox", { name: "Find a block" }), "orders");
+
+    expect(screen.getByText("2 found")).toBeInTheDocument();
+    expect(card("orders-api")).toHaveClass("found");
+    expect(card("orders-db")).toHaveClass("found");
+    expect(card("catalog-api")).toHaveClass("dim");
+    expect(container.querySelectorAll("[data-node]")).toHaveLength(shopTopology.nodes.length);
+  });
+
+  it("TopologyMap_EnterOnAFocusedBlock_SelectsIt", async () => {
+    const user = userEvent.setup();
+    renderMap();
+
+    const orders = await screen.findByRole("button", { name: /^orders-api,/ });
+    expect(orders).toHaveAttribute("tabindex", "0");
+    orders.focus();
+    await user.keyboard("{Enter}");
+
+    expect(orders).toHaveAttribute("aria-pressed", "true");
+    expect(
+      within(screen.getByRole("complementary", { name: "Selected block" })).getByRole("heading", {
+        name: "orders-api",
+      }),
+    ).toBeInTheDocument();
+
+    card("catalog-api").focus();
+    await user.keyboard(" ");
+
+    await waitFor(() => expect(card("catalog-api")).toHaveAttribute("aria-pressed", "true"));
+    expect(orders).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("TopologyMap_Zoom_ScalesTheDrawing", async () => {
+    const user = userEvent.setup();
+    renderMap();
+
+    const map = await screen.findByRole("group", { name: /^Map of/ });
+    const width = Number(map.getAttribute("width"));
+    await user.click(screen.getByRole("button", { name: "Zoom in" }));
+
+    expect(screen.getByText("125%")).toBeInTheDocument();
+    expect(Number(map.getAttribute("width"))).toBeCloseTo(width * 1.25);
+  });
+
+  it("TopologyMap_Failure_SaysWhy", async () => {
+    vi.mocked(api.topology).mockRejectedValue(new Error("The server is down"));
+    renderMap();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("The map could not be read: The server is down");
+  });
+});

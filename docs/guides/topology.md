@@ -1,0 +1,73 @@
+# Topology and data flow
+
+The topology shows who depends on whom: which services call which, what they store data in, what runs where, and
+which Veyra agent reads which database server. It is drawn from the traces, the metrics, and the agents, and you add
+what telemetry cannot see by hand. See ADR 0043 for the design.
+
+## Where to find it
+
+- **Overview → Topology**, in the Advanced view of the Console look. The Simple view keeps one line: how many blocks,
+  how many paths are degraded, and how many blocks are healthy.
+- **Dependencies** on a service's own screen: that service, two hops each way.
+
+The map follows the time range at the top of the screen. A call not seen in the range is not drawn.
+
+## Reading the map
+
+- **Columns:** entry points on the left, services in the middle (a chain of calls reads left to right), and
+  databases and outside hosts on the right.
+- **Blocks** show their health from open alerts. **Edges** show calls per second, errors, and p95 latency; an edge is
+  degraded from 1 % errors and failing from 5 %.
+- **Group by** system (the default: one band per system, blocks in none below), host (a frame per host, from the
+  metrics), or environment.
+- A **dashed** edge is a Veyra agent reading a database server, or a dependency someone declared.
+- Click a block, or press Enter on it, to **focus** it: its **blast radius** (what breaks if it fails) and its
+  **suspects** (what it calls, which may be the cause). The panel beside the map links to its alerts and its screen.
+- **Find a block** (or press `/`) marks the blocks whose names match, without hiding the others.
+
+## Editing it
+
+Editors and Admins see **Edit** above the map. Changes stay in a draft until you press **Save**, which saves them for
+everyone at once. **Undo** and **Redo** (Ctrl+Z, Ctrl+Y) step through the draft, and **Cancel** asks before it drops
+unsaved changes.
+
+- **Select:** click a block or a declared edge; Shift adds blocks to the selection, and dragging over empty space
+  selects every block inside.
+- **Connect:** draw a dependency telemetry cannot see, such as a service that calls another by an IP address, a
+  nightly job feeding a report, or an outside payment provider. Pick the block that depends, then the one it depends
+  on, or name one outside the map; then its kind (`calls`, `reads`, `writes`, `runs-on`, `feeds`), how critical it
+  is, and a note saying why it is there. A name Veyra has not seen, such as `adyen.com`, shows as a declared block.
+- **Group:** put the selected blocks into a system, such as "Checkout", drawn as a frame with its name. A block's
+  panel also moves it to another system.
+- **Critical:** mark a block, a system, or a dependency as critical, normal, or low.
+- **Pin:** drag a block where it belongs, or move it with the arrow keys; it stays there for everyone. Unpin it to let
+  the layout place it again.
+- **Hide:** take noise off the map. Hidden blocks are listed in the **Hidden** tray under the map, from where **Show**
+  brings them back.
+- A declared dependency can be edited or deleted (Delete key); one seen in telemetry cannot, but its blocks can be
+  hidden.
+
+Editing works on a desktop or a tablet; on a phone the map can be read and focused, and says that editing needs a
+wider screen.
+
+## Data flow
+
+**Overview → Data flow**, beside Topology in the Advanced view, shows how telemetry moves through Veyra itself:
+
+- **Senders:** apps with an OpenTelemetry SDK, Collectors, Veyra agents, and browser apps, each with its records per
+  second. A service sending through a Collector counts as the service.
+- **Ingestion:** the OTLP receiver, the requests refused for a wrong key, and one queue per signal with how full it
+  is. A queue above 80 % is a caution; when one is full, senders get `503` and retry, and a red pill shows it.
+- **Storage:** PostgreSQL with the size and retention of logs, metrics, and traces.
+- **Screens and alerts:** live streams open, open alerts, and notifications waiting or retrying.
+- **Veyra's own work:** alert evaluation, outbox delivery, partitions and retention, and the rest, with when each last
+  ran. A failed or overdue run is a caution.
+
+The top figures say what was received, stored, refused, and lost, and how long a record takes to become searchable.
+The figures are counted in Veyra's memory and start again when Veyra restarts. When a queue keeps filling, raise its
+limit under **Settings → Ingestion**, or give PostgreSQL more room to write.
+
+## Limits
+
+A topology holds up to 200 systems, 2,000 blocks with settings, and 2,000 declared dependencies. Names are up to 100
+characters and notes up to 500.

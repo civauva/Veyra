@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Veyra.Ingestion.Flow;
 
 namespace Veyra.Ingestion.Otlp;
 
@@ -11,7 +12,8 @@ namespace Veyra.Ingestion.Otlp;
 /// minute is over. Correctly configured senders never reach the limit.
 /// </remarks>
 /// <param name="clock">The clock for the one-minute windows.</param>
-internal sealed class FailedKeyThrottle(TimeProvider clock)
+/// <param name="flow">Counts each refused key for the Data flow screen (ADR 0045).</param>
+internal sealed class FailedKeyThrottle(TimeProvider clock, IngestionFlow? flow = null)
 {
     /// <summary>Failed attempts allowed per client address and minute.</summary>
     public const int MaxFailuresPerMinute = 20;
@@ -36,6 +38,7 @@ internal sealed class FailedKeyThrottle(TimeProvider clock)
     public void RecordFailure(string client)
     {
         var now = clock.GetUtcNow();
+        flow?.KeyRefused();
 
         _windows.AddOrUpdate(
             client,

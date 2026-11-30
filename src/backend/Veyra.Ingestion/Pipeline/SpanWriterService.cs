@@ -2,6 +2,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Veyra.Core.Telemetry;
 using Veyra.Core.Traces;
+using Veyra.Ingestion.Flow;
 
 namespace Veyra.Ingestion.Pipeline;
 
@@ -17,12 +18,14 @@ namespace Veyra.Ingestion.Pipeline;
 /// <param name="live">Counts each stored batch, for the live rates (ADR 0022).</param>
 /// <param name="clock">The clock for retry pauses.</param>
 /// <param name="logger">Receives write failures.</param>
+/// <param name="flow">Counts each stored batch and how long it took (ADR 0045).</param>
 internal sealed partial class SpanWriterService(
     SpanQueue queue,
     ISpanWriter writer,
     ILiveTelemetry live,
     TimeProvider clock,
-    ILogger<SpanWriterService> logger) : BackgroundService
+    ILogger<SpanWriterService> logger,
+    IngestionFlow? flow = null) : BackgroundService
 {
     // Large enough for COPY to be efficient, small enough to keep a single transaction short.
     private const int _maxBatchSpans = 5_000;
@@ -69,8 +72,10 @@ internal sealed partial class SpanWriterService(
         {
             try
             {
+                var started = clock.GetTimestamp();
                 await writer.WriteAsync(batch, stoppingToken);
                 queue.MarkWritten(batch.Count);
+                flow?.Stored(IngestSignal.Spans, batch.Count, clock.GetElapsedTime(started));
                 TellLive(batch);
 
                 return;

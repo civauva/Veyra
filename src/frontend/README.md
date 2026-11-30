@@ -78,6 +78,32 @@ The Console look's home is the Overview (`overview/`, ADR 0023): the figures wit
 before, needs attention, request activity, telemetry ingestion, the applications, infrastructure, and databases worst
 first, the job runs, the hosts' resources, and the collectors, all from one read of `GET /api/v1/overview`.
 
+In the Advanced view the Overview has a second tab, Topology (VEY-125, ADR 0043, `topology/`): every block of the
+range and environment, who calls whom, what runs on which host, and which agent reads which database, from one read
+of `GET /api/v1/topology`. The server lays out the columns (entry, services, data and outside); the map splits the
+services by how deep they sit behind the entry and frames each host's blocks. Selecting a block opens it beside the map
+and reads the map again around it: the callers that would break are tinted amber, and what it calls is marked as a
+possible cause. Find highlights blocks and hides none. The Simple view keeps one line from the map's summary. A
+service's screen shows its Dependencies in the Advanced view: two hops each way and what breaks if it fails, as a list
+on phones. Forecast's home is fitted to one screen and has no Topology tab.
+
+The map also shows what people set by hand (VEY-125 part 2): systems as frames across the map (Group by system, the
+default), criticality badges, pinned blocks, hidden blocks in a tray, and declared dependencies, dashed blue, with the
+blocks only they name. Editors and Admins edit it with "Edit topology": edit mode reads `GET /api/v1/topology/catalog`
+into a copy (`useTopologyEdit.ts`), each action replaces the copy with Undo and Redo, the map draws the copy as the
+server would (`applyCatalog` in `topologyCatalog.ts`), and Save writes the whole copy with one
+`PUT /api/v1/topology/catalog` and reads the map again. Connect draws a dependency through the New dependency dialog,
+Group makes a system of the selected blocks, dragging a block pins it, and Hide moves blocks to the tray. Phones keep
+the map read only.
+
+The Advanced view's third tab, Data flow (VEY-125 part 3, `dataflow/`, `?tab=flow`), shows how telemetry moves
+through Veyra itself, from one read of `GET /api/v1/data-flow`: the figures (received, stored, refused, lost, and the
+ingest lag), the senders by kind, the OTLP receiver with its queues and writers, the PostgreSQL stores, what reads them,
+and Veyra's own background work. Flow lines are as wide as their records per second; a queue from 80 % full turns
+amber, a refused sender shows its 503s, and lost records are red. The figures are live, counted since Veyra started,
+not over the time range; the tab reads them every 5 seconds until Pause. On a wide canvas the four columns share one
+grid; tablets and phones stack them with arrows between. The Simple view has no such tab.
+
 Every screen's stylesheet reads shape tokens from `styles/tokens.css` (corner radii, control heights, panel padding
 and gaps, heading, body, and figure sizes). Forecast keeps its roomy values; Console sets the dense values of its
 mockups, so screens not yet rebuilt for Console still sit well in it.

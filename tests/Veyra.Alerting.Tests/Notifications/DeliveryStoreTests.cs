@@ -95,6 +95,25 @@ public class DeliveryStoreTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task CountWaitingAsync_NewThenFailedWithANextTry_CountsPendingThenRetrying()
+    {
+        await using var database = await AlertingDatabase.CreateAsync(postgres);
+        await new ChannelStore(database).InsertAsync(Channels.Webhook("ops"), CancellationToken.None);
+        await OpenAsync(database);
+        var store = new DeliveryStore(database);
+        var before = await store.CountWaitingAsync(default);
+        var claimed = Assert.Single(await store.ClaimDueAsync(_noon, 10, _noon.AddMinutes(5), default));
+
+        await store.MarkFailedAsync(claimed.Id, "HTTP 503", 503, _noon, _noon.AddSeconds(30), default);
+        var retrying = await store.CountWaitingAsync(default);
+        await store.MarkFailedAsync(claimed.Id, "HTTP 503", 503, _noon, null, default);
+
+        Assert.Equal(new DeliveryBacklog(1, 0), before);
+        Assert.Equal(new DeliveryBacklog(0, 1), retrying);
+        Assert.Equal(new DeliveryBacklog(0, 0), await store.CountWaitingAsync(default));
+    }
+
+    [Fact]
     public async Task GetActivityAsync_CountsPerDayAndReportsTheLatestTry()
     {
         await using var database = await AlertingDatabase.CreateAsync(postgres);

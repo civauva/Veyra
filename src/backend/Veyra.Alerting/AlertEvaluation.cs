@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Veyra.Core.Flow;
 
 namespace Veyra.Alerting;
 
@@ -16,11 +17,13 @@ namespace Veyra.Alerting;
 /// <param name="options">The Alerting settings with the interval.</param>
 /// <param name="clock">The clock behind the timer.</param>
 /// <param name="logger">Receives failures, which are retried on the next run.</param>
+/// <param name="work">Hears each run, for the Data flow screen (ADR 0045).</param>
 internal sealed partial class AlertEvaluation(
     IServiceProvider services,
     IOptionsMonitor<AlertingOptions> options,
     TimeProvider clock,
-    ILogger<AlertEvaluation> logger) : BackgroundService
+    ILogger<AlertEvaluation> logger,
+    IBackgroundWork? work = null) : BackgroundService
 {
     /// <summary>Evaluates now and then on every tick until Veyra stops.</summary>
     /// <param name="stoppingToken">Signals that Veyra is stopping.</param>
@@ -57,6 +60,13 @@ internal sealed partial class AlertEvaluation(
                     failing = true;
                 }
             }
+
+            work?.Ran(new BackgroundRun(
+                "alert-evaluation",
+                "Alert evaluation",
+                options.CurrentValue.EvaluationInterval,
+                clock.GetUtcNow(),
+                !failing));
         }
         while (await NextAsync(timer, stoppingToken));
     }

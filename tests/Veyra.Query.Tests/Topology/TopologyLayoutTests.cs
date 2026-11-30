@@ -1,0 +1,245 @@
+using Veyra.Core.Alerts;
+using Veyra.Core.Metrics;
+using Veyra.Core.Telemetry;
+using Veyra.Core.Topology;
+using Veyra.Query.Topology;
+using Veyra.Query.Topology.Catalog;
+
+namespace Veyra.Query.Tests.Topology;
+
+/// <summary>The map built from the counted calls, the blocks, and the open alerts (VEY-125, ADR 0043).</summary>
+public class TopologyLayoutTests
+{
+    private static readonly DateTimeOffset _to = new(2026, 11, 30, 10, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset _from = _to.AddHours(-1);
+
+    // A shop: the browser calls the storefront and orders-api; orders-api calls payments-api, orders-db, and Stripe.
+    private static readonly CallCount[] _shop =
+    [
+        Inbound("storefront", 3600),
+        Inbound("orders-api", 7200, errors: 300),
+        Inbound("payments-api", 720),
+        Call("storefront", CallTargetKind.Http, "orders-api", 1800),
+        Call("orders-api", CallTargetKind.Service, "payments-api", 720, errors: 15),
+        Call("orders-api", CallTargetKind.Database, "postgresql pg-01", 36000, errors: 1800),
+        Call("payments-api", CallTargetKind.Http, "api.stripe.com", 720),
+    ];
+
+    [Fact]
+    public void Build_Calls_BecomeNodesAndEdgesInColumns()
+    {
+        var map = Build(_shop);
+
+        Assert.Equal(
+            ["service:production:storefront"],
+            map.Nodes.Where(node => node.Column == "entry").Select(node => node.Id));
+        Assert.Equal(
+            ["service:production:orders-api", "service:production:payments-api"],
+            map.Nodes.Where(node => node.Column == "services").Select(node => node.Id));
+        Assert.Equal(
+            ["database:production:postgresql pg-01", "external::api.stripe.com"],
+            map.Nodes.Where(node => node.Column == "data").Select(node => node.Id));
+
+        var toDb = Assert.Single(map.Edges, edge => edge.To.StartsWith("database:", StringComparison.Ordinal));
+        Assert.Equal((10d, 0.05, "failing"), (toDb.CallsPerSecond, toDb.ErrorRatio, toDb.Health));
+        Assert.Equal(
+            "degraded",
+            map.Edges.Single(edge => edge.To == "service:production:payments-api").Health);
+    }
+
+    [Fact]
+    public void Build_HttpCallToAKnownServiceName_IsAServiceEdge()
+    {
+        var map = Build(_shop);
+
+        Assert.Contains(map.Edges, edge =>
+            edge.From == "service:production:storefront" && edge.To == "service:production:orders-api");
+        Assert.DoesNotContain(map.Nodes, node => node.Id == "external::orders-api");
+    }
+
+    [Fact]
+    public void Build_DatabaseCall_MatchesTheDatabaseBlockByItsServer()
+    {
+        var blocks = new[]
+        {
+            Block(TelemetryBlock.Database("microsoft.sql_server", "SQL-01"), "sql-host"),
+        };
+
+        var map = Build(
+            [Inbound("billing", 60), Call("billing", CallTargetKind.Database, "mssql sql-01", 600)],
+            blocks);
+
+        var db = Assert.Single(map.Nodes, node => node.Kind == "database");
+        Assert.Equal(("microsoft.sql_server SQL-01", "SQL Server", "sql-host"), (db.Name, db.Label, db.Host));
+        Assert.Equal("/metrics/databases/microsoft.sql_server/SQL-01", db.Href);
+    }
+
+    [Fact]
+    public void Build_NodeFigures_AndAlerts_AreReadFromTheirInboundCallsAndOpenAlerts()
+    {
+        var alerts = new[] { Alert(AlertBlockKind.Service, "orders-api", AlertSeverity.Warning) };
+
+        var map = Build(_shop, alerts: alerts);
+
+        var orders = map.Nodes.Single(node => node.Name == "orders-api");
+        Assert.Equal((2d, "warning", 1), (orders.CallsPerSecond, orders.State, orders.Alerts));
+        Assert.Equal(300d / 7200, orders.ErrorRatio!.Value, 6);
+        Assert.Equal("/metrics/services/orders-api?environment=production", orders.Href);
+        Assert.Equal((5, 4, 2), (map.Summary.Nodes, map.Summary.Healthy, map.Summary.DegradedEdges));
+        Assert.Equal("orders-api → pg-01 · 5.0% errors", map.Summary.WorstEdge);
+    }
+
+    [Fact]
+    public void Build_Hosts_FrameTheBlocksThatRunOnThem()
+    {
+        var blocks = new[] { Block(new TelemetryBlock(AlertBlockKind.Service, "orders-api"), "app-01") };
+
+        var map = Build(_shop, blocks);
+
+        var group = Assert.Single(map.Groups);
+        Assert.Equal("app-01", group.Name);
+        Assert.Equal(["service:production:orders-api"], group.NodeIds);
+        Assert.Equal("app-01", map.Nodes.Single(node => node.Name == "orders-api").Host);
+    }
+
+    [Fact]
+    public void Build_Focus_GivesTheBlastRadiusUpstreamAndTheSuspectsDownstream()
+    {
+        var map = Build(_shop, focus: "service:production:payments-api");
+
+        Assert.NotNull(map.Focus);
+        Assert.Equal(
+            ["service:production:orders-api", "service:production:storefront"],
+            map.Focus.BlastRadius.Order(StringComparer.Ordinal));
+        Assert.Equal(["external::api.stripe.com"], map.Focus.Suspects);
+        Assert.DoesNotContain(map.Nodes, node => node.Kind == "database");
+    }
+
+    [Fact]
+    public void Build_DeclaredEdge_AddsItAndTheBlockOnlyItNames()
+    {
+        var catalog = TopologyCatalog.Empty with
+        {
+            Edges =
+            [
+                new TopologyDeclaredEdge(
+                    "service:production:payments-api",
+                    "external::adyen.com",
+                    "calls",
+                    "critical",
+                    "Fallback when Stripe is down"),
+            ],
+        };
+
+        var map = Build(_shop, catalog: catalog);
+
+        var adyen = map.Nodes.Single(node => node.Id == "external::adyen.com");
+        Assert.Equal(("Declared", true, "data"), (adyen.Label, adyen.Declared, adyen.Column));
+        var edge = map.Edges.Single(edge => edge.To == "external::adyen.com");
+        Assert.Equal(
+            ("declared", "calls", "critical", "Fallback when Stripe is down", (double?)null),
+            (edge.Source, edge.Kind, edge.Criticality, edge.Note, edge.CallsPerSecond));
+    }
+
+    [Fact]
+    public void Build_DeclaredEdge_CountsInTheBlastRadius()
+    {
+        var catalog = TopologyCatalog.Empty with
+        {
+            Edges =
+            [
+                new TopologyDeclaredEdge(
+                    "service:production:billing",
+                    "service:production:payments-api",
+                    "feeds",
+                    null,
+                    null),
+            ],
+        };
+
+        var map = Build([.. _shop, Inbound("billing", 60)], catalog: catalog, focus: "service:production:payments-api");
+
+        Assert.Contains("service:production:billing", map.Focus!.BlastRadius);
+    }
+
+    [Fact]
+    public void Build_AgentRead_DrawsTheAgentReadingTheDatabase_OutsideTheBlastRadius()
+    {
+        var blocks = new[] { Block(TelemetryBlock.Database("microsoft.sql_server", "sql-01"), "sql-host") };
+        var reads = new[] { new AgentRead("Office", "sql-host", "microsoft.sql_server", "sql-01", "production") };
+
+        var map = Build(_shop, blocks, reads: reads, focus: "database:production:microsoft.sql_server sql-01");
+
+        var agent = Assert.Single(map.Nodes, node => node.Kind == "agent");
+        Assert.Equal(("Office", "Veyra agent", "sql-host"), (agent.Name, agent.Label, agent.Host));
+        var read = Assert.Single(map.Edges, edge => edge.Kind == "reads");
+        Assert.Equal(
+            ("agents", agent.Id, "database:production:microsoft.sql_server sql-01"),
+            (read.Source, read.From, read.To));
+        Assert.Empty(map.Focus!.BlastRadius);
+    }
+
+    [Fact]
+    public void Build_Catalog_SetsSystemsCriticalityPinsAndHiddenBlocks()
+    {
+        var catalog = new TopologyCatalog(
+            [new TopologySystem("sys-1", "Shop", "critical")],
+            [
+                new TopologyNodeSetting(
+                    "service:production:orders-api",
+                    "sys-1",
+                    "critical",
+                    new TopologyPoint(40, 80),
+                    false),
+                new TopologyNodeSetting("external::api.stripe.com", null, null, null, true),
+            ],
+            []);
+
+        var map = Build(_shop, catalog: catalog, mayEdit: true);
+
+        var orders = map.Nodes.Single(node => node.Name == "orders-api");
+        Assert.Equal(
+            ("sys-1", "critical", 40d, 80d),
+            (orders.System, orders.Criticality, orders.Pinned!.X, orders.Pinned.Y));
+        var shop = Assert.Single(map.Groups, group => group.Kind == "system");
+        Assert.Equal(("Shop", "critical"), (shop.Name, shop.Criticality));
+        Assert.Equal(["service:production:orders-api"], shop.NodeIds);
+        Assert.DoesNotContain(map.Nodes, node => node.Id == "external::api.stripe.com");
+        Assert.DoesNotContain(map.Edges, edge => edge.To == "external::api.stripe.com");
+        Assert.Equal("api.stripe.com", Assert.Single(map.Hidden!).Name);
+        Assert.True(map.MayEdit);
+    }
+
+    private static TopologyResponse Build(
+        IReadOnlyList<CallCount> calls,
+        IReadOnlyList<MetricBlockSeen>? blocks = null,
+        IReadOnlyList<AlertState>? alerts = null,
+        string? focus = null,
+        TopologyCatalog? catalog = null,
+        IReadOnlyList<AgentRead>? reads = null,
+        bool mayEdit = false) =>
+        TopologyLayout.Build(calls, blocks ?? [], alerts ?? [], _from, _to, focus, catalog, reads, mayEdit);
+
+    private static CallCount Inbound(string service, long calls, long errors = 0) =>
+        new("production", service, CallTargetKind.Inbound, "", calls, errors, 120);
+
+    private static CallCount Call(string service, CallTargetKind kind, string target, long calls, long errors = 0) =>
+        new("production", service, kind, target, calls, errors, 50);
+
+    private static MetricBlockSeen Block(TelemetryBlock block, string host) =>
+        new(block, "production", host, [host], 1, new Dictionary<string, string>(), _from, _to);
+
+    private static AlertState Alert(AlertBlockKind kind, string name, AlertSeverity severity) => new(
+        Guid.NewGuid(),
+        "error-rate",
+        "production",
+        new AlertSubject(kind, name),
+        severity,
+        0.05,
+        0.05,
+        0.02,
+        TimeSpan.FromMinutes(5),
+        _from,
+        _to,
+        null);
+}

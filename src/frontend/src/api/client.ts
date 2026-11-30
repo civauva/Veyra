@@ -1,4 +1,7 @@
 import type {
+  DataFlow,
+  Topology,
+  TopologyCatalog,
   Tuning,
   WebVitals,
   BrowserApp,
@@ -736,6 +739,35 @@ export const api = {
       { signal },
     );
   },
+
+  /**
+   * The topology map of a window (ADR 0043): its blocks, their dependencies, and the hosts' frames. With `focus`, the
+   * block's two hops each way and its blast radius.
+   *
+   * @param params - from, to, environment, and optionally focus, a node ID.
+   */
+  topology: (params: URLSearchParams, signal?: AbortSignal) =>
+    request<Topology>(`/api/v1/topology?${params.toString()}`, { signal }),
+
+  /** The hand-made part of the topology as saved: its systems, what is set on blocks, and declared dependencies. */
+  topologyCatalog: (signal?: AbortSignal) => request<TopologyCatalog>("/api/v1/topology/catalog", { signal }),
+
+  /**
+   * Replaces the hand-made part of the topology with this one, for everyone (Editors and Admins). A refused save
+   * throws an {@link ApiError} with the problem's title, such as two systems sharing a name.
+   *
+   * @param catalog - The whole catalog, as edit mode left it.
+   * @returns The catalog as saved.
+   */
+  saveTopologyCatalog: (catalog: TopologyCatalog) =>
+    request<TopologyCatalog>("/api/v1/topology/catalog", { method: "PUT", body: catalog }),
+
+  /**
+   * How telemetry moves through Veyra itself (VEY-125 part 3): senders, the receiver and its queues, the stores, what
+   * reads them, and Veyra's own background work, counted since Veyra started. It takes no time range: the figures are
+   * live.
+   */
+  dataFlow: (signal?: AbortSignal) => request<DataFlow>("/api/v1/data-flow", { signal }),
 
   /** The metric names seen within the range. */
   metricNames: (search: string, range: MetricRange, signal?: AbortSignal) => {

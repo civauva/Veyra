@@ -1,0 +1,541 @@
+using System.Globalization;
+using Veyra.Core.Alerts;
+using Veyra.Core.Metrics;
+using Veyra.Core.Topology;
+using Veyra.Query.Topology.Catalog;
+
+namespace Veyra.Query.Topology;
+
+/// <summary>
+/// Builds the map of a window from the counted calls, the blocks the metrics know, and the open alerts (VEY-125,
+/// ADR 0043): nodes in three columns, edges with their rates and health, hosts as frames, and a block's blast radius.
+/// Pure logic, tested without a database.
+/// </summary>
+internal static class TopologyLayout
+{
+    /// <summary>The share of failed calls from which an edge is degraded.</summary>
+    public const double Degraded = 0.01;
+
+    /// <summary>The share of failed calls from which an edge is failing.</summary>
+    public const double Failing = 0.05;
+
+    /// <summary>How many hops a focus follows each way.</summary>
+    public const int Hops = 2;
+
+    /// <summary>Builds the map.</summary>
+    /// <param name="calls">The calls of the window, added up per caller and target.</param>
+    /// <param name="blocks">The blocks the metrics know, with their hosts.</param>
+    /// <param name="alerts">The open alerts.</param>
+    /// <param name="from">The start of the window.</param>
+    /// <param name="to">The end of the window.</param>
+    /// <param name="focus">A node to focus on, or <see langword="null"/> for the whole map.</param>
+    /// <param name="catalog">What people set by hand: systems, blocks' settings, and declared dependencies.</param>
+    /// <param name="reads">Which agent reads which database server.</param>
+    /// <param name="mayEdit">Whether the person asking may edit the topology.</param>
+    /// <returns>The map.</returns>
+    public static TopologyResponse Build(
+        IReadOnlyList<CallCount> calls,
+        IReadOnlyList<MetricBlockSeen> blocks,
+        IReadOnlyList<AlertState> alerts,
+        DateTimeOffset from,
+        DateTimeOffset to,
+        string? focus,
+        TopologyCatalog? catalog = null,
+        IReadOnlyList<AgentRead>? reads = null,
+        bool mayEdit = false)
+    {
+        catalog ??= TopologyCatalog.Empty;
+        reads ??= [];
+
+        ArgumentNullException.ThrowIfNull(calls);
+        ArgumentNullException.ThrowIfNull(blocks);
+        ArgumentNullException.ThrowIfNull(alerts);
+
+        var seconds = Math.Max(1, (to - from).TotalSeconds);
+        var nodes = new Dictionary<string, Draft>(StringComparer.Ordinal);
+        var services = calls
+            .Select(call => call.Service)
+            .Concat(blocks.Where(seen => seen.Block.Kind == AlertBlockKind.Service).Select(seen => seen.Block.Name))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var databases = blocks.Where(seen => seen.Block.Kind == AlertBlockKind.Database).ToList();
+
+        Draft Service(string name, string? environment)
+        {
+            var id = $"service:{environment}:{name}";
+
+            if (!nodes.TryGetValue(id, out var node))
+            {
+                var seen = blocks.FirstOrDefault(block =>
+                    block.Block.Kind == AlertBlockKind.Service
+                    && block.Block.Name.Equals(name, StringComparison.OrdinalIgnoreCase)
+                    && (block.Environment is null || block.Environment == environment));
+                node = new Draft(id, "service", name, environment, "Service")
+                {
+                    Host = (seen is { Hosts.Count: > 0 } ? seen.Hosts[0] : seen?.Host),
+                    Href = $"/metrics/services/{Uri.EscapeDataString(name)}"
+                        + (environment is null ? "" : $"?environment={Uri.EscapeDataString(environment)}"),
+                };
+                nodes[id] = node;
+            }
+
+            return node;
+        }
+
+        Draft Target(CallCount call)
+        {
+            switch (call.Kind)
+            {
+                case CallTargetKind.Service:
+                    return Service(call.Target, call.Environment);
+                case CallTargetKind.Http when ServiceNamed(call.Target) is { } service:
+                    return Service(service, call.Environment);
+                case CallTargetKind.Database:
+                    return Database(call);
+                case CallTargetKind.Messaging:
+                    return Outside(call.Target, "Queue");
+                default:
+                    return Outside(call.Target, "HTTP host");
+            }
+        }
+
+        string? ServiceNamed(string host)
+        {
+            var name = host.Split(':')[0];
+
+            return services.FirstOrDefault(service =>
+                service.Equals(name, StringComparison.OrdinalIgnoreCase)
+                || service.Equals(name.Split('.')[0], StringComparison.OrdinalIgnoreCase));
+        }
+
+        Draft Database(CallCount call)
+        {
+            var parts = call.Target.Split(' ', 2);
+            var system = parts[0];
+            var server = parts.ElementAtOrDefault(1) ?? "";
+            var match = databases.FirstOrDefault(seen => SameHost(seen.Block.Server ?? "", server));
+
+            if (match is not null)
+            {
+                var id = $"database:{match.Environment}:{match.Block.Name}";
+
+                if (!nodes.TryGetValue(id, out var known))
+                {
+                    var engine = match.Block.Name.Split(' ', 2)[0];
+                    known = new Draft(id, "database", match.Block.Name, match.Environment, Engine(engine))
+                    {
+                        Host = match.Hosts.Count > 0 ? match.Hosts[0] : match.Host,
+                        Href = $"/metrics/databases/{Uri.EscapeDataString(engine)}/"
+                            + Uri.EscapeDataString(match.Block.Server ?? ""),
+                    };
+                    nodes[id] = known;
+                }
+
+                return known;
+            }
+
+            var outsideId = $"database:{call.Environment}:{call.Target}";
+
+            if (!nodes.TryGetValue(outsideId, out var outside))
+            {
+                outside = new Draft(
+                    outsideId,
+                    "database",
+                    server.Length > 0 ? server : system,
+                    call.Environment,
+                    Engine(system));
+                nodes[outsideId] = outside;
+            }
+
+            return outside;
+        }
+
+        Draft Outside(string name, string label)
+        {
+            var id = $"external::{name}";
+
+            if (!nodes.TryGetValue(id, out var node))
+            {
+                node = new Draft(id, "external", name, null, label);
+                nodes[id] = node;
+            }
+
+            return node;
+        }
+
+        // Each service's own requests give its figures.
+        foreach (var inbound in calls.Where(call => call.Kind == CallTargetKind.Inbound))
+        {
+            var node = Service(inbound.Service, inbound.Environment);
+            node.Add(inbound.Calls, inbound.Errors, inbound.P95Milliseconds);
+        }
+
+        var edges = new Dictionary<string, EdgeDraft>(StringComparer.Ordinal);
+
+        foreach (var call in calls.Where(call => call.Kind != CallTargetKind.Inbound))
+        {
+            var source = Service(call.Service, call.Environment);
+            var target = Target(call);
+
+            if (source.Id == target.Id)
+            {
+                continue;
+            }
+
+            var id = $"{source.Id}->{target.Id}";
+
+            if (!edges.TryGetValue(id, out var edge))
+            {
+                edge = new EdgeDraft(id, source.Id, target.Id);
+                edges[id] = edge;
+            }
+
+            edge.Add(call.Calls, call.Errors, call.P95Milliseconds);
+
+            // A database or outside block has no requests of its own: its figures are what it was called with.
+            if (target.Kind != "service")
+            {
+                target.Add(call.Calls, call.Errors, call.P95Milliseconds);
+            }
+        }
+
+        // Databases the metrics know show even when no trace names them.
+        foreach (var seen in databases)
+        {
+            var id = $"database:{seen.Environment}:{seen.Block.Name}";
+
+            if (!nodes.ContainsKey(id))
+            {
+                var engine = seen.Block.Name.Split(' ', 2)[0];
+                nodes[id] = new Draft(id, "database", seen.Block.Name, seen.Environment, Engine(engine))
+                {
+                    Host = seen.Hosts.Count > 0 ? seen.Hosts[0] : seen.Host,
+                    Href = $"/metrics/databases/{Uri.EscapeDataString(engine)}/"
+                        + Uri.EscapeDataString(seen.Block.Server ?? ""),
+                };
+            }
+        }
+
+        // Each agent that reads a database server sits beside it, reading it (dashed on the map).
+        foreach (var read in reads)
+        {
+            var agentId = $"agent::{read.Agent}";
+
+            if (!nodes.ContainsKey(agentId))
+            {
+                nodes[agentId] = new Draft(agentId, "agent", read.Agent, null, "Veyra agent") { Host = read.Host };
+            }
+
+            var blockName = $"{read.Engine} {read.Server}";
+            var database = nodes.Values.FirstOrDefault(node =>
+                node.Kind == "database" && node.Name.Equals(blockName, StringComparison.OrdinalIgnoreCase));
+
+            if (database is null)
+            {
+                var id = $"database:{read.Environment}:{blockName}";
+                database = new Draft(id, "database", blockName, read.Environment, Engine(read.Engine))
+                {
+                    Href = $"/metrics/databases/{Uri.EscapeDataString(read.Engine)}/"
+                        + Uri.EscapeDataString(read.Server),
+                };
+                nodes[id] = database;
+            }
+
+            var readId = $"{agentId}->{database.Id}#reads";
+            edges.TryAdd(readId, new EdgeDraft(readId, agentId, database.Id, "reads", "agents"));
+        }
+
+        // Dependencies drawn by hand, and the blocks only they name.
+        foreach (var declared in catalog.Edges)
+        {
+            Declared(declared.From);
+            Declared(declared.To);
+            var id = $"{declared.From}->{declared.To}#{declared.Kind}";
+            edges[id] = new EdgeDraft(id, declared.From, declared.To, declared.Kind, "declared")
+            {
+                Criticality = declared.Criticality,
+                Note = declared.Note,
+            };
+        }
+
+        void Declared(string id)
+        {
+            if (nodes.ContainsKey(id))
+            {
+                return;
+            }
+
+            var parts = id.Split(':', 3);
+            nodes[id] = new Draft(id, parts[0], parts[2], parts[1].Length == 0 ? null : parts[1], "Declared")
+            {
+                IsDeclared = true,
+            };
+        }
+
+        foreach (var alert in alerts.Where(alert => alert.ResolvedAt is null))
+        {
+            var match = nodes.Values.FirstOrDefault(node =>
+                node.Kind == KindOf(alert.Subject.Kind)
+                && node.Name.Equals(alert.Subject.Name, StringComparison.OrdinalIgnoreCase)
+                && (alert.Environment is null || node.Environment is null || node.Environment == alert.Environment));
+            match?.Alert(alert.Severity);
+        }
+
+        // An agent reading a database neither breaks when it fails nor may be its cause.
+        var dependencies = edges.Values.Where(edge => edge.Source != "agents").ToList();
+        var callers = dependencies.ToLookup(edge => edge.To, edge => edge.From);
+        var callees = dependencies.ToLookup(edge => edge.From, edge => edge.To);
+        var settings = catalog.Nodes.ToDictionary(node => node.Id, StringComparer.Ordinal);
+        var hidden = settings.Values
+            .Where(node => node.Hidden)
+            .Select(node => node.Id)
+            .ToHashSet(StringComparer.Ordinal);
+        var columns = nodes.Values.ToDictionary(
+            node => node.Id,
+            node => node.Kind != "service" ? "data" : callers[node.Id].Any() ? "services" : "entry",
+            StringComparer.Ordinal);
+
+        TopologyFocusResponse? focused = null;
+        var shown = nodes.Keys.Where(id => !hidden.Contains(id)).ToHashSet(StringComparer.Ordinal);
+
+        if (focus is not null && nodes.ContainsKey(focus))
+        {
+            var blast = Reach(focus, callers);
+            var suspects = Reach(focus, callees);
+            focused = new TopologyFocusResponse(
+                focus,
+                [.. blast.Order(StringComparer.Ordinal)],
+                [.. suspects.Order(StringComparer.Ordinal)]);
+            // The agents reading it show beside it, though they neither break nor cause.
+            var readers = edges.Values
+                .Where(edge => edge.Source == "agents" && (edge.To == focus || edge.From == focus))
+                .Select(edge => edge.To == focus ? edge.From : edge.To);
+            shown =
+            [
+                .. new[] { focus }.Concat(blast).Concat(suspects).Concat(readers).Where(id => !hidden.Contains(id)),
+            ];
+        }
+
+        var ordered = nodes.Values
+            .Where(node => shown.Contains(node.Id))
+            .OrderBy(node => Array.IndexOf(_columns, columns[node.Id]))
+            .ThenBy(node => node.Kind == "database" ? 0 : 1)
+            .ThenBy(node => node.Host ?? "￿", StringComparer.Ordinal)
+            .ThenBy(node => node.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var rows = new Dictionary<string, int>(StringComparer.Ordinal);
+        var nodeResponses = ordered
+            .Select(node =>
+            {
+                var column = columns[node.Id];
+                var row = rows.GetValueOrDefault(column);
+                rows[column] = row + 1;
+
+                return node.Response(column, row, seconds, settings.GetValueOrDefault(node.Id));
+            })
+            .ToList();
+        var edgeResponses = edges.Values
+            .Where(edge => shown.Contains(edge.From) && shown.Contains(edge.To))
+            .OrderBy(edge => edge.Id, StringComparer.Ordinal)
+            .Select(edge => edge.Response(seconds))
+            .ToList();
+        var groups = nodeResponses
+            .Where(node => node.Host is not null)
+            .GroupBy(node => node.Host!, StringComparer.Ordinal)
+            .OrderBy(group => group.Key, StringComparer.Ordinal)
+            .Select(group => new TopologyGroupResponse(
+                $"host:{group.Key}",
+                "host",
+                group.Key,
+                [.. group.Select(node => node.Id)]))
+            .Concat(catalog.Systems.Select(system => new TopologyGroupResponse(
+                system.Id,
+                "system",
+                system.Name,
+                [.. nodeResponses.Where(node => node.System == system.Id).Select(node => node.Id)],
+                system.Criticality)))
+            .ToList();
+        var worst = edgeResponses
+            .Where(edge => edge.Health != "ok")
+            .OrderByDescending(edge => edge.ErrorRatio)
+            .FirstOrDefault();
+
+        return new TopologyResponse(
+            from,
+            to,
+            nodeResponses,
+            edgeResponses,
+            groups,
+            focused,
+            new TopologySummaryResponse(
+                nodeResponses.Count,
+                nodeResponses.Count(node => node.State == "ok"),
+                edgeResponses.Count(edge => edge.Health != "ok"),
+                worst is null
+                    ? null
+                    : string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"{NameOf(nodes, worst.From)} → {NameOf(nodes, worst.To)} · {worst.ErrorRatio:P1} errors")
+                        .Replace(" %", "%", StringComparison.Ordinal)),
+            [
+                .. nodes.Values
+                    .Where(node => hidden.Contains(node.Id))
+                    .OrderBy(node => node.Name, StringComparer.OrdinalIgnoreCase)
+                    .Select(node => new TopologyHiddenResponse(node.Id, node.Name, node.Label)),
+            ],
+            mayEdit);
+    }
+
+    private static readonly string[] _columns = ["entry", "services", "data"];
+
+    // The nodes within two hops along one direction of the edges.
+    private static HashSet<string> Reach(string start, ILookup<string, string> next)
+    {
+        var reached = new HashSet<string>(StringComparer.Ordinal);
+        var frontier = new List<string> { start };
+
+        for (var hop = 0; hop < Hops; hop++)
+        {
+            frontier = [.. frontier.SelectMany(node => next[node]).Where(node => node != start && reached.Add(node))];
+        }
+
+        return reached;
+    }
+
+    private static string NameOf(Dictionary<string, Draft> nodes, string id) =>
+        nodes.TryGetValue(id, out var node) ? node.Name : id;
+
+    private static string KindOf(AlertBlockKind kind) => kind switch
+    {
+        AlertBlockKind.Service => "service",
+        AlertBlockKind.Database => "database",
+        _ => "other",
+    };
+
+    private static bool SameHost(string a, string b) =>
+        a.Equals(b, StringComparison.OrdinalIgnoreCase)
+        || a.Split('.', ':', '\\')[0].Equals(b.Split('.', ':', '\\')[0], StringComparison.OrdinalIgnoreCase);
+
+    private static string Engine(string system) => system.ToLowerInvariant() switch
+    {
+        "microsoft.sql_server" or "mssql" or "sqlserver" => "SQL Server",
+        "postgresql" or "postgres" => "PostgreSQL",
+        "mysql" => "MySQL",
+        "mariadb" => "MariaDB",
+        "redis" => "Redis",
+        "mongodb" => "MongoDB",
+        "oracle" => "Oracle",
+        "sqlite" => "SQLite",
+        _ => system,
+    };
+
+    private static string Health(double? errors) =>
+        errors >= Failing ? "failing" : errors >= Degraded ? "degraded" : "ok";
+
+    // A node as it is gathered: its calls, errors, slowest p95, and worst alert.
+    private sealed class Draft(string id, string kind, string name, string? environment, string label)
+    {
+        private long _calls;
+        private long _errors;
+        private double? _p95;
+        private int _alerts;
+        private bool _warning;
+
+        public string Id { get; } = id;
+
+        public string Kind { get; } = kind;
+
+        public string Name { get; } = name;
+
+        public string? Environment { get; } = environment;
+
+        public string? Host { get; init; }
+
+        public string? Href { get; init; }
+
+        public string Label { get; } = label;
+
+        public bool IsDeclared { get; init; }
+
+        public void Add(long calls, long errors, double? p95)
+        {
+            _calls += calls;
+            _errors += errors;
+            _p95 = p95 is { } value ? Math.Max(_p95 ?? 0, value) : _p95;
+        }
+
+        public void Alert(AlertSeverity severity)
+        {
+            _alerts++;
+            _warning |= severity == AlertSeverity.Warning;
+        }
+
+        public TopologyNodeResponse Response(
+            string column,
+            int row,
+            double seconds,
+            TopologyNodeSetting? setting) => new(
+            Id,
+            Kind,
+            Name,
+            Environment,
+            Host,
+            column,
+            row,
+            Label,
+            _alerts == 0 ? "ok" : _warning ? "warning" : "caution",
+            _alerts,
+            _calls == 0 ? null : _calls / seconds,
+            _calls == 0 ? null : (double)_errors / _calls,
+            _p95,
+            Href,
+            setting?.System,
+            setting?.Criticality,
+            setting?.Pinned,
+            IsDeclared);
+    }
+
+    // An edge as it is gathered from the calls of one caller to one target.
+    private sealed class EdgeDraft(string id, string from, string to, string kind = "calls", string source = "traces")
+    {
+        private long _calls;
+        private long _errors;
+        private double? _p95;
+
+        public string Id { get; } = id;
+
+        public string From { get; } = from;
+
+        public string To { get; } = to;
+
+        public string Source { get; } = source;
+
+        public string? Criticality { get; init; }
+
+        public string? Note { get; init; }
+
+        public void Add(long calls, long errors, double? p95)
+        {
+            _calls += calls;
+            _errors += errors;
+            _p95 = p95 is { } value ? Math.Max(_p95 ?? 0, value) : _p95;
+        }
+
+        public TopologyEdgeResponse Response(double seconds)
+        {
+            double? errors = _calls == 0 ? null : (double)_errors / _calls;
+
+            return new TopologyEdgeResponse(
+                Id,
+                From,
+                To,
+                kind,
+                _calls == 0 ? null : _calls / seconds,
+                errors,
+                _p95,
+                Health(errors),
+                Source,
+                Criticality,
+                Note);
+        }
+    }
+}

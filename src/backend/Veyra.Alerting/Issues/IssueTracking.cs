@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Veyra.Core.Flow;
 
 namespace Veyra.Alerting.Issues;
 
@@ -14,10 +15,12 @@ namespace Veyra.Alerting.Issues;
 /// </param>
 /// <param name="clock">The clock behind the timer.</param>
 /// <param name="logger">Receives failures, which are retried on the next run.</param>
+/// <param name="work">Hears each run, for the Data flow screen (ADR 0045).</param>
 internal sealed partial class IssueTracking(
     IServiceProvider services,
     TimeProvider clock,
-    ILogger<IssueTracking> logger) : BackgroundService
+    ILogger<IssueTracking> logger,
+    IBackgroundWork? work = null) : BackgroundService
 {
     /// <summary>How often new errors are added to the issues.</summary>
     public static readonly TimeSpan Interval = TimeSpan.FromSeconds(15);
@@ -56,6 +59,8 @@ internal sealed partial class IssueTracking(
                     failing = true;
                 }
             }
+
+            work?.Ran(new BackgroundRun("issue-tracking", "Issue tracking", Interval, clock.GetUtcNow(), !failing));
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }

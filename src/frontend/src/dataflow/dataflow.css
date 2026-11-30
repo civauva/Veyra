@@ -1,0 +1,1127 @@
+/*
+ * The data flow into Veyra (VEY-125 part 3), built to the approved mockup. On a wide canvas the four columns share one
+ * grid, so each queue lines up with its store; on tablets and phones the sections follow each other with arrows
+ * between them. Every colour comes from the theme's tokens, mixed for the tints, so it reads in light and dark.
+ */
+
+.df,
+.df-tools {
+  --df-canvas: color-mix(in srgb, var(--panel) 45%, var(--bg));
+  --df-dot: color-mix(in srgb, var(--muted) 20%, transparent);
+  --df-box-line: color-mix(in srgb, var(--muted) 26%, transparent);
+  --df-edge: color-mix(in srgb, var(--muted) 62%, var(--panel));
+  --df-warn-tint: color-mix(in srgb, var(--warning-fg) 11%, var(--panel));
+  --df-warn-line: color-mix(in srgb, var(--warning-fg) 50%, var(--panel));
+  --df-bad-tint: color-mix(in srgb, var(--error-fg) 12%, var(--panel));
+  --df-bad-line: color-mix(in srgb, var(--error-fg) 55%, var(--panel));
+  --df-accent-tint: color-mix(in srgb, var(--accent) 9%, var(--panel));
+  --df-accent-line: color-mix(in srgb, var(--accent) 42%, var(--panel));
+}
+
+.df {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.df-error,
+.df-figure-top,
+.df-figure-line,
+.df-box-top,
+.df-keys,
+.df-writers,
+.df-pg-title,
+.df-pg-note,
+.df-query-label {
+  margin: 0;
+}
+
+.df-message {
+  margin: 0;
+  padding: 24px 4px;
+  color: var(--muted);
+}
+
+.df-error {
+  color: var(--error-fg);
+}
+
+.df-bad {
+  color: var(--error-fg);
+}
+
+.df-icon {
+  flex: none;
+}
+
+/* ---- The tools in the Overview's header ---- */
+
+.df-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin-left: auto;
+}
+
+.df-tools-note {
+  color: var(--faint);
+  font-size: 12px;
+}
+
+/* On a phone the note takes its own line, so the two buttons share one. */
+@media (max-width: 600px) {
+  .df-tools {
+    margin-left: 0;
+  }
+
+  .df-tools-note {
+    flex-basis: 100%;
+  }
+}
+
+.df-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--chip);
+  color: var(--fg);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.df-tool:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .df-tool {
+    height: 44px;
+  }
+}
+
+/* ---- The figures ---- */
+
+/* Five figures: one row from 860 px, three and two on a small tablet, and pairs on a phone with the lag across. */
+.df-figures {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.df-figure:last-child {
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 560px) {
+  .df-figures {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .df-figure:last-child {
+    grid-column: auto / span 2;
+  }
+}
+
+@media (min-width: 860px) {
+  .df-figures {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .df-figure:last-child {
+    grid-column: auto;
+  }
+}
+
+.df-figure {
+  position: relative;
+  min-width: 0;
+  padding: 9px 14px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel);
+}
+
+.df-figure-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--faint);
+  font-size: 12px;
+}
+
+/* A figure with something to fix behind it opens it: its name is the link, stretched over the tile, and its question
+   mark stays above it. */
+.df-figure-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.df-figure-link::after {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border-radius: inherit;
+  content: "";
+}
+
+.df-figure-link:focus-visible {
+  outline: none;
+}
+
+.df-figure:has(.df-figure-link:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.df-figure button {
+  position: relative;
+  z-index: 2;
+}
+
+.df-figure-value {
+  margin: 3px 0 0;
+  white-space: nowrap;
+}
+
+.df-figure-value b {
+  color: var(--fg);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.3px;
+  font-variant-numeric: tabular-nums;
+}
+
+.df-figure-value span {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.df-figure.ok .df-figure-value b {
+  color: var(--ok-fg);
+}
+
+.df-figure.caution .df-figure-value b {
+  color: var(--warning-fg);
+}
+
+.df-figure.warning .df-figure-value b {
+  color: var(--error-fg);
+}
+
+.df-figure-line {
+  overflow: hidden;
+  color: var(--faint);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- The canvas, its legend, and the parts every column shares ---- */
+
+.df-canvas {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px clamp(12px, 2vw, 22px) 14px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background-color: var(--df-canvas);
+  background-image: radial-gradient(circle, var(--df-dot) 1px, transparent 1.4px);
+  background-size: 18px 18px;
+  container: df-canvas / inline-size;
+}
+
+.df-head {
+  margin: 0;
+  color: var(--faint);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.9px;
+  text-transform: uppercase;
+}
+
+.df-box {
+  position: relative;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--df-box-line);
+  border-radius: 9px;
+  background: var(--panel);
+}
+
+.df-box.caution {
+  border-color: var(--df-warn-line);
+  background: var(--df-warn-tint);
+}
+
+.df-box.warning {
+  border-color: var(--df-bad-line);
+  background: var(--df-bad-tint);
+}
+
+.df-box-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: 13.5px;
+}
+
+.df-box-top > .df-icon {
+  color: var(--accent);
+}
+
+.df-box-link,
+.df-box-title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg);
+  font-weight: 600;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The box's name is its link, stretched over the box; question marks stay above it. */
+.df-box-link::after {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border-radius: inherit;
+  content: "";
+}
+
+.df-box-link:focus-visible {
+  outline: none;
+}
+
+.df-box:has(.df-box-link:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.df-box button {
+  position: relative;
+  z-index: 2;
+}
+
+.df-box-link:hover {
+  color: var(--accent);
+}
+
+.df-box-aside {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+b.df-box-aside {
+  color: var(--fg);
+  font-weight: 650;
+}
+
+.df-box-aside.ok {
+  color: var(--ok-fg);
+}
+
+.df-box-aside.caution {
+  color: var(--warning-fg);
+}
+
+.df-box-aside.warning {
+  color: var(--error-fg);
+}
+
+.df-box-line {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.df-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--ok-fg);
+}
+
+.df-dot.caution {
+  background: var(--warning-fg);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--warning-fg) 28%, transparent);
+}
+
+.df-dot.warning {
+  background: var(--error-fg);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--error-fg) 28%, transparent);
+}
+
+.df-dot.unknown {
+  background: var(--faint);
+}
+
+.df-tile {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--df-accent-line);
+  border-radius: 8px;
+  background: var(--df-accent-tint);
+  color: var(--accent);
+}
+
+/* ---- Senders ---- */
+
+.df-senders,
+.df-consumers {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.df-sender {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+}
+
+.df-sender.idle .df-tile {
+  border-color: var(--df-box-line);
+  background: transparent;
+  color: var(--faint);
+}
+
+.df-box-body {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ---- Ingestion ---- */
+
+.df-receiver {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.df-receiver-top {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.df-receiver-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.df-receiver-name b {
+  font-size: 14.5px;
+}
+
+.df-receiver-name span {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.df-keys,
+.df-writers,
+.df-pg-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--df-box-line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--panel) 70%, transparent);
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.df-keys > .df-icon {
+  color: var(--ok-fg);
+}
+
+.df-keys.caution {
+  border-color: var(--df-warn-line);
+  background: var(--df-warn-tint);
+  color: var(--warning-fg);
+}
+
+.df-keys.caution > .df-icon {
+  color: var(--warning-fg);
+}
+
+.df-keys a {
+  color: inherit;
+}
+
+.df-meter {
+  display: block;
+  height: 6px;
+  margin: 8px 0 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--muted) 22%, transparent);
+}
+
+.df-meter > span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent);
+}
+
+.df-queue.caution .df-meter > span {
+  background: var(--warning-fg);
+}
+
+.df-queue.warning .df-meter > span {
+  background: var(--error-fg);
+}
+
+.df-queue .df-box-line b {
+  font-weight: 600;
+}
+
+/* ---- Storage ---- */
+
+.df-pg {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.df-pg-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 13.5px;
+}
+
+.df-pg-title > .df-icon {
+  color: var(--accent);
+}
+
+.df-pg-title span {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.df-pg-note {
+  line-height: 1.35;
+}
+
+/* ---- Flow lines ---- */
+
+/* Stacked, a flow is a short arrow with its rate under the box it leaves; the wide canvas draws it across the gap. */
+.df-flow {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 5px 4px 0;
+  color: var(--accent);
+  font-size: 12px;
+}
+
+.df-flow.plain,
+.df-flow.still {
+  color: var(--df-edge);
+}
+
+.df-flow.caution {
+  color: var(--warning-fg);
+}
+
+.df-flow.warning {
+  color: var(--error-fg);
+}
+
+.df-flow-line {
+  position: relative;
+  flex: none;
+  width: 22px;
+  height: var(--df-w, 2px);
+  margin-right: 8px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+.df-flow-line::after {
+  position: absolute;
+  top: 50%;
+  right: -8px;
+  border-block: 5px solid transparent;
+  border-left: 8px solid currentColor;
+  content: "";
+  translate: 0 -50%;
+}
+
+.df-flow.still .df-flow-line {
+  background: repeating-linear-gradient(90deg, currentColor 0 4px, transparent 4px 7px);
+}
+
+.df-flow-pill {
+  padding: 1px 8px;
+  border: 1px solid var(--df-box-line);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.df-flow.caution .df-flow-pill {
+  border-color: var(--df-warn-line);
+  background: var(--df-warn-tint);
+  color: var(--warning-fg);
+}
+
+.df-flow.warning .df-flow-pill {
+  border-color: var(--df-bad-line);
+  background: var(--df-bad-tint);
+  color: var(--error-fg);
+}
+
+.df-flow-back {
+  position: relative;
+  margin-left: 10px;
+  padding: 0 8px;
+  border: 1px dashed var(--df-bad-line);
+  border-radius: 999px;
+  background: var(--df-bad-tint);
+  color: var(--error-fg);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+/* The backpressure points back at the sender it refuses. */
+.df-flow-back::before {
+  position: absolute;
+  top: 50%;
+  left: -9px;
+  border-block: 4px solid transparent;
+  border-right: 7px solid var(--error-fg);
+  content: "";
+  translate: 0 -50%;
+}
+
+/* ---- Stacked: tablets and phones ---- */
+
+.df-map {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.df-sec {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  gap: 10px;
+}
+
+.df-sec > .df-head,
+.df-senders,
+.df-consumers,
+.df-receiver,
+.df-writers,
+.df-pg {
+  grid-column: 1 / -1;
+}
+
+.df-senders,
+.df-consumers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  gap: 10px;
+}
+
+.df-sec-ingestion {
+  padding: 12px;
+  border: 1.5px solid var(--df-accent-line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--panel) 55%, transparent);
+}
+
+.df-sec-storage {
+  padding: 12px;
+  border: 1.5px dashed var(--df-box-line);
+  border-radius: 12px;
+}
+
+.df-frame,
+.df-query-label,
+.df-query-bar,
+.df-step,
+.df-flow.plain,
+.df-consumer-row .df-flow {
+  display: none;
+}
+
+.df-down {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  height: 36px;
+  color: var(--accent);
+}
+
+.df-down-line {
+  position: relative;
+  width: 2.5px;
+  height: calc(100% - 8px);
+  border-radius: 2px;
+  background: currentColor;
+}
+
+.df-down-line::after {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  border-inline: 5px solid transparent;
+  border-top: 8px solid currentColor;
+  content: "";
+  translate: -50% 0;
+}
+
+.df-down-pill {
+  position: absolute;
+  top: 50%;
+  left: calc(50% + 14px);
+  padding: 0 8px;
+  border: 1px solid var(--df-box-line);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--fg);
+  font-size: 12px;
+  white-space: nowrap;
+  translate: 0 -50%;
+}
+
+/* ---- Wide: the four columns of the mockup on one grid ---- */
+
+@container df-canvas (min-width: 980px) {
+  .df-map {
+    --df-gut: 74px;
+    --df-gut-q: 38px;
+    --df-gut-c: 36px;
+    --df-inset: 12px;
+
+    display: grid;
+    grid-template-columns:
+      [snd] minmax(0, 1fr) [g1] var(--df-gut) [ing] minmax(0, 1.12fr) [g2] var(--df-gut) [sto] minmax(0, 1fr)
+      [g3] var(--df-gut-q) [qry] 12px [g4] var(--df-gut-c) [con] minmax(0, 1fr) [end];
+    grid-template-rows: [head] auto [r0] auto [r1] auto [r2] auto [r3] auto [r4] auto [last];
+    gap: 10px 0;
+  }
+
+  /* The sections keep their names for screen readers; their parts sit on the shared grid. */
+  .df-sec,
+  .df-sec-ingestion,
+  .df-sec-storage {
+    display: contents;
+  }
+
+  .df-down {
+    display: none;
+  }
+
+  .df-head {
+    grid-row: head;
+    padding-bottom: 6px;
+  }
+
+  .df-sec > .df-head-senders {
+    grid-column: snd / g1;
+  }
+
+  .df-sec > .df-head-ingestion {
+    grid-column: ing / g2;
+  }
+
+  .df-sec > .df-head-storage {
+    grid-column: sto / g3;
+  }
+
+  .df-sec > .df-head-consumers {
+    grid-column: con / end;
+  }
+
+  /* Each sender's line runs straight into the receiver's frame. */
+  .df-senders {
+    grid-column: snd / ing;
+    grid-row: r0 / last;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-around;
+    gap: 14px;
+  }
+
+  .df-row {
+    display: grid;
+    align-items: center;
+  }
+
+  .df-sender-row {
+    grid-template-columns: minmax(0, 1fr) var(--df-gut);
+  }
+
+  .df-flow {
+    position: relative;
+    align-self: stretch;
+    justify-content: flex-start;
+    padding: 0;
+  }
+
+  .df-flow-line {
+    flex: 1;
+    width: auto;
+  }
+
+  .df-flow-pill {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    translate: -50% -50%;
+  }
+
+  .df-flow-back {
+    position: absolute;
+    top: calc(50% + 14px);
+    left: 50%;
+    margin: 0;
+    translate: -40% 0;
+  }
+
+  .df-frame {
+    display: block;
+    grid-row: r0 / last;
+    border-radius: 12px;
+  }
+
+  .df-frame-ingestion {
+    grid-column: ing / g2;
+    border: 1.5px solid var(--df-accent-line);
+    background: color-mix(in srgb, var(--panel) 55%, transparent);
+  }
+
+  .df-frame-storage {
+    grid-column: sto / g3;
+    grid-row: r0 / r4;
+    margin-bottom: calc(-1 * var(--df-inset));
+    border: 1.5px dashed var(--df-box-line);
+  }
+
+  .df-sec > .df-receiver {
+    grid-column: ing / g2;
+    grid-row: r0;
+    margin: 12px var(--df-inset) 0;
+  }
+
+  .df-queue-row {
+    grid-column: ing / sto;
+    grid-template-columns: minmax(0, 1fr) calc(var(--df-gut) + var(--df-inset));
+    margin-left: var(--df-inset);
+  }
+
+  .df-store-row {
+    grid-column: sto / qry;
+    grid-template-columns: minmax(0, 1fr) calc(var(--df-gut-q) + var(--df-inset));
+    margin-left: var(--df-inset);
+  }
+
+  .df-queue-row > .df-box,
+  .df-store-row > .df-box {
+    align-self: stretch;
+  }
+
+  .df-r1 {
+    grid-row: r1;
+  }
+
+  .df-r2 {
+    grid-row: r2;
+  }
+
+  .df-r3 {
+    grid-row: r3;
+  }
+
+  .df-sec > .df-writers {
+    grid-column: ing / g2;
+    grid-row: r4;
+    align-self: start;
+    margin: 0 var(--df-inset) 12px;
+  }
+
+  .df-sec > .df-pg {
+    grid-column: sto / g3;
+    grid-row: r0;
+    margin: 10px var(--df-inset) 0;
+  }
+
+  .df-flow.plain {
+    display: flex;
+  }
+
+  /* The query layer: one bar every store feeds and every screen and rule reads. */
+  .df-query-label {
+    display: block;
+    grid-column: g3 / g4;
+    grid-row: r0;
+    align-self: end;
+    justify-self: end;
+    margin-right: -14px;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .df-query-bar {
+    display: block;
+    grid-column: qry;
+    grid-row: r1 / r4;
+    border: 1px solid var(--df-accent-line);
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--accent) 20%, var(--panel));
+  }
+
+  .df-consumers {
+    grid-column: g4 / end;
+    grid-row: r1 / last;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .df-consumer-row {
+    grid-template-columns: var(--df-gut-c) minmax(0, 1fr);
+  }
+
+  .df-consumer-row > .df-box {
+    grid-column: 2;
+  }
+
+  .df-consumer-row .df-flow {
+    display: flex;
+    min-height: 20px;
+  }
+
+  /* Alert evaluation opens incidents, and incidents send notifications. */
+  .df-step {
+    position: relative;
+    display: block;
+    height: 10px;
+    color: var(--df-edge);
+  }
+
+  .df-step::before {
+    position: absolute;
+    top: -9px;
+    bottom: -4px;
+    left: calc(var(--df-gut-c) + (100% - var(--df-gut-c)) / 2);
+    width: 1.5px;
+    background: currentColor;
+    content: "";
+  }
+
+  .df-step::after {
+    position: absolute;
+    bottom: -10px;
+    left: calc(var(--df-gut-c) + (100% - var(--df-gut-c)) / 2);
+    border-inline: 4.5px solid transparent;
+    border-top: 7px solid currentColor;
+    content: "";
+    translate: calc(-50% + 0.75px) 0;
+  }
+}
+
+/* ---- The legend ---- */
+
+.df-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.df-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.df-legend .df-legend-since {
+  margin-left: auto;
+}
+
+.df-key-flow {
+  width: 26px;
+  height: 2.5px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.df-key-back {
+  width: 26px;
+  border-top: 2px dashed var(--error-fg);
+}
+
+.df-key-queue {
+  width: 18px;
+  height: 12px;
+  border: 1px solid var(--df-warn-line);
+  border-radius: 3px;
+  background: var(--df-warn-tint);
+}
+
+/* ---- Veyra's own work ---- */
+
+.df-work {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px clamp(12px, 2vw, 22px) 16px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--df-canvas);
+}
+
+.df-work-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.df-work-head h2 {
+  margin: 0;
+  color: var(--faint);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.9px;
+  text-transform: uppercase;
+}
+
+.df-work-head > span {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.df-work-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.df-job {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 9px 14px;
+  border: 1px solid var(--df-box-line);
+  border-radius: 9px;
+  background: var(--panel);
+}
+
+.df-job > .df-icon {
+  color: var(--muted);
+}
+
+.df-job.caution {
+  border-color: var(--df-warn-line);
+  background: var(--df-warn-tint);
+}
+
+.df-job.warning {
+  border-color: var(--df-bad-line);
+  background: var(--df-bad-tint);
+}
+
+/* The name over what its last run said, the same in every row whatever their length. */
+.df-job-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.df-job-name {
+  color: var(--fg);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+a.df-job-name::after {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border-radius: inherit;
+  content: "";
+}
+
+a.df-job-name:hover {
+  color: var(--accent);
+}
+
+.df-job-name:focus-visible {
+  outline: none;
+}
+
+.df-job:has(.df-job-name:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.df-job button {
+  position: relative;
+  z-index: 2;
+}
+
+.df-job-meta {
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.df-job.caution .df-job-meta {
+  color: var(--warning-fg);
+}
+
+.df-job.warning .df-job-meta {
+  color: var(--error-fg);
+}

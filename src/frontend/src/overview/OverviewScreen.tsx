@@ -1,4 +1,4 @@
-import type { ReactNode, RefObject } from "react";
+import { useState, type ReactNode, type RefObject } from "react";
 import { Link, useSearchParams } from "react-router";
 
 import { IgnoreMenu } from "../alerts/IgnoreMenu";
@@ -20,6 +20,10 @@ import { agentStateWords } from "../settings/monitoringFormat";
 import { HelpTip } from "../ui/HelpTip";
 import { useViewMode } from "../ui/ViewToggle";
 import { ScreenBar } from "../ui/ScreenBar";
+import { DataFlowTools, DataFlowView } from "../dataflow/DataFlowView";
+import { EditingNote, HomeTabs, useHomeTab } from "../topology/HomeTabs";
+import { TopologyMap } from "../topology/TopologyMap";
+import { TopologyStrip } from "../topology/TopologyStrip";
 import { OverviewPanel } from "./OverviewPanel";
 import { StackedBars } from "./StackedBars";
 import { useFitRows } from "./useFitRows";
@@ -44,8 +48,69 @@ const least = { services: 8, hosts: 8, databases: 12, pipelines: 8, alerts: 5 };
  * every figure, order, and filter; the screen lays them out.
  */
 export function OverviewScreen() {
-  const { status, time } = useShell();
+  const { status } = useShell();
   const [mode] = useViewMode();
+  const [tab, setTab] = useHomeTab();
+  const environment = status.environment;
+  const alerts = (status.snapshot?.alerts ?? []).filter((alert) => alert.n !== null);
+  const title = environment ? `${environment[0]?.toUpperCase() ?? ""}${environment.slice(1)} overview` : "Overview";
+  // The map and the data flow are Advanced only (VEY-125); Simple keeps the board with one line about the topology.
+  const shown = mode === "advanced" ? tab : "board";
+  const map = shown === "topology";
+  const flow = shown === "flow";
+  const [editing, setEditing] = useState(false);
+  const editingMap = map && editing;
+  const [paused, setPaused] = useState(false);
+
+  return (
+    <main className="ov" data-view={mode}>
+      <ScreenBar
+        trail={
+          map
+            ? [{ label: "Overview" }, { label: "Topology" }, ...(editingMap ? [{ label: "Edit" }] : [])]
+            : flow
+              ? [{ label: "Overview" }, { label: "Data flow" }]
+              : [{ label: "Overview" }]
+        }
+        view
+      />
+      <header className="ov-head">
+        <div>
+          <h1>
+            {title}
+            {alerts.length > 0 && <AlertsPill alerts={alerts} />}
+          </h1>
+          <p>
+            {map
+              ? "Every block in this environment and who depends on whom."
+              : flow
+                ? "How telemetry moves through Veyra itself."
+                : "Every service, host, container, and database in this environment, worst first."}
+          </p>
+        </div>
+        {mode === "advanced" && <HomeTabs board="Board" tab={shown} onChange={setTab} />}
+        {editingMap && <EditingNote />}
+        {flow && <DataFlowTools paused={paused} onPausedChange={setPaused} />}
+      </header>
+
+      {mode === "simple" && <TopologyStrip onOpen={() => setTab("topology")} />}
+      {map ? (
+        <TopologyMap onEditingChange={setEditing} />
+      ) : flow ? (
+        <DataFlowView paused={paused} />
+      ) : (
+        <Board alerts={alerts} />
+      )}
+    </main>
+  );
+}
+
+/**
+ * The board of the Overview: the figures, what needs attention, the activity, the tables, and the trends, each read
+ * for the shell's range and environment.
+ */
+function Board({ alerts }: { alerts: HomeAlert[] }) {
+  const { status, time } = useShell();
   const environment = status.environment;
   const key = JSON.stringify({ choice: time?.choice ?? null, environment });
   const windowNow = () => (time ? time.window() : outsideWindow());
@@ -80,22 +145,9 @@ export function OverviewScreen() {
       ),
     String(fit.hosts.rows),
   );
-  const alerts = (status.snapshot?.alerts ?? []).filter((alert) => alert.n !== null);
-  const title = environment ? `${environment[0]?.toUpperCase() ?? ""}${environment.slice(1)} overview` : "Overview";
 
   return (
-    <main className="ov" data-view={mode}>
-      <ScreenBar trail={[{ label: "Overview" }]} view />
-      <header className="ov-head">
-        <div>
-          <h1>
-            {title}
-            {alerts.length > 0 && <AlertsPill alerts={alerts} />}
-          </h1>
-          <p>Every service, host, container, and database in this environment, worst first.</p>
-        </div>
-      </header>
-
+    <>
       {error && (
         <p className="ov-error" role="alert">
           {error}
@@ -199,7 +251,7 @@ export function OverviewScreen() {
           {data && <CollectorsTable overview={data} />}
         </OverviewPanel>
       </div>
-    </main>
+    </>
   );
 }
 
