@@ -151,6 +151,9 @@ Veyra answers success once records are queued, before they are written. That kee
 - **Browsers over a limit.** A browser request over its app's limit per visitor or per app, or from a site the app
   does not list, is refused whole with `429` or `403` and never queued. The browser SDK drops it. Settings → Browser
   apps counts these refusals per app over the last hour, in memory, so a restart starts the counts again.
+- **Audit records.** Log records whose `event.name` starts with `Veyra:Ingestion:AuditPrefix` (`audit.`) go to a
+  queue of their own and only to the audit trail (ADR 0041). Its writer chains them at once and, on a stop, writes
+  what is queued first, so only a crash in that moment loses them.
 - **Not lost: wrong clocks.** Records with a timestamp far in the past or future land in the default partition and
   are kept and searchable.
 

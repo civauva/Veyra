@@ -20,6 +20,7 @@ export const consoleNav: NavGroup[] = [
       { route: "integrations" },
       { route: "keys" },
       { route: "users" },
+      { route: "audit" },
       { route: "notifications" },
       { route: "settings" },
     ],

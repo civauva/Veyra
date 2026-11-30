@@ -102,6 +102,11 @@ and `GET /api/v1/session/antiforgery` answer `400` with a problem that says so, 
 | `GET /api/v1/alerts/{id}/context` | Viewer | What surrounds an alert: its block and related blocks, and their logs |
 | `GET /api/v1/incidents` | Viewer | The incidents of the last days, open and acknowledged first, then newest |
 | `GET /api/v1/issues` | Viewer | The issues seen in a window, the most errors first |
+| `GET /api/v1/audit` | Audit readers | The audit trail of a window, filtered, newest first; every read is recorded |
+| `GET /api/v1/audit/{sequence}` | Audit readers | One audit record whole, with its attributes and hashes |
+| `GET /api/v1/audit/export` | Audit readers | The audit records of a filter as CSV, at most 100,000 |
+| `GET /api/v1/audit/check` | Audit readers | The latest check of the hash chain |
+| `POST /api/v1/audit/check` | Admin | Checks the whole hash chain now |
 | `GET /api/v1/issues/{id}` | Viewer | An issue with its routes and the log query of its errors |
 | `POST /api/v1/issues/{id}/resolve` | Editor | Resolves an issue; it reopens as a regression when seen again |
 | `POST /api/v1/issues/{id}/ignore` | Editor | Ignores an issue; its errors go on being counted |
@@ -1700,6 +1705,39 @@ keeps one rule's; `kind` and `name` keep one target's. `DELETE /api/v1/alerts/ig
 
 An alert that ended because of an ignore has `resolvedAt` set and, last in its `events`, one of `kind` `Ignored` with
 `by`, the name of the person who ignored it.
+
+## The audit trail: `/api/v1/audit`
+
+What applications record about who did what, kept apart from the logs (VEY-100, ADR 0041; the guide is
+`docs/guides/audit-trail.md`). Admins and the people an Admin lets read it (`auditor` on `PATCH /api/v1/users/{id}`,
+`mayReadAudit` on `GET /api/v1/session`) may call these; anyone else gets `403`. Every list, record, export, and
+check is recorded in the trail itself as `veyra.audit.read`, `veyra.audit.export`, or `veyra.audit.check`, with who
+and which filter.
+
+- `GET /api/v1/audit` takes `from` and `to` (the last 7 days by default, at most ten years), `actor`, `action`
+  (exact, or ending in `*` for every action that starts so), `target` (contains, ignoring case), `service`,
+  `before` (the `next` of the previous page), and `limit` (1 to 500, 100 by default). It answers `records` newest
+  first, without their attributes, `next`, and `check`, the latest check of the chain.
+- `GET /api/v1/audit/{sequence}` answers one record with `attributes`, `resourceAttributes`, `hash`, and
+  `previousHash`; `404` when there is none.
+- `GET /api/v1/audit/export` takes the same filters and answers a CSV file, newest first, at most 100,000 records; a
+  value that starts like a formula gets a leading `'`.
+- `GET /api/v1/audit/check` answers the latest check (`at`, `records`, `intact`, `firstBad`, `lastSequence`,
+  `lastHash`), or `204` before the first. `POST` runs one now, Admins only.
+
+```json
+{
+  "records": [{ "sequence": 41208, "chainedAt": "2026-11-30T07:52:01Z", "time": "2026-11-30T07:52:00Z",
+                "service": "vpower", "environment": "production", "action": "audit.role.granted",
+                "actor": "ana.k", "target": "user marko.p", "outcome": "success",
+                "body": "Gave marko.p the Admin role", "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+                "spanId": null, "attributes": {}, "resourceAttributes": {},
+                "previousHash": "9f2c…", "hash": "41ab…" }],
+  "next": null,
+  "check": { "at": "2026-11-30T03:00:00Z", "records": 41207, "intact": true, "firstBad": null,
+             "lastSequence": 41207, "lastHash": "9f2c…" }
+}
+```
 
 ## Issues: `/api/v1/issues`
 

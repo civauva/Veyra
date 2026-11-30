@@ -258,6 +258,28 @@ export function PersonPanel({ id, isYou, tab, onTab, onClose, onChanged, now }: 
                   onClick={() => void act(() => api.updateUser(person.id, { disabled: !person.disabled }))}
                 />
               </div>
+              <div className="person-line">
+                <span className="line-icon" aria-hidden="true">
+                  ⛬
+                </span>
+                <div id={`${titleId}-audit`}>
+                  Can read the audit trail
+                  <small>
+                    {person.role === "Admin"
+                      ? "Admins always can"
+                      : "Besides their role; every read is recorded in the trail (ADR 0041)"}
+                  </small>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  className="switch"
+                  aria-checked={person.role === "Admin" || person.auditor === true}
+                  aria-labelledby={`${titleId}-audit`}
+                  disabled={person.role === "Admin"}
+                  onClick={() => void act(() => api.updateUser(person.id, { auditor: !person.auditor }))}
+                />
+              </div>
             </div>
 
             <div className="person-sec">

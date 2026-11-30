@@ -51,6 +51,7 @@ Do not re-open these without a new ADR (see section 7).
 | Issues | Errors grouped by service, type, and function as they arrive; regressions after a release | `docs/adr/0036` |
 | Code sources | Services mapped to repositories; the server reads a frame's code; `stack:` terms | `docs/adr/0034` |
 | Weekly digest | Email channels opt in; built once a week, stored, sent through its own outbox rows | `docs/adr/0037` |
+| Audit trail | `audit.*` records only to an append-only, hash-chained, monthly store; Admins and auditors read | `docs/adr/0041` |
 | Browser ingestion | `/browser/v1` with send-only keys per app; allowed sites; limits; personal data removed | `docs/adr/0038` |
 | N+1 findings | The 5-minute reads keep each N+1 with first and last sighting; gone and back; 90 days | `docs/adr/0039` |
 | Programs | Processes added up per program in the Collector as `program.*`; under 30 MiB dropped; top 20 read | `docs/adr/0040` |

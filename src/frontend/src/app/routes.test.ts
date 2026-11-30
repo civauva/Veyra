@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { navFor, screenOf } from "./look";
+import { mayOpen, navFor, screenOf } from "./look";
 import { looks } from "./looks";
-import { routes } from "./routes";
+import { routeById, routes } from "./routes";
 
 const lookList = Object.values(looks);
 
@@ -87,6 +87,7 @@ describe("the Forecast look's menu", () => {
           "Integrations /integrations",
           "Ingestion keys /keys",
           "Users /users",
+          "Audit trail /audit",
           "Notifications /notifications",
           "Settings /settings",
         ],
@@ -96,5 +97,14 @@ describe("the Forecast look's menu", () => {
 
   it("navFor_Editor_HasNoAdminGroup", () => {
     expect(navFor(looks.forecast, "Editor").map((group) => group.title)).toEqual([null]);
+  });
+
+  it("navFor_ViewerWhoMayReadTheAuditTrail_GetsOnlyTheAuditTrailOfAdmin", () => {
+    const admin = navFor(looks.forecast, "Viewer", true).find((group) => group.title === "Admin");
+
+    expect(admin?.items.map((item) => item.route.path)).toEqual(["/audit"]);
+    expect(mayOpen(routeById("audit"), "Editor")).toBe(false);
+    expect(mayOpen(routeById("audit"), "Admin")).toBe(true);
+    expect(mayOpen(routeById("settings"), "Viewer", true)).toBe(false);
   });
 });

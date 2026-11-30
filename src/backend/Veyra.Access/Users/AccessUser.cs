@@ -19,6 +19,7 @@ namespace Veyra.Access.Users;
 /// <param name="TimeZone">The IANA time zone the person picked, or <see langword="null"/> for the browser's.</param>
 /// <param name="Look">The look of the app the person picked, such as <c>console</c>, or <see langword="null"/> for the
 /// default (ADR 0021).</param>
+/// <param name="Auditor">Whether they may read the audit trail besides the Admins (ADR 0041).</param>
 internal sealed record AccessUser(
     Guid Id,
     string Email,
@@ -32,7 +33,8 @@ internal sealed record AccessUser(
     DateTimeOffset? LastSignInAt,
     string? Team = null,
     string? TimeZone = null,
-    string? Look = null)
+    string? Look = null,
+    bool Auditor = false)
 {
     /// <summary>The longest team name an Admin can set.</summary>
     public const int MaxTeamLength = 100;

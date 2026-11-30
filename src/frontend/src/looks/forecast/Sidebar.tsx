@@ -77,7 +77,7 @@ export function Sidebar({
   onNotes,
 }: SidebarProps) {
   const counts = alertCounts(status.snapshot);
-  const groups = navFor({ nav: forecastNav }, session.role);
+  const groups = navFor({ nav: forecastNav }, session.role, session.mayReadAudit);
 
   return (
     <nav

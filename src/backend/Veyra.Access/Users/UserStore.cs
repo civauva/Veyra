@@ -15,10 +15,10 @@ internal sealed class UserStore(NpgsqlDataSource dataSource)
     /// </summary>
     internal const string Columns =
         "u.id, u.email, u.display_name, u.role, u.disabled, u.password_hash, u.failed_sign_ins, u.locked_until, "
-        + "u.created_at, u.last_sign_in_at, u.team, u.time_zone, u.look";
+        + "u.created_at, u.last_sign_in_at, u.team, u.time_zone, u.look, u.auditor";
 
     /// <summary>How many columns <see cref="Columns"/> has.</summary>
-    internal const int ColumnCount = 13;
+    internal const int ColumnCount = 14;
 
     // Serialises first-run setup, so two people using the setup link at the same moment cannot both become admin.
     private const long _setupLockKey = 0x5665797261_01;
@@ -194,6 +194,21 @@ internal sealed class UserStore(NpgsqlDataSource dataSource)
         command.Parameters.AddWithValue(id);
         command.Parameters.AddWithValue(issuer);
         command.Parameters.AddWithValue(subject);
+
+        return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
+    }
+
+    /// <summary>Lets a person read the audit trail besides the Admins, or no longer (ADR 0041).</summary>
+    /// <param name="id">The user's ID.</param>
+    /// <param name="auditor">Whether they may read it.</param>
+    /// <param name="cancellationToken">Cancels the update.</param>
+    /// <returns>Whether the user exists.</returns>
+    public async Task<bool> SetAuditorAsync(Guid id, bool auditor, CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand(
+            "UPDATE access.user_account SET auditor = $2 WHERE id = $1");
+        command.Parameters.AddWithValue(id);
+        command.Parameters.AddWithValue(auditor);
 
         return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
     }
@@ -388,5 +403,6 @@ internal sealed class UserStore(NpgsqlDataSource dataSource)
         LastSignInAt: reader.IsDBNull(first + 9) ? null : reader.GetFieldValue<DateTimeOffset>(first + 9),
         Team: reader.IsDBNull(first + 10) ? null : reader.GetString(first + 10),
         TimeZone: reader.IsDBNull(first + 11) ? null : reader.GetString(first + 11),
-        Look: reader.IsDBNull(first + 12) ? null : reader.GetString(first + 12));
+        Look: reader.IsDBNull(first + 12) ? null : reader.GetString(first + 12),
+        Auditor: reader.GetBoolean(first + 13));
 }

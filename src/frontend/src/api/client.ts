@@ -1,4 +1,7 @@
 import type {
+  AuditCheck,
+  AuditPage,
+  AuditRecord,
   DataFlow,
   Topology,
   TopologyCatalog,
@@ -432,6 +435,26 @@ export const api = {
 
     return `/api/v1/logs/export?${query.toString()}`;
   },
+
+  /** A page of the audit trail, filtered on the server, newest first (VEY-100, ADR 0041). Every read is recorded. */
+  auditRecords: (params: URLSearchParams, signal?: AbortSignal) =>
+    request<AuditPage>(`/api/v1/audit?${params.toString()}`, { signal }),
+
+  /** One audit record whole, with every attribute and its hashes. */
+  auditRecord: (sequence: number, signal?: AbortSignal) =>
+    request<AuditRecord>(`/api/v1/audit/${sequence}`, { signal }),
+
+  /** The address that exports the audit records a filter matches as CSV; the browser follows it as a download. */
+  auditExportUrl: (params: URLSearchParams) => {
+    const query = new URLSearchParams(params);
+    query.delete("before");
+    query.delete("limit");
+
+    return `/api/v1/audit/export?${query.toString()}`;
+  },
+
+  /** Checks the whole audit chain now; Admins only. */
+  checkAudit: () => request<AuditCheck>("/api/v1/audit/check", { method: "POST" }),
 
   /** The saved views of a screen: the person's own and those others shared (ADR 0024). */
   savedViews: (screen: string, signal?: AbortSignal) =>

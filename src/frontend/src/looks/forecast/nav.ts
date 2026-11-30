@@ -24,6 +24,7 @@ export const forecastNav: NavGroup[] = [
       { route: "integrations" },
       { route: "keys" },
       { route: "users" },
+      { route: "audit" },
       { route: "notifications" },
       { route: "settings" },
     ],

@@ -18,7 +18,10 @@ internal static class AccessResponses
         user.DisplayName,
         user.Role,
         user.TimeZone,
-        new LookResponse(user.Look, options.DefaultLook, options.PeopleChooseLook));
+        new LookResponse(user.Look, options.DefaultLook, options.PeopleChooseLook))
+    {
+        MayReadAudit = user.Role == Core.Security.VeyraRole.Admin || user.Auditor,
+    };
 
     /// <summary>A person as the Users list shows them.</summary>
     /// <param name="person">The person.</param>
@@ -35,7 +38,10 @@ internal static class AccessResponses
         person.User.LockedUntil,
         person.SecondFactorSince,
         person.ActiveSessions,
-        person.LastActiveAt);
+        person.LastActiveAt)
+    {
+        Auditor = person.User.Auditor,
+    };
 
     /// <summary>A switched-on second factor.</summary>
     /// <param name="state">The second factor, or <see langword="null"/>.</param>

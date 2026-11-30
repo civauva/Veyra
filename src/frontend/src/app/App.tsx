@@ -41,7 +41,7 @@ export function App() {
           <Route element={<look.Shell session={state.session} />}>
             {/* Routes a role may not open are left out, so their paths fall through to the home (ADR 0008). */}
             {routes
-              .filter((route) => mayOpen(route, state.session.role))
+              .filter((route) => mayOpen(route, state.session.role, state.session.mayReadAudit))
               .map((route) => {
                 const Screen = screenOf(look, route);
 

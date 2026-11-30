@@ -65,9 +65,11 @@ public static class IngestionServiceCollectionExtensions
 
         services.AddSingleton<LogQueue>();
         services.AddSingleton<ActivityQueue>();
+        services.AddSingleton<AuditQueue>();
         services.AddHostedService<ActivityWriterService>();
         services.AddSingleton<LogPipeline>();
         services.AddHostedService<LogWriterService>();
+        services.AddHostedService<AuditWriterService>();
         services.AddSingleton<MetricQueue>();
         services.AddSingleton<MetricPipeline>();
         services.AddHostedService<MetricWriterService>();

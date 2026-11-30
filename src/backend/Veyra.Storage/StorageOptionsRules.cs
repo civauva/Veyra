@@ -27,6 +27,9 @@ public sealed class StorageOptionsRules : OptionsRules<StorageOptions>
             "Veyra:Storage:DatabaseRecordRetentionDays must be at least 1.");
         yield return (options.JobRunRetentionDays >= 1, "Veyra:Storage:JobRunRetentionDays must be at least 1.");
         yield return (
+            options.AuditRetentionDays >= Audit.AuditStore.MinimumRetentionDays,
+            "Veyra:Storage:AuditRetentionDays must be at least 90: audit records are kept at least three months.");
+        yield return (
             options.MaxTraceStorageGigabytes is null or > 0,
             "Veyra:Storage:MaxTraceStorageGigabytes must be positive when set.");
     }

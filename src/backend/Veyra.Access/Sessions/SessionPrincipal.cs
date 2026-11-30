@@ -37,6 +37,7 @@ internal static class SessionPrincipal
                 new Claim(ClaimTypes.Email, user.Email),
                 new Claim(VeyraPolicies.RoleClaimType, ((int)user.Role).ToString(CultureInfo.InvariantCulture)),
                 new Claim(SessionClaimType, sessionId),
+                .. user.Auditor ? [new Claim(VeyraPolicies.AuditorClaimType, "true")] : Array.Empty<Claim>(),
             ],
             CookieAuthenticationDefaults.AuthenticationScheme);
 
@@ -118,7 +119,9 @@ internal static class SessionPrincipal
             return;
         }
 
-        if (context.Principal.Role() != user.Role || context.Principal.Identity?.Name != user.DisplayName)
+        if (context.Principal.Role() != user.Role
+            || context.Principal.Identity?.Name != user.DisplayName
+            || context.Principal.HasClaim(VeyraPolicies.AuditorClaimType, "true") != user.Auditor)
         {
             context.ReplacePrincipal(Create(user, sessionId));
             context.ShouldRenew = true;

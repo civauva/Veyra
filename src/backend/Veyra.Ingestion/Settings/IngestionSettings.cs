@@ -21,6 +21,19 @@ internal sealed class IngestionSettings(IEnumerable<IValidateOptions<IngestionOp
         Queue("MaxQueueLength", "Log records waiting", "log records", _defaults.MaxQueueLength),
         Queue("MaxMetricQueueLength", "Metric points waiting", "metric points", _defaults.MaxMetricQueueLength),
         Queue("MaxSpanQueueLength", "Spans waiting", "spans", _defaults.MaxSpanQueueLength),
+        new SettingDefinition(
+            $"{VeyraOptionNames.Ingestion}:AuditPrefix",
+            SettingSection.Ingestion,
+            "Audit trail",
+            "Audit event prefix",
+            "A log record whose event.name starts with this is an audit record: it goes to the audit trail only, kept "
+            + "apart from the logs (ADR 0041). Empty turns the audit trail off, and such records stay log records.",
+            SettingKind.Text,
+            _defaults.AuditPrefix)
+        {
+            Optional = true,
+            Advanced = true,
+        },
     ];
 
     private static SettingDefinition Queue(string property, string label, string name, int length) => new(

@@ -18,7 +18,7 @@ public class LogPipelineTests
     public void Accept_KeyForAllEnvironments_QueuesEveryRecord()
     {
         var queue = Queue(capacity: 10);
-        var pipeline = new LogPipeline(queue, Activity(10), new RecordingProbes(), TimeProvider.System);
+        var pipeline = new LogPipeline(queue, Activity(10), Audit(10), new RecordingProbes(), TimeProvider.System);
 
         var result = pipeline.Accept(Single("payments", "production", Record("a"), Record("b")), _anyEnvironment);
 
@@ -30,7 +30,7 @@ public class LogPipelineTests
     public void Accept_KeyLimitedToOtherEnvironment_RejectsItsRecordsWithAReason()
     {
         var queue = Queue(capacity: 10);
-        var pipeline = new LogPipeline(queue, Activity(10), new RecordingProbes(), TimeProvider.System);
+        var pipeline = new LogPipeline(queue, Activity(10), Audit(10), new RecordingProbes(), TimeProvider.System);
         var stagingOnly = new IngestionKeyCheck(true, Guid.NewGuid(), ["staging"]);
         var request = Single("payments", "production", Record("a"));
         request.ResourceLogs.Add(Single("payments", "staging", Record("b")).ResourceLogs[0]);
@@ -46,7 +46,7 @@ public class LogPipelineTests
     public void Accept_QueueFull_RejectsTheWholeRequestSoTheSenderRetries()
     {
         var queue = Queue(capacity: 2);
-        var pipeline = new LogPipeline(queue, Activity(10), new RecordingProbes(), TimeProvider.System);
+        var pipeline = new LogPipeline(queue, Activity(10), Audit(10), new RecordingProbes(), TimeProvider.System);
         pipeline.Accept(Single("payments", null, Record("a"), Record("b")), _anyEnvironment);
 
         var result = pipeline.Accept(Single("payments", null, Record("c")), _anyEnvironment);
@@ -60,7 +60,7 @@ public class LogPipelineTests
     {
         var queue = Queue(capacity: 10);
         var writer = new RecordingWriter(failuresBeforeSuccess: 0);
-        new LogPipeline(queue, Activity(10), new RecordingProbes(), TimeProvider.System)
+        new LogPipeline(queue, Activity(10), Audit(10), new RecordingProbes(), TimeProvider.System)
             .Accept(Single("payments", null, Record("a"), Record("b")), _anyEnvironment);
         using var service = Service(queue, writer, new RecordingLive());
 
@@ -78,7 +78,7 @@ public class LogPipelineTests
         var queue = Queue(capacity: 10);
         var writer = new RecordingWriter(failuresBeforeSuccess: 1);
         var live = new RecordingLive();
-        new LogPipeline(queue, Activity(10), new RecordingProbes(), TimeProvider.System)
+        new LogPipeline(queue, Activity(10), Audit(10), new RecordingProbes(), TimeProvider.System)
             .Accept(Single("payments", null, Record("a"), Record("b")), _anyEnvironment);
         using var service = Service(queue, writer, live);
 
@@ -95,7 +95,7 @@ public class LogPipelineTests
     {
         var queue = Queue(capacity: 10);
         var writer = new RecordingWriter(failuresBeforeSuccess: 0);
-        new LogPipeline(queue, Activity(10), new RecordingProbes(), TimeProvider.System)
+        new LogPipeline(queue, Activity(10), Audit(10), new RecordingProbes(), TimeProvider.System)
             .Accept(Single("payments", null, Record("a")), _anyEnvironment);
         using var service = Service(queue, writer, new RecordingLive { Fails = true });
 
@@ -111,7 +111,7 @@ public class LogPipelineTests
     {
         var queue = Queue(capacity: 10);
         var writer = new RecordingWriter(failuresBeforeSuccess: 1);
-        new LogPipeline(queue, Activity(10), new RecordingProbes(), TimeProvider.System).Accept(
+        new LogPipeline(queue, Activity(10), Audit(10), new RecordingProbes(), TimeProvider.System).Accept(
             Single("payments", null, Record("a")),
             _anyEnvironment);
         using var service = Service(queue, writer, new RecordingLive());
@@ -133,7 +133,7 @@ public class LogPipelineTests
         row.Attributes.Add(Attribute("veyra_record", "sqlserver.session"));
         row.Attributes.Add(Attribute("session_id", "57"));
 
-        var result = new LogPipeline(queue, activity, new RecordingProbes(), TimeProvider.System)
+        var result = new LogPipeline(queue, activity, Audit(10), new RecordingProbes(), TimeProvider.System)
             .Accept(Single("payments", null, row, Record("a")), _anyEnvironment);
 
         Assert.Equal(2, result.Accepted);
@@ -150,7 +150,7 @@ public class LogPipelineTests
         row.Attributes.Add(Attribute("veyra_record", "sqlserver.bookmark"));
         row.Attributes.Add(Attribute("sample", "1764000000000"));
 
-        var result = new LogPipeline(queue, activity, new RecordingProbes(), TimeProvider.System)
+        var result = new LogPipeline(queue, activity, Audit(10), new RecordingProbes(), TimeProvider.System)
             .Accept(Single("sql-prod-01", null, row, Record("a")), _anyEnvironment);
 
         // The events read ends with its bookmark for the Collector to pass to the next read (VEY-96). It is accepted,
@@ -169,7 +169,7 @@ public class LogPipelineTests
         row.Attributes.Add(Attribute("veyra_record", "sqlserver.probe"));
         row.Attributes.Add(Attribute("probe", "0195a000000070008000000000000001"));
 
-        var result = new LogPipeline(queue, Activity(10), probes, TimeProvider.System)
+        var result = new LogPipeline(queue, Activity(10), Audit(10), probes, TimeProvider.System)
             .Accept(Single("otelcol-contrib", null, row, Record("a")), _anyEnvironment);
 
         Assert.Equal(2, result.Accepted);
@@ -186,12 +186,66 @@ public class LogPipelineTests
         var row = Record("probe");
         row.Attributes.Add(Attribute("veyra_record", "sqlserver.probe"));
 
-        var result = new LogPipeline(queue, Activity(10), new RecordingProbes { Full = true }, TimeProvider.System)
+        var result = new LogPipeline(queue, Activity(10), Audit(10), new RecordingProbes { Full = true }, TimeProvider.System)
             .Accept(Single("otelcol-contrib", null, row, Record("a")), _anyEnvironment);
 
         Assert.True(result.QueueFull);
         Assert.Equal(0, queue.QueuedRecords);
     }
+
+    [Fact]
+    public void Accept_AuditRecord_GoesToTheAuditTrailOnly()
+    {
+        var queue = Queue(capacity: 10);
+        var audit = Audit(10);
+        var granted = Record("Gave marko.p the Admin role");
+        granted.EventName = "audit.role.granted";
+        granted.Attributes.Add(Attribute("enduser.id", "ana.k"));
+        granted.Attributes.Add(Attribute("audit.target", "user marko.p"));
+        granted.Attributes.Add(Attribute("audit.outcome", "success"));
+
+        var result = new LogPipeline(queue, Activity(10), audit, new RecordingProbes(), TimeProvider.System)
+            .Accept(Single("vpower", "production", granted, Record("a")), _anyEnvironment);
+
+        Assert.Equal(2, result.Accepted);
+        Assert.Equal(1, queue.QueuedRecords);
+        Assert.True(audit.TryRead(out var batch));
+        var record = Assert.Single(batch);
+        Assert.Equal(
+            ("vpower", "production", "audit.role.granted", "ana.k", "user marko.p", "success"),
+            (record.ServiceName, record.Environment, record.Action, record.Actor, record.Target, record.Outcome));
+        Assert.Equal("Gave marko.p the Admin role", record.Body);
+    }
+
+    [Fact]
+    public void Accept_EventNameOutsideThePrefix_StaysALogRecord()
+    {
+        var queue = Queue(capacity: 10);
+        var audit = Audit(10);
+        var other = Record("a");
+        other.EventName = "auditing.started";
+
+        new LogPipeline(queue, Activity(10), audit, new RecordingProbes(), TimeProvider.System)
+            .Accept(Single("vpower", "production", other), _anyEnvironment);
+
+        Assert.Equal(1, queue.QueuedRecords);
+        Assert.Equal(0, audit.QueuedRecords);
+    }
+
+    [Fact]
+    public void Accept_AuditQueueFull_RejectsTheRequestSoTheSenderRetries()
+    {
+        var granted = Record("Gave marko.p the Admin role");
+        granted.EventName = "audit.role.granted";
+
+        var result = new LogPipeline(Queue(10), Activity(10), Audit(0), new RecordingProbes(), TimeProvider.System)
+            .Accept(Single("vpower", "production", granted), _anyEnvironment);
+
+        Assert.True(result.QueueFull);
+    }
+
+    private static AuditQueue Audit(int capacity) =>
+        new(new TestOptionsMonitor<IngestionOptions>(new IngestionOptions { MaxQueueLength = capacity }));
 
     private static ActivityQueue Activity(int capacity) =>
         new(new TestOptionsMonitor<IngestionOptions>(new IngestionOptions { MaxQueueLength = capacity }));

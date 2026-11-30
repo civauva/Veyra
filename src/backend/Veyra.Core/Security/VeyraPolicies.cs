@@ -21,4 +21,13 @@ public static class VeyraPolicies
 
     /// <summary>The claim type that carries a user's <see cref="VeyraRole"/> in the session.</summary>
     public const string RoleClaimType = "veyra.role";
+
+    /// <summary>
+    /// Admins and the people an Admin lets read the audit trail (ADR 0041). Not a role: the ordered roles stay as they
+    /// are, and an auditor keeps the role they have.
+    /// </summary>
+    public const string Audit = "veyra.audit";
+
+    /// <summary>The claim a session carries, with <c>true</c>, when its user may read the audit trail.</summary>
+    public const string AuditorClaimType = "veyra.auditor";
 }

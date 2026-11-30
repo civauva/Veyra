@@ -41,6 +41,68 @@ export interface SingleSignOnTest {
   enabled: boolean;
 }
 
+/** One record of the audit trail (VEY-100, ADR 0041). */
+export interface AuditRecord {
+  /** Its number in the chain. */
+  sequence: number;
+  /** When Veyra stored and chained it. */
+  chainedAt: string;
+  /** When it happened, as the sender recorded it. */
+  time: string;
+  /** The application that sent it. */
+  service: string;
+  /** Its environment, or null. */
+  environment: string | null;
+  /** What happened, such as `audit.role.granted`. */
+  action: string;
+  /** Who did it, or null. */
+  actor: string | null;
+  /** What it was done to, or null. */
+  target: string | null;
+  /** Whether it worked, or null. */
+  outcome: string | null;
+  /** The record's text. */
+  body: string;
+  /** The trace it happened in, or null. */
+  traceId: string | null;
+  /** The span it happened in, or null. */
+  spanId: string | null;
+  /** Every attribute; empty in a list, whole for one record. */
+  attributes: Record<string, string>;
+  /** The sender's resource attributes; empty in a list, whole for one record. */
+  resourceAttributes: Record<string, string>;
+  /** The hash of the record before it. */
+  previousHash: string;
+  /** Its own hash. */
+  hash: string;
+}
+
+/** A check of the audit trail's hash chain (ADR 0041). */
+export interface AuditCheck {
+  /** When it ran. */
+  at: string;
+  /** How many records it read. */
+  records: number;
+  /** Whether every hash matched and no number was missing. */
+  intact: boolean;
+  /** The first record that did not match, or null. */
+  firstBad: number | null;
+  /** The newest record checked, or null. */
+  lastSequence: number | null;
+  /** Its hash, to copy elsewhere, or null. */
+  lastHash: string | null;
+}
+
+/** A page of the audit trail, newest first (ADR 0041). */
+export interface AuditPage {
+  /** The records of the page. */
+  records: AuditRecord[];
+  /** The sequence number to ask for the next page with, or null at the end. */
+  next: number | null;
+  /** The latest check of the chain, or null before the first. */
+  check: AuditCheck | null;
+}
+
 /** The signed-in user. */
 export interface Session {
   /** The user's ID. */
@@ -55,6 +117,8 @@ export interface Session {
   timeZone: string | null;
   /** Which look of the app to draw (ADR 0021). */
   look: LookChoice;
+  /** Whether the person may read the audit trail: an Admin, or someone an Admin named (ADR 0041). */
+  mayReadAudit?: boolean;
 }
 
 /** The person's look, the instance's default, and whether people may choose (VEY-71). */
@@ -1764,6 +1828,8 @@ export interface UserEvent {
 
 /** A person, as the Users list shows them. */
 export interface UserSummary {
+  /** Whether they may read the audit trail besides the Admins (ADR 0041); Admins always may. */
+  auditor?: boolean;
   /** The person's ID. */
   id: string;
   /** The email address they sign in with. */
@@ -1930,6 +1996,8 @@ export interface UserChanges {
   disabled?: boolean;
   /** The new team; an empty string removes it. */
   team?: string;
+  /** Whether they may read the audit trail besides the Admins (ADR 0041). */
+  auditor?: boolean;
 }
 
 /** What a span does in its trace (ADR 0014). */

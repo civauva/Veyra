@@ -63,6 +63,12 @@ public sealed class StorageOptions
     /// </summary>
     public int JobRunRetentionDays { get; set; } = 30;
 
+    /// <summary>
+    /// How many days of the audit trail to keep (VEY-100, ADR 0041): a year by default, at least 90. Whole months are
+    /// dropped once they ended longer ago, and a change of it is recorded in the trail itself.
+    /// </summary>
+    public int AuditRetentionDays { get; set; } = 365;
+
     /// <summary>How job runs are recognised in the traces (ADR 0027).</summary>
     public JobOptions Jobs { get; set; } = new();
 }

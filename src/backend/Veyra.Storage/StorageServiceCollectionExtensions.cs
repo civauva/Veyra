@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using Npgsql;
 using Veyra.Core;
 using Veyra.Core.Activity;
+using Veyra.Core.Audit;
 using Veyra.Core.Flow;
 using Veyra.Core.Jobs;
 using Veyra.Core.Maintenance;
@@ -17,6 +18,7 @@ using Veyra.Core.Telemetry;
 using Veyra.Core.Topology;
 using Veyra.Core.Traces;
 using Veyra.Storage.Activity;
+using Veyra.Storage.Audit;
 using Veyra.Storage.Calls;
 using Veyra.Storage.Flow;
 using Veyra.Storage.Ingest;
@@ -115,6 +117,10 @@ public static class StorageServiceCollectionExtensions
             services.AddSingleton<LogCountBackfill>();
             services.AddSingleton<LogWordIndexBackfill>();
             services.AddSingleton<SchemaMigrator>();
+            services.AddSingleton<AuditStore>();
+            services.AddSingleton<IAuditWriter>(provider => provider.GetRequiredService<AuditStore>());
+            services.AddSingleton<IAuditTrail>(provider => provider.GetRequiredService<AuditStore>());
+            services.AddHostedService<AuditMaintenance>();
             services.AddHostedService<StorageMaintenance>();
             services.AddHostedService<StorageRollups>();
         }
@@ -146,6 +152,9 @@ public static class StorageServiceCollectionExtensions
                 provider => provider.GetRequiredService<UnconfiguredActivityStore>());
             services.AddSingleton<IBackupHistory>(
                 provider => provider.GetRequiredService<UnconfiguredActivityStore>());
+            services.AddSingleton<UnconfiguredAuditStore>();
+            services.AddSingleton<IAuditWriter>(provider => provider.GetRequiredService<UnconfiguredAuditStore>());
+            services.AddSingleton<IAuditTrail>(provider => provider.GetRequiredService<UnconfiguredAuditStore>());
         }
 
         services.AddHealthChecks()

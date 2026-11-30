@@ -10,6 +10,7 @@ import {
 } from "../src/alerts/testAlerts";
 import type { LookId } from "../src/api/looks";
 import type {
+  AuditPage,
   BrowserApp,
   WebVitals,
   HostPrograms,
@@ -298,6 +299,57 @@ const nPlusOneFindings: NPlusOneFindings = {
       cameBackAt: null,
     },
   ],
+};
+
+/** The audit trail's first page (VEY-100, ADR 0041): a role granted, and Veyra's own record of a read. */
+const auditPage: AuditPage = {
+  records: [
+    {
+      sequence: 41208,
+      chainedAt: new Date(Date.now() - 60_000).toISOString(),
+      time: new Date(Date.now() - 61_000).toISOString(),
+      service: "vpower",
+      environment: "production",
+      action: "audit.role.granted",
+      actor: "ana.k",
+      target: "user marko.p",
+      outcome: "success",
+      body: "Gave marko.p the Admin role",
+      traceId: checkoutTrace.traceId,
+      spanId: null,
+      attributes: {},
+      resourceAttributes: {},
+      previousHash: "a".repeat(64),
+      hash: "b".repeat(64),
+    },
+    {
+      sequence: 41207,
+      chainedAt: new Date(Date.now() - 120_000).toISOString(),
+      time: new Date(Date.now() - 120_000).toISOString(),
+      service: "veyra",
+      environment: null,
+      action: "veyra.audit.read",
+      actor: "admin@example.com",
+      target: "actor ana.k",
+      outcome: "success",
+      body: "Listed 12 audit records.",
+      traceId: null,
+      spanId: null,
+      attributes: {},
+      resourceAttributes: {},
+      previousHash: "c".repeat(64),
+      hash: "a".repeat(64),
+    },
+  ],
+  next: null,
+  check: {
+    at: new Date(Date.now() - 6 * 3_600_000).toISOString(),
+    records: 41206,
+    intact: true,
+    firstBad: null,
+    lastSequence: 41206,
+    lastHash: "c".repeat(64),
+  },
 };
 
 /** What payments-gateway's requests called, route by route, with an N+1 (VEY-99). */
@@ -900,7 +952,18 @@ export async function answerApi(
         return route.fulfill({ json: openDiskFilling });
       case `/api/v1/alerts/${resolvedLatency.id}`:
         return route.fulfill({ json: resolvedLatency });
+      case "/api/v1/audit":
+        // The audit trail (VEY-100, ADR 0041): a role granted and Veyra's record of the read.
+        return route.fulfill({ json: auditPage });
+      case "/api/v1/audit/check":
+        return route.fulfill({ json: auditPage.check });
       default:
+        if (/^\/api\/v1\/audit\/\d+$/.test(url.pathname)) {
+          return route.fulfill({
+            json: { ...auditPage.records[0], attributes: { "event.name": "audit.role.granted", role: "Admin" } },
+          });
+        }
+
         if (url.pathname.startsWith("/api/v1/metrics/hosts/")) {
           return route.fulfill({ json: { ...hostMetrics, programs: hostPrograms } });
         }

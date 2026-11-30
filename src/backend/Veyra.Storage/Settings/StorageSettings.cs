@@ -79,6 +79,22 @@ internal sealed class StorageSettings(
             "VEYRA_JOB_RUN_RETENTION_DAYS",
             "job runs") with { Advanced = true },
         new SettingDefinition(
+            _prefix + "AuditRetentionDays",
+            SettingSection.Data,
+            "Audit trail",
+            "Keep",
+            "How many days of the audit trail are kept: at least 90. Whole months are dropped once they ended longer ago. "
+            + "Clear all telemetry never clears it, and a change of this is recorded in the trail (ADR 0041).",
+            SettingKind.WholeNumber,
+            Text(_defaults.AuditRetentionDays))
+        {
+            Unit = "days",
+            Minimum = Audit.AuditStore.MinimumRetentionDays,
+            Maximum = 3650,
+            Effect = SettingEffect.DeletesData,
+            EnvironmentVariable = "VEYRA_AUDIT_RETENTION_DAYS",
+        },
+        new SettingDefinition(
             _prefix + "Jobs:NameAttributes",
             SettingSection.Data,
             "Jobs",

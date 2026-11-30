@@ -1,0 +1,233 @@
+/* The audit trail (VEY-100, ADR 0041): its chain badge, the filters, and the records, as cards on a phone. */
+.audit {
+  display: grid;
+  gap: 16px;
+  padding: 16px clamp(16px, 3vw, 32px) 32px;
+}
+
+.audit-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.audit-head h1 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0;
+}
+
+.audit-lead {
+  margin: 4px 0 0;
+  color: var(--muted);
+}
+
+.audit-chain {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 14px;
+  border: 1px solid var(--line, color-mix(in srgb, var(--muted) 30%, transparent));
+  border-radius: 10px;
+  background: var(--panel);
+}
+
+.audit-chain > div {
+  display: grid;
+  gap: 2px;
+}
+
+.audit-chain small {
+  color: var(--muted);
+}
+
+.audit-chain.intact b {
+  color: var(--ok-fg);
+}
+
+.audit-chain.broken {
+  border-color: var(--error-fg);
+}
+
+.audit-chain.broken b {
+  color: var(--error-fg);
+}
+
+.audit-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px 12px;
+  align-items: end;
+}
+
+.audit-filters label {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.audit-filters input {
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--line, color-mix(in srgb, var(--muted) 30%, transparent));
+  border-radius: 8px;
+  background: var(--input, var(--panel));
+  color: var(--fg);
+  font: inherit;
+}
+
+.audit-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.audit-button {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  padding: 7px 14px;
+  border: 1px solid var(--line, color-mix(in srgb, var(--muted) 30%, transparent));
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--fg);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.audit-button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.audit-button:focus-visible,
+.audit-open:focus-visible,
+.audit-filters input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.audit-error {
+  color: var(--error-fg);
+}
+
+.audit-empty {
+  color: var(--muted);
+}
+
+.audit-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.audit-table th {
+  padding: 8px;
+  color: var(--muted);
+  font-weight: 500;
+  text-align: left;
+}
+
+.audit-table td {
+  padding: 8px;
+  border-top: 1px solid var(--line, color-mix(in srgb, var(--muted) 20%, transparent));
+  overflow-wrap: anywhere;
+}
+
+.audit-open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.audit-own td {
+  color: var(--muted);
+}
+
+.audit-action-strong {
+  color: var(--error-fg);
+}
+
+.audit-action-notable {
+  color: var(--warning-fg);
+}
+
+.audit-success {
+  color: var(--ok-fg);
+}
+
+.audit-failure {
+  color: var(--error-fg);
+}
+
+.audit-detail-row td {
+  background: var(--panel);
+}
+
+.audit-detail {
+  display: grid;
+  gap: 10px;
+}
+
+.audit-body {
+  margin: 0;
+  font-weight: 500;
+}
+
+.audit-detail dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 8px 16px;
+  margin: 0;
+}
+
+.audit-detail dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.audit-detail dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .audit-table thead {
+    display: none;
+  }
+
+  .audit-table tr {
+    display: grid;
+    padding: 8px 0;
+    border-top: 1px solid var(--line, color-mix(in srgb, var(--muted) 20%, transparent));
+  }
+
+  .audit-table td {
+    display: grid;
+    grid-template-columns: 96px 1fr;
+    gap: 8px;
+    padding: 2px 0;
+    border: 0;
+  }
+
+  .audit-table td::before {
+    content: attr(data-label);
+    color: var(--muted);
+  }
+
+  .audit-detail-row td {
+    display: block;
+  }
+
+  .audit-detail-row td::before {
+    content: none;
+  }
+}

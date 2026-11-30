@@ -75,7 +75,7 @@ export function ConsoleSidebar({
   newer,
   onNotes,
 }: ConsoleSidebarProps) {
-  const groups = navFor({ nav: consoleNav }, session.role);
+  const groups = navFor({ nav: consoleNav }, session.role, session.mayReadAudit);
   const agents = useAgentsSummary(session.role === "Admin");
   const answering = status.error === null;
 

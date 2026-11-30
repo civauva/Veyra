@@ -1,6 +1,7 @@
 using OpenTelemetry.Proto.Collector.Logs.V1;
 using Veyra.Core.Activity;
 using Veyra.Core.Agents;
+using Veyra.Core.Audit;
 using Veyra.Core.Security;
 using Veyra.Core.Telemetry;
 using Veyra.Ingestion.Activity;
@@ -12,16 +13,19 @@ namespace Veyra.Ingestion.Pipeline;
 /// <summary>
 /// The part of ingestion that both OTLP transports share: map the request, apply the key's environment limit, and
 /// queue the result. Rows of Veyra's own agent queries go to the database activity queue (ADR 0020), the answers of
-/// connection probes go to the Agents module (ADR 0028); every other record is a log record.
+/// connection probes go to the Agents module (ADR 0028), and audit records to the audit trail only (ADR 0041); every
+/// other record is a log record.
 /// </summary>
 /// <param name="queue">The bounded queue to the log writer.</param>
 /// <param name="activity">The bounded queue to the database activity writer.</param>
+/// <param name="audit">The bounded queue to the audit trail.</param>
 /// <param name="probes">Takes the probes' answers; it refuses them when its own bounded queue is full.</param>
 /// <param name="clock">The clock for records that carry no time.</param>
 /// <param name="flow">Counts what the queue accepted or refused, by sender (ADR 0045).</param>
 internal sealed class LogPipeline(
     LogQueue queue,
     ActivityQueue activity,
+    AuditQueue audit,
     IAgentProbeReports probes,
     TimeProvider clock,
     IngestionFlow? flow = null)
@@ -64,6 +68,8 @@ internal sealed class LogPipeline(
         var logs = new List<LogRecord>(accepted.Count);
         var rows = new List<DatabaseActivity>();
         var answers = new List<AgentProbeReport>();
+        var audits = new List<AuditRecord>();
+        var prefix = audit.Prefix;
 
         foreach (var record in accepted)
         {
@@ -78,6 +84,11 @@ internal sealed class LogPipeline(
             else if (ActivityRecordMapper.IsActivity(record))
             {
                 rows.Add(ActivityRecordMapper.Map(record));
+            }
+            else if (AuditRecordMapper.IsAudit(record, prefix))
+            {
+                // Only to the audit trail: the Logs screen, its export, and its Viewers never see it (ADR 0041).
+                audits.Add(AuditRecordMapper.Map(record));
             }
             else
             {
@@ -110,6 +121,13 @@ internal sealed class LogPipeline(
         }
 
         flow?.Accepted(IngestSignal.Logs, key, logs, Origin);
+
+        // Last, so a request the sender retries because the audit queue was full stores its audit records once; its
+        // log records may then be stored twice, which a log tolerates and an audit trail should not.
+        if (!audit.TryEnqueue(audits))
+        {
+            return new IngestResult(0, 0, null, QueueFull: true);
+        }
 
         return new IngestResult(accepted.Count, records.Count - accepted.Count, reason, QueueFull: false);
     }

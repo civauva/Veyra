@@ -46,6 +46,7 @@ supersedes the old one and update both status lines.
 | [0038](0038-browser-ingestion.md) | Browser ingestion: send-only keys per app, allowed sites, limits, and personal data removed | Accepted |
 | [0039](0039-stored-n-plus-one-findings.md) | Stored N+1 findings: since when, gone, and back, from the reads every 5 minutes | Accepted |
 | [0040](0040-programs-on-a-host.md) | Programs on a host: processes added up per program in the Collector, the biggest 20 read | Accepted |
+| [0041](0041-audit-trail.md) | The audit trail: audit.* records apart from the logs, append-only, hash-chained, a year | Accepted |
 | [0042](0042-browser-metrics.md) | Browser metrics: deltas added up into one series per page, and Web Vitals per page | Accepted |
 | [0043](0043-topology.md) | Topology: calls counted per minute from spans; a map in columns with health and blast radius | Accepted |
 | [0044](0044-query-tuning-advisor.md) | Query tuning advisor: rules over plans and figures, per statement and per server | Accepted |

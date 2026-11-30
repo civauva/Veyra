@@ -295,6 +295,7 @@ The variables marked *first value* can be changed later on the Settings screen, 
 | `VEYRA_MAX_TRACE_STORAGE_GB` | veyra | *First value.* Size budget for trace storage; the oldest days go first. |
 | `VEYRA_DATABASE_RECORD_RETENTION_DAYS` | veyra | *First value.* Days of database plans, deadlocks, events, and setting snapshots to keep. Default `90`. |
 | `VEYRA_DATABASE_SESSION_RETENTION_DAYS` | veyra | *First value.* Days of database servers' live sessions to keep. Default `7`. |
+| `VEYRA_AUDIT_RETENTION_DAYS` | veyra | *First value.* Days of the audit trail to keep, at least 90 (ADR 0041). Default `365`. |
 | `VEYRA_JOB_RUN_RETENTION_DAYS` | veyra | *First value.* Days of job runs, traced and SQL Server Agent, to keep. Default `30`. |
 | `VEYRA_SIGN_IN_HISTORY_DAYS` | veyra | *First value.* Days of sign-in attempts and ended sessions to keep. |
 | `VEYRA_REMOVE_SECOND_FACTOR` | veyra | Empty. Only for the lost-phone case above. |

@@ -97,6 +97,7 @@ public static class AccessServiceCollectionExtensions
         services.AddSingleton<PasswordPolicy>();
         services.AddSingleton<UserStore>();
         services.AddSingleton<UserService>();
+        services.AddSingleton<AuditReaders>();
         services.AddSingleton<SignInService>();
         services.AddSingleton<ProviderSignIn>();
         services.AddSingleton<SingleSignOnTests>();
@@ -168,6 +169,7 @@ public static class AccessServiceCollectionExtensions
             provider.GetRequiredService<UserDirectory>(),
             provider.GetRequiredService<SecondFactorService>(),
             provider.GetRequiredService<SessionService>(),
+            provider.GetRequiredService<AuditReaders>(),
             provider.GetRequiredService<TimeProvider>()));
         services.AddTransient(provider => new AccountController(
             provider.GetRequiredService<UserDirectory>(),
@@ -280,7 +282,10 @@ public static class AccessServiceCollectionExtensions
             .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
             .AddPolicy(VeyraPolicies.Viewer, policy => RequireRole(policy, VeyraRole.Viewer))
             .AddPolicy(VeyraPolicies.Editor, policy => RequireRole(policy, VeyraRole.Editor))
-            .AddPolicy(VeyraPolicies.Admin, policy => RequireRole(policy, VeyraRole.Admin));
+            .AddPolicy(VeyraPolicies.Admin, policy => RequireRole(policy, VeyraRole.Admin))
+            .AddPolicy(VeyraPolicies.Audit, policy => policy.RequireAuthenticatedUser().RequireAssertion(context =>
+                context.User.Role() == VeyraRole.Admin
+                || context.User.HasClaim(VeyraPolicies.AuditorClaimType, "true")));
     }
 
     private static void AddAntiforgery(IServiceCollection services)

@@ -92,6 +92,7 @@ public sealed class SettingDefinitionsTests
             "Veyra:Storage:MetricRetentionDays",
             "Veyra:Storage:DatabaseSessionRetentionDays",
             "Veyra:Storage:TraceRetentionDays",
+            "Veyra:Storage:AuditRetentionDays",
             "Veyra:Storage:MaxTraceStorageGigabytes",
             "Veyra:Alerting:ErrorRate:Enabled",
             "Veyra:Alerting:ErrorRate:CautionRatio",

@@ -36,7 +36,11 @@ public sealed record SessionResponse(
     string DisplayName,
     VeyraRole Role,
     string? TimeZone,
-    LookResponse Look);
+    LookResponse Look)
+{
+    /// <summary>Whether the user may read the audit trail: an Admin, or someone an Admin named (ADR 0041).</summary>
+    public bool MayReadAudit { get; init; }
+}
 
 /// <summary>
 /// The look of the web app for the signed-in user (ADR 0021). The app shows <paramref name="Chosen"/> when
@@ -86,7 +90,11 @@ public sealed record UserResponse(
     DateTimeOffset? LockedUntil,
     DateTimeOffset? SecondFactorSince,
     int ActiveSessions,
-    DateTimeOffset? LastActiveAt);
+    DateTimeOffset? LastActiveAt)
+{
+    /// <summary>Whether they may read the audit trail besides the Admins (ADR 0041).</summary>
+    public bool Auditor { get; init; }
+}
 
 /// <summary>Creates a local user.</summary>
 /// <param name="Email">The email address the person signs in with.</param>
@@ -105,7 +113,12 @@ public sealed record CreateUserRequest(
 /// <param name="Role">The new role.</param>
 /// <param name="Disabled">Whether the user is blocked from signing in. Switching off ends every session.</param>
 /// <param name="Team">The new team; an empty string removes it.</param>
-public sealed record UpdateUserRequest(VeyraRole? Role, bool? Disabled, [StringLength(100)] string? Team = null);
+/// <param name="Auditor">Whether they may read the audit trail besides the Admins (ADR 0041).</param>
+public sealed record UpdateUserRequest(
+    VeyraRole? Role,
+    bool? Disabled,
+    [StringLength(100)] string? Team = null,
+    bool? Auditor = null);
 
 /// <summary>An ingestion key, without its secret.</summary>
 /// <param name="Id">The key's ID.</param>

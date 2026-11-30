@@ -54,13 +54,18 @@ export interface NavItemGroup {
 }
 
 /**
- * Whether a role may open a route.
+ * Whether a person may open a route.
  *
  * @param route - The route.
  * @param role - The signed-in person's role.
- * @returns False for an Admin route and anyone but an Admin.
+ * @param mayReadAudit - Whether they may read the audit trail (ADR 0041).
+ * @returns False for an Admin route and anyone but an Admin, and for the audit trail and anyone not let read it.
  */
-export function mayOpen(route: AppRoute, role: Role): boolean {
+export function mayOpen(route: AppRoute, role: Role, mayReadAudit = false): boolean {
+  if (route.audit) {
+    return role === "Admin" || mayReadAudit;
+  }
+
   return !route.admin || role === "Admin";
 }
 
@@ -69,15 +74,16 @@ export function mayOpen(route: AppRoute, role: Role): boolean {
  *
  * @param look - The look, of which only its menu is read.
  * @param role - The signed-in person's role.
+ * @param mayReadAudit - Whether they may read the audit trail (ADR 0041).
  * @returns The groups to draw.
  */
-export function navFor(look: Pick<Look, "nav">, role: Role): NavItemGroup[] {
+export function navFor(look: Pick<Look, "nav">, role: Role, mayReadAudit = false): NavItemGroup[] {
   return look.nav
     .map((group) => ({
       title: group.title,
       items: group.entries
         .map((entry) => ({ route: routeById(entry.route), label: entry.label ?? routeById(entry.route).title }))
-        .filter((item) => mayOpen(item.route, role)),
+        .filter((item) => mayOpen(item.route, role, mayReadAudit)),
     }))
     .filter((group) => group.items.length > 0);
 }

@@ -8,6 +8,12 @@ public sealed class IngestionOptions
     /// <summary>Maximum number of log records buffered before backpressure applies.</summary>
     public int MaxQueueLength { get; set; } = 10_000;
 
+    /// <summary>
+    /// The <c>event.name</c> prefix that makes a log record an audit record, kept apart in the audit trail (ADR 0041).
+    /// Empty turns the audit trail off: such records stay log records.
+    /// </summary>
+    public string AuditPrefix { get; set; } = "audit.";
+
     /// <summary>Maximum number of metric points buffered before backpressure applies.</summary>
     public int MaxMetricQueueLength { get; set; } = 50_000;
 

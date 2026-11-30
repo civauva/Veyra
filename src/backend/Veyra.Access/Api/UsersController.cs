@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -23,6 +24,7 @@ public sealed class UsersController : ControllerBase
     private readonly UserDirectory _directory;
     private readonly SecondFactorService _secondFactor;
     private readonly SessionService _sessions;
+    private readonly AuditReaders _auditReaders;
     private readonly TimeProvider _clock;
 
     internal UsersController(
@@ -30,9 +32,11 @@ public sealed class UsersController : ControllerBase
         UserDirectory directory,
         SecondFactorService secondFactor,
         SessionService sessions,
+        AuditReaders auditReaders,
         TimeProvider clock)
     {
         _clock = clock;
+        _auditReaders = auditReaders;
         _users = users;
         _directory = directory;
         _secondFactor = secondFactor;
@@ -177,6 +181,15 @@ public sealed class UsersController : ControllerBase
         if (updated is null)
         {
             return NotFound();
+        }
+
+        if (request.Auditor is { } auditor)
+        {
+            await _auditReaders.SetAsync(
+                id,
+                auditor,
+                User.FindFirstValue(ClaimTypes.Email) ?? User.UserId().ToString(),
+                cancellationToken);
         }
 
         var person = (await _directory.ListAsync(cancellationToken)).First(one => one.User.Id == id);

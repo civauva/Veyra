@@ -27,6 +27,10 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 - Single sign-on: people sign in with their work account through Microsoft Entra ID or any OpenID Connect provider,
   with their role from the provider's app roles. Admins set it up under Settings, Sign-in and security, and test it
   before switching it on; password sign-in keeps working beside it. See docs/guides/single-sign-on.md.
+- The audit trail: records whose event.name starts with audit., such as sign-ins, rights given, and records
+  deleted, are kept apart from the logs for a year, never changed or deleted, and checked every night for any change.
+  Admins and the people they let read it see them under Audit trail, filter them, open one with its trace, and export
+  them as CSV; every read is recorded in the trail too.
 
 ## [0.5.10] - 2026-11-30
 

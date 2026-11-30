@@ -13,6 +13,7 @@ export type NavIconName =
   | "alerts"
   | "integrations"
   | "keys"
+  | "audit"
   | "users"
   | "notifications"
   | "settings"
@@ -55,6 +56,7 @@ const paths: Record<NavIconName, string> = {
   alerts: "M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 1.5H5zM10 20.5h4",
   integrations: "M9 3.5v4.5M15 3.5v4.5M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0zM12 17v3.5",
   keys: "M11.6 12H20M17 12v3M20 12v2.5M8 15.6a3.6 3.6 0 1 0 0-7.2 3.6 3.6 0 0 0 0 7.2z",
+  audit: "M6 3h9l4 4v14H6zM15 3v4h4M9 11h7M9 15h3M13 17l2 2 4-4",
   users:
     "M9 12.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM3.5 19a5.5 5.5 0 0 1 11 0M15.5 6.2a3 3 0 0 1 0 5.6M17 14.2a5 5 0 0 1 3.5 4.8",
   notifications: "M4 12l16-7-6 15-2.5-6.5z",

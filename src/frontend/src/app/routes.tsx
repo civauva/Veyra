@@ -32,6 +32,7 @@ export type RouteId =
   | "integration"
   | "keys"
   | "users"
+  | "audit"
   | "notifications"
   | "settings"
   | "account";
@@ -56,6 +57,8 @@ export interface AppRoute {
   place: RoutePlace;
   /** Whether only Admins may open it (ADR 0008); for others the path falls through to the home. */
   admin?: boolean;
+  /** Whether only Admins and the people they let read the audit trail may open it (ADR 0041). */
+  audit?: boolean;
   /** Its screen; left out only for the home, which each look brings. */
   screen?: ComponentType;
 }
@@ -343,6 +346,19 @@ export const routes: AppRoute[] = [
     screen: lazyScreen(
       () => import("../users/UsersScreen"),
       (module) => module.UsersScreen,
+    ),
+  },
+  // What applications record about who did what, kept apart from the logs (VEY-100, ADR 0041).
+  {
+    id: "audit",
+    path: "/audit",
+    title: "Audit trail",
+    icon: "audit",
+    place: "menu",
+    audit: true,
+    screen: lazyScreen(
+      () => import("../audit/AuditScreen"),
+      (module) => module.AuditScreen,
     ),
   },
   {
