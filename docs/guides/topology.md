@@ -6,13 +6,32 @@ what telemetry cannot see by hand. See ADR 0043 for the design.
 
 ## Where to find it
 
-- **The Dependency map tile** on the Overview, in the Advanced view of the Console look (ADR 0046). The tile draws the
-  map to fit its size; **Expand**, or a click on the tile, grows it over the whole Overview with its controls, the
-  selected block, and edit mode. **Close**, Escape, or Back returns to the board. The Simple view keeps one line: how
-  many blocks, how many paths are degraded, and how many blocks are healthy, and it opens the map expanded.
+- **The Dependency map tile** on the Overview, in the Advanced view of the Console look (ADR 0046).
+  - The tile fits the map to its size, never above 100%, and a small map makes the tile shorter (ADR 0048).
+  - It comes in full, half, two thirds, large, and full tall.
+  - **Expand**, or a click on the tile, grows it over the whole Overview with its controls, the selected block, and
+    edit mode. **Close**, Escape, or Back returns to the board.
+  - The Simple view keeps one line: how many blocks, how many paths are degraded, and how many blocks are healthy. It
+    opens the map expanded.
 - **Dependencies** on a service's own screen: that service, two hops each way.
 
 The map follows the time range at the top of the screen. A call not seen in the range is not drawn.
+
+## Zoom and fit
+
+The map and the data flow open fitted to their box, and you can zoom and move them (ADR 0048). Each view opens fitted
+again.
+
+- **The buttons** in the tile's header, under the expanded map, and in the expanded flow's tools:
+  - zoom out, the zoom, and zoom in;
+  - **Fit**, which shows all of it and keeps it fitted as the box changes;
+  - **1:1**, which shows the actual size.
+- **Ctrl** (or **⌘**) with the wheel, a touchpad pinch, or two fingers zoom around the pointer.
+- **Drag** to move it. A drag never opens what it started on.
+- **The keyboard**, from the canvas (Tab to it): `+` and `−` zoom, `0` shows the actual size, `F` fits, and the arrows
+  move it.
+- **In edit mode** a drag moves blocks instead, so move the map with the scroll bars or the arrows.
+- **On a phone** the data flow stacks its columns instead of scaling down.
 
 ## Reading the map
 
@@ -21,7 +40,9 @@ The map follows the time range at the top of the screen. A call not seen in the 
 - **Blocks** show their health from open alerts. **Edges** show calls per second, errors, and p95 latency; an edge is
   degraded from 1 % errors and failing from 5 %.
 - **Group by** system (the default: one band per system, blocks in none below), host (a frame per host, from the
-  metrics), or environment.
+  metrics), or environment. By system, a block with no line on the map takes a free place in its band instead of
+  stacking under its column, so the map stays compact. Hosts are such blocks, as their runs-on lines show by
+  environment only.
 - A **dashed** edge is a Veyra agent reading a database server, or a dependency someone declared.
 - Click a block, or press Enter on it, to **focus** it: its **blast radius** (what breaks if it fails) and its
   **suspects** (what it calls, which may be the cause). The panel beside the map links to its alerts and its screen.

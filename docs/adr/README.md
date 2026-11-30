@@ -51,8 +51,9 @@ supersedes the old one and update both status lines.
 | [0043](0043-topology.md) | Topology: calls counted per minute from spans; a map in columns with health and blast radius | Accepted; its tab and editing by Editors superseded by 0046 |
 | [0044](0044-query-tuning-advisor.md) | Query tuning advisor: rules over plans and figures, per statement and per server | Accepted |
 | [0045](0045-data-flow.md) | Data flow: ingestion measured in memory per sender and queue; background work reports its runs | Accepted; its tab superseded by 0046 |
-| [0046](0046-overview-tiles.md) | Overview tiles: a board of sized tiles that people arrange, with the map and the data flow on it | Accepted |
+| [0046](0046-overview-tiles.md) | Overview tiles: a board of sized tiles that people arrange, with the map and the data flow on it | Accepted; the map's and the flow's sizes superseded by 0048 |
 | [0047](0047-teams-and-access.md) | Teams and access: scope, areas, sensitive data per team; teams add up; View as | Accepted |
+| [0048](0048-map-and-flow-zoom.md) | The map and the data flow fitted to their box, with zoom, pan, and smaller tiles | Accepted |
 
 ## Template
 

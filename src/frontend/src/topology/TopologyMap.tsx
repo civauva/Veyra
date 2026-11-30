@@ -12,6 +12,8 @@ import {
 import type { Topology, TopologyDeclaredEdge, TopologyHiddenNode } from "../api/types";
 import { useIsAdmin } from "../session/useIsAdmin";
 import { HelpTip } from "../ui/HelpTip";
+import { useZoom } from "../ui/useZoom";
+import { ZoomCanvas, ZoomTools } from "../ui/ZoomCanvas";
 import { addDependency, applyCatalog, declaredEdge, removeEdge, sameEdge, setNode, setNodes } from "./topologyCatalog";
 import { TopologyEditBar, type EditTool } from "./TopologyEditBar";
 import { TopologyEditSide, type EditDialog, type EditSelection } from "./TopologyEditSide";
@@ -33,8 +35,6 @@ import { useTopology } from "./useTopology";
 import { useNarrowScreen, useTopologyEdit } from "./useTopologyEdit";
 import "./topology.css";
 
-/** The steps of the zoom, smallest to largest. */
-const zooms = [0.4, 0.5, 0.6, 0.75, 0.9, 1, 1.25, 1.5, 2];
 
 /** The groupings the map offers: the systems people made, the hosts, and the environments. */
 const groupings: { value: GroupBy; label: string }[] = [
@@ -112,7 +112,7 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
   const [highlight, setHighlight] = useState(true);
-  const [zoom, setZoom] = useState(1);
+  const zoom = useZoom();
   const [tool, setTool] = useState<EditTool>("select");
   const [selection, setSelection] = useState<EditSelection>(null);
   const [dialog, setDialog] = useState<EditDialog>(null);
@@ -157,7 +157,6 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
       : drawn;
   }, [data, draft, drag, adding, fresh]);
   const layout = useMemo(() => (shown ? layoutMap(shown, groupBy) : null), [shown, groupBy]);
-  const scroller = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
   const find = useRef<HTMLInputElement>(null);
   const justDragged = useRef(false);
@@ -198,11 +197,11 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
     (event: { clientX: number; clientY: number }): Point => {
       const rect = svg.current?.getBoundingClientRect();
       const width = layout?.width ?? 1;
-      const scale = rect && rect.width > 0 ? width / rect.width : 1 / zoom;
+      const scale = rect && rect.width > 0 ? width / rect.width : 1;
 
       return { x: (event.clientX - (rect?.left ?? 0)) * scale, y: (event.clientY - (rect?.top ?? 0)) * scale };
     },
-    [layout, zoom],
+    [layout],
   );
 
   // Dragging a block pins it where it is let go; dragging over empty space selects the blocks the box touches.
@@ -390,17 +389,6 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
   const found = new Set(
     words ? shown.nodes.filter((one) => one.name.toLowerCase().includes(words)).map((one) => one.id) : [],
   );
-  const fit = () => {
-    const room = (scroller.current?.clientWidth ?? layout.width) - 2;
-    setZoom(Math.max(zooms[0] ?? 0.4, Math.min(1.5, room / layout.width)));
-  };
-  const step = (direction: 1 | -1) =>
-    setZoom((now) => {
-      const next =
-        direction > 0 ? zooms.find((one) => one > now + 0.001) : [...zooms].reverse().find((one) => one < now - 0.001);
-
-      return next ?? now;
-    });
   const placeOf = (id: string) => {
     const placed = layout.nodes.find((one) => one.node.id === id);
 
@@ -622,14 +610,22 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
             </p>
           ) : (
             <div
-              ref={scroller}
-              className="topo-scroll"
+              className="topo-stage"
               onKeyDown={(event) => {
                 if (event.key === "Escape" && selected && !interactive) {
                   setSelected(null);
                 }
               }}
             >
+              {/* Fitted when it opens, zoomed and moved by the person (VEY-138); in edit mode a drag moves blocks. */}
+              <ZoomCanvas
+                label="Dependency map"
+                size={{ width: layout.width, height: layout.height }}
+                pan={!interactive}
+                zoom={zoom}
+                className="topo-zoom-canvas"
+              >
+                {(zoom) => (
               <MapDrawing
                 svgRef={svg}
                 map={shown}
@@ -674,6 +670,8 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
                     : null
                 }
               />
+                )}
+              </ZoomCanvas>
             </div>
           )}
 
@@ -693,19 +691,8 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
             ) : (
               <span />
             )}
-            <div className="topo-zoom" role="group" aria-label="Zoom">
-              <button type="button" aria-label="Zoom out" onClick={() => step(-1)}>
-                <TopologyIcon name="minus" size={12} />
-              </button>
-              <span aria-live="polite">{Math.round(zoom * 100)}%</span>
-              <button type="button" aria-label="Zoom in" onClick={() => step(1)}>
-                <TopologyIcon name="plus" size={12} />
-              </button>
-              <button type="button" className="topo-fit" onClick={fit}>
-                <TopologyIcon name="fit" size={12} />
-                Fit
-              </button>
-            </div>
+            {/* Under the map, where they cover none of it (VEY-138). */}
+            <ZoomTools zoom={zoom} />
           </div>
 
           <Legend map={shown} groupBy={groupBy} editing={editing} />

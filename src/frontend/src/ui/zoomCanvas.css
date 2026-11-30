@@ -1,0 +1,128 @@
+/*
+ * The zoom canvas (VEY-138): a box that shows a drawing fitted to it, with its zoom buttons in the corner. A screen
+ * sets the most height the box may take with --zc-max on the canvas or an ancestor; the box is no taller than the
+ * fitted drawing.
+ */
+
+.zc {
+  position: relative;
+  min-width: 0;
+}
+
+.zc-view {
+  display: flex;
+  min-width: 0;
+  max-height: var(--zc-max, none);
+  overflow: auto;
+  overscroll-behavior: contain;
+  /* One finger scrolls the content; two pinch it, which the canvas handles itself instead of zooming the page. */
+  touch-action: pan-x pan-y;
+}
+
+.zc-view:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.zc-view.pannable {
+  cursor: grab;
+}
+
+.zc-view.pannable:active {
+  cursor: grabbing;
+}
+
+/* Centred while it is smaller than the box; margins, unlike centring the box's content, never cut off a side. */
+.zc-sizer {
+  flex: none;
+  margin: auto;
+}
+
+.zc-content {
+  transform-origin: 0 0;
+}
+
+/* The buttons sit where the screen puts them, such as a tile's header, so they cover nothing. */
+.zc-tools {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 28px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--input);
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+/* A canvas without a place for them keeps them in its corner. */
+.zc-tools.overlay {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  background: color-mix(in srgb, var(--input) 92%, transparent);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--text) 10%, transparent);
+}
+
+.zc-tools button {
+  display: inline-grid;
+  place-items: center;
+  min-width: 28px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.zc-tools button:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.zc-tools button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.zc-tools button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.zc-tools .zc-zoom {
+  min-width: 40px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.zc-tools .zc-fit {
+  display: inline-flex;
+  gap: 5px;
+  padding: 0 9px;
+  border-left: 1px solid var(--line);
+  border-radius: 0;
+}
+
+.zc-tools .zc-fit[aria-pressed="true"] {
+  color: var(--accent);
+}
+
+.zc-tools .zc-fit + button {
+  padding: 0 9px;
+  border-left: 1px solid var(--line);
+  border-radius: 0;
+}
+
+/* On a phone the buttons are finger-sized. */
+@media (pointer: coarse) {
+  .zc-tools {
+    height: 36px;
+  }
+
+  .zc-tools button {
+    min-width: 36px;
+  }
+}

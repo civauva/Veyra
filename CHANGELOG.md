@@ -8,6 +8,20 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+### Added
+
+- Zoom for the dependency map and the data flow, on the Overview and expanded:
+  - Buttons beside Expand or under the map, Ctrl and the wheel, a pinch, and the keyboard.
+  - Drag to move the drawing; Fit shows all of it again.
+- The map and data flow tiles also come in half and two thirds of the width.
+
+### Changed
+
+- The dependency map and the data flow open fitted to their box and never above their own size, so a small
+  environment is no longer blown up and its tile is only as tall as it needs.
+- By system, hosts and other blocks with no line on the map fill the free places of their band instead of stacking
+  in the last column, so the map is shorter.
+
 ## [0.5.12] - 2026-11-30
 
 Teams decide what each person sees and may open, down to single blocks and with sensitive data hidden, and the

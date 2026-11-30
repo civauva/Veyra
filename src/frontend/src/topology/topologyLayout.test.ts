@@ -47,6 +47,36 @@ describe("topologyLayout", () => {
     expect(data).toEqual(["catalog-db", "api.stripe.com", "order-events", "orders-db", "agent-sql-01"]);
   });
 
+  it("layoutMap_BySystem_BlocksWithNoLineTakeFreeCellsInsteadOfStacking", () => {
+    // By system a host's runs-on lines are not drawn, so the hosts need not stack under the agent in the last column,
+    // which made the map tall (VEY-138).
+    const layout = layoutMap(shopTopology, "system");
+    const at = (id: string) => layout.nodes.find((placed) => placed.node.id === id);
+
+    // The agent reads orders-db, so it keeps its column; the hosts sit beside it in the same row.
+    expect(at(shopNodes.agent.id)?.level).toBe(3);
+    expect(at(shopNodes.app01.id)?.y).toBe(at(shopNodes.agent.id)?.y);
+    expect(at(shopNodes.sql01.id)?.y).toBe(at(shopNodes.agent.id)?.y);
+    expect(at(shopNodes.app01.id)?.level).not.toBe(3);
+    expect(at(shopNodes.sql01.id)?.level).not.toBe(3);
+  });
+
+  it("layoutMap_BySystem_NoTwoBlocksShareACell", () => {
+    const layout = layoutMap(shopTopology, "system");
+    const cells = layout.nodes.map((placed) => `${placed.x},${placed.y}`);
+
+    expect(new Set(cells).size).toBe(cells.length);
+  });
+
+  it("layoutMap_BySystem_BlocksWithLinesKeepTheirColumns", () => {
+    const layout = layoutMap(shopTopology, "system");
+    const levelOf = (id: string) => layout.nodes.find((placed) => placed.node.id === id)?.level;
+
+    expect(levelOf(shopNodes.shopWeb.id)).toBe(0);
+    expect(levelOf(shopNodes.orders.id)).toBe(1);
+    expect(levelOf(shopNodes.ordersDb.id)).toBe(3);
+  });
+
   it("layoutMap_LongEdge_RunsInTheLaneBetweenRows", () => {
     const layout = layoutMap(shopTopology, "host");
     const long = layout.edges.find(

@@ -44,7 +44,9 @@ public class OverviewLayoutEndpointTests(PostgresFixture postgres)
         Assert.Equal(["small", "medium", "wide", "full", "large"], activity.Sizes);
         Assert.False(activity.AdvancedOnly);
         Assert.True(Assert.Single(layout.Catalog, tile => tile.Id == "collectors").AdvancedOnly);
-        Assert.Equal(["large", "full", "fullTall"], Assert.Single(layout.Catalog, tile => tile.Id == "topology").Sizes);
+        Assert.Equal(
+            ["full", "medium", "wide", "large", "fullTall"],
+            Assert.Single(layout.Catalog, tile => tile.Id == "topology").Sizes);
     }
 
     [Fact]

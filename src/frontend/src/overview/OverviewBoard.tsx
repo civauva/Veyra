@@ -9,6 +9,8 @@ import { shortCount } from "../resources/resourceFormat";
 import { useResourcePages } from "../resources/useResourcePages";
 import { DataFlowView } from "../dataflow/DataFlowView";
 import { TopologyPreview } from "../topology/TopologyPreview";
+import { useZoom } from "../ui/useZoom";
+import { ZoomTools } from "../ui/ZoomCanvas";
 import { readsOf } from "./boardModel";
 import type { ExpandedTile } from "./useExpanded";
 import { OverviewPanel } from "./OverviewPanel";
@@ -180,30 +182,9 @@ export function OverviewBoard({ tiles, alerts, tools, onExpand }: OverviewBoardP
           </OverviewPanel>
         );
       case "topology":
-        return (
-          <OverviewPanel
-            title="Dependency map"
-            to="/?expand=topology"
-            whole
-            help="Every block of the range and who calls whom, from the traces, with each block's health and each call's errors. Open it to select a block and see what would break if it fails; Admins edit the map there."
-            meta={<ExpandButton name="Dependency map" onExpand={() => onExpand?.("topology")} />}
-            flush
-          >
-            <TopologyPreview />
-          </OverviewPanel>
-        );
+        return <MapTile onExpand={() => onExpand?.("topology")} />;
       case "dataFlow":
-        return (
-          <OverviewPanel
-            title="Data flow"
-            to="/?expand=dataFlow"
-            whole
-            help="How telemetry moves through Veyra itself: from the senders through the receiver's queues into PostgreSQL, with what was refused or lost and the ingest lag. Open it for Veyra's background work too."
-            meta={<ExpandButton name="Data flow" onExpand={() => onExpand?.("dataFlow")} />}
-          >
-            <DataFlowView paused={false} compact />
-          </OverviewPanel>
-        );
+        return <FlowTile onExpand={() => onExpand?.("dataFlow")} />;
     }
   };
 
@@ -247,6 +228,54 @@ function ExpandButton({ name, onExpand }: { name: string; onExpand: () => void }
       </svg>
       Expand
     </button>
+  );
+}
+
+/**
+ * The dependency map's tile: the map fitted to the tile, with its zoom beside Expand in the header, where it covers
+ * nothing (VEY-138).
+ */
+function MapTile({ onExpand }: { onExpand: () => void }) {
+  const zoom = useZoom();
+
+  return (
+    <OverviewPanel
+      title="Dependency map"
+      to="/?expand=topology"
+      whole
+      help="Every block of the range and who calls whom, from the traces, with each block's health and each call's errors. It opens fitted to the tile, never larger than its own size; zoom it with the buttons, Ctrl and the wheel, or a pinch, and drag it to move it. Open it to select a block and see what would break if it fails; Admins edit the map there."
+      meta={
+        <span className="ov-zoom-meta">
+          <ZoomTools zoom={zoom} />
+          <ExpandButton name="Dependency map" onExpand={onExpand} />
+        </span>
+      }
+      flush
+    >
+      <TopologyPreview zoom={zoom} />
+    </OverviewPanel>
+  );
+}
+
+/** The data flow's tile: the figures and the flow fitted to the tile, with its zoom beside Expand (VEY-138). */
+function FlowTile({ onExpand }: { onExpand: () => void }) {
+  const zoom = useZoom();
+
+  return (
+    <OverviewPanel
+      title="Data flow"
+      to="/?expand=dataFlow"
+      whole
+      help="How telemetry moves through Veyra itself: from the senders through the receiver's queues into PostgreSQL, with what was refused or lost and the ingest lag. The flow opens fitted to the tile; zoom it with the buttons, Ctrl and the wheel, or a pinch, and drag it to move it. Open it for Veyra's background work too."
+      meta={
+        <span className="ov-zoom-meta">
+          <ZoomTools zoom={zoom} />
+          <ExpandButton name="Data flow" onExpand={onExpand} />
+        </span>
+      }
+    >
+      <DataFlowView paused={false} compact zoom={zoom} />
+    </OverviewPanel>
   );
 }
 

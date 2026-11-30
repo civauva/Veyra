@@ -67,8 +67,9 @@ public static class OverviewTileCatalog
         new(Ingestion, ["small", "medium", "wide"], AdvancedOnly: true),
         new(HostTrends, ["small", "medium", "wide"], AdvancedOnly: true),
         new(Collectors, ["small", "medium", "wide"], AdvancedOnly: true),
-        new(Topology, ["large", "full", "fullTall"], AdvancedOnly: true),
-        new(DataFlow, ["large", "full", "fullTall"], AdvancedOnly: true),
+        // Fitted to their box and zoomed (VEY-138), so they come in half and two thirds as well.
+        new(Topology, ["full", "medium", "wide", "large", "fullTall"], AdvancedOnly: true),
+        new(DataFlow, ["full", "medium", "wide", "large", "fullTall"], AdvancedOnly: true),
     ];
 
     /// <summary>

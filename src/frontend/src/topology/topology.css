@@ -161,11 +161,13 @@
 }
 
 /* The map scrolls inside its frame, so a phone never scrolls the page sideways. */
-.topo-scroll {
+.topo-stage {
   min-width: 0;
-  max-height: min(660px, 72vh);
-  overflow: auto;
-  overscroll-behavior: contain;
+}
+
+/* The expanded map takes the screen's height at most, and less when the fitted map is shorter (VEY-138). */
+.topo-zoom-canvas {
+  --zc-max: max(360px, calc(100dvh - 320px));
 }
 
 .topo-svg {
@@ -209,42 +211,6 @@
   font: inherit;
   font-weight: 600;
   cursor: pointer;
-}
-
-.topo-zoom {
-  display: inline-flex;
-  align-items: center;
-  height: 28px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: var(--input);
-  color: var(--muted);
-  font-size: 11.5px;
-}
-
-.topo-zoom button {
-  display: inline-grid;
-  place-items: center;
-  width: 28px;
-  height: 100%;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  cursor: pointer;
-}
-
-.topo-zoom > span {
-  min-width: 40px;
-  text-align: center;
-}
-
-.topo-zoom .topo-fit {
-  display: inline-flex;
-  gap: 5px;
-  width: auto;
-  padding: 0 10px;
-  border-left: 1px solid var(--line);
 }
 
 .topo-legend {
@@ -982,20 +948,22 @@
 
 /* ---- The map in an Overview tile (ADR 0046) ---- */
 
-/* The drawing scales down to the tile's width and keeps its proportions; the tile grows to hold it. */
+/*
+ * The drawing opens fitted to the tile, never above its own size, and the tile's canvas is no taller than the fitted
+ * drawing, up to the room its size gives it (--zc-max, VEY-138). In a tile taller than the drawing it sits in the middle.
+ */
 .topo-preview {
   flex: 1;
   min-height: 0;
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   padding: 8px;
   background: var(--topo-canvas);
 }
 
-.topo-preview .topo-svg {
-  width: 100%;
-  max-width: 100%;
-  height: auto;
+.topo-preview-drawing {
+  display: block;
 }
 
 /* ---- The Simple strip ---- */

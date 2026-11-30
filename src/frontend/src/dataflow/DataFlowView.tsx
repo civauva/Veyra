@@ -15,6 +15,8 @@ import { formatClockTime } from "../metrics/metricFormat";
 import { carryTime } from "../time/carryTime";
 import { formatRate } from "../topology/topologyFormat";
 import { HelpTip } from "../ui/HelpTip";
+import type { Zoom } from "../ui/useZoom";
+import { ZoomCanvas, ZoomTools } from "../ui/ZoomCanvas";
 import {
   agoWords,
   flowWidth,
@@ -36,6 +38,12 @@ import "./dataflow.css";
 /** Where the queues' limits are set. */
 export const ingestionSettings = "/settings?section=Ingestion";
 
+/**
+ * The narrowest the flow is laid out at before it is scaled: above the 980 px at which its stylesheet puts the four
+ * columns side by side, with room for their lines.
+ */
+const flowWidthAtLeast = 1100;
+
 /** The screen that shows each store's telemetry. */
 const storeScreens: Record<FlowSignal, string> = { logs: "/logs", metrics: "/metrics", traces: "/traces" };
 
@@ -56,20 +64,23 @@ export interface DataFlowToolsProps {
   paused: boolean;
   /** Pauses or resumes refreshing. */
   onPausedChange: (paused: boolean) => void;
+  /** The flow's zoom, whose buttons lead the tools (VEY-138), or none. */
+  zoom?: Zoom;
 }
 
 /**
  * The Data flow tab's tools in the Overview's header, as the approved mockup puts them: what the rates mean, Pause,
  * and the way to the ingestion settings.
  *
- * @param props - Whether refreshing is paused, and how to change it.
+ * @param props - Whether refreshing is paused, how to change it, and the flow's zoom.
  * @returns The tools.
  */
-export function DataFlowTools({ paused, onPausedChange }: DataFlowToolsProps) {
+export function DataFlowTools({ paused, onPausedChange, zoom }: DataFlowToolsProps) {
   const [params] = useSearchParams();
 
   return (
     <div className="df-tools">
+      {zoom && <ZoomTools zoom={zoom} />}
       <span className="df-tools-note">{paused ? "Paused · " : ""}records per second, 10-second average</span>
       <button type="button" className="df-tool" onClick={() => onPausedChange(!paused)}>
         <DataFlowIcon name={paused ? "play" : "pause"} size={14} />
@@ -91,6 +102,8 @@ export interface DataFlowViewProps {
    * background work, which the expanded view shows.
    */
   compact?: boolean;
+  /** The flow's zoom, from `useZoom`, when its buttons are elsewhere; without it the canvas keeps its own. */
+  zoom?: Zoom;
 }
 
 /**
@@ -103,7 +116,7 @@ export interface DataFlowViewProps {
  * @param props - Whether refreshing is paused, and whether it is drawn in a tile.
  * @returns The figures, the flow, and the work.
  */
-export function DataFlowView({ paused, compact = false }: DataFlowViewProps) {
+export function DataFlowView({ paused, compact = false, zoom }: DataFlowViewProps) {
   const { data, error } = useDataFlow({ live: !paused });
   const [params] = useSearchParams();
   const carry: Carry = (path) => carryTime(path, params);
@@ -128,10 +141,22 @@ export function DataFlowView({ paused, compact = false }: DataFlowViewProps) {
         </p>
       )}
       <Figures flow={data} carry={carry} label={compact ? "Flow rates" : "Flow figures"} />
-      <section className="df-canvas" aria-label={compact ? "How telemetry flows" : "Data flow"}>
-        <FlowMap flow={data} carry={carry} />
-        {!compact && <Legend flow={data} paused={paused} />}
-      </section>
+      {/*
+        The flow is laid out at least as wide as its columns need and scaled to fit its box, which zooms and moves
+        (VEY-138); on a phone it is stacked instead, as it reads better unscaled.
+      */}
+      <ZoomCanvas
+        label="Data flow"
+        contentWidth={flowWidthAtLeast}
+        plainBelow={600}
+        zoom={zoom}
+        className="df-zoom"
+      >
+        <section className="df-canvas" aria-label={compact ? "How telemetry flows" : "Data flow"}>
+          <FlowMap flow={data} carry={carry} />
+          {!compact && <Legend flow={data} paused={paused} />}
+        </section>
+      </ZoomCanvas>
       {!compact && <Work flow={data} carry={carry} />}
     </div>
   );

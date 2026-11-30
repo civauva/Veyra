@@ -27,6 +27,16 @@ public sealed class OverviewTileCatalogTests
         Assert.Equal("The tile 'figures' comes in full or medium, not small.", problem);
     }
 
+    [Theory]
+    [InlineData("topology")]
+    [InlineData("dataFlow")]
+    public void Check_MapAndFlowAtHalfOrTwoThirds_IsAccepted(string tile)
+    {
+        // They are fitted to their box and zoom (VEY-138), so a small environment needs no full-width tile.
+        Assert.Null(OverviewTileCatalog.Check([new OverviewTile(tile, "medium")]));
+        Assert.Null(OverviewTileCatalog.Check([new OverviewTile(tile, "wide")]));
+    }
+
     [Fact]
     public void Check_SameTileTwice_IsRefused()
     {

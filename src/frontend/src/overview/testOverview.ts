@@ -144,8 +144,8 @@ export const overviewCatalog: OverviewTileKind[] = [
   { id: "ingestion", sizes: ["small", "medium", "wide"], advancedOnly: true },
   { id: "hostTrends", sizes: ["small", "medium", "wide"], advancedOnly: true },
   { id: "collectors", sizes: ["small", "medium", "wide"], advancedOnly: true },
-  { id: "topology", sizes: ["large", "full", "fullTall"], advancedOnly: true },
-  { id: "dataFlow", sizes: ["large", "full", "fullTall"], advancedOnly: true },
+  { id: "topology", sizes: ["full", "medium", "wide", "large", "fullTall"], advancedOnly: true },
+  { id: "dataFlow", sizes: ["full", "medium", "wide", "large", "fullTall"], advancedOnly: true },
 ];
 
 /**

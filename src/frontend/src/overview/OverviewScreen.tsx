@@ -5,6 +5,7 @@ import { useShell } from "../app/shellContext";
 import { useIsAdmin } from "../session/useIsAdmin";
 import { useViewMode } from "../ui/ViewToggle";
 import { ScreenBar } from "../ui/ScreenBar";
+import { useZoom } from "../ui/useZoom";
 import { DataFlowTools, DataFlowView } from "../dataflow/DataFlowView";
 import { TopologyMap } from "../topology/TopologyMap";
 import { EditingNote } from "../topology/TopologyParts";
@@ -111,6 +112,7 @@ interface ExpandedProps {
 function Expanded({ tile, onClose }: ExpandedProps) {
   const [editing, setEditing] = useState(false);
   const [paused, setPaused] = useState(false);
+  const flowZoom = useZoom();
   const map = tile === "topology";
   const name = map ? "Dependency map" : "Data flow";
 
@@ -150,12 +152,12 @@ function Expanded({ tile, onClose }: ExpandedProps) {
           </p>
         </div>
         {map && editing && <EditingNote />}
-        {!map && <DataFlowTools paused={paused} onPausedChange={setPaused} />}
+        {!map && <DataFlowTools paused={paused} onPausedChange={setPaused} zoom={flowZoom} />}
         <button type="button" className="button ov-close" disabled={editing} onClick={onClose}>
           Close
         </button>
       </header>
-      {map ? <TopologyMap onEditingChange={setEditing} /> : <DataFlowView paused={paused} />}
+      {map ? <TopologyMap onEditingChange={setEditing} /> : <DataFlowView paused={paused} zoom={flowZoom} />}
     </main>
   );
 }

@@ -281,6 +281,18 @@
   grid-row: span 2;
 }
 
+/* The most a zoom canvas takes in a tile, the map's or the flow's (VEY-138): its drawing is fitted to it, never
+   above its own size, and a smaller drawing makes the canvas, and so the tile, shorter. Two rows give twice the room. */
+.ov-tile {
+  --zc-max: 300px;
+}
+
+.ov-tile[data-size="tall"],
+.ov-tile[data-size="large"],
+.ov-tile[data-size="fullTall"] {
+  --zc-max: 620px;
+}
+
 /* The figures leading the board take only the height they need. */
 .ov-tile[data-tile="figures"] {
   min-height: 0;
@@ -410,6 +422,15 @@
   margin-left: auto;
   color: var(--faint);
   font-size: 11.5px;
+}
+
+/* The map's and the flow's zoom beside Expand (VEY-138); in a narrow tile they wrap under the title. */
+.ov-zoom-meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px 8px;
 }
 
 .ov-body {

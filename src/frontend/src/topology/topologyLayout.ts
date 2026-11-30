@@ -249,7 +249,14 @@ export function layoutMap(map: Topology, groupBy: GroupBy): MapLayout {
   let bottom: number;
 
   if (groupBy === "system") {
-    bottom = placeBySystem(map, shown, levelOf, levels, nodes, frames);
+    // The blocks with a line on the map by system, where runs-on lines are not drawn.
+    const ids = new Set(shown.map((node) => node.id));
+    const lined = new Set(
+      map.edges
+        .filter((edge) => edge.kind !== "runs-on" && ids.has(edge.from) && ids.has(edge.to))
+        .flatMap((edge) => [edge.from, edge.to]),
+    );
+    bottom = placeBySystem(map, shown, levelOf, levels, lined, nodes, frames);
   } else {
     byLevel.forEach((column, level) => {
       // A frame's blocks stay together, where its first block falls in the server's order.
@@ -420,6 +427,7 @@ export function spreadLabels(edges: PlacedEdge[]): void {
  * Lays the blocks out in bands, one for each system in the map's order and then one for the blocks in no system, left
  * loose without a frame. Each band keeps the columns, so a system reads as a row of the map with a frame across it, as
  * the approved edit mode draws it. A system with no block yet keeps a frame of one row, so it can still be selected.
+ * Blocks with a line on the map keep their columns; those without one fill the free cells of their band.
  *
  * @returns The bottom of the last band's cards.
  */
@@ -428,6 +436,7 @@ function placeBySystem(
   shown: TopologyNode[],
   levelOf: (node: TopologyNode) => number,
   levels: number,
+  lined: Set<string>,
   nodes: PlacedNode[],
   frames: PlacedFrame[],
 ): number {
@@ -449,27 +458,50 @@ function placeBySystem(
 
     const byLevel = Array.from({ length: Math.max(1, levels) }, () => [] as TopologyNode[]);
 
-    for (const node of band.members) {
+    for (const node of band.members.filter((one) => lined.has(one.id))) {
       byLevel[levelOf(node)]?.push(node);
     }
 
-    const rows = Math.max(1, ...byLevel.map((column) => column.length));
+    // A block with a line keeps its column, top to bottom in the server's order.
+    const cells: { node: TopologyNode; level: number; row: number }[] = byLevel.flatMap((column, level) =>
+      [...column].sort((a, b) => a.row - b.row).map((node, row) => ({ node, level, row })),
+    );
+    const taken = new Set(cells.map((cell) => `${cell.level}:${cell.row}`));
 
-    byLevel.forEach((column, level) => {
-      [...column]
-        .sort((a, b) => a.row - b.row)
-        .forEach((node, slot) => {
-          nodes.push({
-            node,
-            level,
-            slot: firstSlot + slot,
-            x: margin + level * pitchX,
-            y: top + slot * pitchY,
-            width: card.width,
-            height: card.height,
-          });
-        });
-    });
+    // A block with no line on the map, such as a host by system, takes the free cell in the earliest row nearest its
+    // own column, instead of stacking under the others in that column and making the map tall (VEY-138).
+    for (const node of band.members.filter((one) => !lined.has(one.id)).sort((a, b) => a.row - b.row)) {
+      const own = levelOf(node);
+      let best: { level: number; row: number } | null = null;
+
+      for (let row = 0; best === null; row += 1) {
+        for (let level = 0; level < byLevel.length; level += 1) {
+          if (
+            !taken.has(`${level}:${row}`) &&
+            (best === null || Math.abs(level - own) < Math.abs(best.level - own))
+          ) {
+            best = { level, row };
+          }
+        }
+      }
+
+      taken.add(`${best.level}:${best.row}`);
+      cells.push({ node, ...best });
+    }
+
+    const rows = Math.max(1, ...cells.map((cell) => cell.row + 1));
+
+    for (const { node, level, row } of cells) {
+      nodes.push({
+        node,
+        level,
+        slot: firstSlot + row,
+        x: margin + level * pitchX,
+        y: top + row * pitchY,
+        width: card.width,
+        height: card.height,
+      });
+    }
 
     bottom = top + (rows - 1) * pitchY + card.height;
 

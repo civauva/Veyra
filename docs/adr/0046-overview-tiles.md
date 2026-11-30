@@ -1,7 +1,7 @@
 # 0046. Overview tiles: a board of sized tiles that people arrange, with the map and the data flow on it
 
 Date: 2026-11-30
-Status: Accepted
+Status: Accepted; the map's and the data flow's sizes superseded by [0048](0048-map-and-flow-zoom.md)
 
 ## Context
 

@@ -230,6 +230,11 @@
 
 /* ---- The canvas, its legend, and the parts every column shares ---- */
 
+/* The flow's zoom canvas (VEY-138): the flow is fitted to its box, which zooms and moves. */
+.df-zoom {
+  min-width: 0;
+}
+
 .df-canvas {
   min-width: 0;
   display: flex;
