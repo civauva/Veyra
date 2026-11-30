@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useParams, useSearchParams } from "react-router";
 
 import { api } from "../../api/client";
-import type { ChartLine, DatabaseQuery, MetricRange, PlanWarning, QueryPlan } from "../../api/types";
+import type { ChartLine, DatabaseQuery, MetricRange, QueryPlan } from "../../api/types";
 import { ScreenBar } from "../../ui/ScreenBar";
 import { useViewMode } from "../../ui/ViewToggle";
 import { LineChart } from "../LineChart";
@@ -12,7 +12,8 @@ import { parentCrumbs, rangeOf, rangeSearch, rangeWords, withRange } from "../me
 import { RangePicker } from "../RangePicker";
 import { useMetricData } from "../useMetricData";
 import { PanelHead, TileName } from "./helpNames";
-import { copyText, programName, shortCount } from "./liveFormat";
+import { AdviceItem } from "./AdviceItem";
+import { programName, shortCount } from "./liveFormat";
 import "../metrics.css";
 import "./live.css";
 
@@ -89,7 +90,8 @@ interface BodyProps {
 function Body({ query, range, advanced, engine, server }: BodyProps) {
   const [chosen, setChosen] = useState<string | null>(null);
   const plan = query.plans.find((one) => one.hash === chosen) ?? query.plans[0];
-  const worst = query.findings[0];
+  // The tuning advisor's advice holds the plan's findings too, the worst first (ADR 0044).
+  const worst = query.advice[0];
   const totalCallers = query.callerSamples;
 
   return (
@@ -99,7 +101,7 @@ function Body({ query, range, advanced, engine, server }: BodyProps) {
           <i aria-hidden="true" />
           <div>
             <h2>{worst.title}</h2>
-            <p>{worst.detail}</p>
+            <p>{worst.why}</p>
           </div>
         </section>
       ) : (
@@ -197,22 +199,24 @@ function Body({ query, range, advanced, engine, server }: BodyProps) {
         />
       </section>
 
-      {query.findings.length > 0 && (
+      {query.advice.length > 0 && (
         <section className="metric-panel" aria-labelledby="query-fix">
           <PanelHead
             id="query-fix"
             name="How to fix it"
             help={
-              "What Veyra found in the statement's plans and history, the best fix first: a " +
-              "missing index, a parameter of the wrong type, a spill to tempdb, a plan that got " +
-              "slower. A DBA reviews a statement to copy before running it."
+              "Veyra's tuning advisor read the statement's newest plan and its figures: lookups an index could " +
+              "answer, scans of large tables, conditions that keep SQL Server from seeking, functions that run once " +
+              "a row, costly sorts, missing statistics, and whether it waits more than it works. The worst first, " +
+              "each with why and what to do. Index scripts widen an index the server has rather than add a near " +
+              "copy. A DBA reviews a script before running it."
             }
           >
-            <span>best first</span>
+            <span>worst first</span>
           </PanelHead>
           <ol className="live-findings">
-            {query.findings.map((finding) => (
-              <Fix key={`${finding.kind}-${finding.title}`} finding={finding} />
+            {query.advice.map((advice) => (
+              <AdviceItem key={`${advice.kind}-${advice.title}`} advice={advice} />
             ))}
           </ol>
         </section>
@@ -362,33 +366,6 @@ function Stat({ label, help, value }: StatProps) {
       <TileName name={label} help={help} className="live-tile-label" />
       <b>{value}</b>
     </div>
-  );
-}
-
-/** One finding with what to do and the statement to copy. */
-function Fix({ finding }: { finding: PlanWarning }) {
-  const [copied, setCopied] = useState(false);
-
-  return (
-    <li className={`live-finding ${finding.severity}`}>
-      <i aria-hidden="true" />
-      <div>
-        <b>{finding.title}</b>
-        <p>{finding.fix}</p>
-        {finding.script && (
-          <div className="live-actions">
-            <code className="live-text">{finding.script}</code>
-            <button
-              type="button"
-              className="button small"
-              onClick={() => void copyText(finding.script ?? "").then(setCopied)}
-            >
-              {copied ? "Copied" : "Copy"}
-            </button>
-          </div>
-        )}
-      </div>
-    </li>
   );
 }
 

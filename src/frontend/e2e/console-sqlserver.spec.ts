@@ -6,6 +6,33 @@ import { answerApi } from "./api";
 const server = "/metrics/databases/microsoft.sql_server/sql-prod-01";
 
 test.describe("Console SQL Server (VEY-75)", () => {
+  test("advises what to tune first, and leads to a statement's advice, in both views and themes (ADR 0044)", async ({
+    page,
+  }, testInfo) => {
+    for (const [view, scheme] of [
+      ["simple", "light"],
+      ["advanced", "dark"],
+    ] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await answerApi(page, { look: "console", view });
+      await page.goto(`${server}?tab=queries`);
+
+      const first = page.getByRole("region", { name: "What to do first" });
+      const fixes = first.getByRole("list", { name: "Fixes, the most helpful first" });
+      await expect(fixes).toContainText("Extend IX_Sales_Month on dbo.Sales");
+      await expect(fixes).toContainText("Saves at most 50% of the server's statement time");
+      const sideways = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+      expect(sideways).toBe(false);
+      await page.screenshot({ path: testInfo.outputPath(`tuning-${view}-${scheme}.png`), fullPage: true });
+
+      await fixes.getByRole("link", { name: "Monthly sales by region ›" }).click();
+      const fix = page.getByRole("region", { name: "How to fix it" });
+      await expect(fix).toContainText("Lookups on dbo.Sales: about 12,000 rows fetched one by one");
+      await expect(fix.getByRole("button", { name: /Copy the script: Lookups on dbo.Sales/ })).toBeVisible();
+      await page.screenshot({ path: testInfo.outputPath(`advice-${view}-${scheme}.png`), fullPage: true });
+    }
+  });
+
   test("says on a tab what the login cannot read, with the grant, instead of saying all is well (VEY-58)", async ({
     page,
   }) => {

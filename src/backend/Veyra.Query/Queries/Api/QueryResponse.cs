@@ -29,6 +29,11 @@ public sealed record QueryResponse(
     IReadOnlyList<QueryStoreIntervalResponse> History,
     IReadOnlyList<QueryWaitResponse> Waits)
 {
+    /// <summary>
+    /// The tuning advisor's advice for the statement (ADR 0044): from its newest plan and its figures, the worst first.
+    /// </summary>
+    public IReadOnlyList<AdviceResponse> Advice { get; init; } = [];
+
     /// <summary>The start of the period the answer covers (ADR 0022).</summary>
     public DateTimeOffset From { get; init; }
 

@@ -8,6 +8,13 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+### Added
+
+- A tuning advisor for SQL Server: the Queries tab opens with what to do first across the busiest statements, and
+  each statement's page says how to make it faster, the worst first, from its plan and figures: lookups an index could
+  answer, scans of large tables, conditions that cannot seek, scalar functions, costly sorts, missing statistics, and
+  waiting more than working. Index scripts widen an index the server has rather than add a near copy.
+
 ### Fixed
 
 - An agent watching a Windows host uses far less CPU: Windows hands it only the Event Log's errors and critical

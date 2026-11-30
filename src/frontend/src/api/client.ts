@@ -1,4 +1,5 @@
 import type {
+  Tuning,
   WebVitals,
   BrowserApp,
   BrowserAppInput,
@@ -616,6 +617,12 @@ export const api = {
       }),
       { signal },
     ),
+
+  /** What to do first on a SQL Server (ADR 0044): its busiest statements' advice, merged and ranked by the server. */
+  databaseTuning: (engine: string, server: string, range: MetricRange, simple: boolean, signal?: AbortSignal) =>
+    request<Tuning>(databasePath(engine, server, "/tuning", { ...rangeParams(range), ...simpleParam(simple) }), {
+      signal,
+    }),
 
   /** One statement's page (ADR 0020); 404 when it did not run in the range. */
   databaseQuery: (engine: string, server: string, hash: string, range: MetricRange, signal?: AbortSignal) =>

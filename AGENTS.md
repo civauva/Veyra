@@ -53,6 +53,7 @@ Do not re-open these without a new ADR (see section 7).
 | Weekly digest | Email channels opt in; built once a week, stored, sent through its own outbox rows | `docs/adr/0037` |
 | Browser ingestion | `/browser/v1` with send-only keys per app; allowed sites; limits; personal data removed | `docs/adr/0038` |
 | Browser metrics | Browsers send deltas, added up into one series per page; Web Vitals p75 per page | `docs/adr/0042` |
+| Tuning advisor | Rules over plans and figures; advice per statement; merged index advice per server | `docs/adr/0044` |
 | Monitoring scope | Targets, supported versions, and retention | `docs/architecture/monitoring-scope.md` |
 | Tech stack | Libraries and tools beyond the ADRs | `docs/architecture/tech-stack.md` |
 

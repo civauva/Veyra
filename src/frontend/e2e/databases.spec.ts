@@ -105,7 +105,7 @@ test.describe("Database servers", () => {
 
     await openTab(page, "Queries");
     await expect(page.getByRole("heading", { level: 2, name: "Statements" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Monthly sales by region" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Monthly sales by region", exact: true })).toBeVisible();
     expect(await scrollsSideways(page)).toBe(false);
 
     await openTab(page, "Waits");
@@ -160,7 +160,7 @@ test.describe("Database servers", () => {
     await openServer(page, "advanced");
     await openTab(page, "Queries");
 
-    await page.getByRole("link", { name: "Monthly sales by region" }).click();
+    await page.getByRole("link", { name: "Monthly sales by region", exact: true }).click();
 
     await expect(page).toHaveURL(/\/queries\/0x7A3C91D2E4F05B68/);
     await expect(page.getByRole("heading", { level: 1, name: "Monthly sales by region" })).toBeVisible();

@@ -180,6 +180,83 @@ public class QueriesViewTests
         Assert.Equal("SELECT * FROM dbo.Orders", page!.Text);
     }
 
+    [Fact]
+    public async Task QueryAsync_PlanWithALookup_AdvisesExtendingTheIndexTheServerHas()
+    {
+        // ADR 0044: the advice reads the newest plan and checks the indexes the agent reads every hour.
+        AddStatement("0xA1", "Shop", "SELECT Total FROM dbo.Orders WHERE CustomerId = @c", seconds: 4, plan: "0xP1");
+        AddPlan("0xP1", Plans.Lookup);
+        AddIndex("Shop", "dbo.Orders", "IX_Orders_Customer", "CustomerId");
+
+        var page = await Builder().QueryAsync("microsoft.sql_server", "sql-prod-01", "0xA1", "1h", default);
+
+        var lookup = Assert.Single(page!.Advice, advice => advice.Kind == "key-lookup");
+        Assert.Equal("IX_Orders_Customer", lookup.Index?.Extends);
+        Assert.Equal(1, lookup.Share);
+    }
+
+    [Fact]
+    public async Task TuningAsync_SameProblemInTwoStatements_IsOneFixAndTheAgentsOwnAreLeftOut()
+    {
+        AddStatement("0xA1", "Shop", "SELECT * FROM dbo.Orders WHERE Status = @s", seconds: 6, plan: "0xP1");
+        AddStatement("0xA2", "Shop", "SELECT Id FROM dbo.Orders WHERE Status = @s", seconds: 2, plan: "0xP2");
+        AddStatement("0xA3", "Shop", "/* veyra-agent: live */ SELECT 1", seconds: 50, plan: "0xP3");
+        AddPlan("0xP1", Plans.Scan(250_000, 12));
+        AddPlan("0xP2", Plans.Scan(250_000, 12));
+        AddPlan("0xP3", Plans.Scan(250_000, 12));
+        MarkAgent("0xA3");
+
+        var tuning = await Builder().TuningAsync("microsoft.sql_server", "sql-prod-01", "1h", simple: false, default);
+
+        var scan = Assert.Single(tuning.Items);
+        Assert.Equal("index", scan.Advice.Kind);
+        Assert.Equal("Add an index on dbo.Orders (Status)", scan.Advice.Title);
+        Assert.Equal(["0xA1", "0xA2"], scan.Statements.Select(statement => statement.QueryHash));
+        Assert.Equal(2, tuning.StatementsRead);
+        Assert.Equal(8, tuning.ServerSeconds);
+    }
+
+    private void AddPlan(string hash, string xml) =>
+        _activity.Records.Add(new ActivityRecord(
+            _server.Name,
+            "production",
+            _now.AddMinutes(-2),
+            QueriesViewBuilder.PlanKind,
+            hash,
+            new Dictionary<string, string>(),
+            xml));
+
+    // An index as the agent's hourly indexes read sends it (ADR 0020, area 9).
+    private void AddIndex(string database, string table, string name, string keys) =>
+        _activity.Records.Add(new ActivityRecord(
+            _server.Name,
+            "production",
+            _now.AddMinutes(-30),
+            "sqlserver.index",
+            $"usage|{database}|1|2",
+            new Dictionary<string, string>
+            {
+                ["row_type"] = "usage",
+                ["database_name"] = database,
+                ["table_name"] = table,
+                ["index_name"] = name,
+                ["index_type"] = "NONCLUSTERED",
+                ["include_columns"] = "",
+                ["is_unique"] = "0",
+            },
+            keys));
+
+    // The agent's own statements carry agent = true on every series.
+    private void MarkAgent(string hash)
+    {
+        foreach (var series in _store.Series.Where(one => one.Attributes.GetValueOrDefault("query_hash") == hash).ToList())
+        {
+            var index = _store.Series.IndexOf(series);
+            var attributes = new Dictionary<string, string>(series.Attributes) { ["agent"] = "true" };
+            _store.Series[index] = series with { Attributes = attributes };
+        }
+    }
+
     private Task<QueriesResponse> ListAsync(QueryListing listing) =>
         Builder().ListAsync("microsoft.sql_server", "sql-prod-01", "1h", listing, default);
 

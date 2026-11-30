@@ -501,6 +501,31 @@ database server on the same tab, and the alert banner closes with ×. Tiles that
 who blocks whom, the longest request and the oldest open transaction open their session, the Waits tab's Blocked and
 Deadlocks open the Blocking tab, and a finding under Needs doing opens its database.
 
+### Tuning advisor
+
+The **Queries** tab opens with **What to do first** (ADR 0044): Veyra reads the plans and figures of the server's 30
+busiest statements over the range and lists the fixes that help most, each with why it costs time, what to do, a
+script to review, and the statements it helps. A statement's page lists its own advice under **How to fix it**, the
+worst first. The rules, all from the newest captured plan and the statement's figures; nothing leaves the server:
+
+| Advice | When |
+| --- | --- |
+| Lookups an index could answer | A key or RID lookup after an index seek: add the fetched columns to that index |
+| A scan of a large table for few rows | A scan with a condition on 10,000 rows or more that keeps a tenth or less |
+| A condition that cannot seek | A function around a column, such as `ISNULL` or `YEAR`, or `LIKE '%…'` |
+| A scalar function | A user-defined function called once a row |
+| A costly sort | A sort of a quarter of the plan's cost or more |
+| Missing statistics, an optimizer timeout, a memory grant warning | The plan's own warnings |
+| Waiting more than working | Elapsed time three times its CPU time or more: see its waits and the Blocking tab |
+| Heavy reads | 10,000 pages, 80 MB, or more a run |
+| Missing index, wrong parameter type, spill, join without a condition, slower plan | As before (ADR 0020) |
+
+Index advice is checked against the indexes the agent reads every hour: when an index already starts with the keys,
+or the keys start with its keys, the script widens that index with `DROP_EXISTING` instead of adding a near copy, and
+an index that already covers everything needs no advice. On the server's list, index advice for the same table and
+keys is one fix for every statement it helps. Simple lists five fixes, Advanced up to 20. The plans hold estimates,
+not actual row counts, so a script is a suggestion for a DBA: it takes space and slows writes to the table.
+
 On a window 1800 px wide or more, the server's open alerts stand in a rail on the right instead of the banner
 (VEY-63): the worst first, each opening its details, with what it means and how to fix it. Closing the rail closes
 the banner too, until another alert opens.

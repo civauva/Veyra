@@ -2985,6 +2985,78 @@ export interface PlanWarning {
   script: string | null;
 }
 
+/** An index a piece of tuning advice adds or extends (ADR 0044). */
+export interface AdviceIndex {
+  /** The database; empty when the plan does not name it. */
+  database: string;
+  /** The table, as `schema.table`. */
+  table: string;
+  /** The key columns, in order. */
+  keys: string[];
+  /** The columns to include. */
+  includes: string[];
+  /** The existing index to extend instead of adding one, or null to add one. */
+  extends: string | null;
+}
+
+/** One piece of tuning advice for a statement (ADR 0044). */
+export interface Advice {
+  /** The rule, such as `key-lookup`, `large-scan`, or, merged on the server's list, `index`. */
+  kind: string;
+  /** How bad it is: warnings first. */
+  severity: "caution" | "warning";
+  /** One line. */
+  title: string;
+  /** Why it costs time. */
+  why: string;
+  /** What to do, in words. */
+  fix: string;
+  /** A statement for a DBA to review and run, or null. */
+  script: string | null;
+  /** The share of the server's statement time it can save at most, from 0 to 1. */
+  share: number;
+  /** The index it adds or extends, or null. */
+  index: AdviceIndex | null;
+}
+
+/** A statement a tuning fix helps. */
+export interface TuningStatement {
+  /** Its query hash, which opens its page. */
+  queryHash: string;
+  /** What it does, in a few words. */
+  name: string;
+  /** Its time over the range. */
+  seconds: number;
+}
+
+/** One fix on a server's tuning list, with the statements it helps (ADR 0044). */
+export interface TuningItem {
+  /** The advice; for an index merged from several statements, its kind is `index`. */
+  advice: Advice;
+  /** The statements it helps, the busiest first. */
+  statements: TuningStatement[];
+  /** Their time over the range: what the fix can save at most. */
+  seconds: number;
+  /** That time's share of the server's statement time, from 0 to 1. */
+  share: number;
+}
+
+/** A SQL Server's tuning list over the range: what to do first (ADR 0044). */
+export interface Tuning {
+  /** The range read. */
+  range: string;
+  /** The fixes, the worst and most helpful first: five in Simple, at most 20 in Advanced. */
+  items: TuningItem[];
+  /** How many of the busiest statements were advised on, at most 30. */
+  statementsRead: number;
+  /** The server's statement time over the range, without its own and the agent's. */
+  serverSeconds: number;
+  /** The start of the period read. */
+  from: string;
+  /** The end of the period read. */
+  to: string;
+}
+
 /** One statement over the range, for the Queries tab. */
 export interface QueryRow {
   /** Its query hash, which opens its page. */
@@ -3155,6 +3227,8 @@ export interface DatabaseQuery {
   callerSamples: number;
   /** Its database, or null. */
   database: string | null;
+  /** The tuning advisor's advice for it, the worst first (ADR 0044). */
+  advice: Advice[];
   /** What it does, in words. */
   name: string;
   /** The statement. */

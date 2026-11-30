@@ -920,6 +920,20 @@ and `queryStoreOff`, those without it (VEY-68); the page adds `callerSamples`, h
 and `history`, its Query Store intervals, and `waits` by category.
 `plans/{planHash}` returns a captured plan as a `.sqlplan` file; `404` when Veyra holds none.
 
+A statement's page also has `advice`, the tuning advisor's (ADR 0044), the worst first: `kind`, `severity`, `title`,
+`why`, `fix`, `script` (null without one), `share` of the server's statement time it can save at most, and `index`,
+the index it adds or extends (`database`, `table`, `keys`, `includes`, `extends`) or null.
+
+### `GET /api/v1/metrics/databases/{engine}/{server}/tuning`
+
+What to do first on the server (ADR 0044): the advice of its 30 busiest statements over `range` (or `from` and `to`),
+leaving out the agent's own and the server's housekeeping, merged and ranked. Index advice is merged per table and
+keys and checked against the indexes the agent read in the last two days, so it extends an index rather than adding a
+near copy, and is left out when an index already covers it. `items` lists each fix's `advice` (`kind` is `index` for
+an index merged from several statements), the `statements` it helps (`queryHash`, `name`, `seconds`), and their
+`seconds` and `share` of `serverSeconds`; warnings first, then by time. `simple=true` keeps the first 5; at most 20
+otherwise. `statementsRead` says how many statements were advised on.
+
 ### `GET /api/v1/metrics/databases/{engine}/{server}/blocking`
 
 The Blocking tab over `range` (ADR 0020): `episodes`, the newest first, each with `start`, `end`, the `head`

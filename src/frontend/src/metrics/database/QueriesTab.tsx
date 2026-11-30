@@ -9,6 +9,7 @@ import { useMetricData } from "../useMetricData";
 import { PanelHead } from "./helpNames";
 import { copyText, shortCount } from "./liveFormat";
 import { SystemHidden, SystemTag, useSystemShown } from "./SystemFilter";
+import { TuningPanel } from "./TuningPanel";
 
 /** Props for {@link QueriesTab}. */
 export interface QueriesTabProps {
@@ -74,6 +75,7 @@ export function QueriesTab({ engine, server, range, advanced }: QueriesTabProps)
     return (
       <>
         {store}
+        <TuningPanel engine={engine} server={server} range={range} advanced={false} />
         <section className="metric-panel" aria-labelledby="queries-findings">
           <PanelHead
             id="queries-findings"
@@ -123,6 +125,7 @@ export function QueriesTab({ engine, server, range, advanced }: QueriesTabProps)
   return (
     <>
       {store}
+      <TuningPanel engine={engine} server={server} range={range} advanced />
       <section className="metric-panel" aria-labelledby="queries-ranking">
         <PanelHead
           id="queries-ranking"

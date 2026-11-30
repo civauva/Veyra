@@ -75,6 +75,43 @@ public sealed class DatabaseQueriesController : ControllerBase
             cancellationToken));
     }
 
+    /// <summary>
+    /// What to do first on the server (ADR 0044): the advice of its 30 busiest statements over the range, merged, index
+    /// advice per table and keys and checked against the server's indexes, ranked by the time of the statements each
+    /// fix helps.
+    /// </summary>
+    /// <param name="engine">The engine.</param>
+    /// <param name="server">The server.</param>
+    /// <param name="range">The range, such as <c>24h</c>, ending now.</param>
+    /// <param name="from">The start of the window, in ISO 8601 UTC, instead of a range (ADR 0022).</param>
+    /// <param name="to">The end of the window, in ISO 8601 UTC; now when omitted.</param>
+    /// <param name="simple">Whether to keep to the five fixes the Simple view shows; at most 20 otherwise.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The tuning list.</returns>
+    /// <response code="200">The tuning list; empty when nothing needs a fix.</response>
+    /// <response code="400">The window is not positive or longer than 31 days.</response>
+    [HttpGet("tuning")]
+    [ProducesResponseType<TuningResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> TuningAsync(
+        string engine,
+        string server,
+        [FromQuery] string? range,
+        [FromQuery] DateTimeOffset? from,
+        [FromQuery] DateTimeOffset? to,
+        [FromQuery] bool simple,
+        CancellationToken cancellationToken)
+    {
+        var span = new MetricSpan(range, from, to);
+
+        if (MetricSpans.Refuse(this, span, _clock) is { } refused)
+        {
+            return refused;
+        }
+
+        return Ok(await _queries.TuningAsync(engine, server, span, simple, cancellationToken));
+    }
+
     /// <summary>One statement's page.</summary>
     /// <param name="engine">The engine.</param>
     /// <param name="server">The server.</param>

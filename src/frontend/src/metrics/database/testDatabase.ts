@@ -1,4 +1,6 @@
 import type {
+  Advice,
+  Tuning,
   PermissionsView,
   AgentJobsView,
   HiddenRows,
@@ -264,6 +266,84 @@ const implicitConversion: PlanWarning = {
   script: null,
 };
 
+/** The advisor's advice for the monthly report (ADR 0044): the parameter's type, then a lookup an index answers. */
+export const monthlyAdvice: Advice[] = [
+  {
+    kind: "implicit-conversion",
+    severity: "warning",
+    title: "A parameter has the wrong type",
+    why: "@month is converted for every row, so the index on Month cannot be used.",
+    fix: "Declare @month with the column's type.",
+    script: null,
+    share: 0.42,
+    index: null,
+  },
+  {
+    kind: "key-lookup",
+    severity: "caution",
+    title: "Lookups on dbo.Sales: about 12,000 rows fetched one by one",
+    why: "SQL Server finds the rows in IX_Sales_Month, then reads Region, Amount from the table for each row.",
+    fix: "Add Region, Amount to IX_Sales_Month as included columns, so the index answers the statement alone.",
+    script:
+      "USE [reporting];\nCREATE INDEX [IX_Sales_Month] ON [dbo].[Sales] ([Month]) INCLUDE ([Region], [Amount]) " +
+      "WITH (DROP_EXISTING = ON);",
+    share: 0.42,
+    index: {
+      database: "reporting",
+      table: "dbo.Sales",
+      keys: ["Month"],
+      includes: ["Region", "Amount"],
+      extends: "IX_Sales_Month",
+    },
+  },
+];
+
+/** The server's tuning list (ADR 0044): one index for two statements, then a function that runs once a row. */
+export const tuningView: Tuning = {
+  range: "24h",
+  from: "2026-11-09T11:00:20Z",
+  to: "2026-11-10T11:00:20Z",
+  statementsRead: 30,
+  serverSeconds: 5000,
+  items: [
+    {
+      advice: {
+        kind: "index",
+        severity: "warning",
+        title: "Extend IX_Sales_Month on dbo.Sales",
+        why: "One index answers 2 statements: lookups, SQL Server's missing index.",
+        fix: "Review the script and add it; it makes these statements' reads faster and every write a little slower.",
+        script:
+          "USE [reporting];\nCREATE INDEX [IX_Sales_Month] ON [dbo].[Sales] ([Month]) INCLUDE ([Region], [Amount]) " +
+          "WITH (DROP_EXISTING = ON);",
+        share: 0.5,
+        index: null,
+      },
+      statements: [
+        { queryHash: monthlyReportHash, name: "Monthly sales by region", seconds: 2100 },
+        { queryHash: "0x1B2C3D4E5F607182", name: "Sales of one month", seconds: 400 },
+      ],
+      seconds: 2500,
+      share: 0.5,
+    },
+    {
+      advice: {
+        kind: "scalar-function",
+        severity: "caution",
+        title: "Scalar function dbo.fnTax runs once a row",
+        why: "SQL Server calls it for every row, one at a time, and cannot run that part in parallel.",
+        fix: "Rewrite it as an inline table-valued function or a join.",
+        script: null,
+        share: 0.08,
+        index: null,
+      },
+      statements: [{ queryHash: "0x9A8B7C6D5E4F3021", name: "Invoice totals", seconds: 400 }],
+      seconds: 400,
+      share: 0.08,
+    },
+  ],
+};
+
 /** The statement with a finding: the monthly report. */
 export const monthlyReportRow: QueryRow = {
   system: false,
@@ -363,6 +443,7 @@ export const queryView: DatabaseQuery = {
     },
   ],
   findings: [implicitConversion],
+  advice: monthlyAdvice,
   callers: [{ program: "Reporting.Worker", host: "bi-01", login: "bi_reader", samples: 40 }],
   history: [],
   waits: [{ category: "Disk I/O", seconds: 21 }],

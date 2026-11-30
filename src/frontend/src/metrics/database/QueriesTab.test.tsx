@@ -7,12 +7,12 @@ import type * as client from "../../api/client";
 import { api } from "../../api/client";
 import type { MetricRange } from "../../api/types";
 import { QueriesTab } from "./QueriesTab";
-import { monthlyReportHash, queriesSimpleView, queriesView } from "./testDatabase";
+import { monthlyReportHash, queriesSimpleView, queriesView, tuningView } from "./testDatabase";
 
 vi.mock("../../api/client", async (importOriginal) => {
   const original = await importOriginal<typeof client>();
 
-  return { ...original, api: { databaseQueries: vi.fn() } };
+  return { ...original, api: { databaseQueries: vi.fn(), databaseTuning: vi.fn() } };
 });
 
 /** Renders the tab for the SQL Server of the fixtures, over the last 6 hours unless a range is given. */
@@ -29,9 +29,53 @@ beforeEach(() => {
   vi.mocked(api.databaseQueries).mockImplementation((_engine, _server, _range, _system, _sort, simple) =>
     Promise.resolve(simple ? queriesSimpleView : queriesView),
   );
+  // The server merges and cuts the tuning list (ADR 0044): five fixes in Simple.
+  vi.mocked(api.databaseTuning).mockResolvedValue(tuningView);
 });
 
 describe("QueriesTab", () => {
+  it("leads with what to do first: each fix with its script and the statements it helps (ADR 0044)", async () => {
+    renderTab(false);
+
+    const first = await screen.findByRole("region", { name: "What to do first" });
+    const fixes = await within(first).findByRole("list", { name: "Fixes, the most helpful first" });
+    const [index] = within(fixes).getAllByRole("listitem");
+    expect(index).toHaveTextContent("Extend IX_Sales_Month on dbo.Sales");
+    expect(index).toHaveTextContent("Saves at most 50% of the server's statement time");
+    expect(index).toHaveTextContent("DROP_EXISTING = ON");
+    expect(within(fixes).getByRole("link", { name: "Monthly sales by region ›" })).toHaveAttribute(
+      "href",
+      `/metrics/databases/microsoft.sql_server/sql-prod-01/queries/${monthlyReportHash}?range=6h`,
+    );
+    expect(api.databaseTuning).toHaveBeenCalledWith(
+      "microsoft.sql_server",
+      "sql-prod-01",
+      "6h",
+      true,
+      expect.anything(),
+    );
+  });
+
+  it("asks the server for the longer tuning list in the Advanced view", async () => {
+    renderTab(true);
+
+    await screen.findByRole("region", { name: "What to do first" });
+    expect(api.databaseTuning).toHaveBeenCalledWith(
+      "microsoft.sql_server",
+      "sql-prod-01",
+      "6h",
+      false,
+      expect.anything(),
+    );
+  });
+
+  it("says when nothing needs a fix", async () => {
+    vi.mocked(api.databaseTuning).mockResolvedValue({ ...tuningView, items: [] });
+    renderTab(false);
+
+    expect(await screen.findByText(/Nothing to fix in the 30 busiest statements/)).toBeVisible();
+  });
+
   it("asks the server for the statements with a finding in the Simple view and lists its answer", async () => {
     renderTab(false);
 

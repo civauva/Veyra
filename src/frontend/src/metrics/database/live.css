@@ -523,6 +523,33 @@
   font-size: 13px;
 }
 
+/* The tuning advisor's advice (ADR 0044): why it costs time, quieter than what to do, and what it can save. */
+.live-finding p.advice-why {
+  color: var(--faint);
+}
+
+.live-finding p.advice-meta {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+/* The statements a fix on the server's list helps, each leading to its page. */
+.advice-statements {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.advice-statements li {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .live-tree ul {
   margin-left: 28px;
   border-left: 1.5px solid var(--line);

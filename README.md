@@ -114,6 +114,8 @@ beyond those decisions are listed in [`docs/architecture/tech-stack.md`](docs/ar
 - [x] Browser telemetry from Blazor WebAssembly: send-only keys per app, its own sites, limits, and personal data
   removed before storage (ADR 0038)
 - [x] Web Vitals per page for browser apps, and guides for React, Angular, and Blazor Server (ADR 0042)
+- [x] SQL Server tuning advisor: what to do first across the busiest statements, and each statement's advice from its
+  plan, with index scripts that widen an existing index rather than add a copy (ADR 0044)
 
 ### Later milestones
 

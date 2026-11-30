@@ -4,6 +4,7 @@ using Veyra.Core.Metrics;
 using Veyra.Core.Telemetry;
 using Veyra.Query.Live;
 using Veyra.Query.Metrics;
+using Veyra.Query.Queries.Advice;
 using Veyra.Query.Queries.Api;
 using Veyra.Query.Systems;
 
@@ -29,6 +30,9 @@ internal sealed class QueriesViewBuilder(IMetricSearch search, IDatabaseActivity
     private const int _maxSeries = 8_000;
     private const int _maxStatements = 100;
     private const int _maxPlans = 200;
+
+    // The index rows read for the advisor: the indexes read keeps at most 300 an hour per database.
+    private const int _maxIndexRows = 5_000;
 
     // A plan is a regression when a statement runs this many times slower on it than on its best plan.
     private const double _regressionFactor = 2;
@@ -219,7 +223,9 @@ internal sealed class QueriesViewBuilder(IMetricSearch search, IDatabaseActivity
             _maxQueryStoreRows,
             cancellationToken);
 
-        await Task.WhenAll(bucketsReading, plansReading, callersReading, storeReading);
+        var indexesReading = IndexesAsync(block, cancellationToken);
+
+        await Task.WhenAll(bucketsReading, plansReading, callersReading, storeReading, indexesReading);
 
         var history = History(await storeReading, queryHash);
 
@@ -273,6 +279,13 @@ internal sealed class QueriesViewBuilder(IMetricSearch search, IDatabaseActivity
             })
             .ToList();
         var row = Row(statement, plans);
+        var newest = statement.Plans.MaxBy(plan => plan.LastSeen)?.Hash;
+        var advice = StatementAdvisor.Advise(
+            statement,
+            row.Findings,
+            PlanFactsReader.Read(newest is null ? null : plans.GetValueOrDefault(newest)),
+            ServerSeconds(all, totals),
+            await indexesReading);
 
         return new QueryResponse(
             statement.Hash,
@@ -292,6 +305,76 @@ internal sealed class QueriesViewBuilder(IMetricSearch search, IDatabaseActivity
                 .Select(group => new QueryWaitResponse(group.Key, group.Sum(interval => interval.WaitSeconds)))
                 .OrderByDescending(wait => wait.Seconds)
                 .ToList())
+        {
+            Advice = advice,
+            From = window.From,
+            To = window.End,
+        };
+    }
+
+    /// <summary>
+    /// Builds the server's tuning list (ADR 0044): the advice of its busiest statements over the range, merged and
+    /// ranked by the time of the statements each fix helps.
+    /// </summary>
+    /// <param name="engine">The engine.</param>
+    /// <param name="server">The server's name.</param>
+    /// <param name="span">The window: a named range ending now, or a from–to period (ADR 0022).</param>
+    /// <param name="simple">Whether to keep to the five fixes the Simple view shows.</param>
+    /// <param name="cancellationToken">Cancels the reads.</param>
+    /// <returns>The tuning list.</returns>
+    public async Task<TuningResponse> TuningAsync(
+        string engine,
+        string server,
+        MetricSpan span,
+        bool simple,
+        CancellationToken cancellationToken)
+    {
+        var window = MetricWindow.Of(span, clock.GetUtcNow());
+        var block = TelemetryBlock.Database(engine, server);
+        var (series, totals) = await TotalsAsync(block, window, cancellationToken);
+        var indexesReading = IndexesAsync(block, cancellationToken);
+        var texts = await StatementTexts.ReadAsync(
+            activity,
+            block.Name,
+            series,
+            window.Start,
+            window.End,
+            cancellationToken);
+        var serverSeconds = ServerSeconds(series, totals);
+
+        // The applications' busiest statements: the agent's own reads and the server's housekeeping are no one's to
+        // tune.
+        var busiest = Statements(series, totals, texts)
+            .Where(statement => !statement.Agent
+                && !SystemObjects.IsSystemStatement(statement.Database, statement.Text)
+                && SystemRows.SystemDatabase(SqlServerNames.Engine, statement.Database) is null)
+            .OrderByDescending(statement => statement.Seconds)
+            .Take(TuningPlanner.MaxStatements)
+            .ToList();
+        var newest = busiest
+            .Select(statement => statement.Plans.MaxBy(plan => plan.LastSeen)?.Hash)
+            .OfType<string>()
+            .ToList();
+        var plans = await PlansAsync(block, window, newest, cancellationToken);
+        var known = await indexesReading;
+        var advised = busiest.Select(statement =>
+        {
+            var plan = statement.Plans.MaxBy(one => one.LastSeen)?.Hash;
+            var advice = StatementAdvisor.Advise(
+                statement,
+                Row(statement, plans).Findings,
+                PlanFactsReader.Read(plan is null ? null : plans.GetValueOrDefault(plan)),
+                serverSeconds,
+                known);
+
+            return (statement, StatementNames.Describe(statement.Text), advice);
+        });
+
+        return new TuningResponse(
+            window.Range,
+            TuningPlanner.Plan(advised, serverSeconds, known, simple),
+            busiest.Count,
+            serverSeconds)
         {
             From = window.From,
             To = window.End,
@@ -475,6 +558,28 @@ internal sealed class QueriesViewBuilder(IMetricSearch search, IDatabaseActivity
             buckets
                 .GroupBy(bucket => bucket.SeriesId)
                 .ToDictionary(group => group.Key, group => group.Sum(b => b.Total ?? 0)));
+    }
+
+    // The server's statement time over the range, without the agent's own reads: what a statement's share is of.
+    private static double ServerSeconds(IReadOnlyList<MetricSeries> series, Dictionary<long, double> totals) =>
+        series
+            .Where(one => one.Name == SqlServerNames.StatementElapsed && MetricNames.Attribute(one, "agent") != "true")
+            .Sum(one => totals.GetValueOrDefault(one.Id));
+
+    // The server's indexes from the agent's hourly read (ADR 0020, area 9), so advice extends an index rather than
+    // adding a near copy (ADR 0044).
+    private async Task<IReadOnlyList<KnownIndex>> IndexesAsync(TelemetryBlock block, CancellationToken cancellationToken)
+    {
+        var now = clock.GetUtcNow();
+
+        return KnownIndex.From(await activity.ListRecordsAsync(
+            block.Name,
+            KnownIndex.Kind,
+            now.AddDays(-2),
+            now,
+            null,
+            _maxIndexRows,
+            cancellationToken));
     }
 
     private async Task<Dictionary<string, string>> PlansAsync(

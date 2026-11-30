@@ -50,6 +50,7 @@ import {
   queriesSimpleView,
   queriesView,
   queryView,
+  tuningView,
   serverView,
   storageView,
 } from "../src/metrics/database/testDatabase";
@@ -401,6 +402,8 @@ function databaseAnswer(url: URL): unknown {
   switch (tab) {
     case "live":
       return liveView;
+    case "tuning":
+      return tuningView;
     case "queries":
       return statement !== "" ? queryView : simple ? queriesSimpleView : queriesView;
     case "blocking":
