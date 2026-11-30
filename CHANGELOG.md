@@ -8,6 +8,11 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+## [0.5.9] - 2026-11-30
+
+Web apps in the browser, such as Blazor WebAssembly, React, and Angular, send their errors, failed calls, and Web
+Vitals to Veyra safely, and their service screens show how their pages feel to visitors.
+
 ### Added
 
 - Browser apps: web apps such as Blazor WebAssembly send their errors, failed and slow API calls, and Web Vitals from
