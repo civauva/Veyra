@@ -21,6 +21,9 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 - A host's page lists its programs by memory: each program's processes added up, its share of the CPUs, and how
   much its memory grew. The Simple view shows the five biggest; the Advanced view all twenty, with their lines.
 - A SQL Server's page offers Admins to watch its machine in one click, through the agent already on it.
+- A service's screen keeps its N+1 queries: since when each runs, the most calls in one request, and when a
+  deploy removed it or it came back. The Simple view says since when. Kept even with the N+1 rule off; Keep findings
+  under N+1 queries on Settings turns it off.
 
 ## [0.5.10] - 2026-11-30
 

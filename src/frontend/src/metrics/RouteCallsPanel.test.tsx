@@ -96,6 +96,33 @@ describe("NPlusOneNote", () => {
     );
   });
 
+  it("says since when a stored finding has found it", () => {
+    render(
+      <NPlusOneNote
+        calls={routeCalls}
+        now={new Date("2026-11-30T12:00:00.000Z")}
+        findings={[
+          {
+            environment: "production",
+            service: "shop-api",
+            method: "GET",
+            route: "/orders",
+            statement: "SELECT customers",
+            firstSeen: "2026-11-29T14:00:00.000Z",
+            lastSeen: "2026-11-30T11:55:00.000Z",
+            mostCalls: 12,
+            latestCalls: 12,
+            reads: 260,
+            goneAt: null,
+            cameBackAt: null,
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByRole("status")).toHaveTextContent(/12 times\. Found since Yesterday \d\d:00\. Load what/);
+  });
+
   it("says nothing without an N+1", () => {
     const { container } = render(<NPlusOneNote calls={{ requests: 0, maxRequests: 2000, routes: [] }} />);
 

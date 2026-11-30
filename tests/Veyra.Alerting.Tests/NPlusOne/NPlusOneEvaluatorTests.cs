@@ -98,30 +98,87 @@ public class NPlusOneEvaluatorTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task EvaluateAsync_OffByDefault_ReadsNothing()
+    public async Task EvaluateAsync_RuleAndFindingsOff_ReadsNothing()
     {
         await using var database = await AlertingDatabase.CreateAsync(postgres);
         _rates.Add("production", "shop-api");
 
-        await Evaluator(database, enabled: false).EvaluateAsync(default);
+        await Evaluator(database, enabled: false, findings: false).EvaluateAsync(default);
 
         Assert.Empty(_traces.Asked);
     }
 
-    // The rule is off by default; every test but the one about that switches it on.
-    private NPlusOneEvaluator Evaluator(NpgsqlDataSource database, bool enabled = true)
+    [Fact]
+    public async Task EvaluateAsync_RuleOff_KeepsTheFindingsAndOpensNothing()
+    {
+        await using var database = await AlertingDatabase.CreateAsync(postgres);
+        _rates.Add("production", "shop-api");
+        _traces.Calls["shop-api"] =
+        [
+            Call("/orders", "SELECT customers", most: 24),
+            Call("/cart", "SELECT cart", 3),
+            Call("/orders", "payments.example.com", most: 40) with { Kind = RouteCallKind.Http },
+        ];
+
+        await Evaluator(database, enabled: false).EvaluateAsync(default);
+
+        Assert.Empty(await OpenAsync(database));
+        var finding = Assert.Single(await FindingsAsync(database));
+        Assert.Equal(
+            ("production", "/orders", "SELECT customers", 24),
+            (finding.Environment, finding.Route, finding.Statement, finding.MostCalls));
+    }
+
+    [Fact]
+    public async Task EvaluateAsync_ServiceReadWithoutTheRepeats_MarksTheFindingGone()
+    {
+        await using var database = await AlertingDatabase.CreateAsync(postgres);
+        _rates.Add("production", "shop-api");
+        _traces.Calls["shop-api"] = [Call("/orders", "SELECT customers", most: 24)];
+        var evaluator = Evaluator(database);
+        await evaluator.EvaluateAsync(default);
+
+        _traces.Calls["shop-api"] = [];
+        _clock.Advance(NPlusOneRule.Interval);
+        await evaluator.EvaluateAsync(default);
+
+        Assert.Equal(_noon + NPlusOneRule.Interval, Assert.Single(await FindingsAsync(database)).GoneAt);
+    }
+
+    [Fact]
+    public async Task EvaluateAsync_FindingsOff_StillRaisesTheAlert_AndKeepsNoFinding()
+    {
+        await using var database = await AlertingDatabase.CreateAsync(postgres);
+        _rates.Add("production", "shop-api");
+        _traces.Calls["shop-api"] = [Call("/orders", "SELECT customers", most: 24)];
+
+        await Evaluator(database, findings: false).EvaluateAsync(default);
+
+        Assert.Single(await OpenAsync(database));
+        Assert.Empty(await FindingsAsync(database));
+    }
+
+    // The rule is off by default and the findings on; every test but those about that switches the rule on.
+    private NPlusOneEvaluator Evaluator(NpgsqlDataSource database, bool enabled = true, bool findings = true)
     {
         var options = new AlertingOptions();
         options.NPlusOne.Enabled = enabled;
+        options.NPlusOne.Findings = findings;
 
         return new NPlusOneEvaluator(
             _rates,
             _traces,
             new AlertStore(database),
             new AlertTransitions(new AlertStore(database), NullLogger<AlertTransitions>.Instance),
+            new NPlusOneFindingStore(database),
             new TestOptionsMonitor<AlertingOptions>(options),
             _clock);
     }
+
+    private static Task<IReadOnlyList<NPlusOneFinding>> FindingsAsync(NpgsqlDataSource database) =>
+        new NPlusOneFindingStore(database).ListAsync(
+            new NPlusOneFindingQuery("shop-api", null, _noon.AddDays(-1), _noon.AddDays(1), 50),
+            CancellationToken.None);
 
     private static Task<IReadOnlyList<AlertState>> OpenAsync(NpgsqlDataSource database) =>
         new AlertStore(database).ListOpenAsync(AlertRules.NPlusOne, CancellationToken.None);

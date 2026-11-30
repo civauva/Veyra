@@ -72,6 +72,7 @@ and `GET /api/v1/session/antiforgery` answer `400` with a problem that says so, 
 | `GET /api/v1/topology/catalog` | Viewer | The hand-made part of the topology: systems, blocks' settings, declared edges |
 | `PUT /api/v1/topology/catalog` | Editor | Replaces the hand-made part of the topology at once |
 | `GET /api/v1/data-flow` | Viewer | How telemetry moves through Veyra now: senders, queues, stores, readers, work |
+| `GET /api/v1/findings/n-plus-one` | Viewer | One service's stored N+1 findings: since when, still found, gone, or back |
 | `GET /api/v1/traces/summary` | Viewer | The figures of the window: traces, failed, slow, median, p95, services, period before |
 | `GET /api/v1/traces/{traceId}` | Viewer | One trace with the spans that have arrived and the figures of all of them |
 | `GET /api/v1/metrics/overview` | Viewer | Every host, service, database server, and container that sent metrics, and metric storage use |
@@ -596,6 +597,26 @@ above; any other is a call to its `server.address`.
 - `callsPerRequest` is over all of the route's requests read; `mostPerRequest` is the most in one request, and ten or
   more marks a statement `nPlusOne`.
 - A request without exactly one `service` answers `400`.
+
+## A service's N+1 findings: `GET /api/v1/findings/n-plus-one`
+
+What the reads every 5 minutes kept for one service (ADR 0039). Takes `service` (required), `environment` (every one
+when left out), the window (`from`, `to`; the last 24 hours by default, at most 90 days), and `limit` (1 to 200;
+50 by default). It answers the findings a read found in the window, those still found first, then the newest.
+
+```json
+{
+  "kept": true,
+  "findings": [{ "environment": "production", "service": "shop-api", "method": "GET", "route": "/orders",
+                 "statement": "SELECT customers", "firstSeen": "2026-11-29T14:00:00Z",
+                 "lastSeen": "2026-11-30T11:55:00Z", "mostCalls": 24, "latestCalls": 12, "reads": 260,
+                 "goneAt": null, "cameBackAt": null }]
+}
+```
+
+- `kept` says whether findings are kept now (`Veyra:Alerting:NPlusOne:Findings`); when not, nothing new is found.
+- `goneAt` is when a read of the service no longer found it; `cameBackAt` when it was found again after that.
+- No `service`, a window that is not positive or longer than 90 days, or a `limit` outside 1 to 200 answers `400`.
 
 The log records of a trace come from `GET /api/v1/logs?traceId=…`, and those of one span from
 `GET /api/v1/logs?traceId=…&spanId=…`.

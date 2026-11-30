@@ -19,8 +19,10 @@ import { FigureName, PanelName } from "./TileName";
 import { useOpenAlerts } from "./database/useOpenAlerts";
 import { useMetricData } from "./useMetricData";
 import { NPlusOneNote, RouteCallsPanel } from "./RouteCallsPanel";
+import { NPlusOneFindingsPanel } from "./NPlusOneFindingsPanel";
 import { useRouteCalls, type RouteCallsState } from "../traces/useRouteCalls";
 import { DependenciesPanel } from "../topology/DependenciesPanel";
+import { useNPlusOneFindings, type NPlusOneFindingsState } from "../traces/useNPlusOneFindings";
 import "./metrics.css";
 import { IgnoredHere } from "../alerts/IgnoredHere";
 
@@ -42,6 +44,8 @@ export function ServiceScreen() {
   const [mode] = useViewMode();
   // From the service's traces, over the window its metrics answered (VEY-99).
   const calls = useRouteCalls(service, environment, data ? { from: data.from, to: data.to } : null);
+  // What the reads every five minutes kept, since when and whether it is gone (ADR 0039).
+  const findings = useNPlusOneFindings(service, environment, data ? { from: data.from, to: data.to } : null);
   // Read once for the banner and the rail beside the screen, so the two never disagree (VEY-63).
   const { alerts } = useOpenAlerts("service", service);
 
@@ -81,10 +85,10 @@ export function ServiceScreen() {
         {notFound && <ServiceLogs service={service} environment={environment} range={range} />}
         {data &&
           (mode === "advanced" ? (
-            <ServicePanels service={data} range={range} calls={calls} />
+            <ServicePanels service={data} range={range} calls={calls} findings={findings} />
           ) : (
             <>
-              <NPlusOneNote calls={calls.data} />
+              <NPlusOneNote calls={calls.data} findings={findings.data?.findings} />
               <ServiceBasics service={data} />
             </>
           ))}
@@ -237,10 +241,12 @@ interface ServicePanelsProps {
   range: MetricRange;
   /** What its requests called, route by route, from its traces (VEY-99). */
   calls: RouteCallsState;
+  /** Its stored N+1 findings (ADR 0039). */
+  findings: NPlusOneFindingsState;
 }
 
 /** The Advanced view: every figure and panel. */
-function ServicePanels({ service, range, calls }: ServicePanelsProps) {
+function ServicePanels({ service, range, calls, findings }: ServicePanelsProps) {
   const { card } = service;
   const find = (lines: ChartLine[], label: string) => lines.find((line) => line.label === label);
   const pick = (lines: ChartLine[], picks: [string, string, string?][]) =>
@@ -400,6 +406,8 @@ function ServicePanels({ service, range, calls }: ServicePanelsProps) {
           error={calls.error}
           window={{ from: service.from, to: service.to }}
         />
+
+        <NPlusOneFindingsPanel service={service.card.name} findings={findings.data} error={findings.error} />
 
         {hasResources && (
           <section className="metric-panel" aria-labelledby="service-resources">

@@ -44,6 +44,7 @@ supersedes the old one and update both status lines.
 | [0034](0034-code-sources.md) | Code sources: the code around a stack frame, and how often it failed there | Accepted |
 | [0037](0037-weekly-digest.md) | The weekly digest: alerts, job runs, and Veyra's own use, by email once a week | Accepted |
 | [0038](0038-browser-ingestion.md) | Browser ingestion: send-only keys per app, allowed sites, limits, and personal data removed | Accepted |
+| [0039](0039-stored-n-plus-one-findings.md) | Stored N+1 findings: since when, gone, and back, from the reads every 5 minutes | Accepted |
 | [0040](0040-programs-on-a-host.md) | Programs on a host: processes added up per program in the Collector, the biggest 20 read | Accepted |
 | [0042](0042-browser-metrics.md) | Browser metrics: deltas added up into one series per page, and Web Vitals per page | Accepted |
 | [0043](0043-topology.md) | Topology: calls counted per minute from spans; a map in columns with health and blast radius | Accepted |

@@ -2182,6 +2182,42 @@ export interface RouteCalls {
   routes: RouteCallsRoute[];
 }
 
+/** A stored N+1: a statement one request of a route ran ten times or more, since when, and whether it is gone. */
+export interface NPlusOneFinding {
+  /** The service's environment, or null. */
+  environment: string | null;
+  /** The service. */
+  service: string;
+  /** The route's HTTP method, or null. */
+  method: string | null;
+  /** The route. */
+  route: string;
+  /** The repeated statement, cut to 500 characters. */
+  statement: string;
+  /** When a read first found it. */
+  firstSeen: string;
+  /** When a read last found it. */
+  lastSeen: string;
+  /** The most calls in one request any read found. */
+  mostCalls: number;
+  /** The most calls in one request in the latest read that found it. */
+  latestCalls: number;
+  /** How many reads, five minutes apart, found it. */
+  reads: number;
+  /** When a read found it no longer repeated, or null while it is found. */
+  goneAt: string | null;
+  /** When it was found again after it was gone, or null. */
+  cameBackAt: string | null;
+}
+
+/** A service's stored N+1 findings in a window (VEY-99, ADR 0039). */
+export interface NPlusOneFindings {
+  /** Whether findings are kept now; when not, nothing new is found until an Admin turns them on. */
+  kept: boolean;
+  /** Those still found first, then the newest. */
+  findings: NPlusOneFinding[];
+}
+
 /** The sections of the Settings screen, in the order it shows them (ADR 0017). */
 export type SettingSection = "Data" | "Appearance" | "Rules" | "Email" | "Security" | "Ingestion" | "Advanced";
 

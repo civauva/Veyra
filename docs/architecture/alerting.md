@@ -75,7 +75,9 @@ close an alert every 30 seconds.
   500 requests of the 20 services that logged most in the last 15 minutes, as the service's screen reads its routes, and
   raises a caution on the service for each route and statement that one request ran 10 times or more; the part names
   them, such as `GET /orders · SELECT customers`. HTTP calls do not count. The services and their environments come
-  from the log rates, so a service that sends traces and no logs is not watched.
+  from the log rates, so a service that sends traces and no logs is not watched. The same reads keep each N+1 they
+  find, whether or not the rule is on (ADR 0039): since when it runs, the most calls in one request, and when a read
+  of the service no longer found it. A service's screen lists them; `NPlusOne:Findings` turns them off.
 - **The agent's own trouble (ADR 0032).** `agent-loss` reads the agents' own warnings, not their routine lines: the
   memory limiter's "Refusing data." and "above hard limit", and an exporter's "Dropping data." and "Rejecting
   data.". A retry or a cleanup loses nothing and does not count. Its details list what the agent wrote on that host.
@@ -455,6 +457,7 @@ SMTP server (`VEYRA_PUBLIC_URL`, `VEYRA_SMTP_*` in `deploy/.env`) as first value
 | `Veyra:Alerting:AgentLoss:Enabled` | `true` | Whether the rule for a Veyra agent losing telemetry runs (ADR 0032) |
 | `Veyra:Alerting:NPlusOne:Enabled` | `false` | Whether the rule for N+1 queries on a route runs (ADR 0035) |
 | `Veyra:Alerting:NPlusOne:Calls` | `10` | The calls of one statement in one request that count as an N+1 |
+| `Veyra:Alerting:NPlusOne:Findings` | `true` | Whether the same reads keep N+1 findings, with the rule on or off (ADR 0039) |
 | `Veyra:Alerting:DatabaseConnections:Enabled` | `true` | Whether the connections rule for database servers runs |
 | `Veyra:Alerting:DatabaseConnections:CautionRatio` | `0.8` | The share of the maximum connections in use, from 0 to 1, that opens a caution |
 | `Veyra:Alerting:DatabaseConnections:WarningRatio` | `0.9` | The share of the maximum connections in use that opens a warning |

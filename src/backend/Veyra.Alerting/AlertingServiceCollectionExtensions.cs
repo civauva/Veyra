@@ -82,6 +82,7 @@ public static class AlertingServiceCollectionExtensions
         services.AddSingleton<ErrorRateEvaluator>();
         services.AddSingleton<MetricRuleEvaluator>();
         services.AddSingleton<AgentLossEvaluator>();
+        services.AddSingleton<NPlusOneFindingStore>();
         services.AddSingleton<NPlusOneEvaluator>();
         services.AddSingleton<IssueAlertEvaluator>();
         services.AddSingleton<AlertRuleRun>();
@@ -148,6 +149,10 @@ public static class AlertingServiceCollectionExtensions
             provider.GetRequiredService<TimeProvider>()));
         services.AddTransient(provider => new IssuesController(
             provider.GetRequiredService<IssueStore>(),
+            provider.GetRequiredService<TimeProvider>()));
+        services.AddTransient(provider => new NPlusOneFindingsController(
+            provider.GetRequiredService<NPlusOneFindingStore>(),
+            provider.GetRequiredService<IOptionsMonitor<AlertingOptions>>(),
             provider.GetRequiredService<TimeProvider>()));
         services.AddTransient(provider => new AlertIgnoresController(
             provider.GetRequiredService<AlertIgnores>(),

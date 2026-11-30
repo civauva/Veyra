@@ -13,6 +13,7 @@ import type {
   BrowserApp,
   WebVitals,
   HostPrograms,
+  NPlusOneFindings,
   AlertDetails,
   AlertIgnore,
   AlertIgnoreRequest,
@@ -276,6 +277,27 @@ const hostPrograms: HostPrograms = {
   })),
   othersCount: 14,
   othersMemoryBytes: 1.1 * 1024 ** 3,
+};
+
+/** payments-gateway's stored N+1: the one the route calls show, found since the day before (VEY-99, ADR 0039). */
+const nPlusOneFindings: NPlusOneFindings = {
+  kept: true,
+  findings: [
+    {
+      environment: "production",
+      service: "payments-gateway",
+      method: "POST",
+      route: "/checkout/confirm",
+      statement: "SELECT payments.customer",
+      firstSeen: new Date(Date.now() - 26 * 3_600_000).toISOString(),
+      lastSeen: new Date(Date.now() - 5 * 60_000).toISOString(),
+      mostCalls: 14,
+      latestCalls: 12,
+      reads: 300,
+      goneAt: null,
+      cameBackAt: null,
+    },
+  ],
 };
 
 /** What payments-gateway's requests called, route by route, with an N+1 (VEY-99). */
@@ -744,6 +766,8 @@ export async function answerApi(
         });
       case "/api/v1/traces/routes":
         return route.fulfill({ json: routeCalls });
+      case "/api/v1/findings/n-plus-one":
+        return route.fulfill({ json: nPlusOneFindings });
       case "/api/v1/metrics/overview":
         return route.fulfill({ json: overview });
       case "/api/v1/metrics/names":

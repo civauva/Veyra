@@ -149,6 +149,11 @@ test.describe("Traces", () => {
       "href",
       /attribute=http.route%3A%2Fcheckout%2Fconfirm/,
     );
+
+    // The stored finding says since when it runs (ADR 0039).
+    const findings = page.getByRole("region", { name: "N+1 findings" });
+    await expect(findings.getByRole("row", { name: /POST \/checkout\/confirm/ })).toContainText("Still found");
+    await expect(findings.getByRole("row", { name: /POST \/checkout\/confirm/ })).toContainText("14 · latest 12");
   });
 
   test("names a service's N+1 and how to fix it in the Simple view (VEY-99)", async ({ page }) => {
@@ -156,7 +161,7 @@ test.describe("Traces", () => {
     await page.goto("/metrics/services/payments-gateway?environment=production");
 
     await expect(page.getByRole("status").filter({ hasText: "N+1" })).toContainText(
-      "one request ran SELECT payments.customer 12 times",
+      "one request ran SELECT payments.customer 12 times. Found since",
     );
     await expect(page.getByRole("region", { name: "Where requests spend their time" })).toHaveCount(0);
   });

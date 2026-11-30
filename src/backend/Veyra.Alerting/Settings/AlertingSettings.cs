@@ -65,6 +65,7 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
         _prefix + "Notifications:BatchSize",
         _prefix + "Incidents:GroupingMinutes",
         _prefix + "NPlusOne:Calls",
+        _prefix + "NPlusOne:Findings",
         _prefix + "Digest:Alerts",
         _prefix + "Digest:Jobs",
         _prefix + "Digest:Usage",
@@ -409,6 +410,15 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
                 "The calls of one statement in one request that count as an N+1.",
                 _defaults.NPlusOne.Calls,
                 "calls") with { Minimum = 2 },
+            new SettingDefinition(
+                $"{_prefix}NPlusOne:Findings",
+                SettingSection.Rules,
+                "N+1 queries",
+                "Keep findings",
+                "Whether the same reads keep each N+1 they find, with the rule on or off, so a service's screen says since "
+                + "when it runs and whether it is gone. Off with the rule off too, the traces are not read.",
+                SettingKind.Switch,
+                "true"),
 
             Switch(
                 "NewIssue",

@@ -34,6 +34,7 @@ vi.mock("../api/client", async (importOriginal) => {
       serviceMetrics: vi.fn(),
       topology: vi.fn(),
       traceRoutes: vi.fn(),
+      nPlusOneFindings: vi.fn(),
       metricNames: vi.fn(),
       metricChart: vi.fn(),
       searchLogs: vi.fn(),
@@ -94,6 +95,7 @@ beforeEach(() => {
   vi.mocked(api.serviceMetrics).mockResolvedValue(serviceMetrics);
   // What the service's requests called, from its traces (VEY-99): nothing yet.
   vi.mocked(api.traceRoutes).mockResolvedValue({ requests: 0, maxRequests: 2000, routes: [] });
+  vi.mocked(api.nPlusOneFindings).mockResolvedValue({ kept: true, findings: [] });
   vi.mocked(api.metricNames).mockResolvedValue(names);
   vi.mocked(api.metricChart).mockResolvedValue(durationChart);
 });

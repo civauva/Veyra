@@ -9,7 +9,8 @@ namespace Veyra.Alerting.NPlusOne;
 /// <summary>
 /// Runs the rule for N+1 queries (VEY-99, ADR 0035): every five minutes, the busiest services' newest requests of the
 /// last 15 minutes are read through <see cref="ITraceSearch.RouteCallsAsync"/>, and each route and statement that one
-/// request ran ten times or more raises a caution on its service.
+/// request ran ten times or more raises a caution on its service. The same reads keep the findings (ADR 0039), with
+/// the rule on or off.
 /// </summary>
 /// <remarks>
 /// The services and their environments come from the log rates, as the error-rate rule's do, because the trace reads
@@ -19,6 +20,7 @@ namespace Veyra.Alerting.NPlusOne;
 /// <param name="traces">Reads what each service's requests called.</param>
 /// <param name="store">The open alerts of the rule.</param>
 /// <param name="transitions">Opens, keeps, and closes alerts.</param>
+/// <param name="findings">Keeps what each read found.</param>
 /// <param name="options">The rule's switch and level, read on every run.</param>
 /// <param name="clock">The current time.</param>
 internal sealed class NPlusOneEvaluator(
@@ -26,12 +28,16 @@ internal sealed class NPlusOneEvaluator(
     ITraceSearch traces,
     AlertStore store,
     AlertTransitions transitions,
+    NPlusOneFindingStore findings,
     IOptionsMonitor<AlertingOptions> options,
     TimeProvider clock)
 {
     private DateTimeOffset? _lastRun;
 
-    /// <summary>Runs the rule, when it is on and five minutes have passed since its last read.</summary>
+    /// <summary>
+    /// Reads the busiest services, when the rule or the findings are on and five minutes have passed since the last
+    /// read, then keeps the findings and brings the alerts up to date.
+    /// </summary>
     /// <param name="cancellationToken">Cancels the run.</param>
     /// <returns>A task that completes when the alerts are up to date.</returns>
     public async Task EvaluateAsync(CancellationToken cancellationToken)
@@ -39,7 +45,7 @@ internal sealed class NPlusOneEvaluator(
         var settings = options.CurrentValue.NPlusOne;
         var now = clock.GetUtcNow();
 
-        if (!settings.Enabled || (_lastRun is { } last && now - last < NPlusOneRule.Interval))
+        if ((!settings.Enabled && !settings.Findings) || (_lastRun is { } last && now - last < NPlusOneRule.Interval))
         {
             return;
         }
@@ -62,11 +68,27 @@ internal sealed class NPlusOneEvaluator(
                 [service.Name],
                 service.Environment is { } environment ? [environment] : null);
             var calls = await traces.RouteCallsAsync(query, NPlusOneRule.MaxRequests, cancellationToken);
+            var repeated = calls.Calls.Where(call => NPlusOneRule.Judge(call, settings.Calls) is not null).ToList();
 
-            foreach (var call in calls.Calls.Where(call => NPlusOneRule.Judge(call, settings.Calls) is not null))
+            if (settings.Findings)
+            {
+                await findings.RecordAsync(service.Environment, service.Name, repeated, now, cancellationToken);
+            }
+
+            foreach (var call in repeated)
             {
                 found.TryAdd(new AlertKey(service, NPlusOneRule.Part(call)), call);
             }
+        }
+
+        if (settings.Findings)
+        {
+            await findings.DeleteBeforeAsync(now - NPlusOneFindingStore.Kept, cancellationToken);
+        }
+
+        if (!settings.Enabled)
+        {
+            return;
         }
 
         // An open alert of a service that was read is judged too, so it closes when the repeats are gone. One of a

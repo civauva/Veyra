@@ -8,6 +8,7 @@ import type {
   BrowserAppInput,
   BrowserAppKey,
   RouteCalls,
+  NPlusOneFindings,
   IssueDetails,
   IssueItem,
   IssueState,
@@ -506,6 +507,22 @@ export const api = {
     }
 
     return request<RouteCalls>(`/api/v1/traces/routes?${params}`, { signal });
+  },
+
+  /** A service's stored N+1 findings in a window, those still found first (VEY-99, ADR 0039). */
+  nPlusOneFindings: (
+    service: string,
+    environment: string | null,
+    window: { from: string; to: string },
+    signal?: AbortSignal,
+  ) => {
+    const params = new URLSearchParams({ service, from: window.from, to: window.to });
+
+    if (environment) {
+      params.set("environment", environment);
+    }
+
+    return request<NPlusOneFindings>(`/api/v1/findings/n-plus-one?${params}`, { signal });
   },
 
   /** The issues seen in a window, those with the most errors in it first (VEY-98, ADR 0036). */

@@ -1554,3 +1554,25 @@ div.metrics-empty b {
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 12px;
 }
+
+/* The stored N+1 findings of a service (VEY-99, ADR 0039): the route above its statement, gone ones faded. */
+.n-plus-one-findings th[scope="row"] {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.n-plus-one-findings th[scope="row"] small {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.n-plus-one-statement {
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.n-plus-one-gone {
+  opacity: 0.6;
+}

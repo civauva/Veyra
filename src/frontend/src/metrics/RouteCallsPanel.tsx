@@ -1,7 +1,8 @@
 import { Link } from "react-router";
 
-import type { RouteCall, RouteCalls, RouteCallsRoute } from "../api/types";
+import type { NPlusOneFinding, RouteCall, RouteCalls, RouteCallsRoute } from "../api/types";
 import { formatCount } from "../logs/format";
+import { formatClockTime } from "./metricFormat";
 import { formatDuration } from "../traces/traceMath";
 import { PanelName } from "./TileName";
 
@@ -154,13 +155,22 @@ function CallTable({ caption, calls, more }: { caption: string; calls: RouteCall
 }
 
 /**
- * The N+1s of a service in a few words, for the Simple view (VEY-99): what needs you and how to fix it. Nothing when
- * there is none.
+ * The N+1s of a service in a few words, for the Simple view (VEY-99): what needs you and how to fix it, and since when
+ * it is found when a stored finding says so (ADR 0039). Nothing when there is none.
  *
- * @param props - The service's calls.
+ * @param props - The service's calls, and its stored findings when they are read.
  * @returns The note, or nothing.
  */
-export function NPlusOneNote({ calls }: Pick<RouteCallsPanelProps, "calls">) {
+export function NPlusOneNote({
+  calls,
+  findings = [],
+  now = new Date(),
+}: Pick<RouteCallsPanelProps, "calls"> & {
+  /** The service's stored findings, to say since when the first N+1 is found. */
+  findings?: NPlusOneFinding[];
+  /** The current time, for today and yesterday. */
+  now?: Date;
+}) {
   const found = (calls?.routes ?? []).flatMap((route) =>
     route.statements.filter((call) => call.nPlusOne).map((call) => ({ route, call })),
   );
@@ -171,12 +181,21 @@ export function NPlusOneNote({ calls }: Pick<RouteCallsPanelProps, "calls">) {
     return null;
   }
 
+  const since = findings.find(
+    (finding) =>
+      finding.goneAt === null &&
+      finding.route === first.route.route &&
+      finding.method === first.route.method &&
+      finding.statement === first.call.target,
+  );
+
   return (
     <p className="route-calls-note" role="status">
       <b>N+1.</b> On <code>{`${first.route.method ?? ""} ${first.route.route}`.trim()}</code>, one request ran{" "}
       <code>{first.call.target}</code> {first.call.mostPerRequest} times
-      {found.length > 1 ? `, and ${found.length - 1} more like it` : ""}. Load what it reads in one query, before the
-      loop. The Advanced view lists them all.
+      {found.length > 1 ? `, and ${found.length - 1} more like it` : ""}.
+      {since ? ` Found since ${formatClockTime(since.firstSeen, now)}.` : ""} Load what it reads in one query, before
+      the loop. The Advanced view lists them all.
     </p>
   );
 }
