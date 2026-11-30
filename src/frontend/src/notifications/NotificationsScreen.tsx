@@ -3,6 +3,8 @@ import { Link } from "react-router";
 
 import { api } from "../api/client";
 import type { EmailServer, NotificationChannel } from "../api/types";
+import { ReadOnlyNotice } from "../session/ReadOnlyNotice";
+import { useAdminOnly } from "../session/useAdminOnly";
 import { HelpTip } from "../ui/HelpTip";
 import { ScreenBar } from "../ui/ScreenBar";
 import { ChannelCard } from "./ChannelCard";
@@ -19,12 +21,14 @@ type Editing = { channel: NotificationChannel | null } | null;
 
 /**
  * Where Veyra tells people about alerts, for administrators: the email server from the settings, and one card per
- * webhook or email channel. Channels are added and changed in a side panel.
+ * webhook or email channel. Channels are added and changed in a side panel. A person whose teams open Settings to view
+ * reads the channels without changing them, and so does an Admin's preview (ADR 0047).
  */
 export function NotificationsScreen() {
   const [list, setList] = useState<{ emailServer: EmailServer; channels: NotificationChannel[] } | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Editing>(null);
+  const { mayChange } = useAdminOnly();
 
   const reload = useCallback(() => {
     api
@@ -51,10 +55,14 @@ export function NotificationsScreen() {
             severities it wants.
           </p>
         </div>
-        <button type="button" className="button primary" onClick={() => setEditing({ channel: null })}>
-          + Add channel
-        </button>
+        {mayChange && (
+          <button type="button" className="button primary" onClick={() => setEditing({ channel: null })}>
+            + Add channel
+          </button>
+        )}
       </div>
+
+      <ReadOnlyNotice />
 
       {list && <EmailServerStrip server={list.emailServer} />}
 
@@ -95,7 +103,7 @@ export function NotificationsScreen() {
         </div>
       )}
 
-      {editing && (
+      {mayChange && editing && (
         <ChannelEditor
           channel={editing.channel}
           onClose={close}

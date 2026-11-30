@@ -9,12 +9,12 @@ public interface ICallCounts
     /// <summary>Adds up the calls of a window, per caller, target kind, and target.</summary>
     /// <param name="windowStart">The start of the window.</param>
     /// <param name="windowEnd">The end of the window.</param>
-    /// <param name="environment">Only this environment, or every one.</param>
+    /// <param name="environments">Only these environments, or every one when null; none when empty.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>The calls.</returns>
     Task<IReadOnlyList<CallCount>> ListAsync(
         DateTimeOffset windowStart,
         DateTimeOffset windowEnd,
-        string? environment,
+        IReadOnlyList<string>? environments,
         CancellationToken cancellationToken);
 }

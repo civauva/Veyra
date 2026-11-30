@@ -5,6 +5,7 @@ using Veyra.Core.Alerts;
 using Veyra.Core.Metrics;
 using Veyra.Core.Metrics.Health;
 using Veyra.Core.Search;
+using Veyra.Core.Security;
 using Veyra.Core.Telemetry;
 using Veyra.Query.Home;
 using Veyra.Query.Live;
@@ -63,16 +64,24 @@ internal sealed partial class SearchBuilder(
     /// <param name="environment">Only this environment, or <see langword="null"/> for all.</param>
     /// <param name="from">The start of the window, inclusive.</param>
     /// <param name="to">The end of the window, exclusive.</param>
+    /// <param name="scope">The environments the person sees (ADR 0047); nothing of any other is found.</param>
     /// <param name="cancellationToken">Cancels the search when the client goes away.</param>
+    /// <param name="countLogs">
+    /// Whether the log records that hold the words are counted; not for a person whose teams hide log message bodies
+    /// (ADR 0047), whose count is <see langword="null"/>.
+    /// </param>
     /// <returns>The groups.</returns>
     public async Task<SearchResponse> SearchAsync(
         string text,
         string? environment,
         DateTimeOffset from,
         DateTimeOffset to,
-        CancellationToken cancellationToken)
+        ReadScope scope,
+        CancellationToken cancellationToken,
+        bool countLogs = true)
     {
         ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(scope);
 
         var query = text.Trim();
 
@@ -82,11 +91,11 @@ internal sealed partial class SearchBuilder(
         }
 
         var now = clock.GetUtcNow();
-        var search = new NameSearch(query, from, to, environment, GroupSize);
+        var search = new NameSearch(query, from, to, environment, GroupSize, scope.Visible, scope.Blocks);
         var window = WindowWords(to - from);
 
         // One read of the open alerts serves the three groups that show health; each waits for it within its own time.
-        var open = alerts.ListAsync(now, cancellationToken);
+        var open = OpenAsync(scope, now, cancellationToken);
         Observe(open);
 
         var services = RunAsync<IReadOnlyList<SearchItemResponse>>(
@@ -109,11 +118,9 @@ internal sealed partial class SearchBuilder(
             [],
             (progress, token) => TracesAsync(search, window, progress, token),
             cancellationToken);
-        var count = RunAsync(
-            "logs",
-            0L,
-            (progress, token) => CountLogsAsync(search, progress, token),
-            cancellationToken);
+        var count = countLogs
+            ? RunAsync("logs", 0L, (progress, token) => CountLogsAsync(search, progress, token), cancellationToken)
+            : Task.FromResult((Value: 0L, Partial: false));
 
         await Task.WhenAll(services, hosts, databases, traces, count);
 
@@ -123,8 +130,18 @@ internal sealed partial class SearchBuilder(
             Group(await hosts),
             Group(await databases),
             Group(await traces),
-            new SearchCountResponse((await count).Value, (await count).Partial));
+            new SearchCountResponse(countLogs ? (await count).Value : null, (await count).Partial));
     }
+
+    // The open alerts of the person's environments, which the groups that show health read (ADR 0047).
+    private async Task<IReadOnlyList<AlertState>> OpenAsync(
+        ReadScope scope,
+        DateTimeOffset now,
+        CancellationToken cancellationToken) =>
+        [
+            .. (await alerts.ListAsync(now, cancellationToken))
+                .Where(alert => scope.SeesBlock(alert.Subject.Kind, alert.Environment, alert.Subject.Name)),
+        ];
 
     /// <summary>
     /// Runs one group within its budget and returns its answer, or what it had when the time ran out.
@@ -191,7 +208,11 @@ internal sealed partial class SearchBuilder(
                 // The slowest environment, when the service runs in several and none was chosen.
                 var p95 = latencies
                     .Where(latency => latency.Service == block.Name
-                        && (search.Environment is null || latency.Environment == search.Environment))
+                        && (search.Environment is null || latency.Environment == search.Environment)
+                        && (search.Visible is null
+                            || (latency.Environment is { } named && search.Visible.Contains(named)))
+                        && (search.Blocks is null
+                            || search.Blocks.Sees(AlertBlockKind.Service, latency.Environment, block.Name)))
                     .Max(latency => latency.P95Seconds);
 
                 return Item(
@@ -276,7 +297,11 @@ internal sealed partial class SearchBuilder(
         var servers = found.Any(block => block.Database is null)
             ? await health.ListDatabasesAsync(now, cancellationToken)
             : [];
-        var sizes = await SizesAsync(found.Where(block => block.Database is not null), now, cancellationToken);
+        var sizes = await SizesAsync(
+            found.Where(block => block.Database is not null),
+            search,
+            now,
+            cancellationToken);
 
         progress.Value = found
             .Select(block =>
@@ -301,6 +326,7 @@ internal sealed partial class SearchBuilder(
     // The newest size of each database, from the size metric of its server; a database split into files counts all.
     private async Task<Dictionary<(string Server, string Database), double>> SizesAsync(
         IEnumerable<FoundBlock> databases,
+        NameSearch search,
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
@@ -312,7 +338,9 @@ internal sealed partial class SearchBuilder(
                 new MetricSeriesQuery(
                     now - _sizeWindow,
                     _sizeMetrics,
-                    Block: new TelemetryBlock(AlertBlockKind.Database, server)),
+                    Block: new TelemetryBlock(AlertBlockKind.Database, server),
+                    Environments: search.Visible,
+                    Blocks: search.Blocks),
                 cancellationToken);
 
             if (series.Count == 0)
@@ -381,14 +409,14 @@ internal sealed partial class SearchBuilder(
         SearchProgress<long> progress,
         CancellationToken cancellationToken)
     {
-        IReadOnlyList<string>? environments = search.Environment is null ? null : [search.Environment];
+        IReadOnlyList<string>? environments = search.Environment is null ? search.Visible : [search.Environment];
         long total = 0;
 
         foreach (var (start, end) in SearchChunks.NewestFirst(search.From, search.To))
         {
             // The limit is required by the query record but not used for counting.
             var summary = await logs.SummarizeAsync(
-                new LogQuery(start, end, null, null, search.Text, null, 1, null, environments),
+                new LogQuery(start, end, null, null, search.Text, null, 1, null, environments, Blocks: search.Blocks),
                 end - start,
                 cancellationToken);
 

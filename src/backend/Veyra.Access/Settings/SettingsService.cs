@@ -61,6 +61,7 @@ internal sealed class SettingsService(
             "DATABASES" => [MonitoringSubject.SqlServer, MonitoringSubject.PostgresServer],
             "AGENTS" => [MonitoringSubject.Agent],
             "DATA" => [MonitoringSubject.Telemetry],
+            "APPEARANCE" => [MonitoringSubject.Overview],
             _ => [],
         };
 
@@ -214,12 +215,14 @@ internal sealed class SettingsService(
                 MonitoringSubject.SqlServer => "SQL Server",
                 MonitoringSubject.PostgresServer => "PostgreSQL server",
                 MonitoringSubject.Telemetry => "Telemetry",
+                MonitoringSubject.Overview => "Overview",
                 _ => "Agent",
             },
             subject switch
             {
                 MonitoringSubject.Agent => "Agents",
                 MonitoringSubject.Telemetry => "Data",
+                MonitoringSubject.Overview => "Appearance",
                 _ => "Databases",
             },
             null,

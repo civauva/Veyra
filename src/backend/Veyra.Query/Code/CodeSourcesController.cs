@@ -12,7 +12,7 @@ namespace Veyra.Query.Code;
 /// </summary>
 [ApiController]
 [Route("api/v1/code-sources")]
-[Authorize(Policy = VeyraPolicies.Viewer)]
+[Authorize(Policy = AreaPolicies.SettingsView)]
 [CodeErrors]
 public sealed class CodeSourcesController : ControllerBase
 {

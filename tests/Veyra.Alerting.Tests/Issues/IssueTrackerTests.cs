@@ -177,5 +177,5 @@ public class IssueTrackerTests(PostgresFixture postgres)
     private IssueStore Store(NpgsqlDataSource database) => new(database, _clock);
 
     private static IssueQuery Window() =>
-        new(_noon.AddDays(-1), _noon.AddMinutes(1), Environment: null, Service: null, State: null);
+        new(_noon.AddDays(-1), _noon.AddMinutes(1), Environments: null, Service: null, State: null);
 }

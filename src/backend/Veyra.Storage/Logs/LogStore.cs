@@ -549,10 +549,13 @@ internal sealed class LogStore(NpgsqlDataSource dataSource)
             sql.Append(Condition(command, "service_name <> ALL({0})", excluded.ToArray()));
         }
 
-        if (query.Environments is { Count: > 0 } environments)
+        if (query.Environments is { } environments)
         {
             sql.Append(Condition(command, "environment = ANY({0})", environments.ToArray()));
         }
+
+        // The blocks a person sees (ADR 0047): a record of one of them, or from a host they see.
+        BlockConditions.Append(sql, command, query.Blocks, "block_kind", "service_name", host: "host_name");
 
         if (query.Hosts is { Count: > 0 } hosts)
         {

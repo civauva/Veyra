@@ -77,6 +77,8 @@ internal static class LogCounts
             && string.IsNullOrWhiteSpace(query.SpanId)
             && query.Attributes is not { Count: > 0 }
             && query.Hosts is not { Count: > 0 }
+            // The counts keep no host: a person who sees a host sees the records sent from it, counted one by one.
+            && (query.Blocks is null || query.Blocks.Names(AlertBlockKind.Host).Count == 0)
             && query.Phrases is not { Count: > 0 }
             && query.Stack is not { Count: > 0 };
         var uncounted = countable ? await UncountedDaysAsync(dataSource, query, cancellationToken) : [];
@@ -256,7 +258,7 @@ internal static class LogCounts
                 sql.Append(CultureInfo.InvariantCulture, $" AND severity >= ${command.Parameters.Count}");
             }
 
-            if (query.Environments is { Count: > 0 } environments)
+            if (query.Environments is { } environments)
             {
                 command.Parameters.AddWithValue(environments.ToArray());
                 sql.Append(CultureInfo.InvariantCulture, $" AND environment = ANY(${command.Parameters.Count})");
@@ -267,6 +269,9 @@ internal static class LogCounts
                 command.Parameters.AddWithValue(levels.Select(level => (short)level).ToArray());
                 sql.Append(CultureInfo.InvariantCulture, $" AND severity = ANY(${command.Parameters.Count})");
             }
+
+            // The blocks a person sees (ADR 0047), by the block the counts keep.
+            BlockConditions.Append(sql, command, query.Blocks, "block_kind", "service_name");
         }
 
         // By severity too, so the chart can stack each level (ADR 0024); a day has at most seven of them.

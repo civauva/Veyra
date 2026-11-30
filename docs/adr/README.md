@@ -48,9 +48,11 @@ supersedes the old one and update both status lines.
 | [0040](0040-programs-on-a-host.md) | Programs on a host: processes added up per program in the Collector, the biggest 20 read | Accepted |
 | [0041](0041-audit-trail.md) | The audit trail: audit.* records apart from the logs, append-only, hash-chained, a year | Accepted |
 | [0042](0042-browser-metrics.md) | Browser metrics: deltas added up into one series per page, and Web Vitals per page | Accepted |
-| [0043](0043-topology.md) | Topology: calls counted per minute from spans; a map in columns with health and blast radius | Accepted |
+| [0043](0043-topology.md) | Topology: calls counted per minute from spans; a map in columns with health and blast radius | Accepted; its tab and editing by Editors superseded by 0046 |
 | [0044](0044-query-tuning-advisor.md) | Query tuning advisor: rules over plans and figures, per statement and per server | Accepted |
-| [0045](0045-data-flow.md) | Data flow: ingestion measured in memory per sender and queue; background work reports its runs | Accepted |
+| [0045](0045-data-flow.md) | Data flow: ingestion measured in memory per sender and queue; background work reports its runs | Accepted; its tab superseded by 0046 |
+| [0046](0046-overview-tiles.md) | Overview tiles: a board of sized tiles that people arrange, with the map and the data flow on it | Accepted |
+| [0047](0047-teams-and-access.md) | Teams and access: scope, areas, sensitive data per team; teams add up; View as | Accepted |
 
 ## Template
 

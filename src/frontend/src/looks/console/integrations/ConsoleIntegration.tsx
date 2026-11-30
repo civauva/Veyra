@@ -22,6 +22,8 @@ import { useServerOverview } from "../../../metrics/database/useServerOverview";
 import { formatClockTime } from "../../../metrics/metricFormat";
 import { rangeOf, rangeWords } from "../../../metrics/metricRange";
 import { MiniLine } from "../../../resources/MiniLine";
+import { ReadOnlyNotice } from "../../../session/ReadOnlyNotice";
+import { useAdminOnly } from "../../../session/useAdminOnly";
 import { serverStateWords } from "../../../settings/monitoringFormat";
 import { HelpTip } from "../../../ui/HelpTip";
 import { ScreenBar } from "../../../ui/ScreenBar";
@@ -62,7 +64,8 @@ const moduleIcons: Record<string, ConsoleIconName> = {
  * Console's package page of a SQL Server integration (VEY-78, reference screenshot 4, ADR 0028): the template and its
  * version, the Collector and its health, configuration validation with Validate now, the metrics each module
  * collected, the checks with the time SQL Server spends on each, the server's key health, the package's facts, Update,
- * Roll back, Remove, and the next steps; then Configuration, Permissions, and History.
+ * Roll back, Remove, and the next steps; then Configuration, Permissions, and History. Only Admins change anything
+ * here; anyone else whose teams open Integrations reads it all (ADR 0047).
  */
 export function ConsoleIntegration() {
   const { id = "" } = useParams();
@@ -104,6 +107,7 @@ function PackagePage({ view, details, trail }: PackagePageProps) {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const [removing, setRemoving] = useState(false);
+  const { mayChange } = useAdminOnly();
   const { integration, collector } = details;
   const pack = details.package;
   const tab: TabId = tabs.find((one) => one.id === params.get("tab"))?.id ?? "overview";
@@ -157,10 +161,12 @@ function PackagePage({ view, details, trail }: PackagePageProps) {
             <i aria-hidden="true" />
             {integration.state === "Receiving" ? `Installed · ${pack.version} active` : state.label}
           </span>
-          <button type="button" className="cn-button" onClick={() => go("configuration")}>
-            <ConsoleIcon name="settings" size={14} />
-            Edit
-          </button>
+          {mayChange && (
+            <button type="button" className="cn-button" onClick={() => go("configuration")}>
+              <ConsoleIcon name="settings" size={14} />
+              Edit
+            </button>
+          )}
         </div>
       </div>
 
@@ -177,6 +183,7 @@ function PackagePage({ view, details, trail }: PackagePageProps) {
         ))}
       </nav>
 
+      <ReadOnlyNotice />
       {(view.error || view.actionError) && (
         <p className="cn-error" role="alert">
           {view.actionError ?? `Could not refresh: ${view.error}`}
@@ -188,7 +195,7 @@ function PackagePage({ view, details, trail }: PackagePageProps) {
       {tab === "permissions" && <Permissions details={details} />}
       {tab === "history" && <History details={details} />}
 
-      {removing && (
+      {mayChange && removing && (
         <RemoveDialog
           name={integration.name}
           busy={view.busy}
@@ -218,6 +225,7 @@ function Overview({ view, details, onRemove }: TabProps & { onRemove(): void }) 
   const validationTone = probe?.state === "failed" ? "bad" : config.tone;
   const shownModules = details.modules.filter((module) => module.enabled);
   const behind = pack.version !== pack.latestVersion;
+  const { mayChange } = useAdminOnly();
 
   return (
     <>
@@ -288,15 +296,17 @@ function Overview({ view, details, onRemove }: TabProps & { onRemove(): void }) 
                 }
               />
             )}
-            <button
-              type="button"
-              className="cn-button ig-validate"
-              disabled={view.validation.running}
-              onClick={() => view.validate()}
-            >
-              <ConsoleIcon name="refresh" size={14} />
-              Validate now
-            </button>
+            {mayChange && (
+              <button
+                type="button"
+                className="cn-button ig-validate"
+                disabled={view.validation.running}
+                onClick={() => view.validate()}
+              >
+                <ConsoleIcon name="refresh" size={14} />
+                Validate now
+              </button>
+            )}
           </div>
           {/* What a check found shows once it ran here; the last stored one is summed up above. */}
           {view.validation.probe?.result && !view.validation.running && (
@@ -409,29 +419,33 @@ function Overview({ view, details, onRemove }: TabProps & { onRemove(): void }) 
               retention removes it.
             </HelpTip>
           </header>
-          <div className="ig-actions">
-            <button
-              type="button"
-              className="cn-button"
-              disabled={view.busy || !behind}
-              onClick={() => void view.setVersion(pack.latestVersion)}
-            >
-              {behind ? `Update to ${pack.latestVersion}` : `Update to ${pack.latestVersion} · current`}
-            </button>
-            {pack.previousVersion && pack.previousVersion !== pack.version && (
+          {!mayChange ? (
+            <p className="cn-empty">Only Admins update, roll back, or remove an integration.</p>
+          ) : (
+            <div className="ig-actions">
               <button
                 type="button"
-                className="cn-button ig-rollback"
-                disabled={view.busy}
-                onClick={() => pack.previousVersion && void view.setVersion(pack.previousVersion)}
+                className="cn-button"
+                disabled={view.busy || !behind}
+                onClick={() => void view.setVersion(pack.latestVersion)}
               >
-                Roll back to {pack.previousVersion}
+                {behind ? `Update to ${pack.latestVersion}` : `Update to ${pack.latestVersion} · current`}
               </button>
-            )}
-            <button type="button" className="cn-button ig-remove" disabled={view.busy} onClick={onRemove}>
-              Remove integration
-            </button>
-          </div>
+              {pack.previousVersion && pack.previousVersion !== pack.version && (
+                <button
+                  type="button"
+                  className="cn-button ig-rollback"
+                  disabled={view.busy}
+                  onClick={() => pack.previousVersion && void view.setVersion(pack.previousVersion)}
+                >
+                  Roll back to {pack.previousVersion}
+                </button>
+              )}
+              <button type="button" className="cn-button ig-remove" disabled={view.busy} onClick={onRemove}>
+                Remove integration
+              </button>
+            </div>
+          )}
         </section>
         <section className="cn-card" aria-labelledby="ig-steps-next">
           <header>
@@ -554,6 +568,7 @@ function Configuration({ view, details }: TabProps) {
   }));
   const [modules, setModules] = useState<IntegrationModule[] | null>(null);
   const [saved, setSaved] = useState(false);
+  const { mayChange } = useAdminOnly();
   const shown = modules ?? stored;
   const changed = modules !== null && JSON.stringify(modules) !== JSON.stringify(stored);
   const pack = details.package;
@@ -582,7 +597,7 @@ function Configuration({ view, details }: TabProps) {
             <ModuleRows
               catalog={catalog}
               modules={shown}
-              disabled={view.busy}
+              disabled={view.busy || !mayChange}
               onChange={(next) => {
                 setModules(next);
                 setSaved(false);
@@ -592,27 +607,29 @@ function Configuration({ view, details }: TabProps) {
             <p className="cn-empty">{error ? `Could not read the modules: ${error}` : "Reading the modules…"}</p>
           )}
         </div>
-        <footer className="ig-foot">
-          <span role="status">{saved ? "Saved. The agent applies it within a minute." : ""}</span>
-          <span className="ig-foot-buttons">
-            <button
-              type="button"
-              className="cn-button"
-              disabled={!changed || view.busy}
-              onClick={() => setModules(null)}
-            >
-              Undo
-            </button>
-            <button
-              type="button"
-              className="cn-button primary"
-              disabled={!changed || view.busy}
-              onClick={() => void save()}
-            >
-              Save changes
-            </button>
-          </span>
-        </footer>
+        {mayChange && (
+          <footer className="ig-foot">
+            <span role="status">{saved ? "Saved. The agent applies it within a minute." : ""}</span>
+            <span className="ig-foot-buttons">
+              <button
+                type="button"
+                className="cn-button"
+                disabled={!changed || view.busy}
+                onClick={() => setModules(null)}
+              >
+                Undo
+              </button>
+              <button
+                type="button"
+                className="cn-button primary"
+                disabled={!changed || view.busy}
+                onClick={() => void save()}
+              >
+                Save changes
+              </button>
+            </span>
+          </footer>
+        )}
       </section>
       <section className="cn-card" aria-labelledby="ig-connection">
         <header>

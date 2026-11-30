@@ -16,7 +16,7 @@ namespace Veyra.Alerting.Api;
 /// </summary>
 [ApiController]
 [Route("api/v1/alerts")]
-[Authorize(Policy = VeyraPolicies.Viewer)]
+[Authorize(Policy = AreaPolicies.AlertsView)]
 public sealed class AlertsController : ControllerBase
 {
     private const int _defaultDays = 30;
@@ -30,22 +30,26 @@ public sealed class AlertsController : ControllerBase
     private readonly AlertStore _store;
     private readonly IOptionsMonitor<AlertingOptions> _options;
     private readonly TimeProvider _clock;
+    private readonly ICallerAccess _access;
 
     /// <summary>Creates the controller. The Alerting module builds it, so its services can stay internal.</summary>
     /// <param name="details">Builds the details.</param>
     /// <param name="store">Lists the alerts.</param>
     /// <param name="options">The Alerting settings with the length of the history.</param>
     /// <param name="clock">The clock that decides what now is.</param>
+    /// <param name="access">The person's access, whose environments every answer keeps to (ADR 0047).</param>
     internal AlertsController(
         AlertDetailsBuilder details,
         AlertStore store,
         IOptionsMonitor<AlertingOptions> options,
-        TimeProvider clock)
+        TimeProvider clock,
+        ICallerAccess access)
     {
         _details = details;
         _store = store;
         _options = options;
         _clock = clock;
+        _access = access;
     }
 
     /// <summary>
@@ -177,13 +181,14 @@ public sealed class AlertsController : ControllerBase
                 Open: open,
                 Rules: rule,
                 Severity: severity,
-                Environment: string.IsNullOrEmpty(environment) ? null : environment,
+                Environments: _access.Current.Scope.Narrow(environment),
                 Kind: blockKind,
                 Block: q,
                 After: after,
                 Name: string.IsNullOrEmpty(block) ? null : block,
                 Part: string.IsNullOrEmpty(part) ? null : part,
-                WorstFirst: worstFirst),
+                WorstFirst: worstFirst,
+                Blocks: _access.Current.Scope.Blocks),
             cancellationToken);
 
         return Ok(new AlertListResponse(page.Items.Select(AlertListItemResponse.Of).ToList(), page.Next?.Encode()));
@@ -222,6 +227,7 @@ public sealed class AlertsController : ControllerBase
         }
 
         var now = _clock.GetUtcNow();
+        var environments = _access.Current.Scope.Narrow((string?)null);
         var open = new List<AlertListItemResponse>();
         AlertCursor? after = null;
 
@@ -235,9 +241,11 @@ public sealed class AlertsController : ControllerBase
                     Limit: _maxLimit,
                     Open: true,
                     Kind: AlertBlockKind.Database,
+                    Environments: environments,
                     Name: block,
                     WorstFirst: true,
-                    After: after),
+                    After: after,
+                    Blocks: _access.Current.Scope.Blocks),
                 cancellationToken);
             open.AddRange(page.Items.Select(AlertListItemResponse.Of));
             after = page.Next;
@@ -280,7 +288,8 @@ public sealed class AlertsController : ControllerBase
         var spans = await _store.ListSpansAsync(
             from,
             now,
-            string.IsNullOrEmpty(environment) ? null : environment,
+            _access.Current.Scope.Narrow(environment),
+            _access.Current.Scope.Blocks,
             cancellationToken);
 
         return Ok(AlertSummaries.Summarise(spans, from, now, _options.CurrentValue, zone));
@@ -360,7 +369,11 @@ public sealed class AlertsController : ControllerBase
             window = new AlertWindow(start, end);
         }
 
-        return await _details.BuildAsync(id, window, cancellationToken) is { } details ? Ok(details) : NotFound();
+        // An alert outside the person's environments or blocks is not found, as one that does not exist (ADR 0047).
+        return await _details.BuildAsync(id, window, cancellationToken) is { } details
+            && _access.Current.Scope.SeesBlock($"{details.Block.Kind}:{details.Environment}:{details.Block.Name}")
+            ? Ok(details.Hide(_access.Current))
+            : NotFound();
     }
 
     // The start of the period: midnight in the viewer's zone, the given number of days back, today counting as one.

@@ -12,7 +12,7 @@ namespace Veyra.Alerting.Api;
 /// </summary>
 [ApiController]
 [Route("api/v1/digest")]
-[Authorize(Policy = VeyraPolicies.Admin)]
+[Authorize(Policy = AreaPolicies.SettingsView)]
 public sealed class DigestController : ControllerBase
 {
     private readonly DigestBuilder _builder;

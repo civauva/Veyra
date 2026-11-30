@@ -1,5 +1,6 @@
 using Veyra.Core.Alerts;
 using Veyra.Core.Metrics;
+using Veyra.Core.Security;
 
 namespace Veyra.Agents.Tests;
 
@@ -45,6 +46,8 @@ internal sealed class FakeMetricSearch : IMetricSearch
     public Task<IReadOnlyList<MetricName>> ListNamesAsync(
         string? search,
         DateTimeOffset seenSince,
+        IReadOnlyList<string>? environments,
+        VisibleBlocks? blocks,
         CancellationToken cancellationToken) =>
         throw new NotSupportedException();
 

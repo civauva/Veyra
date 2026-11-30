@@ -32,6 +32,10 @@ internal static class TopologyLayout
     /// <param name="catalog">What people set by hand: systems, blocks' settings, and declared dependencies.</param>
     /// <param name="reads">Which agent reads which database server.</param>
     /// <param name="mayEdit">Whether the person asking may edit the topology.</param>
+    /// <param name="sees">
+    /// Whether the person sees a block, by its ID (ADR 0047); <see langword="null"/> for every one. A block they do not
+    /// see is left out with its edges, and an agent shows only beside a database server they see.
+    /// </param>
     /// <returns>The map.</returns>
     public static TopologyResponse Build(
         IReadOnlyList<CallCount> calls,
@@ -42,7 +46,8 @@ internal static class TopologyLayout
         string? focus,
         TopologyCatalog? catalog = null,
         IReadOnlyList<AgentRead>? reads = null,
-        bool mayEdit = false)
+        bool mayEdit = false,
+        Func<string, bool>? sees = null)
     {
         catalog ??= TopologyCatalog.Empty;
         reads ??= [];
@@ -294,13 +299,23 @@ internal static class TopologyLayout
             node => node.Kind != "service" ? "data" : callers[node.Id].Any() ? "services" : "entry",
             StringComparer.Ordinal);
 
-        TopologyFocusResponse? focused = null;
-        var shown = nodes.Keys.Where(id => !hidden.Contains(id)).ToHashSet(StringComparer.Ordinal);
+        // The blocks the person sees; an agent beside a database server they see (ADR 0047).
+        var visible = Seen(nodes, edges, sees);
 
-        if (focus is not null && nodes.ContainsKey(focus))
+        foreach (var id in hidden.Where(id => !visible.Contains(id)).ToList())
         {
-            var blast = Reach(focus, callers);
-            var suspects = Reach(focus, callees);
+            hidden.Remove(id);
+        }
+
+        TopologyFocusResponse? focused = null;
+        var shown = nodes.Keys
+            .Where(id => !hidden.Contains(id) && visible.Contains(id))
+            .ToHashSet(StringComparer.Ordinal);
+
+        if (focus is not null && nodes.ContainsKey(focus) && visible.Contains(focus))
+        {
+            var blast = Reach(focus, callers).Where(visible.Contains).ToHashSet(StringComparer.Ordinal);
+            var suspects = Reach(focus, callees).Where(visible.Contains).ToHashSet(StringComparer.Ordinal);
             focused = new TopologyFocusResponse(
                 focus,
                 [.. blast.Order(StringComparer.Ordinal)],
@@ -311,7 +326,8 @@ internal static class TopologyLayout
                 .Select(edge => edge.To == focus ? edge.From : edge.To);
             shown =
             [
-                .. new[] { focus }.Concat(blast).Concat(suspects).Concat(readers).Where(id => !hidden.Contains(id)),
+                .. new[] { focus }.Concat(blast).Concat(suspects).Concat(readers)
+                    .Where(id => !hidden.Contains(id) && visible.Contains(id)),
             ];
         }
 
@@ -399,6 +415,25 @@ internal static class TopologyLayout
         }
 
         return reached;
+    }
+
+    // The blocks the person sees, and each agent that reads a database server they see: its reads follow the server.
+    private static HashSet<string> Seen(
+        Dictionary<string, Draft> nodes,
+        Dictionary<string, EdgeDraft> edges,
+        Func<string, bool>? sees)
+    {
+        if (sees is null)
+        {
+            return [.. nodes.Keys];
+        }
+
+        var seen = nodes.Keys.Where(sees).ToHashSet(StringComparer.Ordinal);
+        seen.UnionWith(edges.Values
+            .Where(edge => edge.Source == "agents" && seen.Contains(edge.To))
+            .Select(edge => edge.From));
+
+        return seen;
     }
 
     private static string NameOf(Dictionary<string, Draft> nodes, string id) =>

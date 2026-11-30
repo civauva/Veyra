@@ -1,7 +1,9 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
 import { api } from "../api/client";
-import type { Role, UserSummary } from "../api/types";
+import type { Role, Team, UserSummary } from "../api/types";
+import { AccessIcon } from "./AccessIcon";
+import { areaSummary } from "./accessWords";
 import { MadePassword } from "./MadePassword";
 import { newPassword } from "./passwords";
 import { closeOnEscape } from "./ResetPasswordDialog";
@@ -9,6 +11,8 @@ import { roleReach, roles } from "./userFormat";
 
 /** Props for {@link AddUserPanel}. */
 interface AddUserPanelProps {
+  /** Every team, to put the person in (ADR 0047). */
+  teams: Team[];
   /** Called with the new person. */
   onAdded(person: UserSummary): void;
   /** Closes the panel. */
@@ -16,17 +20,18 @@ interface AddUserPanelProps {
 }
 
 /**
- * Adds a person: email, name, team, how far in they reach, and a first password Veyra makes up. Veyra sends no
- * email, so the Admin hands the password over.
+ * Adds a person: email, name, how far in they reach, the teams that decide what they see (ADR 0047), and a
+ * first password Veyra makes up. Veyra sends no email, so the Admin hands the password over. No team is chosen at
+ * first: a person in none sees nothing until added to one.
  */
-export function AddUserPanel({ onAdded, onClose }: AddUserPanelProps) {
+export function AddUserPanel({ teams, onAdded, onClose }: AddUserPanelProps) {
   const titleId = useId();
   const roleName = useId();
   const first = useRef<HTMLInputElement>(null);
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
-  const [team, setTeam] = useState("");
   const [role, setRole] = useState<Role>("Viewer");
+  const [chosen, setChosen] = useState<string[]>([]);
   const [password, setPassword] = useState(newPassword);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -49,7 +54,7 @@ export function AddUserPanel({ onAdded, onClose }: AddUserPanelProps) {
           displayName: name.trim(),
           role,
           password,
-          team: team.trim() || null,
+          teams: chosen,
         }),
       );
     } catch (failure) {
@@ -88,15 +93,6 @@ export function AddUserPanel({ onAdded, onClose }: AddUserPanelProps) {
               Shown in the top bar and on the badges. Left empty, the email is used.
             </small>
           </div>
-          <label>
-            Team
-            <input
-              value={team}
-              maxLength={100}
-              placeholder="For example Payments"
-              onChange={(event) => setTeam(event.target.value)}
-            />
-          </label>
           <fieldset className="rungs">
             <legend>How far in</legend>
             {roles.map((option) => (
@@ -108,6 +104,40 @@ export function AddUserPanel({ onAdded, onClose }: AddUserPanelProps) {
               </label>
             ))}
           </fieldset>
+          {teams.length > 0 && (
+            <fieldset className="acc-pick">
+              <legend>Teams</legend>
+              {teams.map((one) => {
+                const summary = areaSummary(one);
+
+                return (
+                  <label key={one.id} className={chosen.includes(one.id) ? "on" : undefined}>
+                    <input
+                      type="checkbox"
+                      checked={chosen.includes(one.id)}
+                      onChange={(event) =>
+                        setChosen((now) =>
+                          event.target.checked ? [...now, one.id] : now.filter((id) => id !== one.id),
+                        )
+                      }
+                    />
+                    <span>
+                      <b>{one.name}</b>
+                      <small>
+                        {summary.head} · {summary.tail}
+                      </small>
+                    </span>
+                  </label>
+                );
+              })}
+              {chosen.length === 0 && role !== "Admin" && (
+                <p className="acc-hint warn">
+                  <AccessIcon name="warn" size={14} />
+                  No team: sees nothing until added to one.
+                </p>
+              )}
+            </fieldset>
+          )}
           <div className="people-field">
             <span>First password</span>
             <MadePassword

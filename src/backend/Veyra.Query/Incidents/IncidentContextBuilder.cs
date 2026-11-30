@@ -3,9 +3,11 @@ using Veyra.Core.Activity;
 using Veyra.Core.Alerts;
 using Veyra.Core.Jobs;
 using Veyra.Core.Metrics;
+using Veyra.Core.Security;
 using Veyra.Core.Telemetry;
 using Veyra.Core.Traces;
 using Veyra.Query.Incidents.Api;
+using Veyra.Query.Sensitive;
 
 namespace Veyra.Query.Incidents;
 
@@ -59,13 +61,43 @@ internal sealed class IncidentContextBuilder(
 
     /// <summary>Gathers the context of one incident.</summary>
     /// <param name="id">The incident's ID.</param>
+    /// <param name="access">
+    /// The person's access (ADR 0047): the environments and blocks they see, and what their teams hide, which is
+    /// masked.
+    /// </param>
     /// <param name="cancellationToken">Cancels the reads.</param>
-    /// <returns>The context, or <see langword="null"/> when there is no incident with this ID.</returns>
-    public async Task<IncidentContextResponse?> BuildAsync(Guid id, CancellationToken cancellationToken)
+    /// <returns>
+    /// The context, or <see langword="null"/> when there is no incident with this ID, or it is of an environment the
+    /// person does not see.
+    /// </returns>
+    public async Task<IncidentContextResponse?> BuildAsync(
+        Guid id,
+        CallerAccess access,
+        CancellationToken cancellationToken)
     {
-        if (await incidents.GetAsync(id, cancellationToken) is not { } incident)
+        ArgumentNullException.ThrowIfNull(access);
+
+        var scope = access.Scope;
+
+        if (await incidents.GetAsync(id, cancellationToken) is not { } incident || !scope.Sees(incident.Environment))
         {
             return null;
+        }
+
+        // Only the alerts about blocks the person sees (ADR 0047); an incident with none of them is, for them, not
+        // there.
+        if (scope.Blocks is not null)
+        {
+            incident = incident with
+            {
+                Alerts = [.. incident.Alerts.Where(alert =>
+                    scope.SeesBlock(alert.Subject.Kind, alert.Environment, alert.Subject.Name))],
+            };
+
+            if (incident.Alerts.Count == 0)
+            {
+                return null;
+            }
         }
 
         var now = clock.GetUtcNow();
@@ -74,7 +106,7 @@ internal sealed class IncidentContextBuilder(
         var environment = incident.Environment;
 
         // The parts read different stores and need nothing of each other, so they are read side by side.
-        var path = PathAsync(incident, affected, window, cancellationToken);
+        var path = PathAsync(incident, affected, window, access, cancellationToken);
         var signals = _signals.ReadAsync(affected, environment, window, cancellationToken);
         var charts = _charts.ReadAsync(affected, environment, window, cancellationToken);
         var records = _logs.ReadAsync(affected, environment, window, cancellationToken);
@@ -84,15 +116,17 @@ internal sealed class IncidentContextBuilder(
 
         var (executionPath, exception) = await path;
 
-        return new IncidentContextResponse(
-            window.From,
-            window.To,
-            executionPath,
-            exception,
-            await signals,
-            await charts,
-            await records,
-            await components);
+        return IncidentMasks.Hide(
+            new IncidentContextResponse(
+                window.From,
+                window.To,
+                executionPath,
+                exception,
+                await signals,
+                await charts,
+                await records,
+                IncidentComponents.Seen(await components, environment, scope)),
+            access);
     }
 
     // A service's failing trace first; a failed job run when no trace says more; the logs for the exception last.
@@ -100,6 +134,7 @@ internal sealed class IncidentContextBuilder(
         IncidentState incident,
         IReadOnlyList<AlertSubject> affected,
         IncidentWindow window,
+        CallerAccess access,
         CancellationToken cancellationToken)
     {
         var services = affected
@@ -113,7 +148,7 @@ internal sealed class IncidentContextBuilder(
 
         if (services.Count > 0)
         {
-            (path, exception) = await TraceAsync(services, environments, window, cancellationToken);
+            (path, exception) = await TraceAsync(services, environments, window, access, cancellationToken);
         }
 
         if (path is null)
@@ -183,8 +218,10 @@ internal sealed class IncidentContextBuilder(
         IReadOnlyList<string> services,
         IReadOnlyList<string>? environments,
         IncidentWindow window,
+        CallerAccess access,
         CancellationToken cancellationToken)
     {
+        var scope = access.Scope;
         var failing = await traces.ListAsync(
             new TraceQuery(
                 window.From,
@@ -199,7 +236,12 @@ internal sealed class IncidentContextBuilder(
 
         foreach (var trace in failing.Items)
         {
-            var spans = await traces.GetTraceAsync(trace.TraceId, trace.Start, cancellationToken);
+            // Only the spans of the blocks the person sees, as the trace itself shows them (ADR 0047).
+            var spans = (await traces.GetTraceAsync(trace.TraceId, trace.Start, cancellationToken))
+                .Where(span => scope.SeesBlock(AlertBlockKind.Service, span.Environment, span.ServiceName)
+                    || (span.HostName is not null
+                        && scope.SeesBlock(AlertBlockKind.Host, span.Environment, span.HostName)))
+                .ToList();
 
             if (spans.Count == 0)
             {
@@ -217,7 +259,15 @@ internal sealed class IncidentContextBuilder(
             }
         }
 
-        return chosen is { } best ? (IncidentPaths.Trace(best.TraceId, best.Spans), best.Exception) : (null, null);
+        if (chosen is not { } best)
+        {
+            return (null, null);
+        }
+
+        // A database span named after its statement is named otherwise when the person's teams hide SQL text.
+        return (
+            IncidentPaths.Trace(best.TraceId, [.. best.Spans.Select(span => TraceMasks.Named(span, access))]),
+            best.Exception);
     }
 
     private async Task<ObservedExceptionResponse?> LogExceptionAsync(

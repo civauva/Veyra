@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Time.Testing;
 using Veyra.Core.Alerts;
 using Veyra.Core.Metrics;
+using Veyra.Core.Security;
 using Veyra.Core.Telemetry;
 using Veyra.Query.Metrics;
 
@@ -104,7 +105,7 @@ public class ContainerViewTests
         Add("container.cpu.utilization", "db-proxy", "web-01", _ => 1);
         Add("container.cpu.utilization", "elsewhere", "web-02", _ => 50);
 
-        var view = (await Builder().HostAsync("web-01", "1h", CancellationToken.None))!;
+        var view = (await Builder().HostAsync("web-01", "1h", ReadScope.Everything, CancellationToken.None))!;
 
         Assert.Equal(["db-proxy", "shop-api"], view.Containers.Select(container => container.Name));
         var shop = view.Containers[1];

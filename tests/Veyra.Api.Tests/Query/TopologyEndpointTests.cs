@@ -65,12 +65,13 @@ public class TopologyEndpointTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task SaveCatalog_Editor_SavesIt_AndTheMapShowsIt()
+    public async Task SaveCatalog_Admin_SavesIt_AndTheMapShowsIt()
     {
         await using var factory = await VeyraApiFactory.CreateAsync(postgres);
         using var admin = await factory.CreateAdminClientAsync();
         var catalog = new
         {
+            version = 0L,
             systems = new[] { new { id = "sys-1", name = "Shop", criticality = "critical" } },
             nodes = new[]
             {
@@ -117,7 +118,7 @@ public class TopologyEndpointTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task SaveCatalog_BadCatalog_Returns400WithWhy_AndAViewerIsForbidden()
+    public async Task SaveCatalog_BadCatalog_Returns400WithWhy_AndAnEditorIsForbidden()
     {
         await using var factory = await VeyraApiFactory.CreateAsync(postgres);
         using var admin = await factory.CreateAdminClientAsync();
@@ -125,13 +126,14 @@ public class TopologyEndpointTests(PostgresFixture postgres)
             "/api/v1/users",
             new
             {
-                email = "viewer@example.com",
-                displayName = "Viewer",
-                role = "Viewer",
+                email = "editor@example.com",
+                displayName = "Editor",
+                role = "Editor",
+                teams = new[] { VeyraApiFactory.EveryoneTeam },
                 password = "another long secret",
             });
         user.EnsureSuccessStatusCode();
-        using var viewer = await factory.CreateSignedInClientAsync("viewer@example.com", "another long secret");
+        using var editor = await factory.CreateSignedInClientAsync("editor@example.com", "another long secret");
         var looping = new
         {
             systems = Array.Empty<object>(),
@@ -150,8 +152,8 @@ public class TopologyEndpointTests(PostgresFixture postgres)
         };
 
         using var bad = await admin.PutAsJsonAsync("/api/v1/topology/catalog", looping);
-        using var forbidden = await viewer.PutAsJsonAsync("/api/v1/topology/catalog", looping);
-        var map = await viewer.GetFromJsonAsync<JsonElement>("/api/v1/topology");
+        using var forbidden = await editor.PutAsJsonAsync("/api/v1/topology/catalog", looping);
+        var map = await editor.GetFromJsonAsync<JsonElement>("/api/v1/topology");
 
         Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
         Assert.Contains("itself", await bad.Content.ReadAsStringAsync(), StringComparison.Ordinal);

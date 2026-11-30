@@ -166,6 +166,28 @@ internal sealed class SettingStore(
             _ => SettingChangeKind.Changed,
         };
 
+        await RecordSubjectAsync(change, kind, author, cancellationToken);
+    }
+
+    /// <summary>
+    /// Records a change to something that is not a setting, such as the default Overview board (ADR 0046), with the
+    /// kind the history shows for it, such as <see cref="SettingChangeKind.Reset"/>. The settings version stays where
+    /// it was.
+    /// </summary>
+    /// <param name="change">The change; its own kind is replaced by <paramref name="kind"/>.</param>
+    /// <param name="kind">The kind the history shows.</param>
+    /// <param name="author">Who made it.</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    /// <returns>A task that completes once the change is recorded.</returns>
+    public async Task RecordSubjectAsync(
+        MonitoringChange change,
+        SettingChangeKind kind,
+        SettingAuthor author,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        ArgumentNullException.ThrowIfNull(author);
+
         await using var command = dataSource.CreateCommand(
             """
             INSERT INTO access.setting_change

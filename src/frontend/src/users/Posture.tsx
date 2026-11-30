@@ -11,13 +11,15 @@ interface PostureProps {
   policy: SecondFactorPolicy | null;
   /** Sets who must use a second factor. */
   onPolicy(policy: SecondFactorPolicy): void;
+  /** Whether the rule may be changed here, which only Admins may (ADR 0047); true when left out. */
+  mayChange?: boolean;
 }
 
 /**
  * How well the accounts are protected, at a glance: rings for second factors, recent sign-ins, and Admins with a
  * second factor, next to the rule for who must use one (ADR 0011).
  */
-export function Posture({ posture, policy, onPolicy }: PostureProps) {
+export function Posture({ posture, policy, onPolicy, mayChange = true }: PostureProps) {
   const policyName = useId();
 
   return (
@@ -55,7 +57,7 @@ export function Posture({ posture, policy, onPolicy }: PostureProps) {
           "furthest, so each of them should have one."
         }
       />
-      <fieldset className="posture-policy">
+      <fieldset className="posture-policy" disabled={!mayChange}>
         <legend>Second factor required for</legend>
         <div className="segments">
           {(["Nobody", "Admins", "Everyone"] as const).map((option) => (

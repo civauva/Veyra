@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Veyra.Alerting.Alerts;
 using Veyra.Core.Activity;
@@ -128,7 +129,14 @@ public class OverviewEndpointTests(PostgresFixture postgres, ITestOutputHelper o
         using var admin = await factory.CreateAdminClientAsync();
         using var created = await admin.PostAsJsonAsync(
             "/api/v1/users",
-            new { email = "ana@example.com", displayName = "Ana", role = "Viewer", password = _password });
+            new
+            {
+                email = "ana@example.com",
+                displayName = "Ana",
+                role = "Viewer",
+                password = _password,
+                teams = new[] { VeyraApiFactory.EveryoneTeam },
+            });
         created.EnsureSuccessStatusCode();
         using var viewer = await factory.CreateSignedInClientAsync("ana@example.com", _password);
 
@@ -138,6 +146,53 @@ public class OverviewEndpointTests(PostgresFixture postgres, ITestOutputHelper o
         Assert.Contains("\"collectors\":null", json, StringComparison.Ordinal);
         Assert.Null(overview!.Collectors);
         Assert.NotNull(overview.Figures);
+    }
+
+    [Fact]
+    public async Task Overview_TilesAsked_BuildsOnlyTheirParts()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        await SeedAsync(factory);
+
+        var json = await admin.GetFromJsonAsync<JsonElement>(
+            "/api/v1/overview?environment=production&range=1h&tiles=activity,pipelines");
+
+        Assert.Equal(
+            [JsonValueKind.Null, JsonValueKind.Null, JsonValueKind.Null, JsonValueKind.Null, JsonValueKind.Null],
+            new[] { "figures", "ingestion", "hostTrends", "collectors", "databases" }
+                .Select(part => json.GetProperty(part).ValueKind));
+        Assert.Equal(60, json.GetProperty("activity").GetProperty("points").GetArrayLength());
+        Assert.Equal(2, json.GetProperty("pipelines").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task Overview_TilesWithoutParts_AnswersOnlyTheWindow()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+
+        var json = await admin.GetFromJsonAsync<JsonElement>(
+            "/api/v1/overview?range=1h&tiles=needs,applications,infrastructure");
+
+        Assert.All(
+            new[] { "figures", "activity", "ingestion", "hostTrends", "pipelines", "collectors", "databases" },
+            part => Assert.Equal(JsonValueKind.Null, json.GetProperty(part).ValueKind));
+        Assert.Equal(JsonValueKind.String, json.GetProperty("to").ValueKind);
+    }
+
+    [Theory]
+    [InlineData("weather")]
+    [InlineData("activity,Figures")]
+    public async Task Overview_UnknownTile_IsAProblem(string tiles)
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+
+        using var response = await admin.GetAsync(new Uri($"/api/v1/overview?tiles={tiles}", UriKind.Relative));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
     }
 
     [Theory]

@@ -165,6 +165,43 @@ public class MetricStoreTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task FindSeriesAsync_Environments_KeepsOnlyTheirSeriesAndNoneWithout()
+    {
+        await using var database = await CreateAsync();
+        var store = Store(database);
+        await store.WriteAsync(
+            [
+                Cpu("user", 1, _noon),
+                Cpu("user", 1, _noon) with
+                {
+                    HostName = "db-01",
+                    ResourceAttributes = Host("db-01"),
+                    Environment = null,
+                },
+                Cpu("user", 1, _noon) with
+                {
+                    HostName = "db-02",
+                    ResourceAttributes = Host("db-02"),
+                    Environment = "staging",
+                },
+            ],
+            CancellationToken.None);
+        var since = _noon.AddHours(-1);
+
+        var production = await store.FindSeriesAsync(
+            new MetricSeriesQuery(since, Environments: ["production"]),
+            default);
+        var nothing = await store.FindSeriesAsync(new MetricSeriesQuery(since, Environments: []), default);
+        var names = await store.ListNamesAsync(null, since, ["staging"], null, CancellationToken.None);
+        var noNames = await store.ListNamesAsync(null, since, [], null, CancellationToken.None);
+
+        Assert.Equal("web-01", Assert.Single(production).HostName);
+        Assert.Empty(nothing);
+        Assert.Equal(1, Assert.Single(names).Series);
+        Assert.Empty(noNames);
+    }
+
+    [Fact]
     public async Task FindSeriesAsync_Block_MatchesTheDatabaseServerAndKeepsHostsApart()
     {
         await using var database = await CreateAsync();
@@ -299,9 +336,9 @@ public class MetricStoreTests(PostgresFixture postgres)
             ],
             CancellationToken.None);
 
-        var all = await store.ListNamesAsync(null, _noon.AddHours(-1), CancellationToken.None);
-        var searched = await store.ListNamesAsync("CPU", _noon.AddHours(-1), CancellationToken.None);
-        var wildcard = await store.ListNamesAsync("_", _noon.AddHours(-1), CancellationToken.None);
+        var all = await store.ListNamesAsync(null, _noon.AddHours(-1), null, null, CancellationToken.None);
+        var searched = await store.ListNamesAsync("CPU", _noon.AddHours(-1), null, null, CancellationToken.None);
+        var wildcard = await store.ListNamesAsync("_", _noon.AddHours(-1), null, null, CancellationToken.None);
 
         Assert.Equal(["http_server", "system.cpu.time"], all.Select(name => name.Name));
         var cpu = Assert.Single(searched);

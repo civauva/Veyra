@@ -7,6 +7,7 @@ import type * as client from "../api/client";
 import { api, ApiError } from "../api/client";
 import { App } from "../app/App";
 import { SessionProvider } from "../session/SessionProvider";
+import { previewSession, sessionWith, settingsViewerAccess } from "../users/testAccess";
 import { channels, emailServer, onCall, opsAlerts } from "./testChannels";
 
 vi.mock("../api/client", async (importOriginal) => {
@@ -269,5 +270,43 @@ describe("NotificationsScreen", () => {
     expect(await screen.findByRole("navigation", { name: "Main" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Notifications" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Notifications" })).not.toBeInTheDocument();
+  });
+
+  describe("for a person who may only read Settings (ADR 0047)", () => {
+    it("shows the channels as they stand, with nothing to add, switch, test, edit, or delete", async () => {
+      vi.mocked(api.currentSession).mockResolvedValue({
+        ...sessionWith("Editor", settingsViewerAccess),
+        look: admin.look,
+      });
+      renderScreen();
+
+      const ops = await screen.findByRole("article", { name: "#ops-alerts" });
+      expect(screen.getByRole("note")).toHaveTextContent("Only Admins change these settings.");
+      expect(within(ops).getByRole("switch", { name: "#ops-alerts switched on" })).toBeChecked();
+      expect(within(ops).getByRole("switch", { name: "#ops-alerts switched on" })).toBeDisabled();
+      expect(screen.queryByRole("button", { name: "+ Add channel" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Send test" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+    });
+
+    it("says that a preview changes nothing", async () => {
+      vi.mocked(api.currentSession).mockResolvedValue({ ...previewSession(), look: admin.look });
+      renderScreen();
+
+      expect(await screen.findByRole("article", { name: "#ops-alerts" })).toBeVisible();
+      expect(screen.getByRole("note")).toHaveTextContent("Read-only preview — nothing can be changed.");
+      expect(screen.queryByRole("button", { name: "+ Add channel" })).not.toBeInTheDocument();
+    });
+
+    it("keeps every control for an Admin", async () => {
+      renderScreen();
+
+      const ops = await screen.findByRole("article", { name: "#ops-alerts" });
+      expect(within(ops).getByRole("switch", { name: "#ops-alerts switched on" })).toBeEnabled();
+      expect(within(ops).getByRole("button", { name: "Send test" })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "+ Add channel" })).toBeVisible();
+      expect(screen.queryByRole("note")).not.toBeInTheDocument();
+    });
   });
 });

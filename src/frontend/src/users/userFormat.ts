@@ -171,11 +171,11 @@ export function eventText(event: UserEvent): string {
   }
 }
 
-/** What each role adds, in the words the Users screen uses. */
+/** What each role adds, in the words the Users screen uses; teams decide where (ADR 0047). */
 export const roleReach: Record<Role, string> = {
-  Viewer: "reads everything",
-  Editor: "also rules, dashboards",
-  Admin: "also users, keys",
+  Viewer: "reads what their teams open",
+  Editor: "also changes, where teams allow",
+  Admin: "everything, users and teams",
 };
 
 /** The roles from the widest to the innermost. */

@@ -210,6 +210,56 @@ public class TopologyLayoutTests
         Assert.True(map.MayEdit);
     }
 
+    [Fact]
+    public void Build_PersonWhoSeesSomeBlocks_KeepsThemAndOnlyEdgesBetweenThem()
+    {
+        var blocks = new[] { Block(TelemetryBlock.Database("microsoft.sql_server", "sql-01"), "sql-host") };
+        var reads = new[] { new AgentRead("Office", "sql-host", "microsoft.sql_server", "sql-01", "production") };
+        string[] seen =
+        [
+            "service:production:orders-api",
+            "service:production:payments-api",
+            "database:production:microsoft.sql_server sql-01",
+        ];
+
+        var map = TopologyLayout.Build(
+            _shop,
+            blocks,
+            [],
+            _from,
+            _to,
+            null,
+            reads: reads,
+            sees: seen.Contains);
+
+        Assert.Equal(
+            [.. seen.Append("agent::Office").Order(StringComparer.Ordinal)],
+            map.Nodes.Select(node => node.Id).Order(StringComparer.Ordinal));
+        Assert.Equal(
+            [
+                "agent::Office->database:production:microsoft.sql_server sql-01#reads",
+                "service:production:orders-api->service:production:payments-api",
+            ],
+            map.Edges.Select(edge => edge.Id).Order(StringComparer.Ordinal));
+        Assert.Equal(4, map.Summary.Nodes);
+    }
+
+    [Fact]
+    public void Build_FocusOnABlockNotSeen_IsNoFocus()
+    {
+        var map = TopologyLayout.Build(
+            _shop,
+            [],
+            [],
+            _from,
+            _to,
+            "service:production:storefront",
+            sees: id => id == "service:production:orders-api");
+
+        Assert.Null(map.Focus);
+        Assert.Equal(["service:production:orders-api"], map.Nodes.Select(node => node.Id));
+    }
+
     private static TopologyResponse Build(
         IReadOnlyList<CallCount> calls,
         IReadOnlyList<MetricBlockSeen>? blocks = null,

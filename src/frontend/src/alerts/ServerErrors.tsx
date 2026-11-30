@@ -1,6 +1,7 @@
 import type { AlertDetails, ServerError } from "../api/types";
 import { HelpTip } from "../ui/HelpTip";
 import { atMoment } from "./alertFormat";
+import { SensitiveText } from "../ui/HiddenValue";
 
 /** Props for {@link ServerErrors}. */
 interface ServerErrorsProps {
@@ -37,13 +38,15 @@ export function ServerErrors({ alert, errors }: ServerErrorsProps) {
         <p className="fine">None of them is stored any more; the server&apos;s Events tab shows what is left.</p>
       ) : (
         <ol className="server-errors">
-          {errors.map((error) => (
-            <li key={`${error.at}-${error.error}-${error.message}`}>
+          {errors.map((error, index) => (
+            <li key={`${index}-${error.at}-${error.error}`}>
               <time dateTime={error.at}>{atMoment(error.at, alert.resolvedAt ?? alert.updatedAt)}</time>
               <b>
                 Error {error.error} · severity {error.severity}
               </b>
-              <span>{error.message}</span>
+              <span>
+                <SensitiveText value={error.message} />
+              </span>
             </li>
           ))}
         </ol>

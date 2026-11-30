@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Time.Testing;
 using Veyra.Core.Metrics;
+using Veyra.Core.Security;
 using Veyra.Query.Metrics;
 using static Veyra.Query.Tests.Metrics.MetricTestData;
 
@@ -23,7 +24,11 @@ public class HostProgramsTests
         AddProgram("chrome.exe", minute => 3e9 + (minute * 0.5e9), cpuPerSecond: 0.2, processes: 31);
         AddProgram("devenv.exe", _ => 3e9, cpuPerSecond: 0.1, processes: 1);
 
-        var programs = (await Builder().HostAsync("web-01", "1h", CancellationToken.None))!.Programs!;
+        var programs = (await Builder().HostAsync(
+            "web-01",
+            "1h",
+            ReadScope.Everything,
+            CancellationToken.None))!.Programs!;
 
         Assert.Equal(["sqlservr.exe", "chrome.exe", "devenv.exe"], programs.Programs.Select(program => program.Name));
         var chrome = programs.Programs[1];
@@ -47,7 +52,11 @@ public class HostProgramsTests
             AddProgram($"program-{index:D2}", _ => memory, cpuPerSecond: 0, processes: 1);
         }
 
-        var programs = (await Builder().HostAsync("web-01", "1h", CancellationToken.None))!.Programs!;
+        var programs = (await Builder().HostAsync(
+            "web-01",
+            "1h",
+            ReadScope.Everything,
+            CancellationToken.None))!.Programs!;
 
         Assert.Equal(HostProgramView.Shown, programs.Programs.Count);
         Assert.Equal("program-22", programs.Programs[0].Name);
@@ -61,7 +70,7 @@ public class HostProgramsTests
         AddProgram("sqlservr.exe", _ => 14e9, cpuPerSecond: 0.1, processes: 1, host: "db-02");
         AddCpu("user", 1, "0");
 
-        var view = (await Builder().HostAsync("web-01", "1h", CancellationToken.None))!;
+        var view = (await Builder().HostAsync("web-01", "1h", ReadScope.Everything, CancellationToken.None))!;
 
         Assert.Null(view.Programs);
     }
@@ -71,7 +80,7 @@ public class HostProgramsTests
     {
         AddProgram("sqlservr.exe", _ => 14e9, cpuPerSecond: 0.1, processes: 1);
 
-        var view = await Builder().HostAsync("web-01", "1h", CancellationToken.None);
+        var view = await Builder().HostAsync("web-01", "1h", ReadScope.Everything, CancellationToken.None);
 
         Assert.NotNull(view);
         Assert.Equal("sqlservr.exe", Assert.Single(view.Programs!.Programs).Name);

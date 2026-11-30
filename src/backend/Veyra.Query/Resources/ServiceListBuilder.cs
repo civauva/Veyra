@@ -82,15 +82,20 @@ internal sealed class ServiceListBuilder(
                 Names: [MetricNames.RequestDuration],
                 Environment: query.Chosen,
                 Limit: _maxDurationSeries,
-                BlockNameContains: query.Needle),
+                BlockNameContains: query.Needle,
+                Environments: query.Visible,
+                Blocks: query.Blocks),
             cancellationToken);
         var reading = alerts.ListAsync(now, cancellationToken);
 
         await Task.WhenAll(listing, finding, reading);
 
-        var health = new ResourceHealth(await reading);
+        // Only what the person sees: their environments' alerts, blocks, and series (ADR 0047).
+        var health = new ResourceHealth([.. (await reading).Where(alert =>
+            query.SeesBlock(alert.Subject.Kind, alert.Environment, alert.Subject.Name))]);
         var onHost = string.IsNullOrWhiteSpace(host) ? null : host.Trim();
         var known = (await listing)
+            .Where(block => query.SeesBlock(block.Block.Kind, block.Environment, block.Block.Name))
             .Where(block => query.Holds(block.Environment, everywhereWithout: false) && query.Matches(block.Block.Name))
             .Where(block => onHost is null || block.Hosts.Contains(onHost, StringComparer.OrdinalIgnoreCase))
             .Select(block => (

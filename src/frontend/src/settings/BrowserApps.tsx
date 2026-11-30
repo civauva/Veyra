@@ -3,6 +3,7 @@ import { Link } from "react-router";
 
 import { api } from "../api/client";
 import type { BrowserApp, BrowserAppInput, BrowserAppKey } from "../api/types";
+import { useAdminOnly } from "../session/useAdminOnly";
 import { HelpTip } from "../ui/HelpTip";
 import { ago } from "./monitoringFormat";
 
@@ -61,6 +62,7 @@ export function BrowserApps() {
   const [shownKey, setShownKey] = useState<BrowserAppKey | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => new Date());
+  const { mayChange } = useAdminOnly();
 
   const load = useCallback(
     () =>
@@ -115,11 +117,13 @@ export function BrowserApps() {
             app&apos;s own service and environment, without personal data.
           </HelpTip>
         </div>
-        <div className="monitor-adds">
-          <button type="button" className="button primary" onClick={() => setEditing({ app: null })}>
-            + Add browser app
-          </button>
-        </div>
+        {mayChange && (
+          <div className="monitor-adds">
+            <button type="button" className="button primary" onClick={() => setEditing({ app: null })}>
+              + Add browser app
+            </button>
+          </div>
+        )}
       </div>
 
       {error && (
@@ -159,7 +163,7 @@ export function BrowserApps() {
             <Traffic app={app} />
           </div>
           <div className="monitor-actions">
-            {confirming?.id === app.id ? (
+            {!mayChange ? null : confirming?.id === app.id ? (
               <>
                 <button
                   type="button"

@@ -2,9 +2,13 @@ import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 
 import { api } from "../api/client";
-import type { Role, UserDetail } from "../api/types";
+import type { Role, Team, UserDetail } from "../api/types";
 import { HelpTip } from "../ui/HelpTip";
+import { AccessIcon } from "./AccessIcon";
+import { TeamChip } from "./AccessParts";
+import { firstName, teamsOf } from "./accessWords";
 import { Avatar } from "./Avatar";
+import { ChangeTeamsDialog } from "./ChangeTeamsDialog";
 import { ResetPasswordDialog } from "./ResetPasswordDialog";
 import { SignInDays, SignInList, SessionList } from "./SignInViews";
 import { eventText, formatSince, formatWhen, outcomeText, roleReach, roles } from "./userFormat";
@@ -18,6 +22,12 @@ interface PersonPanelProps {
   id: string;
   /** Whether the person is the signed-in Admin, who cannot change their own role or switch themselves off here. */
   isYou: boolean;
+  /** Whether the signed-in person is an Admin; anyone else whose teams open Users reads the panel only (ADR 0047). */
+  admin: boolean;
+  /** Every team, for the person's teams; null before they arrive. */
+  teams: Team[] | null;
+  /** Called after the person's teams changed, so the lists refresh. */
+  onTeamsChanged(): void;
   /** The open tab. */
   tab: PersonTab;
   /** Opens a tab. */
@@ -31,16 +41,28 @@ interface PersonPanelProps {
 }
 
 /**
- * One person in detail (ADR 0011): role and team, password, second factor, and whether they can sign in; their
- * sign-ins, open sessions, and the history of the account. A side panel on wide screens, a sheet on smaller ones.
+ * One person in detail (ADR 0011): their role, their teams and the way to their effective access (ADR 0047),
+ * password, second factor, and whether they can sign in; their sign-ins, open sessions, and the history of the account.
+ * A side panel on wide screens, a sheet on smaller ones. Only Admins change anything here.
  */
-export function PersonPanel({ id, isYou, tab, onTab, onClose, onChanged, now }: PersonPanelProps) {
+export function PersonPanel({
+  id,
+  isYou,
+  admin,
+  teams,
+  onTeamsChanged,
+  tab,
+  onTab,
+  onClose,
+  onChanged,
+  now,
+}: PersonPanelProps) {
   const titleId = useId();
   const [detail, setDetail] = useState<UserDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [resetting, setResetting] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
-  const [team, setTeam] = useState("");
+  const [changingTeams, setChangingTeams] = useState(false);
 
   // The parent keys the panel by person, so opening someone else starts from an empty panel.
   const load = useCallback(
@@ -49,7 +71,6 @@ export function PersonPanel({ id, isYou, tab, onTab, onClose, onChanged, now }: 
         .user(id)
         .then((loaded) => {
           setDetail(loaded);
-          setTeam(loaded.user.team ?? "");
           setError(null);
         })
         .catch((failure: unknown) => setError(messageOf(failure))),
@@ -103,7 +124,6 @@ export function PersonPanel({ id, isYou, tab, onTab, onClose, onChanged, now }: 
           state={person.disabled ? "off" : locked ? "locked" : "active"}
           size="large"
         />
-        {person.team && <span className="person-team">{person.team}</span>}
         <h2 id={titleId}>{person.displayName}</h2>
         <small>{person.email}</small>
         {locked && (
@@ -152,8 +172,10 @@ export function PersonPanel({ id, isYou, tab, onTab, onClose, onChanged, now }: 
       <div role="tabpanel" id={`${titleId}-${tab}-pane`} aria-labelledby={`${titleId}-${tab}`} className="person-pane">
         {tab === "overview" && (
           <>
-            <fieldset className="person-sec person-roles" disabled={isYou}>
-              <legend>Role and team</legend>
+            <TeamsSection person={person} teams={teams} admin={admin} onChange={() => setChangingTeams(true)} />
+
+            <fieldset className="person-sec person-roles" disabled={isYou || !admin}>
+              <legend>Role</legend>
               {roles.map((role: Role) => (
                 <label key={role} className={`r-${role}${person.role === role ? " on" : ""}`}>
                   <input
@@ -166,21 +188,6 @@ export function PersonPanel({ id, isYou, tab, onTab, onClose, onChanged, now }: 
                   <span>{roleReach[role]}</span>
                 </label>
               ))}
-              <label className="person-team-field">
-                Team
-                <input
-                  value={team}
-                  maxLength={100}
-                  placeholder="For example Payments"
-                  onChange={(event) => setTeam(event.target.value)}
-                  onBlur={() => {
-                    if (team.trim() !== (person.team ?? "")) {
-                      void act(() => api.updateUser(person.id, { team: team.trim() }));
-                    }
-                  }}
-                  onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
-                />
-              </label>
               {isYou && (
                 <p className="person-note">
                   This is you. Your own role stays as it is; <Link to="/account">your account</Link> has your password
@@ -199,9 +206,11 @@ export function PersonPanel({ id, isYou, tab, onTab, onClose, onChanged, now }: 
                   Password
                   <small>{locked ? "Locked now; a reset lifts the lock" : "Set by the person or an Admin"}</small>
                 </div>
-                <button type="button" className="button small" onClick={() => setResetting(true)}>
-                  Reset password
-                </button>
+                {admin && (
+                  <button type="button" className="button small" onClick={() => setResetting(true)}>
+                    Reset password
+                  </button>
+                )}
               </div>
               <div className="person-line">
                 <span className={detail.secondFactor ? "line-icon ok" : "line-icon"} aria-hidden="true">
@@ -217,7 +226,8 @@ export function PersonPanel({ id, isYou, tab, onTab, onClose, onChanged, now }: 
                         : "Not set up"}
                   </small>
                 </div>
-                {detail.secondFactor &&
+                {admin &&
+                  detail.secondFactor &&
                   (confirmRemove ? (
                     <span className="person-confirm">
                       <button
@@ -254,7 +264,7 @@ export function PersonPanel({ id, isYou, tab, onTab, onClose, onChanged, now }: 
                   className="switch"
                   aria-checked={!person.disabled}
                   aria-labelledby={`${titleId}-signin`}
-                  disabled={isYou}
+                  disabled={isYou || !admin}
                   onClick={() => void act(() => api.updateUser(person.id, { disabled: !person.disabled }))}
                 />
               </div>
@@ -276,7 +286,7 @@ export function PersonPanel({ id, isYou, tab, onTab, onClose, onChanged, now }: 
                   className="switch"
                   aria-checked={person.role === "Admin" || person.auditor === true}
                   aria-labelledby={`${titleId}-audit`}
-                  disabled={person.role === "Admin"}
+                  disabled={person.role === "Admin" || !admin}
                   onClick={() => void act(() => api.updateUser(person.id, { auditor: !person.auditor }))}
                 />
               </div>
@@ -342,10 +352,10 @@ export function PersonPanel({ id, isYou, tab, onTab, onClose, onChanged, now }: 
               <SessionList
                 sessions={detail.sessions}
                 now={now}
-                onEnd={(session) => void act(() => api.endUserSession(person.id, session.id))}
+                onEnd={admin ? (session) => void act(() => api.endUserSession(person.id, session.id)) : undefined}
               />
             </div>
-            {detail.sessions.length > 0 && (
+            {admin && detail.sessions.length > 0 && (
               <div className="person-sec">
                 <div className="person-line">
                   <div>
@@ -384,6 +394,18 @@ export function PersonPanel({ id, isYou, tab, onTab, onClose, onChanged, now }: 
         )}
       </div>
 
+      {changingTeams && teams && (
+        <ChangeTeamsDialog
+          person={person}
+          teams={teams}
+          onClose={() => setChangingTeams(false)}
+          onSaved={() => {
+            setChangingTeams(false);
+            onTeamsChanged();
+          }}
+        />
+      )}
+
       {resetting && (
         <ResetPasswordDialog
           person={person}
@@ -397,6 +419,64 @@ export function PersonPanel({ id, isYou, tab, onTab, onClose, onChanged, now }: 
         />
       )}
     </section>
+  );
+}
+
+/** Props for {@link TeamsSection}. */
+interface TeamsSectionProps {
+  /** The person. */
+  person: { id: string; displayName: string; role: Role; disabled: boolean };
+  /** Every team, or null before they arrive. */
+  teams: Team[] | null;
+  /** Whether the signed-in person is an Admin, who changes the teams. */
+  admin: boolean;
+  /** Opens the change of teams. */
+  onChange(): void;
+}
+
+/**
+ * The person's teams as chips (ADR 0047), a warning when they are in none, the change of teams for Admins, and the way
+ * to their effective access.
+ */
+function TeamsSection({ person, teams, admin, onChange }: TeamsSectionProps) {
+  if (!teams) {
+    return null;
+  }
+
+  const mine = teamsOf(person.id, teams);
+  const first = firstName(person.displayName);
+
+  return (
+    <div className="person-sec person-teams">
+      <SectionName name="Teams">
+        Teams decide what {first} sees and which screens {first} opens. Teams add up: {first} gets the most any of them
+        allows, capped by the role. Admins see everything whatever their teams.
+      </SectionName>
+      {mine.length > 0 ? (
+        <p className="person-team-chips">
+          {mine.map((one) => (
+            <TeamChip key={one.id} id={one.id} name={one.name} />
+          ))}
+        </p>
+      ) : (
+        <p className={person.role === "Admin" ? "person-note" : "person-banner"}>
+          {person.role === "Admin"
+            ? `In no team; as an Admin, ${first} sees everything.`
+            : `In no team: ${first} sees nothing until added to one.`}
+        </p>
+      )}
+      <p className="person-team-actions">
+        {admin && (
+          <button type="button" className="button small" onClick={onChange}>
+            Change teams
+          </button>
+        )}
+        <Link className="person-access-link" to={`/users/people/${encodeURIComponent(person.id)}`}>
+          Effective access
+          <AccessIcon name="chevron" size={14} />
+        </Link>
+      </p>
+    </div>
   );
 }
 

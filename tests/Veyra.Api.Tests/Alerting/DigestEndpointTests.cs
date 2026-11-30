@@ -43,7 +43,14 @@ public class DigestEndpointTests(PostgresFixture postgres)
         using var admin = await factory.CreateAdminClientAsync();
         using var user = await admin.PostAsJsonAsync(
             "/api/v1/users",
-            new { email = "viewer@example.com", displayName = "Viewer", role = "Viewer", password = _password });
+            new
+            {
+                email = "viewer@example.com",
+                displayName = "Viewer",
+                role = "Viewer",
+                password = _password,
+                teams = new[] { VeyraApiFactory.EveryoneTeam },
+            });
         user.EnsureSuccessStatusCode();
         using var viewer = await factory.CreateSignedInClientAsync("viewer@example.com", _password);
 

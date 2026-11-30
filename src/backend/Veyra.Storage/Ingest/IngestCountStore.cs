@@ -9,14 +9,14 @@ internal sealed class IngestCountStore(NpgsqlDataSource dataSource) : IIngestCou
 {
     /// <inheritdoc />
     public async Task<IReadOnlyList<IngestCount>> CountAsync(
-        string? environment,
+        IReadOnlyList<string>? environments,
         DateTimeOffset periodStart,
         DateTimeOffset periodEnd,
         TimeSpan bucket,
         CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        await using var command = IngestCounts.CreateCommand(environment, periodStart, periodEnd, bucket);
+        await using var command = IngestCounts.CreateCommand(environments, periodStart, periodEnd, bucket);
         command.Connection = connection;
 
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);

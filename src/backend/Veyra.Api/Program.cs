@@ -98,6 +98,7 @@ app.UseResponseCompression();
 app.UseStaticFiles(FrontendFiles.Options());
 
 app.UseAuthentication();
+app.UseVeyraAccessPreview();
 app.UseAuthorization();
 app.UseRateLimiter();
 

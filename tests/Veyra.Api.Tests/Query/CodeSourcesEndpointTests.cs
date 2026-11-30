@@ -38,7 +38,7 @@ public class CodeSourcesEndpointTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task CodeSources_Viewer_ReadsButCannotChange()
+    public async Task CodeSources_PersonWithoutTheSettingsArea_NeitherReadsNorChanges()
     {
         await using var factory = await VeyraApiFactory.CreateAsync(postgres);
         using var admin = await factory.CreateAdminClientAsync();
@@ -52,7 +52,7 @@ public class CodeSourcesEndpointTests(PostgresFixture postgres)
         using var delete = await viewer.DeleteAsync(new Uri($"{_path}/{id}", UriKind.Relative));
 
         Assert.Equal(
-            (HttpStatusCode.OK, HttpStatusCode.Forbidden, HttpStatusCode.Forbidden, HttpStatusCode.Forbidden),
+            (HttpStatusCode.Forbidden, HttpStatusCode.Forbidden, HttpStatusCode.Forbidden, HttpStatusCode.Forbidden),
             (list.StatusCode, post.StatusCode, put.StatusCode, delete.StatusCode));
     }
 
@@ -144,7 +144,14 @@ public class CodeSourcesEndpointTests(PostgresFixture postgres)
     {
         using var created = await admin.PostAsJsonAsync(
             "/api/v1/users",
-            new { email = "ana@example.com", displayName = "Ana", role = "Viewer", password = _password });
+            new
+            {
+                email = "ana@example.com",
+                displayName = "Ana",
+                role = "Viewer",
+                password = _password,
+                teams = new[] { VeyraApiFactory.EveryoneTeam },
+            });
         created.EnsureSuccessStatusCode();
 
         return await factory.CreateSignedInClientAsync("ana@example.com", _password);

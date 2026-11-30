@@ -86,13 +86,26 @@ export function SessionProvider({ children }: SessionProviderProps) {
     );
   }, []);
 
+  const viewAs = useCallback(async (userId: string) => {
+    const session = await api.startViewAs(userId);
+
+    setState({ status: "signedIn", session });
+  }, []);
+
+  const endViewAs = useCallback(async () => {
+    await api.endViewAs();
+    const session = await api.currentSession();
+
+    setState(session ? { status: "signedIn", session } : { status: "signedOut" });
+  }, []);
+
   const setupCompleted = useCallback(() => {
     setState({ status: "signedOut", notice: "Administrator created. Sign in to continue." });
   }, []);
 
   const value = useMemo<SessionValue>(
-    () => ({ state, signIn, completeSignIn, signOut, setupCompleted, setTimeZone, setLook }),
-    [state, signIn, completeSignIn, signOut, setupCompleted, setTimeZone, setLook],
+    () => ({ state, signIn, completeSignIn, signOut, setupCompleted, setTimeZone, setLook, viewAs, endViewAs }),
+    [state, signIn, completeSignIn, signOut, setupCompleted, setTimeZone, setLook, viewAs, endViewAs],
   );
 
   return <SessionContext value={value}>{children}</SessionContext>;

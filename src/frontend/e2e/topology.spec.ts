@@ -22,8 +22,9 @@ test.describe("Topology (VEY-125)", () => {
     await answerApi(page, { look: "console" });
     await page.goto("/");
 
-    await page.getByRole("tab", { name: "Topology" }).click();
-    await expect(page).toHaveURL(/tab=topology/);
+    // The map is a tile of the one Overview page (ADR 0046); Expand grows it over the board.
+    await page.getByRole("button", { name: "Expand Dependency map" }).click();
+    await expect(page).toHaveURL(/expand=topology/);
     const map = page.getByRole("region", { name: "Topology map" });
     await expect(map.getByText("SERVICES · 4")).toBeVisible();
     await expect(map.getByText("140/s · 6.2% err")).toBeAttached();
@@ -108,7 +109,7 @@ test.describe("Topology (VEY-125)", () => {
     await strip.getByRole("button", { name: "Open the map in Advanced →" }).click();
 
     await expect(page.getByRole("region", { name: "Topology map" })).toBeVisible();
-    await expect(page.getByRole("tab", { name: "Topology" })).toHaveAttribute("aria-selected", "true");
+    await expect(page).toHaveURL(/expand=topology/);
   });
 
   test("shows a service's dependencies, as a graph or on a phone as a list", async ({ page }, testInfo) => {
@@ -159,7 +160,7 @@ test.describe("Topology (VEY-125)", () => {
     }
 
     await map.getByRole("button", { name: "Edit topology" }).click();
-    await expect(page.getByText("Editors and Admins can edit · Save applies it for everyone")).toBeVisible();
+    await expect(page.getByText("Only Admins can edit · Save applies it for everyone")).toBeVisible();
     const bar = map.getByRole("toolbar", { name: "Edit the topology" });
     await bar.getByRole("button", { name: "Connect" }).click();
     await map.getByRole("button", { name: /^payments-api,/ }).click();

@@ -201,7 +201,14 @@ public class JobsEndpointTests(PostgresFixture postgres, ITestOutputHelper outpu
         using var admin = await factory.CreateAdminClientAsync();
         using var created = await admin.PostAsJsonAsync(
             "/api/v1/users",
-            new { email = "ana@example.com", displayName = "Ana", role = "Viewer", password = _password });
+            new
+            {
+                email = "ana@example.com",
+                displayName = "Ana",
+                role = "Viewer",
+                password = _password,
+                teams = new[] { VeyraApiFactory.EveryoneTeam },
+            });
         created.EnsureSuccessStatusCode();
         using var viewer = await factory.CreateSignedInClientAsync("ana@example.com", _password);
         using var anonymous = factory.CreateHttpsClient();

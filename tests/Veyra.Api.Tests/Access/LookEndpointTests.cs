@@ -90,7 +90,14 @@ public class LookEndpointTests(PostgresFixture postgres)
         using var admin = await factory.CreateAdminClientAsync();
         using var created = await admin.PostAsJsonAsync(
             "/api/v1/users",
-            new { email = "ana@example.com", displayName = "Ana", role = "Viewer", password = "another long secret" });
+            new
+            {
+                email = "ana@example.com",
+                displayName = "Ana",
+                role = "Viewer",
+                password = "another long secret",
+                teams = new[] { VeyraApiFactory.EveryoneTeam },
+            });
         created.EnsureSuccessStatusCode();
         using var client = factory.CreateHttpsClient();
 

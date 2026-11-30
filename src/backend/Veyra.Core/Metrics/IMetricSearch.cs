@@ -1,4 +1,5 @@
 using Veyra.Core.Alerts;
+using Veyra.Core.Security;
 
 namespace Veyra.Core.Metrics;
 
@@ -46,11 +47,17 @@ public interface IMetricSearch
     /// <summary>Lists the metric names seen since a time.</summary>
     /// <param name="search">Only names that contain this text, ignoring case; null for all.</param>
     /// <param name="seenSince">Only names with a point at or after this time.</param>
+    /// <param name="environments">
+    /// Only series of these environments, never one that names none (ADR 0047); every environment when null.
+    /// </param>
+    /// <param name="blocks">Only series of these blocks (ADR 0047); every block when null.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>The names, alphabetically.</returns>
     Task<IReadOnlyList<MetricName>> ListNamesAsync(
         string? search,
         DateTimeOffset seenSince,
+        IReadOnlyList<string>? environments,
+        VisibleBlocks? blocks,
         CancellationToken cancellationToken);
 
     /// <summary>Measures how much metric data is stored.</summary>

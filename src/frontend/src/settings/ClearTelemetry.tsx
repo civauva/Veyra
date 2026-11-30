@@ -1,14 +1,15 @@
 import { useId, useState, type FormEvent } from "react";
 
 import { api, ApiError } from "../api/client";
+import { useAdminOnly } from "../session/useAdminOnly";
 
 /**
  * The Data section's "Clear all telemetry" (VEY-59): deletes every log, metric, trace, SQL Server activity record,
  * job run, alert, and incident, so Veyra starts again from empty. Users, settings, agents, monitored servers, keys,
  * channels, code sources, and saved views stay. The Admin types the site's host name first, so a stray click cannot
- * clear; the clear is kept in the Data section's history with who ran it and when.
+ * clear; the clear is kept in the Data section's history with who ran it and when. Only Admins see it (ADR 0047).
  *
- * @returns The panel.
+ * @returns The panel, or nothing for a person who may only read Settings.
  */
 export function ClearTelemetry() {
   const site = window.location.hostname;
@@ -18,6 +19,7 @@ export function ClearTelemetry() {
   const [error, setError] = useState<string | null>(null);
   const inputId = useId();
   const matches = typed.trim().toLowerCase() === site.toLowerCase();
+  const { mayChange } = useAdminOnly();
 
   async function clear(event: FormEvent) {
     event.preventDefault();
@@ -38,6 +40,10 @@ export function ClearTelemetry() {
     } finally {
       setBusy(false);
     }
+  }
+
+  if (!mayChange) {
+    return null;
   }
 
   return (

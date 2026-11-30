@@ -4,6 +4,7 @@ using Veyra.Core.Alerts;
 using Veyra.Core.Metrics;
 using Veyra.Core.Metrics.Health;
 using Veyra.Core.Search;
+using Veyra.Core.Security;
 using Veyra.Core.Telemetry;
 using Veyra.Query.Home;
 using Veyra.Query.Search;
@@ -34,7 +35,13 @@ public class SearchBuilderTests
         _alerts.Alerts.Add(Alert(AlertSubject.Service("Payments.API"), AlertSeverity.Caution));
         _health.Latencies.Add(new ServiceLatency("Payments.API", "production", 0.742, 120));
 
-        var result = await Builder().SearchAsync("pay", null, _now.AddDays(-1), _now, CancellationToken.None);
+        var result = await Builder().SearchAsync(
+            "pay",
+            null,
+            _now.AddDays(-1),
+            _now,
+            ReadScope.Everything,
+            CancellationToken.None);
 
         Assert.Equal(["pay", "Payments.API", "old-payments"], result.Services.Items.Select(item => item.Name));
         Assert.All(result.Services.Items, item => Assert.Equal("service", item.Kind));
@@ -51,7 +58,13 @@ public class SearchBuilderTests
         _signals.Blocks.AddRange(Enumerable.Range(1, 8)
             .Select(index => new FoundBlock(AlertBlockKind.Service, $"pay-{index}", null, 0)));
 
-        var result = await Builder().SearchAsync("pay", null, _now.AddDays(-1), _now, CancellationToken.None);
+        var result = await Builder().SearchAsync(
+            "pay",
+            null,
+            _now.AddDays(-1),
+            _now,
+            ReadScope.Everything,
+            CancellationToken.None);
 
         Assert.Equal(5, result.Services.Items.Count);
     }
@@ -69,7 +82,13 @@ public class SearchBuilderTests
         _health.Containers.Add(new ContainerHealth("payments-5c2", "pay-host", null, 0, 0.64, 64, 100));
         _alerts.Alerts.Add(Alert(AlertSubject.Host("pay-host", "/"), AlertSeverity.Warning));
 
-        var result = await Builder().SearchAsync("pay", null, _now.AddDays(-1), _now, CancellationToken.None);
+        var result = await Builder().SearchAsync(
+            "pay",
+            null,
+            _now.AddDays(-1),
+            _now,
+            ReadScope.Everything,
+            CancellationToken.None);
 
         var host = result.Hosts.Items[0];
         var container = result.Hosts.Items[1];
@@ -107,7 +126,13 @@ public class SearchBuilderTests
             server));
         _metrics.Point(size, _now.AddMinutes(-5), 22d * (1L << 30));
 
-        var result = await Builder().SearchAsync("pay", null, _now.AddDays(-1), _now, CancellationToken.None);
+        var result = await Builder().SearchAsync(
+            "pay",
+            null,
+            _now.AddDays(-1),
+            _now,
+            ReadScope.Everything,
+            CancellationToken.None);
 
         var database = result.Databases.Items[0];
         Assert.Equal(
@@ -124,7 +149,7 @@ public class SearchBuilderTests
         _signals.Slow.Add(AlertBlockKind.Host);
 
         var result = await Builder(TimeSpan.FromMilliseconds(50))
-            .SearchAsync("pay", null, _now.AddDays(-1), _now, CancellationToken.None);
+            .SearchAsync("pay", null, _now.AddDays(-1), _now, ReadScope.Everything, CancellationToken.None);
 
         Assert.True(result.Hosts.Partial);
         Assert.Empty(result.Hosts.Items);
@@ -139,7 +164,7 @@ public class SearchBuilderTests
         _words.SlowAfterFirst = true;
 
         var result = await Builder(TimeSpan.FromMilliseconds(50))
-            .SearchAsync("timeout", "production", _now.AddDays(-1), _now, CancellationToken.None);
+            .SearchAsync("timeout", "production", _now.AddDays(-1), _now, ReadScope.Everything, CancellationToken.None);
 
         Assert.Equal(7, result.Logs.Count);
         Assert.True(result.Logs.Partial);
@@ -153,10 +178,34 @@ public class SearchBuilderTests
     {
         _words.PerPart = 2;
 
-        var result = await Builder().SearchAsync("timeout", null, _now.AddDays(-1), _now, CancellationToken.None);
+        var result = await Builder().SearchAsync(
+            "timeout",
+            null,
+            _now.AddDays(-1),
+            _now,
+            ReadScope.Everything,
+            CancellationToken.None);
 
         Assert.Equal(12, result.Logs.Count);
         Assert.False(result.Logs.Partial);
+    }
+
+    [Fact]
+    public async Task SearchAsync_LogsNotCounted_LeavesTheCountOutAndReadsNoLogs()
+    {
+        _words.PerPart = 2;
+
+        var result = await Builder().SearchAsync(
+            "timeout",
+            null,
+            _now.AddDays(-1),
+            _now,
+            ReadScope.Everything,
+            CancellationToken.None,
+            countLogs: false);
+
+        Assert.Null(result.Logs.Count);
+        Assert.Empty(_words.Counted);
     }
 
     [Fact]
@@ -165,7 +214,13 @@ public class SearchBuilderTests
         _signals.Operations.Add(new FoundOperation("POST /payments", "Payments.API", 3, 1));
         _signals.Operations.Add(new FoundOperation("GET /orders", "orders", 3, 0));
 
-        var result = await Builder().SearchAsync("pay", null, _now.AddDays(-1), _now, CancellationToken.None);
+        var result = await Builder().SearchAsync(
+            "pay",
+            null,
+            _now.AddDays(-1),
+            _now,
+            ReadScope.Everything,
+            CancellationToken.None);
 
         var operation = Assert.Single(result.Traces.Items);
         Assert.Equal(
@@ -179,7 +234,13 @@ public class SearchBuilderTests
     {
         _signals.Blocks.Add(new FoundBlock(AlertBlockKind.Service, "payments", null, 0));
 
-        var result = await Builder().SearchAsync("  ", null, _now.AddDays(-1), _now, CancellationToken.None);
+        var result = await Builder().SearchAsync(
+            "  ",
+            null,
+            _now.AddDays(-1),
+            _now,
+            ReadScope.Everything,
+            CancellationToken.None);
 
         Assert.Empty(result.Services.Items);
         Assert.Equal(0, result.Logs.Count);

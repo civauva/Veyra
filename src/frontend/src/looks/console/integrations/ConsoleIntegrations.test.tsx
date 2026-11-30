@@ -1,0 +1,125 @@
+import { render, screen, within } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type * as client from "../../../api/client";
+import { api } from "../../../api/client";
+import type { Session } from "../../../api/types";
+import { integrationList, moduleCatalog, prodDetails, wizardAgents } from "../../../integrations/testIntegrations";
+import { SignedIn } from "../../../test/signedIn";
+import { adminAccess, previewSession, sessionWith, settingsViewerAccess } from "../../../users/testAccess";
+import { ConsoleIntegration } from "./ConsoleIntegration";
+import { ConsoleIntegrationNew } from "./ConsoleIntegrationNew";
+import { ConsoleIntegrations } from "./ConsoleIntegrations";
+
+vi.mock("../../../api/client", async (importOriginal) => {
+  const original = await importOriginal<typeof client>();
+
+  return {
+    ...original,
+    api: {
+      integrations: vi.fn(),
+      sqlServerIntegration: vi.fn(),
+      integrationModules: vi.fn(),
+      agents: vi.fn(),
+      databaseOverview: vi.fn(),
+      databaseBackups: vi.fn(),
+    },
+  };
+});
+
+/** A person whose teams open Integrations and Settings to view, and nothing more of them (ADR 0047). */
+const viewer = sessionWith("Editor", settingsViewerAccess);
+
+/** An Admin, who changes everything. */
+const admin = sessionWith("Admin", adminAccess);
+
+function renderAs(session: Session, path: string) {
+  render(
+    <SignedIn session={session}>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/integrations" element={<ConsoleIntegrations />} />
+          <Route path="/integrations/sqlserver/new" element={<ConsoleIntegrationNew />} />
+          <Route path="/integrations/sqlserver/:id" element={<ConsoleIntegration />} />
+        </Routes>
+      </MemoryRouter>
+    </SignedIn>,
+  );
+}
+
+beforeEach(() => {
+  vi.mocked(api.integrations).mockResolvedValue(integrationList);
+  vi.mocked(api.sqlServerIntegration).mockResolvedValue(prodDetails);
+  vi.mocked(api.integrationModules).mockResolvedValue(moduleCatalog);
+  vi.mocked(api.agents).mockResolvedValue(wizardAgents);
+  // The server's key health is not what these tests look at: it stays reading.
+  vi.mocked(api.databaseOverview).mockReturnValue(new Promise(() => undefined));
+  vi.mocked(api.databaseBackups).mockReturnValue(new Promise(() => undefined));
+});
+
+describe("Console integrations for a person who may only read them (ADR 0047)", () => {
+  it("ConsoleIntegrations_ViewOnly_ListsTheServersWithoutAddAndSaysOnlyAdminsChangeThem", async () => {
+    renderAs(viewer, "/integrations");
+
+    expect(await screen.findByRole("link", { name: prodDetails.integration.name })).toBeVisible();
+    expect(screen.getByRole("note")).toHaveTextContent("Only Admins change these settings.");
+    expect(screen.queryByRole("link", { name: "+ Add SQL Server" })).not.toBeInTheDocument();
+  });
+
+  it("ConsoleIntegrations_Admin_OffersAddAndNoNotice", async () => {
+    renderAs(admin, "/integrations");
+
+    expect(await screen.findByRole("link", { name: prodDetails.integration.name })).toBeVisible();
+    expect(screen.getByRole("link", { name: "+ Add SQL Server" })).toBeVisible();
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+  });
+
+  it("ConsoleIntegration_ViewOnly_ShowsThePackageWithoutEditValidateUpdateOrRemove", async () => {
+    renderAs(viewer, `/integrations/sqlserver/${prodDetails.integration.id}`);
+
+    const actions = await screen.findByRole("region", { name: "Actions" });
+    expect(within(actions).getByText("Only Admins update, roll back, or remove an integration.")).toBeVisible();
+    expect(within(actions).queryByRole("button", { name: /Update|Roll back|Remove/ })).toBeNull();
+    expect(screen.getByRole("note")).toHaveTextContent("Only Admins change these settings.");
+    expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Validate now" })).not.toBeInTheDocument();
+  });
+
+  it("ConsoleIntegration_ViewOnly_ShowsTheModulesSwitchedOffWithoutSave", async () => {
+    renderAs(viewer, `/integrations/sqlserver/${prodDetails.integration.id}?tab=configuration`);
+
+    const modules = await screen.findByRole("region", { name: "Modules" });
+    const boxes = await within(modules).findAllByRole("checkbox");
+    expect(boxes.length).toBeGreaterThan(0);
+    boxes.forEach((box) => expect(box).toBeDisabled());
+    expect(within(modules).queryByRole("button", { name: "Save changes" })).toBeNull();
+  });
+
+  it("ConsoleIntegration_Preview_SaysNothingCanBeChanged", async () => {
+    renderAs(previewSession(), `/integrations/sqlserver/${prodDetails.integration.id}`);
+
+    expect(await screen.findByRole("region", { name: "Actions" })).toBeVisible();
+    expect(screen.getByRole("note")).toHaveTextContent("Read-only preview — nothing can be changed.");
+    expect(screen.queryByRole("button", { name: "Validate now" })).not.toBeInTheDocument();
+  });
+
+  it("ConsoleIntegration_Admin_KeepsEveryAction", async () => {
+    renderAs(admin, `/integrations/sqlserver/${prodDetails.integration.id}`);
+
+    const actions = await screen.findByRole("region", { name: "Actions" });
+    expect(within(actions).getByRole("button", { name: "Remove integration" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Edit" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Validate now" })).toBeEnabled();
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+  });
+
+  it("ConsoleIntegrationNew_ViewOnly_SaysOnlyAdminsAddWithoutTheWizard", async () => {
+    renderAs(viewer, "/integrations/sqlserver/new");
+
+    expect(await screen.findByRole("note")).toHaveTextContent("Only Admins change these settings.");
+    expect(screen.getByRole("heading", { level: 1, name: "Add a SQL Server" })).toBeVisible();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Test|Next/ })).not.toBeInTheDocument();
+  });
+});

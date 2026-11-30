@@ -39,14 +39,16 @@ function saveChoice(environment: string | null): void {
  * Until the person picks an environment, production is shown when it exists, otherwise all environments. The choice
  * is kept in this browser.
  *
+ * @param enabled - Whether the person's teams open the Overview, whose snapshot this is (ADR 0047); without it nothing
+ *   is asked, so the shell never makes a request the server would refuse. True when left out.
  * @returns The status, with a way to choose another environment.
  */
-export function useShellStatus(): ShellStatus {
+export function useShellStatus(enabled = true): ShellStatus {
   const [chosen, setChosen] = useState<string | null | undefined>(readChoice);
   const [productionSeen, setProductionSeen] = useState(false);
 
   const environment = chosen !== undefined ? chosen : productionSeen ? "production" : null;
-  const { snapshot, error } = useHomeSnapshot(environment);
+  const { snapshot, error } = useHomeSnapshot(environment, enabled);
 
   // The first snapshot covers all environments; once it shows that production exists, the default moves there.
   if (!productionSeen && snapshot?.environments.some((item) => item.name === "production")) {

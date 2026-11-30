@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from
 
 import { api } from "../api/client";
 import type { CreatedIngestionKey, IngestionKey } from "../api/types";
+import { ReadOnlyNotice } from "../session/ReadOnlyNotice";
+import { useAdminOnly } from "../session/useAdminOnly";
 import { HelpTip } from "../ui/HelpTip";
 import { ScreenBar } from "../ui/ScreenBar";
 import { endOfLocalDay, localDay } from "../time/zone";
@@ -28,7 +30,8 @@ function stateOf(key: IngestionKey, now: number): "Active" | "Revoked" | "Expire
 
 /**
  * Ingestion keys (ADR 0008), for administrators: the keys senders present, a form to create one, and revoking.
- * A new key's secret is shown once, right after creating it, because Veyra stores only its hash.
+ * A new key's secret is shown once, right after creating it, because Veyra stores only its hash. A person whose teams
+ * open Settings to view reads the keys without the form or Revoke, and so does an Admin's preview (ADR 0047).
  */
 export function KeysScreen() {
   const [keys, setKeys] = useState<IngestionKey[] | null>(null);
@@ -37,6 +40,7 @@ export function KeysScreen() {
   const [confirming, setConfirming] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [now] = useState(() => Date.now());
+  const { mayChange } = useAdminOnly();
 
   const reload = useCallback(() => {
     api
@@ -72,7 +76,9 @@ export function KeysScreen() {
         the others.
       </p>
 
-      {created ? (
+      <ReadOnlyNotice />
+
+      {!mayChange ? null : created ? (
         <NewKey created={created} onDone={() => setCreated(null)} />
       ) : (
         <CreateKeyForm
@@ -94,7 +100,9 @@ export function KeysScreen() {
         </p>
       )}
 
-      {keys && keys.length === 0 && <p className="keys-empty">No keys yet. Create one for your first sender.</p>}
+      {keys && keys.length === 0 && (
+        <p className="keys-empty">No keys yet.{mayChange && " Create one for your first sender."}</p>
+      )}
       {keys && keys.length > 0 && (
         // Phones show each key as a card without the table's headings, so one question mark explains its fields.
         <p className="keys-phone-help">
@@ -136,9 +144,11 @@ export function KeysScreen() {
                   stay listed and cannot work again, so give the sender a new key.
                 </ColumnName>
               </th>
-              <th scope="col">
-                <span className="visually-hidden">Actions</span>
-              </th>
+              {mayChange && (
+                <th scope="col">
+                  <span className="visually-hidden">Actions</span>
+                </th>
+              )}
             </tr>
           </thead>
           <tbody>
@@ -158,29 +168,31 @@ export function KeysScreen() {
                   <td data-label="State">
                     <span className={`key-state key-state-${state.toLowerCase()}`}>{state}</span>
                   </td>
-                  <td className="keys-actions">
-                    {state === "Active" &&
-                      (confirming === key.id ? (
-                        <span className="keys-confirm">
-                          Senders using it stop within 30 seconds.
-                          <button type="button" className="button danger" onClick={() => void revoke(key.id)}>
-                            Yes, revoke
+                  {mayChange && (
+                    <td className="keys-actions">
+                      {state === "Active" &&
+                        (confirming === key.id ? (
+                          <span className="keys-confirm">
+                            Senders using it stop within 30 seconds.
+                            <button type="button" className="button danger" onClick={() => void revoke(key.id)}>
+                              Yes, revoke
+                            </button>
+                            <button type="button" className="button" onClick={() => setConfirming(null)}>
+                              Cancel
+                            </button>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            className="button"
+                            aria-label={`Revoke ${key.name}`}
+                            onClick={() => setConfirming(key.id)}
+                          >
+                            Revoke
                           </button>
-                          <button type="button" className="button" onClick={() => setConfirming(null)}>
-                            Cancel
-                          </button>
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          className="button"
-                          aria-label={`Revoke ${key.name}`}
-                          onClick={() => setConfirming(key.id)}
-                        >
-                          Revoke
-                        </button>
-                      ))}
-                  </td>
+                        ))}
+                    </td>
+                  )}
                 </tr>
               );
             })}

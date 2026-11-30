@@ -1,5 +1,5 @@
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Veyra.Core.Security;
 using Veyra.Core.Telemetry;
 
 namespace Veyra.Query.Logs;
@@ -14,15 +14,23 @@ internal static class LogRequests
     /// <param name="filters">The filters as the query string gave them.</param>
     /// <param name="from">The start of the window.</param>
     /// <param name="to">The end of the window.</param>
+    /// <param name="access">
+    /// The person's access (ADR 0047): the query keeps to their scope, and searches through what their teams hide are
+    /// refused.
+    /// </param>
     /// <param name="query">The query, when the filters are good.</param>
     /// <returns>The problem with the filters; <see langword="null"/> when they are good.</returns>
     public static LogFilterProblem? TryBuild(
         LogFilterParameters filters,
         DateTimeOffset from,
         DateTimeOffset to,
+        CallerAccess access,
         out LogQuery? query)
     {
         ArgumentNullException.ThrowIfNull(filters);
+        ArgumentNullException.ThrowIfNull(access);
+
+        var scope = access.Scope;
 
         query = null;
 
@@ -55,6 +63,23 @@ internal static class LogRequests
 
         query = LogQueryFilters.Apply(given, parse.Terms);
 
+        if (Sensitive(query, access) is { } refused)
+        {
+            query = null;
+
+            return refused;
+        }
+
+        // An environment outside the person's scope, as a parameter or an env: term, is not found (ADR 0047).
+        if (!scope.Allows(query.Environments))
+        {
+            query = null;
+
+            return LogFilterProblem.OutOfScope;
+        }
+
+        query = query with { Environments = scope.Narrow(query.Environments), Blocks = scope.Blocks };
+
         // The Simple view leaves out the agent's own lines (ADR 0032), unless the search names the agent itself.
         if (filters.Simple && query.Services?.Contains(AgentTelemetry.Service, StringComparer.Ordinal) != true)
         {
@@ -65,8 +90,39 @@ internal static class LogRequests
     }
 
     /// <summary>
-    /// Answers a problem with the filters as <c>400</c>, with the place and the expectation of a query that does not
-    /// parse as the members <c>position</c> and <c>expected</c>, so the bar can underline it.
+    /// Refuses a search through what the person's teams hide (ADR 0047): words or phrases of the message when bodies
+    /// are hidden, a statement's text when SQL text is, and stack terms or attributes that are not identity keys when
+    /// request details are. Otherwise the counts and the records found would tell what the hidden values hold.
+    /// </summary>
+    /// <param name="query">The query with every filter.</param>
+    /// <param name="access">The person's access.</param>
+    /// <returns>The problem, or <see langword="null"/> when the search may run.</returns>
+    internal static LogFilterProblem? Sensitive(LogQuery query, CallerAccess access)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        ArgumentNullException.ThrowIfNull(access);
+
+        if (!access.ShowLogBodies && (!string.IsNullOrWhiteSpace(query.Text) || query.Phrases is { Count: > 0 }))
+        {
+            return new LogFilterProblem(SensitiveData.BodiesProblem);
+        }
+
+        if (!access.ShowRequestDetails && query.Stack is { Count: > 0 })
+        {
+            return new LogFilterProblem(SensitiveData.DetailsProblem);
+        }
+
+        return SensitiveData.FilterProblem(
+            query.Attributes?.Keys ?? [],
+            access.ShowSqlText,
+            access.ShowRequestDetails) is { } title
+            ? new LogFilterProblem(title)
+            : null;
+    }
+
+    /// <summary>
+    /// Answers a problem with the filters, as <c>400</c> or <c>404</c>, with the place and the expectation of a query
+    /// that does not parse as the members <c>position</c> and <c>expected</c>, so the bar can underline it.
     /// </summary>
     /// <param name="controller">The controller that answers.</param>
     /// <param name="problem">The problem.</param>
@@ -78,7 +134,7 @@ internal static class LogRequests
 
         var details = controller.ProblemDetailsFactory.CreateProblemDetails(
             controller.HttpContext,
-            StatusCodes.Status400BadRequest,
+            problem.Status,
             problem.Title);
 
         if (problem.Position is { } position)
@@ -87,7 +143,7 @@ internal static class LogRequests
             details.Extensions["expected"] = problem.Expected;
         }
 
-        return new ObjectResult(details) { StatusCode = StatusCodes.Status400BadRequest };
+        return new ObjectResult(details) { StatusCode = problem.Status };
     }
 
     /// <summary>

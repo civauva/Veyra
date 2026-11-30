@@ -700,3 +700,21 @@ export function NodeCard({
     </g>
   );
 }
+
+/**
+ * The mark in the expanded map's header while the topology is being edited (VEY-125 part 2), as the approved mockup
+ * draws it: the "Editing" chip and who may edit and what Save does.
+ *
+ * @returns The chip and its line.
+ */
+export function EditingNote() {
+  return (
+    <p className="topo-editing" role="status">
+      <span className="topo-editing-chip">
+        <TopologyIcon name="edit" size={12} />
+        Editing
+      </span>
+      <span className="topo-editing-note">Only Admins can edit · Save applies it for everyone</span>
+    </p>
+  );
+}

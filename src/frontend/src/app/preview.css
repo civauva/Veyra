@@ -1,0 +1,95 @@
+/*
+ * The View as band (ADR 0047, approved mockup 4). While it shows, the page carries data-preview and --preview-bar is
+ * its height, which each look's frame takes off the window's height.
+ */
+
+:root[data-preview] {
+  --preview-bar: 48px;
+}
+
+.preview-bar {
+  position: relative;
+  z-index: 60;
+  height: var(--preview-bar, 48px);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px;
+  overflow: hidden;
+  border-bottom: 2px solid var(--warning-fg);
+  background: linear-gradient(var(--warning-bg), var(--warning-bg)) var(--panel);
+  color: var(--fg);
+  font-family: var(--font);
+  font-size: 14px;
+}
+
+.preview-eye {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--warning-fg);
+  color: var(--panel);
+}
+
+.preview-words {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.preview-words b {
+  font-size: 15px;
+}
+
+.preview-more {
+  color: var(--warning-fg);
+}
+
+.preview-admin {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.preview-error {
+  flex: 0 1 auto;
+  color: var(--error-fg);
+  font-size: 13px;
+}
+
+.preview-exit {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--warning-fg);
+  color: var(--panel);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.preview-exit:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* On a phone the band keeps whose eyes and the way out. */
+@media (max-width: 719px) {
+  .preview-more,
+  .preview-admin {
+    display: none;
+  }
+}

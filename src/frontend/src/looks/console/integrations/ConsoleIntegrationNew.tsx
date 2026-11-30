@@ -38,6 +38,8 @@ import {
   type WizardStep,
 } from "../../../integrations/wizard";
 import { formatClock } from "../../../logs/format";
+import { ReadOnlyNotice } from "../../../session/ReadOnlyNotice";
+import { useAdminOnly } from "../../../session/useAdminOnly";
 import { encryptionLabels, newPassword, platformLabels, serverStateWords } from "../../../settings/monitoringFormat";
 import { HelpTip } from "../../../ui/HelpTip";
 import { ScreenBar } from "../../../ui/ScreenBar";
@@ -52,10 +54,12 @@ const trail = [{ label: "Integrations", to: "/integrations" }, { label: "Add a S
 /**
  * Console's wizard that adds a SQL Server (VEY-78, reference screenshot 2, ADR 0028): Connection with a test through
  * the agent, Permissions with the login script, Modules each with its interval, Validation, and Installation, which
- * saves the server and follows it until its figures arrive. The summary and what happens next stay beside it.
+ * saves the server and follows it until its figures arrive. The summary and what happens next stay beside it. Only
+ * Admins add a server: anyone else is told so, with no wizard (ADR 0047).
  */
 export function ConsoleIntegrationNew() {
   const data = useWizardData();
+  const { mayChange } = useAdminOnly();
 
   return (
     <main className="cn-screen ig">
@@ -75,7 +79,8 @@ export function ConsoleIntegrationNew() {
           </a>
         </div>
       </div>
-      {data.agents && data.catalog ? (
+      <ReadOnlyNotice />
+      {!mayChange ? null : data.agents && data.catalog ? (
         <Wizard agents={data.agents} catalog={data.catalog} templateVersion={data.templateVersion} />
       ) : (
         <p className={data.error ? "cn-error" : "cn-empty"} role={data.error ? "alert" : undefined}>

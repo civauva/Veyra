@@ -12,16 +12,22 @@ namespace Veyra.Query.Incidents;
 /// </summary>
 [ApiController]
 [Route("api/v1/alerts")]
-[Authorize(Policy = VeyraPolicies.Viewer)]
+[Authorize(Policy = AreaPolicies.AlertsView)]
 public sealed class AlertContextController : ControllerBase
 {
     private readonly AlertContextBuilder _context;
 
+    private readonly ICallerAccess _access;
+
     /// <summary>Creates the controller. The Query module builds it, so its builder can stay internal.</summary>
     /// <param name="context">Gathers the context.</param>
-    internal AlertContextController(AlertContextBuilder context)
+    /// <param name="access">
+    /// The person's access; a context outside their environments is not found (ADR 0047).
+    /// </param>
+    internal AlertContextController(AlertContextBuilder context, ICallerAccess access)
     {
         _context = context;
+        _access = access;
     }
 
     /// <summary>
@@ -36,5 +42,7 @@ public sealed class AlertContextController : ControllerBase
     [ProducesResponseType<AlertContextResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> ContextAsync(Guid id, CancellationToken cancellationToken) =>
-        await _context.BuildAsync(id, cancellationToken) is { } context ? Ok(context) : NotFound();
+        await _context.BuildAsync(id, _access.Current, cancellationToken) is { } context
+            ? Ok(context)
+            : NotFound();
 }

@@ -6,6 +6,7 @@ import { HelpTip } from "../ui/HelpTip";
 import { ScreenBar } from "../ui/ScreenBar";
 import { type ShellScene, useShell } from "../app/shellContext";
 import { WeatherIcon } from "../home/WeatherIcon";
+import { isAdmin } from "../session/access";
 import { useSession } from "../session/useSession";
 import { formatClock } from "../logs/format";
 import { formatDuration } from "./alertFormat";
@@ -350,7 +351,7 @@ function AlertRow({ item, now }: { item: AlertListItem; now: Date | null }) {
 /** Every built-in rule with its thresholds and how many alerts it raised in the period. */
 function BuiltInRules({ summary }: { summary: AlertSummary }) {
   const { state } = useSession();
-  const admin = state.status === "signedIn" && state.session.role === "Admin";
+  const admin = state.status === "signedIn" && isAdmin(state.session);
 
   return (
     <aside className="glass built-in-rules" aria-labelledby="built-in-rules">

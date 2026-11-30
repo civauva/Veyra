@@ -1,3 +1,5 @@
+using Veyra.Core.Security;
+
 namespace Veyra.Core.Telemetry;
 
 /// <summary>
@@ -11,7 +13,7 @@ namespace Veyra.Core.Telemetry;
 /// <param name="TraceId">Only records of this trace, in lower-case hex.</param>
 /// <param name="Limit">The most records to return.</param>
 /// <param name="After">Where the previous page ended, or <see langword="null"/> for the first page.</param>
-/// <param name="Environments">Only records from these environments.</param>
+/// <param name="Environments">Only records from these environments; an empty list matches none.</param>
 /// <param name="Attributes">Only records that have every one of these attributes with exactly this value.</param>
 /// <param name="SpanId">Only records of this span, in lower-case hex, as a trace's chosen span asks (VEY-67).</param>
 /// <param name="OldestFirst">
@@ -33,6 +35,10 @@ namespace Veyra.Core.Telemetry;
 /// Records from these services are left out, as the Simple view of Logs leaves out the Veyra agent's own lines
 /// (ADR 0032).
 /// </param>
+/// <param name="Blocks">
+/// Only records of these blocks, by their own block or the host they came from: the blocks a person sees (ADR 0047).
+/// Every block when <see langword="null"/>.
+/// </param>
 public sealed record LogQuery(
     DateTimeOffset From,
     DateTimeOffset To,
@@ -50,4 +56,5 @@ public sealed record LogQuery(
     IReadOnlyList<LogSeverity>? Levels = null,
     IReadOnlyList<string>? Phrases = null,
     IReadOnlyList<string>? ExcludedServices = null,
-    IReadOnlyList<string>? Stack = null);
+    IReadOnlyList<string>? Stack = null,
+    VisibleBlocks? Blocks = null);

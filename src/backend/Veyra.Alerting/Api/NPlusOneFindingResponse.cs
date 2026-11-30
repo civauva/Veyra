@@ -1,4 +1,5 @@
 using Veyra.Alerting.NPlusOne;
+using Veyra.Core.Security;
 
 namespace Veyra.Alerting.Api;
 
@@ -29,15 +30,19 @@ public sealed record NPlusOneFindingResponse(
     DateTimeOffset? GoneAt,
     DateTimeOffset? CameBackAt)
 {
-    /// <summary>Copies a stored finding.</summary>
-    /// <param name="finding">The finding.</param>
-    /// <returns>Its response.</returns>
-    internal static NPlusOneFindingResponse From(NPlusOneFinding finding) => new(
+    /// <summary>Copies a stored finding, as a person may see it.</summary>
+    /// <param name="finding">The finding as kept.</param>
+    /// <param name="showSqlText">
+    /// Whether the person's teams show SQL text (ADR 0047); otherwise the statement is the marker, since it may be the
+    /// statement's text.
+    /// </param>
+    /// <returns>The answer.</returns>
+    internal static NPlusOneFindingResponse From(NPlusOneFinding finding, bool showSqlText) => new(
         finding.Environment,
         finding.Service,
         finding.Method,
         finding.Route,
-        finding.Statement,
+        SensitiveData.Text(finding.Statement, showSqlText),
         finding.FirstSeen,
         finding.LastSeen,
         finding.MostCalls,

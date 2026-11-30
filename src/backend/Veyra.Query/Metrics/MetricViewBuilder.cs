@@ -1,5 +1,6 @@
 using Veyra.Core.Alerts;
 using Veyra.Core.Metrics;
+using Veyra.Core.Security;
 using Veyra.Query.Metrics.Api;
 
 namespace Veyra.Query.Metrics;
@@ -96,7 +97,7 @@ internal sealed class MetricViewBuilder(IMetricSearch search, TimeProvider clock
                 everywhereWithout: true),
             cancellationToken);
         var measuringUsage = search.GetUsageAsync(clock.GetUtcNow(), cancellationToken);
-        var listingNames = search.ListNamesAsync(null, window.Start, cancellationToken);
+        var listingNames = search.ListNamesAsync(null, window.Start, filter.Visible, filter.Blocks, cancellationToken);
 
         var hostSeries = (await findingHosts)
             .Where(series => series.HostName is not null && series.ServiceName is null)
@@ -220,11 +221,12 @@ internal sealed class MetricViewBuilder(IMetricSearch search, TimeProvider clock
             now,
             window.Range,
             (int)window.Bucket.TotalSeconds,
+            // The installation's own figures go only to those who see everything (ADR 0047).
             new MetricUsageResponse(
-                usage.Series,
+                filter.Limited ? null : usage.Series,
                 usage.MaxSeries,
-                usage.PointsPerSecond,
-                usage.UsedBytes,
+                filter.Limited ? null : usage.PointsPerSecond,
+                filter.Limited ? null : usage.UsedBytes,
                 usage.RetentionDays,
                 names.Count),
             new MetricsSummaryResponse(
@@ -234,7 +236,7 @@ internal sealed class MetricViewBuilder(IMetricSearch search, TimeProvider clock
                 databases.Count,
                 containers.Count,
                 containers.Count(container => container.Restarts > 0),
-                listed > 0 || (filter.Filters && await AnySentAsync(now, cancellationToken))),
+                listed > 0 || (filter.Filters && await AnySentAsync(now, filter, cancellationToken))),
             hosts,
             services,
             databases,
@@ -245,21 +247,35 @@ internal sealed class MetricViewBuilder(IMetricSearch search, TimeProvider clock
         };
     }
 
-    // Whether any card's series sent recently, when the filter left no card: one row is enough to tell.
-    private async Task<bool> AnySentAsync(DateTimeOffset now, CancellationToken cancellationToken) =>
+    // Whether any card's series of the person's environments sent recently, when the filter left no card: one row is
+    // enough to tell.
+    private async Task<bool> AnySentAsync(
+        DateTimeOffset now,
+        MetricsOverviewFilter filter,
+        CancellationToken cancellationToken) =>
         (await search.FindSeriesAsync(
             new MetricSeriesQuery(
                 now - _activeWithin,
                 Names: [.. _hostCard, .. _serviceCard, .. _databaseCard, .. MetricNames.Container],
-                Limit: 1),
+                Limit: 1,
+                Environments: filter.Visible,
+                Blocks: filter.Blocks),
             cancellationToken)).Count > 0;
 
     /// <summary>Builds one host's view.</summary>
     /// <param name="host">The host name.</param>
     /// <param name="span">The window: a named range ending now, or a from–to period (ADR 0022).</param>
+    /// <param name="scope">
+    /// The environments and blocks the person sees (ADR 0047): a host is theirs when its metrics name one of their
+    /// environments and it is one of their blocks there.
+    /// </param>
     /// <param name="cancellationToken">Cancels the reads.</param>
     /// <returns>The view, or null when the host sent no host metrics within the window.</returns>
-    public async Task<HostMetricsResponse?> HostAsync(string host, MetricSpan span, CancellationToken cancellationToken)
+    public async Task<HostMetricsResponse?> HostAsync(
+        string host,
+        MetricSpan span,
+        ReadScope scope,
+        CancellationToken cancellationToken)
     {
         var window = MetricWindow.Of(span, clock.GetUtcNow());
         var now = window.End;
@@ -283,12 +299,22 @@ internal sealed class MetricViewBuilder(IMetricSearch search, TimeProvider clock
             return null;
         }
 
+        // A host belongs to the environments its metrics name; one that names none of the person's, or that is not one
+        // of their blocks there, is not found (ADR 0047).
+        if (scope.IsLimited
+            && !series.Concat(programs).Any(one => scope.SeesBlock(AlertBlockKind.Host, one.Environment, host)))
+        {
+            return null;
+        }
+
         var containers = (await search.FindSeriesAsync(
                 new MetricSeriesQuery(
                     window.Start,
                     Names: MetricNames.Container,
                     HostName: host,
-                    Limit: _maxContainerSeries),
+                    Limit: _maxContainerSeries,
+                    Environments: scope.Visible,
+                    Blocks: scope.Blocks),
                 cancellationToken))
             .Where(ContainerView.IsContainer)
             .ToList();
@@ -335,14 +361,18 @@ internal sealed class MetricViewBuilder(IMetricSearch search, TimeProvider clock
     /// The environment; null for the service in every environment, or for one that names none.
     /// </param>
     /// <param name="span">The window: a named range ending now, or a from–to period (ADR 0022).</param>
+    /// <param name="scope">The environments the person sees (ADR 0047); only their series are read.</param>
     /// <param name="cancellationToken">Cancels the reads.</param>
     /// <returns>The view, or null when the service sent none of these metrics within the window.</returns>
     public async Task<ServiceMetricsResponse?> ServiceAsync(
         string service,
         string? environment,
         MetricSpan span,
+        ReadScope scope,
         CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(scope);
+
         var window = MetricWindow.Of(span, clock.GetUtcNow());
         var now = window.End;
         var series = (await search.FindSeriesAsync(
@@ -350,7 +380,9 @@ internal sealed class MetricViewBuilder(IMetricSearch search, TimeProvider clock
                     window.Start,
                     Names: MetricNames.Service,
                     ServiceName: service,
-                    Environment: environment),
+                    Environment: environment,
+                    Environments: scope.Visible,
+                    Blocks: scope.Blocks),
                 cancellationToken))
             // Without an environment, the service in every one: most links to a service name none, and its metrics
             // may name one (VEY-111). With one, only that environment.
@@ -376,21 +408,27 @@ internal sealed class MetricViewBuilder(IMetricSearch search, TimeProvider clock
     /// <param name="service">The browser app's service.</param>
     /// <param name="environment">Only this environment; null for every one.</param>
     /// <param name="span">The window: a named range ending now, or a from–to period (ADR 0022).</param>
+    /// <param name="scope">The environments the person sees (ADR 0047); only their series are read.</param>
     /// <param name="cancellationToken">Cancels the reads.</param>
     /// <returns>The vitals; empty lists when the service sent none.</returns>
     public async Task<WebVitalsResponse> WebVitalsAsync(
         string service,
         string? environment,
         MetricSpan span,
+        ReadScope scope,
         CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(scope);
+
         var window = MetricWindow.Of(span, clock.GetUtcNow());
         var series = (await search.FindSeriesAsync(
                 new MetricSeriesQuery(
                     window.Start,
                     Names: WebVitals.Names,
                     ServiceName: service,
-                    Environment: environment),
+                    Environment: environment,
+                    Environments: scope.Visible,
+                    Blocks: scope.Blocks),
                 cancellationToken))
             .Where(one => environment is null || one.Environment == environment)
             .ToList();
@@ -401,13 +439,24 @@ internal sealed class MetricViewBuilder(IMetricSearch search, TimeProvider clock
     /// <summary>Lists the metric names seen within a window, for the browser.</summary>
     /// <param name="text">Only names that contain this text; null for all.</param>
     /// <param name="span">The window: a named range ending now, or a from–to period (ADR 0022).</param>
+    /// <param name="scope">The environments the person sees (ADR 0047); only their series are read.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>The names, alphabetically.</returns>
     public Task<IReadOnlyList<MetricName>> NamesAsync(
         string? text,
         MetricSpan span,
-        CancellationToken cancellationToken) =>
-        search.ListNamesAsync(text, MetricWindow.Of(span, clock.GetUtcNow()).Start, cancellationToken);
+        ReadScope scope,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+
+        return search.ListNamesAsync(
+            text,
+            MetricWindow.Of(span, clock.GetUtcNow()).Start,
+            scope.Visible,
+            scope.Blocks,
+            cancellationToken);
+    }
 
     /// <summary>Charts one metric, as one line or split by an attribute.</summary>
     /// <param name="name">The metric name.</param>
@@ -418,6 +467,7 @@ internal sealed class MetricViewBuilder(IMetricSearch search, TimeProvider clock
     /// <param name="span">The window: a named range ending now, or a from–to period (ADR 0022).</param>
     /// <param name="service">Only this service's series.</param>
     /// <param name="host">Only this host's series.</param>
+    /// <param name="scope">The environments the person sees (ADR 0047); only their series are read.</param>
     /// <param name="cancellationToken">Cancels the reads.</param>
     /// <returns>The chart, or null when no series has the name within the window.</returns>
     public async Task<MetricChartResponse?> ChartAsync(
@@ -427,11 +477,20 @@ internal sealed class MetricViewBuilder(IMetricSearch search, TimeProvider clock
         MetricSpan span,
         string? service,
         string? host,
+        ReadScope scope,
         CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(scope);
+
         var window = MetricWindow.Of(span, clock.GetUtcNow());
         var data = await _reader.ReadAsync(
-            new MetricSeriesQuery(window.Start, Names: [name], ServiceName: service, HostName: host),
+            new MetricSeriesQuery(
+                window.Start,
+                Names: [name],
+                ServiceName: service,
+                HostName: host,
+                Environments: scope.Visible,
+                Blocks: scope.Blocks),
             window,
             cancellationToken);
         var first = data.Series.Count > 0 ? data.Series[0] : null;

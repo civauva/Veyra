@@ -42,7 +42,7 @@ internal sealed class NPlusOneFindingStore(NpgsqlDataSource dataSource)
         SELECT environment, service, method, route, statement, first_seen, last_seen, most_calls, latest_calls, reads,
                gone_at, came_back_at
         FROM alerting.n_plus_one_finding
-        WHERE service = $1 AND ($2::text IS NULL OR environment = $2) AND last_seen >= $3 AND first_seen <= $4
+        WHERE service = $1 AND ($2::text[] IS NULL OR environment = ANY($2)) AND last_seen >= $3 AND first_seen <= $4
         ORDER BY gone_at IS NULL DESC, last_seen DESC, most_calls DESC, route, statement
         LIMIT $5
         """;
@@ -103,10 +103,10 @@ internal sealed class NPlusOneFindingStore(NpgsqlDataSource dataSource)
 
         await using var command = dataSource.CreateCommand(_list);
         command.Parameters.Add(new NpgsqlParameter { Value = query.Service });
-        command.Parameters.Add(new NpgsqlParameter<string?>
+        command.Parameters.Add(new NpgsqlParameter<string[]?>
         {
-            TypedValue = query.Environment,
-            NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Text,
+            TypedValue = query.Environments?.ToArray(),
+            NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Array | NpgsqlTypes.NpgsqlDbType.Text,
         });
         command.Parameters.Add(new NpgsqlParameter { Value = query.From });
         command.Parameters.Add(new NpgsqlParameter { Value = query.To });

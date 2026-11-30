@@ -14,7 +14,14 @@ const listeners = new Set<() => void>();
 /** The choice when storage refuses to keep it, as in some private windows. */
 let fallback: ViewMode = "simple";
 
+/** Whether the person's teams keep them to the Simple view (ADR 0047); their own choice is then left alone. */
+let kept = false;
+
 function read(): ViewMode {
+  if (kept) {
+    return "simple";
+  }
+
   try {
     return localStorage.getItem(storageKey) === "advanced" ? "advanced" : "simple";
   } catch {
@@ -23,6 +30,10 @@ function read(): ViewMode {
 }
 
 function write(mode: ViewMode): void {
+  if (kept) {
+    return;
+  }
+
   fallback = mode;
 
   try {
@@ -38,6 +49,38 @@ function subscribe(listener: () => void): () => void {
   listeners.add(listener);
 
   return () => listeners.delete(listener);
+}
+
+function readKept(): boolean {
+  return kept;
+}
+
+/**
+ * Keeps every screen in the Simple view and hides the toggle, for a person every one of whose teams is limited to it
+ * (ADR 0047). The choice kept in this browser stays as it was, for whoever signs in here next.
+ *
+ * @param on - Whether to keep the view Simple.
+ * @param notify - Whether to tell the screens already drawn; false while a shell renders, which must not update them.
+ */
+export function keepToSimple(on: boolean, notify: boolean): void {
+  if (kept === on) {
+    return;
+  }
+
+  kept = on;
+
+  if (notify) {
+    listeners.forEach((listener) => listener());
+  }
+}
+
+/**
+ * Whether the person is kept to the Simple view (ADR 0047), so a screen leaves out what leads to Advanced.
+ *
+ * @returns True while their teams keep them to it.
+ */
+export function useKeptSimple(): boolean {
+  return useSyncExternalStore(subscribe, readKept, () => false);
 }
 
 /**
@@ -59,9 +102,17 @@ interface ViewToggleProps {
   className?: string;
 }
 
-/** Simple or Advanced, in the header of Settings and each monitoring screen; the choice holds across visits. */
+/**
+ * Simple or Advanced, in the header of Settings and each monitoring screen; the choice holds across visits. Left out
+ * for a person their teams keep to the Simple view (ADR 0047).
+ */
 export function ViewToggle({ className }: ViewToggleProps) {
   const [mode, setMode] = useViewMode();
+  const keptSimple = useKeptSimple();
+
+  if (keptSimple) {
+    return null;
+  }
 
   return (
     <div className={className ? `view-toggle ${className}` : "view-toggle"} role="group" aria-label="View">
@@ -90,6 +141,11 @@ const viewWords: Record<ViewMode, { name: string; what: string }> = {
 export function ViewSwitch({ className }: ViewToggleProps) {
   const [mode, setMode] = useViewMode();
   const { open, toggle, close, rootRef, buttonRef } = usePopover();
+  const keptSimple = useKeptSimple();
+
+  if (keptSimple) {
+    return null;
+  }
 
   function choose(next: ViewMode) {
     setMode(next);

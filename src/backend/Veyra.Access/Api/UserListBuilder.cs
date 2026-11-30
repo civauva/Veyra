@@ -61,8 +61,7 @@ internal static class UserListBuilder
     private static bool Matches(PersonSummary person, string? needle) =>
         needle is null
         || person.User.DisplayName.Contains(needle, StringComparison.OrdinalIgnoreCase)
-        || person.User.Email.Contains(needle, StringComparison.OrdinalIgnoreCase)
-        || (person.User.Team?.Contains(needle, StringComparison.OrdinalIgnoreCase) ?? false);
+        || person.User.Email.Contains(needle, StringComparison.OrdinalIgnoreCase);
 
     private static bool Shows(PersonSummary person, PeopleShow show, DateTimeOffset now) => show switch
     {

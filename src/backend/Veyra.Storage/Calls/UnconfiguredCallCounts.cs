@@ -12,7 +12,7 @@ internal sealed class UnconfiguredCallCounts : ICallCounts
     public Task<IReadOnlyList<CallCount>> ListAsync(
         DateTimeOffset windowStart,
         DateTimeOffset windowEnd,
-        string? environment,
+        IReadOnlyList<string>? environments,
         CancellationToken cancellationToken) =>
         throw new InvalidOperationException(StorageHealthCheck.NotConfiguredMessage);
 }

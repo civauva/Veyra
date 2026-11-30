@@ -14,7 +14,7 @@ namespace Veyra.Access.Api;
 /// </summary>
 [ApiController]
 [Route("api/v1/settings")]
-[Authorize(Policy = VeyraPolicies.Admin)]
+[Authorize(Policy = AreaPolicies.SettingsView)]
 [AccessErrors]
 public sealed class SettingsController : ControllerBase
 {
@@ -22,9 +22,12 @@ public sealed class SettingsController : ControllerBase
 
     private readonly SettingsService _settings;
 
-    internal SettingsController(SettingsService settings)
+    private readonly ICallerAccess _access;
+
+    internal SettingsController(SettingsService settings, ICallerAccess access)
     {
         _settings = settings;
+        _access = access;
     }
 
     /// <summary>
@@ -61,13 +64,22 @@ public sealed class SettingsController : ControllerBase
             return Problem(statusCode: StatusCodes.Status400BadRequest, title: "The view is simple or advanced.");
         }
 
-        return Ok(_settings.Listing(search, section, "advanced".Equals(view, StringComparison.OrdinalIgnoreCase)));
+        var advanced = "advanced".Equals(view, StringComparison.OrdinalIgnoreCase);
+
+        // A person whose teams keep them to the Simple view does not get the Advanced listing (ADR 0047).
+        if (advanced && _access.Current.SimpleOnly)
+        {
+            return Problem(statusCode: StatusCodes.Status403Forbidden, title: "Your teams keep you to the Simple view.");
+        }
+
+        return Ok(_settings.Listing(search, section, advanced));
     }
 
     /// <summary>Checks changes and says what they would do, without saving anything.</summary>
     /// <param name="request">The changes.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The review.</returns>
+    [Authorize(Policy = VeyraPolicies.Admin)]
     [HttpPost("review")]
     public Task<SettingsReviewResponse> ReviewAsync(
         SettingsReviewRequest request,
@@ -81,6 +93,7 @@ public sealed class SettingsController : ControllerBase
     /// 200 with the settings after the save; 400 with the review when it refused them; 409 when another save came
     /// first.
     /// </returns>
+    [Authorize(Policy = VeyraPolicies.Admin)]
     [HttpPut]
     [ProducesResponseType<SettingsPageResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<SettingsReviewResponse>(StatusCodes.Status400BadRequest)]
@@ -121,6 +134,7 @@ public sealed class SettingsController : ControllerBase
     /// <param name="request">The version the person saw.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>As a save; 404 when there is no such change.</returns>
+    [Authorize(Policy = VeyraPolicies.Admin)]
     [HttpPost("history/{id:long}/revert")]
     [ProducesResponseType<SettingsPageResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<SettingsReviewResponse>(StatusCodes.Status400BadRequest)]
@@ -137,6 +151,7 @@ public sealed class SettingsController : ControllerBase
     /// <summary>Every saved value except secrets, as a file to download.</summary>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The file.</returns>
+    [Authorize(Policy = VeyraPolicies.Admin)]
     [HttpGet("export")]
     public async Task<IActionResult> ExportAsync(CancellationToken cancellationToken)
     {
@@ -152,6 +167,7 @@ public sealed class SettingsController : ControllerBase
     /// <param name="file">The exported file.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The review.</returns>
+    [Authorize(Policy = VeyraPolicies.Admin)]
     [HttpPost("import")]
     public Task<SettingsReviewResponse> ImportAsync(SettingsFile file, CancellationToken cancellationToken) =>
         _settings.ImportAsync(file, cancellationToken);

@@ -20,7 +20,7 @@ public class IngestCountQueryPlanTests(PostgresFixture postgres)
     {
         await using var database = await CreateMonthAsync();
         await using var command = IngestCounts.CreateCommand(
-            "production",
+            ["production"],
             _today.AddDays(-7),
             _today,
             TimeSpan.FromHours(3));

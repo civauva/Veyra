@@ -180,6 +180,25 @@ internal sealed class JobRunStore(NpgsqlDataSource dataSource) : IJobRuns
                 sql.Append(Condition(command, "(environment = {0} OR environment IS NULL)", environment));
             }
 
+            // The environments a person sees (ADR 0047): never a job whose sender names none.
+            if (query.Environments is { } environments)
+            {
+                sql.Append(Condition(command, "environment = ANY({0})", environments.ToArray()));
+            }
+
+            // The blocks a person sees (ADR 0047): the service or database server that runs the job, or every job of an
+            // environment one of their teams sees whole.
+            if (query.Blocks is { } blocks)
+            {
+                command.Parameters.AddWithValue(blocks.NamedKeys.ToArray());
+                var keys = command.Parameters.Count;
+                command.Parameters.AddWithValue(blocks.EveryBlockOf.ToArray());
+                sql.Append(
+                    CultureInfo.InvariantCulture,
+                    $" AND ((block_kind || ':' || coalesce(environment, '') || ':' || block_name) = ANY(${keys})"
+                    + $" OR environment = ANY(${command.Parameters.Count}))");
+            }
+
             if (query.Source is { } source)
             {
                 sql.Append(Condition(command, "source = {0}", JobRuns.NameOf(source)));

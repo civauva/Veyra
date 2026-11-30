@@ -8,11 +8,13 @@ using Microsoft.Extensions.Options;
 using Veyra.Core;
 using Veyra.Core.Agents;
 using Veyra.Core.Alerts;
+using Veyra.Core.Audit;
 using Veyra.Core.Flow;
 using Veyra.Core.Maintenance;
 using Veyra.Core.Metrics;
 using Veyra.Core.Metrics.Health;
 using Veyra.Core.Schema;
+using Veyra.Core.Security;
 using Veyra.Core.Settings;
 using Veyra.Core.Telemetry;
 using Veyra.Core.Topology;
@@ -71,6 +73,7 @@ public static class QueryServiceCollectionExtensions
             provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton<MetricViewBuilder>();
         services.AddSingleton<DatabaseViewBuilder>();
+        services.AddSingleton<DatabaseServerScope>();
         services.AddSingleton<LiveViewBuilder>();
         services.AddSingleton<QueriesViewBuilder>();
         services.AddSingleton<BlockingViewBuilder>();
@@ -95,6 +98,10 @@ public static class QueryServiceCollectionExtensions
         // context is gathered here from the incident Alerting keeps; an alert's context too (ADR 0029).
         services.AddSingleton<BlockRelations>();
         services.AddSingleton<TopologyCatalogStore>();
+
+        // The blocks of each system, for the teams that list systems (ADR 0047): Access resolves them on each request.
+        services.AddSingleton<CatalogSystemBlocks>();
+        services.AddSingleton<ISystemBlocks>(provider => provider.GetRequiredService<CatalogSystemBlocks>());
         services.AddSingleton<IBlockRelations>(provider => provider.GetRequiredService<BlockRelations>());
         services.AddSingleton<IncidentContextBuilder>();
         services.AddSingleton<AlertContextBuilder>();
@@ -111,41 +118,53 @@ public static class QueryServiceCollectionExtensions
 
         // The controller is public, as MVC requires, but its builder is internal, so the module builds it. The host's
         // AddControllersAsServices() only adds controllers that are not registered yet.
-        services.AddTransient(provider => new HomeController(provider.GetRequiredService<SharedHomeSnapshots>()));
+        services.AddTransient(provider => new HomeController(
+            provider.GetRequiredService<SharedHomeSnapshots>(),
+            provider.GetRequiredService<ICallerAccess>()));
         services.AddSingleton<BackgroundWorkBoard>();
         services.AddSingleton<IBackgroundWork>(provider => provider.GetRequiredService<BackgroundWorkBoard>());
         var otlpEndpoints = OtlpEndpoints.Describe(configuration);
-        services.AddTransient(provider => new DataFlowController(new DataFlowSources(
-            provider.GetRequiredService<IIngestionFlow>(),
-            provider.GetRequiredService<IAgentReads>(),
-            provider.GetRequiredService<IAgentStatuses>(),
-            provider.GetRequiredService<ILogStorageUsage>(),
-            provider.GetRequiredService<IMetricSearch>(),
-            provider.GetRequiredService<IStorageSizes>(),
-            provider.GetRequiredService<IAlertStates>(),
-            provider.GetRequiredService<LiveTelemetryHub>(),
-            provider.GetRequiredService<IBackgroundWork>(),
-            otlpEndpoints)));
+        services.AddTransient(provider => new DataFlowController(
+            new DataFlowSources(
+                provider.GetRequiredService<IIngestionFlow>(),
+                provider.GetRequiredService<IAgentReads>(),
+                provider.GetRequiredService<IAgentStatuses>(),
+                provider.GetRequiredService<ILogStorageUsage>(),
+                provider.GetRequiredService<IMetricSearch>(),
+                provider.GetRequiredService<IStorageSizes>(),
+                provider.GetRequiredService<IAlertStates>(),
+                provider.GetRequiredService<LiveTelemetryHub>(),
+                provider.GetRequiredService<IBackgroundWork>(),
+                otlpEndpoints),
+            provider.GetRequiredService<ICallerAccess>()));
         services.AddTransient(provider => new TopologyController(
             provider.GetRequiredService<ICallCounts>(),
             provider.GetRequiredService<BlockRelations>(),
             provider.GetRequiredService<IAlertStates>(),
             provider.GetRequiredService<TopologyCatalogStore>(),
+            provider.GetRequiredService<CatalogSystemBlocks>(),
             provider.GetRequiredService<IAgentReads>(),
+            provider.GetRequiredService<ICallerAccess>(),
+            provider.GetRequiredService<IAuditWriter>(),
             provider.GetRequiredService<TimeProvider>()));
         services.AddTransient(provider => new MetricsController(
             provider.GetRequiredService<MetricViewBuilder>(),
             provider.GetRequiredService<DatabaseViewBuilder>(),
-            provider.GetRequiredService<TimeProvider>()));
-        services.AddTransient(provider => new DatabaseLiveController(provider.GetRequiredService<LiveViewBuilder>()));
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ICallerAccess>()));
+        services.AddTransient(provider => new DatabaseLiveController(
+            provider.GetRequiredService<LiveViewBuilder>(),
+            provider.GetRequiredService<ICallerAccess>()));
         services.AddTransient(provider =>
             new DatabaseQueriesController(
                 provider.GetRequiredService<QueriesViewBuilder>(),
-                provider.GetRequiredService<TimeProvider>()));
+                provider.GetRequiredService<TimeProvider>(),
+                provider.GetRequiredService<ICallerAccess>()));
         services.AddTransient(provider =>
             new DatabaseBlockingController(
                 provider.GetRequiredService<BlockingViewBuilder>(),
-                provider.GetRequiredService<TimeProvider>()));
+                provider.GetRequiredService<TimeProvider>(),
+                provider.GetRequiredService<ICallerAccess>()));
         services.AddTransient(provider =>
             new DatabaseStorageController(
                 provider.GetRequiredService<StorageViewBuilder>(),
@@ -158,11 +177,13 @@ public static class QueryServiceCollectionExtensions
                 provider.GetRequiredService<AvailabilityViewBuilder>(),
                 provider.GetRequiredService<ConfigurationViewBuilder>(),
                 provider.GetRequiredService<PermissionsViewBuilder>(),
-                provider.GetRequiredService<TimeProvider>()));
+                provider.GetRequiredService<TimeProvider>(),
+                provider.GetRequiredService<ICallerAccess>()));
         services.AddTransient(provider =>
             new DatabaseOverviewController(
                 provider.GetRequiredService<ServerOverviewBuilder>(),
-                provider.GetRequiredService<TimeProvider>()));
+                provider.GetRequiredService<TimeProvider>(),
+                provider.GetRequiredService<ICallerAccess>()));
         services.AddTransient(provider =>
             new DatabaseBackupsController(
                 provider.GetRequiredService<BackupsViewBuilder>(),
@@ -174,33 +195,43 @@ public static class QueryServiceCollectionExtensions
                 provider.GetRequiredService<HostListBuilder>(),
                 provider.GetRequiredService<DatabaseListBuilder>(),
                 provider.GetRequiredService<IOptionsMonitor<QueryOptions>>(),
-                provider.GetRequiredService<TimeProvider>()));
+                provider.GetRequiredService<TimeProvider>(),
+                provider.GetRequiredService<ICallerAccess>()));
         services.AddTransient(provider =>
             new OverviewController(
                 provider.GetRequiredService<OverviewBuilder>(),
                 provider.GetRequiredService<IAuthorizationService>(),
-                provider.GetRequiredService<TimeProvider>()));
+                provider.GetRequiredService<TimeProvider>(),
+                provider.GetRequiredService<ICallerAccess>()));
 
         services.AddTransient(provider =>
-            new IncidentContextController(provider.GetRequiredService<IncidentContextBuilder>()));
+            new IncidentContextController(
+                provider.GetRequiredService<IncidentContextBuilder>(),
+                provider.GetRequiredService<ICallerAccess>()));
         services.AddTransient(provider =>
-            new AlertContextController(provider.GetRequiredService<AlertContextBuilder>()));
+            new AlertContextController(
+                provider.GetRequiredService<AlertContextBuilder>(),
+                provider.GetRequiredService<ICallerAccess>()));
         services.AddTransient(provider =>
             new JobsController(
                 provider.GetRequiredService<JobsBuilder>(),
-                provider.GetRequiredService<TimeProvider>()));
+                provider.GetRequiredService<TimeProvider>(),
+                provider.GetRequiredService<ICallerAccess>()));
 
         services.AddTransient(provider => new SearchController(
             provider.GetRequiredService<SearchBuilder>(),
-            provider.GetRequiredService<TimeProvider>()));
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ICallerAccess>()));
         services.AddTransient(provider => new LiveController(
             provider.GetRequiredService<LiveTelemetryHub>(),
             provider.GetRequiredService<TimeProvider>(),
-            provider.GetRequiredService<IOptions<JsonOptions>>()));
+            provider.GetRequiredService<IOptions<JsonOptions>>(),
+            provider.GetRequiredService<ICallerAccess>()));
         services.AddTransient(provider => new LogStreamController(
             provider.GetRequiredService<LiveTelemetryHub>(),
             provider.GetRequiredService<TimeProvider>(),
-            provider.GetRequiredService<IOptions<JsonOptions>>()));
+            provider.GetRequiredService<IOptions<JsonOptions>>(),
+            provider.GetRequiredService<ICallerAccess>()));
 
         AddCode(services);
 
@@ -235,6 +266,8 @@ public static class QueryServiceCollectionExtensions
         services.AddSingleton<CodeReader>();
 
         services.AddTransient(provider => new CodeSourcesController(provider.GetRequiredService<CodeSourceService>()));
-        services.AddTransient(provider => new CodeController(provider.GetRequiredService<CodeReader>()));
+        services.AddTransient(provider => new CodeController(
+            provider.GetRequiredService<CodeReader>(),
+            provider.GetRequiredService<ICallerAccess>()));
     }
 }

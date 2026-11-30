@@ -256,7 +256,7 @@ function Figure({ label, onOpen, value, detail, help, tone }: FigureProps) {
 /** The alerts as a table, a heading row for each day. */
 function AlertTable({ items, now }: { items: AlertListItem[] | null; now: Date | null }) {
   // Editors and Admins get a column of bell-off buttons on the open alerts (ADR 0031).
-  const mayEdit = useMayEdit();
+  const mayEdit = useMayEdit("alerts");
 
   if (items === null) {
     return <p className="cn-empty">Reading the alerts…</p>;

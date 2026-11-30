@@ -28,6 +28,7 @@ import type { AlertContext, AlertDetails } from "../../../api/types";
 import { formatClock, formatCount, formatTime } from "../../../logs/format";
 import { levelName } from "../../../logs/levelWords";
 import { formatRate, formatSeconds, formatShare } from "../../../metrics/metricFormat";
+import { isAdmin } from "../../../session/access";
 import { useSession } from "../../../session/useSession";
 import { FixSteps } from "../../../ui/FixSteps";
 import { HelpTip } from "../../../ui/HelpTip";
@@ -40,6 +41,7 @@ import { SubjectTitle } from "../SubjectTitle";
 import { SqlFigure } from "../database/sqlParts";
 import "../traces/consoleTraces.css";
 import "./consoleAlert.css";
+import { SensitiveText } from "../../../ui/HiddenValue";
 
 /** The picture of each kind of block. */
 const blockIcons: Record<AlertDetails["block"]["kind"], ConsoleIconName> = {
@@ -90,7 +92,7 @@ function AlertView({ alert, error }: { alert: AlertDetails; error: string | null
   const [mode] = useViewMode();
   const advanced = mode === "advanced";
   const { state } = useSession();
-  const admin = state.status === "signedIn" && state.session.role === "Admin";
+  const admin = state.status === "signedIn" && isAdmin(state.session);
   const context = useAlertContext(alert.id, alert.resolvedAt !== null);
   const pill = alertState(alert);
   const block = blockLink(alert.block);
@@ -358,7 +360,9 @@ function ServerErrorList({ alert }: { alert: AlertDetails }) {
                 <td className="mono">{formatClock(one.at)}</td>
                 <td className="num">{one.error}</td>
                 <td className="num wide">{one.severity}</td>
-                <td>{one.message}</td>
+                <td>
+                  <SensitiveText value={one.message} />
+                </td>
               </tr>
             ))}
           </tbody>
@@ -419,7 +423,9 @@ function Logs({ alert, context, error }: LogsProps) {
                     <span className={`cn-level ${record.severity.toLowerCase()}`}>{levelName[record.severity]}</span>
                   </td>
                   <td className="wide">{record.serviceName}</td>
-                  <td className="al-message">{record.body}</td>
+                  <td className="al-message">
+                    <SensitiveText value={record.body} />
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -482,9 +488,12 @@ function Breakdowns({ alert }: { alert: AlertDetails }) {
                 </tr>
               </thead>
               <tbody>
-                {alert.topErrors.map((group) => (
-                  <tr key={group.message}>
-                    <td className="al-message">{group.message}</td>
+                {alert.topErrors.map((group, index) => (
+                  // A hidden message reads the same as the next hidden one (ADR 0047), so its place keeps the key apart.
+                  <tr key={`${index} ${group.message}`}>
+                    <td className="al-message">
+                      <SensitiveText value={group.message} />
+                    </td>
                     <td className="num">{formatCount(group.count)}</td>
                     <td className="num wide">{formatClock(group.last)}</td>
                   </tr>

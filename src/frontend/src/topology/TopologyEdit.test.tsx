@@ -9,6 +9,8 @@ import type { TopologyCatalog } from "../api/types";
 import { applyCatalog } from "./topologyCatalog";
 import { orderEventsId, shopCatalog, shopNodes, shopSeen, shopTopology } from "./testTopology";
 import { TopologyMap } from "./TopologyMap";
+import { SignedIn } from "../test/signedIn";
+import { adminAccess, sessionWith } from "../users/testAccess";
 
 vi.mock("../api/client", async (importOriginal) => {
   const original = await importOriginal<typeof client>();
@@ -33,7 +35,9 @@ beforeEach(() => {
 function renderMap() {
   return render(
     <MemoryRouter initialEntries={["/?range=1h"]}>
-      <TopologyMap />
+      <SignedIn session={sessionWith("Admin", adminAccess)}>
+        <TopologyMap />
+      </SignedIn>
     </MemoryRouter>,
   );
 }
@@ -230,15 +234,20 @@ describe("TopologyMap in edit mode", () => {
     await user.click(within(dialog).getByRole("button", { name: "Low" }));
     await user.click(within(dialog).getByRole("button", { name: "Group" }));
 
-    expect(container.querySelector('[data-frame="system:sys-3"]')).toHaveTextContent("Infrastructure 2 blocksLow");
+    const frame = [...container.querySelectorAll("[data-frame^='system:']")].find((one) =>
+      one.textContent?.startsWith("Infrastructure"),
+    );
+    expect(frame).toHaveTextContent("Infrastructure 2 blocksLow");
     expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Infrastructure");
 
     await user.click(within(bar()).getByRole("button", { name: "Save" }));
     const put = vi.mocked(api.saveTopologyCatalog).mock.calls[0]?.[0];
-    expect(put?.systems).toContainEqual({ id: "sys-3", name: "Infrastructure", criticality: "low" });
+    const made = put?.systems.find((one) => one.name === "Infrastructure");
+    expect(made).toEqual({ id: expect.stringMatching(/^sys-/) as string, name: "Infrastructure", criticality: "low" });
+    expect(frame?.getAttribute("data-frame")).toBe(`system:${made?.id ?? ""}`);
     expect(put?.nodes).toContainEqual({
       id: shopNodes.app01.id,
-      system: "sys-3",
+      system: made?.id,
       criticality: null,
       pinned: null,
       hidden: false,

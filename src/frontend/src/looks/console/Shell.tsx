@@ -9,6 +9,7 @@ import { useShellFrame } from "../../app/useShellFrame";
 import { useLiveRate } from "../../app/useLiveRate";
 import { useShellTime } from "../../app/useShellTime";
 import { useSession } from "../../session/useSession";
+import { partOfVeyraWords } from "../../ui/hidden";
 import { useAbout } from "../../about/useAbout";
 import { ReleaseNotesDialog } from "../../about/ReleaseNotesDialog";
 import { UpdateNotice } from "../../about/UpdateNotice";
@@ -68,6 +69,11 @@ export function Shell({ session }: ShellProps) {
   };
   const counts = alertCounts(status.snapshot);
   const rate = useLiveRate(time.live, status.environment);
+  // The rates are counted per environment, so a person whose teams see only some blocks gets none (ADR 0047).
+  const counted =
+    rate && rate.logs !== null && rate.spans !== null && rate.points !== null
+      ? { logs: rate.logs, spans: rate.spans, points: rate.points }
+      : null;
   const [shortcuts, setShortcuts] = useState(false);
   const about = useAbout();
   const [notes, setNotes] = useState(false);
@@ -139,16 +145,18 @@ export function Shell({ session }: ShellProps) {
             className={time.live ? "cn-control cn-live on" : "cn-control cn-live"}
             aria-pressed={time.live}
             title={
-              rate
-                ? `${rateWords(rate.logs)} logs, ${rateWords(rate.spans)} spans, ${rateWords(rate.points)} points per second`
-                : undefined
+              counted
+                ? `${rateWords(counted.logs)} logs, ${rateWords(counted.spans)} spans, ${rateWords(counted.points)} points per second`
+                : rate
+                  ? partOfVeyraWords
+                  : undefined
             }
             onClick={() => time.setLive(!time.live)}
           >
             {time.live ? <span className="cn-dot ok" aria-hidden="true" /> : <ConsoleIcon name="play" size={12} />}
             Live
-            {time.live && rate && (
-              <span className="cn-live-rate">· {rateWords(rate.logs + rate.spans + rate.points)}/s</span>
+            {time.live && counted && (
+              <span className="cn-live-rate">· {rateWords(counted.logs + counted.spans + counted.points)}/s</span>
             )}
           </button>
           {form !== "drawer" && <div ref={setViewSlot} className="cn-view-slot" />}

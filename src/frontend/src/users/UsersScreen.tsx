@@ -1,29 +1,46 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 
 import { api } from "../api/client";
-import type { SecondFactorPolicy, UserList, UserShow } from "../api/types";
+import type { SecondFactorPolicy, UserList, UserShow, UserSummary } from "../api/types";
 import { HelpTip } from "../ui/HelpTip";
 import { ScreenBar } from "../ui/ScreenBar";
+import { useViewMode } from "../ui/ViewToggle";
+import { mayReach } from "../session/access";
+import { useIsAdmin } from "../session/useIsAdmin";
 import { useSession } from "../session/useSession";
+import { AccessIcon } from "./AccessIcon";
+import { teamsOf } from "./accessWords";
 import { AddUserPanel } from "./AddUserPanel";
 import { PersonBadge } from "./PersonBadge";
 import { PersonPanel, type PersonTab } from "./PersonPanel";
 import { Posture } from "./Posture";
 import { RoleBar } from "./RoleBar";
+import { TeamsList } from "./TeamsList";
+import { useCatalog, useTeams } from "./useAccessData";
 import "./users.css";
+import "./access.css";
 
 const tabs: PersonTab[] = ["overview", "signins", "sessions", "history"];
 
 /**
- * Who can sign in, how far in they reach, and how well their accounts are protected (ADR 0011): a security strip
- * with the second-factor rule, the roles as one bar, a badge per person, and the selected person in a panel. The
- * selected person and tab live in the URL, so a link opens the same view.
+ * Users & teams (ADR 0011, ADR 0047): who can sign in and how well their accounts are protected, and the teams that
+ * decide what each person sees and may change. People has a security strip with the second-factor rule, the roles as
+ * one bar, a badge per person with their teams, and the selected person in a panel; Teams lists every team. The tab,
+ * the selected person, and the person's tab live in the URL, so a link opens the same view. People whose teams open
+ * Users read it all; only Admins change anything.
  */
 export function UsersScreen() {
   const { state } = useSession();
-  const myId = state.status === "signedIn" ? state.session.id : null;
+  const session = state.status === "signedIn" ? state.session : null;
+  const myId = session?.id ?? null;
+  const admin = useIsAdmin();
+  const [mode] = useViewMode();
   const [params, setParams] = useSearchParams();
+  const section = params.get("section") === "teams" ? "teams" : "people";
+  const { teams, error: teamsError, reload: reloadTeams } = useTeams();
+  const catalog = useCatalog();
+  const [everyone, setEveryone] = useState<UserSummary[]>([]);
   const selected = params.get("person");
   const tabParam = params.get("tab");
   const tab: PersonTab = tabs.includes(tabParam as PersonTab) ? (tabParam as PersonTab) : "overview";
@@ -49,6 +66,12 @@ export function UsersScreen() {
       .then(([answer, current]) => {
         if (!controller.signal.aborted) {
           setList(answer);
+
+          // The unfiltered list names the members of the teams and finds the people in none.
+          if (!search.trim() && show === "everyone") {
+            setEveryone(answer.people);
+          }
+
           setPolicy(current.requiredFor);
           setError(null);
         }
@@ -65,6 +88,20 @@ export function UsersScreen() {
   }, [load]);
 
   useEffect(() => () => asking.current?.abort(), []);
+
+  function openSection(next: "people" | "teams") {
+    const changed = new URLSearchParams(params);
+
+    if (next === "teams") {
+      changed.set("section", "teams");
+      changed.delete("person");
+      changed.delete("tab");
+    } else {
+      changed.delete("section");
+    }
+
+    setParams(changed, { replace: true });
+  }
 
   function open(id: string | null, nextTab: PersonTab = "overview") {
     const changed = new URLSearchParams(params);
@@ -105,35 +142,110 @@ export function UsersScreen() {
   };
 
   return (
-    <main className="people">
-      <ScreenBar trail={[{ label: "Users" }]} />
+    <main className="people" data-view={mode}>
+      <ScreenBar
+        trail={[{ label: "Users & teams", to: "/users" }, { label: section === "teams" ? "Teams" : "People" }]}
+        view
+      />
       <div className="people-head">
         <div>
-          <h1>Users</h1>
-          <p>Who can sign in, how far in they reach, and how well their accounts are protected.</p>
+          <div className="acc-title-row">
+            <h1>Users &amp; teams</h1>
+            <div className="acc-tabs" role="tablist" aria-label="Users and teams">
+              {(
+                [
+                  ["people", "People", list?.posture.people],
+                  ["teams", "Teams", teams?.length],
+                ] as const
+              ).map(([key, label, count]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  id={`users-tab-${key}`}
+                  aria-selected={section === key}
+                  aria-controls={`users-pane-${key}`}
+                  tabIndex={section === key ? 0 : -1}
+                  onClick={() => openSection(key)}
+                  onKeyDown={(event) => {
+                    if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+                      event.preventDefault();
+                      const next = key === "people" ? "teams" : "people";
+                      openSection(next);
+                      document.getElementById(`users-tab-${next}`)?.focus();
+                    }
+                  }}
+                >
+                  {label}
+                  {count !== undefined && (
+                    <>
+                      {" "}
+                      <em>{count}</em>
+                    </>
+                  )}
+                </button>
+              ))}
+            </div>
+          </div>
+          <p>Teams decide what each person sees and may change. Admins always see everything.</p>
         </div>
-        <button type="button" className="button primary" onClick={() => setAdding(true)}>
-          + Add user
-        </button>
+        {admin &&
+          (section === "teams" ? (
+            <Link className="button primary acc-new" to="/users/teams/new">
+              <AccessIcon name="plus" size={16} />
+              New team
+            </Link>
+          ) : (
+            <button type="button" className="button primary" onClick={() => setAdding(true)}>
+              + Add user
+            </button>
+          ))}
       </div>
 
-      {error && (
+      {(error ?? teamsError) && (
         <p className="people-error" role="alert">
-          {error}
+          {error ?? teamsError}
         </p>
       )}
 
-      {list && (
-        <div className={selected ? "people-layout open" : "people-layout"}>
+      {section === "teams" && teams && (
+        <div role="tabpanel" id="users-pane-teams" aria-labelledby="users-tab-teams">
+          <TeamsList
+            teams={teams}
+            people={everyone}
+            systems={catalog.systems}
+            admin={admin}
+            mayReadAudit={session ? mayReach(session, "audit-trail") : false}
+            mayOpenSettings={session ? mayReach(session, "settings") : false}
+            onChanged={() => {
+              void reloadTeams();
+              void load();
+            }}
+          />
+        </div>
+      )}
+
+      {section === "people" && list && (
+        <div
+          className={selected ? "people-layout open" : "people-layout"}
+          role="tabpanel"
+          id="users-pane-people"
+          aria-labelledby="users-tab-people"
+        >
           <div className="people-main">
-            <Posture posture={list.posture} policy={policy} onPolicy={(next) => void choosePolicy(next)} />
+            <Posture
+              posture={list.posture}
+              policy={policy}
+              mayChange={admin}
+              onPolicy={(next) => void choosePolicy(next)}
+            />
             <RoleBar roles={list.roles} />
 
             <div className="people-toolbar">
               <input
                 type="search"
                 aria-label="Find a person"
-                placeholder="Find by name, email, or team"
+                placeholder="Find by name or email"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
               />
@@ -167,6 +279,7 @@ export function UsersScreen() {
                   <li key={person.id}>
                     <PersonBadge
                       person={person}
+                      teams={teams ? teamsOf(person.id, teams).map((team) => team.name) : null}
                       isYou={person.id === myId}
                       selected={person.id === selected}
                       now={now}
@@ -190,6 +303,12 @@ export function UsersScreen() {
                 key={selected}
                 id={selected}
                 isYou={selected === myId}
+                admin={admin}
+                teams={teams}
+                onTeamsChanged={() => {
+                  void reloadTeams();
+                  void load();
+                }}
                 tab={tab}
                 onTab={(next) => open(selected, next)}
                 onClose={() => open(null)}
@@ -203,10 +322,12 @@ export function UsersScreen() {
 
       {adding && (
         <AddUserPanel
+          teams={teams ?? []}
           onClose={() => setAdding(false)}
           onAdded={(person) => {
             setAdding(false);
             void load();
+            void reloadTeams();
             open(person.id);
           }}
         />

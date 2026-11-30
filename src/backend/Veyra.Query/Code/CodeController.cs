@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Veyra.Core.Alerts;
 using Veyra.Core.Security;
 
 namespace Veyra.Query.Code;
@@ -12,17 +13,21 @@ namespace Veyra.Query.Code;
 /// </summary>
 [ApiController]
 [Route("api/v1/code")]
-[Authorize(Policy = VeyraPolicies.Viewer)]
+[Authorize]
 [CodeErrors]
 public sealed class CodeController : ControllerBase
 {
     private readonly CodeReader _reader;
 
+    private readonly ICallerAccess _access;
+
     /// <summary>Creates the controller. The Query module builds it, so its reader can stay internal.</summary>
     /// <param name="reader">Reads the code.</param>
-    internal CodeController(CodeReader reader)
+    /// <param name="access">The person's access, whose services the code keeps to (ADR 0047).</param>
+    internal CodeController(CodeReader reader, ICallerAccess access)
     {
         _reader = reader;
+        _access = access;
     }
 
     /// <summary>Reads seven lines either side of a frame's line.</summary>
@@ -37,7 +42,10 @@ public sealed class CodeController : ControllerBase
     /// <returns>The lines.</returns>
     /// <response code="200">The lines were read.</response>
     /// <response code="400">The frame or the revision is not one Veyra reads.</response>
-    /// <response code="404">No code source explains the service, or the file or line is not there.</response>
+    /// <response code="404">
+    /// No code source explains the service, the file or line is not there, or the person's teams do not see the
+    /// service.
+    /// </response>
     /// <response code="422">The file is larger than 1 MB.</response>
     /// <response code="502">The provider refused, failed, or did not answer in time.</response>
     [HttpGet]
@@ -50,6 +58,12 @@ public sealed class CodeController : ControllerBase
         [FromQuery] string? revision,
         CancellationToken cancellationToken)
     {
+        // A service the person does not see, in any environment they see, is not found (ADR 0047).
+        if (!_access.Current.Scope.SeesBlockAnywhere(AlertBlockKind.Service, service))
+        {
+            return Problem(title: "Not found.", statusCode: StatusCodes.Status404NotFound);
+        }
+
         var read = await _reader.ReadAsync(
             new CodeQuery(service, file, line, method, string.IsNullOrWhiteSpace(revision) ? null : revision),
             cancellationToken);

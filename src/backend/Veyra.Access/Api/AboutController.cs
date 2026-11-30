@@ -13,7 +13,7 @@ namespace Veyra.Access.Api;
 /// </summary>
 [ApiController]
 [Route("api/v1/about")]
-[Authorize(Policy = VeyraPolicies.Viewer)]
+[Authorize]
 public sealed class AboutController : ControllerBase
 {
     private readonly BuildIdentity _build;

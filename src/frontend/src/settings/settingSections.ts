@@ -6,10 +6,10 @@ import { describeValue } from "./settingsFormat";
  * the repositories that explain stack traces (ADR 0034); Browser, the web apps that send from the browser (ADR 0038);
  * or System, which shows what is set where Veyra is installed.
  */
-export type SectionId = SettingSection | "Databases" | "Agents" | "Code" | "Browser" | "System";
+export type SectionId = SettingSection | "Databases" | "Agents" | "Code" | "Browser" | "Topology" | "System";
 
 /** The sections that hold no settings but pages of their own, shown in either view. */
-export const pageSections: SectionId[] = ["Databases", "Agents", "Code", "Browser"];
+export const pageSections: SectionId[] = ["Databases", "Agents", "Code", "Browser", "Topology"];
 
 /** What the Database monitoring and Agents sections summarise: the server's counts of servers and agents. */
 export type Watched = AgentsSummary;
@@ -68,6 +68,12 @@ export const sections: SectionInfo[] = [
     title: "Browser apps",
     intro:
       "Web apps that send their errors, failed API calls, and Web Vitals from the browser, each with a key that can only send, its own sites, and its limits.",
+  },
+  {
+    id: "Topology",
+    title: "Topology",
+    intro:
+      "The topology map's systems, the connections the traces cannot see, and what is set on each block. Systems also decide what a team may see.",
   },
   {
     id: "Email",
@@ -166,6 +172,8 @@ export function sectionSummary(id: SectionId, page: SettingsPage, watched: Watch
       return "Repositories behind stack traces";
     case "Browser":
       return "Send keys, sites, and limits";
+    case "Topology":
+      return "Systems, connections, and blocks";
     case "Email":
       return value("Veyra:Alerting:Notifications:Smtp:Host")?.value || "No email server";
     case "Security":

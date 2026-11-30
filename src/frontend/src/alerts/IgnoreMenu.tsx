@@ -41,7 +41,7 @@ const gap = 6;
  * clip it.
  */
 export function IgnoreMenu({ line, onIgnored }: IgnoreMenuProps) {
-  const mayEdit = useMayEdit();
+  const mayEdit = useMayEdit("alerts");
   const admin = useIsAdmin();
   const { open, toggle, close, rootRef, buttonRef } = usePopover();
   const [hours, setHours] = useState<number | null>(null);

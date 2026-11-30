@@ -155,7 +155,8 @@
 /* ---- The frame ---- */
 
 .cn {
-  height: 100dvh;
+  /* Less the View as band while an Admin previews someone (ADR 0047). */
+  height: calc(100dvh - var(--preview-bar, 0px));
   overflow: hidden;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -444,7 +445,7 @@
 
 .cn-side-drawer {
   position: fixed;
-  inset: 0 auto 0 0;
+  inset: var(--preview-bar, 0px) auto 0 0;
   z-index: 20;
   width: min(280px, 86vw);
   visibility: hidden;
@@ -463,7 +464,7 @@
 
 .cn-scrim {
   position: fixed;
-  inset: 0;
+  inset: var(--preview-bar, 0px) 0 0;
   z-index: 19;
   background: rgba(4, 12, 18, 0.55);
 }

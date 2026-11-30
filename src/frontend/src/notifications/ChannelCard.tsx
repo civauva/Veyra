@@ -3,6 +3,7 @@ import { useState } from "react";
 import { api } from "../api/client";
 import type { EmailServer, NotificationChannel } from "../api/types";
 import { formatClock } from "../logs/format";
+import { useAdminOnly } from "../session/useAdminOnly";
 import { activitySummary, channelTarget, lastTry, testOutcome, toggledInput } from "./channelFormat";
 import { ChannelIcon } from "./ChannelIcon";
 
@@ -32,12 +33,14 @@ function messageOf(failure: unknown): string {
 
 /**
  * One channel: where it sends, what it hears of, what it did over 14 days, and whether its last try failed. A switch
- * turns it off without losing it; a test message checks it now.
+ * turns it off without losing it; a test message checks it now. Only Admins change it: anyone else sees the switch as
+ * it stands, switched off, and no actions (ADR 0047).
  */
 export function ChannelCard({ channel, emailServer, onEdit, onChanged }: ChannelCardProps) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const { mayChange } = useAdminOnly();
   const { activity } = channel;
   const failing = activity.lastError !== null;
   const noServer = channel.kind === "Email" && !emailServer.configured;
@@ -77,7 +80,7 @@ export function ChannelCard({ channel, emailServer, onEdit, onChanged }: Channel
           className="switch"
           aria-checked={channel.enabled}
           aria-label={`${channel.name} switched on`}
-          disabled={busy}
+          disabled={busy || !mayChange}
           onClick={() =>
             void act(async () => {
               await api.updateChannel(channel.id, toggledInput(channel, !channel.enabled));
@@ -162,50 +165,52 @@ export function ChannelCard({ channel, emailServer, onEdit, onChanged }: Channel
         </p>
       )}
 
-      <div className="channel-actions">
-        <button
-          type="button"
-          className="button small"
-          disabled={busy}
-          onClick={() =>
-            void act(async () => {
-              const result = await api.testChannel(channel.id);
-              setNote({ ok: result.succeeded, text: testOutcome(result) });
-            })
-          }
-        >
-          Send test
-        </button>
-        <button type="button" className="button small quiet" onClick={onEdit}>
-          Edit
-        </button>
-        <span className="grow" />
-        {confirming ? (
-          <span className="channel-confirm">
-            Delete it and its history?
-            <button
-              type="button"
-              className="button small danger"
-              disabled={busy}
-              onClick={() =>
-                void act(async () => {
-                  await api.deleteChannel(channel.id);
-                  onChanged();
-                })
-              }
-            >
-              Yes, delete
-            </button>
-            <button type="button" className="button small quiet" onClick={() => setConfirming(false)}>
-              Keep
-            </button>
-          </span>
-        ) : (
-          <button type="button" className="button small quiet" onClick={() => setConfirming(true)}>
-            Delete
+      {mayChange && (
+        <div className="channel-actions">
+          <button
+            type="button"
+            className="button small"
+            disabled={busy}
+            onClick={() =>
+              void act(async () => {
+                const result = await api.testChannel(channel.id);
+                setNote({ ok: result.succeeded, text: testOutcome(result) });
+              })
+            }
+          >
+            Send test
           </button>
-        )}
-      </div>
+          <button type="button" className="button small quiet" onClick={onEdit}>
+            Edit
+          </button>
+          <span className="grow" />
+          {confirming ? (
+            <span className="channel-confirm">
+              Delete it and its history?
+              <button
+                type="button"
+                className="button small danger"
+                disabled={busy}
+                onClick={() =>
+                  void act(async () => {
+                    await api.deleteChannel(channel.id);
+                    onChanged();
+                  })
+                }
+              >
+                Yes, delete
+              </button>
+              <button type="button" className="button small quiet" onClick={() => setConfirming(false)}>
+                Keep
+              </button>
+            </span>
+          ) : (
+            <button type="button" className="button small quiet" onClick={() => setConfirming(true)}>
+              Delete
+            </button>
+          )}
+        </div>
+      )}
     </article>
   );
 }

@@ -13,7 +13,7 @@ namespace Veyra.Agents.Api;
 /// </summary>
 [ApiController]
 [Route("api/v1/agents")]
-[Authorize(Policy = VeyraPolicies.Admin)]
+[Authorize(Policy = AreaPolicies.SettingsView)]
 [AgentsErrors]
 public sealed class AgentsController : ControllerBase
 {
@@ -68,6 +68,7 @@ public sealed class AgentsController : ControllerBase
     /// <returns>The agent, not installed yet, and its code.</returns>
     /// <response code="201">The agent was added.</response>
     /// <response code="400">The name is empty or too long.</response>
+    [Authorize(Policy = VeyraPolicies.Admin)]
     [HttpPost]
     [Consumes("application/json")]
     [ProducesResponseType<AddedAgentResponse>(StatusCodes.Status201Created)]
@@ -92,6 +93,7 @@ public sealed class AgentsController : ControllerBase
     /// <returns>The code and when it stops working.</returns>
     /// <response code="200">The new code.</response>
     /// <response code="404">No agent in another network has this ID.</response>
+    [Authorize(Policy = VeyraPolicies.Admin)]
     [HttpPost("{id:guid}/code")]
     [ProducesResponseType<IssuedCode>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -113,6 +115,7 @@ public sealed class AgentsController : ControllerBase
     /// on Windows, or the environment is not a plain name.
     /// </response>
     /// <response code="404">No agent has this ID.</response>
+    [Authorize(Policy = VeyraPolicies.Admin)]
     [HttpPut("{id:guid}/host")]
     [Consumes("application/json")]
     [ProducesResponseType<AgentResponse>(StatusCodes.Status200OK)]
@@ -147,6 +150,7 @@ public sealed class AgentsController : ControllerBase
     /// <response code="400">It is the built-in agent.</response>
     /// <response code="404">No agent has this ID.</response>
     /// <response code="409">It still reads database servers.</response>
+    [Authorize(Policy = VeyraPolicies.Admin)]
     [HttpDelete("{id:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

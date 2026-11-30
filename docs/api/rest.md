@@ -23,6 +23,83 @@ the Users screen list and can end; an ended session is refused on its next reque
 Sign-in needs HTTPS outside development, because the cookies are `Secure`. Over plain HTTP, `POST /api/v1/session`
 and `GET /api/v1/session/antiforgery` answer `400` with a problem that says so, before the password is checked.
 
+## Access
+
+What a signed-in person may read is decided by their teams (ADR 0047) and checked on the server for every request:
+
+- **Areas.** A request for an area the person may not open answers `403`.
+- **Environments.** Every read answers only from the environments the person's teams see: lists, counts, charts,
+  figures, the home snapshot, search, the topology, and the live streams (each stream keeps to the environments of
+  the person who opened it). Records that name no environment are shown only to people who see every environment.
+  A person whose teams see no environment gets empty answers.
+- **Blocks.** Within those environments, a team may see only some blocks: systems of the topology catalog
+  (`system:<id>`, every block the catalog puts in the system, now and later, so moving a block into a system shows it
+  on the next request) and single services, hosts, database servers, and containers (`kind:environment:name`, as the
+  topology names them). Teams combine grant by grant: a person sees what any one team grants, its blocks within its
+  own environments, so a team that sees all of production beside a team that sees one system in staging gives all of
+  production and only that system in staging. Every read keeps to them:
+  - log records and spans by their service, or by the host they were sent from;
+  - metric series, the Metrics and resource lists, and the home snapshot by the block each series or card is about;
+  - jobs by the service or database server that runs them; issues and N+1 findings by their service; alerts and
+    alert ignores by their subject; an incident is shown when any of its alerts is, with only those alerts and their
+    moments, and its context keeps to the blocks seen;
+  - the topology keeps the blocks seen and only the edges between two of them; an agent shows beside a database
+    server seen; systems and host frames with no block seen are left out;
+  - search, the Overview, and the log stream count and send only what the blocks hold. A host, database server, or
+    container whose telemetry names no environment is seen when its block is listed in any environment.
+- **Not found.** A request that names an environment outside the person's teams, as the `environment` parameter or
+  as an `env:` term of a log query, answers `404` with the title `Not found.`, so nobody learns that it exists. So
+  does a request for one thing outside the person's environments or blocks: a trace (only its spans of the person's
+  environments and blocks are shown), an alert, an incident, an issue, a job, their contexts, an alert ignore, a host
+  or service that is not theirs, the pages of a database server that is not theirs, and the code of a stack frame of
+  a service they see in none of their environments (`GET /api/v1/code`).
+- **Installation-wide figures.** Some figures cover the whole installation and cannot be split by environment or
+  block. For a person whose teams see only some environments or blocks they are `null`: the metric storage of
+  `GET /api/v1/metrics/overview` (`usage.series`, `usage.pointsPerSecond`, `usage.usedBytes`) and the log storage of
+  `GET /api/v1/home` (`storage`). Ingestion is counted per environment, not per block: for a person who sees only
+  some blocks, the Overview's `ingestion` is `null` and the rates of `GET /api/v1/live` are `null`.
+- **The data flow** describes Veyra's own ingestion across every environment and block and cannot be split by them:
+  `GET /api/v1/data-flow` answers `403` with the title `The data flow covers every environment.` to anyone who does
+  not see every environment and every block.
+- **Sensitive data.** Each team shows or hides SQL statement text, log message bodies, and request details; a person
+  sees a kind when any of their teams shows it. A hidden text is replaced on the server by the exact string
+  `hidden for your teams` (empty and `null` values stay as they are), in every answer, both export formats, and the
+  live log stream:
+  - **SQL text:** the `text` of the Queries tab's statements and its `busiest`, of a statement's page and its
+    `totals`, of the Live tab's `sessions` and `chained`, and of a server's `running` and `topQueries`; the Blocking
+    tab's `headText` and deadlock processes' `text`; the Overview's blocking chains' `statement`; the server's Jobs
+    tab run and step `message` and its Events tab `message`; an alert's `serverErrors[].message`; a trace's N+1
+    `repeats[].statement` and a route's database call `target` (the statement's `db.query.summary` when every call
+    carried one); N+1 findings' `statement`; a SQL Agent job's messages on the Jobs screen and in an incident's
+    context; and `db.query.text` and `db.statement` among attributes. A database span named after its statement is named by its
+    `db.query.summary`, or `<db.system> query`, in a trace, the list's cause, and an incident's path. The names Veyra
+    derives from a statement (such as `Update of Orders by CustomerId`), the advice, and the index scripts stay.
+    `GET .../plans/{planHash}` answers `404`, since a plan holds the statement.
+  - **Log message bodies:** a log record's `body`; a span's `statusMessage`; the trace list's cause `message`; an
+    alert's `topErrors[].message`; in an incident's context, the exception's `message`, the first error's `detail` on
+    the timeline, and the path's step `detail`; a job run's and its steps' `message`. Issue messages, whose values
+    Veyra already removes, stay.
+  - **Request details:** the attributes of log records and spans (their own, their resource's, and their events' and
+    links'), and an incident exception's `stackTrace`. The keys that name what sent a record stay, as every screen
+    shows them elsewhere: `service.*`, `deployment.environment*`, `host.name`, `host.id`, `container.*`,
+    `k8s.*.name`, `telemetry.sdk.*`, `otel.scope.name`, `http.request.method`, `http.response.status_code`,
+    `http.route`, `url.scheme`, `server.address`, `server.port`, `db.system*`, `db.operation*`, `db.query.summary`,
+    `error.type`, `exception.type`, `code.function.name`, and `code.namespace`. Log records and spans then carry
+    `attributesHidden: true`, so the app can say the rest is hidden.
+
+  A search through a hidden kind would tell what it holds, so it is refused with `400`. For a person who cannot see
+  log message bodies, any logs request with words or phrases (the `text` parameter, or bare words and quoted phrases
+  in `q`) answers `400` with the title `Your teams hide log message bodies, so searching their text is off.` from
+  `GET /api/v1/logs`, `/summary`, `/export`, and `/stream`, and the search across signals leaves the record count
+  out (`logs.count` is `null`). For a person who cannot see request details, `stack:` terms and attribute filters on
+  keys other than those that stay (`key:value` terms in `q`, the `attribute` parameter of the logs and traces
+  endpoints) answer `400` with the title `Your teams hide request details, so filtering by them is off.` For a person
+  who cannot see SQL text, a filter on `db.query.text` or `db.statement`, and `GET /api/v1/metrics/chart` split by
+  `query_text`, answer `400` with the title `Your teams hide SQL statement text, so filtering by it is off.`
+
+Admins, and people in a team that sees every environment and every block and shows every kind of sensitive data,
+see everything.
+
 ## Endpoints
 
 | Method and path | Who | What |
@@ -73,7 +150,7 @@ and `GET /api/v1/session/antiforgery` answer `400` with a problem that says so, 
 | `GET /api/v1/traces/routes` | Viewer | What one service's newest requests called, route by route, with N+1s |
 | `GET /api/v1/topology` | Viewer | Who calls whom in a window, with health; with `focus`, one block's hops and blast radius |
 | `GET /api/v1/topology/catalog` | Viewer | The hand-made part of the topology: systems, blocks' settings, declared edges |
-| `PUT /api/v1/topology/catalog` | Editor | Replaces the hand-made part of the topology at once |
+| `PUT /api/v1/topology/catalog` | Admin | Replaces the hand-made part of the topology at once, from the version it read |
 | `GET /api/v1/data-flow` | Viewer | How telemetry moves through Veyra now: senders, queues, stores, readers, work |
 | `GET /api/v1/findings/n-plus-one` | Viewer | One service's stored N+1 findings: since when, still found, gone, or back |
 | `GET /api/v1/traces/summary` | Viewer | The figures of the window: traces, failed, slow, median, p95, services, period before |
@@ -88,6 +165,11 @@ and `GET /api/v1/session/antiforgery` answer `400` with a problem that says so, 
 | `GET /api/v1/resources/hosts` | Viewer | Every known host and container, worst first, a page at a time, with the header strip |
 | `GET /api/v1/resources/databases` | Viewer | Every known database server, worst first, a page at a time, with the header strip |
 | `GET /api/v1/overview` | Viewer | The Console Overview in one read: figures, activity, ingestion, jobs, collectors, databases |
+| `GET /api/v1/overview/layout` | Viewer | Your Overview board: your own, the default, or Veyra's, and the tiles it may hold |
+| `PUT /api/v1/overview/layout` | Viewer | Saves your own Overview board |
+| `DELETE /api/v1/overview/layout` | Viewer | Drops your own board, so you see the default again |
+| `PUT /api/v1/overview/layout/default` | Admin | Sets the default board for everyone without their own |
+| `DELETE /api/v1/overview/layout/default` | Admin | Drops the default, so everyone without their own sees Veyra's |
 | `GET /api/v1/jobs` | Viewer | Every job from traces and SQL Server Agent, failing first, with its last run and run strip |
 | `GET /api/v1/jobs/{id}` | Viewer | One job: its figures, durations, and runs of the window with steps, records, and retries |
 | `GET /api/v1/home` | Viewer | The home snapshot: weather, alerts, services, key metrics, hours, outlook |
@@ -115,10 +197,18 @@ and `GET /api/v1/session/antiforgery` answer `400` with a problem that says so, 
 | `GET /api/v1/incidents/{id}/context` | Viewer | What surrounds an incident: failed path, exception, signals, charts, logs, components |
 | `POST /api/v1/incidents/{id}/acknowledge` | Editor | Records that you are on the incident |
 | `DELETE /api/v1/incidents/{id}/acknowledge` | Editor | Takes the acknowledgement back |
-| `GET /api/v1/users` | Admin | Lists the users a search and a chip keep, with the screen's counts |
-| `GET /api/v1/users/{id}` | Admin | One user: sign-ins, sessions, and the history of the account |
-| `POST /api/v1/users` | Admin | Creates a local user |
-| `PATCH /api/v1/users/{id}` | Admin | Changes a user's role, team, or disabled flag |
+| `GET /api/v1/users` | Users view | Lists the users a search and a chip keep, with the screen's counts |
+| `GET /api/v1/users/{id}` | Users view | One user: sign-ins, sessions, and the history of the account |
+| `GET /api/v1/users/{id}/access` | Users view | A person's effective access, and which team gives each part (ADR 0047) |
+| `PUT /api/v1/users/{id}/teams` | Admin | Puts a person in exactly these teams |
+| `GET /api/v1/teams` | Users view | Every team with its members, Everyone first |
+| `POST /api/v1/teams` | Admin | Makes a team; `400` with the reason when it breaks a rule |
+| `PUT /api/v1/teams/{id}` | Admin | Changes what a team sees or may open; its members stay |
+| `DELETE /api/v1/teams/{id}` | Admin | Deletes a team; Everyone (today's access) answers `400` |
+| `POST /api/v1/session/view-as/{id}` | Admin | Starts a read-only View as preview of a person |
+| `DELETE /api/v1/session/view-as` | Signed in | Ends the preview |
+| `POST /api/v1/users` | Admin | Creates a local user, in the `teams` given; in none they see nothing |
+| `PATCH /api/v1/users/{id}` | Admin | Changes a user's role, disabled flag, or auditor flag |
 | `POST /api/v1/users/{id}/password` | Admin | Sets a new password; lifts a lock and ends every session |
 | `DELETE /api/v1/users/{id}/second-factor` | Admin | Removes a second factor, for a lost phone; ends every session |
 | `GET /api/v1/settings` | Admin | Every setting with its value, default, and who saved it |
@@ -370,7 +460,9 @@ event: tick
 data: {"at":"2026-11-26T12:00:05+00:00"}
 ```
 
-- `rate`, at once and then every second: what was written per second over the last ten whole seconds.
+- `rate`, at once and then every second: what was written per second over the last ten whole seconds. The rates are
+  counted per environment, so for a person whose teams see only some blocks `logs`, `spans`, and `points` are `null`
+  (see [Access](#access)).
 - `tick`, every 5 seconds: screens fetch again on it.
 
 `GET /api/v1/logs/stream` takes the filters of `GET /api/v1/logs`: `severity`, `service`, `text`, `traceId`,
@@ -381,7 +473,8 @@ written from now on are sent, filtered on the server, in the order written.
 event: record
 data: {"id":5012,"timestamp":"…","observedTimestamp":"…","severity":"Error","severityText":"ERROR",
        "body":"payment declined","serviceName":"payments","environment":"production","hostName":"web-1",
-       "traceId":null,"spanId":null,"attributes":{},"resourceAttributes":{"service.name":"payments"}}
+       "traceId":null,"spanId":null,"attributes":{},"resourceAttributes":{"service.name":"payments"},
+       "attributesHidden":false}
 
 event: skipped
 data: {"count":37}
@@ -655,8 +748,14 @@ hosts the metrics name, and the open alerts. Takes `from` and `to` (the last hou
 
 `GET /api/v1/topology/catalog` answers the hand-made part as saved: `systems` (`id`, `name`, `criticality`),
 `nodes` (`id`, `system`, `criticality`, `pinned`, `hidden`; only blocks with something set), and `edges` (`from`,
-`to`, `kind`, `criticality`, `note`). `PUT` takes the same document and replaces the saved one in one
-transaction, for Editors and Admins, and answers it back. It answers `400` with the reason as the problem's title
+`to`, `kind`, `criticality`, `note`), with `version` (0 before anyone saved it, one more with every save), `savedBy`,
+and `savedAt`. `search` keeps only the rows that hold its words: systems by name, blocks by ID, and edges by their
+ends and note, for Settings → Topology (ADR 0046). `PUT` takes the same document, with the `version` it was read
+at, and replaces the saved one in one transaction, Admins only (ADR 0046), and answers it back. It answers `409`
+when the catalog was saved since that version, saying who saved it and when, so the map's edit mode and Settings
+→ Topology never overwrite each other. A system keeps its ID for life: a new system given the ID of one removed
+before is `400`, since teams scope by `system:<id>` (ADR 0047). Every save is recorded in the audit trail as
+`veyra.topology.catalog.saved`, with what it changed. It answers `400` with the reason as the problem's title
 when a name is empty or over 100 characters, two systems share a name, a block or edge names a system not in the
 list, an edge goes from a block to itself or repeats, a note is over 500 characters, an ID is not
 `kind:environment:name`, or there are over 200 systems, 2,000 blocks, or 2,000 edges.
@@ -665,6 +764,7 @@ list, an edge goes from a block to itself or repeats, a note is over 500 charact
 
 How telemetry moves through Veyra now (VEY-125, ADR 0045), as Veyra counts it in memory since it started (`since`).
 Rates are over the last 10 seconds; refusals over the last minute; losses over the last hour. Takes no parameters.
+It covers every environment, so a person who does not see every environment is answered `403` (see Access).
 
 - `figures`: `receivedPerSecond`, `senders` (distinct, last 10 minutes), `storedPerSecond`, `averageBatch`
   (records per write over the last minute, or `null`), `refusedPerMinute` (requests refused for a full queue) and
@@ -767,7 +867,8 @@ environment is built at most once every 5 seconds and shared by everyone who ask
   alert, the soonest first; `allAlerted` says some fill that soon but every one has an alert, which Needs you tells.
   `alertCounts` counts the open alerts the home tells by severity.
 - `storage.reachesBudget` is `null` without a budget or before the first full day. `false` means retention keeps
-  storage under the budget; then `daysUntilBudget` is `null`.
+  storage under the budget; then `daysUntilBudget` is `null`. The whole `storage` is `null` for a person
+  whose teams see only some environments or blocks, as it covers the installation (see [Access](#access)).
 
 ### `GET /api/v1/home/environments`
 
@@ -844,6 +945,9 @@ any number of series, and then holds each card to them exactly.
 - `summary` counts the cards listed: hosts, those with a `fillingDisk`, services, database servers, containers, and
   those that restarted within the range. `anySent` is false when nothing sent metrics at all, so the screen can tell
   how to start from "nothing matches".
+- `usage` is the metric storage of the whole installation: `series`, `pointsPerSecond`, and `usedBytes` are `null`
+  for a person whose teams see only some environments or blocks (see [Access](#access)); `names` counts the metric
+  names they see.
 - `hosts` are the hosts that sent `hostmetrics` in the last 15 minutes, by `host.name`. `fillingDisk` is the disk
   that fills up soonest within 30 days, by a straight line through the last day of usage, or `null`. Every disk has
   `daysUntilFull`, `null` when it is not filling up or would take more than a year.
@@ -1256,6 +1360,12 @@ lists do: `range`, or `from` and `to`, 6 hours by default, `400` beyond 31 days 
 `databases` and `pipelines` say how many rows of each table to answer, from 1 to 50, 12 and 8 when omitted, `400`
 outside that: the screen asks for as many as fit in their tiles, so a tall screen shows more (VEY-81).
 
+`tiles` names the tiles on the board, comma-separated, such as `figures,activity,pipelines` (ADR 0046): only their
+parts are read and built, and every other part of the answer is `null`. `figures` builds the figures; `activity`,
+`ingestion`, `hostTrends`, `pipelines`, `collectors`, and `databases` build the part of that name; `needs`,
+`applications`, `infrastructure`, `topology`, and `dataFlow` read their own endpoints and build nothing here. A name the catalogue does not
+know is `400`. Without `tiles` every part is built, as before tiles.
+
 Nothing is worked out twice: the figures for services, hosts, and databases are the headers of the three resource
 lists, read whole with no filter, and the request activity and host trends are the buckets those lists read. The
 applications and infrastructure tables use the resource lists themselves; needs attention uses the home snapshot.
@@ -1310,7 +1420,8 @@ applications and infrastructure tables use the resource lists themselves; needs 
   in a step no service measured.
 - **Ingestion.** The log records, spans, and metric points stored per step, from `storage.ingest_count_minute`
   (see [Ingestion](../architecture/ingestion.md)), by their own time: a record's timestamp, a span's start, a point's
-  time. A step with nothing is `0`. With an environment chosen, only telemetry that names it counts.
+  time. A step with nothing is `0`. With an environment chosen, only telemetry that names it counts. The whole
+  `ingestion` is `null` for a person whose teams see only some blocks (see [Access](#access)).
 - **Host trends.** The average CPU and memory in use of the hosts that measured the step, and the fullest real disk of
   any of them, each from 0 to 1; `null` in a step no host measured. Containers are not in it.
 - **Pipelines.** The latest run of each job, failed ones first, then the latest first, at most `pipelines` (8 by
@@ -1329,6 +1440,38 @@ applications and infrastructure tables use the resource lists themselves; needs 
   `Recovery pending`, `null` where it is not sent (PostgreSQL). `late` is a SQL Server database without a full
   backup within 26 hours, tempdb aside; `connections` is the database's connections now where the engine reports them
   per database (PostgreSQL), else `null`.
+
+## Overview layouts: `/api/v1/overview/layout`
+
+The board of the Advanced Overview (ADR 0046). Each signed-in person may arrange their own; an Admin sets the default
+for everyone without one; without either, Veyra's own board shows. The Simple view always shows Veyra's short board
+and reads no layout.
+
+`GET` answers the board to show, whose it is, and every tile with the sizes it is made for:
+
+```json
+{ "tiles": [ { "tile": "figures", "size": "full" }, { "tile": "activity", "size": "wide" } ],
+  "source": "own",
+  "catalog": [ { "id": "figures", "sizes": ["full", "medium"], "advancedOnly": false },
+               { "id": "collectors", "sizes": ["small", "medium", "wide"], "advancedOnly": true } ],
+  "most": 16 }
+```
+
+- **`source`** is `own`, `default`, or `veyra`.
+- **Sizes** are spans on the board's 12 columns: `small` 4, `medium` 6, `wide` 8, and `full` 12, each one row
+  high; `tall` 4, `large` 8, and `fullTall` 12, each two rows high. A tile offers only the sizes it was designed and tested for; the
+  first is the size a newly added tile gets.
+- **A stored board** shows only the tiles and sizes Veyra still knows, each once; a tile a newer version retired is
+  left out rather than failing the board.
+
+`PUT` takes `{ "tiles": [ { "tile": "activity", "size": "wide" } ] }` and answers the board as `GET` does. It is
+`400` with no tiles, more than 16, a tile the catalogue does not know, a tile twice, or a size the tile is not made
+for. `DELETE` drops the person's own board (`204`).
+
+`PUT /api/v1/overview/layout/default` and `DELETE /api/v1/overview/layout/default` set and drop the default, Admins
+only (`403` for others). Each change joins the settings history (ADR 0017) as the subject `Overview`, named
+`Default Overview board`, under Look and feel, with the tiles it holds in `fields`: `Changed` for a save, `Reset`
+for a drop.
 
 ## Jobs: `/api/v1/jobs`
 
@@ -1979,7 +2122,9 @@ under the sections `Databases` and `Agents`. Such a change has `subject` (`SqlSe
 `label` set to its name, `kind` `Added`, `Changed`, or `Removed`, and `fields`: the fields a change touched, such as
 `["port", "password"]`, never their values. It cannot be reverted, and it does not move the settings `version`, so a
 save started before it still goes through. A clear of all telemetry is listed the same way under `Data`, with
-`subject` `Telemetry`, `label` "All telemetry", and `kind` `Cleared`.
+`subject` `Telemetry`, `label` "All telemetry", and `kind` `Cleared`. A change to the default Overview board (ADR
+0046) is listed under `Appearance`, with `subject` `Overview`, `label` "Default Overview board", `kind` `Changed` or
+`Reset`, and the tiles it holds in `fields`.
 
 `POST /api/v1/settings/clear-telemetry` takes `{ "confirm": "veyra.example.com" }`, the host name the request was sent
 to, ignoring case, and answers `204` once every log, metric, trace, SQL Server activity record, job run, alert, and
@@ -2205,7 +2350,7 @@ People, roles, second factors, sessions, and sign-in history (ADR 0008, ADR 0011
 {
   "user": { "id": "…", "email": "tom.okafor@example.com", "displayName": "Tom Okafor", "role": "Editor",
             "disabled": false, "createdAt": "2026-06-23T09:00:00Z", "lastSignInAt": "2026-11-10T07:12:00Z",
-            "team": "Payments", "lockedUntil": "2026-11-10T07:52:00Z", "secondFactorSince": "2026-10-03T10:00:00Z",
+            "lockedUntil": "2026-11-10T07:52:00Z", "secondFactorSince": "2026-10-03T10:00:00Z",
             "activeSessions": 2, "lastActiveAt": "2026-11-10T07:14:00Z" },
   "addedBy": "Dana Kim",
   "secondFactor": { "since": "2026-10-03T10:00:00Z", "recoveryCodesLeft": 8 },

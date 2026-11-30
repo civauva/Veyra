@@ -4,6 +4,8 @@ using Npgsql;
 using Veyra.Access.History;
 using Veyra.Access.Sessions;
 using Veyra.Access.SingleSignOn;
+using Veyra.Access.Teams;
+using Veyra.Access.Tests.Teams;
 using Veyra.Access.Users;
 using Veyra.Core.Security;
 using Veyra.Testing;
@@ -121,6 +123,34 @@ public class ProviderSignInTests(PostgresFixture postgres)
         Assert.Null(await new UserStore(database).FindByEmailAsync("ana@example.com", default));
     }
 
+    [Fact]
+    public async Task SignInAsync_ProviderNamesATeamsGroup_PutsThePersonInThatTeam()
+    {
+        await using var database = await CreateAsync();
+        var teams = new TeamStore(database);
+        var dba = new Team(
+            Guid.NewGuid(),
+            "DBA",
+            null,
+            false,
+            new Dictionary<AccessArea, AreaLevel> { [AccessArea.Databases] = AreaLevel.View },
+            false,
+            true,
+            false,
+            false,
+            null,
+            null,
+            "sg-veyra-dba");
+        await teams.InsertAsync(dba, _clock.GetUtcNow(), default);
+
+        var result = await Service(database).SignInAsync(
+            Identity("ana", roles: ["Veyra.Viewer"]) with { Groups = ["sg-veyra-dba", "sg-other"] },
+            Client,
+            default);
+
+        Assert.Equal(["DBA"], (await teams.ForUserAsync(result.User!.Id, default)).Select(team => team.Name));
+    }
+
     private static SignInClient Client => new("192.0.2.10", "test");
 
     private static ProviderIdentity Identity(string subject, string[]? roles = null) =>
@@ -129,6 +159,12 @@ public class ProviderSignInTests(PostgresFixture postgres)
     private ProviderSignIn Service(NpgsqlDataSource database) => new(
         new UserStore(database),
         new SignInEventStore(database),
+        new TeamService(
+            new TeamStore(database),
+            new UserStore(database),
+            new AccessCache(new TeamStore(database)),
+            new RecordingAuditWriter(),
+            _clock),
         new TestOptionsMonitor<AccessOptions>(_options),
         _clock,
         NullLogger<ProviderSignIn>.Instance);

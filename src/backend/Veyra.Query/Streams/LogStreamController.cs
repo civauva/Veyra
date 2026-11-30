@@ -15,7 +15,7 @@ namespace Veyra.Query.Streams;
 /// </summary>
 [ApiController]
 [Route("api/v1/logs/stream")]
-[Authorize(Policy = VeyraPolicies.Viewer)]
+[Authorize(Policy = AreaPolicies.LogsView)]
 public sealed class LogStreamController : ControllerBase
 {
     // Records that wait are sent together, up to this many before the next flush, so a burst is a few writes.
@@ -24,6 +24,7 @@ public sealed class LogStreamController : ControllerBase
     private readonly LiveTelemetryHub _hub;
     private readonly TimeProvider _clock;
     private readonly JsonSerializerOptions _json;
+    private readonly ICallerAccess _access;
 
     /// <summary>Creates the controller. The module builds it, because the hub is its own.</summary>
     /// <param name="hub">The records ingestion writes.</param>
@@ -31,11 +32,17 @@ public sealed class LogStreamController : ControllerBase
     /// <param name="json">
     /// The API's JSON settings, so records have the shape <c>GET /api/v1/logs</c> gives them.
     /// </param>
-    internal LogStreamController(LiveTelemetryHub hub, TimeProvider clock, IOptions<JsonOptions> json)
+    /// <param name="access">The person's access, whose environments the stream keeps to (ADR 0047).</param>
+    internal LogStreamController(
+        LiveTelemetryHub hub,
+        TimeProvider clock,
+        IOptions<JsonOptions> json,
+        ICallerAccess access)
     {
         _hub = hub;
         _clock = clock;
         _json = json.Value.JsonSerializerOptions;
+        _access = access;
     }
 
     /// <summary>Streams every new record that matches the filters, in the order written.</summary>
@@ -103,7 +110,7 @@ public sealed class LogStreamController : ControllerBase
             q,
             simple);
 
-        if (LogRequests.TryBuild(filters, now, now, out var query) is { } problem)
+        if (LogRequests.TryBuild(filters, now, now, _access.Current, out var query) is { } problem)
         {
             return LogRequests.Problem(this, problem);
         }
@@ -120,7 +127,7 @@ public sealed class LogStreamController : ControllerBase
         try
         {
             await ServerSentEvents.StartAsync(HttpContext, cancellationToken);
-            await SendAsync(listener, cancellationToken);
+            await SendAsync(listener, _access.Current, cancellationToken);
         }
         catch (Exception exception) when (LiveStreams.IsDisconnect(exception, cancellationToken))
         {
@@ -130,7 +137,8 @@ public sealed class LogStreamController : ControllerBase
         return new EmptyResult();
     }
 
-    private async Task SendAsync(LiveLogListener listener, CancellationToken cancellationToken)
+    // The access is read once, when the stream opens, and every record sent is masked with it (ADR 0047).
+    private async Task SendAsync(LiveLogListener listener, CallerAccess access, CancellationToken cancellationToken)
     {
         while (!cancellationToken.IsCancellationRequested)
         {
@@ -157,7 +165,7 @@ public sealed class LogStreamController : ControllerBase
                 await ServerSentEvents.WriteEventAsync(
                     Response,
                     "record",
-                    LogsController.ToEntry(new StoredLogRecord(item.Sequence, item.Record)),
+                    LogsController.ToEntry(new StoredLogRecord(item.Sequence, item.Record), access),
                     _json,
                     cancellationToken,
                     flush: false);

@@ -7,6 +7,7 @@ import { formatClockTime } from "../metricFormat";
 import { rangeWords } from "../metricRange";
 import { useMetricData } from "../useMetricData";
 import { PanelHead } from "./helpNames";
+import { SensitiveText } from "../../ui/HiddenValue";
 
 /** Props for {@link EventsTab}. */
 export interface EventsTabProps {
@@ -82,7 +83,12 @@ export function EventsTab({ engine, server, range, advanced }: EventsTabProps) {
                     {event.error ? ` · error ${event.error}` : ""}
                     {event.errorSeverity ? ` · severity ${event.errorSeverity}` : ""}
                     {event.wait ? ` · ${event.wait}` : ""}
-                    {event.message ? ` · ${event.message}` : ""}
+                    {event.message && (
+                      <>
+                        {" · "}
+                        <SensitiveText value={event.message} />
+                      </>
+                    )}
                   </p>
                 )}
               </div>

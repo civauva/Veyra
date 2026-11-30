@@ -103,7 +103,7 @@ describe("AccountScreen", () => {
     renderAccount();
 
     expect(await screen.findByRole("heading", { level: 1, name: "Your account" })).toBeVisible();
-    expect(await screen.findByText("Checkout")).toBeVisible();
+    expect(await screen.findByText("lena.hoffmann@example.com")).toBeVisible();
     expect(screen.getByRole("img", { name: "Editor: the middle ring" })).toBeVisible();
     const sessions = screen.getByRole("list", { name: "Sessions" });
     expect(within(sessions).getByRole("listitem", { name: "Edge on Windows" })).toHaveTextContent("this one");

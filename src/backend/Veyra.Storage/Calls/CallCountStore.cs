@@ -12,7 +12,7 @@ internal sealed class CallCountStore(NpgsqlDataSource dataSource) : ICallCounts
     public async Task<IReadOnlyList<CallCount>> ListAsync(
         DateTimeOffset windowStart,
         DateTimeOffset windowEnd,
-        string? environment,
+        IReadOnlyList<string>? environments,
         CancellationToken cancellationToken)
     {
         // The buckets are added up element by element across the window's minutes.
@@ -23,13 +23,17 @@ internal sealed class CallCountStore(NpgsqlDataSource dataSource) : ICallCounts
                          GROUP BY (i - 1) % 14 ORDER BY (i - 1) % 14)
             FROM storage.call_minute
             WHERE minute >= date_trunc('minute', $1) AND minute < $2
-              AND ($3::text IS NULL OR environment = $3)
+              AND ($3::text[] IS NULL OR environment = ANY($3))
             GROUP BY environment, service, target_kind, target
             """);
         command.Parameters.Add(new NpgsqlParameter { Value = windowStart });
         command.Parameters.Add(new NpgsqlParameter { Value = windowEnd });
         command.Parameters.Add(
-            new NpgsqlParameter<string?> { TypedValue = environment, NpgsqlDbType = NpgsqlDbType.Text });
+            new NpgsqlParameter<string[]?>
+            {
+                TypedValue = environments?.ToArray(),
+                NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Text,
+            });
 
         var calls = new List<CallCount>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);

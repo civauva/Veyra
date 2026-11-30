@@ -9,6 +9,7 @@ import { useMetricData } from "../useMetricData";
 import { PanelHead } from "./helpNames";
 import { clock } from "./liveFormat";
 import { SystemHidden, useSystemShown } from "./SystemFilter";
+import { SensitiveText } from "../../ui/HiddenValue";
 
 /** Props for {@link JobsTab}. */
 export interface JobsTabProps {
@@ -114,7 +115,12 @@ export function JobsTab({ engine, server, advanced, blind = false }: JobsTabProp
                                   .join(" · ")}
                               </small>
                             )}
-                            {!run.succeeded && <small className="faint"> · {run.message}</small>}
+                            {!run.succeeded && (
+                              <small className="faint">
+                                {" · "}
+                                <SensitiveText value={run.message} />
+                              </small>
+                            )}
                           </span>
                         </li>
                       ))}

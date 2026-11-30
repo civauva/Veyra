@@ -147,7 +147,9 @@ public class SpanStoreTests(PostgresFixture postgres)
 
         Assert.Equal(("POST /api/checkout", "checkout-web", true), (trace.Name, trace.ServiceName, trace.Failed));
         Assert.Equal((4, 3), (trace.Spans, trace.FailedSpans));
-        Assert.Equal(new TraceFailure("psp-client", "POST /authorize", "The PSP did not answer"), trace.Cause);
+        Assert.Equal(
+            new TraceFailure("psp-client", "POST /authorize", "The PSP did not answer", "POST /authorize"),
+            trace.Cause);
         Assert.Equal(
             [
                 new TraceServiceShare("payments", 2),
@@ -182,7 +184,9 @@ public class SpanStoreTests(PostgresFixture postgres)
         var trace = Assert.Single((await store.ListAsync(new TraceQuery(_day, _day.AddDays(1)), default)).Items);
 
         // The bare "timeout" below it says less than the exception that explains it.
-        Assert.Equal(new TraceFailure("psp-client", "POST /authorize", "The PSP did not answer"), trace.Cause);
+        Assert.Equal(
+            new TraceFailure("psp-client", "POST /authorize", "The PSP did not answer", "POST /authorize"),
+            trace.Cause);
     }
 
     [Fact]
@@ -403,7 +407,7 @@ public class SpanStoreTests(PostgresFixture postgres)
         Assert.Equal(
             [
                 new RouteCall("/orders", "GET", RouteCallKind.Database, "SELECT customers", 3, 3, 36, 12,
-                    TimeSpan.FromMilliseconds(72), TimeSpan.FromMilliseconds(2)),
+                    TimeSpan.FromMilliseconds(72), TimeSpan.FromMilliseconds(2), Summarized: true),
                 new RouteCall("/orders", "GET", RouteCallKind.Http, "psp.example.com", 3, 3, 3, 1,
                     TimeSpan.FromMilliseconds(30), TimeSpan.FromMilliseconds(10)),
                 new RouteCall("/health", "GET", RouteCallKind.Database, "SELECT 1", 1, 1, 1, 1,
@@ -412,6 +416,32 @@ public class SpanStoreTests(PostgresFixture postgres)
                     TimeSpan.FromMilliseconds(1), TimeSpan.FromMilliseconds(1)),
             ],
             calls.Calls);
+    }
+
+    [Fact]
+    public async Task ListAsync_CauseNamedAfterItsStatement_HasAPlainNameWithoutTheStatement()
+    {
+        await using var database = await CreateAsync();
+        var store = TestStores.Spans(database);
+        var at = _day.AddHours(8);
+        await store.WriteAsync(
+            [
+                Span(Trace(1), Id(1), null, "GET /orders", at, 100) with { Status = SpanStatus.Error },
+                Span(Trace(1), Id(2), Id(1), "SELECT Secret FROM Orders", at.AddMilliseconds(5), 20) with
+                {
+                    Status = SpanStatus.Error,
+                    Attributes = new Dictionary<string, string>
+                    {
+                        ["db.system.name"] = "mssql",
+                        ["db.query.text"] = "SELECT Secret FROM Orders",
+                    },
+                },
+            ],
+            default);
+
+        var trace = Assert.Single((await store.ListAsync(new TraceQuery(_day, _day.AddDays(1)), default)).Items);
+
+        Assert.Equal(("SELECT Secret FROM Orders", "mssql query"), (trace.Cause!.SpanName, trace.Cause.PlainName));
     }
 
     private static Span Root(int trace, DateTimeOffset start, string route) =>

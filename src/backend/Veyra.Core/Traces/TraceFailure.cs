@@ -6,4 +6,8 @@ namespace Veyra.Core.Traces;
 /// <param name="Service">The service of that span.</param>
 /// <param name="SpanName">Its name.</param>
 /// <param name="Message">Its exception message, or else its status message, or else its name.</param>
-public sealed record TraceFailure(string Service, string SpanName, string Message);
+/// <param name="PlainName">
+/// Its name as a person whose teams hide SQL text sees it (ADR 0047): a database span named after its statement is
+/// named by the statement's summary, or the database system's query, instead.
+/// </param>
+public sealed record TraceFailure(string Service, string SpanName, string Message, string? PlainName = null);

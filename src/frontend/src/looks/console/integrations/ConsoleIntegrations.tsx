@@ -10,6 +10,8 @@ import {
 } from "../../../integrations/integrationWords";
 import { useIntegrations } from "../../../integrations/useIntegrations";
 import { formatClockTime } from "../../../metrics/metricFormat";
+import { ReadOnlyNotice } from "../../../session/ReadOnlyNotice";
+import { useAdminOnly } from "../../../session/useAdminOnly";
 import { serverStateWords } from "../../../settings/monitoringFormat";
 import { HelpTip } from "../../../ui/HelpTip";
 import { ScreenBar } from "../../../ui/ScreenBar";
@@ -19,11 +21,12 @@ import "./consoleIntegrations.css";
 /**
  * Console's integrations (VEY-78, ADR 0028): each monitored SQL Server with how it stands, its template version
  * against the current one, its modules, and its agent, each opening its package page, and Add SQL Server for the
- * wizard. The server orders the list.
+ * wizard. The server orders the list. Only Admins add one (ADR 0047).
  */
 export function ConsoleIntegrations() {
   const { list, error } = useIntegrations();
   const [params] = useSearchParams();
+  const { mayChange } = useAdminOnly();
 
   return (
     <main className="cn-screen ig">
@@ -38,12 +41,16 @@ export function ConsoleIntegrations() {
             What Veyra&apos;s agents read for you, each from a versioned template with its own modules and intervals.
           </p>
         </div>
-        <div className="cn-head-actions">
-          <Link className="cn-button primary" to={newIntegrationPath}>
-            + Add SQL Server
-          </Link>
-        </div>
+        {mayChange && (
+          <div className="cn-head-actions">
+            <Link className="cn-button primary" to={newIntegrationPath}>
+              + Add SQL Server
+            </Link>
+          </div>
+        )}
       </div>
+
+      <ReadOnlyNotice />
 
       {error && (
         <p className="cn-error" role="alert">
@@ -71,12 +78,14 @@ export function ConsoleIntegrations() {
         ) : list.items.length === 0 ? (
           <div className="ig-empty">
             <p className="cn-empty">
-              No SQL Server is monitored yet. Add one: the wizard tests the connection through an agent before anything
-              is saved.
+              No SQL Server is monitored yet.
+              {mayChange && " Add one: the wizard tests the connection through an agent before anything is saved."}
             </p>
-            <Link className="cn-button primary" to={newIntegrationPath}>
-              + Add SQL Server
-            </Link>
+            {mayChange && (
+              <Link className="cn-button primary" to={newIntegrationPath}>
+                + Add SQL Server
+              </Link>
+            )}
           </div>
         ) : (
           <div className="cn-table-scroll">

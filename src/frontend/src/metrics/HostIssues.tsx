@@ -5,6 +5,7 @@ import { defaultFilters, filtersToUrl } from "../logs/logFilters";
 import { formatClockTime } from "./metricFormat";
 import { PanelName } from "./TileName";
 import { useMetricData } from "./useMetricData";
+import { SensitiveText } from "../ui/HiddenValue";
 
 /** Props for {@link HostIssues}. */
 export interface HostIssuesProps {
@@ -53,7 +54,9 @@ export function HostIssues({ host }: HostIssuesProps) {
         {data.items.map((issue) => (
           <li key={issue.id}>
             <time dateTime={issue.timestamp}>{formatClockTime(issue.timestamp)}</time>
-            <span>{issue.body}</span>
+            <span>
+              <SensitiveText value={issue.body} />
+            </span>
           </li>
         ))}
       </ul>

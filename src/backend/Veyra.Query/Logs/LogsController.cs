@@ -7,6 +7,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 using Veyra.Core.Security;
 using Veyra.Core.Telemetry;
+using Veyra.Query.Sensitive;
 
 namespace Veyra.Query.Logs;
 
@@ -15,7 +16,7 @@ namespace Veyra.Query.Logs;
 /// </summary>
 [ApiController]
 [Route("api/v1/logs")]
-[Authorize(Policy = VeyraPolicies.Viewer)]
+[Authorize(Policy = AreaPolicies.LogsView)]
 public sealed class LogsController : ControllerBase
 {
     // The widest time window one request may scan. Wider searches are slow on large installations and rarely useful.
@@ -51,17 +52,20 @@ public sealed class LogsController : ControllerBase
     private readonly QueryOptions _options;
     private readonly TimeProvider _clock;
     private readonly JsonOptions _json;
+    private readonly ICallerAccess _access;
 
     /// <summary>Creates the controller. MVC calls it for every request.</summary>
     /// <param name="search">The storage module's log search.</param>
     /// <param name="options">The Query settings, for the largest page and the largest export.</param>
     /// <param name="clock">The clock for the default time window and the export's file name.</param>
     /// <param name="json">The API's JSON settings, so an export's records have the shape a page gives them.</param>
+    /// <param name="access">The person's access, whose environments every answer keeps to (ADR 0047).</param>
     public LogsController(
         ILogSearch search,
         IOptionsMonitor<QueryOptions> options,
         TimeProvider clock,
-        IOptions<JsonOptions> json)
+        IOptions<JsonOptions> json,
+        ICallerAccess access)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(json);
@@ -70,6 +74,7 @@ public sealed class LogsController : ControllerBase
         _options = options.CurrentValue;
         _clock = clock;
         _json = json.Value;
+        _access = access;
     }
 
     /// <summary>Returns one page of log records, newest first.</summary>
@@ -193,7 +198,11 @@ public sealed class LogsController : ControllerBase
             query! with { Limit = pageSize, After = after, OldestFirst = oldestFirst },
             cancellationToken);
 
-        return Ok(new LogsResponse(page.Items.Select(ToEntry).ToList(), page.Next?.Encode()));
+        var access = _access.Current;
+
+        return Ok(new LogsResponse(
+            page.Items.Select(item => ToEntry(item, access)).ToList(),
+            page.Next?.Encode()));
     }
 
     /// <summary>
@@ -429,10 +438,23 @@ public sealed class LogsController : ControllerBase
         return _bucketSizes.FirstOrDefault(size => size >= target, _bucketSizes[^1]);
     }
 
-    /// <summary>Shapes a record as the API returns it, here, in the export, and in the live stream of records.</summary>
+    /// <summary>
+    /// Shapes a record as the API returns it to a person, here, in the export, and in the live stream of records, with
+    /// what their teams hide masked (ADR 0047).
+    /// </summary>
+    /// <param name="stored">The record and its ID.</param>
+    /// <param name="access">The person's access, whose sensitive-data switches the entry keeps to.</param>
+    /// <returns>The entry.</returns>
+    internal static LogEntryResponse ToEntry(StoredLogRecord stored, CallerAccess access) =>
+        LogMasks.Hide(Shape(stored), access);
+
+    /// <summary>
+    /// Shapes a record as stored, before anything is masked; only for answers that are masked as a whole, as an
+    /// incident's context is.
+    /// </summary>
     /// <param name="stored">The record and its ID.</param>
     /// <returns>The entry.</returns>
-    internal static LogEntryResponse ToEntry(StoredLogRecord stored)
+    internal static LogEntryResponse Shape(StoredLogRecord stored)
     {
         var record = stored.Record;
 
@@ -468,6 +490,7 @@ public sealed class LogsController : ControllerBase
     {
         await writer.WriteHeaderAsync(cancellationToken);
 
+        var access = _access.Current;
         var written = 0;
         LogCursor? after = null;
 
@@ -479,7 +502,7 @@ public sealed class LogsController : ControllerBase
 
             foreach (var item in page.Items)
             {
-                await writer.WriteAsync(ToEntry(item), cancellationToken);
+                await writer.WriteAsync(ToEntry(item, access), cancellationToken);
             }
 
             written += page.Items.Count;
@@ -525,7 +548,7 @@ public sealed class LogsController : ControllerBase
                 statusCode: StatusCodes.Status400BadRequest);
         }
 
-        if (LogRequests.TryBuild(filters, start, end, out query) is { } problem)
+        if (LogRequests.TryBuild(filters, start, end, _access.Current, out query) is { } problem)
         {
             return LogRequests.Problem(this, problem);
         }

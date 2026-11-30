@@ -2,6 +2,7 @@ using Microsoft.Extensions.Options;
 using Veyra.Alerting.Alerts;
 using Veyra.Alerting.Api;
 using Veyra.Alerting.Notifications;
+using Veyra.Core.Security;
 
 namespace Veyra.Alerting.Incidents;
 
@@ -24,23 +25,29 @@ internal sealed class IncidentDetailsBuilder(
 {
     /// <summary>Builds the item of one incident, as the list shows it.</summary>
     /// <param name="incident">The incident.</param>
+    /// <param name="scope">The blocks the person sees (ADR 0047): only alerts about them are shown.</param>
     /// <param name="cancellationToken">Cancels the read of its alerts.</param>
     /// <returns>The item.</returns>
-    public async Task<IncidentItemResponse> ItemAsync(Incident incident, CancellationToken cancellationToken)
+    public async Task<IncidentItemResponse> ItemAsync(
+        Incident incident,
+        ReadScope scope,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(incident);
 
         var members = await alerts.ListForIncidentsAsync([incident.Id], cancellationToken);
 
-        return IncidentItemResponse.Of(incident, [.. members.Select(member => member.Entry)]);
+        return IncidentItemResponse.Of(incident, Seen(members.Select(member => member.Entry), scope));
     }
 
     /// <summary>Builds the items of a page of incidents, reading the alerts of all of them at once.</summary>
     /// <param name="page">The incidents.</param>
+    /// <param name="scope">The blocks the person sees (ADR 0047): only alerts about them are shown.</param>
     /// <param name="cancellationToken">Cancels the read of their alerts.</param>
     /// <returns>The items, in the page's order.</returns>
     public async Task<IReadOnlyList<IncidentItemResponse>> ItemsAsync(
         IReadOnlyList<Incident> page,
+        ReadScope scope,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(page);
@@ -48,23 +55,31 @@ internal sealed class IncidentDetailsBuilder(
         var members = (await alerts.ListForIncidentsAsync([.. page.Select(incident => incident.Id)], cancellationToken))
             .ToLookup(member => member.IncidentId, member => member.Entry);
 
-        return [.. page.Select(incident => IncidentItemResponse.Of(incident, [.. members[incident.Id]]))];
+        return [.. page.Select(incident => IncidentItemResponse.Of(incident, Seen(members[incident.Id], scope)))];
     }
 
     /// <summary>Builds the details of one incident.</summary>
     /// <param name="id">The incident's ID.</param>
+    /// <param name="scope">
+    /// The blocks the person sees (ADR 0047): only alerts about them, and their moments, are shown.
+    /// </param>
     /// <param name="cancellationToken">Cancels the reads.</param>
-    /// <returns>The details, or <see langword="null"/> when there is no incident with this ID.</returns>
-    public async Task<IncidentDetailsResponse?> BuildAsync(Guid id, CancellationToken cancellationToken)
+    /// <returns>
+    /// The details, or <see langword="null"/> when there is no incident with this ID, or none of its alerts is seen.
+    /// </returns>
+    public async Task<IncidentDetailsResponse?> BuildAsync(
+        Guid id,
+        ReadScope scope,
+        CancellationToken cancellationToken)
     {
         if (await incidents.FindAsync(id, cancellationToken) is not { } incident)
         {
             return null;
         }
 
-        var members = (await alerts.ListForIncidentsAsync([id], cancellationToken))
-            .Select(member => member.Entry)
-            .ToList();
+        var members = Seen(
+            (await alerts.ListForIncidentsAsync([id], cancellationToken)).Select(member => member.Entry),
+            scope);
 
         // Retention deletes an incident right after its last alerts; in between it is as good as gone.
         if (members.Count == 0)
@@ -80,6 +95,7 @@ internal sealed class IncidentDetailsBuilder(
         var byId = members.ToDictionary(member => member.Alert.Id);
 
         var timeline = events
+            .Where(change => scope.Blocks is null || byId.ContainsKey(change.AlertId))
             .Select(change =>
             {
                 var alert = byId.GetValueOrDefault(change.AlertId)?.Alert;
@@ -124,6 +140,15 @@ internal sealed class IncidentDetailsBuilder(
             timeline,
             runbooks);
     }
+
+    // The alerts about blocks the person sees; an incident with none of them is, for them, not there (ADR 0047).
+    private static List<AlertListEntry> Seen(IEnumerable<AlertListEntry> members, ReadScope scope) =>
+    [
+        .. members.Where(member => scope.SeesBlock(
+            member.Alert.Subject.Kind,
+            member.Alert.Environment,
+            member.Alert.Subject.Name)),
+    ];
 
     /// <summary>
     /// The figures of an incident. The leading alert is its worst, and of the worst the first to open: the one that

@@ -16,3 +16,5 @@ Written pages:
 - [`releasing.md`](releasing.md) — version numbers, release notes, and cutting a release.
 - [`topology.md`](topology.md) — read the map of who depends on whom, edit what telemetry cannot see, and follow
   the data flow into Veyra.
+- [`teams-and-access.md`](teams-and-access.md) — set up teams: what each person sees and may open, single sign-on
+  groups, and View as.

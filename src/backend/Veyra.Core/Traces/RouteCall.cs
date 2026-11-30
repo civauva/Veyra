@@ -19,6 +19,10 @@ namespace Veyra.Core.Traces;
 /// <param name="MostPerRequest">The most times one request called it; ten or more is an N+1.</param>
 /// <param name="Total">How long the calls took together.</param>
 /// <param name="P95">The 95th percentile of one call's duration, by nearest rank.</param>
+/// <param name="Summarized">
+/// Whether a statement was named by its <c>db.query.summary</c> in every call, so it holds no statement text and stays
+/// when a person's teams hide SQL text (ADR 0047).
+/// </param>
 public sealed record RouteCall(
     string Route,
     string? Method,
@@ -29,4 +33,5 @@ public sealed record RouteCall(
     int Calls,
     int MostPerRequest,
     TimeSpan Total,
-    TimeSpan P95);
+    TimeSpan P95,
+    bool Summarized = false);

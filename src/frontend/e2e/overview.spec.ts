@@ -34,8 +34,8 @@ test.describe("Console Overview (VEY-73)", () => {
     expect(sideways).toBe(false);
   });
 
-  test("shows every column of its tables on a desktop and a tablet (VEY-80)", async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name === "phone", "A phone scrolls the tables sideways inside their panels.");
+  test("fits every table in its tile without scrolling sideways (VEY-80, ADR 0046)", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === "phone", "The phone is checked with every tile at every size below.");
     await answerApi(page, { look: "console" });
 
     for (const width of [testInfo.project.name === "tablet" ? 1024 : 1440, 1920]) {
@@ -59,7 +59,29 @@ test.describe("Console Overview (VEY-73)", () => {
     await page.setViewportSize({ width: 2560, height: 2160 });
     const asked: string[] = [];
     page.on("request", (request) => asked.push(request.url()));
+    // The board of before the map and the flow, so its rows of tables have the screen's spare height (ADR 0046).
     await page.goto("/");
+    await page.evaluate(async () => {
+      const tiles = [
+        "needs",
+        "activity",
+        "ingestion",
+        "applications",
+        "infrastructure",
+        "databases",
+        "pipelines",
+        "hostTrends",
+        "collectors",
+      ];
+      await fetch("/api/v1/overview/layout", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tiles: [{ tile: "figures", size: "full" }, ...tiles.map((tile) => ({ tile, size: "small" }))],
+        }),
+      });
+    });
+    await page.reload();
     await expect(page.getByRole("region", { name: "Applications" })).toContainText("payments-gateway");
 
     await expect
@@ -79,7 +101,7 @@ test.describe("Console Overview (VEY-73)", () => {
 
     const band = await page.evaluate(() => {
       const screen = document.querySelector(".ov");
-      const last = [...(screen?.querySelectorAll(":scope > .ov-row") ?? [])].at(-1);
+      const last = screen?.querySelector(":scope > .ov-board");
 
       if (!screen || !last) {
         return Number.POSITIVE_INFINITY;

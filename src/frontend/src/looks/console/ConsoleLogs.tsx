@@ -13,7 +13,11 @@ import { useLogSearch } from "../../logs/useLogSearch";
 import { useSavedViews } from "../../logs/useSavedViews";
 import { StackedBars } from "../../overview/StackedBars";
 import { shortCount } from "../../resources/resourceFormat";
+import { useIsPreview } from "../../session/useIsPreview";
+import { useSensitiveShown } from "../../session/useSensitiveShown";
 import { HelpTip } from "../../ui/HelpTip";
+import { bodySearchOffWords } from "../../ui/hidden";
+import { SensitiveText } from "../../ui/HiddenValue";
 import { ScreenBar } from "../../ui/ScreenBar";
 import { useViewMode } from "../../ui/ViewToggle";
 import { ConsoleLogInspector } from "./ConsoleLogInspector";
@@ -32,7 +36,8 @@ const levelColor: Partial<Record<Severity, string>> = {
 /**
  * Console's Log explorer (VEY-74, reference screenshot 6). The query bar holds every filter as text the server parses
  * (ADR 0024); the chips show the terms the server found and add or remove them; the time is the top bar's. Below, the
- * volume by level, the totals by level, the events, and the inspector of the chosen one.
+ * volume by level, the totals by level, the events, and the inspector of the chosen one. During an Admin's preview the
+ * saved views open but are neither saved nor deleted, as the server refuses every change then (ADR 0047).
  */
 export function ConsoleLogs() {
   const [viewMode] = useViewMode();
@@ -43,6 +48,8 @@ export function ConsoleLogs() {
   const search = useLogSearch(filters, time?.live ?? false, status.environment);
   const { terms, problem } = useLogQueryTerms(query);
   const views = useSavedViews("logs");
+  const preview = useIsPreview();
+  const sensitive = useSensitiveShown();
   const [draft, setDraft] = useState({ for: query, text: query });
   const [chosenId, setChosenId] = useState<number | null>(null);
   // A record of the chosen one's trace that the list does not hold, opened from Related (VEY-115).
@@ -130,9 +137,9 @@ export function ConsoleLogs() {
             views={views.views}
             current={currentView?.id ?? null}
             onOpen={(viewQuery) => run(viewQuery)}
-            onDelete={(id) => void views.remove(id)}
+            onDelete={preview ? undefined : (id) => void views.remove(id)}
           />
-          <SaveViewMenu query={query} onSave={views.save} />
+          {!preview && <SaveViewMenu query={query} onSave={views.save} />}
           <ConsoleMenu button={<>Export ▾</>} buttonClass="cn-button" menuLabel="Export" menuClass="cn-menu-export">
             {(close) => (
               <>
@@ -164,9 +171,17 @@ export function ConsoleLogs() {
           <input
             value={text}
             spellCheck={false}
-            placeholder='service:orders AND level>=warning "timed out"'
+            placeholder={
+              sensitive.logBodies
+                ? 'service:orders AND level>=warning "timed out"'
+                : "service:orders AND level>=warning"
+            }
             aria-invalid={problem ? true : undefined}
-            aria-describedby={problem ? "cn-query-problem" : undefined}
+            aria-describedby={
+              [problem ? "cn-query-problem" : null, sensitive.logBodies ? null : "cn-query-off"]
+                .filter(Boolean)
+                .join(" ") || undefined
+            }
             onChange={(event) => setDraft({ for: query, text: event.target.value })}
           />
         </label>
@@ -175,17 +190,28 @@ export function ConsoleLogs() {
         </button>
         <HelpTip label="Query">
           Terms are joined with AND, or a space: <code>service:</code>, <code>env:</code>, <code>host:</code>,{" "}
-          <code>level:</code> or <code>level&gt;=</code>, <code>trace:</code>, <code>span:</code>, any attribute as{" "}
-          <code>key:value</code>, and words or &quot;quoted phrases&quot; of the message. The server parses the query,
-          so a link with it shows the same search. The time comes from the top bar.
+          <code>level:</code> or <code>level&gt;=</code>, <code>trace:</code>, <code>span:</code>
+          {sensitive.requestDetails && (
+            <>
+              , any attribute as <code>key:value</code>
+            </>
+          )}
+          {sensitive.logBodies && <>, and words or &quot;quoted phrases&quot; of the message</>}. The server parses the
+          query, so a link with it shows the same search. The time comes from the top bar.
         </HelpTip>
       </form>
+      {!sensitive.logBodies && (
+        <p id="cn-query-off" className="cn-query-off">
+          {bodySearchOffWords}
+        </p>
+      )}
       {problem && <QueryProblemLine problem={problem} />}
 
       <Chips
         terms={terms}
         summary={search.summary}
         environment={status.environment}
+        mayFilterAttributes={sensitive.requestDetails}
         onSet={setTerm}
         onAdd={(term) => run(addTerm(query, term))}
         onRemove={(term) => run(removeTerm(query, term))}
@@ -261,13 +287,15 @@ interface ChipsProps {
   terms: LogQueryTerm[];
   summary: LogSummary | null;
   environment: string | null;
+  /** Whether the person's teams show request details, so attributes may be filtered by (ADR 0047). */
+  mayFilterAttributes: boolean;
   onSet(field: LogQueryField, term: string): void;
   onAdd(term: string): void;
   onRemove(term: LogQueryTerm): void;
 }
 
 /** The chips: each shows the term the server found for its field, offers values, and removes it with ×. */
-function Chips({ terms, summary, environment, onSet, onAdd, onRemove }: ChipsProps) {
+function Chips({ terms, summary, environment, mayFilterAttributes, onSet, onAdd, onRemove }: ChipsProps) {
   const termOf = (field: LogQueryField) => terms.find((term) => term.field === field);
   const level = termOf("level");
   const levelValue = level
@@ -346,9 +374,11 @@ function Chips({ terms, summary, environment, onSet, onAdd, onRemove }: ChipsPro
           </button>
         </span>
       ))}
-      <ConsoleMenu button={<>+ Attribute</>} buttonClass="cn-chip add" menuLabel="Add an attribute filter">
-        {(close) => <AttributeForm onAdd={onAdd} close={close} />}
-      </ConsoleMenu>
+      {mayFilterAttributes && (
+        <ConsoleMenu button={<>+ Attribute</>} buttonClass="cn-chip add" menuLabel="Add an attribute filter">
+          {(close) => <AttributeForm onAdd={onAdd} close={close} />}
+        </ConsoleMenu>
+      )}
       <span className="cn-chips-note">Time from the top bar · counts and order from the server</span>
     </div>
   );
@@ -467,7 +497,8 @@ interface ViewsMenuProps {
   views: ReturnType<typeof useSavedViews>["views"];
   current: string | null;
   onOpen(query: string): void;
-  onDelete(id: string): void;
+  /** Deletes one of the person's views; left out during a preview, so none shows a delete button. */
+  onDelete?(id: string): void;
 }
 
 /** The saved views: one's own, then those others shared. Opening one runs its query in the top bar's range. */
@@ -505,14 +536,16 @@ function ViewsMenu({ views, current, onOpen, onDelete }: ViewsMenuProps) {
                 {view.name}
                 {view.shared && <kbd>shared</kbd>}
               </button>
-              <button
-                type="button"
-                className="cn-view-delete"
-                aria-label={`Delete ${view.name}`}
-                onClick={() => onDelete(view.id)}
-              >
-                ×
-              </button>
+              {onDelete && (
+                <button
+                  type="button"
+                  className="cn-view-delete"
+                  aria-label={`Delete ${view.name}`}
+                  onClick={() => onDelete(view.id)}
+                >
+                  ×
+                </button>
+              )}
             </div>
           ))}
           <p className="cn-menu-cap">Shared with everyone</p>
@@ -760,7 +793,9 @@ function Events({ items, chosenId, total, loading, hasMore, loadingMore, aroundN
                     <span className={`cn-level ${item.severity.toLowerCase()}`}>{levelName[item.severity]}</span>
                   </td>
                   <td>{item.serviceName}</td>
-                  <td className="cn-events-message">{item.body}</td>
+                  <td className="cn-events-message">
+                    <SensitiveText value={item.body} />
+                  </td>
                   <td className="wide advanced-only">{item.hostName ?? item.resourceAttributes["host.name"] ?? "—"}</td>
                   <td className="wide mono advanced-only">{item.traceId ? item.traceId.slice(0, 8) : "—"}</td>
                 </tr>

@@ -119,6 +119,137 @@ export interface Session {
   look: LookChoice;
   /** Whether the person may read the audit trail: an Admin, or someone an Admin named (ADR 0041). */
   mayReadAudit?: boolean;
+  /** What the person may see and do (ADR 0047); left out by servers older than teams, when the role decides. */
+  access?: AccessSummary;
+  /**
+   * The Admin who is viewing Veyra as this person (ADR 0047), while a read-only preview is on; left out otherwise.
+   * Every change is refused with 403 until the preview ends.
+   */
+  previewBy?: { id: string; displayName: string };
+}
+
+/** A part of Veyra a team may open (ADR 0047). */
+export type AccessAreaName =
+  | "overview"
+  | "logs"
+  | "traces"
+  | "metrics"
+  | "databases"
+  | "jobs"
+  | "alerts"
+  | "issues"
+  | "topology"
+  | "data-flow"
+  | "integrations"
+  | "settings"
+  | "users"
+  | "audit-trail";
+
+/**
+ * How far a person may go in an area. Topology, Data flow, Integrations, Settings, Users, and Audit trail take none
+ * or view only in a team: only Admins change them, and the server answers 400 for edit there.
+ */
+export type AreaLevelName = "none" | "view" | "edit";
+
+/** A kind of sensitive data a team shows or hides (ADR 0047). */
+export type SensitiveKind = "sql-text" | "log-bodies" | "request-details";
+
+/** What the signed-in person may see and do, from their role and teams (ADR 0047). */
+export interface AccessSummary {
+  /** Whether they are an Admin, who has every area and every block. */
+  isAdmin: boolean;
+  /** Their level per area; areas left out are none. An Admin has every area at edit. */
+  areas: Partial<Record<AccessAreaName, AreaLevelName>>;
+  /** Whether every team keeps them to the Simple view: the toggle is hidden and Topology and Data flow answer 403. */
+  simpleOnly: boolean;
+  /** Whether they see SQL statement text. */
+  showSqlText: boolean;
+  /** Whether they see log message bodies. */
+  showLogBodies: boolean;
+  /** Whether they see request details: attributes of logs and spans. */
+  showRequestDetails: boolean;
+  /** The environments they see, or null for every one. */
+  environments: string[] | null;
+  /** The systems (`system:<catalog id>`) and blocks (`kind:environment:name`) they see, or null for every one. */
+  blocks: string[] | null;
+  /** Their teams' names. */
+  teams: string[];
+}
+
+/** One member of a team. */
+export interface TeamMember {
+  /** The person's ID. */
+  userId: string;
+  /** Whether their single sign-on group put them in, rather than an Admin by hand. */
+  fromGroup: boolean;
+}
+
+/** A team from `GET /api/v1/teams` (ADR 0047): what its members see and may open. */
+export interface Team {
+  /** Its ID. */
+  id: string;
+  /** Its name, unique among the teams. */
+  name: string;
+  /** What it is for, or null. */
+  description: string | null;
+  /** Whether it is Everyone (today's access), which can be changed or left but not deleted. */
+  builtIn: boolean;
+  /** Its level per area; areas left out are none. */
+  areas: Partial<Record<AccessAreaName, AreaLevelName>>;
+  /** Whether it keeps its members to the Simple view. */
+  simpleOnly: boolean;
+  /** Whether it shows SQL statement text. */
+  showSqlText: boolean;
+  /** Whether it shows log message bodies. */
+  showLogBodies: boolean;
+  /** Whether it shows request details. */
+  showRequestDetails: boolean;
+  /** The environments it sees, or null for every one. */
+  environments: string[] | null;
+  /** The systems and blocks it sees, or null for every one. */
+  blocks: string[] | null;
+  /** The single sign-on group whose members it follows, or null. */
+  singleSignOnGroup: string | null;
+  /** Its members. */
+  members: TeamMember[];
+}
+
+/** A team as an Admin makes or changes it (`POST /api/v1/teams`, `PUT /api/v1/teams/{id}`); members stay apart. */
+export interface TeamRequest {
+  /** Its name, 1 to 100 characters. */
+  name: string;
+  /** What it is for, at most 500 characters, or null. */
+  description: string | null;
+  /** Its level per area; view-only areas take none or view. */
+  areas: Partial<Record<AccessAreaName, AreaLevelName>>;
+  /** Whether it keeps its members to the Simple view. */
+  simpleOnly: boolean;
+  /** Whether it shows SQL statement text. */
+  showSqlText: boolean;
+  /** Whether it shows log message bodies. */
+  showLogBodies: boolean;
+  /** Whether it shows request details. */
+  showRequestDetails: boolean;
+  /** The environments it sees, at most 50, or null for every one. */
+  environments: string[] | null;
+  /** The systems and blocks it sees, at most 500, or null for every one. */
+  blocks: string[] | null;
+  /** The single sign-on group whose members it follows, or null. */
+  singleSignOnGroup: string | null;
+}
+
+/** A person's effective access and where it comes from, from `GET /api/v1/users/{id}/access` (ADR 0047). */
+export interface UserAccess {
+  /** What they may see and do. */
+  access: AccessSummary;
+  /** Their teams. */
+  teams: { id: string; name: string }[];
+  /** Per area they may open, the teams that give that level; empty lists for an Admin, whose role gives it. */
+  areaFrom: Partial<Record<AccessAreaName, string[]>>;
+  /** Per sensitive kind, the teams that show it; an empty list when it is hidden. */
+  sensitiveFrom: Record<SensitiveKind, string[]>;
+  /** Each environment or block in their scope and the teams that give it; empty when they see everything. */
+  scopeFrom: Record<string, string[]>;
 }
 
 /** The person's look, the instance's default, and whether people may choose (VEY-71). */
@@ -143,7 +274,7 @@ export interface LogEntry {
   severity: Severity;
   /** The severity as the sender wrote it. */
   severityText: string | null;
-  /** The message. */
+  /** The message; "hidden for your teams" when the person's teams hide log message bodies (ADR 0047). */
   body: string;
   /** The service that wrote the record. */
   serviceName: string;
@@ -159,6 +290,11 @@ export interface LogEntry {
   resourceAttributes: Record<string, string>;
   /** The host that wrote it, from the resource (ADR 0024); null or missing when the sender named none. */
   hostName?: string | null;
+  /**
+   * True when the person's teams hide request details (ADR 0047): the attributes and resource then hold only the keys
+   * that say what sent the record and where it ran. Left out by servers older than teams.
+   */
+  attributesHidden?: boolean;
 }
 
 /** One page of log records. */
@@ -569,8 +705,11 @@ export interface HomeSnapshot {
     /** The average records of an hour past, without the hour still filling, which scales the expected hours. */
     averageRecords: number;
   };
-  /** Log storage and its outlook. */
-  storage: HomeStorage;
+  /**
+   * Log storage and its outlook; null for a person whose teams see only some environments or blocks, as it covers the
+   * whole installation (ADR 0047).
+   */
+  storage: HomeStorage | null;
   /** Every disk watched through host metrics: those that fill soonest first, then the fullest. */
   disks: HomeDisk[];
   /** What the dashboards show of the estate, worked out on the server (VEY-68). */
@@ -1246,14 +1385,14 @@ export interface ServiceCard {
 
 /** How much metric data is stored. */
 export interface MetricUsage {
-  /** Stored series. */
-  series: number;
+  /** Stored series; null for a person whose teams see only some environments or blocks (ADR 0047). */
+  series: number | null;
   /** The series limit. */
   maxSeries: number;
-  /** Points received per second. */
-  pointsPerSecond: number;
-  /** Disk space in bytes. */
-  usedBytes: number;
+  /** Points received per second; null for a person whose teams see only some environments or blocks. */
+  pointsPerSecond: number | null;
+  /** Disk space in bytes; null for a person whose teams see only some environments or blocks. */
+  usedBytes: number | null;
   /** Days of points kept. */
   retentionDays: number;
   /** Metric names seen within the window. */
@@ -1844,8 +1983,6 @@ export interface UserSummary {
   createdAt: string;
   /** When they last signed in, or null if never. */
   lastSignInAt: string | null;
-  /** The team an Admin set, or null. */
-  team: string | null;
   /** When a lock after wrong attempts ends, or null. */
   lockedUntil: string | null;
   /** When their second factor was switched on, or null. */
@@ -1861,7 +1998,7 @@ export type UserShow = "everyone" | "nofactor" | "locked" | "off";
 
 /** What the Users screen is asked for (VEY-67); the server keeps only the people that match. */
 export interface UserListChoices {
-  /** Text a name, email, or team must hold, in any case; empty for everyone. */
+  /** Text a name or email must hold, in any case; empty for everyone. */
   search: string;
   /** The chip. */
   show: UserShow;
@@ -1951,8 +2088,6 @@ export interface Account {
   displayName: string;
   /** What the person may do. */
   role: Role;
-  /** The team an Admin set, or null. */
-  team: string | null;
   /** When the account was added. */
   createdAt: string;
   /** When the person last signed in. */
@@ -1984,8 +2119,8 @@ export interface NewUser {
   role: Role;
   /** The first password. */
   password: string;
-  /** The team, or null. */
-  team: string | null;
+  /** The teams to put them in, by ID (ADR 0047); without any they see nothing until they join one. */
+  teams?: string[];
 }
 
 /** Changes to a person; fields left out stay as they are. */
@@ -1994,8 +2129,6 @@ export interface UserChanges {
   role?: Role;
   /** Whether they are switched off. */
   disabled?: boolean;
-  /** The new team; an empty string removes it. */
-  team?: string;
   /** Whether they may read the audit trail besides the Admins (ADR 0041). */
   auditor?: boolean;
 }
@@ -2154,7 +2287,7 @@ export interface TraceSpan {
   durationMs: number;
   /** How it ended. */
   status: SpanStatus;
-  /** Why it failed, when the sender said. */
+  /** Why it failed, when the sender said; "hidden for your teams" when the person's teams hide request details. */
   statusMessage: string | null;
   /** The service that sent it. */
   service: string;
@@ -2178,6 +2311,11 @@ export interface TraceSpan {
   children: number;
   /** True when it names a parent that has not arrived (ADR 0014). */
   missingParent: boolean;
+  /**
+   * True when the person's teams hide request details (ADR 0047): the attributes, resource, and those of its events
+   * and links then hold only the keys that say what sent it and where it ran. Left out by servers older than teams.
+   */
+  attributesHidden?: boolean;
 }
 
 /** A whole trace: every span that has arrived, by start time. */
@@ -2453,7 +2591,7 @@ export interface SettingsReview {
 }
 
 /** What kind of monitored system a change in the settings history is about. */
-export type MonitoringSubject = "SqlServer" | "PostgresServer" | "Agent" | "Telemetry";
+export type MonitoringSubject = "SqlServer" | "PostgresServer" | "Agent" | "Telemetry" | "Overview";
 
 /** One change in the settings history: to a setting, or to a monitored system or agent (ADR 0019). */
 export interface SettingHistoryItem {
@@ -3915,8 +4053,8 @@ export interface SearchResults {
   databases: SearchGroup;
   /** Trace operations. */
   traces: SearchGroup;
-  /** How many log records hold the words in the window. */
-  logs: { count: number; partial: boolean };
+  /** How many log records hold the words in the window; the count is null when the person's teams hide log bodies. */
+  logs: { count: number | null; partial: boolean };
 }
 
 /** A name with a share, such as the busiest host and its CPU. */
@@ -4241,20 +4379,74 @@ export interface Overview {
   from: string;
   /** The window's end. */
   to: string;
-  /** The header figures. */
-  figures: OverviewFigures;
-  /** Requests and server errors across services. */
-  activity: OverviewSeries<ActivityPoint>;
-  /** Telemetry that arrived, by signal. */
-  ingestion: OverviewSeries<IngestionPoint>;
-  /** The hosts' resources. */
-  hostTrends: OverviewSeries<HostTrendPoint>;
-  /** The latest runs of the jobs, failed ones first. */
-  pipelines: PipelineRun[];
-  /** The agents; null for anyone but an Admin. */
+  /** The header figures; null when no tile on the board asked for them (ADR 0046). */
+  figures: OverviewFigures | null;
+  /** Requests and server errors across services; null when no tile asked. */
+  activity: OverviewSeries<ActivityPoint> | null;
+  /**
+   * Telemetry that arrived, by signal; null when no tile asked, and for a person whose teams see only some blocks, as
+   * it is counted per environment, not per block (ADR 0047).
+   */
+  ingestion: OverviewSeries<IngestionPoint> | null;
+  /** The hosts' resources; null when no tile asked. */
+  hostTrends: OverviewSeries<HostTrendPoint> | null;
+  /** The latest runs of the jobs, failed ones first; null when no tile asked. */
+  pipelines: PipelineRun[] | null;
+  /** The agents; null for anyone but an Admin, and when no tile asked. */
   collectors: CollectorHealth[] | null;
-  /** Every server's databases, worst first, as one page. */
-  databases: { items: DatabaseAcross[]; total: number };
+  /** Every server's databases, worst first, as one page; null when no tile asked. */
+  databases: { items: DatabaseAcross[]; total: number } | null;
+}
+
+/** A tile of the Overview board (ADR 0046). */
+export type OverviewTileId =
+  | "figures"
+  | "needs"
+  | "activity"
+  | "ingestion"
+  | "applications"
+  | "infrastructure"
+  | "databases"
+  | "pipelines"
+  | "hostTrends"
+  | "collectors"
+  | "topology"
+  | "dataFlow";
+
+/**
+ * A size a tile is made for: a span on the board's 12 columns. small 4, medium 6, wide 8, full 12, one row each;
+ * tall 4, large 8, and fullTall 12, two rows each.
+ */
+export type OverviewTileSize = "small" | "medium" | "wide" | "full" | "tall" | "large" | "fullTall";
+
+/** One tile on a board, at one of its sizes. */
+export interface OverviewTile {
+  /** Which tile. */
+  tile: OverviewTileId;
+  /** Its size. */
+  size: OverviewTileSize;
+}
+
+/** A tile the board may hold, with the sizes it is made for; the first is the size a newly added tile gets. */
+export interface OverviewTileKind {
+  /** The tile. */
+  id: OverviewTileId;
+  /** Its sizes. */
+  sizes: OverviewTileSize[];
+  /** Whether only the Advanced view shows it. */
+  advancedOnly: boolean;
+}
+
+/** The board a person's Advanced Overview shows, and what Customize may put on it (ADR 0046). */
+export interface OverviewLayout {
+  /** The tiles in board order. */
+  tiles: OverviewTile[];
+  /** Whose board it is: the person's own, the default an Admin set, or Veyra's. */
+  source: "own" | "default" | "veyra";
+  /** Every tile and its sizes. */
+  catalog: OverviewTileKind[];
+  /** The most tiles a board holds. */
+  most: number;
 }
 
 /** One figure of a SQL Server's overview (ADR 0025): its value now, a line over the range, and its change. */
@@ -5273,6 +5465,15 @@ export interface TopologyCatalog {
   nodes: TopologyNodeSetting[];
   /** The declared dependencies. */
   edges: TopologyDeclaredEdge[];
+  /**
+   * The catalog's version (ADR 0046): 0 before anyone saved it, one more with every save. A save sends back the
+   * version it was made from, and is refused with 409 when the catalog moved on since.
+   */
+  version?: number;
+  /** Who saved it last, or null before anyone did. */
+  savedBy?: string | null;
+  /** When it was saved last, or null. */
+  savedAt?: string | null;
 }
 
 /** Health of one part of the data flow into Veyra (VEY-125 part 3), worst first: warning, caution, ok, unknown. */

@@ -12,7 +12,7 @@ namespace Veyra.Agents.Api;
 /// </summary>
 [ApiController]
 [Route("api/v1/postgres-servers")]
-[Authorize(Policy = VeyraPolicies.Admin)]
+[Authorize(Policy = AreaPolicies.SettingsView)]
 [AgentsErrors]
 public sealed class PostgresServersController : ControllerBase
 {
@@ -43,6 +43,7 @@ public sealed class PostgresServersController : ControllerBase
     /// <response code="201">The server was added.</response>
     /// <response code="400">The input breaks a rule; the title says which.</response>
     /// <response code="409">Another PostgreSQL server has the name.</response>
+    [Authorize(Policy = VeyraPolicies.Admin)]
     [HttpPost]
     [Consumes("application/json")]
     [ProducesResponseType<PostgresServerResponse>(StatusCodes.Status201Created)]
@@ -60,6 +61,7 @@ public sealed class PostgresServersController : ControllerBase
     /// <returns>The stored server.</returns>
     /// <response code="200">The server was changed.</response>
     /// <response code="404">No server has this ID.</response>
+    [Authorize(Policy = VeyraPolicies.Admin)]
     [HttpPut("{id:guid}")]
     [Consumes("application/json")]
     [ProducesResponseType<PostgresServerResponse>(StatusCodes.Status200OK)]
@@ -80,6 +82,7 @@ public sealed class PostgresServersController : ControllerBase
     /// <returns>No content.</returns>
     /// <response code="204">The server was removed.</response>
     /// <response code="404">No server has this ID.</response>
+    [Authorize(Policy = VeyraPolicies.Admin)]
     [HttpDelete("{id:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

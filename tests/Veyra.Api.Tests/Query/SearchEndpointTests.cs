@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Veyra.Core.Alerts;
 using Veyra.Core.Metrics;
 using Veyra.Core.Search;
+using Veyra.Core.Security;
 using Veyra.Core.Telemetry;
 using Veyra.Core.Traces;
 using Veyra.Query.Search;
@@ -170,7 +171,7 @@ public class SearchEndpointTests(PostgresFixture postgres, ITestOutputHelper out
 
         // Warm up the connections and plans, as a second search does.
         await factory.Services.GetRequiredService<SearchBuilder>()
-            .SearchAsync("pay", null, now.AddDays(-1), now, CancellationToken.None);
+            .SearchAsync("pay", null, now.AddDays(-1), now, ReadScope.Everything, CancellationToken.None);
 
         var services = await TimeAsync(() => signals.FindBlocksAsync(search, [AlertBlockKind.Service], default));
         var hosts = await TimeAsync(() => signals.FindBlocksAsync(
@@ -184,7 +185,7 @@ public class SearchEndpointTests(PostgresFixture postgres, ITestOutputHelper out
             TimeSpan.FromDays(1),
             default));
         var whole = await TimeAsync(() => factory.Services.GetRequiredService<SearchBuilder>()
-            .SearchAsync("pay", null, now.AddDays(-1), now, CancellationToken.None));
+            .SearchAsync("pay", null, now.AddDays(-1), now, ReadScope.Everything, CancellationToken.None));
 
         output.WriteLine(
             $"services {services} ms, hosts {hosts} ms, databases {databases} ms, traces {traces} ms, "

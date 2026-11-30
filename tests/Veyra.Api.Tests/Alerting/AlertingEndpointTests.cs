@@ -224,7 +224,14 @@ public class AlertingEndpointTests(PostgresFixture postgres)
     {
         using var response = await admin.PostAsJsonAsync(
             "/api/v1/users",
-            new { email, displayName = email, role, password = _password });
+            new
+            {
+                email,
+                displayName = email,
+                role,
+                password = _password,
+                teams = new[] { VeyraApiFactory.EveryoneTeam },
+            });
         response.EnsureSuccessStatusCode();
     }
 

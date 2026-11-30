@@ -6,6 +6,7 @@ import type { TimeChoice } from "../../app/time";
 import { carryTime } from "../../time/carryTime";
 import { useSearch } from "../../app/useSearch";
 import { termText } from "../../logs/queryText";
+import { useSensitiveShown } from "../../session/useSensitiveShown";
 import { ConsoleIcon, type ConsoleIconName } from "./ConsoleIcon";
 
 /** Props for {@link ConsoleSearch}. */
@@ -62,7 +63,8 @@ function pathOf(item: SearchItem): string {
 /**
  * The search of the Console top bar (ADR 0022): as the person types, the server searches services, hosts and
  * containers, databases, trace operations, and logs at once, and ranks what it finds. The arrow keys move through the
- * results and Enter opens one; Enter on the words alone opens the Log Explorer with them. Ctrl K or ⌘ K focuses it.
+ * results and Enter opens one; Enter on the words alone opens the Log Explorer with them, unless the person's teams
+ * hide log bodies (ADR 0047), when the server neither counts nor searches their words. Ctrl K or ⌘ K focuses it.
  */
 export function ConsoleSearch({ environment, time }: ConsoleSearchProps) {
   const [words, setWords] = useState("");
@@ -75,6 +77,7 @@ export function ConsoleSearch({ environment, time }: ConsoleSearchProps) {
   const [params] = useSearchParams();
   const { results, searching, error } = useSearch(words, environment, time);
   const query = words.trim();
+  const sensitive = useSensitiveShown();
 
   useEffect(() => {
     function keyed(event: globalThis.KeyboardEvent) {
@@ -120,16 +123,19 @@ export function ConsoleSearch({ environment, time }: ConsoleSearchProps) {
         .filter((group) => group.lines.length > 0)
     : [];
 
-  const logLine: Line | null = query
-    ? {
-        key: "logs",
-        icon: "logs",
-        name: `Messages with “${query}”`,
-        detail: results ? `${results.logs.count.toLocaleString("en")} in the range` : "Counting…",
-        // Console's Log explorer takes the words as a query (ADR 0024), the words of the message.
-        path: `/logs?q=${encodeURIComponent(termText("text", query))}`,
-      }
-    : null;
+  // A person whose teams hide log bodies may not search their words (ADR 0047), so the logs line is left out.
+  const logCount = results ? results.logs.count : undefined;
+  const logLine: Line | null =
+    query && sensitive.logBodies && logCount !== null
+      ? {
+          key: "logs",
+          icon: "logs",
+          name: `Messages with “${query}”`,
+          detail: logCount === undefined ? "Counting…" : `${logCount.toLocaleString("en")} in the range`,
+          // Console's Log explorer takes the words as a query (ADR 0024), the words of the message.
+          path: `/logs?q=${encodeURIComponent(termText("text", query))}`,
+        }
+      : null;
 
   const lines = [...groups.flatMap((group) => group.lines), ...(logLine ? [logLine] : [])];
   const shown = open && query !== "";

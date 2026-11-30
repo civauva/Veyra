@@ -8,6 +8,7 @@ import type { RouteId } from "../../app/routes";
 import type { ShellStatus } from "../../app/shellContext";
 import { carryTime } from "../../time/carryTime";
 import { useAgentsSummary } from "../../app/useAgentsSummary";
+import { mayReach } from "../../session/access";
 import { BrandMark } from "../../ui/BrandMark";
 import { ConsoleIcon, type ConsoleIconName } from "./ConsoleIcon";
 import { consoleNav, consoleOwners } from "./nav";
@@ -15,7 +16,7 @@ import type { ConsoleForm } from "./useConsoleForm";
 
 /** Props for {@link ConsoleSidebar}. */
 interface ConsoleSidebarProps {
-  /** The signed-in person, whose role decides which entries show. */
+  /** The signed-in person, whose areas decide which entries show (ADR 0047). */
   session: Session;
   /** The shared status, for the foot's connection line. */
   status: ShellStatus;
@@ -75,8 +76,8 @@ export function ConsoleSidebar({
   newer,
   onNotes,
 }: ConsoleSidebarProps) {
-  const groups = navFor({ nav: consoleNav }, session.role, session.mayReadAudit);
-  const agents = useAgentsSummary(session.role === "Admin");
+  const groups = navFor({ nav: consoleNav }, session);
+  const agents = useAgentsSummary(mayReach(session, "settings"));
   const answering = status.error === null;
 
   return (

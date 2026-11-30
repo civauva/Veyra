@@ -11,6 +11,10 @@ ASP.NET Core's own OpenID Connect handler. Password sign-in keeps working beside
 - **Their role comes from the provider on every sign-in**, from the roles claim (`roles` by default): a value listed
   under **Admin roles** makes them an Admin, then **Editor roles**, then **Viewer roles**; the highest wins. A person
   whose roles name none of them gets **Anyone else** (Viewer by default), or is refused when it is **None**.
+- **Their teams follow their groups** (ADR 0047): a team tied to a group gains the people the provider names in the
+  groups claim (`groups` by default) and loses those it no longer names, at each sign-in. **A person in no team sees
+  nothing**, so tie at least one team to a group, or add people by hand. See
+  [`teams-and-access.md`](teams-and-access.md).
 - **An existing account with the same email** is not taken over, because not every provider checks emails. An Admin
   either removes that account first or switches on **Match accounts by email**, which is safe for Entra ID's own
   tenant accounts.

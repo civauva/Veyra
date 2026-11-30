@@ -3,6 +3,7 @@ import { useRef, type KeyboardEvent, type UIEvent } from "react";
 
 import type { LogEntry } from "../api/types";
 import { zoneLabel } from "../time/zone";
+import { SensitiveText } from "../ui/HiddenValue";
 import { formatTime, formatUtc } from "./format";
 import { SeverityBadge } from "./SeverityBadge";
 
@@ -110,7 +111,9 @@ export function LogList({ items, selectedId, onSelect, hasMore, onLoadMore }: Lo
                 </span>
                 <SeverityBadge severity={entry.severity} />
                 <span className="log-service">{entry.serviceName}</span>
-                <span className="log-message">{entry.body}</span>
+                <span className="log-message">
+                  <SensitiveText value={entry.body} />
+                </span>
               </button>
             </div>
           );

@@ -59,6 +59,8 @@ Do not re-open these without a new ADR (see section 7).
 | Topology | Calls counted per minute when spans are stored; the map in columns, health, blast radius | `docs/adr/0043` |
 | Tuning advisor | Rules over plans and figures; advice per statement; merged index advice per server | `docs/adr/0044` |
 | Data flow | Ingestion measured in memory per sender and queue; background work reports its runs | `docs/adr/0045` |
+| Overview tiles | One page of tiles in designed sizes; layouts per person; tiles expand in place; topology on Settings, Admins | `docs/adr/0046` |
+| Teams and access | Teams with scope, None/View/Edit per area, sensitive data; teams add up; enforced on the server | `docs/adr/0047` |
 | Monitoring scope | Targets, supported versions, and retention | `docs/architecture/monitoring-scope.md` |
 | Tech stack | Libraries and tools beyond the ADRs | `docs/architecture/tech-stack.md` |
 

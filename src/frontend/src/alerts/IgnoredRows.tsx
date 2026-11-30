@@ -28,7 +28,7 @@ interface IgnoredRowsProps {
  * Stop ignoring.
  */
 export function IgnoredRows({ ignores, name, onStop }: IgnoredRowsProps) {
-  const mayEdit = useMayEdit();
+  const mayEdit = useMayEdit("alerts");
   const now = new Date();
 
   return (

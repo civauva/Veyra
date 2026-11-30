@@ -3,6 +3,7 @@ import { Link } from "react-router";
 
 import type { LogEntry } from "../api/types";
 import { HelpTip } from "../ui/HelpTip";
+import { AttributesHiddenNote, SensitiveText } from "../ui/HiddenValue";
 import { AttributeName } from "./AttributeName";
 import { formatInstant, formatUtc } from "./format";
 import { SeverityBadge } from "./SeverityBadge";
@@ -82,7 +83,9 @@ export function LogDetail({ entry, onSameTrace, onAround, onClose }: LogDetailPr
         </button>
       </div>
 
-      <h2 className="detail-message">{entry.body}</h2>
+      <h2 className="detail-message">
+        <SensitiveText value={entry.body} />
+      </h2>
       <p className="detail-context">{context}</p>
 
       {stackTrace && <pre className="detail-stack mono">{stackTrace}</pre>}
@@ -90,7 +93,8 @@ export function LogDetail({ entry, onSameTrace, onAround, onClose }: LogDetailPr
       <Fields
         title="Attributes"
         fields={attributes}
-        empty="This record has no attributes."
+        empty={entry.attributesHidden ? "No attribute your teams show." : "This record has no attributes."}
+        hidden={entry.attributesHidden}
         help={
           <>
             What the application attached to this one record, such as the route or an order number. The Advanced view
@@ -162,10 +166,12 @@ interface FieldsProps {
   empty?: string;
   /** What the section holds, behind the question mark beside its heading. */
   help: ReactNode;
+  /** Whether the person's teams hide request details, so only some fields came (ADR 0047). */
+  hidden?: boolean;
 }
 
 /** One titled list of name and value pairs, with a question mark that explains it. */
-function Fields({ title, fields, empty, help }: FieldsProps) {
+function Fields({ title, fields, empty, help, hidden = false }: FieldsProps) {
   if (fields.length === 0 && !empty) {
     return null;
   }
@@ -190,6 +196,7 @@ function Fields({ title, fields, empty, help }: FieldsProps) {
           ))}
         </dl>
       )}
+      {hidden && <AttributesHiddenNote />}
     </section>
   );
 }

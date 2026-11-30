@@ -1,13 +1,16 @@
 import { useEffect, useState } from "react";
 
-/** Events per second arriving now, by signal, as the server's live stream says (ADR 0022). */
+/**
+ * Events per second arriving now, by signal, as the server's live stream says (ADR 0022). The rates are counted per
+ * environment only, so a person whose teams see only some blocks gets null for each (ADR 0047).
+ */
 export interface LiveRate {
-  /** Log records per second. */
-  logs: number;
-  /** Spans per second. */
-  spans: number;
-  /** Metric points per second. */
-  points: number;
+  /** Log records per second, or null when the person's teams see only some blocks. */
+  logs: number | null;
+  /** Spans per second, or null when the person's teams see only some blocks. */
+  spans: number | null;
+  /** Metric points per second, or null when the person's teams see only some blocks. */
+  points: number | null;
 }
 
 /**

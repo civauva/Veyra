@@ -10,7 +10,8 @@ namespace Veyra.Query.Backups;
 /// <summary>A SQL Server's backup history and freshness (ADR 0025).</summary>
 [ApiController]
 [Route("api/v1/metrics/databases/{engine}/{server}")]
-[Authorize(Policy = VeyraPolicies.Viewer)]
+[DatabaseServerScope]
+[Authorize(Policy = AreaPolicies.DatabasesView)]
 public sealed class DatabaseBackupsController : ControllerBase
 {
     private readonly BackupsViewBuilder _backups;

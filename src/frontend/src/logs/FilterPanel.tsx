@@ -3,6 +3,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { selectableSeverities, type ServiceCount } from "../api/types";
 import { useTimeInBar } from "../app/shellContext";
 import { HelpTip } from "../ui/HelpTip";
+import { detailFiltersOffWords } from "../ui/hidden";
+import { useSensitiveShown } from "../session/useSensitiveShown";
 import { formatCount, formatSpan, formatTime } from "./format";
 import { timeRanges, type AttributeFilter, type LogFilters } from "./logFilters";
 import { severityLabels } from "./SeverityBadge";
@@ -40,6 +42,8 @@ export function FilterPanel({ filters, onChange, services, from, to, open, onClo
   const advanced = mode === "advanced";
   // Where the shell's top bar chooses the range, the panel only says which window it searches.
   const inBar = useTimeInBar();
+  // Filtering by request details is off when the person's teams hide them (ADR 0047); a filter in use stays removable.
+  const mayFilterAttributes = useSensitiveShown().requestDetails;
 
   const [showAllServices, setShowAllServices] = useState(false);
   const doneRef = useRef<HTMLButtonElement>(null);
@@ -170,13 +174,14 @@ export function FilterPanel({ filters, onChange, services, from, to, open, onClo
         )}
       </section>
 
-      {(advanced || filters.attributes.length > 0) && (
+      {((advanced && mayFilterAttributes) || filters.attributes.length > 0) && (
         <section className="filter-group" aria-labelledby="filter-attributes">
           <h3 id="filter-attributes" className="section-title">
             Attributes
           </h3>
           <AttributeFilters
             attributes={filters.attributes}
+            mayAdd={mayFilterAttributes}
             onChange={(attributes) => onChange({ ...filters, attributes })}
           />
         </section>
@@ -212,12 +217,17 @@ export function FilterPanel({ filters, onChange, services, from, to, open, onClo
 interface AttributeFiltersProps {
   /** The attribute filters now. */
   attributes: AttributeFilter[];
+  /**
+   * Whether a filter may be added: not when the person's teams hide request details (ADR 0047), when the server refuses
+   * one on any attribute but those that say what sent the record. A filter in use may still be removed.
+   */
+  mayAdd?: boolean;
   /** Called with the new list when one is added or removed. */
   onChange: (attributes: AttributeFilter[]) => void;
 }
 
 /** The attribute filters as removable chips, and a small form to add one. Shared by the logs and traces filters. */
-export function AttributeFilters({ attributes, onChange }: AttributeFiltersProps) {
+export function AttributeFilters({ attributes, mayAdd = true, onChange }: AttributeFiltersProps) {
   const [adding, setAdding] = useState(false);
   const [key, setKey] = useState("");
   const [value, setValue] = useState("");
@@ -247,7 +257,9 @@ export function AttributeFilters({ attributes, onChange }: AttributeFiltersProps
           </button>
         </span>
       ))}
-      {adding ? (
+      {!mayAdd ? (
+        <p className="filter-note">{detailFiltersOffWords}</p>
+      ) : adding ? (
         <form className="attribute-form" onSubmit={add}>
           <label>
             Attribute

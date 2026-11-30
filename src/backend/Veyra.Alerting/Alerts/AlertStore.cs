@@ -6,6 +6,7 @@ using Veyra.Alerting.Digest;
 using Veyra.Alerting.Incidents;
 using Veyra.Alerting.Notifications;
 using Veyra.Core.Alerts;
+using Veyra.Core.Security;
 
 namespace Veyra.Alerting.Alerts;
 
@@ -486,15 +487,17 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
             sql.Append(CultureInfo.InvariantCulture, $" AND worst_severity = {Parameter((short)severity)}");
         }
 
-        if (query.Environment is { } environment)
+        if (query.Environments is { } environments)
         {
-            sql.Append(CultureInfo.InvariantCulture, $" AND environment = {Parameter(environment)}");
+            sql.Append(CultureInfo.InvariantCulture, $" AND environment = ANY({Parameter(environments.ToArray())})");
         }
 
         if (query.Kind is { } kind)
         {
             sql.Append(CultureInfo.InvariantCulture, $" AND block_kind = {Parameter(AlertSubject.KindNameOf(kind))}");
         }
+
+        AppendBlocks(sql, query.Blocks, Parameter);
 
         if (!string.IsNullOrWhiteSpace(query.Block))
         {
@@ -564,13 +567,15 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
     /// </summary>
     /// <param name="from">The start of the period.</param>
     /// <param name="to">The end of the period.</param>
-    /// <param name="environment">Only alerts of this environment; <see langword="null"/> for all.</param>
+    /// <param name="environments">Only alerts of these environments; <see langword="null"/> for all.</param>
+    /// <param name="blocks">Only alerts about these blocks (ADR 0047); <see langword="null"/> for every one.</param>
     /// <param name="cancellationToken">Cancels the query.</param>
     /// <returns>The alerts, in no particular order.</returns>
     public async Task<IReadOnlyList<AlertSpan>> ListSpansAsync(
         DateTimeOffset from,
         DateTimeOffset to,
-        string? environment,
+        IReadOnlyList<string>? environments,
+        VisibleBlocks? blocks,
         CancellationToken cancellationToken)
     {
         await using var command = dataSource.CreateCommand();
@@ -589,10 +594,12 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
             WHERE {Overlaps(from, to, Parameter)}
             """);
 
-        if (environment is not null)
+        if (environments is not null)
         {
-            sql.Append(CultureInfo.InvariantCulture, $" AND environment = {Parameter(environment)}");
+            sql.Append(CultureInfo.InvariantCulture, $" AND environment = ANY({Parameter(environments.ToArray())})");
         }
+
+        AppendBlocks(sql, blocks, Parameter);
 
         command.CommandText = sql.ToString();
 
@@ -924,6 +931,20 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
         reader.IsDBNull(17) ? null : reader.GetInt64(17));
 
     // Open at some time in the period: opened before it ended, and not resolved before it started.
+    // Only alerts about the blocks a person sees (ADR 0047), by the kind, environment, and name of their subject, or
+    // of an environment one of their teams sees whole.
+    private static void AppendBlocks(StringBuilder sql, VisibleBlocks? blocks, Func<object, string> parameter)
+    {
+        if (blocks is not null)
+        {
+            sql.Append(
+                CultureInfo.InvariantCulture,
+                $" AND ((block_kind || ':' || coalesce(environment, '') || ':' || block_name)"
+                + $" = ANY({parameter(blocks.NamedKeys.ToArray())})"
+                + $" OR environment = ANY({parameter(blocks.EveryBlockOf.ToArray())}))");
+        }
+    }
+
     private static string Overlaps(DateTimeOffset from, DateTimeOffset to, Func<object, string> parameter) =>
         $"opened_at < {parameter(to)} AND (resolved_at IS NULL OR resolved_at >= {parameter(from)})";
 

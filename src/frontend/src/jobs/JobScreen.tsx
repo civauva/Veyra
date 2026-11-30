@@ -16,6 +16,7 @@ import {
 } from "./jobWords";
 import { useJob } from "./useJobs";
 import "./jobs.css";
+import { SensitiveText } from "../ui/HiddenValue";
 
 /**
  * One job (ADR 0027) as every look shows it by default: its figures and its runs, newest first, each with its steps,
@@ -101,7 +102,11 @@ export function JobScreen() {
                 <b>
                   {formatClockTime(run.startedAt)} · {statusWords(run.status)} · {durationWords(run.durationSeconds)}
                 </b>
-                {run.message && <small>{run.message}</small>}
+                {run.message && (
+                  <small>
+                    <SensitiveText value={run.message} />
+                  </small>
+                )}
                 <small>
                   {run.recordsProcessed !== null || run.recordsTotal !== null
                     ? `Records ${recordsWords(run.recordsProcessed, run.recordsTotal)} · `

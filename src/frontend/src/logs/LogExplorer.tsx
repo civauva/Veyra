@@ -3,6 +3,8 @@ import { useSearchParams } from "react-router";
 
 import type { LogEntry } from "../api/types";
 import { ScreenBar } from "../ui/ScreenBar";
+import { bodySearchOffWords } from "../ui/hidden";
+import { useSensitiveShown } from "../session/useSensitiveShown";
 import { useShell, useTimeInBar } from "../app/shellContext";
 import { FilterPanel } from "./FilterPanel";
 import { formatCount } from "./format";
@@ -27,6 +29,7 @@ export function LogExplorer() {
   const [selected, setSelected] = useState<LogEntry | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const { status } = useShell();
+  const sensitive = useSensitiveShown();
   const search = useLogSearch(filters, following && !filters.around, status.environment);
   // The server adds up the window (VEY-68).
   const total = search.summary?.total ?? null;
@@ -78,7 +81,12 @@ export function LogExplorer() {
 
       <div className="explorer-main" aria-busy={search.loading}>
         <div className="toolbar">
-          <SearchBox key={filters.text} text={filters.text} onSearch={(text) => applyFilters({ ...filters, text })} />
+          <SearchBox
+            key={filters.text}
+            text={filters.text}
+            off={!sensitive.logBodies}
+            onSearch={(text) => applyFilters({ ...filters, text })}
+          />
           <button
             type="button"
             className="button toolbar-filters"
@@ -110,6 +118,11 @@ export function LogExplorer() {
             </button>
           )}
         </div>
+        {!sensitive.logBodies && (
+          <p id="search-off" className="search-off">
+            {bodySearchOffWords}
+          </p>
+        )}
 
         <FilterSummary filters={filters} />
 
@@ -175,15 +188,21 @@ export function LogExplorer() {
 interface SearchBoxProps {
   /** The text currently searched for. */
   text: string;
+  /**
+   * Whether searching the message is off: the person's teams hide log bodies, and the server refuses their words
+   * (ADR 0047). The box is then disabled and points to the line that says why.
+   */
+  off: boolean;
   /** Called with the new text when the person presses Enter or clears the box. */
   onSearch: (text: string) => void;
 }
 
 /**
  * The message search. It searches on Enter rather than on every key, so typing does not send a query per letter;
- * clearing the box searches at once. The parent remounts it with a new key when the text changes elsewhere.
+ * clearing the box searches at once. The parent remounts it with a new key when the text changes elsewhere. It is
+ * disabled for a person whose teams hide log bodies.
  */
-function SearchBox({ text, onSearch }: SearchBoxProps) {
+function SearchBox({ text, off, onSearch }: SearchBoxProps) {
   const [draft, setDraft] = useState(text);
 
   function submit(event: FormEvent) {
@@ -199,8 +218,10 @@ function SearchBox({ text, onSearch }: SearchBoxProps) {
       <input
         type="search"
         aria-label="Search messages"
-        placeholder="Words in the message"
-        value={draft}
+        placeholder={off ? "Message search is off" : "Words in the message"}
+        disabled={off}
+        aria-describedby={off ? "search-off" : undefined}
+        value={off ? "" : draft}
         onChange={(event) => {
           setDraft(event.target.value);
 
@@ -209,9 +230,11 @@ function SearchBox({ text, onSearch }: SearchBoxProps) {
           }
         }}
       />
-      <span className="search-hint" aria-hidden="true">
-        Enter to search
-      </span>
+      {!off && (
+        <span className="search-hint" aria-hidden="true">
+          Enter to search
+        </span>
+      )}
     </form>
   );
 }

@@ -213,7 +213,6 @@ function Identity({ account, now }: SectionProps) {
       <div className="account-who">
         <Avatar id={account.id} name={account.displayName} state="active" size="large" />
         <div>
-          {account.team && <span className="account-team">{account.team}</span>}
           <b>{account.displayName}</b>
           <small>{account.email}</small>
         </div>

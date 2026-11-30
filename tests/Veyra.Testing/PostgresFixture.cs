@@ -14,9 +14,11 @@ public sealed class PostgresFixture : IAsyncLifetime
 {
     // The same major version that deploy/docker-compose.yml runs in production. Every test has its own database, and
     // Npgsql keeps an idle connection to each for five minutes after the test, so a long run of whole-app tests needs
-    // more than the default 100 connections.
+    // more than the default 100 connections. Those connections and the many partitioned tables of a whole-app run
+    // outgrow Docker's default 64 MiB of shared memory, and PostgreSQL then fails with "No space left on device".
     private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:18-alpine")
         .WithCommand("-c", "max_connections=400")
+        .WithCreateParameterModifier(parameters => (parameters.HostConfig ??= new()).ShmSize = 512L * 1024 * 1024)
         .Build();
 
     private int _databaseCount;

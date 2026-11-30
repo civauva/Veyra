@@ -20,6 +20,7 @@ import { rangeOf } from "../../../metrics/metricRange";
 import { metricShows, useMetricExplorer, type MetricExplorer } from "../../../metrics/useMetricExplorer";
 import { useMetricsOverview } from "../../../metrics/useMetricsOverview";
 import { HelpTip } from "../../../ui/HelpTip";
+import { partOfVeyraWords } from "../../../ui/hidden";
 import { useIsAdmin } from "../../../session/useIsAdmin";
 import { ScreenBar } from "../../../ui/ScreenBar";
 import { useViewMode } from "../../../ui/ViewToggle";
@@ -216,21 +217,30 @@ function OverviewFigures({ overview, advanced }: { overview: MetricsOverview; ad
         <>
           <SqlFigure
             label="Series"
-            value={usage.series.toLocaleString("en")}
+            value={usage.series === null ? "—" : usage.series.toLocaleString("en")}
             detail={`of ${usage.maxSeries.toLocaleString("en")}`}
-            help="Each metric name with one set of attributes is one series. Points of new series beyond the limit are dropped, so a count near it needs a look, often at an attribute with too many values."
+            help={leftOut(
+              usage.series,
+              "Each metric name with one set of attributes is one series. Points of new series beyond the limit are dropped, so a count near it needs a look, often at an attribute with too many values.",
+            )}
           />
           <SqlFigure
             label="Points"
             value={formatRate(usage.pointsPerSecond)}
             detail="per second"
-            help="Metric points received per second over the last 5 minutes, from every sender. A sudden fall can mean a sender stopped."
+            help={leftOut(
+              usage.pointsPerSecond,
+              "Metric points received per second over the last 5 minutes, from every sender. A sudden fall can mean a sender stopped.",
+            )}
           />
           <SqlFigure
             label="Storage"
             value={formatAmount(usage.usedBytes)}
             detail={`${usage.retentionDays} days kept`}
-            help="The disk space metrics take in PostgreSQL, series and points with their indexes. Points are dropped after the days kept."
+            help={leftOut(
+              usage.usedBytes,
+              "The disk space metrics take in PostgreSQL, series and points with their indexes. Points are dropped after the days kept.",
+            )}
           />
         </>
       )}
@@ -239,6 +249,14 @@ function OverviewFigures({ overview, advanced }: { overview: MetricsOverview; ad
 }
 
 /** One table per kind of block, in the order the server sent them. */
+/**
+ * A figure's explanation, with why it is missing when the server left it out: storage figures cover the whole
+ * installation, so a person whose teams see only part of it gets none (ADR 0047).
+ */
+function leftOut(value: number | null, help: string): string {
+  return value === null ? `${help} ${partOfVeyraWords}` : help;
+}
+
 function OverviewTables({ overview, search }: { overview: MetricsOverview; search: string }) {
   const { hosts, services, databases, containers } = overview;
 

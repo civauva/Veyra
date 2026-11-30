@@ -128,14 +128,18 @@ internal sealed class DatabaseListBuilder(
                 Environment: query.Chosen,
                 Limit: _maxSeries,
                 BlockNameContains: query.Needle,
-                OrNoEnvironment: true),
+                OrNoEnvironment: true,
+                Environments: query.Visible,
+                Blocks: query.Blocks),
             cancellationToken);
         var readingLive = activity.ListLatestSessionsAsync(window.End, _liveWithin, cancellationToken);
         var reading = alerts.ListAsync(now, cancellationToken);
 
         await Task.WhenAll(listing, finding, readingLive, reading);
 
-        var health = new ResourceHealth(await reading);
+        // Only what the person sees: their environments' alerts, blocks, and series (ADR 0047).
+        var health = new ResourceHealth([.. (await reading).Where(alert =>
+            query.SeesBlock(alert.Subject.Kind, alert.Environment, alert.Subject.Name))]);
         var found = (await finding).Where(one => one.Block?.Kind == AlertBlockKind.Database).ToList();
 
         // A database's state is an attribute of its series of the storage read; its points are not needed.
@@ -156,6 +160,7 @@ internal sealed class DatabaseListBuilder(
             group => group.MaxBy(read => read.SampledAt)!);
 
         var items = (await listing)
+            .Where(block => query.SeesBlock(block.Block.Kind, block.Environment, block.Block.Name))
             .GroupBy(block => block.Block)
             .Where(group => group.Any(block => query.Holds(block.Environment, everywhereWithout: true)))
             .Where(group => query.Matches(group.Key.Server ?? group.Key.Name))

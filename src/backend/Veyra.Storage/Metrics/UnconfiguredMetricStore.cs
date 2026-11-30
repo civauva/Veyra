@@ -1,4 +1,5 @@
 using Veyra.Core.Metrics;
+using Veyra.Core.Security;
 
 namespace Veyra.Storage.Metrics;
 
@@ -45,12 +46,16 @@ internal sealed class UnconfiguredMetricStore : IMetricWriter, IMetricSearch
     /// <summary>Always fails: there is no database to read.</summary>
     /// <param name="search">Ignored.</param>
     /// <param name="seenSince">Ignored.</param>
+    /// <param name="environments">Ignored.</param>
+    /// <param name="blocks">Ignored.</param>
     /// <param name="cancellationToken">Ignored.</param>
     /// <returns>Never completes successfully.</returns>
     /// <exception cref="InvalidOperationException">Always.</exception>
     public Task<IReadOnlyList<MetricName>> ListNamesAsync(
         string? search,
         DateTimeOffset seenSince,
+        IReadOnlyList<string>? environments,
+        VisibleBlocks? blocks,
         CancellationToken cancellationToken) =>
         throw new InvalidOperationException(StorageHealthCheck.NotConfiguredMessage);
 

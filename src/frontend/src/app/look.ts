@@ -1,7 +1,8 @@
 import type { ComponentType } from "react";
 
 import type { LookId } from "../api/looks";
-import type { Role, Session } from "../api/types";
+import type { Session } from "../api/types";
+import { mayReach, type AccessHolder } from "../session/access";
 import { routeById, type AppRoute, type RouteId } from "./routes";
 
 /** One entry of a look's menu: a route, optionally under the look's own name for it. */
@@ -54,36 +55,31 @@ export interface NavItemGroup {
 }
 
 /**
- * Whether a person may open a route.
+ * Whether a person may open a route: whether their teams open its area (ADR 0047), or, from a server older than teams,
+ * whether their role does. Routes without an area, such as the person's own account, are open to everyone signed in.
  *
  * @param route - The route.
- * @param role - The signed-in person's role.
- * @param mayReadAudit - Whether they may read the audit trail (ADR 0041).
- * @returns False for an Admin route and anyone but an Admin, and for the audit trail and anyone not let read it.
+ * @param session - The signed-in person: their role, whether they may read the audit trail, and their access.
+ * @returns True when they may open it.
  */
-export function mayOpen(route: AppRoute, role: Role, mayReadAudit = false): boolean {
-  if (route.audit) {
-    return role === "Admin" || mayReadAudit;
-  }
-
-  return !route.admin || role === "Admin";
+export function mayOpen(route: AppRoute, session: AccessHolder): boolean {
+  return route.area === undefined || mayReach(session, route.area);
 }
 
 /**
- * A look's menu for a role: the routes the role may open, under the look's labels, without groups left empty.
+ * A look's menu for a person: the routes their areas open, under the look's labels, without groups left empty.
  *
  * @param look - The look, of which only its menu is read.
- * @param role - The signed-in person's role.
- * @param mayReadAudit - Whether they may read the audit trail (ADR 0041).
+ * @param session - The signed-in person: their role, whether they may read the audit trail, and their access.
  * @returns The groups to draw.
  */
-export function navFor(look: Pick<Look, "nav">, role: Role, mayReadAudit = false): NavItemGroup[] {
+export function navFor(look: Pick<Look, "nav">, session: AccessHolder): NavItemGroup[] {
   return look.nav
     .map((group) => ({
       title: group.title,
       items: group.entries
         .map((entry) => ({ route: routeById(entry.route), label: entry.label ?? routeById(entry.route).title }))
-        .filter((item) => mayOpen(item.route, role, mayReadAudit)),
+        .filter((item) => mayOpen(item.route, session)),
     }))
     .filter((group) => group.items.length > 0);
 }

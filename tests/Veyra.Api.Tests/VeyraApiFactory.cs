@@ -27,6 +27,12 @@ internal sealed class VeyraApiFactory(string connectionString, (string Key, stri
     /// <summary>
     /// Returns a client that talks HTTPS, so the <c>Secure</c> session cookie behaves as in production.
     /// </summary>
+    /// <summary>
+    /// The built-in team Everyone (today's access), which people get on an upgrade (ADR 0047); tests put the people they
+    /// make in it, so they keep what their role gave before teams.
+    /// </summary>
+    public static readonly Guid EveryoneTeam = new("00000000-0000-0000-0000-000000000001");
+
     public HttpClient CreateHttpsClient() =>
         CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
 

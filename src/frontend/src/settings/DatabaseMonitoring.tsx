@@ -7,6 +7,7 @@ import type { Agent, MonitoredServer, PostgresServer, SqlServer } from "../api/t
 import { integrationPath } from "../integrations/integrationWords";
 import { HelpTip } from "../ui/HelpTip";
 import { DatabaseIcon } from "../metrics/MetricCards";
+import { useAdminOnly } from "../session/useAdminOnly";
 import { AgentStrip } from "./AgentStrip";
 import { platformLabels, readerOf, serverExplanation, serverStateWords, type ServerEngine } from "./monitoringFormat";
 import { PostgresServerPanel } from "./PostgresServerPanel";
@@ -40,6 +41,8 @@ interface ServerCardProps {
   now: Date;
   /** Whether its removal waits for a second click. */
   removing: boolean;
+  /** Whether the person may change or remove it: only Admins (ADR 0047). */
+  mayChange: boolean;
   /** Opens the panel to change or fix it. */
   onEdit: () => void;
   /** Asks for the second click, or takes it back with null. */
@@ -54,7 +57,18 @@ interface ServerCardProps {
  * @param props - The server and what its buttons do.
  * @returns The card.
  */
-function ServerCard({ server, engine, kind, agents, now, removing, onEdit, onAskRemove, onRemove }: ServerCardProps) {
+function ServerCard({
+  server,
+  engine,
+  kind,
+  agents,
+  now,
+  removing,
+  mayChange,
+  onEdit,
+  onAskRemove,
+  onRemove,
+}: ServerCardProps) {
   const words = serverStateWords(server.state);
   const reader = readerOf(server, agents);
   const block = `${engine === "PostgreSQL" ? "postgresql" : "microsoft.sql_server"} ${server.name}`;
@@ -87,10 +101,12 @@ function ServerCard({ server, engine, kind, agents, now, removing, onEdit, onAsk
             Package
           </Link>
         )}
-        <button type="button" className={`button small${words.tone === "bad" ? "" : " quiet"}`} onClick={onEdit}>
-          {words.tone === "bad" ? "Fix" : "Edit"}
-        </button>
-        {removing ? (
+        {mayChange && (
+          <button type="button" className={`button small${words.tone === "bad" ? "" : " quiet"}`} onClick={onEdit}>
+            {words.tone === "bad" ? "Fix" : "Edit"}
+          </button>
+        )}
+        {!mayChange ? null : removing ? (
           <>
             <button type="button" className="button small danger" onClick={onRemove}>
               Remove {server.name}
@@ -112,7 +128,7 @@ function ServerCard({ server, engine, kind, agents, now, removing, onEdit, onAsk
 /**
  * Settings → Database monitoring (ADR 0019): the SQL Servers and PostgreSQL servers (VEY-33) Veyra's agents read,
  * each with its state in words, and the panels to add or change one. Nothing else needs editing: Veyra sends each
- * agent its settings.
+ * agent its settings. Only Admins add, change, or remove a server; anyone else who opens Settings reads them (ADR 0047).
  *
  * @returns The page's content, inside the Settings screen.
  */
@@ -125,6 +141,7 @@ export function DatabaseMonitoring() {
   const [removing, setRemoving] = useState<string | null>(null);
   const [now, setNow] = useState(() => new Date());
   const addHelpId = useId();
+  const { mayChange } = useAdminOnly();
 
   const load = useCallback(
     () =>
@@ -174,6 +191,7 @@ export function DatabaseMonitoring() {
       agents={agents}
       now={now}
       removing={removing === server.id}
+      mayChange={mayChange}
       onEdit={edit}
       onAskRemove={(asking) => setRemoving(asking ? server.id : null)}
       onRemove={() => void remove(engine, server.id)}
@@ -199,27 +217,29 @@ export function DatabaseMonitoring() {
             arrive, and a red one needs you, with what to do on the card. Open shows the server&apos;s database screen.
           </HelpTip>
         </div>
-        <div className="monitor-adds">
-          <button
-            type="button"
-            className="button primary"
-            disabled={noAgent}
-            aria-describedby={noAgent ? addHelpId : undefined}
-            onClick={() => setEditing({ engine: "SqlServer", server: null })}
-          >
-            + Add SQL Server
-          </button>
-          <button
-            type="button"
-            className="button primary"
-            disabled={noAgent}
-            aria-describedby={noAgent ? addHelpId : undefined}
-            onClick={() => setEditing({ engine: "PostgreSQL", server: null })}
-          >
-            + Add PostgreSQL
-          </button>
-        </div>
-        {noAgent && (
+        {mayChange && (
+          <div className="monitor-adds">
+            <button
+              type="button"
+              className="button primary"
+              disabled={noAgent}
+              aria-describedby={noAgent ? addHelpId : undefined}
+              onClick={() => setEditing({ engine: "SqlServer", server: null })}
+            >
+              + Add SQL Server
+            </button>
+            <button
+              type="button"
+              className="button primary"
+              disabled={noAgent}
+              aria-describedby={noAgent ? addHelpId : undefined}
+              onClick={() => setEditing({ engine: "PostgreSQL", server: null })}
+            >
+              + Add PostgreSQL
+            </button>
+          </div>
+        )}
+        {mayChange && noAgent && (
           <span id={addHelpId} className="visually-hidden">
             Needs an agent first
           </span>

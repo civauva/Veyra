@@ -8,6 +8,7 @@ import { formatTime } from "../../logs/format";
 import { levelName } from "../../logs/levelWords";
 import { useRelatedLogs } from "../../logs/useRelatedLogs";
 import { HelpTip } from "../../ui/HelpTip";
+import { AttributesHiddenNote, SensitiveText } from "../../ui/HiddenValue";
 import { useViewMode } from "../../ui/ViewToggle";
 import { ConsoleStackTrace } from "./ConsoleStackTrace";
 
@@ -150,7 +151,7 @@ export function ConsoleLogInspector({
           <span className="mono">{formatTime(entry.timestamp)}</span>
         </p>
         <h3 className="cn-inspector-message" title={isLong(entry.body) ? entry.body : undefined}>
-          {entry.body}
+          <SensitiveText value={entry.body} />
         </h3>
         <p className="cn-inspector-where">
           {/* The service and the host open their own screens (VEY-83). */}
@@ -301,25 +302,25 @@ function Details({
       )}
       <div className="cn-details-side">
         <h4 className="cn-section">Attributes</h4>
-        {groups.length === 0 ? (
-          <p className="cn-empty-line">The record has no attributes of its own.</p>
-        ) : (
-          groups.map((group) => (
-            <section key={group.name} className="cn-attr-group" aria-labelledby={`cn-attr-${group.name}`}>
-              <h5 id={`cn-attr-${group.name}`}>{group.name}</h5>
-              <dl className="cn-kv">
-                {group.rows.map((row) => (
-                  <div key={row.keys[0]}>
-                    <dt>
-                      <AttributeName name={row.keys[0] ?? ""} also={row.keys.slice(1)} />
-                    </dt>
-                    <dd>{row.value}</dd>
-                  </div>
-                ))}
-              </dl>
-            </section>
-          ))
-        )}
+        {groups.length === 0
+          ? !entry.attributesHidden && <p className="cn-empty-line">The record has no attributes of its own.</p>
+          : groups.map((group) => (
+              <section key={group.name} className="cn-attr-group" aria-labelledby={`cn-attr-${group.name}`}>
+                <h5 id={`cn-attr-${group.name}`}>{group.name}</h5>
+                <dl className="cn-kv">
+                  {group.rows.map((row) => (
+                    <div key={row.keys[0]}>
+                      <dt>
+                        <AttributeName name={row.keys[0] ?? ""} also={row.keys.slice(1)} />
+                      </dt>
+                      <dd>{row.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            ))}
+        {/* The server kept only what says what sent the record and where it ran (ADR 0047). */}
+        {entry.attributesHidden && <AttributesHiddenNote />}
         <h4 className="cn-section">Correlation</h4>
         <dl className="cn-correlation">
           <div>
@@ -396,7 +397,7 @@ function Related({
               <span className="mono">{formatTime(item.timestamp)}</span>
               <span className={`cn-level ${item.severity.toLowerCase()}`}>{levelName[item.severity]}</span>
               <span className="cn-related-text">
-                <b>{item.serviceName}</b> {item.body}
+                <b>{item.serviceName}</b> <SensitiveText value={item.body} />
               </span>
             </button>
           </li>

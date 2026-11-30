@@ -16,6 +16,8 @@ import { AdviceItem } from "./AdviceItem";
 import { programName, shortCount } from "./liveFormat";
 import "../metrics.css";
 import "./live.css";
+import { SensitiveText } from "../../ui/HiddenValue";
+import { useSensitiveShown } from "../../session/useSensitiveShown";
 
 /** The colours of a statement's plans, the latest first. */
 const planColors = ["var(--warning-fg)", "var(--accent)", "var(--ok-fg)", "var(--metric-violet)", "var(--faint)"];
@@ -93,6 +95,8 @@ function Body({ query, range, advanced, engine, server }: BodyProps) {
   // The tuning advisor's advice holds the plan's findings too, the worst first (ADR 0044).
   const worst = query.advice[0];
   const totalCallers = query.callerSamples;
+  // A plan holds the statement's text, so the server answers 404 for it when the person's teams hide SQL (ADR 0047).
+  const mayDownloadPlan = useSensitiveShown().sqlText;
 
   return (
     <div className="live">
@@ -234,7 +238,7 @@ function Body({ query, range, advanced, engine, server }: BodyProps) {
               ".sqlplan opens in SQL Server Management Studio."
             }
           >
-            {plan.captured && (
+            {plan.captured && mayDownloadPlan && (
               <a
                 className="live-link"
                 href={`/api/v1/metrics/databases/${encodeURIComponent(engine)}/${encodeURIComponent(server)}/plans/${encodeURIComponent(plan.hash)}`}
@@ -343,7 +347,9 @@ function Body({ query, range, advanced, engine, server }: BodyProps) {
             "page measure. It can hold values from the application, so share it with care."
           }
         />
-        <pre className="live-sql">{query.text}</pre>
+        <pre className="live-sql">
+          <SensitiveText value={query.text} />
+        </pre>
       </section>
     </div>
   );

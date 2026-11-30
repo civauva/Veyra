@@ -1,8 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { useViewMode, ViewSwitch, ViewToggle } from "./ViewToggle";
+import { keepToSimple, useViewMode, ViewSwitch, ViewToggle } from "./ViewToggle";
 
 /** Shows the mode a component sees, as a screen would. */
 function Reader() {
@@ -80,5 +80,47 @@ describe("ViewSwitch", () => {
 
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Simple view" })).toHaveFocus();
+  });
+});
+
+describe("keepToSimple", () => {
+  afterEach(() => keepToSimple(false, true));
+
+  it("keepToSimple_TeamsKeepThePersonToSimple_HidesTheToggleAndForcesSimple", () => {
+    // The person's own choice in this browser was Advanced (ADR 0047).
+    localStorage.setItem("veyra.view", "advanced");
+    render(
+      <>
+        <ViewToggle />
+        <ViewSwitch />
+        <Reader />
+      </>,
+    );
+    expect(screen.getByText("Showing advanced")).toBeVisible();
+
+    act(() => keepToSimple(true, true));
+
+    expect(screen.queryByRole("group", { name: "View" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /view$/ })).not.toBeInTheDocument();
+    expect(screen.getByText("Showing simple")).toBeVisible();
+    // The choice kept in the browser is left alone, for whoever signs in here next.
+    expect(localStorage.getItem("veyra.view")).toBe("advanced");
+  });
+
+  it("keepToSimple_Released_ShowsTheToggleAndTheChoiceAgain", () => {
+    localStorage.setItem("veyra.view", "advanced");
+    keepToSimple(true, false);
+    render(
+      <>
+        <ViewToggle />
+        <Reader />
+      </>,
+    );
+    expect(screen.getByText("Showing simple")).toBeVisible();
+
+    act(() => keepToSimple(false, true));
+
+    expect(screen.getByRole("button", { name: "Advanced" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("Showing advanced")).toBeVisible();
   });
 });

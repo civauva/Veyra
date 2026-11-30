@@ -81,7 +81,9 @@ An Admin makes someone an auditor under **Users**: open the person and switch on
 auditor may have any role; a Viewer who is an auditor reads the telemetry and the audit trail, nothing more.
 
 Every list, record, and export is recorded in the audit trail itself as `veyra.audit.read` or `veyra.audit.export`,
-with who read and which filter. Changing the retention is recorded as `veyra.audit.retention`.
+with who read and which filter. Changing the retention is recorded as `veyra.audit.retention`. A save of the
+topology catalog, from the map or Settings → Topology, is recorded as `veyra.topology.catalog.saved`, with what it
+changed.
 
 ## Checking that nothing changed
 

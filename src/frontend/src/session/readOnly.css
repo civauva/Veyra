@@ -1,0 +1,34 @@
+/*
+ * The screens only Admins change, for a person who may only read them (ADR 0047): one quiet line at the top that says
+ * why nothing can be changed, and the fieldset that switches the controls off without adding a box of its own.
+ */
+
+.read-only-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: min(12px, var(--radius-tile));
+  background: var(--chip);
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.read-only-notice svg {
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.read-only-fieldset {
+  display: contents;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}

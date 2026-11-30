@@ -14,7 +14,7 @@ namespace Veyra.Query.Resources;
 /// </summary>
 [ApiController]
 [Route("api/v1/resources")]
-[Authorize(Policy = VeyraPolicies.Viewer)]
+[Authorize]
 public sealed class ResourcesController : ControllerBase
 {
     private const int _defaultLimit = 50;
@@ -29,24 +29,29 @@ public sealed class ResourcesController : ControllerBase
 
     private readonly TimeProvider _clock;
 
+    private readonly ICallerAccess _access;
+
     /// <summary>Creates the controller. The Query module builds it, so its builders can stay internal.</summary>
     /// <param name="services">Builds the Services list.</param>
     /// <param name="hosts">Builds the Hosts and containers list.</param>
     /// <param name="databases">Builds the Databases list.</param>
     /// <param name="options">The Query settings, for the largest page.</param>
     /// <param name="clock">The clock that decides what now is, for a period that ends now.</param>
+    /// <param name="access">The person's access, whose environments every list keeps to (ADR 0047).</param>
     internal ResourcesController(
         ServiceListBuilder services,
         HostListBuilder hosts,
         DatabaseListBuilder databases,
         IOptionsMonitor<QueryOptions> options,
-        TimeProvider clock)
+        TimeProvider clock,
+        ICallerAccess access)
     {
         _services = services;
         _hosts = hosts;
         _databases = databases;
         _options = options;
         _clock = clock;
+        _access = access;
     }
 
     /// <summary>One page of the services, with the header strip over all of them.</summary>
@@ -70,6 +75,7 @@ public sealed class ResourcesController : ControllerBase
     /// <response code="200">The page, possibly empty.</response>
     /// <response code="400">A parameter is not one the list knows, or the cursor is not one Veyra issued.</response>
     [HttpGet("services")]
+    [Authorize(Policy = AreaPolicies.MetricsView)]
     [ProducesResponseType<ServiceListResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> ServicesAsync(
@@ -112,6 +118,7 @@ public sealed class ResourcesController : ControllerBase
     /// <response code="200">The page, possibly empty.</response>
     /// <response code="400">A parameter is not one the list knows, or the cursor is not one Veyra issued.</response>
     [HttpGet("hosts")]
+    [Authorize(Policy = AreaPolicies.MetricsView)]
     [ProducesResponseType<HostListResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> HostsAsync(
@@ -171,6 +178,7 @@ public sealed class ResourcesController : ControllerBase
     /// <response code="200">The page, possibly empty.</response>
     /// <response code="400">A parameter is not one the list knows, or the cursor is not one Veyra issued.</response>
     [HttpGet("databases")]
+    [Authorize(Policy = AreaPolicies.DatabasesView)]
     [ProducesResponseType<DatabaseListResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> DatabasesAsync(
@@ -248,7 +256,16 @@ public sealed class ResourcesController : ControllerBase
                 statusCode: StatusCodes.Status400BadRequest);
         }
 
-        query = new ResourceListQuery(environment, span, chips, search, sort, cursor, size);
+        query = new ResourceListQuery(
+            environment,
+            span,
+            chips,
+            search,
+            sort,
+            cursor,
+            size,
+            _access.Current.Scope.Visible,
+            _access.Current.Scope.Blocks);
 
         return null;
     }

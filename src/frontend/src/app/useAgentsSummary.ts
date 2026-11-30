@@ -7,10 +7,10 @@ import type { AgentsSummary } from "../api/types";
 const everyMs = 60_000;
 
 /**
- * The server's count of agents and how many are online, for a shell that shows it (ADR 0021). Only Admins may read
- * it, so for anyone else nothing is asked and the answer stays null.
+ * The server's count of agents and how many are online, for a shell that shows it (ADR 0021). Only people whose
+ * teams open Settings may read it (ADR 0047), so for anyone else nothing is asked and the answer stays null.
  *
- * @param enabled - Whether to ask, which is whether the person is an Admin.
+ * @param enabled - Whether to ask, which is whether the person may open Settings.
  * @returns The latest summary, or null before it arrives, when it fails, or when not asked.
  */
 export function useAgentsSummary(enabled: boolean): AgentsSummary | null {

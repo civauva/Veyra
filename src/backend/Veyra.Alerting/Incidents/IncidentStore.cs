@@ -313,9 +313,24 @@ internal sealed class IncidentStore(NpgsqlDataSource dataSource, AlertStore aler
             sql.Append(CultureInfo.InvariantCulture, $" AND state = {Parameter(IncidentStates.NameOf(status))}");
         }
 
-        if (query.Environment is { } environment)
+        if (query.Environments is { } environments)
         {
-            sql.Append(CultureInfo.InvariantCulture, $" AND environment = {Parameter(environment)}");
+            sql.Append(CultureInfo.InvariantCulture, $" AND environment = ANY({Parameter(environments.ToArray())})");
+        }
+
+        // An incident is seen when any of its alerts is about a block the person sees (ADR 0047).
+        if (query.Blocks is { } blocks)
+        {
+            sql.Append(
+                CultureInfo.InvariantCulture,
+                $"""
+                 AND EXISTS (SELECT 1 FROM alerting.incident_alert AS member
+                     JOIN alerting.alert AS a ON a.id = member.alert_id
+                     WHERE member.incident_id = incident.id
+                       AND ((a.block_kind || ':' || coalesce(a.environment, '') || ':' || a.block_name)
+                               = ANY({Parameter(blocks.NamedKeys.ToArray())})
+                           OR a.environment = ANY({Parameter(blocks.EveryBlockOf.ToArray())})))
+                """);
         }
 
         if (query.After is { } after)

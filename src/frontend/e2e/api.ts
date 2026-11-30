@@ -25,7 +25,10 @@ import type {
   LogEntry,
   RouteCalls,
   LogSummary,
+  OverviewTile,
   SavedView,
+  Team,
+  TeamRequest,
   TopologyCatalog,
 } from "../src/api/types";
 import { busyFlow } from "../src/dataflow/testDataFlow";
@@ -70,7 +73,7 @@ import {
   serviceMetrics,
 } from "../src/metrics/testMetrics";
 import { channels, emailServer } from "../src/notifications/testChannels";
-import { overview as overviewAnswer } from "../src/overview/testOverview";
+import { overview as overviewAnswer, overviewLayout } from "../src/overview/testOverview";
 import { cartIssue, pspIssue, pspIssueDetails } from "../src/issues/testIssues";
 import { databasesList, hostsList, servicesList } from "../src/resources/testResources";
 import { builtInAgent, postgresServers, sqlServers } from "../src/settings/testMonitoring";
@@ -83,7 +86,15 @@ import {
   pspLog,
   tracesPage,
 } from "../src/traces/testTraces";
+import {
+  accessOf,
+  adminAccess,
+  settingsViewerAccess,
+  supportAccess,
+  teams as teamFixtures,
+} from "../src/users/testAccess";
 import { lenaAccount, tomDetail, userList } from "../src/users/testUsers";
+import { hiddenMarker } from "../src/ui/hidden";
 
 /** The figures of the traces of a window (ADR 0029). */
 const traceSummary = {
@@ -96,7 +107,7 @@ const traceSummary = {
   services: 9,
 };
 
-/** A signed-in administrator. */
+/** A signed-in administrator, with every area and every block (ADR 0047). */
 const session = {
   id: "u1",
   email: "ana@example.com",
@@ -104,6 +115,73 @@ const session = {
   role: "Admin",
   timeZone: null,
   look: { chosen: null, default: "console", mayChoose: true },
+  mayReadAudit: true,
+  access: adminAccess,
+};
+
+/** Ana of Support: a Viewer whose one team opens a few areas to read and keeps her to the Simple view (ADR 0047). */
+const limitedSession = {
+  id: "ana",
+  email: "ana.silva@example.com",
+  displayName: "Ana Silva",
+  role: "Viewer",
+  timeZone: null,
+  look: { chosen: null, default: "console", mayChoose: true },
+  mayReadAudit: false,
+  access: supportAccess,
+};
+
+/**
+ * Ana of Support again, but in a team that hides every sensitive kind (ADR 0047): SQL text, log bodies, and request
+ * details. The server answers her with each hidden value replaced and the attributes cut to the allowlist.
+ */
+const hiddenSession = {
+  ...limitedSession,
+  access: { ...supportAccess, showSqlText: false, showLogBodies: false, showRequestDetails: false },
+};
+
+/** The attributes kept for a person whose teams hide request details: those that say what sent it and where it ran. */
+const allowedAttribute = new RegExp(
+  [
+    "^(service|container|telemetry\\.sdk)\\.",
+    "^deployment\\.environment",
+    "^db\\.(system|operation)",
+    "^k8s\\..+\\.name$",
+    "^(host\\.name|host\\.id|otel\\.scope\\.name|http\\.request\\.method|http\\.response\\.status_code|http\\.route)$",
+    "^(url\\.scheme|server\\.address|server\\.port|db\\.query\\.summary|error\\.type|exception\\.type)$",
+    "^(code\\.function\\.name|code\\.namespace)$",
+  ].join("|"),
+);
+
+/**
+ * A record as the server sends it to a person whose teams hide log bodies and request details (ADR 0047).
+ *
+ * @param entry - The record as stored.
+ * @returns The body replaced by the marker, the attributes kept to the allowlist, and attributesHidden set.
+ */
+function hiddenFor(entry: LogEntry): LogEntry {
+  const keep = (values: Record<string, string>) =>
+    Object.fromEntries(Object.entries(values).filter(([key]) => allowedAttribute.test(key)));
+
+  return {
+    ...entry,
+    body: hiddenMarker,
+    attributes: keep(entry.attributes),
+    resourceAttributes: keep(entry.resourceAttributes),
+    attributesHidden: true,
+  };
+}
+
+/** Lena, an Editor whose teams also open Settings and Integrations to view: she reads them and changes nothing (ADR 0047). */
+const settingsViewerSession = {
+  id: "lena",
+  email: "lena.hoffmann@example.com",
+  displayName: "Lena Hoffmann",
+  role: "Editor",
+  timeZone: null,
+  look: { chosen: null, default: "console", mayChoose: true },
+  mayReadAudit: false,
+  access: settingsViewerAccess,
 };
 
 /** The trace the failing records belong to. */
@@ -555,6 +633,10 @@ function databaseAnswer(url: URL): unknown {
  *   sees every part of a screen; a choice the page makes later is kept across reloads.
  * @param options.look - The look the person picked (VEY-71); none when left out, so they see the default, Console
  *   (ADR 0029). Forecast specs ask for Forecast.
+ * @param options.as - `limited` to sign in as Ana of Support, whose team opens only a few areas (ADR 0047);
+ *   `hidden` as Ana in a team that also hides SQL text, log bodies, and request details, so her log records come
+ *   with the marker in place of each hidden value; `settings-viewer` as Lena, whose teams open Settings and
+ *   Integrations to view only; the administrator when left out.
  *   Picking one on the Account page is kept for the rest of the test, as the server would.
  * @returns The log searches the page made, newest last, so tests can check the filters it sent.
  */
@@ -566,6 +648,7 @@ export async function answerApi(
     signIn?: "code";
     view?: "simple" | "advanced";
     look?: LookId;
+    as?: "limited" | "hidden" | "settings-viewer";
     /** The builds the server answers, one a read and then the last for good, for the notice of a newer one (VEY-82). */
     builds?: { version: string; build: string }[];
   } = {},
@@ -598,12 +681,66 @@ export async function answerApi(
     }
   }, options.view ?? "advanced");
   let signedIn = options.signIn === undefined;
+  const me =
+    options.as === "limited"
+      ? limitedSession
+      : options.as === "hidden"
+        ? hiddenSession
+        : options.as === "settings-viewer"
+          ? settingsViewerSession
+          : session;
+  // The teams as the test changes them (ADR 0047): kept in memory, as the server would.
+  let teamList: Team[] = structuredClone(teamFixtures);
+  const roleOf = (id: string) => userList.people.find((person) => person.id === id)?.role ?? "Viewer";
+  // The person an Admin is viewing as (ADR 0047), or null: the session answers as them, and every change is refused.
+  let previewing: string | null = null;
+  const previewSession = (id: string) => {
+    const person = userList.people.find((one) => one.id === id);
+    const access = accessOf(id, roleOf(id), teamList).access;
+
+    return {
+      id,
+      email: person?.email ?? id,
+      displayName: person?.displayName ?? id,
+      role: roleOf(id),
+      timeZone: null,
+      look,
+      mayReadAudit: access.isAdmin || access.areas["audit-trail"] !== undefined,
+      access,
+      previewBy: { id: me.id, displayName: me.displayName },
+    };
+  };
   // The topology's catalog as the test saves it (VEY-125 part 2): the map is drawn with it, as the server does.
   let topologyCatalog: TopologyCatalog = shopCatalog;
+  // The Overview's boards as the test saves them (ADR 0046): the person's own and the default an Admin set.
+  const board = { own: null as OverviewTile[] | null, fallback: null as OverviewTile[] | null };
 
   await page.route("**/api/v1/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
+
+    if (url.pathname.startsWith("/api/v1/session/view-as")) {
+      if (request.method() === "DELETE") {
+        previewing = null;
+
+        return route.fulfill({ status: 204 });
+      }
+
+      previewing = decodeURIComponent(url.pathname.slice("/api/v1/session/view-as/".length));
+
+      return route.fulfill({ json: previewSession(previewing) });
+    }
+
+    if (previewing && request.method() !== "GET" && url.pathname !== "/api/v1/session") {
+      return route.fulfill({
+        status: 403,
+        json: { title: "View as is a read-only preview. End it to change anything." },
+      });
+    }
+
+    if (previewing && url.pathname === "/api/v1/session" && request.method() === "GET") {
+      return route.fulfill({ json: previewSession(previewing) });
+    }
 
     switch (url.pathname) {
       case "/api/v1/session":
@@ -612,16 +749,30 @@ export async function answerApi(
         }
 
         return signedIn
-          ? route.fulfill({ json: { ...session, look } })
+          ? route.fulfill({ json: { ...me, look } })
           : route.fulfill({ status: 401, json: { title: "Sign in" } });
       case "/api/v1/setup":
         return route.fulfill({ json: { required: false } });
       case "/api/v1/session/second-factor":
         signedIn = true;
 
-        return route.fulfill({ json: { ...session, look } });
+        return route.fulfill({ json: { ...me, look } });
       case "/api/v1/users":
         return route.fulfill({ json: userList });
+      case "/api/v1/teams":
+        if (request.method() === "POST") {
+          const created: Team = {
+            ...(request.postDataJSON() as TeamRequest),
+            id: `team-${teamList.length + 1}`,
+            builtIn: false,
+            members: [],
+          };
+          teamList = [...teamList, created];
+
+          return route.fulfill({ status: 201, json: created });
+        }
+
+        return route.fulfill({ json: teamList });
       case "/api/v1/users/second-factor-policy":
         return route.fulfill({ json: { requiredFor: "Admins" } });
       case "/api/v1/account":
@@ -656,6 +807,27 @@ export async function answerApi(
         });
       case "/api/v1/overview":
         return route.fulfill({ json: overviewAnswer });
+      case "/api/v1/overview/layout":
+        // The person's own board as the test saves it (ADR 0046), else the default, else Veyra's.
+        if (request.method() === "PUT") {
+          board.own = (request.postDataJSON() as { tiles: OverviewTile[] }).tiles;
+        } else if (request.method() === "DELETE") {
+          board.own = null;
+
+          return route.fulfill({ status: 204 });
+        }
+
+        return route.fulfill({
+          json: board.own
+            ? overviewLayout(board.own, "own")
+            : board.fallback
+              ? overviewLayout(board.fallback, "default")
+              : overviewLayout(),
+        });
+      case "/api/v1/overview/layout/default":
+        board.fallback = (request.postDataJSON() as { tiles: OverviewTile[] }).tiles;
+
+        return route.fulfill({ json: overviewLayout(board.own ?? board.fallback, board.own ? "own" : "default") });
       case "/api/v1/topology": {
         // The shop of the approved map (VEY-125) with the catalog as saved; a focus answers the block's two hops each
         // way, as the server does.
@@ -667,12 +839,33 @@ export async function answerApi(
       case "/api/v1/data-flow":
         // The busy flow of the approved mockup (VEY-125 part 3): the traces queue 91 % full, refusing the Collectors.
         return route.fulfill({ json: busyFlow });
-      case "/api/v1/topology/catalog":
+      case "/api/v1/topology/catalog": {
+        // Versioned as the server keeps it (ADR 0046): a save from an older version is refused, and a search keeps
+        // the systems whose name holds its words.
         if (request.method() === "PUT") {
-          topologyCatalog = request.postDataJSON() as TopologyCatalog;
+          const sent = request.postDataJSON() as TopologyCatalog;
+
+          if ((sent.version ?? 0) !== (topologyCatalog.version ?? 0)) {
+            return route.fulfill({
+              status: 409,
+              json: { title: "The topology changed since you opened it. Reload it, and make your change again." },
+            });
+          }
+
+          topologyCatalog = { ...sent, version: (sent.version ?? 0) + 1, savedBy: "dana@example.com" };
         }
 
-        return route.fulfill({ json: topologyCatalog });
+        const search = url.searchParams.get("search")?.toLowerCase();
+
+        return route.fulfill({
+          json: search
+            ? {
+                ...topologyCatalog,
+                systems: topologyCatalog.systems.filter((one) => one.name.toLowerCase().includes(search)),
+              }
+            : topologyCatalog,
+        });
+      }
       case "/api/v1/resources/services":
         return route.fulfill({ json: servicesList });
       case "/api/v1/resources/hosts":
@@ -745,8 +938,9 @@ export async function answerApi(
 
         const start = url.searchParams.get("cursor") === "page-2" ? 100 : 0;
         const page = records.slice(start, start + 100);
+        const items = me === hiddenSession ? page.map(hiddenFor) : page;
 
-        return route.fulfill({ json: { items: page, nextCursor: start === 0 ? "page-2" : null } });
+        return route.fulfill({ json: { items, nextCursor: start === 0 ? "page-2" : null } });
       }
       case "/api/v1/ingestion-keys":
         return route.fulfill({ json: keys });
@@ -983,8 +1177,62 @@ export async function answerApi(
           return route.fulfill({ json: serviceMetrics });
         }
 
+        if (url.pathname.startsWith("/api/v1/teams/")) {
+          const id = decodeURIComponent(url.pathname.slice("/api/v1/teams/".length));
+          const team = teamList.find((one) => one.id === id);
+
+          if (!team) {
+            return route.fulfill({ status: 404, json: { title: "Not found" } });
+          }
+
+          if (request.method() === "DELETE") {
+            if (team.builtIn) {
+              return route.fulfill({
+                status: 400,
+                json: { title: "Everyone (today's access) can be changed or left, not deleted." },
+              });
+            }
+
+            teamList = teamList.filter((one) => one.id !== id);
+
+            return route.fulfill({ status: 204 });
+          }
+
+          const changed: Team = { ...team, ...(request.postDataJSON() as TeamRequest) };
+          teamList = teamList.map((one) => (one.id === id ? changed : one));
+
+          return route.fulfill({ json: changed });
+        }
+
+        if (/^\/api\/v1\/users\/[^/]+\/(teams|access)$/.test(url.pathname)) {
+          const [, , , , userId = "", what] = url.pathname.split("/");
+
+          if (what === "teams" && request.method() === "PUT") {
+            const chosen = (request.postDataJSON() as { teams: string[] }).teams;
+            teamList = teamList.map((team) => {
+              const others = team.members.filter((member) => member.userId !== userId);
+
+              return chosen.includes(team.id)
+                ? {
+                    ...team,
+                    members: [
+                      ...others,
+                      team.members.find((member) => member.userId === userId) ?? { userId, fromGroup: false },
+                    ],
+                  }
+                : { ...team, members: others };
+            });
+          }
+
+          return route.fulfill({ json: accessOf(userId, roleOf(userId), teamList) });
+        }
+
         if (url.pathname.startsWith("/api/v1/users/")) {
-          return route.fulfill({ json: tomDetail });
+          // Tom's details, under the name of whoever was asked for.
+          const id = decodeURIComponent(url.pathname.slice("/api/v1/users/".length));
+          const user = userList.people.find((person) => person.id === id) ?? tomDetail.user;
+
+          return route.fulfill({ json: { ...tomDetail, user } });
         }
 
         if (url.pathname === "/api/v1/jobs") {

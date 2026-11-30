@@ -6,8 +6,10 @@ what telemetry cannot see by hand. See ADR 0043 for the design.
 
 ## Where to find it
 
-- **Overview → Topology**, in the Advanced view of the Console look. The Simple view keeps one line: how many blocks,
-  how many paths are degraded, and how many blocks are healthy.
+- **The Dependency map tile** on the Overview, in the Advanced view of the Console look (ADR 0046). The tile draws the
+  map to fit its size; **Expand**, or a click on the tile, grows it over the whole Overview with its controls, the
+  selected block, and edit mode. **Close**, Escape, or Back returns to the board. The Simple view keeps one line: how
+  many blocks, how many paths are degraded, and how many blocks are healthy, and it opens the map expanded.
 - **Dependencies** on a service's own screen: that service, two hops each way.
 
 The map follows the time range at the top of the screen. A call not seen in the range is not drawn.
@@ -27,9 +29,9 @@ The map follows the time range at the top of the screen. A call not seen in the 
 
 ## Editing it
 
-Editors and Admins see **Edit** above the map. Changes stay in a draft until you press **Save**, which saves them for
-everyone at once. **Undo** and **Redo** (Ctrl+Z, Ctrl+Y) step through the draft, and **Cancel** asks before it drops
-unsaved changes.
+Admins see **Edit** above the map (ADR 0046); everyone else reads it. Changes stay in a draft until you press
+**Save**, which saves them for everyone at once. **Undo** and **Redo** (Ctrl+Z, Ctrl+Y) step through the draft, and
+**Cancel** asks before it drops unsaved changes.
 
 - **Select:** click a block or a declared edge; Shift adds blocks to the selection, and dragging over empty space
   selects every block inside.
@@ -50,9 +52,22 @@ unsaved changes.
 Editing works on a desktop or a tablet; on a phone the map can be read and focused, and says that editing needs a
 wider screen.
 
+## Settings → Topology
+
+The same catalog in tables, on any screen and with the keyboard (ADR 0046): **Systems** (name, criticality, how
+many blocks), **Connections** (the declared dependencies, with their note), **Blocks** (system, criticality,
+pinned, hidden), and **Hidden** (Bring back). The search asks the server for the rows that hold its words. Only
+Admins change it; anyone else who opens Settings reads it. A block's panel on the map links here.
+
+Changes stay in a draft until **Save for everyone**. The map's edit mode and this page save the same catalog, each
+from the version it read: when someone saved in between, Save is refused and says who, and **Reload** shows their
+change. A system keeps its ID when it is renamed, because teams can be limited to a system's blocks (ADR 0047).
+Every save is in the audit trail, with what it changed.
+
 ## Data flow
 
-**Overview → Data flow**, beside Topology in the Advanced view, shows how telemetry moves through Veyra itself:
+**The Data flow tile** on the Overview, in the Advanced view, shows how telemetry moves through Veyra itself; expanded,
+it also shows the legend and Veyra's own background work:
 
 - **Senders:** apps with an OpenTelemetry SDK, Collectors, Veyra agents, and browser apps, each with its records per
   second. A service sending through a Collector counts as the service.

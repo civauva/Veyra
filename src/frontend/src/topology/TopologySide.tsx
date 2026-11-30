@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 
 import type { Topology, TopologyEdge, TopologyFocus, TopologyNode } from "../api/types";
+import { useMayView } from "../session/useMayView";
 import { carryTime } from "../time/carryTime";
 import { HelpTip } from "../ui/HelpTip";
 import { alertWords, edgeLabel, formatMs, formatRate, formatShare, shareTone } from "./topologyFormat";
@@ -35,6 +36,7 @@ export function TopologySide({ map, node, focus, highlight, onHighlight, onSelec
   const [params] = useSearchParams();
   const byId = new Map(map.nodes.map((one) => [one.id, one]));
   const alerts = node ? alertWords(node) : null;
+  const maySettings = useMayView("settings");
 
   return (
     <aside className="topo-side" aria-labelledby="topo-side-title">
@@ -133,6 +135,12 @@ export function TopologySide({ map, node, focus, highlight, onHighlight, onSelec
               >
                 <TopologyIcon name="traces" />
                 Traces
+              </Link>
+            )}
+            {maySettings && (
+              // Its system, criticality, and whether it is hidden are set on Settings → Topology too (ADR 0046).
+              <Link className="button" to="/settings?section=Topology">
+                Set in Settings
               </Link>
             )}
           </div>

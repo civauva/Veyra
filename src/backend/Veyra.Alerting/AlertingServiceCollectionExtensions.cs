@@ -20,6 +20,7 @@ using Veyra.Core;
 using Veyra.Core.Alerts;
 using Veyra.Core.Maintenance;
 using Veyra.Core.Schema;
+using Veyra.Core.Security;
 using Veyra.Core.Settings;
 
 namespace Veyra.Alerting;
@@ -141,22 +142,27 @@ public static class AlertingServiceCollectionExtensions
             provider.GetRequiredService<AlertDetailsBuilder>(),
             provider.GetRequiredService<AlertStore>(),
             provider.GetRequiredService<IOptionsMonitor<AlertingOptions>>(),
-            provider.GetRequiredService<TimeProvider>()));
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ICallerAccess>()));
         services.AddTransient(provider => new IncidentsController(
             provider.GetRequiredService<IncidentStore>(),
             provider.GetRequiredService<IncidentDetailsBuilder>(),
             provider.GetRequiredService<IOptionsMonitor<AlertingOptions>>(),
-            provider.GetRequiredService<TimeProvider>()));
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ICallerAccess>()));
         services.AddTransient(provider => new IssuesController(
             provider.GetRequiredService<IssueStore>(),
-            provider.GetRequiredService<TimeProvider>()));
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ICallerAccess>()));
         services.AddTransient(provider => new NPlusOneFindingsController(
             provider.GetRequiredService<NPlusOneFindingStore>(),
             provider.GetRequiredService<IOptionsMonitor<AlertingOptions>>(),
-            provider.GetRequiredService<TimeProvider>()));
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ICallerAccess>()));
         services.AddTransient(provider => new AlertIgnoresController(
             provider.GetRequiredService<AlertIgnores>(),
-            provider.GetRequiredService<TimeProvider>()));
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ICallerAccess>()));
         services.AddTransient(provider => new NotificationChannelsController(
             provider.GetRequiredService<ChannelService>(),
             provider.GetRequiredService<IOptionsMonitor<AlertingOptions>>()));

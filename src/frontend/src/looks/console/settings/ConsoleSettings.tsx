@@ -7,6 +7,7 @@ import { AgentsPanel } from "../../../settings/AgentsPanel";
 import { ClearTelemetry } from "../../../settings/ClearTelemetry";
 import { BrowserApps } from "../../../settings/BrowserApps";
 import { CodeSources } from "../../../settings/CodeSources";
+import { TopologySettings } from "../../../settings/TopologySettings";
 import { DatabaseMonitoring } from "../../../settings/DatabaseMonitoring";
 import { DigestPreview } from "../../../settings/DigestPreview";
 import { SingleSignOnTest } from "../../../settings/SingleSignOnTest";
@@ -14,6 +15,9 @@ import { ReviewDialog } from "../../../settings/ReviewDialog";
 import { SettingControl, SettingField, SettingNote, type SettingEdit } from "../../../settings/SettingField";
 import { sectionInfo, sectionSummary } from "../../../settings/settingSections";
 import { SettingsHistoryPanel } from "../../../settings/SettingsHistoryPanel";
+import { ReadOnlyFieldset } from "../../../session/ReadOnlyFieldset";
+import { ReadOnlyNotice } from "../../../session/ReadOnlyNotice";
+import { useAdminOnly } from "../../../session/useAdminOnly";
 import { changeWords } from "../../../settings/settingsFormat";
 import "../../../settings/settings.css";
 import { useSettingsEditor, type SettingsEditor } from "../../../settings/useSettingsEditor";
@@ -26,11 +30,13 @@ import "./consoleSettings.css";
  * Console's Settings (VEY-79, ADR 0029): the shared settings (`useSettingsEditor`) in Console's frame. The sections at
  * the left, a select on phones; the search, History, Export, and Import in the head; each card of settings as a panel
  * of rows with the name and what it does beside its control; and a save bar that stays in view with Discard and Review
- * and save. Look and feel offers every look as a card, then the defaults for everyone.
+ * and save. Look and feel offers every look as a card, then the defaults for everyone. A person whose teams open
+ * Settings to view reads every value with the controls switched off, and so does an Admin's preview (ADR 0047).
  */
 export function ConsoleSettings() {
   const editor = useSettingsEditor();
   const { section, page, query, history, loadError } = editor;
+  const { mayChange } = useAdminOnly();
   const navigate = useNavigate();
   const importer = useRef<HTMLInputElement>(null);
   const title = sectionInfo(section);
@@ -60,28 +66,34 @@ export function ConsoleSettings() {
           >
             History
           </button>
-          <button type="button" className="cn-button" onClick={() => void editor.exportFile()}>
-            Export
-          </button>
-          <button type="button" className="cn-button" onClick={() => importer.current?.click()}>
-            Import
-          </button>
-          <input
-            ref={importer}
-            type="file"
-            accept="application/json,.json"
-            hidden
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = "";
+          {mayChange && (
+            <>
+              <button type="button" className="cn-button" onClick={() => void editor.exportFile()}>
+                Export
+              </button>
+              <button type="button" className="cn-button" onClick={() => importer.current?.click()}>
+                Import
+              </button>
+              <input
+                ref={importer}
+                type="file"
+                accept="application/json,.json"
+                hidden
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
 
-              if (file) {
-                void editor.importFile(file);
-              }
-            }}
-          />
+                  if (file) {
+                    void editor.importFile(file);
+                  }
+                }}
+              />
+            </>
+          )}
         </div>
       </div>
+
+      <ReadOnlyNotice />
 
       {loadError && (
         <p className="cn-error" role="alert">
@@ -218,6 +230,10 @@ function SectionBody({ editor }: { editor: SettingsEditor }) {
     return <CodeSources />;
   }
 
+  if (plain && section === "Topology") {
+    return <TopologySettings />;
+  }
+
   if (plain && section === "System" && page) {
     return (
       <section className="cn-card" aria-labelledby="st-system">
@@ -299,26 +315,30 @@ function GroupPanel({ editor, group, title, settings }: GroupPanelProps) {
         {editor.section === "Appearance" && group === "Look" && <span className="cn-meta">Admins only</span>}
         {toggle && (
           <span className="st-toggle">
-            <SettingField
-              setting={toggle}
-              edit={editor.edits.get(toggle.key)}
-              problem={editor.problems.get(toggle.key) ?? null}
-              onEdit={(edit) => editor.edit(toggle.key, edit)}
-            />
+            <ReadOnlyFieldset>
+              <SettingField
+                setting={toggle}
+                edit={editor.edits.get(toggle.key)}
+                problem={editor.problems.get(toggle.key) ?? null}
+                onEdit={(edit) => editor.edit(toggle.key, edit)}
+              />
+            </ReadOnlyFieldset>
           </span>
         )}
       </header>
       <div className="st-rows">
-        {rows.map((setting) => (
-          <SettingRow
-            key={setting.key}
-            setting={setting}
-            edit={editor.edits.get(setting.key)}
-            problem={editor.problems.get(setting.key) ?? null}
-            tagAdvanced={editor.view === "simple"}
-            onEdit={(edit) => editor.edit(setting.key, edit)}
-          />
-        ))}
+        <ReadOnlyFieldset>
+          {rows.map((setting) => (
+            <SettingRow
+              key={setting.key}
+              setting={setting}
+              edit={editor.edits.get(setting.key)}
+              problem={editor.problems.get(setting.key) ?? null}
+              tagAdvanced={editor.view === "simple"}
+              onEdit={(edit) => editor.edit(setting.key, edit)}
+            />
+          ))}
+        </ReadOnlyFieldset>
       </div>
       {editor.section === "Appearance" && group === "Look" && (
         <footer>

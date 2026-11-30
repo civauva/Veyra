@@ -5,6 +5,9 @@ import { answerApi } from "./api";
 /** The screens that draw charts, small lines, and tables in tiles, in both looks. */
 const screens = [
   "/",
+  // The map and the data flow expanded over the Overview (ADR 0046).
+  "/?expand=topology",
+  "/?expand=dataFlow",
   "/logs",
   "/alerts",
   "/traces",
@@ -47,7 +50,9 @@ async function chartProblems(page: Page): Promise<string[]> {
       const bordered = (element: Element) => {
         const style = getComputedStyle(element);
 
-        return parseFloat(style.borderTopWidth) > 0 && parseFloat(style.borderLeftWidth) > 0;
+        return (
+          style.display !== "contents" && parseFloat(style.borderTopWidth) > 0 && parseFloat(style.borderLeftWidth) > 0
+        );
       };
       const name = (element: Element) =>
         element.getAttribute("aria-label") ??
@@ -130,11 +135,15 @@ async function chartProblems(page: Page): Promise<string[]> {
 async function spillProblems(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const problems = new Set<string>();
+    // A box with display: contents draws no border of its own, whatever its style says, so it is no tile.
     const bordered = (element: Element) => {
       const style = getComputedStyle(element);
 
-      return ["Top", "Right", "Bottom", "Left"].every(
-        (side) => parseFloat(style.getPropertyValue(`border-${side.toLowerCase()}-width`)) > 0,
+      return (
+        style.display !== "contents" &&
+        ["Top", "Right", "Bottom", "Left"].every(
+          (side) => parseFloat(style.getPropertyValue(`border-${side.toLowerCase()}-width`)) > 0,
+        )
       );
     };
     const clips = (element: Element) => {

@@ -5,6 +5,7 @@ import { rangeWords } from "../metricRange";
 import { useMetricData } from "../useMetricData";
 import { PanelHead } from "./helpNames";
 import { clock, programName } from "./liveFormat";
+import { SensitiveText } from "../../ui/HiddenValue";
 
 /** Props for {@link BlockingTab}. */
 export interface BlockingTabProps {
@@ -73,7 +74,9 @@ export function BlockingTab({ engine, server, range, advanced, onMoment }: Block
                     <p>
                       Session {episode.head} ({episode.sleeping ? "sleeping, open transaction" : "running"}) ·{" "}
                       {episode.mostWaiting} waiting at most · longest {clock(episode.longestWaitSeconds)} ·{" "}
-                      <code className="live-text">{episode.headText}</code>
+                      <SensitiveText value={episode.headText}>
+                        <code className="live-text">{episode.headText}</code>
+                      </SensitiveText>
                     </p>
                   )}
                   <button type="button" className="link-button" onClick={() => onMoment(episode.start)}>
@@ -135,7 +138,11 @@ function DeadlockItem({ deadlock, advanced }: { deadlock: Deadlock; advanced: bo
               </small>
               <span>{process.name}</span>
               {advanced && <small className="mono">waited for {process.waits}</small>}
-              {advanced && <code className="live-text">{process.text}</code>}
+              {advanced && (
+                <SensitiveText value={process.text}>
+                  <code className="live-text">{process.text}</code>
+                </SensitiveText>
+              )}
             </div>
           ))}
         </div>

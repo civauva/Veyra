@@ -202,6 +202,15 @@ export function removeEdge(
 }
 
 /**
+ * A new system's ID, random so it never repeats one a removed system had (ADR 0046).
+ *
+ * @returns The ID, such as `sys-3f9c2a1b`.
+ */
+export function newSystemId(): string {
+  return `sys-${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`;
+}
+
+/**
  * Groups blocks into a system: into the one with that name when there is one, otherwise into a new one with a new ID.
  *
  * @param catalog - The catalog.
@@ -227,14 +236,14 @@ export function groupInto(
     return { catalog: setNodes({ ...catalog, systems }, ids, { system: existing.id }), system: existing.id };
   }
 
+  // A system keeps its ID for life, and no ID is given to another system after its own was removed (ADR 0046):
+  // teams scope by it. A random ID cannot meet one used before; the server refuses one that does.
   const taken = new Set(catalog.systems.map((one) => one.id));
-  let number = catalog.systems.length + 1;
+  let id = newSystemId();
 
-  while (taken.has(`sys-${number}`)) {
-    number += 1;
+  while (taken.has(id)) {
+    id = newSystemId();
   }
-
-  const id = `sys-${number}`;
   const systems = [...catalog.systems, { id, name: trimmed, criticality }];
 
   return { catalog: setNodes({ ...catalog, systems }, ids, { system: id }), system: id };

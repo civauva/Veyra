@@ -12,7 +12,7 @@ namespace Veyra.Query.Search;
 /// </summary>
 [ApiController]
 [Route("api/v1/search")]
-[Authorize(Policy = VeyraPolicies.Viewer)]
+[Authorize]
 public sealed class SearchController : ControllerBase
 {
     // As for logs and traces: a wider window is refused.
@@ -25,14 +25,17 @@ public sealed class SearchController : ControllerBase
 
     private readonly SearchBuilder _builder;
     private readonly TimeProvider _clock;
+    private readonly ICallerAccess _access;
 
     /// <summary>Creates the controller. The module builds it, because the builder is its own.</summary>
     /// <param name="builder">Finds and ranks what the search asks for.</param>
     /// <param name="clock">The clock for the default window.</param>
-    internal SearchController(SearchBuilder builder, TimeProvider clock)
+    /// <param name="access">The person's access, whose environments every group keeps to (ADR 0047).</param>
+    internal SearchController(SearchBuilder builder, TimeProvider clock, ICallerAccess access)
     {
         _builder = builder;
         _clock = clock;
+        _access = access;
     }
 
     /// <summary>Searches every signal for the text.</summary>
@@ -83,7 +86,9 @@ public sealed class SearchController : ControllerBase
             string.IsNullOrWhiteSpace(environment) ? null : environment.Trim(),
             start,
             end,
-            cancellationToken);
+            _access.Current.Scope,
+            cancellationToken,
+            countLogs: _access.Current.ShowLogBodies);
 
         return Ok(found);
     }

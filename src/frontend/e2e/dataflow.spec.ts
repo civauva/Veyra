@@ -21,8 +21,9 @@ test.describe("Data flow (VEY-125 part 3)", () => {
     await answerApi(page, { look: "console" });
     await page.goto("/");
 
-    await page.getByRole("tab", { name: "Data flow" }).click();
-    await expect(page).toHaveURL(/tab=flow/);
+    // The flow is a tile of the one Overview page (ADR 0046); Expand grows it over the board.
+    await page.getByRole("button", { name: "Expand Data flow" }).click();
+    await expect(page).toHaveURL(/expand=dataFlow/);
 
     const figures = page.getByRole("region", { name: "Flow figures" });
     await expect(figures).toContainText("4.70k");

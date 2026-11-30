@@ -167,7 +167,14 @@ public class AuditEndpointTests(PostgresFixture postgres)
     {
         using var created = await admin.PostAsJsonAsync(
             "/api/v1/users",
-            new { email = "auditor@example.com", displayName = "Auditor", role = "Viewer", password = _password });
+            new
+            {
+                email = "auditor@example.com",
+                displayName = "Auditor",
+                role = "Viewer",
+                password = _password,
+                teams = new[] { VeyraApiFactory.EveryoneTeam },
+            });
         created.EnsureSuccessStatusCode();
 
         return (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();

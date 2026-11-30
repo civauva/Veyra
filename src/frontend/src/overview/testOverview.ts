@@ -1,4 +1,13 @@
-import type { ActivityPoint, HostTrendPoint, IngestionPoint, Overview } from "../api/types";
+import type {
+  ActivityPoint,
+  HostTrendPoint,
+  IngestionPoint,
+  Overview,
+  OverviewLayout,
+  OverviewTile,
+  OverviewTileKind,
+} from "../api/types";
+import { veyraBoard } from "./boardModel";
 
 /** Twenty-four hourly steps ending at 07:00 UTC on 9 November 2026, as the server answers them. */
 const hours = Array.from({ length: 24 }, (_, index) => new Date(Date.UTC(2026, 10, 8, 8 + index)).toISOString());
@@ -122,3 +131,33 @@ export const overview: Overview = {
     total: 26,
   },
 };
+
+/** Every tile of the board and the sizes it is made for, as the server answers them (ADR 0046). */
+export const overviewCatalog: OverviewTileKind[] = [
+  { id: "figures", sizes: ["full", "medium"], advancedOnly: false },
+  { id: "needs", sizes: ["small", "medium", "tall"], advancedOnly: false },
+  { id: "activity", sizes: ["small", "medium", "wide", "full", "large"], advancedOnly: false },
+  { id: "applications", sizes: ["small", "medium", "wide", "tall"], advancedOnly: false },
+  { id: "infrastructure", sizes: ["small", "medium", "wide", "tall"], advancedOnly: false },
+  { id: "databases", sizes: ["small", "medium", "wide", "tall"], advancedOnly: false },
+  { id: "pipelines", sizes: ["small", "medium", "wide"], advancedOnly: false },
+  { id: "ingestion", sizes: ["small", "medium", "wide"], advancedOnly: true },
+  { id: "hostTrends", sizes: ["small", "medium", "wide"], advancedOnly: true },
+  { id: "collectors", sizes: ["small", "medium", "wide"], advancedOnly: true },
+  { id: "topology", sizes: ["large", "full", "fullTall"], advancedOnly: true },
+  { id: "dataFlow", sizes: ["large", "full", "fullTall"], advancedOnly: true },
+];
+
+/**
+ * A layout as the server answers it: the person's own board when given, else Veyra's.
+ *
+ * @param tiles - The board's tiles; Veyra's board when left out.
+ * @param source - Whose board it is.
+ * @returns The layout.
+ */
+export function overviewLayout(
+  tiles: OverviewTile[] = veyraBoard,
+  source: OverviewLayout["source"] = "veyra",
+): OverviewLayout {
+  return { tiles, source, catalog: overviewCatalog, most: 16 };
+}

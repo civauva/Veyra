@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using Veyra.Alerting.Incidents;
+using Veyra.Core.Alerts;
 using Veyra.Core.Security;
 using Veyra.Core.Time;
 
@@ -16,7 +17,7 @@ namespace Veyra.Alerting.Api;
 /// </summary>
 [ApiController]
 [Route("api/v1/incidents")]
-[Authorize(Policy = VeyraPolicies.Viewer)]
+[Authorize(Policy = AreaPolicies.AlertsView)]
 [AlertingErrors]
 public sealed class IncidentsController : ControllerBase
 {
@@ -28,22 +29,26 @@ public sealed class IncidentsController : ControllerBase
     private readonly IncidentDetailsBuilder _details;
     private readonly IOptionsMonitor<AlertingOptions> _options;
     private readonly TimeProvider _clock;
+    private readonly ICallerAccess _access;
 
     /// <summary>Creates the controller. The Alerting module builds it, so its services can stay internal.</summary>
     /// <param name="incidents">Lists and changes the incidents.</param>
     /// <param name="details">Builds the items and the details.</param>
     /// <param name="options">The Alerting settings with the length of the history.</param>
     /// <param name="clock">The clock that decides what now is.</param>
+    /// <param name="access">The person's access, whose environments every answer keeps to (ADR 0047).</param>
     internal IncidentsController(
         IncidentStore incidents,
         IncidentDetailsBuilder details,
         IOptionsMonitor<AlertingOptions> options,
-        TimeProvider clock)
+        TimeProvider clock,
+        ICallerAccess access)
     {
         _incidents = incidents;
         _details = details;
         _options = options;
         _clock = clock;
+        _access = access;
     }
 
     /// <summary>
@@ -117,12 +122,13 @@ public sealed class IncidentsController : ControllerBase
                 To: now,
                 Limit: pageSize,
                 Status: status,
-                Environment: string.IsNullOrEmpty(environment) ? null : environment,
-                After: after),
+                Environments: _access.Current.Scope.Narrow(environment),
+                After: after,
+                Blocks: _access.Current.Scope.Blocks),
             cancellationToken);
 
         return Ok(new IncidentListResponse(
-            await _details.ItemsAsync(page.Items, cancellationToken),
+            await _details.ItemsAsync(page.Items, _access.Current.Scope, cancellationToken),
             page.Next?.Encode()));
     }
 
@@ -137,8 +143,17 @@ public sealed class IncidentsController : ControllerBase
     [HttpGet("{id:guid}")]
     [ProducesResponseType<IncidentDetailsResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> GetAsync(Guid id, CancellationToken cancellationToken) =>
-        await _details.BuildAsync(id, cancellationToken) is { } details ? Ok(details) : NotFound();
+    public async Task<IActionResult> GetAsync(Guid id, CancellationToken cancellationToken)
+    {
+        if (!await SeesAsync(id, cancellationToken))
+        {
+            return NotFound();
+        }
+
+        return await _details.BuildAsync(id, _access.Current.Scope, cancellationToken) is { } details
+            ? Ok(details)
+            : NotFound();
+    }
 
     /// <summary>
     /// Records that the signed-in person is on the incident (ADR 0026). It does not stop notifications. Acknowledging
@@ -152,17 +167,24 @@ public sealed class IncidentsController : ControllerBase
     /// <response code="404">No incident has this ID.</response>
     /// <response code="409">The incident is resolved.</response>
     [HttpPost("{id:guid}/acknowledge")]
-    [Authorize(Policy = VeyraPolicies.Editor)]
+    [Authorize(Policy = AreaPolicies.AlertsEdit)]
     [ProducesResponseType<IncidentItemResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> AcknowledgeAsync(Guid id, CancellationToken cancellationToken)
     {
+        if (!await SeesAsync(id, cancellationToken))
+        {
+            return NotFound();
+        }
+
         var (userId, name) = Actor();
         var incident = await _incidents.AcknowledgeAsync(id, userId, name, _clock.GetUtcNow(), cancellationToken);
 
-        return incident is null ? NotFound() : Ok(await _details.ItemAsync(incident, cancellationToken));
+        return incident is null
+            ? NotFound()
+            : Ok(await _details.ItemAsync(incident, _access.Current.Scope, cancellationToken));
     }
 
     /// <summary>Takes the incident's acknowledgement back. An incident nobody acknowledged stays as it is.</summary>
@@ -174,17 +196,45 @@ public sealed class IncidentsController : ControllerBase
     /// <response code="404">No incident has this ID.</response>
     /// <response code="409">The incident is resolved.</response>
     [HttpDelete("{id:guid}/acknowledge")]
-    [Authorize(Policy = VeyraPolicies.Editor)]
+    [Authorize(Policy = AreaPolicies.AlertsEdit)]
     [ProducesResponseType<IncidentItemResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> UnacknowledgeAsync(Guid id, CancellationToken cancellationToken)
     {
+        if (!await SeesAsync(id, cancellationToken))
+        {
+            return NotFound();
+        }
+
         var (userId, name) = Actor();
         var incident = await _incidents.UnacknowledgeAsync(id, userId, name, _clock.GetUtcNow(), cancellationToken);
 
-        return incident is null ? NotFound() : Ok(await _details.ItemAsync(incident, cancellationToken));
+        return incident is null
+            ? NotFound()
+            : Ok(await _details.ItemAsync(incident, _access.Current.Scope, cancellationToken));
+    }
+
+    // An incident outside the person's environments, or with no alert about a block they see, is not found, as one
+    // that does not exist (ADR 0047).
+    private async Task<bool> SeesAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var scope = _access.Current.Scope;
+
+        if (await _incidents.FindAsync(id, cancellationToken) is not { } incident)
+        {
+            return true;
+        }
+
+        if (!scope.Sees(incident.Environment))
+        {
+            return false;
+        }
+
+        return scope.Blocks is null
+            || (await ((IIncidentReader)_incidents).GetAsync(id, cancellationToken))?.Alerts.Any(alert =>
+                scope.SeesBlock(alert.Subject.Kind, alert.Environment, alert.Subject.Name)) == true;
     }
 
     // Who is signed in, from the session's claims (ADR 0008): the user's ID and display name, or their email when the

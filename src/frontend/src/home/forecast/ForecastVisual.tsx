@@ -3,6 +3,7 @@ import { Link } from "react-router";
 
 import type { HomeDiskOutlook, HomeSnapshot } from "../../api/types";
 import { HelpTip } from "../../ui/HelpTip";
+import { partOfVeyraWords } from "../../ui/hidden";
 import { formatClock } from "../../logs/format";
 import { formatSeconds, formatShare } from "../../metrics/metricFormat";
 import { conditionTitle, formatBytes, formatLoad, formatRatio } from "../homeFormat";
@@ -10,6 +11,7 @@ import { narrative } from "../narrative";
 import { observedIcon } from "../hourWeather";
 import { BlocksPanel } from "../large/BlocksPanel";
 import { conditionIcon, WeatherIcon } from "../WeatherIcon";
+import { isAdmin } from "../../session/access";
 import { useSession } from "../../session/useSession";
 import "./forecast.css";
 
@@ -98,7 +100,7 @@ export function ForecastHero({ snapshot }: ForecastVisualProps) {
  */
 export function KeyMetrics({ snapshot }: ForecastVisualProps) {
   const { state } = useSession();
-  const admin = state.status === "signedIn" && state.session.role === "Admin";
+  const admin = state.status === "signedIn" && isAdmin(state.session);
   const { metrics, storage } = snapshot;
   const ingest = metrics.ingestPerSecond;
   const minutes = Math.round(metrics.windowSeconds / 60);
@@ -109,7 +111,9 @@ export function KeyMetrics({ snapshot }: ForecastVisualProps) {
       own p95 stays high gets a latency alert.
     </>
   );
-  const storageHelp = storage.budgetBytes ? (
+  const storageHelp = !storage ? (
+    <>{partOfVeyraWords}</>
+  ) : storage.budgetBytes ? (
     <>
       How much of the log storage budget the stored logs take, indexes included. Once logs reach the budget, the oldest
       days are dropped; the outlook says when that will be.
@@ -168,7 +172,9 @@ export function KeyMetrics({ snapshot }: ForecastVisualProps) {
         value={ingest < 10 ? String(Number(ingest.toFixed(1))) : String(Math.round(ingest))}
         detail="logs per second"
       />
-      {storage.budgetBytes ? (
+      {!storage ? (
+        <Tile label="Log storage" help={storageHelp} value="—" detail="left out for your teams" waiting />
+      ) : storage.budgetBytes ? (
         <Tile
           label="Log storage"
           help={storageHelp}
@@ -306,13 +312,16 @@ export function HourlyStrip({ snapshot }: ForecastVisualProps) {
  */
 export function Outlook({ snapshot }: ForecastVisualProps) {
   const { storage } = snapshot;
-  const budget = storage.budgetBytes;
+  const budget = storage?.budgetBytes ?? null;
   let lead = "—";
   let text: string;
   let position: number | null = null;
   let tone = "fc-calm";
 
-  if (budget === null) {
+  if (!storage) {
+    // Log storage covers the whole installation, so it is left out for a person who sees part of it (ADR 0047).
+    text = "Log storage is left out: your teams see part of Veyra";
+  } else if (budget === null) {
     text = `No storage budget is set; logs are kept for ${storage.retentionDays} days`;
   } else if (storage.reachesBudget === null) {
     text = `Learning how fast logs grow; the ${formatBytes(budget)} budget is projected after the first full day`;

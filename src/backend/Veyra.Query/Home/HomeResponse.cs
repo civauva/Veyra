@@ -13,7 +13,10 @@ namespace Veyra.Query.Home;
 /// <param name="Blocks">Every service seen in the last hour or with an open alert, by name.</param>
 /// <param name="Metrics">The key metrics.</param>
 /// <param name="Hourly">The hourly strip.</param>
-/// <param name="Storage">Log storage and its outlook.</param>
+/// <param name="Storage">
+/// Log storage and its outlook; <see langword="null"/> for a person whose teams see only some environments or blocks,
+/// as it covers the whole installation (ADR 0047).
+/// </param>
 /// <param name="Disks">Every disk watched through host metrics: those that fill soonest first, then the fullest.</param>
 public sealed record HomeResponse(
     string? Environment,
@@ -26,7 +29,7 @@ public sealed record HomeResponse(
     IReadOnlyList<BlockResponse> Blocks,
     HomeMetricsResponse Metrics,
     HourlyResponse Hourly,
-    LogStorageResponse Storage,
+    LogStorageResponse? Storage,
     IReadOnlyList<HomeDiskResponse> Disks)
 {
     /// <summary>

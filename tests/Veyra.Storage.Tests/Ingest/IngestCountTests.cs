@@ -131,7 +131,7 @@ public class IngestCountTests(PostgresFixture postgres)
             default);
         var counts = new IngestCountStore(database);
 
-        var read = await counts.CountAsync("staging", _noon.AddHours(-1), _noon, TimeSpan.FromMinutes(5), default);
+        var read = await counts.CountAsync(["staging"], _noon.AddHours(-1), _noon, TimeSpan.FromMinutes(5), default);
 
         var count = Assert.Single(read);
         Assert.Equal((_noon.AddMinutes(-5), IngestSignal.Points, 1L), (count.Start, count.Signal, count.Count));

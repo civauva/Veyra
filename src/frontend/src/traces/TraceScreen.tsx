@@ -14,6 +14,7 @@ import "./traces.css";
 import { useTrace, useTraceRecords } from "./useTrace";
 import { Waterfall } from "./Waterfall";
 import { useViewMode } from "../ui/ViewToggle";
+import { AttributesHiddenNote, SensitiveText } from "../ui/HiddenValue";
 
 /** The tabs of the trace view. */
 type TraceTab = "spans" | "logs" | "attributes";
@@ -281,6 +282,7 @@ function TraceView({ trace, root, error, errorsOnly, onErrorsOnly }: TraceViewPr
                 </div>
               ))}
             </dl>
+            {root.attributesHidden && <AttributesHiddenNote />}
           </div>
         )}
       </section>
@@ -328,7 +330,9 @@ function TraceLogs({ logs, spans, onSelect }: TraceLogsProps) {
           <li key={log.id}>
             <span className="mono faint">{formatTime(log.timestamp)}</span>
             <SeverityBadge severity={log.severity} />
-            <span className="trace-log-body">{log.body}</span>
+            <span className="trace-log-body">
+              <SensitiveText value={log.body} />
+            </span>
             {span && (
               <button type="button" className="link-button" onClick={() => onSelect(span.spanId)}>
                 {span.service} · {span.name}

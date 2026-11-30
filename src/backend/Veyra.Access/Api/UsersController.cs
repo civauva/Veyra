@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Veyra.Access.SecondFactor;
 using Veyra.Access.Sessions;
+using Veyra.Access.Teams;
 using Veyra.Access.Users;
 using Veyra.Core.Security;
 using Veyra.Core.Time;
@@ -16,7 +17,7 @@ namespace Veyra.Access.Api;
 /// </summary>
 [ApiController]
 [Route("api/v1/users")]
-[Authorize(Policy = VeyraPolicies.Admin)]
+[Authorize(Policy = AreaPolicies.UsersView)]
 [AccessErrors]
 public sealed class UsersController : ControllerBase
 {
@@ -25,6 +26,8 @@ public sealed class UsersController : ControllerBase
     private readonly SecondFactorService _secondFactor;
     private readonly SessionService _sessions;
     private readonly AuditReaders _auditReaders;
+
+    private readonly TeamService _teams;
     private readonly TimeProvider _clock;
 
     internal UsersController(
@@ -33,8 +36,10 @@ public sealed class UsersController : ControllerBase
         SecondFactorService secondFactor,
         SessionService sessions,
         AuditReaders auditReaders,
+        TeamService teams,
         TimeProvider clock)
     {
+        _teams = teams;
         _clock = clock;
         _auditReaders = auditReaders;
         _users = users;
@@ -125,6 +130,7 @@ public sealed class UsersController : ControllerBase
     /// <response code="201">The user was created.</response>
     /// <response code="400">The email, password, or team is not acceptable.</response>
     /// <response code="409">A user with this email already exists.</response>
+    [Authorize(Policy = VeyraPolicies.Admin)]
     [HttpPost]
     [Consumes("application/json")]
     [ProducesResponseType<UserResponse>(StatusCodes.Status201Created)]
@@ -139,15 +145,25 @@ public sealed class UsersController : ControllerBase
             request.DisplayName,
             request.Role,
             request.Password,
-            request.Team,
+            null,
             User.UserId(),
             cancellationToken);
+
+        // The teams an Admin chose; a person in none sees nothing until they join one (ADR 0047).
+        if (request.Teams is { Count: > 0 } teams)
+        {
+            await _teams.SetTeamsAsync(
+                user.Id,
+                teams,
+                User.FindFirstValue(ClaimTypes.Email) ?? User.UserId().ToString(),
+                cancellationToken);
+        }
 
         return Created($"/api/v1/users/{user.Id}", AccessResponses.User(new PersonSummary(user, null, 0, null)));
     }
 
     /// <summary>
-    /// Changes a user's role, team, or whether they can sign in. Switching someone off ends their sessions at once.
+    /// Changes a user's role or whether they can sign in. Switching someone off ends their sessions at once.
     /// </summary>
     /// <param name="id">The user's ID.</param>
     /// <param name="request">The fields to change.</param>
@@ -157,6 +173,7 @@ public sealed class UsersController : ControllerBase
     /// <response code="400">The team is too long.</response>
     /// <response code="404">No user has this ID.</response>
     /// <response code="409">The change would leave Veyra without an active administrator.</response>
+    [Authorize(Policy = VeyraPolicies.Admin)]
     [HttpPatch("{id:guid}")]
     [Consumes("application/json")]
     [ProducesResponseType<UserResponse>(StatusCodes.Status200OK)]
@@ -174,7 +191,7 @@ public sealed class UsersController : ControllerBase
             id,
             request.Role,
             request.Disabled,
-            request.Team,
+            null,
             User.UserId(),
             cancellationToken);
 
@@ -208,6 +225,7 @@ public sealed class UsersController : ControllerBase
     /// <response code="204">The password was reset.</response>
     /// <response code="400">The password is not acceptable.</response>
     /// <response code="404">No user has this ID.</response>
+    [Authorize(Policy = VeyraPolicies.Admin)]
     [HttpPost("{id:guid}/password")]
     [Consumes("application/json")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
@@ -234,6 +252,7 @@ public sealed class UsersController : ControllerBase
     /// <returns>No content.</returns>
     /// <response code="204">The second factor was removed.</response>
     /// <response code="404">The user has no second factor switched on.</response>
+    [Authorize(Policy = VeyraPolicies.Admin)]
     [HttpDelete("{id:guid}/second-factor")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -247,6 +266,7 @@ public sealed class UsersController : ControllerBase
     /// <returns>No content.</returns>
     /// <response code="204">The session ended.</response>
     /// <response code="404">The user has no open session with that ID.</response>
+    [Authorize(Policy = VeyraPolicies.Admin)]
     [HttpDelete("{id:guid}/sessions/{sessionId}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -257,6 +277,7 @@ public sealed class UsersController : ControllerBase
     /// <param name="id">The user's ID.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>How many sessions ended.</returns>
+    [Authorize(Policy = VeyraPolicies.Admin)]
     [HttpDelete("{id:guid}/sessions")]
     public async Task<EndedSessionsResponse> EndSessionsAsync(Guid id, CancellationToken cancellationToken) =>
         new(await _sessions.EndAllAsync(id, null, User.UserId(), cancellationToken));
@@ -276,6 +297,7 @@ public sealed class UsersController : ControllerBase
     /// <returns>The stored policy.</returns>
     /// <response code="200">The policy.</response>
     /// <response code="400">The value is not Nobody, Admins, or Everyone.</response>
+    [Authorize(Policy = VeyraPolicies.Admin)]
     [HttpPut("second-factor-policy")]
     [Consumes("application/json")]
     [ProducesResponseType<SecondFactorPolicyResponse>(StatusCodes.Status200OK)]

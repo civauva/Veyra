@@ -2,6 +2,7 @@ using Veyra.Core.Agents;
 using Veyra.Core.Alerts;
 using Veyra.Core.Jobs;
 using Veyra.Core.Metrics;
+using Veyra.Core.Security;
 using Veyra.Core.Telemetry;
 using Veyra.Query.Jobs;
 using Veyra.Query.Metrics;
@@ -57,6 +58,10 @@ internal sealed class OverviewBuilder(
     /// <param name="span">The window; the controller has refused one that is too long.</param>
     /// <param name="collectors">Whether the agents are told, which only Admins may see (ADR 0019).</param>
     /// <param name="rows">How many databases and pipelines the screen's tables have room for.</param>
+    /// <param name="scope">
+    /// The environments the person sees (ADR 0047): every figure, chart, and row counts only theirs.
+    /// </param>
+    /// <param name="parts">The parts the board's tiles need (ADR 0046); the others are not read and stay null.</param>
     /// <param name="cancellationToken">Cancels the reads.</param>
     /// <returns>The Overview.</returns>
     public async Task<OverviewResponse> BuildAsync(
@@ -64,10 +69,14 @@ internal sealed class OverviewBuilder(
         MetricSpan span,
         bool collectors,
         OverviewRows rows,
+        ReadScope scope,
+        OverviewParts parts,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(span);
         ArgumentNullException.ThrowIfNull(rows);
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(parts);
 
         var now = clock.GetUtcNow();
         var window = MetricWindow.Card(span, now);
@@ -78,22 +87,34 @@ internal sealed class OverviewBuilder(
             Search: null,
             Sort: null,
             Cursor: null,
-            Limit: int.MaxValue);
+            Limit: int.MaxValue,
+            Visible: scope.Visible,
+            Blocks: scope.Blocks);
         var chosen = query.Chosen;
         var availabilityFrom = window.End - TimeSpan.FromDays(2 * OverviewAvailability.Days);
 
-        var readingServices = services.ReadAsync(query, null, cancellationToken);
-        var readingHosts = hosts.ReadAsync(query, HostListBuilder.HostKind, null, cancellationToken);
-        var readingDatabases = databases.ReadAsync(query, null, system: false, cancellationToken);
-        var readingCounts = counts.CountAsync(chosen, window.Start, window.End, window.Bucket, cancellationToken);
-        var readingSpells = history.ListSpellsAsync(availabilityFrom, window.End, cancellationToken);
-        var readingAlerts = alerts.ListAsync(now, cancellationToken);
-        var readingAgents = collectors
-            ? agents.ListAsync(cancellationToken)
-            : Task.FromResult<IReadOnlyList<AgentStatus>>([]);
-        var readingJobs = JobsAsync(window, chosen, cancellationToken);
+        // Only the reads the board's tiles need start (ADR 0046), each within the person's scope (ADR 0047); the
+        // others stay null.
+        var readingServices = parts.Services ? services.ReadAsync(query, null, cancellationToken) : null;
+        var readingHosts = parts.Hosts
+            ? hosts.ReadAsync(query, HostListBuilder.HostKind, null, cancellationToken)
+            : null;
+        var readingDatabases = parts.DatabaseList
+            ? databases.ReadAsync(query, null, system: false, cancellationToken)
+            : null;
+        // Ingestion is counted per environment, not per block: a person who sees only some blocks gets none of it.
+        var readingCounts = parts.Ingestion && scope.Blocks is null
+            ? counts.CountAsync(scope.Narrow(chosen), window.Start, window.End, window.Bucket, cancellationToken)
+            : null;
+        var readingSpells = parts.Figures
+            ? history.ListSpellsAsync(availabilityFrom, window.End, cancellationToken)
+            : null;
+        var readingAlerts = parts.Figures ? alerts.ListAsync(now, cancellationToken) : null;
+        var readingAgents = collectors && parts.Collectors ? agents.ListAsync(cancellationToken) : null;
+        var readingJobs = parts.Jobs ? JobsAsync(window, chosen, scope, cancellationToken) : null;
 
-        await Task.WhenAll(
+        await Task.WhenAll(new Task?[]
+        {
             readingServices,
             readingHosts,
             readingDatabases,
@@ -101,17 +122,61 @@ internal sealed class OverviewBuilder(
             readingSpells,
             readingAlerts,
             readingAgents,
-            readingJobs);
+            readingJobs,
+        }.OfType<Task>());
 
-        var serviceList = await readingServices;
-        var hostList = await readingHosts;
-        var databaseList = await readingDatabases;
-        var jobEntries = await readingJobs;
+        var serviceList = readingServices is null ? null : await readingServices;
+        var hostList = readingHosts is null ? null : await readingHosts;
+        var databaseList = readingDatabases is null ? null : await readingDatabases;
+        var jobEntries = readingJobs is null ? null : await readingJobs;
+
+        return new OverviewResponse(
+            window.From,
+            window.End,
+            parts.Figures
+                ? await FiguresAsync(
+                    window,
+                    chosen,
+                    scope,
+                    serviceList!,
+                    hostList!,
+                    databaseList!,
+                    jobEntries!,
+                    readingAlerts!,
+                    readingSpells!)
+                : null,
+            parts.Activity ? Activity(window, serviceList!) : null,
+            readingCounts is null ? null : Ingestion(window, await readingCounts),
+            parts.HostTrends ? HostTrends(window, hostList!) : null,
+            parts.Pipelines ? OverviewJobs.Pipelines(jobEntries!, window.End, rows.Pipelines) : null,
+            readingAgents is null
+                ? null
+                : [.. (await readingAgents).Select(agent => new CollectorResponse(
+                    agent.Name,
+                    agent.State,
+                    agent.LastSeenAt,
+                    agent.Version,
+                    null))],
+            parts.Databases ? OverviewDatabases.List(databaseList!.Servers, rows.Databases) : null);
+    }
+
+    private static async Task<OverviewFiguresResponse> FiguresAsync(
+        MetricWindow window,
+        string? chosen,
+        ReadScope scope,
+        ServiceListing serviceList,
+        HostListing hostList,
+        DatabaseListing databaseList,
+        List<JobEntry> jobEntries,
+        Task<IReadOnlyList<AlertState>> readingAlerts,
+        Task<IReadOnlyList<AlertSpell>> readingSpells)
+    {
         var open = (await readingAlerts)
             .Where(alert => alert.ResolvedAt is null && (chosen is null || alert.Environment == chosen))
+            .Where(alert => scope.SeesBlock(alert.Subject.Kind, alert.Environment, alert.Subject.Name))
             .ToList();
 
-        var figures = new OverviewFiguresResponse(
+        return new OverviewFiguresResponse(
             Services(serviceList),
             new HostsFigureResponse(hostList.Header.Online, hostList.Header.Known),
             new DatabasesFigureResponse(databaseList.Header.Servers, databaseList.Header.Databases),
@@ -122,28 +187,13 @@ internal sealed class OverviewBuilder(
                 open.Count(alert => alert.Severity == AlertSeverity.Caution)),
             OverviewJobs.Figure([.. jobEntries.Select(entry => entry.Summary).OfType<JobSummary>()]),
             OverviewAvailability.Figure(
-                await readingSpells,
+                [
+                    .. (await readingSpells).Where(spell =>
+                        scope.SeesBlock(spell.Subject.Kind, spell.Environment, spell.Subject.Name)),
+                ],
                 chosen,
                 window.End,
                 anyServices: serviceList.Header.Total > 0));
-
-        return new OverviewResponse(
-            window.From,
-            window.End,
-            figures,
-            Activity(window, serviceList),
-            Ingestion(window, await readingCounts),
-            HostTrends(window, hostList),
-            OverviewJobs.Pipelines(jobEntries, window.End, rows.Pipelines),
-            collectors
-                ? [.. (await readingAgents).Select(agent => new CollectorResponse(
-                    agent.Name,
-                    agent.State,
-                    agent.LastSeenAt,
-                    agent.Version,
-                    null))]
-                : null,
-            OverviewDatabases.List(databaseList.Servers, rows.Databases));
     }
 
     private static ServicesFigureResponse Services(ServiceListing list) => new(
@@ -206,12 +256,18 @@ internal sealed class OverviewBuilder(
     private async Task<List<JobEntry>> JobsAsync(
         MetricWindow window,
         string? environment,
+        ReadScope scope,
         CancellationToken cancellationToken)
     {
         var summarizing = jobs.SummarizeAsync(
-            new JobQuery(window.From, window.End, environment),
+            new JobQuery(
+                window.From,
+                window.End,
+                environment,
+                Environments: scope.Visible,
+                Blocks: scope.Blocks),
             cancellationToken);
-        var reading = _running.ReadAsync(environment, window.End, cancellationToken);
+        var reading = _running.ReadAsync(environment, scope.Visible, scope.Blocks, window.End, cancellationToken);
 
         await Task.WhenAll(summarizing, reading);
 

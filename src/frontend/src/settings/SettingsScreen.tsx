@@ -3,12 +3,16 @@ import { Link } from "react-router";
 
 import { ScreenBar } from "../ui/ScreenBar";
 import { LookPanel } from "../account/LookPanel";
+import { ReadOnlyFieldset } from "../session/ReadOnlyFieldset";
+import { ReadOnlyNotice } from "../session/ReadOnlyNotice";
+import { useAdminOnly } from "../session/useAdminOnly";
 import { AgentsPanel } from "./AgentsPanel";
 import { ClearTelemetry } from "./ClearTelemetry";
 import { DigestPreview } from "./DigestPreview";
 import { SingleSignOnTest } from "./SingleSignOnTest";
 import { BrowserApps } from "./BrowserApps";
 import { CodeSources } from "./CodeSources";
+import { TopologySettings } from "./TopologySettings";
 import { DatabaseMonitoring } from "./DatabaseMonitoring";
 import { ReviewDialog } from "./ReviewDialog";
 import { SettingCard } from "./SettingCard";
@@ -22,10 +26,12 @@ import "./settings.css";
  * Every module's settings for Admins (ADR 0017): sections with a search, a field per setting with its default and who
  * saved it, edits collected in a bar, a review before saving, the history with revert, and export and import. Saved
  * changes apply at once. On a phone the sections are a list that opens each one. The state and the actions are the
- * shared {@link useSettingsEditor}, which other looks draw in their own frame.
+ * shared {@link useSettingsEditor}, which other looks draw in their own frame. A person whose teams open Settings to
+ * view reads every value with the controls switched off, and so does an Admin's preview (ADR 0047).
  */
 export function SettingsScreen() {
   const editor = useSettingsEditor();
+  const { mayChange } = useAdminOnly();
   const {
     section,
     chosen,
@@ -98,28 +104,34 @@ export function SettingsScreen() {
           <button type="button" className="button" aria-pressed={history} onClick={() => editor.setHistory(!history)}>
             History
           </button>
-          <button type="button" className="button" onClick={() => void editor.exportFile()}>
-            Export
-          </button>
-          <button type="button" className="button" onClick={() => importer.current?.click()}>
-            Import
-          </button>
-          <input
-            ref={importer}
-            type="file"
-            accept="application/json,.json"
-            hidden
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = "";
+          {mayChange && (
+            <>
+              <button type="button" className="button" onClick={() => void editor.exportFile()}>
+                Export
+              </button>
+              <button type="button" className="button" onClick={() => importer.current?.click()}>
+                Import
+              </button>
+              <input
+                ref={importer}
+                type="file"
+                accept="application/json,.json"
+                hidden
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
 
-              if (file) {
-                void editor.importFile(file);
-              }
-            }}
-          />
+                  if (file) {
+                    void editor.importFile(file);
+                  }
+                }}
+              />
+            </>
+          )}
         </div>
       </header>
+
+      <ReadOnlyNotice />
 
       {loadError && (
         <p className="settings-error" role="alert">
@@ -154,7 +166,7 @@ export function SettingsScreen() {
               );
             })}
             <p className="settings-sections-note">
-              Only Admins see Settings. Values saved here win over deploy/.env, which gives the first values.
+              Only Admins change Settings. Values saved here win over deploy/.env, which gives the first values.
             </p>
           </nav>
 
@@ -192,6 +204,8 @@ export function SettingsScreen() {
               <BrowserApps />
             ) : section === "Code" && !query ? (
               <CodeSources />
+            ) : section === "Topology" && !query ? (
+              <TopologySettings />
             ) : section === "System" && !query ? (
               <div className="settings-card">
                 <dl className="settings-system">
@@ -207,17 +221,19 @@ export function SettingsScreen() {
                 </dl>
               </div>
             ) : (
-              groups.map((group) => (
-                <SettingCard
-                  key={group}
-                  group={group}
-                  settings={shown.filter((setting) => setting.group === group)}
-                  edits={edits}
-                  problems={problems}
-                  tagAdvanced={view === "simple"}
-                  onEdit={editor.edit}
-                />
-              ))
+              <ReadOnlyFieldset>
+                {groups.map((group) => (
+                  <SettingCard
+                    key={group}
+                    group={group}
+                    settings={shown.filter((setting) => setting.group === group)}
+                    edits={edits}
+                    problems={problems}
+                    tagAdvanced={view === "simple"}
+                    onEdit={editor.edit}
+                  />
+                ))}
+              </ReadOnlyFieldset>
             )}
             {section === "Data" && !query && <ClearTelemetry />}
             {section === "Email" && !query && <DigestPreview />}

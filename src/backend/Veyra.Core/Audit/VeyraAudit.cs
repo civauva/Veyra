@@ -23,4 +23,28 @@ public static class VeyraAudit
 
     /// <summary>The retention changed.</summary>
     public const string Retention = "veyra.audit.retention";
+
+    /// <summary>An Admin made a team (ADR 0047).</summary>
+    public const string TeamCreated = "veyra.access.team.created";
+
+    /// <summary>An Admin changed what a team sees or may open.</summary>
+    public const string TeamChanged = "veyra.access.team.changed";
+
+    /// <summary>An Admin deleted a team.</summary>
+    public const string TeamDeleted = "veyra.access.team.deleted";
+
+    /// <summary>Someone was put in a team, by an Admin or by their single sign-on group.</summary>
+    public const string MemberAdded = "veyra.access.team.member.added";
+
+    /// <summary>Someone was taken out of a team, by an Admin or by their single sign-on group.</summary>
+    public const string MemberRemoved = "veyra.access.team.member.removed";
+
+    /// <summary>An Admin started viewing as someone (ADR 0047).</summary>
+    public const string PreviewStarted = "veyra.access.view-as.started";
+
+    /// <summary>An Admin stopped viewing as someone.</summary>
+    public const string PreviewEnded = "veyra.access.view-as.ended";
+
+    /// <summary>An Admin saved the topology catalog, from the map or Settings → Topology (ADR 0046).</summary>
+    public const string TopologySaved = "veyra.topology.catalog.saved";
 }

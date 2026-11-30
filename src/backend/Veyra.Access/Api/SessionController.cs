@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
 using Veyra.Access.SecondFactor;
 using Veyra.Access.Sessions;
+using Veyra.Access.Teams;
 using Veyra.Access.Users;
 using SignInResult = Veyra.Access.Users.SignInResult;
 
@@ -33,6 +34,8 @@ public sealed class SessionController : ControllerBase
     private readonly IAntiforgery _antiforgery;
     private readonly IOptionsMonitor<AccessOptions> _options;
 
+    private readonly AccessCache _access;
+
     internal SessionController(
         SignInService signIn,
         SessionService sessions,
@@ -40,8 +43,10 @@ public sealed class SessionController : ControllerBase
         UserService users,
         UserStore store,
         IAntiforgery antiforgery,
-        IOptionsMonitor<AccessOptions> options)
+        IOptionsMonitor<AccessOptions> options,
+        AccessCache access)
     {
+        _access = access;
         _signIn = signIn;
         _sessions = sessions;
         _secondFactor = secondFactor;
@@ -196,7 +201,10 @@ public sealed class SessionController : ControllerBase
         var result = await _signIn.FinishAfterSetupAsync(user, SignInClient.From(HttpContext), cancellationToken);
         await BeginSessionAsync(result, cancellationToken);
 
-        return Ok(new SetupConfirmedResponse(AccessResponses.Session(result.User!, _options.CurrentValue), codes));
+        return Ok(new SetupConfirmedResponse(AccessResponses.Session(
+            result.User!,
+            _options.CurrentValue,
+            await _access.ForAsync(result.User!, cancellationToken)), codes));
     }
 
     /// <summary>Returns the signed-in user.</summary>
@@ -211,7 +219,24 @@ public sealed class SessionController : ControllerBase
     {
         var user = await _store.FindByIdAsync(User.UserId(), cancellationToken);
 
-        return user is null ? Unauthorized() : Ok(AccessResponses.Session(user, _options.CurrentValue));
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+
+        // During View as the app shows the person previewed, and who previews them (ADR 0047).
+        if (HttpCallerAccess.Preview(HttpContext) is { } preview)
+        {
+            return Ok(AccessResponses.Session(
+                preview.Person,
+                _options.CurrentValue,
+                await _access.ForAsync(preview.Person, cancellationToken)) with
+            {
+                PreviewBy = new PreviewByResponse(preview.Admin.Id, preview.Admin.DisplayName),
+            });
+        }
+
+        return Ok(AccessResponses.Session(user, _options.CurrentValue, await _access.ForAsync(user, cancellationToken)));
     }
 
     /// <summary>Signs out: ends the session and removes the session cookie.</summary>
@@ -280,7 +305,10 @@ public sealed class SessionController : ControllerBase
     {
         await BeginSessionAsync(result, cancellationToken);
 
-        return Ok(AccessResponses.Session(result.User!, _options.CurrentValue));
+        return Ok(AccessResponses.Session(
+            result.User!,
+            _options.CurrentValue,
+            await _access.ForAsync(result.User!, cancellationToken)));
     }
 
     // Records the session, replaces a pending cookie with the session cookie.

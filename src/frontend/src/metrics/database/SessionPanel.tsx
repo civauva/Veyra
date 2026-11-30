@@ -5,6 +5,8 @@ import { formatAmount, formatSeconds } from "../metricFormat";
 import type { FilterKind } from "./liveFilters";
 import { clock, copyText, doingWords, programName, shortCount } from "./liveFormat";
 import { FilterChip, WaitPill } from "./liveParts";
+import { SensitiveText } from "../../ui/HiddenValue";
+import { isHidden } from "../../ui/hidden";
 
 /** Props for {@link SessionPanel}. */
 export interface SessionPanelProps {
@@ -150,12 +152,17 @@ export function SessionPanel({ session, finding, waits, advanced, onFilter, onCl
         )}
       </dl>
 
-      <pre className="live-sql">{session.text || "Nothing sent yet."}</pre>
+      <pre className="live-sql">
+        <SensitiveText value={session.text}>{session.text || "Nothing sent yet."}</SensitiveText>
+      </pre>
 
       <div className="live-actions">
-        <button type="button" className="button small" onClick={() => void copy("text", session.text)}>
-          {copied === "text" ? "Copied" : "Copy the statement"}
-        </button>
+        {/* A statement hidden for the person's teams (ADR 0047) has nothing to copy. */}
+        {!isHidden(session.text) && (
+          <button type="button" className="button small" onClick={() => void copy("text", session.text)}>
+            {copied === "text" ? "Copied" : "Copy the statement"}
+          </button>
+        )}
         <button type="button" className="button small" onClick={() => void copy("kill", `KILL ${session.id};`)}>
           {copied === "kill" ? "Copied" : `Copy KILL ${session.id}`}
         </button>

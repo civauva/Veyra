@@ -12,7 +12,7 @@ namespace Veyra.Access.Api;
 /// </summary>
 [ApiController]
 [Route("api/v1/ingestion-keys")]
-[Authorize(Policy = VeyraPolicies.Admin)]
+[Authorize(Policy = AreaPolicies.SettingsView)]
 [AccessErrors]
 public sealed class IngestionKeysController : ControllerBase
 {
@@ -43,6 +43,7 @@ public sealed class IngestionKeysController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The key with its secret.</returns>
     /// <response code="201">The key was created. Copy the secret now.</response>
+    [Authorize(Policy = VeyraPolicies.Admin)]
     [HttpPost]
     [Consumes("application/json")]
     [ProducesResponseType<CreatedIngestionKeyResponse>(StatusCodes.Status201Created)]
@@ -76,6 +77,7 @@ public sealed class IngestionKeysController : ControllerBase
     /// <returns>No content.</returns>
     /// <response code="204">The key was revoked.</response>
     /// <response code="404">No active key has this ID.</response>
+    [Authorize(Policy = VeyraPolicies.Admin)]
     [HttpDelete("{id:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

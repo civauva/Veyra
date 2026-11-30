@@ -1,4 +1,5 @@
 import type { IncidentItem, IncidentMoment } from "../api/types";
+import { mayReach } from "../session/access";
 import { useSession } from "../session/useSession";
 
 /*
@@ -40,12 +41,13 @@ export function blocksWords(incident: IncidentItem): string {
 }
 
 /**
- * Whether the signed-in person may acknowledge incidents: Editors and Admins (ADR 0008).
+ * Whether the signed-in person may acknowledge incidents: Editors and Admins, where their teams give Alerts Edit
+ * (ADR 0008, ADR 0047).
  *
  * @returns True for an Editor or Admin.
  */
 export function useMayAcknowledge(): boolean {
   const { state } = useSession();
 
-  return state.status === "signedIn" && (state.session.role === "Editor" || state.session.role === "Admin");
+  return state.status === "signedIn" && mayReach(state.session, "alerts", "edit");
 }

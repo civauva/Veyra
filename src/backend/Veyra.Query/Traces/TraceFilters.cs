@@ -1,7 +1,9 @@
+using Veyra.Core.Security;
+
 namespace Veyra.Query.Traces;
 
 /// <summary>The window and filters the trace endpoints share, bound from the query string.</summary>
-public sealed class TraceFilters
+public sealed class TraceFilters : IRequestedEnvironments
 {
     /// <summary>The start of the window; an hour before its end when omitted.</summary>
     public DateTimeOffset? From { get; set; }
@@ -14,6 +16,9 @@ public sealed class TraceFilters
 
     /// <summary>Only traces of these environments.</summary>
     public string[]? Environment { get; set; }
+
+    /// <inheritdoc />
+    IReadOnlyCollection<string>? IRequestedEnvironments.RequestedEnvironments => Environment;
 
     /// <summary>Only traces whose request failed.</summary>
     public bool? Failed { get; set; }

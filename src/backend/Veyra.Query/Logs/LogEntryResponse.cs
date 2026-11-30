@@ -16,6 +16,10 @@ namespace Veyra.Query.Logs;
 /// <param name="SpanId">The span the record belongs to, in lower-case hex.</param>
 /// <param name="Attributes">The record's own attributes.</param>
 /// <param name="ResourceAttributes">The attributes of the resource that wrote it.</param>
+/// <param name="AttributesHidden">
+/// Whether the person's teams hide request details (ADR 0047), so both attribute lists hold only the keys that name
+/// what sent the record, and the app says the rest is hidden.
+/// </param>
 public sealed record LogEntryResponse(
     long Id,
     DateTimeOffset Timestamp,
@@ -29,4 +33,5 @@ public sealed record LogEntryResponse(
     string? TraceId,
     string? SpanId,
     IReadOnlyDictionary<string, string> Attributes,
-    IReadOnlyDictionary<string, string> ResourceAttributes);
+    IReadOnlyDictionary<string, string> ResourceAttributes,
+    bool AttributesHidden = false);

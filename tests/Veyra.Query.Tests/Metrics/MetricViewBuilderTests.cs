@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Time.Testing;
 using Veyra.Core.Alerts;
 using Veyra.Core.Metrics;
+using Veyra.Core.Security;
 using Veyra.Core.Telemetry;
 using Veyra.Query.Metrics;
 using static Veyra.Query.Tests.Metrics.MetricTestData;
@@ -139,7 +140,12 @@ public class MetricViewBuilderTests
         Grow(_store, orders, _baseline, 6, [120, 0, 0]);
         Grow(_store, pay, _baseline, 6, [0, 60, 0]);
 
-        var view = (await Builder().ServiceAsync("orders", "production", "1h", CancellationToken.None))!;
+        var view = (await Builder().ServiceAsync(
+            "orders",
+            "production",
+            "1h",
+            ReadScope.Everything,
+            CancellationToken.None))!;
 
         Assert.Equal(2, view.Requests.Single(line => line.Label == "ok").Latest!.Value, 6);
         Assert.Equal(1, view.Requests.Single(line => line.Label == "5xx").Latest!.Value, 6);
@@ -160,7 +166,12 @@ public class MetricViewBuilderTests
 
         Grow(_store, _store.Add(Durations("orders", 200, _now, route: "/report")), _baseline, 6, [0, 0, 5]);
 
-        var view = (await Builder().ServiceAsync("orders", "production", "1h", CancellationToken.None))!;
+        var view = (await Builder().ServiceAsync(
+            "orders",
+            "production",
+            "1h",
+            ReadScope.Everything,
+            CancellationToken.None))!;
 
         Assert.DoesNotContain(view.Routes, route => route.Route == "/report");
         Assert.Equal("/report", view.SlowestRoutes[0].Route);
@@ -182,7 +193,12 @@ public class MetricViewBuilderTests
         };
         Grow(_store, _store.Add(durations), _baseline, 6, [10, 0, 0]);
 
-        var view = (await Builder().ServiceAsync("orders", "production", "1h", CancellationToken.None))!;
+        var view = (await Builder().ServiceAsync(
+            "orders",
+            "production",
+            "1h",
+            ReadScope.Everything,
+            CancellationToken.None))!;
 
         Assert.Equal(["8a548d03"], view.InstanceNames);
     }
@@ -197,7 +213,7 @@ public class MetricViewBuilderTests
         AddLevel("system.filesystem.usage", 1e9, ("device", "/dev/sdb1"), ("mountpoint", "/data"), ("type", "ext4"), ("state", "used"));
         AddLevel("system.filesystem.usage", 9e9, ("device", "/dev/sdb1"), ("mountpoint", "/data"), ("type", "ext4"), ("state", "free"));
 
-        var view = (await Builder().HostAsync("web-01", "1h", CancellationToken.None))!;
+        var view = (await Builder().HostAsync("web-01", "1h", ReadScope.Everything, CancellationToken.None))!;
 
         Assert.Equal(["/", "/data"], view.Disks.Select(disk => disk.Mountpoint));
     }
@@ -211,7 +227,7 @@ public class MetricViewBuilderTests
         Grow(_store, production, _baseline, 6, [120, 0, 0]);
         Grow(_store, staging, _baseline, 6, [60, 0, 0]);
 
-        var view = await Builder().ServiceAsync("orders", null, "1h", CancellationToken.None);
+        var view = await Builder().ServiceAsync("orders", null, "1h", ReadScope.Everything, CancellationToken.None);
 
         Assert.NotNull(view);
         Assert.Equal(3, view.Requests.Single(line => line.Label == "ok").Latest!.Value, 6);
@@ -225,7 +241,12 @@ public class MetricViewBuilderTests
         Grow(_store, production, _baseline, 6, [120, 0, 0]);
         Grow(_store, staging, _baseline, 6, [60, 0, 0]);
 
-        var view = (await Builder().ServiceAsync("orders", "staging", "1h", CancellationToken.None))!;
+        var view = (await Builder().ServiceAsync(
+            "orders",
+            "staging",
+            "1h",
+            ReadScope.Everything,
+            CancellationToken.None))!;
 
         Assert.Equal(1, view.Requests.Single(line => line.Label == "ok").Latest!.Value, 6);
     }
@@ -233,7 +254,7 @@ public class MetricViewBuilderTests
     [Fact]
     public async Task ServiceAsync_UnknownService_IsNull()
     {
-        Assert.Null(await Builder().ServiceAsync("nobody", null, "1h", CancellationToken.None));
+        Assert.Null(await Builder().ServiceAsync("nobody", null, "1h", ReadScope.Everything, CancellationToken.None));
     }
 
     [Fact]
@@ -242,7 +263,15 @@ public class MetricViewBuilderTests
         AddCpu("user", perSecond: 0.3);
         AddCpu("idle", perSecond: 0.6);
 
-        var chart = (await Builder().ChartAsync("system.cpu.time", null, "state", "1h", null, null, default))!;
+        var chart = (await Builder().ChartAsync(
+            "system.cpu.time",
+            null,
+            "state",
+            "1h",
+            null,
+            null,
+            ReadScope.Everything,
+            default))!;
 
         Assert.Equal(("rate", "By/s"), (chart.Show, chart.Unit));
         Assert.Equal(["idle", "user"], chart.Lines.Select(line => line.Label));
@@ -258,7 +287,15 @@ public class MetricViewBuilderTests
         var series = _store.Add(Durations("orders", 200, _now));
         Grow(_store, series, _baseline, 6, [50, 48, 2]);
 
-        var chart = (await Builder().ChartAsync("http.server.request.duration", null, null, "1h", null, null, default))!;
+        var chart = (await Builder().ChartAsync(
+            "http.server.request.duration",
+            null,
+            null,
+            "1h",
+            null,
+            null,
+            ReadScope.Everything,
+            default))!;
 
         Assert.Equal("p95", chart.Show);
         Assert.Equal(0.94375, Assert.Single(chart.Lines).Latest!.Value, 6);

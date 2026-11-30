@@ -41,14 +41,20 @@ public class UserListBuilderTests
     }
 
     [Theory]
-    [InlineData("PAYMENTS", "tom@example.com")]
-    [InlineData("lena@", "lena@example.com")]
+    [InlineData("LENA@", "lena@example.com")]
     [InlineData("ana admin", "ana@example.com")]
-    public void Build_Search_MatchesNameEmailOrTeamInAnyCase(string search, string expected)
+    public void Build_Search_MatchesNameOrEmailInAnyCase(string search, string expected)
     {
         var page = UserListBuilder.Build(_everyone, search, PeopleShow.Everyone, _now);
 
         Assert.Equal(expected, Assert.Single(page.People).Email);
+    }
+
+    [Fact]
+    public void Build_Search_TheOldTeamLabel_NoLongerMatches()
+    {
+        // Teams replaced the free-text label (ADR 0047), so searching it finds nobody.
+        Assert.Empty(UserListBuilder.Build(_everyone, "PAYMENTS", PeopleShow.Everyone, _now).People);
     }
 
     [Fact]

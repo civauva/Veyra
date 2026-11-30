@@ -10,6 +10,7 @@ import {
 } from "react";
 
 import type { Topology, TopologyDeclaredEdge, TopologyHiddenNode } from "../api/types";
+import { useIsAdmin } from "../session/useIsAdmin";
 import { HelpTip } from "../ui/HelpTip";
 import { addDependency, applyCatalog, declaredEdge, removeEdge, sameEdge, setNode, setNodes } from "./topologyCatalog";
 import { TopologyEditBar, type EditTool } from "./TopologyEditBar";
@@ -94,7 +95,7 @@ export interface TopologyMapProps {
  * break if it fails are tinted amber, and what it calls is marked as a possible cause. Find highlights blocks and hides
  * none.
  *
- * Editors and Admins can edit the map (part 2): group blocks into systems, set criticality, pin blocks by dragging,
+ * Admins can edit the map (part 2; only Admins since ADR 0047): group blocks into systems, set criticality, pin blocks by dragging,
  * hide blocks, and declare dependencies telemetry cannot see. Edit mode works on a copy of the catalog with Undo and
  * Redo; Save applies the copy for everyone, and on a phone the map stays read only.
  *
@@ -105,6 +106,8 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
   const { data, error, reload } = useTopology();
   const edit = useTopologyEdit(reload);
   const narrow = useNarrowScreen();
+  // Only Admins change the topology (ADR 0047), whatever the server says the role may do.
+  const admin = useIsAdmin();
   const [groupBy, setGroupBy] = useState<GroupBy>("system");
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
@@ -490,6 +493,7 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
           </HelpTip>
         </p>
         {data.mayEdit &&
+          admin &&
           !editing &&
           (narrow ? (
             <span className="topo-edit-narrow small">
@@ -771,7 +775,7 @@ function touches(a: Box, b: Box): boolean {
 }
 
 /** What the drawing needs in edit mode. */
-interface MapEdit {
+export interface MapEdit {
   /** The tool in use. */
   tool: EditTool;
   /** The selected blocks. */
@@ -801,7 +805,7 @@ interface MapEdit {
 }
 
 /** Props for {@link MapDrawing}. */
-interface MapDrawingProps {
+export interface MapDrawingProps {
   /** The SVG element, for turning the pointer's place into map units. */
   svgRef: RefObject<SVGSVGElement | null>;
   /** The map. */
@@ -829,7 +833,7 @@ interface MapDrawingProps {
 }
 
 /** The map itself: its column headings, frames, edges with their labels, and cards, and in edit mode what is drawn. */
-function MapDrawing({
+export function MapDrawing({
   svgRef,
   map,
   layout,

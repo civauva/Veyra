@@ -8,6 +8,7 @@ using Npgsql;
 using NpgsqlTypes;
 using Veyra.Core.Alerts;
 using Veyra.Core.Metrics;
+using Veyra.Core.Security;
 using Veyra.Core.Telemetry;
 using Veyra.Storage.Ingest;
 using Veyra.Storage.Schema;
@@ -207,6 +208,16 @@ internal sealed partial class MetricStore(
             AppendEquals(sql, command, "environment", query.Environment);
         }
 
+        // The environments a person sees (ADR 0047): never a series without one.
+        if (query.Environments is { } environments)
+        {
+            command.Parameters.AddWithValue(environments.ToArray());
+            sql.Append(CultureInfo.InvariantCulture, $" AND environment = ANY(${command.Parameters.Count})");
+        }
+
+        // The blocks a person sees (ADR 0047), by the block each series identifies.
+        BlockConditions.Append(sql, command, query.Blocks, "block_kind", "block_name");
+
         AppendEquals(sql, command, "host_name", query.HostName);
 
         if (!string.IsNullOrWhiteSpace(query.BlockNameContains))
@@ -324,23 +335,32 @@ internal sealed partial class MetricStore(
     public async Task<IReadOnlyList<MetricName>> ListNamesAsync(
         string? search,
         DateTimeOffset seenSince,
+        IReadOnlyList<string>? environments,
+        VisibleBlocks? blocks,
         CancellationToken cancellationToken)
     {
-        await using var command = dataSource.CreateCommand(
-            """
+        var where = new StringBuilder();
+        await using var command = dataSource.CreateCommand();
+        command.Parameters.AddWithValue(seenSince);
+        command.Parameters.AddWithValue(
+            NpgsqlDbType.Text,
+            string.IsNullOrWhiteSpace(search) ? DBNull.Value : EscapeLike(search.Trim()));
+        command.Parameters.AddWithValue(
+            NpgsqlDbType.Array | NpgsqlDbType.Text,
+            (object?)environments?.ToArray() ?? DBNull.Value);
+        BlockConditions.Append(where, command, blocks, "block_kind", "block_name");
+        command.CommandText =
+            $"""
             SELECT name, min(kind), min(unit), max(description), count(*),
                    (array_agg(DISTINCT coalesce(service_name, host_name))
                         FILTER (WHERE coalesce(service_name, host_name) IS NOT NULL))[1:5]
             FROM storage.metric_series
             WHERE last_seen >= $1 AND ($2::text IS NULL OR name ILIKE '%' || $2 || '%' ESCAPE '\')
+              AND ($3::text[] IS NULL OR environment = ANY($3)){where}
             GROUP BY name
             ORDER BY name
             LIMIT 1000
-            """);
-        command.Parameters.AddWithValue(seenSince);
-        command.Parameters.AddWithValue(
-            NpgsqlDbType.Text,
-            string.IsNullOrWhiteSpace(search) ? DBNull.Value : EscapeLike(search.Trim()));
+            """;
 
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
 

@@ -134,7 +134,7 @@ public class AlertHistoryStoreTests(PostgresFixture postgres)
         Assert.Equal(["db-01", "payments", "web-01"], await NamesAsync(Query() with { Open = true }));
         Assert.Equal(["db-01", "web-01"], await NamesAsync(Query() with { Rules = [AlertRules.DiskFilling] }));
         Assert.Equal(["payments"], await NamesAsync(Query() with { Severity = AlertSeverity.Warning }));
-        Assert.Equal(["db-01"], await NamesAsync(Query() with { Environment = "staging" }));
+        Assert.Equal(["db-01"], await NamesAsync(Query() with { Environments = ["staging"] }));
         Assert.Equal(["db-01", "web-01"], await NamesAsync(Query() with { Kind = AlertBlockKind.Host }));
         Assert.Equal(["web-01"], await NamesAsync(Query() with { Block = "VAR/" }));
         Assert.Equal(["orders-api"], await NamesAsync(Query() with { Block = "s-a" }));
@@ -171,7 +171,12 @@ public class AlertHistoryStoreTests(PostgresFixture postgres)
         await store.ResolveAsync(alert.Id, 365, _noon.AddHours(2), CancellationToken.None);
         await store.InsertAsync(Service("orders") with { Environment = "staging" }, CancellationToken.None);
 
-        var spans = await store.ListSpansAsync(_noon.AddDays(-1), _noon.AddDays(1), "production", CancellationToken.None);
+        var spans = await store.ListSpansAsync(
+            _noon.AddDays(-1),
+            _noon.AddDays(1),
+            ["production"],
+            null,
+            CancellationToken.None);
 
         var span = Assert.Single(spans);
         Assert.Equal(

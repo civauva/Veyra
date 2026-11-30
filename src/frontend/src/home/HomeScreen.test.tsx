@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type * as client from "../api/client";
 import { api, ApiError } from "../api/client";
-import type { HomeAlert, HomeBlock, HomeSnapshot } from "../api/types";
+import type { HomeAlert, HomeBlock, HomeSnapshot, HomeStorage } from "../api/types";
 import { App } from "../app/App";
 import { SessionProvider } from "../session/SessionProvider";
 import { clearSnapshot, environmentChoicesOf, stormSnapshot } from "./testSnapshots";
@@ -412,7 +412,7 @@ describe("HomeScreen", () => {
   });
 
   it("lets an Admin set a log storage budget from the home when none is set", async () => {
-    const unbudgeted = { ...stormSnapshot, storage: { ...stormSnapshot.storage, budgetBytes: null } };
+    const unbudgeted = { ...stormSnapshot, storage: { ...(stormSnapshot.storage as HomeStorage), budgetBytes: null } };
     vi.mocked(api.home).mockResolvedValue(unbudgeted);
     vi.mocked(api.currentSession).mockResolvedValue({ ...viewer, role: "Admin" });
 
@@ -425,8 +425,22 @@ describe("HomeScreen", () => {
     );
   });
 
+  it("HomeScreen_StorageLeftOut_SaysItIsLeftOutForThePersonsTeams", async () => {
+    // Log storage covers the whole installation, so the server leaves it out for someone who sees part of it (ADR 0047).
+    vi.mocked(api.home).mockResolvedValue({ ...stormSnapshot, storage: null });
+
+    renderHome();
+
+    const metrics = await screen.findByRole("region", { name: "Key metrics" });
+    expect(within(metrics).getByText("left out for your teams")).toBeVisible();
+    expect(within(metrics).queryByRole("link", { name: "Set a budget" })).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Outlook" })).toHaveTextContent(
+      "Log storage is left out: your teams see part of Veyra",
+    );
+  });
+
   it("only says that no budget is set to people who cannot change it", async () => {
-    const unbudgeted = { ...stormSnapshot, storage: { ...stormSnapshot.storage, budgetBytes: null } };
+    const unbudgeted = { ...stormSnapshot, storage: { ...(stormSnapshot.storage as HomeStorage), budgetBytes: null } };
     vi.mocked(api.home).mockResolvedValue(unbudgeted);
 
     renderHome();

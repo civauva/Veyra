@@ -1,0 +1,132 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1420 840" width="1420" height="840" font-family="Inter, Segoe UI, system-ui, sans-serif">
+  <title>Overview tiles, Advanced, desktop: the board with the map and the data flow on it (ADR 0046)</title>
+  <rect width="1420" height="840" fill="#f4f6fb"/>
+
+  <!-- Sidebar -->
+  <rect x="0" y="0" width="200" height="840" fill="#ffffff" stroke="#e3e8f0"/>
+  <path d="M22 30 l8 9 l8 -9 l8 9 l8 -9" fill="none" stroke="#2457f5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="62" y="40" font-size="20" font-weight="700" fill="#0e2440">Veyra</text>
+  <text x="22" y="84" font-size="10" letter-spacing="1.5" fill="#66748a">OBSERVE</text>
+  <rect x="12" y="94" width="176" height="30" rx="7" fill="#e9efff"/>
+  <text x="34" y="114" font-size="13" font-weight="600" fill="#2457f5">Overview</text>
+  <text x="34" y="146" font-size="13" fill="#0e2440">Logs</text>
+  <text x="34" y="174" font-size="13" fill="#0e2440">Traces</text>
+  <text x="34" y="202" font-size="13" fill="#0e2440">Metrics</text>
+  <text x="22" y="240" font-size="10" letter-spacing="1.5" fill="#66748a">RESOURCES</text>
+  <text x="34" y="266" font-size="13" fill="#0e2440">Services</text>
+  <text x="34" y="294" font-size="13" fill="#0e2440">Hosts &amp; containers</text>
+  <text x="34" y="322" font-size="13" fill="#0e2440">Databases</text>
+  <text x="34" y="350" font-size="13" fill="#0e2440">Dependencies</text>
+
+  <!-- Header: no tabs any more; Customize beside the title -->
+  <text x="230" y="44" font-size="24" font-weight="700" fill="#0e2440">Overview</text>
+  <rect x="352" y="22" width="112" height="30" rx="8" fill="#ffffff" stroke="#c9d3e3"/>
+  <path d="M368 32 h10 M368 37 h14 M368 42 h7" stroke="#2457f5" stroke-width="2" stroke-linecap="round"/>
+  <text x="390" y="42" font-size="13" font-weight="600" fill="#0e2440">Customize</text>
+  <rect x="1090" y="22" width="124" height="30" rx="8" fill="#ffffff" stroke="#c9d3e3"/>
+  <text x="1106" y="42" font-size="12.5" fill="#0e2440">Last 24 hours ▾</text>
+  <rect x="1222" y="22" width="70" height="30" rx="8" fill="#ffffff" stroke="#c9d3e3"/>
+  <text x="1238" y="42" font-size="12.5" fill="#0e2440">▷ Live</text>
+  <rect x="1300" y="22" width="90" height="30" rx="8" fill="#ffffff" stroke="#c9d3e3"/>
+  <text x="1312" y="42" font-size="12.5" fill="#2457f5">Advanced ▾</text>
+
+  <!-- Figures, full -->
+  <rect x="230" y="70" width="1160" height="88" rx="14" fill="#ffffff" stroke="#e3e8f0"/>
+  <g font-size="10" letter-spacing="1" fill="#66748a">
+    <text x="248" y="96">SERVICES HEALTHY</text><text x="392" y="96">HOSTS ONLINE</text><text x="536" y="96">DATABASES</text>
+    <text x="680" y="96">REQUESTS</text><text x="824" y="96">ERROR RATE</text><text x="968" y="96">OPEN ALERTS</text>
+    <text x="1112" y="96">JOBS SUCCEEDED</text><text x="1256" y="96">AVAILABILITY</text>
+  </g>
+  <g font-size="24" fill="#0e2440">
+    <text x="248" y="132">11 / 12</text><text x="392" y="132">6 / 6</text><text x="536" y="132">4</text>
+    <text x="680" y="132">1.2k/s</text><text x="824" y="132" fill="#d8343e">2.1%</text><text x="968" y="132" fill="#d8343e">9</text>
+    <text x="1112" y="132">98%</text><text x="1256" y="132">99.6%</text>
+  </g>
+
+  <!-- Needs attention, tall (3 x 2) -->
+  <rect x="230" y="170" width="281" height="312" rx="14" fill="#ffffff" stroke="#e3e8f0"/>
+  <text x="248" y="196" font-size="11" font-weight="700" letter-spacing="1.5" fill="#0e2440">NEEDS ATTENTION</text>
+  <g font-size="12.5" fill="#0e2440">
+    <circle cx="256" cy="224" r="5" fill="#d8343e"/><text x="270" y="228">payments-gateway errors 21.6%</text>
+    <circle cx="256" cy="256" r="5" fill="#d8343e"/><text x="270" y="260">VPower_2_DB login failures</text>
+    <circle cx="256" cy="288" r="5" fill="#c98a00"/><text x="270" y="292">web-01 disk fills in 6 d</text>
+    <circle cx="256" cy="320" r="5" fill="#c98a00"/><text x="270" y="324">orders-api p95 1.8 s</text>
+    <circle cx="256" cy="352" r="5" fill="#c98a00"/><text x="270" y="356">Nightly import late</text>
+    <circle cx="256" cy="384" r="5" fill="#c98a00"/><text x="270" y="388">shop-web LCP 3.1 s</text>
+  </g>
+  <text x="248" y="464" font-size="12" fill="#2457f5">+3 more ›</text>
+
+  <!-- Dependency map, large (6 x 2) -->
+  <rect x="523" y="170" width="574" height="312" rx="14" fill="#ffffff" stroke="#e3e8f0"/>
+  <text x="541" y="196" font-size="11" font-weight="700" letter-spacing="1.5" fill="#0e2440">DEPENDENCY MAP</text>
+  <text x="1000" y="196" font-size="12" fill="#2457f5">Full screen ›</text>
+  <g stroke="#b8c4d8" stroke-width="2" fill="none">
+    <path d="M622 270 C 680 270, 700 240, 760 240"/>
+    <path d="M622 270 C 680 270, 700 330, 760 330"/>
+    <path d="M840 240 C 890 240, 900 250, 950 250"/>
+    <path d="M840 330 C 890 330, 900 360, 950 360"/>
+    <path d="M840 240 C 890 240, 900 360, 950 360"/>
+  </g>
+  <path d="M840 330 C 890 330, 900 250, 950 250" fill="none" stroke="#d8343e" stroke-width="2.5"/>
+  <g font-size="11.5" fill="#0e2440">
+    <rect x="552" y="254" width="70" height="32" rx="8" fill="#f4f6fb" stroke="#c9d3e3"/><text x="566" y="275">shop-web</text>
+    <rect x="760" y="224" width="80" height="32" rx="8" fill="#f4f6fb" stroke="#c9d3e3"/><text x="772" y="245">orders-api</text>
+    <rect x="760" y="314" width="80" height="32" rx="8" fill="#fdecee" stroke="#d8343e"/><text x="766" y="335">payments-gw</text>
+    <rect x="950" y="234" width="92" height="32" rx="8" fill="#f4f6fb" stroke="#c9d3e3"/><text x="962" y="255">VPower_2_DB</text>
+    <rect x="950" y="344" width="92" height="32" rx="8" fill="#f4f6fb" stroke="#c9d3e3"/><text x="966" y="365">psp.bank.io</text>
+  </g>
+  <text x="541" y="464" font-size="11.5" fill="#66748a">The graph fits the tile; a node opens its service.</text>
+
+  <!-- Applications, tall (3 x 2) -->
+  <rect x="1109" y="170" width="281" height="312" rx="14" fill="#ffffff" stroke="#e3e8f0"/>
+  <text x="1127" y="196" font-size="11" font-weight="700" letter-spacing="1.5" fill="#0e2440">APPLICATIONS</text>
+  <g font-size="12.5" fill="#0e2440">
+    <text x="1127" y="228">payments-gateway</text><text x="1340" y="228" fill="#d8343e">21.6%</text>
+    <text x="1127" y="258">orders-api</text><text x="1340" y="258" fill="#c98a00">1.8 s</text>
+    <text x="1127" y="288">shop-web</text><text x="1340" y="288">ok</text>
+    <text x="1127" y="318">vpower2-api</text><text x="1340" y="318">ok</text>
+    <text x="1127" y="348">billing</text><text x="1340" y="348">ok</text>
+    <text x="1127" y="378">auth</text><text x="1340" y="378">ok</text>
+    <text x="1127" y="408">notifier</text><text x="1340" y="408">ok</text>
+  </g>
+  <text x="1127" y="464" font-size="11.5" fill="#66748a">Rows fill the tile's height.</text>
+
+  <!-- Request activity, medium (6) -->
+  <rect x="230" y="494" width="574" height="150" rx="14" fill="#ffffff" stroke="#e3e8f0"/>
+  <text x="248" y="520" font-size="11" font-weight="700" letter-spacing="1.5" fill="#0e2440">REQUEST ACTIVITY</text>
+  <path d="M248 610 L300 590 L352 600 L404 570 L456 582 L508 556 L560 568 L612 548 L664 560 L716 540 L786 552" fill="none" stroke="#2457f5" stroke-width="2.5"/>
+  <path d="M248 624 L352 622 L456 618 L560 612 L664 620 L786 610" fill="none" stroke="#d8343e" stroke-width="2"/>
+
+  <!-- SQL Server databases, small (3) -->
+  <rect x="816" y="494" width="281" height="150" rx="14" fill="#ffffff" stroke="#e3e8f0"/>
+  <text x="834" y="520" font-size="11" font-weight="700" letter-spacing="1.5" fill="#0e2440">SQL SERVER DATABASES</text>
+  <g font-size="12.5" fill="#0e2440">
+    <text x="834" y="552">VPower_2_DB</text><text x="1050" y="552" fill="#d8343e">warning</text>
+    <text x="834" y="580">PC-DRAZAN-2023</text><text x="1050" y="580">ok</text>
+    <text x="834" y="608">sql-prod-01</text><text x="1050" y="608">ok</text>
+  </g>
+
+  <!-- Collector health, small (3) -->
+  <rect x="1109" y="494" width="281" height="150" rx="14" fill="#ffffff" stroke="#e3e8f0"/>
+  <text x="1127" y="520" font-size="11" font-weight="700" letter-spacing="1.5" fill="#0e2440">COLLECTOR HEALTH</text>
+  <g font-size="12.5" fill="#0e2440">
+    <circle cx="1133" cy="548" r="4.5" fill="#1f9d63"/><text x="1146" y="552">Built in · 10 s ago</text>
+    <circle cx="1133" cy="576" r="4.5" fill="#1f9d63"/><text x="1146" y="580">VPower · 12 s ago</text>
+    <circle cx="1133" cy="604" r="4.5" fill="#1f9d63"/><text x="1146" y="608">Direct Mind · 8 s ago</text>
+  </g>
+
+  <!-- Data flow, full (12) -->
+  <rect x="230" y="656" width="1160" height="150" rx="14" fill="#ffffff" stroke="#e3e8f0"/>
+  <text x="248" y="682" font-size="11" font-weight="700" letter-spacing="1.5" fill="#0e2440">DATA FLOW</text>
+  <text x="1294" y="682" font-size="12" fill="#2457f5">Full screen ›</text>
+  <g fill="#e9efff" stroke="#9fb4f0">
+    <path d="M300 712 C 420 712, 460 724, 580 724 L 580 756 C 460 756, 420 768, 300 768 Z"/>
+    <path d="M660 724 C 780 724, 820 708, 940 708 L 940 740 C 820 740, 780 756, 660 756 Z"/>
+    <path d="M660 740 C 780 740, 820 770, 940 770 L 940 786 C 820 786, 780 756, 660 756 Z" fill="#fdecee" stroke="#e7a0a6"/>
+  </g>
+  <g font-size="12" fill="#0e2440">
+    <text x="248" y="744">Browser</text><text x="590" y="744">shop-web → orders-api</text><text x="950" y="728">VPower_2_DB  1.1k/s</text><text x="950" y="782" fill="#d8343e">psp.bank.io  2.4% errors</text>
+  </g>
+
+  <text x="230" y="830" font-size="12" fill="#66748a">Advanced, 1440 px: 12 columns. Tiles: figures (full) · needs attention (tall) · dependency map (large) · applications (tall) · request activity (medium) · databases, collectors (small) · data flow (full).</text>
+</svg>

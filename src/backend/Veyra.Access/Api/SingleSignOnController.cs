@@ -181,13 +181,17 @@ public sealed class SingleSignOnController : ControllerBase
         }
 
         var rolesClaim = _options.CurrentValue.SingleSignOn.RolesClaim;
+        var groupsClaim = _options.CurrentValue.SingleSignOn.GroupsClaim;
 
         return new ProviderIdentity(
             subject.Issuer,
             subject.Value,
             principal.FindFirstValue("email") ?? principal.FindFirstValue("preferred_username"),
             principal.FindFirstValue("name"),
-            principal.FindAll(rolesClaim).Select(claim => claim.Value).ToList());
+            principal.FindAll(rolesClaim).Select(claim => claim.Value).ToList())
+        {
+            Groups = [.. principal.FindAll(groupsClaim).Select(claim => claim.Value).Distinct(StringComparer.Ordinal)],
+        };
     }
 
     // Only a path inside Veyra: never another site, so a link cannot use the sign-in to send someone elsewhere.

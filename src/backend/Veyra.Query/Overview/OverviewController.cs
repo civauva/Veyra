@@ -13,7 +13,7 @@ namespace Veyra.Query.Overview;
 /// </summary>
 [ApiController]
 [Route("api/v1/overview")]
-[Authorize(Policy = VeyraPolicies.Viewer)]
+[Authorize(Policy = AreaPolicies.OverviewView)]
 public sealed class OverviewController : ControllerBase
 {
     private readonly OverviewBuilder _builder;
@@ -22,15 +22,23 @@ public sealed class OverviewController : ControllerBase
 
     private readonly TimeProvider _clock;
 
+    private readonly ICallerAccess _access;
+
     /// <summary>Creates the controller. The Query module builds it, so its builder can stay internal.</summary>
     /// <param name="builder">Builds the Overview.</param>
     /// <param name="authorization">Decides whether the person is an Admin, who alone sees the agents.</param>
     /// <param name="clock">The clock that decides what now is, for a period that ends now.</param>
-    internal OverviewController(OverviewBuilder builder, IAuthorizationService authorization, TimeProvider clock)
+    /// <param name="access">The person's access, whose environments every figure keeps to (ADR 0047).</param>
+    internal OverviewController(
+        OverviewBuilder builder,
+        IAuthorizationService authorization,
+        TimeProvider clock,
+        ICallerAccess access)
     {
         _builder = builder;
         _authorization = authorization;
         _clock = clock;
+        _access = access;
     }
 
     /// <summary>The Overview of one environment, or of all of them, over one window.</summary>
@@ -46,10 +54,18 @@ public sealed class OverviewController : ControllerBase
     /// <param name="pipelines">
     /// The most pipelines to list, from 1 to 50: as many as fit in the screen's tile. 8 when omitted.
     /// </param>
+    /// <param name="tiles">
+    /// The tiles on the board, comma-separated, such as <c>figures,activity,pipelines</c> (ADR 0046): only their
+    /// parts are built, and the others are null. Every part when omitted.
+    /// </param>
     /// <param name="cancellationToken">Cancels the reads when the client goes away.</param>
     /// <returns>The Overview.</returns>
-    /// <response code="200">The Overview; its collectors are null for anyone but an Admin.</response>
-    /// <response code="400">The window is not positive or longer than 31 days, or a number of rows is out of range.</response>
+    /// <response code="200">
+    /// The Overview; its collectors are null for anyone but an Admin, and each part no tile asked for is null.
+    /// </response>
+    /// <response code="400">
+    /// The window is not positive or longer than 31 days, a number of rows is out of range, or a tile is unknown.
+    /// </response>
     [HttpGet]
     [ProducesResponseType<OverviewResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -60,6 +76,7 @@ public sealed class OverviewController : ControllerBase
         [FromQuery] DateTimeOffset? to,
         [FromQuery] int? databases,
         [FromQuery] int? pipelines,
+        [FromQuery] string? tiles,
         CancellationToken cancellationToken)
     {
         var span = new MetricSpan(range, from, to);
@@ -67,6 +84,13 @@ public sealed class OverviewController : ControllerBase
         if (MetricSpans.Refuse(this, span, _clock) is { } refused)
         {
             return refused;
+        }
+
+        if (OverviewParts.TryParse(tiles, out var parts) is { } unknown)
+        {
+            return Problem(
+                title: $"There is no tile called '{unknown}'.",
+                statusCode: StatusCodes.Status400BadRequest);
         }
 
         if (databases is < 1 or > OverviewRows.Most || pipelines is < 1 or > OverviewRows.Most)
@@ -82,6 +106,13 @@ public sealed class OverviewController : ControllerBase
 
         var admin = (await _authorization.AuthorizeAsync(User, VeyraPolicies.Admin)).Succeeded;
 
-        return Ok(await _builder.BuildAsync(environment, span, admin, rows, cancellationToken));
+        return Ok(await _builder.BuildAsync(
+            environment,
+            span,
+            admin,
+            rows,
+            _access.Current.Scope,
+            parts,
+            cancellationToken));
     }
 }

@@ -3,6 +3,26 @@ import { describe, expect, it } from "vitest";
 import { mayOpen, navFor, screenOf } from "./look";
 import { looks } from "./looks";
 import { routeById, routes } from "./routes";
+import type { Role } from "../api/types";
+import { adminAccess, sessionWith, supportAccess } from "../users/testAccess";
+
+/** A person of a server older than teams, whose role alone decides (ADR 0008). */
+function byRole(role: Role, mayReadAudit = false) {
+  return { role, mayReadAudit };
+}
+
+/** The routes that only Admins opened before teams. */
+const adminOnly = new Set([
+  "integrations",
+  "integration-new",
+  "integration",
+  "keys",
+  "users",
+  "team",
+  "person",
+  "notifications",
+  "settings",
+]);
 
 const lookList = Object.values(looks);
 
@@ -48,18 +68,32 @@ describe.each(lookList.map((look) => [look.id, look] as const))("the %s look", (
     expect(loadsWhenOpened(look.screens.home)).toBe(false);
   });
 
-  it("navFor_Viewer_LeavesOutAdminRoutesAndEmptyGroups", () => {
-    const groups = navFor(look, "Viewer");
+  it("navFor_ViewerWithoutAccess_LeavesOutAdminRoutesAndEmptyGroups", () => {
+    const groups = navFor(look, byRole("Viewer"));
     const shown = groups.flatMap((group) => group.items.map((item) => item.route.id));
 
     expect(groups.every((group) => group.items.length > 0)).toBe(true);
-    expect(shown.some((id) => routes.find((route) => route.id === id)?.admin)).toBe(false);
+    expect(shown.some((id) => adminOnly.has(id))).toBe(false);
+  });
+
+  it("navFor_PersonWithFewAreas_ListsOnlyTheirAreas", () => {
+    const shown = navFor(look, sessionWith("Viewer", supportAccess)).flatMap((group) =>
+      group.items.map((item) => item.route.id),
+    );
+
+    expect([...shown].sort()).toEqual(["alerts", "home", "incidents", "issues", "logs"]);
+  });
+
+  it("navFor_PersonInNoTeam_HasNoMenu", () => {
+    const nothing = { ...supportAccess, areas: {}, teams: [] };
+
+    expect(navFor(look, sessionWith("Editor", nothing))).toEqual([]);
   });
 });
 
 describe("the Forecast look's menu", () => {
   it("navFor_Admin_ListsTheScreensThenAdmin", () => {
-    const groups = navFor(looks.forecast, "Admin").map((group) => ({
+    const groups = navFor(looks.forecast, byRole("Admin")).map((group) => ({
       title: group.title,
       items: group.items.map((item) => `${item.label} ${item.route.path}`),
     }));
@@ -95,16 +129,38 @@ describe("the Forecast look's menu", () => {
     ]);
   });
 
-  it("navFor_Editor_HasNoAdminGroup", () => {
-    expect(navFor(looks.forecast, "Editor").map((group) => group.title)).toEqual([null]);
+  it("navFor_AdminWithAccess_ListsTheSameAsWithoutIt", () => {
+    expect(navFor(looks.forecast, sessionWith("Admin", adminAccess))).toEqual(navFor(looks.forecast, byRole("Admin")));
+  });
+
+  it("navFor_EditorWithoutAccess_HasNoAdminGroup", () => {
+    expect(navFor(looks.forecast, byRole("Editor")).map((group) => group.title)).toEqual([null]);
   });
 
   it("navFor_ViewerWhoMayReadTheAuditTrail_GetsOnlyTheAuditTrailOfAdmin", () => {
-    const admin = navFor(looks.forecast, "Viewer", true).find((group) => group.title === "Admin");
+    const admin = navFor(looks.forecast, byRole("Viewer", true)).find((group) => group.title === "Admin");
 
     expect(admin?.items.map((item) => item.route.path)).toEqual(["/audit"]);
-    expect(mayOpen(routeById("audit"), "Editor")).toBe(false);
-    expect(mayOpen(routeById("audit"), "Admin")).toBe(true);
-    expect(mayOpen(routeById("settings"), "Viewer", true)).toBe(false);
+    expect(mayOpen(routeById("audit"), byRole("Editor"))).toBe(false);
+    expect(mayOpen(routeById("audit"), byRole("Admin"))).toBe(true);
+    expect(mayOpen(routeById("settings"), byRole("Viewer", true))).toBe(false);
+  });
+
+  it("navFor_TeamThatOpensUsersAndSettingsToView_ListsThemForAViewer", () => {
+    const access = { ...supportAccess, areas: { users: "view" as const, settings: "view" as const } };
+    const admin = navFor(looks.forecast, sessionWith("Viewer", access)).find((group) => group.title === "Admin");
+
+    expect(admin?.items.map((item) => item.route.path)).toEqual(["/keys", "/users", "/notifications", "/settings"]);
+  });
+});
+
+describe("mayOpen", () => {
+  it("mayOpen_DetailRoutes_FollowTheirArea", () => {
+    const session = sessionWith("Viewer", supportAccess);
+
+    expect(mayOpen(routeById("alert"), session)).toBe(true);
+    expect(mayOpen(routeById("trace"), session)).toBe(false);
+    expect(mayOpen(routeById("team"), session)).toBe(false);
+    expect(mayOpen(routeById("account"), session)).toBe(true);
   });
 });

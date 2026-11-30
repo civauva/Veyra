@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,14 +19,17 @@ using Veyra.Access.About;
 using Veyra.Access.Api;
 using Veyra.Access.History;
 using Veyra.Access.Keys;
+using Veyra.Access.Overview;
 using Veyra.Access.SecondFactor;
 using Veyra.Access.Sessions;
 using Veyra.Access.Settings;
 using Veyra.Access.Setup;
 using Veyra.Access.SingleSignOn;
+using Veyra.Access.Teams;
 using Veyra.Access.Users;
 using Veyra.Access.Views;
 using Veyra.Core;
+using Veyra.Core.Audit;
 using Veyra.Core.Maintenance;
 using Veyra.Core.Schema;
 using Veyra.Core.Security;
@@ -96,6 +100,11 @@ public static class AccessServiceCollectionExtensions
         services.AddSingleton<IPasswordHasher<AccessUser>, PasswordHasher<AccessUser>>();
         services.AddSingleton<PasswordPolicy>();
         services.AddSingleton<UserStore>();
+        services.AddSingleton<TeamStore>();
+        services.AddSingleton<AccessCache>();
+        services.AddSingleton<TeamService>();
+        services.AddHttpContextAccessor();
+        services.AddSingleton<ICallerAccess, HttpCallerAccess>();
         services.AddSingleton<UserService>();
         services.AddSingleton<AuditReaders>();
         services.AddSingleton<SignInService>();
@@ -117,6 +126,8 @@ public static class AccessServiceCollectionExtensions
         services.AddSingleton<UserDirectory>();
         services.AddSingleton<SavedViewStore>();
         services.AddSingleton<SavedViewService>();
+        services.AddSingleton<OverviewLayoutStore>();
+        services.AddSingleton<OverviewLayoutService>();
         services.AddSingleton<AccessCleanup>();
         services.AddHostedService<AccessCleanupService>();
         services.AddSingleton<SetupService>();
@@ -150,6 +161,9 @@ public static class AccessServiceCollectionExtensions
     // module builds its controllers itself. The host must call AddControllersAsServices() for MVC to use these.
     private static void AddControllers(IServiceCollection services)
     {
+        // Every request that names an environment the person does not see answers 404 (ADR 0047).
+        services.Configure<MvcOptions>(options => options.Filters.Add<EnvironmentScopeFilter>());
+
         services.AddTransient(provider => new SetupController(provider.GetRequiredService<SetupService>()));
         services.AddTransient(provider => new SessionController(
             provider.GetRequiredService<SignInService>(),
@@ -158,18 +172,30 @@ public static class AccessServiceCollectionExtensions
             provider.GetRequiredService<UserService>(),
             provider.GetRequiredService<UserStore>(),
             provider.GetRequiredService<IAntiforgery>(),
-            provider.GetRequiredService<IOptionsMonitor<AccessOptions>>()));
+            provider.GetRequiredService<IOptionsMonitor<AccessOptions>>(),
+            provider.GetRequiredService<AccessCache>()));
         services.AddTransient(provider => new SingleSignOnController(
             provider.GetRequiredService<ProviderSignIn>(),
             provider.GetRequiredService<SessionService>(),
             provider.GetRequiredService<SingleSignOnTests>(),
             provider.GetRequiredService<IOptionsMonitor<AccessOptions>>()));
+        services.AddTransient(provider => new PreviewController(
+            provider.GetRequiredService<UserStore>(),
+            provider.GetRequiredService<AccessCache>(),
+            provider.GetRequiredService<IAuditWriter>(),
+            provider.GetRequiredService<IOptionsMonitor<AccessOptions>>(),
+            provider.GetRequiredService<TimeProvider>()));
+        services.AddTransient(provider => new TeamsController(
+            provider.GetRequiredService<TeamService>(),
+            provider.GetRequiredService<UserStore>(),
+            provider.GetRequiredService<AccessCache>()));
         services.AddTransient(provider => new UsersController(
             provider.GetRequiredService<UserService>(),
             provider.GetRequiredService<UserDirectory>(),
             provider.GetRequiredService<SecondFactorService>(),
             provider.GetRequiredService<SessionService>(),
             provider.GetRequiredService<AuditReaders>(),
+            provider.GetRequiredService<TeamService>(),
             provider.GetRequiredService<TimeProvider>()));
         services.AddTransient(provider => new AccountController(
             provider.GetRequiredService<UserDirectory>(),
@@ -181,8 +207,12 @@ public static class AccessServiceCollectionExtensions
         services.AddTransient(provider => new BrowserAppsController(
             provider.GetRequiredService<BrowserAppService>(),
             provider.GetRequiredService<IBrowserTraffic>()));
-        services.AddTransient(provider => new SettingsController(provider.GetRequiredService<SettingsService>()));
+        services.AddTransient(provider => new SettingsController(
+            provider.GetRequiredService<SettingsService>(),
+            provider.GetRequiredService<ICallerAccess>()));
         services.AddTransient(provider => new ViewsController(provider.GetRequiredService<SavedViewService>()));
+        services.AddTransient(provider => new OverviewLayoutController(
+            provider.GetRequiredService<OverviewLayoutService>()));
         services.AddTransient(provider => new ClearTelemetryController(
             provider.GetServices<ITelemetryClearer>(),
             provider.GetRequiredService<IMonitoringHistory>(),
@@ -286,7 +316,29 @@ public static class AccessServiceCollectionExtensions
             .AddPolicy(VeyraPolicies.Audit, policy => policy.RequireAuthenticatedUser().RequireAssertion(context =>
                 context.User.Role() == VeyraRole.Admin
                 || context.User.HasClaim(VeyraPolicies.AuditorClaimType, "true")));
+
+        // One policy per area and level, and the Simple view's limit (ADR 0047), all read from the access the
+        // session check computed for the request.
+        var builder = services.AddAuthorizationBuilder();
+
+        foreach (var area in AccessAreas.All)
+        {
+            foreach (var level in new[] { AreaLevel.View, AreaLevel.Edit })
+            {
+                builder.AddPolicy(AccessAreas.Policy(area, level), policy => policy.RequireAuthenticatedUser()
+                    .RequireAssertion(context => CallerOf(context).May(area, level)));
+            }
+        }
+
+        builder.AddPolicy(AreaPolicies.AdvancedView, policy => policy.RequireAuthenticatedUser()
+            .RequireAssertion(context => !CallerOf(context).SimpleOnly));
     }
+
+    // In endpoint routing the resource being authorized is the request itself.
+    private static CallerAccess CallerOf(AuthorizationHandlerContext context) =>
+        context.Resource is HttpContext http
+            ? http.RequestServices.GetRequiredService<ICallerAccess>().Current
+            : CallerAccess.Nobody;
 
     private static void AddAntiforgery(IServiceCollection services)
     {

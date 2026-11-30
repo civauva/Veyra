@@ -176,7 +176,14 @@ public class ViewsEndpointTests(PostgresFixture postgres)
     {
         using var created = await admin.PostAsJsonAsync(
             "/api/v1/users",
-            new { email, displayName, role = "Viewer", password = _password });
+            new
+            {
+                email,
+                displayName,
+                role = "Viewer",
+                password = _password,
+                teams = new[] { VeyraApiFactory.EveryoneTeam },
+            });
         created.EnsureSuccessStatusCode();
 
         return await factory.CreateSignedInClientAsync(email, _password);

@@ -1,5 +1,6 @@
 using Veyra.Core.Alerts;
 using Veyra.Core.Metrics;
+using Veyra.Core.Security;
 using Veyra.Query.Incidents.Api;
 
 namespace Veyra.Query.Incidents;
@@ -187,6 +188,25 @@ internal static class IncidentComponents
         ArgumentNullException.ThrowIfNull(subject);
 
         return subject.Kind == AlertBlockKind.Container ? subject : subject with { Part = null };
+    }
+
+    /// <summary>The components of blocks the person sees (ADR 0047); the others are left out.</summary>
+    /// <param name="components">The components.</param>
+    /// <param name="environment">The environment of the incident or alert, which its blocks share.</param>
+    /// <param name="scope">What the person sees.</param>
+    /// <returns>The components they see.</returns>
+    public static IReadOnlyList<IncidentComponentResponse> Seen(
+        IReadOnlyList<IncidentComponentResponse> components,
+        string? environment,
+        ReadScope scope)
+    {
+        ArgumentNullException.ThrowIfNull(components);
+        ArgumentNullException.ThrowIfNull(scope);
+
+        return scope.Blocks is null
+            ? components
+            : [.. components.Where(component =>
+                scope.SeesBlock($"{component.Block.Kind}:{environment}:{component.Block.Name}"))];
     }
 
     // The worst open alert decides, as on the home (ADR 0007); without one, a block that stopped sending is silent.

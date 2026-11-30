@@ -4,12 +4,15 @@ import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type * as client from "../api/client";
+import type { Session } from "../api/types";
 import { api } from "../api/client";
 import { hostsList, servicesList } from "../resources/testResources";
 import { focusOf, shopCatalog, shopTopology } from "../topology/testTopology";
 import { busyFlow } from "../dataflow/testDataFlow";
 import { availabilityWords, OverviewScreen } from "./OverviewScreen";
-import { overview } from "./testOverview";
+import { overview, overviewLayout } from "./testOverview";
+import { SignedIn } from "../test/signedIn";
+import { adminAccess, sessionWith, supportAccess } from "../users/testAccess";
 
 vi.mock("../api/client", async (importOriginal) => {
   const original = await importOriginal<typeof client>();
@@ -18,6 +21,10 @@ vi.mock("../api/client", async (importOriginal) => {
     ...original,
     api: {
       overview: vi.fn(),
+      overviewLayout: vi.fn(),
+      saveOverviewLayout: vi.fn(),
+      resetOverviewLayout: vi.fn(),
+      saveOverviewDefault: vi.fn(),
       resourceServices: vi.fn(),
       resourceHosts: vi.fn(),
       topology: vi.fn(),
@@ -27,16 +34,19 @@ vi.mock("../api/client", async (importOriginal) => {
   };
 });
 
-function renderOverview(path = "/") {
+function renderOverview(path = "/", session: Session = sessionWith("Admin", adminAccess)) {
   return render(
     <MemoryRouter initialEntries={[path]}>
-      <OverviewScreen />
+      <SignedIn session={session}>
+        <OverviewScreen />
+      </SignedIn>
     </MemoryRouter>,
   );
 }
 
 beforeEach(() => {
   vi.mocked(api.overview).mockResolvedValue(overview);
+  vi.mocked(api.overviewLayout).mockResolvedValue(overviewLayout());
   vi.mocked(api.resourceServices).mockResolvedValue(servicesList);
   vi.mocked(api.resourceHosts).mockResolvedValue(hostsList);
   vi.mocked(api.topology).mockImplementation((params) => {
@@ -73,6 +83,8 @@ describe("OverviewScreen", () => {
   });
 
   it("OverviewScreen_Pipelines_FailedFirstAndCollectorsWithoutAnInventedQueue", async () => {
+    // Veyra's plumbing is on the Advanced board only (ADR 0046).
+    localStorage.setItem("veyra.view", "advanced");
     renderOverview();
 
     const pipelines = await screen.findByRole("region", { name: "Pipeline executions" });
@@ -93,6 +105,8 @@ describe("OverviewScreen", () => {
   });
 
   it("OverviewScreen_Collectors_ShowEachStateInItsOwnColour", async () => {
+    // Veyra's plumbing is on the Advanced board only (ADR 0046).
+    localStorage.setItem("veyra.view", "advanced");
     renderOverview();
 
     const collectors = await screen.findByRole("region", { name: "Collector health" });
@@ -120,6 +134,8 @@ describe("OverviewScreen", () => {
   });
 
   it("OverviewScreen_Panels_OpenTheirFullScreensFromTheirTitles", async () => {
+    // Veyra's plumbing is on the Advanced board only (ADR 0046).
+    localStorage.setItem("veyra.view", "advanced");
     renderOverview();
 
     await screen.findByText("1.24M");
@@ -140,6 +156,8 @@ describe("OverviewScreen", () => {
   });
 
   it("OverviewScreen_Collectors_EachRowOpensTheAgents", async () => {
+    // Veyra's plumbing is on the Advanced board only (ADR 0046).
+    localStorage.setItem("veyra.view", "advanced");
     renderOverview();
 
     const collectors = await screen.findByRole("region", { name: "Collector health" });
@@ -158,13 +176,30 @@ describe("OverviewScreen", () => {
   });
 
   it("OverviewScreen_NotAnAdmin_SaysWhereAgentsAreListed", async () => {
+    // Veyra's plumbing is on the Advanced board only (ADR 0046).
+    localStorage.setItem("veyra.view", "advanced");
     vi.mocked(api.overview).mockResolvedValue({ ...overview, collectors: null });
     renderOverview();
 
     expect(await screen.findByText("Agents are listed for Admins, on Settings → Agents.")).toBeVisible();
   });
 
+  it("OverviewScreen_IngestionLeftOut_SaysWhyInItsTile", async () => {
+    // Ingestion is counted per environment, so the server leaves it out for someone who sees some blocks (ADR 0047);
+    // the tile keeps its place on the Advanced board (ADR 0046) and says why it is empty.
+    localStorage.setItem("veyra.view", "advanced");
+    vi.mocked(api.overview).mockResolvedValue({ ...overview, ingestion: null });
+    renderOverview();
+
+    await screen.findByText("1.24M");
+    const tile = screen.getByRole("region", { name: "Telemetry ingestion" });
+
+    expect(tile).toHaveTextContent("not shown to teams that see only some blocks");
+  });
+
   it("OverviewScreen_EveryTile_ExplainsItself", async () => {
+    // Veyra's plumbing is on the Advanced board only (ADR 0046).
+    localStorage.setItem("veyra.view", "advanced");
     renderOverview();
 
     await screen.findByText("1.24M");
@@ -187,103 +222,249 @@ describe("OverviewScreen", () => {
     expect(strip).toHaveTextContent("3 degraded paths");
     expect(strip).toHaveTextContent("orders-api → orders-db · 6.2% errors");
     expect(strip).toHaveTextContent("9 blocks healthy");
-    expect(screen.queryByRole("tab", { name: "Topology" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
   });
 
-  it("OverviewScreen_SimpleStrip_OpensTheMapInAdvanced", async () => {
+  it("OverviewScreen_SimpleStrip_OpensTheMapExpandedInAdvanced", async () => {
     const user = userEvent.setup();
     renderOverview();
 
     await user.click(await screen.findByRole("button", { name: "Open the map in Advanced →" }));
 
     expect(localStorage.getItem("veyra.view")).toBe("advanced");
-    expect(await screen.findByRole("tab", { name: "Topology" })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByRole("region", { name: "Topology map" })).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: /^orders-api,/ })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Figures" })).not.toBeInTheDocument();
   });
 
-  it("OverviewScreen_Advanced_SwitchesBetweenTheBoardAndTheMap", async () => {
+  it("OverviewScreen_Advanced_IsOnePageWithTheMapAndTheFlowAsTiles", async () => {
     localStorage.setItem("veyra.view", "advanced");
-    const user = userEvent.setup();
     renderOverview();
 
-    expect(await screen.findByRole("tab", { name: "Board" })).toHaveAttribute("aria-selected", "true");
-    expect(await screen.findByRole("region", { name: "Figures" })).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Topology" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Dependency map" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Data flow" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Figures" })).toBeInTheDocument();
+    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+    expect(vi.mocked(api.overview).mock.calls.at(-1)?.[4]).toContain("topology");
+  });
 
-    await user.click(screen.getByRole("tab", { name: "Topology" }));
+  it("OverviewScreen_ExpandTheMap_GrowsItOverTheBoardAndCloseReturns", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    const user = userEvent.setup();
+    renderOverview("/?range=1h");
+
+    await user.click(await screen.findByRole("button", { name: "Expand Dependency map" }));
 
     expect(await screen.findByRole("region", { name: "Topology map" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^orders-api,/ })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Figures" })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("tab", { name: "Board" }));
+    await user.click(screen.getByRole("button", { name: "Close" }));
 
     expect(await screen.findByRole("region", { name: "Figures" })).toBeInTheDocument();
   });
 
-  it("OverviewScreen_TopologyTabInTheAddress_OpensTheMap", async () => {
+  it("OverviewScreen_EscapeInTheExpandedView_ReturnsToTheBoard", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    const user = userEvent.setup();
+    renderOverview("/?expand=dataFlow");
+    await screen.findByRole("button", { name: "Pause" });
+
+    await user.keyboard("{Escape}");
+
+    expect(await screen.findByRole("region", { name: "Figures" })).toBeInTheDocument();
+  });
+
+  it("OverviewScreen_TabAddressOfBefore_OpensTheMapExpanded", async () => {
     localStorage.setItem("veyra.view", "advanced");
     renderOverview("/?tab=topology&range=1h");
 
     expect(await screen.findByRole("button", { name: /^orders-api,/ })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Topology" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("heading", { name: "Dependency map" })).toBeInTheDocument();
   });
 
-  it("OverviewScreen_EditingTheMap_MarksTheHeader", async () => {
+  it("OverviewScreen_EditingTheExpandedMap_MarksTheHeaderAndKeepsItOpen", async () => {
     vi.mocked(api.topologyCatalog).mockResolvedValue(shopCatalog);
     localStorage.setItem("veyra.view", "advanced");
     const user = userEvent.setup();
-    renderOverview("/?tab=topology&range=1h");
+    renderOverview("/?expand=topology&range=1h");
 
     expect(screen.queryByText("Editing")).not.toBeInTheDocument();
 
     await user.click(await screen.findByRole("button", { name: "Edit topology" }));
 
     expect(await screen.findByText("Editing")).toBeInTheDocument();
-    expect(screen.getByText("Editors and Admins can edit · Save applies it for everyone")).toBeInTheDocument();
+    expect(screen.getByText("Only Admins can edit · Save applies it for everyone")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Close" })).toBeDisabled();
 
     await user.click(screen.getByRole("button", { name: "Cancel" }));
 
     expect(screen.queryByText("Editing")).not.toBeInTheDocument();
   });
 
-  it("OverviewScreen_DataFlowTab_ShowsTheFlowWithItsTools", async () => {
+  it("OverviewScreen_ExpandedDataFlow_ShowsTheFlowWithItsTools", async () => {
     localStorage.setItem("veyra.view", "advanced");
-    const user = userEvent.setup();
-    renderOverview("/?range=1h");
+    renderOverview("/?expand=dataFlow&range=1h");
 
-    await user.click(await screen.findByRole("tab", { name: "Data flow" }));
-
-    expect(screen.getByRole("tab", { name: "Data flow" })).toHaveAttribute("aria-selected", "true");
     expect(await screen.findByRole("region", { name: "Data flow" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Pause" })).toBeInTheDocument();
     expect(screen.getByText("How telemetry moves through Veyra itself.")).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Figures" })).not.toBeInTheDocument();
   });
 
-  it("OverviewScreen_Tabs_MoveWithTheArrowKeys", async () => {
-    localStorage.setItem("veyra.view", "advanced");
-    const user = userEvent.setup();
-    renderOverview("/?tab=topology");
-
-    const topology = await screen.findByRole("tab", { name: "Topology" });
-    topology.focus();
-    await user.keyboard("{ArrowRight}");
-
-    expect(screen.getByRole("tab", { name: "Data flow" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("tab", { name: "Data flow" })).toHaveFocus();
-
-    await user.keyboard("{ArrowRight}");
-
-    expect(screen.getByRole("tab", { name: "Board" })).toHaveAttribute("aria-selected", "true");
-  });
-
-  it("OverviewScreen_SimpleView_KeepsNoDataFlowTab", async () => {
-    renderOverview("/?tab=flow");
+  it("OverviewScreen_SimpleView_KeepsNoDataFlow", async () => {
+    renderOverview("/?expand=dataFlow");
 
     expect(await screen.findByRole("region", { name: "Figures" })).toBeInTheDocument();
-    expect(screen.queryByRole("tab", { name: "Data flow" })).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Data flow" })).not.toBeInTheDocument();
     expect(api.dataFlow).not.toHaveBeenCalled();
+  });
+});
+
+describe("OverviewScreen and teams (ADR 0047)", () => {
+  it("OverviewScreen_TopologyAndDataFlowClosed_LeavesOutTheirTilesAndTheStrip", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    const closed = { ...supportAccess, simpleOnly: false };
+    renderOverview("/?expand=topology&range=1h", sessionWith("Viewer", closed));
+
+    expect(await screen.findByRole("region", { name: "Figures" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Dependency map" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Data flow" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Topology map" })).not.toBeInTheDocument();
+    expect(api.topology).not.toHaveBeenCalled();
+    expect(api.dataFlow).not.toHaveBeenCalled();
+  });
+
+  it("OverviewScreen_OnlyTheDataFlowClosed_KeepsTheMapTile", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    const access = { ...adminAccess, isAdmin: false, areas: { ...adminAccess.areas, "data-flow": "none" as const } };
+    renderOverview("/", sessionWith("Editor", access));
+
+    expect(await screen.findByRole("region", { name: "Dependency map" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Data flow" })).not.toBeInTheDocument();
+    expect(api.dataFlow).not.toHaveBeenCalled();
+  });
+
+  it("OverviewScreen_MetricsClosed_LeavesOutTheLists", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    const access = { ...adminAccess, isAdmin: false, areas: { ...adminAccess.areas, metrics: "none" as const } };
+    renderOverview("/", sessionWith("Viewer", access));
+
+    expect(await screen.findByRole("region", { name: "Figures" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Applications" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Infrastructure" })).not.toBeInTheDocument();
+    expect(api.resourceServices).not.toHaveBeenCalled();
+  });
+
+  it("OverviewScreen_KeptToSimple_ShowsNoTopologyStrip", async () => {
+    localStorage.setItem("veyra.view", "simple");
+    const access = { ...adminAccess, isAdmin: false, simpleOnly: true };
+    renderOverview("/", sessionWith("Viewer", access));
+
+    expect(await screen.findByRole("region", { name: "Figures" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Topology" })).not.toBeInTheDocument();
+    expect(api.topology).not.toHaveBeenCalled();
+  });
+});
+
+describe("OverviewScreen tiles (ADR 0046)", () => {
+  it("OverviewScreen_Simple_ShowsVeyrasShortBoardAndReadsOnlyItsTiles", async () => {
+    renderOverview();
+
+    expect(await screen.findByRole("region", { name: "Applications" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Collector health" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Pipeline executions" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Customize" })).not.toBeInTheDocument();
+    expect(api.overviewLayout).not.toHaveBeenCalled();
+    expect(vi.mocked(api.overview).mock.calls.at(-1)?.[4]).toEqual([
+      "figures",
+      "needs",
+      "activity",
+      "applications",
+      "infrastructure",
+      "databases",
+    ]);
+  });
+
+  it("OverviewScreen_Advanced_ShowsThePersonsOwnBoardAtItsSizes", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    vi.mocked(api.overviewLayout).mockResolvedValue(
+      overviewLayout(
+        [
+          { tile: "activity", size: "wide" },
+          { tile: "pipelines", size: "small" },
+        ],
+        "own",
+      ),
+    );
+    const { container } = renderOverview();
+
+    expect(await screen.findByRole("region", { name: "Pipeline executions" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Applications" })).not.toBeInTheDocument();
+    expect(container.querySelector('[data-tile="activity"]')).toHaveAttribute("data-size", "wide");
+    expect(vi.mocked(api.overview).mock.calls.at(-1)?.[4]).toEqual(["activity", "pipelines"]);
+  });
+
+  it("OverviewScreen_Customize_ResizesMovesRemovesAddsAndSaves", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    const user = userEvent.setup();
+    vi.mocked(api.overviewLayout).mockResolvedValue(
+      overviewLayout(
+        [
+          { tile: "figures", size: "full" },
+          { tile: "needs", size: "small" },
+          { tile: "activity", size: "small" },
+        ],
+        "own",
+      ),
+    );
+    vi.mocked(api.saveOverviewLayout).mockImplementation((tiles) => Promise.resolve(overviewLayout(tiles, "own")));
+    renderOverview();
+    await screen.findByRole("region", { name: "Request activity" });
+
+    await user.click(screen.getByRole("button", { name: "Customize" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Size of Request activity" }), "wide");
+    await user.click(screen.getByRole("button", { name: "Move Needs attention later" }));
+    await user.click(screen.getByRole("button", { name: "Remove Figures" }));
+    await user.click(
+      within(screen.getByRole("region", { name: "Add a tile" })).getByRole("button", { name: /Collector health/ }),
+    );
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(api.saveOverviewLayout).toHaveBeenCalledWith([
+      { tile: "activity", size: "wide" },
+      { tile: "needs", size: "small" },
+      { tile: "collectors", size: "small" },
+    ]);
+    expect(await screen.findByRole("button", { name: "Customize" })).toBeInTheDocument();
+    expect(screen.queryByRole("toolbar", { name: "Customize the Overview" })).not.toBeInTheDocument();
+  });
+
+  it("OverviewScreen_CustomizeCancel_KeepsTheSavedBoard", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    const user = userEvent.setup();
+    renderOverview();
+    await screen.findByRole("region", { name: "Collector health" });
+
+    await user.click(screen.getByRole("button", { name: "Customize" }));
+    await user.click(screen.getByRole("button", { name: "Remove Collector health" }));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(await screen.findByRole("region", { name: "Collector health" })).toBeInTheDocument();
+    expect(api.saveOverviewLayout).not.toHaveBeenCalled();
+  });
+
+  it("OverviewScreen_Customize_OffersOnlyTheSizesATileIsMadeFor", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    const user = userEvent.setup();
+    renderOverview();
+    await screen.findByRole("region", { name: "Figures" });
+
+    await user.click(screen.getByRole("button", { name: "Customize" }));
+
+    const sizes = within(screen.getByRole("combobox", { name: "Size of Figures" })).getAllByRole("option");
+    expect(sizes.map((option) => option.getAttribute("value"))).toEqual(["full", "medium"]);
+    expect(screen.getByRole("button", { name: "Move Figures earlier" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
   });
 });

@@ -8,6 +8,7 @@ import { api, ApiError } from "../api/client";
 import type { SettingsReview } from "../api/types";
 import { App } from "../app/App";
 import { SessionProvider } from "../session/SessionProvider";
+import { previewSession, sessionWith, settingsViewerAccess } from "../users/testAccess";
 import { listingOf, settingsHistory, settingsPage } from "./testSettings";
 
 vi.mock("../api/client", async (importOriginal) => {
@@ -433,5 +434,64 @@ describe("SettingsScreen", () => {
 
     expect(api.clearTelemetry).toHaveBeenCalledWith(window.location.hostname);
     expect(await within(panel).findByRole("status")).toHaveTextContent("Cleared.");
+  });
+
+  describe("for a person who may only read Settings (ADR 0047)", () => {
+    const viewer = { ...sessionWith("Editor", settingsViewerAccess), look: admin.look };
+
+    it("shows every value with its control switched off, and the notice that only Admins change them", async () => {
+      localStorage.setItem("veyra.view", "advanced");
+      vi.mocked(api.currentSession).mockResolvedValue(viewer);
+      renderAt("/settings?section=Rules");
+
+      const field = await screen.findByRole("textbox", { name: "Error rate, Caution from" });
+      expect(field).toHaveValue("1");
+      expect(field).toBeDisabled();
+      expect(screen.getByRole("note")).toHaveTextContent("Only Admins change these settings.");
+      expect(screen.getByRole("switch", { name: "Error rate, On" })).toBeChecked();
+      expect(screen.getByRole("switch", { name: "Error rate, On" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Reset Warning from to 3 s" })).toBeDisabled();
+      expect(screen.queryByRole("button", { name: "Export" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Import" })).not.toBeInTheDocument();
+      // Reading the history changes nothing, so it stays.
+      expect(screen.getByRole("button", { name: "History" })).toBeEnabled();
+    });
+
+    it("lists the history without Revert", async () => {
+      const user = userEvent.setup();
+      vi.mocked(api.currentSession).mockResolvedValue(viewer);
+      renderAt();
+
+      await user.click(await screen.findByRole("button", { name: "History" }));
+
+      const history = await screen.findByRole("complementary", { name: "Settings history" });
+      expect(within(history).getByText("3 s → 2 s")).toBeVisible();
+      expect(within(history).queryByRole("button", { name: /^Revert/ })).not.toBeInTheDocument();
+    });
+
+    it("leaves out Clear all telemetry", async () => {
+      vi.mocked(api.currentSession).mockResolvedValue(viewer);
+      renderAt("/settings?section=Data");
+
+      expect(await screen.findByRole("textbox", { name: "Logs, Keep" })).toBeDisabled();
+      expect(screen.queryByRole("button", { name: "Clear all telemetry" })).not.toBeInTheDocument();
+    });
+
+    it("says that a preview changes nothing", async () => {
+      vi.mocked(api.currentSession).mockResolvedValue({ ...previewSession(), look: admin.look });
+      renderAt();
+
+      expect(await screen.findByRole("textbox", { name: "Logs, Keep" })).toBeDisabled();
+      expect(screen.getByRole("note")).toHaveTextContent("Read-only preview — nothing can be changed.");
+    });
+
+    it("keeps every control and no notice for an Admin", async () => {
+      renderAt();
+
+      expect(await screen.findByRole("textbox", { name: "Logs, Keep" })).toBeEnabled();
+      expect(screen.queryByRole("note")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Export" })).toBeVisible();
+      expect(screen.getByRole("button", { name: "Clear all telemetry" })).toBeInTheDocument();
+    });
   });
 });

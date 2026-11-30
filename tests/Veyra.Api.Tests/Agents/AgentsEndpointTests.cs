@@ -107,7 +107,14 @@ public sealed class AgentsEndpointTests(PostgresFixture postgres) : IDisposable
         using var admin = await factory.CreateAdminClientAsync();
         using var user = await admin.PostAsJsonAsync(
             "/api/v1/users",
-            new { email = "viewer@example.com", displayName = "Viewer", role = "Viewer", password = _password });
+            new
+            {
+                email = "viewer@example.com",
+                displayName = "Viewer",
+                role = "Viewer",
+                password = _password,
+                teams = new[] { VeyraApiFactory.EveryoneTeam },
+            });
         user.EnsureSuccessStatusCode();
         using var viewer = await factory.CreateSignedInClientAsync("viewer@example.com", _password);
 
@@ -292,7 +299,14 @@ public sealed class AgentsEndpointTests(PostgresFixture postgres) : IDisposable
         using var admin = await factory.CreateAdminClientAsync();
         using var user = await admin.PostAsJsonAsync(
             "/api/v1/users",
-            new { email = "user@example.com", displayName = "User", role, password = _password });
+            new
+            {
+                email = "user@example.com",
+                displayName = "User",
+                role,
+                password = _password,
+                teams = new[] { VeyraApiFactory.EveryoneTeam },
+            });
         user.EnsureSuccessStatusCode();
         using var client = await factory.CreateSignedInClientAsync("user@example.com", _password);
 

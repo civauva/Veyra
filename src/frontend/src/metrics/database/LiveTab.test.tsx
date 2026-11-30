@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type * as client from "../../api/client";
 import { api } from "../../api/client";
+import { hiddenMarker } from "../../ui/hidden";
 import { LiveTab } from "./LiveTab";
 import { liveQuietView, liveView } from "./testDatabase";
 
@@ -102,5 +103,29 @@ describe("LiveTab", () => {
 
     expect(await screen.findByText("nobody waits")).toBeVisible();
     expect(screen.queryByRole("heading", { name: "Who waits for whom" })).not.toBeInTheDocument();
+  });
+});
+
+describe("LiveTab for a person whose teams hide SQL text", () => {
+  it("LiveTab_StatementHidden_DrawsTheMarkerAndOffersNothingToCopy", async () => {
+    // The server replaces each statement's text before the answer leaves Veyra (ADR 0047); the names it derives stay.
+    const hide = <T extends { text: string }>(session: T): T => ({ ...session, text: hiddenMarker });
+    vi.mocked(api.databaseLive).mockResolvedValue({
+      ...liveView,
+      running: liveView.running.map(hide),
+      sessions: liveView.sessions.map(hide),
+      chained: liveView.chained.map(hide),
+    });
+    const user = userEvent.setup();
+    renderTab(false);
+
+    const running = await screen.findByRole("region", { name: "Running now" });
+    expect(within(running).getByText("Monthly sales by region")).toBeVisible();
+    await user.click(within(running).getByRole("button", { name: /Monthly sales by region/ }));
+
+    const panel = screen.getByRole("dialog");
+    expect(within(panel).getByText(hiddenMarker)).toHaveClass("hidden-value");
+    expect(panel).not.toHaveTextContent("EXEC dbo.MonthlyReport");
+    expect(within(panel).queryByRole("button", { name: "Copy the statement" })).not.toBeInTheDocument();
   });
 });

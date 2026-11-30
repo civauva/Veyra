@@ -14,6 +14,7 @@ import { clock, doingWords, programName, shortCount } from "./liveFormat";
 import { FilterChip, FindingActions, LiveTile, WaitPill } from "./liveParts";
 import { SelectedSession } from "./selectedSession";
 import { SessionPanel } from "./SessionPanel";
+import { SensitiveText } from "../../ui/HiddenValue";
 
 /**
  * How often the Live tab asks again. The agent reads every 30 seconds by default, and as often as every 10 when an
@@ -667,7 +668,7 @@ function Advanced({ live, filters, onSession, block }: ViewProps & { block: stri
                     </td>
                     <td data-label="Statement">
                       <button type="button" className="live-text" onClick={() => onSession(session.id)}>
-                        {session.text}
+                        <SensitiveText value={session.text} />
                       </button>
                     </td>
                   </tr>
@@ -769,7 +770,7 @@ function TreeNode({ node, byId, waits, filters, onSession }: TreeNodeProps) {
           </span>
           {session && (
             <button type="button" className="live-text" onClick={() => onSession(session.id)}>
-              {session.text}
+              <SensitiveText value={session.text} />
             </button>
           )}
         </div>

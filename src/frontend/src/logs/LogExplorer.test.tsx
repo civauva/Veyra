@@ -6,6 +6,9 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import type * as client from "../api/client";
 import { api } from "../api/client";
 import type { LogEntry } from "../api/types";
+import { SignedIn } from "../test/signedIn";
+import { hiddenMarker } from "../ui/hidden";
+import { sessionWith, supportAccess } from "../users/testAccess";
 import { LogExplorer } from "./LogExplorer";
 
 vi.mock("../api/client", async (importOriginal) => {
@@ -408,5 +411,60 @@ describe("LogExplorer", () => {
     renderExplorer();
 
     expect(await screen.findByText(/No records match/)).toBeInTheDocument();
+  });
+});
+
+describe("LogExplorer for a person whose teams hide sensitive data", () => {
+  /** Someone whose teams hide log bodies and request details (ADR 0047), as the server says in the session. */
+  const limited = sessionWith("Viewer", { ...supportAccess, showLogBodies: false, showRequestDetails: false });
+
+  /** A record as the server sends it to that person: the body replaced, the attributes cut to the allowlist. */
+  const hidden = entry({
+    id: 3,
+    severity: "Error",
+    body: hiddenMarker,
+    serviceName: "payments-gateway",
+    attributes: { "http.route": "/checkout/confirm" },
+    attributesHidden: true,
+  });
+
+  function renderLimited() {
+    localStorage.setItem("veyra.view", "advanced");
+
+    return render(
+      <SignedIn session={limited}>
+        <MemoryRouter initialEntries={["/logs"]}>
+          <Routes>
+            <Route path="/logs" element={<LogExplorer />} />
+          </Routes>
+        </MemoryRouter>
+      </SignedIn>,
+    );
+  }
+
+  it("LogExplorer_HiddenBody_DrawsTheMarkerInTheRowAndTheRecord", async () => {
+    vi.mocked(api.searchLogs).mockResolvedValue({ items: [hidden], nextCursor: null });
+    const user = userEvent.setup();
+    renderLimited();
+
+    const row = await screen.findByRole("button", { name: /hidden for your teams/ });
+    expect(within(row).getByText(hiddenMarker)).toHaveClass("hidden-value");
+
+    await user.click(row);
+
+    const record = screen.getByRole("region", { name: "Selected record" });
+    expect(within(record).getByRole("heading", { level: 2 })).toHaveTextContent(hiddenMarker);
+    expect(within(record).getByText("/checkout/confirm")).toBeInTheDocument();
+    expect(within(record).getByText("Request details are hidden for your teams.")).toBeInTheDocument();
+  });
+
+  it("LogExplorer_BodiesHidden_TurnsOffTheTextSearchAndTheAttributeFilter", async () => {
+    renderLimited();
+
+    const search = await screen.findByRole("searchbox", { name: "Search messages" });
+    expect(search).toBeDisabled();
+    expect(search).toHaveAccessibleDescription("Your teams hide log message bodies, so searching their text is off.");
+    expect(screen.queryByRole("button", { name: /Add attribute filter/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Attributes" })).not.toBeInTheDocument();
   });
 });

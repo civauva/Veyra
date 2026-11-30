@@ -14,4 +14,7 @@ public enum MonitoringSubject
 
     /// <summary>All telemetry, cleared by an Admin from Settings (VEY-59).</summary>
     Telemetry = 4,
+
+    /// <summary>The default Overview board an Admin sets for everyone without their own (ADR 0046).</summary>
+    Overview = 5,
 }

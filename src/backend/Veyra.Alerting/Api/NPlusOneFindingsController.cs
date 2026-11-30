@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using Veyra.Alerting.NPlusOne;
+using Veyra.Core.Alerts;
 using Veyra.Core.Security;
 
 namespace Veyra.Alerting.Api;
@@ -13,7 +14,7 @@ namespace Veyra.Alerting.Api;
 /// </summary>
 [ApiController]
 [Route("api/v1/findings/n-plus-one")]
-[Authorize(Policy = VeyraPolicies.Viewer)]
+[Authorize(Policy = AreaPolicies.TracesView)]
 public sealed class NPlusOneFindingsController : ControllerBase
 {
     /// <summary>The window when none is given.</summary>
@@ -25,18 +26,23 @@ public sealed class NPlusOneFindingsController : ControllerBase
 
     private readonly TimeProvider _clock;
 
+    private readonly ICallerAccess _access;
+
     /// <summary>Creates the controller. The Alerting module builds it, so its store can stay internal.</summary>
     /// <param name="findings">The stored findings.</param>
     /// <param name="options">Whether findings are kept.</param>
     /// <param name="clock">The time now, for the default window.</param>
+    /// <param name="access">The person's access, whose environments every answer keeps to (ADR 0047).</param>
     internal NPlusOneFindingsController(
         NPlusOneFindingStore findings,
         IOptionsMonitor<AlertingOptions> options,
-        TimeProvider clock)
+        TimeProvider clock,
+        ICallerAccess access)
     {
         _findings = findings;
         _options = options;
         _clock = clock;
+        _access = access;
     }
 
     /// <summary>
@@ -81,7 +87,7 @@ public sealed class NPlusOneFindingsController : ControllerBase
         var findings = await _findings.ListAsync(
             new NPlusOneFindingQuery(
                 service.Trim(),
-                string.IsNullOrWhiteSpace(environment) ? null : environment.Trim(),
+                _access.Current.Scope.Narrow(environment),
                 start,
                 end,
                 limit ?? 50),
@@ -89,6 +95,13 @@ public sealed class NPlusOneFindingsController : ControllerBase
 
         return Ok(new NPlusOneFindingListResponse(
             _options.CurrentValue.NPlusOne.Findings,
-            findings.Select(NPlusOneFindingResponse.From).ToList()));
+            findings
+                // Only the findings of a service the person sees (ADR 0047).
+                .Where(finding => _access.Current.Scope.SeesBlock(
+                    AlertBlockKind.Service,
+                    finding.Environment,
+                    finding.Service))
+                .Select(finding => NPlusOneFindingResponse.From(finding, _access.Current.ShowSqlText))
+                .ToList()));
     }
 }

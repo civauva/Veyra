@@ -4,14 +4,16 @@ import { Navigate, Route, Routes } from "react-router";
 import { SetupScreen } from "../auth/SetupScreen";
 import { SignInScreen } from "../auth/SignInScreen";
 import { useSession } from "../session/useSession";
-import { mayOpen, screenOf } from "./look";
+import { mayOpen, navFor, screenOf } from "./look";
 import { currentLook } from "./looks";
+import { PreviewBanner } from "./PreviewBanner";
 import { routes } from "./routes";
 
 /**
  * The root of the Veyra UI. Which screens exist depends on the session: first-run setup, sign-in, or the app itself.
  * The URL is kept while signed out, so after signing in the person lands where they were going. Signed in, the
- * current look draws the frame and the home, and the route registry gives every other screen (ADR 0021).
+ * current look draws the frame and the home, and the route registry gives every other screen (ADR 0021), each only when
+ * the person's teams open its area (ADR 0047).
  */
 export function App() {
   const { state } = useSession();
@@ -35,14 +37,22 @@ export function App() {
 
     case "signedIn": {
       const look = currentLook(state.session);
+      const open = routes.filter((route) => mayOpen(route, state.session));
+      // Where an address the person may not open leads: the home, or else the first screen of the menu they may open.
+      const landing = open.some((route) => route.id === "home")
+        ? "/"
+        : (navFor(look, state.session)[0]?.items[0]?.route.path ?? null);
+
+      // A preview starting or ending is another person: the frame and every screen start afresh (ADR 0047).
+      const who = `${state.session.id}:${state.session.previewBy?.id ?? ""}`;
 
       return (
-        <Routes>
-          <Route element={<look.Shell session={state.session} />}>
-            {/* Routes a role may not open are left out, so their paths fall through to the home (ADR 0008). */}
-            {routes
-              .filter((route) => mayOpen(route, state.session.role, state.session.mayReadAudit))
-              .map((route) => {
+        <>
+          {state.session.previewBy && <PreviewBanner session={state.session} />}
+          <Routes key={who}>
+            <Route element={<look.Shell session={state.session} />}>
+              {/* Routes whose area the person may not open are left out, so their paths fall through (ADR 0047). */}
+              {open.map((route) => {
                 const Screen = screenOf(look, route);
 
                 return route.path === "/" ? (
@@ -51,12 +61,25 @@ export function App() {
                   <Route key={route.id} path={route.path} element={<Opened screen={Screen} />} />
                 );
               })}
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Route>
-        </Routes>
+              <Route path="*" element={landing ? <Navigate to={landing} replace /> : <NothingOpen />} />
+            </Route>
+          </Routes>
+        </>
       );
     }
   }
+}
+
+/**
+ * What a person in no team sees (ADR 0047): no area is open to them yet, so instead of a screen the server would refuse,
+ * a line that says why and who can change it.
+ */
+function NothingOpen() {
+  return (
+    <main className="app-loading" role="status">
+      Nothing is open to you yet. An Admin opens parts of Veyra by adding you to a team.
+    </main>
+  );
 }
 
 /**

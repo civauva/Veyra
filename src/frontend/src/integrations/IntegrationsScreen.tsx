@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 
+import { ReadOnlyNotice } from "../session/ReadOnlyNotice";
 import { serverStateWords } from "../settings/monitoringFormat";
 import { HelpTip } from "../ui/HelpTip";
 import { ScreenBar } from "../ui/ScreenBar";
@@ -23,6 +24,7 @@ export function IntegrationsScreen() {
         Each SQL Server Veyra&apos;s agents read, with the template it is read with and its modules. Servers are added
         and their connections changed on <Link to="/settings?section=Databases">Settings → Database monitoring</Link>.
       </p>
+      <ReadOnlyNotice />
       {error && (
         <p className="ints-error" role="alert">
           Could not refresh: {error}

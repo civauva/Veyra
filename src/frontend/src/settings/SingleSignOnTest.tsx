@@ -3,22 +3,26 @@ import { useEffect, useId, useState } from "react";
 import { api } from "../api/client";
 import type { SingleSignOnTest as Test } from "../api/types";
 import { singleSignOnProblems } from "../auth/singleSignOnProblems";
+import { useAdminOnly } from "../session/useAdminOnly";
 import { HelpTip } from "../ui/HelpTip";
 
 /**
  * The Security section's test of single sign-on (VEY-13, ADR 0008): it sends the Admin through the provider and back
  * with the settings as saved, signs nobody in and stores nobody, and shows who the provider said signed in and what
  * Veyra would make of it. It works while single sign-on is still off, so it can be checked before anyone relies on it.
+ * Only Admins test it (ADR 0047).
  *
- * @returns The panel.
+ * @returns The panel, or nothing for a person who may only read Settings.
  */
 export function SingleSignOnTest() {
   const headId = useId();
   const [test, setTest] = useState<Test | null>(null);
   const [back] = useState(() => new URLSearchParams(window.location.search).get("ssoTest"));
+  const { mayChange } = useAdminOnly();
 
   useEffect(() => {
-    if (back !== "done") {
+    // Only an Admin is sent to the provider, and only an Admin may read what came back.
+    if (back !== "done" || !mayChange) {
       return undefined;
     }
 
@@ -30,7 +34,11 @@ export function SingleSignOnTest() {
     );
 
     return () => controller.abort();
-  }, [back]);
+  }, [back, mayChange]);
+
+  if (!mayChange) {
+    return null;
+  }
 
   return (
     <section className="settings-card sso-test" aria-labelledby={headId}>

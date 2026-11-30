@@ -1,4 +1,5 @@
 using Veyra.Core.Alerts;
+using Veyra.Core.Security;
 
 namespace Veyra.Alerting.Alerts;
 
@@ -9,7 +10,7 @@ namespace Veyra.Alerting.Alerts;
 /// <param name="Open">Only open alerts, only resolved ones, or, when <see langword="null"/>, both.</param>
 /// <param name="Rules">Only alerts of these rules; <see langword="null"/> or empty for all.</param>
 /// <param name="Severity">Only alerts whose worst severity was this one.</param>
-/// <param name="Environment">Only alerts of this environment.</param>
+/// <param name="Environments">Only alerts of these environments; <see langword="null"/> for every one.</param>
 /// <param name="Kind">Only alerts about services, or only about hosts.</param>
 /// <param name="Block">Only alerts whose block name or part holds this text, in any case.</param>
 /// <param name="After">Where the previous page ended; <see langword="null"/> for the first page.</param>
@@ -18,6 +19,7 @@ namespace Veyra.Alerting.Alerts;
 /// <param name="WorstFirst">
 /// Warnings first, then cautions, each the oldest first, instead of the newest first (VEY-68).
 /// </param>
+/// <param name="Blocks">Only alerts about these blocks (ADR 0047); <see langword="null"/> for every one.</param>
 internal sealed record AlertListQuery(
     DateTimeOffset From,
     DateTimeOffset To,
@@ -25,10 +27,11 @@ internal sealed record AlertListQuery(
     bool? Open = null,
     IReadOnlyList<string>? Rules = null,
     AlertSeverity? Severity = null,
-    string? Environment = null,
+    IReadOnlyList<string>? Environments = null,
     AlertBlockKind? Kind = null,
     string? Block = null,
     AlertCursor? After = null,
     string? Name = null,
     string? Part = null,
-    bool WorstFirst = false);
+    bool WorstFirst = false,
+    VisibleBlocks? Blocks = null);

@@ -14,7 +14,7 @@ namespace Veyra.Access.Api;
 /// </summary>
 [ApiController]
 [Route("api/v1/account")]
-[Authorize(Policy = VeyraPolicies.Viewer)]
+[Authorize]
 [AccessErrors]
 public sealed class AccountController : ControllerBase
 {
@@ -57,7 +57,6 @@ public sealed class AccountController : ControllerBase
             user.Email,
             user.DisplayName,
             user.Role,
-            user.Team,
             user.CreatedAt,
             user.LastSignInAt,
             user.PasswordHash is not null,

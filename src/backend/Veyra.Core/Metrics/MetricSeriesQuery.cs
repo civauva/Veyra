@@ -1,3 +1,4 @@
+using Veyra.Core.Security;
 using Veyra.Core.Telemetry;
 
 namespace Veyra.Core.Metrics;
@@ -20,6 +21,14 @@ namespace Veyra.Core.Metrics;
 /// With <paramref name="Environment"/>, also series that name no environment: a host, database server, or container
 /// without one belongs to every environment.
 /// </param>
+/// <param name="Environments">
+/// Only series of these environments, never one that names none: the environments a person sees (ADR 0047), beside
+/// any other environment filter. Every environment when null; an empty list finds nothing.
+/// </param>
+/// <param name="Blocks">
+/// Only series of these blocks, by the block each series identifies: the blocks a person sees (ADR 0047). Every block
+/// when null.
+/// </param>
 public sealed record MetricSeriesQuery(
     DateTimeOffset SeenSince,
     IReadOnlyList<string>? Names = null,
@@ -29,4 +38,6 @@ public sealed record MetricSeriesQuery(
     int Limit = 2_000,
     TelemetryBlock? Block = null,
     string? BlockNameContains = null,
-    bool OrNoEnvironment = false);
+    bool OrNoEnvironment = false,
+    IReadOnlyList<string>? Environments = null,
+    VisibleBlocks? Blocks = null);

@@ -1,4 +1,5 @@
 using Veyra.Core.Metrics;
+using Veyra.Core.Security;
 
 namespace Veyra.Query.Metrics;
 
@@ -14,7 +15,18 @@ namespace Veyra.Query.Metrics;
 /// The environment chosen in the top bar, or null for all. Hosts, database servers, and containers that name no
 /// environment belong to every one; services must name it.
 /// </param>
-internal sealed record MetricsOverviewFilter(string? Search, string? Environment)
+/// <param name="Visible">
+/// The environments the person sees (ADR 0047), or null for every one. Cards outside them, and cards that name no
+/// environment, are never listed for a person who does not see every environment.
+/// </param>
+/// <param name="Blocks">
+/// The blocks the person sees within those environments (ADR 0047), or null for every one; only their cards are listed.
+/// </param>
+internal sealed record MetricsOverviewFilter(
+    string? Search,
+    string? Environment,
+    IReadOnlyList<string>? Visible = null,
+    VisibleBlocks? Blocks = null)
 {
     /// <summary>Every card of every environment.</summary>
     public static MetricsOverviewFilter None { get; } = new(null, null);
@@ -26,7 +38,10 @@ internal sealed record MetricsOverviewFilter(string? Search, string? Environment
     public string? Chosen => string.IsNullOrWhiteSpace(Environment) ? null : Environment.Trim();
 
     /// <summary>Whether it leaves any card out.</summary>
-    public bool Filters => Needle is not null || Chosen is not null;
+    public bool Filters => Needle is not null || Chosen is not null || Limited;
+
+    /// <summary>Whether the person sees only some environments or blocks (ADR 0047).</summary>
+    public bool Limited => Visible is not null || Blocks is not null;
 
     /// <summary>Whether a card's name holds the search.</summary>
     /// <param name="name">The card's name.</param>
@@ -39,14 +54,22 @@ internal sealed record MetricsOverviewFilter(string? Search, string? Environment
     /// <param name="everywhereWithout">
     /// True for hosts, database servers, and containers, which belong to every environment when they name none.
     /// </param>
-    /// <returns>True when it does, or when no environment is chosen.</returns>
+    /// <returns>True when it does, or when no environment is chosen, and the person sees it.</returns>
     public bool Holds(string? environment, bool everywhereWithout) =>
-        Chosen is null || environment == Chosen || (everywhereWithout && environment is null);
+        (Chosen is null || environment == Chosen || (everywhereWithout && environment is null))
+        && (Visible is null || (environment is not null && Visible.Contains(environment)));
 
     /// <summary>Narrows a series query to the search and environment, before its limit.</summary>
     /// <param name="query">The query of one kind of card.</param>
     /// <param name="everywhereWithout">Whether series that name no environment belong to every one.</param>
     /// <returns>The narrowed query.</returns>
     public MetricSeriesQuery Narrow(MetricSeriesQuery query, bool everywhereWithout) =>
-        query with { BlockNameContains = Needle, Environment = Chosen, OrNoEnvironment = everywhereWithout };
+        query with
+        {
+            BlockNameContains = Needle,
+            Environment = Chosen,
+            OrNoEnvironment = everywhereWithout,
+            Environments = Visible,
+            Blocks = Blocks,
+        };
 }

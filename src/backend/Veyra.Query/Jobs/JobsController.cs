@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Veyra.Core.Security;
 using Veyra.Query.Jobs.Api;
 using Veyra.Query.Metrics;
+using Veyra.Query.Sensitive;
 
 namespace Veyra.Query.Jobs;
 
@@ -13,20 +14,24 @@ namespace Veyra.Query.Jobs;
 /// </summary>
 [ApiController]
 [Route("api/v1/jobs")]
-[Authorize(Policy = VeyraPolicies.Viewer)]
+[Authorize(Policy = AreaPolicies.JobsView)]
 public sealed class JobsController : ControllerBase
 {
     private readonly JobsBuilder _builder;
 
     private readonly TimeProvider _clock;
 
+    private readonly ICallerAccess _access;
+
     /// <summary>Creates the controller. The Query module builds it, so its builder can stay internal.</summary>
     /// <param name="builder">Builds the list and a job's screen.</param>
     /// <param name="clock">The clock that decides what now is, for a window that ends now.</param>
-    internal JobsController(JobsBuilder builder, TimeProvider clock)
+    /// <param name="access">The person's access, whose environments every answer keeps to (ADR 0047).</param>
+    internal JobsController(JobsBuilder builder, TimeProvider clock, ICallerAccess access)
     {
         _builder = builder;
         _clock = clock;
+        _access = access;
     }
 
     /// <summary>Every job with runs in the window or a run going on, those whose latest run failed first.</summary>
@@ -86,6 +91,7 @@ public sealed class JobsController : ControllerBase
             q,
             chosenStatus,
             system,
+            _access.Current.Scope,
             cancellationToken));
     }
 
@@ -115,13 +121,16 @@ public sealed class JobsController : ControllerBase
             return Problem(title: MetricSpan.Refusal, statusCode: StatusCodes.Status400BadRequest);
         }
 
+        // A job outside the person's environments, or of a block they do not see, is not found, as one that does not
+        // exist (ADR 0047).
         if (!JobIds.TryDecode(id, out var job)
+            || !_access.Current.Scope.SeesBlock(job.Block.Kind, job.Environment, job.Block.Name)
             || await _builder.GetAsync(job, period, cancellationToken) is not { } detail)
         {
             return Problem(title: "There is no such job.", statusCode: StatusCodes.Status404NotFound);
         }
 
-        return Ok(detail);
+        return Ok(JobMasks.Hide(detail, _access.Current));
     }
 
     private static JobStatusFilter? StatusOf(string? status) => status?.Trim().ToLowerInvariant() switch

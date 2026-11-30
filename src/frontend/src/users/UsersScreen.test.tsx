@@ -7,6 +7,8 @@ import type * as client from "../api/client";
 import { api } from "../api/client";
 import { App } from "../app/App";
 import { SessionProvider } from "../session/SessionProvider";
+import { shopCatalog } from "../topology/testTopology";
+import { teams } from "./testAccess";
 import { dana, people, tom, tomDetail, userList, userListOf } from "./testUsers";
 
 vi.mock("../api/client", async (importOriginal) => {
@@ -28,6 +30,11 @@ vi.mock("../api/client", async (importOriginal) => {
       endUserSessions: vi.fn(),
       secondFactorPolicy: vi.fn(),
       setSecondFactorPolicy: vi.fn(),
+      listTeams: vi.fn(),
+      setUserTeams: vi.fn(),
+      userAccess: vi.fn(),
+      topologyCatalog: vi.fn(),
+      auditRecords: vi.fn(),
     },
   };
 });
@@ -55,6 +62,9 @@ beforeEach(() => {
     look: { chosen: null, default: "forecast", mayChoose: true },
   });
   vi.mocked(api.listUsers).mockResolvedValue(userList);
+  vi.mocked(api.listTeams).mockResolvedValue(teams);
+  vi.mocked(api.topologyCatalog).mockResolvedValue(shopCatalog);
+  vi.mocked(api.auditRecords).mockResolvedValue({ records: [], next: null, check: null });
   vi.mocked(api.user).mockResolvedValue(tomDetail);
   vi.mocked(api.secondFactorPolicy).mockResolvedValue({ requiredFor: "Admins" });
   vi.mocked(api.setSecondFactorPolicy).mockImplementation((requiredFor) => Promise.resolve({ requiredFor }));
@@ -151,17 +161,17 @@ describe("UsersScreen", () => {
 
   it("asks the server for the people the search keeps, with the chip counts it gives", async () => {
     const user = userEvent.setup();
-    const payments = people.filter((person) => person.team === "Payments");
+    const found = people.filter((person) => person.id === "marco" || person.id === "tom");
     vi.mocked(api.listUsers).mockImplementation((choices) =>
       Promise.resolve(
-        choices.search === "pay" ? userListOf(payments, { everyone: 2, noFactor: 1, locked: 1, off: 0 }) : userList,
+        choices.search === "ok" ? userListOf(found, { everyone: 2, noFactor: 1, locked: 1, off: 0 }) : userList,
       ),
     );
     renderAt("/users");
 
-    await user.type(await screen.findByRole("searchbox", { name: "Find a person" }), "pay");
+    await user.type(await screen.findByRole("searchbox", { name: "Find a person" }), "ok");
 
-    expect(api.listUsers).toHaveBeenLastCalledWith({ search: "pay", show: "everyone" }, expect.any(AbortSignal));
+    expect(api.listUsers).toHaveBeenLastCalledWith({ search: "ok", show: "everyone" }, expect.any(AbortSignal));
     expect(await screen.findByRole("radio", { name: "Everyone 2" })).toBeChecked();
     expect(screen.getByRole("radio", { name: "Switched off 0" })).toBeInTheDocument();
     expect(within(screen.getByRole("list", { name: "People" })).getAllByRole("listitem")).toHaveLength(2);
@@ -248,7 +258,7 @@ describe("UsersScreen", () => {
     );
   });
 
-  it("adds a person with a role, a team, and a first password", async () => {
+  it("adds a person with a role, their teams, and a first password", async () => {
     const user = userEvent.setup();
     renderAt("/users");
 
@@ -256,8 +266,11 @@ describe("UsersScreen", () => {
     const drawer = screen.getByRole("dialog", { name: "Add a user" });
     await user.type(within(drawer).getByLabelText("Email"), "jonas.weber@example.com");
     await user.type(within(drawer).getByLabelText("Name"), "Jonas Weber");
-    await user.type(within(drawer).getByLabelText("Team"), "Support");
     await user.click(within(drawer).getByRole("radio", { name: /Editor/ }));
+    // No team is chosen at first, and the drawer says what that means.
+    expect(within(drawer).getByText("No team: sees nothing until added to one.")).toBeInTheDocument();
+    await user.click(within(drawer).getByRole("checkbox", { name: /^Support/ }));
+    expect(within(drawer).queryByText("No team: sees nothing until added to one.")).not.toBeInTheDocument();
     const password = within(drawer).getByLabelText("First password").textContent ?? "";
     await user.click(within(drawer).getByRole("button", { name: "Add Jonas" }));
 
@@ -266,7 +279,7 @@ describe("UsersScreen", () => {
       displayName: "Jonas Weber",
       role: "Editor",
       password,
-      team: "Support",
+      teams: ["team-support"],
     });
   });
 });

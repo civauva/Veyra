@@ -4,6 +4,8 @@ import type { AlertDetails } from "../api/types";
 import { HelpTip } from "../ui/HelpTip";
 import { formatClock, formatCount } from "../logs/format";
 import { defaultFilters, filtersToUrl } from "../logs/logFilters";
+import { SensitiveText } from "../ui/HiddenValue";
+import { isHidden } from "../ui/hidden";
 
 /** The service name the Veyra agent gives its own lines (ADR 0032). */
 const agentService = "otelcol-contrib";
@@ -44,10 +46,13 @@ export function TopErrors({ alert }: TopErrorsProps) {
         <p className="fine">No error records in this period.</p>
       ) : (
         <ol className="top-errors">
-          {alert.topErrors.map((group) => (
-            <li key={group.message}>
+          {alert.topErrors.map((group, index) => (
+            // A hidden message reads the same as the next hidden one (ADR 0047), so its place keeps the key apart.
+            <li key={`${index} ${group.message}`}>
               <span className="top-error-what">
-                <code title={group.message}>{group.message}</code>
+                <SensitiveText value={group.message}>
+                  <code title={group.message}>{group.message}</code>
+                </SensitiveText>
                 <small>
                   first {formatClock(group.first)} · last {formatClock(group.last)}
                 </small>
@@ -62,9 +67,10 @@ export function TopErrors({ alert }: TopErrorsProps) {
                   // The agent's lines are its own service's, at warning and worse (ADR 0032).
                   minimumSeverity: agent ? "Warning" : "Error",
                   services: [agent ? agentService : alert.block.name],
-                  text: group.message,
+                  // The words of a hidden message are not searched (ADR 0047); the service's errors are listed instead.
+                  text: isHidden(group.message) ? "" : group.message,
                 })}`}
-                aria-label={`Logs with “${group.message}”`}
+                aria-label={isHidden(group.message) ? "Logs of these errors" : `Logs with “${group.message}”`}
               >
                 Logs
               </Link>

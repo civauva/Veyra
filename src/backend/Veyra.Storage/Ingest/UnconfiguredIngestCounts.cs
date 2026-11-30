@@ -9,7 +9,7 @@ namespace Veyra.Storage.Ingest;
 internal sealed class UnconfiguredIngestCounts : IIngestCounts
 {
     /// <summary>Always fails: there is no database to count in.</summary>
-    /// <param name="environment">Ignored.</param>
+    /// <param name="environments">Ignored.</param>
     /// <param name="periodStart">Ignored.</param>
     /// <param name="periodEnd">Ignored.</param>
     /// <param name="bucket">Ignored.</param>
@@ -17,7 +17,7 @@ internal sealed class UnconfiguredIngestCounts : IIngestCounts
     /// <returns>Never completes successfully.</returns>
     /// <exception cref="InvalidOperationException">Always.</exception>
     public Task<IReadOnlyList<IngestCount>> CountAsync(
-        string? environment,
+        IReadOnlyList<string>? environments,
         DateTimeOffset periodStart,
         DateTimeOffset periodEnd,
         TimeSpan bucket,

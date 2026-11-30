@@ -4,6 +4,7 @@ import type { TraceItem } from "../api/types";
 import { formatTime } from "../logs/format";
 import { serviceColor } from "./serviceColors";
 import { formatDuration } from "./traceMath";
+import { SensitiveText } from "../ui/HiddenValue";
 
 /** Props for {@link TraceTable}. */
 interface TraceTableProps {
@@ -58,7 +59,11 @@ export function TraceTable({ items, slowestMs, p95Ms }: TraceTableProps) {
               </small>
             </span>
             <span role="cell" className="trace-cause">
-              {item.cause ? `${item.cause.service}: ${item.cause.message}` : ""}
+              {item.cause && (
+                <>
+                  {item.cause.service}: <SensitiveText value={item.cause.message} />
+                </>
+              )}
             </span>
             <span role="cell" className="trace-dur">
               <b>{formatDuration(item.durationMs)}</b>

@@ -11,6 +11,7 @@ import { useViewMode } from "../../../ui/ViewToggle";
 import { ConsoleStackTrace } from "../ConsoleStackTrace";
 import { SqlFigure } from "../database/sqlParts";
 import "./consoleIssues.css";
+import { SensitiveText } from "../../../ui/HiddenValue";
 
 /**
  * Console's issue (VEY-98, ADR 0036): what it is and where, Resolve, Ignore, and Reopen for Editors, its figures of the
@@ -211,7 +212,9 @@ export function ConsoleIssue() {
               <li key={record.id}>
                 <span className="mono">{formatTime(record.timestamp)}</span>
                 <span className={`cn-level ${record.severity.toLowerCase()}`}>{levelName[record.severity]}</span>
-                <span className="is-record-text">{record.body}</span>
+                <span className="is-record-text">
+                  <SensitiveText value={record.body} />
+                </span>
               </li>
             ))}
           </ul>

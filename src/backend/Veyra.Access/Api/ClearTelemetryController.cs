@@ -17,7 +17,7 @@ namespace Veyra.Access.Api;
 /// </summary>
 [ApiController]
 [Route("api/v1/settings/clear-telemetry")]
-[Authorize(Policy = VeyraPolicies.Admin)]
+[Authorize(Policy = AreaPolicies.SettingsView)]
 public sealed partial class ClearTelemetryController : ControllerBase
 {
     private readonly IReadOnlyList<ITelemetryClearer> _clearers;
@@ -44,6 +44,7 @@ public sealed partial class ClearTelemetryController : ControllerBase
     /// <param name="request">The typed host name.</param>
     /// <param name="cancellationToken">Cancels the clear before it starts.</param>
     /// <returns>204 when cleared; 400 when the host name does not match.</returns>
+    [Authorize(Policy = VeyraPolicies.Admin)]
     [HttpPost]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

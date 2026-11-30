@@ -5,26 +5,32 @@ using Microsoft.AspNetCore.Mvc;
 using Veyra.Core.Security;
 using Veyra.Query.Metrics;
 using Veyra.Query.Queries.Api;
+using Veyra.Query.Sensitive;
 
 namespace Veyra.Query.Queries;
 
 /// <summary>A database server's statements and their plans (ADR 0020, area 4).</summary>
 [ApiController]
 [Route("api/v1/metrics/databases/{engine}/{server}")]
-[Authorize(Policy = VeyraPolicies.Viewer)]
+[DatabaseServerScope]
+[Authorize(Policy = AreaPolicies.DatabasesView)]
 public sealed class DatabaseQueriesController : ControllerBase
 {
     private readonly QueriesViewBuilder _queries;
 
     private readonly TimeProvider _clock;
 
+    private readonly ICallerAccess _access;
+
     /// <summary>Creates the controller.</summary>
     /// <param name="queries">Builds the Queries tab and statement pages.</param>
     /// <param name="clock">The clock that decides what now is, for a period that ends now.</param>
-    internal DatabaseQueriesController(QueriesViewBuilder queries, TimeProvider clock)
+    /// <param name="access">The person's access, whose teams may hide SQL text (ADR 0047).</param>
+    internal DatabaseQueriesController(QueriesViewBuilder queries, TimeProvider clock, ICallerAccess access)
     {
         _queries = queries;
         _clock = clock;
+        _access = access;
     }
 
     /// <summary>The statements over the range, ranked on the server by the measure asked for (VEY-66).</summary>
@@ -67,12 +73,14 @@ public sealed class DatabaseQueriesController : ControllerBase
             return refused;
         }
 
-        return Ok(await _queries.ListAsync(
+        var queries = await _queries.ListAsync(
             engine,
             server,
             span,
             new QueryListing(system, sort ?? QuerySort.TotalTime, simple),
-            cancellationToken));
+            cancellationToken);
+
+        return Ok(DatabaseMasks.Hide(queries, _access.Current));
     }
 
     /// <summary>
@@ -142,7 +150,7 @@ public sealed class DatabaseQueriesController : ControllerBase
         }
 
         return await _queries.QueryAsync(engine, server, queryHash, span, cancellationToken) is { } page
-            ? Ok(page)
+            ? Ok(DatabaseMasks.Hide(page, _access.Current))
             : NotFound();
     }
 
@@ -151,7 +159,10 @@ public sealed class DatabaseQueriesController : ControllerBase
     /// <param name="server">The server.</param>
     /// <param name="planHash">The plan hash.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
-    /// <returns>The file; 404 when Veyra holds no such plan.</returns>
+    /// <returns>
+    /// The file; 404 when Veyra holds no such plan, or when the person's teams hide SQL text, which a plan holds
+    /// (ADR 0047).
+    /// </returns>
     [HttpGet("plans/{planHash}")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -159,8 +170,15 @@ public sealed class DatabaseQueriesController : ControllerBase
         string engine,
         string server,
         string planHash,
-        CancellationToken cancellationToken) =>
-        await _queries.PlanXmlAsync(engine, server, planHash, cancellationToken) is { } xml
+        CancellationToken cancellationToken)
+    {
+        if (!_access.Current.ShowSqlText)
+        {
+            return NotFound();
+        }
+
+        return await _queries.PlanXmlAsync(engine, server, planHash, cancellationToken) is { } xml
             ? File(Encoding.UTF8.GetBytes(xml), "application/xml", $"{planHash}.sqlplan")
             : NotFound();
+    }
 }

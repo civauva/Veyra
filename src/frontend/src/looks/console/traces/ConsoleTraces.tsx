@@ -29,6 +29,7 @@ import {
 } from "../../../traces/traceWords";
 import { useTraceList } from "../../../traces/useTraceList";
 import { HelpTip } from "../../../ui/HelpTip";
+import { useSensitiveShown } from "../../../session/useSensitiveShown";
 import { showPart } from "../../../metrics/database/drill";
 import { ScreenBar } from "../../../ui/ScreenBar";
 import { useViewMode } from "../../../ui/ViewToggle";
@@ -279,6 +280,7 @@ interface FiltersProps {
  * and attributes belong to the Advanced view, but a filter in use always shows, so a link never hides it.
  */
 function Filters({ filters, services, advanced, onChange, onTrace }: FiltersProps) {
+  const mayFilterAttributes = useSensitiveShown().requestDetails;
   const [adding, setAdding] = useState(false);
   const chosen = filters.services[0] ?? "";
   const names = services.some((one) => one.service === chosen) || chosen === "" ? services : [];
@@ -367,7 +369,9 @@ function Filters({ filters, services, advanced, onChange, onTrace }: FiltersProp
           </button>
         </span>
       ))}
+      {/* Filtering by request details is off when the person's teams hide them (ADR 0047). */}
       {advanced &&
+        mayFilterAttributes &&
         (adding ? (
           <AttributeForm
             onAdd={(key, value) => {

@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
 import { blockLink } from "../../../alerts/alertFigures";
@@ -24,12 +24,15 @@ import { useHashPulse } from "../../../ui/useHashPulse";
 import { useViewMode } from "../../../ui/ViewToggle";
 import { SqlFigure, stepWords, timeWords } from "../database/sqlParts";
 import "./consoleIncidents.css";
+import { HiddenValue, SensitiveText } from "../../../ui/HiddenValue";
+import { isHidden } from "../../../ui/hidden";
 
 /** One moment of the merged timeline. */
 interface Moment {
   at: string;
   title: string;
-  detail: string;
+  /** More about it; a signal's detail may be hidden for the person's teams (ADR 0047). */
+  detail: ReactNode;
   tone: "bad" | "warn" | "ok" | "info";
   tag: string;
 }
@@ -238,7 +241,12 @@ function PathAndException({ context }: { context: IncidentContext | null }) {
                 </b>
                 <span>
                   {step.durationMs === null ? "" : stepWords(step.durationMs)}
-                  {step.detail ? ` · ${step.detail}` : ""}
+                  {step.detail && (
+                    <>
+                      {" · "}
+                      <SensitiveText value={step.detail} />
+                    </>
+                  )}
                 </span>
                 {step.service && <small>{step.service}</small>}
               </li>
@@ -251,8 +259,8 @@ function PathAndException({ context }: { context: IncidentContext | null }) {
             <pre className="cn-code">
               {exception.type && <span className="cn-code-bad">{exception.type}</span>}
               {exception.type ? ": " : ""}
-              {exception.message}
-              {exception.stackTrace ? `\n${exception.stackTrace}` : ""}
+              <SensitiveText value={exception.message} />
+              {exception.stackTrace && !isHidden(exception.stackTrace) ? `\n${exception.stackTrace}` : ""}
             </pre>
           </>
         )}
@@ -297,7 +305,13 @@ function Timeline({ details, context }: { details: IncidentDetails; context: Inc
     ...(context?.timeline ?? []).map((signal): Moment => ({
       at: signal.at,
       title: signal.title,
-      detail: [signal.block.name, signal.detail].filter(Boolean).join(" · "),
+      detail: isHidden(signal.detail) ? (
+        <>
+          {signal.block.name} · <HiddenValue />
+        </>
+      ) : (
+        [signal.block.name, signal.detail].filter(Boolean).join(" · ")
+      ),
       tone: signal.kind === "config-change" ? "info" : "warn",
       tag:
         signal.kind === "job-failed"
@@ -421,7 +435,9 @@ function Logs({ context }: { context: IncidentContext | null }) {
                     <span className={`cn-level ${record.severity.toLowerCase()}`}>{levelName[record.severity]}</span>
                   </td>
                   <td>{record.serviceName}</td>
-                  <td className="in-message">{record.body}</td>
+                  <td className="in-message">
+                    <SensitiveText value={record.body} />
+                  </td>
                   <td className="wide mono">
                     {record.traceId ? <Link to={`/traces/${record.traceId}`}>{record.traceId.slice(0, 8)}</Link> : "—"}
                   </td>

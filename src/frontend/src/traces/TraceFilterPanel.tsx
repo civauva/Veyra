@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { TraceService } from "../api/types";
 import { useTimeInBar } from "../app/shellContext";
 import { HelpTip } from "../ui/HelpTip";
+import { useSensitiveShown } from "../session/useSensitiveShown";
 import { formatCount, formatSpan } from "../logs/format";
 import { AttributeFilters } from "../logs/FilterPanel";
 import { zoneLabel } from "../time/zone";
@@ -54,6 +55,8 @@ export function TraceFilterPanel({
   // Simple keeps to time, what to show, and services; a filter in use always shows, so a link never hides it.
   const [mode] = useViewMode();
   const advanced = mode === "advanced";
+  // Filtering by request details is off when the person's teams hide them (ADR 0047); a filter in use stays removable.
+  const mayFilterAttributes = useSensitiveShown().requestDetails;
   const doneRef = useRef<HTMLButtonElement>(null);
   const picked = filters.from !== null;
   // Where the shell's top bar chooses the range, the panel only says which window it shows.
@@ -245,13 +248,14 @@ export function TraceFilterPanel({
         )}
       </section>
 
-      {(advanced || filters.attributes.length > 0) && (
+      {((advanced && mayFilterAttributes) || filters.attributes.length > 0) && (
         <section className="filter-group" aria-labelledby="trace-filter-attributes">
           <h3 id="trace-filter-attributes" className="section-title">
             Attributes
           </h3>
           <AttributeFilters
             attributes={filters.attributes}
+            mayAdd={mayFilterAttributes}
             onChange={(attributes) => onChange({ ...filters, attributes })}
           />
         </section>

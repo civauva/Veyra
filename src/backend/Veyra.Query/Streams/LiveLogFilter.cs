@@ -1,3 +1,5 @@
+using Veyra.Core.Alerts;
+using Veyra.Core.Security;
 using Veyra.Core.Telemetry;
 
 namespace Veyra.Query.Streams;
@@ -19,6 +21,7 @@ internal sealed class LiveLogFilter
     private readonly HashSet<LogSeverity>? _levels;
     private readonly IReadOnlyList<string> _phrases;
     private readonly HashSet<string>? _excluded;
+    private readonly VisibleBlocks? _blocks;
 
     private LiveLogFilter(
         LogSeverity? severity,
@@ -31,7 +34,8 @@ internal sealed class LiveLogFilter
         HashSet<string>? hosts = null,
         HashSet<LogSeverity>? levels = null,
         IReadOnlyList<string>? phrases = null,
-        HashSet<string>? excluded = null)
+        HashSet<string>? excluded = null,
+        VisibleBlocks? blocks = null)
     {
         _severity = severity;
         _services = services;
@@ -44,6 +48,7 @@ internal sealed class LiveLogFilter
         _levels = levels;
         _phrases = phrases ?? [];
         _excluded = excluded;
+        _blocks = blocks;
     }
 
     /// <summary>Takes every record.</summary>
@@ -64,7 +69,7 @@ internal sealed class LiveLogFilter
         return new LiveLogFilter(
             query.MinimumSeverity,
             query.Services is { Count: > 0 } services ? services.ToHashSet(StringComparer.Ordinal) : null,
-            query.Environments is { Count: > 0 } environments
+            query.Environments is { } environments
                 ? environments.ToHashSet(StringComparer.Ordinal)
                 : null,
             string.IsNullOrWhiteSpace(query.Text) ? null : [.. LiveWords.Of(query.Text)],
@@ -74,7 +79,8 @@ internal sealed class LiveLogFilter
             query.Hosts is { Count: > 0 } hosts ? hosts.ToHashSet(StringComparer.Ordinal) : null,
             query.Levels?.ToHashSet(),
             query.Phrases,
-            query.ExcludedServices is { Count: > 0 } excluded ? excluded.ToHashSet(StringComparer.Ordinal) : null);
+            query.ExcludedServices is { Count: > 0 } excluded ? excluded.ToHashSet(StringComparer.Ordinal) : null,
+            query.Blocks);
     }
 
     /// <summary>Whether a record passes every filter.</summary>
@@ -125,6 +131,14 @@ internal sealed class LiveLogFilter
 
         // An empty set of levels matches nothing, as it makes the stored search do.
         if (_levels is not null && !_levels.Contains(record.Severity))
+        {
+            return false;
+        }
+
+        // The blocks a person sees (ADR 0047): the record's own, or the host it came from.
+        if (_blocks is not null
+            && !_blocks.Sees(record.BlockKind, record.Environment, record.ServiceName)
+            && (record.HostName is null || !_blocks.Sees(AlertBlockKind.Host, record.Environment, record.HostName)))
         {
             return false;
         }

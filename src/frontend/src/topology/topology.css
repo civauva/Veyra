@@ -1,12 +1,12 @@
 /*
- * The topology map, the Simple strip, a home's tabs, and a block's Dependencies panel (VEY-125, ADR 0043), built to
- * the approved mockups. Every colour comes from the theme's tokens, mixed for the tints, so the map reads in light and
- * dark and in each look.
+ * The topology map, its preview in an Overview tile, the Simple strip, and a block's Dependencies panel (VEY-125, ADR
+ * 0043, ADR 0046), built to the approved mockups. Every colour comes from the theme's tokens, mixed for the tints, so
+ * the map reads in light and dark and in each look.
  */
 
 .topo,
 .topo-strip,
-.topo-tabs,
+.topo-preview,
 .topo-deps,
 .topo-breaks {
   --topo-line: color-mix(in srgb, var(--muted) 34%, transparent);
@@ -980,50 +980,22 @@
   stroke-linejoin: round;
 }
 
-/* ---- A home's tabs ---- */
+/* ---- The map in an Overview tile (ADR 0046) ---- */
 
-.topo-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
+/* The drawing scales down to the tile's width and keeps its proportions; the tile grows to hold it. */
+.topo-preview {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  padding: 8px;
+  background: var(--topo-canvas);
 }
 
-.topo-tabs [role="tablist"] {
-  display: flex;
-  gap: 18px;
-}
-
-.topo-tabs [role="tab"] {
-  padding: 4px 0 6px;
-  border: 0;
-  border-bottom: 2.5px solid transparent;
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: 14.5px;
-  cursor: pointer;
-}
-
-.topo-tabs [role="tab"][aria-selected="true"] {
-  border-bottom-color: var(--accent);
-  color: var(--fg);
-  font-weight: 600;
-}
-
-.topo-tabs [role="tab"]:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
-
-.topo-advanced {
-  padding: 1px 10px;
-  border: 1px solid var(--topo-accent-line);
-  border-radius: 999px;
-  background: var(--topo-accent-tint);
-  color: var(--accent);
-  font-size: 11px;
-  font-weight: 600;
+.topo-preview .topo-svg {
+  width: 100%;
+  max-width: 100%;
+  height: auto;
 }
 
 /* ---- The Simple strip ---- */

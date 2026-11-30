@@ -27,6 +27,7 @@ internal sealed class AccessSettings(IEnumerable<IValidateOptions<AccessOptions>
         _prefix + nameof(AccessOptions.SetupTokenLifetime),
         _prefix + "SingleSignOn:RolesClaim",
         _prefix + "SingleSignOn:MatchByEmail",
+        _prefix + "SingleSignOn:GroupsClaim",
     ];
 
     /// <inheritdoc />
@@ -231,6 +232,15 @@ internal sealed class AccessSettings(IEnumerable<IValidateOptions<AccessOptions>
             "The claim that holds a person's roles: roles for Entra ID app roles, groups for group IDs.",
             SettingKind.Text,
             _defaults.SingleSignOn.RolesClaim),
+        new SettingDefinition(
+            _prefix + "SingleSignOn:GroupsClaim",
+            SettingSection.Security,
+            "Single sign-on",
+            "Groups claim",
+            "The claim that holds the groups a person is in, which teams can follow: groups for Entra ID security "
+            + "groups. A team that follows a group gains and loses its members at each sign-in.",
+            SettingKind.Text,
+            _defaults.SingleSignOn.GroupsClaim),
         new SettingDefinition(
             _prefix + "SingleSignOn:MatchByEmail",
             SettingSection.Security,

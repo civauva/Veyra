@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Veyra.Alerting.Issues;
+using Veyra.Core.Alerts;
 using Veyra.Core.Security;
 
 namespace Veyra.Alerting.Api;
@@ -13,7 +14,7 @@ namespace Veyra.Alerting.Api;
 /// </summary>
 [ApiController]
 [Route("api/v1/issues")]
-[Authorize(Policy = VeyraPolicies.Viewer)]
+[Authorize(Policy = AreaPolicies.IssuesView)]
 public sealed class IssuesController : ControllerBase
 {
     /// <summary>The window when none is given.</summary>
@@ -26,13 +27,17 @@ public sealed class IssuesController : ControllerBase
 
     private readonly TimeProvider _clock;
 
+    private readonly ICallerAccess _access;
+
     /// <summary>Creates the controller. The Alerting module builds it, so its store can stay internal.</summary>
     /// <param name="issues">The issues.</param>
     /// <param name="clock">The time now, for the default window.</param>
-    internal IssuesController(IssueStore issues, TimeProvider clock)
+    /// <param name="access">The person's access, whose environments every answer keeps to (ADR 0047).</param>
+    internal IssuesController(IssueStore issues, TimeProvider clock, ICallerAccess access)
     {
         _issues = issues;
         _clock = clock;
+        _access = access;
     }
 
     /// <summary>Lists the issues seen in a window, those with the most errors in it first.</summary>
@@ -75,10 +80,11 @@ public sealed class IssuesController : ControllerBase
             new IssueQuery(
                 window.From,
                 window.To,
-                Blank(environment),
+                _access.Current.Scope.Narrow(environment),
                 Blank(service),
                 only,
-                limit ?? 100),
+                limit ?? 100,
+                _access.Current.Scope.Blocks),
             cancellationToken);
 
         return Ok(new IssueListResponse(issues
@@ -111,7 +117,8 @@ public sealed class IssuesController : ControllerBase
             new IssueQuery(window.From, window.To, null, null, null),
             cancellationToken);
 
-        return detail is null
+        // An issue outside the person's environments is not found, as one that does not exist (ADR 0047).
+        return detail is null || !Sees(detail.Issue)
             ? NotFound()
             : Ok(new IssueDetailsResponse(
                 Respond(detail.Issue, detail.InRange, detail.Users, detail.Trend, detail.NewInRelease),
@@ -126,7 +133,7 @@ public sealed class IssuesController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The issue, or 404.</returns>
     [HttpPost("{id:long}/resolve")]
-    [Authorize(Policy = VeyraPolicies.Editor)]
+    [Authorize(Policy = AreaPolicies.IssuesEdit)]
     public Task<IActionResult> ResolveAsync(long id, CancellationToken cancellationToken) =>
         ChangeAsync(id, IssueState.Resolved, cancellationToken);
 
@@ -135,7 +142,7 @@ public sealed class IssuesController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The issue, or 404.</returns>
     [HttpPost("{id:long}/ignore")]
-    [Authorize(Policy = VeyraPolicies.Editor)]
+    [Authorize(Policy = AreaPolicies.IssuesEdit)]
     public Task<IActionResult> IgnoreAsync(long id, CancellationToken cancellationToken) =>
         ChangeAsync(id, IssueState.Ignored, cancellationToken);
 
@@ -144,12 +151,27 @@ public sealed class IssuesController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The issue, or 404.</returns>
     [HttpPost("{id:long}/reopen")]
-    [Authorize(Policy = VeyraPolicies.Editor)]
+    [Authorize(Policy = AreaPolicies.IssuesEdit)]
     public Task<IActionResult> ReopenAsync(long id, CancellationToken cancellationToken) =>
         ChangeAsync(id, IssueState.Open, cancellationToken);
 
     private async Task<IActionResult> ChangeAsync(long id, IssueState state, CancellationToken cancellationToken)
     {
+        // A change to an issue outside the person's environments finds none (ADR 0047).
+        if (_access.Current.Scope.IsLimited)
+        {
+            var now = _clock.GetUtcNow();
+            var found = await _issues.FindAsync(
+                id,
+                new IssueQuery(now - DefaultWindow, now, null, null, null),
+                cancellationToken);
+
+            if (found is not null && !Sees(found.Issue))
+            {
+                return NotFound();
+            }
+        }
+
         var (byId, byName) = Actor();
         var issue = await _issues.ChangeAsync(id, state, byId, byName, cancellationToken);
 
@@ -157,6 +179,14 @@ public sealed class IssuesController : ControllerBase
             ? NotFound()
             : Ok(Respond(issue, 0, 0, [], newInRelease: false));
     }
+
+    // An issue without an environment keeps an empty one; only those who see every environment see it. Within the
+    // environments, an issue is seen with its service (ADR 0047).
+    private bool Sees(Issue issue) =>
+        _access.Current.Scope.SeesBlock(
+            AlertBlockKind.Service,
+            issue.Environment.Length == 0 ? null : issue.Environment,
+            issue.Service);
 
     private (DateTimeOffset From, DateTimeOffset To)? Window(DateTimeOffset? from, DateTimeOffset? to)
     {

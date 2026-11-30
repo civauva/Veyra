@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import type { NPlusOneFinding, NPlusOneFindings } from "../api/types";
 import { formatClockTime } from "./metricFormat";
 import { PanelName } from "./TileName";
+import { SensitiveText } from "../ui/HiddenValue";
 
 /** How long before a finding was last found its traces are opened from, as the reads look 15 minutes back. */
 const lookBackMs = 15 * 60 * 1000;
@@ -65,9 +66,10 @@ export function NPlusOneFindingsPanel({ service, findings, error, now = new Date
             </tr>
           </thead>
           <tbody>
-            {findings.findings.map((finding) => (
+            {findings.findings.map((finding, index) => (
               <FindingRow
-                key={`${finding.environment ?? ""} ${finding.method ?? ""} ${finding.route} ${finding.statement}`}
+                // A hidden statement reads the same as the next hidden one (ADR 0047), so its place keeps the key apart.
+                key={`${index} ${finding.environment ?? ""} ${finding.method ?? ""} ${finding.route} ${finding.statement}`}
                 service={service}
                 finding={finding}
                 now={now}
@@ -108,7 +110,9 @@ function FindingRow({ service, finding, now }: { service: string; finding: NPlus
         <Link to={`/traces?${traces.toString()}`}>
           <code>{route}</code>
         </Link>
-        <code className="n-plus-one-statement">{finding.statement}</code>
+        <SensitiveText value={finding.statement} className="n-plus-one-statement">
+          <code className="n-plus-one-statement">{finding.statement}</code>
+        </SensitiveText>
         {finding.environment && <small>{finding.environment}</small>}
       </th>
       <td data-label="Most in a request" className="number">

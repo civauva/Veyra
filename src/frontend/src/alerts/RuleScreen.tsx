@@ -4,6 +4,7 @@ import { Link, useParams, useSearchParams } from "react-router";
 import { api } from "../api/client";
 import type { AlertListItem, AlertRule, AlertSummary, BlockKind } from "../api/types";
 import { useShell } from "../app/shellContext";
+import { isAdmin } from "../session/access";
 import { useSession } from "../session/useSession";
 import { FixSteps } from "../ui/FixSteps";
 import { HelpTip } from "../ui/HelpTip";
@@ -192,7 +193,7 @@ function Ignored({ rule }: { rule: AlertRule }) {
 function RulesLink() {
   const { state } = useSession();
 
-  return state.status === "signedIn" && state.session.role === "Admin" ? (
+  return state.status === "signedIn" && isAdmin(state.session) ? (
     <p className="ru-quiet">
       <Link to="/settings?section=Rules">Change the thresholds in Settings → Alert rules</Link>
     </p>

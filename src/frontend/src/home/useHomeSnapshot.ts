@@ -21,15 +21,21 @@ export interface HomeSnapshotState {
  * at once, so the alert leaves the bell and Needs attention without waiting (ADR 0031).
  *
  * @param environment - The environment to show, or null for all of them.
+ * @param enabled - Whether to ask at all: a person whose teams do not open the Overview would be refused (ADR 0047),
+ *   so nothing is asked and the state stays empty. True when left out.
  * @returns The latest snapshot and the latest error.
  */
-export function useHomeSnapshot(environment: string | null): HomeSnapshotState {
+export function useHomeSnapshot(environment: string | null, enabled = true): HomeSnapshotState {
   const [state, setState] = useState<HomeSnapshotState>({ snapshot: null, error: null });
   const [asked, setAsked] = useState(0);
 
   useAlertsChanged(() => setAsked((times) => times + 1));
 
   useEffect(() => {
+    if (!enabled) {
+      return undefined;
+    }
+
     let controller: AbortController | null = null;
     let stopped = false;
 
@@ -61,7 +67,7 @@ export function useHomeSnapshot(environment: string | null): HomeSnapshotState {
       window.clearInterval(timer);
       controller?.abort();
     };
-  }, [environment, asked]);
+  }, [environment, asked, enabled]);
 
   return state;
 }

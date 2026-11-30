@@ -86,6 +86,11 @@ export function DataFlowTools({ paused, onPausedChange }: DataFlowToolsProps) {
 export interface DataFlowViewProps {
   /** Whether refreshing is paused: the last picture stays until it resumes. */
   paused: boolean;
+  /**
+   * Whether it is drawn in a tile of the Overview (ADR 0046): the figures and the flow, without the legend and the
+   * background work, which the expanded view shows.
+   */
+  compact?: boolean;
 }
 
 /**
@@ -95,10 +100,10 @@ export interface DataFlowViewProps {
  * Veyra started, and read again every 5 seconds until paused. Every part with more behind it links to it, and every
  * warning says what it means and how to fix it.
  *
- * @param props - Whether refreshing is paused.
+ * @param props - Whether refreshing is paused, and whether it is drawn in a tile.
  * @returns The figures, the flow, and the work.
  */
-export function DataFlowView({ paused }: DataFlowViewProps) {
+export function DataFlowView({ paused, compact = false }: DataFlowViewProps) {
   const { data, error } = useDataFlow({ live: !paused });
   const [params] = useSearchParams();
   const carry: Carry = (path) => carryTime(path, params);
@@ -116,18 +121,18 @@ export function DataFlowView({ paused }: DataFlowViewProps) {
   }
 
   return (
-    <div className="df">
+    <div className={compact ? "df compact" : "df"}>
       {error && (
         <p className="df-error" role="alert">
           Could not refresh: {error}. The picture below is the last one read.
         </p>
       )}
-      <Figures flow={data} carry={carry} />
-      <section className="df-canvas" aria-label="Data flow">
+      <Figures flow={data} carry={carry} label={compact ? "Flow rates" : "Flow figures"} />
+      <section className="df-canvas" aria-label={compact ? "How telemetry flows" : "Data flow"}>
         <FlowMap flow={data} carry={carry} />
-        <Legend flow={data} paused={paused} />
+        {!compact && <Legend flow={data} paused={paused} />}
       </section>
-      <Work flow={data} carry={carry} />
+      {!compact && <Work flow={data} carry={carry} />}
     </div>
   );
 }
@@ -173,13 +178,13 @@ function Figure({ label, value, unit, line, tone, href, help }: FigureProps) {
 }
 
 /** The five figures across the top: received, stored, refused, lost, and the lag. */
-function Figures({ flow, carry }: { flow: DataFlow; carry: Carry }) {
+function Figures({ flow, carry, label }: { flow: DataFlow; carry: Carry; label: string }) {
   const figures = flow.figures;
   const lag = lagParts(figures.lagSeconds);
   const lost = figures.lostLastHour;
 
   return (
-    <section className="df-figures" aria-label="Flow figures">
+    <section className="df-figures" aria-label={label}>
       <Figure
         label="Received"
         value={recordRate(figures.receivedPerSecond)}

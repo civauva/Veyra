@@ -4,6 +4,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Veyra.Core.Security;
 using Veyra.Query.Live.Api;
+using Veyra.Query.Metrics;
+using Veyra.Query.Sensitive;
 
 namespace Veyra.Query.Live;
 
@@ -13,16 +15,21 @@ namespace Veyra.Query.Live;
 /// </summary>
 [ApiController]
 [Route("api/v1/metrics/databases/{engine}/{server}")]
-[Authorize(Policy = VeyraPolicies.Viewer)]
+[DatabaseServerScope]
+[Authorize(Policy = AreaPolicies.DatabasesView)]
 public sealed class DatabaseLiveController : ControllerBase
 {
     private readonly LiveViewBuilder _live;
 
+    private readonly ICallerAccess _access;
+
     /// <summary>Creates the controller.</summary>
     /// <param name="live">Builds the Live tab.</param>
-    internal DatabaseLiveController(LiveViewBuilder live)
+    /// <param name="access">The person's access, whose teams may hide SQL text (ADR 0047).</param>
+    internal DatabaseLiveController(LiveViewBuilder live, ICallerAccess access)
     {
         _live = live;
+        _access = access;
     }
 
     /// <summary>The server's Live tab.</summary>
@@ -72,7 +79,7 @@ public sealed class DatabaseLiveController : ControllerBase
         var filter = new LiveFilter(database, program, host, login, wait);
 
         return await _live.LiveAsync(engine, server, moment, filter, cancellationToken) is { } view
-            ? Ok(view)
+            ? Ok(DatabaseMasks.Hide(view, _access.Current))
             : NotFound();
     }
 }

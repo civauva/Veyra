@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Time.Testing;
 using Veyra.Core.Alerts;
 using Veyra.Core.Metrics;
+using Veyra.Core.Security;
 using Veyra.Core.Telemetry;
 using Veyra.Query.Home;
 using Veyra.Query.Tests.Metrics;
@@ -24,7 +25,7 @@ public class HomeSnapshotBuilderTests
     [Fact]
     public async Task BuildAsync_WithoutMetrics_HasNoLatencyAndNoDisks()
     {
-        var home = await Builder().BuildAsync(null, CancellationToken.None);
+        var home = await Builder().BuildAsync(null, ReadScope.Everything, CancellationToken.None);
 
         Assert.Null(home.Metrics.Latency);
         Assert.Empty(home.Disks);
@@ -39,7 +40,8 @@ public class HomeSnapshotBuilderTests
         MetricTestData.Grow(_metrics, fast, minute, 6, [100, 0, 0]);
         MetricTestData.Grow(_metrics, slow, minute, 6, [50, 48, 2]);
 
-        var latency = (await Builder().BuildAsync("production", CancellationToken.None)).Metrics.Latency!;
+        var home = await Builder().BuildAsync("production", ReadScope.Everything, CancellationToken.None);
+        var latency = home.Metrics.Latency!;
 
         Assert.Equal(("payments", 2), (latency.SlowestService, latency.Services));
         Assert.Equal(0.94375, latency.SlowestP95Seconds, 6);
@@ -80,7 +82,8 @@ public class HomeSnapshotBuilderTests
             _metrics.Point(free, _hour.AddMinutes(minute), 20e9);
         }
 
-        var disk = Assert.Single((await Builder().BuildAsync("production", CancellationToken.None)).Disks);
+        var home = await Builder().BuildAsync("production", ReadScope.Everything, CancellationToken.None);
+        var disk = Assert.Single(home.Disks);
 
         Assert.Equal(("web-01", "/", 0.8), (disk.Host, disk.Mountpoint, disk.Ratio));
         Assert.InRange(disk.DaysUntilFull!.Value, 19.5, 20.5);
@@ -95,7 +98,7 @@ public class HomeSnapshotBuilderTests
             new ServiceLogRate("production", "payments", 300, 0),
         ];
 
-        var home = await Builder().BuildAsync(null, CancellationToken.None);
+        var home = await Builder().BuildAsync(null, ReadScope.Everything, CancellationToken.None);
 
         Assert.Equal(_now, home.At);
         Assert.Null(home.Environment);
@@ -112,7 +115,7 @@ public class HomeSnapshotBuilderTests
     [Fact]
     public async Task BuildAsync_NoRecordsAtAll_HasNoErrorRatio()
     {
-        var home = await Builder().BuildAsync(null, CancellationToken.None);
+        var home = await Builder().BuildAsync(null, ReadScope.Everything, CancellationToken.None);
 
         Assert.Null(home.Condition.ErrorRatio);
         Assert.Null(home.Metrics.ErrorRatio);
@@ -127,7 +130,7 @@ public class HomeSnapshotBuilderTests
         _alerts.Alerts.Add(Alert("billing-worker", AlertSeverity.Caution, _now.AddHours(-2)));
         _alerts.Alerts.Add(Alert("payments-gateway", AlertSeverity.Warning, _now.AddMinutes(-36)));
 
-        var home = await Builder().BuildAsync(null, CancellationToken.None);
+        var home = await Builder().BuildAsync(null, ReadScope.Everything, CancellationToken.None);
 
         Assert.Equal(HomeConditionKind.Storm, home.Condition.Kind);
         Assert.Equal("Services", home.Condition.Over);
@@ -144,7 +147,7 @@ public class HomeSnapshotBuilderTests
         _rates.ByWindow[_fiveMinutes] = [Rate("orders")];
         _alerts.Alerts.Add(Alert("orders", AlertSeverity.Caution, _now.AddMinutes(-10)));
 
-        var home = await Builder().BuildAsync(null, CancellationToken.None);
+        var home = await Builder().BuildAsync(null, ReadScope.Everything, CancellationToken.None);
 
         Assert.Equal(HomeConditionKind.Showers, home.Condition.Kind);
     }
@@ -155,7 +158,7 @@ public class HomeSnapshotBuilderTests
         _alerts.Alerts.Add(Alert("newer", AlertSeverity.Warning, _now.AddMinutes(-5)));
         _alerts.Alerts.Add(Alert("older", AlertSeverity.Warning, _now.AddMinutes(-50)));
 
-        var home = await Builder().BuildAsync(null, CancellationToken.None);
+        var home = await Builder().BuildAsync(null, ReadScope.Everything, CancellationToken.None);
 
         Assert.Equal(["older", "newer"], home.Alerts.Select(alert => alert.Service));
     }
@@ -168,7 +171,7 @@ public class HomeSnapshotBuilderTests
         var alert = Alert("payments", AlertSeverity.Warning, _now.AddMinutes(-3));
         _alerts.Alerts.Add(alert);
 
-        var home = await Builder().BuildAsync(null, CancellationToken.None);
+        var home = await Builder().BuildAsync(null, ReadScope.Everything, CancellationToken.None);
 
         var orders = home.Blocks.Single(block => block.Name == "orders");
         var payments = home.Blocks.Single(block => block.Name == "payments");
@@ -195,7 +198,7 @@ public class HomeSnapshotBuilderTests
         _alerts.Alerts.Add(root);
         _alerts.Alerts.Add(logs);
 
-        var home = await Builder().BuildAsync(null, CancellationToken.None);
+        var home = await Builder().BuildAsync(null, ReadScope.Everything, CancellationToken.None);
 
         Assert.Equal([("service", "web-01"), ("host", "web-01")], home.Blocks.Select(block => (block.Kind, block.Name)));
         var host = home.Blocks[1];
@@ -221,7 +224,7 @@ public class HomeSnapshotBuilderTests
             Subject = AlertSubject.Host("web-01", "/"),
         });
 
-        var home = await Builder().BuildAsync(null, CancellationToken.None);
+        var home = await Builder().BuildAsync(null, ReadScope.Everything, CancellationToken.None);
 
         Assert.Equal(HomeConditionKind.Storm, home.Condition.Kind);
         Assert.Equal("Services", home.Condition.Over);
@@ -234,7 +237,7 @@ public class HomeSnapshotBuilderTests
         _rates.ByWindow[_oneHour] = [Rate("quiet-now")];
         _alerts.Alerts.Add(Alert("silent", AlertSeverity.Caution, _now.AddHours(-3)));
 
-        var home = await Builder().BuildAsync(null, CancellationToken.None);
+        var home = await Builder().BuildAsync(null, ReadScope.Everything, CancellationToken.None);
 
         Assert.Equal(["quiet-now", "silent"], home.Blocks.Select(block => block.Name));
         Assert.Null(home.Blocks[0].ErrorRatio);
@@ -246,7 +249,7 @@ public class HomeSnapshotBuilderTests
     {
         _rates.ByWindow[_fiveMinutes] = [Rate("zeta"), Rate("alpha"), Rate("mid")];
 
-        var home = await Builder().BuildAsync(null, CancellationToken.None);
+        var home = await Builder().BuildAsync(null, ReadScope.Everything, CancellationToken.None);
 
         Assert.Equal(["alpha", "mid", "zeta"], home.Blocks.Select(block => block.Name));
     }
@@ -263,7 +266,7 @@ public class HomeSnapshotBuilderTests
         _alerts.Alerts.Add(Alert("orders", AlertSeverity.Warning, _now.AddMinutes(-3)));
         _alerts.Alerts.Add(Alert("orders", AlertSeverity.Caution, _now.AddMinutes(-3)) with { Environment = "staging" });
 
-        var home = await Builder().BuildAsync("staging", CancellationToken.None);
+        var home = await Builder().BuildAsync("staging", ReadScope.Everything, CancellationToken.None);
 
         Assert.Equal("staging", home.Environment);
         Assert.Equal(HomeConditionKind.Showers, home.Condition.Kind);
@@ -285,7 +288,7 @@ public class HomeSnapshotBuilderTests
         _alerts.Alerts.Add(Alert("early", AlertSeverity.Warning, _now.AddHours(-6)) with { ResolvedAt = _now.AddHours(-5) });
         _alerts.Alerts.Add(Alert("late", AlertSeverity.Caution, _now.AddHours(-2)) with { ResolvedAt = _now.AddHours(-1) });
 
-        var home = await Builder().BuildAsync(null, CancellationToken.None);
+        var home = await Builder().BuildAsync(null, ReadScope.Everything, CancellationToken.None);
 
         Assert.Empty(home.Alerts);
         Assert.Equal(["late", "early"], home.Resolved.Select(alert => alert.Service));
@@ -300,7 +303,7 @@ public class HomeSnapshotBuilderTests
         _search.Hours[_hour.AddHours(-1)] = (1000, 4);
         _search.Hours[_hour] = (500, 29);
 
-        var home = await Builder().BuildAsync(null, CancellationToken.None);
+        var home = await Builder().BuildAsync(null, ReadScope.Everything, CancellationToken.None);
 
         var (query, bucketSize) = _search.Summaries[0];
         Assert.Equal(_hour.AddHours(-23), query.From);
@@ -319,7 +322,7 @@ public class HomeSnapshotBuilderTests
             _search.Hours[start] = (start.Hour == 10 ? 200 : 100, 0);
         }
 
-        var home = await Builder().BuildAsync(null, CancellationToken.None);
+        var home = await Builder().BuildAsync(null, ReadScope.Everything, CancellationToken.None);
 
         var history = _search.Summaries[1];
         Assert.Equal(_hour.AddDays(-7), history.Query.From);
@@ -340,7 +343,7 @@ public class HomeSnapshotBuilderTests
             _search.Hours[start] = (100, 0);
         }
 
-        var home = await Builder().BuildAsync(null, CancellationToken.None);
+        var home = await Builder().BuildAsync(null, ReadScope.Everything, CancellationToken.None);
 
         // The next six hours, 08:00 to 13:00, were each seen only once, yesterday, so none of them is known yet.
         Assert.All(home.Hourly.Expected, hour => Assert.Null(hour.Load));
@@ -350,7 +353,7 @@ public class HomeSnapshotBuilderTests
     [Fact]
     public async Task BuildAsync_Hourly_NoHistory_HasNoDaysAndNoExpectation()
     {
-        var home = await Builder().BuildAsync(null, CancellationToken.None);
+        var home = await Builder().BuildAsync(null, ReadScope.Everything, CancellationToken.None);
 
         Assert.All(home.Hourly.Expected, hour => Assert.Null(hour.Load));
         Assert.Equal(0, home.Hourly.DaysOfHistory);
@@ -365,12 +368,12 @@ public class HomeSnapshotBuilderTests
         }
 
         var builder = Builder();
-        await builder.BuildAsync(null, CancellationToken.None);
+        await builder.BuildAsync(null, ReadScope.Everything, CancellationToken.None);
         _search.Hours.Clear();
 
         // A clear deletes the history the expected load came from (VEY-59), so the home must not go on showing it.
         builder.Forget();
-        var home = await builder.BuildAsync(null, CancellationToken.None);
+        var home = await builder.BuildAsync(null, ReadScope.Everything, CancellationToken.None);
 
         Assert.All(home.Hourly.Expected, hour => Assert.Null(hour.Load));
         Assert.Equal(0, home.Hourly.DaysOfHistory);
@@ -381,9 +384,9 @@ public class HomeSnapshotBuilderTests
     {
         var builder = Builder();
 
-        await builder.BuildAsync(null, CancellationToken.None);
-        await builder.BuildAsync(null, CancellationToken.None);
-        await builder.BuildAsync("staging", CancellationToken.None);
+        await builder.BuildAsync(null, ReadScope.Everything, CancellationToken.None);
+        await builder.BuildAsync(null, ReadScope.Everything, CancellationToken.None);
+        await builder.BuildAsync("staging", ReadScope.Everything, CancellationToken.None);
 
         // Each build reads the observed hours; the seven-day history only once for each environment.
         Assert.Equal(5, _search.Summaries.Count);
@@ -395,7 +398,7 @@ public class HomeSnapshotBuilderTests
         const long gigabyte = 1024L * 1024 * 1024;
         _storage.Usage = new LogStorageUsage(gigabyte, 20 * gigabyte, 30, gigabyte);
 
-        var home = await Builder().BuildAsync(null, CancellationToken.None);
+        var home = await Builder().BuildAsync(null, ReadScope.Everything, CancellationToken.None);
 
         Assert.Equal(
             new LogStorageResponse(gigabyte, 20 * gigabyte, gigabyte, 30, 19, true),

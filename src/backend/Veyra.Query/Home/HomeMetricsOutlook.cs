@@ -1,4 +1,5 @@
 using Veyra.Core.Metrics;
+using Veyra.Core.Security;
 using Veyra.Query.Metrics;
 
 namespace Veyra.Query.Home;
@@ -17,16 +18,25 @@ internal sealed class HomeMetricsOutlook(IMetricSearch search)
 
     /// <summary>Measures the latency of an environment over the last five minutes.</summary>
     /// <param name="environment">The environment, or null for all.</param>
+    /// <param name="visible">The environments the person sees (ADR 0047), or null for every one.</param>
+    /// <param name="blocks">The blocks the person sees (ADR 0047), or null for every one.</param>
     /// <param name="now">The current time.</param>
     /// <param name="cancellationToken">Cancels the reads.</param>
     /// <returns>The latency, or null when no service sent request durations.</returns>
     public async Task<HomeLatencyResponse?> LatencyAsync(
         string? environment,
+        IReadOnlyList<string>? visible,
+        VisibleBlocks? blocks,
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
         var series = await search.FindSeriesAsync(
-            new MetricSeriesQuery(now - _activeWithin, Names: [MetricNames.RequestDuration], Environment: environment),
+            new MetricSeriesQuery(
+                now - _activeWithin,
+                Names: [MetricNames.RequestDuration],
+                Environment: environment,
+                Environments: visible,
+                Blocks: blocks),
             cancellationToken);
         var data = await _reader.ReadAsync(
             series.Where(one => one.ServiceName is not null).ToList(),
@@ -55,16 +65,27 @@ internal sealed class HomeMetricsOutlook(IMetricSearch search)
     /// <param name="environment">
     /// The environment, or null for all. Hosts whose metrics name no environment count for every environment.
     /// </param>
+    /// <param name="visible">
+    /// The environments the person sees (ADR 0047), or null for every one; with them, a host that names none is
+    /// left out.
+    /// </param>
+    /// <param name="blocks">The blocks the person sees (ADR 0047), or null for every one.</param>
     /// <param name="now">The current time.</param>
     /// <param name="cancellationToken">Cancels the reads.</param>
     /// <returns>The disks.</returns>
     public async Task<IReadOnlyList<HomeDiskResponse>> DisksAsync(
         string? environment,
+        IReadOnlyList<string>? visible,
+        VisibleBlocks? blocks,
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
         var series = (await search.FindSeriesAsync(
-                new MetricSeriesQuery(now - _activeWithin, Names: [MetricNames.Filesystem]),
+                new MetricSeriesQuery(
+                    now - _activeWithin,
+                    Names: [MetricNames.Filesystem],
+                    Environments: visible,
+                    Blocks: blocks),
                 cancellationToken))
             .Where(one => one.HostName is not null && one.ServiceName is null)
             .Where(one => environment is null || one.Environment is null || one.Environment == environment)

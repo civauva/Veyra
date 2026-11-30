@@ -114,6 +114,14 @@
   font-size: 12px;
 }
 
+/* Why the query takes no words of the message: the person's teams hide log bodies (ADR 0047). */
+.cn-query-off {
+  margin: -6px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-style: italic;
+}
+
 /* ---- The chips ---- */
 
 .cn-chips {

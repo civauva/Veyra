@@ -1,16 +1,19 @@
 import { useContext } from "react";
 
+import type { AccessAreaName } from "../api/types";
+import { mayReach } from "./access";
 import { SessionContext } from "./SessionContext";
 
 /**
- * Whether the signed-in person is an Editor or an Admin, for what Editors may do, such as ignoring an alert (ADR 0031).
- * Outside a session, as in a screen's own test, nobody is.
+ * Whether the signed-in person may change things in an area, such as ignoring an alert (ADR 0031) or resolving an
+ * issue: their teams give it Edit, capped by their role (ADR 0047). Without access from the server, Editors and Admins
+ * may. Outside a session, as in a screen's own test, nobody may.
  *
- * @returns True for an Editor or an Admin.
+ * @param area - The area the change belongs to.
+ * @returns True when they may edit there.
  */
-export function useMayEdit(): boolean {
+export function useMayEdit(area: AccessAreaName): boolean {
   const value = useContext(SessionContext);
-  const role = value?.state.status === "signedIn" ? value.state.session.role : null;
 
-  return role === "Editor" || role === "Admin";
+  return value?.state.status === "signedIn" && mayReach(value.state.session, area, "edit");
 }

@@ -12,7 +12,7 @@ namespace Veyra.Alerting.Api;
 /// </summary>
 [ApiController]
 [Route("api/v1/notification-channels")]
-[Authorize(Policy = VeyraPolicies.Admin)]
+[Authorize(Policy = AreaPolicies.SettingsView)]
 [AlertingErrors]
 public sealed class NotificationChannelsController : ControllerBase
 {
@@ -50,6 +50,7 @@ public sealed class NotificationChannelsController : ControllerBase
     /// <response code="201">The channel was added.</response>
     /// <response code="400">The input breaks a rule; the title says which.</response>
     /// <response code="409">Another channel has the name.</response>
+    [Authorize(Policy = VeyraPolicies.Admin)]
     [HttpPost]
     [Consumes("application/json")]
     [ProducesResponseType<ChannelResponse>(StatusCodes.Status201Created)]
@@ -69,6 +70,7 @@ public sealed class NotificationChannelsController : ControllerBase
     /// <returns>The stored channel.</returns>
     /// <response code="200">The channel was changed.</response>
     /// <response code="404">No channel has this ID.</response>
+    [Authorize(Policy = VeyraPolicies.Admin)]
     [HttpPut("{id:guid}")]
     [Consumes("application/json")]
     [ProducesResponseType<ChannelResponse>(StatusCodes.Status200OK)]
@@ -84,6 +86,7 @@ public sealed class NotificationChannelsController : ControllerBase
     /// <returns>No content.</returns>
     /// <response code="204">The channel was deleted.</response>
     /// <response code="404">No channel has this ID.</response>
+    [Authorize(Policy = VeyraPolicies.Admin)]
     [HttpDelete("{id:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -96,6 +99,7 @@ public sealed class NotificationChannelsController : ControllerBase
     /// <returns>How it went. A failed send is still a 200, with the reason.</returns>
     /// <response code="200">The result of the try.</response>
     /// <response code="404">No channel has this ID.</response>
+    [Authorize(Policy = VeyraPolicies.Admin)]
     [HttpPost("{id:guid}/test")]
     [ProducesResponseType<SendResult>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -112,6 +116,7 @@ public sealed class NotificationChannelsController : ControllerBase
     /// <returns>How it went. A failed send is still a 200, with the reason.</returns>
     /// <response code="200">The result of the try.</response>
     /// <response code="400">The input breaks a rule.</response>
+    [Authorize(Policy = VeyraPolicies.Admin)]
     [HttpPost("test")]
     [Consumes("application/json")]
     [ProducesResponseType<SendResult>(StatusCodes.Status200OK)]

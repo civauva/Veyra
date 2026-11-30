@@ -2,8 +2,10 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
+using Veyra.Core.Alerts;
 using Veyra.Core.Security;
 using Veyra.Core.Traces;
+using Veyra.Query.Sensitive;
 using Veyra.Query.Traces.Api;
 
 namespace Veyra.Query.Traces;
@@ -19,7 +21,7 @@ namespace Veyra.Query.Traces;
 /// </remarks>
 [ApiController]
 [Route("api/v1/traces")]
-[Authorize(Policy = VeyraPolicies.Viewer)]
+[Authorize(Policy = AreaPolicies.TracesView)]
 public sealed class TracesController : ControllerBase
 {
     // As for logs: wider windows are slow on large installations and longer than traces are usually kept.
@@ -35,18 +37,25 @@ public sealed class TracesController : ControllerBase
     private readonly ITraceSearch _search;
     private readonly QueryOptions _options;
     private readonly TimeProvider _clock;
+    private readonly ICallerAccess _access;
 
     /// <summary>Creates the controller.</summary>
     /// <param name="search">Reads traces from storage.</param>
     /// <param name="options">The page size limit.</param>
     /// <param name="clock">The clock for the default window.</param>
-    public TracesController(ITraceSearch search, IOptionsMonitor<QueryOptions> options, TimeProvider clock)
+    /// <param name="access">The person's access, whose environments every answer keeps to (ADR 0047).</param>
+    public TracesController(
+        ITraceSearch search,
+        IOptionsMonitor<QueryOptions> options,
+        TimeProvider clock,
+        ICallerAccess access)
     {
         ArgumentNullException.ThrowIfNull(options);
 
         _search = search;
         _options = options.CurrentValue;
         _clock = clock;
+        _access = access;
     }
 
     /// <summary>Lists traces by their root spans, newest or worst first.</summary>
@@ -130,7 +139,7 @@ public sealed class TracesController : ControllerBase
         var page = await _search.ListAsync(query, cancellationToken);
 
         return Ok(new TraceListResponse(
-            page.Items.Select(ToItem).ToList(),
+            page.Items.Select(trace => ToItem(trace, _access.Current)).ToList(),
             page.NextWorst?.Encode() ?? page.Next?.Encode()));
     }
 
@@ -280,7 +289,7 @@ public sealed class TracesController : ControllerBase
 
         var calls = await _search.RouteCallsAsync(query!, RouteCallsView.MaxRequests, cancellationToken);
 
-        return Ok(RouteCallsView.Build(calls));
+        return Ok(RouteCallsView.Build(TraceMasks.Hide(calls, _access.Current)));
     }
 
     /// <summary>Opens a trace with the spans that have arrived and the figures of all of them.</summary>
@@ -311,7 +320,15 @@ public sealed class TracesController : ControllerBase
         }
 
         var id = traceId.ToLowerInvariant();
+        var scope = _access.Current.Scope;
         var spans = await _search.GetTraceAsync(id, at, cancellationToken);
+
+        // Only the spans of the person's environments and blocks, as though the others were never stored (ADR 0047): a
+        // span of a service they see, or from a host they see.
+        if (scope.IsLimited)
+        {
+            spans = [.. spans.Where(span => Sees(scope, span))];
+        }
 
         if (spans.Count == 0)
         {
@@ -320,7 +337,7 @@ public sealed class TracesController : ControllerBase
                 statusCode: StatusCodes.Status404NotFound);
         }
 
-        return Ok(TraceView.Build(id, spans, errorsOnly));
+        return Ok(TraceMasks.Hide(TraceView.Build(id, spans, errorsOnly), spans, _access.Current));
     }
 
     private ObjectResult? TryBuildQuery(TraceFilters filters, out TraceQuery? query)
@@ -349,19 +366,34 @@ public sealed class TracesController : ControllerBase
                 statusCode: StatusCodes.Status400BadRequest);
         }
 
+        // A filter on a request detail would tell what the hidden values hold (ADR 0047).
+        if (SensitiveData.FilterProblem(
+                (IEnumerable<string>?)attributes?.Keys ?? [],
+                _access.Current.ShowSqlText,
+                _access.Current.ShowRequestDetails) is { } sensitive)
+        {
+            return Problem(title: sensitive, statusCode: StatusCodes.Status400BadRequest);
+        }
+
         query = new TraceQuery(
             start,
             end,
             filters.Service is { Length: > 0 } services ? services : null,
-            filters.Environment is { Length: > 0 } environments ? environments : null,
+            _access.Current.Scope.Narrow(filters.Environment),
             filters.Failed == true,
             filters.MinDurationMs is { } min ? TimeSpan.FromMilliseconds(min) : null,
             filters.MaxDurationMs is { } max ? TimeSpan.FromMilliseconds(max) : null,
             string.IsNullOrWhiteSpace(filters.Name) ? null : filters.Name,
-            attributes);
+            attributes,
+            Blocks: _access.Current.Scope.Blocks);
 
         return null;
     }
+
+    // A span is seen with its service, or with the host it came from (ADR 0047).
+    private static bool Sees(ReadScope scope, Span span) =>
+        scope.SeesBlock(AlertBlockKind.Service, span.Environment, span.ServiceName)
+        || (span.HostName is not null && scope.SeesBlock(AlertBlockKind.Host, span.Environment, span.HostName));
 
     // Splits at the first colon, so values may contain colons, as URLs and times do.
     private static bool TryParseAttributes(string[]? filters, out Dictionary<string, string>? attributes)
@@ -390,7 +422,12 @@ public sealed class TracesController : ControllerBase
         return true;
     }
 
-    private static TraceItemResponse ToItem(TraceSummary trace) => new(
+    // A trace as the list shows it, with only the services the person sees in its cause and its shares, and its cause's
+    // message masked when their teams hide message bodies (ADR 0047).
+    private static TraceItemResponse ToItem(TraceSummary trace, CallerAccess access) =>
+        ToItem(trace, access.Scope, access);
+
+    private static TraceItemResponse ToItem(TraceSummary trace, ReadScope scope, CallerAccess access) => new(
         trace.TraceId,
         trace.RootSpanId,
         trace.Name,
@@ -401,6 +438,12 @@ public sealed class TracesController : ControllerBase
         trace.Failed,
         trace.Spans,
         trace.FailedSpans,
-        trace.Cause is { } cause ? new TraceCauseResponse(cause.Service, cause.SpanName, cause.Message) : null,
-        trace.Services.Select(share => new TraceShareResponse(share.Service, share.Spans)).ToList());
+        trace.Cause is { } cause && scope.SeesBlock(AlertBlockKind.Service, trace.Environment, cause.Service)
+            ? TraceMasks.Hide(cause, access)
+            : null,
+        [
+            .. trace.Services
+                .Where(share => scope.SeesBlock(AlertBlockKind.Service, trace.Environment, share.Service))
+                .Select(share => new TraceShareResponse(share.Service, share.Spans)),
+        ]);
 }

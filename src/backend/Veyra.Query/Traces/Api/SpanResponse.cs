@@ -24,6 +24,10 @@ namespace Veyra.Query.Traces.Api;
 /// </param>
 /// <param name="Children">How many of its direct children were sent (VEY-68).</param>
 /// <param name="MissingParent">Whether it names a parent that has not arrived (ADR 0014, VEY-68).</param>
+/// <param name="AttributesHidden">
+/// Whether the person's teams hide request details (ADR 0047), so its attributes, its resource's, and those of its
+/// events and links hold only the keys that name what sent it, and the app says the rest is hidden.
+/// </param>
 public sealed record SpanResponse(
     string SpanId,
     string? ParentSpanId,
@@ -43,4 +47,5 @@ public sealed record SpanResponse(
     SpanDropped Dropped,
     int Depth = 0,
     int Children = 0,
-    bool MissingParent = false);
+    bool MissingParent = false,
+    bool AttributesHidden = false);

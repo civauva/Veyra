@@ -6,6 +6,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as client from "../api/client";
 import { api } from "../api/client";
 import type { BrowserApp } from "../api/types";
+import { SignedIn } from "../test/signedIn";
+import { sessionWith, settingsViewerAccess } from "../users/testAccess";
 import { BrowserApps } from "./BrowserApps";
 
 vi.mock("../api/client", async (importOriginal) => {
@@ -167,5 +169,23 @@ describe("BrowserApps", () => {
     await user.click(within(panel).getByRole("button", { name: "Save" }));
 
     expect(api.updateBrowserApp).toHaveBeenCalledWith("b1", expect.objectContaining({ service: "shop-web" }));
+  });
+
+  it("lists them without Add, Edit, or Remove for a person who may only read Settings (ADR 0047)", async () => {
+    render(
+      <SignedIn session={sessionWith("Editor", settingsViewerAccess)}>
+        <MemoryRouter>
+          <BrowserApps />
+        </MemoryRouter>
+      </SignedIn>,
+    );
+
+    const card = await screen.findByRole("article", { name: "Shop web app" });
+    expect(within(card).queryByRole("button", { name: "Edit" })).toBeNull();
+    expect(within(card).queryByRole("button", { name: "New key" })).toBeNull();
+    expect(within(card).queryByRole("button", { name: "Remove" })).toBeNull();
+    // The question mark of its last hour still explains it.
+    expect(within(card).getByRole("button", { name: /Last hour/ })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "+ Add browser app" })).not.toBeInTheDocument();
   });
 });

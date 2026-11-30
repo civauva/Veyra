@@ -221,7 +221,14 @@ public sealed class IntegrationsEndpointTests(PostgresFixture postgres) : IDispo
         using var admin = await factory.CreateAdminClientAsync();
         using var user = await admin.PostAsJsonAsync(
             "/api/v1/users",
-            new { email = "user@example.com", displayName = "User", role, password = _password });
+            new
+            {
+                email = "user@example.com",
+                displayName = "User",
+                role,
+                password = _password,
+                teams = new[] { VeyraApiFactory.EveryoneTeam },
+            });
         user.EnsureSuccessStatusCode();
         using var client = await factory.CreateSignedInClientAsync("user@example.com", _password);
 

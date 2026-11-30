@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Veyra.Core.Alerts;
 using Veyra.Core.Metrics;
+using Veyra.Core.Security;
 using Veyra.Core.Telemetry;
 
 namespace Veyra.Query.Home;
@@ -58,31 +59,45 @@ internal sealed class HomeSnapshotBuilder(
     private const int _expectedHours = 6;
     private const int _historyDays = 7;
 
-    private readonly ConcurrentDictionary<(DateTimeOffset Hour, string? Environment), ExpectedLoad> _expected = new();
+    // Kept per hour and per environments read, so a person never gets an expected load counted over another's scope.
+    private readonly ConcurrentDictionary<(DateTimeOffset Hour, string Environments), ExpectedLoad> _expected = new();
 
     private readonly HomeMetricsOutlook _metrics = new(metrics);
 
     /// <summary>Builds the snapshot of one environment, or of all of them together.</summary>
     /// <param name="environment">The environment to show, or null for all.</param>
+    /// <param name="access">
+    /// The environments the person sees (ADR 0047): the snapshot holds nothing of any other, nor anything without one
+    /// for a person who does not see every environment.
+    /// </param>
     /// <param name="cancellationToken">Cancels the reads.</param>
     /// <returns>The snapshot.</returns>
-    public async Task<HomeResponse> BuildAsync(string? environment, CancellationToken cancellationToken)
+    public async Task<HomeResponse> BuildAsync(
+        string? environment,
+        ReadScope access,
+        CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(access);
+
         var now = clock.GetUtcNow();
         var hour = new DateTimeOffset(now.Ticks - (now.Ticks % TimeSpan.TicksPerHour), TimeSpan.Zero);
-        var scope = new Scope(environment);
+        var scope = new Scope(environment, access);
+        var environments = access.Narrow(environment);
 
-        var current = await rates.GetServiceRatesAsync(now - _window, now, cancellationToken);
-        var recent = await rates.GetServiceRatesAsync(now - _blockWindow, now, cancellationToken);
-        var known = await alerts.ListAsync(now - _resolvedWindow, cancellationToken);
+        // Only the blocks the person sees (ADR 0047): the services whose logs it counts, and the alerts' subjects.
+        var current = Seen(await rates.GetServiceRatesAsync(now - _window, now, cancellationToken), access);
+        var recent = Seen(await rates.GetServiceRatesAsync(now - _blockWindow, now, cancellationToken), access);
+        var known = (await alerts.ListAsync(now - _resolvedWindow, cancellationToken))
+            .Where(alert => access.SeesBlock(alert.Subject.Kind, alert.Environment, alert.Subject.Name))
+            .ToList();
         var usage = await storage.GetUsageAsync(cancellationToken);
         var observed = await search.SummarizeAsync(
-            Query(hour.AddHours(-_observedHours), now, environment),
+            Query(hour.AddHours(-_observedHours), now, environments, access.Blocks),
             _hourLength,
             cancellationToken);
-        var expected = await ExpectedAsync(hour, environment, cancellationToken);
-        var latency = await _metrics.LatencyAsync(environment, now, cancellationToken);
-        var disks = await _metrics.DisksAsync(environment, now, cancellationToken);
+        var expected = await ExpectedAsync(hour, environments, access.Blocks, cancellationToken);
+        var latency = await _metrics.LatencyAsync(environment, access.Visible, access.Blocks, now, cancellationToken);
+        var disks = await _metrics.DisksAsync(environment, access.Visible, access.Blocks, now, cancellationToken);
 
         var open = known.Where(alert => alert.ResolvedAt is null).ToList();
         var numbered = open
@@ -108,7 +123,7 @@ internal sealed class HomeSnapshotBuilder(
         return new HomeResponse(
             environment,
             now,
-            Environments(current, recent, open),
+            Environments(current, recent, open, access),
             new HomeConditionResponse(kind, kind == HomeConditionKind.Clear ? null : GroupOf(numbered[0]), ratio),
             new HealthCountsResponse(
                 blocks.Count(block => block.Health == BlockHealth.Warning),
@@ -120,7 +135,8 @@ internal sealed class HomeSnapshotBuilder(
             blocks,
             new HomeMetricsResponse(ratio, records / _window.TotalSeconds, records, (int)_window.TotalSeconds, latency),
             HomeEstate.Totals(new HourlyResponse(observed.Buckets, expected.Hours, expected.DaysOfHistory)),
-            LogStorageOutlook.From(usage),
+            // The installation's log storage goes only to those who see everything (ADR 0047).
+            access.IsLimited ? null : LogStorageOutlook.From(usage),
             disks)
         {
             Estate = HomeEstate.Build(blocks, disks, numbered),
@@ -135,16 +151,21 @@ internal sealed class HomeSnapshotBuilder(
 
     private async Task<ExpectedLoad> ExpectedAsync(
         DateTimeOffset hour,
-        string? environment,
+        IReadOnlyList<string>? environments,
+        VisibleBlocks? blocks,
         CancellationToken cancellationToken)
     {
-        if (_expected.TryGetValue((hour, environment), out var cached))
+        // Kept by the blocks read too, so a person never gets a load counted over blocks they do not see (ADR 0047).
+        var read = (environments is null ? "*" : string.Join('\n', environments))
+            + (blocks is null ? "" : "\u001f" + blocks.Key);
+
+        if (_expected.TryGetValue((hour, read), out var cached))
         {
             return cached;
         }
 
         var history = await search.SummarizeAsync(
-            Query(hour.AddDays(-_historyDays), hour, environment),
+            Query(hour.AddDays(-_historyDays), hour, environments, blocks),
             _hourLength,
             cancellationToken);
         var expected = ExpectedLoad.Calculate(history.Buckets, hour, _expectedHours);
@@ -155,7 +176,7 @@ internal sealed class HomeSnapshotBuilder(
             _expected.TryRemove(key, out _);
         }
 
-        _expected[(hour, environment)] = expected;
+        _expected[(hour, read)] = expected;
 
         return expected;
     }
@@ -213,12 +234,14 @@ internal sealed class HomeSnapshotBuilder(
     private static List<HomeEnvironmentResponse> Environments(
         IReadOnlyList<ServiceLogRate> current,
         IReadOnlyList<ServiceLogRate> recent,
-        List<AlertState> open)
+        List<AlertState> open,
+        ReadScope access)
     {
         var names = current.Select(rate => rate.Environment)
             .Concat(recent.Select(rate => rate.Environment))
             .Concat(open.Select(alert => alert.Environment))
             .OfType<string>()
+            .Where(access.Sees)
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal);
 
@@ -277,12 +300,21 @@ internal sealed class HomeSnapshotBuilder(
     private static double? Ratio(long total, long errors) => total == 0 ? null : (double)errors / total;
 
     // The limit is required by the query record but not used for counting.
-    private static LogQuery Query(DateTimeOffset from, DateTimeOffset to, string? environment) =>
-        new(from, to, null, null, null, null, 1, null, environment is null ? null : [environment]);
+    private static LogQuery Query(
+        DateTimeOffset from,
+        DateTimeOffset to,
+        IReadOnlyList<string>? environments,
+        VisibleBlocks? blocks) =>
+        new(from, to, null, null, null, null, 1, null, environments, Blocks: blocks);
 
-    // Null means every environment, including records without one.
-    private sealed record Scope(string? Environment)
+    // The log rates of the services the person sees (ADR 0047).
+    private static List<ServiceLogRate> Seen(IReadOnlyList<ServiceLogRate> rates, ReadScope access) =>
+        [.. rates.Where(rate => access.SeesBlock(AlertBlockKind.Service, rate.Environment, rate.ServiceName))];
+
+    // A null environment means every one, including records without one, of those the person sees.
+    private sealed record Scope(string? Environment, ReadScope Access)
     {
-        public bool Includes(string? environment) => Environment is null || environment == Environment;
+        public bool Includes(string? environment) =>
+            (Environment is null || environment == Environment) && Access.Sees(environment);
     }
 }

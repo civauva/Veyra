@@ -88,8 +88,8 @@ interface SessionListProps {
   sessions: SessionInfo[];
   /** The current time. */
   now: Date;
-  /** Ends a session. */
-  onEnd(session: SessionInfo): void;
+  /** Ends a session; without it, as for someone who may only read, the sessions have no Sign out. */
+  onEnd?: (session: SessionInfo) => void;
 }
 
 /** Open sessions with their browser, address, and last activity, each with a way to sign it out. */
@@ -121,7 +121,7 @@ export function SessionList({ sessions, now, onEnd }: SessionListProps) {
                 {session.current ? "Active now" : `Active ${inSentence(formatWhen(session.lastActiveAt, now))}`}
               </span>
             </div>
-            {!session.current && (
+            {!session.current && onEnd && (
               <button type="button" className="button small" onClick={() => onEnd(session)}>
                 Sign out
               </button>

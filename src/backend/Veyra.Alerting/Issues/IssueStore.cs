@@ -102,16 +102,28 @@ internal sealed class IssueStore(NpgsqlDataSource dataSource, TimeProvider clock
         var where = new StringBuilder("i.last_seen >= $1 AND i.first_seen < $2");
         AddWindow(command, query.From, query.To);
 
-        if (query.Environment is { } environment)
+        if (query.Environments is { } environments)
         {
-            command.Parameters.AddWithValue(environment);
-            where.Append(CultureInfo.InvariantCulture, $" AND i.environment = ${command.Parameters.Count}");
+            command.Parameters.AddWithValue(environments.ToArray());
+            where.Append(CultureInfo.InvariantCulture, $" AND i.environment = ANY(${command.Parameters.Count})");
         }
 
         if (query.Service is { } service)
         {
             command.Parameters.AddWithValue(service);
             where.Append(CultureInfo.InvariantCulture, $" AND i.service = ${command.Parameters.Count}");
+        }
+
+        // The services a person sees (ADR 0047); an issue without an environment keeps an empty one.
+        if (query.Blocks is { } blocks)
+        {
+            command.Parameters.AddWithValue(blocks.NamedKeys.ToArray());
+            var keys = command.Parameters.Count;
+            command.Parameters.AddWithValue(blocks.EveryBlockOf.ToArray());
+            where.Append(
+                CultureInfo.InvariantCulture,
+                $" AND (('service:' || i.environment || ':' || i.service) = ANY(${keys})"
+                + $" OR i.environment = ANY(${command.Parameters.Count}))");
         }
 
         if (query.State is { } state)

@@ -2,6 +2,7 @@ using Veyra.Agents.PostgresServers;
 using Veyra.Agents.SqlServers;
 using Veyra.Core.Alerts;
 using Veyra.Core.Metrics;
+using Veyra.Core.Security;
 using Veyra.Core.Telemetry;
 
 namespace Veyra.Agents.Tests.SqlServers;
@@ -177,6 +178,8 @@ public class SqlServerSignalsTests
         public Task<IReadOnlyList<MetricName>> ListNamesAsync(
             string? search,
             DateTimeOffset seenSince,
+            IReadOnlyList<string>? environments,
+            VisibleBlocks? blocks,
             CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 

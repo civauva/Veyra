@@ -5,6 +5,7 @@ import { formatCount } from "../logs/format";
 import { formatClockTime } from "./metricFormat";
 import { formatDuration } from "../traces/traceMath";
 import { PanelName } from "./TileName";
+import { SensitiveText } from "../ui/HiddenValue";
 
 /** The routes the panel lists. */
 const shownRoutes = 8;
@@ -128,10 +129,13 @@ function CallTable({ caption, calls, more }: { caption: string; calls: RouteCall
         </tr>
       </thead>
       <tbody>
-        {calls.map((call) => (
-          <tr key={call.target}>
+        {calls.map((call, index) => (
+          // A hidden statement reads the same as the next hidden one (ADR 0047), so its place keeps the key apart.
+          <tr key={`${index} ${call.target}`}>
             <th scope="row">
-              <code>{call.target}</code>
+              <SensitiveText value={call.target}>
+                <code>{call.target}</code>
+              </SensitiveText>
               {call.nPlusOne && (
                 <span className="route-calls-n1" title={`One request ran it ${call.mostPerRequest} times`}>
                   N+1
@@ -192,7 +196,10 @@ export function NPlusOneNote({
   return (
     <p className="route-calls-note" role="status">
       <b>N+1.</b> On <code>{`${first.route.method ?? ""} ${first.route.route}`.trim()}</code>, one request ran{" "}
-      <code>{first.call.target}</code> {first.call.mostPerRequest} times
+      <SensitiveText value={first.call.target}>
+        <code>{first.call.target}</code>
+      </SensitiveText>{" "}
+      {first.call.mostPerRequest} times
       {found.length > 1 ? `, and ${found.length - 1} more like it` : ""}.
       {since ? ` Found since ${formatClockTime(since.firstSeen, now)}.` : ""} Load what it reads in one query, before
       the loop. The Advanced view lists them all.

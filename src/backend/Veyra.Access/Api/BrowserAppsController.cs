@@ -13,7 +13,7 @@ namespace Veyra.Access.Api;
 /// </summary>
 [ApiController]
 [Route("api/v1/browser-apps")]
-[Authorize(Policy = VeyraPolicies.Admin)]
+[Authorize(Policy = AreaPolicies.SettingsView)]
 [AccessErrors]
 public sealed class BrowserAppsController : ControllerBase
 {
@@ -41,6 +41,7 @@ public sealed class BrowserAppsController : ControllerBase
     /// <response code="201">The app was added. Copy the key now.</response>
     /// <response code="400">Something cannot be saved; the title says what.</response>
     /// <response code="409">An app for the same service and environment exists.</response>
+    [Authorize(Policy = VeyraPolicies.Admin)]
     [HttpPost]
     [Consumes("application/json")]
     [ProducesResponseType<BrowserAppKeyResponse>(StatusCodes.Status201Created)]
@@ -64,6 +65,7 @@ public sealed class BrowserAppsController : ControllerBase
     /// <returns>The changed app.</returns>
     /// <response code="200">The app was changed.</response>
     /// <response code="404">No app has this ID.</response>
+    [Authorize(Policy = VeyraPolicies.Admin)]
     [HttpPut("{id:guid}")]
     [Consumes("application/json")]
     [ProducesResponseType<BrowserAppResponse>(StatusCodes.Status200OK)]
@@ -88,6 +90,7 @@ public sealed class BrowserAppsController : ControllerBase
     /// <returns>The app with its new key, which is never shown again.</returns>
     /// <response code="200">The key was replaced. Copy the new key now.</response>
     /// <response code="404">No app has this ID.</response>
+    [Authorize(Policy = VeyraPolicies.Admin)]
     [HttpPost("{id:guid}/key")]
     [ProducesResponseType<BrowserAppKeyResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -106,6 +109,7 @@ public sealed class BrowserAppsController : ControllerBase
     /// <returns>No content.</returns>
     /// <response code="204">The app was removed.</response>
     /// <response code="404">No app has this ID.</response>
+    [Authorize(Policy = VeyraPolicies.Admin)]
     [HttpDelete("{id:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

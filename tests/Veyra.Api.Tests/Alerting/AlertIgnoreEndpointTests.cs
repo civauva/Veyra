@@ -139,7 +139,14 @@ public class AlertIgnoreEndpointTests(PostgresFixture postgres)
         var email = $"{role.ToLowerInvariant()}@example.com";
         using var created = await admin.PostAsJsonAsync(
             "/api/v1/users",
-            new { email, displayName = role, role, password = _password });
+            new
+            {
+                email,
+                displayName = role,
+                role,
+                password = _password,
+                teams = new[] { VeyraApiFactory.EveryoneTeam },
+            });
         created.EnsureSuccessStatusCode();
 
         return await factory.CreateSignedInClientAsync(email, _password);

@@ -4,6 +4,8 @@ import { api } from "../api/client";
 import type { Agent } from "../api/types";
 import { HelpTip } from "../ui/HelpTip";
 import { HostIcon } from "../metrics/MetricCards";
+import { ReadOnlyFieldset } from "../session/ReadOnlyFieldset";
+import { useAdminOnly } from "../session/useAdminOnly";
 import { AddAgentCard } from "./AddAgentCard";
 import { BuiltInAgentGuide } from "./BuiltInAgentGuide";
 import { CommandBlock } from "../ui/CommandBlock";
@@ -103,7 +105,8 @@ function meaningOf(agent: Agent): string {
 
 /**
  * Settings → Agents (ADR 0019): Veyra's agents, each the official OpenTelemetry Collector that Veyra configures. The
- * built-in agent comes with Veyra; agents for other networks are added here and installed with a one-time code.
+ * built-in agent comes with Veyra; agents for other networks are added here and installed with a one-time code. Only
+ * Admins add, install, change, or remove one; anyone else who opens Settings reads them (ADR 0047).
  *
  * @returns The page's content, inside the Settings screen.
  */
@@ -113,6 +116,7 @@ export function AgentsPanel() {
   const [now, setNow] = useState(() => new Date());
   const [install, setInstall] = useState<OpenInstall | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
+  const { mayChange } = useAdminOnly();
 
   const load = useCallback(
     () =>
@@ -210,7 +214,9 @@ export function AgentsPanel() {
                   <span className="monitor-why wait">Install it on a machine in its network with a one-time code.</span>
                 )}
                 {remote && agent.installed && (
-                  <HostWatchForm key={agent.id} agent={agent} onSaved={() => void load()} />
+                  <ReadOnlyFieldset>
+                    <HostWatchForm key={agent.id} agent={agent} onSaved={() => void load()} />
+                  </ReadOnlyFieldset>
                 )}
                 {removing === agent.id && (
                   <div className="monitor-remove">
@@ -227,12 +233,15 @@ export function AgentsPanel() {
                   <StateChip label={words.label} tone={words.tone} />
                   <HelpTip label={words.label}>{meaningOf(agent)}</HelpTip>
                 </span>
-                {remote && (!agent.installed || agent.state === "NotConnected" || agent.state === "Offline") && (
-                  <button type="button" className="button small" onClick={() => void newCode(agent)}>
-                    New code
-                  </button>
-                )}
-                {remote &&
+                {mayChange &&
+                  remote &&
+                  (!agent.installed || agent.state === "NotConnected" || agent.state === "Offline") && (
+                    <button type="button" className="button small" onClick={() => void newCode(agent)}>
+                      New code
+                    </button>
+                  )}
+                {mayChange &&
+                  remote &&
                   (removing === agent.id ? (
                     <>
                       <button type="button" className="button small danger" onClick={() => void remove(agent)}>
@@ -260,17 +269,19 @@ export function AgentsPanel() {
 
       {install && !agents?.some((agent) => agent.id === install.agentId) && installBox(install.agentId)}
 
-      <AddAgentCard
-        onAdded={(added) => {
-          setInstall({
-            agentId: added.agent.id,
-            agentName: added.agent.name,
-            code: added.code,
-            expiresAt: added.expiresAt,
-          });
-          void load();
-        }}
-      />
+      {mayChange && (
+        <AddAgentCard
+          onAdded={(added) => {
+            setInstall({
+              agentId: added.agent.id,
+              agentName: added.agent.name,
+              code: added.code,
+              expiresAt: added.expiresAt,
+            });
+            void load();
+          }}
+        />
+      )}
     </div>
   );
 }

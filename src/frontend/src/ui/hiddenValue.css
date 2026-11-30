@@ -1,0 +1,30 @@
+/*
+ * A value the person's teams hide (ADR 0047): muted italic words behind a small lock, in the text's own font, so a
+ * hidden statement inside a code block or a hidden message in a row reads as hidden, not as data.
+ */
+
+.hidden-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--faint);
+  font-family: var(--font);
+  font-style: italic;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.hidden-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-style: italic;
+}
+
+.hidden-lock {
+  flex: none;
+  opacity: 0.85;
+}

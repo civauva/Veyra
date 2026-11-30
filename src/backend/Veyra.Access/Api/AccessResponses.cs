@@ -1,7 +1,9 @@
 using Veyra.Access.History;
 using Veyra.Access.SecondFactor;
 using Veyra.Access.Sessions;
+using Veyra.Access.Teams;
 using Veyra.Access.Users;
+using Veyra.Core.Security;
 
 namespace Veyra.Access.Api;
 
@@ -12,7 +14,8 @@ internal static class AccessResponses
     /// <param name="user">The user.</param>
     /// <param name="options">The Access settings in effect now, for the default look and whether people choose.</param>
     /// <returns>The answer.</returns>
-    public static SessionResponse Session(AccessUser user, AccessOptions options) => new(
+    /// <param name="access">What the user may see and do (ADR 0047).</param>
+    public static SessionResponse Session(AccessUser user, AccessOptions options, CallerAccess access) => new(
         user.Id,
         user.Email,
         user.DisplayName,
@@ -20,7 +23,8 @@ internal static class AccessResponses
         user.TimeZone,
         new LookResponse(user.Look, options.DefaultLook, options.PeopleChooseLook))
     {
-        MayReadAudit = user.Role == Core.Security.VeyraRole.Admin || user.Auditor,
+        MayReadAudit = access.May(AccessArea.AuditTrail, AreaLevel.View),
+        Access = TeamResponses.Access(access),
     };
 
     /// <summary>A person as the Users list shows them.</summary>
@@ -34,7 +38,6 @@ internal static class AccessResponses
         person.User.Disabled,
         person.User.CreatedAt,
         person.User.LastSignInAt,
-        person.User.Team,
         person.User.LockedUntil,
         person.SecondFactorSince,
         person.ActiveSessions,

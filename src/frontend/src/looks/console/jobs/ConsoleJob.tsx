@@ -23,6 +23,8 @@ import { useViewMode } from "../../../ui/ViewToggle";
 import { SqlFigure } from "../database/sqlParts";
 import { DurationBars, StatusPill, successFrame } from "./jobParts";
 import "./consoleJobs.css";
+import { HiddenValue, SensitiveText } from "../../../ui/HiddenValue";
+import { isHidden } from "../../../ui/hidden";
 
 /**
  * Console's job (VEY-69 reference screenshots 5 and 7, ADR 0027): its last run's state, the figures of the time
@@ -270,7 +272,7 @@ function Runs({ details, chosen, onPick }: { details: JobDetails; chosen: JobRun
                       {run.retries ?? "—"}
                     </td>
                     <td className="wide jb-message advanced-only" title={run.message ?? undefined}>
-                      {run.message ?? <span className="sq-muted">—</span>}
+                      {run.message ? <SensitiveText value={run.message} /> : <span className="sq-muted">—</span>}
                     </td>
                   </tr>
                 );
@@ -373,7 +375,11 @@ function RunPanel({ job, run }: { job: JobListItem; run: JobRun | null }) {
                       <i style={{ width: `${Math.max(1, (step.durationSeconds / longest) * 100)}%` }} />
                     </span>
                   )}
-                  {step.message && <small>{step.message}</small>}
+                  {step.message && (
+                    <small>
+                      <SensitiveText value={step.message} />
+                    </small>
+                  )}
                 </div>
               </li>
             ))}
@@ -384,7 +390,13 @@ function RunPanel({ job, run }: { job: JobListItem; run: JobRun | null }) {
           <>
             <h3 className="cn-section">Message</h3>
             <pre className="cn-code jb-code">
-              {run.status === "failed" ? <span className="cn-code-bad">{run.message}</span> : run.message}
+              {isHidden(run.message) ? (
+                <HiddenValue />
+              ) : run.status === "failed" ? (
+                <span className="cn-code-bad">{run.message}</span>
+              ) : (
+                run.message
+              )}
             </pre>
           </>
         )}

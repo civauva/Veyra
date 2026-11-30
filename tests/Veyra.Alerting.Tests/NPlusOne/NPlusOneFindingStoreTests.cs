@@ -130,7 +130,7 @@ public class NPlusOneFindingStoreTests(PostgresFixture postgres)
     }
 
     private static NPlusOneFindingQuery Query(string? environment = null) =>
-        new("shop-api", environment, _noon.AddHours(-1), _noon.AddHours(1), 50);
+        new("shop-api", environment is null ? null : [environment], _noon.AddHours(-1), _noon.AddHours(1), 50);
 
     private static RouteCall Call(string route, string target, int most) => new(
         route,

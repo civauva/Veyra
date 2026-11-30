@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Veyra.Core.Security;
 using Veyra.Query.Metrics;
+using Veyra.Query.Sensitive;
 using Veyra.Query.Server.Api;
 
 namespace Veyra.Query.Server;
@@ -10,7 +11,8 @@ namespace Veyra.Query.Server;
 /// <summary>A database server as a whole: version, CPU, memory, waits, and the usual workload (ADR 0020).</summary>
 [ApiController]
 [Route("api/v1/metrics/databases/{engine}/{server}")]
-[Authorize(Policy = VeyraPolicies.Viewer)]
+[DatabaseServerScope]
+[Authorize(Policy = AreaPolicies.DatabasesView)]
 public sealed class DatabaseServerController : ControllerBase
 {
     private readonly ServerViewBuilder _server;
@@ -27,6 +29,8 @@ public sealed class DatabaseServerController : ControllerBase
 
     private readonly TimeProvider _clock;
 
+    private readonly ICallerAccess _access;
+
     /// <summary>Creates the controller.</summary>
     /// <param name="server">Builds the Server tab.</param>
     /// <param name="jobs">Builds the Jobs tab.</param>
@@ -35,6 +39,7 @@ public sealed class DatabaseServerController : ControllerBase
     /// <param name="configuration">Builds the configuration and security posture.</param>
     /// <param name="permissions">Reads what the monitoring login lacks.</param>
     /// <param name="clock">The clock that decides what now is, for a period that ends now.</param>
+    /// <param name="access">The person's access, whose teams may hide SQL text (ADR 0047).</param>
     internal DatabaseServerController(
         ServerViewBuilder server,
         JobsViewBuilder jobs,
@@ -42,7 +47,8 @@ public sealed class DatabaseServerController : ControllerBase
         AvailabilityViewBuilder availability,
         ConfigurationViewBuilder configuration,
         PermissionsViewBuilder permissions,
-        TimeProvider clock)
+        TimeProvider clock,
+        ICallerAccess access)
     {
         _server = server;
         _jobs = jobs;
@@ -51,6 +57,7 @@ public sealed class DatabaseServerController : ControllerBase
         _configuration = configuration;
         _permissions = permissions;
         _clock = clock;
+        _access = access;
     }
 
     /// <summary>
@@ -121,7 +128,9 @@ public sealed class DatabaseServerController : ControllerBase
             return refused;
         }
 
-        return Ok(await _events.EventsAsync(engine, server, span, simple, cancellationToken));
+        return Ok(DatabaseMasks.Hide(
+            await _events.EventsAsync(engine, server, span, simple, cancellationToken),
+            _access.Current));
     }
 
     /// <summary>The server's SQL Server Agent jobs with their runs and steps.</summary>
@@ -132,13 +141,13 @@ public sealed class DatabaseServerController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The jobs, those that need a look first.</returns>
     [HttpGet("jobs")]
-    public Task<JobsResponse> JobsAsync(
+    public async Task<JobsResponse> JobsAsync(
         string engine,
         string server,
         [FromQuery] bool system,
         [FromQuery] bool simple,
         CancellationToken cancellationToken) =>
-        _jobs.JobsAsync(engine, server, system, simple, cancellationToken);
+        DatabaseMasks.Hide(await _jobs.JobsAsync(engine, server, system, simple, cancellationToken), _access.Current);
 
     /// <summary>The server's Server tab.</summary>
     /// <param name="engine">The engine.</param>

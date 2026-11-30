@@ -134,7 +134,8 @@ public class TwoFactorEndpointTests(PostgresFixture postgres)
 
         var detail = await admin.GetFromJsonAsync<JsonElement>($"/api/v1/users/{id}");
 
-        Assert.Equal("Data", detail.GetProperty("user").GetProperty("team").GetString());
+        // The free-text team label gave way to teams (ADR 0047).
+        Assert.False(detail.GetProperty("user").TryGetProperty("team", out _));
         Assert.Equal("Root", detail.GetProperty("addedBy").GetString());
         var attempt = Assert.Single(detail.GetProperty("signIns").EnumerateArray());
         Assert.Equal("WrongPassword", attempt.GetProperty("outcome").GetString());
@@ -192,8 +193,8 @@ public class TwoFactorEndpointTests(PostgresFixture postgres)
                 email = "mei@example.com",
                 displayName = "Mei Chen",
                 role = "Viewer",
+                teams = new[] { VeyraApiFactory.EveryoneTeam },
                 password = _password,
-                team = "Data",
             });
         created.EnsureSuccessStatusCode();
 

@@ -327,12 +327,6 @@
   white-space: nowrap;
 }
 
-.badge-team {
-  color: var(--faint);
-  font-size: 11.5px;
-  font-weight: 600;
-}
-
 .badge-chips {
   display: flex;
   flex-wrap: wrap;
@@ -502,15 +496,6 @@
   font-size: 13px;
 }
 
-.person-team {
-  margin-top: 8px;
-  color: var(--rc);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
 .person-banner {
   margin: 10px 0 0;
   padding: 9px 12px;
@@ -615,7 +600,7 @@
   align-items: center;
 }
 
-.person-roles label:not(.person-team-field) {
+.person-roles label {
   clear: both;
   display: flex;
   align-items: center;
@@ -649,14 +634,6 @@
 .person-roles:disabled label {
   cursor: default;
   opacity: 0.7;
-}
-
-.person-team-field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 600;
 }
 
 .person-note,

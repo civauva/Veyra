@@ -8,6 +8,7 @@ import { SeverityBadge } from "../logs/SeverityBadge";
 import { serviceColor } from "./serviceColors";
 import { formatDuration, startOf } from "./traceMath";
 import { useViewMode } from "../ui/ViewToggle";
+import { AttributesHiddenNote, SensitiveText } from "../ui/HiddenValue";
 
 /** How many attributes show before "All attributes". */
 const collapsedAttributeCount = 8;
@@ -105,7 +106,9 @@ export function SpanPanel({ span, traceId, traceStart, traceDurationMs, logs, on
 
       {span.status === "Error" && !exception && span.statusMessage && (
         <section className="span-exception" aria-label="Status">
-          <p>{span.statusMessage}</p>
+          <p>
+            <SensitiveText value={span.statusMessage} />
+          </p>
         </section>
       )}
 
@@ -120,7 +123,7 @@ export function SpanPanel({ span, traceId, traceStart, traceDurationMs, logs, on
           </HelpTip>
         </div>
         {attributes.length === 0 ? (
-          <p className="filter-note">This span has no attributes.</p>
+          !span.attributesHidden && <p className="filter-note">This span has no attributes.</p>
         ) : (
           <dl className="span-attributes">
             {shown.map(([key, value]) => (
@@ -136,6 +139,8 @@ export function SpanPanel({ span, traceId, traceStart, traceDurationMs, logs, on
             {allAttributes ? "Show fewer" : `All ${attributes.length} attributes`}
           </button>
         )}
+        {/* The server kept only what says what sent the span and where it ran (ADR 0047). */}
+        {span.attributesHidden && <AttributesHiddenNote />}
         {span.dropped.attributes + span.dropped.events + span.dropped.links > 0 && (
           <p className="filter-note">
             Left out by the sender or Veyra&apos;s limits: {span.dropped.attributes} attributes, {span.dropped.events}{" "}
@@ -191,7 +196,9 @@ export function SpanPanel({ span, traceId, traceStart, traceDurationMs, logs, on
             <li key={log.id}>
               <span className="mono faint">{formatTime(log.timestamp)}</span>
               <SeverityBadge severity={log.severity} />
-              <span>{log.body}</span>
+              <span>
+                <SensitiveText value={log.body} />
+              </span>
             </li>
           ))}
         </ul>

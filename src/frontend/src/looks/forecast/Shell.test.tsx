@@ -22,6 +22,7 @@ vi.mock("../../api/client", async (importOriginal) => {
       setupStatus: vi.fn(),
       currentSession: vi.fn(),
       signOut: vi.fn(),
+      singleSignOnOffer: vi.fn(() => Promise.resolve({ enabled: false, name: "Microsoft" })),
       home: vi.fn(),
       homeEnvironments: vi.fn(),
       searchLogs: vi.fn(),

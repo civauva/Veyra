@@ -9,7 +9,6 @@ const base = {
   disabled: false,
   createdAt: "2026-06-23T09:00:00Z",
   lastSignInAt: "2026-11-10T07:12:00Z",
-  team: null,
   lockedUntil: null,
   secondFactorSince: "2026-10-03T10:00:00Z",
   activeSessions: 1,
@@ -23,7 +22,6 @@ export const dana: UserSummary = {
   email: "dana.kim@example.com",
   displayName: "Dana Kim",
   role: "Admin",
-  team: "Platform",
 };
 
 /** The locked Editor the mockups select. */
@@ -33,7 +31,6 @@ export const tom: UserSummary = {
   email: "tom.okafor@example.com",
   displayName: "Tom Okafor",
   role: "Editor",
-  team: "Payments",
   lockedUntil: "2026-11-10T07:52:00Z",
   activeSessions: 2,
 };
@@ -47,7 +44,6 @@ export const people: UserSummary[] = [
     email: "priya.raman@example.com",
     displayName: "Priya Raman",
     role: "Admin",
-    team: "Platform",
   },
   {
     ...base,
@@ -55,7 +51,6 @@ export const people: UserSummary[] = [
     email: "lena.hoffmann@example.com",
     displayName: "Lena Hoffmann",
     role: "Editor",
-    team: "Checkout",
   },
   {
     ...base,
@@ -63,19 +58,17 @@ export const people: UserSummary[] = [
     email: "marco.rossi@example.com",
     displayName: "Marco Rossi",
     role: "Editor",
-    team: "Payments",
     secondFactorSince: null,
     lastSignInAt: "2026-11-07T09:00:00Z",
   },
   tom,
-  { ...base, id: "ana", email: "ana.silva@example.com", displayName: "Ana Silva", role: "Viewer", team: "Support" },
+  { ...base, id: "ana", email: "ana.silva@example.com", displayName: "Ana Silva", role: "Viewer" },
   {
     ...base,
     id: "mei",
     email: "mei.chen@example.com",
     displayName: "Mei Chen",
     role: "Viewer",
-    team: "Data",
     secondFactorSince: null,
     lastSignInAt: null,
     activeSessions: 0,
@@ -87,7 +80,6 @@ export const people: UserSummary[] = [
     email: "sam.taylor@example.com",
     displayName: "Sam Taylor",
     role: "Viewer",
-    team: "Finance",
     disabled: true,
     secondFactorSince: null,
     lastSignInAt: "2026-10-02T09:00:00Z",
@@ -197,7 +189,6 @@ export const lenaAccount: Account = {
   email: "lena.hoffmann@example.com",
   displayName: "Lena Hoffmann",
   role: "Editor",
-  team: "Checkout",
   createdAt: "2026-09-14T09:00:00Z",
   lastSignInAt: "2026-11-10T07:41:00Z",
   hasPassword: true,

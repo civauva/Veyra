@@ -1,6 +1,7 @@
 using Veyra.Core.Activity;
 using Veyra.Core.Jobs;
 using Veyra.Core.Metrics;
+using Veyra.Core.Security;
 using Veyra.Query.Jobs.Api;
 using Veyra.Query.Metrics;
 
@@ -42,6 +43,7 @@ internal sealed class JobsBuilder(
     /// <param name="text">Only jobs whose name or block contains this text, in any case; every job when null.</param>
     /// <param name="status">Which jobs to keep by how they stand.</param>
     /// <param name="system">Whether the jobs SQL Server set up for itself are listed.</param>
+    /// <param name="scope">The environments the person sees (ADR 0047); only their jobs are listed.</param>
     /// <param name="cancellationToken">Cancels the reads.</param>
     /// <returns>The list.</returns>
     public async Task<JobListResponse> ListAsync(
@@ -51,17 +53,26 @@ internal sealed class JobsBuilder(
         string? text,
         JobStatusFilter status,
         bool system,
+        ReadScope scope,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(period);
+        ArgumentNullException.ThrowIfNull(scope);
 
         var chosen = string.IsNullOrWhiteSpace(environment) ? null : environment;
         var summarizing = jobs.SummarizeAsync(
-            new JobQuery(period.From, period.To, chosen, source, text),
+            new JobQuery(
+                period.From,
+                period.To,
+                chosen,
+                source,
+                text,
+                Environments: scope.Visible,
+                Blocks: scope.Blocks),
             cancellationToken);
         var reading = source == JobSource.Trace
             ? Task.FromResult<IReadOnlyList<RunningJob>>([])
-            : _running.ReadAsync(chosen, period.To, cancellationToken);
+            : _running.ReadAsync(chosen, scope.Visible, scope.Blocks, period.To, cancellationToken);
 
         await Task.WhenAll(summarizing, reading);
 
@@ -94,7 +105,7 @@ internal sealed class JobsBuilder(
         var listing = jobs.ListRunsAsync(job, period.From, period.To, false, MaxRuns, cancellationToken);
         var charting = jobs.ListDurationsAsync(job, period.From, period.To, MaxDurations, cancellationToken);
         var reading = job.Source == JobSource.SqlAgent
-            ? _running.ReadAsync(job.Environment, period.To, cancellationToken)
+            ? _running.ReadAsync(job.Environment, null, null, period.To, cancellationToken)
             : Task.FromResult<IReadOnlyList<RunningJob>>([]);
 
         await Task.WhenAll(summarizing, listing, charting, reading);

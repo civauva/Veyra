@@ -45,8 +45,9 @@ describe("topologyCatalog", () => {
 
     const made = groupInto(shopCatalog, " Infrastructure ", "low", [shopNodes.app01.id]);
 
-    expect(made.system).toBe("sys-3");
-    expect(made.catalog.systems.at(-1)).toEqual({ id: "sys-3", name: "Infrastructure", criticality: "low" });
+    expect(made.system).toMatch(/^sys-[0-9a-f]{12}$/);
+    expect(made.system).not.toBe("sys-3");
+    expect(made.catalog.systems.at(-1)).toEqual({ id: made.system, name: "Infrastructure", criticality: "low" });
   });
 
   it("removeSystem_Members_StayInNoSystem", () => {

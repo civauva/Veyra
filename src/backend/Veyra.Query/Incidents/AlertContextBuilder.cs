@@ -1,7 +1,9 @@
 using Microsoft.Extensions.Options;
 using Veyra.Core.Alerts;
+using Veyra.Core.Security;
 using Veyra.Core.Telemetry;
 using Veyra.Query.Incidents.Api;
+using Veyra.Query.Sensitive;
 
 namespace Veyra.Query.Incidents;
 
@@ -32,11 +34,26 @@ internal sealed class AlertContextBuilder(
 
     /// <summary>Gathers the context of one alert.</summary>
     /// <param name="id">The alert's ID.</param>
+    /// <param name="access">
+    /// The person's access (ADR 0047): the environments and blocks they see, and what their teams hide, which is
+    /// masked.
+    /// </param>
     /// <param name="cancellationToken">Cancels the reads.</param>
-    /// <returns>The context, or <see langword="null"/> when there is no alert with this ID.</returns>
-    public async Task<AlertContextResponse?> BuildAsync(Guid id, CancellationToken cancellationToken)
+    /// <returns>
+    /// The context, or <see langword="null"/> when there is no alert with this ID, or it is of an environment the
+    /// person does not see.
+    /// </returns>
+    public async Task<AlertContextResponse?> BuildAsync(
+        Guid id,
+        CallerAccess access,
+        CancellationToken cancellationToken)
     {
-        if (await reader.GetAsync(id, cancellationToken) is not { } alert)
+        ArgumentNullException.ThrowIfNull(access);
+
+        var scope = access.Scope;
+
+        if (await reader.GetAsync(id, cancellationToken) is not { } alert
+            || !scope.SeesBlock(alert.Subject.Kind, alert.Environment, alert.Subject.Name))
         {
             return null;
         }
@@ -46,8 +63,12 @@ internal sealed class AlertContextBuilder(
         var links = await relations.ListLinksAsync(cancellationToken);
 
         // The logs need the related blocks; health needs the alerts and the inventory. Neither needs the other.
+        // Only the related blocks the person sees (ADR 0047).
         var records = _logs.ReadAsync(
-            IncidentComponents.AroundAlert(alert, links),
+            [
+                .. IncidentComponents.AroundAlert(alert, links)
+                    .Where(block => scope.SeesBlock(block.Kind, alert.Environment, block.Name)),
+            ],
             alert.Environment,
             window,
             cancellationToken);
@@ -56,10 +77,15 @@ internal sealed class AlertContextBuilder(
 
         await Task.WhenAll(records, seen, current);
 
-        return new AlertContextResponse(
-            window.From,
-            window.To,
-            await records,
-            IncidentComponents.OfAlert(alert, links, await current, await seen, options.CurrentValue, now));
+        return IncidentMasks.Hide(
+            new AlertContextResponse(
+                window.From,
+                window.To,
+                await records,
+                IncidentComponents.Seen(
+                    IncidentComponents.OfAlert(alert, links, await current, await seen, options.CurrentValue, now),
+                    alert.Environment,
+                    scope)),
+            access);
     }
 }

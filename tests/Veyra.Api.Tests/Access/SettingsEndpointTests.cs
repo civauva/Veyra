@@ -312,7 +312,14 @@ public class SettingsEndpointTests(PostgresFixture postgres)
         const string password = "another long secret";
         using var created = await admin.PostAsJsonAsync(
             "/api/v1/users",
-            new { email = "viewer@example.com", displayName = "Viewer", role = "Viewer", password });
+            new
+            {
+                email = "viewer@example.com",
+                displayName = "Viewer",
+                role = "Viewer",
+                password,
+                teams = new[] { VeyraApiFactory.EveryoneTeam },
+            });
         created.EnsureSuccessStatusCode();
 
         return await factory.CreateSignedInClientAsync("viewer@example.com", password);

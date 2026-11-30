@@ -84,7 +84,14 @@ public class ClearTelemetryEndpointTests(PostgresFixture postgres)
         using var admin = await factory.CreateAdminClientAsync();
         using var created = await admin.PostAsJsonAsync(
             "/api/v1/users",
-            new { email = "editor@example.com", displayName = "Editor", role = "Editor", password = _password });
+            new
+            {
+                email = "editor@example.com",
+                displayName = "Editor",
+                role = "Editor",
+                password = _password,
+                teams = new[] { VeyraApiFactory.EveryoneTeam },
+            });
         created.EnsureSuccessStatusCode();
         using var editor = await factory.CreateSignedInClientAsync("editor@example.com", _password);
 

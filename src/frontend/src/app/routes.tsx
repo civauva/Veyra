@@ -2,6 +2,7 @@ import type { ComponentType } from "react";
 
 import { lazyScreen } from "./lazyScreen";
 
+import type { AccessAreaName } from "../api/types";
 import type { NavIconName } from "../ui/NavIcon";
 
 /** Every destination in the app, by a name that does not change when its path or title does. */
@@ -32,6 +33,8 @@ export type RouteId =
   | "integration"
   | "keys"
   | "users"
+  | "team"
+  | "person"
   | "audit"
   | "notifications"
   | "settings"
@@ -55,23 +58,25 @@ export interface AppRoute {
   icon: NavIconName;
   /** Where it is reached from. */
   place: RoutePlace;
-  /** Whether only Admins may open it (ADR 0008); for others the path falls through to the home. */
-  admin?: boolean;
-  /** Whether only Admins and the people they let read the audit trail may open it (ADR 0041). */
-  audit?: boolean;
+  /**
+   * The area it belongs to (ADR 0047): a person whose teams leave the area at none does not see it in the menu and
+   * cannot open it. Left out for what everyone signed in may open, such as their own account.
+   */
+  area?: AccessAreaName;
   /** Its screen; left out only for the home, which each look brings. */
   screen?: ComponentType;
 }
 
 /** Every destination, in menu order. */
 export const routes: AppRoute[] = [
-  { id: "home", path: "/", title: "Home", icon: "home", place: "menu" },
+  { id: "home", path: "/", title: "Home", icon: "home", place: "menu", area: "overview" },
   {
     id: "logs",
     path: "/logs",
     title: "Logs",
     icon: "logs",
     place: "menu",
+    area: "logs",
     screen: lazyScreen(
       () => import("../logs/LogExplorer"),
       (module) => module.LogExplorer,
@@ -83,6 +88,7 @@ export const routes: AppRoute[] = [
     title: "Traces",
     icon: "traces",
     place: "menu",
+    area: "traces",
     screen: lazyScreen(
       () => import("../traces/TracesScreen"),
       (module) => module.TracesScreen,
@@ -94,6 +100,7 @@ export const routes: AppRoute[] = [
     title: "Trace",
     icon: "traces",
     place: "detail",
+    area: "traces",
     screen: lazyScreen(
       () => import("../traces/TraceScreen"),
       (module) => module.TraceScreen,
@@ -105,6 +112,7 @@ export const routes: AppRoute[] = [
     title: "Metrics",
     icon: "metrics",
     place: "menu",
+    area: "metrics",
     screen: lazyScreen(
       () => import("../metrics/MetricsScreen"),
       (module) => module.MetricsScreen,
@@ -116,6 +124,7 @@ export const routes: AppRoute[] = [
     title: "Services",
     icon: "services",
     place: "menu",
+    area: "metrics",
     screen: lazyScreen(
       () => import("../resources/ServicesScreen"),
       (module) => module.ServicesScreen,
@@ -127,6 +136,7 @@ export const routes: AppRoute[] = [
     title: "Hosts & containers",
     icon: "hosts",
     place: "menu",
+    area: "metrics",
     screen: lazyScreen(
       () => import("../resources/HostsScreen"),
       (module) => module.HostsScreen,
@@ -138,6 +148,7 @@ export const routes: AppRoute[] = [
     title: "Databases",
     icon: "databases",
     place: "menu",
+    area: "databases",
     screen: lazyScreen(
       () => import("../resources/DatabasesScreen"),
       (module) => module.DatabasesScreen,
@@ -149,6 +160,7 @@ export const routes: AppRoute[] = [
     title: "Jobs & pipelines",
     icon: "jobs",
     place: "menu",
+    area: "jobs",
     screen: lazyScreen(
       () => import("../jobs/JobsScreen"),
       (module) => module.JobsScreen,
@@ -160,6 +172,7 @@ export const routes: AppRoute[] = [
     title: "Job",
     icon: "jobs",
     place: "detail",
+    area: "jobs",
     screen: lazyScreen(
       () => import("../jobs/JobScreen"),
       (module) => module.JobScreen,
@@ -171,6 +184,7 @@ export const routes: AppRoute[] = [
     title: "Host",
     icon: "metrics",
     place: "detail",
+    area: "metrics",
     screen: lazyScreen(
       () => import("../metrics/HostScreen"),
       (module) => module.HostScreen,
@@ -182,6 +196,7 @@ export const routes: AppRoute[] = [
     title: "Database server",
     icon: "metrics",
     place: "detail",
+    area: "databases",
     screen: lazyScreen(
       () => import("../metrics/DatabaseScreen"),
       (module) => module.DatabaseScreen,
@@ -193,6 +208,7 @@ export const routes: AppRoute[] = [
     title: "Query",
     icon: "metrics",
     place: "detail",
+    area: "databases",
     screen: lazyScreen(
       () => import("../metrics/database/QueryScreen"),
       (module) => module.QueryScreen,
@@ -204,6 +220,7 @@ export const routes: AppRoute[] = [
     title: "Service",
     icon: "metrics",
     place: "detail",
+    area: "metrics",
     screen: lazyScreen(
       () => import("../metrics/ServiceScreen"),
       (module) => module.ServiceScreen,
@@ -215,6 +232,7 @@ export const routes: AppRoute[] = [
     title: "Incidents",
     icon: "incidents",
     place: "menu",
+    area: "alerts",
     screen: lazyScreen(
       () => import("../incidents/IncidentsScreen"),
       (module) => module.IncidentsScreen,
@@ -226,6 +244,7 @@ export const routes: AppRoute[] = [
     title: "Incident",
     icon: "incidents",
     place: "detail",
+    area: "alerts",
     screen: lazyScreen(
       () => import("../incidents/IncidentScreen"),
       (module) => module.IncidentScreen,
@@ -238,6 +257,7 @@ export const routes: AppRoute[] = [
     title: "Issues",
     icon: "issues",
     place: "menu",
+    area: "issues",
     screen: lazyScreen(
       () => import("../issues/IssuesScreen"),
       (module) => module.IssuesScreen,
@@ -249,6 +269,7 @@ export const routes: AppRoute[] = [
     title: "Issue",
     icon: "issues",
     place: "detail",
+    area: "issues",
     screen: lazyScreen(
       () => import("../issues/IssueScreen"),
       (module) => module.IssueScreen,
@@ -260,6 +281,7 @@ export const routes: AppRoute[] = [
     title: "Alerts",
     icon: "alerts",
     place: "menu",
+    area: "alerts",
     screen: lazyScreen(
       () => import("../alerts/AlertsScreen"),
       (module) => module.AlertsScreen,
@@ -271,6 +293,7 @@ export const routes: AppRoute[] = [
     title: "Alert",
     icon: "alerts",
     place: "detail",
+    area: "alerts",
     screen: lazyScreen(
       () => import("../alerts/AlertScreen"),
       (module) => module.AlertScreen,
@@ -283,6 +306,7 @@ export const routes: AppRoute[] = [
     title: "Rule",
     icon: "alerts",
     place: "detail",
+    area: "alerts",
     screen: lazyScreen(
       () => import("../alerts/RuleScreen"),
       (module) => module.RuleScreen,
@@ -294,7 +318,7 @@ export const routes: AppRoute[] = [
     title: "Integrations",
     icon: "integrations",
     place: "menu",
-    admin: true,
+    area: "integrations",
     screen: lazyScreen(
       () => import("../integrations/IntegrationsScreen"),
       (module) => module.IntegrationsScreen,
@@ -306,7 +330,7 @@ export const routes: AppRoute[] = [
     title: "Add a SQL Server",
     icon: "integrations",
     place: "detail",
-    admin: true,
+    area: "integrations",
     screen: lazyScreen(
       () => import("../integrations/IntegrationNewScreen"),
       (module) => module.IntegrationNewScreen,
@@ -318,7 +342,7 @@ export const routes: AppRoute[] = [
     title: "Integration",
     icon: "integrations",
     place: "detail",
-    admin: true,
+    area: "integrations",
     screen: lazyScreen(
       () => import("../integrations/IntegrationScreen"),
       (module) => module.IntegrationScreen,
@@ -330,7 +354,7 @@ export const routes: AppRoute[] = [
     title: "Ingestion keys",
     icon: "keys",
     place: "menu",
-    admin: true,
+    area: "settings",
     screen: lazyScreen(
       () => import("../keys/KeysScreen"),
       (module) => module.KeysScreen,
@@ -342,10 +366,36 @@ export const routes: AppRoute[] = [
     title: "Users",
     icon: "users",
     place: "menu",
-    admin: true,
+    area: "users",
     screen: lazyScreen(
       () => import("../users/UsersScreen"),
       (module) => module.UsersScreen,
+    ),
+  },
+  // A team: who is in it, what it sees, and which areas it opens (VEY-134, ADR 0047); "new" makes one.
+  {
+    id: "team",
+    path: "/users/teams/:id",
+    title: "Team",
+    icon: "users",
+    place: "detail",
+    area: "users",
+    screen: lazyScreen(
+      () => import("../users/TeamScreen"),
+      (module) => module.TeamScreen,
+    ),
+  },
+  // What one person may see and open, and which of their teams gives each part (ADR 0047).
+  {
+    id: "person",
+    path: "/users/people/:id",
+    title: "Person",
+    icon: "users",
+    place: "detail",
+    area: "users",
+    screen: lazyScreen(
+      () => import("../users/PersonAccessScreen"),
+      (module) => module.PersonAccessScreen,
     ),
   },
   // What applications record about who did what, kept apart from the logs (VEY-100, ADR 0041).
@@ -355,7 +405,7 @@ export const routes: AppRoute[] = [
     title: "Audit trail",
     icon: "audit",
     place: "menu",
-    audit: true,
+    area: "audit-trail",
     screen: lazyScreen(
       () => import("../audit/AuditScreen"),
       (module) => module.AuditScreen,
@@ -367,7 +417,7 @@ export const routes: AppRoute[] = [
     title: "Notifications",
     icon: "notifications",
     place: "menu",
-    admin: true,
+    area: "settings",
     screen: lazyScreen(
       () => import("../notifications/NotificationsScreen"),
       (module) => module.NotificationsScreen,
@@ -379,7 +429,7 @@ export const routes: AppRoute[] = [
     title: "Settings",
     icon: "settings",
     place: "menu",
-    admin: true,
+    area: "settings",
     screen: lazyScreen(
       () => import("../settings/SettingsScreen"),
       (module) => module.SettingsScreen,

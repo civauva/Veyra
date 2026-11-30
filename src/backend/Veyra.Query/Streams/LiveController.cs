@@ -14,7 +14,7 @@ namespace Veyra.Query.Streams;
 /// </summary>
 [ApiController]
 [Route("api/v1/live")]
-[Authorize(Policy = VeyraPolicies.Viewer)]
+[Authorize]
 public sealed class LiveController : ControllerBase
 {
     /// <summary>How often a <c>rate</c> event is sent.</summary>
@@ -26,16 +26,23 @@ public sealed class LiveController : ControllerBase
     private readonly LiveTelemetryHub _hub;
     private readonly TimeProvider _clock;
     private readonly JsonSerializerOptions _json;
+    private readonly ICallerAccess _access;
 
     /// <summary>Creates the controller. The module builds it, because the hub is its own.</summary>
     /// <param name="hub">The rates of what ingestion writes.</param>
     /// <param name="clock">The clock for the intervals and the tick's time.</param>
     /// <param name="json">The API's JSON settings.</param>
-    internal LiveController(LiveTelemetryHub hub, TimeProvider clock, IOptions<JsonOptions> json)
+    /// <param name="access">The person's access, whose environments the stream keeps to (ADR 0047).</param>
+    internal LiveController(
+        LiveTelemetryHub hub,
+        TimeProvider clock,
+        IOptions<JsonOptions> json,
+        ICallerAccess access)
     {
         _hub = hub;
         _clock = clock;
         _json = json.Value.JsonSerializerOptions;
+        _access = access;
     }
 
     /// <summary>Streams the rates of logs, spans, and metric points, and a tick every 5 seconds.</summary>
@@ -65,12 +72,16 @@ public sealed class LiveController : ControllerBase
             return LiveStreams.Full(this);
         }
 
-        var environments = environment is { Length: > 0 } ? environment : null;
+        // The person's environments are read once, as the stream opens (ADR 0047). The rates are counted per
+        // environment, not per block, so a person who sees only some blocks gets none.
+        var scope = _access.Current.Scope;
+        var environments = scope.Narrow(environment);
+        var hidden = scope.Blocks is not null;
 
         try
         {
             await ServerSentEvents.StartAsync(HttpContext, cancellationToken);
-            await WriteRateAsync(environments, cancellationToken);
+            await WriteRateAsync(environments, hidden, cancellationToken);
 
             using var timer = new PeriodicTimer(RateInterval, _clock);
             var beats = 0;
@@ -78,7 +89,7 @@ public sealed class LiveController : ControllerBase
             while (await timer.WaitForNextTickAsync(cancellationToken))
             {
                 beats++;
-                await WriteRateAsync(environments, cancellationToken);
+                await WriteRateAsync(environments, hidden, cancellationToken);
 
                 if (beats % _ratesPerTick == 0)
                 {
@@ -104,14 +115,17 @@ public sealed class LiveController : ControllerBase
         return new EmptyResult();
     }
 
-    private Task WriteRateAsync(IReadOnlyCollection<string>? environments, CancellationToken cancellationToken)
+    private Task WriteRateAsync(
+        IReadOnlyCollection<string>? environments,
+        bool hidden,
+        CancellationToken cancellationToken)
     {
         var rate = _hub.RatesOf(environments);
 
         return ServerSentEvents.WriteEventAsync(
             Response,
             "rate",
-            new LiveRateResponse(rate.Logs, rate.Spans, rate.Points),
+            hidden ? new LiveRateResponse(null, null, null) : new LiveRateResponse(rate.Logs, rate.Spans, rate.Points),
             _json,
             cancellationToken);
     }

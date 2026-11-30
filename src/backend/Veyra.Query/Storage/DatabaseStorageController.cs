@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Veyra.Core.Security;
+using Veyra.Query.Metrics;
 using Veyra.Query.Storage.Api;
 
 namespace Veyra.Query.Storage;
@@ -9,7 +10,8 @@ namespace Veyra.Query.Storage;
 /// <summary>A database server's databases and volumes in full (ADR 0020, areas 6 to 8).</summary>
 [ApiController]
 [Route("api/v1/metrics/databases/{engine}/{server}")]
-[Authorize(Policy = VeyraPolicies.Viewer)]
+[DatabaseServerScope]
+[Authorize(Policy = AreaPolicies.DatabasesView)]
 public sealed class DatabaseStorageController : ControllerBase
 {
     private readonly StorageViewBuilder _storage;

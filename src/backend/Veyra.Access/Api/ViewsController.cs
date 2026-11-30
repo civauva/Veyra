@@ -13,7 +13,7 @@ namespace Veyra.Access.Api;
 /// </summary>
 [ApiController]
 [Route("api/v1/views")]
-[Authorize(Policy = VeyraPolicies.Viewer)]
+[Authorize]
 [AccessErrors]
 public sealed class ViewsController : ControllerBase
 {

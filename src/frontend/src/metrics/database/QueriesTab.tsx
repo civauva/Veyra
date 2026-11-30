@@ -10,6 +10,7 @@ import { PanelHead } from "./helpNames";
 import { copyText, shortCount } from "./liveFormat";
 import { SystemHidden, SystemTag, useSystemShown } from "./SystemFilter";
 import { TuningPanel } from "./TuningPanel";
+import { SensitiveText } from "../../ui/HiddenValue";
 
 /** Props for {@link QueriesTab}. */
 export interface QueriesTabProps {
@@ -185,7 +186,9 @@ export function QueriesTab({ engine, server, range, advanced }: QueriesTabProps)
                     <th scope="row">
                       <Link to={link(row)}>{row.name}</Link>
                       {row.system && <SystemTag />}
-                      <small className="live-text">{row.text}</small>
+                      <small className="live-text">
+                        <SensitiveText value={row.text} />
+                      </small>
                     </th>
                     <td data-label="Database">{row.database ?? "–"}</td>
                     <td data-label="Total" className="number">

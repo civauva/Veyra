@@ -131,7 +131,6 @@ public sealed record SignInDayResponse(DateOnly Day, int SignedIn, int Failed);
 /// <param name="Email">The email address.</param>
 /// <param name="DisplayName">The name shown in the UI.</param>
 /// <param name="Role">What the person may do.</param>
-/// <param name="Team">The team an Admin set, or <see langword="null"/>.</param>
 /// <param name="CreatedAt">When the account was added.</param>
 /// <param name="LastSignInAt">When the person last signed in.</param>
 /// <param name="HasPassword">Whether the account signs in with a local password, so it can change it.</param>
@@ -145,7 +144,6 @@ public sealed record AccountResponse(
     string Email,
     string DisplayName,
     VeyraRole Role,
-    string? Team,
     DateTimeOffset CreatedAt,
     DateTimeOffset? LastSignInAt,
     bool HasPassword,

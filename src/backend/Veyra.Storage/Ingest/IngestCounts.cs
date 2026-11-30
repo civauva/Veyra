@@ -87,13 +87,13 @@ internal static class IngestCounts
     /// <summary>
     /// Builds the statement that adds up a window's minutes per step and signal. The plan tests explain it.
     /// </summary>
-    /// <param name="environment">Only this environment; every one when null.</param>
+    /// <param name="environments">Only these environments; every one when null, and none when empty.</param>
     /// <param name="from">The start of the window.</param>
     /// <param name="to">The end of the window; a minute it ends inside is read whole.</param>
     /// <param name="step">The width of a step.</param>
     /// <returns>The command, which the caller disposes.</returns>
     public static NpgsqlCommand CreateCommand(
-        string? environment,
+        IReadOnlyList<string>? environments,
         DateTimeOffset from,
         DateTimeOffset to,
         TimeSpan step)
@@ -110,10 +110,10 @@ internal static class IngestCounts
         command.Parameters.AddWithValue(TimeBins.Floor(from, _minute));
         command.Parameters.AddWithValue(TimeBins.Ceiling(to, _minute));
 
-        if (environment is not null)
+        if (environments is not null)
         {
-            command.Parameters.AddWithValue(environment);
-            sql.Append(CultureInfo.InvariantCulture, $" AND environment = ${command.Parameters.Count}");
+            command.Parameters.AddWithValue(environments.ToArray());
+            sql.Append(CultureInfo.InvariantCulture, $" AND environment = ANY(${command.Parameters.Count})");
         }
 
         sql.Append(" GROUP BY 1, 2");

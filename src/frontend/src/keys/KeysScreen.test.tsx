@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as client from "../api/client";
 import { api } from "../api/client";
 import type { IngestionKey } from "../api/types";
+import { SignedIn } from "../test/signedIn";
+import { adminAccess, previewSession, sessionWith, settingsViewerAccess } from "../users/testAccess";
 import { KeysScreen } from "./KeysScreen";
 
 vi.mock("../api/client", async (importOriginal) => {
@@ -137,5 +139,45 @@ describe("KeysScreen", () => {
     render(<KeysScreen />);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Veyra answered with status 500.");
+  });
+
+  describe("for a person who may only read Settings (ADR 0047)", () => {
+    it("lists the keys without the form or Revoke, and says only Admins change them", async () => {
+      render(
+        <SignedIn session={sessionWith("Editor", settingsViewerAccess)}>
+          <KeysScreen />
+        </SignedIn>,
+      );
+
+      expect(await screen.findByRole("row", { name: /web-01 collector/ })).toBeVisible();
+      expect(screen.getByRole("note")).toHaveTextContent("Only Admins change these settings.");
+      expect(screen.queryByRole("form", { name: "Create a key" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Create key" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Revoke/ })).not.toBeInTheDocument();
+    });
+
+    it("says that a preview changes nothing", async () => {
+      render(
+        <SignedIn session={previewSession()}>
+          <KeysScreen />
+        </SignedIn>,
+      );
+
+      expect(await screen.findByRole("row", { name: /web-01 collector/ })).toBeVisible();
+      expect(screen.getByRole("note")).toHaveTextContent("Read-only preview — nothing can be changed.");
+      expect(screen.queryByRole("button", { name: /Revoke/ })).not.toBeInTheDocument();
+    });
+
+    it("keeps the form and Revoke for an Admin", async () => {
+      render(
+        <SignedIn session={sessionWith("Admin", adminAccess)}>
+          <KeysScreen />
+        </SignedIn>,
+      );
+
+      expect(await screen.findByRole("button", { name: "Revoke web-01 collector" })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "Create key" })).toBeEnabled();
+      expect(screen.queryByRole("note")).not.toBeInTheDocument();
+    });
   });
 });

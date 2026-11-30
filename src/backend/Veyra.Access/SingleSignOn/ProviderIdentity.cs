@@ -11,4 +11,8 @@ internal sealed record ProviderIdentity(
     string Subject,
     string? Email,
     string? Name,
-    IReadOnlyList<string> Roles);
+    IReadOnlyList<string> Roles)
+{
+    /// <summary>The groups the provider says the person is in, which teams can follow (ADR 0047).</summary>
+    public IReadOnlyList<string> Groups { get; init; } = [];
+}

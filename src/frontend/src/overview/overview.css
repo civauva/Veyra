@@ -1,9 +1,11 @@
 /*
- * The Overview (VEY-69, reference screenshot 5): a strip of figures, then rows of panels. Dense, as the mockups draw
- * it; colours come from the tokens, so each look's own apply.
+ * The Overview (VEY-69, reference screenshot 5): a board of tiles (ADR 0046), each at one of the sizes it is made for.
+ * Dense, as the mockups draw it; colours come from the tokens, so each look's own apply. The board's columns follow
+ * the screen's own width, and each tile's content follows the tile's width, through container queries.
  */
 
 .ov {
+  container: overview / inline-size;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -87,14 +89,20 @@
 .ov-figures {
   min-height: 96px;
   display: grid;
-  /* Eight figures: one row on a desktop, two rows of four on a tablet, so none is left alone on a row. */
+  /* Eight figures: one row in a wide tile, two rows of four in a narrower one, so none is left alone on a row. */
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
 }
 
-@media (min-width: 1280px) {
+@container tile (min-width: 1000px) {
   .ov-figures {
     grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+}
+
+@container tile (max-width: 439px) {
+  .ov-figures {
+    grid-template-columns: 1fr 1fr;
   }
 }
 
@@ -209,22 +217,125 @@
   margin: 6px -12px -12px;
 }
 
-/* ---- Rows of panels ---- */
+/* ---- The board ---- */
 
-/* The rows of panels share the screen's height below the figures, each at least as tall as its content needs, so a
-   large screen has no empty band at the foot and its charts and lists have room to grow (VEY-81). */
-.ov > .ov-row {
-  flex: 1 0 0;
-}
-
-.ov-row {
+/* Twelve columns on a wide screen. Rows are at least 220 pixels high and as tall as their content needs, and they
+   share the screen's height, so a large screen has no empty band at the foot and its charts and lists have room to
+   grow (VEY-81). The figures keep their own height when they lead the board. */
+.ov-board {
+  flex: 1 0 auto;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-auto-rows: minmax(220px, auto);
+  align-content: stretch;
   gap: 14px;
 }
 
-.ov-row-wide {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr);
+.ov-board[data-first="figures"] {
+  grid-template-rows: max-content;
+}
+
+.ov-tile {
+  container: tile / inline-size;
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ov-tile > .ov-panel,
+.ov-tile > .ov-figures {
+  flex: 1;
+}
+
+/* The sizes of ADR 0046: a third, half, two thirds, or the whole width, one row high; a third or two thirds two rows
+   high. */
+.ov-tile[data-size="small"] {
+  grid-column: span 4;
+}
+
+.ov-tile[data-size="medium"] {
+  grid-column: span 6;
+}
+
+.ov-tile[data-size="wide"] {
+  grid-column: span 8;
+}
+
+.ov-tile[data-size="full"] {
+  grid-column: span 12;
+}
+
+.ov-tile[data-size="tall"] {
+  grid-column: span 4;
+  grid-row: span 2;
+}
+
+.ov-tile[data-size="large"] {
+  grid-column: span 8;
+  grid-row: span 2;
+}
+
+.ov-tile[data-size="fullTall"] {
+  grid-column: span 12;
+  grid-row: span 2;
+}
+
+/* The figures leading the board take only the height they need. */
+.ov-tile[data-tile="figures"] {
+  min-height: 0;
+}
+
+/* A tablet: six columns. A third and a tall tile take half, the others the whole width. */
+@container overview (max-width: 999px) {
+  .ov-board {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .ov-tile[data-size="small"],
+  .ov-tile[data-size="tall"] {
+    grid-column: span 3;
+  }
+
+  .ov-tile[data-size="medium"],
+  .ov-tile[data-size="wide"],
+  .ov-tile[data-size="full"],
+  .ov-tile[data-size="large"],
+  .ov-tile[data-size="fullTall"] {
+    grid-column: span 6;
+  }
+}
+
+/* A phone: one column, every tile the whole width in board order, its height from its content. */
+@container overview (max-width: 599px) {
+  .ov-board {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: auto;
+    grid-template-rows: none;
+    align-content: start;
+  }
+
+  .ov-tile[data-size] {
+    grid-column: auto;
+    grid-row: auto;
+    min-height: 220px;
+  }
+
+  .ov-tile[data-tile="figures"] {
+    min-height: 0;
+  }
+
+  /* Arranging twelve columns needs a wider screen. */
+  .ov-customize {
+    display: none;
+  }
+}
+
+/* A table in a narrow tile leaves out its optional columns, so it never scrolls sideways. */
+@container tile (max-width: 459px) {
+  .ov-table .opt {
+    display: none;
+  }
 }
 
 .ov-panel {
@@ -465,7 +576,7 @@
   display: block;
   flex: 1 1 auto;
   width: 100%;
-  min-height: 170px;
+  min-height: 130px;
 }
 
 .bars-tip {
@@ -608,51 +719,249 @@
   text-decoration: underline;
 }
 
-/* The rows with tables need about 460 pixels a table to show every column: below a wide screen, two panels side by
-   side and the third across the row, as on a tablet. */
-@media (min-width: 720px) and (max-width: 1919px) {
-  .ov-row-tables {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .ov-row-tables > :last-child {
-    grid-column: 1 / -1;
-  }
-}
-
-/* Tablets: two panels a row, the widest on its own. Phones: one. */
-@media (max-width: 1279px) {
-  .ov-row,
-  .ov-row-wide {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .ov-row > :last-child {
-    grid-column: 1 / -1;
-  }
-}
-
-@media (max-width: 719px) {
-  .ov-row,
-  .ov-row-wide {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .ov-figures {
-    grid-template-columns: 1fr 1fr;
-  }
-}
-
-/* The Simple view (VEY-88): four figures, and the rows' panels side by side as they fit, at least 460 pixels each so a
-   table shows its columns; the panels only Advanced shows leave no gap. */
+/* The Simple view (VEY-88): four figures side by side as they fit. */
 [data-view="simple"] .ov-figures {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
 }
 
-.ov[data-view="simple"] > .ov-row {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr));
+/* ---- Expanding a tile in place (ADR 0046) ---- */
+
+.ov-expand {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--muted);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
 }
 
-.ov[data-view="simple"] > .ov-row > :last-child {
-  grid-column: auto;
+.ov-expand:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.ov-expand:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.ov-close {
+  align-self: center;
+  margin-left: auto;
+}
+
+/* ---- Customize (ADR 0046) ---- */
+
+.ov-customize {
+  align-self: center;
+  margin-left: auto;
+}
+
+.ov-customize-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--accent) 7%, var(--panel));
+}
+
+.ov-customize-count {
+  color: var(--muted);
+}
+
+.ov-customize-error {
+  color: var(--error-fg);
+}
+
+.ov-customize-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* The board beside Add a tile; Add a tile goes under the board on a narrower screen. */
+.ov-arranging {
+  flex: 1 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 200px;
+  align-items: start;
+  gap: 14px;
+}
+
+@container overview (max-width: 999px) {
+  .ov-arranging {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.ov-board[data-editing] .ov-tile > :not(.ov-tile-tools) {
+  opacity: 0.55;
+}
+
+/* The tools cover the tile, so a click arranges it instead of opening what is behind it. */
+.ov-tile-tools {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1.5px dashed color-mix(in srgb, var(--accent) 60%, var(--line));
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--panel) 30%, transparent);
+  cursor: grab;
+}
+
+.ov-tile-tools.over {
+  border-style: solid;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.ov-tile-tools:focus-within {
+  border-style: solid;
+  border-color: var(--accent);
+}
+
+.ov-tile-tools-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--popover);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+  cursor: auto;
+}
+
+.ov-tile-tools-bar b {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ov-tile-grip {
+  color: var(--faint);
+  cursor: grab;
+}
+
+.ov-tile-controls {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.ov-tile-size select {
+  max-width: 100%;
+  padding: 3px 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--fg);
+  font: inherit;
+  font-size: 12px;
+}
+
+.ov-tile-icon {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.ov-tile-icon:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.ov-tile-icon.remove {
+  color: var(--error-fg);
+}
+
+.ov-tile-icon:focus-visible,
+.ov-tile-size select:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.ov-add {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--panel);
+}
+
+.ov-add h2 {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+}
+
+.ov-add ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ov-add button {
+  width: 100%;
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ov-add button:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.ov-add button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.ov-add button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.ov-add small,
+.ov-add-none {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11.5px;
 }

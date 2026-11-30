@@ -50,7 +50,7 @@ internal sealed class IncidentLogs(ILogSearch logs)
         var summary = await logs.SummarizeAsync(query, bucket, cancellationToken);
 
         return new IncidentLogsResponse(
-            [.. page.Items.Select(LogsController.ToEntry)],
+            [.. page.Items.Select(LogsController.Shape)],
             QueryText(names, environment),
             summary.Buckets.Sum(one => one.Total));
     }

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../api/client";
 import type { IssueDetails, IssueItem, IssueState, LogEntry } from "../api/types";
 import { useRefreshEvery, useShell } from "../app/shellContext";
+import { mayReach } from "../session/access";
 import { useSession } from "../session/useSession";
 
 /** How often issues are read again outside a shell. */
@@ -178,14 +179,15 @@ export function useIssue(id: number): IssueView {
 }
 
 /**
- * Whether the signed-in person may resolve, ignore, and reopen issues: Editors and Admins (ADR 0036).
+ * Whether the signed-in person may resolve, ignore, and reopen issues: Editors and Admins, where their teams give
+ * Issues Edit (ADR 0036, ADR 0047).
  *
  * @returns True for an Editor or an Admin.
  */
 export function useMayChangeIssues(): boolean {
   const { state } = useSession();
 
-  return state.status === "signedIn" && (state.session.role === "Editor" || state.session.role === "Admin");
+  return state.status === "signedIn" && mayReach(state.session, "issues", "edit");
 }
 
 /**

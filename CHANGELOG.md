@@ -8,6 +8,40 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+## [0.5.12] - 2026-11-30
+
+Teams decide what each person sees and may open, down to single blocks and with sensitive data hidden, and the
+Overview is one page of tiles you can arrange.
+
+### Added
+
+- Teams and access: Admins put people in teams that decide what each person sees and may open: which environments,
+  and None, View, or Edit for each part of Veyra. Teams add up, can follow single sign-on groups, and can keep people
+  to the Simple view; View as previews exactly what a person sees, read-only. Everyone keeps today's access until
+  teams are set up; a new person starts in no team.
+- Teams can keep their people to systems from the topology and single blocks, and hide SQL statement text, log
+  message bodies, and request details. The server enforces both everywhere, exports and live streams included: what
+  is out of scope does not exist for the person, and a hidden value reads "hidden for your teams".
+- Overview tiles: the Overview is one page, a board of tiles, each in the sizes it is made for, whose tables,
+  charts, and figures fit whatever size it has. The dependency map and the data flow are tiles too, and Expand grows
+  either over the whole page. In the Advanced view, Customize picks each tile's size, moves tiles earlier or later,
+  removes them, and adds others; your board is kept for you on every device, and an Admin can save one for
+  everyone. The Simple view keeps Veyra's own short board.
+- Settings → Topology: the topology's systems, connections, blocks, and hidden blocks in tables, with a search, for
+  Admins to change and anyone in Settings to read. A system keeps its ID when renamed, and every save of the
+  topology is in the audit trail.
+
+### Changed
+
+- Only Admins edit the topology, and a new person sees nothing until they are in a team.
+- People no longer carry a free-text team label; teams replace it.
+- The Overview's Board, Topology, and Data flow tabs are gone: the map and the flow are tiles on the one page, and
+  links to the old tabs open them expanded.
+- A save of the topology names the version it was made from: when someone saved since, from the map or Settings,
+  it is refused and says who, instead of overwriting their change.
+- The Overview asks the server only for what its tiles show, and a narrow tile's table leaves out its optional
+  columns instead of scrolling sideways.
+
 ## [0.5.11] - 2026-11-30
 
 The Overview maps how your system hangs together and how telemetry flows through Veyra, people can sign in with

@@ -1,5 +1,6 @@
 using Veyra.Core.Jobs;
 using Veyra.Core.Metrics;
+using Veyra.Core.Security;
 using Veyra.Query.Metrics;
 
 namespace Veyra.Query.Jobs;
@@ -26,11 +27,17 @@ internal sealed class RunningJobs(IMetricSearch search)
     /// <param name="environment">
     /// Only servers of this environment and those whose agent names none; every environment when null.
     /// </param>
+    /// <param name="visible">
+    /// The environments the person sees (ADR 0047): only their servers, never one that names none; every one when null.
+    /// </param>
+    /// <param name="blocks">The blocks the person sees (ADR 0047): only their servers; every one when null.</param>
     /// <param name="end">The end of the window.</param>
     /// <param name="cancellationToken">Cancels the reads.</param>
     /// <returns>The jobs that run, with how long they have run.</returns>
     public async Task<IReadOnlyList<RunningJob>> ReadAsync(
         string? environment,
+        IReadOnlyList<string>? visible,
+        VisibleBlocks? blocks,
         DateTimeOffset end,
         CancellationToken cancellationToken)
     {
@@ -40,7 +47,9 @@ internal sealed class RunningJobs(IMetricSearch search)
                     Names: [Metric],
                     Environment: environment,
                     Limit: _maxSeries,
-                    OrNoEnvironment: true),
+                    OrNoEnvironment: true,
+                    Environments: visible,
+                    Blocks: blocks),
                 cancellationToken))
             .Where(one => one.Block?.Engine == SqlServerNames.Engine)
             .ToList();

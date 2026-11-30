@@ -1,5 +1,6 @@
 using Veyra.Core.Alerts;
 using Veyra.Core.Metrics;
+using Veyra.Core.Security;
 
 namespace Veyra.Query.Tests.Metrics;
 
@@ -47,6 +48,8 @@ internal sealed class FakeMetricSearch : IMetricSearch
             .Where(series => query.Environment is null
                 || series.Environment == query.Environment
                 || (query.OrNoEnvironment && series.Environment is null))
+            .Where(series => query.Environments is null
+                || (series.Environment is not null && query.Environments.Contains(series.Environment)))
             .Where(series => query.HostName is null || series.HostName == query.HostName)
             .Where(series => query.Block is null || series.Block == query.Block)
             .Where(series => string.IsNullOrWhiteSpace(query.BlockNameContains)
@@ -73,9 +76,13 @@ internal sealed class FakeMetricSearch : IMetricSearch
     public Task<IReadOnlyList<MetricName>> ListNamesAsync(
         string? search,
         DateTimeOffset seenSince,
+        IReadOnlyList<string>? environments,
+        VisibleBlocks? blocks,
         CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<MetricName>>(Series
             .Where(series => series.LastSeen >= seenSince)
+            .Where(series => environments is null
+                || (series.Environment is not null && environments.Contains(series.Environment)))
             .Where(series => search is null || series.Name.Contains(search, StringComparison.OrdinalIgnoreCase))
             .GroupBy(series => series.Name, StringComparer.Ordinal)
             .OrderBy(group => group.Key, StringComparer.Ordinal)

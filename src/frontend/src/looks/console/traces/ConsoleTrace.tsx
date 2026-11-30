@@ -16,6 +16,7 @@ import { useViewMode } from "../../../ui/ViewToggle";
 import { ConsoleIcon } from "../ConsoleIcon";
 import { SqlFigure } from "../database/sqlParts";
 import "./consoleTraces.css";
+import { AttributesHiddenNote, SensitiveText } from "../../../ui/HiddenValue";
 
 /** The tabs of a trace. */
 type TraceTab = "spans" | "logs" | "attributes";
@@ -203,14 +204,18 @@ function TraceView({ trace, root, error, errorsOnly, onErrorsOnly }: TraceViewPr
       )}
 
       {/* An N+1 (VEY-99): one statement run again and again under one span, as a lazy load in a loop does. */}
-      {summary.repeats.slice(0, 3).map((repeat) => {
+      {summary.repeats.slice(0, 3).map((repeat, index) => {
         const parent = trace.spans.find((span) => span.spanId === repeat.parentSpanId);
 
         return (
-          <p key={`${repeat.parentSpanId} ${repeat.statement}`} className="tr-notice" role="status">
-            <b>N+1.</b> <code>{repeat.statement}</code> ran {formatCount(repeat.count)} times under{" "}
-            {parent ? parent.name : "one span"}, {formatDuration(repeat.totalMs)} in all. Load what it reads in one
-            query, before the loop, instead of once for each item.{" "}
+          <p key={`${index} ${repeat.parentSpanId}`} className="tr-notice" role="status">
+            <b>N+1.</b>{" "}
+            <SensitiveText value={repeat.statement}>
+              <code>{repeat.statement}</code>
+            </SensitiveText>{" "}
+            ran {formatCount(repeat.count)} times under {parent ? parent.name : "one span"},{" "}
+            {formatDuration(repeat.totalMs)} in all. Load what it reads in one query, before the loop, instead of once
+            for each item.{" "}
             <button type="button" className="link-button" onClick={() => setSelected(repeat.spanIds[0] ?? null)}>
               Show the first run
             </button>
@@ -289,6 +294,7 @@ function TraceView({ trace, root, error, errorsOnly, onErrorsOnly }: TraceViewPr
           </header>
           <div className="sq-pad">
             <Attributes values={root.resourceAttributes} />
+            {root.attributesHidden && <AttributesHiddenNote />}
           </div>
         </section>
       )}
@@ -485,9 +491,13 @@ function SpanPanel({ span, traceStart, logs, logsLink }: SpanPanelProps) {
         {(exception || (failed && span.statusMessage)) && (
           <div className="tr-banner" role="note">
             <b>{exception?.attributes["exception.type"] ?? "Error"}</b>
-            <small>{exception?.attributes["exception.message"] ?? span.statusMessage}</small>
+            <small>
+              <SensitiveText value={exception?.attributes["exception.message"] ?? span.statusMessage} />
+            </small>
           </div>
         )}
+        {/* The server kept only what says what sent the span and where it ran (ADR 0047). */}
+        {span.attributesHidden && <AttributesHiddenNote />}
       </div>
       <footer>
         <span>Logs of this span</span>
@@ -594,7 +604,9 @@ function Records({ logs, spans, onSpan }: RecordsProps) {
           <li key={log.id}>
             <span className="mono sq-muted">{formatTime(log.timestamp)}</span>
             <span className={`cn-level ${log.severity.toLowerCase()}`}>{levelName[log.severity]}</span>
-            <span>{log.body}</span>
+            <span>
+              <SensitiveText value={log.body} />
+            </span>
             {span ? (
               <button type="button" className="link-button" onClick={() => onSpan(span.spanId)}>
                 {span.service} · {span.name}

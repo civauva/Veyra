@@ -1,7 +1,7 @@
 # 0043. Topology
 
 Date: 2026-11-30
-Status: Accepted
+Status: Accepted; its Topology tab and editing by Editors superseded by [0046](0046-overview-tiles.md)
 
 ## Context
 

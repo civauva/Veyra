@@ -3,6 +3,7 @@ import { useCallback, useEffect, useId, useState } from "react";
 import { api, ApiError } from "../api/client";
 import type { Setting, SettingHistoryItem, SettingsPage, SettingsReview } from "../api/types";
 import { formatClock } from "../logs/format";
+import { useAdminOnly } from "../session/useAdminOnly";
 import { shortDate } from "../time/zone";
 import { closeOnEscape } from "../users/ResetPasswordDialog";
 import { sections, type SectionId } from "./settingSections";
@@ -54,10 +55,12 @@ function initials(name: string): string {
 
 /**
  * Every change to the settings, newest first, filtered by section, with Revert. A revert that deletes data or may
- * lock people out asks first (ADR 0017).
+ * lock people out asks first (ADR 0017). Only Admins revert: a person who may only read Settings sees the changes alone
+ * (ADR 0047).
  */
 export function SettingsHistoryPanel({ settings, version, onReverted, onClose }: SettingsHistoryPanelProps) {
   const titleId = useId();
+  const { mayChange } = useAdminOnly();
   const [section, setSection] = useState<SectionId | null>(null);
   const [changes, setChanges] = useState<SettingHistoryItem[]>([]);
   const [next, setNext] = useState<number | null>(null);
@@ -175,7 +178,7 @@ export function SettingsHistoryPanel({ settings, version, onReverted, onClose }:
                     </button>
                   </div>
                 )}
-                {change.canRevert && asking?.id !== change.id && (
+                {mayChange && change.canRevert && asking?.id !== change.id && (
                   <button
                     type="button"
                     className="link-button"

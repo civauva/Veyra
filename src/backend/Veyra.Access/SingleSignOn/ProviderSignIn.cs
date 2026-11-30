@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Veyra.Access.History;
 using Veyra.Access.Sessions;
+using Veyra.Access.Teams;
 using Veyra.Access.Users;
 
 namespace Veyra.Access.SingleSignOn;
@@ -13,12 +14,14 @@ namespace Veyra.Access.SingleSignOn;
 /// </summary>
 /// <param name="store">The users.</param>
 /// <param name="signIns">The sign-in history.</param>
+/// <param name="teams">The teams, which follow the person's single sign-on groups (ADR 0047).</param>
 /// <param name="options">The single sign-on settings, read on every sign-in.</param>
 /// <param name="clock">The time of a sign-in.</param>
 /// <param name="logger">Receives who signed in and who was refused.</param>
 internal sealed partial class ProviderSignIn(
     UserStore store,
     SignInEventStore signIns,
+    TeamService teams,
     IOptionsMonitor<AccessOptions> options,
     TimeProvider clock,
     ILogger<ProviderSignIn> logger)
@@ -77,6 +80,8 @@ internal sealed partial class ProviderSignIn(
             await store.LinkProviderAsync(user.Id, identity.Issuer, identity.Subject, cancellationToken);
         }
 
+        // Teams that follow a single sign-on group gain and lose their members at each sign-in (ADR 0047).
+        await teams.FollowGroupsAsync(user, identity.Groups, cancellationToken);
         await store.RecordSignInAsync(user.Id, now, null, cancellationToken);
         await signIns.RecordAsync(
             user.Id,

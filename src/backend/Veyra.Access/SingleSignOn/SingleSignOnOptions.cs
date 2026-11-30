@@ -32,6 +32,11 @@ public sealed class SingleSignOnOptions
     /// <summary>The claim that holds the person's roles or groups: <c>roles</c> for Entra ID app roles.</summary>
     public string RolesClaim { get; set; } = "roles";
 
+    /// <summary>
+    /// The claim that holds the groups a person is in, which teams can follow (ADR 0047): <c>groups</c> for Entra ID.
+    /// </summary>
+    public string GroupsClaim { get; set; } = "groups";
+
     /// <summary>The claim values, separated by commas, that make a person an Admin.</summary>
     public string AdminValues { get; set; } = "Veyra.Admin";
 

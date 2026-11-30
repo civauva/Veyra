@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
 import { formatClockTime } from "../metrics/metricFormat";
+import { ReadOnlyNotice } from "../session/ReadOnlyNotice";
+import { useAdminOnly } from "../session/useAdminOnly";
 import { serverStateWords } from "../settings/monitoringFormat";
 import { HelpTip } from "../ui/HelpTip";
 import { ScreenBar } from "../ui/ScreenBar";
@@ -23,13 +25,15 @@ import "./integrations.css";
 /**
  * One integration's package page (ADR 0028) as every look shows it by default: the template and its version with
  * Update and Roll back, the Collector, validation with Validate now, each module's figures, the checks, the next
- * steps, and the history. The Console look draws its own after reference screenshot 4.
+ * steps, and the history. The Console look draws its own after reference screenshot 4. Only Admins update, roll back,
+ * validate, or remove; anyone else whose teams open Integrations reads it (ADR 0047).
  */
 export function IntegrationScreen() {
   const { id = "" } = useParams();
   const navigate = useNavigate();
   const view = useIntegration(id);
   const [removing, setRemoving] = useState(false);
+  const { mayChange } = useAdminOnly();
   const trail = (label: string) => [{ label: "Integrations", to: "/integrations" }, { label }];
 
   if (view.notFound) {
@@ -71,6 +75,7 @@ export function IntegrationScreen() {
       <p className="ints-lead">
         {integration.name} · {state.label} · read by {readerWords(collector.agentName)} · {integration.environment}
       </p>
+      <ReadOnlyNotice />
       {(view.error || view.actionError) && (
         <p className="ints-error" role="alert">
           {view.actionError ?? `Could not refresh: ${view.error}`}
@@ -114,40 +119,47 @@ export function IntegrationScreen() {
             </dd>
           </div>
         </dl>
-        <div className="ints-actions">
-          <button
-            type="button"
-            className="button small"
-            disabled={view.busy || pack.version === pack.latestVersion}
-            onClick={() => void view.setVersion(pack.latestVersion)}
-          >
-            Update to {pack.latestVersion}
-          </button>
-          {pack.previousVersion && pack.previousVersion !== pack.version && (
+        {mayChange && (
+          <div className="ints-actions">
             <button
               type="button"
               className="button small"
-              disabled={view.busy}
-              onClick={() => pack.previousVersion && void view.setVersion(pack.previousVersion)}
+              disabled={view.busy || pack.version === pack.latestVersion}
+              onClick={() => void view.setVersion(pack.latestVersion)}
             >
-              Roll back to {pack.previousVersion}
+              Update to {pack.latestVersion}
             </button>
-          )}
-          {removing ? (
-            <>
-              <button type="button" className="button small danger" disabled={view.busy} onClick={() => void remove()}>
-                Remove {integration.name}
+            {pack.previousVersion && pack.previousVersion !== pack.version && (
+              <button
+                type="button"
+                className="button small"
+                disabled={view.busy}
+                onClick={() => pack.previousVersion && void view.setVersion(pack.previousVersion)}
+              >
+                Roll back to {pack.previousVersion}
               </button>
-              <button type="button" className="button small quiet" onClick={() => setRemoving(false)}>
-                Keep
+            )}
+            {removing ? (
+              <>
+                <button
+                  type="button"
+                  className="button small danger"
+                  disabled={view.busy}
+                  onClick={() => void remove()}
+                >
+                  Remove {integration.name}
+                </button>
+                <button type="button" className="button small quiet" onClick={() => setRemoving(false)}>
+                  Keep
+                </button>
+              </>
+            ) : (
+              <button type="button" className="button small quiet" onClick={() => setRemoving(true)}>
+                Remove integration
               </button>
-            </>
-          ) : (
-            <button type="button" className="button small quiet" onClick={() => setRemoving(true)}>
-              Remove integration
-            </button>
-          )}
-        </div>
+            )}
+          </div>
+        )}
       </section>
 
       <section className="ints-section" aria-labelledby="ints-validation">
@@ -169,14 +181,16 @@ export function IntegrationScreen() {
                 ? `Last check failed: ${probeFailureWords(probe.error.reason).title}. ${probe.error.message}`
                 : "Not validated yet."}
         </p>
-        <button
-          type="button"
-          className="button small"
-          disabled={view.validation.running}
-          onClick={() => view.validate()}
-        >
-          Validate now
-        </button>
+        {mayChange && (
+          <button
+            type="button"
+            className="button small"
+            disabled={view.validation.running}
+            onClick={() => view.validate()}
+          >
+            Validate now
+          </button>
+        )}
       </section>
 
       <section className="ints-section" aria-labelledby="ints-modules">

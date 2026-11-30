@@ -102,9 +102,9 @@ public class CallCountsTests(PostgresFixture postgres)
         await TestStores.Spans(database).WriteAsync([Span(Trace(1), Id(1), null, "GET /", _at, 10)], default);
         var store = new CallCountStore(database);
 
-        Assert.Empty(await store.ListAsync(_at.AddHours(-1), _at.AddHours(1), "staging", default));
+        Assert.Empty(await store.ListAsync(_at.AddHours(-1), _at.AddHours(1), ["staging"], default));
         Assert.Empty(await store.ListAsync(_at.AddHours(1), _at.AddHours(2), null, default));
-        Assert.Single(await store.ListAsync(_at.AddHours(-1), _at.AddHours(1), "production", default));
+        Assert.Single(await store.ListAsync(_at.AddHours(-1), _at.AddHours(1), ["production"], default));
     }
 
     private static Span Client(params (string Key, string Value)[] attributes) =>

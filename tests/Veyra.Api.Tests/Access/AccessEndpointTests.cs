@@ -115,7 +115,14 @@ public class AccessEndpointTests(PostgresFixture postgres)
 
         using var response = await admin.PostAsJsonAsync(
             "/api/v1/users",
-            new { email = "ana@example.com", displayName = "Ana", role = "Viewer", password = _password });
+            new
+            {
+                email = "ana@example.com",
+                displayName = "Ana",
+                role = "Viewer",
+                password = _password,
+                teams = new[] { VeyraApiFactory.EveryoneTeam },
+            });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
@@ -194,7 +201,14 @@ public class AccessEndpointTests(PostgresFixture postgres)
     {
         using var response = await admin.PostAsJsonAsync(
             "/api/v1/users",
-            new { email, displayName = email, role, password = _password });
+            new
+            {
+                email,
+                displayName = email,
+                role,
+                password = _password,
+                teams = new[] { VeyraApiFactory.EveryoneTeam },
+            });
         response.EnsureSuccessStatusCode();
 
         return (await response.Content.ReadFromJsonAsync<UserInfo>())!;

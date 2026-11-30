@@ -15,7 +15,7 @@ namespace Veyra.Agents.Api;
 /// </summary>
 [ApiController]
 [Route("api/v1/integrations")]
-[Authorize(Policy = VeyraPolicies.Admin)]
+[Authorize(Policy = AreaPolicies.IntegrationsView)]
 [AgentsErrors]
 public sealed class IntegrationsController : ControllerBase
 {
@@ -100,6 +100,7 @@ public sealed class IntegrationsController : ControllerBase
     /// <response code="200">The integration, on the version.</response>
     /// <response code="400">Veyra does not ship the version.</response>
     /// <response code="404">No server has this ID.</response>
+    [Authorize(Policy = VeyraPolicies.Admin)]
     [HttpPost("sqlserver/{id:guid}/version")]
     [Consumes("application/json")]
     [ProducesResponseType<IntegrationItemResponse>(StatusCodes.Status200OK)]
@@ -132,6 +133,7 @@ public sealed class IntegrationsController : ControllerBase
     /// </response>
     /// <response code="400">The connection breaks a rule; the title says which.</response>
     /// <response code="404">No server has the ID given as <c>serverId</c>.</response>
+    [Authorize(Policy = VeyraPolicies.Admin)]
     [HttpPost("probes")]
     [Consumes("application/json")]
     [ProducesResponseType<ProbeStartedResponse>(StatusCodes.Status202Accepted)]

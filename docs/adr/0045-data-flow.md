@@ -1,7 +1,7 @@
 # 0045. Data flow
 
 Date: 2026-11-30
-Status: Accepted
+Status: Accepted; its Data flow tab superseded by [0046](0046-overview-tiles.md)
 
 ## Context
 

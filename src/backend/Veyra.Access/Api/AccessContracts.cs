@@ -40,7 +40,18 @@ public sealed record SessionResponse(
 {
     /// <summary>Whether the user may read the audit trail: an Admin, or someone an Admin named (ADR 0041).</summary>
     public bool MayReadAudit { get; init; }
+
+    /// <summary>What the user may see and do (ADR 0047), for the menu and the screens.</summary>
+    public AccessSummaryResponse? Access { get; init; }
+
+    /// <summary>During View as: the Admin who previews; the rest of the answer is the person previewed.</summary>
+    public PreviewByResponse? PreviewBy { get; init; }
 }
+
+/// <summary>The Admin behind a View as preview (ADR 0047).</summary>
+/// <param name="Id">The Admin's ID.</param>
+/// <param name="DisplayName">The Admin's name.</param>
+public sealed record PreviewByResponse(Guid Id, string DisplayName);
 
 /// <summary>
 /// The look of the web app for the signed-in user (ADR 0021). The app shows <paramref name="Chosen"/> when
@@ -73,7 +84,6 @@ public sealed record ChangePasswordRequest(
 /// <param name="Disabled">Whether the user is blocked from signing in.</param>
 /// <param name="CreatedAt">When the user was created.</param>
 /// <param name="LastSignInAt">When the user last signed in, or <see langword="null"/> if never.</param>
-/// <param name="Team">The team an Admin set, or <see langword="null"/>.</param>
 /// <param name="LockedUntil">When a lock after wrong attempts ends, or <see langword="null"/> when not locked.</param>
 /// <param name="SecondFactorSince">When the second factor was switched on, or <see langword="null"/>.</param>
 /// <param name="ActiveSessions">How many browsers are signed in now.</param>
@@ -86,7 +96,6 @@ public sealed record UserResponse(
     bool Disabled,
     DateTimeOffset CreatedAt,
     DateTimeOffset? LastSignInAt,
-    string? Team,
     DateTimeOffset? LockedUntil,
     DateTimeOffset? SecondFactorSince,
     int ActiveSessions,
@@ -101,23 +110,21 @@ public sealed record UserResponse(
 /// <param name="DisplayName">The name shown in the UI.</param>
 /// <param name="Role">What the user may do.</param>
 /// <param name="Password">The initial password, at least 12 characters.</param>
-/// <param name="Team">The team, or <see langword="null"/>.</param>
+/// <param name="Teams">The teams to put them in (ADR 0047); none leaves them seeing nothing until they join one.</param>
 public sealed record CreateUserRequest(
     [Required, StringLength(254)] string Email,
     [StringLength(200)] string DisplayName,
     VeyraRole Role,
     [Required] string Password,
-    [StringLength(100)] string? Team = null);
+    IReadOnlyList<Guid>? Teams = null);
 
-/// <summary>Changes a user's role, team, or disabled flag. Fields left out stay as they are.</summary>
+/// <summary>Changes a user's role or disabled flag. Fields left out stay as they are.</summary>
 /// <param name="Role">The new role.</param>
 /// <param name="Disabled">Whether the user is blocked from signing in. Switching off ends every session.</param>
-/// <param name="Team">The new team; an empty string removes it.</param>
 /// <param name="Auditor">Whether they may read the audit trail besides the Admins (ADR 0041).</param>
 public sealed record UpdateUserRequest(
     VeyraRole? Role,
     bool? Disabled,
-    [StringLength(100)] string? Team = null,
     bool? Auditor = null);
 
 /// <summary>An ingestion key, without its secret.</summary>

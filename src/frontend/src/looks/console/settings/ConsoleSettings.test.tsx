@@ -5,9 +5,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type * as client from "../../../api/client";
 import { api } from "../../../api/client";
-import type { LookChoice } from "../../../api/types";
+import type { LookChoice, Session } from "../../../api/types";
 import { SessionContext, type SessionValue } from "../../../session/SessionContext";
 import { listingOf, settingsPage } from "../../../settings/testSettings";
+import { SignedIn } from "../../../test/signedIn";
+import { adminAccess, previewSession, sessionWith, settingsViewerAccess } from "../../../users/testAccess";
 import { ConsoleSettings } from "./ConsoleSettings";
 
 vi.mock("../../../api/client", async (importOriginal) => {
@@ -150,5 +152,59 @@ describe("ConsoleSettings", () => {
         expect.anything(),
       ),
     );
+  });
+
+  describe("for a person who may only read Settings (ADR 0047)", () => {
+    function renderAs(session: Session, path: string) {
+      render(
+        <SignedIn session={session}>
+          <MemoryRouter initialEntries={[path]}>
+            <Routes>
+              <Route path="/settings" element={<ConsoleSettings />} />
+            </Routes>
+          </MemoryRouter>
+        </SignedIn>,
+      );
+    }
+
+    it("ConsoleSettings_ViewOnly_ShowsTheValuesWithTheControlsOffAndTheNotice", async () => {
+      renderAs(sessionWith("Editor", settingsViewerAccess), "/settings?section=Rules");
+
+      const rule = await screen.findByRole("region", { name: "Error rate" });
+      expect(screen.getByRole("note")).toHaveTextContent("Only Admins change these settings.");
+      expect(within(rule).getByRole("textbox", { name: "Error rate, Caution from" })).toHaveValue("1");
+      expect(within(rule).getByRole("textbox", { name: "Error rate, Caution from" })).toBeDisabled();
+      expect(within(rule).getByRole("switch", { name: "Error rate, On" })).toBeDisabled();
+      // The question mark still explains the card.
+      expect(within(rule).getByRole("button", { name: /Error rate/ })).toBeEnabled();
+      expect(screen.queryByRole("button", { name: "Export" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Import" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: "Unsaved changes" })).not.toBeInTheDocument();
+    });
+
+    it("ConsoleSettings_ViewOnly_KeepsTheirOwnLookButNotTheLookForEveryone", async () => {
+      renderAs(sessionWith("Editor", settingsViewerAccess), "/settings?section=Appearance");
+
+      const looks = await screen.findByRole("radiogroup", { name: "Look" });
+      expect(within(looks).getByRole("radio", { name: /Forecast/ })).toBeEnabled();
+      const everyone = screen.getByRole("region", { name: "Look for everyone" });
+      expect(within(everyone).getByRole("combobox", { name: /Default look/ })).toBeDisabled();
+    });
+
+    it("ConsoleSettings_Preview_SaysNothingCanBeChanged", async () => {
+      renderAs(previewSession(), "/settings?section=Rules");
+
+      expect(await screen.findByRole("textbox", { name: "Error rate, Caution from" })).toBeDisabled();
+      expect(screen.getByRole("note")).toHaveTextContent("Read-only preview — nothing can be changed.");
+    });
+
+    it("ConsoleSettings_Admin_KeepsEveryControlAndNoNotice", async () => {
+      renderAs(sessionWith("Admin", adminAccess), "/settings?section=Rules");
+
+      expect(await screen.findByRole("textbox", { name: "Error rate, Caution from" })).toBeEnabled();
+      expect(screen.getByRole("switch", { name: "Error rate, On" })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "Export" })).toBeVisible();
+      expect(screen.queryByRole("note")).not.toBeInTheDocument();
+    });
   });
 });

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 
 
 import { api } from "../api/client";
 import type { CodeProvider, CodeSource, CodeSourceInput } from "../api/types";
+import { useAdminOnly } from "../session/useAdminOnly";
 import { HelpTip } from "../ui/HelpTip";
 
 /** The providers, with their names and how each names a repository. */
@@ -44,7 +45,8 @@ function messageOf(failure: unknown): string {
 
 /**
  * Settings → Code sources (ADR 0034): the repository of each service, so a stack frame in the Logs inspector shows the
- * code around its line. Admins add, change, and remove them; a token goes in and never comes back.
+ * code around its line. Admins add, change, and remove them; a token goes in and never comes back. Anyone else who
+ * opens Settings reads them (ADR 0047).
  *
  * @returns The page's content, inside the Settings screen.
  */
@@ -53,6 +55,7 @@ export function CodeSources() {
   const [editing, setEditing] = useState<{ source: CodeSource | null } | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const { mayChange } = useAdminOnly();
 
   const load = useCallback(
     () =>
@@ -93,11 +96,13 @@ export function CodeSources() {
             vcs.ref.head.revision, or the branch otherwise. Everyone who can read the logs can read those lines.
           </HelpTip>
         </div>
-        <div className="monitor-adds">
-          <button type="button" className="button primary" onClick={() => setEditing({ source: null })}>
-            + Add code source
-          </button>
-        </div>
+        {mayChange && (
+          <div className="monitor-adds">
+            <button type="button" className="button primary" onClick={() => setEditing({ source: null })}>
+              + Add code source
+            </button>
+          </div>
+        )}
       </div>
 
       {error && (
@@ -133,25 +138,27 @@ export function CodeSources() {
               {source.hasToken ? "Token kept" : "No token: a public repository"}
             </span>
           </div>
-          <div className="monitor-actions">
-            <button type="button" className="button small quiet" onClick={() => setEditing({ source })}>
-              Edit
-            </button>
-            {removing === source.id ? (
-              <>
-                <button type="button" className="button small danger" onClick={() => void remove(source.id)}>
-                  Remove {source.service}
-                </button>
-                <button type="button" className="button small quiet" onClick={() => setRemoving(null)}>
-                  Keep
-                </button>
-              </>
-            ) : (
-              <button type="button" className="button small quiet" onClick={() => setRemoving(source.id)}>
-                Remove
+          {mayChange && (
+            <div className="monitor-actions">
+              <button type="button" className="button small quiet" onClick={() => setEditing({ source })}>
+                Edit
               </button>
-            )}
-          </div>
+              {removing === source.id ? (
+                <>
+                  <button type="button" className="button small danger" onClick={() => void remove(source.id)}>
+                    Remove {source.service}
+                  </button>
+                  <button type="button" className="button small quiet" onClick={() => setRemoving(null)}>
+                    Keep
+                  </button>
+                </>
+              ) : (
+                <button type="button" className="button small quiet" onClick={() => setRemoving(source.id)}>
+                  Remove
+                </button>
+              )}
+            </div>
+          )}
         </article>
       ))}
 

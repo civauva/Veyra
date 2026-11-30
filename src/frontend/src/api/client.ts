@@ -108,6 +108,9 @@ import type {
   ServiceMetrics,
   Session,
   SignInNext,
+  Team,
+  TeamRequest,
+  UserAccess,
   UserChanges,
   UserDetail,
   UserList,
@@ -119,6 +122,9 @@ import type {
   HostRow,
   HostsHeader,
   Overview,
+  OverviewLayout,
+  OverviewTile,
+  OverviewTileId,
   ResourcePage,
   ResourceQuery,
   SearchResults,
@@ -407,6 +413,16 @@ export const api = {
       throw error;
     }
   },
+
+  /**
+   * Starts a read-only preview of Veyra as another person (ADR 0047); Admins only. Answers the session of the person
+   * previewed, with `previewBy` naming the Admin. Every later request answers with that person's access.
+   */
+  startViewAs: (userId: string) =>
+    request<Session>(`/api/v1/session/view-as/${encodeURIComponent(userId)}`, { method: "POST" }),
+
+  /** Ends the preview, so requests answer as the Admin again. */
+  endViewAs: () => request<undefined>("/api/v1/session/view-as", { method: "DELETE" }),
 
   /** Signs out and forgets the antiforgery token. */
   async signOut(): Promise<void> {
@@ -798,14 +814,22 @@ export const api = {
   topology: (params: URLSearchParams, signal?: AbortSignal) =>
     request<Topology>(`/api/v1/topology?${params.toString()}`, { signal }),
 
-  /** The hand-made part of the topology as saved: its systems, what is set on blocks, and declared dependencies. */
-  topologyCatalog: (signal?: AbortSignal) => request<TopologyCatalog>("/api/v1/topology/catalog", { signal }),
+  /**
+   * The hand-made part of the topology as saved: its systems, what is set on blocks, and declared dependencies, with
+   * its version. A search keeps only the rows that hold its words, filtered on the server (ADR 0046).
+   */
+  topologyCatalog: (signal?: AbortSignal, search?: string) =>
+    request<TopologyCatalog>(
+      `/api/v1/topology/catalog${search?.trim() ? `?${new URLSearchParams({ search: search.trim() }).toString()}` : ""}`,
+      { signal },
+    ),
 
   /**
-   * Replaces the hand-made part of the topology with this one, for everyone (Editors and Admins). A refused save
-   * throws an {@link ApiError} with the problem's title, such as two systems sharing a name.
+   * Replaces the hand-made part of the topology with this one, for everyone; Admins only (ADR 0046). The catalog
+   * carries the version it was read at. A refused save throws an {@link ApiError} with the problem's title, such as
+   * two systems sharing a name, or 409 when someone saved the catalog since.
    *
-   * @param catalog - The whole catalog, as edit mode left it.
+   * @param catalog - The whole catalog, as edit mode or Settings → Topology left it.
    * @returns The catalog as saved.
    */
   saveTopologyCatalog: (catalog: TopologyCatalog) =>
@@ -1101,13 +1125,15 @@ export const api = {
 
   /**
    * The Overview: the whole environment in one answer, every figure worked out on the server (ADR 0023), with as many
-   * databases and pipelines as fit in their tiles (VEY-81); the server's own numbers when left out.
+   * databases and pipelines as fit in their tiles (VEY-81); the server's own numbers when left out. A board names its
+   * tiles, and only their parts are read (ADR 0046).
    */
   overview: (
     window: { from: string; to: string },
     environment: string | null,
     signal?: AbortSignal,
     rows?: { databases: number; pipelines: number },
+    tiles?: OverviewTileId[],
   ) => {
     const params = new URLSearchParams(window);
 
@@ -1120,8 +1146,26 @@ export const api = {
       params.set("pipelines", String(rows.pipelines));
     }
 
+    if (tiles) {
+      params.set("tiles", tiles.join(","));
+    }
+
     return request<Overview>(`/api/v1/overview?${params.toString()}`, { signal });
   },
+
+  /** The board of the person's Advanced Overview: their own, the default, or Veyra's, and the tiles (ADR 0046). */
+  overviewLayout: (signal?: AbortSignal) => request<OverviewLayout>("/api/v1/overview/layout", { signal }),
+
+  /** Saves the person's own board. */
+  saveOverviewLayout: (tiles: OverviewTile[]) =>
+    request<OverviewLayout>("/api/v1/overview/layout", { method: "PUT", body: { tiles } }),
+
+  /** Drops the person's own board, so they see the default again. */
+  resetOverviewLayout: () => request<undefined>("/api/v1/overview/layout", { method: "DELETE" }),
+
+  /** Sets the default board for everyone without their own; Admins only. */
+  saveOverviewDefault: (tiles: OverviewTile[]) =>
+    request<OverviewLayout>("/api/v1/overview/layout/default", { method: "PUT", body: { tiles } }),
 
   /** One page of the Services list, filtered, counted, and ranked on the server (ADR 0022). */
   resourceServices: (query: ResourceQuery, signal?: AbortSignal) =>
@@ -1166,10 +1210,31 @@ export const api = {
       signal,
     }),
 
-  /** Adds a person. */
+  /** Every team with its members, Everyone (today's access) first, then by name (ADR 0047). */
+  listTeams: (signal?: AbortSignal) => request<Team[]>("/api/v1/teams", { signal }),
+
+  /** Makes a team, without members; Admins only. A broken rule throws an {@link ApiError} with the problem's title. */
+  createTeam: (team: TeamRequest) => request<Team>("/api/v1/teams", { method: "POST", body: team }),
+
+  /** Changes what a team sees or may open; its members stay. Admins only. */
+  updateTeam: (id: string, team: TeamRequest) =>
+    request<Team>(`/api/v1/teams/${encodeURIComponent(id)}`, { method: "PUT", body: team }),
+
+  /** Deletes a team; Everyone (today's access) cannot be. Admins only. */
+  deleteTeam: (id: string) => request<undefined>(`/api/v1/teams/${encodeURIComponent(id)}`, { method: "DELETE" }),
+
+  /** Puts a person in exactly these teams, by ID; Admins only. Answers their access afterwards. */
+  setUserTeams: (id: string, teams: string[]) =>
+    request<UserAccess>(`/api/v1/users/${encodeURIComponent(id)}/teams`, { method: "PUT", body: { teams } }),
+
+  /** A person's effective access and the teams each part of it comes from (ADR 0047). */
+  userAccess: (id: string, signal?: AbortSignal) =>
+    request<UserAccess>(`/api/v1/users/${encodeURIComponent(id)}/access`, { signal }),
+
+  /** Adds a person, in the teams named, or in none. */
   createUser: (input: NewUser) => request<UserSummary>("/api/v1/users", { method: "POST", body: input }),
 
-  /** Changes a person's role, team, or whether they can sign in. */
+  /** Changes a person's role, whether they read the audit trail, or whether they can sign in. */
   updateUser: (id: string, changes: UserChanges) =>
     request<UserSummary>(`/api/v1/users/${encodeURIComponent(id)}`, { method: "PATCH", body: changes }),
 

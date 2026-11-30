@@ -8,6 +8,7 @@ import { api } from "../api/client";
 import type { Agent, PostgresServer, SqlServer } from "../api/types";
 import { App } from "../app/App";
 import { SessionProvider } from "../session/SessionProvider";
+import { sessionWith, settingsViewerAccess } from "../users/testAccess";
 import { listingOf, settingsPage } from "./testSettings";
 
 vi.mock("../api/client", async (importOriginal) => {
@@ -625,5 +626,61 @@ describe("Agents in other networks", () => {
 
     const card = await screen.findByRole("article", { name: "Built-in agent" });
     expect(within(card).queryByRole("button", { name: "Remove" })).toBeNull();
+  });
+});
+
+describe("Database monitoring and agents for a person who may only read Settings (ADR 0047)", () => {
+  const remote: Agent = {
+    ...builtIn,
+    id: "a2",
+    name: "Company network",
+    placement: "Remote",
+    state: "Offline",
+    installed: true,
+    host: true,
+  };
+
+  beforeEach(() => {
+    vi.mocked(api.currentSession).mockResolvedValue({
+      ...sessionWith("Editor", settingsViewerAccess),
+      look: admin.look,
+    });
+  });
+
+  it("shows each server and its state, with nothing to add, fix, edit, or remove", async () => {
+    renderAt("/settings?section=Databases");
+
+    const prod = await screen.findByRole("article", { name: "sql-prod-01" });
+    expect(screen.getByRole("note")).toHaveTextContent("Only Admins change these settings.");
+    expect(within(prod).getByText("Receiving")).toBeVisible();
+    expect(within(prod).getByRole("link", { name: "Open" })).toBeVisible();
+    expect(within(prod).queryByRole("button")).toBeNull();
+    expect(within(screen.getByRole("article", { name: "sql-report-02" })).queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("button", { name: "+ Add SQL Server" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "+ Add PostgreSQL" })).not.toBeInTheDocument();
+  });
+
+  it("shows each agent and what it watches, with the switches off and nothing to add or remove", async () => {
+    vi.mocked(api.agents).mockResolvedValue([builtIn, remote]);
+    renderAt("/settings?section=Agents");
+
+    const card = await screen.findByRole("article", { name: "Company network" });
+    expect(within(card).getByRole("switch", { name: "Watch this host" })).toBeChecked();
+    expect(within(card).getByRole("switch", { name: "Watch this host" })).toBeDisabled();
+    expect(within(card).getByRole("textbox", { name: "Environment" })).toBeDisabled();
+    expect(within(card).queryByRole("button", { name: "New code" })).toBeNull();
+    expect(within(card).queryByRole("button", { name: "Remove" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add an agent" })).not.toBeInTheDocument();
+  });
+
+  it("keeps Add, Fix, and Remove for an Admin", async () => {
+    vi.mocked(api.currentSession).mockResolvedValue(admin);
+    renderAt("/settings?section=Databases");
+
+    const report = await screen.findByRole("article", { name: "sql-report-02" });
+    expect(within(report).getByRole("button", { name: "Fix" })).toBeEnabled();
+    expect(within(report).getByRole("button", { name: "Remove" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "+ Add SQL Server" })).toBeEnabled();
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
   });
 });

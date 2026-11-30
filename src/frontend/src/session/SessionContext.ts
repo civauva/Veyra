@@ -38,6 +38,15 @@ export interface SessionValue {
    * @param look - The look, or null for the instance's default.
    */
   setLook(look: LookId | null): Promise<void>;
+  /**
+   * Starts a read-only preview as another person (ADR 0047): the session becomes theirs, so the whole app renders as
+   * they see it. Throws an ApiError the screen can show.
+   *
+   * @param userId - The person to view as.
+   */
+  viewAs(userId: string): Promise<void>;
+  /** Ends the preview and reads the Admin's own session again. */
+  endViewAs(): Promise<void>;
 }
 
 /** The session context. Use {@link useSession} to read it. */

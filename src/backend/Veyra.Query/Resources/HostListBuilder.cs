@@ -108,8 +108,12 @@ internal sealed class HostListBuilder(
 
         await Task.WhenAll(listing, findingHosts, findingContainers, reading);
 
-        var health = new ResourceHealth(await reading);
-        var blocks = await listing;
+        // Only what the person sees: their environments' alerts, blocks, and series (ADR 0047).
+        var health = new ResourceHealth([.. (await reading).Where(alert =>
+            query.SeesBlock(alert.Subject.Kind, alert.Environment, alert.Subject.Name))]);
+        var blocks = (await listing)
+            .Where(block => query.SeesBlock(block.Block.Kind, block.Environment, block.Block.Name))
+            .ToList();
         var hostSeries = (await findingHosts)
             .Where(series => series.Block?.Kind == AlertBlockKind.Host && series.HostName is not null)
             .ToList();
@@ -241,7 +245,9 @@ internal sealed class HostListBuilder(
             Environment: query.Chosen,
             Limit: _maxSeries,
             BlockNameContains: query.Needle,
-            OrNoEnvironment: true);
+            OrNoEnvironment: true,
+            Environments: query.Visible,
+            Blocks: query.Blocks);
 
     // What runs on a host: the services, database servers, and containers whose series name it, alphabetically.
     private static List<string> Runs(IReadOnlyList<MetricBlockSeen> blocks, string host) =>

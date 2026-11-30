@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Options;
 using Npgsql;
 using NpgsqlTypes;
+using Veyra.Core.Security;
 using Veyra.Core.Telemetry;
 using Veyra.Core.Traces;
 using Veyra.Storage.Ingest;
@@ -60,9 +61,13 @@ internal sealed class SpanStore(NpgsqlDataSource dataSource, IOptionsMonitor<Sto
     // The failed spans of the page's traces, at most 50 a trace, with the message of their first exception.
     private const string _failuresOfTraces =
         """
-        SELECT trace_id, span_id, parent_span_id, service_name, name, status_message, message
+        SELECT trace_id, span_id, parent_span_id, service_name, name, status_message, message, statement, summary,
+               system
         FROM (
             SELECT trace_id, span_id, parent_span_id, service_name, name, status_message, start_time,
+                   coalesce(attributes ->> 'db.query.text', attributes ->> 'db.statement') AS statement,
+                   attributes ->> 'db.query.summary' AS summary,
+                   coalesce(attributes ->> 'db.system.name', attributes ->> 'db.system') AS system,
                    (SELECT event -> 'attributes' ->> 'exception.message'
                     FROM jsonb_array_elements(events) AS event
                     WHERE event ->> 'name' = 'exception'
@@ -517,7 +522,8 @@ internal sealed class SpanStore(NpgsqlDataSource dataSource, IOptionsMonitor<Sto
                 reader.GetInt32(7),
                 reader.GetInt32(8),
                 TimeSpan.FromMicroseconds(reader.GetInt64(9)),
-                TimeSpan.FromMicroseconds(reader.GetInt64(10))));
+                TimeSpan.FromMicroseconds(reader.GetInt64(10)),
+                reader.GetBoolean(11)));
         }
 
         return new RouteCalls(requests, calls);
@@ -541,10 +547,13 @@ internal sealed class SpanStore(NpgsqlDataSource dataSource, IOptionsMonitor<Sto
         command.Parameters.AddWithValue(query.To);
         requests.Append(Condition(command, "service_name = ANY({0})", (query.Services ?? []).ToArray()));
 
-        if (query.Environments is { Count: > 0 } environments)
+        if (query.Environments is { } environments)
         {
             requests.Append(Condition(command, "environment = ANY({0})", environments.ToArray()));
         }
+
+        // The blocks a person sees (ADR 0047): a request of a service they see, or from a host they see.
+        BlockConditions.Append(requests, command, query.Blocks, "1", "service_name", host: "host_name");
 
         command.Parameters.AddWithValue(maxRequests);
         var limit = command.Parameters.Count;
@@ -572,7 +581,8 @@ internal sealed class SpanStore(NpgsqlDataSource dataSource, IOptionsMonitor<Sto
                        CASE WHEN d.database
                             THEN coalesce(s.attributes ->> 'db.query.summary', s.attributes ->> 'db.query.text',
                                           s.attributes ->> 'db.statement', s.name)
-                            ELSE s.attributes ->> 'server.address' END AS target
+                            ELSE s.attributes ->> 'server.address' END AS target,
+                       d.database AND s.attributes ? 'db.query.summary' AS summarized
                 FROM requests r
                 JOIN storage.span s ON s.trace_id = r.trace_id
                 CROSS JOIN LATERAL (SELECT s.attributes ?| array['db.query.summary', 'db.query.text', 'db.statement',
@@ -588,10 +598,11 @@ internal sealed class SpanStore(NpgsqlDataSource dataSource, IOptionsMonitor<Sto
                 SELECT route, method, database, target, count(DISTINCT request)::int AS requests,
                        count(*)::int AS calls,
                        max(per_request)::int AS most, sum(duration_us)::bigint AS total,
-                       percentile_disc(0.95) WITHIN GROUP (ORDER BY duration_us)::bigint AS p95
+                       percentile_disc(0.95) WITHIN GROUP (ORDER BY duration_us)::bigint AS p95,
+                       bool_and(summarized) AS summarized
                 FROM counted GROUP BY 1, 2, 3, 4)
             SELECT (SELECT count(*)::int FROM requests), g.route, g.method, g.database, g.target, rt.requests,
-                   g.requests, g.calls, g.most, g.total, g.p95
+                   g.requests, g.calls, g.most, g.total, g.p95, coalesce(g.summarized, false)
             FROM (SELECT 1) AS one
             LEFT JOIN grouped g ON true
             LEFT JOIN routes rt ON rt.route = g.route AND rt.method IS NOT DISTINCT FROM g.method
@@ -620,10 +631,13 @@ internal sealed class SpanStore(NpgsqlDataSource dataSource, IOptionsMonitor<Sto
             sql.Append(Condition(command, "service_name = ANY({0})", services.ToArray()));
         }
 
-        if (query.Environments is { Count: > 0 } environments)
+        if (query.Environments is { } environments)
         {
             sql.Append(Condition(command, "environment = ANY({0})", environments.ToArray()));
         }
+
+        // The blocks a person sees (ADR 0047): a root span of a service they see, or from a host they see.
+        BlockConditions.Append(sql, command, query.Blocks, "1", "service_name", host: "host_name");
 
         if (query.FailedOnly)
         {
@@ -704,7 +718,8 @@ internal sealed class SpanStore(NpgsqlDataSource dataSource, IOptionsMonitor<Sto
                     reader.GetString(3),
                     reader.GetString(4),
                     reader.IsDBNull(6) ? null : reader.GetString(6),
-                    reader.IsDBNull(5) ? null : reader.GetString(5)));
+                    reader.IsDBNull(5) ? null : reader.GetString(5),
+                    Statement(reader)));
             }
         }
 
@@ -753,7 +768,27 @@ internal sealed class SpanStore(NpgsqlDataSource dataSource, IOptionsMonitor<Sto
         var parents = pool.Select(span => span.ParentId).OfType<string>().ToHashSet(StringComparer.Ordinal);
         var cause = pool.FirstOrDefault(span => !parents.Contains(span.SpanId)) ?? pool[0];
 
-        return new TraceFailure(cause.Service, cause.Name, cause.Exception ?? cause.StatusMessage ?? cause.Name);
+        return new TraceFailure(
+            cause.Service,
+            cause.Name,
+            cause.Exception ?? cause.StatusMessage ?? cause.Name,
+            SensitiveData.SpanName(cause.Name, cause.Statement, showSqlText: false));
+    }
+
+    // The statement attributes of a failed span, so its name can be told apart from its statement (ADR 0047).
+    private static Dictionary<string, string> Statement(NpgsqlDataReader reader)
+    {
+        var attributes = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        foreach (var (column, key) in new[] { (7, "db.query.text"), (8, "db.query.summary"), (9, "db.system") })
+        {
+            if (!reader.IsDBNull(column))
+            {
+                attributes[key] = reader.GetString(column);
+            }
+        }
+
+        return attributes;
     }
 
     /// <summary>Builds the statement that reads every span of a trace. The plan tests explain it.</summary>
@@ -868,5 +903,6 @@ internal sealed class SpanStore(NpgsqlDataSource dataSource, IOptionsMonitor<Sto
         string Service,
         string Name,
         string? Exception,
-        string? StatusMessage);
+        string? StatusMessage,
+        IReadOnlyDictionary<string, string> Statement);
 }

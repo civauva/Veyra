@@ -1,4 +1,5 @@
 using Veyra.Core.Alerts;
+using Veyra.Core.Security;
 using Veyra.Core.Telemetry;
 
 namespace Veyra.Alerting.Api;
@@ -81,6 +82,31 @@ public sealed record AlertDetailsResponse(
     string? IncidentKey = null,
     MemoryDetailsResponse? Memory = null)
 {
+    /// <summary>
+    /// The details as a person may see them (ADR 0047): the top errors are log message bodies, and SQL Server's error
+    /// messages quote statements, so each is the marker when the person's teams hide that kind.
+    /// </summary>
+    /// <param name="access">The person's access.</param>
+    /// <returns>The details, masked.</returns>
+    internal AlertDetailsResponse Hide(CallerAccess access)
+    {
+        ArgumentNullException.ThrowIfNull(access);
+
+        return this with
+        {
+            TopErrors =
+            [
+                .. TopErrors.Select(error => error with
+                {
+                    Message = SensitiveData.Text(error.Message, access.ShowLogBodies),
+                }),
+            ],
+            ServerErrors = ServerErrors?
+                .Select(error => error with { Message = SensitiveData.Text(error.Message, access.ShowSqlText) })
+                .ToList(),
+        };
+    }
+
     /// <summary>
     /// The channels the alert told, each once, in the order they were first told, for its facts and its timeline
     /// (VEY-68).

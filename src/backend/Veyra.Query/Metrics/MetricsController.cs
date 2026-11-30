@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Veyra.Core.Metrics;
 using Veyra.Core.Security;
 using Veyra.Query.Metrics.Api;
+using Veyra.Query.Sensitive;
 
 namespace Veyra.Query.Metrics;
 
@@ -14,7 +15,7 @@ namespace Veyra.Query.Metrics;
 /// </summary>
 [ApiController]
 [Route("api/v1/metrics")]
-[Authorize(Policy = VeyraPolicies.Viewer)]
+[Authorize(Policy = AreaPolicies.MetricsView)]
 public sealed class MetricsController : ControllerBase
 {
     private readonly MetricViewBuilder _views;
@@ -23,15 +24,23 @@ public sealed class MetricsController : ControllerBase
 
     private readonly TimeProvider _clock;
 
+    private readonly ICallerAccess _access;
+
     /// <summary>Creates the controller. The Query module builds it, so its builders can stay internal.</summary>
     /// <param name="views">Builds the views.</param>
     /// <param name="databases">Builds the database servers' screens.</param>
     /// <param name="clock">The clock that decides what now is, for a period that ends now.</param>
-    internal MetricsController(MetricViewBuilder views, DatabaseViewBuilder databases, TimeProvider clock)
+    /// <param name="access">The person's access, whose environments every answer keeps to (ADR 0047).</param>
+    internal MetricsController(
+        MetricViewBuilder views,
+        DatabaseViewBuilder databases,
+        TimeProvider clock,
+        ICallerAccess access)
     {
         _views = views;
         _databases = databases;
         _clock = clock;
+        _access = access;
     }
 
     /// <summary>
@@ -67,7 +76,10 @@ public sealed class MetricsController : ControllerBase
             return refused;
         }
 
-        return Ok(await _views.OverviewAsync(span, new MetricsOverviewFilter(search, environment), cancellationToken));
+        var scope = _access.Current.Scope;
+        var filter = new MetricsOverviewFilter(search, environment, scope.Visible, scope.Blocks);
+
+        return Ok(await _views.OverviewAsync(span, filter, cancellationToken));
     }
 
     /// <summary>Returns one host's CPU, memory, disks, network, load, and its Docker containers.</summary>
@@ -98,7 +110,9 @@ public sealed class MetricsController : ControllerBase
             return refused;
         }
 
-        return await _views.HostAsync(host, span, cancellationToken) is { } view ? Ok(view) : NotFound();
+        return await _views.HostAsync(host, span, _access.Current.Scope, cancellationToken) is { } view
+            ? Ok(view)
+            : NotFound();
     }
 
     /// <summary>
@@ -120,6 +134,7 @@ public sealed class MetricsController : ControllerBase
     /// <response code="400">The window is not positive or longer than 31 days.</response>
     /// <response code="404">The server sent no metrics within the window.</response>
     [HttpGet("databases/{engine}/{server}")]
+    [DatabaseServerScope]
     [ProducesResponseType<DatabaseMetricsResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -140,7 +155,7 @@ public sealed class MetricsController : ControllerBase
         }
 
         return await _databases.DatabaseAsync(engine, server, span, system, cancellationToken) is { } view
-            ? Ok(view)
+            ? Ok(DatabaseMasks.Hide(view, _access.Current))
             : NotFound();
     }
 
@@ -180,6 +195,7 @@ public sealed class MetricsController : ControllerBase
             service,
             string.IsNullOrEmpty(environment) ? null : environment,
             span,
+            _access.Current.Scope,
             cancellationToken) is { } view
             ? Ok(view)
             : NotFound();
@@ -220,6 +236,7 @@ public sealed class MetricsController : ControllerBase
             service,
             string.IsNullOrEmpty(environment) ? null : environment,
             span,
+            _access.Current.Scope,
             cancellationToken));
     }
 
@@ -249,7 +266,7 @@ public sealed class MetricsController : ControllerBase
             return refused;
         }
 
-        return Ok(await _views.NamesAsync(search, span, cancellationToken));
+        return Ok(await _views.NamesAsync(search, span, _access.Current.Scope, cancellationToken));
     }
 
     /// <summary>Charts one metric for the browser, as one line or split by an attribute.</summary>
@@ -288,6 +305,13 @@ public sealed class MetricsController : ControllerBase
             return Problem(title: "Give the metric name.", statusCode: StatusCodes.Status400BadRequest);
         }
 
+        // Lines split by a statement's text would show it (ADR 0047). A metric's attributes are not request details.
+        if (split is { Length: > 0 }
+            && SensitiveData.FilterProblem([split], _access.Current.ShowSqlText, true) is { } sensitive)
+        {
+            return Problem(title: sensitive, statusCode: StatusCodes.Status400BadRequest);
+        }
+
         var span = new MetricSpan(range, from, to);
 
         if (MetricSpans.Refuse(this, span, _clock) is { } refused)
@@ -302,6 +326,7 @@ public sealed class MetricsController : ControllerBase
             span,
             service,
             host,
+            _access.Current.Scope,
             cancellationToken);
 
         return chart is null ? NotFound() : Ok(chart);

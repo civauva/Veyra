@@ -23,7 +23,9 @@ that `Veyra.Api` serves from the same container; the app talks to the backend on
 | `/jobs`                              | Viewer                                       | Jobs and pipelines: the figures, each job's last run, success share, and latest runs                             |
 | `/jobs/:id`                          | Viewer                                       | One job: its figures, run durations, and runs with their steps, trace, and logs                                  |
 | `/keys`                              | Admin                                        | Ingestion keys: create (the secret is shown once), list, revoke                                                  |
-| `/users`                             | Admin                                        | Users: security rings, second-factor rule, person badges, and a panel per person                                 |
+| `/users`                             | Users area                                   | Users & teams: People (rings, second-factor rule, badges with teams, a panel) and Teams                          |
+| `/users/teams/:id`                   | Users area; Admins change                    | One team: members and group, scope, areas, sensitive data, Simple only; `new` makes one                          |
+| `/users/people/:id`                  | Users area; Admins change                    | A person's effective access, the teams each part comes from, Change teams, View as                               |
 | `/settings?section=…`                | Admin                                        | Settings: every module's settings, review, history, export and import; Database monitoring and Agents (ADR 0019) |
 | `/account`                           | Viewer                                       | Your account: password, second factor, recovery codes, sessions, sign-ins                                        |
 | `/notifications`                     | Admin                                        | Webhook and email channels: add, change, switch off, test, delete                                                |
@@ -297,6 +299,25 @@ VEY-60): it opens on hover, a click or tap, or keyboard focus, and closes with E
 repeated in a grid have one question mark on their section's heading. Each explanation says what the figure is, where
 it comes from, and what to look for. An alert's details also say what it means and how to fix it, with scripts to
 copy. `e2e/help.spec.ts` opens every question mark of every screen at each size and in both themes.
+
+### Teams and access
+
+Every screen belongs to an area (ADR 0047): `area` on each route in `app/routes.tsx`, read by `mayOpen` and `navFor`
+in `app/look.ts`. The session's `access` gives the person's level per area (`session/access.ts`); a route whose area
+is none is left out of the menu and of the routes, and its address leads to the home, or to the first screen of the
+menu when the Overview is closed too. A server older than teams sends no `access`, and the role decides as before.
+The shell asks for the home snapshot only when the Overview is open, and for the agents' count only when Settings is.
+Controls that change something follow the area's level (`useMayEdit(area)`), and the topology is edited by Admins only.
+A person every one of whose teams keeps them to the Simple view sees no toggle and only Simple (`keepToSimple` in
+`ui/ViewToggle.tsx`); the choice kept in the browser stays for whoever signs in next, and the Overview leaves out the
+Topology and Data flow tabs and the map's strip.
+
+Users & teams (`users/`) has People and Teams tabs. The team editor holds a copy until Save: the team with one
+`PUT /api/v1/teams/{id}`, and each person added or removed with `PUT /api/v1/users/{id}/teams` from their current
+teams. A person's page shows their effective access from `GET /api/v1/users/{id}/access`. **View as** starts a
+read-only preview (`POST /api/v1/session/view-as/{id}`): the session becomes the person's with `previewBy`, the whole
+app starts afresh as they see it under a band that says so (`app/PreviewBanner.tsx`), nothing offers a change, and
+Exit preview returns to their page.
 
 ### Simple and Advanced
 

@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useLocation, useSearchParams } from "react-router";
 
 import { ScreenBar } from "../ui/ScreenBar";
+import { partOfVeyraWords } from "../ui/hidden";
 import { useShell } from "../app/shellContext";
 import { useViewMode } from "../ui/ViewToggle";
 import type { MetricsOverview, MetricRange } from "../api/types";
@@ -196,15 +197,18 @@ function Overview({ overview, range, search, advanced }: OverviewProps) {
                 Each metric name with one set of attributes is one series. Veyra keeps at most{" "}
                 {usage.maxSeries.toLocaleString("en-US")}; points of new series beyond that are dropped, so a count near
                 the limit needs a look, often at an attribute with too many values.
+                {usage.series === null && ` ${partOfVeyraWords}`}
               </FigureName>
               <dd>
-                {usage.series.toLocaleString("en-US")} <small>of {usage.maxSeries.toLocaleString("en-US")}</small>
+                {usage.series === null ? "—" : usage.series.toLocaleString("en-US")}{" "}
+                <small>of {usage.maxSeries.toLocaleString("en-US")}</small>
               </dd>
             </div>
             <div>
               <FigureName name="Points">
                 Metric points received per second over the last 5 minutes, from every sender. A sudden fall can mean a
                 sender stopped.
+                {usage.pointsPerSecond === null && ` ${partOfVeyraWords}`}
               </FigureName>
               <dd>
                 {formatRate(usage.pointsPerSecond)} <small>per second</small>
@@ -214,6 +218,7 @@ function Overview({ overview, range, search, advanced }: OverviewProps) {
               <FigureName name="Storage">
                 The disk space metrics take in PostgreSQL: series and points with their indexes. Points stay
                 {usage.retentionDays} days, then are dropped.
+                {usage.usedBytes === null && ` ${partOfVeyraWords}`}
               </FigureName>
               <dd>
                 {formatAmount(usage.usedBytes)} <small>{usage.retentionDays} days kept</small>

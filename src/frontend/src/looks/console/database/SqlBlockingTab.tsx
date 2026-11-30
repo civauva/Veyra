@@ -6,6 +6,7 @@ import { showPart } from "../../../metrics/database/drill";
 import { HelpTip } from "../../../ui/HelpTip";
 import { lineOver, SqlFigure, timeWords, waitClock } from "./sqlParts";
 import { Waits } from "./SqlOverviewTab";
+import { SensitiveText } from "../../../ui/HiddenValue";
 
 /** Props for {@link SqlBlockingTab}. */
 export interface SqlBlockingTabProps {
@@ -138,7 +139,9 @@ export function SqlBlockingTab({ overview, onLive }: SqlBlockingTabProps) {
                       <td className="mono">{chain.waitType ?? "—"}</td>
                       <td className="num mono">{waitClock(chain.waitSeconds)}</td>
                       <td className="num">{chain.blockedCount}</td>
-                      <td className="wide mono sq-statement">{chain.statement ?? "—"}</td>
+                      <td className="wide mono sq-statement">
+                        <SensitiveText value={chain.statement}>{chain.statement ?? "—"}</SensitiveText>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -189,7 +192,11 @@ export function SqlBlockingTab({ overview, onLive }: SqlBlockingTabProps) {
                 </div>
               </dl>
               <h3 className="cn-section">Current SQL text</h3>
-              <pre className="cn-code">{chosen.statement ?? "The statement was not captured."}</pre>
+              <pre className="cn-code">
+                <SensitiveText value={chosen.statement}>
+                  {chosen.statement ?? "The statement was not captured."}
+                </SensitiveText>
+              </pre>
             </div>
           )}
         </section>

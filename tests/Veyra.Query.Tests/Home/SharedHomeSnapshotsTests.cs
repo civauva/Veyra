@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Time.Testing;
+using Veyra.Core.Security;
 using Veyra.Query.Home;
 using Veyra.Query.Tests.Metrics;
 
@@ -16,9 +17,9 @@ public class SharedHomeSnapshotsTests
     {
         var homes = Homes();
 
-        var first = await homes.GetAsync("production", CancellationToken.None);
+        var first = await homes.GetAsync("production", ReadScope.Everything, CancellationToken.None);
         _clock.Advance(TimeSpan.FromSeconds(4));
-        var second = await homes.GetAsync("production", CancellationToken.None);
+        var second = await homes.GetAsync("production", ReadScope.Everything, CancellationToken.None);
 
         // Every open home asks every 15 seconds: twenty browsers must cost what one does (ADR 0015).
         Assert.Same(first, second);
@@ -30,9 +31,9 @@ public class SharedHomeSnapshotsTests
     {
         var homes = Homes();
 
-        await homes.GetAsync("production", CancellationToken.None);
+        await homes.GetAsync("production", ReadScope.Everything, CancellationToken.None);
         homes.Forget();
-        await homes.GetAsync("production", CancellationToken.None);
+        await homes.GetAsync("production", ReadScope.Everything, CancellationToken.None);
 
         Assert.Equal(2, Builds());
     }
@@ -42,9 +43,9 @@ public class SharedHomeSnapshotsTests
     {
         var homes = Homes();
 
-        await homes.GetAsync("production", CancellationToken.None);
+        await homes.GetAsync("production", ReadScope.Everything, CancellationToken.None);
         _clock.Advance(TimeSpan.FromSeconds(5));
-        await homes.GetAsync("production", CancellationToken.None);
+        await homes.GetAsync("production", ReadScope.Everything, CancellationToken.None);
 
         Assert.Equal(2, Builds());
     }
@@ -54,10 +55,27 @@ public class SharedHomeSnapshotsTests
     {
         var homes = Homes();
 
-        var production = await homes.GetAsync("production", CancellationToken.None);
-        var all = await homes.GetAsync(null, CancellationToken.None);
+        var production = await homes.GetAsync("production", ReadScope.Everything, CancellationToken.None);
+        var all = await homes.GetAsync(null, ReadScope.Everything, CancellationToken.None);
 
         Assert.Equal(("production", null), (production.Environment, all.Environment));
+        Assert.Equal(2, Builds());
+    }
+
+    [Fact]
+    public async Task GetAsync_OtherScope_BuildsItsOwnAndNeverSharesAnother()
+    {
+        var homes = Homes();
+        var production = new ReadScope(new HashSet<string> { "production" });
+        var same = new ReadScope(new HashSet<string> { "production" });
+
+        var everything = await homes.GetAsync(null, ReadScope.Everything, CancellationToken.None);
+        var limited = await homes.GetAsync(null, production, CancellationToken.None);
+        var shared = await homes.GetAsync(null, same, CancellationToken.None);
+
+        // People who see the same environments share one build; nobody is given a home built for another scope.
+        Assert.NotSame(everything, limited);
+        Assert.Same(limited, shared);
         Assert.Equal(2, Builds());
     }
 
@@ -67,8 +85,8 @@ public class SharedHomeSnapshotsTests
         var homes = Homes();
 
         var both = await Task.WhenAll(
-            homes.GetAsync("production", CancellationToken.None),
-            homes.GetAsync("production", CancellationToken.None));
+            homes.GetAsync("production", ReadScope.Everything, CancellationToken.None),
+            homes.GetAsync("production", ReadScope.Everything, CancellationToken.None));
 
         Assert.Same(both[0], both[1]);
         Assert.Equal(1, Builds());
@@ -79,14 +97,15 @@ public class SharedHomeSnapshotsTests
     {
         var failing = true;
         var homes = new SharedHomeSnapshots(
-            (environment, cancellationToken) => failing
+            (environment, scope, cancellationToken) => failing
                 ? Task.FromException<HomeResponse>(new InvalidOperationException("database down"))
-                : Builder().BuildAsync(environment, cancellationToken),
+                : Builder().BuildAsync(environment, scope, cancellationToken),
             _clock);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => homes.GetAsync(null, CancellationToken.None));
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => homes.GetAsync(null, ReadScope.Everything, CancellationToken.None));
         failing = false;
-        var home = await homes.GetAsync(null, CancellationToken.None);
+        var home = await homes.GetAsync(null, ReadScope.Everything, CancellationToken.None);
 
         Assert.Null(home.Environment);
     }

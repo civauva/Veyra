@@ -6,6 +6,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as client from "../api/client";
 import { api } from "../api/client";
 import type { CodeSource } from "../api/types";
+import { SignedIn } from "../test/signedIn";
+import { sessionWith, settingsViewerAccess } from "../users/testAccess";
 import { CodeSources } from "./CodeSources";
 
 vi.mock("../api/client", async (importOriginal) => {
@@ -137,5 +139,19 @@ describe("CodeSources", () => {
     await user.click(within(card).getByRole("button", { name: "Remove shop-api" }));
 
     await waitFor(() => expect(api.deleteCodeSource).toHaveBeenCalledWith("c1"));
+  });
+
+  it("lists them without Add, Edit, or Remove for a person who may only read Settings (ADR 0047)", async () => {
+    render(
+      <SignedIn session={sessionWith("Editor", settingsViewerAccess)}>
+        <MemoryRouter>
+          <CodeSources />
+        </MemoryRouter>
+      </SignedIn>,
+    );
+
+    const card = await screen.findByRole("article", { name: "shop-api" });
+    expect(within(card).queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("button", { name: "+ Add code source" })).not.toBeInTheDocument();
   });
 });

@@ -15,7 +15,7 @@ namespace Veyra.Query.Audit;
 /// </summary>
 [ApiController]
 [Route("api/v1/audit")]
-[Authorize(Policy = VeyraPolicies.Audit)]
+[Authorize(Policy = AreaPolicies.AuditTrailView)]
 public sealed class AuditController : ControllerBase
 {
     /// <summary>The window when none is given.</summary>
@@ -129,6 +129,7 @@ public sealed class AuditController : ControllerBase
     /// <param name="service">Only this application.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The CSV file, or 400 when the window is invalid.</returns>
+    [Authorize(Policy = VeyraPolicies.Admin)]
     [HttpGet("export")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -196,6 +197,7 @@ public sealed class AuditController : ControllerBase
     /// <summary>Checks the whole chain now, as the nightly check does. Admins only.</summary>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The check.</returns>
+    [Authorize(Policy = VeyraPolicies.Admin)]
     [HttpPost("check")]
     [Authorize(Policy = VeyraPolicies.Admin)]
     [ProducesResponseType<AuditCheckResponse>(StatusCodes.Status200OK)]

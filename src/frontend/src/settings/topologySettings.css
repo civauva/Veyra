@@ -1,0 +1,177 @@
+/*
+ * Settings → Topology (ADR 0046): the topology catalog in tables. A table scrolls inside its own box on a narrow
+ * screen, never the page; colours come from the tokens, so both themes and every look apply.
+ */
+
+.topo-set {
+  display: grid;
+  gap: 12px;
+}
+
+.topo-set-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+
+.topo-set-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel-2);
+}
+
+.topo-set-parts [role="tab"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.topo-set-parts [role="tab"][aria-selected="true"] {
+  background: var(--panel);
+  color: var(--fg);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+
+.topo-set-parts [role="tab"]:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.topo-set-count {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--chip);
+  color: var(--muted);
+  font-size: 11px;
+  text-align: center;
+}
+
+.topo-set-search {
+  flex: 1 1 220px;
+  max-width: 360px;
+  margin-left: auto;
+}
+
+.topo-set-search input,
+.topo-set-add input,
+.topo-set-table input:not([type="checkbox"]) {
+  width: 100%;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--fg);
+  font: inherit;
+}
+
+.topo-set-note,
+.topo-set-dim,
+.topo-set-why {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.topo-set-table-wrap {
+  display: grid;
+  gap: 10px;
+  overflow-x: auto;
+}
+
+.topo-set-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.topo-set-table th {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--line);
+  color: var(--faint);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.7px;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.topo-set-table td {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+
+.topo-set-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.topo-set-actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.topo-set-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.topo-set-add input {
+  flex: 1 1 200px;
+  width: auto;
+}
+
+.topo-set-hidden {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.topo-set-hidden li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+}
+
+/* The save bar stays in reach at the foot of the screen while the tables scroll. */
+.topo-set-save {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.topo-set-save span {
+  margin-right: auto;
+  color: var(--muted);
+}

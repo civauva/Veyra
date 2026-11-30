@@ -16,7 +16,7 @@ namespace Veyra.Alerting.Api;
 /// </summary>
 [ApiController]
 [Route("api/v1/alerts/ignores")]
-[Authorize(Policy = VeyraPolicies.Viewer)]
+[Authorize(Policy = AreaPolicies.AlertsView)]
 [AlertingErrors]
 public sealed class AlertIgnoresController : ControllerBase
 {
@@ -25,14 +25,17 @@ public sealed class AlertIgnoresController : ControllerBase
 
     private readonly AlertIgnores _ignores;
     private readonly TimeProvider _clock;
+    private readonly ICallerAccess _access;
 
     /// <summary>Creates the controller. The Alerting module builds it, so its services can stay internal.</summary>
     /// <param name="ignores">Lists, makes, and undoes the ignores.</param>
     /// <param name="clock">The clock that decides what now is.</param>
-    internal AlertIgnoresController(AlertIgnores ignores, TimeProvider clock)
+    /// <param name="access">The person's access, whose blocks the ignores keep to (ADR 0047).</param>
+    internal AlertIgnoresController(AlertIgnores ignores, TimeProvider clock, ICallerAccess access)
     {
         _ignores = ignores;
         _clock = clock;
+        _access = access;
     }
 
     /// <summary>Lists the ignores that hold, the newest first.</summary>
@@ -55,7 +58,7 @@ public sealed class AlertIgnoresController : ControllerBase
         var parsed = kind is null ? (AlertBlockKind?)null : Kind(kind);
         var ignores = await _ignores.ListAsync(rule, parsed, name, cancellationToken);
 
-        return Ok(ignores.Select(AlertIgnoreResponse.From).ToList());
+        return Ok(ignores.Where(ignore => Sees(ignore.Kind, ignore.Name)).Select(AlertIgnoreResponse.From).ToList());
     }
 
     /// <summary>
@@ -68,11 +71,13 @@ public sealed class AlertIgnoresController : ControllerBase
     /// <response code="201">The ignore.</response>
     /// <response code="400">The rule, the kind, the name, or the hours are not valid.</response>
     /// <response code="403">The signed-in person is not an Editor or Admin.</response>
+    /// <response code="404">The person's teams do not see the target (ADR 0047).</response>
     [HttpPost]
-    [Authorize(Policy = VeyraPolicies.Editor)]
+    [Authorize(Policy = AreaPolicies.AlertsEdit)]
     [ProducesResponseType<AlertIgnoreResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> IgnoreAsync(
         [FromBody] AlertIgnoreRequest request,
         CancellationToken cancellationToken)
@@ -94,6 +99,12 @@ public sealed class AlertIgnoresController : ControllerBase
         if (request.Hours is < 1 or > _maxHours)
         {
             throw new AlertingValidationException($"An ignore lasts from 1 to {_maxHours} hours, or until undone.");
+        }
+
+        // A target the person does not see is not found, as one that does not exist (ADR 0047).
+        if (!Sees(Kind(request.Kind), request.Name))
+        {
+            return NotFound();
         }
 
         var now = _clock.GetUtcNow();
@@ -122,12 +133,27 @@ public sealed class AlertIgnoresController : ControllerBase
     /// <response code="403">The signed-in person is not an Editor or Admin.</response>
     /// <response code="404">No ignore has this ID.</response>
     [HttpDelete("{id:guid}")]
-    [Authorize(Policy = VeyraPolicies.Editor)]
+    [Authorize(Policy = AreaPolicies.AlertsEdit)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> StopAsync(Guid id, CancellationToken cancellationToken) =>
-        await _ignores.StopAsync(id, cancellationToken) ? NoContent() : NotFound();
+    public async Task<IActionResult> StopAsync(Guid id, CancellationToken cancellationToken)
+    {
+        // An ignore of a target the person does not see is not found (ADR 0047).
+        if (_access.Current.Scope.Blocks is not null
+            && (await _ignores.ListAsync(null, null, null, cancellationToken)).FirstOrDefault(ignore => ignore.Id == id)
+                is { } known
+            && !Sees(known.Kind, known.Name))
+        {
+            return NotFound();
+        }
+
+        return await _ignores.StopAsync(id, cancellationToken) ? NoContent() : NotFound();
+    }
+
+    // An ignore has no environment: its target is seen when it is one of the person's blocks in an environment they
+    // see (ADR 0047).
+    private bool Sees(AlertBlockKind kind, string name) => _access.Current.Scope.SeesBlockAnywhere(kind, name);
 
     private static AlertBlockKind Kind(string? kind) =>
         AlertSubject.TryParseKind(kind, out var parsed)
