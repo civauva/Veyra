@@ -136,7 +136,7 @@ internal static class BrowserHttpEndpoint
                 ExportMetricsServiceRequest.Parser.ParseFrom,
                 BrowserScrubber.Count,
                 BrowserScrubber.Scrub,
-                (request, key) => pipeline.Accept(request, key),
+                (request, key) => AcceptMetrics(gate.Metrics, pipeline, request, key),
                 OtlpResponses.Metrics),
             cancellationToken);
 
@@ -235,6 +235,29 @@ internal static class BrowserHttpEndpoint
         return mediaType == OtlpHttpBodies.Json
             ? Results.Text(OtlpJson.Format(response), OtlpHttpBodies.Json)
             : Results.Bytes(response.ToByteArray(), OtlpHttpBodies.Protobuf);
+    }
+
+    /// <summary>
+    /// Adds up the visitors' delta histograms into one series per page before the pipeline (ADR 0042), and reports
+    /// what could not be kept together with what the pipeline refused.
+    /// </summary>
+    private static IngestResult AcceptMetrics(
+        BrowserMetricAccumulator accumulator,
+        MetricPipeline pipeline,
+        ExportMetricsServiceRequest request,
+        IngestionKeyCheck key)
+    {
+        var refused = accumulator.Accumulate(request);
+        var result = pipeline.Accept(request, key);
+
+        if (refused.Points == 0 || result.QueueFull)
+        {
+            return result;
+        }
+
+        var reason = result.RejectionReason is { } other ? $"{refused.Reason} {other}" : refused.Reason;
+
+        return result with { Rejected = result.Rejected + refused.Points, RejectionReason = reason };
     }
 
     /// <summary>Adds the CORS headers when an app lists the request's origin.</summary>

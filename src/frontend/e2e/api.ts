@@ -11,6 +11,7 @@ import {
 import type { LookId } from "../src/api/looks";
 import type {
   BrowserApp,
+  WebVitals,
   AlertDetails,
   AlertIgnore,
   AlertIgnoreRequest,
@@ -179,6 +180,33 @@ const codeSources: CodeSource[] = [
     updatedAt: "2026-11-30T09:00:00Z",
   },
 ];
+
+/** The Web Vitals of the browser app shop-web (ADR 0042). */
+const shopWebVitals: WebVitals = {
+  app: [
+    { name: "LCP", unit: "ms", p75: 1900, rating: "Good", count: 4812 },
+    { name: "INP", unit: "ms", p75: 320, rating: "NeedsImprovement", count: 900 },
+    { name: "CLS", unit: "1", p75: 0.31, rating: "Poor", count: 4700 },
+    { name: "TTFB", unit: "ms", p75: 640, rating: "Good", count: 4812 },
+  ],
+  pages: [
+    {
+      page: "/vehicles/{id}",
+      loads: 3100,
+      vitals: [
+        { name: "LCP", unit: "ms", p75: 2700, rating: "NeedsImprovement", count: 3100 },
+        { name: "INP", unit: "ms", p75: 410, rating: "NeedsImprovement", count: 600 },
+        { name: "CLS", unit: "1", p75: 0.35, rating: "Poor", count: 3000 },
+        { name: "TTFB", unit: "ms", p75: 700, rating: "Good", count: 3100 },
+      ],
+    },
+    {
+      page: "/drivers",
+      loads: 1712,
+      vitals: [{ name: "LCP", unit: "ms", p75: 1200, rating: "Good", count: 1712 }],
+    },
+  ],
+};
 
 /** The browser apps Settings lists (ADR 0038). */
 const browserApps: BrowserApp[] = [
@@ -797,6 +825,13 @@ export async function answerApi(
 
         if (url.pathname.startsWith("/api/v1/metrics/databases/")) {
           return route.fulfill({ json: databaseAnswer(url) });
+        }
+
+        if (url.pathname.endsWith("/web-vitals")) {
+          // Only the browser app sends Web Vitals (ADR 0042); a server's answer is empty.
+          return route.fulfill({
+            json: url.pathname.includes("/shop-web/") ? shopWebVitals : { app: [], pages: [] },
+          });
         }
 
         if (url.pathname.startsWith("/api/v1/metrics/services/")) {

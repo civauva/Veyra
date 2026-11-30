@@ -4788,3 +4788,38 @@ export interface BrowserAppKey {
   /** The full send key, for the app's configuration. */
   secret: string;
 }
+
+/** How Google rates a Core Web Vital at the 75th percentile (ADR 0042). */
+export type WebVitalRating = "Good" | "NeedsImprovement" | "Poor";
+
+/** One Core Web Vital at the 75th percentile. */
+export interface WebVital {
+  /** LCP, INP, CLS, or TTFB. */
+  name: string;
+  /** `ms` for the times; `1` for CLS, a score. */
+  unit: string;
+  /** The 75th percentile, or null without values. */
+  p75: number | null;
+  /** How Google rates it, or null without values. */
+  rating: WebVitalRating | null;
+  /** How many values were recorded. */
+  count: number;
+}
+
+/** The Core Web Vitals of one page of a browser app. */
+export interface WebVitalsPage {
+  /** The page's route template, such as `/vehicles/{id}`, else its path. */
+  page: string;
+  /** About its page loads: the most values any of its vitals recorded. */
+  loads: number;
+  /** Its vitals, in the order LCP, INP, CLS, TTFB; only those it sent. */
+  vitals: WebVital[];
+}
+
+/** A browser app's Core Web Vitals over the range, from `GET /api/v1/metrics/services/{service}/web-vitals`. */
+export interface WebVitals {
+  /** The whole app's vitals; empty when it sent none. */
+  app: WebVital[];
+  /** The pages with the most page loads, most first, at most 50. */
+  pages: WebVitalsPage[];
+}

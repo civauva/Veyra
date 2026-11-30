@@ -73,6 +73,7 @@ and `GET /api/v1/session/antiforgery` answer `400` with a problem that says so, 
 | `GET /api/v1/metrics/overview` | Viewer | Every host, service, database server, and container that sent metrics, and metric storage use |
 | `GET /api/v1/metrics/hosts/{host}` | Viewer | One host: CPU, memory, disks, network, disk I/O, load, containers |
 | `GET /api/v1/metrics/services/{service}` | Viewer | One service: latency, requests, routes, CPU, memory, runtime |
+| `GET /api/v1/metrics/services/{service}/web-vitals` | Viewer | A browser app's Web Vitals at the 75th percentile, for the app and its 50 busiest pages (ADR 0042) |
 | `GET /api/v1/metrics/names` | Viewer | Metric names seen in the range, for the metric browser |
 | `GET /api/v1/metrics/chart` | Viewer | One metric as lines, optionally split by an attribute |
 | `GET /api/v1/resources/services` | Viewer | Every known service, worst first, a page at a time, with the header strip |

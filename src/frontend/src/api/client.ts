@@ -1,4 +1,5 @@
 import type {
+  WebVitals,
   BrowserApp,
   BrowserAppInput,
   BrowserAppKey,
@@ -713,6 +714,20 @@ export const api = {
     return request<ServiceMetrics>(`/api/v1/metrics/services/${encodeURIComponent(service)}?${params.toString()}`, {
       signal,
     });
+  },
+
+  /** A browser app's Core Web Vitals at the 75th percentile, for the app and its busiest pages (ADR 0042). */
+  webVitals: (service: string, environment: string | null, range: MetricRange, signal?: AbortSignal) => {
+    const params = new URLSearchParams(rangeParams(range));
+
+    if (environment) {
+      params.set("environment", environment);
+    }
+
+    return request<WebVitals>(
+      `/api/v1/metrics/services/${encodeURIComponent(service)}/web-vitals?${params.toString()}`,
+      { signal },
+    );
   },
 
   /** The metric names seen within the range. */

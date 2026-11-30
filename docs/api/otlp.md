@@ -84,7 +84,7 @@ The same statuses as for logs; `partial_success` counts the refused spans.
 ## Browsers: `POST /browser/v1/logs`, `/browser/v1/traces`, `/browser/v1/metrics`
 
 Web apps send from the visitor's browser to endpoints of their own (ADR 0038), on the app's address:
-`https://<host>/browser/v1/...`. See [the Blazor WebAssembly guide](../integrations/blazor-webassembly.md).
+`https://<host>/browser/v1/...`. See [browser apps](../integrations/browser-apps.md).
 
 - **Key.** A browser app's send key from Settings → Browser apps, `Authorization: Bearer vbk_...`. It works only here,
   and a server's `vyk_` key does not; the key is not accepted in the query string.

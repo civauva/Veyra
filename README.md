@@ -113,11 +113,11 @@ beyond those decisions are listed in [`docs/architecture/tech-stack.md`](docs/ar
 - [x] Windows hosts and IIS: Event Log errors and IIS sites as services
 - [x] Browser telemetry from Blazor WebAssembly: send-only keys per app, its own sites, limits, and personal data
   removed before storage (ADR 0038)
+- [x] Web Vitals per page for browser apps, and guides for React, Angular, and Blazor Server (ADR 0042)
 
 ### Later milestones
 
 - Background job and data-pipeline monitoring
-- Browser telemetry guides for React, Angular, and Blazor Server
 - macOS hosts, Azure platform services, uptime and certificate checks, and message queues
 - Advanced incident workflows, alert routing, and multi-user access
 - Optional storage adapters and visual collector configuration

@@ -9,4 +9,9 @@ namespace Veyra.Ingestion.Browser;
 /// <param name="Throttle">Blocks an address after repeated wrong keys.</param>
 /// <param name="Limiter">The per-visitor and per-app limits.</param>
 /// <param name="Traffic">The counts shown on Settings → Browser apps.</param>
-internal sealed record BrowserGate(FailedKeyThrottle Throttle, BrowserLimiter Limiter, BrowserTraffic Traffic);
+/// <param name="Metrics">Adds up the visitors' delta histograms into one series per page (ADR 0042).</param>
+internal sealed record BrowserGate(
+    FailedKeyThrottle Throttle,
+    BrowserLimiter Limiter,
+    BrowserTraffic Traffic,
+    BrowserMetricAccumulator Metrics);

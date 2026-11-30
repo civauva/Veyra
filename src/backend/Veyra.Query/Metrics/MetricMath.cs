@@ -103,6 +103,16 @@ internal static class MetricMath
 
         var increases = new Dictionary<DateTimeOffset, Distribution>();
 
+        // A series that began inside its first bucket recorded all it holds there, such as a browser page's running
+        // histogram (ADR 0042) or a server that just started; one that began earlier only serves as the baseline.
+        if (buckets.Count > 0
+            && buckets[0] is { LastHistogram: { } first, LastStart: { } began } opening
+            && began >= opening.Start
+            && first.Counts.Count == first.Bounds.Count + 1)
+        {
+            increases[opening.Start] = new Distribution(first.Bounds, [.. first.Counts], first.Sum);
+        }
+
         for (var index = 1; index < buckets.Count; index++)
         {
             var previous = buckets[index - 1].LastHistogram;

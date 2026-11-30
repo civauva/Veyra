@@ -5,7 +5,7 @@ import { context, logs, metrics, propagation, SeverityNumber, SpanStatusCode, tr
 import type { Context } from "@opentelemetry/api";
 import { hrTimeToMilliseconds, W3CTraceContextPropagator } from "@opentelemetry/core";
 import { OTLPLogExporter } from "@opentelemetry/exporter-logs-otlp-http";
-import { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-http";
+import { AggregationTemporalityPreference, OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-http";
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-http";
 import { registerInstrumentations } from "@opentelemetry/instrumentation";
 import { FetchInstrumentation } from "@opentelemetry/instrumentation-fetch";
@@ -119,7 +119,12 @@ function start(options: Options): void {
       resource,
       readers: [
         new PeriodicExportingMetricReader({
-          exporter: new OTLPMetricExporter({ url: `${options.endpoint}/metrics`, headers }),
+          // Every visitor sends what its page recorded since the last export; Veyra adds them up (ADR 0042).
+          exporter: new OTLPMetricExporter({
+            url: `${options.endpoint}/metrics`,
+            headers,
+            temporalityPreference: AggregationTemporalityPreference.DELTA,
+          }),
           exportIntervalMillis: 60_000,
         }),
       ],
@@ -183,7 +188,46 @@ function report(
   });
 }
 
-/** Records LCP, INP, and TTFB in milliseconds and CLS as a score, per page path. */
+/**
+ * Sends an error a framework caught, such as React's or Angular's, as an error log record.
+ *
+ * @param error - What was thrown.
+ * @param attributes - More about where it happened, such as a component stack.
+ */
+function reportError(error: unknown, attributes: Record<string, string> = {}): void {
+  const exception = error instanceof Error ? error : null;
+
+  logs.getLogger("browser").emit({
+    severityNumber: SeverityNumber.ERROR,
+    severityText: "Error",
+    body: exception?.message ?? String(error),
+    attributes: {
+      ...attributes,
+      ...(exception
+        ? {
+            "exception.type": exception.name,
+            "exception.message": exception.message,
+            "exception.stacktrace": exception.stack ?? "",
+          }
+        : {}),
+    },
+  });
+}
+
+/** The route of the page shown, such as /vehicles/{id}, set by Blazor on every navigation; null before the first. */
+let route: string | null = null;
+
+/**
+ * Names the page's route template, so Web Vitals group by page without the IDs in its path. Called by Blazor's
+ * PageRoute component.
+ *
+ * @param template - The page's route template.
+ */
+function setPage(template: string): void {
+  route = template;
+}
+
+/** Records LCP, INP, and TTFB in milliseconds and CLS as a score, per page: its route, else its path. */
 function watchWebVitals(): void {
   const meter = metrics.getMeter("web-vitals");
   const timings = {
@@ -193,7 +237,9 @@ function watchWebVitals(): void {
     CLS: meter.createHistogram("web_vitals.cls", { unit: "1" }),
   };
   const record = (metric: Metric) => {
-    timings[metric.name as keyof typeof timings]?.record(metric.value, { "url.path": window.location.pathname });
+    const page = route ? { "url.template": route } : { "url.path": window.location.pathname };
+
+    timings[metric.name as keyof typeof timings]?.record(metric.value, page);
   };
 
   onLCP(record);
@@ -235,9 +281,12 @@ function log(
 
 declare global {
   interface Window {
-    /** What Blazor calls: start, and log for its errors. */
-    veyraTelemetry: { start: typeof start; log: typeof log };
+    /** What Blazor calls: start, log for its errors, and setPage on every navigation. */
+    veyraTelemetry: { start: typeof start; log: typeof log; setPage: typeof setPage };
   }
 }
 
-window.veyraTelemetry = { start, log };
+window.veyraTelemetry = { start, log, setPage };
+
+// An app with a bundler of its own imports these instead of using the global (docs/integrations/browser-apps.md).
+export { reportError, setPage, start };

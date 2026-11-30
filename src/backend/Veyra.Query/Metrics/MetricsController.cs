@@ -185,6 +185,44 @@ public sealed class MetricsController : ControllerBase
             : NotFound();
     }
 
+    /// <summary>
+    /// A browser app's Core Web Vitals over the window (ADR 0042): LCP, INP, CLS, and TTFB at the 75th percentile,
+    /// rated as Google rates a site, for the whole app and for its 50 busiest pages.
+    /// </summary>
+    /// <param name="service">The browser app's service.</param>
+    /// <param name="environment">Only this environment; leave it out for every one.</param>
+    /// <param name="range">The window, ending now.</param>
+    /// <param name="from">The start of the window, in ISO 8601 UTC, instead of a range.</param>
+    /// <param name="to">The end of the window, in ISO 8601 UTC; now when omitted.</param>
+    /// <param name="cancellationToken">Cancels the reads when the client goes away.</param>
+    /// <returns>The vitals; empty lists when the service sent none.</returns>
+    /// <response code="200">The vitals.</response>
+    /// <response code="400">The window is not positive or longer than 31 days.</response>
+    [HttpGet("services/{service}/web-vitals")]
+    [ProducesResponseType<WebVitalsResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> WebVitalsAsync(
+        string service,
+        [FromQuery] string? environment,
+        [FromQuery] string? range,
+        [FromQuery] DateTimeOffset? from,
+        [FromQuery] DateTimeOffset? to,
+        CancellationToken cancellationToken)
+    {
+        var span = new MetricSpan(range, from, to);
+
+        if (MetricSpans.Refuse(this, span, _clock) is { } refused)
+        {
+            return refused;
+        }
+
+        return Ok(await _views.WebVitalsAsync(
+            service,
+            string.IsNullOrEmpty(environment) ? null : environment,
+            span,
+            cancellationToken));
+    }
+
     /// <summary>Lists the metric names seen within the window, for the browser.</summary>
     /// <param name="search">Only names that contain this text, ignoring case.</param>
     /// <param name="range">The window, ending now.</param>

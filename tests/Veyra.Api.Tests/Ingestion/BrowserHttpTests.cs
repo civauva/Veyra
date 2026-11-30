@@ -191,6 +191,82 @@ public class BrowserHttpTests(PostgresFixture postgres)
         Assert.NotEqual(HttpStatusCode.OK, response.StatusCode);
     }
 
+    [Fact]
+    public async Task PostMetrics_DeltasFromTwoVisitors_AddUpIntoTheAppsWebVitals()
+    {
+        // ADR 0042: each visitor sends what its page recorded since its last export; Veyra adds them up.
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        var app = await CreateAppAsync(factory);
+        using var client = BrowserClient(factory, app.Secret, _site);
+
+        using var first = await client.PostAsync(
+            new Uri("/browser/v1/metrics", UriKind.Relative),
+            Json(Vitals("1", "0", "0", "1")));
+        using var second = await client.PostAsync(
+            new Uri("/browser/v1/metrics", UriKind.Relative),
+            Json(Vitals("0", "2", "1", "3")));
+
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+        using var admin = await SignInAsync(factory);
+        var vitals = await WaitForVitalsAsync(admin, count: 4);
+        var lcp = Assert.Single(vitals.App);
+        Assert.Equal("LCP", lcp.Name);
+        Assert.Equal("NeedsImprovement", lcp.Rating);
+        Assert.Equal("/vehicles/{id}", Assert.Single(vitals.Pages).Page);
+    }
+
+    [Fact]
+    public async Task PostMetrics_CumulativeHistogram_IsRefusedWithTheReason()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        var app = await CreateAppAsync(factory);
+        using var client = BrowserClient(factory, app.Secret, _site);
+
+        using var response = await client.PostAsync(
+            new Uri("/browser/v1/metrics", UriKind.Relative),
+            Json(Vitals("1", "0", "0", "1", temporality: 2)));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Matches(@"""rejectedDataPoints"":\s*""1""", body);
+        Assert.Contains("delta temporality", body, StringComparison.Ordinal);
+    }
+
+    /// <summary>One LCP histogram point as the OpenTelemetry JavaScript exporter sends it: 1 is delta, 2 cumulative.</summary>
+    private static string Vitals(string good, string middle, string poor, string count, int temporality = 1)
+    {
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() * 1_000_000;
+
+        return $$$"""
+            {"resourceMetrics":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"x"}}]},
+             "scopeMetrics":[{"metrics":[{"name":"web_vitals.lcp","unit":"ms","histogram":{
+              "aggregationTemporality":{{{temporality}}},
+              "dataPoints":[{"startTimeUnixNano":"{{{now - 60_000_000_000}}}","timeUnixNano":"{{{now}}}",
+               "count":"{{{count}}}","sum":3000,"bucketCounts":["{{{good}}}","{{{middle}}}","{{{poor}}}","0"],
+               "explicitBounds":[2500,4000,6000],
+               "attributes":[{"key":"url.template","value":{"stringValue":"/vehicles/{id}"}}]}]}}]}]}]}
+            """;
+    }
+
+    private static async Task<VitalsAnswer> WaitForVitalsAsync(HttpClient admin, int count)
+    {
+        for (var attempt = 0; attempt < 100; attempt++)
+        {
+            var vitals = (await admin.GetFromJsonAsync<VitalsAnswer>(
+                "/api/v1/metrics/services/vpower-web/web-vitals?range=1h"))!;
+
+            if (vitals.App.Count > 0 && vitals.App[0].Count >= count)
+            {
+                return vitals;
+            }
+
+            await Task.Delay(50);
+        }
+
+        throw new Xunit.Sdk.XunitException("The app's Web Vitals never counted the visitors' values.");
+    }
+
     private static async Task<CreatedApp> CreateAppAsync(VeyraApiFactory factory, int? visitorLimit = null)
     {
         using var admin = await factory.CreateAdminClientAsync();
@@ -297,4 +373,10 @@ public class BrowserHttpTests(PostgresFixture postgres)
     private sealed record CreatedApp(AppSummary App, string Secret);
 
     private sealed record ListedApp(Guid Id, BrowserTrafficCounts LastHour);
+
+    private sealed record Vital(string Name, string? Rating, long Count);
+
+    private sealed record VitalsPage(string Page);
+
+    private sealed record VitalsAnswer(IReadOnlyList<Vital> App, IReadOnlyList<VitalsPage> Pages);
 }

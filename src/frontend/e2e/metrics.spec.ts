@@ -103,6 +103,37 @@ test.describe("Metrics", () => {
     expect(await scrollsSideways(page)).toBe(false);
   });
 
+  test("shows a browser app's Web Vitals, and its pages in Advanced, in both themes (VEY-124)", async ({
+    page,
+  }, testInfo) => {
+    for (const scheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await answerApi(page, { look: "console" });
+      // A browser app sends no HTTP server metrics, only its Web Vitals (ADR 0042).
+      await page.route("**/api/v1/metrics/services/shop-web?*", (route) =>
+        route.fulfill({ status: 404, json: { title: "No metrics" } }),
+      );
+      await page.goto("/metrics/services/shop-web?environment=production");
+
+      const vitals = page.getByRole("region", { name: /Web Vitals/ });
+      const view = (name: RegExp) => async () => {
+        await page.getByRole("button", { name: /^(Simple|Advanced) view$/ }).click();
+        await page.getByRole("menuitemradio", { name }).click();
+      };
+
+      await view(/^Simple/)();
+      await expect(vitals).toContainText("1.9 s good");
+      await expect(vitals).toContainText("0.31 poor");
+      await expect(vitals.getByRole("table")).toHaveCount(0);
+
+      await view(/^Advanced/)();
+      const row = page.getByRole("row", { name: /\/vehicles\/\{id\}/ });
+      await expect(row).toContainText("2.7 s");
+      await page.screenshot({ path: testInfo.outputPath(`web-vitals-${scheme}.png`), fullPage: true });
+      expect(await scrollsSideways(page)).toBe(false);
+    }
+  });
+
   test("tells a service that sends only logs from its logs, in both themes (VEY-112)", async ({ page }, testInfo) => {
     for (const scheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: scheme });

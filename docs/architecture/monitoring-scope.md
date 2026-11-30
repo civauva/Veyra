@@ -94,18 +94,19 @@ flowchart LR
 
 ### Web apps
 
-- **Order.** Blazor WebAssembly first, then React, then Angular, then Blazor Server.
+- **Supported.** Blazor WebAssembly, React, Angular, and Blazor Server, each with a guide on top of
+  [`browser-apps.md`](../integrations/browser-apps.md); Blazor WebAssembly also with a sample.
 - **How.**
   - React, Angular, and Blazor WebAssembly load the OpenTelemetry JavaScript web SDK. .NET in the browser has no
     mature OpenTelemetry exporter, so a Blazor WebAssembly app loads the JavaScript SDK next to Blazor.
-  - Blazor Server runs on the server, so it uses the .NET SDK, plus circuit metrics.
-- **What you see.** Core Web Vitals, JavaScript and Blazor errors, and failed and slow API calls, linked to the
-  backend trace through the `traceparent` header.
+  - Blazor Server runs on the server, so it uses the .NET SDK, plus circuit metrics; its Web Vitals come from the
+    browser.
+- **What you see.** Core Web Vitals at the 75th percentile for the app and per page, JavaScript and Blazor errors, and
+  failed and slow API calls, linked to the backend trace through the `traceparent` header.
 - **Browser endpoint.** Browsers send to `/browser/v1` with a send-only key per app and environment, only from the
   app's own sites, within limits per visitor and per app; Veyra removes personal data before storage
-  ([ADR 0038](../adr/0038-browser-ingestion.md)). Blazor WebAssembly is supported, with a guide and a sample
-  ([`blazor-webassembly.md`](../integrations/blazor-webassembly.md)); React, Angular, and Blazor Server use the same
-  endpoint and keys, and get their guides later.
+  ([ADR 0038](../adr/0038-browser-ingestion.md)). Browsers send metrics as deltas, which Veyra adds up into one series
+  per page ([ADR 0042](../adr/0042-browser-metrics.md)).
 
 ### Further targets
 

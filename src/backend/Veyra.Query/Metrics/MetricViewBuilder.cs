@@ -345,6 +345,35 @@ internal sealed class MetricViewBuilder(IMetricSearch search, TimeProvider clock
             await _reader.ReadAsync(series, MetricWindow.Recent(now), cancellationToken));
     }
 
+    /// <summary>
+    /// Builds a browser app's Core Web Vitals over the window (ADR 0042): the 75th percentile of each, for the app
+    /// and its busiest pages.
+    /// </summary>
+    /// <param name="service">The browser app's service.</param>
+    /// <param name="environment">Only this environment; null for every one.</param>
+    /// <param name="span">The window: a named range ending now, or a from–to period (ADR 0022).</param>
+    /// <param name="cancellationToken">Cancels the reads.</param>
+    /// <returns>The vitals; empty lists when the service sent none.</returns>
+    public async Task<WebVitalsResponse> WebVitalsAsync(
+        string service,
+        string? environment,
+        MetricSpan span,
+        CancellationToken cancellationToken)
+    {
+        var window = MetricWindow.Of(span, clock.GetUtcNow());
+        var series = (await search.FindSeriesAsync(
+                new MetricSeriesQuery(
+                    window.Start,
+                    Names: WebVitals.Names,
+                    ServiceName: service,
+                    Environment: environment),
+                cancellationToken))
+            .Where(one => environment is null || one.Environment == environment)
+            .ToList();
+
+        return WebVitals.Build(await _reader.ReadAsync(series, window, cancellationToken));
+    }
+
     /// <summary>Lists the metric names seen within a window, for the browser.</summary>
     /// <param name="text">Only names that contain this text; null for all.</param>
     /// <param name="span">The window: a named range ending now, or a from–to period (ADR 0022).</param>

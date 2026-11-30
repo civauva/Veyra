@@ -44,6 +44,7 @@ supersedes the old one and update both status lines.
 | [0034](0034-code-sources.md) | Code sources: the code around a stack frame, and how often it failed there | Accepted |
 | [0037](0037-weekly-digest.md) | The weekly digest: alerts, job runs, and Veyra's own use, by email once a week | Accepted |
 | [0038](0038-browser-ingestion.md) | Browser ingestion: send-only keys per app, allowed sites, limits, and personal data removed | Accepted |
+| [0042](0042-browser-metrics.md) | Browser metrics: deltas added up into one series per page, and Web Vitals per page | Accepted |
 
 ## Template
 

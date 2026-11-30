@@ -213,6 +213,25 @@ div.metrics-empty b {
   color: var(--error-fg);
 }
 
+/* A browser app's Core Web Vitals on its service screen (ADR 0042): the figures, then the pages in Advanced. */
+.web-vitals {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+/* A Core Web Vital that needs improvement, and one that is good, as Google rates them (ADR 0042). */
+.metrics-strip dd.warn,
+.route-table .warn {
+  color: var(--warning-fg);
+}
+
+.metrics-strip dd.good,
+.route-table .good {
+  color: var(--ok-fg);
+}
+
 .metrics-section {
   display: flex;
   flex-wrap: wrap;
@@ -849,6 +868,11 @@ div.metrics-empty b {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
+  /* The four Web Vitals, two by two, rather than three and one. */
+  .web-vitals .metrics-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .metric-browser {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -882,6 +906,11 @@ div.metrics-empty b {
 
   .metrics-strip > div:last-child {
     grid-column: 1 / -1;
+  }
+
+  /* Four vitals sit two by two; the last does not stretch as an odd third figure would. */
+  .web-vitals .metrics-strip > div:last-child {
+    grid-column: auto;
   }
 
   .disk-list li {

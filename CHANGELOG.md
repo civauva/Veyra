@@ -14,6 +14,15 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
   the browser to `/browser/v1`. Settings → Browser apps gives each a key that can only send, the sites it may send
   from, and limits, and shows what it sent over the last hour. Veyra writes what arrives as the app's own service and
   removes personal data first. See `docs/integrations/blazor-webassembly.md`.
+- A browser app's service screen shows its Web Vitals, LCP, INP, CLS, and TTFB at the 75th percentile and rated as
+  Google rates a site; Advanced lists them per page. Browsers send metrics as deltas, which Veyra adds up per page.
+- Guides for browser apps in React, Angular, and Blazor Server, on top of one page every browser app shares:
+  `docs/integrations/browser-apps.md`.
+
+### Fixed
+
+- A histogram series that starts inside a time range now counts its first values, so a new service's latency
+  percentiles no longer miss its first minute.
 
 ## [0.5.8] - 2026-11-30
 

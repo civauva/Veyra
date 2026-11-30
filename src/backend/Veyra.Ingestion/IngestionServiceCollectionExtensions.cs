@@ -56,6 +56,7 @@ public static class IngestionServiceCollectionExtensions
         services.AddSingleton<BrowserLimiter>();
         services.AddSingleton<BrowserTraffic>();
         services.AddSingleton<IBrowserTraffic>(provider => provider.GetRequiredService<BrowserTraffic>());
+        services.AddSingleton(provider => new BrowserMetricAccumulator(provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton<BrowserGate>();
 
         services.AddSingleton<LogQueue>();

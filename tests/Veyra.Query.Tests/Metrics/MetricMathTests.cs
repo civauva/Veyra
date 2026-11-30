@@ -135,6 +135,27 @@ public class MetricMathTests
     }
 
     [Fact]
+    public void Increases_SeriesThatStartedInItsFirstBucket_CountsThatBucketWhole()
+    {
+        // A series that began inside its first bucket recorded all it holds there (ADR 0042): a browser page's
+        // running histogram, or a server that just started. One that began earlier only serves as the baseline.
+        var started = Histogram(0, [3, 1, 0], 1) with { LastStart = _noon.AddSeconds(10) };
+
+        var increases = MetricMath.Increases([started, Histogram(1, [5, 1, 0], 1.5) with { LastStart = started.LastStart }]);
+
+        Assert.Equal([3L, 1, 0], increases[_noon].Counts);
+        Assert.Equal([2L, 0, 0], increases[_noon.AddMinutes(1)].Counts);
+    }
+
+    [Fact]
+    public void Increases_SeriesThatStartedBeforeItsFirstBucket_UsesThatBucketAsTheBaseline()
+    {
+        var increases = MetricMath.Increases([Histogram(0, [3, 1, 0], 1), Histogram(1, [5, 1, 0], 1.5)]);
+
+        Assert.False(increases.ContainsKey(_noon));
+    }
+
+    [Fact]
     public void Quantile_InterpolatesInsideTheBucketThatHoldsIt()
     {
         var distribution = new Distribution([0.1, 1], [6, 3, 1], null);

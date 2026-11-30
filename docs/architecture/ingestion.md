@@ -38,6 +38,11 @@ flowchart LR
   environment to the app's, keeps only the resource attributes that describe the app, strips query strings from URLs,
   masks e-mail addresses and secrets, shortens user agents, and drops end users, client addresses, and Veyra's own
   attributes. The two endpoints never accept each other's keys.
+- **Browser metrics.** Browsers send metrics as deltas. `BrowserMetricAccumulator` adds every visitor's delta
+  histograms into one running cumulative histogram per app, metric, page, and bounds, kept in memory, and passes it on
+  as if one sender sent it (ADR 0042). Cumulative histograms and sums from browsers are refused as partial success.
+  At most 10,000 running histograms are kept; points of new series beyond that are refused. A restart starts them
+  again with a new start time, which reading treats as a restart.
 
 ## Mapping
 

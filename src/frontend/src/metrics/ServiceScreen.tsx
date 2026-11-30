@@ -14,6 +14,7 @@ import { formatAmount, formatRate, formatSeconds, formatShare } from "./metricFo
 import { parentCrumbs, rangeOf, rangeWords, withRange } from "./metricRange";
 import { RangePicker } from "./RangePicker";
 import { ServiceLogs } from "./ServiceLogs";
+import { WebVitalsPanel } from "./WebVitalsPanel";
 import { FigureName, PanelName } from "./TileName";
 import { useOpenAlerts } from "./database/useOpenAlerts";
 import { useMetricData } from "./useMetricData";
@@ -66,6 +67,8 @@ export function ServiceScreen() {
         </div>
         {(data || notFound) && <BlockStatus kind="service" name={service} alerts={alerts} />}
         {mode === "advanced" && <IgnoredHere kind="service" name={service} />}
+        {/* A browser app measures how its pages feel to visitors (ADR 0042); a server sends none of these. */}
+        <WebVitalsPanel service={service} environment={environment} range={range} advanced={mode === "advanced"} />
 
         {error && (
           <p className="metrics-error" role="alert">
