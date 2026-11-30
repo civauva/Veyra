@@ -1501,3 +1501,56 @@ div.metrics-empty b {
 .route-calls-note code {
   overflow-wrap: anywhere;
 }
+
+/* The programs on a host (VEY-107, ADR 0040): a bar of each program's memory against the biggest. */
+.programs-table td[data-label="Memory"] {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.programs-bar {
+  flex: 1;
+  min-width: 60px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--chip, color-mix(in srgb, var(--muted) 15%, transparent));
+}
+
+.programs-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--accent);
+}
+
+.programs-table th[scope="row"] small {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.programs-name {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.programs-name:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.programs-grew {
+  color: var(--error-fg);
+}
+
+.programs-lines td {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}

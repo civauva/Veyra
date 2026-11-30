@@ -50,6 +50,9 @@ The key is a secret: only administrators can read the service's registry key.
   `host.name` and `deployment.environment.name`. They fill the host's card and page like a Linux host's, and the
   disk-space and disk-filling rules watch its drives. A volume without a drive letter or folder, such as a recovery
   partition, is left out.
+- **Programs** (`hostmetrics/programs`, every minute): each program's processes added up under its executable name
+  as `program.memory.usage`, `program.cpu.time`, and `program.count` (ADR 0040). Programs under 30 MiB are left out;
+  no process ID or command line leaves the machine. The host's page lists the programs by memory.
 - **Event Log errors** (`windowseventlog`): new events of the System and Application logs at Error and Critical;
   warnings and information stay on the host. Windows hands over only those, through a query per log, so the agent
   never reads the thousands of milder events a busy host writes (VEY-130). Each is a log of the host, its text the

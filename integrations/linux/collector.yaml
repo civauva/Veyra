@@ -65,6 +65,35 @@ receivers:
             - lo
           match_type: strict
 
+  # Memory and CPU per program (VEY-107, ADR 0040): every process is read once a minute, then the processes of one
+  # program are added up under its executable name, so 30 browser processes are one program with a count of 30.
+  # The process ID and command line are left out: each would make a new series per process and restart.
+  hostmetrics/programs:
+    collection_interval: 60s
+    root_path: ${env:HOST_ROOT:-/}
+    scrapers:
+      process:
+        # A process that ends while it is read, or one this account may not read, is skipped without a log line.
+        mute_process_all_errors: true
+        metrics:
+          process.memory.virtual:
+            enabled: false
+          process.disk.io:
+            enabled: false
+        resource_attributes:
+          process.pid:
+            enabled: false
+          process.parent_pid:
+            enabled: false
+          process.executable.path:
+            enabled: false
+          process.command:
+            enabled: false
+          process.command_line:
+            enabled: false
+          process.owner:
+            enabled: false
+
 processors:
   # host.name and os.description from the host, deployment.environment.name from the environment. Veyra names the
   # host card after host.name.
@@ -82,6 +111,44 @@ processors:
       - key: deployment.environment.name
         value: ${env:VEYRA_ENVIRONMENT:-production}
         action: upsert
+  # The processes of one program share one resource once their IDs are gone; this puts their points together.
+  groupbyattrs/programs: {}
+  # Adds up each program's processes (ADR 0040): program.memory.usage in bytes, program.cpu.time in seconds over every
+  # state, and program.count, the processes running. The points of one read get one time and no start, so the sums
+  # take every process; a program whose processes end shows a fall, which Veyra reads as its CPU time starting over.
+  # A program using less than 30 MiB is left out, which keeps a host to its busiest few dozen programs.
+  transform/programs:
+    error_mode: ignore
+    metric_statements:
+      - context: datapoint
+        statements:
+          - set(datapoint.start_time_unix_nano, 0)
+          - set(datapoint.time, TruncateTime(datapoint.time, Duration("60s")))
+      - context: metric
+        statements:
+          - copy_metric(name="process.count") where metric.name == "process.memory.usage"
+      - context: datapoint
+        statements:
+          - set(datapoint.value_int, 1) where metric.name == "process.count"
+      - context: metric
+        statements:
+          - aggregate_on_attributes("sum", []) where metric.name == "process.count"
+          - aggregate_on_attributes("sum", []) where metric.name == "process.memory.usage"
+          - aggregate_on_attributes("sum", []) where metric.name == "process.cpu.time"
+          # A program is not a process: its names are Veyra's own, so they never mix with a service's process.*.
+          - set(metric.name, "program.memory.usage") where metric.name == "process.memory.usage"
+          - set(metric.name, "program.cpu.time") where metric.name == "process.cpu.time"
+          - set(metric.name, "program.count") where metric.name == "process.count"
+      - context: datapoint
+        statements:
+          - >-
+            set(resource.attributes["veyra.program.small"], true) where metric.name == "program.memory.usage" and
+            datapoint.value_int < 31457280
+  filter/programs:
+    error_mode: ignore
+    metrics:
+      metric:
+        - resource.attributes["veyra.program.small"] == true
   # Keeps the Collector's own memory bounded when Veyra is unreachable for a while.
   memory_limiter:
     check_interval: 1s
@@ -109,6 +176,19 @@ service:
         - hostmetrics
       processors:
         - memory_limiter
+        - resourcedetection
+        - resource
+        - batch
+      exporters:
+        - otlphttp
+    metrics/programs:
+      receivers:
+        - hostmetrics/programs
+      processors:
+        - memory_limiter
+        - groupbyattrs/programs
+        - transform/programs
+        - filter/programs
         - resourcedetection
         - resource
         - batch

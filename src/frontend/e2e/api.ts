@@ -12,6 +12,7 @@ import type { LookId } from "../src/api/looks";
 import type {
   BrowserApp,
   WebVitals,
+  HostPrograms,
   AlertDetails,
   AlertIgnore,
   AlertIgnoreRequest,
@@ -244,6 +245,37 @@ const pspCode: CodeView = {
   lines: Array.from({ length: 15 }, (_, at) =>
     at + 81 === 88 ? '        throw new TimeoutException("The PSP did not answer");' : `        // line ${at + 81}`,
   ),
+};
+
+/** The programs on web-01 by memory (VEY-107, ADR 0040): six shown, and the rest added up. */
+const hostPrograms: HostPrograms = {
+  programs: [
+    ["java", 6.2, 1, 0.21, 0.1],
+    ["chrome", 3.1, 31, 0.08, 1.9],
+    ["dotnet", 1.8, 4, 0.06, 0.2],
+    ["postgres", 1.2, 12, 0.04, 0],
+    ["node", 0.6, 3, 0.02, 0],
+    ["containerd", 0.2, 1, 0.01, 0],
+  ].map(([name, gigabytes, processes, cpu, growth]) => ({
+    name: name as string,
+    memoryBytes: (gigabytes as number) * 1024 ** 3,
+    peakMemoryBytes: (gigabytes as number) * 1024 ** 3,
+    memoryChangeBytes: (growth as number) * 1024 ** 3,
+    cpuRatio: cpu as number,
+    processes: processes as number,
+    memory: {
+      label: "memory",
+      points: [{ at: new Date(Date.now() - 60_000).toISOString(), value: (gigabytes as number) * 1024 ** 3 }],
+      latest: (gigabytes as number) * 1024 ** 3,
+    },
+    cpu: {
+      label: "cpu",
+      points: [{ at: new Date(Date.now() - 60_000).toISOString(), value: cpu as number }],
+      latest: cpu as number,
+    },
+  })),
+  othersCount: 14,
+  othersMemoryBytes: 1.1 * 1024 ** 3,
 };
 
 /** What payments-gateway's requests called, route by route, with an N+1 (VEY-99). */
@@ -846,7 +878,7 @@ export async function answerApi(
         return route.fulfill({ json: resolvedLatency });
       default:
         if (url.pathname.startsWith("/api/v1/metrics/hosts/")) {
-          return route.fulfill({ json: hostMetrics });
+          return route.fulfill({ json: { ...hostMetrics, programs: hostPrograms } });
         }
 
         if (url.pathname.startsWith("/api/v1/metrics/databases/")) {

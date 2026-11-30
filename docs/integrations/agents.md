@@ -79,9 +79,11 @@ revoked. Files downloaded before are used again when they still match.
 
 ### Watch the agent's own host
 
-An installed agent can also read the machine it runs on: switch on **Watch this host** on its card. A Windows agent
-can add its Event Log errors and IIS ([`windows.md`](windows.md)); a Linux agent its Docker containers, once its user
-may read Docker ([`docker.md`](docker.md#2a-from-the-settings-screen)). The built-in agent runs in a container and
+An installed agent can also read the machine it runs on: switch on **Watch this host** on its card. It then reads
+the machine's programs too (ADR 0040). When the agent reads a SQL Server on its own machine, the server's page offers
+Admins **Watch machine**, which does the same in one click. A Windows agent can add its Event Log errors and IIS
+([`windows.md`](windows.md)); a Linux agent its Docker containers, once its user may read Docker
+([`docker.md`](docker.md#2a-from-the-settings-screen)). The built-in agent runs in a container and
 cannot watch a host.
 
 ### Who changed what

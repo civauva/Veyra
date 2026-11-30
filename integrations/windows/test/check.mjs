@@ -16,16 +16,23 @@ const attributes = (list) =>
 
 const metrics = new Set();
 const hostResources = [];
+const programs = [];
 const events = [];
 const requests = [];
 
 for (const batch of batches) {
   for (const resourceMetrics of batch.resourceMetrics ?? []) {
-    hostResources.push(attributes(resourceMetrics.resource?.attributes));
+    const resource = attributes(resourceMetrics.resource?.attributes);
+    hostResources.push(resource);
 
     for (const scope of resourceMetrics.scopeMetrics ?? []) {
       for (const metric of scope.metrics ?? []) {
         metrics.add(metric.name);
+
+        if (metric.name.startsWith("program.")) {
+          const points = (metric.sum ?? metric.gauge)?.dataPoints ?? [];
+          programs.push({ resource, name: metric.name, points });
+        }
       }
     }
   }
@@ -62,6 +69,41 @@ for (const name of [
 }
 
 expect(hostResources.length > 0, "no metrics arrived");
+
+// Programs (VEY-107, ADR 0040): one point a read per program and metric, under its executable name and no process ID,
+// with a count of its processes.
+expect(programs.length > 0, "no program's memory or CPU arrived");
+expect(![...metrics].some((name) => name.startsWith("process.")), "a process.* metric arrived beside the programs");
+expect(
+  programs.every(
+    (program) =>
+      program.resource["process.executable.name"] &&
+      program.resource["process.pid"] === undefined &&
+      program.resource["process.command_line"] === undefined &&
+      program.resource["veyra.program.small"] === undefined,
+  ),
+  "a program without its name, or with a process ID, command line, or the small marker",
+);
+expect(
+  ["program.memory.usage", "program.cpu.time", "program.count"].every((name) => metrics.has(name)),
+  "program.memory.usage, program.cpu.time, or program.count never arrived",
+);
+expect(
+  programs.every((program) => new Set(program.points.map((point) => point.timeUnixNano)).size === program.points.length),
+  "a program with two points of one read: its processes were not added up",
+);
+expect(
+  programs
+    .filter((program) => program.name === "program.count")
+    .every((program) => program.points.every((point) => Number(point.asInt) >= 1 && Number(point.asInt) < 10_000)),
+  "a program's process count is not a count",
+);
+expect(
+  programs
+    .filter((program) => program.name === "program.memory.usage")
+    .every((program) => program.points.every((point) => Number(point.asInt) >= 30 * 1024 * 1024)),
+  "a program under 30 MiB arrived",
+);
 expect(
   hostResources.every((resource) => resource["host.name"] && resource["deployment.environment.name"] === "production"),
   "a metric without host.name or the environment",

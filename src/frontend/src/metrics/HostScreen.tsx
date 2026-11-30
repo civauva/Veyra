@@ -10,6 +10,7 @@ import { BlockPage } from "./BlockPage";
 import { BlockStatus } from "./BlockStatus";
 import { ContainerPanel } from "./ContainerPanel";
 import { LineChart } from "./LineChart";
+import { ProgramsPanel } from "./ProgramsPanel";
 import { HostIssues } from "./HostIssues";
 import { formatAgo, formatAmount, formatFull, formatRate, formatShare, shareTone } from "./metricFormat";
 import { parentCrumbs, rangeOf, rangeWords, withRange } from "./metricRange";
@@ -74,6 +75,11 @@ export function HostScreen() {
         {mode === "advanced" && <IgnoredHere kind="host" name={host} />}
         {data &&
           (mode === "advanced" ? <HostPanels host={data} range={range} /> : <HostBasics host={data} range={range} />)}
+        {data?.programs && (
+          <div className="metric-panels">
+            <ProgramsPanel programs={data.programs} advanced={mode === "advanced"} />
+          </div>
+        )}
         {data && data.containers.length > 0 && (
           <div className="metric-panels">
             <ContainerPanel

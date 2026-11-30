@@ -51,6 +51,21 @@ internal static class MetricNames
     /// <summary>The memory of a process of other runtimes, in bytes.</summary>
     public const string ProcessMemory = "process.memory.usage";
 
+    /// <summary>
+    /// The memory of a program on a host, its processes added up, in bytes: Veyra's Collector templates send it
+    /// (VEY-107, ADR 0040). Its own name, so it never mixes with a service's <see cref="ProcessMemory"/>.
+    /// </summary>
+    public const string ProgramMemory = "program.memory.usage";
+
+    /// <summary>The CPU time of a program on a host, its processes and states added up, in seconds.</summary>
+    public const string ProgramCpuTime = "program.cpu.time";
+
+    /// <summary>How many processes of a program run on a host.</summary>
+    public const string ProgramCount = "program.count";
+
+    /// <summary>The resource attribute that names a program: its executable's file name.</summary>
+    public const string ProgramName = "process.executable.name";
+
     /// <summary>.NET garbage collections, a cumulative count.</summary>
     public const string DotnetGcCollections = "dotnet.gc.collections";
 
@@ -199,6 +214,9 @@ internal static class MetricNames
 
     /// <summary>Every metric a host view reads.</summary>
     public static readonly string[] Host = [CpuTime, Memory, Filesystem, Load1, Load5, Load15, NetworkIo, DiskIo];
+
+    /// <summary>Every metric of a host's programs (ADR 0040).</summary>
+    public static readonly string[] Programs = [ProgramMemory, ProgramCpuTime, ProgramCount];
 
     /// <summary>Every metric a service view reads.</summary>
     public static readonly string[] Service =

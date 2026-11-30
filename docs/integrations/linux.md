@@ -69,6 +69,7 @@ Every 30 seconds:
 | Disks, and when each fills up | `system.filesystem.usage` |
 | Disk reads and writes | `system.disk.io` |
 | Network received and sent | `system.network.io` |
+| Programs by memory and CPU, every minute (ADR 0040) | `program.memory.usage`, `program.cpu.time`, `program.count` |
 
 - **Host name and OS.** `resourcedetection` sets `host.name` and `os.description` from the host. The host's card on
   the **Metrics** page is named after `host.name`.
@@ -77,7 +78,10 @@ Every 30 seconds:
   usage, and the Forecast home's outlook warns about any that fill up within 30 days. The built-in disk rules raise
   a caution when a disk is 90 % full or full within 14 days, and a warning at 95 % or within 3 days
   ([alerting.md](../architecture/alerting.md)).
-- **Volume.** About 100 series per host, under 300,000 points a day; a few megabytes of storage per host per day.
+- **Programs.** Each program's processes are added up under its executable name, and programs under 30 MiB are left
+  out, so no process ID or command line leaves the host. In a container the Collector reads the host's processes
+  under `HOST_ROOT`, as it reads its disks.
+- **Volume.** About 100 series per host, plus three per program, under 300,000 points a day; a few megabytes of storage per host per day.
 
 ## When Veyra is unreachable
 

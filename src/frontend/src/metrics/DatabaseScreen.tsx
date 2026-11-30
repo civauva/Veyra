@@ -37,6 +37,8 @@ import { tabsOf, usesRange } from "./database/tabs";
 import { useAreaStates } from "./database/useAreaStates";
 import { useOpenAlerts } from "./database/useOpenAlerts";
 import { ServerAlerts, SystemHidden, SystemTag, SystemToggle, useSystemShown } from "./database/SystemFilter";
+import { useWatchMachine } from "./database/useWatchMachine";
+import { WatchMachine } from "./database/WatchMachine";
 import "./database/live.css";
 import "./database/screen.css";
 import "./metrics.css";
@@ -70,6 +72,8 @@ export function DatabaseScreen() {
   const [mode, setMode] = useViewMode();
   const advanced = mode === "advanced";
   const postgres = isPostgres(engine);
+  // Admins may watch a SQL Server's machine in one click, through the agent already on it (VEY-107).
+  const machine = useWatchMachine(postgres ? "" : server);
   const permissions = usePermissions(engine, server, postgres);
   const leftOut = tabsLeftOut(permissions?.platform);
   const tabs = tabsOf(engine, advanced).filter((one) => postgres || !leftOut?.tabs.includes(one.id));
@@ -176,6 +180,7 @@ export function DatabaseScreen() {
           )}
           {leftOut && <p className="metrics-empty">{leftOut.reason}</p>}
           {note && <p className="metrics-empty">{note}</p>}
+          <WatchMachine state={machine} />
           <PermissionNotice permissions={permissions} tab={tab} server={server} />
           {!postgres && tab === "overview" && (
             <OverviewTab database={data} states={areaStates} range={range} onOpen={(area) => go({ tab: area })} />

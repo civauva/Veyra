@@ -21,6 +21,9 @@ service:
     metrics:
       exporters:
         - file
+    metrics/programs:
+      exporters:
+        - file
     logs/eventlog:
       exporters:
         - file

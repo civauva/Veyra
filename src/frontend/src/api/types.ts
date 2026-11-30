@@ -1512,6 +1512,38 @@ export interface HostMetrics {
   load: ChartLine[];
   /** The Docker containers on the host that sent within the range, by name (ADR 0018). */
   containers: ContainerCard[];
+  /** The programs on the host, those using most memory first (VEY-107, ADR 0040); null when it sends none. */
+  programs?: HostPrograms | null;
+}
+
+/** One program on a host: its processes added up (VEY-107, ADR 0040). */
+export interface HostProgram {
+  /** The program's executable name, such as `sqlservr.exe`. */
+  name: string;
+  /** The memory it uses now, in bytes; null when it did not send in the last five minutes. */
+  memoryBytes: number | null;
+  /** The most it used in the range, in bytes. */
+  peakMemoryBytes: number | null;
+  /** How much its memory grew in the range, from its first to its latest point. */
+  memoryChangeBytes: number | null;
+  /** Its share of the host's CPUs in the last five minutes, from 0 to 1; null when the host's CPUs are unknown. */
+  cpuRatio: number | null;
+  /** How many processes of it run now. */
+  processes: number | null;
+  /** Its memory over the range, in bytes. */
+  memory: ChartLine;
+  /** Its share of the host's CPUs over the range. */
+  cpu: ChartLine;
+}
+
+/** The programs on a host, those using most memory first (VEY-107, ADR 0040). */
+export interface HostPrograms {
+  /** The programs shown, at most twenty. */
+  programs: HostProgram[];
+  /** How many more programs sent in the range. */
+  othersCount: number;
+  /** The memory the others use now, added up; null without any. */
+  othersMemoryBytes: number | null;
 }
 
 /** One HTTP route of a service over the last five minutes. */

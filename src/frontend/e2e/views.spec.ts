@@ -25,6 +25,24 @@ test.describe("Simple view", () => {
     await expect(page.getByRole("region", { name: "Now" })).toBeVisible();
   });
 
+  test("lists a host's programs by memory, five in Simple and every one in Advanced (VEY-107)", async ({ page }) => {
+    await answerApi(page, { look: "forecast", view: "simple" });
+    await page.goto("/metrics/hosts/web-01");
+
+    const programs = page.getByRole("region", { name: "Programs by memory" });
+    await expect(programs.getByRole("row", { name: /chrome \(31\)/ })).toContainText("+1.9 GB");
+    // Five programs, whether the table keeps its head row or, on a phone, lays rows out as cards.
+    await expect(programs.getByRole("row").filter({ has: page.getByRole("rowheader") })).toHaveCount(5);
+    expect(await scrollsSideways(page)).toBe(false);
+
+    await page.getByRole("group", { name: "View" }).getByRole("button", { name: "Advanced" }).click();
+
+    await expect(programs.getByText("Everything else (14 programs)")).toBeVisible();
+    await programs.getByRole("button", { name: "chrome" }).click();
+    await expect(programs.getByRole("img", { name: /chrome: CPU/ })).toBeVisible();
+    expect(await scrollsSideways(page)).toBe(false);
+  });
+
   test("keeps the Log Explorer to its fundamentals", async ({ page }, testInfo) => {
     await answerApi(page, { look: "forecast", view: "simple" });
     await page.goto("/logs");

@@ -33,6 +33,12 @@ public sealed record HostMetricsResponse(
     /// </summary>
     public IReadOnlyList<ContainerCardResponse> Containers { get; init; } = [];
 
+    /// <summary>
+    /// The programs on the host, those using most memory first, from Veyra's Collector templates (VEY-107, ADR 0040).
+    /// Null when the host sends none, as with the Collector's own configuration or an older template.
+    /// </summary>
+    public HostProgramsResponse? Programs { get; init; }
+
     /// <summary>How many of its disks fill at the pace of the last week, counted on the server (VEY-68).</summary>
     public int FillingDisks => Disks.Count(disk => disk.DaysUntilFull is not null);
 

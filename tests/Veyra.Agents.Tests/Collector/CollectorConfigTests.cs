@@ -330,7 +330,10 @@ public class CollectorConfigTests
             },
             receivers.ToHashSet());
         Assert.Superset(
-            new HashSet<string> { "metrics/host", "logs/eventlog/host", "metrics/iis/host", "logs/iis/host" },
+            new HashSet<string>
+            {
+                "metrics/host", "metrics/programs/host", "logs/eventlog/host", "metrics/iis/host", "logs/iis/host",
+            },
             Keys(root, "service", "pipelines").ToHashSet());
         Assert.Contains("staging", text, StringComparison.Ordinal);
         AssertEveryPipelineReceiverExists(root);
@@ -384,8 +387,8 @@ public class CollectorConfigTests
             [],
             new HostReads(Windows: true, EventLog: false, Iis: false, Environment: "production")));
 
-        Assert.Equal(["hostmetrics"], Keys(root, "receivers"));
-        Assert.Equal(["metrics/host"], Keys(root, "service", "pipelines"));
+        Assert.Equal(["hostmetrics", "hostmetrics/programs"], Keys(root, "receivers"));
+        Assert.Equal(["metrics/host", "metrics/programs/host"], Keys(root, "service", "pipelines"));
         AssertEveryPipelineProcessorExists(root);
 
         // "cpu:" with no value means the scraper's defaults; an empty string instead is refused by the Collector.
@@ -400,8 +403,11 @@ public class CollectorConfigTests
             [],
             new HostReads(Windows: false, EventLog: false, Iis: false, Environment: "production")));
 
-        Assert.Equal(["hostmetrics"], Keys(root, "receivers"));
+        Assert.Equal(["hostmetrics", "hostmetrics/programs"], Keys(root, "receivers"));
         Assert.Equal("/", Scalar(root, "receivers", "hostmetrics", "root_path"));
+
+        // The programs are read under the same root, so a containerised agent reads the host's processes (ADR 0040).
+        Assert.Equal("/", Scalar(root, "receivers", "hostmetrics/programs", "root_path"));
         AssertEveryPipelineProcessorExists(root);
     }
 
@@ -415,9 +421,9 @@ public class CollectorConfigTests
         var root = Parse(text);
 
         Assert.DoesNotContain("${env:", text, StringComparison.Ordinal);
-        Assert.Equal(["hostmetrics", "docker_stats", "filelog/docker"], Keys(root, "receivers"));
+        Assert.Equal(["hostmetrics", "hostmetrics/programs", "docker_stats", "filelog/docker"], Keys(root, "receivers"));
         Assert.Equal(
-            ["metrics/host", "metrics/docker/host", "logs/docker/host"],
+            ["metrics/host", "metrics/programs/host", "metrics/docker/host", "logs/docker/host"],
             Keys(root, "service", "pipelines"));
         Assert.Equal("1.44", Scalar(root, "receivers", "docker_stats", "api_version"));
         Assert.Equal("true", Scalar(root, "receivers", "docker_stats", "metrics", "container.restarts", "enabled"));
@@ -458,8 +464,8 @@ public class CollectorConfigTests
             [],
             new HostReads(Windows: false, EventLog: false, Iis: false, Environment: "production", Docker: false)));
 
-        Assert.Equal(["hostmetrics"], Keys(root, "receivers"));
-        Assert.Equal(["metrics/host"], Keys(root, "service", "pipelines"));
+        Assert.Equal(["hostmetrics", "hostmetrics/programs"], Keys(root, "receivers"));
+        Assert.Equal(["metrics/host", "metrics/programs/host"], Keys(root, "service", "pipelines"));
     }
 
     [Fact]
@@ -470,8 +476,8 @@ public class CollectorConfigTests
             [],
             new HostReads(Windows: true, EventLog: false, Iis: false, Environment: "production", Docker: true)));
 
-        Assert.Equal(["hostmetrics"], Keys(root, "receivers"));
-        Assert.Equal(["metrics/host"], Keys(root, "service", "pipelines"));
+        Assert.Equal(["hostmetrics", "hostmetrics/programs"], Keys(root, "receivers"));
+        Assert.Equal(["metrics/host", "metrics/programs/host"], Keys(root, "service", "pipelines"));
     }
 
     private static List<string> Keys(YamlMappingNode root, params string[] path) =>

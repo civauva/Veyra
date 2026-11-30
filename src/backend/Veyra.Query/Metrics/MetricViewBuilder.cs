@@ -38,6 +38,10 @@ internal sealed class MetricViewBuilder(IMetricSearch search, TimeProvider clock
     // Six series per container: room for well over a thousand containers.
     private const int _maxContainerSeries = 10_000;
 
+    // Three series per program; the Collector leaves out programs under 30 MiB, so a host sends a few dozen. Room for
+    // a thousand programs, as a host whose programs come and go keeps the old ones' series until they idle out.
+    private const int _maxProgramSeries = 3_000;
+
     // What a database server's card reads, SQL Server's and PostgreSQL's alike (ADR 0018).
     private static readonly string[] _databaseCard = [.. SqlServerNames.Card, .. MetricNames.PostgresScreen];
 
@@ -264,8 +268,17 @@ internal sealed class MetricViewBuilder(IMetricSearch search, TimeProvider clock
                 cancellationToken))
             .Where(one => one.ServiceName is null)
             .ToList();
+        var programs = (await search.FindSeriesAsync(
+                new MetricSeriesQuery(
+                    window.Start,
+                    Names: MetricNames.Programs,
+                    HostName: host,
+                    Limit: _maxProgramSeries),
+                cancellationToken))
+            .Where(one => one.ServiceName is null)
+            .ToList();
 
-        if (series.Count == 0)
+        if (series.Count == 0 && programs.Count == 0)
         {
             return null;
         }
@@ -288,6 +301,17 @@ internal sealed class MetricViewBuilder(IMetricSearch search, TimeProvider clock
                 series.Where(one => one.Name == MetricNames.Filesystem).ToList(),
                 MetricWindow.Day(now),
                 cancellationToken));
+
+        if (programs.Count > 0)
+        {
+            view = view with
+            {
+                Programs = HostProgramView.Programs(
+                    await _reader.ReadAsync(programs, window, cancellationToken),
+                    await _reader.ReadAsync(programs, MetricWindow.Recent(now), cancellationToken),
+                    view.Card.Cpus),
+            };
+        }
 
         if (containers.Count == 0)
         {

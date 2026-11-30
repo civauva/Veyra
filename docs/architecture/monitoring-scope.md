@@ -84,8 +84,8 @@ flowchart LR
 - **What you see.**
   - CPU, memory, swap, disk space, disk throughput and latency, network throughput and errors, uptime, and reboots.
   - Processes: the top consumers of CPU and memory, runaway processes, crash and restart loops, and expected
-    services or processes that are missing. Per-process data is limited to selected or top processes to keep the
-    volume down.
+    services or processes that are missing. Processes are added up per program in the Collector and programs under
+    30 MiB are left out, to keep the volume down (ADR 0040).
   - Issues: errors and critical events from the Windows Event Log, failed systemd units, out-of-memory kills, disk
     errors, unexpected shutdowns, and clock skew, which Veyra detects by comparing record timestamps with arrival
     time.

@@ -75,7 +75,7 @@ and `GET /api/v1/session/antiforgery` answer `400` with a problem that says so, 
 | `GET /api/v1/traces/summary` | Viewer | The figures of the window: traces, failed, slow, median, p95, services, period before |
 | `GET /api/v1/traces/{traceId}` | Viewer | One trace with the spans that have arrived and the figures of all of them |
 | `GET /api/v1/metrics/overview` | Viewer | Every host, service, database server, and container that sent metrics, and metric storage use |
-| `GET /api/v1/metrics/hosts/{host}` | Viewer | One host: CPU, memory, disks, network, disk I/O, load, containers |
+| `GET /api/v1/metrics/hosts/{host}` | Viewer | One host: CPU, memory, disks, network, disk I/O, load, containers, programs |
 | `GET /api/v1/metrics/services/{service}` | Viewer | One service: latency, requests, routes, CPU, memory, runtime |
 | `GET /api/v1/metrics/services/{service}/web-vitals` | Viewer | A browser app's Web Vitals at the 75th percentile, for the app and its 50 busiest pages (ADR 0042) |
 | `GET /api/v1/metrics/names` | Viewer | Metric names seen in the range, for the metric browser |
@@ -849,7 +849,10 @@ name none (VEY-111). Both answer `404` when nothing arrived in the range.
   and `diskIo` (bytes per second, by direction), `load` (1m, 5m, 15m), and `containers`: the Docker containers on
   the host that sent within the range, by name, each as on the overview, with `restarts` counted over the range.
   `fillingDisks` counts the disks that fill at their pace and `restartingContainers` the containers that restarted
-  within the range, counted on the server (VEY-68).
+  within the range, counted on the server (VEY-68). `programs` holds the programs on the host (ADR 0040), `null`
+  when it sends none: `programs`, the 20 using most memory now, each with `name`, `memoryBytes`, `peakMemoryBytes`,
+  `memoryChangeBytes` over the range, `cpuRatio` (share of the host's CPUs over the last five minutes), `processes`,
+  and its `memory` and `cpu` lines; `othersCount` and `othersMemoryBytes` add up the rest.
 - **Service.** `latency` (p50, p95, p99 in seconds), `requests` (ok, 4xx, 5xx per second), `routes` (the busiest
   ten in the last five minutes, with `requestsPerSecond`, `p95Seconds`, and `serverErrorRatio`), `resources` (cpu
   share, memory bytes), `runtime` (garbage collections per minute, thread pool queue, threads), and

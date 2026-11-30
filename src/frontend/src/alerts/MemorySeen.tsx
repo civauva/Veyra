@@ -76,7 +76,9 @@ export function MemorySeen({ memory }: MemorySeenProps) {
           {passing
             ? "The signal came and went within moments while at least a tenth of the memory stayed free: SQL Server " +
               "trimmed its caches for a moment, and nothing needs you unless it lasts."
-            : "The machine stayed short of memory for minutes at a time: find what uses it, and leave Windows room."}
+            : "The machine stayed short of memory for minutes at a time: find what uses it, and leave Windows room. " +
+              "With the machine watched (Watch machine on the server's page), its host page lists the programs by " +
+              "memory and which grew."}
         </p>
       )}
       {memory.script && memory.suggestedMaxMegabytes !== null && (

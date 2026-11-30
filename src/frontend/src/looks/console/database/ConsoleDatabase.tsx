@@ -15,6 +15,8 @@ import { QueriesTab } from "../../../metrics/database/QueriesTab";
 import { ServerTab } from "../../../metrics/database/ServerTab";
 import { StorageTab } from "../../../metrics/database/StorageTab";
 import { useSystemShown } from "../../../metrics/database/SystemFilter";
+import { useWatchMachine } from "../../../metrics/database/useWatchMachine";
+import { WatchMachine } from "../../../metrics/database/WatchMachine";
 import { useOpenAlerts } from "../../../metrics/database/useOpenAlerts";
 import { useServerBackups, useServerOverview } from "../../../metrics/database/useServerOverview";
 import { rangeOf } from "../../../metrics/metricRange";
@@ -73,6 +75,8 @@ function SqlServerScreen() {
   const tab: TabId = shown.find((one) => one.id === params.get("tab"))?.id ?? "overview";
   const backups = useServerBackups(engine, server, range, system);
   const permissions = usePermissions(engine, server);
+  // Admins may watch the server's machine in one click, through the agent already on it (VEY-107).
+  const machine = useWatchMachine(server);
   const blind = blindingGaps(permissions, tab).length > 0;
   const warnings = alerts?.filter((alert) => alert.severity === "Warning").length ?? 0;
   const open = alerts?.length ?? 0;
@@ -143,6 +147,8 @@ function SqlServerScreen() {
           Monitoring settings
         </Link>
       </div>
+
+      <WatchMachine state={machine} />
 
       <nav className="cn-tabs sq-tabs" aria-label="Server">
         {shown.map((one) => (

@@ -18,6 +18,9 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 - Data flow: the Overview's Advanced view shows how telemetry moves through Veyra, from each kind of sender through
   the receiver's queues into PostgreSQL and on to the screens, alerts, and notifications, with what was refused or
   lost, the ingest lag, and Veyra's own background work.
+- A host's page lists its programs by memory: each program's processes added up, its share of the CPUs, and how
+  much its memory grew. The Simple view shows the five biggest; the Advanced view all twenty, with their lines.
+- A SQL Server's page offers Admins to watch its machine in one click, through the agent already on it.
 
 ## [0.5.10] - 2026-11-30
 

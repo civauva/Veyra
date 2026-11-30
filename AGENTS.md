@@ -52,6 +52,7 @@ Do not re-open these without a new ADR (see section 7).
 | Code sources | Services mapped to repositories; the server reads a frame's code; `stack:` terms | `docs/adr/0034` |
 | Weekly digest | Email channels opt in; built once a week, stored, sent through its own outbox rows | `docs/adr/0037` |
 | Browser ingestion | `/browser/v1` with send-only keys per app; allowed sites; limits; personal data removed | `docs/adr/0038` |
+| Programs | Processes added up per program in the Collector as `program.*`; under 30 MiB dropped; top 20 read | `docs/adr/0040` |
 | Browser metrics | Browsers send deltas, added up into one series per page; Web Vitals p75 per page | `docs/adr/0042` |
 | Topology | Calls counted per minute when spans are stored; the map in columns, health, blast radius | `docs/adr/0043` |
 | Tuning advisor | Rules over plans and figures; advice per statement; merged index advice per server | `docs/adr/0044` |
