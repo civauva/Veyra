@@ -140,5 +140,6 @@ public sealed class NotificationChannelsController : ControllerBase
             activity.LastAttemptAt,
             activity.LastError,
             activity.LastStatus,
-            activity.NextAttemptAt));
+            activity.NextAttemptAt),
+        channel.SendDigest);
 }

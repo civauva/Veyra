@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router";
 
 import { IgnoreMenu } from "../../../alerts/IgnoreMenu";
 import { alertFigures, alertState, blockLink } from "../../../alerts/alertFigures";
+import { AlertOutsideRange } from "../../../alerts/AlertOutsideRange";
 import { deliveryTag, eventTitle, formatDuration, headline, isErrorRate } from "../../../alerts/alertFormat";
 import { DiskChart } from "../../../alerts/DiskChart";
 import { ErrorRateChart } from "../../../alerts/ErrorRateChart";
@@ -218,6 +219,7 @@ function Chart({ alert }: { alert: AlertDetails }) {
           </HelpTip>
         </header>
         <div className="sq-chart">
+          <AlertOutsideRange alert={alert} />
           <DiskChart alert={alert} disk={alert.disk} />
           <ul className="alert-legend al-legend" aria-hidden="true">
             <li className="legend-disk">Used</li>
@@ -241,6 +243,7 @@ function Chart({ alert }: { alert: AlertDetails }) {
           </HelpTip>
         </header>
         <div className="sq-chart">
+          <AlertOutsideRange alert={alert} />
           <LatencyChart alert={alert} latency={alert.latency} />
           <ul className="alert-legend al-legend" aria-hidden="true">
             <li className="legend-p95">p95</li>
@@ -269,6 +272,7 @@ function Chart({ alert }: { alert: AlertDetails }) {
         </HelpTip>
       </header>
       <div className="sq-chart">
+        <AlertOutsideRange alert={alert} />
         <ErrorRateChart alert={alert} />
         <ul className="alert-legend al-legend" aria-hidden="true">
           <li className="legend-rate">error rate</li>

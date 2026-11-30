@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using Npgsql;
 using NpgsqlTypes;
+using Veyra.Alerting.Digest;
 using Veyra.Alerting.Incidents;
 using Veyra.Alerting.Notifications;
 using Veyra.Core.Alerts;
@@ -677,6 +678,72 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
         await IncidentStore.DeleteEmptyAsync(dataSource, cancellationToken);
 
         return deleted;
+    }
+
+    /// <summary>
+    /// Counts each environment's alerts over a week, for the weekly digest (ADR 0037): those opened in it, how many of
+    /// them reached warning, and those resolved in it, wherever they opened.
+    /// </summary>
+    /// <param name="from">The week's start, inclusive.</param>
+    /// <param name="to">The week's end, exclusive.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The counts, the environment with the most raised first.</returns>
+    public async Task<IReadOnlyList<DigestAlertCount>> CountWeekAsync(
+        DateTimeOffset from,
+        DateTimeOffset to,
+        CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand(
+            """
+            SELECT environment,
+                   count(*) FILTER (WHERE opened_at >= $1)::int,
+                   count(*) FILTER (WHERE opened_at >= $1 AND worst_severity = 2)::int,
+                   count(*) FILTER (WHERE resolved_at >= $1 AND resolved_at < $2)::int
+            FROM alerting.alert
+            WHERE opened_at < $2 AND (opened_at >= $1 OR (resolved_at >= $1 AND resolved_at < $2))
+            GROUP BY environment
+            ORDER BY 2 DESC, 4 DESC, environment NULLS LAST
+            """);
+        command.Parameters.AddWithValue(from);
+        command.Parameters.AddWithValue(to);
+
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+
+        var counts = new List<DigestAlertCount>();
+
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            counts.Add(new DigestAlertCount(
+                reader.IsDBNull(0) ? null : reader.GetString(0),
+                reader.GetInt32(1),
+                reader.GetInt32(2),
+                reader.GetInt32(3)));
+        }
+
+        return counts;
+    }
+
+    /// <summary>Lists the open alerts that opened before a time, longest open first.</summary>
+    /// <param name="before">The time; alerts opened after it are left out.</param>
+    /// <param name="limit">The most alerts to list.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The alerts.</returns>
+    public async Task<IReadOnlyList<AlertState>> ListLongestOpenAsync(
+        DateTimeOffset before,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand(
+            $"""
+            SELECT {_columns} FROM alerting.alert
+            WHERE resolved_at IS NULL AND opened_at < $1
+            ORDER BY opened_at, id
+            LIMIT $2
+            """);
+        command.Parameters.AddWithValue(before);
+        command.Parameters.AddWithValue(limit);
+
+        return await ReadAllAsync(command, cancellationToken);
     }
 
     /// <summary>Lists the alerts of some incidents, as the alert list shows them, in the order they joined.</summary>

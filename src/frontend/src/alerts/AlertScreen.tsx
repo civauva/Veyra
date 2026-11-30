@@ -11,6 +11,7 @@ import { defaultFilters, filtersToUrl, type TimeRange } from "../logs/logFilters
 import { HelpTip } from "../ui/HelpTip";
 import { alertScene, alertStory, atMoment, formatDuration, headline, isErrorRate, stateLine } from "./alertFormat";
 import { AlertGuidance } from "./AlertGuidance";
+import { AlertOutsideRange } from "./AlertOutsideRange";
 import { AlertTimeline } from "./AlertTimeline";
 import { DiskChart } from "./DiskChart";
 import { ErrorRateChart } from "./ErrorRateChart";
@@ -435,6 +436,7 @@ function AlertChart({ alert }: { alert: AlertDetails }) {
             <li className="legend-warning">full</li>
           </ul>
         </div>
+        <AlertOutsideRange alert={alert} />
         <DiskChart alert={alert} disk={alert.disk} />
       </section>
     );
@@ -463,6 +465,7 @@ function AlertChart({ alert }: { alert: AlertDetails }) {
             <li className="legend-records">requests</li>
           </ul>
         </div>
+        <AlertOutsideRange alert={alert} />
         <LatencyChart alert={alert} latency={alert.latency} />
       </section>
     );
@@ -494,6 +497,7 @@ function AlertChart({ alert }: { alert: AlertDetails }) {
           <li className="legend-records">records</li>
         </ul>
       </div>
+      <AlertOutsideRange alert={alert} />
       <ErrorRateChart alert={alert} />
     </section>
   );

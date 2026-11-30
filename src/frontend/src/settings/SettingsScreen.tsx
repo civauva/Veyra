@@ -5,6 +5,8 @@ import { ScreenBar } from "../ui/ScreenBar";
 import { LookPanel } from "../account/LookPanel";
 import { AgentsPanel } from "./AgentsPanel";
 import { ClearTelemetry } from "./ClearTelemetry";
+import { DigestPreview } from "./DigestPreview";
+import { CodeSources } from "./CodeSources";
 import { DatabaseMonitoring } from "./DatabaseMonitoring";
 import { ReviewDialog } from "./ReviewDialog";
 import { SettingCard } from "./SettingCard";
@@ -184,6 +186,8 @@ export function SettingsScreen() {
               <DatabaseMonitoring />
             ) : section === "Agents" && !query ? (
               <AgentsPanel />
+            ) : section === "Code" && !query ? (
+              <CodeSources />
             ) : section === "System" && !query ? (
               <div className="settings-card">
                 <dl className="settings-system">
@@ -212,6 +216,7 @@ export function SettingsScreen() {
               ))
             )}
             {section === "Data" && !query && <ClearTelemetry />}
+            {section === "Email" && !query && <DigestPreview />}
             {query && shown.length === 0 && <p className="settings-empty">No setting matches “{query}”.</p>}
           </section>
         </div>

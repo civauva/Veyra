@@ -27,6 +27,12 @@ internal enum LogQueryField
     /// <summary><c>span:</c>, the same as <c>spanId</c>.</summary>
     Span,
 
+    /// <summary>
+    /// <c>stack:</c>, a phrase the record's stack trace holds, ignoring case (ADR 0034), such as
+    /// <c>stack:"SettingsController.cs:line 161"</c>.
+    /// </summary>
+    Stack,
+
     /// <summary>Any other <c>key:value</c>: a record attribute, the same as <c>attribute=key:value</c>.</summary>
     Attribute,
 }

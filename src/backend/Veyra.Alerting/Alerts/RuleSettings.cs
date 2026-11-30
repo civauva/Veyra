@@ -1,6 +1,8 @@
 using Veyra.Alerting.AgentLoss;
 using Veyra.Alerting.Catalog;
+using Veyra.Alerting.Issues;
 using Veyra.Alerting.MetricRules;
+using Veyra.Alerting.NPlusOne;
 
 namespace Veyra.Alerting.Alerts;
 
@@ -72,6 +74,16 @@ internal sealed record RuleSettings(double Caution, double Warning, double Clear
 
             // One lost line is a warning; the alert closes once a window passes without one.
             AlertRules.AgentLoss => new(1, 1, 1, AgentLossRule.Window),
+
+            // Only a caution: an N+1 slows a route down, it does not take it down.
+            AlertRules.NPlusOne => new(
+                settings.NPlusOne.Calls,
+                settings.NPlusOne.Calls,
+                settings.NPlusOne.Calls,
+                NPlusOneRule.Window),
+
+            // A new issue is a caution and a regression a warning; the alert closes with the issue, or after a day.
+            AlertRules.NewIssue => new(1, 2, 1, IssueRule.Window),
             AlertRules.DatabaseConnections => new(
                 settings.DatabaseConnections.CautionRatio,
                 settings.DatabaseConnections.WarningRatio,

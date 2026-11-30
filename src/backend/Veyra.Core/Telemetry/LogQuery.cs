@@ -26,6 +26,9 @@ namespace Veyra.Core.Telemetry;
 /// Phrases the message must hold as written, ignoring case (ADR 0024). Their words are in <paramref name="Text"/> too,
 /// so the word index finds the candidates and only those are checked for the phrase.
 /// </param>
+/// <param name="Stack">
+/// Phrases the record's stack trace, its <c>exception.stacktrace</c>, must hold, ignoring case (ADR 0034).
+/// </param>
 /// <param name="ExcludedServices">
 /// Records from these services are left out, as the Simple view of Logs leaves out the Veyra agent's own lines
 /// (ADR 0032).
@@ -46,4 +49,5 @@ public sealed record LogQuery(
     IReadOnlyList<string>? Hosts = null,
     IReadOnlyList<LogSeverity>? Levels = null,
     IReadOnlyList<string>? Phrases = null,
-    IReadOnlyList<string>? ExcludedServices = null);
+    IReadOnlyList<string>? ExcludedServices = null,
+    IReadOnlyList<string>? Stack = null);

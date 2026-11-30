@@ -203,6 +203,34 @@ public class MetricViewBuilderTests
     }
 
     [Fact]
+    public async Task ServiceAsync_NoEnvironmentAsked_ReadsTheServiceInEveryEnvironment()
+    {
+        // Most links to a service name no environment; one whose metrics name one must still show (VEY-111).
+        var production = _store.Add(Durations("orders", 200, _now));
+        var staging = _store.Add(Durations("orders", 200, _now) with { Environment = "staging" });
+        Grow(_store, production, _baseline, 6, [120, 0, 0]);
+        Grow(_store, staging, _baseline, 6, [60, 0, 0]);
+
+        var view = await Builder().ServiceAsync("orders", null, "1h", CancellationToken.None);
+
+        Assert.NotNull(view);
+        Assert.Equal(3, view.Requests.Single(line => line.Label == "ok").Latest!.Value, 6);
+    }
+
+    [Fact]
+    public async Task ServiceAsync_EnvironmentAsked_ReadsOnlyThatEnvironment()
+    {
+        var production = _store.Add(Durations("orders", 200, _now));
+        var staging = _store.Add(Durations("orders", 200, _now) with { Environment = "staging" });
+        Grow(_store, production, _baseline, 6, [120, 0, 0]);
+        Grow(_store, staging, _baseline, 6, [60, 0, 0]);
+
+        var view = (await Builder().ServiceAsync("orders", "staging", "1h", CancellationToken.None))!;
+
+        Assert.Equal(1, view.Requests.Single(line => line.Label == "ok").Latest!.Value, 6);
+    }
+
+    [Fact]
     public async Task ServiceAsync_UnknownService_IsNull()
     {
         Assert.Null(await Builder().ServiceAsync("nobody", null, "1h", CancellationToken.None));

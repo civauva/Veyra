@@ -1,9 +1,10 @@
 import { useRef } from "react";
 
 import type { AlertDetails, AlertLatency } from "../api/types";
-import { formatClock } from "../logs/format";
 import { formatSeconds } from "../metrics/metricFormat";
 import { besideLine, gappedPath, niceScale, timeTicks, useWidth } from "./chartParts";
+import { ChartTip, tipMoment, useChartPointer } from "./ChartPointer";
+import { formatClock, formatCount } from "../logs/format";
 import { zoneLabel } from "../time/zone";
 
 /** Props for {@link LatencyChart}. */
@@ -60,6 +61,11 @@ export function LatencyChart({ alert, latency }: LatencyChartProps) {
   const peakAt = alert.peakAt && new Date(alert.peakAt).getTime() >= from ? alert.peakAt : null;
   const grid = Array.from({ length: Math.round(top / step) + 1 }, (_, index) => index * step);
   const last = points.findLast((point) => point.p95Seconds !== null);
+  const pointer = useChartPointer(
+    points.map((point) => x(point.at)),
+    box,
+  );
+  const hovered = pointer.shown === null ? undefined : points[pointer.shown];
 
   const summary =
     `Request durations of ${alert.block.name} from ${formatClock(latency.from)} to ${formatClock(latency.to)} ${zoneLabel()}` +
@@ -67,7 +73,12 @@ export function LatencyChart({ alert, latency }: LatencyChartProps) {
     `, warning from ${formatSeconds(alert.warningThreshold)}, caution from ${formatSeconds(alert.cautionThreshold)}.`;
 
   return (
-    <div className="rate-chart" ref={box}>
+    <div
+      className="rate-chart"
+      ref={box}
+      aria-label={points.length > 0 ? "Request duration: use the arrow keys to read each moment" : undefined}
+      {...pointer.boxProps}
+    >
       <svg width={width} height={height} role="img" aria-label={summary}>
         {grid.map((value) => (
           <g key={value}>
@@ -164,7 +175,39 @@ export function LatencyChart({ alert, latency }: LatencyChartProps) {
             {formatClock(new Date(tick))}
           </text>
         ))}
+
+        {hovered && (
+          <g className="chart-hover" aria-hidden="true">
+            <line x1={x(hovered.at)} x2={x(hovered.at)} y1={plotTop} y2={stripBottom} />
+            {hovered.p95Seconds !== null && (
+              <circle cx={x(hovered.at)} cy={y(hovered.p95Seconds)} r={3.5} style={{ fill: "var(--chart-p95)" }} />
+            )}
+            {hovered.p50Seconds !== null && (
+              <circle cx={x(hovered.at)} cy={y(hovered.p50Seconds)} r={3.5} style={{ fill: "var(--chart-p50)" }} />
+            )}
+          </g>
+        )}
       </svg>
+      {hovered && (
+        <ChartTip
+          x={x(hovered.at)}
+          width={width}
+          title={tipMoment(hovered.at, to - from)}
+          rows={[
+            {
+              label: "p95",
+              color: "var(--chart-p95)",
+              value: hovered.p95Seconds === null ? "no requests" : formatSeconds(hovered.p95Seconds),
+            },
+            {
+              label: "p50",
+              color: "var(--chart-p50)",
+              value: hovered.p50Seconds === null ? "no requests" : formatSeconds(hovered.p50Seconds),
+            },
+            { label: "requests", color: "var(--dot)", value: formatCount(hovered.requests) },
+          ]}
+        />
+      )}
     </div>
   );
 }

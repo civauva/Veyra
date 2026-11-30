@@ -141,6 +141,10 @@ function eventMeasure(rule: AlertRule, value: number): string {
       return `last run ${formatMeasure(rule, value)}`;
     case "agent-loss":
       return `lost ${formatMeasure(rule, value)}`;
+    case "n-plus-one":
+      return formatMeasure(rule, value);
+    case "new-issue":
+      return formatMeasure(rule, value);
     case "db-connections":
       return `${formatMeasure(rule, value)} of the maximum`;
     case "db-wraparound":

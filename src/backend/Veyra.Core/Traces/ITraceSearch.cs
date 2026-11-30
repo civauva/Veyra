@@ -48,4 +48,16 @@ public interface ITraceSearch
         string traceId,
         DateTimeOffset? around,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// What the newest requests of the query's service called, by route (VEY-99, ADR 0035): its server spans, whether
+    /// or not a trace starts with them, and the database statements and outgoing hosts of its own client spans while
+    /// each request ran, with counts and durations. Bounded by the requests read, so the cost does not grow with how
+    /// busy the window was.
+    /// </summary>
+    /// <param name="query">The window, the service, and the environment; its other filters are not used.</param>
+    /// <param name="maxRequests">The most requests read, newest first.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The requests read and their calls.</returns>
+    Task<RouteCalls> RouteCallsAsync(TraceQuery query, int maxRequests, CancellationToken cancellationToken);
 }

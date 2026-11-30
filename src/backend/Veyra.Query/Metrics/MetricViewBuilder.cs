@@ -307,7 +307,9 @@ internal sealed class MetricViewBuilder(IMetricSearch search, TimeProvider clock
 
     /// <summary>Builds one service's view.</summary>
     /// <param name="service">The service name.</param>
-    /// <param name="environment">The environment; null for a service that names none.</param>
+    /// <param name="environment">
+    /// The environment; null for the service in every environment, or for one that names none.
+    /// </param>
     /// <param name="span">The window: a named range ending now, or a from–to period (ADR 0022).</param>
     /// <param name="cancellationToken">Cancels the reads.</param>
     /// <returns>The view, or null when the service sent none of these metrics within the window.</returns>
@@ -326,7 +328,9 @@ internal sealed class MetricViewBuilder(IMetricSearch search, TimeProvider clock
                     ServiceName: service,
                     Environment: environment),
                 cancellationToken))
-            .Where(one => one.Environment == environment)
+            // Without an environment, the service in every one: most links to a service name none, and its metrics
+            // may name one (VEY-111). With one, only that environment.
+            .Where(one => environment is null || one.Environment == environment)
             .ToList();
 
         if (series.Count == 0)

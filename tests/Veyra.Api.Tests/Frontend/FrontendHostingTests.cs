@@ -49,6 +49,50 @@ public sealed class FrontendHostingTests : IDisposable
     }
 
     [Theory]
+    [InlineData("br")]
+    [InlineData("gzip")]
+    public async Task StaticFile_AcceptsCompression_IsSentCompressed(string encoding)
+    {
+        // The app's bundle is over a megabyte as text; compressed it is about a quarter of that (VEY-119).
+        File.WriteAllText(
+            Path.Combine(_webRoot, "assets", "big.js"),
+            string.Concat(Enumerable.Repeat("let x = 1;\n", 2000)));
+        using var client = _factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri("/assets/big.js", UriKind.Relative));
+        request.Headers.AcceptEncoding.ParseAdd(encoding);
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal([encoding], response.Content.Headers.ContentEncoding);
+        Assert.True(response.Content.Headers.ContentLength is null or < 22_000);
+    }
+
+    [Fact]
+    public async Task HashedAsset_Anonymous_IsCachedForAYear()
+    {
+        // Every file under /assets carries a hash of its content in its name, so a browser may keep it for good.
+        using var client = _factory.CreateClient();
+
+        using var response = await client.GetAsync(new Uri("/assets/app.js", UriKind.Relative));
+
+        Assert.Equal("public, max-age=31536000, immutable", response.Headers.CacheControl?.ToString());
+    }
+
+    [Theory]
+    [InlineData("/")]
+    [InlineData("/logs")]
+    public async Task AppRoute_Anonymous_IsAskedForAgainEachTime(string path)
+    {
+        // index.html names the current bundle, so a browser must check it each time to see a new release at once.
+        using var client = _factory.CreateClient();
+
+        using var response = await client.GetAsync(new Uri(path, UriKind.Relative));
+
+        Assert.Equal("no-cache", response.Headers.CacheControl?.ToString());
+    }
+
+    [Theory]
     [InlineData("/manifest.webmanifest", "application/manifest+json")]
     [InlineData("/favicon.ico", "image/x-icon")]
     [InlineData("/icon-192.png", "image/png")]

@@ -62,6 +62,11 @@ internal sealed class BlockRelations(IMetricSearch search, TimeProvider clock) :
         return seen.Host is { Length: > 0 } host ? [host] : [];
     }
 
+    /// <summary>
+    /// Forgets the inventory read, so the next question reads it again, as after "Clear all telemetry".
+    /// </summary>
+    public void Forget() => _inventory = null;
+
     private async Task<Inventory> ReadAsync(CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();

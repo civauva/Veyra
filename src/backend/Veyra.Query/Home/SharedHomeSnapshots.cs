@@ -25,6 +25,17 @@ internal sealed class SharedHomeSnapshots(
     private readonly Dictionary<string, (DateTimeOffset StartedAt, Task<HomeResponse> Build)> _entries =
         new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// Drops the shared snapshots, so the next request builds a new one, as after "Clear all telemetry".
+    /// </summary>
+    public void Forget()
+    {
+        lock (_lock)
+        {
+            _entries.Clear();
+        }
+    }
+
     /// <summary>Returns a snapshot of the environment no older than <see cref="Lifetime"/>.</summary>
     /// <param name="environment">The environment, or null for all of them.</param>
     /// <param name="cancellationToken">Stops this caller waiting; the shared build goes on for the others.</param>

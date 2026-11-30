@@ -67,6 +67,16 @@ Status: agreed. A choice that is hard to reverse has an ADR in
   the REST API answered by the tests.
 - **Log Explorer.** React Router keeps the filters in the URL. TanStack Virtual renders only the rows in view, so
   thousands of loaded records stay fast. The histogram is plain HTML and CSS, so there is still no chart library.
+- **Loading.** The first load carries the shell and each look's home only. Every other screen is its own file, which
+  the route registry and the looks load with `lazyScreen` (React's `lazy`) when it is first opened, so the Overview
+  does not wait for the code of Settings or Traces (VEY-119). The styles stay one stylesheet, loaded up front, since
+  components rely on the stylesheet of the feature that owns them (`scripts/check-css-owners.mjs`).
+- **Serving.** The API serves the built app from wwwroot. Its scripts, styles, and page go out compressed (Brotli or
+  gzip, ASP.NET Core's response compression), never the API's JSON, so no secret can be read from a compressed
+  length (BREACH). Files under `/assets` carry a hash of their content in their names and are cached for a year
+  (`immutable`); `index.html` and the icons are checked each time (`no-cache`), so a release shows at once.
+- **Starting.** The app starts once the session is known. The antiforgery token arrives beside the first reads, and
+  only writes wait for it.
 - **Documentation.** Every exported component, hook, function, and type has a TSDoc comment. See
   [`coding-standards.md`](../guides/coding-standards.md).
 

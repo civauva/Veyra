@@ -77,7 +77,8 @@ internal static class LogCounts
             && string.IsNullOrWhiteSpace(query.SpanId)
             && query.Attributes is not { Count: > 0 }
             && query.Hosts is not { Count: > 0 }
-            && query.Phrases is not { Count: > 0 };
+            && query.Phrases is not { Count: > 0 }
+            && query.Stack is not { Count: > 0 };
         var uncounted = countable ? await UncountedDaysAsync(dataSource, query, cancellationToken) : [];
         IReadOnlyList<string>? words = null;
         IReadOnlyCollection<DateOnly> unindexed = [];
@@ -89,7 +90,9 @@ internal static class LogCounts
         }
 
         // A word or an attribute is counted from every record of the window: often all pages of a day's partition.
-        var scansRecords = !string.IsNullOrWhiteSpace(query.Text) || query.Attributes is { Count: > 0 };
+        var scansRecords = !string.IsNullOrWhiteSpace(query.Text)
+            || query.Attributes is { Count: > 0 }
+            || query.Stack is { Count: > 0 };
 
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);

@@ -1,0 +1,98 @@
+/*
+ * Console's issues (VEY-98, ADR 0036): the list, and an issue with its figures, stack trace, routes, and latest
+ * errors. Colours come from the tokens, so light and dark both apply.
+ */
+
+.is-states {
+  margin-left: auto;
+}
+
+.is .cn-card > header a.cn-meta {
+  margin-left: auto;
+  color: var(--accent);
+  text-decoration: none;
+}
+
+/* The title can be long; it wraps rather than pushing the figures off the row. */
+.is .is-title {
+  display: block;
+  max-width: 640px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.is-where {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 400;
+}
+
+.is-heading {
+  overflow-wrap: anywhere;
+}
+
+.is-state {
+  margin: 6px 0 0;
+  color: var(--muted);
+}
+
+.is-state.bad {
+  color: var(--error-fg);
+  font-weight: 600;
+}
+
+.is-state.warn {
+  color: var(--warning-fg);
+  font-weight: 600;
+}
+
+.is-figures {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.is-trend,
+.is-body {
+  padding: 12px 14px;
+}
+
+.is-records {
+  display: grid;
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.is-records li {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  gap: 10px;
+  align-items: baseline;
+  padding: 5px 14px;
+  border-top: 1px solid var(--line);
+}
+
+.is-records li:first-child {
+  border-top: 0;
+}
+
+.is-record-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 719px) {
+  .is-figures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .is-states {
+    margin-left: 0;
+  }
+}

@@ -1,6 +1,17 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 
 import { answerApi } from "./api";
+
+/** The box of an element that is on the screen. */
+async function box(locator: Locator) {
+  const found = await locator.boundingBox();
+
+  if (found === null) {
+    throw new Error("The element is not on the screen.");
+  }
+
+  return found;
+}
 
 test.describe("Console Log explorer (VEY-74)", () => {
   test("shows every part of the reference, with the time left to the top bar", async ({ page }) => {
@@ -40,7 +51,7 @@ test.describe("Console Log explorer (VEY-74)", () => {
     const route = inspector.getByRole("term").filter({ hasText: "Route" });
 
     await expect(route).toHaveText("Route");
-    await expect(route.locator("[title='http.route']")).toBeVisible();
+    await expect(route.locator("[title*='http.route']")).toBeVisible();
 
     await page.getByRole("button", { name: "Simple view" }).click();
     await page.getByRole("menuitemradio", { name: /^Advanced/ }).click();
@@ -125,5 +136,144 @@ test.describe("Console Log explorer (VEY-74)", () => {
     await expect(inspector.getByRole("tabpanel")).toContainText("payments-gateway");
     await inspector.getByRole("tab", { name: "JSON" }).click();
     await expect(inspector.getByRole("tabpanel")).toContainText('"serviceName"');
+  });
+
+  test("opens a record of the trace from Related, whether the list holds it or not (VEY-115)", async ({ page }) => {
+    await answerApi(page, { look: "console" });
+    await page.goto("/logs");
+
+    const inspector = page.getByRole("region", { name: "Event", exact: true });
+    await expect(inspector).toContainText("1 of 3,540");
+    await inspector.getByRole("tab", { name: /^Related/ }).click();
+    await inspector.getByRole("button", { name: /ledger-api/ }).click();
+
+    // The record outside the list: Details opens, the head clamps the message, and Details shows all of it.
+    await expect(inspector.getByRole("tab", { name: "Details" })).toHaveAttribute("aria-selected", "true");
+    await expect(inspector).toContainText("From the trace");
+    await expect(inspector.getByRole("heading", { level: 3 })).toContainText("Failed executing DbCommand");
+    await expect(inspector.getByRole("tabpanel")).toContainText("Message");
+    await expect(inspector.getByRole("tabpanel")).toContainText("[LEDGER_ENTRIES]");
+
+    // A record the list holds: it is chosen in the list too.
+    await inspector.getByRole("tab", { name: /^Related/ }).click();
+    await inspector.getByRole("button", { name: /\(#3\)/ }).click();
+    await expect(inspector).toContainText("4 of 3,540");
+    await expect(page.getByRole("region", { name: "Events" }).locator("tr.chosen")).toContainText("(#3)");
+  });
+
+  test("gives the inspector room: wide, as tall as the screen, and JSON filling it (VEY-115)", async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "The inspector stands beside the events on a desktop only.");
+    await answerApi(page, { look: "console" });
+    await page.goto("/logs");
+
+    const inspector = page.getByRole("region", { name: "Event", exact: true });
+    const events = page.getByRole("region", { name: "Events" });
+    await expect(inspector).toContainText("1 of 3,540");
+    const beside = await box(inspector);
+    const list = await box(events);
+    expect(beside.width).toBeGreaterThan(0.6 * list.width);
+
+    // Attribute values start at the left, under or beside their names, instead of hugging the right edge.
+    const value = inspector.getByRole("definition").first();
+    expect(await value.evaluate((node) => getComputedStyle(node).textAlign)).not.toBe("right");
+
+    await inspector.getByRole("tab", { name: "JSON" }).click();
+    const json = await box(inspector.getByRole("tabpanel").locator("pre"));
+    expect(json.height).toBeGreaterThan(0.5 * 900);
+
+    // The inspector stays in view while the screen scrolls down the events.
+    await page.locator(".cn-screen").evaluate((node) => node.scrollBy(0, 1_200));
+    await expect.poll(async () => (await box(inspector)).y).toBeGreaterThanOrEqual(0);
+    await expect.poll(async () => (await box(inspector)).y).toBeLessThan(120);
+  });
+
+  test("opens the event large, steps in it, and goes back with Escape (VEY-117)", async ({ page }) => {
+    await answerApi(page, { look: "console" });
+    await page.goto("/logs");
+
+    const inspector = page.getByRole("region", { name: "Event", exact: true });
+    const events = page.getByRole("region", { name: "Events" });
+    const large = inspector.getByRole("button", { name: "Show the event large" });
+    await expect(large).toHaveAttribute("aria-pressed", "false");
+
+    await large.click();
+    await expect(large).toHaveAttribute("aria-pressed", "true");
+    await expect(events).toBeHidden();
+    const screen = await box(page.locator(".cn-screen"));
+    expect((await box(inspector)).width).toBeGreaterThan(0.85 * screen.width);
+
+    await inspector.getByRole("button", { name: "Next event" }).click();
+    await expect(inspector).toContainText("2 of 3,540");
+
+    await page.keyboard.press("Escape");
+    await expect(events).toBeVisible();
+    await expect(large).toHaveAttribute("aria-pressed", "false");
+  });
+
+  test("shows the stack trace as frames with the framework's folded away (VEY-117)", async ({ page }) => {
+    await answerApi(page, { look: "console" });
+    await page.goto("/logs");
+
+    const stack = page.getByRole("list", { name: "Stack trace" });
+    await expect(stack).toContainText("PspClient.AuthorizeAsync");
+    await expect(stack).toContainText("PspClient.cs:88");
+    await expect(stack).toContainText("ErrorMiddleware.cs:31");
+    await expect(stack).not.toContainText("ActionMethodExecutor");
+
+    const folded = stack.getByRole("button", { name: "3 framework frames" });
+    await expect(folded).toHaveAttribute("aria-expanded", "false");
+    await folded.click();
+    await expect(stack).toContainText("ActionMethodExecutor");
+  });
+
+  test("groups the attributes and shows a repeated one once (VEY-117)", async ({ page }) => {
+    await answerApi(page, { look: "console", view: "simple" });
+    await page.goto("/logs");
+
+    const inspector = page.getByRole("region", { name: "Event", exact: true });
+    await expect(inspector.getByRole("heading", { name: "Request", level: 5 })).toBeVisible();
+    await expect(inspector.getByRole("term").filter({ hasText: /^Route/ })).toHaveCount(1);
+    await expect(inspector.getByRole("term").filter({ hasText: /^Trace ID/ })).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Simple view" }).click();
+    await page.getByRole("menuitemradio", { name: /^Advanced/ }).click();
+
+    const route = inspector.getByRole("term").filter({ hasText: /^Route/ });
+    await expect(route).toContainText("http.route");
+    await expect(route).toContainText("Route");
+    await expect(inspector.getByRole("term").filter({ hasText: /^Trace ID/ })).toHaveCount(1);
+  });
+
+  test("opens a frame's code and how often it failed there, and shows those records (VEY-118)", async ({ page }) => {
+    await answerApi(page, { look: "console" });
+    await page.goto("/logs");
+
+    const stack = page.getByRole("list", { name: "Stack trace" });
+    const frame = stack.getByRole("button", { name: "PspClient.cs:88" });
+    await expect(frame).toHaveAttribute("aria-expanded", "false");
+    await frame.click();
+    await expect(frame).toHaveAttribute("aria-expanded", "true");
+
+    const lines = stack.getByRole("list", { name: /Payments\/PspClient\.cs, lines 81 to 95/ });
+    await expect(lines.locator("[aria-current='true']")).toContainText("throw new TimeoutException");
+    await expect(stack).toContainText("branch main; the build that wrote the record may differ");
+    await expect(stack.getByRole("status")).toContainText("12 records of payments-gateway in this range passed here");
+
+    await stack.getByRole("button", { name: "Show them" }).click();
+    await expect(page.getByRole("textbox", { name: "Query" })).toHaveValue(
+      'service:payments-gateway stack:"PspClient.cs:line 88"',
+    );
+  });
+
+  test("says why a frame shows no code (VEY-118)", async ({ page }) => {
+    await answerApi(page, { look: "console" });
+    await page.goto("/logs");
+
+    const stack = page.getByRole("list", { name: "Stack trace" });
+    await stack.getByRole("button", { name: "ErrorMiddleware.cs:31" }).click();
+
+    await expect(stack).toContainText("GitHub has no file Web/ErrorMiddleware.cs at main.");
   });
 });

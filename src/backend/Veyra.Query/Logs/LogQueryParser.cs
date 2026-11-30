@@ -200,6 +200,7 @@ internal static class LogQueryParser
                 "level" => LogQueryField.Level,
                 "trace" => LogQueryField.Trace,
                 "span" => LogQueryField.Span,
+                "stack" => LogQueryField.Stack,
                 _ => LogQueryField.Attribute,
             };
 

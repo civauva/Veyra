@@ -1,0 +1,16 @@
+namespace Veyra.Alerting.Issues;
+
+/// <summary>Which issues to list (VEY-98): those seen in a window, filtered on the server.</summary>
+/// <param name="From">The start of the window.</param>
+/// <param name="To">Its end.</param>
+/// <param name="Environment">One environment, or <see langword="null"/> for all of them.</param>
+/// <param name="Service">One service, or <see langword="null"/> for all of them.</param>
+/// <param name="State">One state, or <see langword="null"/> for every state.</param>
+/// <param name="Limit">The most issues to list, those with the most errors in the window first.</param>
+public sealed record IssueQuery(
+    DateTimeOffset From,
+    DateTimeOffset To,
+    string? Environment,
+    string? Service,
+    IssueState? State,
+    int Limit = 100);

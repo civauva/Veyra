@@ -254,6 +254,35 @@ public sealed class TracesController : ControllerBase
             .ToList());
     }
 
+    /// <summary>
+    /// What one service's requests called, route by route (VEY-99, ADR 0035): the database statements and outgoing
+    /// hosts of its newest traces in the window, with calls per request, durations, and the N+1s.
+    /// </summary>
+    /// <param name="filters">The window, exactly one service, and optionally its environment.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The routes, or 400 without exactly one service.</returns>
+    [HttpGet("routes")]
+    [ProducesResponseType<RouteCallsResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> RoutesAsync([FromQuery] TraceFilters filters, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(filters);
+
+        if (filters.Service is not { Length: 1 })
+        {
+            return Problem(title: "Name exactly one service.", statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        if (TryBuildQuery(filters, out var query) is { } error)
+        {
+            return error;
+        }
+
+        var calls = await _search.RouteCallsAsync(query!, RouteCallsView.MaxRequests, cancellationToken);
+
+        return Ok(RouteCallsView.Build(calls));
+    }
+
     /// <summary>Opens a trace with the spans that have arrived and the figures of all of them.</summary>
     /// <param name="traceId">The trace ID, 32 hex characters.</param>
     /// <param name="at">

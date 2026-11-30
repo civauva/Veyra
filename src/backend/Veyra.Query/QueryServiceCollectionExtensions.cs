@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -6,11 +7,14 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Veyra.Core;
 using Veyra.Core.Alerts;
+using Veyra.Core.Maintenance;
 using Veyra.Core.Metrics.Health;
+using Veyra.Core.Schema;
 using Veyra.Core.Settings;
 using Veyra.Core.Telemetry;
 using Veyra.Query.Backups;
 using Veyra.Query.Blocking;
+using Veyra.Query.Code;
 using Veyra.Query.Home;
 using Veyra.Query.Incidents;
 using Veyra.Query.Jobs;
@@ -78,7 +82,7 @@ public static class QueryServiceCollectionExtensions
         services.AddSingleton<DatabaseListBuilder>();
         services.AddSingleton<OverviewBuilder>();
         services.AddSingleton<JobsBuilder>();
-        services.AddSingleton<IMetricHealth, MetricHealth>();
+        services.AddSingleton<IMetricHealth>(provider => provider.GetRequiredService<MetricHealth>());
 
         // Incidents (ADR 0026): the Alerting module groups alerts with the relations read here, and the incident's
         // context is gathered here from the incident Alerting keeps; an alert's context too (ADR 0029).
@@ -169,6 +173,39 @@ public static class QueryServiceCollectionExtensions
             provider.GetRequiredService<TimeProvider>(),
             provider.GetRequiredService<IOptions<JsonOptions>>()));
 
+        AddCode(services);
+
+        // "Clear all telemetry" (VEY-59): what this module keeps in memory of the telemetry goes with it.
+        services.AddSingleton<MetricHealth>();
+        services.AddSingleton<ITelemetryClearer, QueryCaches>();
+
         return services;
+    }
+
+    /// <summary>Code sources and the code around a stack frame (ADR 0034), kept in the module's own schema.</summary>
+    private static void AddCode(IServiceCollection services)
+    {
+        services.AddSingleton<ISchemaMigrationSource, QueryMigrations>();
+
+        // Tokens are encrypted with the same key ring as session cookies. Access names the application; adding Data
+        // Protection here as well keeps this module working on its own, and a second call changes nothing.
+        services.AddDataProtection();
+
+        // No redirects: the code source names the provider's address, and a redirect could send the token elsewhere.
+        services.AddHttpClient(CodeReader.ClientName)
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+            {
+                AllowAutoRedirect = false,
+                PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+            });
+
+        services.AddSingleton<CodeSourceStore>();
+        services.AddSingleton<CodeTokenProtector>();
+        services.AddSingleton<CodeSourceService>();
+        services.AddSingleton<CodeFileCache>();
+        services.AddSingleton<CodeReader>();
+
+        services.AddTransient(provider => new CodeSourcesController(provider.GetRequiredService<CodeSourceService>()));
+        services.AddTransient(provider => new CodeController(provider.GetRequiredService<CodeReader>()));
     }
 }

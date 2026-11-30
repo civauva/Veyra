@@ -17,6 +17,7 @@ namespace Veyra.Alerting.Api;
 /// <param name="CreatedAt">When it was added.</param>
 /// <param name="UpdatedAt">When it was last changed.</param>
 /// <param name="Activity">What it did over the last 14 days.</param>
+/// <param name="SendDigest">Whether an email channel receives the weekly digest.</param>
 public sealed record ChannelResponse(
     Guid Id,
     string Name,
@@ -29,4 +30,5 @@ public sealed record ChannelResponse(
     IReadOnlyList<string>? EmailRecipients,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
-    ChannelActivityResponse Activity);
+    ChannelActivityResponse Activity,
+    bool SendDigest);

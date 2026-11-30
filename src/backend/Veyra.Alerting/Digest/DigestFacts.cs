@@ -1,0 +1,17 @@
+using Veyra.Core.Alerts;
+using Veyra.Core.Jobs;
+
+namespace Veyra.Alerting.Digest;
+
+/// <summary>What Veyra counted over a week, for the digest's words. A block switched off is null.</summary>
+/// <param name="Week">The week.</param>
+/// <param name="Alerts">The alerts per environment, busiest first.</param>
+/// <param name="LongestOpen">The alerts still open at the week's end, longest open first, at most three.</param>
+/// <param name="Jobs">Each job's runs over the week.</param>
+/// <param name="Usage">What Veyra keeps and received.</param>
+internal sealed record DigestFacts(
+    DigestWeek Week,
+    IReadOnlyList<DigestAlertCount>? Alerts,
+    IReadOnlyList<AlertState> LongestOpen,
+    IReadOnlyList<JobSummary>? Jobs,
+    DigestUsage? Usage);

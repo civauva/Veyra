@@ -11,4 +11,7 @@ public enum MonitoringSubject
 
     /// <summary>An agent: Veyra's built-in one or one installed in another network.</summary>
     Agent = 3,
+
+    /// <summary>All telemetry, cleared by an Admin from Settings (VEY-59).</summary>
+    Telemetry = 4,
 }

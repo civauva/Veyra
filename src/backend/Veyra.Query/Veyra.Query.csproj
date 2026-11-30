@@ -10,6 +10,16 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Code sources (ADR 0034) are the module's own table in the query schema. -->
+    <PackageReference Include="Npgsql" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Forward-only schema scripts for the query schema, applied by the Storage module at startup. -->
+    <EmbeddedResource Include="Migrations\*.sql" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Veyra.Query.Tests" />
     <!-- The search and live stream tests replace the search budget and count the hub's listeners. -->
     <InternalsVisibleTo Include="Veyra.Api.Tests" />

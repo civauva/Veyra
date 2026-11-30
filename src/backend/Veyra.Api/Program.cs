@@ -2,9 +2,11 @@ using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.ResponseCompression;
 using Veyra.Access;
 using Veyra.Agents;
 using Veyra.Alerting;
+using Veyra.Api;
 using Veyra.Ingestion;
 using Veyra.Query;
 using Veyra.Storage;
@@ -50,6 +52,17 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     options.KnownProxies.Clear();
 });
 
+// The built frontend is sent compressed (VEY-119): its code is hundreds of kilobytes as text and about a quarter of
+// that compressed. Only the app's own files are compressed, never the API's answers, so a secret in an answer can never be
+// guessed from its compressed length (BREACH), even over HTTPS.
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+    options.Providers.Add<BrotliCompressionProvider>();
+    options.Providers.Add<GzipCompressionProvider>();
+    options.MimeTypes = FrontendFiles.CompressedTypes;
+});
+
 var app = builder.Build();
 
 // Bring the database schema up to date before the first request can arrive, then open first-run setup if needed.
@@ -79,8 +92,10 @@ app.Use(async (context, next) =>
     await next(context);
 });
 
-// The built frontend from wwwroot (ADR 0004), served before authentication so the sign-in page can load.
-app.UseStaticFiles();
+// The built frontend from wwwroot (ADR 0004), served before authentication so the sign-in page can load, compressed
+// and with the caching that suits each file (VEY-119).
+app.UseResponseCompression();
+app.UseStaticFiles(FrontendFiles.Options());
 
 app.UseAuthentication();
 app.UseAuthorization();
@@ -110,11 +125,11 @@ app.MapVeyraAgents();
 // Every other path is a route of the single-page app, except the API and OTLP, which answer 404 for unknown paths.
 // nonfile keeps paths with a file extension out: they belong to UseStaticFiles, and a missing file is a 404, not
 // the app. Without it the fallback matches /assets/app.js first, and the static file middleware steps aside.
-app.MapFallbackToFile("{*path:nonfile:regex(^(?!api/|v1/).*$)}", "index.html")
+app.MapFallbackToFile("{*path:nonfile:regex(^(?!api/|v1/).*$)}", "index.html", FrontendFiles.Options())
     .AllowAnonymous();
 
 // The catch-all above does not match the empty path, so the start page gets its own route.
-app.MapFallbackToFile("/", "index.html")
+app.MapFallbackToFile("/", "index.html", FrontendFiles.Options())
     .AllowAnonymous();
 
 await app.RunAsync();

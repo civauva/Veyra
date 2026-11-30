@@ -108,6 +108,36 @@ public class AlertDetailsBuilderTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task BuildAsync_WithWindow_ChartsTheWindowButCountsErrorsWhileOpen()
+    {
+        await using var database = await AlertingDatabase.CreateAsync(postgres);
+        var alert = await OpenAsync(database);
+        var window = new AlertWindow(_opened.AddHours(-2), _opened.AddMinutes(20));
+
+        var details = await Builder(database).BuildAsync(alert.Id, window, CancellationToken.None);
+
+        // The chart follows the shared range (ADR 0022); the errors still describe the alert itself.
+        var series = details!.Series!;
+        Assert.Equal((window.From, window.To), (series.From, series.To));
+        Assert.Equal(60, series.BucketSeconds);
+        Assert.Equal(140, series.Points.Count);
+        Assert.Equal(_opened.AddMinutes(-5), _logs.Grouped.Single().Query.From);
+        Assert.Equal(_clock.GetUtcNow(), _logs.Grouped.Single().Query.To);
+    }
+
+    [Fact]
+    public async Task BuildAsync_WindowEndingAfterNow_EndsTheChartNow()
+    {
+        await using var database = await AlertingDatabase.CreateAsync(postgres);
+        var alert = await OpenAsync(database);
+        var window = new AlertWindow(_opened.AddMinutes(-15), _clock.GetUtcNow().AddMinutes(10));
+
+        var series = (await Builder(database).BuildAsync(alert.Id, window, CancellationToken.None))!.Series!;
+
+        Assert.Equal((window.From, _clock.GetUtcNow()), (series.From, series.To));
+    }
+
+    [Fact]
     public async Task BuildAsync_LongAlert_UsesWiderBucketsAndAtMost240Points()
     {
         await using var database = await AlertingDatabase.CreateAsync(postgres);
@@ -296,6 +326,51 @@ public class AlertDetailsBuilderTests(PostgresFixture postgres)
                 ("checkout-web", "production", _opened.AddMinutes(-5), _clock.GetUtcNow()),
             ],
             _metrics.Reads);
+    }
+
+    [Fact]
+    public async Task BuildAsync_LatencyAlertWithWindow_ChartsTheWindowAndTheRoutesWhileOpen()
+    {
+        await using var database = await AlertingDatabase.CreateAsync(postgres);
+        var alert = (await OpenAsync(database)) with
+        {
+            Id = Guid.CreateVersion7(),
+            Rule = AlertRules.LatencyP95,
+            Subject = AlertSubject.Service("checkout-web"),
+        };
+        await new AlertStore(database).InsertAsync(alert, CancellationToken.None);
+        _metrics.LatencyHistory = new LatencyHistory(TimeSpan.FromMinutes(1), [], []);
+        var window = new AlertWindow(_opened.AddHours(-6), _opened.AddMinutes(10));
+
+        var latency = (await Builder(database).BuildAsync(alert.Id, window, CancellationToken.None))!.Latency!;
+
+        Assert.Equal((window.From, window.To), (latency.From, latency.To));
+        Assert.Equal(
+            [
+                ("checkout-web", (string?)"production", window.From, window.To),
+                ("checkout-web", "production", _opened.AddMinutes(-5), _clock.GetUtcNow()),
+            ],
+            _metrics.Reads);
+    }
+
+    [Fact]
+    public async Task BuildAsync_DiskAlertWithWindow_ReadsTheDiskOverTheWindow()
+    {
+        await using var database = await AlertingDatabase.CreateAsync(postgres);
+        var alert = (await OpenAsync(database)) with
+        {
+            Id = Guid.CreateVersion7(),
+            Rule = AlertRules.DiskSpace,
+            Subject = AlertSubject.Host("web-01", "/"),
+        };
+        await new AlertStore(database).InsertAsync(alert, CancellationToken.None);
+        _metrics.DiskHistory = new DiskHistory(TimeSpan.FromMinutes(5), []);
+        var window = new AlertWindow(_opened.AddHours(-1), _opened.AddMinutes(30));
+
+        var disk = (await Builder(database).BuildAsync(alert.Id, window, CancellationToken.None))!.Disk!;
+
+        Assert.Equal((window.From, window.To), (disk.From, disk.To));
+        Assert.Equal(("web-01", "/", window.From, window.To), _metrics.Reads.Single());
     }
 
     private static async Task<AlertState> OpenAsync(NpgsqlDataSource database)

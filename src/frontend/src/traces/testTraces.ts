@@ -87,6 +87,27 @@ export const checkoutTrace: Trace = {
     ],
     criticalPath: ["0000000000000001", "0000000000000002", "0000000000000003", "0000000000000004"],
     cause: "0000000000000003",
+    repeats: [],
+  },
+};
+
+/**
+ * The checkout with an N+1 (VEY-99): its customer read ran twelve times under POST /payments. Only the first run's span
+ * is in the fixture; the summary names all twelve, as the server does.
+ */
+export const checkoutWithRepeat: Trace = {
+  ...checkoutTrace,
+  summary: {
+    ...checkoutTrace.summary,
+    repeats: [
+      {
+        parentSpanId: "0000000000000002",
+        statement: "SELECT payments.customer",
+        count: 12,
+        totalMs: 168,
+        spanIds: ["0000000000000004", ...Array.from({ length: 11 }, (_, at) => `00000000000000a${at.toString(16)}`)],
+      },
+    ],
   },
 };
 

@@ -95,6 +95,21 @@ public class LogCountQueryPlanTests(PostgresFixture postgres)
         Assert.NotEmpty(plan.Indexes);
     }
 
+    [Fact]
+    public async Task CreateExceptionsCommand_AfterABookmark_ReadsOnlyTheExceptionIndexOfEachDay()
+    {
+        await using var database = await CreateWeekAsync();
+
+        await using var command = LogStore.CreateExceptionsCommand(100, 5_000);
+        var plan = await QueryPlan.ExplainAsync(database, command, [("enable_seqscan", "off")]);
+
+        // Issues read the records with an exception after their bookmark (VEY-98): never a whole day of records.
+        Assert.NotEmpty(plan.Indexes);
+        // Each day's copy of the partial index is named after its one column.
+        Assert.All(plan.Indexes, index => Assert.Matches(@"^log_record_(\d{8}|default)_id_idx\d*$", index));
+        Assert.Equal(plan.Relations.Count, plan.Indexes.Count);
+    }
+
     private async Task<NpgsqlDataSource> CreateWeekAsync()
     {
         var database = await postgres.CreateMigratedDatabaseAsync(new StorageMigrations());

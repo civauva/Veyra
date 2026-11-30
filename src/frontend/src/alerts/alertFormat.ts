@@ -102,6 +102,10 @@ export function headline(alert: AlertDetails): string {
       return `${serverName(alert.block.name)}: SQL Agent job ${alert.block.part ?? ""} succeeded again`;
     case "agent-loss":
       return `The Veyra agent on ${alert.block.name} has lost nothing for 10 minutes`;
+    case "n-plus-one":
+      return `${alert.block.name} no longer repeats the query: ${alert.block.part ?? ""}`;
+    case "new-issue":
+      return `${alert.block.name}: issue ${alert.block.part ?? ""} is resolved, ignored, or a day old`;
     case "db-connections":
       return `${serverName(alert.block.name)}: connections are back to ${formatDiskShare(alert.value)} of the maximum`;
     case "db-wraparound":
@@ -255,6 +259,20 @@ export function alertStory(alert: AlertDetails): string {
       const rose = `${alert.block.part ?? "The database"}${where} went without a full backup past ${crossings.join(" and past ")}.`;
 
       return cleared ? `${rose} A new backup cleared it ${cleared}.` : `${rose} The next full backup clears it.`;
+    }
+    case "n-plus-one": {
+      const repeated = `${alert.block.name}${where} ran one database statement up to ${formatMeasure(alert.rule, alert.peak)}: ${alert.block.part ?? ""}.`;
+
+      return cleared
+        ? `${repeated} It cleared ${cleared}.`
+        : `${repeated} It clears when a read of the newest traces finds the repeats gone.`;
+    }
+    case "new-issue": {
+      const seen = `${alert.block.name}${where} has ${alert.peak >= 2 ? "an issue that came back after it was resolved" : "a new issue"}: ${alert.block.part ?? ""}.`;
+
+      return cleared
+        ? `${seen} It cleared ${cleared}.`
+        : `${seen} It clears when the issue is resolved or ignored, or after a day.`;
     }
     case "agent-loss": {
       const lost = `The Veyra agent${where} refused or dropped telemetry ${formatMeasure(alert.rule, alert.peak)} in ${minutes} minutes.`;

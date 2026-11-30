@@ -16,7 +16,8 @@ internal sealed class AlertClearer(NpgsqlDataSource dataSource) : ITelemetryClea
     {
         await using var command = dataSource.CreateCommand(
             "TRUNCATE alerting.alert, alerting.alert_event, alerting.delivery, alerting.incident, "
-            + "alerting.incident_alert, alerting.incident_event");
+            + "alerting.incident_alert, alerting.incident_event, alerting.issue, alerting.issue_hour, "
+            + "alerting.issue_user, alerting.issue_route");
 
         await command.ExecuteNonQueryAsync(cancellationToken);
     }

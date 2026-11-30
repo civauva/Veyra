@@ -56,6 +56,7 @@ close an alert every 30 seconds.
 | --- | --- | --- | --- | --- |
 | `error-rate` | Share of a service's log records that are `Error` or worse, last 5 minutes | 1 % | 5 % | Below half its threshold |
 | `latency-p95` | 95th percentile of a service's HTTP request durations, last 5 minutes | 1 s | 3 s | Below 80 % of its threshold |
+| `n-plus-one` | The most calls of one database statement in one request of a route, newest traces of 15 minutes (ADR 0035); off at first | 10 | | A read without the repeats |
 | `disk-space` | Share of a disk in use, now | 90 % | 95 % | 5 points below its threshold |
 | `disk-filling` | Days until a disk is full at the pace of the last day | 14 days | 3 days | Past 1.5 times its threshold, or not filling |
 | `container-restarts` | Restarts of a Docker container in the last 15 minutes | 2 | 5 | No restart for 15 minutes |
@@ -68,7 +69,13 @@ close an alert every 30 seconds.
 | `db-connections` | Connections in use of a database server's maximum, now (PostgreSQL) | 80 % | 90 % | 5 points below its threshold |
 | `db-wraparound` | Transaction ID age of a database, of the wraparound limit, now (PostgreSQL) | 50 % | 75 % | Caution below 45 %; warning 5 points below |
 | `agent-loss` | Lines a host's Veyra agent wrote, last 10 minutes, that refused or dropped telemetry (ADR 0032) | | 1 | 10 minutes without one |
+| `new-issue` | An issue of a service first seen in the last day, or come back after it was resolved (ADR 0036) | new | came back | resolved, ignored, or a day old |
 
+- **N+1 queries (ADR 0035).** `n-plus-one` is off until an Admin turns it on. Every 5 minutes it reads the newest
+  500 requests of the 20 services that logged most in the last 15 minutes, as the service's screen reads its routes, and
+  raises a caution on the service for each route and statement that one request ran 10 times or more; the part names
+  them, such as `GET /orders · SELECT customers`. HTTP calls do not count. The services and their environments come
+  from the log rates, so a service that sends traces and no logs is not watched.
 - **The agent's own trouble (ADR 0032).** `agent-loss` reads the agents' own warnings, not their routine lines: the
   memory limiter's "Refusing data." and "above hard limit", and an exporter's "Dropping data." and "Rejecting
   data.". A retry or a cleanup loses nothing and does not count. Its details list what the agent wrote on that host.
@@ -219,6 +226,29 @@ flowchart LR
   `IAlertReader` and gathers its block and the related blocks with their health, and their warnings from an hour
   before it opened until it resolved, or now.
 
+## Issues
+
+Errors grouped by kind and place (VEY-98, ADR 0036). Every log record with `exception.type` joins an issue within
+about 15 seconds: a background job reads the records with an exception stored since its bookmark, in batches of 5,000,
+and adds each to the issue of its service, environment, exception type, and `code.function.name` (or the older
+`code.function`). Without a function, the message stands in, with its values taken out. A sender names an issue
+itself with `error.fingerprint`.
+
+What a sender should set on a caught exception, as OpenTelemetry's conventions name them:
+
+| Attribute | Used for |
+| --- | --- |
+| `exception.type`, `exception.message`, `exception.stacktrace` | The issue, its title, and its page's stack trace |
+| `code.function.name` | The place: the first frame in the application's own code |
+| `http.route` | The issue's routes |
+| `enduser.id` | The users it reached |
+| `service.version` (resource) | The first and latest release, new in a release, and regressions |
+| `error.fingerprint` | Groups errors as the sender chooses, over everything else |
+
+Editors resolve, ignore, and reopen issues. A resolved issue seen again opens as a regression with the release it came
+back in; an ignored one stays ignored. Errors per hour are kept 30 days, and an issue not seen for 90 days is deleted.
+"Clear all telemetry" deletes the issues.
+
 ## Notifications
 
 Administrators add channels on the Notifications screen. A channel is a **webhook** (an HTTP POST of JSON) or an
@@ -256,6 +286,21 @@ bounded by the number of alert changes times the number of channels.
 A message is sent at least once. If Veyra stops after a receiver accepted a message but before it recorded that, the
 message is sent again when its lease runs out. The decision and its alternatives are in
 [ADR 0009](../adr/0009-alert-notifications.md).
+
+### The weekly digest
+
+Once a week Veyra emails a digest to the email channels whose **Weekly digest** switch is on
+([ADR 0037](../adr/0037-weekly-digest.md)). It covers the seven days before it is due and has three parts, each with
+its switch on Settings, under Notifications and email:
+
+- **Alerts**: per environment, raised (and how many reached warning) and resolved, and the three open longest.
+- **Job runs**: the jobs that failed, with their share of successful runs, and a count of the rest.
+- **Veyra itself**: the disk the logs use against their budget, and the telemetry received.
+
+Lines link to the alert, the Alerts screen, or the Jobs screen with the week as the time range, when Veyra's address is
+set. It goes out on the day and hour set on Settings, in its time zone: Monday at 08:00 UTC by default. A digest more
+than a day late is skipped. It is stored once per week, so two Veyra instances send it once, and its deliveries are
+retried as alert messages are. Settings, under Notifications and email, previews it for the last seven days.
 
 ### What a webhook receives
 
@@ -320,7 +365,12 @@ disk, the environment, the measurement in the rule's words, the peak, the times,
 ## Alert details
 
 `GET /api/v1/alerts/{id}` serves the details screen, reached from the Alerts screen, from Needs you on the home, and
-from every message. It holds the alert, its events with their deliveries, and the measure of its rule:
+from every message. It holds the alert, its events with their deliveries, and the measure of its rule.
+
+The screen asks with the shared range's `from` and `to` (ADR 0022), so its chart covers what the top bar chose, moves
+with Live, and is read again on the shell's refresh. When the alert lies outside that range, the screen says so and
+offers the alert's own time as the range. Without a window, as for a link read outside the app, the chart covers the
+spans below (VEY-112):
 
 - **Error rate:** the ratio from 30 minutes before the alert opened to 10 minutes after it resolved (or to now), as
   the rule measured it, and the five most frequent error messages from the window that opened it until it resolved.
@@ -403,6 +453,8 @@ SMTP server (`VEYRA_PUBLIC_URL`, `VEYRA_SMTP_*` in `deploy/.env`) as first value
 | `Veyra:Alerting:DatabaseBackupAge:IgnoredDatabases` | empty | Databases not backed up on purpose, separated by commas |
 | `Veyra:Alerting:DatabaseAgentJob:Enabled` | `true` | Whether the SQL Agent job rule runs |
 | `Veyra:Alerting:AgentLoss:Enabled` | `true` | Whether the rule for a Veyra agent losing telemetry runs (ADR 0032) |
+| `Veyra:Alerting:NPlusOne:Enabled` | `false` | Whether the rule for N+1 queries on a route runs (ADR 0035) |
+| `Veyra:Alerting:NPlusOne:Calls` | `10` | The calls of one statement in one request that count as an N+1 |
 | `Veyra:Alerting:DatabaseConnections:Enabled` | `true` | Whether the connections rule for database servers runs |
 | `Veyra:Alerting:DatabaseConnections:CautionRatio` | `0.8` | The share of the maximum connections in use, from 0 to 1, that opens a caution |
 | `Veyra:Alerting:DatabaseConnections:WarningRatio` | `0.9` | The share of the maximum connections in use that opens a warning |
@@ -415,6 +467,12 @@ SMTP server (`VEYRA_PUBLIC_URL`, `VEYRA_SMTP_*` in `deploy/.env`) as first value
 | `Veyra:Alerting:Runbooks:{rule}` | empty | The installation's runbook for a rule, such as `Runbooks:disk-space`; an http or https address |
 | `Veyra:Alerting:Notifications:DispatchInterval` | `00:00:05` | How often the dispatcher looks for messages |
 | `Veyra:Alerting:Notifications:BatchSize` | `10` | The most messages one dispatcher run sends |
+| `Veyra:Alerting:Digest:Day` | `Monday` | The day the weekly digest goes out |
+| `Veyra:Alerting:Digest:Hour` | `8` | The hour it goes out, from 0 to 23 |
+| `Veyra:Alerting:Digest:TimeZone` | `UTC` | The IANA time zone of the day and the hour, such as `Europe/Berlin` |
+| `Veyra:Alerting:Digest:Alerts` | `true` | Whether it counts the week's alerts |
+| `Veyra:Alerting:Digest:Jobs` | `true` | Whether it counts each job's runs |
+| `Veyra:Alerting:Digest:Usage` | `true` | Whether it says what Veyra keeps and received |
 | `Veyra:Alerting:Notifications:SendTimeout` | `00:00:10` | How long one try may take |
 | `Veyra:Alerting:Notifications:Smtp:Host` | empty | The SMTP server; empty means email channels cannot send |
 | `Veyra:Alerting:Notifications:Smtp:Port` | `587` | Its port |

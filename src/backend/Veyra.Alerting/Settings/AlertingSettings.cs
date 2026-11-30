@@ -33,6 +33,8 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
         [AlertRules.ContainerRestarts] = "Container restarts",
         [AlertRules.ContainerMemory] = "Container memory",
         [AlertRules.AgentLoss] = "Agent losing telemetry",
+        [AlertRules.NPlusOne] = "N+1 queries",
+        [AlertRules.NewIssue] = "New and regressed issues",
         [AlertRules.DatabaseBlocking] = "Database blocking",
         [AlertRules.DatabaseDeadlocks] = "Deadlocks",
         [AlertRules.DatabaseLongQuery] = "Long query",
@@ -62,6 +64,10 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
         _prefix + "Notifications:SendTimeout",
         _prefix + "Notifications:BatchSize",
         _prefix + "Incidents:GroupingMinutes",
+        _prefix + "NPlusOne:Calls",
+        _prefix + "Digest:Alerts",
+        _prefix + "Digest:Jobs",
+        _prefix + "Digest:Usage",
     ];
 
     // The rule names people see, by the section of each rule's settings.
@@ -81,6 +87,8 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
         ["DatabaseConnections"] = "The connections rule",
         ["DatabaseWraparound"] = "The wraparound rule",
         ["AgentLoss"] = "The agent telemetry rule",
+        ["NPlusOne"] = "The N+1 rule",
+        ["NewIssue"] = "The issue rule",
     };
 
     /// <inheritdoc />
@@ -145,6 +153,7 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
         var wraparound = _defaults.DatabaseWraparound;
         var notifications = _defaults.Notifications;
         var smtp = notifications.Smtp;
+        var digest = _defaults.Digest;
 
         return
         [
@@ -385,6 +394,29 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
             Switch("DatabaseAgentJob", "SQL Agent jobs", "Whether the rule for failed SQL Agent jobs runs."),
 
             Switch(
+                "NPlusOne",
+                "N+1 queries",
+                "Whether the rule runs that raises a caution when one request runs the same database statement many "
+                + "times. It reads the traces of the 20 busiest services every 5 minutes, so it is off at first.") with
+            {
+                Default = "false",
+            },
+            Whole(
+                SettingSection.Rules,
+                "NPlusOne:Calls",
+                "N+1 queries",
+                "Calls in one request",
+                "The calls of one statement in one request that count as an N+1.",
+                _defaults.NPlusOne.Calls,
+                "calls") with { Minimum = 2 },
+
+            Switch(
+                "NewIssue",
+                "New and regressed issues",
+                "Whether the rule runs that raises an alert for an issue first seen in the last day, and a warning for "
+                + "one that came back after it was resolved."),
+
+            Switch(
                 "AgentLoss",
                 "Agent losing telemetry",
                 "Whether the rule runs that warns when a Veyra agent refuses or drops telemetry, so you need not read "
@@ -559,6 +591,37 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
                 "The most messages sent in one round.",
                 notifications.BatchSize,
                 "messages"),
+
+            new SettingDefinition(
+                _prefix + "Digest:Day",
+                SettingSection.Email,
+                "Weekly digest",
+                "Day",
+                "The day the weekly digest goes to the email channels that receive it. Choose them on Notifications.",
+                SettingKind.Choice,
+                digest.Day.ToString())
+            {
+                Choices = Enum.GetNames<DayOfWeek>(),
+            },
+            Whole(
+                SettingSection.Email,
+                "Digest:Hour",
+                "Weekly digest",
+                "Hour",
+                "The hour it goes out, from 0 to 23. It covers the seven days before.",
+                digest.Hour,
+                null) with { Minimum = 0, Maximum = 23 },
+            new SettingDefinition(
+                _prefix + "Digest:TimeZone",
+                SettingSection.Email,
+                "Weekly digest",
+                "Time zone",
+                "The zone of the day and the hour, and of the times in it: UTC, or a name such as Europe/Berlin.",
+                SettingKind.Text,
+                digest.TimeZone),
+            DigestBlock("Alerts", "Alerts", "The alerts raised and resolved per environment, and the longest open."),
+            DigestBlock("Jobs", "Job runs", "Each job's runs, the ones that failed first."),
+            DigestBlock("Usage", "Veyra itself", "How much disk the logs use, and how much telemetry arrived."),
         ];
     }
 
@@ -645,6 +708,16 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
         group,
         "On",
         help + " A rule switched off opens no new alerts.",
+        SettingKind.Switch,
+        "true");
+
+    // A switch for one part of the weekly digest (ADR 0037).
+    private static SettingDefinition DigestBlock(string key, string label, string help) => new(
+        $"{_prefix}Digest:{key}",
+        SettingSection.Email,
+        "Weekly digest",
+        label,
+        help,
         SettingKind.Switch,
         "true");
 

@@ -13,9 +13,12 @@ import { LineChart } from "./LineChart";
 import { formatAmount, formatRate, formatSeconds, formatShare } from "./metricFormat";
 import { parentCrumbs, rangeOf, rangeWords, withRange } from "./metricRange";
 import { RangePicker } from "./RangePicker";
+import { ServiceLogs } from "./ServiceLogs";
 import { FigureName, PanelName } from "./TileName";
 import { useOpenAlerts } from "./database/useOpenAlerts";
 import { useMetricData } from "./useMetricData";
+import { NPlusOneNote, RouteCallsPanel } from "./RouteCallsPanel";
+import { useRouteCalls, type RouteCallsState } from "../traces/useRouteCalls";
 import "./metrics.css";
 import { IgnoredHere } from "../alerts/IgnoredHere";
 
@@ -34,6 +37,8 @@ export function ServiceScreen() {
     api.serviceMetrics(service, environment, range, signal),
   );
   const [mode] = useViewMode();
+  // From the service's traces, over the window its metrics answered (VEY-99).
+  const calls = useRouteCalls(service, environment, data ? { from: data.from, to: data.to } : null);
   // Read once for the banner and the rail beside the screen, so the two never disagree (VEY-63).
   const { alerts } = useOpenAlerts("service", service);
 
@@ -59,7 +64,7 @@ export function ServiceScreen() {
             {data && <Tags service={data} />}
           </div>
         </div>
-        {data && <BlockStatus kind="service" name={service} alerts={alerts} />}
+        {(data || notFound) && <BlockStatus kind="service" name={service} alerts={alerts} />}
         {mode === "advanced" && <IgnoredHere kind="service" name={service} />}
 
         {error && (
@@ -67,13 +72,17 @@ export function ServiceScreen() {
             {data ? `Could not refresh: ${error}.` : `The service could not be loaded: ${error}`}
           </p>
         )}
-        {notFound && (
-          <p className="metrics-empty">
-            {service} sent no HTTP or runtime metrics {rangeWords(range, "within")}.
-          </p>
-        )}
+        {/* A service that sends only logs is told from them, rather than shown empty (VEY-112). */}
+        {notFound && <ServiceLogs service={service} environment={environment} range={range} />}
         {data &&
-          (mode === "advanced" ? <ServicePanels service={data} range={range} /> : <ServiceBasics service={data} />)}
+          (mode === "advanced" ? (
+            <ServicePanels service={data} range={range} calls={calls} />
+          ) : (
+            <>
+              <NPlusOneNote calls={calls.data} />
+              <ServiceBasics service={data} />
+            </>
+          ))}
       </BlockPage>
     </main>
   );
@@ -220,10 +229,12 @@ interface ServicePanelsProps {
   service: ServiceMetrics;
   /** The range the screen shows, for the panels' words. */
   range: MetricRange;
+  /** What its requests called, route by route, from its traces (VEY-99). */
+  calls: RouteCallsState;
 }
 
 /** The Advanced view: every figure and panel. */
-function ServicePanels({ service, range }: ServicePanelsProps) {
+function ServicePanels({ service, range, calls }: ServicePanelsProps) {
   const { card } = service;
   const find = (lines: ChartLine[], label: string) => lines.find((line) => line.label === label);
   const pick = (lines: ChartLine[], picks: [string, string, string?][]) =>
@@ -376,6 +387,13 @@ function ServicePanels({ service, range }: ServicePanelsProps) {
             </table>
           )}
         </section>
+
+        <RouteCallsPanel
+          service={service.card.name}
+          calls={calls.data}
+          error={calls.error}
+          window={{ from: service.from, to: service.to }}
+        />
 
         {hasResources && (
           <section className="metric-panel" aria-labelledby="service-resources">

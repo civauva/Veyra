@@ -86,6 +86,9 @@ const requests = [
   ["Traces: duration chart, 1 h", "/api/v1/traces/durations", null],
   ["Traces: duration chart, 24 h", `/api/v1/traces/durations?${window(day)}`, null],
   ["Traces: services, 24 h", `/api/v1/traces/services?${window(day)}`, null],
+  // What a service's newest 2,000 requests called, by route (VEY-99): bounded by the requests read, not the window.
+  ["Traces: a service's calls by route, 1 h", "/api/v1/traces/routes?service=checkout-web", 300],
+  ["Traces: a service's calls by route, 24 h", `/api/v1/traces/routes?${window(day)}&service=checkout-web`, 300],
   ["Account", "/api/v1/account", 50],
   ["Users", "/api/v1/users", 50],
   ["Session", "/api/v1/session", 50],

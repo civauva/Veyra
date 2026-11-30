@@ -103,6 +103,27 @@ test.describe("Metrics", () => {
     expect(await scrollsSideways(page)).toBe(false);
   });
 
+  test("tells a service that sends only logs from its logs, in both themes (VEY-112)", async ({ page }, testInfo) => {
+    for (const scheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await answerApi(page, { look: "console" });
+      // This service sends no HTTP or runtime metrics: their read answers 404.
+      await page.route("**/api/v1/metrics/services/vpower2-api*", (route) =>
+        route.fulfill({ status: 404, json: { title: "No metrics" } }),
+      );
+      await page.goto("/metrics/services/vpower2-api?environment=Development");
+
+      await expect(page.getByRole("heading", { level: 1, name: "vpower2-api" })).toBeVisible();
+      await expect(page.getByText(/sends logs, but no HTTP or runtime metrics/)).toBeVisible();
+      await expect(page.getByRole("term").filter({ hasText: "Log records" })).toBeVisible();
+      const chart = page.getByRole("region", { name: "Records and errors" });
+      await expect(chart.getByRole("img")).toBeVisible();
+      await expect(chart.getByRole("link", { name: "Its errors" })).toBeVisible();
+      await page.screenshot({ path: testInfo.outputPath(`service-logs-${scheme}.png`), fullPage: true });
+      expect(await scrollsSideways(page)).toBe(false);
+    }
+  });
+
   test("charts a metric from the browser with the keyboard", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name === "phone", "Phones have no keyboard to tab with.");
     await answerApi(page, { look: "forecast" });

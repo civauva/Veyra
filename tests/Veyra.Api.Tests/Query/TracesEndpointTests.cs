@@ -74,6 +74,23 @@ public class TracesEndpointTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task GetRoutes_ServiceWithoutTraces_AnswersNoRoutes_AndNeedsExactlyOneService()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+
+        var empty = await admin.GetFromJsonAsync<JsonElement>("/api/v1/traces/routes?service=checkout-web");
+        using var none = await admin.GetAsync(new Uri("/api/v1/traces/routes", UriKind.Relative));
+        using var two = await admin.GetAsync(new Uri("/api/v1/traces/routes?service=a&service=b", UriKind.Relative));
+
+        // What a service's requests called, route by route (VEY-99).
+        Assert.Equal(0, empty.GetProperty("requests").GetInt32());
+        Assert.Equal(2_000, empty.GetProperty("maxRequests").GetInt32());
+        Assert.Empty(empty.GetProperty("routes").EnumerateArray());
+        Assert.Equal((HttpStatusCode.BadRequest, HttpStatusCode.BadRequest), (none.StatusCode, two.StatusCode));
+    }
+
+    [Fact]
     public async Task GetTraces_SmallLimit_PagesWithACursor()
     {
         await using var factory = await VeyraApiFactory.CreateAsync(postgres);

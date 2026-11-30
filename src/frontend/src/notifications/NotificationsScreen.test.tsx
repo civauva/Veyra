@@ -107,7 +107,9 @@ describe("NotificationsScreen", () => {
       sendResolved: true,
       webhookUrl: "https://hooks.slack.com/services/T0A1/B0C2/x9Y",
       emailRecipients: null,
+      sendDigest: false,
     });
+    expect(within(panel).queryByLabelText("Weekly digest")).not.toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(api.listChannels).toHaveBeenCalledTimes(2);
   });
@@ -122,6 +124,8 @@ describe("NotificationsScreen", () => {
     await user.click(within(panel).getByLabelText("Email"));
     await user.type(within(panel).getByLabelText("Name"), "On-call");
     await user.type(within(panel).getByLabelText("Recipients"), "oncall@example.com{enter}lead@example.com");
+    expect(within(panel).getByLabelText("Weekly digest")).not.toBeChecked();
+    await user.click(within(panel).getByLabelText("Weekly digest"));
     await user.click(within(panel).getByRole("button", { name: "Save channel" }));
 
     expect(api.createChannel).toHaveBeenCalledWith(
@@ -129,8 +133,17 @@ describe("NotificationsScreen", () => {
         kind: "Email",
         webhookUrl: null,
         emailRecipients: ["oncall@example.com", "lead@example.com"],
+        sendDigest: true,
       }),
     );
+  });
+
+  it("marks the email channels that receive the weekly digest", async () => {
+    renderScreen();
+
+    const email = await screen.findByRole("article", { name: "On-call" });
+    expect(within(email).getByText("Weekly digest")).toHaveClass("pill", "on", "digest");
+    expect(within(screen.getByRole("article", { name: "#ops-alerts" })).queryByText("Weekly digest")).toBeNull();
   });
 
   it("keeps the stored webhook URL when editing without typing a new one", async () => {
@@ -200,6 +213,16 @@ describe("NotificationsScreen", () => {
       "c1",
       expect.objectContaining({ enabled: false, webhookUrl: null, name: "#ops-alerts" }),
     );
+  });
+
+  it("keeps an email channel's weekly digest when switching it off", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.updateChannel).mockResolvedValue(onCall);
+    renderScreen();
+
+    await user.click(await screen.findByRole("switch", { name: "On-call switched on" }));
+
+    expect(api.updateChannel).toHaveBeenCalledWith("c2", expect.objectContaining({ enabled: false, sendDigest: true }));
   });
 
   it("sends a test from a card", async () => {

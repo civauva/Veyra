@@ -87,6 +87,24 @@ describe("api.currentSession", () => {
     await expect(api.currentSession()).resolves.toEqual(session);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
+
+  it("returns the session without waiting for the token, and a write still carries it", async () => {
+    // Reads need no token, so the app starts at once and the token arrives beside its first reads (VEY-119).
+    let giveToken: (response: Response) => void = () => undefined;
+    const fetchMock = vi.fn<typeof fetch>();
+    fetchMock.mockResolvedValueOnce(json(session));
+    fetchMock.mockReturnValueOnce(new Promise<Response>((resolve) => (giveToken = resolve)));
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(api.currentSession()).resolves.toEqual(session);
+
+    const write = api.signOut();
+    giveToken(json({ token: "af-3" }));
+    await write;
+
+    expect(new Headers(initOf(fetchMock, 2)?.headers).get("X-Veyra-Antiforgery")).toBe("af-3");
+  });
 });
 
 describe("requests", () => {

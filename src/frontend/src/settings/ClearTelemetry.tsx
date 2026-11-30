@@ -4,8 +4,9 @@ import { api, ApiError } from "../api/client";
 
 /**
  * The Data section's "Clear all telemetry" (VEY-59): deletes every log, metric, trace, SQL Server activity record,
- * and alert, so Veyra starts again from empty. Users, settings, agents, monitored servers, keys, and channels stay.
- * The Admin types the site's host name first, so a stray click cannot clear.
+ * job run, alert, and incident, so Veyra starts again from empty. Users, settings, agents, monitored servers, keys,
+ * channels, code sources, and saved views stay. The Admin types the site's host name first, so a stray click cannot
+ * clear; the clear is kept in the Data section's history with who ran it and when.
  *
  * @returns The panel.
  */
@@ -45,9 +46,10 @@ export function ClearTelemetry() {
         <h3 id={`${inputId}-head`}>Clear all telemetry</h3>
       </header>
       <p>
-        Deletes every log, metric, trace, SQL Server activity record, and alert, at once and for good. Users, settings,
-        agents, monitored servers, ingestion keys, and notification channels stay, and monitoring carries on from empty.
-        An alert whose condition still holds opens again within a minute.
+        Deletes every log, metric, trace, SQL Server activity record, job run, alert, and incident, at once and for
+        good. Users, settings, agents, monitored servers, ingestion keys, notification channels, code sources, and saved
+        views stay, and monitoring carries on from empty. An alert whose condition still holds opens again within a
+        minute. The history of this section keeps who cleared and when.
       </p>
       <form onSubmit={(event) => void clear(event)}>
         <label htmlFor={inputId}>

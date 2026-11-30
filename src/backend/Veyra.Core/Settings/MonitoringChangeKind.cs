@@ -11,4 +11,7 @@ public enum MonitoringChangeKind
 
     /// <summary>It was removed.</summary>
     Removed,
+
+    /// <summary>Everything it held was deleted, as all telemetry is by "Clear all telemetry" (VEY-59).</summary>
+    Cleared,
 }

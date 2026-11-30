@@ -31,7 +31,7 @@ dotnet_naming_style.underscore_camel.capitalization = camel_case
 [*.{csproj,props,targets,sln}]
 indent_size = 2
 
-[*.{ts,tsx,js,jsx,json,css,scss,html}]
+[*.{ts,tsx,js,jsx,json,webmanifest,css,scss,html}]
 indent_size = 2
 
 [*.{yml,yaml}]

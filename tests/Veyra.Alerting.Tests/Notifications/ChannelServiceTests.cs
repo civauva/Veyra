@@ -68,6 +68,20 @@ public sealed class ChannelServiceTests(PostgresFixture postgres) : IDisposable
         Assert.Equal(["oncall@example.com", "lead@example.com"], channel.EmailRecipients);
     }
 
+    [Fact]
+    public async Task CreateAsync_EmailThatWantsTheDigest_KeepsIt_ButAWebhookIsRefused()
+    {
+        await using var database = await AlertingDatabase.CreateAsync(postgres);
+        var service = Service(database);
+
+        var created = await service.CreateAsync(Email("team@example.com") with { SendDigest = true }, default);
+        var thrown = await Assert.ThrowsAsync<AlertingValidationException>(
+            () => service.CreateAsync(Webhook() with { SendDigest = true }, default));
+
+        Assert.True((await new ChannelStore(database).GetAsync(created.Id, default))!.SendDigest);
+        Assert.Contains("weekly digest", thrown.Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("not an address")]
     [InlineData("Lead <lead@example.com>")]

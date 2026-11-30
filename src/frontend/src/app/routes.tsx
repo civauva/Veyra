@@ -1,32 +1,8 @@
 import type { ComponentType } from "react";
 
-import { AccountScreen } from "../account/AccountScreen";
-import { AlertScreen } from "../alerts/AlertScreen";
-import { RuleScreen } from "../alerts/RuleScreen";
-import { AlertsScreen } from "../alerts/AlertsScreen";
-import { IncidentScreen } from "../incidents/IncidentScreen";
-import { IncidentsScreen } from "../incidents/IncidentsScreen";
-import { IntegrationNewScreen } from "../integrations/IntegrationNewScreen";
-import { IntegrationScreen } from "../integrations/IntegrationScreen";
-import { IntegrationsScreen } from "../integrations/IntegrationsScreen";
-import { JobScreen } from "../jobs/JobScreen";
-import { JobsScreen } from "../jobs/JobsScreen";
-import { KeysScreen } from "../keys/KeysScreen";
-import { LogExplorer } from "../logs/LogExplorer";
-import { DatabaseScreen } from "../metrics/DatabaseScreen";
-import { QueryScreen } from "../metrics/database/QueryScreen";
-import { HostScreen } from "../metrics/HostScreen";
-import { MetricsScreen } from "../metrics/MetricsScreen";
-import { ServiceScreen } from "../metrics/ServiceScreen";
-import { NotificationsScreen } from "../notifications/NotificationsScreen";
-import { DatabasesScreen } from "../resources/DatabasesScreen";
-import { HostsScreen } from "../resources/HostsScreen";
-import { ServicesScreen } from "../resources/ServicesScreen";
-import { SettingsScreen } from "../settings/SettingsScreen";
-import { TraceScreen } from "../traces/TraceScreen";
-import { TracesScreen } from "../traces/TracesScreen";
+import { lazyScreen } from "./lazyScreen";
+
 import type { NavIconName } from "../ui/NavIcon";
-import { UsersScreen } from "../users/UsersScreen";
 
 /** Every destination in the app, by a name that does not change when its path or title does. */
 export type RouteId =
@@ -45,6 +21,8 @@ export type RouteId =
   | "query"
   | "service"
   | "incidents"
+  | "issues"
+  | "issue"
   | "incident"
   | "alerts"
   | "alert"
@@ -85,17 +63,60 @@ export interface AppRoute {
 /** Every destination, in menu order. */
 export const routes: AppRoute[] = [
   { id: "home", path: "/", title: "Home", icon: "home", place: "menu" },
-  { id: "logs", path: "/logs", title: "Logs", icon: "logs", place: "menu", screen: LogExplorer },
-  { id: "traces", path: "/traces", title: "Traces", icon: "traces", place: "menu", screen: TracesScreen },
-  { id: "trace", path: "/traces/:traceId", title: "Trace", icon: "traces", place: "detail", screen: TraceScreen },
-  { id: "metrics", path: "/metrics", title: "Metrics", icon: "metrics", place: "menu", screen: MetricsScreen },
+  {
+    id: "logs",
+    path: "/logs",
+    title: "Logs",
+    icon: "logs",
+    place: "menu",
+    screen: lazyScreen(
+      () => import("../logs/LogExplorer"),
+      (module) => module.LogExplorer,
+    ),
+  },
+  {
+    id: "traces",
+    path: "/traces",
+    title: "Traces",
+    icon: "traces",
+    place: "menu",
+    screen: lazyScreen(
+      () => import("../traces/TracesScreen"),
+      (module) => module.TracesScreen,
+    ),
+  },
+  {
+    id: "trace",
+    path: "/traces/:traceId",
+    title: "Trace",
+    icon: "traces",
+    place: "detail",
+    screen: lazyScreen(
+      () => import("../traces/TraceScreen"),
+      (module) => module.TraceScreen,
+    ),
+  },
+  {
+    id: "metrics",
+    path: "/metrics",
+    title: "Metrics",
+    icon: "metrics",
+    place: "menu",
+    screen: lazyScreen(
+      () => import("../metrics/MetricsScreen"),
+      (module) => module.MetricsScreen,
+    ),
+  },
   {
     id: "services",
     path: "/resources/services",
     title: "Services",
     icon: "services",
     place: "menu",
-    screen: ServicesScreen,
+    screen: lazyScreen(
+      () => import("../resources/ServicesScreen"),
+      (module) => module.ServicesScreen,
+    ),
   },
   {
     id: "hosts",
@@ -103,7 +124,10 @@ export const routes: AppRoute[] = [
     title: "Hosts & containers",
     icon: "hosts",
     place: "menu",
-    screen: HostsScreen,
+    screen: lazyScreen(
+      () => import("../resources/HostsScreen"),
+      (module) => module.HostsScreen,
+    ),
   },
   {
     id: "databases",
@@ -111,7 +135,10 @@ export const routes: AppRoute[] = [
     title: "Databases",
     icon: "databases",
     place: "menu",
-    screen: DatabasesScreen,
+    screen: lazyScreen(
+      () => import("../resources/DatabasesScreen"),
+      (module) => module.DatabasesScreen,
+    ),
   },
   {
     id: "jobs",
@@ -119,17 +146,43 @@ export const routes: AppRoute[] = [
     title: "Jobs & pipelines",
     icon: "jobs",
     place: "menu",
-    screen: JobsScreen,
+    screen: lazyScreen(
+      () => import("../jobs/JobsScreen"),
+      (module) => module.JobsScreen,
+    ),
   },
-  { id: "job", path: "/jobs/:id", title: "Job", icon: "jobs", place: "detail", screen: JobScreen },
-  { id: "host", path: "/metrics/hosts/:host", title: "Host", icon: "metrics", place: "detail", screen: HostScreen },
+  {
+    id: "job",
+    path: "/jobs/:id",
+    title: "Job",
+    icon: "jobs",
+    place: "detail",
+    screen: lazyScreen(
+      () => import("../jobs/JobScreen"),
+      (module) => module.JobScreen,
+    ),
+  },
+  {
+    id: "host",
+    path: "/metrics/hosts/:host",
+    title: "Host",
+    icon: "metrics",
+    place: "detail",
+    screen: lazyScreen(
+      () => import("../metrics/HostScreen"),
+      (module) => module.HostScreen,
+    ),
+  },
   {
     id: "database",
     path: "/metrics/databases/:engine/:server",
     title: "Database server",
     icon: "metrics",
     place: "detail",
-    screen: DatabaseScreen,
+    screen: lazyScreen(
+      () => import("../metrics/DatabaseScreen"),
+      (module) => module.DatabaseScreen,
+    ),
   },
   {
     id: "query",
@@ -137,7 +190,10 @@ export const routes: AppRoute[] = [
     title: "Query",
     icon: "metrics",
     place: "detail",
-    screen: QueryScreen,
+    screen: lazyScreen(
+      () => import("../metrics/database/QueryScreen"),
+      (module) => module.QueryScreen,
+    ),
   },
   {
     id: "service",
@@ -145,7 +201,10 @@ export const routes: AppRoute[] = [
     title: "Service",
     icon: "metrics",
     place: "detail",
-    screen: ServiceScreen,
+    screen: lazyScreen(
+      () => import("../metrics/ServiceScreen"),
+      (module) => module.ServiceScreen,
+    ),
   },
   {
     id: "incidents",
@@ -153,7 +212,10 @@ export const routes: AppRoute[] = [
     title: "Incidents",
     icon: "incidents",
     place: "menu",
-    screen: IncidentsScreen,
+    screen: lazyScreen(
+      () => import("../incidents/IncidentsScreen"),
+      (module) => module.IncidentsScreen,
+    ),
   },
   {
     id: "incident",
@@ -161,12 +223,68 @@ export const routes: AppRoute[] = [
     title: "Incident",
     icon: "incidents",
     place: "detail",
-    screen: IncidentScreen,
+    screen: lazyScreen(
+      () => import("../incidents/IncidentScreen"),
+      (module) => module.IncidentScreen,
+    ),
   },
-  { id: "alerts", path: "/alerts", title: "Alerts", icon: "alerts", place: "menu", screen: AlertsScreen },
-  { id: "alert", path: "/alerts/:id", title: "Alert", icon: "alerts", place: "detail", screen: AlertScreen },
+  // Errors grouped by kind and place (VEY-98, ADR 0036).
+  {
+    id: "issues",
+    path: "/issues",
+    title: "Issues",
+    icon: "issues",
+    place: "menu",
+    screen: lazyScreen(
+      () => import("../issues/IssuesScreen"),
+      (module) => module.IssuesScreen,
+    ),
+  },
+  {
+    id: "issue",
+    path: "/issues/:id",
+    title: "Issue",
+    icon: "issues",
+    place: "detail",
+    screen: lazyScreen(
+      () => import("../issues/IssueScreen"),
+      (module) => module.IssueScreen,
+    ),
+  },
+  {
+    id: "alerts",
+    path: "/alerts",
+    title: "Alerts",
+    icon: "alerts",
+    place: "menu",
+    screen: lazyScreen(
+      () => import("../alerts/AlertsScreen"),
+      (module) => module.AlertsScreen,
+    ),
+  },
+  {
+    id: "alert",
+    path: "/alerts/:id",
+    title: "Alert",
+    icon: "alerts",
+    place: "detail",
+    screen: lazyScreen(
+      () => import("../alerts/AlertScreen"),
+      (module) => module.AlertScreen,
+    ),
+  },
   // What a rule means and how to fix what it finds, for a warning without an alert of its own (VEY-83).
-  { id: "rule", path: "/alerts/rules/:rule", title: "Rule", icon: "alerts", place: "detail", screen: RuleScreen },
+  {
+    id: "rule",
+    path: "/alerts/rules/:rule",
+    title: "Rule",
+    icon: "alerts",
+    place: "detail",
+    screen: lazyScreen(
+      () => import("../alerts/RuleScreen"),
+      (module) => module.RuleScreen,
+    ),
+  },
   {
     id: "integrations",
     path: "/integrations",
@@ -174,7 +292,10 @@ export const routes: AppRoute[] = [
     icon: "integrations",
     place: "menu",
     admin: true,
-    screen: IntegrationsScreen,
+    screen: lazyScreen(
+      () => import("../integrations/IntegrationsScreen"),
+      (module) => module.IntegrationsScreen,
+    ),
   },
   {
     id: "integration-new",
@@ -183,7 +304,10 @@ export const routes: AppRoute[] = [
     icon: "integrations",
     place: "detail",
     admin: true,
-    screen: IntegrationNewScreen,
+    screen: lazyScreen(
+      () => import("../integrations/IntegrationNewScreen"),
+      (module) => module.IntegrationNewScreen,
+    ),
   },
   {
     id: "integration",
@@ -192,10 +316,35 @@ export const routes: AppRoute[] = [
     icon: "integrations",
     place: "detail",
     admin: true,
-    screen: IntegrationScreen,
+    screen: lazyScreen(
+      () => import("../integrations/IntegrationScreen"),
+      (module) => module.IntegrationScreen,
+    ),
   },
-  { id: "keys", path: "/keys", title: "Ingestion keys", icon: "keys", place: "menu", admin: true, screen: KeysScreen },
-  { id: "users", path: "/users", title: "Users", icon: "users", place: "menu", admin: true, screen: UsersScreen },
+  {
+    id: "keys",
+    path: "/keys",
+    title: "Ingestion keys",
+    icon: "keys",
+    place: "menu",
+    admin: true,
+    screen: lazyScreen(
+      () => import("../keys/KeysScreen"),
+      (module) => module.KeysScreen,
+    ),
+  },
+  {
+    id: "users",
+    path: "/users",
+    title: "Users",
+    icon: "users",
+    place: "menu",
+    admin: true,
+    screen: lazyScreen(
+      () => import("../users/UsersScreen"),
+      (module) => module.UsersScreen,
+    ),
+  },
   {
     id: "notifications",
     path: "/notifications",
@@ -203,7 +352,10 @@ export const routes: AppRoute[] = [
     icon: "notifications",
     place: "menu",
     admin: true,
-    screen: NotificationsScreen,
+    screen: lazyScreen(
+      () => import("../notifications/NotificationsScreen"),
+      (module) => module.NotificationsScreen,
+    ),
   },
   {
     id: "settings",
@@ -212,9 +364,22 @@ export const routes: AppRoute[] = [
     icon: "settings",
     place: "menu",
     admin: true,
-    screen: SettingsScreen,
+    screen: lazyScreen(
+      () => import("../settings/SettingsScreen"),
+      (module) => module.SettingsScreen,
+    ),
   },
-  { id: "account", path: "/account", title: "Account", icon: "users", place: "account", screen: AccountScreen },
+  {
+    id: "account",
+    path: "/account",
+    title: "Account",
+    icon: "users",
+    place: "account",
+    screen: lazyScreen(
+      () => import("../account/AccountScreen"),
+      (module) => module.AccountScreen,
+    ),
+  },
 ];
 
 /**

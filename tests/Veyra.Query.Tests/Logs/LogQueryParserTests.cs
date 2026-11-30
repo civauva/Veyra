@@ -36,6 +36,17 @@ public class LogQueryParserTests
     }
 
     [Fact]
+    public void Parse_Stack_IsAStackTerm()
+    {
+        var parse = LogQueryParser.Parse("service:api stack:\"SettingsController.cs:line 161\"");
+
+        Assert.Null(parse.Error);
+        Assert.Equal(
+            new LogQueryTerm(LogQueryField.Stack, ":", "SettingsController.cs:line 161", 12, 50),
+            parse.Terms[1]);
+    }
+
+    [Fact]
     public void Parse_SpacesAndAnd_JoinTermsAlike()
     {
         var spaced = LogQueryParser.Parse("deadlock  orders");

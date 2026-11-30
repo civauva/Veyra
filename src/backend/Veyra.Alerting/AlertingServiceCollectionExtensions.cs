@@ -7,11 +7,14 @@ using Npgsql;
 using Veyra.Alerting.AgentLoss;
 using Veyra.Alerting.Alerts;
 using Veyra.Alerting.Api;
+using Veyra.Alerting.Digest;
 using Veyra.Alerting.ErrorRates;
 using Veyra.Alerting.Ignores;
 using Veyra.Alerting.Incidents;
+using Veyra.Alerting.Issues;
 using Veyra.Alerting.MetricRules;
 using Veyra.Alerting.Notifications;
+using Veyra.Alerting.NPlusOne;
 using Veyra.Alerting.Settings;
 using Veyra.Core;
 using Veyra.Core.Alerts;
@@ -79,9 +82,16 @@ public static class AlertingServiceCollectionExtensions
         services.AddSingleton<ErrorRateEvaluator>();
         services.AddSingleton<MetricRuleEvaluator>();
         services.AddSingleton<AgentLossEvaluator>();
+        services.AddSingleton<NPlusOneEvaluator>();
+        services.AddSingleton<IssueAlertEvaluator>();
         services.AddSingleton<AlertRuleRun>();
         services.AddSingleton<AlertDetailsBuilder>();
         services.AddHostedService<AlertEvaluation>();
+
+        // Issues (VEY-98, ADR 0036): errors grouped as they arrive, read by the Issues screen.
+        services.AddSingleton<IssueStore>();
+        services.AddSingleton<IssueTracker>();
+        services.AddHostedService<IssueTracking>();
 
         AddNotifications(services);
         AddControllers(services);
@@ -114,6 +124,11 @@ public static class AlertingServiceCollectionExtensions
         services.AddSingleton<ChannelService>();
         services.AddSingleton<NotificationDispatcher>();
         services.AddHostedService<NotificationDispatch>();
+
+        services.AddSingleton<DigestStore>();
+        services.AddSingleton<DigestBuilder>();
+        services.AddSingleton<DigestRun>();
+        services.AddHostedService<DigestSending>();
     }
 
     // The controllers are public, as MVC requires, but the services they use stay internal to this module. So the
@@ -131,11 +146,19 @@ public static class AlertingServiceCollectionExtensions
             provider.GetRequiredService<IncidentDetailsBuilder>(),
             provider.GetRequiredService<IOptionsMonitor<AlertingOptions>>(),
             provider.GetRequiredService<TimeProvider>()));
+        services.AddTransient(provider => new IssuesController(
+            provider.GetRequiredService<IssueStore>(),
+            provider.GetRequiredService<TimeProvider>()));
         services.AddTransient(provider => new AlertIgnoresController(
             provider.GetRequiredService<AlertIgnores>(),
             provider.GetRequiredService<TimeProvider>()));
         services.AddTransient(provider => new NotificationChannelsController(
             provider.GetRequiredService<ChannelService>(),
             provider.GetRequiredService<IOptionsMonitor<AlertingOptions>>()));
+        services.AddTransient(provider => new DigestController(
+            provider.GetRequiredService<DigestBuilder>(),
+            provider.GetRequiredService<ChannelStore>(),
+            provider.GetRequiredService<IOptionsMonitor<AlertingOptions>>(),
+            provider.GetRequiredService<TimeProvider>()));
     }
 }

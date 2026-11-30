@@ -41,6 +41,7 @@ internal static class LogQueryFilters
         var texts = Values(terms, LogQueryField.Text);
         var phrases = texts.Where(text => text.Any(char.IsWhiteSpace)).ToList();
         var words = string.Join(' ', texts);
+        var stack = Values(terms, LogQueryField.Stack);
 
         return query with
         {
@@ -56,6 +57,7 @@ internal static class LogQueryFilters
                 : string.IsNullOrWhiteSpace(query.Text) ? words
                 : $"{query.Text} {words}",
             Phrases = phrases.Count == 0 ? query.Phrases : [.. query.Phrases ?? [], .. phrases],
+            Stack = stack.Count == 0 ? query.Stack : [.. query.Stack ?? [], .. stack],
         };
     }
 

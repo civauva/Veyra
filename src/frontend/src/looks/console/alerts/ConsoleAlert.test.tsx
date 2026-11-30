@@ -1,5 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { MemoryRouter, Outlet, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -12,6 +12,8 @@ import {
 import type * as client from "../../../api/client";
 import { api } from "../../../api/client";
 import type { Role } from "../../../api/types";
+import type { ShellContext } from "../../../app/shellContext";
+import { windowOf, type TimeChoice } from "../../../app/time";
 import { SessionContext, type SessionValue } from "../../../session/SessionContext";
 import { setDisplayZone } from "../../../time/zone";
 import { ConsoleAlert } from "./ConsoleAlert";
@@ -22,16 +24,48 @@ vi.mock("../../../api/client", async (importOriginal) => {
   return { ...original, api: { alert: vi.fn(), alertContext: vi.fn() } };
 });
 
-function renderAs(role: Role, id = openWarning.id) {
-  const value = {
+/**
+ * The screen as a look's shell holds it, with a range in the top bar (ADR 0022).
+ *
+ * @param choice - The range the top bar names.
+ * @param id - The alert in the address.
+ * @returns The rendered screen.
+ */
+function renderInShell(choice: TimeChoice, id = openWarning.id) {
+  const shell = {
+    status: { snapshot: null, error: null, environment: null, choose: () => undefined },
+    setScene: () => undefined,
+    bar: null,
+    time: { choice, refreshMs: 30_000, live: false, window: () => windowOf(choice, Date.now()) },
+    timeInBar: true,
+  } satisfies ShellContext;
+
+  return render(
+    <SessionContext value={signedIn("Viewer")}>
+      <MemoryRouter initialEntries={[`/alerts/${id}`]}>
+        <Routes>
+          <Route element={<Outlet context={shell} />}>
+            <Route path="/alerts/:id" element={<ConsoleAlert />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    </SessionContext>,
+  );
+}
+
+/** A session signed in with a role. */
+function signedIn(role: Role): SessionValue {
+  return {
     state: {
       status: "signedIn",
       session: { id: "1", email: "a@example.com", displayName: "Ana", role, timeZone: "UTC", look: null },
     },
   } as unknown as SessionValue;
+}
 
+function renderAs(role: Role, id = openWarning.id) {
   return render(
-    <SessionContext value={value}>
+    <SessionContext value={signedIn(role)}>
       <MemoryRouter initialEntries={[`/alerts/${id}`]}>
         <Routes>
           <Route path="/alerts/:id" element={<ConsoleAlert />} />
@@ -78,6 +112,40 @@ describe("ConsoleAlert", () => {
       expect(seen).toHaveTextContent("N'max server memory (MB)', 58368;");
       unmount();
     }
+  });
+
+  it("ConsoleAlert_InAShell_ReadsTheAlertOverTheChosenRange", async () => {
+    const choice = { preset: null, from: "2026-11-10T06:00:00Z", to: "2026-11-10T08:00:00Z" };
+    renderInShell(choice);
+
+    await screen.findByRole("heading", { level: 1 });
+    expect(api.alert).toHaveBeenCalledWith(
+      openWarning.id,
+      { from: "2026-11-10T06:00:00Z", to: "2026-11-10T08:00:00Z" },
+      expect.anything(),
+    );
+    expect(screen.queryByText(/outside the chosen range/)).not.toBeInTheDocument();
+  });
+
+  it("ConsoleAlert_OutsideTheRange_SaysSoAndOffersTheAlertsTime", async () => {
+    renderInShell({ preset: null, from: "2026-11-12T00:00:00Z", to: "2026-11-12T06:00:00Z" });
+
+    const chart = await screen.findByRole("region", { name: /Error rate/ });
+    expect(within(chart).getByText(/outside the chosen range/)).toBeVisible();
+    expect(within(chart).getByRole("link", { name: "Show the alert's time" })).toHaveAttribute(
+      "href",
+      `/alerts/${openWarning.id}?${new URLSearchParams({
+        from: "2026-11-10T06:28:00.000Z",
+        to: "2026-11-10T07:44:00.000Z",
+      }).toString()}`,
+    );
+  });
+
+  it("ConsoleAlert_OutsideAShell_ReadsTheTimeAroundTheAlert", async () => {
+    renderAs("Viewer");
+
+    await screen.findByRole("heading", { level: 1 });
+    expect(api.alert).toHaveBeenCalledWith(openWarning.id, null, expect.anything());
   });
 
   it("ConsoleAlert_Viewer_HasNoRuleSettings", async () => {

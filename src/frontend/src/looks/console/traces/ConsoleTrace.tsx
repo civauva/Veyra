@@ -202,6 +202,22 @@ function TraceView({ trace, root, error, errorsOnly, onErrorsOnly }: TraceViewPr
         </p>
       )}
 
+      {/* An N+1 (VEY-99): one statement run again and again under one span, as a lazy load in a loop does. */}
+      {summary.repeats.slice(0, 3).map((repeat) => {
+        const parent = trace.spans.find((span) => span.spanId === repeat.parentSpanId);
+
+        return (
+          <p key={`${repeat.parentSpanId} ${repeat.statement}`} className="tr-notice" role="status">
+            <b>N+1.</b> <code>{repeat.statement}</code> ran {formatCount(repeat.count)} times under{" "}
+            {parent ? parent.name : "one span"}, {formatDuration(repeat.totalMs)} in all. Load what it reads in one
+            query, before the loop, instead of once for each item.{" "}
+            <button type="button" className="link-button" onClick={() => setSelected(repeat.spanIds[0] ?? null)}>
+              Show the first run
+            </button>
+          </p>
+        );
+      })}
+
       <div className="cn-tabs tr-tabs" role="tablist" aria-label="Trace">
         <button type="button" role="tab" aria-selected={tab === "spans"} onClick={() => setTab("spans")}>
           Spans
@@ -302,6 +318,9 @@ function Waterfall({ trace, selected, errorsOnly, onSelect, onErrorsOnly }: Wate
   const { spans, summary } = trace;
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const path = new Set(summary.criticalPath);
+  const repeated = new Map(
+    summary.repeats.flatMap((repeat) => repeat.spanIds.map((id) => [id, repeat.count] as const)),
+  );
   const start = Date.parse(summary.start);
   const length = Math.max(summary.durationMs, 0.001);
   const at = (time: number) => ((time - start) / length) * 100;
@@ -326,7 +345,8 @@ function Waterfall({ trace, selected, errorsOnly, onSelect, onErrorsOnly }: Wate
         <HelpTip label="Waterfall">
           Every span of the trace on one timeline, indented under the span that called it. The bar shows when it ran and
           for how long; red ones failed. The mark at the left is the critical path: the chain of spans the trace waited
-          on. Errors only asks the server for the failed spans and the spans above them.
+          on. N+1 marks a database statement that ran ten or more times under one span. Errors only asks the server for
+          the failed spans and the spans above them.
         </HelpTip>
         <span className="cn-meta">
           <button
@@ -387,6 +407,9 @@ function Waterfall({ trace, selected, errorsOnly, onSelect, onErrorsOnly }: Wate
                 >
                   {span.name} <small>{span.service}</small>
                   {row.missingParent && <small> · parent not received</small>}
+                  {repeated.has(span.spanId) && (
+                    <small className="tr-wf-repeat"> · N+1, {formatCount(repeated.get(span.spanId) ?? 0)} times</small>
+                  )}
                 </button>
               </span>
               <span className="tr-wf-track" aria-hidden="true">

@@ -124,8 +124,46 @@ internal static class TraceView
                     .Select(group => new TraceShareResponse(group.Key, group.Count())),
             ],
             CriticalPath(spans),
-            Cause(spans)?.SpanId);
+            Cause(spans)?.SpanId,
+            Repeats(spans));
     }
+
+    /// <summary>
+    /// The N+1s of a trace (VEY-99): database client spans with the same statement under one parent, ten or more of
+    /// them, the longest together first. Read from the spans already in hand, so it costs the trace's budget nothing.
+    /// </summary>
+    /// <param name="spans">The trace's spans, by start.</param>
+    /// <returns>The repeats.</returns>
+    internal static List<RepeatResponse> Repeats(List<Span> spans) =>
+        spans
+            .Where(span => span.Kind == SpanKind.Client && span.ParentSpanId is not null && IsDatabase(span))
+            .GroupBy(span => (Parent: span.ParentSpanId!, Statement: StatementOf(span)))
+            .Where(group => group.Count() >= RepeatThreshold)
+            .Select(group => new RepeatResponse(
+                group.Key.Parent,
+                group.Key.Statement,
+                group.Count(),
+                group.Sum(span => span.Duration.TotalMilliseconds),
+                [.. group.Select(span => span.SpanId)]))
+            .OrderByDescending(repeat => repeat.TotalMs)
+            .ThenBy(repeat => repeat.Statement, StringComparer.Ordinal)
+            .ToList();
+
+    /// <summary>How many runs of one statement under one span make an N+1.</summary>
+    internal const int RepeatThreshold = 10;
+
+    /// <summary>The attributes that mark a client span as a database call, in the old and new conventions.</summary>
+    private static readonly string[] _databaseKeys =
+        ["db.query.summary", "db.query.text", "db.statement", "db.system.name", "db.system", "db.operation.name"];
+
+    private static bool IsDatabase(Span span) => _databaseKeys.Any(span.Attributes.ContainsKey);
+
+    /// <summary>What a database span ran, named as the trace names it, the shortest form first.</summary>
+    internal static string StatementOf(Span span) =>
+        span.Attributes.GetValueOrDefault("db.query.summary")
+        ?? span.Attributes.GetValueOrDefault("db.query.text")
+        ?? span.Attributes.GetValueOrDefault("db.statement")
+        ?? span.Name;
 
     // From the end of each span on the path, the children that finished before the time reached so far, newest first;
     // a child that overlaps work on the path is left out, since making it faster would not have helped.

@@ -1,9 +1,12 @@
 using Veyra.Alerting.AgentLoss;
 using Veyra.Alerting.Catalog;
+using Veyra.Alerting.Digest;
 using Veyra.Alerting.ErrorRates;
 using Veyra.Alerting.Incidents;
+using Veyra.Alerting.Issues;
 using Veyra.Alerting.MetricRules;
 using Veyra.Alerting.Notifications;
+using Veyra.Alerting.NPlusOne;
 
 namespace Veyra.Alerting;
 
@@ -72,6 +75,16 @@ public sealed class AlertingOptions
     public AgentLossOptions AgentLoss { get; set; } = new();
 
     /// <summary>
+    /// The built-in rule for N+1 queries on a route, bound from <c>Veyra:Alerting:NPlusOne</c> (ADR 0035).
+    /// </summary>
+    public NPlusOneOptions NPlusOne { get; set; } = new();
+
+    /// <summary>
+    /// The built-in rule for new and regressed issues, bound from <c>Veyra:Alerting:NewIssue</c> (ADR 0036).
+    /// </summary>
+    public NewIssueOptions NewIssue { get; set; } = new();
+
+    /// <summary>
     /// The catalog rules' settings, by each rule's section, such as <c>HeadBlocker</c> (ADR 0020). A rule left out
     /// runs with the catalog's defaults.
     /// </summary>
@@ -79,6 +92,9 @@ public sealed class AlertingOptions
 
     /// <summary>Alert notifications, bound from <c>Veyra:Alerting:Notifications</c>.</summary>
     public NotificationOptions Notifications { get; set; } = new();
+
+    /// <summary>The weekly digest (ADR 0037), bound from <c>Veyra:Alerting:Digest</c>.</summary>
+    public DigestOptions Digest { get; set; } = new();
 
     /// <summary>How alerts are grouped into incidents (ADR 0026), bound from <c>Veyra:Alerting:Incidents</c>.</summary>
     public IncidentOptions Incidents { get; set; } = new();

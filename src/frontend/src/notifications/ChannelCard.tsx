@@ -101,11 +101,18 @@ export function ChannelCard({ channel, emailServer, onEdit, onChanged }: Channel
           <i aria-hidden="true" />
           Resolved
         </span>
+        {channel.kind === "Email" && (
+          <span className={channel.sendDigest ? "pill on digest" : "pill digest"}>
+            <i aria-hidden="true" />
+            Weekly digest
+          </span>
+        )}
         <span className="visually-hidden">
           {[
             channel.sendWarning ? "warnings" : null,
             channel.sendCaution ? "cautions" : null,
             channel.sendResolved ? "resolutions" : null,
+            channel.sendDigest ? "the weekly digest" : null,
           ]
             .filter(Boolean)
             .join(", ")}

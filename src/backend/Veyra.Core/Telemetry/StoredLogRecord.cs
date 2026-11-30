@@ -4,7 +4,9 @@ namespace Veyra.Core.Telemetry;
 /// A log record together with the ID Veyra gave it when storing it.
 /// </summary>
 /// <param name="Id">
-/// The storage ID. It only orders records with equal timestamps; it is not meaningful otherwise.
+/// The storage ID: one identity for every day, given in the order records are stored, which orders records with equal
+/// timestamps and lets issues read the records stored after a bookmark (ADR 0036). Records are stored by one writer,
+/// so a record stored later never has a lower ID.
 /// </param>
 /// <param name="Record">The record.</param>
 public sealed record StoredLogRecord(long Id, LogRecord Record);

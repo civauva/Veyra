@@ -401,6 +401,54 @@ public class LogStoreTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task SearchAndSummarize_Stack_MatchTheStackTraceIgnoringCase()
+    {
+        await using var database = await CreateAsync();
+        var store = new LogStore(database);
+        await store.WriteAsync(
+            [
+                Record(_noon.AddMinutes(-30), "a") with { Attributes = Stack("SettingsController.cs:line 161") },
+                Record(_noon.AddMinutes(-20), "b") with { Attributes = Stack("settingscontroller.CS:LINE 161") },
+                Record(_noon.AddMinutes(-10), "c") with { Attributes = Stack("SettingsController.cs:line 16") },
+                Record(_noon.AddMinutes(-5), "SettingsController.cs:line 161 in the message only"),
+            ],
+            CancellationToken.None);
+        var window = Window() with { Stack = ["SettingsController.cs:line 161"] };
+
+        var found = await store.SearchAsync(window, default);
+        var summary = await store.SummarizeAsync(window, TimeSpan.FromHours(1), default);
+
+        Assert.Equal(["a", "b"], found.Items.Select(item => item.Record.Body).Order());
+        Assert.Equal(2L, summary.Buckets.Sum(bucket => bucket.Total));
+    }
+
+    [Fact]
+    public async Task ReadExceptionsAfterAsync_Bookmark_ReadsOnlyLaterRecordsWithAnException_InTheOrderStored()
+    {
+        await using var database = await CreateAsync();
+        var store = new LogStore(database);
+        var exception = new Dictionary<string, string> { ["exception.type"] = "System.TimeoutException" };
+
+        // The second record is days older than the first, as a late sender's would be: storage order still wins.
+        await store.WriteAsync(
+            [
+                Record(_noon, "first") with { Attributes = exception },
+                Record(_noon.AddDays(-3), "late") with { Attributes = exception },
+                Record(_noon, "no exception"),
+            ],
+            CancellationToken.None);
+
+        var all = await store.ReadExceptionsAfterAsync(0, 10, default);
+        var after = await store.ReadExceptionsAfterAsync(all[0].Id, 10, default);
+        var one = await store.ReadExceptionsAfterAsync(0, 1, default);
+
+        Assert.Equal(["first", "late"], all.Select(record => record.Record.Body));
+        Assert.True(all[0].Id < all[1].Id);
+        Assert.Equal(["late"], after.Select(record => record.Record.Body));
+        Assert.Equal(["first"], one.Select(record => record.Record.Body));
+    }
+
+    [Fact]
     public async Task Migrate_LogRecord_HasAnIndexOfHostAndTime()
     {
         await using var database = await CreateAsync();
@@ -415,6 +463,12 @@ public class LogStoreTests(PostgresFixture postgres)
     private Task<NpgsqlDataSource> CreateAsync() => postgres.CreateMigratedDatabaseAsync(new StorageMigrations());
 
     private static Dictionary<string, string> Route(string route) => new() { ["http.route"] = route };
+
+    private static Dictionary<string, string> Stack(string frame) => new()
+    {
+        ["exception.type"] = "System.UnauthorizedAccessException",
+        ["exception.stacktrace"] = $"System.UnauthorizedAccessException: No\n   at Shop.Get() in D:\\Build\\{frame}",
+    };
 
     private static LogQuery Window() => new(_noon.AddHours(-1), _noon.AddHours(1), null, null, null, null, 100, null);
 

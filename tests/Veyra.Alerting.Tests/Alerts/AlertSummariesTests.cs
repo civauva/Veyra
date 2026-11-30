@@ -33,11 +33,13 @@ public class AlertSummariesTests
             [
                 (AlertRules.ErrorRate, 2),
                 (AlertRules.LatencyP95, 1),
+                (AlertRules.NPlusOne, 0),
                 (AlertRules.DiskSpace, 1),
                 (AlertRules.DiskFilling, 1),
                 (AlertRules.ContainerRestarts, 0),
                 (AlertRules.ContainerMemory, 0),
                 (AlertRules.AgentLoss, 0),
+                (AlertRules.NewIssue, 0),
                 (AlertRules.DatabaseBlocking, 0),
                 (AlertRules.DatabaseDeadlocks, 0),
                 (AlertRules.DatabaseLongQuery, 0),

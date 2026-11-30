@@ -20,4 +20,7 @@ internal enum SettingChangeKind
 
     /// <summary>A monitored system or agent was removed.</summary>
     Removed = 6,
+
+    /// <summary>All telemetry was cleared (VEY-59).</summary>
+    Cleared = 7,
 }

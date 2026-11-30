@@ -19,6 +19,19 @@ test.describe("Settings", () => {
     await expect(page.getByRole("link", { name: /Agents/ }).first()).toContainText("1 of 1 online");
   });
 
+  test("lists the code sources behind stack traces, in either look (VEY-118)", async ({ page }) => {
+    for (const look of ["console", "forecast"] as const) {
+      await answerApi(page, { look });
+      await page.goto("/settings?section=Code");
+
+      const card = page.getByRole("article", { name: "payments-gateway" });
+      await expect(card).toContainText("GitHub · shop/payments · main");
+      await expect(card).toContainText("Token kept");
+      await expect(page.getByRole("button", { name: "+ Add code source" })).toBeVisible();
+      expect(await scrollsSideways(page)).toBe(false);
+    }
+  });
+
   test("asks the server which settings to list for the section, the search, and the view", async ({ page }) => {
     // The server decides what is listed (VEY-67), so each choice must reach it.
     await answerApi(page, { look: "forecast" });
@@ -178,5 +191,36 @@ test.describe("Settings", () => {
 
     await expect(panel.getByRole("status")).toContainText("Cleared.");
     expect(cleared).toEqual({ confirm: "localhost" });
+  });
+
+  test("previews the weekly digest on the Email section, in either look and at every size (VEY-101)", async ({
+    page,
+  }) => {
+    for (const look of ["console", "forecast"] as const) {
+      await answerApi(page, { look });
+      await page.route("**/api/v1/digest/preview", (route) =>
+        route.fulfill({
+          json: {
+            from: "2026-11-23T08:00:00Z",
+            to: "2026-11-30T08:00:00Z",
+            subject: "[Veyra] Weekly digest, 23 Nov to 30 Nov 2026: 3 alerts raised, 1 job failing",
+            body:
+              "Veyra's week from Mon 23 Nov 08:00 to Mon 30 Nov 08:00 (UTC).\n\nAlerts\n" +
+              "production: 2 alerts raised (1 warning), 1 resolved.\nEvery alert of the week: " +
+              "https://veyra.example.com/alerts?from=2026-11-23T08%3A00%3A00.000Z&to=2026-11-30T08%3A00%3A00.000Z\n",
+            channels: ["On-call"],
+          },
+        }),
+      );
+      await page.goto("/settings?section=Email");
+
+      const panel = page.getByRole("region", { name: "Weekly digest preview" });
+      await panel.getByRole("button", { name: "Show the preview" }).click();
+
+      await expect(panel).toContainText("3 alerts raised, 1 job failing");
+      await expect(panel).toContainText("Goes to On-call.");
+      await expect(panel.getByLabel("The digest's text")).toContainText("Every alert of the week");
+      expect(await scrollsSideways(page)).toBe(false);
+    }
   });
 });

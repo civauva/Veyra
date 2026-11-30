@@ -1,4 +1,11 @@
 import type {
+  RouteCalls,
+  IssueDetails,
+  IssueItem,
+  IssueState,
+  CodeSource,
+  CodeSourceInput,
+  CodeView,
   About,
   Release,
   SettingChangeInput,
@@ -28,6 +35,7 @@ import type {
   DatabaseLive,
   DatabaseQueries,
   DatabaseQuery,
+  DigestPreview,
   LiveFilterValues,
   QuerySort,
   StorageView,
@@ -139,9 +147,16 @@ const antiforgeryHeader = "X-Veyra-Antiforgery";
  */
 let antiforgeryToken: string | null = null;
 
+/**
+ * The token being fetched, which a write waits for. Reads never wait: the app starts as soon as the session is known,
+ * and the token arrives beside its first reads (VEY-119).
+ */
+let antiforgeryPending: Promise<void> | null = null;
+
 /** Forgets the token, so tests start from a clean state. */
 export function resetAntiforgeryForTests(): void {
   antiforgeryToken = null;
+  antiforgeryPending = null;
 }
 
 interface RequestOptions {
@@ -167,6 +182,12 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 
   if (options.body !== undefined) {
     headers.set("Content-Type", "application/json");
+  }
+
+  if (method !== "GET" && antiforgeryPending) {
+    // A write right after the page opened waits for the token; a failed fetch leaves the write without it, and the
+    // server's refusal says so.
+    await antiforgeryPending.catch(() => undefined);
   }
 
   if (method !== "GET" && antiforgeryToken) {
@@ -212,6 +233,22 @@ async function refreshAntiforgery(): Promise<void> {
   const { token } = await request<{ token: string }>("/api/v1/session/antiforgery");
 
   antiforgeryToken = token;
+}
+
+/**
+ * Starts fetching the token without waiting for it: writes wait for it, reads do not (VEY-119).
+ */
+function prepareAntiforgery(): void {
+  const pending = refreshAntiforgery();
+
+  antiforgeryPending = pending;
+  void pending
+    .catch(() => undefined)
+    .finally(() => {
+      if (antiforgeryPending === pending) {
+        antiforgeryPending = null;
+      }
+    });
 }
 
 /**
@@ -345,7 +382,7 @@ export const api = {
   async currentSession(): Promise<Session | null> {
     try {
       const session = await request<Session>("/api/v1/session");
-      await refreshAntiforgery();
+      prepareAntiforgery();
 
       return session;
     } catch (error) {
@@ -361,6 +398,7 @@ export const api = {
   async signOut(): Promise<void> {
     await request<undefined>("/api/v1/session", { method: "DELETE" });
     antiforgeryToken = null;
+    antiforgeryPending = null;
   },
 
   /** One page of log records. */
@@ -442,6 +480,53 @@ export const api = {
 
     return request<Trace>(`/api/v1/traces/${encodeURIComponent(traceId)}${query ? `?${query}` : ""}`, { signal });
   },
+
+  /**
+   * What one service's requests called, route by route, from its newest traces in the window (VEY-99): its database
+   * statements and outgoing hosts, with the N+1s.
+   */
+  traceRoutes: (
+    service: string,
+    environment: string | null,
+    window: { from: string; to: string },
+    signal?: AbortSignal,
+  ) => {
+    const params = new URLSearchParams({ service, from: window.from, to: window.to });
+
+    if (environment) {
+      params.set("environment", environment);
+    }
+
+    return request<RouteCalls>(`/api/v1/traces/routes?${params}`, { signal });
+  },
+
+  /** The issues seen in a window, those with the most errors in it first (VEY-98, ADR 0036). */
+  issues: (
+    filters: { state: IssueState | "all"; environment: string | null; window: { from: string; to: string } },
+    signal?: AbortSignal,
+  ) => {
+    const params = new URLSearchParams({
+      state: filters.state.toLowerCase(),
+      from: filters.window.from,
+      to: filters.window.to,
+    });
+
+    if (filters.environment) {
+      params.set("environment", filters.environment);
+    }
+
+    return request<{ items: IssueItem[] }>(`/api/v1/issues?${params}`, { signal }).then((page) => page.items);
+  },
+
+  /** An issue with its figures of a window, its routes, and the log query of its errors. */
+  issue: (id: number, window: { from: string; to: string }, signal?: AbortSignal) =>
+    request<IssueDetails>(`/api/v1/issues/${encodeURIComponent(String(id))}?${new URLSearchParams(window)}`, {
+      signal,
+    }),
+
+  /** Resolves, ignores, or reopens an issue; Editors only. */
+  changeIssue: (id: number, action: "resolve" | "ignore" | "reopen") =>
+    request<IssueItem>(`/api/v1/issues/${encodeURIComponent(String(id))}/${action}`, { method: "POST" }),
 
   /** The home snapshot of one environment, or of all of them when `environment` is null. */
   home: (environment: string | null, signal?: AbortSignal) =>
@@ -758,9 +843,15 @@ export const api = {
   stopIgnoring: (id: string) =>
     request<undefined>(`/api/v1/alerts/ignores/${encodeURIComponent(id)}`, { method: "DELETE" }),
 
-  /** One alert with its timeline and the measure of its rule. */
-  alert: (id: string, signal?: AbortSignal) =>
-    request<AlertDetails>(`/api/v1/alerts/${encodeURIComponent(id)}`, { signal }),
+  /**
+   * One alert with its timeline and the measure of its rule, charted over a window (ADR 0022), or around the alert
+   * when the window is null.
+   */
+  alert: (id: string, window: { from: string; to: string } | null, signal?: AbortSignal) => {
+    const query = window ? `?${new URLSearchParams(window).toString()}` : "";
+
+    return request<AlertDetails>(`/api/v1/alerts/${encodeURIComponent(id)}${query}`, { signal });
+  },
 
   /** What surrounds an alert: the blocks it touches with their state, and the logs around it (ADR 0029). */
   alertContext: (id: string, signal?: AbortSignal) =>
@@ -847,6 +938,9 @@ export const api = {
   /** Deletes a notification channel and its history. */
   deleteChannel: (id: string) =>
     request<undefined>(`/api/v1/notification-channels/${encodeURIComponent(id)}`, { method: "DELETE" }),
+
+  /** The weekly digest as it would go out now (ADR 0037). Admins only. */
+  digestPreview: (signal?: AbortSignal) => request<DigestPreview>("/api/v1/digest/preview", { signal }),
 
   /** Sends a test message to a stored channel. */
   testChannel: (id: string) =>
@@ -1135,4 +1229,41 @@ export const api = {
   /** Removes a PostgreSQL server; the data it sent stays until retention removes it. */
   deletePostgresServer: (id: string) =>
     request<undefined>(`/api/v1/postgres-servers/${encodeURIComponent(id)}`, { method: "DELETE" }),
+
+  /** Every code source, by service, without tokens (ADR 0034). */
+  codeSources: (signal?: AbortSignal) =>
+    request<{ items: CodeSource[] }>("/api/v1/code-sources", { signal }).then((page) => page.items),
+
+  /** Adds a code source; Admins only. */
+  createCodeSource: (input: CodeSourceInput) =>
+    request<CodeSource>("/api/v1/code-sources", { method: "POST", body: input }),
+
+  /** Changes a code source; a null token keeps the stored one, an empty one removes it. */
+  updateCodeSource: (id: string, input: CodeSourceInput) =>
+    request<CodeSource>(`/api/v1/code-sources/${encodeURIComponent(id)}`, { method: "PUT", body: input }),
+
+  /** Removes a code source. */
+  deleteCodeSource: (id: string) =>
+    request<undefined>(`/api/v1/code-sources/${encodeURIComponent(id)}`, { method: "DELETE" }),
+
+  /**
+   * The lines around a stack frame, read by the server from the service's repository (ADR 0034). A failure is an
+   * `ApiError` whose body's `outcome` says why.
+   */
+  code: (
+    frame: { service: string; file: string; line: number; method: string | null; revision: string | null },
+    signal?: AbortSignal,
+  ) => {
+    const params = new URLSearchParams({ service: frame.service, file: frame.file, line: String(frame.line) });
+
+    if (frame.method) {
+      params.set("method", frame.method);
+    }
+
+    if (frame.revision) {
+      params.set("revision", frame.revision);
+    }
+
+    return request<CodeView>(`/api/v1/code?${params}`, { signal });
+  },
 };

@@ -257,6 +257,34 @@ public class NotificationMessagesTests
     }
 
     [Theory]
+    [InlineData(AlertSeverity.Caution, 1, "Caution: payments-gateway: a new issue, #42 TimeoutException (production)")]
+    [InlineData(
+        AlertSeverity.Warning,
+        2,
+        "Warning: payments-gateway: issue #42 TimeoutException came back after it was resolved (production)")]
+    public void For_NewIssue_NamesTheServiceAndTheIssue(AlertSeverity severity, double value, string expected)
+    {
+        var alert = Alert() with
+        {
+            Rule = "new-issue",
+            Severity = severity,
+            Subject = new AlertSubject(AlertBlockKind.Service, "payments-gateway", "#42 TimeoutException"),
+            Value = value,
+            Peak = value,
+            Threshold = 1,
+            Window = TimeSpan.FromHours(24),
+        };
+
+        var opened = Event(AlertEventKind.Opened, value) with { Severity = severity };
+
+        var message = NotificationMessages.For(opened, alert, _site);
+        var body = NotificationMessages.ToEmailBody(message, "On-call");
+
+        Assert.StartsWith(expected, message.Text, StringComparison.Ordinal);
+        Assert.Contains("#42 TimeoutException", body, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("db-backup-age", "shop", 31 * 3600, "Warning: SQL Server sql-prod-01: shop has no backup for 1 d 7 h (production)")]
     [InlineData("db-long-query", "shop", 840, "Warning: SQL Server sql-prod-01: a query in shop has run for 14 min (production)")]
     [InlineData("db-blocking", null, 3, "Warning: SQL Server sql-prod-01: 3 sessions blocked for 5 min (production)")]
@@ -451,6 +479,32 @@ public class NotificationMessagesTests
 
     private static AlertEvent Event(AlertEventKind kind, double value) =>
         new(1, Alert().Id, kind, AlertSeverity.Warning, value, _opened);
+
+    [Fact]
+    public void For_NPlusOne_NamesTheServiceTheRouteAndTheRepeats()
+    {
+        var alert = Alert() with
+        {
+            Rule = "n-plus-one",
+            Severity = AlertSeverity.Caution,
+            Subject = new AlertSubject(AlertBlockKind.Service, "shop-api", "GET /orders · SELECT customers"),
+            Value = 24,
+            Peak = 24,
+            Threshold = 10,
+            Window = TimeSpan.FromMinutes(15),
+        };
+
+        var opened = Event(AlertEventKind.Opened, 24) with { Severity = AlertSeverity.Caution };
+
+        var message = NotificationMessages.For(opened, alert, _site);
+        var body = NotificationMessages.ToEmailBody(message, "On-call");
+
+        Assert.StartsWith(
+            "Caution: shop-api runs one query 24 times in a request: GET /orders · SELECT customers",
+            message.Text,
+            StringComparison.Ordinal);
+        Assert.Contains("24 calls in one request", body, StringComparison.Ordinal);
+    }
 
     private static AlertState Alert() => new(
         Id: new Guid("0193a2b4-5c6d-7e8f-9a0b-1c2d3e4f5a6b"),

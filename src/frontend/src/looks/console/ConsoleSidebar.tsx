@@ -48,6 +48,7 @@ const icons: Partial<Record<RouteId, ConsoleIconName>> = {
   databases: "database",
   jobs: "jobs",
   incidents: "incidents",
+  issues: "issues",
   alerts: "alerts",
   integrations: "integrations",
   keys: "keys",

@@ -24,11 +24,13 @@ import {
 export const ruleOrder: AlertRule[] = [
   "error-rate",
   "latency-p95",
+  "n-plus-one",
   "disk-space",
   "disk-filling",
   "container-restarts",
   "container-memory",
   "agent-loss",
+  "new-issue",
   "db-blocking",
   "db-deadlocks",
   "db-long-query",
@@ -161,6 +163,10 @@ export function ruleName(rule: AlertRule): string {
       return "SQL Agent job";
     case "agent-loss":
       return "Agent losing telemetry";
+    case "n-plus-one":
+      return "N+1 queries";
+    case "new-issue":
+      return "New or regressed issue";
     case "db-connections":
       return "Connections";
     case "db-wraparound":
@@ -236,6 +242,10 @@ export function formatMeasure(rule: AlertRule, value: number): string {
       return value >= 1 ? "failed" : "succeeded";
     case "agent-loss":
       return count(value, "time");
+    case "n-plus-one":
+      return `${count(value, "call")} in one request`;
+    case "new-issue":
+      return value >= 2 ? "came back" : "new";
     case "db-connections":
     case "db-wraparound":
       return formatDiskShare(value);
@@ -301,6 +311,12 @@ export function alertTitle(rule: AlertRule, subject: Subject, value: number, res
       return `${server}: ${subject.part ?? "a database"} ${resolved ? "had" : "has"} no full backup for ${formatSpan(value)}`;
     case "agent-loss":
       return `The Veyra agent on ${subject.name} ${resolved ? "was" : "is"} losing telemetry`;
+    case "n-plus-one":
+      return `${subject.name} ${resolved ? "ran" : "runs"} one query ${count(value, "time")} in a request: ${subject.part ?? ""}`;
+    case "new-issue":
+      return value >= 2
+        ? `${subject.name}: issue ${subject.part ?? ""} came back after it was resolved`
+        : `${subject.name}: a new issue, ${subject.part ?? ""}`;
     case "db-agent-job":
       return `${server}: SQL Agent job ${subject.part ?? ""} ${resolved ? "had failed" : "failed"}`;
     case "db-connections":
@@ -363,6 +379,10 @@ export function ruleSummary(rule: AlertRule, threshold: number, windowSeconds: n
       return "SQL Agent job · the last run failed";
     case "agent-loss":
       return `Agent losing telemetry · refused or dropped in ${minutes} min`;
+    case "n-plus-one":
+      return `N+1 queries · one statement ${count(threshold, "time")} or more in a request`;
+    case "new-issue":
+      return "New or regressed issue · first seen, or back, in the last day";
     case "db-connections":
       return `Connections · above ${formatDiskShare(threshold)} of the maximum`;
     case "db-wraparound":
@@ -417,6 +437,10 @@ export function ruleSentence(
       return `Built-in rule: ${word} when the last run of a SQL Agent job failed. The next successful run clears it.`;
     case "agent-loss":
       return `Built-in rule: ${word} when a Veyra agent refuses or drops telemetry. It clears after ${minutes} minutes without a loss.`;
+    case "n-plus-one":
+      return `Built-in rule, off at first: a caution when one request of a route runs the same database statement ${count(threshold, "time")} or more. It reads the newest traces every 5 minutes and clears when the repeats are gone.`;
+    case "new-issue":
+      return "Built-in rule: a caution for an issue first seen in the last day, a warning for one that came back after it was resolved. It clears when the issue is resolved or ignored, or after the day.";
     case "db-connections":
       return `Built-in rule: ${word} when ${formatDiskShare(threshold)} or more of the server's maximum connections are in use.`;
     case "db-wraparound":
@@ -466,6 +490,10 @@ export function ruleMeasures(rule: AlertRule, windowSeconds: number): string {
       return "The last run of a SQL Agent job";
     case "agent-loss":
       return `Times a Veyra agent refused or dropped telemetry in ${minutes} minutes`;
+    case "n-plus-one":
+      return "The most calls of one database statement in one request of a route";
+    case "new-issue":
+      return "Whether an issue is new, or came back after it was resolved";
     case "db-connections":
       return "Connections in use of a server's maximum (PostgreSQL)";
     case "db-wraparound":

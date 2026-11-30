@@ -5,7 +5,9 @@ import { lookOptions, useLookChoice, type LookOption } from "../../../account/us
 import type { Setting } from "../../../api/types";
 import { AgentsPanel } from "../../../settings/AgentsPanel";
 import { ClearTelemetry } from "../../../settings/ClearTelemetry";
+import { CodeSources } from "../../../settings/CodeSources";
 import { DatabaseMonitoring } from "../../../settings/DatabaseMonitoring";
+import { DigestPreview } from "../../../settings/DigestPreview";
 import { ReviewDialog } from "../../../settings/ReviewDialog";
 import { SettingControl, SettingField, SettingNote, type SettingEdit } from "../../../settings/SettingField";
 import { sectionInfo, sectionSummary } from "../../../settings/settingSections";
@@ -206,6 +208,10 @@ function SectionBody({ editor }: { editor: SettingsEditor }) {
     return <AgentsPanel />;
   }
 
+  if (plain && section === "Code") {
+    return <CodeSources />;
+  }
+
   if (plain && section === "System" && page) {
     return (
       <section className="cn-card" aria-labelledby="st-system">
@@ -238,6 +244,7 @@ function SectionBody({ editor }: { editor: SettingsEditor }) {
         />
       ))}
       {plain && section === "Data" && <ClearTelemetry />}
+      {plain && section === "Email" && <DigestPreview />}
       {query && shown.length === 0 && <p className="cn-empty">No setting matches “{query}”.</p>}
     </>
   );

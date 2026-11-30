@@ -21,6 +21,10 @@ internal sealed class UnconfiguredSpanStore : ISpanWriter, ITraceSearch
         throw new InvalidOperationException(StorageHealthCheck.NotConfiguredMessage);
 
     /// <inheritdoc />
+    public Task<RouteCalls> RouteCallsAsync(TraceQuery query, int maxRequests, CancellationToken cancellationToken) =>
+        throw new InvalidOperationException(StorageHealthCheck.NotConfiguredMessage);
+
+    /// <inheritdoc />
     public Task<IReadOnlyList<TraceServiceCount>> ServicesAsync(
         TraceQuery query,
         CancellationToken cancellationToken) =>

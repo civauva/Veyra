@@ -177,6 +177,13 @@ public sealed class AlertingOptionsRules : OptionsRules<AlertingOptions>
             notifications.SendTimeout > TimeSpan.Zero,
             _prefix + "Notifications:SendTimeout must be positive.");
         yield return (notifications.BatchSize >= 1, _prefix + "Notifications:BatchSize must be at least 1.");
+
+        var digest = options.Digest;
+        yield return (Enum.IsDefined(digest.Day), _prefix + "Digest:Day must be a day of the week.");
+        yield return (digest.Hour is >= 0 and <= 23, _prefix + "Digest:Hour must be from 0 to 23.");
+        yield return (
+            digest.HasKnownZone(),
+            _prefix + "Digest:TimeZone must be UTC or an IANA time zone, such as Europe/Berlin.");
         yield return (
             notifications.Smtp.Port is >= 1 and <= 65535,
             _prefix + "Notifications:Smtp:Port must be between 1 and 65535.");

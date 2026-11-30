@@ -124,4 +124,40 @@ test.describe("Traces", () => {
       /\/traces\/5b8efff798038103d269b633813fc60c\?at=/,
     );
   });
+
+  test("names an N+1 on a trace, marks its spans, and goes to the first run (VEY-99)", async ({ page }) => {
+    await answerApi(page, { look: "console" });
+    await page.goto(`/traces/${checkoutId}`);
+
+    const notice = page.getByRole("status").filter({ hasText: "N+1" });
+    await expect(notice).toContainText("SELECT payments.customer ran 12 times under POST /payments");
+    await expect(page.getByRole("list", { name: "Spans" })).toContainText("N+1, 12 times");
+
+    await notice.getByRole("button", { name: "Show the first run" }).click();
+    await expect(page.getByRole("button", { name: /^SELECT payments.customer/, pressed: true })).toBeVisible();
+  });
+
+  test("shows where a service's requests spend their time in the Advanced view (VEY-99)", async ({ page }) => {
+    await answerApi(page, { look: "console" });
+    await page.goto("/metrics/services/payments-gateway?environment=production");
+
+    const panel = page.getByRole("region", { name: "Where requests spend their time" });
+    const route = panel.getByRole("article", { name: "POST /checkout/confirm" });
+    await expect(route.getByRole("row", { name: /SELECT payments.customer/ })).toContainText("N+1");
+    await expect(route.getByRole("table", { name: "Other hosts" })).toContainText("psp.example.com");
+    await expect(route.getByRole("link", { name: "POST /checkout/confirm" })).toHaveAttribute(
+      "href",
+      /attribute=http.route%3A%2Fcheckout%2Fconfirm/,
+    );
+  });
+
+  test("names a service's N+1 and how to fix it in the Simple view (VEY-99)", async ({ page }) => {
+    await answerApi(page, { look: "console", view: "simple" });
+    await page.goto("/metrics/services/payments-gateway?environment=production");
+
+    await expect(page.getByRole("status").filter({ hasText: "N+1" })).toContainText(
+      "one request ran SELECT payments.customer 12 times",
+    );
+    await expect(page.getByRole("region", { name: "Where requests spend their time" })).toHaveCount(0);
+  });
 });

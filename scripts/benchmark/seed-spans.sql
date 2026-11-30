@@ -47,16 +47,19 @@ root AS (
 position (pos, parent, service, kind, name, starts_at, lasts, fails, attributes) AS (
     VALUES
         (0, NULL, NULL, 2, NULL, 0.0, 1.0, true, NULL::jsonb),
-        (1, 0, NULL, 3, 'GET identity /tokens/introspect', 0.02, 0.12, false, '{}'),
+        (1, 0, NULL, 3, 'GET identity /tokens/introspect', 0.02, 0.12, false, '{"server.address": "identity"}'),
         (2, 1, 'identity', 2, 'GET /tokens/introspect', 0.025, 0.11, false, '{"http.route": "/tokens/introspect"}'),
-        (3, 2, 'identity', 3, 'SELECT identity.tokens', 0.03, 0.05, false, '{"db.system": "postgresql"}'),
-        (4, 0, NULL, 3, 'POST payments-gateway /payments', 0.16, 0.8, true, '{}'),
+        (3, 2, 'identity', 3, 'SELECT identity.tokens', 0.03, 0.05, false,
+         '{"db.system": "postgresql", "db.query.summary": "SELECT identity.tokens"}'),
+        (4, 0, NULL, 3, 'POST payments-gateway /payments', 0.16, 0.8, true, '{"server.address": "payments-gateway"}'),
         (5, 4, 'payments-gateway', 2, 'POST /payments', 0.165, 0.79, true, '{"http.route": "/payments"}'),
-        (6, 5, 'payments-gateway', 3, 'SELECT payments.customer', 0.17, 0.04, false, '{"db.system": "postgresql"}'),
-        (7, 5, 'payments-gateway', 3, 'POST psp-client /authorize', 0.22, 0.65, true, '{}'),
+        (6, 5, 'payments-gateway', 3, 'SELECT payments.customer', 0.17, 0.04, false,
+         '{"db.system": "postgresql", "db.query.summary": "SELECT payments.customer"}'),
+        (7, 5, 'payments-gateway', 3, 'POST psp-client /authorize', 0.22, 0.65, true,
+         '{"server.address": "psp-client"}'),
         (8, 7, 'psp-client', 2, 'POST /authorize', 0.225, 0.64, true, '{"http.route": "/authorize"}'),
         (9, 5, 'payments-gateway', 3, 'INSERT payments.payment_attempts', 0.88, 0.05, false,
-         '{"db.system": "postgresql"}')
+         '{"db.system": "postgresql", "db.query.summary": "INSERT payments.payment_attempts"}')
 )
 INSERT INTO storage.span
     (trace_id, span_id, parent_span_id, name, kind, start_time, duration_us, status, status_message, service_name,

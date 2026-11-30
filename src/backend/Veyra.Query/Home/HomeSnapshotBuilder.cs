@@ -127,6 +127,12 @@ internal sealed class HomeSnapshotBuilder(
         };
     }
 
+    /// <summary>
+    /// Forgets the expected load worked out from history, so the next snapshot reads the history again: after "Clear
+    /// all telemetry" the history is gone (VEY-59).
+    /// </summary>
+    public void Forget() => _expected.Clear();
+
     private async Task<ExpectedLoad> ExpectedAsync(
         DateTimeOffset hour,
         string? environment,

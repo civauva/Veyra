@@ -3,6 +3,7 @@ import { type RefObject, useEffect, useId, useRef, useState } from "react";
 import type { ChartLine } from "../api/types";
 import { formatClock } from "../logs/format";
 import { localDay } from "../time/zone";
+import "../ui/chartTip.css";
 
 /** One line to draw, with its colour. */
 export interface ChartSeries {

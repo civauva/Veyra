@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Veyra.Core.Maintenance;
 
 namespace Veyra.Query.Tests;
 
@@ -19,6 +20,18 @@ public class QueryServiceCollectionExtensionsTests
 
         Assert.Equal(1_000, options.MaxPageSize);
         Assert.Equal(100_000, options.MaxExportRecords);
+    }
+
+    [Fact]
+    public void AddVeyraQuery_ClearingTelemetry_ForgetsWhatTheModuleKeptOfIt()
+    {
+        var services = new ServiceCollection().AddVeyraQuery(new ConfigurationBuilder().Build());
+
+        // The home, the block relations, and the plan regressions keep what they read for a while (VEY-59).
+        Assert.Contains(
+            services,
+            service => service.ServiceType == typeof(ITelemetryClearer)
+                && service.ImplementationType == typeof(QueryCaches));
     }
 
     [Theory]

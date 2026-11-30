@@ -18,6 +18,9 @@ namespace Veyra.Query.Traces.Api;
 /// <param name="Cause">
 /// The failed span none of whose children failed, spans with an exception first; null when nothing failed.
 /// </param>
+/// <param name="Repeats">
+/// The N+1s of the trace (VEY-99): a database statement that ran ten or more times under one span, the longest first.
+/// </param>
 public sealed record TraceSummaryResponse(
     DateTimeOffset Start,
     double DurationMs,
@@ -27,4 +30,5 @@ public sealed record TraceSummaryResponse(
     IReadOnlyList<string> MissingParentServices,
     IReadOnlyList<TraceShareResponse> Services,
     IReadOnlyList<string> CriticalPath,
-    string? Cause);
+    string? Cause,
+    IReadOnlyList<RepeatResponse> Repeats);

@@ -47,6 +47,10 @@ Do not re-open these without a new ADR (see section 7).
 | Ignoring alerts | Ignore a line or a rule on a target, with an end; everywhere is the rule's switch | `docs/adr/0031` |
 | Watching agents | Agents ship warnings only; their lines are Advanced; a rule alerts when one loses telemetry | `docs/adr/0032` |
 | Server totals | A database server's running totals restart only when they fall, not on an agent restart | `docs/adr/0033` |
+| Trace insights | N+1 in a trace; a service's statements and hosts per route from its newest traces | `docs/adr/0035` |
+| Issues | Errors grouped by service, type, and function as they arrive; regressions after a release | `docs/adr/0036` |
+| Code sources | Services mapped to repositories; the server reads a frame's code; `stack:` terms | `docs/adr/0034` |
+| Weekly digest | Email channels opt in; built once a week, stored, sent through its own outbox rows | `docs/adr/0037` |
 | Monitoring scope | Targets, supported versions, and retention | `docs/architecture/monitoring-scope.md` |
 | Tech stack | Libraries and tools beyond the ADRs | `docs/architecture/tech-stack.md` |
 

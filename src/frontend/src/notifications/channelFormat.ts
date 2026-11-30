@@ -95,6 +95,7 @@ export function toggledInput(channel: NotificationChannel, enabled: boolean): Ch
     sendResolved: channel.sendResolved,
     webhookUrl: null,
     emailRecipients: channel.emailRecipients,
+    sendDigest: channel.sendDigest,
   };
 }
 

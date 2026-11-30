@@ -39,6 +39,10 @@ supersedes the old one and update both status lines.
 | [0031](0031-ignoring-alerts.md) | Ignoring an alert on one line, on one target, or everywhere | Accepted |
 | [0032](0032-veyra-watches-its-agents.md) | Veyra watches its agents, so people do not have to | Accepted |
 | [0033](0033-server-totals-restart-when-they-fall.md) | A database server's running totals restart only when they fall | Accepted |
+| [0035](0035-trace-insights.md) | Trace insights: N+1 queries and where a route's time goes | Accepted |
+| [0036](0036-issues.md) | Issues: errors grouped by kind and place, and regressions after a release | Accepted |
+| [0034](0034-code-sources.md) | Code sources: the code around a stack frame, and how often it failed there | Accepted |
+| [0037](0037-weekly-digest.md) | The weekly digest: alerts, job runs, and Veyra's own use, by email once a week | Accepted |
 
 ## Template
 

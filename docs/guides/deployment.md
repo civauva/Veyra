@@ -165,9 +165,11 @@ without a restart ([ADR 0017](../adr/0017-settings-in-the-admin-ui.md)).
 - **Secrets.** The SMTP password set on the screen is stored encrypted with the keys in the `veyra-keys` volume and
   is never shown again. Back up that volume with the database (see [Backups](#backups)).
 - **Clear all telemetry.** At the end of the Data section, an Admin can delete every log, metric, trace, SQL Server
-  activity record, and alert at once, for example after testing. Users, settings, agents, monitored servers,
-  ingestion keys, and notification channels stay, and monitoring carries on from empty. The Admin types the site's
-  host name to confirm; Veyra's log records who cleared and when. It cannot be undone, except from a backup.
+  activity record, job run, alert, and incident at once, for example after testing. Users, settings, agents,
+  monitored servers, ingestion keys, notification channels, code sources, and saved views stay, and monitoring
+  carries on from empty: the home, the Overview, and incidents read afresh at once. The Admin types the site's host
+  name to confirm. The Data section's history keeps who cleared and when, and so does Veyra's log. It cannot be
+  undone, except from a backup.
 - **Outside the screen.** The database connection, the ports, and `VEYRA_REMOVE_SECOND_FACTOR` stay in
   `deploy/.env`, because they are needed before the database can be read or when nobody can sign in. The screen's
   System section shows them read-only.
@@ -219,6 +221,11 @@ DEPLOY_HOST=my-server bash scripts/deploy.sh [branch-or-tag]
 - It writes the proxy's site file, `/opt/edge/sites/veyra.caddy` (`EDGE_SITES` changes the folder), validates the
   proxy's configuration, reloads it, and waits until the site answers over HTTPS. Once, as root on the server:
   `touch /opt/edge/sites/veyra.caddy`, then `chown <user> /opt/edge/sites/veyra.caddy`.
+- The site sends the app to `veyra-web:8080`, OTLP over HTTP (`/v1/logs`, `/v1/metrics`, `/v1/traces`) to
+  `veyra-web:4318`, and OTLP over gRPC (`/opentelemetry.proto.collector.*`) to `veyra-web:4317` as `h2c`, since
+  that port speaks HTTP/2 only. Once the site answers, the script sends an export without a key over gRPC and expects
+  gRPC's own answer; a proxy that sends gRPC to the web port answers `426 Upgrade Required`, and the script stops
+  with exit code 4 (VEY-110).
 - The server's `.env` lives in `/opt/veyra` (`DEPLOY_DIR`) and never leaves it. On the first run the script puts
   `deploy/.env.example` there and stops; fill it in on the server and run the script again.
 

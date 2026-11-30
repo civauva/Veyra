@@ -12,6 +12,9 @@ namespace Veyra.Alerting.Notifications;
 /// <param name="options">The Alerting settings with the SMTP server and the time limit per try.</param>
 internal sealed class EmailSender(IOptionsMonitor<AlertingOptions> options)
 {
+    /// <summary>What every subject starts with, so mail rules can sort Veyra's emails.</summary>
+    public const string SubjectPrefix = "[Veyra] ";
+
     /// <summary>Sends one message to every recipient in one email.</summary>
     /// <param name="recipients">The addresses.</param>
     /// <param name="channelName">The channel's name, named in the email so readers know where it came from.</param>
@@ -24,8 +27,28 @@ internal sealed class EmailSender(IOptionsMonitor<AlertingOptions> options)
         NotificationMessage message,
         CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(recipients);
         ArgumentNullException.ThrowIfNull(message);
+
+        return await SendAsync(
+            recipients,
+            SubjectPrefix + message.Text,
+            NotificationMessages.ToEmailBody(message, channelName),
+            cancellationToken);
+    }
+
+    /// <summary>Sends one plain-text email to every recipient, such as the weekly digest (ADR 0037).</summary>
+    /// <param name="recipients">The addresses.</param>
+    /// <param name="subject">The subject, as it is sent.</param>
+    /// <param name="body">The body.</param>
+    /// <param name="cancellationToken">Cancels the try when Veyra stops.</param>
+    /// <returns>How the try ended. Never throws for SMTP or network failures.</returns>
+    public async Task<SendResult> SendAsync(
+        IReadOnlyList<string> recipients,
+        string subject,
+        string body,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(recipients);
 
         var settings = options.CurrentValue.Notifications;
         var smtp = settings.Smtp;
@@ -43,8 +66,8 @@ internal sealed class EmailSender(IOptionsMonitor<AlertingOptions> options)
             email.To.Add(MailboxAddress.Parse(recipient));
         }
 
-        email.Subject = "[Veyra] " + message.Text;
-        email.Body = new TextPart("plain") { Text = NotificationMessages.ToEmailBody(message, channelName) };
+        email.Subject = subject;
+        email.Body = new TextPart("plain") { Text = body };
 
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(settings.SendTimeout);

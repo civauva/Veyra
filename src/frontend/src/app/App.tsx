@@ -1,3 +1,4 @@
+import { Suspense, type ComponentType } from "react";
 import { Navigate, Route, Routes } from "react-router";
 
 import { SetupScreen } from "../auth/SetupScreen";
@@ -45,9 +46,9 @@ export function App() {
                 const Screen = screenOf(look, route);
 
                 return route.path === "/" ? (
-                  <Route key={route.id} index element={<Screen />} />
+                  <Route key={route.id} index element={<Opened screen={Screen} />} />
                 ) : (
-                  <Route key={route.id} path={route.path} element={<Screen />} />
+                  <Route key={route.id} path={route.path} element={<Opened screen={Screen} />} />
                 );
               })}
             <Route path="*" element={<Navigate to="/" replace />} />
@@ -56,4 +57,18 @@ export function App() {
       );
     }
   }
+}
+
+/**
+ * A screen inside the look's shell. Screens other than the home load their code when first opened (VEY-119); until it
+ * arrives, the shell stays and the screen's place says it is opening.
+ *
+ * @param props.screen - The screen to show.
+ */
+function Opened({ screen: Screen }: { screen: ComponentType }) {
+  return (
+    <Suspense fallback={<p className="app-loading">Opening…</p>}>
+      <Screen />
+    </Suspense>
+  );
 }

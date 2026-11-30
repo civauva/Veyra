@@ -2,13 +2,13 @@ import type { AgentsSummary, SettingSection, SettingsPage } from "../api/types";
 import { describeValue } from "./settingsFormat";
 
 /**
- * Where the screen is: one of the sections; Databases or Agents, which manage what Veyra watches (ADR 0019); or
- * System, which shows what is set where Veyra is installed.
+ * Where the screen is: one of the sections; Databases or Agents, which manage what Veyra watches (ADR 0019); Code,
+ * the repositories that explain stack traces (ADR 0034); or System, which shows what is set where Veyra is installed.
  */
-export type SectionId = SettingSection | "Databases" | "Agents" | "System";
+export type SectionId = SettingSection | "Databases" | "Agents" | "Code" | "System";
 
 /** The sections that hold no settings but pages of their own, shown in either view. */
-export const pageSections: SectionId[] = ["Databases", "Agents"];
+export const pageSections: SectionId[] = ["Databases", "Agents", "Code"];
 
 /** What the Database monitoring and Agents sections summarise: the server's counts of servers and agents. */
 export type Watched = AgentsSummary;
@@ -57,9 +57,15 @@ export const sections: SectionInfo[] = [
       "The agents that read your databases for Veyra: the official OpenTelemetry Collector, set up and configured by Veyra.",
   },
   {
+    id: "Code",
+    title: "Code sources",
+    intro:
+      "Each service's repository, so a frame of its stack traces in Logs shows its code and how often it failed there.",
+  },
+  {
     id: "Email",
     title: "Notifications and email",
-    intro: "The email server every email channel sends through, and how queued messages are sent.",
+    intro: "The email server every email channel sends through, how queued messages are sent, and the weekly digest.",
   },
   {
     id: "Security",
@@ -149,6 +155,8 @@ export function sectionSummary(id: SectionId, page: SettingsPage, watched: Watch
 
       return watched.agents === 0 ? "No agent yet" : `${watched.agentsOnline} of ${watched.agents} online`;
     }
+    case "Code":
+      return "Repositories behind stack traces";
     case "Email":
       return value("Veyra:Alerting:Notifications:Smtp:Host")?.value || "No email server";
     case "Security":

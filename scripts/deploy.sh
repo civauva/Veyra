@@ -65,12 +65,15 @@ echo "Starting Veyra..."
 compose="docker compose -p veyra -f docker-compose.yml -f docker-compose.edge.yml"
 remote "cd '$dir' && $compose up -d --no-build --remove-orphans"
 
-# The site: the app on veyra-web:8080, OTLP over HTTP on veyra-web:4318. Validated before the reload; an invalid file
-# leaves the proxy on its old configuration.
+# The site: the app on veyra-web:8080, OTLP over HTTP on veyra-web:4318, and OTLP over gRPC on veyra-web:4317, which
+# speaks HTTP/2 only, so the proxy reaches it as h2c (VEY-110). Validated before the reload; an invalid file leaves the
+# proxy on its old configuration.
 site="# Veyra ($dir), written by scripts/deploy.sh.
 $domain {
 	@otlp path /v1/logs /v1/metrics /v1/traces
 	reverse_proxy @otlp veyra-web:4318
+	@otlpgrpc path /opentelemetry.proto.collector.*
+	reverse_proxy @otlpgrpc h2c://veyra-web:4317
 	reverse_proxy veyra-web:8080
 }"
 
@@ -84,10 +87,26 @@ else
   exit 3
 fi
 
+# OTLP over gRPC must reach Veyra through the proxy (VEY-110). An export without a key answers as gRPC does, with
+# HTTP 200, a gRPC content type, and the status Unauthenticated. A proxy that sends it to the web port answers 426
+# Upgrade Required instead, and senders lose all their telemetry without a word.
+grpc_answers() {
+  curl -sS -o /dev/null -X POST -H "content-type: application/grpc" --data-binary "" \
+    -w "%{http_code} %{content_type}" "https://$domain/opentelemetry.proto.collector.logs.v1.LogsService/Export"
+}
+
 echo "Waiting for https://$domain ..."
 for _ in $(seq 1 30); do
   if curl -fsS -o /dev/null "https://$domain/"; then
-    echo "Veyra $commit runs at https://$domain"
+    answer=$(grpc_answers || true)
+
+    if [ "${answer%%;*}" != "200 application/grpc" ]; then
+      echo "Veyra $commit runs at https://$domain, but OTLP over gRPC through the proxy answered: $answer"
+      echo "Expected 200 application/grpc. Check the gRPC route in $sites/veyra.caddy."
+      exit 4
+    fi
+
+    echo "Veyra $commit runs at https://$domain, with OTLP over gRPC and HTTP"
     exit 0
   fi
   sleep 5

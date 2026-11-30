@@ -476,6 +476,129 @@ internal sealed class SpanStore(NpgsqlDataSource dataSource, IOptionsMonitor<Sto
         return command;
     }
 
+    /// <inheritdoc />
+    /// <remarks>
+    /// Reads the service's newest server spans of the window through its service index, then its client spans of
+    /// those traces through the trace index, so the cost has the bound of the requests read however busy the window
+    /// was (ADR 0035).
+    /// </remarks>
+    public async Task<RouteCalls> RouteCallsAsync(
+        TraceQuery query,
+        int maxRequests,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+
+        await using var command = CreateRouteCallsCommand(query, maxRequests);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var calls = new List<RouteCall>();
+        var requests = 0;
+
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            requests = reader.GetInt32(0);
+
+            // A window without client spans still answers one row, with how many requests were read.
+            if (reader.IsDBNull(1))
+            {
+                continue;
+            }
+
+            calls.Add(new RouteCall(
+                reader.GetString(1),
+                reader.IsDBNull(2) ? null : reader.GetString(2),
+                reader.GetBoolean(3) ? RouteCallKind.Database : RouteCallKind.Http,
+                reader.GetString(4),
+                reader.GetInt32(5),
+                reader.GetInt32(6),
+                reader.GetInt32(7),
+                reader.GetInt32(8),
+                TimeSpan.FromMicroseconds(reader.GetInt64(9)),
+                TimeSpan.FromMicroseconds(reader.GetInt64(10))));
+        }
+
+        return new RouteCalls(requests, calls);
+    }
+
+    /// <summary>
+    /// Builds the statement behind <see cref="RouteCallsAsync"/>: the service's newest requests, its server spans
+    /// whether a trace starts with them or another service called it, then its own client spans of the same trace
+    /// while each request ran, grouped by route and by statement or host, the longest together first.
+    /// </summary>
+    /// <param name="query">The window, the service, and the environment.</param>
+    /// <param name="maxRequests">The most requests read.</param>
+    /// <returns>The command; the caller disposes it.</returns>
+    internal NpgsqlCommand CreateRouteCallsCommand(TraceQuery query, int maxRequests)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+
+        var command = dataSource.CreateCommand();
+        var requests = new StringBuilder("kind = 2 AND start_time >= $1 AND start_time < $2");
+        command.Parameters.AddWithValue(query.From);
+        command.Parameters.AddWithValue(query.To);
+        requests.Append(Condition(command, "service_name = ANY({0})", (query.Services ?? []).ToArray()));
+
+        if (query.Environments is { Count: > 0 } environments)
+        {
+            requests.Append(Condition(command, "environment = ANY({0})", environments.ToArray()));
+        }
+
+        command.Parameters.AddWithValue(maxRequests);
+        var limit = command.Parameters.Count;
+        command.Parameters.AddWithValue(query.To + _traceMargin);
+        var to = command.Parameters.Count;
+
+        // A client span is a database call when it carries any database attribute, in the old or the new conventions;
+        // otherwise it is a call to the host it names. Only the service's own client spans count, and only while the
+        // request ran, so a service called twice in one trace does not count the other call's work, and the work of
+        // the services it called stays theirs. The window function counts each target's calls per request.
+        command.CommandText =
+            $"""
+            WITH requests AS (
+                SELECT trace_id, span_id, service_name, start_time,
+                       start_time + make_interval(secs => duration_us / 1000000.0) AS ends_at,
+                       coalesce(attributes ->> 'http.route', '(none)') AS route,
+                       coalesce(attributes ->> 'http.request.method', attributes ->> 'http.method') AS method
+                FROM storage.span
+                WHERE {requests}
+                ORDER BY start_time DESC
+                LIMIT ${limit}),
+            routes AS (SELECT route, method, count(*)::int AS requests FROM requests GROUP BY 1, 2),
+            calls AS (
+                SELECT r.route, r.method, r.span_id AS request, s.duration_us, d.database,
+                       CASE WHEN d.database
+                            THEN coalesce(s.attributes ->> 'db.query.summary', s.attributes ->> 'db.query.text',
+                                          s.attributes ->> 'db.statement', s.name)
+                            ELSE s.attributes ->> 'server.address' END AS target
+                FROM requests r
+                JOIN storage.span s ON s.trace_id = r.trace_id
+                CROSS JOIN LATERAL (SELECT s.attributes ?| array['db.query.summary', 'db.query.text', 'db.statement',
+                                                                 'db.system.name', 'db.system', 'db.operation.name']
+                                           AS database) d
+                WHERE s.kind = 3 AND s.service_name = r.service_name
+                  AND s.start_time >= r.start_time AND s.start_time <= r.ends_at
+                  AND s.start_time >= $1 AND s.start_time < ${to}),
+            counted AS (
+                SELECT *, count(*) OVER (PARTITION BY route, method, database, target, request) AS per_request
+                FROM calls WHERE target IS NOT NULL),
+            grouped AS (
+                SELECT route, method, database, target, count(DISTINCT request)::int AS requests,
+                       count(*)::int AS calls,
+                       max(per_request)::int AS most, sum(duration_us)::bigint AS total,
+                       percentile_disc(0.95) WITHIN GROUP (ORDER BY duration_us)::bigint AS p95
+                FROM counted GROUP BY 1, 2, 3, 4)
+            SELECT (SELECT count(*)::int FROM requests), g.route, g.method, g.database, g.target, rt.requests,
+                   g.requests, g.calls, g.most, g.total, g.p95
+            FROM (SELECT 1) AS one
+            LEFT JOIN grouped g ON true
+            LEFT JOIN routes rt ON rt.route = g.route AND rt.method IS NOT DISTINCT FROM g.method
+            ORDER BY g.total DESC NULLS LAST, g.route, g.target
+            LIMIT 200
+            """;
+
+        return command;
+    }
+
     /// <summary>
     /// Adds the conditions on root spans of a query's window and filters to a command's parameters.
     /// </summary>

@@ -357,6 +357,26 @@ public class HomeSnapshotBuilderTests
     }
 
     [Fact]
+    public async Task Forget_AfterTelemetryWasCleared_ReadsTheHistoryAgain()
+    {
+        for (var start = _hour.AddDays(-3); start < _hour; start += _oneHour)
+        {
+            _search.Hours[start] = (100, 0);
+        }
+
+        var builder = Builder();
+        await builder.BuildAsync(null, CancellationToken.None);
+        _search.Hours.Clear();
+
+        // A clear deletes the history the expected load came from (VEY-59), so the home must not go on showing it.
+        builder.Forget();
+        var home = await builder.BuildAsync(null, CancellationToken.None);
+
+        Assert.All(home.Hourly.Expected, hour => Assert.Null(hour.Load));
+        Assert.Equal(0, home.Hourly.DaysOfHistory);
+    }
+
+    [Fact]
     public async Task BuildAsync_Hourly_HistoryIsReadOncePerHourAndEnvironment()
     {
         var builder = Builder();

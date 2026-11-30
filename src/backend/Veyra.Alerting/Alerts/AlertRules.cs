@@ -49,16 +49,24 @@ internal static class AlertRules
     /// <summary>A Veyra agent that refused or dropped telemetry in the last ten minutes (ADR 0032).</summary>
     public const string AgentLoss = "agent-loss";
 
+    /// <summary>A route whose requests run one database statement ten times or more (ADR 0035).</summary>
+    public const string NPlusOne = "n-plus-one";
+
+    /// <summary>An issue first seen, or come back after it was resolved, in the last day (ADR 0036).</summary>
+    public const string NewIssue = "new-issue";
+
     /// <summary>Every built-in rule, in the order screens list them.</summary>
     public static readonly IReadOnlyList<string> All =
     [
         ErrorRate,
         LatencyP95,
+        NPlusOne,
         DiskSpace,
         DiskFilling,
         ContainerRestarts,
         ContainerMemory,
         AgentLoss,
+        NewIssue,
         DatabaseBlocking,
         DatabaseDeadlocks,
         DatabaseLongQuery,

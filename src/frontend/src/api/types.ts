@@ -112,7 +112,8 @@ export interface LogSummary {
 }
 
 /** The field a term of a log query filters on (ADR 0024). */
-export type LogQueryField = "service" | "environment" | "host" | "level" | "trace" | "span" | "attribute" | "text";
+export type LogQueryField =
+  "service" | "environment" | "host" | "level" | "trace" | "span" | "stack" | "attribute" | "text";
 
 /** One term of a log query, as the server located it in the text (`GET /api/v1/logs/parse`). */
 export interface LogQueryTerm {
@@ -208,17 +209,21 @@ export type AlertSeverity = "Caution" | "Warning";
  * from 0 to 1, `db-blocking` sessions, `db-deadlocks` deadlocks, `db-long-query` and `db-backup-age` seconds,
  * `db-agent-job` 1 for a failed run, `db-connections` a share of the server's maximum connections from 0 to 1, and
  * `db-wraparound` a database's transaction ID age of the wraparound limit from 0 to 1, and `agent-loss` the times a
- * Veyra agent refused or dropped telemetry in 10 minutes (ADR 0032). The catalog rules (ADR 0020)
+ * Veyra agent refused or dropped telemetry in 10 minutes (ADR 0032), `n-plus-one` the most calls of one database
+ * statement in one request of a route (ADR 0035), and `new-issue` 1 for a new issue or 2 for one that came back after
+ * it was resolved (ADR 0036). The catalog rules (ADR 0020)
  * word themselves from {@link CatalogRule}.
  */
 export type AlertRule =
   | "error-rate"
   | "latency-p95"
+  | "n-plus-one"
   | "disk-space"
   | "disk-filling"
   | "container-restarts"
   | "container-memory"
   | "agent-loss"
+  | "new-issue"
   | "db-blocking"
   | "db-deadlocks"
   | "db-long-query"
@@ -983,6 +988,8 @@ export interface NotificationChannel {
   createdAt: string;
   /** When it was last changed. */
   updatedAt: string;
+  /** Whether an email channel receives the weekly digest (ADR 0037). */
+  sendDigest: boolean;
   /** What it did over the last 14 days. */
   activity: {
     days: ChannelDay[];
@@ -1027,6 +1034,22 @@ export interface ChannelInput {
   webhookUrl: string | null;
   /** The email addresses. */
   emailRecipients: string[] | null;
+  /** Whether an email channel receives the weekly digest; a webhook never does. */
+  sendDigest: boolean;
+}
+
+/** The weekly digest as it would go out now, from `GET /api/v1/digest/preview` (ADR 0037). */
+export interface DigestPreview {
+  /** The start of the week it covers: seven days ago. */
+  from: string;
+  /** The end of the week: now. */
+  to: string;
+  /** The email's subject. */
+  subject: string;
+  /** The email's plain-text body. */
+  body: string;
+  /** The names of the email channels that receive it. */
+  channels: string[];
 }
 
 /** How a test message went. */
@@ -2057,6 +2080,74 @@ export interface TraceSummary {
   criticalPath: string[];
   /** The ID of the failed span that most likely caused the failure, or null when nothing failed. */
   cause: string | null;
+  /** The N+1s: a database statement that ran ten or more times under one span, the longest first (VEY-99). */
+  repeats: TraceRepeat[];
+}
+
+/** An N+1 in one trace: one database statement run again and again under one span (VEY-99). */
+export interface TraceRepeat {
+  /** The span the statements ran under. */
+  parentSpanId: string;
+  /** The statement: its `db.query.summary`, else its text, else the span's name. */
+  statement: string;
+  /** How many times it ran there. */
+  count: number;
+  /** How long the runs took together, in milliseconds. */
+  totalMs: number;
+  /** The spans of the runs. */
+  spanIds: string[];
+}
+
+/** A database statement or an outgoing host a route's requests called (VEY-99). */
+export interface RouteCall {
+  /** The statement or the host. */
+  target: string;
+  /** How many of the route's requests read made the call. */
+  requests: number;
+  /** How many times it was called, in all. */
+  calls: number;
+  /** Calls per request of the route. */
+  callsPerRequest: number;
+  /** The most times one request called it. */
+  mostPerRequest: number;
+  /** How long the calls took together, in milliseconds. */
+  totalMs: number;
+  /** The 95th percentile of one call, in milliseconds. */
+  p95Ms: number;
+  /** Whether one request called it ten or more times: an N+1. */
+  nPlusOne: boolean;
+}
+
+/** One route of a service with what its requests called (VEY-99). */
+export interface RouteCallsRoute {
+  /** The route, or `(none)`. */
+  route: string;
+  /** The HTTP method, or null. */
+  method: string | null;
+  /** How many of its requests were read. */
+  requests: number;
+  /** How long all their calls took together, in milliseconds. */
+  totalMs: number;
+  /** Whether one of its statements is an N+1. */
+  nPlusOne: boolean;
+  /** The five statements that took longest together. */
+  statements: RouteCall[];
+  /** How many different statements its requests ran. */
+  statementCount: number;
+  /** The five outgoing hosts that took longest together. */
+  hosts: RouteCall[];
+  /** How many different hosts its requests called. */
+  hostCount: number;
+}
+
+/** What a service's requests called, route by route, from its newest traces in the window (VEY-99, ADR 0035). */
+export interface RouteCalls {
+  /** How many requests were read. */
+  requests: number;
+  /** The most read; when `requests` equals it, older ones were left out. */
+  maxRequests: number;
+  /** The routes, those whose calls took longest first. */
+  routes: RouteCallsRoute[];
 }
 
 /** The sections of the Settings screen, in the order it shows them (ADR 0017). */
@@ -2196,7 +2287,7 @@ export interface SettingsReview {
 }
 
 /** What kind of monitored system a change in the settings history is about. */
-export type MonitoringSubject = "SqlServer" | "PostgresServer" | "Agent";
+export type MonitoringSubject = "SqlServer" | "PostgresServer" | "Agent" | "Telemetry";
 
 /** One change in the settings history: to a setting, or to a monitored system or agent (ADR 0019). */
 export interface SettingHistoryItem {
@@ -2217,7 +2308,7 @@ export interface SettingHistoryItem {
   /** Whether its values are hidden. */
   secret: boolean;
   /** How it came to change; a monitored system is Added, Changed, or Removed. */
-  kind: "Changed" | "Reset" | "Reverted" | "Imported" | "Added" | "Removed";
+  kind: "Changed" | "Reset" | "Reverted" | "Imported" | "Added" | "Removed" | "Cleared";
   /** The kind of monitored system; absent or null for a setting. */
   subject?: MonitoringSubject | null;
   /** For a monitored system, the fields a change touched, never their values. */
@@ -4501,4 +4592,137 @@ export interface Release {
   summary: string | null;
   /** What changed, by kind. */
   sections: ReleaseSection[];
+}
+
+/** Where a service's repository is kept (ADR 0034). */
+export type CodeProvider = "GitHub" | "GitLab" | "AzureDevOps" | "Bitbucket";
+
+/** A code source: the repository that explains a service's stack traces (ADR 0034). Its token never comes back. */
+export interface CodeSource {
+  /** The code source's ID. */
+  id: string;
+  /** The service it explains, by the name the service sends. */
+  service: string;
+  /** Where the repository is kept. */
+  provider: CodeProvider;
+  /** The provider's own server, or null for its cloud. */
+  serverUrl: string | null;
+  /** The repository as the provider names it, such as `shop/api`. */
+  repository: string;
+  /** The branch read when a record names no commit. */
+  branch: string;
+  /** The build machine's folder that traces put in front of the repository's paths. */
+  tracePrefix: string;
+  /** The folder in the repository the traces' paths start in. */
+  repositoryFolder: string;
+  /** Whether a token is stored. */
+  hasToken: boolean;
+  /** When it was added. */
+  createdAt: string;
+  /** When it was last changed. */
+  updatedAt: string;
+}
+
+/** A code source as Settings sends it. */
+export interface CodeSourceInput {
+  /** The service, by the name it sends. */
+  service: string;
+  /** Where the repository is kept. */
+  provider: CodeProvider;
+  /** The provider's own server; null or empty for its cloud. */
+  serverUrl: string | null;
+  /** The repository as the provider names it. */
+  repository: string;
+  /** The branch read when a record names no commit. */
+  branch: string;
+  /** The build machine's folder in front of the repository's paths in traces. */
+  tracePrefix: string;
+  /** The folder in the repository the traces' paths start in. */
+  repositoryFolder: string;
+  /** A read-only token: null keeps the stored one, empty removes it. */
+  token: string | null;
+}
+
+/** The lines around a stack frame, read by the server from the service's repository (ADR 0034). */
+export interface CodeView {
+  /** The service whose code source was read. */
+  service: string;
+  /** Where the repository is kept. */
+  provider: CodeProvider;
+  /** The repository. */
+  repository: string;
+  /** The file's path in the repository. */
+  path: string;
+  /** The commit or branch read. */
+  revision: string;
+  /** Whether the revision is the record's commit, so the lines are the ones that ran. */
+  isCommit: boolean;
+  /** The frame's line. */
+  line: number;
+  /** The number of the first of `lines`. */
+  firstLine: number;
+  /** Seven lines before the frame's line, the line, and seven after. */
+  lines: string[];
+}
+
+/** Why the code around a frame could not be shown, as the server says (ADR 0034). */
+export type CodeProblem = "NoSource" | "NotFound" | "OutOfRange" | "TooLarge" | "Refused" | "Failed";
+
+/** Where an issue stands (ADR 0036). */
+export type IssueState = "Open" | "Resolved" | "Ignored";
+
+/** An issue: errors of one kind from one place in one environment, with its figures of the window (VEY-98). */
+export interface IssueItem {
+  /** The issue's ID. */
+  id: number;
+  /** The environment, or null for records that name none. */
+  environment: string | null;
+  /** The service. */
+  service: string;
+  /** The exception's type. */
+  type: string;
+  /** The function it was caught in, or null. */
+  function: string | null;
+  /** The message with its values taken out. */
+  message: string;
+  /** Open, resolved, or ignored. */
+  state: IssueState;
+  /** Its errors in the window. */
+  count: number;
+  /** Its errors in all, as long as it has been kept. */
+  occurrences: number;
+  /** The users it reached in the window. */
+  users: number;
+  /** Its errors in up to 24 equal parts of the window, oldest first. */
+  trend: number[];
+  /** When its first error happened. */
+  firstSeen: string;
+  /** When its latest error happened. */
+  lastSeen: string;
+  /** The release of its first error, or null. */
+  firstVersion: string | null;
+  /** The release of its latest error, or null. */
+  lastVersion: string | null;
+  /** Whether it first appeared in its service's latest release. */
+  newInRelease: boolean;
+  /** When someone last resolved, ignored, or reopened it. */
+  stateChangedAt: string | null;
+  /** Who did. */
+  stateChangedBy: string | null;
+  /** The latest release when it was resolved. */
+  resolvedVersion: string | null;
+  /** When it came back after being resolved, or null. */
+  regressedAt: string | null;
+  /** The release it came back in. */
+  regressedVersion: string | null;
+}
+
+/** An issue's page (VEY-98): the issue, its routes, and the log query of its errors. */
+export interface IssueDetails {
+  /** The issue with its figures of the window. */
+  issue: IssueItem;
+  /** The routes it happened on, the most first. */
+  routes: { route: string; count: number; lastSeen: string }[];
+  /** The log query that finds its errors (ADR 0024). */
+  query: string;
 }

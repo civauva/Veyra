@@ -2,9 +2,10 @@ import { useId, useRef } from "react";
 
 import type { AlertEvent, AlertPoint } from "../api/types";
 import { formatRatio } from "../home/homeFormat";
-import { formatClock } from "../logs/format";
 import type { ErrorRateAlert } from "./alertFormat";
+import { ChartTip, tipMoment, useChartPointer } from "./ChartPointer";
 import { timeTicks, useWidth } from "./chartParts";
+import { formatClock, formatCount } from "../logs/format";
 import { zoneLabel } from "../time/zone";
 
 /** Props for {@link ErrorRateChart}. */
@@ -72,6 +73,11 @@ export function ErrorRateChart({ alert }: ErrorRateChartProps) {
     plotRight,
   );
   const peakLabel = peakAt ? placePeak(x(peakAt), y(alert.peak), plotRight) : null;
+  const pointer = useChartPointer(
+    points.map((point) => x(point.at)),
+    box,
+  );
+  const hovered = pointer.shown === null ? undefined : points[pointer.shown];
 
   const summary =
     `Error rate of ${alert.block.name} from ${formatClock(alert.series.from)} to ${formatClock(alert.series.to)} ${zoneLabel()}` +
@@ -79,7 +85,12 @@ export function ErrorRateChart({ alert }: ErrorRateChartProps) {
     `, warning from ${formatRatio(alert.warningThreshold)}, caution from ${formatRatio(alert.cautionThreshold)}.`;
 
   return (
-    <div className="rate-chart" ref={box}>
+    <div
+      className="rate-chart"
+      ref={box}
+      aria-label={points.length > 0 ? "Error rate: use the arrow keys to read each moment" : undefined}
+      {...pointer.boxProps}
+    >
       <svg width={width} height={height} role="img" aria-label={summary}>
         <defs>
           <linearGradient id={gradientId} x1="0" x2="0" y1="0" y2="1">
@@ -202,7 +213,36 @@ export function ErrorRateChart({ alert }: ErrorRateChartProps) {
             {formatClock(new Date(tick))}
           </text>
         ))}
+
+        {hovered && (
+          <g className="chart-hover" aria-hidden="true">
+            <line x1={x(hovered.at)} x2={x(hovered.at)} y1={plotTop} y2={stripBottom} />
+            {hovered.ratio !== null && (
+              <circle cx={x(hovered.at)} cy={y(hovered.ratio)} r={3.5} style={{ fill: "var(--fc-red)" }} />
+            )}
+          </g>
+        )}
       </svg>
+      {hovered && (
+        <ChartTip
+          x={x(hovered.at)}
+          width={width}
+          title={tipMoment(hovered.at, to - from)}
+          rows={[
+            {
+              label: "error rate",
+              color: "var(--fc-red)",
+              value: hovered.ratio === null ? "no records" : formatRatio(hovered.ratio),
+            },
+            {
+              label: `errors in ${Math.round(alert.windowSeconds / 60)} min`,
+              color: "var(--fc-amber)",
+              value: `${formatCount(hovered.windowErrors)} of ${formatCount(hovered.windowTotal)}`,
+            },
+            { label: "records", color: "var(--dot)", value: formatCount(hovered.total) },
+          ]}
+        />
+      )}
     </div>
   );
 }

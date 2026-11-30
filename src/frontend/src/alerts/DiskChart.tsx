@@ -3,6 +3,7 @@ import { useId, useRef } from "react";
 import type { AlertDetails, AlertDisk } from "../api/types";
 import { formatClock } from "../logs/format";
 import { besideLine, timeTicks, useWidth } from "./chartParts";
+import { ChartTip, tipMoment, useChartPointer } from "./ChartPointer";
 import { formatDiskShare } from "./ruleWords";
 import { shortDate } from "../time/zone";
 
@@ -68,6 +69,11 @@ export function DiskChart({ alert, disk }: DiskChartProps) {
   const showLabels = width >= labelWidth;
   const space = alert.rule === "disk-space";
   const last = measured.at(-1);
+  const pointer = useChartPointer(
+    measured.map((point) => x(point.at)),
+    box,
+  );
+  const hovered = pointer.shown === null ? undefined : measured[pointer.shown];
 
   const summary =
     `Disk ${disk.mountpoint} on ${alert.block.name} in use from ${formatDay(from)} to ${formatDay(to)}` +
@@ -75,7 +81,14 @@ export function DiskChart({ alert, disk }: DiskChartProps) {
     (fullAt === null ? "." : `, full on ${formatDay(fullAt)} at the pace of the last day.`);
 
   return (
-    <div className="rate-chart" ref={box}>
+    <div
+      className="rate-chart"
+      ref={box}
+      aria-label={
+        measured.length > 0 ? `Disk ${disk.mountpoint} in use: use the arrow keys to read each moment` : undefined
+      }
+      {...pointer.boxProps}
+    >
       <svg width={width} height={height} role="img" aria-label={summary}>
         <defs>
           <linearGradient id={gradientId} x1="0" x2="0" y1="0" y2="1">
@@ -206,7 +219,22 @@ export function DiskChart({ alert, disk }: DiskChartProps) {
             {end - from > 2 * dayMilliseconds ? formatDay(tick) : formatClock(new Date(tick))}
           </text>
         ))}
+
+        {hovered && (
+          <g className="chart-hover" aria-hidden="true">
+            <line x1={x(hovered.at)} x2={x(hovered.at)} y1={plotTop} y2={plotBottom} />
+            <circle cx={x(hovered.at)} cy={y(hovered.ratio)} r={3.5} style={{ fill: "var(--fc-amber)" }} />
+          </g>
+        )}
       </svg>
+      {hovered && (
+        <ChartTip
+          x={x(hovered.at)}
+          width={width}
+          title={tipMoment(hovered.at, to - from)}
+          rows={[{ label: "in use", color: "var(--fc-amber)", value: formatDiskShare(hovered.ratio) }]}
+        />
+      )}
     </div>
   );
 }

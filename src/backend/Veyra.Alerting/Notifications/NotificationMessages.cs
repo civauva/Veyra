@@ -169,6 +169,8 @@ internal static class NotificationMessages
         AlertRules.DatabaseLongQuery or AlertRules.DatabaseBackupAge => Duration(TimeSpan.FromSeconds(value)),
         AlertRules.DatabaseAgentJob => value >= 1 ? "failed" : "succeeded",
         AlertRules.AgentLoss => Count(value, "time"),
+        AlertRules.NPlusOne => Count(value, "call") + " in one request",
+        AlertRules.NewIssue => value >= 2 ? "came back" : "new",
         _ when RuleCatalog.Find(rule) is { } catalog => CatalogWords.Value(catalog, value),
         _ => Percent(value),
     };
@@ -231,6 +233,11 @@ internal static class NotificationMessages
         AlertRules.DatabaseWraparound =>
             $"{Server(alert.Subject.Name)}: {alert.Subject.Part} is at {Percent(value)} of transaction ID wraparound",
         AlertRules.AgentLoss => $"The Veyra agent on {alert.Subject.Name} is losing telemetry",
+        AlertRules.NPlusOne =>
+            $"{alert.Subject.Name} runs one query {Count(value, "time")} in a request: {alert.Subject.Part}",
+        AlertRules.NewIssue => alert.Severity == AlertSeverity.Warning
+            ? $"{alert.Subject.Name}: issue {alert.Subject.Part} came back after it was resolved"
+            : $"{alert.Subject.Name}: a new issue, {alert.Subject.Part}",
         _ when RuleCatalog.Find(alert.Rule) is { } catalog => CatalogWords.Fill(
             catalog.Headline,
             Server(alert.Subject.Name),
@@ -264,6 +271,8 @@ internal static class NotificationMessages
             $"{Server(alert.Subject.Name)}: {alert.Subject.Part} is back to {Percent(value)} of transaction ID "
             + "wraparound",
         AlertRules.AgentLoss => $"The Veyra agent on {alert.Subject.Name} has lost nothing for 10 min",
+        AlertRules.NPlusOne => $"{alert.Subject.Name} no longer repeats the query: {alert.Subject.Part}",
+        AlertRules.NewIssue => $"{alert.Subject.Name}: issue {alert.Subject.Part} is resolved, ignored, or a day old",
         _ when RuleCatalog.Find(alert.Rule) is { } catalog => CatalogWords.Fill(
             catalog.Recovery,
             Server(alert.Subject.Name),
@@ -321,6 +330,16 @@ internal static class NotificationMessages
             case AlertRules.AgentLoss:
                 Line(body, "Lost:", $"{Measure(alert.Rule, alert.Value)} in {window}");
                 break;
+            case AlertRules.NPlusOne:
+                Line(body, "Route and query:", alert.Block.Part ?? string.Empty);
+                Line(
+                    body,
+                    "Repeats:",
+                    $"{Measure(alert.Rule, alert.Value)}, the most in the newest requests of {window}");
+                break;
+            case AlertRules.NewIssue:
+                Line(body, "Issue:", $"{alert.Block.Part}, {Measure(alert.Rule, alert.Value)}");
+                break;
             case var rule when RuleCatalog.Find(rule) is { } catalog:
                 Line(body, catalog.MeasurementLabel, $"{Measure(alert.Rule, alert.Value)} ({from})");
                 break;
@@ -339,6 +358,8 @@ internal static class NotificationMessages
         AlertRules.DatabaseDeadlocks => "deadlocks",
         AlertRules.DatabaseAgentJob => "failed",
         AlertRules.AgentLoss => "times",
+        AlertRules.NPlusOne => "calls",
+        AlertRules.NewIssue => string.Empty,
         _ when RuleCatalog.Find(rule) is { } catalog => catalog.Unit switch
         {
             MeasureUnit.Count => (catalog.Noun ?? "item") + "s",

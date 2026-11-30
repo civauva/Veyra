@@ -3,7 +3,9 @@ using Veyra.Alerting.AgentLoss;
 using Veyra.Alerting.Alerts;
 using Veyra.Alerting.ErrorRates;
 using Veyra.Alerting.Ignores;
+using Veyra.Alerting.Issues;
 using Veyra.Alerting.MetricRules;
+using Veyra.Alerting.NPlusOne;
 
 namespace Veyra.Alerting;
 
@@ -18,6 +20,8 @@ namespace Veyra.Alerting;
 /// <param name="clock">The clock that decides what now is.</param>
 /// <param name="ignores">The ignores (ADR 0031), read again before the rules, so an ended one stops holding.</param>
 /// <param name="agentLoss">The rule for agents losing telemetry (ADR 0032); none in tests of the other rules.</param>
+/// <param name="nPlusOne">The rule for N+1 queries on a route (ADR 0035); none in tests of the other rules.</param>
+/// <param name="newIssues">The rule for new and regressed issues (ADR 0036); none in tests of the other rules.</param>
 internal sealed class AlertRuleRun(
     AlertStore store,
     ErrorRateEvaluator errorRates,
@@ -25,7 +29,9 @@ internal sealed class AlertRuleRun(
     IOptionsMonitor<AlertingOptions> options,
     TimeProvider clock,
     AlertIgnores? ignores = null,
-    AgentLossEvaluator? agentLoss = null)
+    AgentLossEvaluator? agentLoss = null,
+    NPlusOneEvaluator? nPlusOne = null,
+    IssueAlertEvaluator? newIssues = null)
 {
     /// <summary>Runs every rule once.</summary>
     /// <remarks>
@@ -51,6 +57,16 @@ internal sealed class AlertRuleRun(
         if (agentLoss is not null)
         {
             await agentLoss.EvaluateAsync(cancellationToken);
+        }
+
+        if (nPlusOne is not null)
+        {
+            await nPlusOne.EvaluateAsync(cancellationToken);
+        }
+
+        if (newIssues is not null)
+        {
+            await newIssues.EvaluateAsync(cancellationToken);
         }
     }
 }

@@ -350,6 +350,87 @@ public class SpanStoreTests(PostgresFixture postgres)
         Assert.Equal(new TraceFigures(0, 0, 0, null, null, 0, 0), figures);
     }
 
+    [Fact]
+    public async Task RouteCallsAsync_Requests_GroupTheirStatementsAndHostsByRoute()
+    {
+        await using var database = await CreateAsync();
+        var store = TestStores.Spans(database);
+        var spans = new List<Span>();
+
+        // Three GET /orders, each loading twelve customers one by one and calling the PSP once; one GET /health.
+        for (var request = 1; request <= 3; request++)
+        {
+            var start = _day.AddHours(8).AddMinutes(request);
+            spans.Add(Root(request, start, "/orders"));
+            var customers = ("db.query.summary", "SELECT customers");
+            var psp = ("server.address", "psp.example.com");
+            spans.AddRange(Enumerable.Range(0, 12).Select(call =>
+                Call(request, (request * 100) + call, start.AddMilliseconds(call), 2, customers)));
+            spans.Add(Call(request, (request * 100) + 50, start.AddMilliseconds(40), 10, psp));
+        }
+
+        spans.Add(Root(9, _day.AddHours(9), "/health"));
+        spans.Add(Call(9, 901, _day.AddHours(9), 1, ("db.statement", "SELECT 1")));
+
+        // Another service's request is not this one's.
+        spans.Add(Root(10, _day.AddHours(9), "/orders") with { ServiceName = "orders" });
+
+        // checkout calls payments' POST /pay: a request of payments too, though no trace starts with it. checkout's own
+        // statement stays checkout's.
+        var called = _day.AddHours(10);
+        spans.Add(Root(11, called, "/checkout") with { ServiceName = "checkout" });
+        spans.Add(Call(11, 1102, called.AddMilliseconds(1), 1, ("db.statement", "SELECT carts")) with
+        {
+            ServiceName = "checkout",
+        });
+        spans.Add(Root(11, called.AddMilliseconds(5), "/pay") with
+        {
+            SpanId = Id(1100),
+            ParentSpanId = Id(11),
+        });
+        spans.Add(Call(11, 1101, called.AddMilliseconds(6), 1, ("db.statement", "SELECT pay")) with
+        {
+            ParentSpanId = Id(1100),
+        });
+        await store.WriteAsync(spans, default);
+
+        var calls = await store.RouteCallsAsync(
+            new TraceQuery(_day, _day.AddDays(1), Services: ["payments"]),
+            1_000,
+            default);
+
+        Assert.Equal(5, calls.Requests);
+        Assert.Equal(
+            [
+                new RouteCall("/orders", "GET", RouteCallKind.Database, "SELECT customers", 3, 3, 36, 12,
+                    TimeSpan.FromMilliseconds(72), TimeSpan.FromMilliseconds(2)),
+                new RouteCall("/orders", "GET", RouteCallKind.Http, "psp.example.com", 3, 3, 3, 1,
+                    TimeSpan.FromMilliseconds(30), TimeSpan.FromMilliseconds(10)),
+                new RouteCall("/health", "GET", RouteCallKind.Database, "SELECT 1", 1, 1, 1, 1,
+                    TimeSpan.FromMilliseconds(1), TimeSpan.FromMilliseconds(1)),
+                new RouteCall("/pay", "GET", RouteCallKind.Database, "SELECT pay", 1, 1, 1, 1,
+                    TimeSpan.FromMilliseconds(1), TimeSpan.FromMilliseconds(1)),
+            ],
+            calls.Calls);
+    }
+
+    private static Span Root(int trace, DateTimeOffset start, string route) =>
+        Span(Trace(trace), Id(trace), null, $"GET {route}", start, 100) with
+        {
+            Attributes = new Dictionary<string, string> { ["http.route"] = route, ["http.request.method"] = "GET" },
+        };
+
+    private static Span Call(
+        int trace,
+        int id,
+        DateTimeOffset start,
+        int milliseconds,
+        (string Key, string Value) attribute) =>
+        Span(Trace(trace), Id(id), Id(trace), "call", start, milliseconds) with
+        {
+            Attributes = new Dictionary<string, string> { [attribute.Key] = attribute.Value },
+        };
+
     internal static string Trace(int number) =>
         number.ToString("x32", System.Globalization.CultureInfo.InvariantCulture);
 

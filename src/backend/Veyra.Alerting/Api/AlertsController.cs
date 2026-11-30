@@ -23,6 +23,9 @@ public sealed class AlertsController : ControllerBase
     private const int _defaultLimit = 50;
     private const int _maxLimit = 200;
 
+    // The longest window a chart covers, as on every other screen (ADR 0022).
+    private static readonly TimeSpan _maxWindow = TimeSpan.FromDays(31);
+
     private readonly AlertDetailsBuilder _details;
     private readonly AlertStore _store;
     private readonly IOptionsMonitor<AlertingOptions> _options;
@@ -320,17 +323,45 @@ public sealed class AlertsController : ControllerBase
             .ToList();
     }
 
-    /// <summary>Returns one alert, open or resolved within the history kept (90 days by default).</summary>
+    /// <summary>
+    /// Returns one alert, open or resolved within the history kept (90 days by default). Its chart covers the window
+    /// the screen's time range names (ADR 0022); without one, it runs from before the alert opened to a while after it
+    /// resolved, or to now, as for a link in a notification.
+    /// </summary>
     /// <param name="id">The alert's ID.</param>
+    /// <param name="from">Start of the chart's window, in ISO 8601. Given together with <paramref name="to"/>.</param>
+    /// <param name="to">End of the chart's window, in ISO 8601; a window that ends after now ends now.</param>
     /// <param name="cancellationToken">Cancels the reads when the client goes away.</param>
     /// <returns>The details.</returns>
     /// <response code="200">The details.</response>
+    /// <response code="400">Only one end of the window is given, or it is not positive or longer than 31 days.</response>
     /// <response code="404">No alert has this ID, or it resolved longer ago than the history is kept.</response>
     [HttpGet("{id:guid}")]
     [ProducesResponseType<AlertDetailsResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> GetAsync(Guid id, CancellationToken cancellationToken) =>
-        await _details.BuildAsync(id, cancellationToken) is { } details ? Ok(details) : NotFound();
+    public async Task<IActionResult> GetAsync(
+        Guid id,
+        [FromQuery] DateTimeOffset? from,
+        [FromQuery] DateTimeOffset? to,
+        CancellationToken cancellationToken)
+    {
+        AlertWindow? window = null;
+
+        if (from is not null || to is not null)
+        {
+            if (from is not { } start || to is not { } end || start >= end || end - start > _maxWindow)
+            {
+                return Problem(
+                    title: $"Give both from and to, a positive window of at most {_maxWindow.TotalDays} days.",
+                    statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            window = new AlertWindow(start, end);
+        }
+
+        return await _details.BuildAsync(id, window, cancellationToken) is { } details ? Ok(details) : NotFound();
+    }
 
     // The start of the period: midnight in the viewer's zone, the given number of days back, today counting as one.
     private DateTimeOffset? Period(int? days, TimeZoneInfo zone)

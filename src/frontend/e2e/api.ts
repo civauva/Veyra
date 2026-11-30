@@ -15,7 +15,10 @@ import type {
   AlertIgnoreRequest,
   HomeSnapshot,
   IngestionKey,
+  CodeSource,
+  CodeView,
   LogEntry,
+  RouteCalls,
   LogSummary,
   SavedView,
 } from "../src/api/types";
@@ -58,10 +61,18 @@ import {
 } from "../src/metrics/testMetrics";
 import { channels, emailServer } from "../src/notifications/testChannels";
 import { overview as overviewAnswer } from "../src/overview/testOverview";
+import { cartIssue, pspIssue, pspIssueDetails } from "../src/issues/testIssues";
 import { databasesList, hostsList, servicesList } from "../src/resources/testResources";
 import { builtInAgent, postgresServers, sqlServers } from "../src/settings/testMonitoring";
 import { listingOf, settingsHistory, settingsPage } from "../src/settings/testSettings";
-import { checkoutErrors, checkoutTrace, durations, pspLog, tracesPage } from "../src/traces/testTraces";
+import {
+  checkoutErrors,
+  checkoutTrace,
+  checkoutWithRepeat,
+  durations,
+  pspLog,
+  tracesPage,
+} from "../src/traces/testTraces";
 import { lenaAccount, tomDetail, userList } from "../src/users/testUsers";
 
 /** The figures of the traces of a window (ADR 0029). */
@@ -85,6 +96,9 @@ const session = {
   look: { chosen: null, default: "console", mayChoose: true },
 };
 
+/** The trace the failing records belong to. */
+const failingTrace = "5b8efff798038103d269b633813fc60c";
+
 /** 150 records, newest first: a payment incident among ordinary traffic. Enough for two pages of 100. */
 const records: LogEntry[] = Array.from({ length: 150 }, (_, index): LogEntry => {
   const failing = index % 3 === 0;
@@ -101,20 +115,125 @@ const records: LogEntry[] = Array.from({ length: 150 }, (_, index): LogEntry => 
       : `Order ${88_000 + index} created for customer ${1_000 + index}`,
     serviceName: failing ? "payments-gateway" : "orders-api",
     environment: "production",
-    traceId: failing ? "5b8efff798038103d269b633813fc60c" : null,
+    traceId: failing ? failingTrace : null,
     spanId: failing ? "eee19b7ec3c1b174" : null,
     attributes: failing
       ? {
           "http.route": "/checkout/confirm",
+          // As ASP.NET Core's scopes repeat them (VEY-117): the route again, and the record's own trace and span.
+          Route: "/checkout/confirm",
+          TraceId: failingTrace,
+          SpanId: "eee19b7ec3c1b174",
           "exception.type": "System.TimeoutException",
           "exception.message": "The PSP did not answer",
-          "exception.stacktrace": "System.TimeoutException: The PSP did not answer\n   at PspClient.AuthorizeAsync()",
+          "exception.stacktrace": [
+            "System.TimeoutException: The PSP did not answer",
+            "   at Shop.Payments.PspClient.AuthorizeAsync(Order order) in /src/Payments/PspClient.cs:line 88",
+            "   at Microsoft.AspNetCore.Mvc.Infrastructure.ActionMethodExecutor.Execute(ActionContext context)",
+            "--- End of stack trace from previous location ---",
+            "   at Microsoft.AspNetCore.Routing.EndpointMiddleware.Invoke(HttpContext context)",
+            "   at Shop.Web.ErrorMiddleware.InvokeAsync(HttpContext context) in /src/Web/ErrorMiddleware.cs:line 31",
+          ].join("\n"),
         }
       : { "http.route": "/orders" },
     resourceAttributes: { "service.name": failing ? "payments-gateway" : "orders-api", "host.name": "web-02" },
     hostName: "web-02",
   };
 });
+
+/** A record of the failing trace that the list of records does not hold (VEY-115). */
+const ledgerLog: LogEntry = {
+  id: 5_000,
+  timestamp: "2026-11-09T07:34:12.500Z",
+  observedTimestamp: "2026-11-09T07:34:12.500Z",
+  severity: "Error",
+  severityText: "Error",
+  body: [
+    "Failed executing DbCommand (6ms) [Parameters=[@__since_0='?' (DbType = DateTime)], CommandType='Text']",
+    "SELECT DISTINCT [l].[EntryId] FROM [dbo].[LEDGER_ENTRIES] AS [l]",
+    "WHERE [l].[EntryId] <> '00000000-0000-0000-0000-000000000000' AND [l].[CreatedAt] >= @__since_0",
+  ].join("\n"),
+  serviceName: "ledger-api",
+  environment: "production",
+  traceId: failingTrace,
+  spanId: "aa11bb22cc33dd44",
+  attributes: { "db.statement": "SELECT DISTINCT [l].[EntryId]\nFROM [dbo].[LEDGER_ENTRIES] AS [l]" },
+  resourceAttributes: { "service.name": "ledger-api", "host.name": "db-01" },
+  hostName: "db-01",
+};
+
+/** The code sources Settings lists (ADR 0034). */
+const codeSources: CodeSource[] = [
+  {
+    id: "c1",
+    service: "payments-gateway",
+    provider: "GitHub",
+    serverUrl: null,
+    repository: "shop/payments",
+    branch: "main",
+    tracePrefix: "/src/",
+    repositoryFolder: "",
+    hasToken: true,
+    createdAt: "2026-11-30T09:00:00Z",
+    updatedAt: "2026-11-30T09:00:00Z",
+  },
+];
+
+/** The lines around PspClient.cs:88, as the server reads them from the repository. */
+const pspCode: CodeView = {
+  service: "payments-gateway",
+  provider: "GitHub",
+  repository: "shop/payments",
+  path: "Payments/PspClient.cs",
+  revision: "main",
+  isCommit: false,
+  line: 88,
+  firstLine: 81,
+  lines: Array.from({ length: 15 }, (_, at) =>
+    at + 81 === 88 ? '        throw new TimeoutException("The PSP did not answer");' : `        // line ${at + 81}`,
+  ),
+};
+
+/** What payments-gateway's requests called, route by route, with an N+1 (VEY-99). */
+const routeCalls: RouteCalls = {
+  requests: 40,
+  maxRequests: 2000,
+  routes: [
+    {
+      route: "/checkout/confirm",
+      method: "POST",
+      requests: 30,
+      totalMs: 1110,
+      nPlusOne: true,
+      statements: [
+        {
+          target: "SELECT payments.customer",
+          requests: 30,
+          calls: 360,
+          callsPerRequest: 12,
+          mostPerRequest: 12,
+          totalMs: 720,
+          p95Ms: 3,
+          nPlusOne: true,
+        },
+      ],
+      statementCount: 1,
+      hosts: [
+        {
+          target: "psp.example.com",
+          requests: 30,
+          calls: 30,
+          callsPerRequest: 1,
+          mostPerRequest: 1,
+          totalMs: 300,
+          p95Ms: 12,
+          nPlusOne: false,
+        },
+      ],
+      hostCount: 1,
+    },
+  ],
+};
 
 const summary: LogSummary = {
   bucketSeconds: 120,
@@ -163,7 +282,7 @@ const savedViews: SavedView[] = [
 ];
 
 /** The fields the query language knows (ADR 0024); any other name is an attribute. */
-const queryFields = new Set(["service", "env", "environment", "host", "level", "trace", "span"]);
+const queryFields = new Set(["service", "env", "environment", "host", "level", "trace", "span", "stack"]);
 
 /** The levels the query language knows. */
 const queryLevels = new Set(["trace", "debug", "info", "warning", "error", "fatal"]);
@@ -292,6 +411,7 @@ export async function answerApi(
   } = {},
 ): Promise<Request[]> {
   const searches: Request[] = [];
+  const issue = { value: pspIssue };
   const builds = [...(options.builds ?? [{ version: "0.4.1", build: "aaaaaaaaaaaa" }])];
   // The open incident, which acknowledging changes for the rest of the test, as the server would.
   const incident = { value: openIncident };
@@ -394,7 +514,25 @@ export async function answerApi(
       case "/api/v1/session/antiforgery":
         return route.fulfill({ json: { token: "e2e" } });
       case "/api/v1/logs/summary":
+        // The records that passed a stack frame (ADR 0034): a handful, counted by the server.
+        if ((url.searchParams.get("q") ?? "").includes("stack:")) {
+          return route.fulfill({ json: { ...summary, total: 12, errors: 12 } });
+        }
+
         return route.fulfill({ json: summary });
+      case "/api/v1/code": {
+        // The service's code source reads PspClient.cs; the middleware's file is not in the repository.
+        if ((url.searchParams.get("file") ?? "").endsWith("PspClient.cs")) {
+          return route.fulfill({ json: pspCode });
+        }
+
+        return route.fulfill({
+          status: 404,
+          json: { title: "GitHub has no file Web/ErrorMiddleware.cs at main.", status: 404, outcome: "NotFound" },
+        });
+      }
+      case "/api/v1/code-sources":
+        return route.fulfill({ json: { items: codeSources } });
       case "/api/v1/logs/parse":
         return route.fulfill(parseQuery(url.searchParams.get("q") ?? ""));
       case "/api/v1/views":
@@ -416,6 +554,12 @@ export async function answerApi(
           const items = spanId === null || spanId === pspLog.spanId ? [pspLog] : [];
 
           return route.fulfill({ json: { items, nextCursor: null } });
+        }
+
+        // The failing records' trace, for the inspector's Related tab (VEY-115): two of the listed records and one
+        // the list does not hold, with a message long enough to be clamped.
+        if (url.searchParams.get("traceId") === failingTrace) {
+          return route.fulfill({ json: { items: [records[0], records[3], ledgerLog], nextCursor: null } });
         }
 
         const start = url.searchParams.get("cursor") === "page-2" ? 100 : 0;
@@ -487,7 +631,12 @@ export async function answerApi(
         // The server counts the window under the filters (ADR 0029).
         return route.fulfill({ json: traceSummary });
       case `/api/v1/traces/${checkoutTrace.traceId}`:
-        return route.fulfill({ json: url.searchParams.get("errorsOnly") === "true" ? checkoutErrors : checkoutTrace });
+        // The checkout carries an N+1 (VEY-99).
+        return route.fulfill({
+          json: url.searchParams.get("errorsOnly") === "true" ? checkoutErrors : checkoutWithRepeat,
+        });
+      case "/api/v1/traces/routes":
+        return route.fulfill({ json: routeCalls });
       case "/api/v1/metrics/overview":
         return route.fulfill({ json: overview });
       case "/api/v1/metrics/names":
@@ -660,6 +809,31 @@ export async function answerApi(
           const job = jobDetailsById[decodeURIComponent(url.pathname.slice("/api/v1/jobs/".length))];
 
           return job ? route.fulfill({ json: job }) : route.fulfill({ status: 404, json: { title: "Not found" } });
+        }
+
+        // Issues (VEY-98): the server filters by state; resolving changes the one issue it holds.
+        if (url.pathname === "/api/v1/issues") {
+          const state = url.searchParams.get("state") ?? "open";
+          const items = [issue.value, cartIssue].filter((one) => state === "all" || one.state.toLowerCase() === state);
+
+          return route.fulfill({ json: { items } });
+        }
+
+        if (url.pathname.startsWith("/api/v1/issues/")) {
+          const action = url.pathname.split("/").at(-1);
+
+          if (request.method() === "POST") {
+            issue.value = {
+              ...issue.value,
+              state: action === "resolve" ? "Resolved" : action === "ignore" ? "Ignored" : "Open",
+              stateChangedBy: "Ana Admin",
+              stateChangedAt: new Date().toISOString(),
+            };
+
+            return route.fulfill({ json: issue.value });
+          }
+
+          return route.fulfill({ json: { ...pspIssueDetails, issue: issue.value } });
         }
 
         if (url.pathname === "/api/v1/incidents") {

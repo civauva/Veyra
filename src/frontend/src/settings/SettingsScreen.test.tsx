@@ -185,6 +185,7 @@ describe("SettingsScreen", () => {
       expect.stringContaining("Alert rules"),
       expect.stringContaining("Database monitoring"),
       expect.stringContaining("Agents"),
+      expect.stringContaining("Code sources"),
       expect.stringContaining("Notifications and email"),
       expect.stringContaining("Sign-in and security"),
     ]);

@@ -28,6 +28,19 @@ public class EmailSenderTests(MailpitFixture mailpit)
     }
 
     [Fact]
+    public async Task SendAsync_SubjectAndBody_AreSentAsGiven()
+    {
+        var to = $"{Guid.NewGuid():N}@example.com";
+
+        var result = await Sender().SendAsync([to], "[Veyra] Weekly digest", "Veyra's week.\n", default);
+
+        Assert.True(result.Succeeded, result.Error);
+        var email = Assert.Single(await mailpit.ReceivedByAsync(to));
+        Assert.Equal("[Veyra] Weekly digest", email.Subject);
+        Assert.Contains("Veyra's week.", email.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task SendAsync_WithUserName_SignsIn()
     {
         var to = $"{Guid.NewGuid():N}@example.com";

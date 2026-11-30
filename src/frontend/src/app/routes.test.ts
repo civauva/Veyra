@@ -6,6 +6,11 @@ import { routes } from "./routes";
 
 const lookList = Object.values(looks);
 
+/** Whether a screen loads its code only when first opened, as React.lazy makes it (VEY-119). */
+function loadsWhenOpened(screen: unknown): boolean {
+  return (screen as { $$typeof?: symbol } | undefined)?.$$typeof === Symbol.for("react.lazy");
+}
+
 describe("routes", () => {
   it("routes_EveryIdAndPath_IsUnique", () => {
     expect(new Set(routes.map((route) => route.id)).size).toBe(routes.length);
@@ -27,8 +32,20 @@ describe.each(lookList.map((look) => [look.id, look] as const))("the %s look", (
 
   it("screenOf_EveryRoute_ResolvesToAScreen", () => {
     for (const route of routes) {
-      expect(screenOf(look, route), route.id).toBeTypeOf("function");
+      const screen = screenOf(look, route);
+
+      expect(typeof screen === "function" || loadsWhenOpened(screen), route.id).toBe(true);
     }
+  });
+
+  it("screenOf_EveryScreenButTheHome_LoadsWhenFirstOpened", () => {
+    // The first load carries the shell and the home only; every other screen comes when it is opened (VEY-119).
+    const eager = routes
+      .filter((route) => route.id !== "home" && !loadsWhenOpened(screenOf(look, route)))
+      .map((route) => route.id);
+
+    expect(eager).toEqual([]);
+    expect(loadsWhenOpened(look.screens.home)).toBe(false);
   });
 
   it("navFor_Viewer_LeavesOutAdminRoutesAndEmptyGroups", () => {
@@ -60,6 +77,7 @@ describe("the Forecast look's menu", () => {
           "Databases /resources/databases",
           "Jobs /jobs",
           "Incidents /incidents",
+          "Issues /issues",
           "Alerts /alerts",
         ],
       },

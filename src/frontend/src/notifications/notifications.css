@@ -237,6 +237,10 @@
   background: var(--ok-fg);
 }
 
+.pill.digest i {
+  background: var(--accent);
+}
+
 .pill.on {
   color: var(--fg);
 }
@@ -261,6 +265,12 @@
   border-color: color-mix(in srgb, var(--ok-fg) 40%, transparent);
   background: var(--ok-bg);
   color: var(--ok-fg);
+}
+
+.pill.on.digest {
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
 }
 
 .channel-problem {

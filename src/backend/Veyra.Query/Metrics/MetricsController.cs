@@ -146,7 +146,9 @@ public sealed class MetricsController : ControllerBase
 
     /// <summary>Returns one service's request durations, routes, and process and runtime metrics.</summary>
     /// <param name="service">The service name, from <c>service.name</c>.</param>
-    /// <param name="environment">The environment; leave it out for a service that names none.</param>
+    /// <param name="environment">
+    /// Only this environment; leave it out for the service in every environment, or one that names none.
+    /// </param>
     /// <param name="range">The window, ending now.</param>
     /// <param name="from">The start of the window, in ISO 8601 UTC, instead of a range.</param>
     /// <param name="to">The end of the window, in ISO 8601 UTC; now when omitted.</param>

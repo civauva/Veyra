@@ -36,6 +36,43 @@ public class AlertingEndpointTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
+    [Theory]
+    [InlineData("from=2026-11-29T10:00:00Z&to=2026-11-29T09:00:00Z")]
+    [InlineData("from=2026-10-01T00:00:00Z&to=2026-11-29T00:00:00Z")]
+    [InlineData("from=2026-11-29T10:00:00Z")]
+    public async Task GetAlert_BadWindow_ReturnsBadRequest(string window)
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+
+        using var response = await admin.GetAsync(
+            new Uri($"/api/v1/alerts/{Guid.NewGuid()}?{window}", UriKind.Relative));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetAlert_WithWindow_ChartsTheWindow()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        await factory.Services.GetRequiredService<ILogWriter>().WriteAsync(
+            Records("payments-gateway", total: 40, errors: 10),
+            CancellationToken.None);
+        await factory.Services.GetRequiredService<ErrorRateEvaluator>().EvaluateAsync(CancellationToken.None);
+        var home = await admin.GetFromJsonAsync<Home>("/api/v1/home");
+        var to = DateTimeOffset.UtcNow.AddMinutes(-1);
+        var from = to.AddHours(-3);
+
+        var alert = await admin.GetFromJsonAsync<AlertDetails>(
+            $"/api/v1/alerts/{home!.Alerts.Single().Id}?from={Uri.EscapeDataString(from.ToString("O"))}" +
+            $"&to={Uri.EscapeDataString(to.ToString("O"))}");
+
+        // The chart starts at the minute its first point covers.
+        Assert.Equal(from, alert!.Series.From, TimeSpan.FromMinutes(1));
+        Assert.Equal(to, alert.Series.To, TimeSpan.FromSeconds(1));
+    }
+
     [Fact]
     public async Task GetAlert_AfterTheRuleFires_ShowsTimelineDeliveryChartAndTopErrorsToViewers()
     {
@@ -244,7 +281,7 @@ public class AlertingEndpointTests(PostgresFixture postgres)
 
     private sealed record Delivery(string ChannelName, string ChannelKind, string State);
 
-    private sealed record Series(int BucketSeconds, List<Point> Points);
+    private sealed record Series(int BucketSeconds, DateTimeOffset From, DateTimeOffset To, List<Point> Points);
 
     private sealed record Point(double? Ratio);
 

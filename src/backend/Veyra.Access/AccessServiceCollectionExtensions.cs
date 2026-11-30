@@ -159,6 +159,7 @@ public static class AccessServiceCollectionExtensions
         services.AddTransient(provider => new ViewsController(provider.GetRequiredService<SavedViewService>()));
         services.AddTransient(provider => new ClearTelemetryController(
             provider.GetServices<ITelemetryClearer>(),
+            provider.GetRequiredService<IMonitoringHistory>(),
             provider.GetRequiredService<ILogger<ClearTelemetryController>>()));
         services.AddTransient(provider => new AboutController(provider.GetRequiredService<BuildIdentity>()));
     }

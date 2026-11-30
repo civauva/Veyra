@@ -40,6 +40,7 @@ export function ChannelEditor({ channel, onSaved, onClose }: ChannelEditorProps)
   const [sendWarning, setSendWarning] = useState(channel?.sendWarning ?? true);
   const [sendCaution, setSendCaution] = useState(channel?.sendCaution ?? true);
   const [sendResolved, setSendResolved] = useState(channel?.sendResolved ?? true);
+  const [sendDigest, setSendDigest] = useState(channel?.sendDigest ?? false);
   const [enabled, setEnabled] = useState(channel?.enabled ?? true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -78,6 +79,7 @@ export function ChannelEditor({ channel, onSaved, onClose }: ChannelEditorProps)
       sendResolved,
       webhookUrl: kind === "Webhook" && url.trim() ? url.trim() : null,
       emailRecipients: kind === "Email" ? parseRecipients(recipients) : null,
+      sendDigest: kind === "Email" && sendDigest,
     };
   }
 
@@ -223,6 +225,23 @@ export function ChannelEditor({ channel, onSaved, onClose }: ChannelEditorProps)
             </div>
             <small>Resolved goes only to channels that were told about the alert.</small>
           </fieldset>
+
+          {kind === "Email" && (
+            <div className="field switch-field">
+              <input
+                id={`${titleId}-digest`}
+                type="checkbox"
+                checked={sendDigest}
+                onChange={(event) => setSendDigest(event.target.checked)}
+                aria-describedby={`${titleId}-digest-help`}
+              />
+              <label htmlFor={`${titleId}-digest`}>Weekly digest</label>
+              <small id={`${titleId}-digest-help`}>
+                Once a week, the week's alerts, job runs, and Veyra's own use. Its day and hour are on Settings, under
+                Notifications and email.
+              </small>
+            </div>
+          )}
 
           <div className="field switch-field">
             <input

@@ -13,7 +13,8 @@ namespace Veyra.Storage.Logs;
 /// Writes log records to <c>storage.log_record</c> and their counts, searches the records, and counts them.
 /// </summary>
 /// <param name="dataSource">The PostgreSQL connection pool.</param>
-internal sealed class LogStore(NpgsqlDataSource dataSource) : ILogWriter, ILogSearch, ILogRates, IBlockEvents
+internal sealed class LogStore(NpgsqlDataSource dataSource)
+    : ILogWriter, ILogSearch, ILogRates, IBlockEvents, IExceptionRecords
 {
     private const string _copyCommand =
         """
@@ -433,6 +434,53 @@ internal sealed class LogStore(NpgsqlDataSource dataSource) : ILogWriter, ILogSe
         return records;
     }
 
+    /// <inheritdoc />
+    /// <remarks>
+    /// Through the partial index of the records with an exception, by ID: never a whole day of records (ADR 0036).
+    /// </remarks>
+    public async Task<IReadOnlyList<StoredLogRecord>> ReadExceptionsAfterAsync(
+        long afterId,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        await using var command = CreateExceptionsCommand(afterId, limit);
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        command.Connection = connection;
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+
+        var records = new List<StoredLogRecord>();
+
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            records.Add(Read(reader));
+        }
+
+        return records;
+    }
+
+    /// <summary>
+    /// Builds the statement that reads the records with an exception after a bookmark. Plan tests explain it.
+    /// </summary>
+    /// <param name="afterId">The storage ID of the last record already read.</param>
+    /// <param name="limit">The most records to read.</param>
+    /// <returns>The command, without a connection, which the caller disposes.</returns>
+    internal static NpgsqlCommand CreateExceptionsCommand(long afterId, int limit)
+    {
+        // The condition is the partial index's own, so PostgreSQL can read the index.
+        var command = new NpgsqlCommand(
+            $"""
+            SELECT {_selectColumns}
+            FROM storage.log_record
+            WHERE attributes @? '$."exception.type"' AND id > $1
+            ORDER BY id
+            LIMIT $2
+            """);
+        command.Parameters.AddWithValue(afterId);
+        command.Parameters.AddWithValue(limit);
+
+        return command;
+    }
+
     /// <summary>Builds the statement that lists a block's events. The plan tests explain it.</summary>
     /// <param name="block">The block.</param>
     /// <param name="eventName">The event name.</param>
@@ -522,6 +570,17 @@ internal sealed class LogStore(NpgsqlDataSource dataSource) : ILogWriter, ILogSe
             // Checked only on the records the words already found. strpos takes the phrase as plain text, so no
             // character in it has a meaning, as % and _ would in LIKE.
             sql.Append(Condition(command, "strpos(lower(body), lower({0})) > 0", phrase));
+        }
+
+        foreach (var frame in query.Stack ?? [])
+        {
+            // The jsonpath test finds the records that have a stack trace through the jsonb_path_ops index; strpos then
+            // looks for the phrase in it as plain text (ADR 0034).
+            sql.Append(" AND attributes @? '$.\"exception.stacktrace\"'");
+            sql.Append(Condition(
+                command,
+                "strpos(lower(attributes ->> 'exception.stacktrace'), lower({0})) > 0",
+                frame));
         }
 
         if (query.Attributes is { Count: > 0 } attributes)

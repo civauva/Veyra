@@ -45,13 +45,17 @@ export function ConsoleLogs() {
   const views = useSavedViews("logs");
   const [draft, setDraft] = useState({ for: query, text: query });
   const [chosenId, setChosenId] = useState<number | null>(null);
+  // A record of the chosen one's trace that the list does not hold, opened from Related (VEY-115).
+  const [picked, setPicked] = useState<LogEntry | null>(null);
+  // The event shown across the screen instead of beside the events (VEY-117).
+  const [large, setLarge] = useState(false);
   const text = draft.for === query ? draft.text : query;
   const items = search.items;
   const chosenIndex = Math.max(
     0,
     items.findIndex((item) => item.id === chosenId),
   );
-  const chosen: LogEntry | undefined = items[chosenIndex];
+  const chosen: LogEntry | undefined = picked ?? items[chosenIndex];
   const currentView = views.views?.find((view) => view.query.trim() === query.trim()) ?? null;
 
   /** Runs a query: it goes into the address, so a link or a reload shows the same search. */
@@ -67,8 +71,23 @@ export function ConsoleLogs() {
 
     changed.delete("around");
     setDraft({ for: trimmed, text: trimmed });
-    setChosenId(null);
+    choose(null);
     setParams(changed, { replace: true });
+  }
+
+  /** Chooses a record of the list, leaving any record opened from outside it. */
+  function choose(id: number | null) {
+    setPicked(null);
+    setChosenId(id);
+  }
+
+  /** Opens a record from Related: chosen in the list when the list holds it, shown on its own when not. */
+  function open(entry: LogEntry) {
+    if (items.some((item) => item.id === entry.id)) {
+      choose(entry.id);
+    } else {
+      setPicked(entry);
+    }
   }
 
   function submit(event: FormEvent) {
@@ -183,7 +202,7 @@ export function ConsoleLogs() {
         <ByLevel summary={search.summary} onPick={(level) => setTerm("level", termText("level", levelWord[level]))} />
       </div>
 
-      <div className="cn-columns cn-logs-columns">
+      <div className={large && chosen ? "cn-columns cn-logs-events large" : "cn-columns cn-logs-events"}>
         <Events
           items={items}
           chosenId={chosen?.id ?? null}
@@ -191,7 +210,7 @@ export function ConsoleLogs() {
           loading={search.loading}
           hasMore={search.hasMore}
           loadingMore={search.loadingMore}
-          onChoose={setChosenId}
+          onChoose={choose}
           onMore={search.loadMore}
           aroundNote={
             filters.around
@@ -202,13 +221,20 @@ export function ConsoleLogs() {
         {chosen ? (
           <ConsoleLogInspector
             entry={chosen}
-            index={chosenIndex}
+            index={picked ? null : chosenIndex}
             total={total}
             window={window}
-            onPrevious={chosenIndex > 0 ? () => setChosenId(items[chosenIndex - 1]?.id ?? null) : null}
-            onNext={chosenIndex < items.length - 1 ? () => setChosenId(items[chosenIndex + 1]?.id ?? null) : null}
+            onPrevious={chosenIndex > 0 ? () => choose(items[chosenIndex - 1]?.id ?? null) : null}
+            onNext={chosenIndex < items.length - 1 ? () => choose(items[chosenIndex + 1]?.id ?? null) : null}
             onTrace={(traceId) => setTerm("trace", termText("trace", traceId))}
             onAround={around}
+            onOpen={open}
+            large={large}
+            onLarge={setLarge}
+            onSearch={(next) => {
+              setLarge(false);
+              run(next);
+            }}
           />
         ) : (
           <section className="cn-card cn-inspector" aria-label="Event">

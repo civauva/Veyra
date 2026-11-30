@@ -144,6 +144,11 @@ internal sealed class ChannelService(
                 "Choose warning, caution, or both: otherwise the channel hears nothing.");
         }
 
+        if (input.SendDigest && input.Kind != ChannelKind.Email)
+        {
+            throw new AlertingValidationException("Only an email channel receives the weekly digest.");
+        }
+
         var channel = new NotificationChannel(
             Id: id,
             Name: name,
@@ -156,7 +161,8 @@ internal sealed class ChannelService(
             WebhookUrlHint: null,
             EmailRecipients: null,
             CreatedAt: existing?.CreatedAt ?? now,
-            UpdatedAt: now);
+            UpdatedAt: now,
+            SendDigest: input.SendDigest);
 
         return input.Kind switch
         {

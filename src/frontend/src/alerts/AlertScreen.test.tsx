@@ -76,7 +76,12 @@ describe("AlertScreen", () => {
     expect(screen.getByText("Open for 36 min · warning")).toBeVisible();
     expect(screen.getByText(/went above 1% at 06:58 and above 5% at 07:01/)).toBeVisible();
     await waitFor(() => expect(container.querySelector(".shell")).toHaveClass("scene-storm"));
-    expect(vi.mocked(api.alert)).toHaveBeenCalledWith(openWarning.id, expect.any(AbortSignal));
+    // The chart covers the shell's range, the last 24 hours by default (ADR 0022).
+    expect(vi.mocked(api.alert)).toHaveBeenCalledWith(
+      openWarning.id,
+      { from: expect.any(String), to: expect.any(String) },
+      expect.any(AbortSignal),
+    );
   });
 
   it("links a service's alert to its failing or slow traces of the alert's window", async () => {

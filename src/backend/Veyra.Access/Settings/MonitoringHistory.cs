@@ -44,6 +44,7 @@ internal sealed class MonitoringHistory(SettingStore store, UserStore users) : I
                 {
                     SettingChangeKind.Added => MonitoringChangeKind.Added,
                     SettingChangeKind.Removed => MonitoringChangeKind.Removed,
+                    SettingChangeKind.Cleared => MonitoringChangeKind.Cleared,
                     _ => MonitoringChangeKind.Changed,
                 },
                 change.Fields ?? [],

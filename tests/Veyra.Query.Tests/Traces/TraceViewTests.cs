@@ -117,6 +117,76 @@ public class TraceViewTests
         Assert.Equal(["a.first", "m.middle", "z.last"], view.Spans[0].Attributes.Keys);
     }
 
+    [Fact]
+    public void Build_TenOrMoreOfOneStatementUnderOneParent_IsAnNPlusOne()
+    {
+        // GET /orders loads each order's customer one by one: twelve times the same query under one span (VEY-99).
+        var api = Make("a1", null, "orders", 0, 100);
+        var loads = Enumerable.Range(0, 12)
+            .Select(index => Db($"q{index:00}", "a1", 10 + (index * 5), 3, ("db.query.summary", "SELECT customers")))
+            .ToList();
+        var other = Db("x1", "a1", 80, 4, ("db.query.summary", "SELECT orders"));
+
+        var view = TraceView.Build("t", [api, .. loads, other], errorsOnly: false);
+
+        var repeat = Assert.Single(view.Summary.Repeats);
+        Assert.Equal(("a1", "SELECT customers", 12), (repeat.ParentSpanId, repeat.Statement, repeat.Count));
+        Assert.Equal(36, repeat.TotalMs, 6);
+        Assert.Equal(loads.Select(load => load.SpanId), repeat.SpanIds);
+    }
+
+    [Fact]
+    public void Build_FewerRepeatsOrSpreadOverParents_IsNoNPlusOne()
+    {
+        var spans = new List<Span> { Make("a1", null, "orders", 0, 100), Make("b1", "a1", "orders", 1, 40) };
+        var statement = ("db.statement", "SELECT 1");
+        spans.AddRange(Enumerable.Range(0, 9).Select(index => Db($"q{index}", "a1", 2 + index, 1, statement)));
+        spans.AddRange(Enumerable.Range(0, 9).Select(index => Db($"r{index}", "b1", 2 + index, 1, statement)));
+
+        var view = TraceView.Build("t", spans, errorsOnly: false);
+
+        Assert.Empty(view.Summary.Repeats);
+    }
+
+    [Fact]
+    public void Build_StatementWithoutSummary_IsNamedByItsTextOrItsSpanName()
+    {
+        var spans = new List<Span> { Make("a1", null, "orders", 0, 100) };
+        var text = ("db.query.text", "SELECT * FROM t WHERE id = @p0");
+        var system = ("db.system.name", "postgresql");
+        var host = ("server.address", "psp.example.com");
+        spans.AddRange(Enumerable.Range(0, 10).Select(index => Db($"q{index}", "a1", index, 1, text)));
+        spans.AddRange(Enumerable.Range(0, 10).Select(index => Db($"r{index}", "a1", index, 1, system)));
+        spans.AddRange(Enumerable.Range(0, 10).Select(index => Client($"h{index}", "a1", index, 1, host)));
+
+        var view = TraceView.Build("t", spans, errorsOnly: false);
+
+        // The HTTP calls are no database statements, so ten of them are no N+1.
+        Assert.Equal(
+            ["SELECT * FROM t WHERE id = @p0", "query"],
+            view.Summary.Repeats.Select(repeat => repeat.Statement).Order(StringComparer.Ordinal));
+    }
+
+    private static Span Db(
+        string id,
+        string parent,
+        double startMs,
+        double durationMs,
+        params (string Key, string Value)[] attributes) =>
+        Client(id, parent, startMs, durationMs, attributes) with { Name = "query" };
+
+    private static Span Client(
+        string id,
+        string parent,
+        double startMs,
+        double durationMs,
+        params (string Key, string Value)[] attributes) =>
+        Make(id, parent, "orders", startMs, durationMs) with
+        {
+            Kind = SpanKind.Client,
+            Attributes = attributes.ToDictionary(pair => pair.Key, pair => pair.Value),
+        };
+
     private static Span Make(
         string id,
         string? parent,

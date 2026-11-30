@@ -13,6 +13,7 @@ namespace Veyra.Alerting.Notifications;
 /// <param name="EmailRecipients">The email addresses. Null for webhooks.</param>
 /// <param name="CreatedAt">When it was added.</param>
 /// <param name="UpdatedAt">When it was last changed.</param>
+/// <param name="SendDigest">Whether an email channel receives the weekly digest (ADR 0037).</param>
 internal sealed record NotificationChannel(
     Guid Id,
     string Name,
@@ -25,4 +26,5 @@ internal sealed record NotificationChannel(
     string? WebhookUrlHint,
     IReadOnlyList<string>? EmailRecipients,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    bool SendDigest = false);

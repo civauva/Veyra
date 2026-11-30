@@ -18,6 +18,10 @@ export default defineConfig({
   build: {
     outDir: "dist",
     sourcemap: true,
+    // Screens load their code when first opened (VEY-119), but the styles stay one stylesheet, loaded up front: many
+    // components are styled by the stylesheet of the feature that owns them (scripts/check-css-owners.mjs), not by one
+    // they import, so a screen's code must never arrive without the styles it relies on.
+    cssCodeSplit: false,
   },
   test: {
     environment: "jsdom",

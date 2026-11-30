@@ -896,3 +896,24 @@
   border-radius: var(--radius-tile);
   text-align: center;
 }
+
+/* An alert outside the chosen range: its chart shows none of it, so say so above the chart (VEY-112). */
+.alert-outside {
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--fc-amber) 12%, transparent);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* The moment under the pointer: the tip sits over the chart, and the keyboard reaches it (VEY-112). */
+.rate-chart {
+  position: relative;
+}
+
+.rate-chart:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}

@@ -20,6 +20,7 @@ const base = {
   sendWarning: true,
   sendCaution: true,
   sendResolved: true,
+  sendDigest: false,
   enabled: true,
 };
 
@@ -70,6 +71,7 @@ export const onCall: NotificationChannel = {
   name: "On-call",
   kind: "Email",
   sendCaution: false,
+  sendDigest: true,
   webhookUrlHint: null,
   emailRecipients: ["oncall@example.com", "lead@example.com"],
   activity: {

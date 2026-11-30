@@ -234,6 +234,36 @@ export function ruleGuidance(alert: GuidedAlert): Guidance | null {
           step("Keep the backups on another machine as well, and restore one now and then to know that they work."),
         ],
       };
+    case "n-plus-one":
+      return {
+        meaning:
+          `${name} runs the same database statement many times in one request: ${part}. It is the N+1 pattern, ` +
+          "usually a lazy load inside a loop, and each extra round trip makes the route slower as the data grows.",
+        steps: [
+          step("Open the service's traces of this route: the trace screen names the repeats and marks them."),
+          step(
+            "Load the rows in one query instead of one per item: an Include or a join in the ORM, or one query with " +
+              "IN over the keys.",
+          ),
+          step("Deploy the fix; the alert clears when the newest traces no longer repeat the statement."),
+        ],
+      };
+    case "new-issue":
+      return {
+        meaning:
+          `${name} logs an error that Veyra had not seen before in the last day, or one that came back after someone ` +
+          "resolved it: issue " +
+          part +
+          ". A new release often brings both.",
+        steps: [
+          step("Open the issue on Issues: its stack trace and latest errors say where it happens and what it hit."),
+          step(
+            "If it came back, compare the release it came back in with the one that fixed it: the fix may not have " +
+              "shipped, or a later change undid it.",
+          ),
+          step("Fix it and resolve the issue; if it is expected, ignore it. Either closes this alert."),
+        ],
+      };
     case "agent-loss":
       return {
         meaning:

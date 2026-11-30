@@ -26,6 +26,18 @@ public class SharedHomeSnapshotsTests
     }
 
     [Fact]
+    public async Task Forget_WithinFiveSeconds_BuildsAgain()
+    {
+        var homes = Homes();
+
+        await homes.GetAsync("production", CancellationToken.None);
+        homes.Forget();
+        await homes.GetAsync("production", CancellationToken.None);
+
+        Assert.Equal(2, Builds());
+    }
+
+    [Fact]
     public async Task GetAsync_AfterFiveSeconds_BuildsAgain()
     {
         var homes = Homes();

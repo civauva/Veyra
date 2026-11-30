@@ -316,7 +316,9 @@ describe("The Console shell", () => {
   it("Shell_Alerts_FollowTheTopBarRangeInWholeDays", async () => {
     renderAt("/alerts?range=7d");
 
-    await waitFor(() => expect(api.alertSummary).toHaveBeenCalledWith(7, null, expect.anything()));
+    // The Alerts screen loads its code when first opened (VEY-119): the first import in a test takes a while, and the
+    // shell may have chosen its environment by then. The range is what this checks.
+    await waitFor(() => expect(vi.mocked(api.alertSummary).mock.calls.some(([days]) => days === 7)).toBe(true));
     expect(screen.queryByRole("group", { name: "Period" })).not.toBeInTheDocument();
   });
   it("Shell_ServerPage_MarksDatabasesInTheMenuNotMetrics", async () => {

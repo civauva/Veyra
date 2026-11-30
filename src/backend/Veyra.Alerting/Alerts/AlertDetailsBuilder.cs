@@ -53,11 +53,25 @@ internal sealed class AlertDetailsBuilder(
     // Long alerts get wider buckets, so the chart never has more points than this.
     private const int _maxPoints = 240;
 
-    /// <summary>Builds the details of one alert.</summary>
+    /// <summary>Builds the details of one alert, with its chart around the alert.</summary>
     /// <param name="id">The alert's ID.</param>
     /// <param name="cancellationToken">Cancels the reads.</param>
     /// <returns>The details, or <see langword="null"/> when there is no alert with this ID.</returns>
-    public async Task<AlertDetailsResponse?> BuildAsync(Guid id, CancellationToken cancellationToken)
+    public Task<AlertDetailsResponse?> BuildAsync(Guid id, CancellationToken cancellationToken) =>
+        BuildAsync(id, null, cancellationToken);
+
+    /// <summary>
+    /// Builds the details of one alert. Its chart covers the window the person chose (ADR 0022), or runs around the
+    /// alert without one. What the alert counted, such as its errors and routes, stays the alert's own.
+    /// </summary>
+    /// <param name="id">The alert's ID.</param>
+    /// <param name="window">The window of the chart, or <see langword="null"/> for the time around the alert.</param>
+    /// <param name="cancellationToken">Cancels the reads.</param>
+    /// <returns>The details, or <see langword="null"/> when there is no alert with this ID.</returns>
+    public async Task<AlertDetailsResponse?> BuildAsync(
+        Guid id,
+        AlertWindow? window,
+        CancellationToken cancellationToken)
     {
         if (await alerts.GetAsync(id, cancellationToken) is not { } alert)
         {
@@ -93,10 +107,10 @@ internal sealed class AlertDetailsBuilder(
                     .ToList();
                 break;
             case AlertRules.DiskSpace or AlertRules.DiskFilling:
-                disk = await DiskAsync(alert, now, cancellationToken);
+                disk = await DiskAsync(alert, window, now, cancellationToken);
                 break;
             case AlertRules.LatencyP95:
-                latency = await LatencyAsync(alert, now, cancellationToken);
+                latency = await LatencyAsync(alert, window, now, cancellationToken);
                 break;
             case _memoryRule:
                 // The last day up to now, or to when it resolved: how often the flag came and went, and the figures
@@ -113,6 +127,12 @@ internal sealed class AlertDetailsBuilder(
                 or AlertRules.DatabaseConnections
                 or AlertRules.DatabaseWraparound:
                 // The server's own screen shows its metrics and queries; the details link to it.
+                break;
+            case AlertRules.NPlusOne:
+                // The service's screen lists the route's calls, and its traces show the repeats (ADR 0035).
+                break;
+            case AlertRules.NewIssue:
+                // The issue's own page shows its errors and stack trace; the details link to the service.
                 break;
             case AlertRules.AgentLoss:
                 // What the agent wrote on that host while it lost telemetry: the lines say why (ADR 0032).
@@ -137,7 +157,7 @@ internal sealed class AlertDetailsBuilder(
                 // Catalog rules judge database servers too; their screens show the figures (ADR 0020).
                 break;
             default:
-                series = await SeriesAsync(alert, now, cancellationToken);
+                series = await SeriesAsync(alert, window, now, cancellationToken);
 
                 // From the start of the window that opened the alert: the errors that set it off count too.
                 var errorQuery = Query(alert, alert.OpenedAt - alert.Window, alert.ResolvedAt ?? now) with
@@ -190,13 +210,13 @@ internal sealed class AlertDetailsBuilder(
 
     private async Task<DiskDetailsResponse> DiskAsync(
         AlertState alert,
+        AlertWindow? window,
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
         var host = alert.Subject.Name;
         var mountpoint = alert.Subject.Part ?? string.Empty;
-        var from = alert.OpenedAt - _diskBefore;
-        var to = alert.ResolvedAt is { } resolvedAt && resolvedAt + _diskAfter < now ? resolvedAt + _diskAfter : now;
+        var (from, to) = Span(alert, window, now, _diskBefore, _diskAfter);
 
         var history = await metrics.ReadDiskAsync(host, mountpoint, from, to, cancellationToken);
         var disks = (await metrics.ListDisksAsync(now, cancellationToken))
@@ -212,7 +232,7 @@ internal sealed class AlertDetailsBuilder(
             current?.TotalBytes,
             current?.DaysUntilFull,
             (int)history.Bucket.TotalSeconds,
-            history.Points.Count > 0 ? history.Points[0].At : from,
+            window is null && history.Points.Count > 0 ? history.Points[0].At : from,
             to,
             history.Points,
             disks.Select(disk => new HostDiskResponse(disk.Mountpoint, disk.Ratio, disk.DaysUntilFull)).ToList());
@@ -220,16 +240,17 @@ internal sealed class AlertDetailsBuilder(
 
     private async Task<LatencyDetailsResponse> LatencyAsync(
         AlertState alert,
+        AlertWindow? window,
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
         var service = alert.Subject.Name;
-        var end = alert.ResolvedAt is { } resolvedAt && resolvedAt + _after < now ? resolvedAt + _after : now;
+        var (start, end) = Span(alert, window, now, _before, _after);
 
         var chart = await metrics.ReadLatencyAsync(
             service,
             alert.Environment,
-            alert.OpenedAt - _before,
+            start,
             end,
             cancellationToken);
 
@@ -243,7 +264,7 @@ internal sealed class AlertDetailsBuilder(
 
         return new LatencyDetailsResponse(
             (int)chart.Bucket.TotalSeconds,
-            chart.Points.Count > 0 ? chart.Points[0].At : alert.OpenedAt - _before,
+            window is null && chart.Points.Count > 0 ? chart.Points[0].At : start,
             end,
             chart.Points,
             during.Routes);
@@ -251,12 +272,13 @@ internal sealed class AlertDetailsBuilder(
 
     private async Task<AlertSeriesResponse> SeriesAsync(
         AlertState alert,
+        AlertWindow? window,
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
-        var end = alert.ResolvedAt is { } resolvedAt && resolvedAt + _after < now ? resolvedAt + _after : now;
-        var bucket = BucketFor(end - (alert.OpenedAt - _before));
-        var start = Floor(alert.OpenedAt - _before, bucket);
+        var (from, end) = Span(alert, window, now, _before, _after);
+        var bucket = BucketFor(end - from);
+        var start = Floor(from, bucket);
 
         // Each point is the ratio over the rule's window ending at that point, as the rule measured it. The first
         // points need the buckets before the chart starts.
@@ -269,9 +291,9 @@ internal sealed class AlertDetailsBuilder(
 
         for (var index = windowBuckets - 1; index < buckets.Count; index++)
         {
-            var window = buckets.Skip(index - windowBuckets + 1).Take(windowBuckets).ToList();
-            var total = window.Sum(b => b.Total);
-            var errors = window.Sum(b => b.Errors);
+            var counted = buckets.Skip(index - windowBuckets + 1).Take(windowBuckets).ToList();
+            var total = counted.Sum(b => b.Total);
+            var errors = counted.Sum(b => b.Errors);
 
             points.Add(new AlertPointResponse(
                 At: buckets[index].Start + bucket,
@@ -283,6 +305,27 @@ internal sealed class AlertDetailsBuilder(
         }
 
         return new AlertSeriesResponse((int)bucket.TotalSeconds, start, end, points);
+    }
+
+    // The chart's window: the one the person chose, ending now at the latest, or the time around the alert, from
+    // before it opened to a while after it resolved, or to now.
+    private static (DateTimeOffset From, DateTimeOffset To) Span(
+        AlertState alert,
+        AlertWindow? window,
+        DateTimeOffset now,
+        TimeSpan before,
+        TimeSpan after)
+    {
+        if (window is not null)
+        {
+            var end = window.To < now ? window.To : now;
+
+            return (window.From, end < window.From ? window.From : end);
+        }
+
+        var to = alert.ResolvedAt is { } resolvedAt && resolvedAt + after < now ? resolvedAt + after : now;
+
+        return (alert.OpenedAt - before, to);
     }
 
     private static TimeSpan BucketFor(TimeSpan span)

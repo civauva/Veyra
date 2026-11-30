@@ -44,6 +44,16 @@ public class LogQueryFiltersTests
     }
 
     [Fact]
+    public void Apply_StackTerms_AreStackPhrasesNotWords()
+    {
+        var query = Apply(Given(), "stack:\"SettingsController.cs:line 161\" stack:PspClient.cs");
+
+        Assert.Equal(["SettingsController.cs:line 161", "PspClient.cs"], query.Stack);
+        Assert.Null(query.Text);
+        Assert.Null(query.Attributes);
+    }
+
+    [Fact]
     public void Apply_QuotedSingleWord_IsAWordNotAPhrase()
     {
         var query = Apply(Given(), "\"timeout\"");

@@ -2,8 +2,9 @@ namespace Veyra.Core.Maintenance;
 
 /// <summary>
 /// Deletes the telemetry one module keeps, for an Admin's "Clear all telemetry" on the Settings screen (VEY-59). Each
-/// module that stores telemetry registers one. Users, settings, agents, monitored servers, ingestion keys, and
-/// notification channels are not telemetry and stay.
+/// module that stores telemetry, or keeps in memory what it read of it, registers one; they run in the order the
+/// modules are added, Storage first. Users, settings, agents, monitored servers, ingestion keys, notification
+/// channels, code sources, and saved views are not telemetry and stay.
 /// </summary>
 public interface ITelemetryClearer
 {

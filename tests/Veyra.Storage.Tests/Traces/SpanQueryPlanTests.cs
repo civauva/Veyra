@@ -35,6 +35,29 @@ public class SpanQueryPlanTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task CreateRouteCallsCommand_OneServiceLastHour_ReadsItsRequestsAndTheirCallsByIndex()
+    {
+        await using var database = await CreateWeekAsync();
+        var store = TestStores.Spans(database);
+        var query = new TraceQuery(_today.AddHours(11), _today.AddHours(12), Services: ["payments"]);
+
+        await using var command = store.CreateRouteCallsCommand(query, 2_000);
+        var plan = await QueryPlan.ExplainAsync(database, command, _largeTables);
+
+        // The newest requests of the service, then its calls while each ran, through the service or the trace index:
+        // never a whole day (VEY-99).
+        Assert.Equal(["span_20261109"], plan.Relations.Distinct());
+        Assert.Contains(plan.Indexes, index => index.Contains("service_name", StringComparison.Ordinal));
+        Assert.Equal(plan.Relations.Count, plan.Indexes.Count);
+        Assert.All(
+            plan.Indexes,
+            index => Assert.True(
+                index.Contains("service_name", StringComparison.Ordinal)
+                    || index.Contains("trace_id", StringComparison.Ordinal),
+                index));
+    }
+
+    [Fact]
     public async Task CreateRootsCommand_OneServiceOverAWeek_ReadsTheServiceRootIndexOfEachDay()
     {
         await using var database = await CreateWeekAsync();

@@ -817,3 +817,37 @@
 .clear-telemetry p.clear-telemetry-done {
   color: var(--ok-fg);
 }
+
+/* The weekly digest's preview, at the end of the Email section (VEY-101): the email's subject, who receives it, and
+   its text as it is sent, wrapped to the card and scrolling inside it when long. */
+.digest-preview p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.digest-preview-email {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.digest-preview-email p b {
+  color: var(--fg);
+}
+
+.digest-preview-email pre {
+  max-height: 420px;
+  margin: 0;
+  padding: 12px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--panel-2);
+  color: var(--fg);
+  font-size: 12.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

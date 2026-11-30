@@ -31,6 +31,7 @@ vi.mock("../api/client", async (importOriginal) => {
       metricsOverview: vi.fn(),
       hostMetrics: vi.fn(),
       serviceMetrics: vi.fn(),
+      traceRoutes: vi.fn(),
       metricNames: vi.fn(),
       metricChart: vi.fn(),
       searchLogs: vi.fn(),
@@ -86,6 +87,8 @@ beforeEach(() => {
   vi.mocked(api.metricsOverview).mockResolvedValue(overview);
   vi.mocked(api.hostMetrics).mockResolvedValue(hostMetrics);
   vi.mocked(api.serviceMetrics).mockResolvedValue(serviceMetrics);
+  // What the service's requests called, from its traces (VEY-99): nothing yet.
+  vi.mocked(api.traceRoutes).mockResolvedValue({ requests: 0, maxRequests: 2000, routes: [] });
   vi.mocked(api.metricNames).mockResolvedValue(names);
   vi.mocked(api.metricChart).mockResolvedValue(durationChart);
 });
@@ -156,7 +159,8 @@ describe("MetricsScreen", () => {
 
     expect(await screen.findByRole("heading", { level: 1, name: "web-01" })).toBeVisible();
     expect(api.hostMetrics).toHaveBeenCalledWith("web-01", "24h", expect.any(AbortSignal));
-    const disks = screen.getByRole("region", { name: "Disks" });
+    // The host's screen loads its code when first opened (VEY-119), so its panels may come a moment after the heading.
+    const disks = await screen.findByRole("region", { name: "Disks" });
     expect(within(disks).getAllByRole("listitem")).toHaveLength(3);
     expect(within(disks).getByRole("meter", { name: "/ in use" })).toHaveAttribute("aria-valuenow", "81");
     expect(within(disks).getByText("full in about 23 days")).toBeVisible();

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Veyra.Alerting.ErrorRates;
 using Veyra.Core.Metrics;
@@ -40,6 +41,27 @@ public class ClearTelemetryEndpointTests(PostgresFixture postgres)
 
         Assert.Equal(1, written.Stored);
         Assert.Single(await SeriesAsync(factory));
+    }
+
+    [Fact]
+    public async Task Clear_Admin_IsInTheDataSectionsHistoryWithWhoAndWhen()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+
+        using var response = await admin.PostAsJsonAsync(_path, new { confirm = admin.BaseAddress!.Host });
+        var history = await admin.GetFromJsonAsync<JsonElement>("/api/v1/settings/history?section=Data");
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        var cleared = Assert.Single(
+            history.GetProperty("changes").EnumerateArray(),
+            item => item.GetProperty("kind").GetString() == "Cleared");
+        Assert.Equal(
+            ("All telemetry", "Telemetry", "Root"),
+            (cleared.GetProperty("label").GetString(),
+                cleared.GetProperty("subject").GetString(),
+                cleared.GetProperty("changedByName").GetString()));
+        Assert.True(cleared.TryGetProperty("changedAt", out _));
     }
 
     [Fact]

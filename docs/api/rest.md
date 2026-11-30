@@ -57,11 +57,17 @@ and `GET /api/v1/session/antiforgery` answer `400` with a problem that says so, 
 | `GET /api/v1/logs/parse` | Viewer | The terms of a log query and their places in the text |
 | `GET /api/v1/logs/export` | Viewer | Every matching record as an NDJSON or CSV file |
 | `GET /api/v1/logs/stream` | Viewer | New log records as they are written, as server-sent events |
+| `GET /api/v1/code` | Viewer | The lines around a stack frame, read from the service's repository |
+| `GET /api/v1/code-sources` | Viewer | The repositories behind services' stack traces, without tokens |
+| `POST /api/v1/code-sources` | Admin | Adds a code source |
+| `PUT /api/v1/code-sources/{id}` | Admin | Changes a code source; a token left out stays |
+| `DELETE /api/v1/code-sources/{id}` | Admin | Removes a code source |
 | `GET /api/v1/live` | Viewer | Events per second and a refresh tick, as server-sent events |
 | `GET /api/v1/search` | Viewer | Services, hosts, databases, operations, and log records that match a text |
 | `GET /api/v1/traces` | Viewer | Lists traces by their root spans, newest or worst first, a page at a time |
 | `GET /api/v1/traces/durations` | Viewer | The durations of the newest traces, for the list's chart |
 | `GET /api/v1/traces/services` | Viewer | The services that received requests in the window, with p95 and failures |
+| `GET /api/v1/traces/routes` | Viewer | What one service's newest requests called, route by route, with N+1s |
 | `GET /api/v1/traces/summary` | Viewer | The figures of the window: traces, failed, slow, median, p95, services, period before |
 | `GET /api/v1/traces/{traceId}` | Viewer | One trace with the spans that have arrived and the figures of all of them |
 | `GET /api/v1/metrics/overview` | Viewer | Every host, service, database server, and container that sent metrics, and metric storage use |
@@ -86,6 +92,11 @@ and `GET /api/v1/session/antiforgery` answer `400` with a problem that says so, 
 | `GET /api/v1/alerts/{id}` | Viewer | One alert: timeline with notifications and the measure of its rule |
 | `GET /api/v1/alerts/{id}/context` | Viewer | What surrounds an alert: its block and related blocks, and their logs |
 | `GET /api/v1/incidents` | Viewer | The incidents of the last days, open and acknowledged first, then newest |
+| `GET /api/v1/issues` | Viewer | The issues seen in a window, the most errors first |
+| `GET /api/v1/issues/{id}` | Viewer | An issue with its routes and the log query of its errors |
+| `POST /api/v1/issues/{id}/resolve` | Editor | Resolves an issue; it reopens as a regression when seen again |
+| `POST /api/v1/issues/{id}/ignore` | Editor | Ignores an issue; its errors go on being counted |
+| `POST /api/v1/issues/{id}/reopen` | Editor | Reopens a resolved or ignored issue |
 | `GET /api/v1/incidents/{id}` | Viewer | One incident: its alerts, figures, timeline, and runbooks |
 | `GET /api/v1/incidents/{id}/context` | Viewer | What surrounds an incident: failed path, exception, signals, charts, logs, components |
 | `POST /api/v1/incidents/{id}/acknowledge` | Editor | Records that you are on the incident |
@@ -104,6 +115,7 @@ and `GET /api/v1/session/antiforgery` answer `400` with a problem that says so, 
 | `POST /api/v1/settings/history/{id}/revert` | Admin | Sets a setting back to its value before a change |
 | `GET /api/v1/settings/export` | Admin | Saved values as a JSON file, without secrets |
 | `POST /api/v1/settings/import` | Admin | Reviews what a settings file would change |
+| `POST /api/v1/settings/clear-telemetry` | Admin | Deletes all telemetry, once the site's host name is typed |
 | `DELETE /api/v1/users/{id}/sessions` | Admin | Signs a user out everywhere |
 | `DELETE /api/v1/users/{id}/sessions/{sessionId}` | Admin | Ends one session |
 | `GET /api/v1/users/second-factor-policy` | Admin | Who must use a second factor |
@@ -117,6 +129,7 @@ and `GET /api/v1/session/antiforgery` answer `400` with a problem that says so, 
 | `DELETE /api/v1/notification-channels/{id}` | Admin | Deletes a channel and its delivery history |
 | `POST /api/v1/notification-channels/{id}/test` | Admin | Sends a test message to a stored channel |
 | `POST /api/v1/notification-channels/test` | Admin | Sends a test message to a channel as entered, before saving |
+| `GET /api/v1/digest/preview` | Admin | The weekly digest of the last seven days as it would go out now |
 | `GET /api/v1/agents` | Admin | Veyra's agents, the built-in one first, each with its state |
 | `GET /api/v1/agents/summary` | Admin | How many servers and agents there are, those that need a look, and those online |
 | `POST /api/v1/agents` | Admin | Adds an agent for another network; the answer holds its one-time code, once |
@@ -209,6 +222,7 @@ parameters. It is the same for `GET /api/v1/logs`, `/logs/summary`, `/logs/expor
 | `level>=` | this level or worse | `severity` |
 | `trace:` | the trace ID | `traceId` |
 | `span:` | the span ID | `spanId` |
+| `stack:` | the record's stack trace holds this phrase, ignoring case (ADR 0034); repeated, all of them | |
 | any other `key:value` | a record attribute with exactly this value | `attribute` |
 
 Levels are `trace`, `debug`, `info` or `information`, `warn` or `warning`, `err` or `error`, `fatal` or `critical`,
@@ -233,6 +247,10 @@ the bar can underline it. `position` is a UTF-16 offset from 0, as JavaScript co
   "expected": "a value"
 }
 ```
+
+**Stack traces.** `stack:"SettingsController.cs:line 161"` matches the records whose `exception.stacktrace`
+holds the phrase. The inspector writes the file's name and line as the trace does, so the same frame is found whatever
+folder the build ran in. Like words and attributes, it counts raw records.
 
 ## The terms of a query: `GET /api/v1/logs/parse`
 
@@ -521,7 +539,9 @@ ID is not 32 hexadecimal characters, `404` when no span of it is stored.
   "summary": { "start": "2026-11-09T12:00:00Z", "durationMs": 1840.2, "spans": 5, "failed": 3,
                "missingParents": 1, "missingParentServices": ["inventory"],
                "services": [{ "service": "checkout-web", "spans": 1 }],
-               "criticalPath": ["00f067aa0ba902b7"], "cause": "53995c3f42cd8ad8" } }
+               "criticalPath": ["00f067aa0ba902b7"], "cause": "53995c3f42cd8ad8",
+               "repeats": [{ "parentSpanId": "00f067aa0ba902b7", "statement": "SELECT customers", "count": 12,
+                             "totalMs": 36.4, "spanIds": ["…"] }] } }
 ```
 
 - `spans` come depth first from each root, children by start (VEY-68). A span whose parent has not arrived is a root
@@ -535,6 +555,37 @@ ID is not 32 hexadecimal characters, `404` when no span of it is stored.
   left out.
 - `cause` is the failed span none of whose children failed, a span with an exception first; `null` when nothing
   failed. The screen opens on it.
+- `repeats` are the trace's N+1s (VEY-99, ADR 0035): client spans with a database attribute and the same statement
+  under one parent, ten or more of them, the longest together first. The statement is the span's `db.query.summary`,
+  else its `db.query.text` or `db.statement`, else its name.
+
+## What a service's requests called: `GET /api/v1/traces/routes`
+
+Takes `service` (exactly one), `environment`, and the window (`from`, `to`; the last hour by default). It reads
+the service's newest 2,000 requests, its server spans whether or not a trace starts with them, and its own client spans
+of those traces while each request ran (ADR 0035). A client span with a database attribute is a statement, named as
+above; any other is a call to its `server.address`.
+
+```json
+{
+  "requests": 40,
+  "maxRequests": 2000,
+  "routes": [{ "route": "/orders", "method": "GET", "requests": 30, "totalMs": 1110, "nPlusOne": true,
+               "statements": [{ "target": "SELECT customers", "requests": 30, "calls": 360, "callsPerRequest": 12,
+                                "mostPerRequest": 12, "totalMs": 720, "p95Ms": 3, "nPlusOne": true }],
+               "statementCount": 1,
+               "hosts": [{ "target": "psp.example.com", "requests": 30, "calls": 30, "callsPerRequest": 1,
+                           "mostPerRequest": 1, "totalMs": 300, "p95Ms": 12, "nPlusOne": false }],
+               "hostCount": 1 }]
+}
+```
+
+- `requests` is how many requests were read; when it equals `maxRequests`, older ones in the window were left out.
+- Routes come from the server span's `http.route` (`(none)` without one), the routes whose calls took longest first.
+  Each lists its five statements and five hosts that took longest together, with how many there are in all.
+- `callsPerRequest` is over all of the route's requests read; `mostPerRequest` is the most in one request, and ten or
+  more marks a statement `nPlusOne`.
+- A request without exactly one `service` answers `400`.
 
 The log records of a trace come from `GET /api/v1/logs?traceId=…`, and those of one span from
 `GET /api/v1/logs?traceId=…&spanId=…`.
@@ -723,8 +774,9 @@ any number of series, and then holds each card to them exactly.
 
 ### `GET /api/v1/metrics/hosts/{host}` and `/services/{service}`
 
-One host or service in detail, with its card as on the overview. A service takes `environment`; leave it out for a
-service that names none. Both answer `404` when nothing arrived in the range.
+One host or service in detail, with its card as on the overview. A service takes `environment` for that environment
+only; left out, it covers the service in every environment, as the links from lists, alerts, and traces ask, which
+name none (VEY-111). Both answer `404` when nothing arrived in the range.
 
 - **Host.** `cpu` (total, user, system, iowait as shares), `memory` (used, cache as shares), `disks`, `network`
   and `diskIo` (bytes per second, by direction), `load` (1m, 5m, 15m), and `containers`: the Docker containers on
@@ -736,6 +788,9 @@ service that names none. Both answer `404` when nothing arrived in the range.
   share, memory bytes), `runtime` (garbage collections per minute, thread pool queue, threads), and
   `instanceNames`. `slowestRoutes` holds up to five routes, the slowest first by `p95Seconds`, picked from every
   route and not only the busiest ten, for the Simple view (VEY-68).
+- **A service that sends only logs** answers `404` here. Its screen then tells it from its logs instead, with
+  `GET /api/v1/logs/summary` for that service and range: its records, errors, and their share, one chart of both,
+  and in the Advanced view its records per level (VEY-112).
 
 ### `GET /api/v1/metrics/databases/{engine}/{server}`
 
@@ -1426,6 +1481,12 @@ with views is `logs`. A view holds the query text, never the time range: opening
 The alert details screen and the link in every notification. Open alerts, and resolved ones for
 `Veyra:Alerting:HistoryDays` (90 days); older or unknown IDs answer `404`.
 
+`from` and `to` (ISO 8601, given together) set the window of the chart: `series`, `latency`'s points, and
+`disk`'s points cover it, as every screen follows the shared range (ADR 0022). A window that ends after now ends now.
+One end alone, a window that is not positive, or one longer than 31 days answers `400`. Without them, the chart runs
+around the alert, as described below, which suits a link from a notification. What the alert counted, its
+`topErrors`, `routes`, and `serverErrors`, stays the alert's own whatever the window (VEY-112).
+
 ```json
 {
   "id": "0193a2b4-5c6d-7e8f-9a0b-1c2d3e4f5a6b",
@@ -1477,7 +1538,8 @@ The alert details screen and the link in every notification. Open alerts, and re
 - `events` run oldest first. `kind` is `Opened`, `Escalated`, `Eased`, or `Resolved`; `severity` is the one after
   the change. Each event lists the messages it caused; `state` is `Pending`, `Sent`, or `Failed`, and
   `nextAttemptAt` is set while a failing message waits for its next try.
-- `series` runs from 30 minutes before the alert opened to 10 minutes after it resolved, or to now. Each point's
+- `series` runs over `from` and `to`, or else from 30 minutes before the alert opened to 10 minutes after it
+  resolved, or to now. Each point's
   `ratio` is the error ratio over the rule's window ending at `at`, as the rule saw it; `null` without records.
   Points are one minute wide, wider for long alerts, so there are at most 240.
 - `topErrors` are the five most frequent error messages, compared exactly, from the window that opened the alert
@@ -1515,6 +1577,44 @@ keeps one rule's; `kind` and `name` keep one target's. `DELETE /api/v1/alerts/ig
 
 An alert that ended because of an ignore has `resolvedAt` set and, last in its `events`, one of `kind` `Ignored` with
 `by`, the name of the person who ignored it.
+
+## Issues: `/api/v1/issues`
+
+Errors grouped by service, exception type, and the function they were caught in, per environment (VEY-98, ADR 0036).
+Every log record with `exception.type` joins its issue within about 15 seconds of being stored.
+
+`GET /api/v1/issues` takes `from` and `to` (the last 24 hours by default, at most 30 days), `environment`,
+`service`, `state` (`open` by default, `resolved`, `ignored`, or `all`), and `limit` (1 to 200, 100 by default),
+and answers the issues seen in the window, those with the most errors in it first:
+
+```json
+{
+  "items": [{
+    "id": 42, "environment": "production", "service": "payments-gateway",
+    "type": "System.TimeoutException", "function": "PspClient.Authorize",
+    "message": "The PSP did not answer within <n> ms", "state": "Open",
+    "count": 128, "occurrences": 1480, "users": 37, "trend": [0, 2, 5, 1, 0, 0, 8, 20, 14, 9, 30, 39],
+    "firstSeen": "2026-11-02T08:12:00Z", "lastSeen": "2026-11-09T07:34:12Z",
+    "firstVersion": "2.3.0", "lastVersion": "2.4.1", "newInRelease": false,
+    "stateChangedAt": "2026-11-08T10:00:00Z", "stateChangedBy": "Ana Admin", "resolvedVersion": "2.4.0",
+    "regressedAt": "2026-11-09T06:00:00Z", "regressedVersion": "2.4.1"
+  }]
+}
+```
+
+- `message` is the exception's message, or the record's first line, with ids, quoted text, and numbers replaced.
+- `count` and `users` are of the window; `occurrences` of all the time the issue has been kept. `trend` splits the
+  window into up to 24 equal parts. Errors per hour are kept 30 days; an issue not seen for 90 days is deleted.
+- `firstVersion` and `lastVersion` are the resource's `service.version`. `newInRelease` says the issue first appeared
+  in the latest release its service sent errors from.
+- A resolved issue seen again after it was resolved opens again, with `regressedAt` and `regressedVersion`.
+
+`GET /api/v1/issues/{id}` takes the same window and answers `{ "issue": …, "routes": [{ "route", "count",
+"lastSeen" }], "query": "service:payments-gateway env:production exception.type:… code.function.name:…" }`: the
+routes are the issue's `http.route` values, the most first, and `query` is the log query of its errors (ADR 0024).
+
+`POST /api/v1/issues/{id}/resolve`, `/ignore`, and `/reopen` take no body, need Editor, and answer the issue with who
+changed it; an unknown ID answers `404`.
 
 ## Incidents: `GET /api/v1/incidents`
 
@@ -1717,7 +1817,14 @@ The history also lists who added, changed, or removed a SQL Server, a PostgreSQL
 under the sections `Databases` and `Agents`. Such a change has `subject` (`SqlServer`, `PostgresServer`, or `Agent`),
 `label` set to its name, `kind` `Added`, `Changed`, or `Removed`, and `fields`: the fields a change touched, such as
 `["port", "password"]`, never their values. It cannot be reverted, and it does not move the settings `version`, so a
-save started before it still goes through.
+save started before it still goes through. A clear of all telemetry is listed the same way under `Data`, with
+`subject` `Telemetry`, `label` "All telemetry", and `kind` `Cleared`.
+
+`POST /api/v1/settings/clear-telemetry` takes `{ "confirm": "veyra.example.com" }`, the host name the request was sent
+to, ignoring case, and answers `204` once every log, metric, trace, SQL Server activity record, job run, alert, and
+incident is deleted (VEY-59). Users, settings, agents, monitored servers, ingestion keys, notification channels, code
+sources, and saved views stay, and ingestion carries on. A confirmation that does not match answers `400` and deletes
+nothing.
 
 `GET /api/v1/settings/export` answers with `{ "format": "veyra-settings", "formatVersion": 1, "exportedAt": …,
 "values": { … } }`, without secrets. `POST /api/v1/settings/import` takes that file and answers with a review of
@@ -1739,7 +1846,8 @@ A channel, as `POST` and `PUT` take it and as the test endpoint takes it:
   "sendCaution": true,
   "sendResolved": true,
   "webhookUrl": "https://hooks.slack.com/services/…",
-  "emailRecipients": null
+  "emailRecipients": null,
+  "sendDigest": false
 }
 ```
 
@@ -1755,6 +1863,14 @@ A channel, as `POST` and `PUT` take it and as the test endpoint takes it:
 - The test endpoints send a message with `"event": "test"` right away and answer
   `{ "succeeded": false, "status": 404, "error": "HTTP 404 Not Found" }`: a failed send is a `200` with the reason.
   `POST …/test?id={id}` tests changes to a stored channel; a webhook without `webhookUrl` uses the stored URL.
+- `sendDigest` makes an email channel receive the weekly digest (ADR 0037); `true` on a webhook answers `400`. It may
+  be left out, which means `false`.
+
+### The weekly digest's preview: `GET /api/v1/digest/preview`
+
+Administrators only. Builds the digest of the last seven days with the saved settings, sends nothing, and answers
+`{ "from", "to", "subject", "body", "channels" }`: the week, the email's subject and plain-text body, and the names of
+the email channels that are on and receive it.
 
 ## Agents and database servers: `/api/v1/agents`, `/api/v1/sql-servers`, `/api/v1/postgres-servers`
 
@@ -1968,3 +2084,83 @@ People, roles, second factors, sessions, and sign-in history (ADR 0008, ADR 0011
   long as the account exists. Only Admins and the person see them.
 - **Last Admin.** `PATCH` answers `409` when it would leave no active Admin. Switching your own second factor off
   answers `409` when an Admin requires it.
+
+## Code sources: `/api/v1/code-sources`
+
+A code source names the repository behind a service's stack traces (ADR 0034). Everyone signed in reads them; Admins
+add, change, and remove them.
+
+```json
+{
+  "id": "0193f6c2-…",
+  "service": "shop-api",
+  "provider": "GitHub",
+  "serverUrl": null,
+  "repository": "shop/api",
+  "branch": "main",
+  "tracePrefix": "D:\\Build\\",
+  "repositoryFolder": "",
+  "hasToken": true,
+  "createdAt": "2026-11-30T09:00:00Z",
+  "updatedAt": "2026-11-30T09:00:00Z"
+}
+```
+
+`GET` answers `{ "items": [ … ] }`, by service. `POST` and `PUT` take the same fields without `id`, `hasToken`,
+and the times, plus `token`.
+
+- `provider` is `GitHub`, `GitLab`, `AzureDevOps`, or `Bitbucket`. `serverUrl` is the provider's own server, such
+  as `https://git.example.com`, or `null` for its cloud.
+- `repository` is `owner/repository` on GitHub and Bitbucket Cloud, `group/project` with any subgroups on GitLab,
+  `organization/project/repository` on Azure DevOps, and `PROJECT/repository` on Bitbucket Data Center.
+- `tracePrefix` is the build machine's folder that traces put in front of the repository's paths. It is stripped,
+  ignoring case. `repositoryFolder` is put in front of what is left; Java traces name only the file, so their folders
+  come from the method's package and this folder, such as `src/main/java`.
+- `token` is a read-only access token, encrypted before it is stored and never returned. `null` on `PUT` keeps the
+  stored one; `""` removes it.
+
+**Errors.** `400` when a field breaks a rule, with the rule as the title; `409` when another code source explains
+the service, ignoring case; `404` on `PUT` and `DELETE` for an unknown ID.
+
+## The code around a stack frame: `GET /api/v1/code`
+
+Reads seven lines either side of a frame's line from the service's repository (ADR 0034). Viewer.
+
+| Parameter | Meaning |
+| --- | --- |
+| `service` | The service that wrote the record, whose code source is read. |
+| `file` | The frame's file as the trace names it, such as `D:\Build\src\Settings.cs`. |
+| `line` | The frame's line, from 1. |
+| `method` | The frame's method; it gives a Java file its folders. Optional. |
+| `revision` | The commit the record names in `vcs.ref.head.revision`. Optional: the branch is read without it. |
+
+```json
+{
+  "service": "shop-api",
+  "provider": "GitHub",
+  "repository": "shop/api",
+  "path": "src/Settings.cs",
+  "revision": "main",
+  "isCommit": false,
+  "line": 161,
+  "firstLine": 154,
+  "lines": ["…", "…"]
+}
+```
+
+`isCommit` is `false` when the branch was read, so the lines may differ from the build that wrote the record. The
+server reads the file through the provider's API with the code source's token, waits at most five seconds, reads
+files of up to 1 MB, and keeps what it read for ten minutes. The path only ever names a file of the configured
+repository: a path outside the prefix, absolute, or with `..` is refused.
+
+**Errors.** A problem with `outcome`, so the inspector can say what to do:
+
+| Status | `outcome` | When |
+| --- | --- | --- |
+| `400` | | The file, line, or revision is not one Veyra reads, such as a file outside the prefix. |
+| `404` | `NoSource` | No code source explains the service. |
+| `404` | `NotFound` | The repository has no such file at the revision. |
+| `404` | `OutOfRange` | The file is shorter than the line. |
+| `422` | `TooLarge` | The file is larger than 1 MB. |
+| `502` | `Refused` | The provider refused the token, or there is none for a private repository. |
+| `502` | `Failed` | The provider failed or did not answer within five seconds. |

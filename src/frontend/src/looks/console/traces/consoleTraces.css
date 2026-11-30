@@ -439,6 +439,17 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
+/* An N+1 (VEY-99): the notice names the statement, and each of its spans says so in the waterfall. */
+.tr-notice code {
+  font: 12px var(--mono);
+  overflow-wrap: anywhere;
+}
+
+.tr-wf-pick small.tr-wf-repeat {
+  color: var(--warning-fg);
+  font-weight: 600;
+}
+
 .tr-notice {
   margin: 0;
   padding: 10px 14px;

@@ -8,6 +8,94 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+## [0.5.8] - 2026-11-30
+
+Errors are grouped into issues that say when a release broke something, traces name N+1 queries, email channels can
+receive a weekly digest, and the app opens faster.
+
+### Added
+
+- A trace names an N+1, a database statement that ran ten or more times under one span, says how to fix it, and
+  marks its spans in the waterfall.
+- A service's screen shows where its requests spend their time, route by route: the database statements and other
+  hosts they called, per request, with the 95th percentile and the time together, from its newest traces. The Simple
+  view says when there is an N+1.
+- A built-in rule, off at first, raises a caution when a route's requests run one database statement ten times or
+  more. Turn it on under Alert rules on Settings.
+- Issues: every exception a service logs joins the issue of its type and the function it was caught in, with its
+  errors, users, routes, trend, and first and latest release. Editors resolve, ignore, and reopen issues; a resolved
+  issue that comes back opens again as a regression, with the release it came back in. An issue's page shows the stack
+  trace of its latest error and its latest errors, which open the Logs screen.
+- A built-in rule raises an alert for a new issue, and a warning for one that came back after it was resolved.
+- A weekly digest by email: the week's alerts, job runs, and Veyra's own use, to the email channels that turn it on.
+  Its day, hour, time zone, and parts are on Settings, under Notifications and email, with a preview.
+
+### Changed
+
+- Clearing all telemetry on Settings is kept in the Data section's history with who cleared and when, and the home,
+  the Overview, and incidents read afresh at once instead of showing what was there for up to an hour.
+- Veyra opens faster: the first load is about an eighth of what it was. The app's files are sent compressed and kept
+  by the browser until the next release, each screen loads when you first open it, and the app asks for its data one
+  round trip sooner.
+
+## [0.5.7] - 2026-11-30
+
+An event on the Logs screen opens large with its stack trace as frames and its attributes grouped, and a frame opens
+the code around it and how often the service failed there.
+
+### Added
+
+- The event on the Logs screen opens large across the screen with ⤢, its details in two columns; Esc puts it back
+  beside the events.
+- Code sources on Settings link a service to its repository on GitHub, GitLab, Azure DevOps, or Bitbucket. A frame of
+  that service's stack trace then opens the code around its line, at the commit the service sends in
+  `vcs.ref.head.revision` or the branch, and says how often the service failed there in the range, with a link to
+  those records.
+- The log query language finds records by their stack trace: `stack:"SettingsController.cs:line 161"`.
+
+### Changed
+
+- An event's stack trace reads as frames: the service's own methods with their file and line, the framework's frames
+  folded into one line that opens them.
+- An event's attributes are grouped by what they describe, such as the request, the error, or the code, and a value
+  that several keys repeat shows once. The Simple view leaves out the trace and span that Correlation already shows;
+  the Advanced view shows every key.
+- The event's message and stack trace no longer scroll inside the scrolling inspector.
+
+## [0.5.6] - 2026-11-29
+
+The Logs screen's event inspector has room to read a record, and its related records open when clicked.
+
+### Changed
+
+- The Logs screen's event inspector has room: it takes two fifths of the width, stays in view as tall as the screen
+  while the events scroll, and JSON fills it. A long message keeps to three lines at the top and shows whole under
+  Details, and attribute values read from the left beside their names.
+
+### Fixed
+
+- A record under Related in the event inspector opens when clicked, even one the list of events does not hold.
+
+## [0.5.5] - 2026-11-29
+
+An alert's screen follows the time range and reads its chart under the pointer, a service's screen finds its metrics
+in any environment, and OTLP over gRPC gets through the proxy.
+
+### Fixed
+
+- OTLP over gRPC to `https://<host>` works on a server with a shared proxy: the proxy sent it to the web port, which
+  answered 426 Upgrade Required, so senders using gRPC lost all their telemetry. Deploying now checks that gRPC gets
+  through.
+- A service's screen shows its HTTP and runtime metrics when they name an environment. Opened from the Services
+  list, an alert, the Overview, a trace, or search, it said the service sent no metrics.
+- An alert's screen follows the time range, Live, and the refresh in the top bar: its chart covers the range you chose
+  and moves with Live. When the alert lies outside the range, the screen says so and offers the alert's own time.
+- Hovering an alert's chart shows the moment under the pointer with its values: the error rate and records, the
+  request durations and requests, or the disk's share in use. The arrow keys reach every moment.
+- A service that sends only logs no longer opens to an empty screen. It shows its state, its log records, errors, and
+  their share over the range, a chart of both, and links to its logs and errors; the Advanced view adds its records
+  per level.
+
 ## [0.5.4] - 2026-11-29
 
 The low-memory alert waits for memory to stay low and shows what Veyra saw, an agent restart raises no false

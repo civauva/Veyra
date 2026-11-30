@@ -21,7 +21,7 @@ internal sealed class ChannelStore(NpgsqlDataSource dataSource) : INotificationC
 
     private const string _columns =
         "id, name, kind, enabled, send_warning, send_caution, send_resolved, webhook_url_protected, "
-        + "webhook_url_hint, email_recipients, created_at, updated_at";
+        + "webhook_url_hint, email_recipients, created_at, updated_at, send_digest";
 
     /// <summary>Stores a new channel.</summary>
     /// <param name="channel">The channel.</param>
@@ -35,7 +35,10 @@ internal sealed class ChannelStore(NpgsqlDataSource dataSource) : INotificationC
         ArgumentNullException.ThrowIfNull(channel);
 
         await using var command = dataSource.CreateCommand(
-            $"INSERT INTO alerting.channel ({_columns}) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)");
+            $"""
+            INSERT INTO alerting.channel ({_columns})
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+            """);
         AddParameters(command, channel);
 
         await command.ExecuteNonQueryAsync(cancellationToken);
@@ -56,7 +59,8 @@ internal sealed class ChannelStore(NpgsqlDataSource dataSource) : INotificationC
             """
             UPDATE alerting.channel
             SET name = $2, kind = $3, enabled = $4, send_warning = $5, send_caution = $6, send_resolved = $7,
-                webhook_url_protected = $8, webhook_url_hint = $9, email_recipients = $10, updated_at = $12
+                webhook_url_protected = $8, webhook_url_hint = $9, email_recipients = $10, updated_at = $12,
+                send_digest = $13
             WHERE id = $1
             """);
         AddParameters(command, channel);
@@ -115,6 +119,7 @@ internal sealed class ChannelStore(NpgsqlDataSource dataSource) : INotificationC
             (object?)channel.EmailRecipients?.ToArray() ?? DBNull.Value);
         command.Parameters.AddWithValue(channel.CreatedAt);
         command.Parameters.AddWithValue(channel.UpdatedAt);
+        command.Parameters.AddWithValue(channel.SendDigest);
     }
 
     private static async Task<IReadOnlyList<NotificationChannel>> ReadAllAsync(
@@ -139,7 +144,8 @@ internal sealed class ChannelStore(NpgsqlDataSource dataSource) : INotificationC
                 WebhookUrlHint: reader.IsDBNull(8) ? null : reader.GetString(8),
                 EmailRecipients: reader.IsDBNull(9) ? null : reader.GetFieldValue<string[]>(9),
                 CreatedAt: reader.GetFieldValue<DateTimeOffset>(10),
-                UpdatedAt: reader.GetFieldValue<DateTimeOffset>(11)));
+                UpdatedAt: reader.GetFieldValue<DateTimeOffset>(11),
+                SendDigest: reader.GetBoolean(12)));
         }
 
         return channels;

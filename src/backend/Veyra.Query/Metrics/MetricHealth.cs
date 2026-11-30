@@ -268,6 +268,9 @@ internal sealed class MetricHealth(IMetricSearch search, IDatabaseActivitySearch
     private readonly ConcurrentDictionary<string, (DateTimeOffset At, double Factor)> _regressions =
         new(StringComparer.Ordinal);
 
+    /// <summary>Forgets the plan regressions read, so the next judgement reads them again (VEY-59).</summary>
+    public void Forget() => _regressions.Clear();
+
     private async Task<double> RegressionAsync(string block, DateTimeOffset now, CancellationToken cancellationToken)
     {
         {

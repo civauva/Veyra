@@ -162,6 +162,7 @@ internal sealed class SettingStore(
         {
             MonitoringChangeKind.Added => SettingChangeKind.Added,
             MonitoringChangeKind.Removed => SettingChangeKind.Removed,
+            MonitoringChangeKind.Cleared => SettingChangeKind.Cleared,
             _ => SettingChangeKind.Changed,
         };
 

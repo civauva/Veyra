@@ -11,6 +11,7 @@ namespace Veyra.Alerting.Notifications;
 /// For a webhook: the URL. When changing a webhook, leave it out to keep the stored one.
 /// </param>
 /// <param name="EmailRecipients">For email: the addresses, at most 20.</param>
+/// <param name="SendDigest">Whether an email channel receives the weekly digest (ADR 0037).</param>
 public sealed record ChannelInput(
     string Name,
     ChannelKind Kind,
@@ -19,4 +20,5 @@ public sealed record ChannelInput(
     bool SendCaution,
     bool SendResolved,
     string? WebhookUrl,
-    IReadOnlyList<string>? EmailRecipients);
+    IReadOnlyList<string>? EmailRecipients,
+    bool SendDigest = false);
