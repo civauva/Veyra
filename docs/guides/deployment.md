@@ -304,6 +304,7 @@ The variables marked *first value* can be changed later on the Settings screen, 
 | `VEYRA_SMTP_PORT` | veyra | *First value.* Its port. Default `587`. |
 | `VEYRA_SMTP_SECURITY` | veyra | *First value.* `Auto` (default), `StartTls`, `SslOnConnect`, or `None`. |
 | `VEYRA_SMTP_USERNAME`, `VEYRA_SMTP_PASSWORD` | veyra | *First values.* Sign-in for the SMTP server. The password is a secret. |
+| `VEYRA_OIDC_CLIENT_SECRET` | veyra | *First value.* The client secret of Veyra's app registration for single sign-on (VEY-13), if not set on Settings. A secret. |
 | `VEYRA_SMTP_FROM` | veyra | *First value.* Sender address, such as `Veyra <veyra@example.com>`. |
 | `Veyra__Storage__ConnectionString` | veyra | Set by the Compose file. Override it for another PostgreSQL server. |
 

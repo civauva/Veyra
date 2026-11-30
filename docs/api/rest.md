@@ -34,6 +34,9 @@ and `GET /api/v1/session/antiforgery` answer `400` with a problem that says so, 
 | `POST /api/v1/session/second-factor/setup` | next step | Starts setting up a required second factor |
 | `POST /api/v1/session/second-factor/setup/confirm` | next step | Confirms it, starts the session, returns recovery codes |
 | `GET /api/v1/session` | signed in | The current user |
+| `GET /api/v1/session/provider` | anyone | Whether the sign-in page offers single sign-on, and the provider's name |
+| `GET /api/v1/session/provider/start` | anyone | Sends the browser to the provider; it comes back to `/signin-oidc`, then `/complete` |
+| `GET /api/v1/session/provider/test` | Admin | A test sign-in through the provider that signs nobody in; then `test-result` |
 | `DELETE /api/v1/session` | signed in | Signs out and ends the session |
 | `GET /api/v1/session/antiforgery` | signed in | The antiforgery token |
 | `PUT /api/v1/session/password` | signed in | Changes your own password; signs out every other browser |
@@ -1527,6 +1530,21 @@ every device. The looks are `forecast` and `console`.
 - `null` clears the choice, so the default look is used again.
 - `204` when kept; `400` with a problem when the look is not one of the looks; `403` with a problem when an Admin
   set one look for everyone.
+
+### Single sign-on: `/api/v1/session/provider`
+
+Signing in through an OpenID Connect provider (VEY-13, ADR 0008; set up as in `docs/guides/single-sign-on.md`).
+These are browser steps, not calls for a script:
+
+- `GET /api/v1/session/provider` answers `{ "enabled": true, "name": "Microsoft" }` for the sign-in page.
+- `GET /api/v1/session/provider/start?returnUrl=/logs` redirects to the provider with the code flow and PKCE. The
+  provider posts back to `/signin-oidc`, which goes on to `/api/v1/session/provider/complete`: it starts a session,
+  method `Provider`, and redirects to `returnUrl` (a path inside Veyra only). A refusal redirects to `/?sso=<reason>`,
+  one of `off`, `failed`, `no-role`, `switched-off`, `email-taken`, or `no-email`.
+- `GET /api/v1/session/provider/test` (Admin) makes the same round trip without signing anyone in, back to
+  `/settings?section=Security&ssoTest=done`. `GET /api/v1/session/provider/test-result` then answers who the
+  provider said signed in (`issuer`, `subject`, `email`, `name`, `roles`) and what Veyra would do (`role`,
+  `existing`, `problem`, `enabled`), for ten minutes; `204` without one.
 
 Every answer with the signed-in user, from `GET /api/v1/session` and from each step of signing in, has `look`:
 

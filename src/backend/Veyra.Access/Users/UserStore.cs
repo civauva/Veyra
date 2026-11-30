@@ -159,6 +159,58 @@ internal sealed class UserStore(NpgsqlDataSource dataSource)
         return await command.ExecuteNonQueryAsync(cancellationToken) > 0;
     }
 
+    /// <summary>Finds the person a single sign-on provider knows by its issuer and subject (VEY-13).</summary>
+    /// <param name="issuer">The provider's issuer.</param>
+    /// <param name="subject">The person's subject at the provider.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The person, or <see langword="null"/> when nobody signed in so before.</returns>
+    public async Task<AccessUser?> FindByProviderAsync(
+        string issuer,
+        string subject,
+        CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand(
+            $"SELECT {Columns} FROM access.user_account u WHERE u.provider_issuer = $1 AND u.provider_subject = $2");
+        command.Parameters.AddWithValue(issuer);
+        command.Parameters.AddWithValue(subject);
+
+        return await ReadSingleAsync(command, cancellationToken);
+    }
+
+    /// <summary>Ties a person to their identity at a single sign-on provider (VEY-13).</summary>
+    /// <param name="id">The user's ID.</param>
+    /// <param name="issuer">The provider's issuer.</param>
+    /// <param name="subject">The person's subject at the provider.</param>
+    /// <param name="cancellationToken">Cancels the update.</param>
+    /// <returns>Whether the user exists.</returns>
+    public async Task<bool> LinkProviderAsync(
+        Guid id,
+        string issuer,
+        string subject,
+        CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand(
+            "UPDATE access.user_account SET provider_issuer = $2, provider_subject = $3 WHERE id = $1");
+        command.Parameters.AddWithValue(id);
+        command.Parameters.AddWithValue(issuer);
+        command.Parameters.AddWithValue(subject);
+
+        return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
+    }
+
+    /// <summary>Whether a person is tied to a single sign-on identity already.</summary>
+    /// <param name="id">The user's ID.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns><see langword="true"/> when they are.</returns>
+    public async Task<bool> HasProviderAsync(Guid id, CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand(
+            "SELECT provider_issuer IS NOT NULL FROM access.user_account WHERE id = $1");
+        command.Parameters.AddWithValue(id);
+
+        return await command.ExecuteScalarAsync(cancellationToken) is true;
+    }
+
     /// <summary>Sets the time zone a person sees times in, or clears it so the browser's is used.</summary>
     /// <param name="id">The user's ID.</param>
     /// <param name="timeZone">An IANA zone name, already checked, or <see langword="null"/>.</param>

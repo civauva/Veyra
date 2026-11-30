@@ -150,6 +150,15 @@ public sealed class SettingDefinitionsTests
             "Veyra:Access:SignInHistoryDays",
             "Veyra:Access:DefaultLook",
             "Veyra:Access:PeopleChooseLook",
+            "Veyra:Access:SingleSignOn:Enabled",
+            "Veyra:Access:SingleSignOn:Name",
+            "Veyra:Access:SingleSignOn:Authority",
+            "Veyra:Access:SingleSignOn:ClientId",
+            "Veyra:Access:SingleSignOn:ClientSecret",
+            "Veyra:Access:SingleSignOn:AdminValues",
+            "Veyra:Access:SingleSignOn:EditorValues",
+            "Veyra:Access:SingleSignOn:ViewerValues",
+            "Veyra:Access:SingleSignOn:DefaultRole",
         ];
 
         var shown = Definitions().Where(definition => !definition.Advanced).Select(definition => definition.Key);

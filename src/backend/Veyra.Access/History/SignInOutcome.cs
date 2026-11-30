@@ -23,4 +23,10 @@ public enum SignInOutcome
 
     /// <summary>The account is switched off.</summary>
     SwitchedOff = 7,
+
+    /// <summary>Signed in through the single sign-on provider (VEY-13).</summary>
+    SignedInWithProvider = 8,
+
+    /// <summary>The provider vouched for them, but no role mapping lets them in.</summary>
+    NoRoleFromProvider = 9,
 }

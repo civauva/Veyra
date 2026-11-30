@@ -11,6 +11,36 @@ export const selectableSeverities: readonly Severity[] = ["Debug", "Information"
 /** A role from ADR 0008. Each includes everything the one before it can do. */
 export type Role = "Viewer" | "Editor" | "Admin";
 
+/** Whether the sign-in page offers single sign-on (VEY-13). */
+export interface SingleSignOnOffer {
+  /** Whether it is on and set up. */
+  enabled: boolean;
+  /** The provider's name on the button, such as `Microsoft`. */
+  name: string;
+}
+
+/** What an Admin's test sign-in came to (VEY-13): who the provider said signed in, and what Veyra would do. */
+export interface SingleSignOnTest {
+  /** The provider's issuer. */
+  issuer: string;
+  /** The person's subject at the provider. */
+  subject: string;
+  /** The email it sent, or null. */
+  email: string | null;
+  /** The name it sent, or null. */
+  name: string | null;
+  /** The values of the roles claim it sent. */
+  roles: string[];
+  /** The role Veyra would give, or null when it would refuse. */
+  role: Role | null;
+  /** Whether the person has a Veyra user already. */
+  existing: boolean;
+  /** Why Veyra would refuse, as the sign-in page names it, or null. */
+  problem: string | null;
+  /** Whether single sign-on is switched on, so people may use it now. */
+  enabled: boolean;
+}
+
 /** The signed-in user. */
 export interface Session {
   /** The user's ID. */

@@ -53,4 +53,10 @@ public sealed class AccessOptions
     /// lost both phone and recovery codes. Set it, restart, sign in, and take it out again.
     /// </summary>
     public string? RemoveSecondFactor { get; set; }
+
+    /// <summary>
+    /// Single sign-on through an OpenID Connect provider, Microsoft Entra ID first (VEY-13, ADR 0008). Off until an
+    /// Admin sets it up; local sign-in keeps working beside it.
+    /// </summary>
+    public SingleSignOn.SingleSignOnOptions SingleSignOn { get; set; } = new();
 }

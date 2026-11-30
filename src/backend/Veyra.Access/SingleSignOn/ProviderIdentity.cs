@@ -1,0 +1,14 @@
+namespace Veyra.Access.SingleSignOn;
+
+/// <summary>Who the identity provider says signed in (VEY-13, ADR 0008).</summary>
+/// <param name="Issuer">The provider's issuer, as its token names it.</param>
+/// <param name="Subject">The person's subject at the provider: stable for them, never reused.</param>
+/// <param name="Email">Their email, or <see langword="null"/> when the provider sent none.</param>
+/// <param name="Name">Their name, or <see langword="null"/>.</param>
+/// <param name="Roles">The values of the roles claim.</param>
+internal sealed record ProviderIdentity(
+    string Issuer,
+    string Subject,
+    string? Email,
+    string? Name,
+    IReadOnlyList<string> Roles);

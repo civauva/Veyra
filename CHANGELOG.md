@@ -24,6 +24,9 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 - A service's screen keeps its N+1 queries: since when each runs, the most calls in one request, and when a
   deploy removed it or it came back. The Simple view says since when. Kept even with the N+1 rule off; Keep findings
   under N+1 queries on Settings turns it off.
+- Single sign-on: people sign in with their work account through Microsoft Entra ID or any OpenID Connect provider,
+  with their role from the provider's app roles. Admins set it up under Settings, Sign-in and security, and test it
+  before switching it on; password sign-in keeps working beside it. See docs/guides/single-sign-on.md.
 
 ## [0.5.10] - 2026-11-30
 

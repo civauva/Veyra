@@ -10,6 +10,9 @@
     <PackageVersion Include="Grpc.AspNetCore" Version="2.85.0" />
     <!-- SMTP for alert emails (Alerting). System.Net.Mail.SmtpClient is not recommended for new code. -->
     <PackageVersion Include="MailKit" Version="4.18.2" />
+    <!-- Single sign-on with Entra ID or any OpenID Connect provider (ADR 0008, VEY-13): Microsoft's own handler, the
+         code flow with PKCE, nonce and state checks, and the provider's keys; not something to write by hand. -->
+    <PackageVersion Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="10.0.14" />
     <PackageVersion Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.14" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.14" />
     <PackageVersion Include="Microsoft.Extensions.Diagnostics.HealthChecks" Version="10.0.14" />

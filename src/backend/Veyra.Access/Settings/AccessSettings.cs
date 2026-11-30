@@ -25,6 +25,8 @@ internal sealed class AccessSettings(IEnumerable<IValidateOptions<AccessOptions>
         _prefix + nameof(AccessOptions.LocalSignInEnabled),
         _prefix + nameof(AccessOptions.KeyCacheDuration),
         _prefix + nameof(AccessOptions.SetupTokenLifetime),
+        _prefix + "SingleSignOn:RolesClaim",
+        _prefix + "SingleSignOn:MatchByEmail",
     ];
 
     /// <inheritdoc />
@@ -125,6 +127,119 @@ internal sealed class AccessSettings(IEnumerable<IValidateOptions<AccessOptions>
             Unit = "h",
             Minimum = 1,
         },
+        new SettingDefinition(
+            _prefix + "SingleSignOn:Enabled",
+            SettingSection.Security,
+            "Single sign-on",
+            "Sign in with the provider",
+            "Whether the sign-in page offers the identity provider, such as Microsoft Entra ID. Use Test sign-in "
+            + "first; password sign-in keeps working beside it.",
+            SettingKind.Switch,
+            "false"),
+        new SettingDefinition(
+            _prefix + "SingleSignOn:Name",
+            SettingSection.Security,
+            "Single sign-on",
+            "Button name",
+            "The provider's name on the sign-in button: Sign in with Microsoft.",
+            SettingKind.Text,
+            _defaults.SingleSignOn.Name),
+        new SettingDefinition(
+            _prefix + "SingleSignOn:Authority",
+            SettingSection.Security,
+            "Single sign-on",
+            "Issuer URL",
+            "Where the provider publishes its configuration. For Entra ID: "
+            + "https://login.microsoftonline.com/<tenant ID>/v2.0.",
+            SettingKind.Text,
+            null)
+        {
+            Optional = true,
+        },
+        new SettingDefinition(
+            _prefix + "SingleSignOn:ClientId",
+            SettingSection.Security,
+            "Single sign-on",
+            "Application (client) ID",
+            "The ID of the app registered for Veyra at the provider.",
+            SettingKind.Text,
+            null)
+        {
+            Optional = true,
+        },
+        new SettingDefinition(
+            _prefix + "SingleSignOn:ClientSecret",
+            SettingSection.Security,
+            "Single sign-on",
+            "Client secret",
+            "The secret of that app registration. Stored encrypted and never shown again.",
+            SettingKind.Secret,
+            null)
+        {
+            Optional = true,
+            EnvironmentVariable = "VEYRA_OIDC_CLIENT_SECRET",
+        },
+        new SettingDefinition(
+            _prefix + "SingleSignOn:AdminValues",
+            SettingSection.Security,
+            "Single sign-on",
+            "Admin roles",
+            "Values of the roles claim, separated by commas, that make a person an Admin.",
+            SettingKind.Text,
+            _defaults.SingleSignOn.AdminValues)
+        {
+            Optional = true,
+        },
+        new SettingDefinition(
+            _prefix + "SingleSignOn:EditorValues",
+            SettingSection.Security,
+            "Single sign-on",
+            "Editor roles",
+            "Values of the roles claim, separated by commas, that make a person an Editor.",
+            SettingKind.Text,
+            _defaults.SingleSignOn.EditorValues)
+        {
+            Optional = true,
+        },
+        new SettingDefinition(
+            _prefix + "SingleSignOn:ViewerValues",
+            SettingSection.Security,
+            "Single sign-on",
+            "Viewer roles",
+            "Values of the roles claim, separated by commas, that make a person a Viewer.",
+            SettingKind.Text,
+            _defaults.SingleSignOn.ViewerValues)
+        {
+            Optional = true,
+        },
+        new SettingDefinition(
+            _prefix + "SingleSignOn:DefaultRole",
+            SettingSection.Security,
+            "Single sign-on",
+            "Anyone else",
+            "The role of a person whose roles name none of the above; None refuses them.",
+            SettingKind.Choice,
+            _defaults.SingleSignOn.DefaultRole)
+        {
+            Choices = SingleSignOn.SingleSignOnRules.Roles,
+        },
+        new SettingDefinition(
+            _prefix + "SingleSignOn:RolesClaim",
+            SettingSection.Security,
+            "Single sign-on",
+            "Roles claim",
+            "The claim that holds a person's roles: roles for Entra ID app roles, groups for group IDs.",
+            SettingKind.Text,
+            _defaults.SingleSignOn.RolesClaim),
+        new SettingDefinition(
+            _prefix + "SingleSignOn:MatchByEmail",
+            SettingSection.Security,
+            "Single sign-on",
+            "Match accounts by email",
+            "Whether a person's first sign-in takes over the Veyra account with the same email. Only for a provider "
+            + "that checks emails, as Entra ID does for its own tenant's accounts.",
+            SettingKind.Switch,
+            "false"),
     ]);
 
     /// <inheritdoc />

@@ -194,3 +194,18 @@
   --accent-fg: #0b1525;
   --focus: #5ee7f8;
 }
+
+/* Single sign-on (VEY-13): the provider's button above the form, then the password as the other way in. */
+.auth-provider {
+  display: block;
+  margin-bottom: 4px;
+  text-align: center;
+  text-decoration: none;
+}
+
+.auth-or {
+  margin: 8px 0;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}

@@ -6,6 +6,7 @@ import { LookPanel } from "../account/LookPanel";
 import { AgentsPanel } from "./AgentsPanel";
 import { ClearTelemetry } from "./ClearTelemetry";
 import { DigestPreview } from "./DigestPreview";
+import { SingleSignOnTest } from "./SingleSignOnTest";
 import { BrowserApps } from "./BrowserApps";
 import { CodeSources } from "./CodeSources";
 import { DatabaseMonitoring } from "./DatabaseMonitoring";
@@ -220,6 +221,7 @@ export function SettingsScreen() {
             )}
             {section === "Data" && !query && <ClearTelemetry />}
             {section === "Email" && !query && <DigestPreview />}
+            {section === "Security" && !query && <SingleSignOnTest />}
             {query && shown.length === 0 && <p className="settings-empty">No setting matches “{query}”.</p>}
           </section>
         </div>

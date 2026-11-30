@@ -46,6 +46,8 @@ Status: agreed. A choice that is hard to reverse has an ADR in
 ## Security
 
 - **Users.** Both local accounts and OpenID Connect sign-in, with Microsoft Entra ID as the first tested provider.
+  Single sign-on uses `Microsoft.AspNetCore.Authentication.OpenIdConnect`, Microsoft's handler (code flow, PKCE, nonce
+  and state, the provider's keys), the one package outside the shared framework the Access module needs (VEY-13).
 - **Ingestion.** API keys per sender. Browser apps get separate write-only keys bound to their allowed origins.
 - **TLS.** Terminated by a reverse proxy. Caddy is the documented default because it obtains certificates
   automatically. nginx and Traefik examples follow.

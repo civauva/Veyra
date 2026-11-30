@@ -1,6 +1,7 @@
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
@@ -21,6 +22,7 @@ using Veyra.Access.SecondFactor;
 using Veyra.Access.Sessions;
 using Veyra.Access.Settings;
 using Veyra.Access.Setup;
+using Veyra.Access.SingleSignOn;
 using Veyra.Access.Users;
 using Veyra.Access.Views;
 using Veyra.Core;
@@ -49,6 +51,9 @@ public static class AccessServiceCollectionExtensions
 
     // Between the password and the second factor (ADR 0011).
     private const string _pendingCookieName = "veyra.pending";
+
+    // What the single sign-on provider vouched for, between its callback and the session (VEY-13).
+    private const string _externalCookieName = "veyra.external";
 
     private static readonly TimeSpan _pendingLifetime = TimeSpan.FromMinutes(5);
 
@@ -93,6 +98,8 @@ public static class AccessServiceCollectionExtensions
         services.AddSingleton<UserStore>();
         services.AddSingleton<UserService>();
         services.AddSingleton<SignInService>();
+        services.AddSingleton<ProviderSignIn>();
+        services.AddSingleton<SingleSignOnTests>();
         services.AddSingleton<SessionStore>();
         services.AddSingleton<SessionService>();
         services.AddSingleton<SignInEventStore>();
@@ -151,6 +158,11 @@ public static class AccessServiceCollectionExtensions
             provider.GetRequiredService<UserStore>(),
             provider.GetRequiredService<IAntiforgery>(),
             provider.GetRequiredService<IOptionsMonitor<AccessOptions>>()));
+        services.AddTransient(provider => new SingleSignOnController(
+            provider.GetRequiredService<ProviderSignIn>(),
+            provider.GetRequiredService<SessionService>(),
+            provider.GetRequiredService<SingleSignOnTests>(),
+            provider.GetRequiredService<IOptionsMonitor<AccessOptions>>()));
         services.AddTransient(provider => new UsersController(
             provider.GetRequiredService<UserService>(),
             provider.GetRequiredService<UserDirectory>(),
@@ -208,7 +220,22 @@ public static class AccessServiceCollectionExtensions
                     WriteStatusAsync(context, StatusCodes.Status401Unauthorized);
                 options.Events.OnRedirectToAccessDenied = context =>
                     WriteStatusAsync(context, StatusCodes.Status403Forbidden);
-            });
+            })
+            .AddCookie(SingleSignOnSetup.ExternalScheme, options =>
+            {
+                // What the provider vouched for, from its callback to Veyra's own sign-in, for five minutes. Lax, as it
+                // is set on the provider's redirect back.
+                options.Cookie.Name = _externalCookieName;
+                options.Cookie.HttpOnly = true;
+                options.Cookie.SameSite = SameSiteMode.Lax;
+                options.ExpireTimeSpan = SingleSignOnSetup.ExternalLifetime;
+                options.SlidingExpiration = false;
+                options.Events.OnRedirectToLogin = context =>
+                    WriteStatusAsync(context, StatusCodes.Status401Unauthorized);
+                options.Events.OnRedirectToAccessDenied = context =>
+                    WriteStatusAsync(context, StatusCodes.Status403Forbidden);
+            })
+            .AddOpenIdConnect(SingleSignOnSetup.Scheme, _ => { });
 
         // The session lasts as long as the idle timeout on the Settings screen. The cookie options are built again
         // whenever the Access section reloads, so a saved change applies to the next request (ADR 0017). They read
@@ -231,6 +258,20 @@ public static class AccessServiceCollectionExtensions
         services.AddOptions<CookieAuthenticationOptions>(SessionPrincipal.PendingScheme)
             .Configure<IHostEnvironment>((options, environment) =>
                 options.Cookie.SecurePolicy = SecurePolicy(environment));
+        services.AddOptions<CookieAuthenticationOptions>(SingleSignOnSetup.ExternalScheme)
+            .Configure<IHostEnvironment>((options, environment) =>
+                options.Cookie.SecurePolicy = SecurePolicy(environment));
+
+        // Single sign-on (VEY-13): the handler's options come from the saved settings and are built again when they
+        // change, as the session cookie's are, so a new provider or secret applies to the next sign-in.
+        services.AddOptions<OpenIdConnectOptions>(SingleSignOnSetup.Scheme)
+            .Configure<IHostEnvironment>((options, environment) => SingleSignOnSetup.Configure(
+                options,
+                access.GetSection(nameof(AccessOptions.SingleSignOn)).Get<SingleSignOnOptions>()
+                    ?? new SingleSignOnOptions(),
+                SecurePolicy(environment) == CookieSecurePolicy.Always));
+        services.AddSingleton<IOptionsChangeTokenSource<OpenIdConnectOptions>>(
+            new ConfigurationChangeTokenSource<OpenIdConnectOptions>(SingleSignOnSetup.Scheme, access));
     }
 
     private static void AddPolicies(IServiceCollection services)

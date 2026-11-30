@@ -20,6 +20,10 @@ public class AnonymousEndpointTests(WebApplicationFactory<Program> factory)
         "GET /api/v1/setup",
         "POST /api/v1/setup",
         "POST /api/v1/session",
+        // Single sign-on starts and ends before anyone is signed in; the provider proves who comes back (VEY-13).
+        "GET /api/v1/session/provider",
+        "GET /api/v1/session/provider/start",
+        "GET /api/v1/session/provider/complete",
         // OTLP checks ingestion keys itself, not sessions.
         "POST /v1/logs",
         "POST /v1/metrics",

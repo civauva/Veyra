@@ -4,6 +4,8 @@ import type {
   TopologyCatalog,
   Tuning,
   WebVitals,
+  SingleSignOnOffer,
+  SingleSignOnTest,
   BrowserApp,
   BrowserAppInput,
   BrowserAppKey,
@@ -524,6 +526,13 @@ export const api = {
 
     return request<NPlusOneFindings>(`/api/v1/findings/n-plus-one?${params}`, { signal });
   },
+
+  /** Whether the sign-in page offers single sign-on, and the provider's name (VEY-13). */
+  singleSignOnOffer: (signal?: AbortSignal) => request<SingleSignOnOffer>("/api/v1/session/provider", { signal }),
+
+  /** An Admin's latest test sign-in, or nothing in the last ten minutes (VEY-13). */
+  singleSignOnTest: (signal?: AbortSignal) =>
+    request<SingleSignOnTest | undefined>("/api/v1/session/provider/test-result", { signal }),
 
   /** The issues seen in a window, those with the most errors in it first (VEY-98, ADR 0036). */
   issues: (

@@ -12,6 +12,8 @@
 
   <ItemGroup>
     <PackageReference Include="Npgsql" />
+    <!-- Single sign-on (ADR 0008, VEY-13): the OpenID Connect handler is not part of the shared framework. -->
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" />
   </ItemGroup>
 
   <ItemGroup>

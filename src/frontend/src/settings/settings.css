@@ -851,3 +851,20 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* The test of single sign-on (VEY-13): who the provider said signed in, and what Veyra would do. */
+.sso-test-result {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  margin: 12px 0 0;
+}
+
+.sso-test-result dt {
+  color: var(--muted);
+}
+
+.sso-test-result dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

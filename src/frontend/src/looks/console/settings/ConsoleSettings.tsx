@@ -9,6 +9,7 @@ import { BrowserApps } from "../../../settings/BrowserApps";
 import { CodeSources } from "../../../settings/CodeSources";
 import { DatabaseMonitoring } from "../../../settings/DatabaseMonitoring";
 import { DigestPreview } from "../../../settings/DigestPreview";
+import { SingleSignOnTest } from "../../../settings/SingleSignOnTest";
 import { ReviewDialog } from "../../../settings/ReviewDialog";
 import { SettingControl, SettingField, SettingNote, type SettingEdit } from "../../../settings/SettingField";
 import { sectionInfo, sectionSummary } from "../../../settings/settingSections";
@@ -250,6 +251,7 @@ function SectionBody({ editor }: { editor: SettingsEditor }) {
       ))}
       {plain && section === "Data" && <ClearTelemetry />}
       {plain && section === "Email" && <DigestPreview />}
+      {plain && section === "Security" && <SingleSignOnTest />}
       {query && shown.length === 0 && <p className="cn-empty">No setting matches “{query}”.</p>}
     </>
   );
