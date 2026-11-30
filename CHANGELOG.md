@@ -8,6 +8,11 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+## [0.5.11] - 2026-11-30
+
+The Overview maps how your system hangs together and how telemetry flows through Veyra, people can sign in with
+their work account, and an append-only audit trail keeps who changed what.
+
 ### Added
 
 - Topology: the Overview's Advanced view maps who calls whom, from the traces, with each block's health, each
