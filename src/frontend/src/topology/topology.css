@@ -1,11 +1,10 @@
 /*
- * The topology map, its preview in an Overview tile, the Simple strip, and a block's Dependencies panel (VEY-125, ADR
- * 0043, ADR 0046), built to the approved mockups. Every colour comes from the theme's tokens, mixed for the tints, so
+ * The topology map, its preview in an Overview tile, and a block's Dependencies panel (VEY-125, ADR 0043, ADR 0046),
+ * built to the approved mockups. Every colour comes from the theme's tokens, mixed for the tints, so
  * the map reads in light and dark and in each look.
  */
 
 .topo,
-.topo-strip,
 .topo-preview,
 .topo-deps,
 .topo-breaks {
@@ -966,60 +965,6 @@
   display: block;
 }
 
-/* ---- The Simple strip ---- */
-
-.topo-strip {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 0;
-  padding: 10px 16px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--panel);
-}
-
-.topo-strip-part {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  padding: 0 16px;
-  border-left: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.topo-strip-part:first-child {
-  padding-left: 0;
-  border-left: 0;
-}
-
-.topo-strip-part b {
-  color: var(--fg);
-  font-size: 14px;
-}
-
-.topo-strip .topo-strip-warn {
-  color: var(--warning-fg);
-}
-
-.topo-strip-icon {
-  color: var(--accent);
-}
-
-.topo-strip-open {
-  margin-left: auto;
-  padding: 4px 0;
-  border: 0;
-  background: transparent;
-  color: var(--accent);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
 /* ---- A block's Dependencies ---- */
 
 .topo-deps,
@@ -1236,15 +1181,6 @@
 
   .topo-scroll {
     max-height: 64vh;
-  }
-
-  .topo-strip-open {
-    margin-left: 0;
-  }
-
-  .topo-strip-part {
-    padding: 0 12px 0 0;
-    border-left: 0;
   }
 
   .topo-deps-graph {

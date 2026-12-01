@@ -8,6 +8,15 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+### Removed
+
+- The topology line on the Simple Overview, with its button to the map in Advanced. The view switch leads there.
+
+### Fixed
+
+- The Overview's tiles fill the width as they should on first load, too, where a window just wider than a tablet's
+  laid them out in a tablet's columns until it was resized.
+
 ## [0.5.16] - 2026-12-01
 
 Veyra checks your sites, ports, names, hosts, and Windows services, and says when one is down and when it is back.

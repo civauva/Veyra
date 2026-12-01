@@ -214,27 +214,14 @@ describe("OverviewScreen", () => {
     }
   });
 
-  it("OverviewScreen_Simple_ShowsTheTopologyStripAndNoTabs", async () => {
+  it("OverviewScreen_Simple_ShowsNoTopologyAndReadsNoMap", async () => {
     renderOverview();
 
-    const strip = await screen.findByRole("region", { name: "Topology" });
-    expect(strip).toHaveTextContent("13 blocks");
-    expect(strip).toHaveTextContent("3 degraded paths");
-    expect(strip).toHaveTextContent("orders-api → orders-db · 6.2% errors");
-    expect(strip).toHaveTextContent("9 blocks healthy");
+    expect(await screen.findByRole("region", { name: "Figures" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Topology" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Open the map/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
-  });
-
-  it("OverviewScreen_SimpleStrip_OpensTheMapExpandedInAdvanced", async () => {
-    const user = userEvent.setup();
-    renderOverview();
-
-    await user.click(await screen.findByRole("button", { name: "Open the map in Advanced →" }));
-
-    expect(localStorage.getItem("veyra.view")).toBe("advanced");
-    expect(await screen.findByRole("region", { name: "Topology map" })).toBeInTheDocument();
-    expect(await screen.findByRole("button", { name: /^orders-api,/ })).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Figures" })).not.toBeInTheDocument();
+    expect(api.topology).not.toHaveBeenCalled();
   });
 
   it("OverviewScreen_Advanced_IsOnePageWithTheMapAndTheFlowAsTiles", async () => {
@@ -354,16 +341,6 @@ describe("OverviewScreen and teams (ADR 0047)", () => {
     expect(screen.queryByRole("region", { name: "Applications" })).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Infrastructure" })).not.toBeInTheDocument();
     expect(api.resourceServices).not.toHaveBeenCalled();
-  });
-
-  it("OverviewScreen_KeptToSimple_ShowsNoTopologyStrip", async () => {
-    localStorage.setItem("veyra.view", "simple");
-    const access = { ...adminAccess, isAdmin: false, simpleOnly: true };
-    renderOverview("/", sessionWith("Viewer", access));
-
-    expect(await screen.findByRole("region", { name: "Figures" })).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Topology" })).not.toBeInTheDocument();
-    expect(api.topology).not.toHaveBeenCalled();
   });
 });
 

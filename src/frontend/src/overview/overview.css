@@ -13,6 +13,9 @@
   gap: 14px;
   padding: 8px clamp(12px, 2.4vw, 20px) 28px;
   overflow-y: auto;
+  /* The scrollbar's room is kept whether it shows or not, so the board's width, and the columns the container queries
+     choose from it, do not depend on whether the content was taller than the screen when it was laid out (VEY-147). */
+  scrollbar-gutter: stable;
 }
 
 /* The screen scrolls; its parts keep their height instead of shrinking into each other. */

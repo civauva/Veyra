@@ -95,21 +95,25 @@ test.describe("Topology (VEY-125)", () => {
     expect(await scrollsSideways(page)).toBe(false);
   });
 
-  test("keeps the Simple view to one line that opens the map", async ({ page }) => {
+  test("leaves the topology out of the Simple view, and shows it once the view is Advanced (VEY-147)", async ({
+    page,
+  }) => {
     await answerApi(page, { look: "console", view: "simple" });
     await page.goto("/");
 
-    const strip = page.getByRole("region", { name: "Topology" });
-    await expect(strip).toContainText("13 blocks");
-    await expect(strip).toContainText("3 degraded paths");
-    await expect(strip).toContainText("9 blocks healthy");
-    await expect(page.getByRole("tab", { name: "Topology" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Figures" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Topology" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Open the map/ })).toHaveCount(0);
     expect(await scrollsSideways(page)).toBe(false);
 
-    await strip.getByRole("button", { name: "Open the map in Advanced →" }).click();
+    await page.getByRole("button", { name: "Simple view" }).click();
+    await page.getByRole("menuitemradio", { name: /Advanced/ }).click();
 
-    await expect(page.getByRole("region", { name: "Topology map" })).toBeVisible();
-    await expect(page).toHaveURL(/expand=topology/);
+    await expect(page.getByRole("region", { name: "Dependency map" })).toBeVisible();
+
+    await page.reload();
+
+    await expect(page.getByRole("region", { name: "Dependency map" })).toBeVisible();
   });
 
   test("shows a service's dependencies, as a graph or on a phone as a list", async ({ page }, testInfo) => {

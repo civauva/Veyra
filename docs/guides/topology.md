@@ -11,8 +11,7 @@ what telemetry cannot see by hand. See ADR 0043 for the design.
   - It comes in full, half, two thirds, large, and full tall.
   - **Expand**, or a click on the tile, grows it over the whole Overview with its controls, the selected block, and
     edit mode. **Close**, Escape, or Back returns to the board.
-  - The Simple view keeps one line: how many blocks, how many paths are degraded, and how many blocks are healthy. It
-    opens the map expanded.
+  - The map is Advanced only. The Simple view leaves the topology out; switch the view to Advanced to see it.
 - **Dependencies** on a service's own screen: that service, two hops each way.
 
 The map follows the time range at the top of the screen. A call not seen in the range is not drawn.

@@ -9,7 +9,6 @@ import { useZoom } from "../ui/useZoom";
 import { DataFlowTools, DataFlowView } from "../dataflow/DataFlowView";
 import { TopologyMap } from "../topology/TopologyMap";
 import { EditingNote } from "../topology/TopologyParts";
-import { TopologyStrip } from "../topology/TopologyStrip";
 import {
   addTile,
   moveTile,
@@ -49,7 +48,7 @@ export function OverviewScreen() {
   const may = useTileAccess();
   // The board being arranged; null outside Customize.
   const [draft, setDraft] = useState<OverviewTile[] | null>(null);
-  // The map and the data flow are Advanced tiles; Simple keeps the board with one line about the topology.
+  // The map and the data flow are Advanced tiles; Simple keeps to its short board, without the topology (VEY-147).
   const open = mode === "advanced" && expanded !== null && may(expanded) ? expanded : null;
   const customizing = draft !== null && mode === "advanced" && open === null;
 
@@ -79,7 +78,6 @@ export function OverviewScreen() {
         )}
       </header>
 
-      {mode === "simple" && may("topology") && <TopologyStrip onOpen={() => expand("topology")} />}
       {customizing ? (
         <Arranging draft={draft} onChange={setDraft} onDone={() => setDraft(null)} alerts={alerts} layouts={layouts} />
       ) : (

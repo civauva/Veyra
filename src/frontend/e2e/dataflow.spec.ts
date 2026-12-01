@@ -76,7 +76,7 @@ test.describe("Data flow (VEY-125 part 3)", () => {
     await answerApi(page, { look: "console", view: "simple" });
     await page.goto("/?tab=flow");
 
-    await expect(page.getByRole("region", { name: "Topology" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Figures" })).toBeVisible();
     await expect(page.getByRole("tab", { name: "Data flow" })).toHaveCount(0);
     await expect(page.getByRole("region", { name: "Data flow" })).toHaveCount(0);
   });
