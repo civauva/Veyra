@@ -101,6 +101,6 @@ Status: agreed. A choice that is hard to reverse has an ADR in
 - **Metrics.** Stored in PostgreSQL as series and daily-partitioned points; rates and percentiles are computed when
   read ([ADR 0010](../adr/0010-metrics-storage.md)).
 - **CI.** GitHub Actions (`.github/workflows/ci.yml`) restores, builds in Release, runs all tests, and checks
-  formatting on every push and pull request. A frontend job lints, checks formatting, runs the unit and
-  end-to-end tests, and builds the app.
+  formatting on every push and pull request. A frontend job lints, checks formatting, runs the unit tests, and
+  builds the app. The end-to-end tests run in three jobs side by side, one for each screen size.
 - **Images.** One multi-stage `Dockerfile` builds the API and the frontend into a single image.

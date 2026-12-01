@@ -84,12 +84,51 @@ jobs:
       - name: Build
         run: npm run build
 
-      # End-to-end tests run the built app in Chromium at desktop, tablet, and phone sizes (playwright.config.ts).
+  # End-to-end tests run the built app in Chromium at desktop, tablet, and phone sizes (playwright.config.ts), one job
+  # a size so they run side by side. Installing Chromium and its system libraries alone takes about six minutes on a
+  # hosted runner, so they have a job of their own rather than the Frontend job's ten minutes.
+  e2e:
+    name: End-to-end, ${{ matrix.project }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [desktop, tablet, phone]
+
+    defaults:
+      run:
+        working-directory: src/frontend
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: src/frontend/package-lock.json
+
+      - name: Install
+        run: npm ci
+
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
 
       - name: End-to-end tests
-        run: npm run test:e2e
+        run: npm run test:e2e -- --project=${{ matrix.project }}
+
+      # A failed test keeps its trace (playwright.config.ts); the files let it be replayed with `npx playwright show-trace`.
+      - name: Keep the traces of failed tests
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-traces-${{ matrix.project }}
+          path: src/frontend/test-results/
+          retention-days: 7
 
   # The tested Collector configuration for SQL Server (integrations/sqlserver) against a real server of each supported
   # version: it must send every metric and event Veyra reads, under the attributes Veyra files them by (ADR 0018).
