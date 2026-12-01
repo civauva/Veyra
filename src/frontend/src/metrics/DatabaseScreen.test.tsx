@@ -180,12 +180,16 @@ describe("DatabaseScreen", () => {
     await user.click(within(card).getByRole("link"));
 
     expect(await screen.findByRole("heading", { level: 1, name: "sql-prod-01" })).toBeVisible();
-    expect(api.databaseMetrics).toHaveBeenCalledWith(
-      "microsoft.sql_server",
-      "sql-prod-01",
-      "24h",
-      false,
-      expect.anything(),
+
+    // The heading shows before the screen asks for its figures, so a slow machine would check too early.
+    await waitFor(() =>
+      expect(api.databaseMetrics).toHaveBeenCalledWith(
+        "microsoft.sql_server",
+        "sql-prod-01",
+        "24h",
+        false,
+        expect.anything(),
+      ),
     );
   });
 

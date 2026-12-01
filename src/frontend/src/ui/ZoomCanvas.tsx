@@ -342,9 +342,7 @@ export function ZoomCanvas({
         <div
           className="zc-sizer"
           style={
-            natural.width > 0
-              ? { width: `${natural.width * zoom}px`, height: `${natural.height * zoom}px` }
-              : undefined
+            natural.width > 0 ? { width: `${natural.width * zoom}px`, height: `${natural.height * zoom}px` } : undefined
           }
         >
           {typeof children === "function" ? (

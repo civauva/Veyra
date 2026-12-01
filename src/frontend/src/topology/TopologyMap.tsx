@@ -35,7 +35,6 @@ import { useTopology } from "./useTopology";
 import { useNarrowScreen, useTopologyEdit } from "./useTopologyEdit";
 import "./topology.css";
 
-
 /** The groupings the map offers: the systems people made, the hosts, and the environments. */
 const groupings: { value: GroupBy; label: string }[] = [
   { value: "system", label: "system" },
@@ -626,50 +625,50 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
                 className="topo-zoom-canvas"
               >
                 {(zoom) => (
-              <MapDrawing
-                svgRef={svg}
-                map={shown}
-                layout={layout}
-                zoom={zoom}
-                markers={markers}
-                selected={interactive ? null : selected}
-                found={found}
-                blast={new Set(focus?.blastRadius ?? [])}
-                causes={new Set(focus?.suspects ?? [])}
-                onSelect={onNode}
-                fresh={fresh}
-                edit={
-                  interactive
-                    ? {
-                        tool,
-                        nodes: new Set(selectedNodes),
-                        edge: selection?.kind === "edge" ? selection.id : null,
-                        system: selection?.kind === "system" ? selection.id : null,
-                        dragging: drag?.moved ? drag.id : null,
-                        pending,
-                        pointer,
-                        box: box ? boxOf(box) : null,
-                        onEdge: (id) => {
-                          if (tool === "select") {
-                            setSelection({ kind: "edge", id });
-                            setDialog(null);
+                  <MapDrawing
+                    svgRef={svg}
+                    map={shown}
+                    layout={layout}
+                    zoom={zoom}
+                    markers={markers}
+                    selected={interactive ? null : selected}
+                    found={found}
+                    blast={new Set(focus?.blastRadius ?? [])}
+                    causes={new Set(focus?.suspects ?? [])}
+                    onSelect={onNode}
+                    fresh={fresh}
+                    edit={
+                      interactive
+                        ? {
+                            tool,
+                            nodes: new Set(selectedNodes),
+                            edge: selection?.kind === "edge" ? selection.id : null,
+                            system: selection?.kind === "system" ? selection.id : null,
+                            dragging: drag?.moved ? drag.id : null,
+                            pending,
+                            pointer,
+                            box: box ? boxOf(box) : null,
+                            onEdge: (id) => {
+                              if (tool === "select") {
+                                setSelection({ kind: "edge", id });
+                                setDialog(null);
+                              }
+                            },
+                            onSystem: (id) => {
+                              setSelection({ kind: "system", id });
+                              setDialog(null);
+                            },
+                            onDragStart,
+                            onCanvasDown,
+                            onPointerMove: (event) => {
+                              if (pendingFrom) {
+                                setPointer(toMap(event));
+                              }
+                            },
                           }
-                        },
-                        onSystem: (id) => {
-                          setSelection({ kind: "system", id });
-                          setDialog(null);
-                        },
-                        onDragStart,
-                        onCanvasDown,
-                        onPointerMove: (event) => {
-                          if (pendingFrom) {
-                            setPointer(toMap(event));
-                          }
-                        },
-                      }
-                    : null
-                }
-              />
+                        : null
+                    }
+                  />
                 )}
               </ZoomCanvas>
             </div>

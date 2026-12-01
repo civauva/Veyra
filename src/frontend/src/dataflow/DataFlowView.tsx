@@ -145,13 +145,7 @@ export function DataFlowView({ paused, compact = false, zoom }: DataFlowViewProp
         The flow is laid out at least as wide as its columns need and scaled to fit its box, which zooms and moves
         (VEY-138); on a phone it is stacked instead, as it reads better unscaled.
       */}
-      <ZoomCanvas
-        label="Data flow"
-        contentWidth={flowWidthAtLeast}
-        plainBelow={600}
-        zoom={zoom}
-        className="df-zoom"
-      >
+      <ZoomCanvas label="Data flow" contentWidth={flowWidthAtLeast} plainBelow={600} zoom={zoom} className="df-zoom">
         <section className="df-canvas" aria-label={compact ? "How telemetry flows" : "Data flow"}>
           <FlowMap flow={data} carry={carry} />
           {!compact && <Legend flow={data} paused={paused} />}

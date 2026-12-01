@@ -476,10 +476,7 @@ function placeBySystem(
 
       for (let row = 0; best === null; row += 1) {
         for (let level = 0; level < byLevel.length; level += 1) {
-          if (
-            !taken.has(`${level}:${row}`) &&
-            (best === null || Math.abs(level - own) < Math.abs(best.level - own))
-          ) {
+          if (!taken.has(`${level}:${row}`) && (best === null || Math.abs(level - own) < Math.abs(best.level - own))) {
             best = { level, row };
           }
         }
