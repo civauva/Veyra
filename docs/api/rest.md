@@ -798,7 +798,8 @@ of its district, a block that moved to another group takes one there, and a bloc
 it is pinned. Lots are given under an advisory lock, and a read that moves nothing writes nothing.
 
 `GET /api/v1/topology/catalog` answers the hand-made part as saved: `systems` (`id`, `name`, `criticality`),
-`nodes` (`id`, `system`, `criticality`, `pinned`, `hidden`; only blocks with something set), and `edges` (`from`,
+`nodes` (`id`, `system`, `criticality`, `pinned`, `hidden`, and `cityPinned`, pinned to its lot in the city, which it
+then keeps for good; only blocks with something set), and `edges` (`from`,
 `to`, `kind`, `criticality`, `note`), with `version` (0 before anyone saved it, one more with every save), `savedBy`,
 and `savedAt`. `search` keeps only the rows that hold its words: systems by name, blocks by ID, and edges by their
 ends and note, for Settings → Topology (ADR 0046). `PUT` takes the same document, with the `version` it was read

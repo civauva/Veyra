@@ -20,6 +20,9 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
   its district, burning with its alerts, the calls running along the streets, and the chosen alert's way drawn in red.
   Console's screens behind it, under one top bar with drop-down menus and a skyline of the estate.
 - The dependency map and the city share one choice of grouping, by system, host, or environment.
+- The dependency map numbers each block's alerts as Needs you does, draws the first alert's way in red, and says each
+  frame's health on its heading.
+- Admins edit the city as they edit the map, with the same tools and one Save for both, and pin a building to its lot.
 
 ### Changed
 

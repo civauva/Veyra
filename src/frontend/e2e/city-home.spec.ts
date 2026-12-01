@@ -99,4 +99,28 @@ test.describe("City home (VEY-154, ADR 0052)", () => {
       animations: "disabled",
     });
   });
+
+  test("lets an Admin pin a building to its lot in edit mode, saved with the catalog (VEY-155)", async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name === "phone", "The city is edited on larger screens, as the map is.");
+    await answerApi(page, { look: "city", view: "advanced", home: shopStorm });
+    await page.goto("/");
+
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await page.getByRole("button", { name: /^orders-api, Service/ }).click();
+    const panel = page.getByRole("complementary", { name: "Edit the city" });
+    await panel.getByRole("button", { name: "Pin to its lot" }).click();
+    await expect(panel).toContainText("Pinned to its lot");
+    await page.screenshot({ path: testInfo.outputPath("city-edit.png"), animations: "disabled" });
+
+    const saved = page.waitForRequest(
+      (request) => request.method() === "PUT" && request.url().endsWith("/api/v1/topology/catalog"),
+    );
+    await page.getByRole("button", { name: /^Save/ }).click();
+    const body = (await saved).postDataJSON() as { nodes: { id: string; cityPinned?: boolean }[] };
+
+    expect(body.nodes.find((node) => node.id === "service:production:orders-api")?.cityPinned).toBe(true);
+    await expect(panel).toBeHidden();
+  });
 });

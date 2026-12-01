@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { api } from "../api/client";
 import type { City, CityGroup } from "../api/types";
@@ -31,6 +31,8 @@ export interface CityState {
   stale: boolean;
   /** Why the latest read failed, or null. */
   error: string | null;
+  /** Reads the city again now, as after a save in edit mode. */
+  reload: () => void;
 }
 
 /**
@@ -110,7 +112,10 @@ export function useCity(options: CityOptions = {}, shell?: Pick<ShellContext, "s
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, enabled, tick]);
 
+  const reload = useCallback(() => setTick((count) => count + 1), []);
+
   return {
+    reload,
     data: enabled ? (answer?.data ?? null) : null,
     stale: answer?.key !== key,
     error: enabled ? error : null,

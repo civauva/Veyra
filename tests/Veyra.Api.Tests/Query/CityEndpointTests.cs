@@ -55,6 +55,46 @@ public class CityEndpointTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Get_BlockPinnedInTheCatalog_StandsPinnedOnItsLot()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        var now = DateTimeOffset.UtcNow.AddMinutes(-2);
+        await factory.Services.GetRequiredService<ISpanWriter>().WriteAsync(
+            [Span("a1", null, "shop-web", SpanKind.Server, now)],
+            CancellationToken.None);
+        var catalog = new
+        {
+            version = 0L,
+            systems = Array.Empty<object>(),
+            nodes = new[]
+            {
+                new
+                {
+                    id = "service:production:shop-web",
+                    system = (string?)null,
+                    criticality = (string?)null,
+                    pinned = (object?)null,
+                    hidden = false,
+                    cityPinned = true,
+                },
+            },
+            edges = Array.Empty<object>(),
+        };
+
+        using var saved = await admin.PutAsJsonAsync("/api/v1/topology/catalog", catalog);
+        var back = await admin.GetFromJsonAsync<JsonElement>("/api/v1/topology/catalog");
+        var city = await admin.GetFromJsonAsync<JsonElement>("/api/v1/city?environment=production");
+
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        Assert.True(back.GetProperty("nodes")[0].GetProperty("cityPinned").GetBoolean());
+        var shop = city.GetProperty("buildings")
+            .EnumerateArray()
+            .Single(building => building.GetProperty("nodeId").GetString() == "service:production:shop-web");
+        Assert.True(shop.GetProperty("pinned").GetBoolean());
+    }
+
+    [Fact]
     public async Task Get_UnknownGrouping_Returns400()
     {
         await using var factory = await VeyraApiFactory.CreateAsync(postgres);

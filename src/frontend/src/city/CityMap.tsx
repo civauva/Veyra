@@ -161,6 +161,13 @@ export function CityMap({ city, zoom, badges, selected, advanced, onSelect, onTi
               />
             )}
             {drawn.shape}
+            {building.pinned && (
+              <path
+                className="cm-pin"
+                d={`M${drawn.roof.x - 12},${drawn.roof.y - 4} l4,-8 l4,8 l-4,6 z`}
+                aria-hidden="true"
+              />
+            )}
             {(building.district === "outside" || building.kind === "check" || selected === building.nodeId) && (
               <text className="cm-name" x={drawn.base.x} y={drawn.base.y + 26} textAnchor="middle">
                 {building.name}
@@ -607,7 +614,7 @@ export function buildingWords(building: CityBuilding, node: TopologyNode | null)
   const state = node.state === "warning" ? "on fire" : node.state === "caution" ? "glowing" : "calm";
   const calls = node.callsPerSecond === null ? "" : `, ${rateWords(node.callsPerSecond)} calls per second`;
 
-  return `${node.name}, ${node.label}, ${state}${calls}`;
+  return `${node.name}, ${node.label}, ${state}${calls}${building.pinned ? ", pinned to its lot" : ""}`;
 }
 
 /** A rate in short words: whole numbers from 10 up, one decimal below. */

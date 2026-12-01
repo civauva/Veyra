@@ -25,6 +25,8 @@ export interface TopologyOptions {
   environment?: string | null;
   /** Whether to read at all; false reads nothing and answers nothing, as when no block is selected. True by default. */
   enabled?: boolean;
+  /** A block's node ID, for the way of its alert from an entry block (ADR 0052); null or missing for none. */
+  path?: string | null;
 }
 
 /** What {@link useTopology} gives a screen. */
@@ -49,11 +51,12 @@ export function useTopology(options: TopologyOptions = {}): TopologyState {
   const refreshMs = useRefreshEvery(ownRefresh);
   const [tick, setTick] = useState(0);
   const focus = options.focus ?? null;
+  const path = options.path ?? null;
   const environment = options.environment === undefined ? status.environment : options.environment;
   const enabled = options.enabled ?? true;
   const choice = time?.choice;
   const range = choice ? `${choice.preset ?? ""}#${choice.from ?? ""}#${choice.to ?? ""}` : "24h";
-  const key = `${range}#${environment ?? ""}#${focus ?? ""}`;
+  const key = `${range}#${environment ?? ""}#${focus ?? ""}#${path ?? ""}`;
   const [answer, setAnswer] = useState<{ key: string; data: Topology } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -82,6 +85,10 @@ export function useTopology(options: TopologyOptions = {}): TopologyState {
 
     if (focus) {
       params.set("focus", focus);
+    }
+
+    if (path) {
+      params.set("path", path);
     }
 
     api.topology(params, controller.signal).then(

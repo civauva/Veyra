@@ -20,6 +20,7 @@ internal sealed class CityLotStore(NpgsqlDataSource dataSource)
     /// <param name="scope">The environment the city is of, or empty for every one.</param>
     /// <param name="seen">The blocks the read found, with their districts.</param>
     /// <param name="now">The time of the read.</param>
+    /// <param name="pinned">The blocks pinned to their lots in the catalog.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>Every lot, by district and lot.</returns>
     public async Task<IReadOnlyList<CityLot>> KeepAsync(
@@ -27,6 +28,7 @@ internal sealed class CityLotStore(NpgsqlDataSource dataSource)
         string scope,
         IReadOnlyList<CityPlacement> seen,
         DateTimeOffset now,
+        IReadOnlySet<string> pinned,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(seen);
@@ -45,7 +47,7 @@ internal sealed class CityLotStore(NpgsqlDataSource dataSource)
         }
 
         var existing = await ReadAsync(connection, transaction, grouping, scope, cancellationToken);
-        var after = CityLots.Assign(existing, seen, now);
+        var after = CityLots.Assign(existing, seen, now, pinned);
 
         if (Moved(existing, after, now))
         {
@@ -73,6 +75,7 @@ internal sealed class CityLotStore(NpgsqlDataSource dataSource)
             || old.Lot != lot.Lot
             || old.Name != lot.Name
             || old.Kind != lot.Kind
+            || old.Pinned != lot.Pinned
             || (lot.SeenAt == now && now - old.SeenAt > Refresh));
     }
 

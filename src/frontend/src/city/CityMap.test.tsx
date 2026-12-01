@@ -137,4 +137,14 @@ describe("CityMap", () => {
     expect(container.querySelector(".cm-street.failing")).not.toBeNull();
     expect(container.querySelector(".cm-rate.failing")?.textContent).toBe("96/s 5.7%");
   });
+
+  it("CityMap_PinnedBuilding_IsMarkedAndSaysSo", () => {
+    const pinned = shopCity.buildings.map((building) =>
+      building.name === "orders-api" ? { ...building, pinned: true } : building,
+    );
+    const { container } = renderCity({}, { ...shopCity, buildings: pinned });
+
+    expect(screen.getByRole("button", { name: /^orders-api, .*, pinned to its lot$/ })).toBeVisible();
+    expect(container.querySelectorAll(".cm-pin")).toHaveLength(1);
+  });
 });

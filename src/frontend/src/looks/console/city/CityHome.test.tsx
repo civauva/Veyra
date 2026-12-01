@@ -13,6 +13,7 @@ import { overview } from "../../../metrics/testMetrics";
 import { SessionProvider } from "../../../session/SessionProvider";
 import { shopTopology } from "../../../topology/testTopology";
 import { shopCity } from "../../../city/testCity";
+import { shopCatalog } from "../../../topology/testTopology";
 import { overview as overviewRead } from "../../../overview/testOverview";
 
 vi.mock("../../../api/client", async (importOriginal) => {
@@ -30,6 +31,8 @@ vi.mock("../../../api/client", async (importOriginal) => {
       topology: vi.fn(),
       city: vi.fn(),
       overview: vi.fn(),
+      topologyCatalog: vi.fn(),
+      saveTopologyCatalog: vi.fn(),
       homeEnvironments: vi.fn(),
       searchLogs: vi.fn(),
       summarizeLogs: vi.fn(),
@@ -210,5 +213,36 @@ describe("City home", () => {
     await waitFor(() => expect(lastCityRead().get("group")).toBe("host"));
     expect(lastCityRead().get("view")).toBe("advanced");
     expect(localStorage.getItem("veyra.topology.groupBy")).toBe("host");
+  });
+
+  it("CityHome_Admin_PinsABuildingToItsLotInEditMode_AndSaveWritesTheCatalogForMapAndCity", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    vi.mocked(api.currentSession).mockResolvedValue(sessionAs("Admin"));
+    vi.mocked(api.topologyCatalog).mockResolvedValue({ ...shopCatalog, version: 3 });
+    vi.mocked(api.saveTopologyCatalog).mockImplementation((catalog) => Promise.resolve(catalog));
+    renderAt("/");
+
+    await userEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    await userEvent.click(await screen.findByRole("button", { name: /^orders-api, Service/ }));
+    const panel = screen.getByRole("complementary", { name: "Edit the city" });
+    await userEvent.click(within(panel).getByRole("button", { name: "Pin to its lot" }));
+    expect(within(panel).getByText("Pinned to its lot")).toBeVisible();
+    const reads = vi.mocked(api.city).mock.calls.length;
+
+    await userEvent.click(screen.getByRole("button", { name: /^Save/ }));
+
+    await waitFor(() => expect(api.saveTopologyCatalog).toHaveBeenCalled());
+    const saved = vi.mocked(api.saveTopologyCatalog).mock.calls[0]?.[0];
+    expect(saved?.nodes.find((one) => one.id === "service:production:orders-api")?.cityPinned).toBe(true);
+    await waitFor(() => expect(vi.mocked(api.city).mock.calls.length).toBeGreaterThan(reads));
+    expect(screen.queryByRole("complementary", { name: "Edit the city" })).not.toBeInTheDocument();
+  });
+
+  it("CityHome_Viewer_HasNoEdit", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    renderAt("/");
+
+    await screen.findByRole("group", { name: /^The city by system:/ });
+    expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
   });
 });

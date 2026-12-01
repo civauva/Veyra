@@ -76,6 +76,7 @@ public sealed class CityController : ControllerBase
             string.IsNullOrWhiteSpace(environment) ? "" : environment.Trim(),
             CityLayout.Placements(map, grouping),
             _clock.GetUtcNow(),
+            model.CityPinned,
             cancellationToken);
 
         // A ghost is a block of the last 7 days the person sees, never one someone hid. Ghosts are history, which

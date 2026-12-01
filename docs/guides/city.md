@@ -47,6 +47,20 @@ The city is drawn from the same model as the dependency map
   the keyboard. Drag to move it.
 - **On a phone** it opens at full size on the building of the first alert, under Needs you.
 
+## Editing the city
+
+Admins edit the city in the Advanced view on a desktop, with the dependency map's own tools. Both edit the one
+catalog, and one Save applies the change for everyone, in the map and in the city.
+
+1. Choose **Edit** above the city.
+2. Choose a building to put it in a system, mark how critical it is, pin it to its lot, or hide it. With **Connect**,
+   choose the building that depends, then the one it depends on, to declare a dependency telemetry cannot see.
+3. **Save** writes the change. The city is then read again, with the building in its new district. **Cancel** drops
+   every change, and **Undo** and **Redo** step through them.
+
+A building **pinned to its lot** keeps that lot for good. Without a pin, a lot is freed 7 days after its block was
+last seen.
+
 ## Needs you
 
 - The open alerts are listed warnings first, numbered as the bell counts them.

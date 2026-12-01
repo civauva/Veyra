@@ -5593,6 +5593,8 @@ export interface TopologyNodeSetting {
   pinned: TopologyPoint | null;
   /** Whether it is hidden from the map. */
   hidden: boolean;
+  /** Whether it is pinned to its lot in the city: it keeps it for good (ADR 0052). False when left out. */
+  cityPinned?: boolean;
 }
 
 /** A dependency telemetry cannot see, declared by hand in the topology catalog. */

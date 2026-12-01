@@ -75,6 +75,11 @@ export interface TopologyEditSideProps {
   placeOf: (id: string) => { x: number; y: number } | null;
   /** Draws the dependency the New dependency dialog would add, or nothing; it ends with the dialog. */
   onPreview?: (edge: TopologyDeclaredEdge | null) => void;
+  /**
+   * What pinning means: a place on the map, in map units, or the block's lot in the city, which it then keeps for
+   * good (ADR 0052). The map's by default.
+   */
+  pin?: "map" | "lot";
 }
 
 /**
@@ -498,6 +503,7 @@ function BlockPanel({
   onSelect,
   onConnectFrom,
   placeOf,
+  pin = "map",
 }: TopologyEditSideProps & { node: TopologyNode }) {
   const setting = nodeSetting(draft, node.id);
   const systemId = useId();
@@ -554,7 +560,32 @@ function BlockPanel({
 
       <div className="topo-field">
         <span className="topo-field-label">Place</span>
-        {pinned ? (
+        {pin === "lot" ? (
+          setting.cityPinned ? (
+            <p className="topo-edit-place">
+              <TopologyIcon name="pin" className="accent" />
+              Pinned to its lot
+              <button
+                type="button"
+                className="button small"
+                onClick={() => onChange(setNode(draft, node.id, { cityPinned: false }))}
+              >
+                Unpin
+              </button>
+            </p>
+          ) : (
+            <p className="topo-field-help">
+              Stands on the lot the city gave it, which is freed 7 days after it was last seen.
+              <button
+                type="button"
+                className="button small"
+                onClick={() => onChange(setNode(draft, node.id, { cityPinned: true }))}
+              >
+                Pin to its lot
+              </button>
+            </p>
+          )
+        ) : pinned ? (
           <p className="topo-edit-place">
             <TopologyIcon name="pin" className="accent" />
             Pinned at {Math.round(pinned.x)}, {Math.round(pinned.y)}

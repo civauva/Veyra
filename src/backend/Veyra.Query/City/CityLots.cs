@@ -14,11 +14,16 @@ internal static class CityLots
     /// <param name="existing">The lots as stored.</param>
     /// <param name="seen">The blocks the read found, in the order new ones should take lots.</param>
     /// <param name="now">The time of the read.</param>
+    /// <param name="pinned">
+    /// The blocks pinned to their lots in the catalog; their lots are pinned and never freed, and a lot whose block was
+    /// unpinned may be freed again. Without it, each lot keeps the pin it has.
+    /// </param>
     /// <returns>Every lot to keep, by district and lot.</returns>
     public static IReadOnlyList<CityLot> Assign(
         IReadOnlyList<CityLot> existing,
         IReadOnlyList<CityPlacement> seen,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        IReadOnlySet<string>? pinned = null)
     {
         ArgumentNullException.ThrowIfNull(existing);
         ArgumentNullException.ThrowIfNull(seen);
@@ -28,7 +33,9 @@ internal static class CityLots
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
         var kept = new List<CityLot>();
 
-        foreach (var lot in existing)
+        bool Pinned(CityLot lot) => pinned?.Contains(lot.NodeId) ?? lot.Pinned;
+
+        foreach (var lot in existing.Select(lot => lot with { Pinned = Pinned(lot) }))
         {
             if (found.TryGetValue(lot.NodeId, out var block))
             {
@@ -68,7 +75,15 @@ internal static class CityLots
             }
 
             lots.Add(free);
-            kept.Add(new CityLot(block.NodeId, block.District, free, block.Name, block.Kind, block.Environment, now));
+            kept.Add(new CityLot(
+                block.NodeId,
+                block.District,
+                free,
+                block.Name,
+                block.Kind,
+                block.Environment,
+                now,
+                pinned?.Contains(block.NodeId) ?? false));
         }
 
         return [.. kept.OrderBy(lot => lot.District, StringComparer.Ordinal).ThenBy(lot => lot.Lot)];

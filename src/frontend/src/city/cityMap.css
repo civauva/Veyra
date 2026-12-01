@@ -224,6 +224,11 @@
   stroke-width: 1.4;
 }
 
+/* A building pinned to its lot. */
+.cm-pin {
+  fill: var(--city-traffic, #05d8f4);
+}
+
 .cm-ring {
   fill: none;
   stroke: var(--city-traffic, #05d8f4);

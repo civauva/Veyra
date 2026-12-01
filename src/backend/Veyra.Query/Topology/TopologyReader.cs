@@ -133,7 +133,8 @@ internal sealed class TopologyReader(
             map,
             settings.Nodes.Where(node => node.Hidden).Select(node => node.Id).ToHashSet(StringComparer.Ordinal),
             scope,
-            Build);
+            Build,
+            settings.Nodes.Where(node => node.CityPinned).Select(node => node.Id).ToHashSet(StringComparer.Ordinal));
     }
 
     /// <summary>

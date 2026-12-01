@@ -241,6 +241,36 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* ---- Editing the city: the map's bar above it, its panel over its right side (ADR 0052) ---- */
+
+.ch-edit {
+  height: 30px;
+}
+
+.ch-editing {
+  display: grid;
+  gap: 6px;
+}
+
+.ch-editing-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ch-edit-side {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 6;
+  width: min(360px, 100%);
+  padding: var(--pad-panel);
+  overflow: auto;
+  border-left: 1px solid var(--line);
+  background: var(--panel);
+}
+
 /* ---- Needs you and the districts ---- */
 
 .ch-pane {

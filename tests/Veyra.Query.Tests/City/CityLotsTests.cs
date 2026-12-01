@@ -74,6 +74,27 @@ public class CityLotsTests
             lots.Select(lot => (lot.NodeId, lot.Lot, lot.SeenAt)));
     }
 
+    [Fact]
+    public void Assign_PinnedInTheCatalog_KeepsItsLotForGood_AndUnpinnedItIsFreedAgain()
+    {
+        var old = _now.AddDays(-30);
+        var existing = new[]
+        {
+            Lot("service:production:kept", "sys-1", 0, old),
+            Lot("service:production:let-go", "sys-1", 1, old, pinned: true),
+        };
+
+        var lots = CityLots.Assign(
+            existing,
+            [Seen("service:production:seen", "sys-1")],
+            _now,
+            new HashSet<string> { "service:production:kept", "service:production:seen" });
+
+        Assert.Equal(
+            [("service:production:kept", 0, true), ("service:production:seen", 1, true)],
+            lots.Select(lot => (lot.NodeId, lot.Lot, lot.Pinned)));
+    }
+
     private static CityLot Lot(string id, string district, int lot, DateTimeOffset? seen = null, bool pinned = false) =>
         new(id, district, lot, id.Split(':')[2], id.Split(':')[0], "production", seen ?? _now.AddHours(-1), pinned);
 

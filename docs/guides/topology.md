@@ -44,6 +44,10 @@ again.
   stacking under its column, so the map stays compact. Hosts are such blocks, as their runs-on lines show by
   environment only. The choice is kept for you in this browser, and the City look's districts follow it too
   ([ADR 0052](../adr/0052-one-model-for-map-and-city.md)).
+- A block with an open alert carries the alert's **number**, as Needs you and the bell count them. The **way of the
+  first alert**, from the block nobody calls to its cause, is drawn in red. Each frame's heading says how many of its
+  blocks are on fire and glowing, and a host's own fire or glow. The City look draws the same marks
+  ([ADR 0052](../adr/0052-one-model-for-map-and-city.md)).
 - A **dashed** edge is a Veyra agent reading a database server, an uptime check watching its service, or a dependency
   someone declared.
 - **Uptime checks** whose owners switched on **Show on the topology map** are blocks of the data column, coloured

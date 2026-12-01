@@ -383,6 +383,41 @@
   stroke-width: 2.2;
 }
 
+/* The way of the first alert, from an entry block to its cause, as the city draws it in red (ADR 0052). */
+.topo-edge.on-path {
+  stroke: var(--error-fg);
+  stroke-width: 3;
+  stroke-dasharray: 7 4;
+}
+
+/* A block's alert number, as Needs you and the bell count them (ADR 0052). */
+.topo-number circle {
+  fill: var(--error-fg);
+}
+
+.topo-number.caution circle {
+  fill: var(--warning-fg);
+}
+
+.topo-number text {
+  fill: var(--panel);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+/* A frame's health on its heading (ADR 0052). */
+.topo-frame-health {
+  font-weight: 600;
+}
+
+.topo-frame-health.warning {
+  fill: var(--error-fg);
+}
+
+.topo-frame-health.caution {
+  fill: var(--warning-fg);
+}
+
 .topo-edge.reads {
   stroke: var(--accent);
   stroke-width: 1.4;

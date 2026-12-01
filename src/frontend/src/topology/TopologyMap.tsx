@@ -10,6 +10,8 @@ import {
 } from "react";
 
 import type { Topology, TopologyDeclaredEdge, TopologyHiddenNode } from "../api/types";
+import { useShell } from "../app/shellContext";
+import { badgesOf, nodeOfAlert, type Badge } from "../city/iso";
 import { useIsAdmin } from "../session/useIsAdmin";
 import { HelpTip } from "../ui/HelpTip";
 import { useZoom } from "../ui/useZoom";
@@ -18,7 +20,7 @@ import { addDependency, applyCatalog, declaredEdge, removeEdge, sameEdge, setNod
 import { TopologyEditBar, type EditTool } from "./TopologyEditBar";
 import { TopologyEditSide, type EditDialog, type EditSelection } from "./TopologyEditSide";
 import { edgeLabel, edgeSentence, kindWord, nodeFigures } from "./topologyFormat";
-import { layoutMap, type Box, type GroupBy, type MapLayout, type PlacedNode } from "./topologyLayout";
+import { layoutMap, type Box, type GroupBy, type MapLayout, type PlacedFrame, type PlacedNode } from "./topologyLayout";
 import {
   EdgeLine,
   EdgePill,
@@ -103,7 +105,12 @@ export interface TopologyMapProps {
  * @returns The map with its controls, its legend, the hidden blocks, and the side panel.
  */
 export function TopologyMap({ onEditingChange }: TopologyMapProps) {
-  const { data, error, reload } = useTopology();
+  // The open alerts number the blocks, and the first one's way is drawn in red, as in the city (ADR 0052).
+  const { status } = useShell();
+  const alerts = useMemo(() => (status.snapshot?.alerts ?? []).filter((one) => one.n !== null), [status.snapshot]);
+  const numbers = useMemo(() => badgesOf(alerts), [alerts]);
+  const first = [...alerts].sort((one, other) => (one.n ?? 0) - (other.n ?? 0))[0];
+  const { data, error, reload } = useTopology({ path: first && first.kind !== "host" ? nodeOfAlert(first) : null });
   const edit = useTopologyEdit(reload);
   const narrow = useNarrowScreen();
   // Only Admins change the topology (ADR 0047), whatever the server says the role may do.
@@ -639,6 +646,8 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
                     causes={new Set(focus?.suspects ?? [])}
                     onSelect={onNode}
                     fresh={fresh}
+                    numbers={numbers}
+                    path={editing ? [] : (data?.path ?? [])}
                     edit={
                       interactive
                         ? {
@@ -818,6 +827,10 @@ export interface MapDrawingProps {
   edit: MapEdit | null;
   /** The dependency the open dialog would add, and the new block it names, drawn as being connected; or null. */
   fresh?: { edge: string; node: string | null; kind: TopologyDeclaredEdge["kind"] } | null;
+  /** Each block's alert number, as Needs you counts them (ADR 0052). */
+  numbers?: Map<string, Badge>;
+  /** The way of the first alert, as node IDs from an entry block, drawn in red; empty for none. */
+  path?: string[];
 }
 
 /** The map itself: its column headings, frames, edges with their labels, and cards, and in edit mode what is drawn. */
@@ -834,7 +847,11 @@ export function MapDrawing({
   onSelect,
   edit,
   fresh = null,
+  numbers = new Map(),
+  path = [],
 }: MapDrawingProps) {
+  // The way's steps, one dependency from each block of it to the next.
+  const steps = new Set(path.slice(1).map((to, at) => `${path[at] ?? ""}>${to}`));
   const names = new Map(map.nodes.map((node) => [node.id, node.name]));
   const related = (id: string) =>
     map.edges.filter(
@@ -875,6 +892,7 @@ export function MapDrawing({
         <FrameBox
           key={frame.key}
           frame={frame}
+          health={frameHealth(frame, map)}
           onSelect={(id) => onSelect(id, false)}
           onSelectSystem={edit?.onSystem}
           selected={
@@ -885,6 +903,7 @@ export function MapDrawing({
       ))}
       {layout.edges.map((placed) => (
         <EdgeLine
+          onPath={steps.has(`${placed.edge.from}>${placed.edge.to}`)}
           key={placed.edge.id}
           placed={placed}
           markers={markers}
@@ -932,6 +951,7 @@ export function MapDrawing({
           }
           tint={blast.has(placed.node.id) ? "blast" : causes.has(placed.node.id) ? "cause" : null}
           badge={badgeOf(placed.node.id)}
+          number={numbers.get(placed.node.id) ?? null}
           found={found.has(placed.node.id)}
           dim={finding && !found.has(placed.node.id)}
           onSelect={onSelect}
@@ -952,6 +972,31 @@ export function MapDrawing({
       )}
     </svg>
   );
+}
+
+/**
+ * A frame's group health in words (ADR 0052): how many of its blocks burn and glow, and a host's own fire or glow;
+ * null when all is calm. The frame's key names its group: a system, a host, or an environment.
+ */
+function frameHealth(frame: PlacedFrame, map: Topology): { words: string; warning: boolean } | null {
+  const [kind = "", rest = ""] = frame.key.split("#")[0]?.split(/:(.*)/) ?? [];
+  const id =
+    kind === "system" ? rest : kind === "host" ? `host:${rest}` : kind === "env" ? `environment:${rest}` : null;
+  const group = id === null ? undefined : map.groups.find((one) => one.id === id);
+
+  if (!group) {
+    return null;
+  }
+
+  const words = [
+    group.warnings ? `${group.warnings} on fire` : null,
+    group.cautions ? `${group.cautions} glowing` : null,
+    group.state === "warning" ? "host on fire" : group.state === "caution" ? "host glowing" : null,
+  ].filter(Boolean);
+
+  return words.length === 0
+    ? null
+    : { words: words.join(" · "), warning: (group.warnings ?? 0) > 0 || group.state === "warning" };
 }
 
 /** The dashed line from the block a connection starts at to the pointer. */

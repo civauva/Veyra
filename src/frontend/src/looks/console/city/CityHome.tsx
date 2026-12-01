@@ -13,9 +13,14 @@ import { useCityFigures } from "../../../city/useCityFigures";
 import { formatAge } from "../../../home/homeFormat";
 import { Figures } from "../../../overview/OverviewTiles";
 import "../../../overview/overview.css";
+import { useIsAdmin } from "../../../session/useIsAdmin";
 import { carryTime } from "../../../time/carryTime";
 import type { GroupBy } from "../../../topology/topologyLayout";
+import { applyCatalog, setNodes } from "../../../topology/topologyCatalog";
+import { TopologyEditBar, type EditTool } from "../../../topology/TopologyEditBar";
+import { TopologyEditSide, type EditDialog, type EditSelection } from "../../../topology/TopologyEditSide";
 import { useGroupBy } from "../../../topology/useGroupBy";
+import { useTopologyEdit } from "../../../topology/useTopologyEdit";
 import { HelpTip } from "../../../ui/HelpTip";
 import { ScreenBar } from "../../../ui/ScreenBar";
 import { ZoomCanvas } from "../../../ui/ZoomCanvas";
@@ -42,6 +47,10 @@ const groupings: { value: GroupBy; label: string }[] = [
  *   their health, the streets' rates, and the legend.
  *
  * On a phone, Needs you comes first, and the city opens at 100% on the first alert's building.
+ *
+ * Admins edit the city in Advanced, on a desktop, with the map's own edit bar, panel, and draft (ADR 0052): put
+ * buildings in systems, mark them critical, hide them, connect them, and pin them to their lots. One Save writes the
+ * catalog for the map and the city alike, and the city is read again with the change in place.
  */
 export function CityHome() {
   const { status } = useShell();
@@ -60,7 +69,40 @@ export function CityHome() {
   const alert = alerts.find((one) => one.id === chosen) ?? alerts[0] ?? null;
   const pathNode = alert && alert.kind !== "host" ? nodeOfAlert(alert) : null;
   const [selected, setSelected] = useState<string | null>(null);
-  const { data: city, error } = useCity({ group: groupBy, path: pathNode, focus: selected });
+  const { data: city, error, reload } = useCity({ group: groupBy, path: pathNode, focus: selected });
+  const edit = useTopologyEdit(reload);
+  const draft = edit.draft;
+  const [tool, setTool] = useState<EditTool>("select");
+  const [selection, setSelection] = useState<EditSelection>(null);
+  const [dialog, setDialog] = useState<EditDialog>(null);
+  const [pendingFrom, setPendingFrom] = useState<string | null>(null);
+  const picked = selection?.kind === "nodes" ? selection.ids : [];
+  // Only Admins change the topology (ADR 0047), as on the map, whatever the server says the role may do.
+  const admin = useIsAdmin();
+  const mayEdit = admin && city?.model.mayEdit === true && advanced && !phone;
+  const allPinned =
+    draft !== null && picked.length > 0 && picked.every((id) => draft.nodes.find((one) => one.id === id)?.cityPinned);
+  const leave = () => {
+    setSelection(null);
+    setDialog(null);
+    setPendingFrom(null);
+    setTool("select");
+  };
+  const pick = (id: string) => {
+    setTip(null);
+
+    if (!draft) {
+      setSelected((now) => (now === id ? null : id));
+    } else if (tool === "connect" && pendingFrom === null) {
+      setPendingFrom(id);
+    } else if (tool === "connect" && pendingFrom !== null && pendingFrom !== id) {
+      setDialog({ kind: "dependency", from: pendingFrom, to: id, replacing: null });
+      setPendingFrom(null);
+      setTool("select");
+    } else {
+      setSelection({ kind: "nodes", ids: [id] });
+    }
+  };
   const figures = useCityFigures();
   const badges = useMemo(() => badgesOf(alerts), [alerts]);
   const [tip, setTip] = useState<CityTip | null>(null);
@@ -90,9 +132,61 @@ export function CityHome() {
         </div>
       </header>
 
+      {draft && (
+        <div className="ch-editing">
+          <TopologyEditBar
+            tool={tool}
+            onTool={(next) => {
+              setTool(next);
+              setPendingFrom(null);
+            }}
+            selectedBlocks={picked.length}
+            allPinned={allPinned}
+            onGroup={() => setDialog({ kind: "group", ids: picked })}
+            onPin={() => edit.change(setNodes(draft, picked, { cityPinned: !allPinned }))}
+            onHide={() => {
+              edit.change(setNodes(draft, picked, { hidden: true }));
+              setSelection(null);
+            }}
+            canUndo={edit.canUndo}
+            canRedo={edit.canRedo}
+            onUndo={edit.undo}
+            onRedo={edit.redo}
+            changes={edit.changes}
+            saving={edit.saving}
+            error={edit.error}
+            onCancel={() => {
+              edit.stop();
+              leave();
+            }}
+            onSave={() => {
+              void edit.save().then((saved) => saved && leave());
+            }}
+            narrow={false}
+          />
+          <p className="ch-editing-note">
+            {tool === "connect"
+              ? pendingFrom
+                ? "Now choose the building it depends on."
+                : "Choose the building that depends on another."
+              : "Choose a building to put it in a system, mark it critical, pin it to its lot, or hide it. The city takes its new shape when you save."}
+          </p>
+        </div>
+      )}
+
       <div className="ch-body">
         <section className="ch-city" aria-label="The city">
           <div className="ch-city-bar">
+            {mayEdit && !draft && (
+              <button
+                type="button"
+                className="button small ch-edit advanced-only"
+                disabled={edit.starting}
+                onClick={edit.start}
+              >
+                Edit
+              </button>
+            )}
             <div className="ch-seg advanced-only" role="group" aria-label="Districts by">
               <span className="ch-seg-label">Districts by</span>
               {groupings.map((one) => (
@@ -119,12 +213,9 @@ export function CityHome() {
                   city={city}
                   zoom={zoom}
                   badges={badges}
-                  selected={selected}
+                  selected={draft ? (pendingFrom ?? picked[0] ?? null) : selected}
                   advanced={advanced}
-                  onSelect={(id) => {
-                    setTip(null);
-                    setSelected((now) => (now === id ? null : id));
-                  }}
+                  onSelect={pick}
                   onTip={setTip}
                 />
               )}
@@ -140,7 +231,28 @@ export function CityHome() {
           )}
           <Legend />
           {tip && <Tip tip={tip} />}
-          {city && building && <CityDrawer building={building} model={city.model} onClose={() => setSelected(null)} />}
+          {city && building && !draft && (
+            <CityDrawer building={building} model={city.model} onClose={() => setSelected(null)} />
+          )}
+          {city && draft && (
+            <aside className="ch-edit-side" aria-label="Edit the city">
+              <TopologyEditSide
+                map={applyCatalog(city.model, draft)}
+                draft={draft}
+                selection={selection}
+                dialog={dialog}
+                onChange={edit.change}
+                onSelect={setSelection}
+                onDialog={setDialog}
+                onConnectFrom={(id) => {
+                  setTool("connect");
+                  setPendingFrom(id);
+                }}
+                placeOf={() => null}
+                pin="lot"
+              />
+            </aside>
+          )}
         </section>
 
         <aside className="ch-pane">

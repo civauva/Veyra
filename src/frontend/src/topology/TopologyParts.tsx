@@ -362,6 +362,8 @@ export interface EdgeLineProps {
   onSelect?: (id: string) => void;
   /** Whether it is the dependency the open dialog would add, drawn as the line being connected. */
   fresh?: boolean;
+  /** Whether it is on the way of the first alert, drawn in red (ADR 0052). */
+  onPath?: boolean;
 }
 
 /**
@@ -379,6 +381,7 @@ export function EdgeLine({
   selected = false,
   onSelect,
   fresh = false,
+  onPath = false,
 }: EdgeLineProps) {
   const tone = fresh ? "pending" : edgeTone(placed.edge);
   const select = onSelect ? () => onSelect(placed.edge.id) : undefined;
@@ -400,7 +403,9 @@ export function EdgeLine({
 
   const line = (
     <path
-      className={["topo-edge", tone, dim ? "dim" : "", selected ? "selected" : ""].filter(Boolean).join(" ")}
+      className={["topo-edge", tone, dim ? "dim" : "", selected ? "selected" : "", onPath ? "on-path" : ""]
+        .filter(Boolean)
+        .join(" ")}
       d={placed.path}
       markerEnd={`url(#${marker})`}
       data-edge={placed.edge.id}
@@ -494,6 +499,8 @@ export interface FrameBoxProps {
   selected?: boolean;
   /** Selects the system from its frame's heading, in edit mode. */
   onSelectSystem?: (id: string) => void;
+  /** Its group's health in words, such as "1 on fire · 2 glowing" (ADR 0052), and whether any burns; null when calm. */
+  health?: { words: string; warning: boolean } | null;
 }
 
 /**
@@ -503,13 +510,14 @@ export interface FrameBoxProps {
  * @param props - The frame and what its heading selects.
  * @returns The frame.
  */
-export function FrameBox({ frame, onSelect, selected = false, onSelectSystem }: FrameBoxProps) {
+export function FrameBox({ frame, onSelect, selected = false, onSelectSystem, health = null }: FrameBoxProps) {
   const host = frame.hostId;
   const system = frame.systemId;
   const select =
     host && onSelect ? () => onSelect(host) : system && onSelectSystem ? () => onSelectSystem(system) : undefined;
   const critical = criticalityWord(frame.criticality);
-  const chipX = frame.x + 26 + textWidth(`${frame.label} ${frame.sub}`, system ? 11.5 : 11) + 12;
+  const healthWords = health ? ` · ${health.words}` : "";
+  const chipX = frame.x + 26 + textWidth(`${frame.label} ${frame.sub}${healthWords}`, system ? 11.5 : 11) + 12;
   const chipWidth = critical ? Math.round(textWidth(critical, 10.5) + 16) : 0;
   const heading = (
     <>
@@ -517,6 +525,9 @@ export function FrameBox({ frame, onSelect, selected = false, onSelectSystem }: 
       <text className="topo-frame-name" x={frame.x + 26} y={frame.y + 16}>
         {frame.label}
         {frame.sub && <tspan className="topo-frame-sub">{` ${frame.sub}`}</tspan>}
+        {health && (
+          <tspan className={`topo-frame-health ${health.warning ? "warning" : "caution"}`}>{healthWords}</tspan>
+        )}
       </text>
       {critical && (
         <g className={`topo-badge ${frame.criticality === "critical" ? "alert" : "low"}`}>
@@ -610,6 +621,8 @@ export interface NodeCardProps {
   dragging?: boolean;
   /** Whether it is the new block the open dialog would add, which no edge named before. */
   fresh?: boolean;
+  /** The number of its worst open alert, as Needs you and the bell count them (ADR 0052), or null. */
+  number?: { n: number; warning: boolean } | null;
   /** Extra content inside the card, below its figures, as the focused block's own figures. */
   children?: ReactNode;
 }
@@ -634,6 +647,7 @@ export function NodeCard({
   onDragStart,
   dragging = false,
   fresh = false,
+  number = null,
   children,
 }: NodeCardProps) {
   const { x, y, width, height } = box;
@@ -693,6 +707,14 @@ export function NodeCard({
         {fitName(figures.text, width - 18, 11)}
       </text>
       {children}
+      {number && (
+        <g className={`topo-number ${number.warning ? "warning" : "caution"}`} aria-hidden="true">
+          <circle cx={x + 2} cy={y + 2} r={9.5} />
+          <text x={x + 2} y={y + 6} textAnchor="middle">
+            {number.n}
+          </text>
+        </g>
+      )}
       {shownBadge && (
         <g className={`topo-badge ${shownBadge.tone}`}>
           <rect x={x + width - badgeWidth - 8} y={y - 9} width={badgeWidth} height={18} rx={9} />

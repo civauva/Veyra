@@ -8,9 +8,11 @@ namespace Veyra.Query.Topology;
 /// The blocks someone hid, even where the Hidden tray is not answered: none stands in the city.
 /// </param>
 /// <param name="Scope">What the person sees, so a ghost shows only to people who see its block.</param>
+/// <param name="CityPinned">The blocks pinned to their lots in the city, from the catalog.</param>
 /// <param name="Rebuild">Builds the same model again with another focus, from the same data.</param>
 internal sealed record TopologyModel(
     TopologyResponse Map,
     IReadOnlySet<string> Hidden,
     ReadScope Scope,
-    Func<string?, TopologyResponse> Rebuild);
+    Func<string?, TopologyResponse> Rebuild,
+    IReadOnlySet<string> CityPinned);
