@@ -8,6 +8,10 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+## [0.5.18] - 2026-12-01
+
+City, a third look that draws the estate as a city, and uptime checks that name the service or host they watch.
+
 ### Added
 
 - An uptime check can name the service or host it watches. The service's or host's page lists its checks, the check's
