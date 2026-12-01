@@ -8,6 +8,10 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+## [0.5.19] - 2026-12-02
+
+Each look shows a picture of its own home, and City counts the open alerts on Respond.
+
 ### Changed
 
 - Each look on Account and Settings shows a picture of its own home, light or dark as the app is: Console's sidebar,
