@@ -52,6 +52,10 @@ export function RuleIcon({ rule, size }: RuleIconProps) {
       {rule === "container-restarts" && <path d="M15.5 17.5a3 3 0 1 0 1-2.2 M16.3 13.6v1.7H18" />}
       {rule === "container-memory" && <path d="M15.5 15h5.5v5h-5.5z M17.3 15v-1.5 M19.3 15v-1.5" />}
       {rule === "n-plus-one" && <path d="M4 6h10M4 10h10M4 14h10M4 18h10M17.5 8v8M15 13.5l2.5 2.5 2.5-2.5" />}
+      {rule === "uptime-down" && <path d="M3 12h4l3-7 4 14 3-7h4" />}
+      {rule === "certificate-expiry" && (
+        <path d="M5 4h11l3 3v13H5z M9 15.5a2.5 2.5 0 1 0 5 0 2.5 2.5 0 0 0-5 0z M10 17.5l-1 3 2.5-1 2.5 1-1-3 M8 8h8" />
+      )}
       {rule === "agent-loss" && <path d="M3.5 6.5h9v9h-9z M12.5 11h4 M15 8.5l2.5 2.5-2.5 2.5 M15 16l5 5 M20 16l-5 5" />}
       {rule === "new-issue" && (
         <path d="M8.5 10a3.5 3.5 0 0 1 7 0v5a3.5 3.5 0 0 1-7 0zM10 6.5 9 5M14 6.5 15 5M8.5 12H5M19 12h-3.5M12 10v8" />

@@ -28,6 +28,8 @@ const screens: [string, string][] = [
     `${sqlServer}?tab=${tab}`,
   ]),
   ["PostgreSQL", "/metrics/databases/postgresql/pg-main"],
+  ["uptime", "/uptime"],
+  ["uptime check", "/uptime/0195a000-0000-7000-8000-000000000001"],
   ["keys", "/keys"],
   ["users", "/users"],
   ["notifications", "/notifications"],

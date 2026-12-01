@@ -10,6 +10,7 @@ using Veyra.Api;
 using Veyra.Ingestion;
 using Veyra.Query;
 using Veyra.Storage;
+using Veyra.Uptime;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -23,7 +24,8 @@ builder.Services
     .AddVeyraQuery(builder.Configuration)
     .AddVeyraAlerting(builder.Configuration)
     .AddVeyraAccess(builder.Configuration)
-    .AddVeyraAgents(builder.Configuration);
+    .AddVeyraAgents(builder.Configuration)
+    .AddVeyraUptime(builder.Configuration);
 
 // Errors are answered as problem details (RFC 9457).
 builder.Services.AddProblemDetails();
@@ -37,6 +39,7 @@ builder.Services
     .AddApplicationPart(typeof(AlertingServiceCollectionExtensions).Assembly)
     .AddApplicationPart(typeof(QueryServiceCollectionExtensions).Assembly)
     .AddApplicationPart(typeof(AgentsServiceCollectionExtensions).Assembly)
+    .AddApplicationPart(typeof(UptimeServiceCollectionExtensions).Assembly)
     .AddControllersAsServices()
     .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 

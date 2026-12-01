@@ -1,0 +1,67 @@
+# Windows services Veyra watches, added to collector.yaml: --config collector.yaml --config services.yaml (ADR 0049).
+# Veyra adds it to an agent's configuration on its own once an uptime check watches a service on the agent's host.
+#
+# The Service Control Manager writes an event each time a service changes state: 7036 when it enters a state, 7031
+# and 7034 when it ends unexpectedly. Veyra reads which service and which state from them and keeps them with its
+# uptime checks, not as logs.
+#
+#   VEYRA_ENVIRONMENT   the environment the host belongs to, for example production
+
+receivers:
+  # From the beginning of the log, so the newest event tells a service's state even when it last changed long ago.
+  # Every start of the Collector reads them again; Veyra keeps each event once.
+  windowseventlog/services:
+    query: |
+      <QueryList>
+        <Query Id="0" Path="System">
+          <Select Path="System">*[System[Provider[@Name='Service Control Manager'] and (EventID=7036 or EventID=7031 or EventID=7034)]]</Select>
+        </Query>
+      </QueryList>
+    start_at: beginning
+
+processors:
+  memory_limiter/services:
+    check_interval: 1s
+    limit_mib: 128
+  # host.name names the host the service runs on, as an uptime check names it.
+  resourcedetection/services:
+    detectors:
+      - system
+    system:
+      hostname_sources:
+        - os
+  resource/services:
+    attributes:
+      - key: deployment.environment.name
+        value: ${env:VEYRA_ENVIRONMENT:-production}
+        action: upsert
+  # An event arrives as a map of its parts. Its data is a list of named values: 7036's first is the service's display
+  # name and its second the state, in the host's language. Its binary part is the service's key name and the state's
+  # number, such as Spooler/4, the same in every language, so Veyra reads that first.
+  transform/services:
+    error_mode: ignore
+    log_statements:
+      - context: log
+        statements:
+          - set(attributes["veyra_record"], "windows.service")
+          - set(attributes["windows.event.id"], body["event_id"]["id"]) where IsMap(body)
+          - set(attributes["windows.service.param1"], body["event_data"]["data"][0]["param1"]) where IsMap(body)
+          - set(attributes["windows.service.param2"], body["event_data"]["data"][1]["param2"]) where IsMap(body)
+          - set(attributes["windows.service.binary"], body["event_data"]["binary"]) where IsMap(body)
+          - set(body, body["message"]) where IsMap(body) and body["message"] != nil and body["message"] != ""
+  batch/services:
+    timeout: 5s
+
+service:
+  pipelines:
+    logs/services:
+      receivers:
+        - windowseventlog/services
+      processors:
+        - memory_limiter/services
+        - resourcedetection/services
+        - resource/services
+        - transform/services
+        - batch/services
+      exporters:
+        - otlphttp

@@ -1,4 +1,4 @@
-# Merged over ../collector.yaml and ../iis.yaml by the check: everything goes to a file instead of Veyra, and the
+# Merged over ../collector.yaml, ../iis.yaml, and ../services.yaml by the check: everything goes to a file instead of Veyra, and the
 # Event Logs are read from their start, so errors written before the Collector started count too.
 receivers:
   windowseventlog/system:
@@ -31,5 +31,8 @@ service:
       exporters:
         - file
     logs/iis:
+      exporters:
+        - file
+    logs/services:
       exporters:
         - file

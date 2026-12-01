@@ -8,6 +8,15 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+### Added
+
+- Uptime checks: Veyra checks web addresses, ports, names, and hosts itself, and watches Windows services through
+  their agent. A check that goes down raises an alert, and the notification of its recovery says how long it was down.
+- A certificate expiry rule warns before the certificate of an HTTPS check expires.
+- An Uptime area for teams, at edit for the built-in team.
+- Uptime checks on the topology map, for the checks that ask for it, coloured by their state.
+- An Uptime checks tile for the Overview.
+
 ## [0.5.15] - 2026-12-01
 
 ### Fixed

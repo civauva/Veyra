@@ -3,6 +3,7 @@ using Veyra.Alerting.Catalog;
 using Veyra.Alerting.Issues;
 using Veyra.Alerting.MetricRules;
 using Veyra.Alerting.NPlusOne;
+using Veyra.Alerting.Uptime;
 
 namespace Veyra.Alerting.Alerts;
 
@@ -74,6 +75,16 @@ internal sealed record RuleSettings(double Caution, double Warning, double Clear
 
             // One lost line is a warning; the alert closes once a window passes without one.
             AlertRules.AgentLoss => new(1, 1, 1, AgentLossRule.Window),
+
+            // Down is a warning at once, in seconds down; the alert closes when the check is up.
+            AlertRules.UptimeDown => new(0, 0, 0, UptimeAlertRules.DownWindow),
+
+            // Days left: fewer is worse, as for a disk filling.
+            AlertRules.CertificateExpiry => new(
+                settings.CertificateExpiry.CautionDays,
+                settings.CertificateExpiry.WarningDays,
+                settings.CertificateExpiry.CautionDays,
+                UptimeAlertRules.CertificateWindow),
 
             // Only a caution: an N+1 slows a route down, it does not take it down.
             AlertRules.NPlusOne => new(

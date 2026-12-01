@@ -33,6 +33,8 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
         [AlertRules.ContainerRestarts] = "Container restarts",
         [AlertRules.ContainerMemory] = "Container memory",
         [AlertRules.AgentLoss] = "Agent losing telemetry",
+        [AlertRules.UptimeDown] = "Uptime check down",
+        [AlertRules.CertificateExpiry] = "Certificate expiry",
         [AlertRules.NPlusOne] = "N+1 queries",
         [AlertRules.NewIssue] = "New and regressed issues",
         [AlertRules.DatabaseBlocking] = "Database blocking",
@@ -88,6 +90,8 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
         ["DatabaseConnections"] = "The connections rule",
         ["DatabaseWraparound"] = "The wraparound rule",
         ["AgentLoss"] = "The agent telemetry rule",
+        ["UptimeDown"] = "The uptime rule",
+        ["CertificateExpiry"] = "The certificate rule",
         ["NPlusOne"] = "The N+1 rule",
         ["NewIssue"] = "The issue rule",
     };
@@ -431,6 +435,31 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
                 "Agent losing telemetry",
                 "Whether the rule runs that warns when a Veyra agent refuses or drops telemetry, so you need not read "
                 + "the agent's own log."),
+
+            Switch(
+                "UptimeDown",
+                "Uptime checks",
+                "Whether the rule runs that warns when an uptime check is down, and says so again when it is back up."),
+            Switch(
+                "CertificateExpiry",
+                "Certificate expiry",
+                "Whether the rule runs that warns before the certificate of an HTTPS uptime check expires."),
+            Whole(
+                SettingSection.Rules,
+                "CertificateExpiry:CautionDays",
+                "Certificate expiry",
+                "Caution within",
+                "Days before a certificate expires that raise a caution, time enough to renew it.",
+                _defaults.CertificateExpiry.CautionDays,
+                "days"),
+            Whole(
+                SettingSection.Rules,
+                "CertificateExpiry:WarningDays",
+                "Certificate expiry",
+                "Warning within",
+                "Days before it expires that raise a warning. An expired certificate is a warning too.",
+                _defaults.CertificateExpiry.WarningDays,
+                "days"),
 
             Switch(
                 "DatabaseConnections",

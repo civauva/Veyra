@@ -11,6 +11,7 @@ ASP.NET Core WebAPI on .NET 10, organized as a modular monolith.
 | `Veyra.Alerting` | Rule evaluation, incidents, email/webhook notifications. | Core |
 | `Veyra.Access` | Users, roles, sessions, ingestion keys, first-run setup (ADR 0008). | Core |
 | `Veyra.Agents` | Veyra's agents, the systems they read, and the OpAMP server that configures them (ADR 0019). | Core |
+| `Veyra.Uptime` | Uptime checks Veyra runs itself, and the Windows services agents watch (ADR 0049). | Core |
 | `Veyra.Api` | Host process: HTTP endpoints, auth, DI wiring, serves the frontend. | all modules |
 
 Rules:

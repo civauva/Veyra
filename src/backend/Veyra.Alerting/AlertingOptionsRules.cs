@@ -51,6 +51,14 @@ public sealed class AlertingOptionsRules : OptionsRules<AlertingOptions>
             _prefix + "DiskFilling:WarningDays must not be more than the caution level.");
         yield return (diskFilling.ClearFactor >= 1, _prefix + "DiskFilling:ClearFactor must be 1 or more.");
 
+        var certificate = options.CertificateExpiry;
+        yield return (
+            certificate.WarningDays is >= 0 and <= 90,
+            _prefix + "CertificateExpiry:WarningDays must be between 0 and 90.");
+        yield return (
+            certificate.CautionDays >= certificate.WarningDays && certificate.CautionDays <= 90,
+            _prefix + "CertificateExpiry:CautionDays must be at least the warning level and at most 90.");
+
         var latency = options.Latency;
         yield return (latency.CautionSeconds > 0, _prefix + "Latency:CautionSeconds must be above 0.");
         yield return (

@@ -47,4 +47,13 @@ public static class VeyraAudit
 
     /// <summary>An Admin saved the topology catalog, from the map or Settings → Topology (ADR 0046).</summary>
     public const string TopologySaved = "veyra.topology.catalog.saved";
+
+    /// <summary>An Editor added an uptime check (ADR 0049).</summary>
+    public const string CheckCreated = "veyra.uptime.check.created";
+
+    /// <summary>An Editor changed, paused, or resumed an uptime check.</summary>
+    public const string CheckChanged = "veyra.uptime.check.changed";
+
+    /// <summary>An Editor deleted an uptime check.</summary>
+    public const string CheckDeleted = "veyra.uptime.check.deleted";
 }

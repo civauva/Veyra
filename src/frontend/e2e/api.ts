@@ -46,6 +46,7 @@ import {
   succeededProbe,
 } from "../src/integrations/testIntegrations";
 import { jobDetailsById, jobList } from "../src/jobs/testJobs";
+import { shopDetail, shopOutages, shopResults, uptimeChecks } from "../src/uptime/testUptime";
 import { serverBackups, serverOverview } from "../src/metrics/database/testServerOverview";
 import {
   availabilityView,
@@ -1233,6 +1234,52 @@ export async function answerApi(
           const user = userList.people.find((person) => person.id === id) ?? tomDetail.user;
 
           return route.fulfill({ json: { ...tomDetail, user } });
+        }
+
+        // Uptime checks (ADR 0049): the server filters by state and the search, down first.
+        if (url.pathname === "/api/v1/uptime/checks") {
+          if (request.method() !== "GET") {
+            return route.fulfill({ status: 201, json: uptimeChecks[1] });
+          }
+
+          const state = url.searchParams.get("state");
+          const q = (url.searchParams.get("q") ?? "").toLowerCase();
+          const count = (wanted: string) => uptimeChecks.filter((check) => check.state === wanted).length;
+          const checks = uptimeChecks.filter(
+            (check) =>
+              (state === null || check.state === state) &&
+              (q === "" || `${check.name} ${check.target}`.toLowerCase().includes(q)),
+          );
+
+          return route.fulfill({
+            json: { checks, up: count("up"), down: count("down"), waiting: count("waiting"), paused: count("paused") },
+          });
+        }
+
+        if (url.pathname.startsWith("/api/v1/uptime/checks/")) {
+          const [id, part] = decodeURIComponent(url.pathname.slice("/api/v1/uptime/checks/".length)).split("/");
+          const check = uptimeChecks.find((one) => one.id === id);
+
+          if (!check) {
+            return route.fulfill({ status: 404, json: { title: "Not found" } });
+          }
+
+          if (part === "outages") {
+            return route.fulfill({ json: check.id === shopDetail.check.id ? shopOutages : [] });
+          }
+
+          if (part === "results") {
+            return route.fulfill({
+              json: check.id === shopDetail.check.id ? shopResults : { results: [], next: null },
+            });
+          }
+
+          return route.fulfill({
+            json:
+              check.id === shopDetail.check.id
+                ? shopDetail
+                : { check, stepSeconds: 360, responseTimes: [], outages: 0 },
+          });
         }
 
         if (url.pathname === "/api/v1/jobs") {

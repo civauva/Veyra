@@ -6,7 +6,7 @@ namespace Veyra.Query.Topology.Catalog;
 internal static class TopologyCatalogRules
 {
     /// <summary>The kinds of block a map ID may name.</summary>
-    public static readonly string[] Kinds = ["service", "database", "external", "host", "container", "agent"];
+    public static readonly string[] Kinds = ["service", "database", "external", "host", "container", "agent", "check"];
 
     /// <summary>What a dependency may mean.</summary>
     public static readonly string[] EdgeKinds = ["calls", "reads", "writes", "runs-on", "feeds"];

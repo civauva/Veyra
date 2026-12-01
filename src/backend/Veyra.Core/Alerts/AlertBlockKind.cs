@@ -19,4 +19,7 @@ public enum AlertBlockKind
 
     /// <summary>A container, named by its <c>container.name</c>.</summary>
     Container = 4,
+
+    /// <summary>An uptime check, named by its name within its environment (ADR 0049).</summary>
+    Check = 5,
 }

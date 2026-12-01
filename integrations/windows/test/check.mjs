@@ -1,12 +1,14 @@
 // Checks what the Collector wrote with integrations/windows: the host's metrics under host.name, Event Log errors and
-// nothing milder, and IIS requests as logs of their site's service with Veyra's attribute names (VEY-35, ADR 0018).
+// nothing milder, and IIS requests as logs of their site's service with Veyra's attribute names (VEY-35, ADR 0018),
+// and the Service Control Manager's changes of services as Veyra's uptime checks read them (ADR 0049).
 //
-//   node check.mjs out/telemetry.jsonl [--iis] [--own-event]
+//   node check.mjs out/telemetry.jsonl [--iis] [--own-event] [--restarted-spooler]
 import { readFileSync } from "node:fs";
 
 const [path, ...flags] = process.argv.slice(2);
 const iis = flags.includes("--iis");
 const ownEvent = flags.includes("--own-event");
+const restartedSpooler = flags.includes("--restarted-spooler");
 const batches = readFileSync(path, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line));
 
 const attributes = (list) =>
@@ -19,6 +21,7 @@ const hostResources = [];
 const programs = [];
 const events = [];
 const requests = [];
+const services = [];
 
 for (const batch of batches) {
   for (const resourceMetrics of batch.resourceMetrics ?? []) {
@@ -44,7 +47,12 @@ for (const batch of batches) {
       for (const record of scope.logRecords ?? []) {
         const row = { resource, severity: record.severityNumber ?? 0, attributes: attributes(record.attributes), record };
 
-        (resource["service.name"] ? requests : events).push(row);
+        (row.attributes.veyra_record === "windows.service"
+          ? services
+          : resource["service.name"]
+            ? requests
+            : events
+        ).push(row);
       }
     }
   }
@@ -205,6 +213,32 @@ if (iis) {
   );
 }
 
+// Watched services (ADR 0049): every Service Control Manager change, read from the log's start, with the parts Veyra
+// reads. Event 7036's binary part is the service's key name and its state's number in UTF-16, such as Spooler/4.
+const decode = (hex) => Buffer.from(hex ?? "", "hex").toString("utf16le").replace(/\0+$/, "");
+const changes = services.filter((service) => String(service.attributes["windows.event.id"]) === "7036");
+
+expect(changes.length > 0, "no service change (event 7036) arrived");
+expect(
+  services.every((service) => service.resource["host.name"] && service.resource["deployment.environment.name"]),
+  "a service change without its host or environment",
+);
+expect(
+  changes.every((change) => change.attributes["windows.service.param1"]),
+  "a service change without the service's display name",
+);
+expect(
+  changes.some((change) => /^[^/]+\/\d$/.test(decode(change.attributes["windows.service.binary"]))),
+  `no service change whose binary part reads name/state: ${decode(changes[0]?.attributes["windows.service.binary"])}`,
+);
+
+if (restartedSpooler) {
+  const spooler = changes.map((change) => decode(change.attributes["windows.service.binary"]));
+
+  expect(spooler.includes("Spooler/1"), "the Print Spooler's stop did not arrive");
+  expect(spooler.includes("Spooler/4"), "the Print Spooler's start did not arrive");
+}
+
 if (failures.length > 0) {
   console.error("Windows check failed:");
 
@@ -216,5 +250,6 @@ if (failures.length > 0) {
 }
 
 console.log(
-  `Windows check passed: ${metrics.size} metrics, ${events.length} Event Log errors, ${requests.length} IIS requests.`,
+  `Windows check passed: ${metrics.size} metrics, ${events.length} Event Log errors, ${requests.length} IIS requests, ` +
+    `${services.length} service changes.`,
 );

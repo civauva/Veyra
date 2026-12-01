@@ -27,6 +27,7 @@ import {
   ServicesTable,
 } from "./OverviewTiles";
 import { useFitRows } from "./useFitRows";
+import { UptimeTile } from "./UptimeTile";
 
 /** The window outside a shell, as in a component test: the last 24 hours. */
 function outsideWindow(): { from: string; to: string } {
@@ -181,6 +182,8 @@ export function OverviewBoard({ tiles, alerts, tools, onExpand }: OverviewBoardP
             {data && <CollectorsTable collectors={data.collectors} to={data.to} />}
           </OverviewPanel>
         );
+      case "uptime":
+        return <UptimeTile reading={key} />;
       case "topology":
         return <MapTile onExpand={() => onExpand?.("topology")} />;
       case "dataFlow":

@@ -49,6 +49,12 @@ internal static class AlertRules
     /// <summary>A Veyra agent that refused or dropped telemetry in the last ten minutes (ADR 0032).</summary>
     public const string AgentLoss = "agent-loss";
 
+    /// <summary>An uptime check that is down (ADR 0049).</summary>
+    public const string UptimeDown = "uptime-down";
+
+    /// <summary>An HTTPS check's certificate that expires within the caution or warning days (ADR 0049).</summary>
+    public const string CertificateExpiry = "certificate-expiry";
+
     /// <summary>A route whose requests run one database statement ten times or more (ADR 0035).</summary>
     public const string NPlusOne = "n-plus-one";
 
@@ -66,6 +72,8 @@ internal static class AlertRules
         ContainerRestarts,
         ContainerMemory,
         AgentLoss,
+        UptimeDown,
+        CertificateExpiry,
         NewIssue,
         DatabaseBlocking,
         DatabaseDeadlocks,

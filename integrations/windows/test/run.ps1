@@ -3,11 +3,12 @@
 Checks integrations/windows against a real Collector on this Windows machine (VEY-35).
 
 .DESCRIPTION
-Runs otelcol-contrib with collector.yaml and iis.yaml for 45 seconds, writing to a file instead of Veyra, then checks
-what it wrote with check.mjs: the host's metrics, Event Log errors, and IIS requests as logs of a site's service.
-Without -WithIis, the W3C log reader reads a sample log written here, and IIS's own metrics are not checked. Either
-way a test site, W3SVC90, has an old daily log and gets a new day's file while the Collector runs, so the check sees
-that only each site's two newest files are read (VEY-142). Needs Node.js.
+Runs otelcol-contrib with collector.yaml, iis.yaml, and services.yaml for 45 seconds, writing to a file instead of
+Veyra, then checks what it wrote with check.mjs: the host's metrics, Event Log errors, IIS requests as logs of a
+site's service, and the Service Control Manager's changes of services (ADR 0049). Without -WithIis, the W3C log
+reader reads a sample log written here, and IIS's own metrics are not checked. Either way a test site, W3SVC90, has
+an old daily log and gets a new day's file while the Collector runs, so the check sees that only each site's two
+newest files are read (VEY-142). Needs Node.js.
 
 .PARAMETER Collector
 The path to otelcol-contrib.exe, 0.140.1 like Veyra's agent.
@@ -16,7 +17,8 @@ The path to otelcol-contrib.exe, 0.140.1 like Veyra's agent.
 IIS runs on this machine and serves http://localhost/: the check requests pages and expects IIS's metrics too.
 
 .PARAMETER WriteEvent
-Writes an error to the Application log first, so the Event Log check does not depend on the log's history. It needs
+Writes an error to the Application log first, and restarts the Print Spooler, so the Event Log and services checks
+do not depend on the logs' history. It needs
 an administrator and registers the event source VeyraCheck, so it is for throwaway machines such as CI runners.
 
 .EXAMPLE
@@ -49,6 +51,7 @@ $env:VEYRA_ENVIRONMENT = "production"
 $configs = @(
     "--config", (Join-Path $here "..\collector.yaml"),
     "--config", (Join-Path $here "..\iis.yaml"),
+    "--config", (Join-Path $here "..\services.yaml"),
     "--config", (Join-Path $here "to-file.yaml")
 )
 
@@ -124,10 +127,21 @@ Write-DayLog -1 "/rollover/yesterday"
 Write-DayLog 0 "/rollover/today"
 
 $wroteEvent = $false
+$restartedService = $false
 
 if ($WriteEvent) {
     & eventcreate /T ERROR /ID 900 /L APPLICATION /SO VeyraCheck /D "Veyra's Windows check wrote this error." | Out-Null
     $wroteEvent = $LASTEXITCODE -eq 0
+
+    # A stop and a start of a service, as event 7036 tells them: Spooler is on every Windows image.
+    try {
+        Restart-Service -Name Spooler -Force
+        $restartedService = $true
+    }
+    catch {
+        Write-Host "Could not restart the Print Spooler: $_"
+        $restartedService = $false
+    }
 }
 
 $log = Join-Path $out "collector.log"
@@ -219,6 +233,10 @@ if ($WithIis) {
 
 if ($wroteEvent) {
     $arguments += "--own-event"
+}
+
+if ($restartedService) {
+    $arguments += "--restarted-spooler"
 }
 
 & node @arguments

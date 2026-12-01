@@ -42,6 +42,9 @@ public static class OverviewTileCatalog
     /// <summary>The latest run of each job.</summary>
     public const string Pipelines = "pipelines";
 
+    /// <summary>The uptime checks, down first, read by their own endpoint (ADR 0049).</summary>
+    public const string Uptime = "uptime";
+
     /// <summary>The hosts' CPU, memory, and fullest disk over the window.</summary>
     public const string HostTrends = "hostTrends";
 
@@ -64,6 +67,7 @@ public static class OverviewTileCatalog
         new(Infrastructure, ["small", "medium", "wide", "tall"], AdvancedOnly: false),
         new(Databases, ["small", "medium", "wide", "tall"], AdvancedOnly: false),
         new(Pipelines, ["small", "medium", "wide"], AdvancedOnly: false),
+        new(Uptime, ["small", "medium", "wide", "tall"], AdvancedOnly: false),
         new(Ingestion, ["small", "medium", "wide"], AdvancedOnly: true),
         new(HostTrends, ["small", "medium", "wide"], AdvancedOnly: true),
         new(Collectors, ["small", "medium", "wide"], AdvancedOnly: true),
@@ -102,7 +106,8 @@ public static class OverviewTileCatalog
 
     /// <summary>
     /// Whether a tile is open to a person (ADR 0047): one that reads beyond the Overview needs that area to view, the
-    /// lists of applications and infrastructure the Metrics area's, the map and the flow their own; and a person kept
+    /// lists of applications and infrastructure the Metrics area's, the map, the flow, and the uptime checks their own;
+    /// and a person kept
     /// to Simple gets no Advanced tile. A tile the catalogue does not know is closed.
     /// </summary>
     /// <param name="access">The person's access.</param>
@@ -122,6 +127,7 @@ public static class OverviewTileCatalog
             Applications or Infrastructure => AccessArea.Metrics,
             Topology => AccessArea.Topology,
             DataFlow => AccessArea.DataFlow,
+            Uptime => AccessArea.Uptime,
             _ => null,
         };
 

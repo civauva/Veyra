@@ -8,6 +8,7 @@ export type NavIconName =
   | "hosts"
   | "databases"
   | "jobs"
+  | "uptime"
   | "incidents"
   | "issues"
   | "alerts"
@@ -49,6 +50,7 @@ const paths: Record<NavIconName, string> = {
   databases:
     "M5 6c0-1.4 3.1-2.5 7-2.5s7 1.1 7 2.5-3.1 2.5-7 2.5S5 7.4 5 6zM5 6v12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V6M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5",
   jobs: "M4.5 6.5h9M4.5 12h6M4.5 17.5h9M17 4.5l2.5 2-2.5 2M14.5 12a3.5 3.5 0 1 0 7 0 3.5 3.5 0 0 0-7 0zM18 10.6V12l1 .8",
+  uptime: "M3 12h4l3-7 4 14 3-7h4",
   incidents: "M12 4 21.5 20h-19zM12 10v4.5M12 17.5h.01",
   issues:
     "M8.5 10a3.5 3.5 0 0 1 7 0v5a3.5 3.5 0 0 1-7 0zM10 6.5 9 5M14 6.5 15 5" +

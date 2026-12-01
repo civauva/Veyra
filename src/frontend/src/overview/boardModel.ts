@@ -42,6 +42,7 @@ export const tileNames: Record<OverviewTileId, string> = {
   infrastructure: "Infrastructure",
   databases: "SQL Server databases",
   pipelines: "Pipeline executions",
+  uptime: "Uptime checks",
   hostTrends: "Host resource trends",
   collectors: "Collector health",
   topology: "Dependency map",

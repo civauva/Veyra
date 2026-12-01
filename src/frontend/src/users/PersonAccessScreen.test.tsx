@@ -61,7 +61,7 @@ describe("PersonAccessScreen", () => {
     const card = await screen.findByRole("region", { name: /^Effective access/ });
     const row = (name: string) => within(card).getByRole("row", { name: new RegExp(`^${name}`) });
 
-    expect(card).toHaveTextContent("9 of 14 areas · 3 can edit");
+    expect(card).toHaveTextContent("10 of 15 areas · 3 can edit");
     expect(row("Databases")).toHaveTextContent("EditDBA");
     expect(row("Alerts & incidents")).toHaveTextContent("EditDBAPayments");
     expect(row("Logs")).toHaveTextContent("ViewDBAPayments");
@@ -115,7 +115,7 @@ describe("PersonAccessScreen", () => {
     renderPerson("mei");
 
     expect(await screen.findByText("In no team: Mei sees nothing until added to one.")).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: /^Effective access/ })).toHaveTextContent("0 of 14 areas · 0 can edit");
+    expect(screen.getByRole("region", { name: /^Effective access/ })).toHaveTextContent("0 of 15 areas · 0 can edit");
   });
 
   it("PersonAccessScreen_ReaderWhoIsNotAnAdmin_CannotChangeTeams", async () => {

@@ -6,6 +6,7 @@ import { localDay, shortDate } from "../time/zone";
 import {
   alertTitle,
   containerName,
+  downFor,
   formatDays,
   formatDiskShare,
   formatMeasure,
@@ -102,6 +103,10 @@ export function headline(alert: AlertDetails): string {
       return `${serverName(alert.block.name)}: SQL Agent job ${alert.block.part ?? ""} succeeded again`;
     case "agent-loss":
       return `The Veyra agent on ${alert.block.name} has lost nothing for 10 minutes`;
+    case "uptime-down":
+      return `${alert.block.name} is up again after ${downFor(alert.value)} down`;
+    case "certificate-expiry":
+      return `The certificate of ${alert.block.name} is renewed`;
     case "n-plus-one":
       return `${alert.block.name} no longer repeats the query: ${alert.block.part ?? ""}`;
     case "new-issue":
@@ -273,6 +278,20 @@ export function alertStory(alert: AlertDetails): string {
       return cleared
         ? `${seen} It cleared ${cleared}.`
         : `${seen} It clears when the issue is resolved or ignored, or after a day.`;
+    }
+    case "uptime-down": {
+      const down = `The check${where} failed as many times in a row as it allows.`;
+
+      return cleared
+        ? `${down} It was up again ${cleared}, after ${downFor(alert.value)} down.`
+        : `${down} It clears at the check's first success.`;
+    }
+    case "certificate-expiry": {
+      const soon = `The certificate came within ${crossings.join(" and within ")} of expiring.`;
+
+      return cleared
+        ? `${soon} It cleared ${cleared}, once renewed.`
+        : `${soon} It clears once the certificate is renewed.`;
     }
     case "agent-loss": {
       const lost = `The Veyra agent${where} refused or dropped telemetry ${formatMeasure(alert.rule, alert.peak)} in ${minutes} minutes.`;

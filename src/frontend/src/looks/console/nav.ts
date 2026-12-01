@@ -11,7 +11,13 @@ export const consoleNav: NavGroup[] = [
   },
   {
     title: "Resources",
-    entries: [{ route: "services" }, { route: "hosts" }, { route: "databases" }, { route: "jobs" }],
+    entries: [
+      { route: "services" },
+      { route: "hosts" },
+      { route: "databases" },
+      { route: "jobs" },
+      { route: "uptime" },
+    ],
   },
   { title: "Respond", entries: [{ route: "incidents" }, { route: "issues" }, { route: "alerts" }] },
   {

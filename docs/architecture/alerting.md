@@ -69,6 +69,8 @@ close an alert every 30 seconds.
 | `db-connections` | Connections in use of a database server's maximum, now (PostgreSQL) | 80 % | 90 % | 5 points below its threshold |
 | `db-wraparound` | Transaction ID age of a database, of the wraparound limit, now (PostgreSQL) | 50 % | 75 % | Caution below 45 %; warning 5 points below |
 | `agent-loss` | Lines a host's Veyra agent wrote, last 10 minutes, that refused or dropped telemetry (ADR 0032) | | 1 | 10 minutes without one |
+| `uptime-down` | An uptime check failed as many times in a row as it allows, or its Windows service stopped (ADR 0049) | | down | The check's first success |
+| `certificate-expiry` | Days before an HTTPS uptime check's certificate expires (ADR 0049) | 14 days | 3 days | Valid beyond the caution days |
 | `new-issue` | An issue of a service first seen in the last day, or come back after it was resolved (ADR 0036) | new | came back | resolved, ignored, or a day old |
 
 - **N+1 queries (ADR 0035).** `n-plus-one` is off until an Admin turns it on. Every 5 minutes it reads the newest
@@ -78,6 +80,10 @@ close an alert every 30 seconds.
   from the log rates, so a service that sends traces and no logs is not watched. The same reads keep each N+1 they
   find, whether or not the rule is on (ADR 0039): since when it runs, the most calls in one request, and when a read
   of the service no longer found it. A service's screen lists them; `NPlusOne:Findings` turns them off.
+- **Uptime checks (ADR 0049).** `uptime-down` and `certificate-expiry` read the checks through `IUptimeHealth`,
+  which the Uptime module implements. Their block is the check, `check:{environment}/{name}`. A resolved
+  `uptime-down` keeps the last time down it measured, so its notification says how long the check was down. A check
+  deleted or paused resolves both. See [Uptime checks](../guides/uptime-checks.md).
 - **The agent's own trouble (ADR 0032).** `agent-loss` reads the agents' own warnings, not their routine lines: the
   memory limiter's "Refusing data." and "above hard limit", and an exporter's "Dropping data." and "Rejecting
   data.". A retry or a cleanup loses nothing and does not count. Its details list what the agent wrote on that host.

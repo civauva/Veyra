@@ -8,6 +8,7 @@
     <ProjectReference Include="..\Veyra.Alerting\Veyra.Alerting.csproj" />
     <ProjectReference Include="..\Veyra.Access\Veyra.Access.csproj" />
     <ProjectReference Include="..\Veyra.Agents\Veyra.Agents.csproj" />
+    <ProjectReference Include="..\Veyra.Uptime\Veyra.Uptime.csproj" />
   </ItemGroup>
 
   <ItemGroup>

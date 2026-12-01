@@ -29,4 +29,9 @@ public static class VeyraOptionNames
 
     /// <summary>Settings of the Agents module: where the built-in agent is (ADR 0019).</summary>
     public const string Agents = Root + ":Agents";
+
+    /// <summary>
+    /// Settings of the Uptime module: how many checks run at once and how long results are kept (ADR 0049).
+    /// </summary>
+    public const string Uptime = Root + ":Uptime";
 }

@@ -37,6 +37,7 @@ const kindNouns: Record<BlockKind, string> = {
   host: "host",
   database: "server",
   container: "container",
+  check: "uptime check",
 };
 
 /** What the parts of a rule's lines are, or null when its lines have none. */

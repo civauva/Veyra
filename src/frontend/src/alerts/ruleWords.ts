@@ -30,6 +30,8 @@ export const ruleOrder: AlertRule[] = [
   "container-restarts",
   "container-memory",
   "agent-loss",
+  "uptime-down",
+  "certificate-expiry",
   "new-issue",
   "db-blocking",
   "db-deadlocks",
@@ -163,6 +165,10 @@ export function ruleName(rule: AlertRule): string {
       return "SQL Agent job";
     case "agent-loss":
       return "Agent losing telemetry";
+    case "uptime-down":
+      return "Uptime check down";
+    case "certificate-expiry":
+      return "Certificate expiry";
     case "n-plus-one":
       return "N+1 queries";
     case "new-issue":
@@ -242,6 +248,10 @@ export function formatMeasure(rule: AlertRule, value: number): string {
       return value >= 1 ? "failed" : "succeeded";
     case "agent-loss":
       return count(value, "time");
+    case "uptime-down":
+      return downFor(value);
+    case "certificate-expiry":
+      return value < 0 ? "expired" : formatDays(value);
     case "n-plus-one":
       return `${count(value, "call")} in one request`;
     case "new-issue":
@@ -311,6 +321,16 @@ export function alertTitle(rule: AlertRule, subject: Subject, value: number, res
       return `${server}: ${subject.part ?? "a database"} ${resolved ? "had" : "has"} no full backup for ${formatSpan(value)}`;
     case "agent-loss":
       return `The Veyra agent on ${subject.name} ${resolved ? "was" : "is"} losing telemetry`;
+    case "uptime-down":
+      return resolved
+        ? `${subject.name} was down for ${downFor(value)}`
+        : value >= 60
+          ? `${subject.name} is down, for ${downFor(value)}`
+          : `${subject.name} is down`;
+    case "certificate-expiry":
+      return value < 0
+        ? `The certificate of ${subject.name} ${resolved ? "had" : "has"} expired`
+        : `The certificate of ${subject.name} ${resolved ? "was to expire" : "expires"} in ${formatDays(value)}`;
     case "n-plus-one":
       return `${subject.name} ${resolved ? "ran" : "runs"} one query ${count(value, "time")} in a request: ${subject.part ?? ""}`;
     case "new-issue":
@@ -379,6 +399,10 @@ export function ruleSummary(rule: AlertRule, threshold: number, windowSeconds: n
       return "SQL Agent job · the last run failed";
     case "agent-loss":
       return `Agent losing telemetry · refused or dropped in ${minutes} min`;
+    case "uptime-down":
+      return "Uptime check down · failed as often in a row as it allows";
+    case "certificate-expiry":
+      return `Certificate expiry · expires within ${formatDays(threshold)}`;
     case "n-plus-one":
       return `N+1 queries · one statement ${count(threshold, "time")} or more in a request`;
     case "new-issue":
@@ -437,6 +461,10 @@ export function ruleSentence(
       return `Built-in rule: ${word} when the last run of a SQL Agent job failed. The next successful run clears it.`;
     case "agent-loss":
       return `Built-in rule: ${word} when a Veyra agent refuses or drops telemetry. It clears after ${minutes} minutes without a loss.`;
+    case "uptime-down":
+      return "Built-in rule: a warning when an uptime check fails as many times in a row as it allows, or its Windows service stops. It clears at the check's first success, and the notification says how long it was down.";
+    case "certificate-expiry":
+      return `Built-in rule: ${word} when the certificate of an HTTPS uptime check expires within ${formatDays(threshold)}. It clears once the certificate is renewed.`;
     case "n-plus-one":
       return `Built-in rule, off at first: a caution when one request of a route runs the same database statement ${count(threshold, "time")} or more. It reads the newest traces every 5 minutes and clears when the repeats are gone.`;
     case "new-issue":
@@ -490,6 +518,10 @@ export function ruleMeasures(rule: AlertRule, windowSeconds: number): string {
       return "The last run of a SQL Agent job";
     case "agent-loss":
       return `Times a Veyra agent refused or dropped telemetry in ${minutes} minutes`;
+    case "uptime-down":
+      return "How long an uptime check has been down";
+    case "certificate-expiry":
+      return "Days before an HTTPS check's certificate expires";
     case "n-plus-one":
       return "The most calls of one database statement in one request of a route";
     case "new-issue":
@@ -509,5 +541,41 @@ export function ruleMeasures(rule: AlertRule, windowSeconds: number): string {
  * @returns For example `1%`, `1 s`, `90%`, or `within 14 days`.
  */
 export function formatThreshold(rule: AlertRule, threshold: number): string {
-  return rule === "disk-filling" ? `within ${formatDays(threshold)}` : formatMeasure(rule, threshold);
+  if (rule === "uptime-down") {
+    return "when down";
+  }
+
+  return rule === "disk-filling" || rule === "certificate-expiry"
+    ? `within ${formatDays(threshold)}`
+    : formatMeasure(rule, threshold);
+}
+
+/**
+ * How long a check has been down, in its largest units.
+ *
+ * @param seconds - The seconds.
+ * @returns For example `45 s`, `12 min`, `2 h 5 min`, or `3 d 4 h`.
+ */
+export function downFor(seconds: number): string {
+  const whole = Math.max(0, Math.round(seconds));
+
+  if (whole < 60) {
+    return `${whole} s`;
+  }
+
+  const minutes = Math.round(whole / 60);
+
+  if (minutes < 60) {
+    return `${minutes} min`;
+  }
+
+  const hours = Math.floor(minutes / 60);
+
+  if (hours < 24) {
+    return minutes % 60 === 0 ? `${hours} h` : `${hours} h ${minutes % 60} min`;
+  }
+
+  const days = Math.floor(hours / 24);
+
+  return hours % 24 === 0 ? `${days} d` : `${days} d ${hours % 24} h`;
 }

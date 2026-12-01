@@ -141,6 +141,7 @@ export const overviewCatalog: OverviewTileKind[] = [
   { id: "infrastructure", sizes: ["small", "medium", "wide", "tall"], advancedOnly: false },
   { id: "databases", sizes: ["small", "medium", "wide", "tall"], advancedOnly: false },
   { id: "pipelines", sizes: ["small", "medium", "wide"], advancedOnly: false },
+  { id: "uptime", sizes: ["small", "medium", "wide", "tall"], advancedOnly: false },
   { id: "ingestion", sizes: ["small", "medium", "wide"], advancedOnly: true },
   { id: "hostTrends", sizes: ["small", "medium", "wide"], advancedOnly: true },
   { id: "collectors", sizes: ["small", "medium", "wide"], advancedOnly: true },

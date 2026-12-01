@@ -169,6 +169,8 @@ internal static class NotificationMessages
         AlertRules.DatabaseLongQuery or AlertRules.DatabaseBackupAge => Duration(TimeSpan.FromSeconds(value)),
         AlertRules.DatabaseAgentJob => value >= 1 ? "failed" : "succeeded",
         AlertRules.AgentLoss => Count(value, "time"),
+        AlertRules.UptimeDown => Duration(TimeSpan.FromSeconds(value)),
+        AlertRules.CertificateExpiry => Days(value),
         AlertRules.NPlusOne => Count(value, "call") + " in one request",
         AlertRules.NewIssue => value >= 2 ? "came back" : "new",
         _ when RuleCatalog.Find(rule) is { } catalog => CatalogWords.Value(catalog, value),
@@ -233,6 +235,12 @@ internal static class NotificationMessages
         AlertRules.DatabaseWraparound =>
             $"{Server(alert.Subject.Name)}: {alert.Subject.Part} is at {Percent(value)} of transaction ID wraparound",
         AlertRules.AgentLoss => $"The Veyra agent on {alert.Subject.Name} is losing telemetry",
+        AlertRules.UptimeDown => value >= 60
+            ? $"{alert.Subject.Name} is down, for {Duration(TimeSpan.FromSeconds(value))}"
+            : $"{alert.Subject.Name} is down",
+        AlertRules.CertificateExpiry => value < 0
+            ? $"The certificate of {alert.Subject.Name} has expired"
+            : $"The certificate of {alert.Subject.Name} expires in {Days(value)}",
         AlertRules.NPlusOne =>
             $"{alert.Subject.Name} runs one query {Count(value, "time")} in a request: {alert.Subject.Part}",
         AlertRules.NewIssue => alert.Severity == AlertSeverity.Warning
@@ -271,6 +279,10 @@ internal static class NotificationMessages
             $"{Server(alert.Subject.Name)}: {alert.Subject.Part} is back to {Percent(value)} of transaction ID "
             + "wraparound",
         AlertRules.AgentLoss => $"The Veyra agent on {alert.Subject.Name} has lost nothing for 10 min",
+        AlertRules.UptimeDown => value >= 60
+            ? $"{alert.Subject.Name} is up again after {Duration(TimeSpan.FromSeconds(value))} down"
+            : $"{alert.Subject.Name} is up again",
+        AlertRules.CertificateExpiry => $"The certificate of {alert.Subject.Name} is renewed, or no longer checked",
         AlertRules.NPlusOne => $"{alert.Subject.Name} no longer repeats the query: {alert.Subject.Part}",
         AlertRules.NewIssue => $"{alert.Subject.Name}: issue {alert.Subject.Part} is resolved, ignored, or a day old",
         _ when RuleCatalog.Find(alert.Rule) is { } catalog => CatalogWords.Fill(
@@ -330,6 +342,15 @@ internal static class NotificationMessages
             case AlertRules.AgentLoss:
                 Line(body, "Lost:", $"{Measure(alert.Rule, alert.Value)} in {window}");
                 break;
+            case AlertRules.UptimeDown:
+                Line(body, "Down for:", Measure(alert.Rule, alert.Value));
+                break;
+            case AlertRules.CertificateExpiry:
+                Line(
+                    body,
+                    "Expires in:",
+                    $"{Measure(alert.Rule, alert.Value)} ({alert.Severity} within {Days(alert.Threshold)})");
+                break;
             case AlertRules.NPlusOne:
                 Line(body, "Route and query:", alert.Block.Part ?? string.Empty);
                 Line(
@@ -358,6 +379,8 @@ internal static class NotificationMessages
         AlertRules.DatabaseDeadlocks => "deadlocks",
         AlertRules.DatabaseAgentJob => "failed",
         AlertRules.AgentLoss => "times",
+        AlertRules.UptimeDown => "seconds",
+        AlertRules.CertificateExpiry => "days",
         AlertRules.NPlusOne => "calls",
         AlertRules.NewIssue => string.Empty,
         _ when RuleCatalog.Find(rule) is { } catalog => catalog.Unit switch

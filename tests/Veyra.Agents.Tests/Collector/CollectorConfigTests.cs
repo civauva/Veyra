@@ -438,6 +438,49 @@ public class CollectorConfigTests
     }
 
     [Fact]
+    public void Build_WatchedServicesWithoutHostReads_ReadsTheServiceEventsOnlyAndIsNotIdle()
+    {
+        var text = CollectorConfig.Build(_connection, [], services: new ServiceWatch("staging"));
+        var root = Parse(text);
+
+        Assert.DoesNotContain("${env:", text, StringComparison.Ordinal);
+        Assert.Equal(["windowseventlog/services"], Keys(root, "receivers"));
+        Assert.Equal(["logs/services"], Keys(root, "service", "pipelines"));
+        Assert.Contains("value: \"staging\"", text, StringComparison.Ordinal);
+        AssertEveryPipelineProcessorExists(root);
+    }
+
+    [Fact]
+    public void Build_WatchedServices_AsksForTheServiceControlManagersStateChangesFromTheStart()
+    {
+        var root = Parse(CollectorConfig.Build(
+            _connection,
+            [],
+            new HostReads(Windows: true, EventLog: true, Iis: false, Environment: "production"),
+            services: new ServiceWatch("production")));
+        var query = ((YamlScalarNode)Node(root, "receivers", "windowseventlog/services", "query")).Value!;
+
+        Assert.Contains("Provider[@Name='Service Control Manager']", query, StringComparison.Ordinal);
+        Assert.Contains("EventID=7036 or EventID=7031 or EventID=7034", query, StringComparison.Ordinal);
+        Assert.Equal(
+            "beginning",
+            Text((YamlMappingNode)Node(root, "receivers", "windowseventlog/services"), "start_at"));
+        Assert.Contains("windowseventlog/system", Keys(root, "receivers"));
+        AssertEveryPipelineProcessorExists(root);
+    }
+
+    [Fact]
+    public void Build_NoWatchedServices_LeavesTheServiceEventsOut()
+    {
+        var root = Parse(CollectorConfig.Build(
+            _connection,
+            [],
+            new HostReads(Windows: true, EventLog: true, Iis: false, Environment: "production")));
+
+        Assert.DoesNotContain("windowseventlog/services", Keys(root, "receivers"));
+    }
+
+    [Fact]
     public void Build_WindowsHostWithoutEventLogOrIis_ReadsTheHostOnly()
     {
         var root = Parse(CollectorConfig.Build(

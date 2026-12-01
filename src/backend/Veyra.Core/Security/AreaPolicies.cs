@@ -42,6 +42,12 @@ public static class AreaPolicies
     /// <summary>Changes in jobs.</summary>
     public const string JobsEdit = "veyra.area.jobs.edit";
 
+    /// <summary>Opens the uptime checks.</summary>
+    public const string UptimeView = "veyra.area.uptime.view";
+
+    /// <summary>Adds, changes, pauses, and deletes uptime checks.</summary>
+    public const string UptimeEdit = "veyra.area.uptime.edit";
+
     /// <summary>Opens alerts and incidents.</summary>
     public const string AlertsView = "veyra.area.alerts.view";
 

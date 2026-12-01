@@ -22,7 +22,7 @@ Do not re-open these without a new ADR (see section 7).
 | Frontend | React + TypeScript, Vite, served as static files by the API | `docs/adr/0004` |
 | License | Apache License 2.0 | `docs/adr/0005` |
 | Deployment | Docker Compose: Veyra container + PostgreSQL container | `docs/adr/0006` |
-| Ingestion | OTLP only. Platform and database collection is done by the OpenTelemetry Collector, not by Veyra | `README.md` |
+| Ingestion | OTLP only. Platform and database collection is done by the OpenTelemetry Collector; uptime checks are Veyra's own | `README.md` |
 | Instrumentation | Applications use the standard OpenTelemetry SDKs. There is no Veyra-specific SDK | `README.md` |
 | Home dashboards | Shared block and group model; Forecast (default) and City homes | `docs/adr/0007` |
 | Security | Ingestion keys for senders; local or OIDC sign-in with cookies; Viewer, Editor, Admin | `docs/adr/0008` |
@@ -62,6 +62,7 @@ Do not re-open these without a new ADR (see section 7).
 | Overview tiles | One page of tiles in designed sizes; layouts per person; tiles expand in place; topology on Settings, Admins | `docs/adr/0046` |
 | Teams and access | Teams with scope, None/View/Edit per area, sensitive data; teams add up; enforced on the server | `docs/adr/0047` |
 | Map and flow zoom | One zoom canvas: fitted, never above 100%; zoom, pan, keyboard; buttons cover nothing; smaller tiles | `docs/adr/0048` |
+| Uptime checks | Veyra checks targets itself; Windows services via the agent; down and certificate rules; map and tile | `docs/adr/0049` |
 | Monitoring scope | Targets, supported versions, and retention | `docs/architecture/monitoring-scope.md` |
 | Tech stack | Libraries and tools beyond the ADRs | `docs/architecture/tech-stack.md` |
 
@@ -88,8 +89,8 @@ folders without updating this map.
 
 ## 4. Architecture rules
 
-- Modular monolith. Modules: `Core`, `Ingestion`, `Storage`, `Query`, `Alerting`, `Access` (ADR 0008), and `Agents`
-  (ADR 0019). Host: `Api`.
+- Modular monolith. Modules: `Core`, `Ingestion`, `Storage`, `Query`, `Alerting`, `Access` (ADR 0008), `Agents`
+  (ADR 0019), and `Uptime` (ADR 0049). Host: `Api`.
 - Modules reference `Veyra.Core` only. Modules never reference each other. `Veyra.Api` is the only composition root.
 - Cross-module communication goes through interfaces or messages defined in `Veyra.Core`.
 - Each module owns its configuration section, its database schema objects, and its migrations.

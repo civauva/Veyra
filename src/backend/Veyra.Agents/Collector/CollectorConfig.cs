@@ -56,6 +56,9 @@ internal static partial class CollectorConfig
     private static readonly Lazy<YamlMappingNode> _windows =
         new(() => LoadTemplate("Veyra.Agents.Templates.windows.yaml"));
 
+    private static readonly Lazy<YamlMappingNode> _services =
+        new(() => LoadTemplate("Veyra.Agents.Templates.windows-services.yaml"));
+
     private static readonly Lazy<YamlMappingNode> _iis = new(() => LoadTemplate("Veyra.Agents.Templates.iis.yaml"));
 
     private static readonly Lazy<YamlMappingNode> _linux = new(() => LoadTemplate("Veyra.Agents.Templates.linux.yaml"));
@@ -87,13 +90,17 @@ internal static partial class CollectorConfig
     /// </param>
     /// <param name="postgres">The PostgreSQL servers the agent reads (VEY-33), in the order they are listed.</param>
     /// <param name="probes">The connection probes the agent runs now (ADR 0028), oldest first.</param>
+    /// <param name="services">
+    /// The Windows services to watch (ADR 0049), or <see langword="null"/> when no check watches one on its host.
+    /// </param>
     /// <returns>The configuration as YAML, ready to send over OpAMP.</returns>
     public static string Build(
         AgentConnection connection,
         IReadOnlyList<SqlServerTarget> servers,
         HostReads? host = null,
         IReadOnlyList<PostgresServerTarget>? postgres = null,
-        IReadOnlyList<ProbeTarget>? probes = null)
+        IReadOnlyList<ProbeTarget>? probes = null,
+        ServiceWatch? services = null)
     {
         ArgumentNullException.ThrowIfNull(connection);
         ArgumentNullException.ThrowIfNull(servers);
@@ -101,9 +108,9 @@ internal static partial class CollectorConfig
         postgres ??= [];
         probes ??= [];
 
-        var root = servers.Count == 0 && host is null && postgres.Count == 0 && probes.Count == 0
+        var root = servers.Count == 0 && host is null && postgres.Count == 0 && probes.Count == 0 && services is null
             ? Idle()
-            : ForServers(connection, servers, host, postgres, probes);
+            : ForServers(connection, servers, host, postgres, probes, services);
 
         var writer = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
         writer.WriteLine("# Written by Veyra for this agent (ADR 0019). Veyra replaces it whenever it changes.");
@@ -188,7 +195,8 @@ internal static partial class CollectorConfig
         IReadOnlyList<SqlServerTarget> servers,
         HostReads? host,
         IReadOnlyList<PostgresServerTarget> postgres,
-        IReadOnlyList<ProbeTarget> probes)
+        IReadOnlyList<ProbeTarget> probes,
+        ServiceWatch? services)
     {
         var current = SqlServerTemplates.Current.Root;
         var shared = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -279,6 +287,11 @@ internal static partial class CollectorConfig
         if (host is not null)
         {
             AddHost(host, shared, receivers, processors, pipelines);
+        }
+
+        if (services is not null)
+        {
+            AddServices(services, shared, receivers, processors, pipelines);
         }
 
         return new YamlMappingNode
@@ -426,6 +439,37 @@ internal static partial class CollectorConfig
                     { "exporters", Names(pipeline, "exporters", _ => false, "") },
                 });
             }
+        }
+    }
+
+    // The Windows services part from integrations/windows/services.yaml (ADR 0049). Its components carry "/services"
+    // in their names already, so it stands beside the host's reads without clashing.
+    private static void AddServices(
+        ServiceWatch services,
+        IReadOnlyDictionary<string, string> shared,
+        YamlMappingNode receivers,
+        YamlMappingNode processors,
+        YamlMappingNode pipelines)
+    {
+        var values = new Dictionary<string, string>(shared, StringComparer.Ordinal)
+        {
+            ["VEYRA_ENVIRONMENT"] = services.Environment,
+        };
+        var template = _services.Value;
+
+        foreach (var (name, body) in Mapping(template, "receivers").Children)
+        {
+            receivers.Add(Text(name), Fill(body, values));
+        }
+
+        foreach (var (name, body) in Mapping(template, "processors").Children)
+        {
+            processors.Add(Text(name), Fill(body, values));
+        }
+
+        foreach (var (name, body) in Mapping(Mapping(template, "service"), "pipelines").Children)
+        {
+            pipelines.Add(Text(name), body);
         }
     }
 

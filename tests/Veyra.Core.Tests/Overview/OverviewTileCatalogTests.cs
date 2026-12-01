@@ -132,6 +132,16 @@ public sealed class OverviewTileCatalogTests
     }
 
     [Fact]
+    public void Opens_UptimeTile_NeedsTheUptimeArea()
+    {
+        var without = Access(simpleOnly: true, (AccessArea.Overview, AreaLevel.View));
+        var with = Access(simpleOnly: true, (AccessArea.Overview, AreaLevel.View), (AccessArea.Uptime, AreaLevel.View));
+
+        Assert.False(OverviewTileCatalog.Opens(without, OverviewTileCatalog.Uptime));
+        Assert.True(OverviewTileCatalog.Opens(with, OverviewTileCatalog.Uptime));
+    }
+
+    [Fact]
     public void Opens_UnknownTile_IsClosed()
     {
         Assert.False(OverviewTileCatalog.Opens(CallerAccess.Everything, "weather"));

@@ -45,6 +45,7 @@ const icons = {
       <path d="M2 8h12" />
     </>
   ),
+  check: <path d="M1.5 8.5h3l2-5 3 9 2-4h3" />,
   agent: (
     <>
       <path d="M8 1.5l6.5 6.5L8 14.5 1.5 8z" />
@@ -185,6 +186,8 @@ export function iconOf(node: TopologyNode): TopologyIconName {
       return "host";
     case "container":
       return "container";
+    case "check":
+      return "check";
     default:
       return "service";
   }

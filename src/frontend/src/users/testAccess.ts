@@ -28,6 +28,7 @@ function monitoring(level: AreaLevelName): Partial<Record<AccessAreaName, AreaLe
     metrics: level,
     databases: level,
     jobs: level,
+    uptime: level,
     alerts: level,
     issues: level,
   };

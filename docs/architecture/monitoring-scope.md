@@ -27,7 +27,7 @@ flowchart LR
   DB --> COL
   CT --> COL
   PX --> COL
-  EXT -- httpcheck --> COL
+  V -- uptime checks --> EXT
   COL -- OTLP --> V[Veyra]
 ```
 
@@ -112,8 +112,9 @@ flowchart LR
 
 - **Containers.** Docker through `docker_stats` and container logs. Kubernetes later.
 - **Web servers and reverse proxies.** IIS, nginx, and Caddy, through their access logs and metrics.
-- **Uptime and certificate checks.** `httpcheck` probes your own URLs and external dependencies, such as a payment
-  provider, and reports days until each TLS certificate expires.
+- **Uptime and certificate checks.** Veyra itself checks your own URLs and external dependencies, such as a payment
+  provider, ports, names, and hosts, and reads when each TLS certificate expires; the agent watches chosen Windows
+  services (ADR 0049). See [Uptime checks](../guides/uptime-checks.md).
 - **Release markers.** A change of `service.version` is recorded as a release, so a view can say "since release
   2.14.1".
 - **Message queues.** RabbitMQ and Azure Service Bus, later.

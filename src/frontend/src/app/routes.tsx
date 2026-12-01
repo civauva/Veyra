@@ -17,6 +17,8 @@ export type RouteId =
   | "databases"
   | "jobs"
   | "job"
+  | "uptime"
+  | "uptime-check"
   | "host"
   | "database"
   | "query"
@@ -176,6 +178,30 @@ export const routes: AppRoute[] = [
     screen: lazyScreen(
       () => import("../jobs/JobScreen"),
       (module) => module.JobScreen,
+    ),
+  },
+  {
+    id: "uptime",
+    path: "/uptime",
+    title: "Uptime",
+    icon: "uptime",
+    place: "menu",
+    area: "uptime",
+    screen: lazyScreen(
+      () => import("../uptime/UptimeScreen"),
+      (module) => module.UptimeScreen,
+    ),
+  },
+  {
+    id: "uptime-check",
+    path: "/uptime/:id",
+    title: "Uptime check",
+    icon: "uptime",
+    place: "detail",
+    area: "uptime",
+    screen: lazyScreen(
+      () => import("../uptime/CheckScreen"),
+      (module) => module.CheckScreen,
     ),
   },
   {

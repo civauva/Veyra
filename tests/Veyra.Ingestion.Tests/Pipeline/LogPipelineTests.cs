@@ -4,6 +4,7 @@ using OpenTelemetry.Proto.Logs.V1;
 using Veyra.Core.Agents;
 using Veyra.Core.Security;
 using Veyra.Core.Telemetry;
+using Veyra.Core.Uptime;
 using Veyra.Ingestion.Pipeline;
 using Veyra.Testing;
 using static Veyra.Ingestion.Tests.Otlp.OtlpRequests;
@@ -194,6 +195,53 @@ public class LogPipelineTests
     }
 
     [Fact]
+    public void Accept_ServiceEvent_GoesToTheUptimeChecksWithItsHostAndNotToTheLogs()
+    {
+        var queue = Queue(capacity: 10);
+        var events = new RecordingServiceEvents();
+        var row = Record("The Print Spooler service entered the stopped state.");
+        row.Attributes.Add(Attribute("veyra_record", "windows.service"));
+        row.Attributes.Add(Attribute("windows.event.id", "7036"));
+        var request = Single("otelcol-contrib", "production", row, Record("a"));
+        request.ResourceLogs[0].Resource.Attributes.Add(Attribute("host.name", "WIN-01"));
+
+        var result = new LogPipeline(
+                queue,
+                Activity(10),
+                Audit(10),
+                new RecordingProbes(),
+                TimeProvider.System,
+                null,
+                events)
+            .Accept(request, _anyEnvironment);
+
+        Assert.Equal(2, result.Accepted);
+        Assert.Equal(1, queue.QueuedRecords);
+        var report = Assert.Single(events.Reports);
+        Assert.Equal(("production", "WIN-01"), (report.Environment, report.HostName));
+        Assert.Equal("7036", report.Attributes["windows.event.id"]);
+    }
+
+    [Fact]
+    public void Accept_ServiceEventsRefused_RejectsTheWholeRequestSoTheSenderRetries()
+    {
+        var row = Record("stopped");
+        row.Attributes.Add(Attribute("veyra_record", "windows.service"));
+
+        var result = new LogPipeline(
+                Queue(10),
+                Activity(10),
+                Audit(10),
+                new RecordingProbes(),
+                TimeProvider.System,
+                null,
+                new RecordingServiceEvents { Full = true })
+            .Accept(Single("otelcol-contrib", "production", row), _anyEnvironment);
+
+        Assert.True(result.QueueFull);
+    }
+
+    [Fact]
     public void Accept_AuditRecord_GoesToTheAuditTrailOnly()
     {
         var queue = Queue(capacity: 10);
@@ -286,6 +334,25 @@ public class LogPipelineTests
             }
 
             Reports.Add(report);
+
+            return true;
+        }
+    }
+
+    private sealed class RecordingServiceEvents : IServiceEventReports
+    {
+        public bool Full { get; init; }
+
+        public List<ServiceEventReport> Reports { get; } = [];
+
+        public bool TryAccept(IReadOnlyList<ServiceEventReport> reports)
+        {
+            if (Full)
+            {
+                return false;
+            }
+
+            Reports.AddRange(reports);
 
             return true;
         }

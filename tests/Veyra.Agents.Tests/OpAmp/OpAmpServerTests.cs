@@ -10,6 +10,7 @@ using Veyra.Agents.OpAmp;
 using Veyra.Agents.PostgresServers;
 using Veyra.Agents.Probes;
 using Veyra.Agents.SqlServers;
+using Veyra.Core.Uptime;
 using Veyra.Testing;
 
 namespace Veyra.Agents.Tests.OpAmp;
@@ -275,6 +276,36 @@ public class OpAmpServerTests(PostgresFixture postgres)
         Assert.Contains("filelog/docker:", config, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("Microsoft Windows Server 2022 Datacenter", "WIN-01", true)]
+    [InlineData("Microsoft Windows Server 2022 Datacenter", "WIN-02", false)]
+    [InlineData("Alpine 3.22.2", "win-01", false)]
+    public async Task HandleAsync_HostWithAServiceChecked_ReadsTheServiceEventsOnWindowsOnly(
+        string system,
+        string host,
+        bool reads)
+    {
+        await using var database = await AgentsDatabase.CreateAsync(postgres);
+        var (_, key) = await SeedAgentAsync(database);
+        var message = First();
+        message.AgentDescription.NonIdentifyingAttributes.Clear();
+        message.AgentDescription.NonIdentifyingAttributes.Add(Attribute("host.name", host));
+        message.AgentDescription.NonIdentifyingAttributes.Add(Attribute("os.description", system));
+        var server = new OpAmpServer(
+            new AgentStore(database),
+            Servers(database),
+            PostgresServers(database),
+            Probes(database),
+            _keys,
+            _clock,
+            new WatchedHosts(["win-01"]));
+
+        var reply = await server.HandleAsync(key, message, _veyra, CancellationToken.None);
+
+        var body = reply!.RemoteConfig.Config.ConfigMap[""].Body.ToStringUtf8();
+        Assert.Equal(reads, body.Contains("windowseventlog/services", StringComparison.Ordinal));
+    }
+
     private static AgentToServer First() =>
         new()
         {
@@ -352,4 +383,10 @@ public class OpAmpServerTests(PostgresFixture postgres)
             new SqlServerSignals(new FakeLogSearch(), new FakeMetricSearch()),
             _clock,
             NullLogger<ProbeService>.Instance);
+
+    private sealed class WatchedHosts(IReadOnlyList<string> hosts) : IWatchedServices
+    {
+        public Task<IReadOnlyList<string>> ListHostsAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(hosts);
+    }
 }

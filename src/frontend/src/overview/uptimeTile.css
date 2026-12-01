@@ -1,0 +1,127 @@
+/* The Overview's Uptime tile (ADR 0049): the counts per state, then the checks, down first. */
+
+.ov-up {
+  display: grid;
+  gap: 10px;
+  padding: 0 var(--pad-panel) 10px;
+  min-width: 0;
+}
+
+.ov-up-counts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+}
+
+.ov-up-count {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: var(--radius-control);
+  background: var(--chip);
+}
+
+.ov-up-count dt {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ov-up-count dd {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.ov-up-count.bad dd {
+  color: var(--error-fg);
+}
+
+.ov-up-count.wait dd {
+  color: var(--warning-fg);
+}
+
+.ov-up-count.good dd {
+  color: var(--ok-fg);
+}
+
+.ov-up-list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ov-up-list a {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: var(--radius-control);
+  color: var(--fg);
+  text-decoration: none;
+}
+
+.ov-up-list a:hover {
+  background: var(--selected);
+}
+
+.ov-up-list a:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.ov-up-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+
+.ov-up-list .bad .ov-up-dot {
+  background: var(--error-fg);
+  box-shadow: 0 0 0 3px var(--error-bg);
+}
+
+.ov-up-list .good .ov-up-dot {
+  background: var(--ok-fg);
+}
+
+.ov-up-list .wait .ov-up-dot {
+  background: var(--warning-fg);
+}
+
+.ov-up-name {
+  display: grid;
+  min-width: 0;
+}
+
+.ov-up-name strong,
+.ov-up-name small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ov-up-name small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ov-up-figure {
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+
+.ov-up-empty {
+  margin: 0;
+  color: var(--muted);
+}

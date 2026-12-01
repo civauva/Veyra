@@ -264,6 +264,43 @@ export function ruleGuidance(alert: GuidedAlert): Guidance | null {
           step("Fix it and resolve the issue; if it is expected, ignore it. Either closes this alert."),
         ],
       };
+    case "uptime-down":
+      return {
+        meaning:
+          `The uptime check ${name} failed as many times in a row as it allows, or its Windows service stopped or ` +
+          "ended unexpectedly. Whoever uses it cannot reach it right now. Open the check to see what its last run found.",
+        steps: [
+          step(
+            "Open the check: its last run says what went wrong, such as a status, a refused connection, a name that " +
+              "no longer resolves, or a service that stopped.",
+          ),
+          step(
+            "A web address: open it from where Veyra runs. A 5xx status is the site's own error, so look at its logs " +
+              "and traces in Veyra; no answer means it, its proxy, or the network is down.",
+          ),
+          step(
+            "A Windows service: start it again, and read the host's System event log for why it stopped.",
+            "Get-Service -Name '<service>' | Start-Service\n" +
+              "Get-WinEvent -LogName System -MaxEvents 50 |\n" +
+              "  Where-Object ProviderName -eq 'Service Control Manager'",
+          ),
+          step("The alert closes by itself at the check's first success, and says how long it was down."),
+        ],
+      };
+    case "certificate-expiry":
+      return {
+        meaning:
+          `The certificate the server of uptime check ${name} presents expires soon, or has expired. Once it ` +
+          "expires, browsers and programs refuse the site.",
+        steps: [
+          step(
+            "Renew the certificate where it is issued, such as your certificate authority, or find why its automatic " +
+              "renewal stopped.",
+          ),
+          step("Install the new certificate on the server, its proxy, or its load balancer, and reload it."),
+          step("The alert closes once the check reads a certificate that expires beyond the caution days."),
+        ],
+      };
     case "agent-loss":
       return {
         meaning:

@@ -154,6 +154,8 @@ export function blockLink(block: AlertBlock): { to: string; label: string } {
       return { to: containerPath(block), label: `Open ${containerName(block)}` };
     case "host":
       return { to: `/metrics/hosts/${encodeURIComponent(block.name)}`, label: `Open host ${block.name}` };
+    case "check":
+      return { to: `/uptime?q=${encodeURIComponent(block.name)}`, label: `Open the uptime check ${block.name}` };
     default:
       return { to: `/metrics/services/${encodeURIComponent(block.name)}`, label: `Open ${block.name}` };
   }

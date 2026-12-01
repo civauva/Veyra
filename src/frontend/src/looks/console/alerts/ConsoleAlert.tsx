@@ -49,6 +49,7 @@ const blockIcons: Record<AlertDetails["block"]["kind"], ConsoleIconName> = {
   host: "hosts",
   database: "database",
   container: "container",
+  check: "activity",
 };
 
 /** How each kind of block is named before its name. */
@@ -57,6 +58,7 @@ const kindWords: Record<AlertDetails["block"]["kind"], string> = {
   host: "Host",
   database: "Database",
   container: "Container",
+  check: "Uptime check",
 };
 
 /**

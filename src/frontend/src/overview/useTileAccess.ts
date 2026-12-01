@@ -3,13 +3,14 @@ import { useMayView, useSimpleOnly } from "../session/useMayView";
 
 /**
  * The area each tile reads beyond the Overview's own (ADR 0047): the lists of applications and infrastructure are the
- * Metrics area's, the map and the flow their own areas. The other tiles come from the Overview's read.
+ * Metrics area's, the map, the flow, and the uptime checks their own areas. The other tiles come from the Overview's read.
  */
 const areaOf: Partial<Record<OverviewTileId, AccessAreaName>> = {
   applications: "metrics",
   infrastructure: "metrics",
   topology: "topology",
   dataFlow: "data-flow",
+  uptime: "uptime",
 };
 
 /** The tiles only the Advanced view shows, which a person kept to Simple never gets (ADR 0047). */
@@ -27,10 +28,12 @@ export function useTileAccess(): (tile: OverviewTileId) => boolean {
   const metrics = useMayView("metrics");
   const topology = useMayView("topology");
   const flow = useMayView("data-flow");
+  const uptime = useMayView("uptime");
   const may: Record<AccessAreaName, boolean> = {
     metrics,
     topology,
     "data-flow": flow,
+    uptime,
   } as Record<AccessAreaName, boolean>;
 
   return (tile) => {

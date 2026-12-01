@@ -8,6 +8,7 @@ using Veyra.Agents.PostgresServers;
 using Veyra.Agents.Probes;
 using Veyra.Agents.SqlServers;
 using Veyra.Core.Security;
+using Veyra.Core.Uptime;
 
 namespace Veyra.Agents.OpAmp;
 
@@ -32,13 +33,18 @@ namespace Veyra.Agents.OpAmp;
 /// <param name="probes">The connection probes each agent runs now (ADR 0028).</param>
 /// <param name="keys">Checks the key each poll is signed with.</param>
 /// <param name="clock">The clock for the time an agent was last seen.</param>
+/// <param name="watched">
+/// The hosts with a Windows service checked (ADR 0049), whose agents read the service events; none without the Uptime
+/// module.
+/// </param>
 internal sealed class OpAmpServer(
     AgentStore agents,
     SqlServerService servers,
     PostgresServerService postgres,
     ProbeService probes,
     IIngestionKeyValidator keys,
-    TimeProvider clock)
+    TimeProvider clock,
+    IWatchedServices? watched = null)
 {
     private const ulong _capabilities =
         (ulong)ServerCapabilities.AcceptsStatus
@@ -86,7 +92,13 @@ internal sealed class OpAmpServer(
         var probeTargets = await probes.TargetsAsync(agent.Id, cancellationToken);
         var connection = new AgentConnection(veyraUrl, key);
         var config = Encoding.UTF8.GetBytes(
-            CollectorConfig.Build(connection, targets, HostReadsOf(agent), postgresTargets, probeTargets));
+            CollectorConfig.Build(
+                connection,
+                targets,
+                HostReadsOf(agent),
+                postgresTargets,
+                probeTargets,
+                await ServiceWatchOfAsync(agent with { Report = report }, cancellationToken)));
 
         return new ServerToAgent
         {
@@ -123,6 +135,19 @@ internal sealed class OpAmpServer(
                 agent.Watch.Environment,
                 agent.Watch.Docker)
             : null;
+
+    // Only a Windows agent whose host has a service checked reads the service events, whether or not it reads the host.
+    private async Task<ServiceWatch?> ServiceWatchOfAsync(Agent agent, CancellationToken cancellationToken)
+    {
+        if (watched is null || !agent.Report.IsWindows || agent.Report.HostName is not { Length: > 0 } host)
+        {
+            return null;
+        }
+
+        var hosts = await watched.ListHostsAsync(cancellationToken);
+
+        return hosts.Contains(host.ToLowerInvariant()) ? new ServiceWatch(agent.Watch.Environment) : null;
+    }
 
     // An agent that starts afresh, or a Veyra that lost what it knew, gets the agent to repeat everything: OpAMP
     // otherwise sends only what changed since the last poll.

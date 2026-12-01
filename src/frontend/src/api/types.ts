@@ -136,6 +136,7 @@ export type AccessAreaName =
   | "metrics"
   | "databases"
   | "jobs"
+  | "uptime"
   | "alerts"
   | "issues"
   | "topology"
@@ -441,7 +442,8 @@ export type AlertSeverity = "Caution" | "Warning";
  * `db-wraparound` a database's transaction ID age of the wraparound limit from 0 to 1, and `agent-loss` the times a
  * Veyra agent refused or dropped telemetry in 10 minutes (ADR 0032), `n-plus-one` the most calls of one database
  * statement in one request of a route (ADR 0035), and `new-issue` 1 for a new issue or 2 for one that came back after
- * it was resolved (ADR 0036). The catalog rules (ADR 0020)
+ * it was resolved (ADR 0036), `uptime-down` the seconds an uptime check has been down, and `certificate-expiry` the
+ * days before an HTTPS check's certificate expires (ADR 0049). The catalog rules (ADR 0020)
  * word themselves from {@link CatalogRule}.
  */
 export type AlertRule =
@@ -453,6 +455,8 @@ export type AlertRule =
   | "container-restarts"
   | "container-memory"
   | "agent-loss"
+  | "uptime-down"
+  | "certificate-expiry"
   | "new-issue"
   | "db-blocking"
   | "db-deadlocks"
@@ -544,9 +548,10 @@ export interface FixStep {
 
 /**
  * What a block is (ADR 0018): a service seen in its logs or metrics, a host, a database server named by its engine
- * and server such as `microsoft.sql_server sql-prod-01`, or a container.
+ * and server such as `microsoft.sql_server sql-prod-01`, a container, or an uptime check named within its environment
+ * (ADR 0049).
  */
-export type BlockKind = "service" | "host" | "database" | "container";
+export type BlockKind = "service" | "host" | "database" | "container" | "check";
 
 /** What an alert is about (ADR 0012). */
 export interface AlertBlock {
@@ -4408,6 +4413,7 @@ export type OverviewTileId =
   | "infrastructure"
   | "databases"
   | "pipelines"
+  | "uptime"
   | "hostTrends"
   | "collectors"
   | "topology"
@@ -5257,7 +5263,7 @@ export interface WebVitals {
 }
 
 /** What a node on the topology map is (ADR 0043): a Veyra agent is "agent"; a declared block is "external" by default. */
-export type TopologyNodeKind = "service" | "database" | "external" | "host" | "container" | "agent";
+export type TopologyNodeKind = "service" | "database" | "external" | "host" | "container" | "agent" | "check";
 
 /** How much a block, a system, or a declared dependency matters (ADR 0043, "Managing it by hand"). */
 export type TopologyCriticality = "critical" | "normal" | "low";
@@ -5314,6 +5320,8 @@ export interface TopologyNode {
   pinned: TopologyPoint | null;
   /** True for a block only a declared edge names: no telemetry has seen it. Its label is "Declared". */
   declared: boolean;
+  /** An uptime check's state (ADR 0049); null or left out for every other block. */
+  check?: CheckState | null;
 }
 
 /**
@@ -5652,4 +5660,182 @@ export interface DataFlow {
   consumers: DataFlowConsumers;
   /** Veyra's own background work. */
   work: DataFlowWork[];
+}
+
+/** What an uptime check checks (ADR 0049). */
+export type CheckKind = "http" | "tcp" | "dns" | "ping" | "windows-service";
+
+/** Whether an uptime check's target answers: waiting for its first run or event, up, down, or switched off. */
+export type CheckState = "waiting" | "up" | "down" | "paused";
+
+/** An uptime check (ADR 0049): what it checks, where it stands, and its uptime over the range asked for. */
+export interface UptimeCheck {
+  /** Its ID. */
+  id: string;
+  /** Its block, `check:{environment}/{name}`, as alerts name it. */
+  blockId: string;
+  /** The environment it belongs to. */
+  environment: string;
+  /** Its name, unique within the environment. */
+  name: string;
+  /** What it checks. */
+  kind: CheckKind;
+  /** A URL, a host and port, a name, a host, or the host a Windows service runs on. */
+  target: string;
+  /** The Windows service, by its key name or display name; null for the other kinds. */
+  service: string | null;
+  /** The HTTP statuses that count as up, such as `200-399`; null for the other kinds. */
+  expectStatus: string | null;
+  /** Text an HTTP answer must hold; null for none. */
+  keyword: string | null;
+  /** The address a DNS name must resolve to; null for any. */
+  expectAddress: string | null;
+  /** Seconds between runs. */
+  intervalSeconds: number;
+  /** Seconds a run may take. */
+  timeoutSeconds: number;
+  /** Failures in a row that make it down. */
+  failuresToDown: number;
+  /** Whether it runs. */
+  enabled: boolean;
+  /** Whether it is a block of the topology map. */
+  onMap: boolean;
+  /** Where it stands. */
+  state: CheckState;
+  /** Since when it has been in that state; null while waiting. */
+  since: string | null;
+  /** Failures in a row since its last success. */
+  failures: number;
+  /** When it last ran, or when its service last sent an event. */
+  lastRunAt: string | null;
+  /** How long its target took to answer last time, in milliseconds. */
+  lastMs: number | null;
+  /** What its last run found wrong or answered, or what its service last did. */
+  lastDetail: string | null;
+  /** When its HTTPS server's certificate expires; null when unknown. */
+  certificateExpiresAt: string | null;
+  /** The share of the range it was not down, from 0 to 1; null when added after the range, or not asked for. */
+  uptime: number | null;
+  /** When it was added. */
+  createdAt: string;
+  /** Who added it. */
+  createdBy: string;
+  /** When it was last changed. */
+  updatedAt: string;
+  /** Who last changed it. */
+  updatedBy: string;
+}
+
+/** The checks a list asked for, and how many of the checks in its environments are in each state. */
+export interface UptimeCheckList {
+  /** The checks: down first, then waiting, up, and paused, each by name. */
+  checks: UptimeCheck[];
+  /** How many are up, whatever state the list asked for. */
+  up: number;
+  /** How many are down. */
+  down: number;
+  /** How many wait for their first run or event. */
+  waiting: number;
+  /** How many are switched off. */
+  paused: number;
+}
+
+/** A check's runs in one step of its response time chart. */
+export interface ResponseTime {
+  /** The start of the step. */
+  at: string;
+  /** The average response time of the runs that answered, in milliseconds; null for none. */
+  ms: number | null;
+  /** How many runs fell in the step. */
+  runs: number;
+  /** How many of them failed. */
+  failed: number;
+}
+
+/** One check with its response time over the range. */
+export interface UptimeCheckDetail {
+  /** The check, with its uptime over the range. */
+  check: UptimeCheck;
+  /** The length of one step of the response time, in seconds. */
+  stepSeconds: number;
+  /** The steps that hold runs, oldest first. */
+  responseTimes: ResponseTime[];
+  /** How many outages overlap the range. */
+  outages: number;
+}
+
+/** A time a check was down. */
+export interface CheckOutage {
+  /** When it went down. */
+  startedAt: string;
+  /** When it was up again; null while it is still down. */
+  endedAt: string | null;
+  /** How long it was down, or has been so far, in seconds. */
+  seconds: number;
+  /** What the run that made it down found wrong. */
+  detail: string | null;
+}
+
+/** One run of a check, or one event of a Windows service. */
+export interface CheckResult {
+  /** When it ran, or when Windows wrote the event. */
+  at: string;
+  /** Whether the target answered as expected. */
+  ok: boolean;
+  /** How long the target took to answer, in milliseconds; null when unknown. */
+  ms: number | null;
+  /** What went wrong or what the target answered, or what the service did. */
+  detail: string | null;
+}
+
+/** A page of a check's results, the newest first. */
+export interface CheckResultPage {
+  /** The results. */
+  results: CheckResult[];
+  /** The `before` to ask for the next page with; null on the last page. */
+  next: string | null;
+}
+
+/** A check as an Editor sends it to be added or changed; left-out settings take their defaults. */
+export interface CheckInput {
+  /** The environment it belongs to. */
+  environment: string;
+  /** Its name. */
+  name: string;
+  /** What it checks. */
+  kind: CheckKind;
+  /** A URL, a host and port, a name, a host, or the host a Windows service runs on. */
+  target: string;
+  /** The Windows service. */
+  service?: string | null;
+  /** The HTTP statuses that count as up. */
+  expectStatus?: string | null;
+  /** Text an HTTP answer must hold. */
+  keyword?: string | null;
+  /** The address a DNS name must resolve to. */
+  expectAddress?: string | null;
+  /** Seconds between runs. */
+  intervalSeconds?: number;
+  /** Seconds a run may take. */
+  timeoutSeconds?: number;
+  /** Failures in a row that make it down. */
+  failuresToDown?: number;
+  /** Whether it runs. */
+  enabled?: boolean;
+  /** Whether it is a block of the topology map. */
+  onMap?: boolean;
+}
+
+/** Which uptime checks a list asks for; the server filters them. */
+export interface UptimeQuery {
+  /** The start of the range uptime is read over. */
+  from: string;
+  /** Its end. */
+  to: string;
+  /** Only this environment; null for every one the person sees. */
+  environment: string | null;
+  /** Only checks in this state; null for any. */
+  state: CheckState | null;
+  /** Words the name or target must hold; empty for any. */
+  q: string;
 }

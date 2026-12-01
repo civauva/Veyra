@@ -2,7 +2,9 @@ namespace Veyra.Query.Topology;
 
 /// <summary>One block on the map (VEY-125, ADR 0043).</summary>
 /// <param name="Id">Stable ID: <c>kind:environment:name</c>.</param>
-/// <param name="Kind"><c>service</c>, <c>database</c>, <c>external</c>, or <c>agent</c>.</param>
+/// <param name="Kind">
+/// <c>service</c>, <c>database</c>, <c>external</c>, <c>host</c>, <c>container</c>, <c>agent</c>, or <c>check</c>.
+/// </param>
 /// <param name="Name">Its name.</param>
 /// <param name="Environment">Its environment, or <see langword="null"/>.</param>
 /// <param name="Host">The host it runs on, or <see langword="null"/>.</param>
@@ -19,6 +21,10 @@ namespace Veyra.Query.Topology;
 /// <param name="Criticality"><c>critical</c>, <c>normal</c>, <c>low</c>, or <see langword="null"/>.</param>
 /// <param name="Pinned">Where someone pinned it, in map units, or <see langword="null"/>.</param>
 /// <param name="Declared">Whether only a declared dependency names it: no telemetry has seen it.</param>
+/// <param name="Check">
+/// An uptime check's state, <c>up</c>, <c>down</c>, <c>waiting</c>, or <c>paused</c> (ADR 0049); <see langword="null"/>
+/// for every other block.
+/// </param>
 public sealed record TopologyNodeResponse(
     string Id,
     string Kind,
@@ -37,4 +43,5 @@ public sealed record TopologyNodeResponse(
     string? System = null,
     string? Criticality = null,
     Catalog.TopologyPoint? Pinned = null,
-    bool Declared = false);
+    bool Declared = false,
+    string? Check = null);

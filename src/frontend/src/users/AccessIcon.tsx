@@ -6,6 +6,7 @@ export type AccessIconName =
   | "metrics"
   | "databases"
   | "jobs"
+  | "uptime"
   | "alerts"
   | "issues"
   | "topology"
@@ -48,6 +49,7 @@ const paths: Record<AccessIconName, string> = {
   databases:
     "M5 6c0-1.4 3.1-2.5 7-2.5s7 1.1 7 2.5-3.1 2.5-7 2.5S5 7.4 5 6zM5 6v12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V6M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5",
   jobs: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 7.5V12l3 2",
+  uptime: "M3 12h4l3-7 4 14 3-7h4",
   alerts: "M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 1.5H5zM10 20.5h4",
   issues:
     "M8.5 10a3.5 3.5 0 0 1 7 0v5a3.5 3.5 0 0 1-7 0zM10 6.5 9 5M14 6.5 15 5" +

@@ -159,7 +159,7 @@ public sealed class AlertIgnoresController : ControllerBase
         AlertSubject.TryParseKind(kind, out var parsed)
             ? parsed
             : throw new AlertingValidationException(
-                "The kind is service, host, database, or container.");
+                "The kind is service, host, database, container, or check.");
 
     // Who is signed in, from the session's claims (ADR 0008): the user's ID and display name, or their email when the
     // session carries no name.

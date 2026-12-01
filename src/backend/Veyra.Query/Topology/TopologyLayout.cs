@@ -2,6 +2,7 @@ using System.Globalization;
 using Veyra.Core.Alerts;
 using Veyra.Core.Metrics;
 using Veyra.Core.Topology;
+using Veyra.Core.Uptime;
 using Veyra.Query.Topology.Catalog;
 
 namespace Veyra.Query.Topology;
@@ -36,6 +37,9 @@ internal static class TopologyLayout
     /// Whether the person sees a block, by its ID (ADR 0047); <see langword="null"/> for every one. A block they do not
     /// see is left out with its edges, and an agent shows only beside a database server they see.
     /// </param>
+    /// <param name="checks">
+    /// The uptime checks (ADR 0049); those shown on the map become blocks of the data column, coloured by their state.
+    /// </param>
     /// <returns>The map.</returns>
     public static TopologyResponse Build(
         IReadOnlyList<CallCount> calls,
@@ -47,10 +51,12 @@ internal static class TopologyLayout
         TopologyCatalog? catalog = null,
         IReadOnlyList<AgentRead>? reads = null,
         bool mayEdit = false,
-        Func<string, bool>? sees = null)
+        Func<string, bool>? sees = null,
+        IReadOnlyList<CheckHealth>? checks = null)
     {
         catalog ??= TopologyCatalog.Empty;
         reads ??= [];
+        checks ??= [];
 
         ArgumentNullException.ThrowIfNull(calls);
         ArgumentNullException.ThrowIfNull(blocks);
@@ -249,6 +255,19 @@ internal static class TopologyLayout
             edges.TryAdd(readId, new EdgeDraft(readId, agentId, database.Id, "reads", "agents"));
         }
 
+        // The uptime checks their owners put on the map, before the dependencies drawn by hand that connect them.
+        foreach (var check in checks.Where(check => check.OnMap))
+        {
+            var id = $"check:{check.Environment}:{check.Name}";
+
+            nodes[id] = new Draft(id, "check", check.Name, check.Environment, CheckLabel(check.Kind))
+            {
+                Host = CheckHost(check),
+                Href = $"/uptime/{check.Id}",
+                Check = check.State,
+            };
+        }
+
         // Dependencies drawn by hand, and the blocks only they name.
         foreach (var declared in catalog.Edges)
         {
@@ -443,8 +462,26 @@ internal static class TopologyLayout
     {
         AlertBlockKind.Service => "service",
         AlertBlockKind.Database => "database",
+        AlertBlockKind.Check => "check",
         _ => "other",
     };
+
+    private static string CheckLabel(string kind) => kind switch
+    {
+        "tcp" => "TCP check",
+        "dns" => "DNS check",
+        "ping" => "Ping check",
+        "windows-service" => "Windows service",
+        _ => "HTTP(S) check",
+    };
+
+    // A Windows service runs on its host, which its target names after the service: "Spooler on win-01".
+    private static string? CheckHost(CheckHealth check)
+    {
+        var on = check.Target.LastIndexOf(" on ", StringComparison.Ordinal);
+
+        return check.Kind == "windows-service" && on >= 0 ? check.Target[(on + 4)..] : null;
+    }
 
     private static bool SameHost(string a, string b) =>
         a.Equals(b, StringComparison.OrdinalIgnoreCase)
@@ -491,6 +528,9 @@ internal static class TopologyLayout
 
         public bool IsDeclared { get; init; }
 
+        // An uptime check's state; down shows as a warning even before its alert opens.
+        public UptimeState? Check { get; init; }
+
         public void Add(long calls, long errors, double? p95)
         {
             _calls += calls;
@@ -517,7 +557,7 @@ internal static class TopologyLayout
             column,
             row,
             Label,
-            _alerts == 0 ? "ok" : _warning ? "warning" : "caution",
+            Check == UptimeState.Down || _warning ? "warning" : _alerts == 0 ? "ok" : "caution",
             _alerts,
             _calls == 0 ? null : _calls / seconds,
             _calls == 0 ? null : (double)_errors / _calls,
@@ -526,7 +566,8 @@ internal static class TopologyLayout
             setting?.System,
             setting?.Criticality,
             setting?.Pinned,
-            IsDeclared);
+            IsDeclared,
+            Check?.ToString().ToLowerInvariant());
     }
 
     // An edge as it is gathered from the calls of one caller to one target.

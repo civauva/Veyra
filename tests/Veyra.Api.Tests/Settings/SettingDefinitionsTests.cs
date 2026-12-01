@@ -14,6 +14,7 @@ using Veyra.Core.Settings;
 using Veyra.Ingestion;
 using Veyra.Query;
 using Veyra.Storage;
+using Veyra.Uptime;
 
 namespace Veyra.Api.Tests.Settings;
 
@@ -41,6 +42,7 @@ public sealed class SettingDefinitionsTests
         (VeyraOptionNames.Ingestion, typeof(IngestionOptions)),
         (VeyraOptionNames.Query, typeof(QueryOptions)),
         (VeyraOptionNames.Storage, typeof(StorageOptions)),
+        (VeyraOptionNames.Uptime, typeof(UptimeOptions)),
     ];
 
     [Fact]
@@ -127,6 +129,12 @@ public sealed class SettingDefinitionsTests
             "Veyra:Alerting:DatabaseAgentJob:Enabled",
             "Veyra:Alerting:NPlusOne:Enabled",
             "Veyra:Alerting:AgentLoss:Enabled",
+            "Veyra:Alerting:UptimeDown:Enabled",
+            "Veyra:Alerting:CertificateExpiry:Enabled",
+            "Veyra:Alerting:CertificateExpiry:CautionDays",
+            "Veyra:Alerting:CertificateExpiry:WarningDays",
+            "Veyra:Uptime:ResultDays",
+            "Veyra:Uptime:OutageDays",
             "Veyra:Alerting:NewIssue:Enabled",
             "Veyra:Alerting:DatabaseConnections:Enabled",
             "Veyra:Alerting:DatabaseConnections:CautionRatio",
@@ -197,7 +205,8 @@ public sealed class SettingDefinitionsTests
             .AddVeyraQuery(configuration)
             .AddVeyraAlerting(configuration)
             .AddVeyraAccess(configuration)
-            .AddVeyraAgents(configuration);
+            .AddVeyraAgents(configuration)
+            .AddVeyraUptime(configuration);
 
         return services.BuildServiceProvider().GetServices<IModuleSettings>().ToList();
     }

@@ -80,7 +80,7 @@ describe("TeamScreen", () => {
     const areas = await screen.findByRole("region", { name: /^Areas/ });
     const groups = within(areas).getAllByRole("radiogroup");
 
-    expect(groups).toHaveLength(14);
+    expect(groups).toHaveLength(15);
     expect(within(areas).getByRole("radiogroup", { name: "Databases" })).toHaveTextContent("NoneViewEdit");
     expect(
       within(within(areas).getByRole("radiogroup", { name: "Alerts & incidents" })).getByRole("radio", {
@@ -96,7 +96,7 @@ describe("TeamScreen", () => {
     }
 
     expect(within(areas).getAllByText("only Admins change this")).toHaveLength(6);
-    expect(areas).toHaveTextContent("9 of 14 · 1 can edit");
+    expect(areas).toHaveTextContent("10 of 15 · 1 can edit");
   });
 
   it("TeamScreen_ChangingAnArea_ShowsTheUnsavedBarAndSavesTheTeam", async () => {

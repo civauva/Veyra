@@ -7,7 +7,7 @@ Versioned, tested OpenTelemetry Collector configurations for each monitored targ
 | --- | --- |
 | `azure/` | Azure resources via Azure Monitor and Event Hub receivers |
 | [`linux/`](linux/collector.yaml) | Linux host metrics; journald and log files later |
-| [`windows/`](windows/collector.yaml) | Windows host metrics and Event Log errors, IIS sites in `iis.yaml`; checked in CI by `test/run.ps1` |
+| [`windows/`](windows/collector.yaml) | Windows host metrics and Event Log errors, IIS sites in `iis.yaml`, watched Windows services in `services.yaml` (ADR 0049); checked in CI by `test/run.ps1` |
 | [`docker/`](docker/collector.yaml) | Docker container stats and logs, alone or beside `linux/`; checked in CI by `test/run.sh` |
 | [`postgres/`](postgres/collector.yaml) | PostgreSQL 14 and newer: connections, sizes, deadlocks, locks, vacuum, wraparound, blocking, long queries; checked in CI by `test/run.sh` |
 | [`sqlserver/`](sqlserver/collector.yaml) | SQL Server 2019, 2022, 2025: health, blocking, backups and their history, SQL Agent jobs; checked in CI by `test/run.sh` |

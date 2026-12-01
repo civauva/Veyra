@@ -18,6 +18,7 @@ export const areaLabels: Record<AccessAreaName, string> = {
   metrics: "Metrics",
   databases: "Databases",
   jobs: "Jobs",
+  uptime: "Uptime",
   alerts: "Alerts & incidents",
   issues: "Issues",
   topology: "Topology",

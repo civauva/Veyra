@@ -37,7 +37,7 @@ export const criticalities: { value: TopologyCriticality; label: string }[] = [
 ];
 
 /** The kinds a node ID may start with. */
-const nodeKinds: TopologyNodeKind[] = ["service", "database", "external", "host", "container", "agent"];
+const nodeKinds: TopologyNodeKind[] = ["service", "database", "external", "host", "container", "agent", "check"];
 
 /**
  * A node ID's parts: `kind:environment:name`, where the name may itself hold colons, as `localhost:4317` does.

@@ -7,6 +7,7 @@ using Veyra.Core.Alerts;
 using Veyra.Core.Audit;
 using Veyra.Core.Security;
 using Veyra.Core.Topology;
+using Veyra.Core.Uptime;
 using Veyra.Query.Incidents;
 using Veyra.Query.Topology.Catalog;
 
@@ -46,6 +47,8 @@ public sealed class TopologyController : ControllerBase
 
     private readonly TimeProvider _clock;
 
+    private readonly IUptimeHealth? _uptime;
+
     /// <summary>Creates the controller. The Query module builds it, so its services can stay internal.</summary>
     /// <param name="calls">The calls counted per minute.</param>
     /// <param name="blocks">The blocks the metrics know, with their hosts.</param>
@@ -56,6 +59,9 @@ public sealed class TopologyController : ControllerBase
     /// <param name="access">What the person may do: whether they may edit, and the environments they see.</param>
     /// <param name="audit">Where every save of the catalog is recorded (ADR 0041).</param>
     /// <param name="clock">The time now, for the default window.</param>
+    /// <param name="uptime">
+    /// The uptime checks, some of which are shown on the map (ADR 0049); none without the module.
+    /// </param>
     internal TopologyController(
         ICallCounts calls,
         BlockRelations blocks,
@@ -65,8 +71,10 @@ public sealed class TopologyController : ControllerBase
         IAgentReads reads,
         ICallerAccess access,
         IAuditWriter audit,
-        TimeProvider clock)
+        TimeProvider clock,
+        IUptimeHealth? uptime = null)
     {
+        _uptime = uptime;
         _access = access;
         _audit = audit;
         _calls = calls;
@@ -125,6 +133,13 @@ public sealed class TopologyController : ControllerBase
             .Where(read => scope.Sees(read.Environment))
             .ToList();
 
+        var checks = _uptime is null
+            ? []
+            : (await _uptime.ListAsync(cancellationToken))
+                .Where(check => check.OnMap && (only is null || check.Environment == only))
+                .Where(check => scope.Sees(check.Environment))
+                .ToList();
+
         var map = TopologyLayout.Build(
             calls,
             blocks,
@@ -135,7 +150,8 @@ public sealed class TopologyController : ControllerBase
             catalog,
             reads,
             MayEdit(),
-            scope.Blocks is null ? null : scope.SeesBlock);
+            scope.Blocks is null ? null : scope.SeesBlock,
+            checks);
 
         // A system none of whose blocks the person sees is left out, as it is for them empty.
         return Ok(scope.IsLimited

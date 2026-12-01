@@ -14,7 +14,13 @@ namespace Veyra.Core.Security;
 public sealed class VisibleBlocks
 {
     private static readonly AlertBlockKind[] _kinds =
-        [AlertBlockKind.Service, AlertBlockKind.Host, AlertBlockKind.Database, AlertBlockKind.Container];
+        [
+            AlertBlockKind.Service,
+            AlertBlockKind.Host,
+            AlertBlockKind.Database,
+            AlertBlockKind.Container,
+            AlertBlockKind.Check,
+        ];
 
     private readonly HashSet<(AlertBlockKind Kind, string Name)> _anyEnvironment = [];
 
@@ -181,6 +187,7 @@ public sealed class VisibleBlocks
         AlertBlockKind.Host => "host",
         AlertBlockKind.Database => "database",
         AlertBlockKind.Container => "container",
+        AlertBlockKind.Check => "check",
         _ => "service",
     };
 }

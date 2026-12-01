@@ -69,6 +69,10 @@ The key is a secret: only administrators can read the service's registry key.
   a minute, so requests arrive that late. The
   `iis` receiver adds IIS's own figures to the host: requests, connections, queues, and application pool state per
   site.
+- **Watched services** (`services.yaml`): the Service Control Manager's changes of services, events 7036, 7031, and
+  7034, read from the start of the System log, for the Windows service checks of
+  [Uptime checks](../guides/uptime-checks.md) (ADR 0049). Veyra adds this part to an agent's configuration by itself once a check watches a service on its host;
+  with your own Collector, add `--config services.yaml`. These events go to the checks, not to the logs.
 
 ### Which IIS logs are read
 

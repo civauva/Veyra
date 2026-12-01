@@ -116,11 +116,13 @@ beyond those decisions are listed in [`docs/architecture/tech-stack.md`](docs/ar
 - [x] Web Vitals per page for browser apps, and guides for React, Angular, and Blazor Server (ADR 0042)
 - [x] SQL Server tuning advisor: what to do first across the busiest statements, and each statement's advice from its
   plan, with index scripts that widen an existing index rather than add a copy (ADR 0044)
+- [x] Uptime checks: web addresses, ports, names, and hosts checked by Veyra itself, Windows services watched through
+  the agent, with alerts when one is down and when its certificate expires (ADR 0049)
 
 ### Later milestones
 
 - Background job and data-pipeline monitoring
-- macOS hosts, Azure platform services, uptime and certificate checks, and message queues
+- macOS hosts, Azure platform services, and message queues
 - Advanced incident workflows, alert routing, and multi-user access
 - Optional storage adapters and visual collector configuration
 

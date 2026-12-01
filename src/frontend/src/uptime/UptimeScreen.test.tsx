@@ -1,0 +1,203 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type * as client from "../api/client";
+import { api, ApiError } from "../api/client";
+import type { AccessSummary, Session } from "../api/types";
+import { SignedIn } from "../test/signedIn";
+import { adminAccess, sessionWith } from "../users/testAccess";
+import { CheckScreen } from "./CheckScreen";
+import { shopCheck, shopDetail, shopOutages, shopResults, uptimeList } from "./testUptime";
+import { UptimeScreen } from "./UptimeScreen";
+
+vi.mock("../api/client", async (importOriginal) => {
+  const original = await importOriginal<typeof client>();
+
+  return {
+    ...original,
+    api: {
+      uptimeChecks: vi.fn(),
+      uptimeCheck: vi.fn(),
+      uptimeOutages: vi.fn(),
+      uptimeResults: vi.fn(),
+      createCheck: vi.fn(),
+      updateCheck: vi.fn(),
+      deleteCheck: vi.fn(),
+      homeEnvironments: vi.fn(),
+    },
+  };
+});
+
+/** A person whose teams open Uptime to view only. */
+const readerAccess: AccessSummary = { ...adminAccess, isAdmin: false, areas: { uptime: "view" } };
+
+/** A person whose teams open Uptime to edit. */
+const editorAccess: AccessSummary = { ...adminAccess, isAdmin: false, areas: { uptime: "edit" } };
+
+function renderAt(path: string, session: Session = sessionWith("Editor", editorAccess)) {
+  render(
+    <SignedIn session={session}>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/uptime" element={<UptimeScreen />} />
+          <Route path="/uptime/:id" element={<CheckScreen />} />
+        </Routes>
+      </MemoryRouter>
+    </SignedIn>,
+  );
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  vi.mocked(api.uptimeChecks).mockResolvedValue(uptimeList);
+  vi.mocked(api.uptimeCheck).mockResolvedValue(shopDetail);
+  vi.mocked(api.uptimeOutages).mockResolvedValue(shopOutages);
+  vi.mocked(api.uptimeResults).mockResolvedValue(shopResults);
+  vi.mocked(api.homeEnvironments).mockResolvedValue({ all: null, environments: [] });
+});
+
+describe("UptimeScreen", () => {
+  it("UptimeScreen_Checks_ListDownFirstWithTheirStateUptimeAndResponse", async () => {
+    renderAt("/uptime");
+
+    const list = await screen.findByRole("region", { name: "Checks" });
+    const rows = within(list).getAllByRole("listitem");
+
+    expect(rows).toHaveLength(5);
+    expect(rows[0]).toHaveTextContent("Down");
+    expect(rows[0]).toHaveTextContent("Shop");
+    expect(rows[0]).toHaveTextContent("Status 503, expected 200-399");
+    expect(rows[0]).toHaveTextContent("99.17%");
+    expect(rows[3]).toHaveTextContent("Spooler on win-01");
+    expect(
+      within(screen.getByRole("region", { name: "Figures" })).getByRole("button", {
+        name: "Show the checks that are down",
+      }),
+    ).toHaveTextContent("1");
+  });
+
+  it("UptimeScreen_DownFigure_AsksTheServerForTheDownChecks", async () => {
+    const user = userEvent.setup();
+    renderAt("/uptime");
+
+    await user.click(await screen.findByRole("button", { name: "Show the checks that are down" }));
+
+    await waitFor(() =>
+      expect(api.uptimeChecks).toHaveBeenLastCalledWith(expect.objectContaining({ state: "down" }), expect.anything()),
+    );
+  });
+
+  it("UptimeScreen_Reader_CannotAddButAnEditorAddsACheck", async () => {
+    renderAt("/uptime", sessionWith("Viewer", readerAccess));
+    await screen.findByRole("region", { name: "Checks" });
+
+    expect(screen.queryByRole("button", { name: "Add a check" })).not.toBeInTheDocument();
+  });
+
+  it("CheckEditor_NewTcpCheck_IsSentWithItsSettings", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.createCheck).mockResolvedValue({ ...shopCheck, kind: "tcp" });
+    renderAt("/uptime");
+
+    await user.click(await screen.findByRole("button", { name: "Add a check" }));
+    const panel = screen.getByRole("dialog", { name: "Add a check" });
+    await user.click(within(panel).getByLabelText("TCP port"));
+    await user.type(within(panel).getByLabelText("Name"), "Orders database");
+    await user.type(within(panel).getByLabelText("Host and port"), "db-01:5432");
+    await user.click(within(panel).getByRole("button", { name: "Add the check" }));
+
+    await waitFor(() =>
+      expect(api.createCheck).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: "tcp",
+          name: "Orders database",
+          target: "db-01:5432",
+          environment: "production",
+          intervalSeconds: 60,
+          failuresToDown: 2,
+        }),
+      ),
+    );
+  });
+
+  it("CheckEditor_FieldRefused_SaysWhyBesideIt", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.createCheck).mockRejectedValue(
+      new ApiError(400, "Some of the check's fields need a change.", {
+        errors: { target: ["Give a host and a port, such as db-01:5432."] },
+      }),
+    );
+    renderAt("/uptime");
+
+    await user.click(await screen.findByRole("button", { name: "Add a check" }));
+    const panel = screen.getByRole("dialog", { name: "Add a check" });
+    await user.click(within(panel).getByLabelText("TCP port"));
+    await user.type(within(panel).getByLabelText("Name"), "Db");
+    await user.type(within(panel).getByLabelText("Host and port"), "db-01");
+    await user.click(within(panel).getByRole("button", { name: "Add the check" }));
+
+    expect(await within(panel).findByText("Give a host and a port, such as db-01:5432.")).toBeVisible();
+    expect(within(panel).getByLabelText("Host and port")).toHaveAccessibleDescription(
+      "Give a host and a port, such as db-01:5432.",
+    );
+  });
+
+  it("CheckEditor_WindowsService_AsksForTheServiceAndNoInterval", async () => {
+    const user = userEvent.setup();
+    renderAt("/uptime");
+
+    await user.click(await screen.findByRole("button", { name: "Add a check" }));
+    const panel = screen.getByRole("dialog", { name: "Add a check" });
+    await user.click(within(panel).getByLabelText("Windows service"));
+
+    expect(within(panel).getByLabelText("Service")).toBeVisible();
+    expect(within(panel).queryByLabelText("Every (s)")).not.toBeInTheDocument();
+  });
+});
+
+describe("CheckScreen", () => {
+  it("CheckScreen_DownCheck_SaysWhatItFoundAndHowToFixIt", async () => {
+    renderAt(`/uptime/${shopCheck.id}`);
+
+    const needs = await screen.findByRole("region", { name: "What needs you" });
+
+    expect(needs).toHaveTextContent("Status 503, expected 200-399");
+    expect(within(needs).getAllByRole("listitem").length).toBeGreaterThan(1);
+    expect(within(needs).getByRole("link", { name: "What the uptime rule means" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("/alerts/rules/uptime-down"),
+    );
+    expect(screen.getByRole("region", { name: "Response time" })).toBeVisible();
+  });
+
+  it("CheckScreen_SimpleView_NeverAsksForTheAdvancedParts", async () => {
+    renderAt(`/uptime/${shopCheck.id}`);
+
+    await screen.findByRole("region", { name: "Figures" });
+
+    expect(api.uptimeOutages).not.toHaveBeenCalled();
+    expect(api.uptimeResults).not.toHaveBeenCalled();
+  });
+
+  it("CheckScreen_AdvancedView_ListsOutagesAndRecentRuns", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    renderAt(`/uptime/${shopCheck.id}`);
+
+    const outages = await screen.findByRole("region", { name: "Outages" });
+
+    expect(await within(outages).findByText("still down")).toBeVisible();
+    expect(await within(screen.getByRole("region", { name: "Recent runs" })).findAllByText("Failed")).toHaveLength(2);
+  });
+
+  it("CheckScreen_Pause_SendsTheCheckSwitchedOff", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.updateCheck).mockResolvedValue({ ...shopCheck, enabled: false, state: "paused" });
+    renderAt(`/uptime/${shopCheck.id}`);
+
+    await user.click(await screen.findByRole("button", { name: "Pause" }));
+
+    expect(api.updateCheck).toHaveBeenCalledWith(shopCheck.id, expect.objectContaining({ enabled: false }));
+  });
+});

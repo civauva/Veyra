@@ -8,6 +8,7 @@ export const areaNames: readonly AccessAreaName[] = [
   "metrics",
   "databases",
   "jobs",
+  "uptime",
   "alerts",
   "issues",
   "topology",

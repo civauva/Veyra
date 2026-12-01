@@ -18,6 +18,7 @@ using Veyra.Core.Security;
 using Veyra.Core.Settings;
 using Veyra.Core.Telemetry;
 using Veyra.Core.Topology;
+using Veyra.Core.Uptime;
 using Veyra.Query.Backups;
 using Veyra.Query.Blocking;
 using Veyra.Query.Code;
@@ -146,7 +147,8 @@ public static class QueryServiceCollectionExtensions
             provider.GetRequiredService<IAgentReads>(),
             provider.GetRequiredService<ICallerAccess>(),
             provider.GetRequiredService<IAuditWriter>(),
-            provider.GetRequiredService<TimeProvider>()));
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetService<IUptimeHealth>()));
         services.AddTransient(provider => new MetricsController(
             provider.GetRequiredService<MetricViewBuilder>(),
             provider.GetRequiredService<DatabaseViewBuilder>(),

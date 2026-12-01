@@ -172,6 +172,13 @@ see everything.
 | `DELETE /api/v1/overview/layout/default` | Admin | Drops the default, so everyone without their own sees Veyra's |
 | `GET /api/v1/jobs` | Viewer | Every job from traces and SQL Server Agent, failing first, with its last run and run strip |
 | `GET /api/v1/jobs/{id}` | Viewer | One job: its figures, durations, and runs of the window with steps, records, and retries |
+| `GET /api/v1/uptime/checks` | Uptime view | The uptime checks, down first, with their uptime over the window (ADR 0049) |
+| `GET /api/v1/uptime/checks/{id}` | Uptime view | One check with its uptime and response time over the window |
+| `GET /api/v1/uptime/checks/{id}/outages` | Uptime view, Advanced | A check's outages in the window, newest first |
+| `GET /api/v1/uptime/checks/{id}/results` | Uptime view, Advanced | A check's runs, or a Windows service's events, a page at a time |
+| `POST /api/v1/uptime/checks` | Uptime edit | Adds a check; audited |
+| `PUT /api/v1/uptime/checks/{id}` | Uptime edit | Changes, pauses, or resumes a check; audited |
+| `DELETE /api/v1/uptime/checks/{id}` | Uptime edit | Deletes a check with its history; audited |
 | `GET /api/v1/home` | Viewer | The home snapshot: weather, alerts, services, key metrics, hours, outlook |
 | `GET /api/v1/home/environments` | Viewer | The environment switcher's list for what its find box holds |
 | `GET /api/v1/alerts` | Viewer | The alerts of the last days, newest first, a page at a time, with filters |
@@ -728,11 +735,14 @@ Who depends on whom in a window (VEY-125, ADR 0043), from the calls counted per 
 hosts the metrics name, and the open alerts. Takes `from` and `to` (the last hour by default, at most 7 days),
 `environment`, and `focus`, a node's `id`.
 
-- `nodes`: `id` (`kind:environment:name`), `kind` (`service`, `database`, `external`, `agent`), `name`, `environment`,
+- `nodes`: `id` (`kind:environment:name`), `kind` (`service`, `database`, `external`, `host`, `container`, `agent`,
+  `check`), `name`, `environment`,
   `host`, `column` (`entry`, `services`, `data`) and `row`, as the server lays the map out, `label` (Service,
   PostgreSQL, SQL Server, HTTP host, Queue, Veyra agent, Declared), `state` and `alerts` from the open alerts,
   `callsPerSecond`, `errorRatio`, and `p95Ms` of its incoming calls, `href`, its screen, and from the catalog its
-  `system`, `criticality`, `pinned` (`x`, `y`), and `declared` (only a declared edge names it).
+  `system`, `criticality`, `pinned` (`x`, `y`), and `declared` (only a declared edge names it). An uptime check shown
+  on the map (ADR 0049) has `check`, its state (`up`, `down`, `waiting`, `paused`); a down check's `state` is
+  `warning`. `check` is `null` for every other block.
 - `edges`: `from` depends on `to`, with `kind` (`calls`, `reads`, `writes`, `runs-on`, `feeds`),
   `callsPerSecond` (`null` without calls), `errorRatio`, `p95Ms`, `health` (`ok`, `degraded` from 1 % errors,
   `failing` from 5 %), `source` (`traces`, `agents` for an agent reading a database, `declared`), and a declared
@@ -1363,7 +1373,7 @@ outside that: the screen asks for as many as fit in their tiles, so a tall scree
 `tiles` names the tiles on the board, comma-separated, such as `figures,activity,pipelines` (ADR 0046): only their
 parts are read and built, and every other part of the answer is `null`. `figures` builds the figures; `activity`,
 `ingestion`, `hostTrends`, `pipelines`, `collectors`, and `databases` build the part of that name; `needs`,
-`applications`, `infrastructure`, `topology`, and `dataFlow` read their own endpoints and build nothing here. A name the catalogue does not
+`applications`, `infrastructure`, `uptime`, `topology`, and `dataFlow` read their own endpoints and build nothing here. A name the catalogue does not
 know is `400`. Without `tiles` every part is built, as before tiles.
 
 Nothing is worked out twice: the figures for services, hosts, and databases are the headers of the three resource
@@ -1551,6 +1561,72 @@ is kept and that does not run now.
   arrived; a child that arrives after its root is not among them. A SQL Server Agent run's steps are read from its job
   history, kept 90 days, as the server's Jobs tab reads them. `status` is `succeeded`, `failed`, `running`, or
   `unknown`.
+
+## Uptime checks: `/api/v1/uptime/checks`
+
+The checks Veyra runs itself and the Windows services agents watch (ADR 0049). They belong to the **Uptime** area:
+reading needs View, adding, changing, and deleting needs Edit. Every list and read keeps to the person's environments
+and `check` blocks, and a check they do not see answers `404`. Every change is written to the audit trail
+(`veyra.uptime.check.created`, `.changed`, `.deleted`).
+
+The window is `from` and `to`, ISO 8601, 24 hours before `to` when `from` is left out and now when `to` is; `400` when
+`from` is not before `to` or the window is longer than 365 days.
+
+### `GET /api/v1/uptime/checks`
+
+Takes `environment`, `state` (`up`, `down`, `waiting`, or `paused`; anything else is a `400`), `q` (the name or target
+holds it, in any case), and the window, which only uptime is read over.
+
+```json
+{ "checks": [ { "id": "0195a000-0000-7000-8000-000000000001", "blockId": "check:production/Shop",
+                "environment": "production", "name": "Shop", "kind": "http",
+                "target": "https://shop.example.com/health", "service": null, "expectStatus": "200-399",
+                "keyword": null, "expectAddress": null, "intervalSeconds": 60, "timeoutSeconds": 10,
+                "failuresToDown": 2, "enabled": true, "onMap": true, "state": "down",
+                "since": "2026-12-01T11:48:00Z", "failures": 14, "lastRunAt": "2026-12-01T11:59:30Z", "lastMs": null,
+                "lastDetail": "Status 503, expected 200-399", "certificateExpiresAt": "2026-12-11T00:00:00Z",
+                "uptime": 0.9917, "createdAt": "2026-11-01T08:00:00Z", "createdBy": "Ana Kovač",
+                "updatedAt": "2026-11-20T08:00:00Z", "updatedBy": "Ana Kovač" } ],
+  "up": 2, "down": 1, "waiting": 1, "paused": 1 }
+```
+
+- **Order.** Down first, then waiting, up, and paused, each by name.
+- **The counts** cover the checks of the environments and search asked for, whatever `state` asked for, so the
+  screen's figures keep their numbers.
+- **`uptime`.** The share of the window without an outage, counted from when the check was added; `null` for a check
+  added after the window.
+- **`kind`.** `http`, `tcp`, `dns`, `ping`, or `windows-service`. A Windows service's `target` is its host, and
+  `service` its name; it has no interval and is down after one stop.
+
+### `GET /api/v1/uptime/checks/{id}`
+
+One check with its uptime over the window and its response time in steps: `stepSeconds` is whole minutes, at least the
+check's interval, at most 240 steps; each step has `at`, `ms` (the average of the runs that answered, `null` for none),
+`runs`, and `failed`. `outages` counts those that overlap the window.
+
+### `GET /api/v1/uptime/checks/{id}/outages` and `/results`
+
+Parts of the Advanced view: a team kept to the Simple view gets `403`.
+
+- **`/outages`** takes the window and lists at most 200 outages that overlap it, newest first: `startedAt`, `endedAt`
+  (`null` while still down), `seconds`, and `detail`.
+- **`/results`** takes `limit` (1 to 200, 50 by default) and `before`, the `next` of the page before, and lists runs
+  newest first: `at`, `ok`, `ms`, and `detail`. A Windows service's results are its events.
+
+### `POST /api/v1/uptime/checks`, `PUT /api/v1/uptime/checks/{id}`, `DELETE /api/v1/uptime/checks/{id}`
+
+`POST` adds a check (`201`) and `PUT` replaces its settings (`200`); both take the fields of the list above that an
+Editor sets: `environment`, `name`, `kind`, `target`, `service`, `expectStatus`, `keyword`, `expectAddress`,
+`intervalSeconds` (20 to 3,600, 60 by default), `timeoutSeconds` (1 to 60 and below the interval, 10 by default),
+`failuresToDown` (1 to 10, 2 by default), `enabled` (on by default), and `onMap` (off by default).
+
+- **`400`** is a validation problem whose `errors` say, per field, what to change.
+- **`409`** when another check of the environment has the name, in any case.
+- **`404`** when the person's teams do not see the environment or the check's block, before or after the change.
+- **Pausing.** `enabled: false` pauses the check and ends an open outage; switching it on again, or checking something
+  else, makes it wait for its next run. Every change starts the failures in a row again.
+
+`DELETE` removes the check with its results and outages (`204`); its open alerts resolve with the next rule run.
 
 ## Alerts: `GET /api/v1/alerts`
 

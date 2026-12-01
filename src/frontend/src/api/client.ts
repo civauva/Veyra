@@ -134,6 +134,13 @@ import type {
   TraceService,
   TracesPage,
   TracesSummary,
+  CheckInput,
+  CheckOutage,
+  CheckResultPage,
+  UptimeCheck,
+  UptimeCheckDetail,
+  UptimeCheckList,
+  UptimeQuery,
 } from "./types";
 import type { LookId } from "./looks";
 import { displayZone } from "../time/zone";
@@ -952,6 +959,63 @@ export const api = {
     request<JobDetails>(`/api/v1/jobs/${encodeURIComponent(id)}?${new URLSearchParams(window).toString()}`, {
       signal,
     }),
+
+  /** The uptime checks, down first, filtered and counted on the server, with their uptime over a window (ADR 0049). */
+  uptimeChecks: (query: UptimeQuery, signal?: AbortSignal) => {
+    const params = new URLSearchParams({ from: query.from, to: query.to });
+
+    if (query.environment) {
+      params.set("environment", query.environment);
+    }
+
+    if (query.state) {
+      params.set("state", query.state);
+    }
+
+    if (query.q.trim()) {
+      params.set("q", query.q.trim());
+    }
+
+    return request<UptimeCheckList>(`/api/v1/uptime/checks?${params.toString()}`, { signal });
+  },
+
+  /** One uptime check with its uptime and response time over a window; 404 for one unknown or out of scope. */
+  uptimeCheck: (id: string, window: { from: string; to: string }, signal?: AbortSignal) =>
+    request<UptimeCheckDetail>(
+      `/api/v1/uptime/checks/${encodeURIComponent(id)}?${new URLSearchParams(window).toString()}`,
+      { signal },
+    ),
+
+  /** A check's outages that overlap a window, the newest first; a part of the Advanced view. */
+  uptimeOutages: (id: string, window: { from: string; to: string }, signal?: AbortSignal) =>
+    request<CheckOutage[]>(
+      `/api/v1/uptime/checks/${encodeURIComponent(id)}/outages?${new URLSearchParams(window).toString()}`,
+      { signal },
+    ),
+
+  /** A page of a check's results, the newest first; a part of the Advanced view. */
+  uptimeResults: (id: string, before: string | null, signal?: AbortSignal) => {
+    const params = new URLSearchParams({ limit: "50" });
+
+    if (before) {
+      params.set("before", before);
+    }
+
+    return request<CheckResultPage>(`/api/v1/uptime/checks/${encodeURIComponent(id)}/results?${params.toString()}`, {
+      signal,
+    });
+  },
+
+  /** Adds an uptime check; a 400 carries `errors` per field. */
+  createCheck: (input: CheckInput) => request<UptimeCheck>("/api/v1/uptime/checks", { method: "POST", body: input }),
+
+  /** Changes, pauses, or resumes an uptime check. */
+  updateCheck: (id: string, input: CheckInput) =>
+    request<UptimeCheck>(`/api/v1/uptime/checks/${encodeURIComponent(id)}`, { method: "PUT", body: input }),
+
+  /** Deletes an uptime check with its history. */
+  deleteCheck: (id: string) =>
+    request<undefined>(`/api/v1/uptime/checks/${encodeURIComponent(id)}`, { method: "DELETE" }),
 
   /** The ignores that hold, of one rule or one target, the newest first (ADR 0031). */
   alertIgnores: (filter: { rule?: AlertRule; kind?: BlockKind; name?: string }, signal?: AbortSignal) => {

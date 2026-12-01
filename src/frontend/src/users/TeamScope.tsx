@@ -154,7 +154,9 @@ export function TeamScope({ draft, catalog, readOnly, onEnvironments, onBlocks }
   }
 
   // A typed entry in the server's own form is taken as it is; the server checks it.
-  const typed = /^(service|database|external|host|container|agent):[^:]*:.+$/.test(find.trim()) ? find.trim() : null;
+  const typed = /^(service|database|external|host|container|agent|check):[^:]*:.+$/.test(find.trim())
+    ? find.trim()
+    : null;
 
   return (
     <section className="acc-card acc-scope-card advanced-only" aria-labelledby={titleId}>

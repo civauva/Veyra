@@ -184,6 +184,19 @@ export function nodeFigures(node: TopologyNode, related = 0): { text: string; to
     return { text: "no telemetry", tone: "ok" };
   }
 
+  if (node.kind === "check") {
+    switch (node.check) {
+      case "down":
+        return { text: "down", tone: "bad" };
+      case "waiting":
+        return { text: "waiting for its first run", tone: "warn" };
+      case "paused":
+        return { text: "paused", tone: "ok" };
+      default:
+        return { text: "up", tone: "ok" };
+    }
+  }
+
   if (node.kind === "agent") {
     return {
       text: related > 0 ? `reads ${related} ${related === 1 ? "database" : "databases"}` : "reads no database",

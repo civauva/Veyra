@@ -16,6 +16,7 @@ using Veyra.Alerting.MetricRules;
 using Veyra.Alerting.Notifications;
 using Veyra.Alerting.NPlusOne;
 using Veyra.Alerting.Settings;
+using Veyra.Alerting.Uptime;
 using Veyra.Core;
 using Veyra.Core.Alerts;
 using Veyra.Core.Maintenance;
@@ -83,6 +84,7 @@ public static class AlertingServiceCollectionExtensions
         services.AddSingleton<ErrorRateEvaluator>();
         services.AddSingleton<MetricRuleEvaluator>();
         services.AddSingleton<AgentLossEvaluator>();
+        services.AddSingleton<UptimeEvaluator>();
         services.AddSingleton<NPlusOneFindingStore>();
         services.AddSingleton<NPlusOneEvaluator>();
         services.AddSingleton<IssueAlertEvaluator>();

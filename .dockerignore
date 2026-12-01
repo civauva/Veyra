@@ -23,6 +23,7 @@ integrations
 !integrations/sqlserver/azure-sql-database.yaml
 !integrations/windows/collector.yaml
 !integrations/windows/iis.yaml
+!integrations/windows/services.yaml
 !integrations/linux/collector.yaml
 !integrations/docker/collector.yaml
 !integrations/postgres/collector.yaml

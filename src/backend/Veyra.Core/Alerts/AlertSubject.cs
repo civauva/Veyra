@@ -37,9 +37,14 @@ public sealed record AlertSubject(AlertBlockKind Kind, string Name, string? Part
     /// <returns>The subject.</returns>
     public static AlertSubject Container(string name, string? host) => new(AlertBlockKind.Container, name, host);
 
+    /// <summary>An uptime check (ADR 0049).</summary>
+    /// <param name="name">The check's name, unique within its environment.</param>
+    /// <returns>The subject.</returns>
+    public static AlertSubject Check(string name) => new(AlertBlockKind.Check, name);
+
     /// <summary>
     /// The kind as the API and the database spell it: <c>service</c>, <c>host</c>, <c>database</c>, or
-    /// <c>container</c>.
+    /// <c>container</c>, <c>check</c>.
     /// </summary>
     public string KindName => KindNameOf(Kind);
 
@@ -53,17 +58,20 @@ public sealed record AlertSubject(AlertBlockKind Kind, string Name, string? Part
 
     /// <summary>Spells a kind as the API and the database do.</summary>
     /// <param name="kind">The kind.</param>
-    /// <returns><c>service</c>, <c>host</c>, <c>database</c>, or <c>container</c>.</returns>
+    /// <returns><c>service</c>, <c>host</c>, <c>database</c>, or <c>container</c>, <c>check</c>.</returns>
     public static string KindNameOf(AlertBlockKind kind) => kind switch
     {
         AlertBlockKind.Host => "host",
         AlertBlockKind.Database => "database",
         AlertBlockKind.Container => "container",
+        AlertBlockKind.Check => "check",
         _ => "service",
     };
 
     /// <summary>Reads a kind as the API and the database spell it.</summary>
-    /// <param name="name"><c>service</c>, <c>host</c>, <c>database</c>, or <c>container</c>, in any case.</param>
+    /// <param name="name">
+    /// <c>service</c>, <c>host</c>, <c>database</c>, or <c>container</c>, <c>check</c>, in any case.
+    /// </param>
     /// <param name="kind">The kind, when the name is one.</param>
     /// <returns><see langword="true"/> when the name is a kind.</returns>
     public static bool TryParseKind(string? name, out AlertBlockKind kind)

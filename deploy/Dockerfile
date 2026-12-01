@@ -29,6 +29,7 @@ COPY integrations/sqlserver/probe.yaml integrations/sqlserver/probe.yaml
 COPY integrations/sqlserver/azure-sql-database.yaml integrations/sqlserver/azure-sql-database.yaml
 COPY integrations/windows/collector.yaml integrations/windows/collector.yaml
 COPY integrations/windows/iis.yaml integrations/windows/iis.yaml
+COPY integrations/windows/services.yaml integrations/windows/services.yaml
 COPY integrations/linux/collector.yaml integrations/linux/collector.yaml
 COPY integrations/docker/collector.yaml integrations/docker/collector.yaml
 COPY integrations/postgres/collector.yaml integrations/postgres/collector.yaml

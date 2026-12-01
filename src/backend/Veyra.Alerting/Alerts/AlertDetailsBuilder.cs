@@ -131,6 +131,9 @@ internal sealed class AlertDetailsBuilder(
             case AlertRules.NPlusOne:
                 // The service's screen lists the route's calls, and its traces show the repeats (ADR 0035).
                 break;
+            case AlertRules.UptimeDown or AlertRules.CertificateExpiry:
+                // The check's own page shows its response time, outages, and certificate (ADR 0049).
+                break;
             case AlertRules.NewIssue:
                 // The issue's own page shows its errors and stack trace; the details link to the service.
                 break;

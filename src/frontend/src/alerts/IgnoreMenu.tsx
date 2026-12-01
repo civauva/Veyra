@@ -28,6 +28,7 @@ const targetIcons: Record<BlockKind, NavIconName> = {
   host: "hosts",
   database: "databases",
   container: "hosts",
+  check: "uptime",
 };
 
 /** The room the panel keeps from the screen's edges, and from its button. */

@@ -7,6 +7,7 @@ using Veyra.Alerting.Issues;
 using Veyra.Alerting.MetricRules;
 using Veyra.Alerting.Notifications;
 using Veyra.Alerting.NPlusOne;
+using Veyra.Alerting.Uptime;
 
 namespace Veyra.Alerting;
 
@@ -73,6 +74,17 @@ public sealed class AlertingOptions
     /// The built-in rule for a Veyra agent losing telemetry, bound from <c>Veyra:Alerting:AgentLoss</c> (ADR 0032).
     /// </summary>
     public AgentLossOptions AgentLoss { get; set; } = new();
+
+    /// <summary>
+    /// The rule for an uptime check that is down, bound from <c>Veyra:Alerting:UptimeDown</c> (ADR 0049).
+    /// </summary>
+    public UptimeDownOptions UptimeDown { get; set; } = new();
+
+    /// <summary>
+    /// The rule for an HTTPS check's certificate that expires soon, bound from <c>Veyra:Alerting:CertificateExpiry</c>
+    /// (ADR 0049).
+    /// </summary>
+    public CertificateExpiryOptions CertificateExpiry { get; set; } = new();
 
     /// <summary>
     /// The built-in rule for N+1 queries on a route, bound from <c>Veyra:Alerting:NPlusOne</c> (ADR 0035).

@@ -24,6 +24,9 @@ public enum AccessArea
     /// <summary>Jobs and their runs.</summary>
     Jobs,
 
+    /// <summary>Uptime checks: what Veyra checks itself, and the Windows services it watches (ADR 0049).</summary>
+    Uptime,
+
     /// <summary>Alerts and incidents.</summary>
     Alerts,
 
