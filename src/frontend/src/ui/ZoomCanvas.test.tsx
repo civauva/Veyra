@@ -33,6 +33,27 @@ describe("ZoomCanvas", () => {
     expect(screen.getByRole("button", { name: "Fit" })).toHaveAttribute("aria-pressed", "true");
   });
 
+  it("ZoomCanvas_OpensAt_OpensAtActualSizeWithThePointInTheMiddle", () => {
+    roomOf(400);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(300);
+    // jsdom keeps no scroll, so the scroll set last is recorded.
+    const scrolled = { left: 0, top: 0 };
+    vi.spyOn(Element.prototype, "scrollLeft", "set").mockImplementation((value: number) => {
+      scrolled.left = value;
+    });
+    vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation((value: number) => {
+      scrolled.top = value;
+    });
+    render(
+      <ZoomCanvas label="City" size={{ width: 2000, height: 1200 }} opensAt={{ x: 900, y: 500 }}>
+        {(zoom) => <p>drawn at {zoom}</p>}
+      </ZoomCanvas>,
+    );
+
+    expect(zoomShown()).toBe("100%");
+    expect(scrolled).toEqual({ left: 700, top: 350 });
+  });
+
   it("ZoomCanvas_WideContent_OpensFittedToTheWidth", () => {
     roomOf(500);
     renderDrawing(1000, 400);

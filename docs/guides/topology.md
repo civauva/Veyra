@@ -42,7 +42,8 @@ again.
 - **Group by** system (the default: one band per system, blocks in none below), host (a frame per host, from the
   metrics), or environment. By system, a block with no line on the map takes a free place in its band instead of
   stacking under its column, so the map stays compact. Hosts are such blocks, as their runs-on lines show by
-  environment only.
+  environment only. The choice is kept for you in this browser, and the City look's districts follow it too
+  ([ADR 0052](../adr/0052-one-model-for-map-and-city.md)).
 - A **dashed** edge is a Veyra agent reading a database server, an uptime check watching its service, or a dependency
   someone declared.
 - **Uptime checks** whose owners switched on **Show on the topology map** are blocks of the data column, coloured

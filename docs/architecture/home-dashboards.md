@@ -2,7 +2,8 @@
 
 Status: Forecast implemented on log data in v0.1 (see [What v0.1 implements](#what-v01-implements)). City is being
 built on the topology's one model ([ADR 0052](../adr/0052-one-model-for-map-and-city.md)) as a variant of Console
-([ADR 0053](../adr/0053-city-a-variant-of-console.md)): its read and its frame exist, its city home comes next.
+([ADR 0053](../adr/0053-city-a-variant-of-console.md)): its read, its frame, and its city home exist; see
+[`docs/guides/city.md`](../guides/city.md).
 Decision record: [ADR 0007](../adr/0007-home-dashboards-blocks-and-groups.md).
 
 A home dashboard is the first screen a user sees. Veyra offers several, and each user picks one. Every home draws

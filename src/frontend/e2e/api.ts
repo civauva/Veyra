@@ -35,7 +35,8 @@ import { busyFlow } from "../src/dataflow/testDataFlow";
 import { environmentChoicesOf, stormSnapshot } from "../src/home/testSnapshots";
 import { applyCatalog } from "../src/topology/topologyCatalog";
 import { focusOf, shopCatalog, shopSeen } from "../src/topology/testTopology";
-import { shopCity } from "../src/city/testCity";
+import { cityOf } from "../src/city/testCity";
+import type { CityGroup } from "../src/api/types";
 import { incidentContext, incidentDetails, openIncident, resolvedIncident } from "../src/incidents/testIncidents";
 import {
   branchIntegration,
@@ -845,9 +846,23 @@ export async function answerApi(
 
         return route.fulfill({ json: focus ? focusOf(map, focus) : map });
       }
-      case "/api/v1/city":
-        // The shop as a city (ADR 0052), as the server lays it out.
-        return route.fulfill({ json: shopCity });
+      case "/api/v1/city": {
+        // The shop as a city (ADR 0052), as the server lays it out, by the grouping asked for; a path runs from the
+        // storefront to the block, and a focus answers the block's blast radius.
+        const map = applyCatalog(shopSeen, topologyCatalog);
+        const path = url.searchParams.get("path");
+        const focus = url.searchParams.get("focus");
+        const known = path !== null && map.nodes.some((node) => node.id === path);
+        const city = cityOf(
+          map,
+          (url.searchParams.get("group") ?? "system") as CityGroup,
+          known ? ["service:production:shop-web", path] : null,
+        );
+
+        return route.fulfill({
+          json: focus ? { ...city, model: { ...city.model, focus: focusOf(map, focus).focus } } : city,
+        });
+      }
       case "/api/v1/data-flow":
         // The busy flow of the approved mockup (VEY-125 part 3): the traces queue 91 % full, refusing the Collectors.
         return route.fulfill({ json: busyFlow });

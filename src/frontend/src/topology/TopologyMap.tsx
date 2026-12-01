@@ -31,6 +31,7 @@ import {
   type CardBadge,
 } from "./TopologyParts";
 import { TopologySide } from "./TopologySide";
+import { useGroupBy } from "./useGroupBy";
 import { useTopology } from "./useTopology";
 import { useNarrowScreen, useTopologyEdit } from "./useTopologyEdit";
 import "./topology.css";
@@ -107,7 +108,8 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
   const narrow = useNarrowScreen();
   // Only Admins change the topology (ADR 0047), whatever the server says the role may do.
   const admin = useIsAdmin();
-  const [groupBy, setGroupBy] = useState<GroupBy>("system");
+  // One choice for the map and the city, kept for the person (ADR 0052).
+  const [groupBy, setGroupBy] = useGroupBy();
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
   const [highlight, setHighlight] = useState(true);

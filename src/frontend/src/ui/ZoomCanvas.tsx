@@ -40,6 +40,12 @@ export interface ZoomCanvasProps {
   zoom?: Zoom;
   /** A class for the canvas, for the room its screen gives it. */
   className?: string;
+  /**
+   * A point of the content at 100%, to open there instead of fitted: the canvas opens at its actual size with the
+   * point in its middle, and takes all the height its stylesheet allows. The city does so on a phone, where the whole
+   * city fitted would be too small to read (ADR 0052). Fit and the other buttons work as ever.
+   */
+  opensAt?: { x: number; y: number } | null;
   /** The content, or a function that draws it at a zoom when `size` is given. */
   children: ReactNode | ((zoom: number) => ReactNode);
 }
@@ -90,6 +96,7 @@ export function ZoomCanvas({
   pan = true,
   zoom: given,
   className,
+  opensAt = null,
   children,
 }: ZoomCanvasProps) {
   const own = useZoom();
@@ -103,6 +110,8 @@ export function ZoomCanvas({
   const pinch = useRef<Pinch | null>(null);
   const touches = useRef(new Map<number, { x: number; y: number }>());
   const dragged = useRef(false);
+  // Opening at a point: first the actual size, then the scroll that puts the point in the middle, once.
+  const opening = useRef<"waiting" | "zoomed" | "done">(opensAt ? "waiting" : "done");
 
   const plain = size === null && plainBelow !== undefined && room.width > 0 && room.width < plainBelow;
   // Measured content is laid out at least as wide as the room, so it fills a wide screen and is only ever scaled down.
@@ -121,6 +130,24 @@ export function ZoomCanvas({
     setFit(fit);
     setActive(!plain);
   }, [fit, plain, setFit, setActive]);
+
+  useLayoutEffect(() => {
+    if (opening.current === "waiting" && opensAt && room.width > 0) {
+      opening.current = "zoomed";
+      latest.current.actualSize();
+    }
+  }, [opensAt, room.width]);
+
+  useLayoutEffect(() => {
+    const box = view.current;
+
+    if (opening.current === "zoomed" && box && opensAt && zoom === 1) {
+      opening.current = "done";
+      box.scrollLeft = Math.max(0, opensAt.x - box.clientWidth / 2);
+      box.scrollTop = Math.max(0, opensAt.y - box.clientHeight / 2);
+    }
+    // The room is a dependency too: before it is measured the zoom may already be 1, and it changes nothing then.
+  }, [opensAt, zoom, room.width]);
 
   // The room: the canvas's width, and the most height its stylesheet allows, read again as the window changes.
   useLayoutEffect(() => {
@@ -208,7 +235,7 @@ export function ZoomCanvas({
     return <div className={["zc", "plain", className].filter(Boolean).join(" ")}>{children as ReactNode}</div>;
   }
 
-  const height = boxHeight(natural, fit, room.limit);
+  const height = opensAt && Number.isFinite(room.limit) ? room.limit : boxHeight(natural, fit, room.limit);
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)) {
       return;

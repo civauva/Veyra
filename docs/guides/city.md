@@ -1,0 +1,70 @@
+# The City look
+
+City is the third look of Veyra, next to Console and Forecast
+([ADR 0053](../adr/0053-city-a-variant-of-console.md)). It shows every system of the estate as a building, in
+districts, with the calls between them running along the streets. Behind the city are Console's screens.
+
+Pick it under **Account → Look**. An Admin may make it the default under **Settings → Appearance**.
+
+## The frame
+
+- **On a wide desktop** (1440 pixels and wider), one top bar holds:
+  - **City**, the home;
+  - **Observe**, **Resources**, **Respond**, and **Manage** as menus;
+  - Console's controls: environment, search, time range, refresh, Live, Simple or Advanced, alerts, help, and you.
+
+  Manage ends with whether Veyra answers and its version, which opens what is new.
+- **On smaller screens**, the menu button opens the same menu as a drawer.
+- **The skyline** runs under the bar on every screen but the city itself. It shows the city from the street and how
+  many systems are on fire, glowing, and calm. Click it to go back to the city.
+
+## Reading the city
+
+The city is drawn from the same model as the dependency map
+([ADR 0052](../adr/0052-one-model-for-map-and-city.md)). It groups and connects things the same way the map does.
+
+| What you see | What it means |
+| --- | --- |
+| A district | One system, host, or environment: the same grouping as the map, chosen in Advanced |
+| A building's shape | Its kind: a tower for a service, a drum for a database, a low block for a host, a mast for an uptime check, a kiosk for a Veyra agent |
+| Beyond the city limits | Blocks outside the estate, such as a payment provider |
+| Height | Calls per second |
+| Lit windows | How busy it is, against the busiest block |
+| Fire | A warning is open on it |
+| Glow | A caution is open on it |
+| Moving lights on a street | Calls between two districts, red where they fail |
+| A numbered badge | The alert's number in Needs you |
+| The red line | The way of the chosen alert, from the users to its cause |
+
+- **The pointer, or the Tab key,** on a building shows its calls, errors, p95, and open alerts.
+- **A click, or Enter,** opens its drawer, which shows:
+  - what it depends on and what calls it;
+  - what would break if it failed;
+  - the way to its own screen.
+
+  Escape closes the drawer.
+- **The city opens fitted to its box.** Zoom with the buttons, Ctrl or ⌘ with the wheel, a pinch, or + and − from
+  the keyboard. Drag to move it.
+- **On a phone** it opens at full size on the building of the first alert, under Needs you.
+
+## Needs you
+
+- The open alerts are listed warnings first, numbered as the bell counts them.
+- The first is chosen when the city opens. Choose another to draw its way.
+- The chosen alert says what its rule means, and links to how to fix it and to the alert itself.
+
+## Simple and Advanced
+
+- **Simple** shows:
+  - how many systems are on fire, glowing, and calm;
+  - four figures from the Overview;
+  - the city, without Veyra's agents, declared blocks, or the streets' rates;
+  - Needs you.
+- **Advanced** adds:
+  - the other four figures;
+  - the choice of districts by system, host, or environment, which the dependency map shares;
+  - the list of districts with their health;
+  - the rates on the busiest streets;
+  - the legend;
+  - Veyra's agents;
+  - blocks seen in the last 7 days but not in the range, drawn as dashed outlines.

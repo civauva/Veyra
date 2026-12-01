@@ -1,0 +1,102 @@
+import { expect, test, type Page } from "@playwright/test";
+
+import type { HomeSnapshot } from "../src/api/types";
+import { stormSnapshot } from "../src/home/testSnapshots";
+import { answerApi } from "./api";
+
+/** The storm, its first alert on the shop's orders-api, so the city has a building to burn and a way to draw. */
+const shopStorm: HomeSnapshot = {
+  ...stormSnapshot,
+  alerts: stormSnapshot.alerts.map((alert) =>
+    alert.name === "payments-gateway"
+      ? { ...alert, block: "service:production/orders-api", name: "orders-api", service: "orders-api" }
+      : alert,
+  ),
+};
+
+/** Whether the page scrolls sideways. */
+async function overflows(page: Page): Promise<boolean> {
+  return page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+}
+
+test.describe("City home (VEY-154, ADR 0052)", () => {
+  test("draws the city with the first alert's way, its badges, and the figures", async ({ page }, testInfo) => {
+    await answerApi(page, { look: "city", home: shopStorm });
+    await page.goto("/");
+
+    const city = page.getByRole("group", { name: /^The city by system:/ });
+    await expect(city).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("on fire");
+    await expect(page.getByRole("region", { name: "Figures" })).toBeVisible();
+    await expect(page.locator(".cm-path-line")).toHaveCount(1);
+    await expect(page.locator(".cm-badge")).not.toHaveCount(0);
+    expect(await overflows(page)).toBe(false);
+
+    await page.screenshot({ path: testInfo.outputPath("city-home.png"), animations: "disabled", fullPage: true });
+  });
+
+  test("opens a building's drawer from the city, and Escape closes it", async ({ page }) => {
+    await answerApi(page, { look: "city", home: shopStorm });
+    await page.goto("/");
+
+    await page.getByRole("button", { name: /^orders-api, Service/ }).click();
+    const drawer = page.getByRole("dialog", { name: /^orders-api/ });
+    await expect(drawer.getByRole("region", { name: "Depends on" })).toContainText("payments-api");
+    await expect(drawer.getByRole("region", { name: "If it fails" })).toContainText("shop-web");
+
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+  });
+
+  test("reaches every building with the keyboard and says its values", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === "phone", "Phones have no keyboard to tab with.");
+    await answerApi(page, { look: "city", home: shopStorm });
+    await page.goto("/");
+
+    await page.getByRole("button", { name: /^shop-web,/ }).focus();
+    await expect(page.getByRole("status").filter({ hasText: "shop-web" })).toContainText("Calls");
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("dialog", { name: /^shop-web/ })).toBeVisible();
+  });
+
+  test("groups the districts by host in the Advanced view, with their health", async ({ page }, testInfo) => {
+    await answerApi(page, { look: "city", view: "advanced", home: shopStorm });
+    await page.goto("/");
+
+    await page.getByRole("group", { name: "Districts by" }).getByRole("button", { name: "Host" }).click();
+    await expect(page.getByRole("group", { name: /^The city by host:/ })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Districts · by host" })).toContainText("No host");
+    expect(await overflows(page)).toBe(false);
+
+    await page.screenshot({
+      path: testInfo.outputPath("city-home-advanced.png"),
+      animations: "disabled",
+      fullPage: true,
+    });
+  });
+
+  test("draws the city at night in the dark theme", async ({ page }, testInfo) => {
+    await answerApi(page, { look: "city", view: "advanced", home: shopStorm });
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.goto("/");
+
+    await expect(page.locator(".cm-bld.ok .cm-top").first()).toHaveCSS("fill", "rgb(52, 66, 94)");
+    await page.screenshot({ path: testInfo.outputPath("city-home-night.png"), animations: "disabled", fullPage: true });
+  });
+
+  test("opens the city at 100% on the first alert on a phone, under Needs you", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "phone", "Larger screens open the city fitted.");
+    await answerApi(page, { look: "city", home: shopStorm });
+    await page.goto("/");
+
+    await expect(page.getByRole("group", { name: "Zoom" }).locator(".zc-zoom")).toHaveText("100%");
+    const needs = await page.getByRole("region", { name: "Needs you" }).boundingBox();
+    const city = await page.getByRole("region", { name: "The city" }).boundingBox();
+    expect(needs && city && needs.y < city.y).toBe(true);
+
+    await page.getByRole("region", { name: "The city" }).screenshot({
+      path: testInfo.outputPath("city-home-phone-city.png"),
+      animations: "disabled",
+    });
+  });
+});

@@ -11,6 +11,39 @@
   --city-fire: #e39393;
   --city-glow: #e5bd70;
   --city-light: #5d83b4;
+  /* The city by day (ADR 0052): the drawing's ground, plots, faces, windows, and lights. */
+  --city-street: #eef3f9;
+  --city-lane: rgba(11, 21, 37, 0.16);
+  --city-plot: #dbe4ef;
+  --city-plot-edge: rgba(11, 21, 37, 0.1);
+  --city-limit: rgba(11, 21, 37, 0.3);
+  --city-ink: rgba(11, 21, 37, 0.42);
+  --city-ink-strong: #334155;
+  --city-ok-top: #ffffff;
+  --city-ok-left: #dfe7f1;
+  --city-ok-right: #c6d3e3;
+  --city-warn-top: #fbd5d5;
+  --city-warn-left: #f0aeae;
+  --city-warn-right: #e39393;
+  --city-caut-top: #fbe7c2;
+  --city-caut-left: #f1d196;
+  --city-caut-right: #e5bd70;
+  --city-out-top: #f3f6fa;
+  --city-out-left: #e1e7ef;
+  --city-out-right: #cfd8e4;
+  --city-window: #c3d0e0;
+  --city-lit: #5d83b4;
+  --city-lit-warn: #c43535;
+  --city-lit-caut: #9a650f;
+  --city-glow-fire: rgba(210, 60, 60, 0.28);
+  --city-glow-caution: rgba(214, 140, 20, 0.24);
+  --city-traffic: #0066ef;
+  --city-red: #d23c3c;
+  --city-glow-line: #c98a12;
+  --city-outline: rgba(11, 21, 37, 0.14);
+  --city-roof: #b7c5d8;
+  --city-badge-caution: #e5a118;
+  --city-rate-bg: #ffffff;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -21,6 +54,38 @@
     --city-fire: #7d2c3c;
     --city-glow: #705624;
     --city-light: #ffd27a;
+    --city-street: #0b1423;
+    --city-lane: rgba(148, 180, 220, 0.22);
+    --city-plot: #132036;
+    --city-plot-edge: rgba(148, 180, 220, 0.16);
+    --city-limit: rgba(148, 180, 220, 0.35);
+    --city-ink: rgba(170, 190, 215, 0.55);
+    --city-ink-strong: #c9d6e6;
+    --city-ok-top: #34425e;
+    --city-ok-left: #242f48;
+    --city-ok-right: #1b2439;
+    --city-warn-top: #7d2c3c;
+    --city-warn-left: #5f1f2e;
+    --city-warn-right: #4b1825;
+    --city-caut-top: #705624;
+    --city-caut-left: #57421b;
+    --city-caut-right: #443314;
+    --city-out-top: #2b3447;
+    --city-out-left: #20283a;
+    --city-out-right: #19202f;
+    --city-window: #1c2741;
+    --city-lit: #ffd27a;
+    --city-lit-warn: #ff8a8a;
+    --city-lit-caut: #ffcc5c;
+    --city-glow-fire: rgba(239, 68, 68, 0.5);
+    --city-glow-caution: rgba(245, 185, 66, 0.34);
+    --city-traffic: #05d8f4;
+    --city-red: #ef4444;
+    --city-glow-line: #f5b942;
+    --city-outline: rgba(148, 180, 220, 0.13);
+    --city-roof: #46557a;
+    --city-badge-caution: #f5b942;
+    --city-rate-bg: #0b1525;
   }
 }
 
@@ -31,6 +96,38 @@
   --city-fire: #7d2c3c;
   --city-glow: #705624;
   --city-light: #ffd27a;
+  --city-street: #0b1423;
+  --city-lane: rgba(148, 180, 220, 0.22);
+  --city-plot: #132036;
+  --city-plot-edge: rgba(148, 180, 220, 0.16);
+  --city-limit: rgba(148, 180, 220, 0.35);
+  --city-ink: rgba(170, 190, 215, 0.55);
+  --city-ink-strong: #c9d6e6;
+  --city-ok-top: #34425e;
+  --city-ok-left: #242f48;
+  --city-ok-right: #1b2439;
+  --city-warn-top: #7d2c3c;
+  --city-warn-left: #5f1f2e;
+  --city-warn-right: #4b1825;
+  --city-caut-top: #705624;
+  --city-caut-left: #57421b;
+  --city-caut-right: #443314;
+  --city-out-top: #2b3447;
+  --city-out-left: #20283a;
+  --city-out-right: #19202f;
+  --city-window: #1c2741;
+  --city-lit: #ffd27a;
+  --city-lit-warn: #ff8a8a;
+  --city-lit-caut: #ffcc5c;
+  --city-glow-fire: rgba(239, 68, 68, 0.5);
+  --city-glow-caution: rgba(245, 185, 66, 0.34);
+  --city-traffic: #05d8f4;
+  --city-red: #ef4444;
+  --city-glow-line: #f5b942;
+  --city-outline: rgba(148, 180, 220, 0.13);
+  --city-roof: #46557a;
+  --city-badge-caution: #f5b942;
+  --city-rate-bg: #0b1525;
 }
 
 /* ---- The frame: one column, the top bar holding the menu ---- */

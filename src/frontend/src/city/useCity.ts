@@ -22,8 +22,13 @@ export interface CityOptions {
 
 /** What {@link useCity} gives a screen. */
 export interface CityState {
-  /** The city, or null before the first answer. */
+  /**
+   * The city, or null before the first answer. While a new grouping, focus, or path is read, the last city stays, so
+   * the drawing does not blink.
+   */
   data: City | null;
+  /** Whether the city shown was read for another grouping, focus, path, range, or environment. */
+  stale: boolean;
   /** Why the latest read failed, or null. */
   error: string | null;
 }
@@ -105,5 +110,9 @@ export function useCity(options: CityOptions = {}, shell?: Pick<ShellContext, "s
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, enabled, tick]);
 
-  return { data: enabled && answer?.key === key ? answer.data : null, error: enabled ? error : null };
+  return {
+    data: enabled ? (answer?.data ?? null) : null,
+    stale: answer?.key !== key,
+    error: enabled ? error : null,
+  };
 }

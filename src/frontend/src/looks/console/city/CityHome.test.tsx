@@ -1,0 +1,214 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { historySummary } from "../../../alerts/testAlertHistory";
+import type * as client from "../../../api/client";
+import { api } from "../../../api/client";
+import type { Role } from "../../../api/types";
+import { App } from "../../../app/App";
+import { environmentChoicesOf, stormSnapshot } from "../../../home/testSnapshots";
+import { overview } from "../../../metrics/testMetrics";
+import { SessionProvider } from "../../../session/SessionProvider";
+import { shopTopology } from "../../../topology/testTopology";
+import { shopCity } from "../../../city/testCity";
+import { overview as overviewRead } from "../../../overview/testOverview";
+
+vi.mock("../../../api/client", async (importOriginal) => {
+  const original = await importOriginal<typeof client>();
+
+  return {
+    ...original,
+    api: {
+      alertIgnores: vi.fn(),
+      setupStatus: vi.fn(),
+      currentSession: vi.fn(),
+      signOut: vi.fn(),
+      singleSignOnOffer: vi.fn(() => Promise.resolve({ enabled: false, name: "Microsoft" })),
+      home: vi.fn(),
+      topology: vi.fn(),
+      city: vi.fn(),
+      overview: vi.fn(),
+      homeEnvironments: vi.fn(),
+      searchLogs: vi.fn(),
+      summarizeLogs: vi.fn(),
+      metricsOverview: vi.fn(),
+      alerts: vi.fn(),
+      alertSummary: vi.fn(),
+      agentsSummary: vi.fn(),
+      about: vi.fn(),
+      releases: vi.fn(),
+      search: vi.fn(),
+      savedViews: vi.fn(),
+      parseLogQuery: vi.fn(),
+      databaseOverview: vi.fn(),
+      databaseBackups: vi.fn(),
+    },
+  };
+});
+
+/** A person who picked City. */
+function sessionAs(role: Role) {
+  return {
+    id: "1",
+    email: "dana@example.com",
+    displayName: "Dana Kim",
+    role,
+    timeZone: "UTC",
+    look: { chosen: "city", default: "console", mayChoose: true },
+  };
+}
+
+function renderAt(path: string) {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <SessionProvider>
+        <App />
+      </SessionProvider>
+    </MemoryRouter>,
+  );
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  vi.mocked(api.currentSession).mockResolvedValue(sessionAs("Viewer"));
+  vi.mocked(api.home).mockResolvedValue(stormSnapshot);
+  vi.mocked(api.topology).mockResolvedValue(shopTopology);
+  vi.mocked(api.city).mockResolvedValue(shopCity);
+  vi.mocked(api.overview).mockResolvedValue(overviewRead);
+  vi.mocked(api.alertIgnores).mockResolvedValue([]);
+  vi.mocked(api.homeEnvironments).mockImplementation((search) =>
+    Promise.resolve(environmentChoicesOf(stormSnapshot.environments, search)),
+  );
+  vi.mocked(api.searchLogs).mockResolvedValue({ items: [], nextCursor: null });
+  vi.mocked(api.summarizeLogs).mockResolvedValue({
+    bucketSeconds: 120,
+    buckets: [],
+    services: [],
+    total: 0,
+    errors: 0,
+  });
+  vi.mocked(api.metricsOverview).mockResolvedValue(overview);
+  vi.mocked(api.alerts).mockResolvedValue({ items: [], next: null });
+  vi.mocked(api.alertSummary).mockResolvedValue(historySummary);
+  vi.mocked(api.savedViews).mockResolvedValue([]);
+  vi.mocked(api.about).mockResolvedValue({ version: "0.4.1", build: "aaaaaaaaaaaa" });
+  vi.mocked(api.releases).mockResolvedValue([
+    {
+      version: "0.4.1",
+      date: "2026-11-27",
+      summary: "Drill-in tiles and release notes.",
+      sections: [{ title: "Added", items: ["Tiles open their details."] }],
+    },
+  ]);
+  vi.mocked(api.parseLogQuery).mockResolvedValue({ terms: [] });
+  // The server screen's reads stay pending: the menu is what these tests look at.
+  vi.mocked(api.databaseOverview).mockReturnValue(new Promise(() => undefined));
+  vi.mocked(api.databaseBackups).mockReturnValue(new Promise(() => undefined));
+  vi.mocked(api.search).mockImplementation((query) =>
+    Promise.resolve({
+      query,
+      services: {
+        items: [{ kind: "service", name: "Payments.API", health: "Caution", detail: "742 ms p95" }],
+        partial: false,
+      },
+      hosts: { items: [], partial: false },
+      databases: {
+        items: [
+          {
+            kind: "database",
+            name: "PaymentsDB",
+            engine: "microsoft.sql_server",
+            server: "SQL-PROD-01",
+            detail: "22 GB",
+          },
+        ],
+        partial: false,
+      },
+      traces: { items: [], partial: false },
+      logs: { count: 4812, partial: false },
+    }),
+  );
+  vi.mocked(api.agentsSummary).mockResolvedValue({
+    sqlServers: 3,
+    postgresServers: 1,
+    needLook: 0,
+    agents: 4,
+    agentsOnline: 3,
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+/** The last City read asked for, as its query. */
+function lastCityRead(): URLSearchParams {
+  const calls = vi.mocked(api.city).mock.calls;
+
+  return calls[calls.length - 1]?.[0] ?? new URLSearchParams();
+}
+
+describe("City home", () => {
+  it("CityHome_Header_SaysHowManyBurnGlowAndAreCalm_WithTheFigures", async () => {
+    renderAt("/");
+
+    const heading = await screen.findByRole("heading", { level: 1 });
+    await waitFor(() => expect(heading).toHaveTextContent("2 on fire"));
+    expect(heading).toHaveTextContent("2 glowing");
+    expect(heading).toHaveTextContent(/\d+ calm/);
+    expect(await screen.findByRole("region", { name: "Figures" })).toBeVisible();
+  });
+
+  it("CityHome_NeedsYou_DrawsTheWayOfTheFirstAlert_AndAnotherWhenChosen", async () => {
+    renderAt("/");
+
+    const needs = await screen.findByRole("region", { name: "Needs you" });
+    await waitFor(() => expect(lastCityRead().get("path")).toBe("service:production:payments-gateway"));
+    expect(within(needs).getByRole("link", { name: "What it means and how to fix it →" })).toBeVisible();
+
+    await userEvent.click(within(needs).getByRole("button", { name: /^billing-worker/ }));
+    await waitFor(() => expect(lastCityRead().get("path")).toBe("service:production:billing-worker"));
+    expect(within(needs).getByRole("button", { name: /^billing-worker/ })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("CityHome_Building_OpensItsDrawerWithItsDependencies_AndEscapeClosesIt", async () => {
+    renderAt("/");
+
+    await userEvent.click(await screen.findByRole("button", { name: /^orders-api, Service/ }));
+    const drawer = await screen.findByRole("dialog", { name: /^orders-api/ });
+
+    expect(within(drawer).getByRole("region", { name: "Depends on" })).toHaveTextContent("payments-api");
+    expect(within(drawer).getByRole("region", { name: "Called by" })).toHaveTextContent("shop-web");
+    expect(within(drawer).getByRole("link", { name: "Open orders-api" })).toHaveAttribute(
+      "href",
+      "/metrics/services/orders-api?environment=production",
+    );
+    await waitFor(() => expect(lastCityRead().get("focus")).toBe("service:production:orders-api"));
+
+    fireEvent.keyDown(drawer, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: /^orders-api/ })).not.toBeInTheDocument();
+  });
+
+  it("CityHome_Simple_ReadsTheSimpleCity_AndMarksTheAdvancedParts", async () => {
+    const { container } = renderAt("/");
+
+    await screen.findByRole("group", { name: /^The city by system:/ });
+    expect(lastCityRead().get("view")).toBe("simple");
+    expect(container.querySelector(".ch")).toHaveAttribute("data-view", "simple");
+    expect(screen.getByRole("group", { name: "Districts by" })).toHaveClass("advanced-only");
+    expect(screen.getByRole("region", { name: /^Districts/ })).toHaveClass("advanced-only");
+  });
+
+  it("CityHome_Advanced_GroupsByHost_ForTheMapToo", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    renderAt("/");
+
+    await userEvent.click(await screen.findByRole("button", { name: "Host" }));
+
+    await waitFor(() => expect(lastCityRead().get("group")).toBe("host"));
+    expect(lastCityRead().get("view")).toBe("advanced");
+    expect(localStorage.getItem("veyra.topology.groupBy")).toBe("host");
+  });
+});

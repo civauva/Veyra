@@ -13,6 +13,7 @@ import { overview } from "../../../metrics/testMetrics";
 import { SessionProvider } from "../../../session/SessionProvider";
 import { shopTopology } from "../../../topology/testTopology";
 import { shopCity } from "../../../city/testCity";
+import { overview as overviewRead } from "../../../overview/testOverview";
 
 vi.mock("../../../api/client", async (importOriginal) => {
   const original = await importOriginal<typeof client>();
@@ -28,6 +29,7 @@ vi.mock("../../../api/client", async (importOriginal) => {
       home: vi.fn(),
       topology: vi.fn(),
       city: vi.fn(),
+      overview: vi.fn(),
       homeEnvironments: vi.fn(),
       searchLogs: vi.fn(),
       summarizeLogs: vi.fn(),
@@ -74,6 +76,7 @@ beforeEach(() => {
   vi.mocked(api.home).mockResolvedValue(stormSnapshot);
   vi.mocked(api.topology).mockResolvedValue(shopTopology);
   vi.mocked(api.city).mockResolvedValue(shopCity);
+  vi.mocked(api.overview).mockResolvedValue(overviewRead);
   vi.mocked(api.alertIgnores).mockResolvedValue([]);
   vi.mocked(api.homeEnvironments).mockImplementation((search) =>
     Promise.resolve(environmentChoicesOf(stormSnapshot.environments, search)),
@@ -185,12 +188,11 @@ describe("The City shell", () => {
     expect(skyline).toHaveAttribute("href", "/");
   });
 
-  it("CityShell_TheCityItself_HasNoSkylineAndReadsNoCity", async () => {
+  it("CityShell_TheCityItself_DrawsTheCityWithoutTheSkyline", async () => {
     renderAt("/");
 
-    await screen.findByRole("navigation", { name: "Main" });
+    expect(await screen.findByRole("group", { name: /^The city by system:/ })).toBeVisible();
     expect(screen.queryByRole("link", { name: /^The city:/ })).not.toBeInTheDocument();
-    expect(api.city).not.toHaveBeenCalled();
   });
 
   it("CityShell_WhileDrawn_SwitchesThePageToTheCitysColours", async () => {

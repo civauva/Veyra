@@ -1,0 +1,353 @@
+import { useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router";
+
+import { alertFixPath } from "../../../alerts/rulePath";
+import { formatMeasure, ruleSentence, ruleSummary, subjectLabel } from "../../../alerts/ruleWords";
+import type { City, CityDistrict, HomeAlert } from "../../../api/types";
+import { useShell } from "../../../app/shellContext";
+import { CityDrawer } from "../../../city/CityDrawer";
+import { CityMap, rateWords, type CityTip } from "../../../city/CityMap";
+import { badgesOf, cityBounds, nodeOfAlert, project } from "../../../city/iso";
+import { useCity } from "../../../city/useCity";
+import { useCityFigures } from "../../../city/useCityFigures";
+import { formatAge } from "../../../home/homeFormat";
+import { Figures } from "../../../overview/OverviewTiles";
+import "../../../overview/overview.css";
+import { carryTime } from "../../../time/carryTime";
+import type { GroupBy } from "../../../topology/topologyLayout";
+import { useGroupBy } from "../../../topology/useGroupBy";
+import { HelpTip } from "../../../ui/HelpTip";
+import { ScreenBar } from "../../../ui/ScreenBar";
+import { ZoomCanvas } from "../../../ui/ZoomCanvas";
+import { useViewMode } from "../../../ui/ViewToggle";
+import { useConsoleForm } from "../useConsoleForm";
+import "./cityHome.css";
+
+/** The groupings of the districts, in words. */
+const groupings: { value: GroupBy; label: string }[] = [
+  { value: "system", label: "System" },
+  { value: "host", label: "Host" },
+  { value: "environment", label: "Environment" },
+];
+
+/**
+ * City's home (VEY-154, ADR 0052): the estate as a city.
+ *
+ * - The header says how many blocks are on fire, glowing, and calm, with the Overview's figures: four in Simple and
+ *   eight in Advanced.
+ * - The city, on the zoom canvas, shows the selected alert's way from the users in red. Every building opens its
+ *   drawer, and the pointer and the keyboard show its values.
+ * - Needs you lists the open alerts as the bell numbers them. Choosing one draws its way.
+ * - Advanced adds the choice of districts (by system, host, or environment, shared with the map), the districts with
+ *   their health, the streets' rates, and the legend.
+ *
+ * On a phone, Needs you comes first, and the city opens at 100% on the first alert's building.
+ */
+export function CityHome() {
+  const { status } = useShell();
+  const [mode] = useViewMode();
+  const advanced = mode === "advanced";
+  const [groupBy, setGroupBy] = useGroupBy();
+  const phone = useConsoleForm() === "drawer";
+  const alerts = useMemo(
+    () =>
+      (status.snapshot?.alerts ?? [])
+        .filter((alert) => alert.n !== null)
+        .sort((one, other) => (one.n ?? 0) - (other.n ?? 0)),
+    [status.snapshot],
+  );
+  const [chosen, setChosen] = useState<string | null>(null);
+  const alert = alerts.find((one) => one.id === chosen) ?? alerts[0] ?? null;
+  const pathNode = alert && alert.kind !== "host" ? nodeOfAlert(alert) : null;
+  const [selected, setSelected] = useState<string | null>(null);
+  const { data: city, error } = useCity({ group: groupBy, path: pathNode, focus: selected });
+  const figures = useCityFigures();
+  const badges = useMemo(() => badgesOf(alerts), [alerts]);
+  const [tip, setTip] = useState<CityTip | null>(null);
+  const building = city?.buildings.find((one) => one.nodeId === selected) ?? null;
+
+  return (
+    <main className="ch" data-view={mode}>
+      <ScreenBar trail={[{ label: "City" }]} view />
+      <header className="ch-head">
+        <div className="ch-title">
+          <p className="ch-where">
+            <b>{status.environment ?? "Every environment"}</b> · the city
+          </p>
+          <h1>
+            <Count value={city?.warnings} words="on fire" tone="fire" />
+            <Count value={city?.cautions} words="glowing" tone="glow" />
+            <Count value={city?.calm} words="calm" tone="calm" />
+            <HelpTip label="The city">
+              Every system is a building in its district: its shape is its kind, its height its calls, and its lit
+              windows how busy it is. A warning burns and a caution glows. The calls between districts run along the
+              streets, and the red line is the way of the chosen alert from the users to its cause.
+            </HelpTip>
+          </h1>
+        </div>
+        <div className="ch-figures">
+          <Figures overview={figures} />
+        </div>
+      </header>
+
+      <div className="ch-body">
+        <section className="ch-city" aria-label="The city">
+          <div className="ch-city-bar">
+            <div className="ch-seg advanced-only" role="group" aria-label="Districts by">
+              <span className="ch-seg-label">Districts by</span>
+              {groupings.map((one) => (
+                <button
+                  key={one.value}
+                  type="button"
+                  aria-pressed={groupBy === one.value}
+                  onClick={() => setGroupBy(one.value)}
+                >
+                  {one.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          {city && city.buildings.length > 0 ? (
+            <ZoomCanvas
+              label="The city"
+              size={cityBounds(city)}
+              opensAt={phone ? firstAlertPoint(city, alerts) : null}
+              className="ch-canvas"
+            >
+              {(zoom) => (
+                <CityMap
+                  city={city}
+                  zoom={zoom}
+                  badges={badges}
+                  selected={selected}
+                  advanced={advanced}
+                  onSelect={(id) => {
+                    setTip(null);
+                    setSelected((now) => (now === id ? null : id));
+                  }}
+                  onTip={setTip}
+                />
+              )}
+            </ZoomCanvas>
+          ) : (
+            <p className="ch-empty" aria-busy={!city && !error}>
+              {error
+                ? `The city cannot be read: ${error}`
+                : city
+                  ? "Nothing stands in the city yet: send traces or metrics, and every service, database, and host gets its building."
+                  : "Reading the city…"}
+            </p>
+          )}
+          <Legend />
+          {tip && <Tip tip={tip} />}
+          {city && building && <CityDrawer building={building} model={city.model} onClose={() => setSelected(null)} />}
+        </section>
+
+        <aside className="ch-pane">
+          <Needs alerts={alerts} chosen={alert} onChoose={(one) => setChosen(one.id)} />
+          {city && <Districts city={city} />}
+        </aside>
+      </div>
+    </main>
+  );
+}
+
+/** One of the header's counts. */
+function Count({ value, words, tone }: { value: number | undefined; words: string; tone: string }) {
+  return (
+    <span className={`ch-count ${tone}`}>
+      <b>{value ?? "–"}</b> {words}
+    </span>
+  );
+}
+
+/** Props for {@link Needs}. */
+interface NeedsProps {
+  /** The open alerts, numbered as the bell counts them. */
+  alerts: HomeAlert[];
+  /** The alert whose way the city draws. */
+  chosen: HomeAlert | null;
+  /** Draws another alert's way. */
+  onChoose(alert: HomeAlert): void;
+}
+
+/** Needs you: the open alerts, each with its number on its building; the chosen one says what it means. */
+function Needs({ alerts, chosen, onChoose }: NeedsProps) {
+  const [params] = useSearchParams();
+  const now = new Date();
+  const warnings = alerts.filter((alert) => alert.severity === "Warning").length;
+
+  return (
+    <section className="ch-panel ch-needs" aria-labelledby="ch-needs-title">
+      <div className="ch-panel-head">
+        <h2 id="ch-needs-title">Needs you</h2>
+        {warnings > 0 && <span className="ch-pill fire">{warnings} warnings</span>}
+        {alerts.length > warnings && <span className="ch-pill glow">{alerts.length - warnings} cautions</span>}
+        <HelpTip label="Needs you">
+          The open alerts, warnings first, numbered as the bell counts them; each number stands on its building in the
+          city. Choose one to draw its way from the users to its cause in red.
+        </HelpTip>
+      </div>
+      {alerts.length === 0 ? (
+        <p className="ch-empty-line">Nothing needs you: every building is calm.</p>
+      ) : (
+        <ol className="ch-needs-list">
+          {alerts.map((alert) => {
+            const on = alert.id === chosen?.id;
+
+            return (
+              <li key={alert.id} className={`${alert.severity === "Warning" ? "fire" : "glow"}${on ? " on" : ""}`}>
+                <span className="ch-n" aria-hidden="true">
+                  {alert.n}
+                </span>
+                <button type="button" className="ch-needs-what" aria-pressed={on} onClick={() => onChoose(alert)}>
+                  <b>{subjectLabel(alert)}</b>
+                  <small>{ruleSummary(alert.rule, alert.threshold, alert.windowSeconds)}</small>
+                </button>
+                <span className="ch-needs-value">
+                  <b>{formatMeasure(alert.rule, alert.value)}</b>
+                  <small>{formatAge(alert.since, now)}</small>
+                </span>
+                {on && (
+                  <div className="ch-needs-why">
+                    <p>{ruleSentence(alert.rule, alert.severity, alert.threshold, alert.windowSeconds)}</p>
+                    <p className="ch-needs-links">
+                      <Link to={carryTime(alertFixPath(alert.id), params)}>What it means and how to fix it →</Link>
+                      <Link to={carryTime(`/alerts/${alert.id}`, params)}>Open the alert</Link>
+                    </p>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </section>
+  );
+}
+
+/** The districts with their health (Advanced). */
+function Districts({ city }: { city: City }) {
+  return (
+    <section className="ch-panel ch-districts advanced-only" aria-labelledby="ch-districts-title">
+      <div className="ch-panel-head">
+        <h2 id="ch-districts-title">Districts · by {city.group}</h2>
+        <HelpTip label="Districts">
+          Each district is one {city.group === "system" ? "system" : city.group} of the estate, with how many of its
+          blocks are on fire, glowing, and calm. Choose how the city is grouped above it; the dependency map groups the
+          same way.
+        </HelpTip>
+      </div>
+      <ul className="ch-district-list">
+        {city.districts.map((district) => (
+          <DistrictRow key={district.id} district={district} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** One district: its bar of fire, glow, and calm, and how many are calm. */
+function DistrictRow({ district }: { district: CityDistrict }) {
+  const total = district.warnings + district.cautions + district.calm;
+  const share = (count: number) => `${total === 0 ? 0 : (count / total) * 100}%`;
+  const words =
+    [
+      district.warnings > 0 ? `${district.warnings} on fire` : null,
+      district.cautions > 0 ? `${district.cautions} glowing` : null,
+      district.state === "warning" ? "the host on fire" : district.state === "caution" ? "the host glowing" : null,
+    ]
+      .filter(Boolean)
+      .join(" · ") || "all calm";
+
+  return (
+    <li className="ch-district">
+      <span className="ch-district-name">{district.name}</span>
+      <span className="ch-bar" aria-hidden="true">
+        <i className="fire" style={{ width: share(district.warnings) }} />
+        <i className="glow" style={{ width: share(district.cautions) }} />
+        <i className="calm" style={{ width: share(district.calm) }} />
+      </span>
+      <span className="ch-district-count">
+        {district.calm}/{total}
+      </span>
+      <span className="ch-district-words">{words}</span>
+    </li>
+  );
+}
+
+/** What the city's parts mean (Advanced). */
+function Legend() {
+  return (
+    <ul className="ch-legend advanced-only" aria-label="Legend">
+      <li>
+        <i className="calm" /> Height: calls per second
+      </li>
+      <li>
+        <i className="lit" /> Lit windows: how busy
+      </li>
+      <li>
+        <i className="fire" /> On fire: a warning
+      </li>
+      <li>
+        <i className="glow" /> Glowing: a caution
+      </li>
+      <li>
+        <i className="street" /> Streets: calls between districts
+      </li>
+      <li>
+        <i className="path" /> Red line: the chosen alert's way
+      </li>
+    </ul>
+  );
+}
+
+/** A building's values, where the pointer or the focus is. */
+function Tip({ tip }: { tip: CityTip }) {
+  const { building, node } = tip;
+
+  return (
+    <div className="ch-tip" role="status" style={{ left: tip.at.x + 14, top: tip.at.y + 14 }}>
+      <p className="ch-tip-kind">{node?.label ?? building.kind}</p>
+      <p className="ch-tip-name">{building.name}</p>
+      {building.ghost || !node ? (
+        <p className="ch-tip-note">Not seen in this range</p>
+      ) : (
+        <dl>
+          <dt>Calls</dt>
+          <dd>{node.callsPerSecond === null ? "—" : `${rateWords(node.callsPerSecond)}/s`}</dd>
+          <dt>Errors</dt>
+          <dd>{node.errorRatio === null ? "—" : `${(node.errorRatio * 100).toFixed(1)}%`}</dd>
+          <dt>p95</dt>
+          <dd>
+            {node.p95Ms === null
+              ? "—"
+              : node.p95Ms >= 1000
+                ? `${(node.p95Ms / 1000).toFixed(1)} s`
+                : `${Math.round(node.p95Ms)} ms`}
+          </dd>
+          <dt>Open alerts</dt>
+          <dd>{node.alerts}</dd>
+        </dl>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Where the city opens on a phone: the first alert's building, or its host's district, a little above its foot so the
+ * building and its badge show; the middle of the city without one.
+ */
+function firstAlertPoint(city: City, alerts: HomeAlert[]): { x: number; y: number } {
+  const bounds = cityBounds(city);
+  const first = alerts[0] ? nodeOfAlert(alerts[0]) : null;
+  const building = city.buildings.find((one) => one.nodeId === first);
+  const district = city.districts.find((one) => one.id === first);
+  const at = building
+    ? project(building.x + 1, building.y + 1)
+    : district
+      ? project(district.x + district.width / 2, district.y + district.depth / 2)
+      : project(city.width / 2, city.depth / 2);
+
+  return { x: at.x - bounds.x, y: at.y - bounds.y - 40 };
+}

@@ -1,0 +1,306 @@
+/*
+ * The city's drawing (ADR 0052). Every colour is a token the City look sets for night and day (--city-*); the
+ * fallbacks are the night's, for the drawing outside the look, as in tests.
+ */
+
+.cm {
+  display: block;
+  overflow: visible;
+  font-family: inherit;
+  user-select: none;
+}
+
+.cm-ground {
+  fill: var(--city-street, #0b1423);
+}
+
+.cm-lane {
+  stroke: var(--city-lane, rgba(148, 180, 220, 0.22));
+  stroke-width: 1;
+  stroke-dasharray: 5 6;
+}
+
+.cm-plot {
+  fill: var(--city-plot, #132036);
+  stroke: var(--city-plot-edge, rgba(148, 180, 220, 0.16));
+}
+
+.cm-plot-group.outside .cm-plot {
+  fill: none;
+  stroke: none;
+}
+
+.cm-district {
+  fill: var(--city-ink, rgba(170, 190, 215, 0.55));
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 2.4px;
+}
+
+.cm-limit {
+  stroke: var(--city-limit, rgba(148, 180, 220, 0.35));
+  stroke-width: 1.4;
+  stroke-dasharray: 7 5;
+}
+
+.cm-users {
+  fill: var(--city-ink-strong, #c9d6e6);
+}
+
+/* Calls along the streets: moving lights, busier broader, red where they fail. */
+.cm-street {
+  fill: none;
+  stroke: var(--city-traffic, #05d8f4);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1.6 7;
+  opacity: 0.85;
+  animation: cm-traffic 1.4s linear infinite;
+}
+
+.cm-street.alley {
+  opacity: 0.5;
+}
+
+.cm-street.degraded {
+  stroke: var(--city-glow-line, #f5b942);
+}
+
+.cm-street.failing {
+  stroke: var(--city-red, #ef4444);
+}
+
+@keyframes cm-traffic {
+  to {
+    stroke-dashoffset: -17.2;
+  }
+}
+
+/* The way of the selected alert, from the users to its cause. */
+.cm-path-halo {
+  fill: none;
+  stroke: var(--city-red, #ef4444);
+  stroke-width: 7;
+  stroke-opacity: 0.18;
+  stroke-linejoin: round;
+}
+
+.cm-path-line {
+  fill: none;
+  stroke: var(--city-red, #ef4444);
+  stroke-width: 2.4;
+  stroke-linejoin: round;
+  stroke-dasharray: 7 4;
+  animation: cm-path 1.2s linear infinite;
+}
+
+@keyframes cm-path {
+  to {
+    stroke-dashoffset: -22;
+  }
+}
+
+/* Buildings: their faces by state, their windows lit by their calls. */
+.cm-bld {
+  --face-top: var(--city-ok-top, #34425e);
+  --face-left: var(--city-ok-left, #242f48);
+  --face-right: var(--city-ok-right, #1b2439);
+  --light: var(--city-lit, #ffd27a);
+  cursor: pointer;
+  outline: none;
+}
+
+.cm-bld.warning {
+  --face-top: var(--city-warn-top, #7d2c3c);
+  --face-left: var(--city-warn-left, #5f1f2e);
+  --face-right: var(--city-warn-right, #4b1825);
+  --light: var(--city-lit-warn, #ff8a8a);
+}
+
+.cm-bld.caution {
+  --face-top: var(--city-caut-top, #705624);
+  --face-left: var(--city-caut-left, #57421b);
+  --face-right: var(--city-caut-right, #443314);
+  --light: var(--city-lit-caut, #ffcc5c);
+}
+
+.cm-bld.outside.ok {
+  --face-top: var(--city-out-top, #2b3447);
+  --face-left: var(--city-out-left, #20283a);
+  --face-right: var(--city-out-right, #19202f);
+}
+
+.cm-bld.ghost {
+  opacity: 0.45;
+}
+
+.cm-bld.ghost :is(.cm-top, .cm-left, .cm-right, .cm-drum) {
+  stroke-dasharray: 3 3;
+}
+
+.cm-top,
+.cm-left,
+.cm-right,
+.cm-drum {
+  stroke: var(--city-outline, rgba(148, 180, 220, 0.13));
+  stroke-width: 0.8;
+  stroke-linejoin: round;
+}
+
+.cm-top {
+  fill: var(--face-top);
+}
+
+.cm-left {
+  fill: var(--face-left);
+}
+
+.cm-right {
+  fill: var(--face-right);
+}
+
+.cm-top.roof {
+  fill: var(--city-roof, #46557a);
+}
+
+.cm-drum {
+  fill: var(--face-left);
+}
+
+.cm-drum-ring {
+  fill: none;
+  stroke: var(--city-outline, rgba(148, 180, 220, 0.13));
+}
+
+.cm-win {
+  fill: var(--city-window, #1c2741);
+}
+
+.cm-win.lit {
+  fill: var(--light);
+}
+
+.cm-mast {
+  fill: none;
+  stroke: var(--face-right);
+  stroke-width: 1.6;
+}
+
+.cm-beacon {
+  fill: var(--city-traffic, #05d8f4);
+}
+
+.cm-beacon-ring {
+  fill: none;
+  stroke: var(--city-traffic, #05d8f4);
+  stroke-opacity: 0.5;
+}
+
+.cm-bld.caution .cm-beacon,
+.cm-bld.caution .cm-beacon-ring {
+  fill: var(--city-badge-caution, #f5b942);
+  stroke: var(--city-badge-caution, #f5b942);
+}
+
+.cm-bld.warning .cm-beacon,
+.cm-bld.warning .cm-beacon-ring {
+  fill: var(--city-red, #ef4444);
+  stroke: var(--city-red, #ef4444);
+}
+
+.cm-bld:hover :is(.cm-top, .cm-left, .cm-right, .cm-drum),
+.cm-bld:focus-visible :is(.cm-top, .cm-left, .cm-right, .cm-drum) {
+  stroke: var(--city-traffic, #05d8f4);
+  stroke-width: 1.6;
+}
+
+.cm-bld.blast :is(.cm-top, .cm-left, .cm-right, .cm-drum) {
+  stroke: var(--city-badge-caution, #f5b942);
+  stroke-width: 1.4;
+}
+
+.cm-bld.suspect :is(.cm-top, .cm-left, .cm-right, .cm-drum) {
+  stroke: var(--city-traffic, #05d8f4);
+  stroke-width: 1.4;
+}
+
+.cm-ring {
+  fill: none;
+  stroke: var(--city-traffic, #05d8f4);
+  stroke-width: 2;
+}
+
+.cm-name {
+  fill: var(--city-ink-strong, #c9d6e6);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.cm-glow-fire {
+  stop-color: var(--city-glow-fire, rgba(239, 68, 68, 0.5));
+}
+
+.cm-glow-caution {
+  stop-color: var(--city-glow-caution, rgba(245, 185, 66, 0.34));
+}
+
+/* An alert's number on its pole. */
+.cm-badge line {
+  stroke-width: 1.4;
+}
+
+.cm-badge.warning line,
+.cm-badge.warning circle {
+  stroke: var(--city-red, #ef4444);
+  fill: var(--city-red, #ef4444);
+}
+
+.cm-badge.caution line,
+.cm-badge.caution circle {
+  stroke: var(--city-badge-caution, #f5b942);
+  fill: var(--city-badge-caution, #f5b942);
+}
+
+.cm-badge .cm-badge-halo {
+  fill: none;
+  stroke-width: 1.5;
+  stroke-opacity: 0.45;
+}
+
+.cm-badge text {
+  font-size: 11.5px;
+  font-weight: 700;
+  fill: #ffffff;
+}
+
+.cm-badge.caution text {
+  fill: #1a1200;
+}
+
+/* A street's rate (Advanced). */
+.cm-rate rect {
+  fill: var(--city-rate-bg, #0b1525);
+  stroke: var(--city-traffic, #05d8f4);
+  stroke-opacity: 0.6;
+}
+
+.cm-rate text {
+  fill: var(--city-traffic, #05d8f4);
+  font-family: var(--mono, monospace);
+  font-size: 9.5px;
+}
+
+.cm-rate.failing rect {
+  stroke: var(--city-red, #ef4444);
+}
+
+.cm-rate.failing text {
+  fill: var(--city-red, #ef4444);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cm-street,
+  .cm-path-line {
+    animation: none;
+  }
+}

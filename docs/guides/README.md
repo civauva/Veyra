@@ -14,6 +14,7 @@ Written pages:
   TypeScript, SQL, the REST API, and tests.
 - [`methodology.md`](methodology.md) — how work is planned, built, delivered, and released.
 - [`releasing.md`](releasing.md) — version numbers, release notes, and cutting a release.
+- [`city.md`](city.md) — the City look: its frame, reading the city, Needs you, and Simple and Advanced.
 - [`topology.md`](topology.md) — read the map of who depends on whom, edit what telemetry cannot see, and follow
   the data flow into Veyra.
 - [`uptime-checks.md`](uptime-checks.md) — check sites, ports, names, and hosts, watch Windows services, and hear when

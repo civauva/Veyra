@@ -1,0 +1,519 @@
+/*
+ * City's home (VEY-154): the header's counts and figures, the city beside Needs you and the districts on desktops,
+ * under each other on tablets, and Needs you first on phones. Console's type and shapes; the city's colours are the
+ * --city-* tokens of city.css.
+ */
+
+.ch {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-panel);
+  padding: 0 20px 20px;
+  overflow: auto;
+}
+
+.ch-head {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ch-where {
+  margin: 0;
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.ch-where b {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.ch-title h1 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 14px;
+  margin: 2px 0 0;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.ch-count {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.ch-count b {
+  font-size: var(--size-figure, 23px);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.ch-count.fire b {
+  color: var(--error-fg);
+}
+
+.ch-count.glow b {
+  color: var(--warning-fg);
+}
+
+.ch-count.calm b {
+  color: var(--fg);
+}
+
+.ch-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: var(--gap-panel);
+  min-height: 0;
+}
+
+/* ---- The city ---- */
+
+.ch-city {
+  position: relative;
+  min-width: 0;
+  min-height: 420px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: radial-gradient(ellipse at 50% 40%, var(--city-sky, var(--bg)), var(--city-sky-top, var(--panel-2)));
+}
+
+.ch-canvas {
+  --zc-max: max(420px, calc(100dvh - 250px));
+  height: 100%;
+}
+
+.ch-city-bar {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  z-index: 3;
+  display: flex;
+  gap: 8px;
+}
+
+.ch-seg {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+}
+
+.ch-seg-label {
+  padding: 0 6px;
+  color: var(--faint);
+  font-size: 11.5px;
+}
+
+.ch-seg button {
+  padding: 4px 9px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ch-seg button[aria-pressed="true"] {
+  background: var(--selected);
+  color: var(--fg);
+}
+
+.ch-seg button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.ch-empty {
+  margin: 0;
+  padding: 80px 24px;
+  color: var(--muted);
+  text-align: center;
+}
+
+/* Under the city, not over it, so it covers no building (ADR 0048). */
+.ch-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0 12px 12px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  color: var(--muted);
+  font-size: 11.5px;
+  list-style: none;
+}
+
+.ch-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 5px;
+  border-radius: 2px;
+  vertical-align: -1px;
+}
+
+.ch-legend i.calm {
+  background: var(--city-ok-top, #34425e);
+  outline: 1px solid var(--line);
+}
+
+.ch-legend i.lit {
+  background: var(--city-lit, #ffd27a);
+}
+
+.ch-legend i.fire {
+  background: var(--error-fg);
+}
+
+.ch-legend i.glow {
+  background: var(--warning-fg);
+}
+
+.ch-legend i.street {
+  background: var(--city-traffic, #05d8f4);
+}
+
+.ch-legend i.path {
+  background: var(--city-red, #ef4444);
+}
+
+/* A building's values under the pointer or the focus. */
+.ch-tip {
+  position: fixed;
+  z-index: 40;
+  width: 220px;
+  padding: 10px 12px;
+  border: 1px solid var(--cn-line-2, var(--line));
+  border-radius: var(--radius-tile);
+  background: var(--popover, var(--panel));
+  box-shadow: var(--cn-shadow, none);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.ch-tip p {
+  margin: 0;
+}
+
+.ch-tip-kind {
+  color: var(--faint);
+  font-size: 11px;
+}
+
+.ch-tip-name {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ch-tip-note {
+  color: var(--muted);
+}
+
+.ch-tip dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+  margin: 8px 0 0;
+}
+
+.ch-tip dt {
+  color: var(--muted);
+}
+
+.ch-tip dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Needs you and the districts ---- */
+
+.ch-pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-panel);
+  min-width: 0;
+}
+
+.ch-panel {
+  padding: var(--pad-panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+}
+
+.ch-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.ch-panel-head h2 {
+  flex: 1;
+  margin: 0;
+  color: var(--faint);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+}
+
+.ch-pill {
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.ch-pill.fire {
+  background: var(--error-bg);
+  color: var(--error-fg);
+}
+
+.ch-pill.glow {
+  background: var(--warning-bg);
+  color: var(--warning-fg);
+}
+
+.ch-empty-line {
+  margin: 0;
+  color: var(--muted);
+}
+
+.ch-needs-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ch-needs-list li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  gap: 2px 10px;
+  align-items: start;
+  padding: 7px 6px;
+  border-radius: var(--radius-tile);
+}
+
+.ch-needs-list li + li {
+  border-top: 1px solid var(--line);
+}
+
+.ch-needs-list li.on {
+  background: var(--error-bg);
+}
+
+.ch-needs-list li.glow.on {
+  background: var(--warning-bg);
+}
+
+.ch-n {
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--cn-badge, var(--error-fg));
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.ch-needs-list li.glow .ch-n {
+  background: var(--city-badge-caution, #f5b942);
+  color: #1a1200;
+}
+
+.ch-needs-what {
+  display: grid;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ch-needs-what:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.ch-needs-what b {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.ch-needs-what small,
+.ch-needs-value small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ch-needs-value {
+  display: grid;
+  justify-items: end;
+}
+
+.ch-needs-value b {
+  color: var(--error-fg);
+  font-weight: 650;
+}
+
+.ch-needs-list li.glow .ch-needs-value b {
+  color: var(--warning-fg);
+}
+
+.ch-needs-why {
+  grid-column: 2 / -1;
+  margin-top: 6px;
+  padding-left: 10px;
+  border-left: 2px solid var(--error-fg);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ch-needs-list li.glow .ch-needs-why {
+  border-left-color: var(--warning-fg);
+}
+
+.ch-needs-why p {
+  margin: 0 0 4px;
+}
+
+.ch-needs-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+
+.ch-district-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ch-district {
+  display: grid;
+  grid-template-columns: minmax(70px, 110px) minmax(0, 1fr) 44px;
+  gap: 2px 10px;
+  align-items: center;
+  padding: 6px 2px;
+}
+
+.ch-district + .ch-district {
+  border-top: 1px solid var(--line);
+}
+
+.ch-district-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.ch-bar {
+  display: flex;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--chip);
+}
+
+.ch-bar .fire {
+  background: var(--error-fg);
+}
+
+.ch-bar .glow {
+  background: var(--warning-fg);
+}
+
+.ch-bar .calm {
+  background: var(--ok-fg);
+  opacity: 0.55;
+}
+
+.ch-district-count {
+  grid-row: span 2;
+  font-weight: 600;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.ch-district-words {
+  grid-column: 2;
+  color: var(--faint);
+  font-size: 11.5px;
+}
+
+/* ---- Tablets: the city across, Needs you and the districts side by side under it ---- */
+
+@media (max-width: 1179px) {
+  .ch-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ch-pane {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    align-items: start;
+  }
+}
+
+/* ---- Phones: Needs you first, then the city, opened at its first alert ---- */
+
+@media (max-width: 719px) {
+  .ch {
+    padding: 0 12px 16px;
+  }
+
+  /* Each part keeps its own height and the page scrolls, so the city never shrinks to make room. */
+  .ch-body {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .ch-pane {
+    display: contents;
+  }
+
+  .ch-needs {
+    order: 1;
+  }
+
+  .ch-city {
+    flex: none;
+    order: 2;
+    min-height: 0;
+  }
+
+  .ch-canvas {
+    --zc-max: 440px;
+  }
+
+  .ch-districts {
+    order: 3;
+  }
+
+  .ch-legend {
+    margin: 0 8px 8px;
+  }
+}
