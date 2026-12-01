@@ -8,6 +8,8 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+## [0.5.14] - 2026-12-01
+
 ### Fixed
 
 - The dependency map and the data flow always zoom out from Fit, down to 10%, or to half of Fit for a drawing fitted
