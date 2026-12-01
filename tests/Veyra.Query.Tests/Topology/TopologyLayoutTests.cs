@@ -96,7 +96,7 @@ public class TopologyLayoutTests
 
         var map = Build(_shop, blocks);
 
-        var group = Assert.Single(map.Groups);
+        var group = Assert.Single(map.Groups, one => one.Kind == "host");
         Assert.Equal("app-01", group.Name);
         Assert.Equal(["service:production:orders-api"], group.NodeIds);
         Assert.Equal("app-01", map.Nodes.Single(node => node.Name == "orders-api").Host);
@@ -260,6 +260,122 @@ public class TopologyLayoutTests
         Assert.Equal(["service:production:orders-api"], map.Nodes.Select(node => node.Id));
     }
 
+    [Fact]
+    public void Build_Path_RunsFromAnEntryToTheBlockAndOnAlongItsFailingCalls()
+    {
+        var map = Build(_shop, path: "service:production:orders-api");
+
+        Assert.Equal(
+            [
+                "service:production:storefront",
+                "service:production:orders-api",
+                "database:production:postgresql pg-01",
+            ],
+            map.Path);
+    }
+
+    [Fact]
+    public void Build_PathToABlockWhoseCallsAreHealthy_StopsAtTheBlock()
+    {
+        var map = Build(_shop, path: "service:production:payments-api");
+
+        Assert.Equal(
+            ["service:production:storefront", "service:production:orders-api", "service:production:payments-api"],
+            map.Path);
+    }
+
+    [Fact]
+    public void Build_NoPathAsked_AnswersNoPath()
+    {
+        Assert.Null(Build(_shop).Path);
+        Assert.Null(Build(_shop, path: "service:production:nobody").Path);
+    }
+
+    [Fact]
+    public void Build_Groups_CountTheirWarningsCautionsAndCalm()
+    {
+        var catalog = new TopologyCatalog(
+            [new TopologySystem("sys-1", "Shop", null)],
+            [
+                new TopologyNodeSetting("service:production:orders-api", "sys-1", null, null, false),
+                new TopologyNodeSetting("service:production:storefront", "sys-1", null, null, false),
+                new TopologyNodeSetting("service:production:payments-api", "sys-1", null, null, false),
+            ],
+            []);
+        var alerts = new[]
+        {
+            Alert(AlertBlockKind.Service, "orders-api", AlertSeverity.Warning),
+            Alert(AlertBlockKind.Service, "payments-api", AlertSeverity.Caution),
+        };
+
+        var map = Build(_shop, alerts: alerts, catalog: catalog);
+
+        var shop = Assert.Single(map.Groups, group => group.Kind == "system");
+        Assert.Equal((1, 1, 1), (shop.Warnings, shop.Cautions, shop.Calm));
+    }
+
+    [Fact]
+    public void Build_HostGroup_CarriesTheHostsOwnWorstAlert()
+    {
+        var blocks = new[] { Block(new TelemetryBlock(AlertBlockKind.Service, "orders-api"), "web-02") };
+        var alerts = new[]
+        {
+            Alert(AlertBlockKind.Host, "web-02", AlertSeverity.Caution),
+            Alert(AlertBlockKind.Host, "web-02", AlertSeverity.Warning),
+            Alert(AlertBlockKind.Host, "web-09", AlertSeverity.Caution),
+        };
+
+        var map = Build(_shop, blocks, alerts);
+
+        var web02 = Assert.Single(map.Groups, group => group.Id == "host:web-02");
+        Assert.Equal(("warning", 2), (web02.State, web02.Alerts));
+        // A host with an alert but no block on it still has its group, so its alert has a place.
+        var web09 = Assert.Single(map.Groups, group => group.Id == "host:web-09");
+        Assert.Equal(("caution", 0), (web09.State, web09.NodeIds.Count));
+        Assert.All(map.Groups.Where(group => group.Kind != "host"), group => Assert.Null(group.State));
+    }
+
+    [Fact]
+    public void Build_Environments_EachHaveAGroup()
+    {
+        var map = Build(_shop);
+
+        var production = Assert.Single(map.Groups, group => group.Kind == "environment");
+        Assert.Equal(("environment:production", "production"), (production.Id, production.Name));
+        Assert.Equal(
+            map.Nodes.Where(node => node.Environment == "production").Select(node => node.Id),
+            production.NodeIds);
+    }
+
+    [Fact]
+    public void Build_Simple_LeavesOutAgentsDeclaredBlocksTheTrayAndEditing()
+    {
+        var blocks = new[] { Block(TelemetryBlock.Database("microsoft.sql_server", "sql-01"), "sql-host") };
+        var reads = new[] { new AgentRead("Office", "sql-host", "microsoft.sql_server", "sql-01", "production") };
+        var catalog = new TopologyCatalog(
+            [],
+            [new TopologyNodeSetting("external::api.stripe.com", null, null, null, true)],
+            [new TopologyDeclaredEdge("service:production:payments-api", "external::adyen.com", "calls", null, null)]);
+
+        var map = TopologyLayout.Build(
+            _shop,
+            blocks,
+            [],
+            _from,
+            _to,
+            null,
+            catalog,
+            reads,
+            mayEdit: true,
+            simple: true);
+
+        Assert.DoesNotContain(map.Nodes, node => node.Kind == "agent" || node.Declared);
+        Assert.DoesNotContain(map.Edges, edge => edge.Source is "agents" or "declared");
+        Assert.DoesNotContain(map.Nodes, node => node.Id == "external::api.stripe.com");
+        Assert.Empty(map.Hidden!);
+        Assert.False(map.MayEdit);
+    }
+
     private static TopologyResponse Build(
         IReadOnlyList<CallCount> calls,
         IReadOnlyList<MetricBlockSeen>? blocks = null,
@@ -267,8 +383,9 @@ public class TopologyLayoutTests
         string? focus = null,
         TopologyCatalog? catalog = null,
         IReadOnlyList<AgentRead>? reads = null,
-        bool mayEdit = false) =>
-        TopologyLayout.Build(calls, blocks ?? [], alerts ?? [], _from, _to, focus, catalog, reads, mayEdit);
+        bool mayEdit = false,
+        string? path = null) =>
+        TopologyLayout.Build(calls, blocks ?? [], alerts ?? [], _from, _to, focus, catalog, reads, mayEdit, path: path);
 
     private static CallCount Inbound(string service, long calls, long errors = 0) =>
         new("production", service, CallTargetKind.Inbound, "", calls, errors, 120);

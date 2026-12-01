@@ -13,11 +13,15 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 - An uptime check can name the service or host it watches. The service's or host's page lists its checks, the check's
   page links back, and on the topology map a dashed line joins a check to its service. With no check yet, Editors can
   add one from the service's or host's page.
+- The dependency map and the coming City look read one model (ADR 0052). The map now answers the way of an alert from
+  the users to its cause, the health of every host, system, and environment, and a host's own alerts.
+- `GET /api/v1/city`: the same model laid out as a city, with districts, lots that never move, and streets.
 
 ### Changed
 
 - "Service" now means only what sends telemetry. The Windows kind of check is "Windows service on a host", and the
   menu and screen say "Uptime checks", tests Veyra runs from outside, rather than another list beside Services.
+- The dependency map is open to the Simple view, without Veyra's agents, declared blocks, or editing.
 
 ## [0.5.17] - 2026-12-01
 

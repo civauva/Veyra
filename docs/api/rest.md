@@ -149,6 +149,7 @@ see everything.
 | `GET /api/v1/traces/services` | Viewer | The services that received requests in the window, with p95 and failures |
 | `GET /api/v1/traces/routes` | Viewer | What one service's newest requests called, route by route, with N+1s |
 | `GET /api/v1/topology` | Viewer | Who calls whom in a window, with health; with `focus`, one block's hops and blast radius |
+| `GET /api/v1/city` | Viewer | The same model as the topology, laid out as a city: districts, lots, streets (ADR 0052) |
 | `GET /api/v1/topology/catalog` | Viewer | The hand-made part of the topology: systems, blocks' settings, declared edges |
 | `PUT /api/v1/topology/catalog` | Admin | Replaces the hand-made part of the topology at once, from the version it read |
 | `GET /api/v1/data-flow` | Viewer | How telemetry moves through Veyra now: senders, queues, stores, readers, work |
@@ -733,7 +734,8 @@ The log records of a trace come from `GET /api/v1/logs?traceId=…`, and those o
 
 Who depends on whom in a window (VEY-125, ADR 0043), from the calls counted per minute when spans are stored, the
 hosts the metrics name, and the open alerts. Takes `from` and `to` (the last hour by default, at most 7 days),
-`environment`, and `focus`, a node's `id`.
+`environment`, `focus`, a node's `id`, `path`, a node's `id`, and `view`. The map and the city read this one model
+(ADR 0052).
 
 - `nodes`: `id` (`kind:environment:name`), `kind` (`service`, `database`, `external`, `host`, `container`, `agent`,
   `check`), `name`, `environment`,
@@ -749,14 +751,51 @@ hosts the metrics name, and the open alerts. Takes `from` and `to` (the last hou
   `failing` from 5 %), `source` (`traces`, `agents` for an agent reading a database, `uptime` for a check's line,
   `declared`), and a declared
   edge's `criticality` and `note`.
-- `groups`: one per host (`kind` `host`) and one per system (`kind` `system`, with its `criticality`), with the
-  `nodeIds` in it.
+- `groups`: one per host (`kind` `host`), one per system (`kind` `system`, with its `criticality`), and one per
+  environment (`kind` `environment`, `id` `environment:<name>`), each with the `nodeIds` in it and their health:
+  `warnings`, `cautions`, and `calm`. A host also has its own `state` (`ok`, `caution`, `warning`) and `alerts`
+  from the alerts open on the host itself; a host with an alert but no block on it has a group with no `nodeIds`.
 - `hidden`: the blocks someone hid (`id`, `name`, `label`), left out of `nodes` and `edges`.
 - `mayEdit`: whether the person may edit the topology (Editors and Admins).
 - `focus` (with `?focus=`): the node, its `blastRadius` (the callers that would break if it fails, two hops up)
   and its `suspects` (what it calls, two hops down); `nodes` and `edges` are then that part of the map only.
-- `summary`: `nodes`, `healthy`, `degradedEdges`, and `worstEdge` in words, for the Simple view.
+- `path` (with `?path=`): the way of an alert on that node: the shortest chain of calls and declared dependencies
+  from an entry block (one nobody calls) to it, then on along its failing dependencies while one is failing. `null`
+  without `path`, or for a node not on the map.
+- `summary`: `nodes`, `healthy`, `degradedEdges`, and `worstEdge` in words.
+- **The Simple view** (`view=simple`, and always for a person kept to Simple): no agents and none of their reads, no
+  declared blocks or declared edges, an empty `hidden`, and `mayEdit` `false`. The catalog endpoints stay Advanced.
 - A window that is not positive or longer than 7 days answers `400`.
+
+## The city: `GET /api/v1/city`
+
+The City look's city (VEY-152, ADR 0052): the topology's one model, read by the same code with the same parameters
+(`from`, `to`, `environment`, `focus`, `path`, `view`), and where each part of it stands. Places are in tiles: `x`
+along a row of districts, `y` from the back to the front. `group` picks the districts: `system` (the default), `host`,
+or `environment`; another value answers `400`.
+
+- `model`: the topology, as `GET /api/v1/topology` answers it. With `focus`, the model keeps every block and only
+  adds `focus`, so the city lights the blast radius instead of leaving the rest out.
+- `group`: the grouping used.
+- `districts`: the groups of the grouping in their order, then `none` ("No system", "No host", "No environment") when
+  a block is in no group, then `outside`. Each has `id`, `kind`, `name`, its plot (`x`, `y`, `width`, `depth`):
+  two plots to a row, three lots wide, a row of lots deeper for every three blocks. It also has `street`, the `y` of
+  the street in front of its row (`null` for the outside), `warnings`, `cautions`, `calm`, a host's own `state`, and
+  a system's `criticality`. A host with an alert of its own is a district even with no block on it.
+- `buildings`: one per block, `nodeId`, `name`, `kind`, `district`, `lot` (from 0, three to a row), the lot's corner
+  (`x`, `y`; a lot is two tiles square), `floors` (2 to 8, from its calls per second on a log scale), `lit` (0.15 to
+  0.9, its calls against the busiest block's), `ghost`, and `pinned`. A ghost is a block seen in the last 7 days but
+  not in the window. Ghosts show only in the Advanced view, and only to people who see their block.
+- `streets`: the calls from one district to another added up (`kind` `street`), or the calls between two blocks of one
+  district (`kind` `alley`). Each has `from` and `to` (districts), `edges` (the model's edge IDs), `callsPerSecond`
+  and `errorRatio` of the sum (`null` without calls, and in the Simple view), the worst `health`, and `route`, its
+  points along the streets. Agents' reads and runs-on lines are not streets.
+- `users`: where the users come in, behind the first entry block; `limitX`, the city limits, with the outside beyond
+  them; `width` and `depth` of the whole city; and `pathRoute`, the way of `model.path` from the users, or `null`.
+
+Lots stay: `query.city_lot` keeps each block's lot per grouping and environment. A new block takes the first free lot
+of its district, a block that moved to another group takes one there, and a block unseen for 7 days frees its lot unless
+it is pinned. Lots are given under an advisory lock, and a read that moves nothing writes nothing.
 
 `GET /api/v1/topology/catalog` answers the hand-made part as saved: `systems` (`id`, `name`, `criticality`),
 `nodes` (`id`, `system`, `criticality`, `pinned`, `hidden`; only blocks with something set), and `edges` (`from`,

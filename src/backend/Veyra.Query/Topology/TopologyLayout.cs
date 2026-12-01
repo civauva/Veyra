@@ -40,6 +40,14 @@ internal static class TopologyLayout
     /// <param name="checks">
     /// The uptime checks (ADR 0049); those shown on the map become blocks of the data column, coloured by their state.
     /// </param>
+    /// <param name="path">
+    /// A node whose path to answer (ADR 0052): the shortest chain of dependencies from an entry block to it, then on
+    /// along its failing dependencies; <see langword="null"/> for none.
+    /// </param>
+    /// <param name="simple">
+    /// Whether the map is for the Simple view (ADR 0052): without agents, declared blocks and dependencies, the Hidden
+    /// tray, or editing.
+    /// </param>
     /// <returns>The map.</returns>
     public static TopologyResponse Build(
         IReadOnlyList<CallCount> calls,
@@ -52,7 +60,9 @@ internal static class TopologyLayout
         IReadOnlyList<AgentRead>? reads = null,
         bool mayEdit = false,
         Func<string, bool>? sees = null,
-        IReadOnlyList<CheckHealth>? checks = null)
+        IReadOnlyList<CheckHealth>? checks = null,
+        string? path = null,
+        bool simple = false)
     {
         catalog ??= TopologyCatalog.Empty;
         reads ??= [];
@@ -227,7 +237,7 @@ internal static class TopologyLayout
         }
 
         // Each agent that reads a database server sits beside it, reading it (dashed on the map).
-        foreach (var read in reads)
+        foreach (var read in reads.Where(_ => !simple))
         {
             var agentId = $"agent::{read.Agent}";
 
@@ -280,7 +290,7 @@ internal static class TopologyLayout
         }
 
         // Dependencies drawn by hand, and the blocks only they name.
-        foreach (var declared in catalog.Edges)
+        foreach (var declared in catalog.Edges.Where(_ => !simple))
         {
             Declared(declared.From);
             Declared(declared.To);
@@ -365,6 +375,11 @@ internal static class TopologyLayout
             ];
         }
 
+        var reachable = visible.Where(id => !hidden.Contains(id)).ToHashSet(StringComparer.Ordinal);
+        var chain = path is not null && reachable.Contains(path)
+            ? PathTo(path, dependencies, columns, reachable)
+            : null;
+
         var ordered = nodes.Values
             .Where(node => shown.Contains(node.Id))
             .OrderBy(node => Array.IndexOf(_columns, columns[node.Id]))
@@ -388,22 +403,7 @@ internal static class TopologyLayout
             .OrderBy(edge => edge.Id, StringComparer.Ordinal)
             .Select(edge => edge.Response(seconds))
             .ToList();
-        var groups = nodeResponses
-            .Where(node => node.Host is not null)
-            .GroupBy(node => node.Host!, StringComparer.Ordinal)
-            .OrderBy(group => group.Key, StringComparer.Ordinal)
-            .Select(group => new TopologyGroupResponse(
-                $"host:{group.Key}",
-                "host",
-                group.Key,
-                [.. group.Select(node => node.Id)]))
-            .Concat(catalog.Systems.Select(system => new TopologyGroupResponse(
-                system.Id,
-                "system",
-                system.Name,
-                [.. nodeResponses.Where(node => node.System == system.Id).Select(node => node.Id)],
-                system.Criticality)))
-            .ToList();
+        var groups = Groups(nodeResponses, catalog, HostAlerts(alerts), sees is null);
         var worst = edgeResponses
             .Where(edge => edge.Health != "ok")
             .OrderByDescending(edge => edge.ErrorRatio)
@@ -428,14 +428,143 @@ internal static class TopologyLayout
                         .Replace(" %", "%", StringComparison.Ordinal)),
             [
                 .. nodes.Values
-                    .Where(node => hidden.Contains(node.Id))
+                    .Where(node => !simple && hidden.Contains(node.Id))
                     .OrderBy(node => node.Name, StringComparer.OrdinalIgnoreCase)
                     .Select(node => new TopologyHiddenResponse(node.Id, node.Name, node.Label)),
             ],
-            mayEdit);
+            mayEdit && !simple,
+            chain);
     }
 
     private static readonly string[] _columns = ["entry", "services", "data"];
+
+    // The frames of the map and the districts of the city (ADR 0052): hosts, systems, and environments, each with the
+    // health of its blocks. A host also carries its own worst alert. One with an alert but no block still has a group,
+    // when the person sees every block, so its alert has a place.
+    private static List<TopologyGroupResponse> Groups(
+        List<TopologyNodeResponse> nodes,
+        TopologyCatalog catalog,
+        Dictionary<string, (bool Warning, int Count)> hostAlerts,
+        bool everyBlock)
+    {
+        static TopologyGroupResponse Group(
+            string id,
+            string kind,
+            string name,
+            List<TopologyNodeResponse> members,
+            string? criticality = null,
+            (bool Warning, int Count)? own = null) => new(
+            id,
+            kind,
+            name,
+            [.. members.Select(node => node.Id)],
+            criticality,
+            members.Count(node => node.State == "warning"),
+            members.Count(node => node.State == "caution"),
+            members.Count(node => node.State == "ok"),
+            own is { } alerts ? (alerts.Warning ? "warning" : "caution") : kind == "host" ? "ok" : null,
+            own?.Count ?? 0);
+
+        var hosts = nodes
+            .Where(node => node.Host is not null)
+            .Select(node => node.Host!)
+            .Concat(everyBlock ? hostAlerts.Keys : [])
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Order(StringComparer.Ordinal);
+        var environments = nodes
+            .Where(node => node.Environment is not null)
+            .Select(node => node.Environment!)
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal);
+
+        return
+        [
+            .. hosts.Select(host => Group(
+                $"host:{host}",
+                "host",
+                host,
+                [.. nodes.Where(node => host.Equals(node.Host, StringComparison.OrdinalIgnoreCase))],
+                own: hostAlerts.TryGetValue(host, out var own) ? own : null)),
+            .. catalog.Systems.Select(system => Group(
+                system.Id,
+                "system",
+                system.Name,
+                [.. nodes.Where(node => node.System == system.Id)],
+                system.Criticality)),
+            .. environments.Select(environment => Group(
+                $"environment:{environment}",
+                "environment",
+                environment,
+                [.. nodes.Where(node => node.Environment == environment)])),
+        ];
+    }
+
+    // Each host's own open alerts (ADR 0012), by name: whether one is a warning, and how many.
+    private static Dictionary<string, (bool Warning, int Count)> HostAlerts(IReadOnlyList<AlertState> alerts) =>
+        alerts
+            .Where(alert => alert.ResolvedAt is null && alert.Subject.Kind == AlertBlockKind.Host)
+            .GroupBy(alert => alert.Subject.Name, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(
+                group => group.Key,
+                group => (group.Any(alert => alert.Severity == AlertSeverity.Warning), group.Count()),
+                StringComparer.OrdinalIgnoreCase);
+
+    // The path of an alert on a node (ADR 0052): the shortest chain from an entry block to it, against the direction of
+    // the dependencies, then on from it along the worst failing dependency while there is one.
+    private static List<string> PathTo(
+        string target,
+        List<EdgeDraft> dependencies,
+        Dictionary<string, string> columns,
+        HashSet<string> visible)
+    {
+        var callers = dependencies
+            .Where(edge => visible.Contains(edge.From) && visible.Contains(edge.To))
+            .ToLookup(edge => edge.To, edge => edge.From);
+        var reachedFrom = new Dictionary<string, string>(StringComparer.Ordinal) { [target] = target };
+        var queue = new Queue<string>([target]);
+        var start = target;
+
+        while (queue.Count > 0)
+        {
+            var node = queue.Dequeue();
+
+            if (columns[node] == "entry" || !callers[node].Any())
+            {
+                start = node;
+                break;
+            }
+
+            foreach (var caller in callers[node].Order(StringComparer.Ordinal))
+            {
+                if (reachedFrom.TryAdd(caller, node))
+                {
+                    queue.Enqueue(caller);
+                }
+            }
+        }
+
+        var chain = new List<string> { start };
+
+        while (chain[^1] != target)
+        {
+            chain.Add(reachedFrom[chain[^1]]);
+        }
+
+        var onward = chain.ToHashSet(StringComparer.Ordinal);
+
+        while (dependencies
+            .Where(edge => edge.From == chain[^1] && visible.Contains(edge.To) && !onward.Contains(edge.To))
+            .Where(edge => edge.ErrorRatio >= Failing)
+            .OrderByDescending(edge => edge.ErrorRatio)
+            .ThenBy(edge => edge.To, StringComparer.Ordinal)
+            .FirstOrDefault() is { } failing)
+        {
+            chain.Add(failing.To);
+            onward.Add(failing.To);
+        }
+
+        return chain;
+    }
 
     // The nodes within two hops along one direction of the edges.
     private static HashSet<string> Reach(string start, ILookup<string, string> next)
@@ -609,6 +738,9 @@ internal static class TopologyLayout
         public string? Criticality { get; init; }
 
         public string? Note { get; init; }
+
+        // The share of its calls that failed, or null without calls.
+        public double? ErrorRatio => _calls == 0 ? null : (double)_errors / _calls;
 
         public void Add(long calls, long errors, double? p95)
         {

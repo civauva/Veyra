@@ -21,6 +21,7 @@ using Veyra.Core.Topology;
 using Veyra.Core.Uptime;
 using Veyra.Query.Backups;
 using Veyra.Query.Blocking;
+using Veyra.Query.City;
 using Veyra.Query.Code;
 using Veyra.Query.Flow;
 using Veyra.Query.Home;
@@ -138,17 +139,28 @@ public static class QueryServiceCollectionExtensions
                 provider.GetRequiredService<IBackgroundWork>(),
                 otlpEndpoints),
             provider.GetRequiredService<ICallerAccess>()));
-        services.AddTransient(provider => new TopologyController(
+        // The map and the city read one model through one reader (ADR 0052).
+        services.AddTransient(provider => new TopologyReader(
             provider.GetRequiredService<ICallCounts>(),
             provider.GetRequiredService<BlockRelations>(),
             provider.GetRequiredService<IAlertStates>(),
             provider.GetRequiredService<TopologyCatalogStore>(),
-            provider.GetRequiredService<CatalogSystemBlocks>(),
             provider.GetRequiredService<IAgentReads>(),
             provider.GetRequiredService<ICallerAccess>(),
-            provider.GetRequiredService<IAuditWriter>(),
             provider.GetRequiredService<TimeProvider>(),
             provider.GetService<IUptimeHealth>()));
+        services.AddSingleton<CityLotStore>();
+        services.AddTransient(provider => new TopologyController(
+            provider.GetRequiredService<TopologyReader>(),
+            provider.GetRequiredService<TopologyCatalogStore>(),
+            provider.GetRequiredService<CatalogSystemBlocks>(),
+            provider.GetRequiredService<ICallerAccess>(),
+            provider.GetRequiredService<IAuditWriter>(),
+            provider.GetRequiredService<TimeProvider>()));
+        services.AddTransient(provider => new CityController(
+            provider.GetRequiredService<TopologyReader>(),
+            provider.GetRequiredService<CityLotStore>(),
+            provider.GetRequiredService<TimeProvider>()));
         services.AddTransient(provider => new MetricsController(
             provider.GetRequiredService<MetricViewBuilder>(),
             provider.GetRequiredService<DatabaseViewBuilder>(),

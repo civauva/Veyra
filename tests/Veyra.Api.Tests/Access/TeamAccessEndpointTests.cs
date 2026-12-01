@@ -44,8 +44,9 @@ public class TeamAccessEndpointTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.OK, logs.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, traces.StatusCode);
 
-        // Topology opens to view, but it is an Advanced-only tab and Support keeps its people to the Simple view.
-        Assert.Equal(HttpStatusCode.Forbidden, topology.StatusCode);
+        // Topology opens to view, and Support keeps its people to the Simple view: the map comes trimmed (ADR 0052).
+        Assert.Equal(HttpStatusCode.OK, topology.StatusCode);
+        Assert.False((await topology.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("mayEdit").GetBoolean());
         Assert.True(session.GetProperty("access").GetProperty("simpleOnly").GetBoolean());
         Assert.Equal("view", session.GetProperty("access").GetProperty("areas").GetProperty("logs").GetString());
     }

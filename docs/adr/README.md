@@ -48,15 +48,16 @@ supersedes the old one and update both status lines.
 | [0040](0040-programs-on-a-host.md) | Programs on a host: processes added up per program in the Collector, the biggest 20 read | Accepted |
 | [0041](0041-audit-trail.md) | The audit trail: audit.* records apart from the logs, append-only, hash-chained, a year | Accepted |
 | [0042](0042-browser-metrics.md) | Browser metrics: deltas added up into one series per page, and Web Vitals per page | Accepted |
-| [0043](0043-topology.md) | Topology: calls counted per minute from spans; a map in columns with health and blast radius | Accepted; its tab and editing by Editors superseded by 0046 |
+| [0043](0043-topology.md) | Topology: calls counted per minute from spans; a map in columns with health and blast radius | Accepted; its tab and editing by Editors superseded by 0046, its model shared with the city by 0052 |
 | [0044](0044-query-tuning-advisor.md) | Query tuning advisor: rules over plans and figures, per statement and per server | Accepted |
 | [0045](0045-data-flow.md) | Data flow: ingestion measured in memory per sender and queue; background work reports its runs | Accepted; its tab superseded by 0046 |
 | [0046](0046-overview-tiles.md) | Overview tiles: a board of sized tiles that people arrange, with the map and the data flow on it | Accepted; the map's and the flow's sizes superseded by 0048, heights added by 0050 |
 | [0047](0047-teams-and-access.md) | Teams and access: scope, areas, sensitive data per team; teams add up; View as | Accepted |
-| [0048](0048-map-and-flow-zoom.md) | The map and the data flow fitted to their box, with zoom, pan, and smaller tiles | Accepted |
+| [0048](0048-map-and-flow-zoom.md) | The map and the data flow fitted to their box, with zoom, pan, and smaller tiles | Accepted; on phones amended by 0052 |
 | [0049](0049-uptime-checks.md) | Uptime checks: Veyra checks targets itself, and watches Windows services through the agent | Accepted; what a check watches added by 0051 |
 | [0050](0050-overview-tile-heights.md) | Overview tile heights: a share of the visible page, per tile | Accepted |
 | [0051](0051-what-a-check-watches.md) | What a check watches: a service or a host, and one meaning for "service" | Accepted |
+| [0052](0052-one-model-for-map-and-city.md) | One model for the map and the city | Accepted |
 
 ## Template
 
