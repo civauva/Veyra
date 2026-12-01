@@ -8,6 +8,10 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+## [0.5.13] - 2026-12-01
+
+The dependency map and the data flow fit their tile, zoom and move, and take less room in a small environment.
+
 ### Added
 
 - Zoom for the dependency map and the data flow, on the Overview and expanded:
