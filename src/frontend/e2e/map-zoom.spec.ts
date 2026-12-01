@@ -122,6 +122,49 @@ test.describe("The map and the flow, fitted and zoomed (VEY-138)", () => {
     await expect(page).not.toHaveURL(/expand=/);
   });
 
+  test("zooms out from Fit, even a large map fitted below a quarter (VEY-140)", async ({ page }, info) => {
+    await page.addInitScript(() => localStorage.setItem("veyra.view", "advanced"));
+    await answerApi(page, { look: "console" });
+
+    const map = applyCatalog(shopSeen, shopCatalog);
+    const first = map.nodes[0] as (typeof map.nodes)[number];
+    const many = Array.from({ length: 60 }, (_, i) => ({
+      ...first,
+      id: `service:production:extra-${i}`,
+      name: `extra-${i}`,
+      column: "services" as const,
+      system: null,
+      row: 100 + i,
+    }));
+
+    await page.route("**/api/v1/topology?**", (route) =>
+      route.fulfill({ json: { ...map, nodes: [...map.nodes, ...many] } }),
+    );
+
+    for (const [path, scope] of [
+      ["/", '[data-tile="topology"]'],
+      ["/?expand=topology", ".topo-foot"],
+      ["/", '[data-tile="dataFlow"]'],
+    ] as const) {
+      // On a phone the flow stacks unscaled, without zoom.
+      if (info.project.name === "phone" && scope.includes("dataFlow")) {
+        continue;
+      }
+
+      await page.goto(path);
+      const tools = page.locator(scope).getByRole("group", { name: "Zoom" });
+      await expect(tools).toBeVisible();
+      await expect(page.locator(".zc-view").first()).toBeVisible();
+
+      const fitted = await zoomOf(page, scope);
+      const out = tools.getByRole("button", { name: "Zoom out" });
+
+      await expect(out).toBeEnabled();
+      await out.click();
+      expect(await zoomOf(page, scope)).toBeLessThan(fitted);
+    }
+  });
+
   test("keeps the zoom under the expanded map, covering none of it", async ({ page }) => {
     await openOverview(page);
     await page.goto("/?expand=topology");

@@ -8,6 +8,11 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+### Fixed
+
+- The dependency map and the data flow always zoom out from Fit, down to 10%, or to half of Fit for a drawing fitted
+  smaller. A large map fitted below a quarter could not be zoomed out at all.
+
 ## [0.5.13] - 2026-12-01
 
 The dependency map and the data flow fit their tile, zoom and move, and take less room in a small environment.

@@ -55,15 +55,29 @@ describe("zoomMath", () => {
     expect(stepZoom(0.505, -1)).toBe(0.33);
   });
 
-  it("stepZoom_AtTheEnds_StaysThere", () => {
+  it("stepZoom_AtTheLargest_StaysThere", () => {
     expect(stepZoom(maxZoom, 1)).toBe(maxZoom);
-    expect(stepZoom(minZoom, -1)).toBe(minZoom);
   });
 
-  it("clampZoom_KeepsWithinTheLimitsButAllowsAFitBelowThem", () => {
+  it("stepZoom_BelowTheSmallestStep_KeepsZoomingOut", () => {
+    // A large map fits below every step; zooming out still makes it smaller, and the limit is clampZoom's.
+    expect(stepZoom(minZoom, -1)).toBeCloseTo(minZoom * 0.8);
+  });
+
+  it("clampZoom_KeepsWithinTheLimits", () => {
     expect(clampZoom(5, 0.5)).toBe(maxZoom);
     expect(clampZoom(0.01, 0.5)).toBe(minZoom);
-    expect(clampZoom(0.01, 0.1)).toBe(0.1);
+  });
+
+  it("clampZoom_FitBelowTheSmallestStep_AllowsHalfTheFit", () => {
+    expect(clampZoom(0.01, 0.1)).toBe(0.05);
+  });
+
+  it("zoomOut_FromAFitAtOrBelowAQuarter_StillMakesItSmaller", () => {
+    // The bug of 0.5.13: a map fitted at 24% could not be zoomed out, as the fit was the smallest zoom.
+    for (const fit of [0.25, 0.24, 0.12, 0.08]) {
+      expect(clampZoom(stepZoom(fit, -1), fit)).toBeLessThan(fit - 0.005);
+    }
   });
 
   it("zoomAround_KeepsThePointUnderThePointer", () => {

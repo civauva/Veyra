@@ -23,7 +23,7 @@ The map and the data flow open fitted to their box, and you can zoom and move th
 again.
 
 - **The buttons** in the tile's header, under the expanded map, and in the expanded flow's tools:
-  - zoom out, the zoom, and zoom in;
+  - zoom out, the zoom, and zoom in, from 10% (or half of Fit, for a drawing fitted smaller) to 200%;
   - **Fit**, which shows all of it and keeps it fitted as the box changes;
   - **1:1**, which shows the actual size.
 - **Ctrl** (or **⌘**) with the wheel, a touchpad pinch, or two fingers zoom around the pointer.

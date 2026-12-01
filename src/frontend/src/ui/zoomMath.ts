@@ -15,13 +15,16 @@ export interface Scroll {
 }
 
 /** The zoom the buttons and the keyboard step through, smallest to largest. */
-export const zoomSteps = [0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.25, 1.5, 2] as const;
+export const zoomSteps = [0.1, 0.15, 0.2, 0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.25, 1.5, 2] as const;
 
-/** The smallest zoom a person picks; a fit may go further, so that the whole drawing always fits. */
+/**
+ * The smallest step. A drawing fitted below it may still be zoomed out to half its fit (VEY-140), so zooming out
+ * always makes it smaller.
+ */
 export const minZoom: number = zoomSteps[0];
 
 /** The largest zoom, the last step. */
-export const maxZoom: number = zoomSteps[9];
+export const maxZoom: number = zoomSteps[12];
 
 /**
  * The zoom at which the content fits its room, never above its own size: a small environment is drawn as it is,
@@ -57,7 +60,8 @@ export function boxHeight(content: Size, zoom: number, limit: number): number {
  *
  * @param zoom - The zoom now, which need not be a step.
  * @param direction - 1 to zoom in, -1 to zoom out.
- * @returns The step, or the end of the steps when there is none further.
+ * @returns The step; past the largest, the largest; below the smallest, a fifth smaller, as far as
+ *   {@link clampZoom} allows.
  */
 export function stepZoom(zoom: number, direction: 1 | -1): number {
   // A step must look different: from a fit of 66.5%, zooming in to 67% would seem to do nothing.
@@ -66,19 +70,19 @@ export function stepZoom(zoom: number, direction: 1 | -1): number {
       ? zoomSteps.find((one) => one > zoom + 0.01)
       : [...zoomSteps].reverse().find((one) => one < zoom - 0.01);
 
-  return next ?? (direction > 0 ? maxZoom : minZoom);
+  return next ?? (direction > 0 ? maxZoom : zoom * 0.8);
 }
 
 /**
- * A zoom kept within the limits, where the smallest is lowered to the fit, so a large drawing can always be seen
- * whole.
+ * A zoom kept within the limits: at most the largest step, and at least the smallest step or half the fit, whichever
+ * is smaller, so a drawing fitted below every step can still be zoomed out (VEY-140).
  *
  * @param zoom - The zoom asked for.
  * @param fit - The zoom at which the content fits.
  * @returns The zoom within the limits.
  */
 export function clampZoom(zoom: number, fit: number): number {
-  return Math.min(maxZoom, Math.max(Math.min(minZoom, fit), zoom));
+  return Math.min(maxZoom, Math.max(Math.min(minZoom, fit / 2), zoom));
 }
 
 /**
