@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { openAgentLoss, openMemoryLow, openWarning } from "../src/alerts/testAlerts";
+import { openAgentLoss, openMemoryLow, openWarning, resolvedLatency } from "../src/alerts/testAlerts";
 import { answerApi } from "./api";
 
 test.describe("Console Alerts (VEY-73)", () => {
@@ -114,5 +114,28 @@ test.describe("Console Alerts (VEY-73)", () => {
       .click({ force: true });
     await asked;
     await expect(page).toHaveURL(/state=resolved/);
+  });
+  test("keeps the band of an alert opened before the range inside its chart", async ({ page }, testInfo) => {
+    const latency = resolvedLatency.latency;
+
+    if (!latency) {
+      throw new Error("resolvedLatency has request durations");
+    }
+
+    // Opened an hour before the chart's range starts, so its band would begin far left of the plot.
+    const longer = { ...resolvedLatency, id: "0193a2b4-0000-7000-8000-000000000099", openedAt: "2026-11-09T20:10:00Z" };
+    await answerApi(page, { look: "console", alert: longer });
+    await page.goto(`/alerts/${longer.id}?from=${latency.from}&to=${latency.to}`);
+
+    const chart = page.getByLabel("Request duration: use the arrow keys to read each moment");
+    await chart.scrollIntoViewIfNeeded();
+    const box = await chart.boundingBox();
+    const band = await chart.locator(".episode").boundingBox();
+
+    expect(box).not.toBeNull();
+    expect(band).not.toBeNull();
+    expect(band?.x ?? 0).toBeGreaterThanOrEqual(box?.x ?? 0);
+    expect((band?.x ?? 0) + (band?.width ?? 0)).toBeLessThanOrEqual((box?.x ?? 0) + (box?.width ?? 0));
+    await page.screenshot({ path: testInfo.outputPath("alert-band.png") });
   });
 });

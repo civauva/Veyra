@@ -2,7 +2,7 @@ import { useId, useRef } from "react";
 
 import type { AlertDetails, AlertDisk } from "../api/types";
 import { formatClock } from "../logs/format";
-import { besideLine, timeTicks, useWidth } from "./chartParts";
+import { besideLine, onPlot, timeTicks, useWidth } from "./chartParts";
 import { ChartTip, tipMoment, useChartPointer } from "./ChartPointer";
 import { formatDiskShare } from "./ruleWords";
 import { shortDate } from "../time/zone";
@@ -165,15 +165,17 @@ export function DiskChart({ alert, disk }: DiskChartProps) {
         {area && <path className="disk-area" d={area} fill={`url(#${gradientId})`} />}
         {line && <path className="disk-line" d={line} />}
 
-        <g className={`marker ${alert.severity === "Warning" ? "warning" : "caution"}`}>
-          <line x1={x(alert.openedAt)} x2={x(alert.openedAt)} y1={plotTop} y2={plotBottom} />
-          {showLabels && (
-            <text x={x(alert.openedAt) - 6} y={plotBottom - 10} textAnchor="end">
-              {formatClock(alert.openedAt)} opened
-            </text>
-          )}
-        </g>
-        {alert.resolvedAt && (
+        {onPlot(x(alert.openedAt), left, plotRight) && (
+          <g className={`marker ${alert.severity === "Warning" ? "warning" : "caution"}`}>
+            <line x1={x(alert.openedAt)} x2={x(alert.openedAt)} y1={plotTop} y2={plotBottom} />
+            {showLabels && (
+              <text x={x(alert.openedAt) - 6} y={plotBottom - 10} textAnchor="end">
+                {formatClock(alert.openedAt)} opened
+              </text>
+            )}
+          </g>
+        )}
+        {alert.resolvedAt && onPlot(x(alert.resolvedAt), left, plotRight) && (
           <g className="marker resolved">
             <line x1={x(alert.resolvedAt)} x2={x(alert.resolvedAt)} y1={plotTop} y2={plotBottom} />
             {showLabels && (

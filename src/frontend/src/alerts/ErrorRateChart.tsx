@@ -4,7 +4,7 @@ import type { AlertEvent, AlertPoint } from "../api/types";
 import { formatRatio } from "../home/homeFormat";
 import type { ErrorRateAlert } from "./alertFormat";
 import { ChartTip, tipMoment, useChartPointer } from "./ChartPointer";
-import { timeTicks, useWidth } from "./chartParts";
+import { onPlot, spanOnPlot, timeTicks, useWidth } from "./chartParts";
 import { formatClock, formatCount } from "../logs/format";
 import { zoneLabel } from "../time/zone";
 
@@ -65,8 +65,9 @@ export function ErrorRateChart({ alert }: ErrorRateChartProps) {
   const mostRecords = Math.max(1, ...points.map((point) => point.total));
   const barWidth = Math.max(1, ((plotRight - left) / Math.max(1, points.length)) * 0.7);
   const showLabels = width >= labelWidth;
-  const changes = alert.events.filter((event) => event.kind !== "Eased");
-  const peakAt = alert.peakAt && new Date(alert.peakAt).getTime() >= from ? alert.peakAt : null;
+  const changes = alert.events.filter((event) => event.kind !== "Eased" && onPlot(x(event.at), left, plotRight));
+  const peakAt = alert.peakAt && onPlot(x(alert.peakAt), left, plotRight) ? alert.peakAt : null;
+  const episode = spanOnPlot(x(alert.openedAt), x(alert.resolvedAt ?? alert.series.to), left, plotRight);
   const last = points.at(-1);
   const labels = placeLabels(
     changes.map((event) => ({ at: x(event.at), text: changeLabel(event) })),
@@ -123,13 +124,9 @@ export function ErrorRateChart({ alert }: ErrorRateChartProps) {
           </g>
         ))}
 
-        <rect
-          className="episode"
-          x={x(alert.openedAt)}
-          y={plotTop}
-          width={Math.max(0, x(alert.resolvedAt ?? alert.series.to) - x(alert.openedAt))}
-          height={plotBottom - plotTop}
-        />
+        {episode && (
+          <rect className="episode" x={episode.x} y={plotTop} width={episode.width} height={plotBottom - plotTop} />
+        )}
 
         <line
           className="threshold warning"

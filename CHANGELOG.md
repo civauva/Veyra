@@ -8,6 +8,11 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+### Fixed
+
+- An alert's chart keeps the shaded time it was open inside the chart when the alert opened before the chosen range;
+  it no longer spreads over the page. Its opened and resolved lines show only when they fall in the range.
+
 ## [0.5.19] - 2026-12-02
 
 Each look shows a picture of its own home, and City counts the open alerts on Respond.

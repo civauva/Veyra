@@ -63,4 +63,70 @@ describe("alert charts", () => {
 
     expect(screen.getByRole("status")).toHaveTextContent("in use");
   });
+  it("LatencyChart_AlertBeforeTheRange_DrawsNothingOfItOutsideThePlot", () => {
+    const latency = resolvedLatency.latency;
+
+    if (!latency) {
+      throw new Error("resolvedLatency has request durations");
+    }
+
+    // Open and resolved the day before the chart's range, as when the range moved on after the alert.
+    const earlier = { ...resolvedLatency, openedAt: "2026-11-08T21:40:00Z", resolvedAt: "2026-11-08T22:05:00Z" };
+    const { container } = render(<LatencyChart alert={earlier} latency={latency} />);
+
+    expect(container.querySelector(".episode")).toBeNull();
+    expect(container.querySelector(".marker")).toBeNull();
+  });
+
+  it("LatencyChart_AlertOpenedBeforeTheRange_StartsItsBandAtThePlot", () => {
+    const latency = resolvedLatency.latency;
+
+    if (!latency) {
+      throw new Error("resolvedLatency has request durations");
+    }
+
+    const longer = { ...resolvedLatency, openedAt: "2026-11-09T20:40:00Z" };
+    const { container } = render(<LatencyChart alert={longer} latency={latency} />);
+    const band = container.querySelector(".episode");
+
+    expect(Number(band?.getAttribute("x"))).toBe(50);
+    expect(container.querySelector(".marker.caution")).toBeNull();
+    expect(container.querySelector(".marker.resolved")).not.toBeNull();
+  });
+
+  it("ErrorRateChart_AlertOpenedBeforeTheRange_StartsItsBandAtThePlot", () => {
+    if (!isErrorRate(openWarning)) {
+      throw new Error("openWarning is an error-rate alert");
+    }
+
+    const longer = {
+      ...openWarning,
+      openedAt: "2026-11-09T06:58:00Z",
+      events: openWarning.events.map((event, index) =>
+        index === 0 ? { ...event, at: "2026-11-09T06:58:00Z" } : event,
+      ),
+    };
+    const { container } = render(<ErrorRateChart alert={longer} />);
+    const band = container.querySelector(".episode");
+    const width = 900 - Number(band?.getAttribute("x"));
+
+    expect(Number(band?.getAttribute("x"))).toBe(44);
+    expect(Number(band?.getAttribute("width"))).toBeLessThanOrEqual(width);
+    expect(container.querySelectorAll(".marker")).toHaveLength(
+      openWarning.events.filter((e) => e.kind !== "Eased").length - 1,
+    );
+  });
+
+  it("DiskChart_AlertOpenedBeforeTheRange_DrawsNoOpenedMarker", () => {
+    const disk = openDiskFilling.disk;
+
+    if (!disk) {
+      throw new Error("openDiskFilling has a disk");
+    }
+
+    const longer = { ...openDiskFilling, openedAt: "2026-11-01T03:20:00Z" };
+    const { container } = render(<DiskChart alert={longer} disk={disk} />);
+
+    expect(container.querySelector(".marker")).toBeNull();
+  });
 });

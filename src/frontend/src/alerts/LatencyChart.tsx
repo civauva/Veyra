@@ -2,7 +2,7 @@ import { useRef } from "react";
 
 import type { AlertDetails, AlertLatency } from "../api/types";
 import { formatSeconds } from "../metrics/metricFormat";
-import { besideLine, gappedPath, niceScale, timeTicks, useWidth } from "./chartParts";
+import { besideLine, gappedPath, niceScale, onPlot, spanOnPlot, timeTicks, useWidth } from "./chartParts";
 import { ChartTip, tipMoment, useChartPointer } from "./ChartPointer";
 import { formatClock, formatCount } from "../logs/format";
 import { zoneLabel } from "../time/zone";
@@ -58,7 +58,10 @@ export function LatencyChart({ alert, latency }: LatencyChartProps) {
   const mostRequests = Math.max(1, ...points.map((point) => point.requests));
   const barWidth = Math.max(1, ((plotRight - left) / Math.max(1, points.length)) * 0.7);
   const showLabels = width >= labelWidth;
-  const peakAt = alert.peakAt && new Date(alert.peakAt).getTime() >= from ? alert.peakAt : null;
+  const peakAt = alert.peakAt && onPlot(x(alert.peakAt), left, plotRight) ? alert.peakAt : null;
+  const episode = spanOnPlot(x(alert.openedAt), x(alert.resolvedAt ?? latency.to), left, plotRight);
+  const openedOnPlot = onPlot(x(alert.openedAt), left, plotRight);
+  const resolvedOnPlot = alert.resolvedAt !== null && onPlot(x(alert.resolvedAt), left, plotRight);
   const grid = Array.from({ length: Math.round(top / step) + 1 }, (_, index) => index * step);
   const last = points.findLast((point) => point.p95Seconds !== null);
   const pointer = useChartPointer(
@@ -89,13 +92,9 @@ export function LatencyChart({ alert, latency }: LatencyChartProps) {
           </g>
         ))}
 
-        <rect
-          className="episode"
-          x={x(alert.openedAt)}
-          y={plotTop}
-          width={Math.max(0, x(alert.resolvedAt ?? latency.to) - x(alert.openedAt))}
-          height={plotBottom - plotTop}
-        />
+        {episode && (
+          <rect className="episode" x={episode.x} y={plotTop} width={episode.width} height={plotBottom - plotTop} />
+        )}
 
         <line
           className="threshold warning"
@@ -115,15 +114,17 @@ export function LatencyChart({ alert, latency }: LatencyChartProps) {
         {p50 && <path className="p50-line" d={p50} />}
         {p95 && <path className="p95-line" d={p95} />}
 
-        <g className="marker caution">
-          <line x1={x(alert.openedAt)} x2={x(alert.openedAt)} y1={plotTop} y2={plotBottom} />
-          {showLabels && (
-            <text {...besideLine(x(alert.openedAt), plotRight)} y={plotBottom - 10}>
-              {formatClock(alert.openedAt)} opened
-            </text>
-          )}
-        </g>
-        {alert.resolvedAt && (
+        {openedOnPlot && (
+          <g className="marker caution">
+            <line x1={x(alert.openedAt)} x2={x(alert.openedAt)} y1={plotTop} y2={plotBottom} />
+            {showLabels && (
+              <text {...besideLine(x(alert.openedAt), plotRight)} y={plotBottom - 10}>
+                {formatClock(alert.openedAt)} opened
+              </text>
+            )}
+          </g>
+        )}
+        {alert.resolvedAt && resolvedOnPlot && (
           <g className="marker resolved">
             <line x1={x(alert.resolvedAt)} x2={x(alert.resolvedAt)} y1={plotTop} y2={plotBottom} />
             {showLabels && (

@@ -116,3 +116,37 @@ export function niceScale(highest: number): { top: number; step: number } {
 
   return { top: 10 * magnitude, step: 2 * magnitude };
 }
+
+/**
+ * Whether a moment's x falls on the plot. The charts' SVG lets labels overflow, so a marker for a moment outside the
+ * range, such as an alert that opened before it, would otherwise be drawn over the page around the chart.
+ *
+ * @param at - The moment's x.
+ * @param plotLeft - The left edge of the plot.
+ * @param plotRight - The right edge of the plot.
+ * @returns True when the moment is on the plot.
+ */
+export function onPlot(at: number, plotLeft: number, plotRight: number): boolean {
+  return at >= plotLeft && at <= plotRight;
+}
+
+/**
+ * The part of a span, such as the time an alert was open, that falls on the plot.
+ *
+ * @param start - The span's start x.
+ * @param end - The span's end x.
+ * @param plotLeft - The left edge of the plot.
+ * @param plotRight - The right edge of the plot.
+ * @returns Its x and width on the plot, or null when none of it is on the plot.
+ */
+export function spanOnPlot(
+  start: number,
+  end: number,
+  plotLeft: number,
+  plotRight: number,
+): { x: number; width: number } | null {
+  const from = Math.max(start, plotLeft);
+  const to = Math.min(end, plotRight);
+
+  return to > from ? { x: from, width: to - from } : null;
+}
