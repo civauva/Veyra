@@ -26,6 +26,7 @@ import {
   stateTones,
   targetWords,
   uptimeWords,
+  watchesPath,
 } from "./uptimeWords";
 import { useCheckOutages, useCheckResults, useUptimeCheck } from "./useUptime";
 import "./uptime.css";
@@ -99,7 +100,7 @@ export function CheckScreen() {
   if (notFound) {
     return (
       <main className="upt" data-view={viewMode}>
-        <ScreenBar trail={[{ label: "Uptime", to: carryTime("/uptime", params) }, { label: "Not found" }]} />
+        <ScreenBar trail={[{ label: "Uptime checks", to: carryTime("/uptime", params) }, { label: "Not found" }]} />
         <p className="up-empty">Veyra knows no such check, or your teams do not see it.</p>
       </main>
     );
@@ -128,6 +129,7 @@ export function CheckScreen() {
       failuresToDown: check.failuresToDown,
       enabled: running,
       onMap: check.onMap,
+      watches: check.watches,
     });
     reload();
   }
@@ -135,7 +137,7 @@ export function CheckScreen() {
   return (
     <main className="upt" data-view={viewMode}>
       <ScreenBar
-        trail={[{ label: "Uptime", to: carryTime("/uptime", params) }, { label: check?.name ?? "Check" }]}
+        trail={[{ label: "Uptime checks", to: carryTime("/uptime", params) }, { label: check?.name ?? "Check" }]}
         view
       >
         {range}
@@ -159,6 +161,14 @@ export function CheckScreen() {
                 {kindLabels[check.kind]} · <span className="up-mono">{targetWords(check)}</span> ·{" "}
                 {sinceWords(check, now)}
               </p>
+              {check.watches && (
+                <p>
+                  Watches the {check.watches.kind}{" "}
+                  <Link to={carryTime(watchesPath(check.watches, check.environment), params)}>
+                    {check.watches.name}
+                  </Link>
+                </p>
+              )}
             </div>
             {mayEdit && (
               <div className="up-title-actions">

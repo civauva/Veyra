@@ -50,7 +50,7 @@ public class TopologyChecksTests
     {
         var map = Build([Check("Spooler", UptimeState.Up, kind: "windows-service", target: "Spooler on win-01")]);
 
-        Assert.Equal(("Windows service", "win-01"), (map.Nodes[0].Label, map.Nodes[0].Host));
+        Assert.Equal(("Windows service check", "win-01"), (map.Nodes[0].Label, map.Nodes[0].Host));
     }
 
     [Fact]
@@ -103,6 +103,44 @@ public class TopologyChecksTests
             checks: [Check("Shop", UptimeState.Down)]);
 
         Assert.Equal(1, map.Nodes[0].Alerts);
+    }
+
+    [Fact]
+    public void Build_CheckWatchingAService_IsLinkedToItWithoutMovingItsColumn()
+    {
+        // The service's own requests put it on the map, in the entry column: nothing calls it.
+        var shop = new CallCount("production", "shop-api", CallTargetKind.Inbound, "shop-api", 600, 0, 40);
+        var check = Check("Shop", UptimeState.Up) with { Watches = new(CheckWatches.Service, "Shop-API") };
+
+        var map = TopologyLayout.Build([shop], [], [], _to.AddHours(-1), _to, null, checks: [check]);
+
+        var edge = Assert.Single(map.Edges);
+        Assert.Equal(
+            ("check:production:Shop", "service:production:shop-api", "watches", "uptime"),
+            (edge.From, edge.To, edge.Kind, edge.Source));
+        Assert.Equal("entry", map.Nodes.Single(node => node.Id == edge.To).Column);
+    }
+
+    [Fact]
+    public void Build_CheckWatchingAServiceNotOnTheMap_HasNoLine()
+    {
+        var check = Check("Shop", UptimeState.Up) with { Watches = new(CheckWatches.Service, "shop-api") };
+
+        var map = Build([check]);
+
+        Assert.Empty(map.Edges);
+        Assert.Single(map.Nodes);
+    }
+
+    [Fact]
+    public void Build_CheckWatchingAHost_SitsInItsFrame()
+    {
+        var ping = Check("Web", UptimeState.Up, kind: "ping", target: "web-01.example.com");
+        var check = ping with { Watches = new(CheckWatches.Host, "web-01") };
+
+        var map = Build([check]);
+
+        Assert.Equal("web-01", map.Nodes[0].Host);
     }
 
     [Fact]

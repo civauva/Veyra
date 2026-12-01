@@ -9,6 +9,9 @@ import {
   spanWords,
   targetWords,
   uptimeWords,
+  parseWatches,
+  watchesPath,
+  watchesWords,
 } from "./uptimeWords";
 
 const now = Date.parse("2026-12-01T12:00:00Z");
@@ -40,7 +43,7 @@ describe("uptimeWords", () => {
     expect(sinceWords({ state: "up", since: "2026-11-29T08:00:00Z", kind: "http" }, now)).toBe("up for 2 d 4 h");
     expect(sinceWords({ state: "waiting", since: null, kind: "http" }, now)).toBe("waiting for its first run");
     expect(sinceWords({ state: "waiting", since: null, kind: "windows-service" }, now)).toBe(
-      "waiting for the service's first event",
+      "waiting for the Windows service's first event",
     );
   });
 
@@ -66,5 +69,25 @@ describe("uptimeWords", () => {
 
   it("checkPath_Id_IsItsPage", () => {
     expect(checkPath("a b")).toBe("/uptime/a%20b");
+  });
+
+  it("watchesPath_ServiceOrHost_IsItsPageInItsEnvironment", () => {
+    expect(watchesPath({ kind: "service", name: "shop web" }, "production")).toBe(
+      "/metrics/services/shop%20web?environment=production",
+    );
+    expect(watchesPath({ kind: "host", name: "win-01" }, "production")).toBe("/metrics/hosts/win-01");
+  });
+
+  it("parseWatches_AddressValue_IsAServiceOrHostOrNothing", () => {
+    expect(parseWatches("service:shop-web")).toEqual({ kind: "service", name: "shop-web" });
+    expect(parseWatches(" Host : win-01")).toEqual({ kind: "host", name: "win-01" });
+    expect(parseWatches("database:orders")).toBeNull();
+    expect(parseWatches("service:")).toBeNull();
+    expect(parseWatches(null)).toBeNull();
+  });
+
+  it("watchesWords_ServiceOrHost_SaysWhichItIs", () => {
+    expect(watchesWords({ kind: "service", name: "shop-web" })).toBe("the service shop-web");
+    expect(watchesWords({ kind: "host", name: "win-01" })).toBe("the host win-01");
   });
 });

@@ -1,7 +1,7 @@
 # 0049. Uptime checks: Veyra checks targets itself, and watches Windows services through the agent
 
 Date: 2026-12-01
-Status: Accepted
+Status: Accepted; what a check watches, and the Windows kind's name, added by [0051](0051-what-a-check-watches.md)
 
 ## Context
 

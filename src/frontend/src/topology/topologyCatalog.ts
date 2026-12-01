@@ -138,10 +138,13 @@ export function nodeSetting(catalog: TopologyCatalog, id: string): TopologyNodeS
   );
 }
 
-/** Whether two declared edges are the same dependency: the same from, to, and kind, as the server counts repeats. */
+/**
+ * Whether two edges are the same dependency: the same from, to, and kind, as the server counts repeats. A line the map
+ * draws on its own, such as a check watching a service, is never the same as a declared one.
+ */
 export function sameEdge(
-  a: Pick<TopologyDeclaredEdge, "from" | "to" | "kind">,
-  b: Pick<TopologyDeclaredEdge, "from" | "to" | "kind">,
+  a: Pick<TopologyEdge, "from" | "to" | "kind">,
+  b: Pick<TopologyEdge, "from" | "to" | "kind">,
 ): boolean {
   return a.from === b.from && a.to === b.to && a.kind === b.kind;
 }

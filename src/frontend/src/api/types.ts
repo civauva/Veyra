@@ -5337,6 +5337,12 @@ export interface TopologyNode {
  */
 export type TopologyEdgeKind = "calls" | "reads" | "writes" | "runs-on" | "feeds";
 
+/**
+ * What a line of the topology map means: a kind of dependency, or an uptime check watching the service it checks
+ * (VEY-150), which only the map draws and nobody declares.
+ */
+export type TopologyLineKind = TopologyEdgeKind | "watches";
+
 /** One dependency on the topology map: `from` depends on `to`. */
 export interface TopologyEdge {
   /** `${from}->${to}`. */
@@ -5346,7 +5352,7 @@ export interface TopologyEdge {
   /** The ID of the node it depends on. */
   to: string;
   /** What the dependency is. */
-  kind: TopologyEdgeKind;
+  kind: TopologyLineKind;
   /** Calls per second over the window, or null for runs-on and reads. */
   callsPerSecond: number | null;
   /** The share of calls that failed, 0..1, or null. */
@@ -5356,7 +5362,7 @@ export interface TopologyEdge {
   /** ok, degraded (at least 1 % errors), or failing (at least 5 %). */
   health: "ok" | "degraded" | "failing";
   /** Where it comes from: traces, hosts (host.name on metrics), agents, or declared by hand. */
-  source: "traces" | "hosts" | "agents" | "declared";
+  source: "traces" | "hosts" | "agents" | "declared" | "uptime";
   /** For a declared edge: its criticality, or null. */
   criticality: TopologyCriticality | null;
   /** For a declared edge: why it is there, or null. */
@@ -5707,6 +5713,8 @@ export interface UptimeCheck {
   enabled: boolean;
   /** Whether it is a block of the topology map. */
   onMap: boolean;
+  /** The service or host it watches (VEY-150); null for neither. A Windows service always watches its host. */
+  watches: CheckWatches | null;
   /** Where it stands. */
   state: CheckState;
   /** Since when it has been in that state; null while waiting. */
@@ -5831,6 +5839,16 @@ export interface CheckInput {
   enabled?: boolean;
   /** Whether it is a block of the topology map. */
   onMap?: boolean;
+  /** The service or host it watches; null for neither. Ignored for a Windows service, which watches its host. */
+  watches?: CheckWatches | null;
+}
+
+/** What an uptime check watches (VEY-150): a service that sends telemetry, or a host. */
+export interface CheckWatches {
+  /** `service` or `host`. */
+  kind: "service" | "host";
+  /** The service's `service.name`, or the host's name. */
+  name: string;
 }
 
 /** Which uptime checks a list asks for; the server filters them. */
@@ -5845,4 +5863,6 @@ export interface UptimeQuery {
   state: CheckState | null;
   /** Words the name or target must hold; empty for any. */
   q: string;
+  /** Only checks that watch this service or host; left out for any. */
+  watches?: CheckWatches;
 }

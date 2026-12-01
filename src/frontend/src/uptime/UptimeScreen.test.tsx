@@ -150,10 +150,51 @@ describe("UptimeScreen", () => {
 
     await user.click(await screen.findByRole("button", { name: "Add a check" }));
     const panel = screen.getByRole("dialog", { name: "Add a check" });
-    await user.click(within(panel).getByLabelText("Windows service"));
+    await user.click(within(panel).getByLabelText("Windows service on a host"));
+    await user.type(within(panel).getByLabelText("Host"), "win-01");
 
-    expect(within(panel).getByLabelText("Service")).toBeVisible();
+    expect(within(panel).getByLabelText("Windows service name")).toBeVisible();
     expect(within(panel).queryByLabelText("Every (s)")).not.toBeInTheDocument();
+    expect(within(panel).getByRole("group", { name: "Watches" })).toHaveTextContent("Its host, win-01");
+  });
+
+  it("CheckEditor_WatchesAService_IsSentWithTheCheck", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.createCheck).mockResolvedValue(shopCheck);
+    renderAt("/uptime");
+
+    await user.click(await screen.findByRole("button", { name: "Add a check" }));
+    const panel = screen.getByRole("dialog", { name: "Add a check" });
+    await user.type(within(panel).getByLabelText("Name"), "Shop");
+    await user.type(within(panel).getByLabelText("Web address"), "https://shop.example.com/health");
+    const watches = within(panel).getByRole("group", { name: "Watches" });
+    await user.click(within(watches).getByLabelText("A service"));
+    await user.type(within(watches).getByLabelText("Service name"), "shop-web");
+    await user.click(within(panel).getByRole("button", { name: "Add the check" }));
+
+    await waitFor(() =>
+      expect(api.createCheck).toHaveBeenCalledWith(
+        expect.objectContaining({ watches: { kind: "service", name: "shop-web" } }),
+      ),
+    );
+  });
+
+  it("UptimeScreen_AddFromAServicesPage_OpensTheEditorWatchingIt", async () => {
+    renderAt("/uptime?add=service:shop-web");
+
+    const panel = await screen.findByRole("dialog", { name: "Add a check" });
+    const watches = within(panel).getByRole("group", { name: "Watches" });
+
+    expect(within(watches).getByLabelText("A service")).toBeChecked();
+    expect(within(watches).getByLabelText("Service name")).toHaveValue("shop-web");
+  });
+
+  it("UptimeScreen_Row_SaysWhatTheCheckWatches", async () => {
+    renderAt("/uptime");
+
+    const list = await screen.findByRole("region", { name: "Checks" });
+
+    expect(within(list).getAllByRole("listitem")[0]).toHaveTextContent("watches shop-web");
   });
 });
 
@@ -198,6 +239,17 @@ describe("CheckScreen", () => {
 
     await user.click(await screen.findByRole("button", { name: "Pause" }));
 
-    expect(api.updateCheck).toHaveBeenCalledWith(shopCheck.id, expect.objectContaining({ enabled: false }));
+    expect(api.updateCheck).toHaveBeenCalledWith(
+      shopCheck.id,
+      expect.objectContaining({ enabled: false, watches: { kind: "service", name: "shop-web" } }),
+    );
+  });
+
+  it("CheckScreen_WatchesAService_LinksToItsPage", async () => {
+    renderAt(`/uptime/${shopCheck.id}`);
+
+    const link = await screen.findByRole("link", { name: "shop-web" });
+
+    expect(link).toHaveAttribute("href", expect.stringContaining("/metrics/services/shop-web?environment=production"));
   });
 });

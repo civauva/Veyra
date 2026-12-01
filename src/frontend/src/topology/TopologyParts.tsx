@@ -321,7 +321,8 @@ export function Markers({ ids }: { ids: MarkerIds }) {
 }
 
 /**
- * The tone of an edge, which colours its line, arrowhead, and label.
+ * The tone of an edge, which colours its line, arrowhead, and label. A check watching its service is drawn as an
+ * agent's read is: dashed, since both watch rather than carry traffic.
  *
  * @param edge - The edge.
  * @returns `declared`, `ok`, `degraded`, `failing`, `reads`, or `runs-on`.
@@ -331,7 +332,7 @@ export function edgeTone(edge: TopologyEdge): string {
     return "declared";
   }
 
-  if (edge.kind === "reads") {
+  if (edge.kind === "reads" || edge.kind === "watches") {
     return "reads";
   }
 

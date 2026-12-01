@@ -14,7 +14,8 @@ internal sealed class CheckStore(NpgsqlDataSource dataSource)
     private const string _columns =
         "id, environment, name, kind, target, service, expect_status, keyword, expect_address, interval_seconds, "
         + "timeout_seconds, failures_to_down, enabled, state, state_since, failures, last_run_at, last_ms, "
-        + "last_detail, certificate_expires_at, created_at, created_by, updated_at, updated_by, on_map";
+        + "last_detail, certificate_expires_at, created_at, created_by, updated_at, updated_by, on_map, watches_kind, "
+        + "watches_name";
 
     private const string _uniqueViolation = "23505";
 
@@ -37,9 +38,10 @@ internal sealed class CheckStore(NpgsqlDataSource dataSource)
             $"""
             INSERT INTO uptime.uptime_check (
                 id, environment, name, kind, target, service, expect_status, keyword, expect_address,
-                interval_seconds, timeout_seconds, failures_to_down, enabled, on_map, state, state_since,
-                created_at, created_by, updated_at, updated_by)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $17, $18)
+                interval_seconds, timeout_seconds, failures_to_down, enabled, on_map, watches_kind, watches_name,
+                state, state_since, created_at, created_by, updated_at, updated_by)
+            VALUES (
+                $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $19, $20)
             RETURNING {_columns}
             """);
         command.Parameters.AddWithValue(Guid.CreateVersion7(now));
@@ -119,8 +121,9 @@ internal sealed class CheckStore(NpgsqlDataSource dataSource)
             UPDATE uptime.uptime_check SET
                 environment = $2, name = $3, kind = $4, target = $5, service = $6, expect_status = $7,
                 keyword = $8, expect_address = $9, interval_seconds = $10, timeout_seconds = $11,
-                failures_to_down = $12, enabled = $13, on_map = $14, state = $15, state_since = $16, failures = 0,
-                updated_at = $17, updated_by = $18
+                failures_to_down = $12, enabled = $13, on_map = $14, watches_kind = $15, watches_name = $16,
+                state = $17, state_since = $18, failures = 0,
+                updated_at = $19, updated_by = $20
             WHERE id = $1
             RETURNING {_columns}
             """,
@@ -194,6 +197,7 @@ internal sealed class CheckStore(NpgsqlDataSource dataSource)
             WHERE ($1::text[] IS NULL OR environment = ANY($1))
               AND ($2::smallint IS NULL OR state = $2)
               AND ($3::text IS NULL OR strpos(lower(name), lower($3)) > 0 OR strpos(lower(target), lower($3)) > 0)
+              AND ($4::text IS NULL OR (watches_kind = $4 AND lower(watches_name) = lower($5)))
             ORDER BY CASE state WHEN 2 THEN 0 WHEN 0 THEN 1 WHEN 1 THEN 2 ELSE 3 END, lower(name), environment
             """);
         command.Parameters.AddWithValue(
@@ -205,6 +209,8 @@ internal sealed class CheckStore(NpgsqlDataSource dataSource)
         command.Parameters.AddWithValue(
             NpgsqlDbType.Text,
             string.IsNullOrWhiteSpace(query.Search) ? DBNull.Value : (object)query.Search.Trim());
+        command.Parameters.AddWithValue(NpgsqlDbType.Text, (object?)query.Watches?.Kind ?? DBNull.Value);
+        command.Parameters.AddWithValue(NpgsqlDbType.Text, (object?)query.Watches?.Name ?? DBNull.Value);
 
         return await ReadAllAsync(command, cancellationToken);
     }
@@ -601,6 +607,8 @@ internal sealed class CheckStore(NpgsqlDataSource dataSource)
         command.Parameters.AddWithValue(settings.FailuresToDown);
         command.Parameters.AddWithValue(settings.Enabled);
         command.Parameters.AddWithValue(settings.OnMap);
+        command.Parameters.AddWithValue(NpgsqlDbType.Text, (object?)settings.Watches?.Kind ?? DBNull.Value);
+        command.Parameters.AddWithValue(NpgsqlDbType.Text, (object?)settings.Watches?.Name ?? DBNull.Value);
     }
 
     private static async Task<CheckRow?> LockAsync(
@@ -671,7 +679,8 @@ internal sealed class CheckStore(NpgsqlDataSource dataSource)
             reader.GetInt32(10),
             reader.GetInt32(11),
             reader.GetBoolean(12),
-            reader.GetBoolean(24));
+            reader.GetBoolean(24),
+            Text(reader, 25) is { } watchesKind ? new CheckWatches(watchesKind, reader.GetString(26)) : null);
 
         return new CheckRow(
             reader.GetGuid(0),

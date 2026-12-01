@@ -183,7 +183,7 @@ export const routes: AppRoute[] = [
   {
     id: "uptime",
     path: "/uptime",
-    title: "Uptime",
+    title: "Uptime checks",
     icon: "uptime",
     place: "menu",
     area: "uptime",

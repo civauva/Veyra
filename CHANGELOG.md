@@ -8,6 +8,17 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+### Added
+
+- An uptime check can name the service or host it watches. The service's or host's page lists its checks, the check's
+  page links back, and on the topology map a dashed line joins a check to its service. With no check yet, Editors can
+  add one from the service's or host's page.
+
+### Changed
+
+- "Service" now means only what sends telemetry. The Windows kind of check is "Windows service on a host", and the
+  menu and screen say "Uptime checks", tests Veyra runs from outside, rather than another list beside Services.
+
 ## [0.5.17] - 2026-12-01
 
 Tiles on the Overview take the height you give them, as a share of the page.

@@ -25,12 +25,13 @@ import { DependenciesPanel } from "../topology/DependenciesPanel";
 import { useNPlusOneFindings, type NPlusOneFindingsState } from "../traces/useNPlusOneFindings";
 import "./metrics.css";
 import { IgnoredHere } from "../alerts/IgnoredHere";
+import { WatchingChecks } from "../uptime/WatchingChecks";
 
 /**
  * One service over the chosen range. Simple shows how it is, requests, p95 latency, server errors, and its slowest
  * routes; Advanced adds request durations by percentile, requests by status class, every route, and CPU, memory, and
  * runtime where the SDK sends them (VEY-37), and its dependencies: who calls it, what it calls, and what breaks if it
- * fails (VEY-125).
+ * fails (VEY-125). Both views list the uptime checks that watch it (VEY-150).
  */
 export function ServiceScreen() {
   const { trailParents } = useShell();
@@ -72,6 +73,8 @@ export function ServiceScreen() {
           </div>
         </div>
         {(data || notFound) && <BlockStatus kind="service" name={service} alerts={alerts} />}
+        {/* The uptime checks that test the service from outside, as its visitors reach it (VEY-150). */}
+        <WatchingChecks watches={{ kind: "service", name: service }} environment={environment} />
         {mode === "advanced" && <IgnoredHere kind="service" name={service} />}
         {/* A browser app measures how its pages feel to visitors (ADR 0042); a server sends none of these. */}
         <WebVitalsPanel service={service} environment={environment} range={range} advanced={mode === "advanced"} />

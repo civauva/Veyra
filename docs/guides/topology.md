@@ -42,9 +42,11 @@ again.
   metrics), or environment. By system, a block with no line on the map takes a free place in its band instead of
   stacking under its column, so the map stays compact. Hosts are such blocks, as their runs-on lines show by
   environment only.
-- A **dashed** edge is a Veyra agent reading a database server, or a dependency someone declared.
+- A **dashed** edge is a Veyra agent reading a database server, an uptime check watching its service, or a dependency
+  someone declared.
 - **Uptime checks** whose owners switched on **Show on the topology map** are blocks of the data column, coloured
-  by their state (ADR 0049). Connect them to the services they serve as any block. See
+  by their state (ADR 0049). A check that names the service it watches is joined to it by a `watches` line, and one
+  that watches a host sits in its frame (ADR 0051); connect it to anything else as any block. See
   [Uptime checks](uptime-checks.md).
 - Click a block, or press Enter on it, to **focus** it: its **blast radius** (what breaks if it fails) and its
   **suspects** (what it calls, which may be the cause). The panel beside the map links to its alerts and its screen.

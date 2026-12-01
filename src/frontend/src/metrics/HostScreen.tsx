@@ -21,10 +21,12 @@ import { useOpenAlerts } from "./database/useOpenAlerts";
 import { useMetricData } from "./useMetricData";
 import "./metrics.css";
 import { IgnoredHere } from "../alerts/IgnoredHere";
+import { WatchingChecks } from "../uptime/WatchingChecks";
 
 /**
  * One host over the chosen range. Simple shows how it is, its rings now, CPU and memory, and its disks; Advanced adds
- * CPU by state and load, cache, network, and disk I/O (VEY-37). Both views list its Docker containers (ADR 0018).
+ * CPU by state and load, cache, network, and disk I/O (VEY-37). Both views list its Docker containers (ADR 0018) and
+ * the uptime checks that watch it, such as its Windows services (VEY-150).
  * Reached from its card on the Metrics overview, and from a container's card at that container's row.
  */
 export function HostScreen() {
@@ -72,6 +74,8 @@ export function HostScreen() {
         )}
         {data && <HostNow host={data} />}
         {data && <HostIssues host={host} />}
+        {/* The uptime checks that watch the host, such as its Windows services and pings (VEY-150). */}
+        <WatchingChecks watches={{ kind: "host", name: host }} environment={null} />
         {mode === "advanced" && <IgnoredHere kind="host" name={host} />}
         {data &&
           (mode === "advanced" ? <HostPanels host={data} range={range} /> : <HostBasics host={data} range={range} />)}

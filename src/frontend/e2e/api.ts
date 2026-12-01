@@ -1251,11 +1251,15 @@ export async function answerApi(
 
           const state = url.searchParams.get("state");
           const q = (url.searchParams.get("q") ?? "").toLowerCase();
+          // A service's or host's page asks for the checks that watch it (VEY-150), as `service:shop-web`.
+          const watches = (url.searchParams.get("watches") ?? "").toLowerCase();
           const count = (wanted: string) => uptimeChecks.filter((check) => check.state === wanted).length;
           const checks = uptimeChecks.filter(
             (check) =>
               (state === null || check.state === state) &&
-              (q === "" || `${check.name} ${check.target}`.toLowerCase().includes(q)),
+              (q === "" || `${check.name} ${check.target}`.toLowerCase().includes(q)) &&
+              (watches === "" ||
+                (check.watches !== null && `${check.watches.kind}:${check.watches.name}`.toLowerCase() === watches)),
           );
 
           return route.fulfill({

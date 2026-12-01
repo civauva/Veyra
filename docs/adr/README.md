@@ -54,8 +54,9 @@ supersedes the old one and update both status lines.
 | [0046](0046-overview-tiles.md) | Overview tiles: a board of sized tiles that people arrange, with the map and the data flow on it | Accepted; the map's and the flow's sizes superseded by 0048, heights added by 0050 |
 | [0047](0047-teams-and-access.md) | Teams and access: scope, areas, sensitive data per team; teams add up; View as | Accepted |
 | [0048](0048-map-and-flow-zoom.md) | The map and the data flow fitted to their box, with zoom, pan, and smaller tiles | Accepted |
-| [0049](0049-uptime-checks.md) | Uptime checks: Veyra checks targets itself, and watches Windows services through the agent | Accepted |
+| [0049](0049-uptime-checks.md) | Uptime checks: Veyra checks targets itself, and watches Windows services through the agent | Accepted; what a check watches added by 0051 |
 | [0050](0050-overview-tile-heights.md) | Overview tile heights: a share of the visible page, per tile | Accepted |
+| [0051](0051-what-a-check-watches.md) | What a check watches: a service or a host, and one meaning for "service" | Accepted |
 
 ## Template
 

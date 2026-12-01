@@ -1,4 +1,4 @@
-import type { CheckKind, CheckState, UptimeCheck } from "../api/types";
+import type { CheckKind, CheckState, CheckWatches, UptimeCheck } from "../api/types";
 
 /*
  * Words of the uptime checks (ADR 0049), shared by the list, a check's page, and its editor, so a check reads the same
@@ -11,7 +11,7 @@ export const kindLabels: Record<CheckKind, string> = {
   tcp: "TCP port",
   dns: "DNS",
   ping: "Ping",
-  "windows-service": "Windows service",
+  "windows-service": "Windows service on a host",
 };
 
 /** Each state, as a pill says it. */
@@ -41,6 +41,48 @@ export const stateTones: Record<CheckState, CheckTone> = {
  */
 export function checkPath(id: string): string {
   return `/uptime/${encodeURIComponent(id)}`;
+}
+
+/**
+ * The page of what a check watches (VEY-150): a service's page in the check's environment, or a host's page.
+ *
+ * @param watches - The service or host.
+ * @param environment - The check's environment, which a service's page is read in.
+ * @returns Its path, such as `/metrics/services/shop-web?environment=production` or `/metrics/hosts/win-01`.
+ */
+export function watchesPath(watches: CheckWatches, environment: string): string {
+  return watches.kind === "service"
+    ? `/metrics/services/${encodeURIComponent(watches.name)}?${new URLSearchParams({ environment }).toString()}`
+    : `/metrics/hosts/${encodeURIComponent(watches.name)}`;
+}
+
+/**
+ * Reads what a check watches as an address spells it, the way the server's `watches` parameter does.
+ *
+ * @param value - For example `service:shop-web` or `host:win-01`; null when the address has none.
+ * @returns The service or host, or null when the value names neither.
+ */
+export function parseWatches(value: string | null): CheckWatches | null {
+  const colon = value?.indexOf(":") ?? -1;
+
+  if (value === null || colon <= 0) {
+    return null;
+  }
+
+  const kind = value.slice(0, colon).trim().toLowerCase();
+  const name = value.slice(colon + 1).trim();
+
+  return (kind === "service" || kind === "host") && name !== "" ? { kind, name } : null;
+}
+
+/**
+ * What a check watches, in words that say which kind it is, so a service is never taken for a Windows service.
+ *
+ * @param watches - The service or host.
+ * @returns For example `the service shop-web` or `the host win-01`.
+ */
+export function watchesWords(watches: CheckWatches): string {
+  return `the ${watches.kind} ${watches.name}`;
 }
 
 /**
@@ -130,7 +172,9 @@ export function spanWords(milliseconds: number): string {
  */
 export function sinceWords(check: Pick<UptimeCheck, "state" | "since" | "kind">, now: number = Date.now()): string {
   if (check.state === "waiting" || check.since === null) {
-    return check.kind === "windows-service" ? "waiting for the service's first event" : "waiting for its first run";
+    return check.kind === "windows-service"
+      ? "waiting for the Windows service's first event"
+      : "waiting for its first run";
   }
 
   const span = spanWords(now - Date.parse(check.since));

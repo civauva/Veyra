@@ -72,6 +72,34 @@ public class UptimeEndpointTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Checks_ListWatchingAService_IsOnlyItsChecks()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        (await admin.PostAsJsonAsync(
+            "/api/v1/uptime/checks",
+            new
+            {
+                environment = "production",
+                name = "Shop",
+                kind = "http",
+                target = "http://127.0.0.1:9/health",
+                intervalSeconds = 3600,
+                watches = new { kind = "service", name = "shop-api" },
+            })).EnsureSuccessStatusCode();
+        (await admin.PostAsJsonAsync("/api/v1/uptime/checks", Http("Blog"))).EnsureSuccessStatusCode();
+
+        var list = await admin.GetFromJsonAsync<JsonElement>("/api/v1/uptime/checks?watches=service:Shop-API");
+        using var wrong = await admin.GetAsync(new Uri("/api/v1/uptime/checks?watches=shop-api", UriKind.Relative));
+
+        var shop = Assert.Single(list.GetProperty("checks").EnumerateArray());
+        Assert.Equal("Shop", shop.GetProperty("name").GetString());
+        Assert.Equal("service", shop.GetProperty("watches").GetProperty("kind").GetString());
+        Assert.Equal("shop-api", shop.GetProperty("watches").GetProperty("name").GetString());
+        Assert.Equal(HttpStatusCode.BadRequest, wrong.StatusCode);
+    }
+
+    [Fact]
     public async Task Create_FieldsNotValid_SaysWhichAndWhy()
     {
         await using var factory = await VeyraApiFactory.CreateAsync(postgres);

@@ -1002,7 +1002,7 @@ function Legend({ map, groupBy, editing }: LegendProps) {
       </li>
       <li>
         <span className="topo-key-line reads" aria-hidden="true" />
-        agent reads
+        agent reads · check watches
       </li>
       {declared && (
         <li>

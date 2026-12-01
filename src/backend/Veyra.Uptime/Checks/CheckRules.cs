@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using Veyra.Core.Uptime;
 
 namespace Veyra.Uptime.Checks;
 
@@ -121,6 +122,11 @@ internal static class CheckRules
                 $"Count it down after 1 to {MaxFailuresToDown} failures in a row.");
         }
 
+        // A Windows service is on its host, so it watches that host whatever was sent.
+        var watches = kind == CheckKinds.WindowsService
+            ? new CheckWatches(CheckWatches.Host, target)
+            : Watches(input.Watches, problems);
+
         if (problems.Count > 0)
         {
             return new CheckValidation(null, problems);
@@ -139,7 +145,8 @@ internal static class CheckRules
             timeout,
             failures,
             input.Enabled ?? true,
-            input.OnMap ?? false);
+            input.OnMap ?? false,
+            watches);
 
         return new CheckValidation(settings, problems);
     }
@@ -197,6 +204,28 @@ internal static class CheckRules
     }
 
     private static string? Optional(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static CheckWatches? Watches(CheckWatchesInput? input, Dictionary<string, string> problems)
+    {
+        var kind = Optional(input?.Kind)?.ToLowerInvariant();
+        var name = Optional(input?.Name);
+
+        if (kind is null && name is null)
+        {
+            return null;
+        }
+
+        if ((kind != CheckWatches.Service && kind != CheckWatches.Host)
+            || name is null
+            || name.Length > _maxTargetLength)
+        {
+            problems["watches"] = "Choose the service or the host this check watches, or neither.";
+
+            return null;
+        }
+
+        return new CheckWatches(kind, name);
+    }
 
     private static void CheckUrl(string target, Dictionary<string, string> problems)
     {

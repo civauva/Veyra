@@ -1,3 +1,5 @@
+using Veyra.Core.Uptime;
+
 namespace Veyra.Uptime.Checks;
 
 /// <summary>
@@ -18,6 +20,10 @@ namespace Veyra.Uptime.Checks;
 /// <param name="FailuresToDown">Failures in a row that make the check down; always 1 for a Windows service.</param>
 /// <param name="Enabled">Whether the check runs.</param>
 /// <param name="OnMap">Whether the check is a block of the topology map.</param>
+/// <param name="Watches">
+/// The service or host the check watches; a Windows service always watches its host. <see langword="null"/> for
+/// neither.
+/// </param>
 public sealed record CheckSettings(
     string Environment,
     string Name,
@@ -31,4 +37,5 @@ public sealed record CheckSettings(
     int TimeoutSeconds,
     int FailuresToDown,
     bool Enabled,
-    bool OnMap = false);
+    bool OnMap = false,
+    CheckWatches? Watches = null);

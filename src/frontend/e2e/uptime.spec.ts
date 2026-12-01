@@ -88,3 +88,42 @@ test.describe("Uptime checks (ADR 0049)", () => {
     expect(await scrollsSideways(page)).toBe(false);
   });
 });
+
+test.describe("Uptime checks on what they watch (VEY-150)", () => {
+  for (const theme of ["light", "dark"] as const) {
+    test(`a service's page lists its checks, and a check links back to it, ${theme}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: theme });
+      await answerApi(page, { look: "console" });
+      await page.goto("/metrics/services/shop-web?environment=production");
+
+      const checks = page.getByRole("region", { name: "Uptime checks" });
+      await expect(checks.getByRole("listitem")).toHaveCount(1);
+      await expect(checks.getByRole("listitem")).toContainText("Shop");
+      expect(await scrollsSideways(page)).toBe(false);
+
+      await checks.getByRole("link", { name: /Shop/ }).click();
+      await expect(page.getByRole("heading", { level: 1, name: "Shop" })).toBeVisible();
+
+      await page.getByRole("link", { name: "shop-web", exact: true }).click();
+      await expect(page.getByRole("heading", { level: 1, name: "shop-web" })).toBeVisible();
+    });
+  }
+
+  test("a host's page lists its Windows service, and a service without checks offers one", async ({ page }) => {
+    await answerApi(page, { look: "console" });
+    await page.goto("/metrics/hosts/win-01");
+
+    await expect(page.getByRole("region", { name: "Uptime checks" }).getByRole("listitem")).toContainText(
+      "Print spooler",
+    );
+
+    await page.goto("/metrics/services/payments-gateway?environment=production");
+    const empty = page.getByRole("region", { name: "Uptime checks" });
+    await expect(empty).toContainText("No uptime check watches the service payments-gateway.");
+
+    await empty.getByRole("link", { name: "Add a check" }).click();
+    const panel = page.getByRole("dialog", { name: "Add a check" });
+    await expect(panel.getByLabel("Service name")).toHaveValue("payments-gateway");
+    expect(await scrollsSideways(page)).toBe(false);
+  });
+});

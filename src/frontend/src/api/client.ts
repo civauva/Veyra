@@ -976,6 +976,10 @@ export const api = {
       params.set("q", query.q.trim());
     }
 
+    if (query.watches) {
+      params.set("watches", `${query.watches.kind}:${query.watches.name}`);
+    }
+
     return request<UptimeCheckList>(`/api/v1/uptime/checks?${params.toString()}`, { signal });
   },
 

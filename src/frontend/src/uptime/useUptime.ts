@@ -2,7 +2,14 @@ import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 
 import { api } from "../api/client";
-import type { CheckOutage, CheckResult, CheckState, UptimeCheckDetail, UptimeCheckList } from "../api/types";
+import type {
+  CheckOutage,
+  CheckResult,
+  CheckState,
+  CheckWatches,
+  UptimeCheckDetail,
+  UptimeCheckList,
+} from "../api/types";
 import { useShell } from "../app/shellContext";
 import { useMetricData } from "../metrics/useMetricData";
 
@@ -127,6 +134,27 @@ export function useUptimeChecks(choices: Pick<UptimeChoices, "q" | "state">): Up
   );
 
   return { list: data, error, reload: useCallback(() => setRound((value) => value + 1), []) };
+}
+
+/**
+ * The uptime checks that watch one service or host (VEY-150), with their uptime over the shell's time range, for that
+ * service's or host's page. The server picks them; the browser never filters the list.
+ *
+ * @param watches - The service or host.
+ * @param environment - The page's environment; null for every one the person sees.
+ * @returns The checks, or null before the first answer, and the latest error.
+ */
+export function useWatchingChecks(
+  watches: CheckWatches,
+  environment: string | null,
+): { list: UptimeCheckList | null; error: string | null } {
+  const { time } = useShell();
+  const key = `uptime-watching-${JSON.stringify({ watches, environment, choice: time?.choice ?? null })}`;
+  const { data, error } = useMetricData(key, (signal) =>
+    api.uptimeChecks({ ...(time ? time.window() : outsideWindow()), environment, state: null, q: "", watches }, signal),
+  );
+
+  return { list: data, error };
 }
 
 /** What {@link useUptimeCheck} gives a screen. */

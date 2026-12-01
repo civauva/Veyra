@@ -33,4 +33,9 @@ public sealed record CheckInput(string? Environment, string? Name, string? Kind,
 
     /// <summary>Whether the check is a block of the topology map; off when not given.</summary>
     public bool? OnMap { get; init; }
+
+    /// <summary>
+    /// The service or host the check watches; nothing for neither. A Windows service always watches its host.
+    /// </summary>
+    public CheckWatchesInput? Watches { get; init; }
 }

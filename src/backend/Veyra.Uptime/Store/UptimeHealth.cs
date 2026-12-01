@@ -25,7 +25,8 @@ internal sealed class UptimeHealth(CheckStore store) : IUptimeHealth, IWatchedSe
                 check.Since,
                 check.LastDetail,
                 check.CertificateExpiresAt,
-                check.Settings.OnMap))
+                check.Settings.OnMap,
+                check.Settings.Watches))
             .ToList();
     }
 

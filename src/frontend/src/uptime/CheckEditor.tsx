@@ -1,14 +1,20 @@
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 
 import { api, ApiError } from "../api/client";
-import type { CheckInput, CheckKind, UptimeCheck } from "../api/types";
+import type { CheckInput, CheckKind, CheckWatches, UptimeCheck } from "../api/types";
 import { useShell } from "../app/shellContext";
 import { kindLabels } from "./uptimeWords";
+import { type WatchesChoice, WatchesField } from "./WatchesField";
 
 /** Props for {@link CheckEditor}. */
 interface CheckEditorProps {
   /** The check to change, or null to add one. */
   check: UptimeCheck | null;
+  /**
+   * What a new check watches to begin with, as when a service's or host's page asked for one; null or left out for
+   * nothing. A check being changed keeps what it watches.
+   */
+  watches?: CheckWatches | null;
   /**
    * Called after the check was saved.
    *
@@ -69,7 +75,7 @@ function fieldErrorsOf(failure: unknown): Record<string, string> {
  *
  * Escape closes the panel, and focus starts in the first field and returns to where it was when the panel closes.
  */
-export function CheckEditor({ check, onSaved, onDeleted, onClose }: CheckEditorProps) {
+export function CheckEditor({ check, watches = null, onSaved, onDeleted, onClose }: CheckEditorProps) {
   const titleId = useId();
   const first = useRef<HTMLInputElement>(null);
   const { status } = useShell();
@@ -86,6 +92,11 @@ export function CheckEditor({ check, onSaved, onDeleted, onClose }: CheckEditorP
   const [failures, setFailures] = useState(String(check?.failuresToDown ?? 2));
   const [enabled, setEnabled] = useState(check?.enabled ?? true);
   const [onMap, setOnMap] = useState(check?.onMap ?? false);
+  const [watching, setWatching] = useState<WatchesChoice>(() => {
+    const start = check ? check.watches : watches;
+
+    return start ? { kind: start.kind, name: start.name } : { kind: "none", name: "" };
+  });
   const [environments, setEnvironments] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -127,7 +138,7 @@ export function CheckEditor({ check, onSaved, onDeleted, onClose }: CheckEditorP
     return () => controller.abort();
   }, []);
 
-  const watchesService = kind === "windows-service";
+  const windowsService = kind === "windows-service";
 
   function input(): CheckInput {
     return {
@@ -135,15 +146,16 @@ export function CheckEditor({ check, onSaved, onDeleted, onClose }: CheckEditorP
       name: name.trim(),
       kind,
       target: target.trim(),
-      service: watchesService ? service.trim() : null,
+      service: windowsService ? service.trim() : null,
       expectStatus: kind === "http" ? expectStatus.trim() : null,
       keyword: kind === "http" && keyword.trim() ? keyword.trim() : null,
       expectAddress: kind === "dns" && expectAddress.trim() ? expectAddress.trim() : null,
       intervalSeconds: Number(every),
       timeoutSeconds: Number(limit),
-      failuresToDown: watchesService ? 1 : Number(failures),
+      failuresToDown: windowsService ? 1 : Number(failures),
       enabled,
       onMap,
+      watches: windowsService || watching.kind === "none" ? null : { kind: watching.kind, name: watching.name.trim() },
     };
   }
 
@@ -259,9 +271,9 @@ export function CheckEditor({ check, onSaved, onDeleted, onClose }: CheckEditorP
             {reason("target") ?? <small id={`${titleId}-target-help`}>{targets[kind].help}</small>}
           </div>
 
-          {watchesService && (
+          {windowsService && (
             <div className="up-field">
-              <label htmlFor={`${titleId}-service`}>Service</label>
+              <label htmlFor={`${titleId}-service`}>Windows service name</label>
               <input
                 id={`${titleId}-service`}
                 className="up-mono"
@@ -273,12 +285,21 @@ export function CheckEditor({ check, onSaved, onDeleted, onClose }: CheckEditorP
               />
               {reason("service") ?? (
                 <small id={`${titleId}-service-help`}>
-                  Its service name or its display name, as Services lists it, such as Spooler or Print Spooler. It is
-                  down as soon as it stops or ends unexpectedly.
+                  Its name or display name, as the Windows Services console lists it, such as Spooler or Print Spooler.
+                  It is down as soon as it stops or ends unexpectedly.
                 </small>
               )}
             </div>
           )}
+
+          <WatchesField
+            windowsService={windowsService}
+            host={target}
+            value={watching}
+            onChange={setWatching}
+            environment={environment}
+            error={fields.watches ?? null}
+          />
 
           {kind === "http" && (
             <div className="up-pair">
@@ -324,7 +345,7 @@ export function CheckEditor({ check, onSaved, onDeleted, onClose }: CheckEditorP
             </div>
           )}
 
-          {!watchesService && (
+          {!windowsService && (
             <div className="up-trio">
               <div className="up-field">
                 <label htmlFor={`${titleId}-interval`}>Every (s)</label>
@@ -378,7 +399,7 @@ export function CheckEditor({ check, onSaved, onDeleted, onClose }: CheckEditorP
             <input type="checkbox" checked={onMap} onChange={(event) => setOnMap(event.target.checked)} />
             <span>Show on the topology map</span>
             <small>
-              It becomes a block of the map, coloured by its state, that Admins can connect to the systems it serves.
+              It becomes a block of the map, coloured by its state, joined to the service or host it watches.
             </small>
           </label>
 

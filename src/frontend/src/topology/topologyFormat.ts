@@ -1,4 +1,4 @@
-import type { TopologyCriticality, TopologyEdge, TopologyEdgeKind, TopologyNode } from "../api/types";
+import type { TopologyCriticality, TopologyEdge, TopologyLineKind, TopologyNode } from "../api/types";
 
 /** How a figure reads against its thresholds: fine, worth a look, or bad. */
 export type FigureTone = "ok" | "warn" | "bad";
@@ -86,7 +86,7 @@ export function shareTone(ratio: number | null): FigureTone {
  * @param kind - The kind.
  * @returns Such as "calls" or "runs on".
  */
-export function kindWord(kind: TopologyEdgeKind): string {
+export function kindWord(kind: TopologyLineKind): string {
   return kind === "runs-on" ? "runs on" : kind;
 }
 
@@ -111,7 +111,8 @@ export function criticalityWord(criticality: TopologyCriticality | null | undefi
 
 /**
  * The words on an edge: its rate, its share of errors when any failed, and "err" on a failing one, as the approved
- * map shows them. Runs-on edges have none; an agent's read says so, and a declared edge says its kind and "declared".
+ * map shows them. Runs-on edges have none; an agent's read and a check watching its service say so, and a declared
+ * edge says its kind and "declared".
  *
  * @param edge - The edge.
  * @returns The label, or null for none.
@@ -125,8 +126,8 @@ export function edgeLabel(edge: TopologyEdge): string | null {
     return null;
   }
 
-  if (edge.kind === "reads") {
-    return "reads";
+  if (edge.kind === "reads" || edge.kind === "watches") {
+    return edge.kind;
   }
 
   const errors = edge.errorRatio !== null && edge.errorRatio > 0 ? ` · ${formatShare(edge.errorRatio)}` : "";
@@ -164,6 +165,10 @@ export function edgeSentence(edge: TopologyEdge, from: string, to: string): stri
 
   if (edge.kind === "reads") {
     return `${from} reads ${to}`;
+  }
+
+  if (edge.kind === "watches") {
+    return `Uptime check ${from} watches ${to}`;
   }
 
   return `${from} calls ${to}: ${formatRate(edge.callsPerSecond)}, ${formatShare(edge.errorRatio)} errors, p95 ${formatMs(edge.p95Ms)}`;

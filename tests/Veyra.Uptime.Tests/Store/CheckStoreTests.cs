@@ -229,6 +229,64 @@ public sealed class CheckStoreTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task CreateAsync_Watches_IsKeptAndOfferedToTheTopology()
+    {
+        var store = await StoreAsync();
+        var watches = new CheckWatches(CheckWatches.Service, "shop-api");
+
+        var created = await store.CreateAsync(Http() with { Watches = watches }, "ana", _now, CancellationToken.None);
+        var health = await new UptimeHealth(store).ListAsync(CancellationToken.None);
+
+        Assert.Equal(watches, (await store.GetAsync(created.Id, CancellationToken.None))!.Settings.Watches);
+        Assert.Equal(watches, Assert.Single(health).Watches);
+    }
+
+    [Fact]
+    public async Task ListAsync_Watches_IsOnlyTheChecksWatchingItInAnyCase()
+    {
+        var store = await StoreAsync();
+        await store.CreateAsync(
+            Http("Shop") with { Watches = new(CheckWatches.Service, "Shop-API") },
+            "ana",
+            _now,
+            CancellationToken.None);
+        await store.CreateAsync(
+            Http("Blog") with { Watches = new(CheckWatches.Service, "blog") },
+            "ana",
+            _now,
+            CancellationToken.None);
+        await store.CreateAsync(
+            Http("Shop host") with { Watches = new(CheckWatches.Host, "shop-api") },
+            "ana",
+            _now,
+            CancellationToken.None);
+        await store.CreateAsync(Http("Nothing"), "ana", _now, CancellationToken.None);
+
+        var shop = await store.ListAsync(
+            new CheckListQuery(null, null, null, new CheckWatches(CheckWatches.Service, "shop-api")),
+            CancellationToken.None);
+
+        Assert.Equal("Shop", Assert.Single(shop).Settings.Name);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_WatchesSomethingElse_IsStored()
+    {
+        var store = await StoreAsync();
+        var check = await store.CreateAsync(Http(), "ana", _now, CancellationToken.None);
+        var watches = new CheckWatches(CheckWatches.Host, "web-01");
+
+        var updated = await store.UpdateAsync(
+            check.Id,
+            Http() with { Watches = watches },
+            "ana",
+            _now,
+            CancellationToken.None);
+
+        Assert.Equal(watches, updated!.Settings.Watches);
+    }
+
+    [Fact]
     public async Task CleanUpAsync_OldResultsAndEndedOutages_AreDeleted()
     {
         var store = await StoreAsync();

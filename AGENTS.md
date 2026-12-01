@@ -64,6 +64,7 @@ Do not re-open these without a new ADR (see section 7).
 | Map and flow zoom | One zoom canvas: fitted, never above 100%; zoom, pan, keyboard; buttons cover nothing; smaller tiles | `docs/adr/0048` |
 | Uptime checks | Veyra checks targets itself; Windows services via the agent; down and certificate rules; map and tile | `docs/adr/0049` |
 | Tile heights | A tile's height as a share of the visible page, per tile, on the Advanced board; figures fit content | `docs/adr/0050` |
+| Check links | A check watches a service or host, shown on its page and the map; "service" means only what sends telemetry | `docs/adr/0051` |
 | Monitoring scope | Targets, supported versions, and retention | `docs/architecture/monitoring-scope.md` |
 | Tech stack | Libraries and tools beyond the ADRs | `docs/architecture/tech-stack.md` |
 

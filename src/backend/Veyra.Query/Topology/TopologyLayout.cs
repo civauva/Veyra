@@ -266,6 +266,17 @@ internal static class TopologyLayout
                 Href = $"/uptime/{check.Id}",
                 Check = check.State,
             };
+
+            // A line to the service it watches, when that service is on the map (VEY-150).
+            if (check.Watches is { Kind: CheckWatches.Service } watches
+                && nodes.Values.FirstOrDefault(node =>
+                    node.Kind == "service"
+                    && node.Environment == check.Environment
+                    && node.Name.Equals(watches.Name, StringComparison.OrdinalIgnoreCase)) is { } watched)
+            {
+                var edgeId = $"{id}->{watched.Id}#watches";
+                edges[edgeId] = new EdgeDraft(edgeId, id, watched.Id, "watches", "uptime");
+            }
         }
 
         // Dependencies drawn by hand, and the blocks only they name.
@@ -313,9 +324,13 @@ internal static class TopologyLayout
             .Where(node => node.Hidden)
             .Select(node => node.Id)
             .ToHashSet(StringComparer.Ordinal);
+        // A check watching a service does not call it, so it leaves the service where its callers put it.
+        var callersByTraffic = dependencies
+            .Where(edge => edge.Source != "uptime")
+            .ToLookup(edge => edge.To, edge => edge.From);
         var columns = nodes.Values.ToDictionary(
             node => node.Id,
-            node => node.Kind != "service" ? "data" : callers[node.Id].Any() ? "services" : "entry",
+            node => node.Kind != "service" ? "data" : callersByTraffic[node.Id].Any() ? "services" : "entry",
             StringComparer.Ordinal);
 
         // The blocks the person sees; an agent beside a database server they see (ADR 0047).
@@ -471,13 +486,19 @@ internal static class TopologyLayout
         "tcp" => "TCP check",
         "dns" => "DNS check",
         "ping" => "Ping check",
-        "windows-service" => "Windows service",
+        "windows-service" => "Windows service check",
         _ => "HTTP(S) check",
     };
 
-    // A Windows service runs on its host, which its target names after the service: "Spooler on win-01".
+    // A check that watches a host sits in its frame; a Windows service always watches the host it runs on, which its
+    // target names after the service: "Spooler on win-01".
     private static string? CheckHost(CheckHealth check)
     {
+        if (check.Watches is { Kind: CheckWatches.Host } watches)
+        {
+            return watches.Name;
+        }
+
         var on = check.Target.LastIndexOf(" on ", StringComparison.Ordinal);
 
         return check.Kind == "windows-service" && on >= 0 ? check.Target[(on + 4)..] : null;

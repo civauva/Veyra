@@ -57,12 +57,16 @@ public sealed class UptimeController : ControllerBase
     /// <param name="environment">Only the checks of this environment.</param>
     /// <param name="state">Only checks in this state: <c>up</c>, <c>down</c>, <c>waiting</c>, or <c>paused</c>.</param>
     /// <param name="q">Only checks whose name or target holds this text.</param>
+    /// <param name="watches">
+    /// Only checks that watch this service or host, such as <c>service:shop-api</c> or <c>host:web-01</c> (VEY-150);
+    /// a service's or host's page lists its checks with it.
+    /// </param>
     /// <param name="from">The start of the range uptime is read over, in ISO 8601; 24 hours ago when not given.</param>
     /// <param name="to">The end of the range; now when not given.</param>
     /// <param name="cancellationToken">Cancels the reads when the client goes away.</param>
     /// <returns>The checks, and how many are in each state.</returns>
     /// <response code="200">The checks.</response>
-    /// <response code="400">The state or the range is not valid.</response>
+    /// <response code="400">The state, what the checks watch, or the range is not valid.</response>
     /// <response code="404">The person's teams do not see the environment (ADR 0047).</response>
     [HttpGet]
     [ProducesResponseType<CheckListResponse>(StatusCodes.Status200OK)]
@@ -72,10 +76,25 @@ public sealed class UptimeController : ControllerBase
         [FromQuery] string? environment,
         [FromQuery] string? state,
         [FromQuery] string? q,
+        [FromQuery] string? watches,
         [FromQuery] DateTimeOffset? from,
         [FromQuery] DateTimeOffset? to,
         CancellationToken cancellationToken)
     {
+        CheckWatches? watched = null;
+
+        if (!string.IsNullOrEmpty(watches))
+        {
+            if (!CheckWatches.TryParse(watches, out var parsed))
+            {
+                return Problem(
+                    title: "Say what the checks watch as service:name or host:name.",
+                    statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            watched = parsed;
+        }
+
         UptimeState? wanted = null;
 
         if (!string.IsNullOrEmpty(state))
@@ -106,7 +125,7 @@ public sealed class UptimeController : ControllerBase
         }
 
         var checks = (await _store.ListAsync(
-                new CheckListQuery(scope.Narrow(requested), null, q),
+                new CheckListQuery(scope.Narrow(requested), null, q, watched),
                 cancellationToken))
             .Where(Sees)
             .ToList();

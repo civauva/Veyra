@@ -20,6 +20,9 @@ namespace Veyra.Core.Uptime;
 /// was read.
 /// </param>
 /// <param name="OnMap">Whether the check is a block of the topology map.</param>
+/// <param name="Watches">
+/// The service or host the check watches (VEY-150); the map draws a line to it. <see langword="null"/> for neither.
+/// </param>
 public sealed record CheckHealth(
     Guid Id,
     string Environment,
@@ -30,4 +33,5 @@ public sealed record CheckHealth(
     DateTimeOffset? Since,
     string? Detail,
     DateTimeOffset? CertificateExpiresAt,
-    bool OnMap = false);
+    bool OnMap = false,
+    CheckWatches? Watches = null);

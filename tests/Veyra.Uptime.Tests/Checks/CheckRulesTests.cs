@@ -1,3 +1,4 @@
+using Veyra.Core.Uptime;
 using Veyra.Uptime.Checks;
 
 namespace Veyra.Uptime.Tests.Checks;
@@ -143,5 +144,49 @@ public sealed class CheckRulesTests
         var (_, problems) = CheckRules.Validate(Http() with { Kind = "smtp" });
 
         Assert.Contains("kind", problems.Keys);
+    }
+
+    [Fact]
+    public void Validate_WatchesAService_IsKeptWithItsKindInLowerCase()
+    {
+        var (settings, problems) = CheckRules.Validate(Http() with { Watches = new(" Service ", " shop-api ") });
+
+        Assert.Empty(problems);
+        Assert.Equal(new CheckWatches(CheckWatches.Service, "shop-api"), settings!.Watches);
+    }
+
+    [Fact]
+    public void Validate_WatchesNothing_HasNoWatches()
+    {
+        var (settings, _) = CheckRules.Validate(Http() with { Watches = new("", " ") });
+
+        Assert.Null(settings!.Watches);
+    }
+
+    [Theory]
+    [InlineData("database", "orders")]
+    [InlineData("service", "")]
+    [InlineData("", "shop-api")]
+    public void Validate_WatchesSomethingElseOrNoName_IsRefused(string kind, string name)
+    {
+        var (settings, problems) = CheckRules.Validate(Http() with { Watches = new(kind, name) });
+
+        Assert.Null(settings);
+        Assert.Contains("watches", problems.Keys);
+    }
+
+    [Fact]
+    public void Validate_WindowsService_WatchesItsHostWhateverWasSent()
+    {
+        var input = new CheckInput("production", "Spooler", CheckKinds.WindowsService, "WIN-01")
+        {
+            Service = "Spooler",
+            Watches = new(CheckWatches.Service, "shop-api"),
+        };
+
+        var (settings, problems) = CheckRules.Validate(input);
+
+        Assert.Empty(problems);
+        Assert.Equal(new CheckWatches(CheckWatches.Host, "win-01"), settings!.Watches);
     }
 }

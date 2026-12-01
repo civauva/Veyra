@@ -22,6 +22,7 @@ function check(fields: Partial<UptimeCheck> & Pick<UptimeCheck, "id" | "name" | 
     failuresToDown: 2,
     enabled: true,
     onMap: false,
+    watches: null,
     state: "up",
     since: "2026-11-28T09:00:00Z",
     failures: 0,
@@ -38,7 +39,7 @@ function check(fields: Partial<UptimeCheck> & Pick<UptimeCheck, "id" | "name" | 
   };
 }
 
-/** The shop's health page, down for 12 minutes. */
+/** The shop's health page, down for 12 minutes, watching the shop-web service. */
 export const shopCheck = check({
   id: "0195a000-0000-7000-8000-000000000001",
   name: "Shop",
@@ -51,6 +52,7 @@ export const shopCheck = check({
   lastDetail: "Status 503, expected 200-399",
   certificateExpiresAt: "2026-12-11T00:00:00Z",
   uptime: 0.9917,
+  watches: { kind: "service", name: "shop-web" },
 });
 
 /** The orders database's port. */
@@ -72,6 +74,7 @@ export const spoolerCheck = check({
   failuresToDown: 1,
   lastMs: null,
   lastDetail: "The service is running.",
+  watches: { kind: "host", name: "win-01" },
 });
 
 /** A name that has not been resolved yet. */

@@ -19,6 +19,7 @@ namespace Veyra.Uptime.Api;
 /// <param name="FailuresToDown">Failures in a row that make it down.</param>
 /// <param name="Enabled">Whether it runs.</param>
 /// <param name="OnMap">Whether it is a block of the topology map.</param>
+/// <param name="Watches">The service or host it watches; null for neither. A Windows service watches its host.</param>
 /// <param name="State"><c>waiting</c>, <c>up</c>, <c>down</c>, or <c>paused</c>.</param>
 /// <param name="Since">Since when it has been in that state; null while waiting.</param>
 /// <param name="Failures">Failures in a row since its last success.</param>
@@ -47,6 +48,7 @@ public sealed record CheckResponse(
     int FailuresToDown,
     bool Enabled,
     bool OnMap,
+    CheckWatches? Watches,
     string State,
     DateTimeOffset? Since,
     int Failures,
@@ -85,6 +87,7 @@ public sealed record CheckResponse(
             settings.FailuresToDown,
             settings.Enabled,
             settings.OnMap,
+            settings.Watches,
             StateName(check.State),
             check.Since,
             check.Failures,

@@ -172,7 +172,7 @@ see everything.
 | `DELETE /api/v1/overview/layout/default` | Admin | Drops the default, so everyone without their own sees Veyra's |
 | `GET /api/v1/jobs` | Viewer | Every job from traces and SQL Server Agent, failing first, with its last run and run strip |
 | `GET /api/v1/jobs/{id}` | Viewer | One job: its figures, durations, and runs of the window with steps, records, and retries |
-| `GET /api/v1/uptime/checks` | Uptime view | The uptime checks, down first, with their uptime over the window (ADR 0049) |
+| `GET /api/v1/uptime/checks` | Uptime view | The uptime checks, down first, with their uptime over the window (ADR 0049); `watches=service:name` or `host:name` keeps those that watch it (ADR 0051) |
 | `GET /api/v1/uptime/checks/{id}` | Uptime view | One check with its uptime and response time over the window |
 | `GET /api/v1/uptime/checks/{id}/outages` | Uptime view, Advanced | A check's outages in the window, newest first |
 | `GET /api/v1/uptime/checks/{id}/results` | Uptime view, Advanced | A check's runs, or a Windows service's events, a page at a time |
@@ -743,9 +743,11 @@ hosts the metrics name, and the open alerts. Takes `from` and `to` (the last hou
   `system`, `criticality`, `pinned` (`x`, `y`), and `declared` (only a declared edge names it). An uptime check shown
   on the map (ADR 0049) has `check`, its state (`up`, `down`, `waiting`, `paused`); a down check's `state` is
   `warning`. `check` is `null` for every other block.
-- `edges`: `from` depends on `to`, with `kind` (`calls`, `reads`, `writes`, `runs-on`, `feeds`),
+- `edges`: `from` depends on `to`, with `kind` (`calls`, `reads`, `writes`, `runs-on`, `feeds`, and `watches` from an
+  uptime check to the service it watches, ADR 0051),
   `callsPerSecond` (`null` without calls), `errorRatio`, `p95Ms`, `health` (`ok`, `degraded` from 1 % errors,
-  `failing` from 5 %), `source` (`traces`, `agents` for an agent reading a database, `declared`), and a declared
+  `failing` from 5 %), `source` (`traces`, `agents` for an agent reading a database, `uptime` for a check's line,
+  `declared`), and a declared
   edge's `criticality` and `note`.
 - `groups`: one per host (`kind` `host`) and one per system (`kind` `system`, with its `criticality`), with the
   `nodeIds` in it.

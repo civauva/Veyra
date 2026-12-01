@@ -106,7 +106,7 @@ export function ServicesScreen() {
           </Link>
         ) : undefined
       }
-      intro="Every service that sends telemetry, worst first. Health comes from the alert rules."
+      intro="Every service that sends telemetry under its service name, worst first. Health comes from the alert rules; a service's page also shows the uptime checks that watch it."
       state={
         header && troubled > 0
           ? {

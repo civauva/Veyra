@@ -1,27 +1,17 @@
 import { useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { useSearchParams } from "react-router";
 
-import type { CheckState, UptimeCheck } from "../api/types";
+import type { CheckState } from "../api/types";
 import { useTimeInBar } from "../app/shellContext";
 import { rangeOf, withRange } from "../metrics/metricRange";
 import { RangePicker } from "../metrics/RangePicker";
 import { useMayEdit } from "../session/useMayEdit";
-import { carryTime } from "../time/carryTime";
 import { HelpTip } from "../ui/HelpTip";
 import { ScreenBar } from "../ui/ScreenBar";
 import { useViewMode } from "../ui/ViewToggle";
 import { CheckEditor } from "./CheckEditor";
-import {
-  certificateWords,
-  checkPath,
-  kindLabels,
-  msWords,
-  sinceWords,
-  stateLabels,
-  stateTones,
-  targetWords,
-  uptimeWords,
-} from "./uptimeWords";
+import { CheckRow } from "./CheckRow";
+import { parseWatches, stateLabels, stateTones } from "./uptimeWords";
 import { stateChoices, useUptimeChecks, useUptimeChoices } from "./useUptime";
 import "./uptime.css";
 
@@ -40,9 +30,11 @@ const figures: { state: CheckState; help: string }[] = [
 ];
 
 /**
- * The uptime checks (ADR 0049): what Veyra checks itself, and the Windows services agents watch. Down checks come
- * first; the figures count each state and narrow the list to it. The search and the state are request parameters, so
- * the server filters. Editors add a check from here.
+ * The uptime checks (ADR 0049): tests Veyra runs against sites, ports, names, and hosts, and the Windows services agents
+ * watch. They are tests of things, not another list of the services that send telemetry; each says the service or host
+ * it watches (VEY-150). Down checks come first; the figures count each state and narrow the list to it. The search and
+ * the state are request parameters, so the server filters. Editors add a check from here, and a service's or host's
+ * page opens the editor here already watching it, as `?add=service:shop-web`.
  */
 export function UptimeScreen() {
   const [viewMode] = useViewMode();
@@ -51,12 +43,30 @@ export function UptimeScreen() {
   const choices = useUptimeChoices();
   const { list, error, reload } = useUptimeChecks(choices);
   const mayEdit = useMayEdit("uptime");
-  const [adding, setAdding] = useState(false);
+  const asked = parseWatches(params.get("add"));
+  const [adding, setAdding] = useState(mayEdit && asked !== null);
   const filtered = choices.q !== "" || choices.state !== null;
+
+  /** Closes the editor, and forgets the address's ask to add one so a reload does not open it again. */
+  function closeEditor() {
+    setAdding(false);
+
+    if (params.has("add")) {
+      setParams(
+        (current) => {
+          const next = new URLSearchParams(current);
+          next.delete("add");
+
+          return next;
+        },
+        { replace: true },
+      );
+    }
+  }
 
   return (
     <main className="upt" data-view={viewMode}>
-      <ScreenBar trail={[{ label: "Uptime" }]} view>
+      <ScreenBar trail={[{ label: "Uptime checks" }]} view>
         {!timeInBar && (
           <RangePicker
             value={rangeOf(params)}
@@ -66,10 +76,12 @@ export function UptimeScreen() {
       </ScreenBar>
       <header className="up-head">
         <div>
-          <h1>Uptime</h1>
+          <h1>Uptime checks</h1>
           <p className="up-lead">
-            Veyra checks your sites, ports, names, and hosts itself, and watches Windows services through their agent. A
-            check that goes down raises an alert, and its first success resolves it.
+            Tests Veyra runs from outside: it calls your web addresses, opens ports, resolves names, and pings hosts,
+            and the Veyra agent on a host watches its Windows services. Each check can name the service or host it
+            watches, whose page then shows it. A check that goes down raises an alert, and its first success resolves
+            it.
           </p>
         </div>
         {mayEdit && (
@@ -131,8 +143,8 @@ export function UptimeScreen() {
         <header>
           <h2>Checks</h2>
           <HelpTip label="Checks">
-            Each check with its state and since when, its uptime over the time range, and how long its target took to
-            answer last. Uptime is the share of the range the check was not down.
+            Each check with its state and since when, what it checks and watches, its uptime over the time range, and
+            how long its target took to answer last. Uptime is the share of the range the check was not down.
           </HelpTip>
         </header>
         {list === null ? (
@@ -164,65 +176,14 @@ export function UptimeScreen() {
       {adding && (
         <CheckEditor
           check={null}
-          onClose={() => setAdding(false)}
+          watches={asked}
+          onClose={closeEditor}
           onSaved={() => {
-            setAdding(false);
+            closeEditor();
             reload();
           }}
         />
       )}
     </main>
-  );
-}
-
-/** Props for {@link CheckRow}. */
-interface CheckRowProps {
-  /** The check. */
-  check: UptimeCheck;
-  /** The address's parameters, whose time range the link keeps. */
-  params: URLSearchParams;
-}
-
-/**
- * One check in the list: its state, name, what it checks, since when, its uptime, and its last response time. The
- * whole row opens the check's page, keeping the time range.
- *
- * @param props - The check and the address's parameters.
- * @returns The row.
- */
-function CheckRow({ check, params }: CheckRowProps) {
-  const certificate = certificateWords(check.certificateExpiresAt);
-
-  return (
-    <li className={`up-row ${stateTones[check.state]}`}>
-      <Link to={carryTime(checkPath(check.id), params)} className="up-row-link">
-        <span className={`up-pill ${stateTones[check.state]}`}>{stateLabels[check.state]}</span>
-        <span className="up-row-name">
-          <strong>{check.name}</strong>
-          <small>
-            {kindLabels[check.kind]} · {targetWords(check)}
-            <span className="advanced-only"> · {check.environment}</span>
-          </small>
-        </span>
-        <span className="up-row-since">
-          {sinceWords(check)}
-          {check.state === "down" && check.lastDetail && <small>{check.lastDetail}</small>}
-        </span>
-        <span className="up-row-figure">
-          <small>Uptime</small>
-          {uptimeWords(check.uptime)}
-        </span>
-        <span className="up-row-figure">
-          <small>Response</small>
-          {msWords(check.lastMs)}
-        </span>
-        {certificate && (
-          <span className={`up-row-figure advanced-only ${certificate.tone}`}>
-            <small>Certificate</small>
-            {certificate.text}
-          </span>
-        )}
-      </Link>
-    </li>
   );
 }

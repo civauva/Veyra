@@ -1,8 +1,10 @@
 # Uptime checks
 
-Veyra checks your sites, ports, names, and hosts itself, and watches Windows services through the Veyra agent on
-their host. A check that goes down raises an alert, and the alert's notification goes to your channels. When the
-check is back up, the alert resolves and the channels hear how long it was down. See ADR 0049 for the design.
+Uptime checks are tests Veyra runs from outside: it calls your sites, opens ports, resolves names, and pings hosts
+itself, and the Veyra agent on a host watches its Windows services. They are not another list of your services; each
+check can name the service or host it watches, whose page then shows it. A check that goes down raises an alert, and
+the alert's notification goes to your channels. When the check is back up, the alert resolves and the channels hear
+how long it was down. See ADR 0049 for the design, and ADR 0051 for what a check watches.
 
 ## What Veyra can check
 
@@ -12,7 +14,7 @@ check is back up, the alert resolves and the channels hear how long it was down.
 | TCP port | A host and port, such as `db-01:5432` or `[2001:db8::1]:443` | A connection opens |
 | DNS | A name, such as `shop.example.com` | It resolves, to the address you give if you give one |
 | Ping | A host or an address | An ICMP echo comes back |
-| Windows service | A host with a Veyra agent, and the service's name or display name | The service is running |
+| Windows service on a host | A host with a Veyra agent, and the Windows service's name or display name | The Windows service is running |
 
 - **HTTP(S).** Veyra asks with `GET`, opens a new connection for every run, and does not follow redirects. It reads up
   to 64 KiB of the page to find your text, and never stores the page. An HTTPS check also records when the server's
@@ -28,8 +30,10 @@ check is back up, the alert resolves and the channels hear how long it was down.
 
 1. The host needs a Veyra agent (see [Agents](../integrations/agents.md)). The host's name in the check is the name
    the agent reports, which Settings → Agents shows.
-2. Add a check of the kind **Windows service**, with the host and the service. Give its service name, such as
-   `Spooler`, or its display name, such as `Print Spooler`, as Services lists them.
+2. Add a check of the kind **Windows service on a host**, with the host and the **Windows service name**: its name,
+   such as
+   `Spooler`, or its display name, such as `Print Spooler`, as the Windows Services console lists them. The check
+   watches that host, and shows on its page.
 3. With the agent's next contact, Veyra adds a reader of the Service Control Manager's events to its configuration:
    7036 when a service enters a state, 7031 and 7034 when it ends unexpectedly.
 
@@ -68,13 +72,33 @@ Both rules can be switched off, and the certificate's days changed, on Settings 
 notification channel that takes their severity, as all alerts do (ADR 0009). A deleted or paused check resolves its
 alerts.
 
+## What a check watches
+
+A check can name the **service** or the **host** it watches, in the **Watches** field of its side panel (ADR 0051).
+
+- **A service** is one that sends telemetry, by its service name (`service.name`), such as `shop-web`, in the check's
+  environment. Add an HTTP(S) check of the shop's health page and say it watches `shop-web`.
+- **A host** is a host by its name, such as `web-01`, for a ping or a port on it.
+- **A Windows service on a host** always watches that host.
+- Names are suggested from the services and hosts Veyra has seen, but any name can be typed, so a check can come before
+  its service sends anything.
+
+What it watches shows in four places:
+
+- **The service's or host's page** lists its checks, with their state and uptime, in the Simple and the Advanced view.
+  When none watches it, an Editor gets **Add a check**, which opens the side panel already watching it.
+- **The check's page** says what it watches, as a link to it.
+- **The Uptime checks list** says what each check watches.
+- **The topology map** joins a check shown on it to the service it watches (see below).
+
 ## The screens
 
-- **Uptime** lists the checks, down first. The figures count each state; a click narrows the list to it. Each row says
-  since when the check is as it is, its uptime over the time range, and its last response time.
+- **Uptime checks** lists the checks, down first. The figures count each state; a click narrows the list to it. Each
+  row says what the check checks and watches, since when it is as it is, its uptime over the time range, and its last
+  response time.
 - **A check's page** shows its state, uptime, response time, and certificate, and a chart of its response time over
-  the range. A check that is down says what its last run found and how to fix it. The Advanced view adds its outages,
-  its recent runs, and its settings.
+  the range, and links to what it watches. A check that is down says what its last run found and how to fix it. The
+  Advanced view adds its outages, its recent runs, and its settings.
 - **Uptime** is the share of the time range the check was not down, counted from when it was added. It reads the
   outages, kept 90 days; each run's result, with its response time, is kept 30 days. Both are settings on Settings →
   Data.
@@ -82,9 +106,10 @@ alerts.
 ## On the topology map and the Overview
 
 - **On the map.** Switch on **Show on the topology map** in a check's side panel, and the check becomes a block of
-  the [topology](topology.md), coloured by its state: red while it is down. An Admin connects it to the services
-  it serves on Settings → Topology, so its blast radius shows what its outage takes down. A Windows service sits in
-  its host's frame when the map is grouped by host.
+  the [topology](topology.md), coloured by its state: red while it is down. A dashed `watches` line joins it to the
+  service it watches, when that service is on the map, so the service's blast radius takes in the check. A check that
+  watches a host, as a Windows service does, sits in that host's frame when the map is grouped by host. An Admin can
+  still connect a check to anything else on Settings → Topology.
 - **On the Overview.** Add the **Uptime checks** tile with Customize: how many checks are down, waiting, up, and
   paused, then the checks, down first. It comes in small, half, wide, and tall, and the Simple view shows it too.
 

@@ -110,7 +110,7 @@ describe("the Forecast look's menu", () => {
           "Hosts /resources/hosts",
           "Databases /resources/databases",
           "Jobs /jobs",
-          "Uptime /uptime",
+          "Uptime checks /uptime",
           "Incidents /incidents",
           "Issues /issues",
           "Alerts /alerts",
