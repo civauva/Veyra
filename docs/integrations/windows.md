@@ -70,10 +70,28 @@ The key is a secret: only administrators can read the service's registry key.
   `iis` receiver adds IIS's own figures to the host: requests, connections, queues, and application pool state per
   site.
 
+### Which IIS logs are read
+
+IIS never deletes its logs, so a site keeps one file a day for years. The agent reads only the **two newest files of
+each site**: one to follow today's requests, and the day before for lines IIS writes into it after midnight, from its
+buffer. The others are listed but never opened, so a site's history costs nothing (VEY-142).
+
+- **Which files:** `*.log` in each `W3SVC<site ID>` folder under the log directory. "Newest" goes by the last number in
+  the file's path, as IIS names its logs: `u_ex261201.log` for a day, `u_extend10.log` for the tenth file by size. A
+  folder without its site's number, such as a bare `W3SVC`, is not read.
+- **How often:** every 2 seconds.
+- **Where a file starts:** where IIS is when the agent starts. Lines written while the agent is stopped or restarting,
+  including after a settings change, are not read.
+- **After a coarser rollover:** a site switched from daily to monthly files leaves daily files with larger numbers
+  than the new monthly one, which then is never among the two newest. Move the old logs out of the site's folder after
+  such a change.
+
 ## Check it
 
 Within a minute the host appears under Hosts on the **Metrics** page. The same check as CI runs the Collector on this
-machine for 45 seconds and checks what it would send, without IIS against a sample W3C log; it needs Node.js:
+machine for 45 seconds and checks what it would send, without IIS against a sample W3C log. A test site, `W3SVC90`, with
+an old daily log and a new day's file written while the Collector runs, checks that only each site's two newest files
+are read. It needs Node.js:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File integrations\windows\test\run.ps1 -Collector C:\otelcol\otelcol-contrib.exe

@@ -5,8 +5,9 @@ Checks integrations/windows against a real Collector on this Windows machine (VE
 .DESCRIPTION
 Runs otelcol-contrib with collector.yaml and iis.yaml for 45 seconds, writing to a file instead of Veyra, then checks
 what it wrote with check.mjs: the host's metrics, Event Log errors, and IIS requests as logs of a site's service.
-Without -WithIis, the W3C log reader reads a sample log written here, and IIS's own metrics are not checked. Needs
-Node.js.
+Without -WithIis, the W3C log reader reads a sample log written here, and IIS's own metrics are not checked. Either
+way a test site, W3SVC90, has an old daily log and gets a new day's file while the Collector runs, so the check sees
+that only each site's two newest files are read (VEY-142). Needs Node.js.
 
 .PARAMETER Collector
 The path to otelcol-contrib.exe, 0.140.1 like Veyra's agent.
@@ -85,6 +86,43 @@ if (-not $WithIis) {
     $configs += @("--config", (Join-Path $here "no-iis.yaml"))
 }
 
+# A site with years of daily logs, as IIS keeps them (VEY-142): the reader watches only the two newest files of each
+# site. Each file carries its own #Date, as IIS writes it; files with the same first bytes would be taken for one.
+$logDir = if ($env:IIS_LOG_DIR) { $env:IIS_LOG_DIR } else { "C:\inetpub\logs\LogFiles" }
+$rollover = Join-Path $logDir "W3SVC90"
+$today = (Get-Date).ToUniversalTime()
+
+function Get-DayLog([int] $Days) {
+    Join-Path $rollover ("u_ex" + $today.AddDays($Days).ToString("yyMMdd") + ".log")
+}
+
+function Get-Request([string] $Path) {
+    $now = (Get-Date).ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss")
+    "$now 10.0.0.7 GET $Path - 80 - 10.0.0.9 curl/8.9.1 - 200 0 0 1"
+}
+
+function Write-DayLog([int] $Days, [string] $Path) {
+    $fields = "date time s-ip cs-method cs-uri-stem cs-uri-query s-port cs-username c-ip cs(User-Agent) " +
+        "cs(Referer) sc-status sc-substatus sc-win32-status time-taken"
+    $lines = @(
+        "#Software: Microsoft Internet Information Services 10.0",
+        "#Version: 1.0",
+        ("#Date: " + $today.AddDays($Days).ToString("yyyy-MM-dd") + " 00:00:00"),
+        "#Fields: $fields",
+        (Get-Request $Path)
+    )
+    Set-Content -Path (Get-DayLog $Days) -Value $lines -Encoding ASCII
+}
+
+if (Test-Path $rollover) {
+    Remove-Item -Recurse -Force $rollover
+}
+
+New-Item -ItemType Directory -Path $rollover | Out-Null
+Write-DayLog -9 "/rollover/old"
+Write-DayLog -1 "/rollover/yesterday"
+Write-DayLog 0 "/rollover/today"
+
 $wroteEvent = $false
 
 if ($WriteEvent) {
@@ -112,6 +150,15 @@ if ($WithIis) {
     & netsh http flush logbuffer | Out-Null
 }
 
+# Midnight while the Collector runs: a line for a file older than the two newest is never read, the new day's file is,
+# and so is a line IIS writes into the day before after the new day's file exists, from its buffer. The reader looks
+# every 2 seconds, so each step waits longer than that.
+Start-Sleep -Seconds 6
+Add-Content -Path (Get-DayLog -9) -Value (Get-Request "/rollover/old-late") -Encoding ASCII
+Write-DayLog 1 "/rollover/tomorrow"
+Start-Sleep -Seconds 6
+Add-Content -Path (Get-DayLog 0) -Value (Get-Request "/rollover/today-late") -Encoding ASCII
+
 Write-Host "Collecting for 45 seconds..."
 Start-Sleep -Seconds 45
 if ($process.HasExited) {
@@ -122,6 +169,20 @@ if ($process.HasExited) {
 
 Stop-Process -Id $process.Id -Force
 Start-Sleep -Seconds 1
+
+if ($WithIis) {
+    # Beside the real sites, the test site is this check's own.
+    Remove-Item -Recurse -Force $rollover
+}
+
+# One path the ordering regex does not match makes the reader find no file at all; the Collector only warns.
+$unmatched = Select-String -Path $log -Pattern "does not match regex" -SimpleMatch
+
+if ($unmatched) {
+    Write-Host "A log file's path did not match the ordering regex, so no IIS log was read:"
+    $unmatched | Select-Object -First 5 | ForEach-Object { Write-Host $_.Line }
+    exit 1
+}
 
 # An event from a provider whose message files are gone, such as an uninstalled driver, arrives without its rendered
 # message, and the receiver says so as an error. Real machines have them; they are not the configuration's fault.

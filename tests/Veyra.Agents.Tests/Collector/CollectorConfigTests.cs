@@ -340,6 +340,64 @@ public class CollectorConfigTests
         AssertEveryPipelineProcessorExists(root);
     }
 
+    [Fact]
+    public void Build_WindowsHostWithIis_ReadsTheLogsEveryTwoSeconds()
+    {
+        // By default the reader looked every 200 ms; with every log IIS ever wrote that cost a VM 8 % of its CPU (VEY-142).
+        Assert.Equal("2s", Scalar(IisHost(), "receivers", "filelog/iis", "poll_interval"));
+    }
+
+    [Fact]
+    public void Build_WindowsHostWithIis_WatchesOnlyTheTwoNewestFilesOfEachSite()
+    {
+        // Old daily logs are listed but never opened. Two, so lines IIS writes into yesterday's file after midnight,
+        // from its buffer, are still read.
+        var ordering = (YamlMappingNode)Node(IisHost(), "receivers", "filelog/iis", "ordering_criteria");
+        var sort = (YamlMappingNode)((YamlSequenceNode)ordering["sort_by"]).Children.Single();
+
+        Assert.Equal("2", Text(ordering, "top_n"));
+        Assert.Equal("numeric", Text(sort, "sort_type"));
+        Assert.Equal("n", Text(sort, "regex_key"));
+        Assert.Equal("false", Text(sort, "ascending"));
+        Assert.Contains("(?P<n>", Text(ordering, "regex"), StringComparison.Ordinal);
+        Assert.Contains("(?P<site>", Text(ordering, "group_by"), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(@"W3SVC1\u_ex261201.log")]
+    [InlineData(@"W3SVC2\u_ex.log")]
+    [InlineData(@"W3SVC12345\u_extend10.log")]
+    [InlineData(@"W3SVC1\u_ex261130_x.log")]
+    [InlineData(@"W3SVC3\u_in2612.log")]
+    [InlineData(@"W3SVC1\access.log")]
+    [InlineData(@"W3SVC7old\notes.log")]
+    public void Build_WindowsHostWithIis_OrdersEveryFileTheReaderFinds(string file)
+    {
+        // With ordering, one path the regex does not match makes the reader return no file at all, which switches off
+        // every site's requests; so every path the include pattern finds must match (VEY-142).
+        var root = IisHost();
+        var include = Sequence(root, "receivers", "filelog/iis", "include").Single();
+        var ordering = (YamlMappingNode)Node(root, "receivers", "filelog/iis", "ordering_criteria");
+        var path = @"C:\inetpub\logs\LogFiles\" + file;
+
+        Assert.Matches(Glob(include), path);
+        Assert.Matches(GoRegex(Text(ordering, "regex")), path);
+        Assert.Matches(GoRegex(Text(ordering, "group_by")), path);
+    }
+
+    [Theory]
+    [InlineData(@"W3SVC\u_ex.log")]
+    [InlineData(@"W3SVCold\u_ex.log")]
+    [InlineData(@"FTPSVC1\u_ex261201.log")]
+    public void Build_WindowsHostWithIis_LeavesOutFoldersWithoutASiteNumber(string file)
+    {
+        // A W3SVC folder without its site's number would have no number for the ordering, and would switch the reader
+        // off for every site, so the include pattern does not find it.
+        var include = Sequence(IisHost(), "receivers", "filelog/iis", "include").Single();
+
+        Assert.DoesNotMatch(Glob(include), @"C:\inetpub\logs\LogFiles\" + file);
+    }
+
     [Theory]
     [InlineData("windowseventlog/system", "System")]
     [InlineData("windowseventlog/application", "Application")]
@@ -479,6 +537,44 @@ public class CollectorConfigTests
         Assert.Equal(["hostmetrics", "hostmetrics/programs"], Keys(root, "receivers"));
         Assert.Equal(["metrics/host", "metrics/programs/host"], Keys(root, "service", "pipelines"));
     }
+
+    // A Windows host with IIS, as the agent's configuration has it.
+    private static YamlMappingNode IisHost() =>
+        Parse(CollectorConfig.Build(
+            _connection,
+            [],
+            new HostReads(Windows: true, EventLog: false, Iis: true, Environment: "production")));
+
+    // A Collector include pattern as a regular expression for a Windows path: * within one folder, [..] one character.
+    private static Regex Glob(string pattern)
+    {
+        var text = new System.Text.StringBuilder("^");
+
+        for (var index = 0; index < pattern.Length; index++)
+        {
+            var character = pattern[index];
+
+            if (character == '*')
+            {
+                text.Append(@"[^\\]*");
+            }
+            else if (character == '[')
+            {
+                var end = pattern.IndexOf(']', index);
+                text.Append(pattern, index, end - index + 1);
+                index = end;
+            }
+            else
+            {
+                text.Append(Regex.Escape(character.ToString()));
+            }
+        }
+
+        return new Regex(text.Append('$').ToString(), RegexOptions.IgnoreCase);
+    }
+
+    // A Go regular expression in .NET, whose named groups are written (?<name>) instead of (?P<name>).
+    private static Regex GoRegex(string pattern) => new(pattern.Replace("(?P<", "(?<", StringComparison.Ordinal));
 
     private static List<string> Keys(YamlMappingNode root, params string[] path) =>
         ((YamlMappingNode)Node(root, path)).Children.Keys.Select(key => ((YamlScalarNode)key).Value!).ToList();

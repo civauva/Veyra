@@ -17,11 +17,27 @@ receivers:
   # with # are the file's headers. The default fields are, in order: date time s-ip cs-method cs-uri-stem
   # cs-uri-query s-port cs-username c-ip cs(User-Agent) cs(Referer) sc-status sc-substatus sc-win32-status time-taken.
   # With the bytes logged, as on GitHub's Windows runners, sc-bytes and cs-bytes come before time-taken.
+  #
+  # IIS never deletes its logs, so a site keeps years of daily files (VEY-142). The reader watches only the two newest
+  # of each site, by the last number in their path (u_ex261201.log, u_extend10.log), and only lists the others, never
+  # opening them; two, so lines IIS writes into yesterday's file after midnight, from its buffer, are still read. With
+  # ordering, a single path the regex does not match makes the reader find no file at all, so the include pattern
+  # takes only site folders with their number (W3SVC1, never W3SVC alone), and every path it finds has a number. A site
+  # switched to a coarser rollover (daily to monthly) leaves daily files with larger numbers behind: move them away.
   filelog/iis:
     include:
-      - ${env:IIS_LOG_DIR:-C:\inetpub\logs\LogFiles}\W3SVC*\*.log
+      - ${env:IIS_LOG_DIR:-C:\inetpub\logs\LogFiles}\W3SVC[0-9]*\*.log
     include_file_path: true
     start_at: end
+    poll_interval: 2s
+    ordering_criteria:
+      top_n: 2
+      group_by: 'W3SVC(?P<site>\d+)'
+      regex: '(?P<n>\d+)\D*$'
+      sort_by:
+        - sort_type: numeric
+          regex_key: n
+          ascending: false
     operators:
       # Only requests go on, and each starts with its date; headers start with #, and a byte order mark before the
       # first header, where a file has one, is not a digit either.

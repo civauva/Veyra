@@ -8,6 +8,12 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+### Fixed
+
+- An agent reading IIS sites no longer opens every log IIS ever kept five times a second, which cost a quiet
+  production VM 8 % of its CPU. It reads only each site's two newest logs, every 2 seconds. A site that changes to a
+  coarser log rollover needs its old logs moved away; see the Windows guide.
+
 ## [0.5.14] - 2026-12-01
 
 ### Fixed

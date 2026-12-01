@@ -169,6 +169,22 @@ expect(
   "an IIS request with empty byte counts, as from a site that does not log them",
 );
 
+// The test site with years of logs (VEY-142): only its two newest files are read, across a midnight while running.
+const rollover = requests
+  .filter((request) => request.resource["service.name"] === "W3SVC90")
+  .map((request) => request.attributes["url.path"]);
+
+for (const path of ["/rollover/today", "/rollover/yesterday", "/rollover/tomorrow", "/rollover/today-late"]) {
+  expect(
+    rollover.filter((one) => one === path).length === 1,
+    `${path} arrived ${rollover.filter((one) => one === path).length} times, not once`,
+  );
+}
+
+for (const path of ["/rollover/old", "/rollover/old-late"]) {
+  expect(!rollover.includes(path), `${path} arrived from a log older than the site's two newest`);
+}
+
 if (iis) {
   expect([...metrics].some((name) => name.startsWith("iis.")), "IIS's own metrics never arrived");
   expect(
