@@ -1,0 +1,425 @@
+/*
+ * Each look in miniature (LookPreview.tsx): its own home drawn small, in its own colours, light or dark as the app is.
+ * The parts of the picture take their colours from the --lp-* values each look sets at the end of this file.
+ */
+
+.look-preview {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 320 / 132;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.look-preview .lp-bg {
+  fill: var(--lp-bg);
+}
+
+.look-preview .lp-side,
+.look-preview .lp-bar {
+  fill: var(--lp-side);
+}
+
+.look-preview .lp-rail {
+  fill: var(--lp-rail);
+}
+
+.look-preview .lp-panel,
+.look-preview .lp-tile {
+  fill: var(--lp-panel);
+  stroke: var(--lp-line);
+  stroke-width: 0.8;
+}
+
+.look-preview .lp-card {
+  fill: var(--lp-card);
+  stroke: var(--lp-line);
+  stroke-width: 0.8;
+}
+
+.look-preview .lp-tile.warning {
+  fill: var(--lp-red-soft);
+  stroke: var(--lp-red);
+}
+
+.look-preview .lp-chip {
+  fill: var(--lp-chip);
+}
+
+.look-preview .lp-selected {
+  fill: var(--lp-selected);
+}
+
+.look-preview .lp-ink {
+  fill: var(--lp-ink);
+}
+
+.look-preview .lp-dim {
+  fill: var(--lp-dim);
+}
+
+.look-preview .lp-faint {
+  fill: var(--lp-faint);
+}
+
+.look-preview .lp-accent {
+  fill: var(--lp-accent);
+}
+
+.look-preview .lp-violet {
+  fill: var(--lp-violet);
+}
+
+.look-preview .lp-red,
+.look-preview .lp-bolt {
+  fill: var(--lp-red);
+}
+
+.look-preview .lp-amber {
+  fill: var(--lp-amber);
+}
+
+.look-preview .lp-green,
+.look-preview .lp-gauge-green {
+  fill: var(--lp-green);
+}
+
+.look-preview .lp-red-soft {
+  fill: var(--lp-red-soft);
+}
+
+.look-preview .lp-amber-soft {
+  fill: var(--lp-amber-soft);
+}
+
+.look-preview .lp-green-soft {
+  fill: var(--lp-green-soft);
+}
+
+.look-preview :is(.lp-brand, .lp-line-accent, .lp-line-red, .lp-faint-line, .lp-red-line, .lp-rain),
+.look-preview :is(.lp-cloud, .lp-icon, .lp-sun, .lp-pill, .lp-street, .lp-pin-line) {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.look-preview .lp-brand,
+.look-preview .lp-line-accent {
+  stroke: var(--lp-accent);
+  stroke-width: 1.6;
+}
+
+.look-preview .lp-line-red,
+.look-preview .lp-red-line {
+  stroke: var(--lp-red);
+  stroke-width: 1.2;
+}
+
+.look-preview .lp-faint-line {
+  stroke: var(--lp-line);
+}
+
+.look-preview .lp-stop-accent {
+  stop-color: var(--lp-accent);
+}
+
+/* ---- Forecast's sky, rain, storm, and sun ---- */
+
+.look-preview .lp-stop-sky-top {
+  stop-color: var(--lp-sky-top);
+}
+
+.look-preview .lp-stop-sky-bottom {
+  stop-color: var(--lp-sky-bottom);
+}
+
+.look-preview .lp-stop-glow {
+  stop-color: var(--lp-glow);
+}
+
+.look-preview .lp-rain {
+  stroke: var(--lp-rain);
+  stroke-width: 0.6;
+}
+
+.look-preview .lp-cloud {
+  stroke: var(--lp-ink);
+  stroke-width: 2.2;
+}
+
+.look-preview .lp-icon {
+  stroke: var(--lp-ink);
+  stroke-width: 1;
+}
+
+.look-preview .lp-sun {
+  stroke: var(--lp-amber);
+  stroke-width: 1.4;
+}
+
+.look-preview .lp-now {
+  fill: var(--lp-red-soft);
+  stroke: var(--lp-red);
+  stroke-width: 0.6;
+}
+
+.look-preview .lp-hero {
+  fill: var(--lp-ink);
+  font-size: 30px;
+  font-weight: 200;
+  letter-spacing: -1px;
+}
+
+.look-preview .lp-hero-unit {
+  font-size: 18px;
+}
+
+.look-preview .lp-marker {
+  fill: var(--lp-ink);
+  stroke: var(--lp-sky-bottom);
+  stroke-width: 1;
+}
+
+.look-preview .lp-pill {
+  stroke: var(--lp-ink);
+  stroke-width: 0.6;
+}
+
+.look-preview .lp-pill-solid {
+  fill: var(--lp-ink);
+}
+
+/* ---- City's districts, street, and buildings: calm, glowing with a caution, on fire with a warning ---- */
+
+.look-preview .lp-plate {
+  fill: var(--lp-plate);
+  stroke: var(--lp-plate-edge);
+  stroke-width: 0.8;
+  stroke-dasharray: 3 2;
+}
+
+.look-preview .lp-street {
+  stroke: var(--lp-accent);
+  stroke-width: 1;
+  stroke-dasharray: 2 2;
+}
+
+.look-preview .lp-street-chip {
+  fill: var(--lp-bg);
+  stroke: var(--lp-accent);
+  stroke-width: 0.6;
+}
+
+.look-preview .lp-pin-line {
+  stroke: var(--lp-amber);
+  stroke-width: 1;
+}
+
+.look-preview .lp-stop-fire {
+  stop-color: var(--lp-red);
+  stop-opacity: 0.55;
+}
+
+.look-preview .lp-stop-amber {
+  stop-color: var(--lp-amber);
+  stop-opacity: 0.4;
+}
+
+/* A glow fades out at its edge. */
+.look-preview :is(.lp-stop-fire, .lp-stop-amber).fade {
+  stop-opacity: 0;
+}
+
+.look-preview .lp-roof {
+  fill: var(--lp-roof);
+}
+
+.look-preview .lp-wall-left {
+  fill: var(--lp-wall-left);
+}
+
+.look-preview .lp-wall-right {
+  fill: var(--lp-wall-right);
+}
+
+.look-preview .lp-window {
+  fill: var(--lp-window);
+}
+
+.look-preview .lp-building.glow {
+  --lp-roof: var(--lp-glow-roof);
+  --lp-wall-left: var(--lp-glow-left);
+  --lp-wall-right: var(--lp-glow-right);
+  --lp-window: var(--lp-glow-window);
+}
+
+.look-preview .lp-building.fire {
+  --lp-roof: var(--lp-fire-roof);
+  --lp-wall-left: var(--lp-fire-left);
+  --lp-wall-right: var(--lp-fire-right);
+  --lp-window: var(--lp-fire-window);
+}
+
+/* ---- The looks' colours, light: Console's and City's, as their screens; Forecast's storm sky ---- */
+
+.look-preview-console,
+.look-preview-city {
+  --lp-bg: #f5f8fc;
+  --lp-side: #ffffff;
+  --lp-panel: #ffffff;
+  --lp-line: rgba(11, 21, 37, 0.12);
+  --lp-chip: #e8eef6;
+  --lp-selected: rgba(0, 102, 239, 0.12);
+  --lp-ink: #0b1525;
+  --lp-dim: #b4bfce;
+  --lp-faint: #d6dde8;
+  --lp-accent: #0066ef;
+  --lp-violet: #8b7cf6;
+  --lp-red: #dc2626;
+  --lp-amber: #d99a06;
+  --lp-green: #22a06b;
+  --lp-red-soft: #fde8e8;
+  --lp-amber-soft: #fdf1d6;
+  --lp-green-soft: #dcf3e8;
+  --lp-plate: #e3e9f2;
+  --lp-plate-edge: rgba(11, 21, 37, 0.2);
+  --lp-roof: #ffffff;
+  --lp-wall-left: #e1e7f0;
+  --lp-wall-right: #c9d3e1;
+  --lp-window: #3b74d9;
+  --lp-glow-roof: #f8dc92;
+  --lp-glow-left: #f1c85d;
+  --lp-glow-right: #e2b241;
+  --lp-glow-window: #8a5a00;
+  --lp-fire-roof: #f7b6bb;
+  --lp-fire-left: #ef8e97;
+  --lp-fire-right: #e2737e;
+  --lp-fire-window: #b31d2b;
+}
+
+.look-preview-forecast {
+  --lp-sky-top: #c9b6d6;
+  --lp-sky-bottom: #e7e5f1;
+  --lp-glow: #e6b3c4;
+  --lp-rain: rgba(27, 21, 48, 0.18);
+  --lp-rail: rgba(255, 255, 255, 0.45);
+  --lp-card: rgba(255, 255, 255, 0.62);
+  --lp-line: rgba(27, 21, 48, 0.08);
+  --lp-chip: rgba(27, 21, 48, 0.07);
+  --lp-ink: #1b1530;
+  --lp-dim: rgba(27, 21, 48, 0.32);
+  --lp-accent: #2f6fd6;
+  --lp-red: #e5372b;
+  --lp-amber: #e69a00;
+  --lp-green: #3fbf86;
+  --lp-red-soft: rgba(229, 55, 43, 0.16);
+}
+
+/* ---- The looks' colours, dark: when the system prefers it and light was not picked, or when dark was picked ---- */
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) :is(.look-preview-console, .look-preview-city) {
+    --lp-bg: #0b1525;
+    --lp-side: #0d1829;
+    --lp-panel: #131d2c;
+    --lp-line: rgba(148, 180, 220, 0.14);
+    --lp-chip: #1a2638;
+    --lp-selected: rgba(5, 216, 244, 0.14);
+    --lp-ink: #e8eef6;
+    --lp-dim: #4a5a72;
+    --lp-faint: #2a3850;
+    --lp-accent: #05d8f4;
+    --lp-violet: #9b8cff;
+    --lp-red: #ef4444;
+    --lp-amber: #f5b942;
+    --lp-green: #34d399;
+    --lp-red-soft: rgba(239, 68, 68, 0.18);
+    --lp-amber-soft: rgba(245, 185, 66, 0.2);
+    --lp-green-soft: rgba(52, 211, 153, 0.16);
+    --lp-plate: #131e33;
+    --lp-plate-edge: rgba(148, 180, 220, 0.24);
+    --lp-roof: #3c4a68;
+    --lp-wall-left: #2a3653;
+    --lp-wall-right: #1e2840;
+    --lp-window: #f5c542;
+    --lp-glow-roof: #b38a2e;
+    --lp-glow-left: #7d6020;
+    --lp-glow-right: #5f4818;
+    --lp-glow-window: #ffe08a;
+    --lp-fire-roof: #c2414b;
+    --lp-fire-left: #8f2633;
+    --lp-fire-right: #6e1d29;
+    --lp-fire-window: #ffc2c2;
+  }
+
+  :root:not([data-theme="light"]) .look-preview-forecast {
+    --lp-sky-top: #3a1d40;
+    --lp-sky-bottom: #111a2e;
+    --lp-glow: #6a2548;
+    --lp-rain: rgba(255, 255, 255, 0.14);
+    --lp-rail: rgba(0, 0, 0, 0.22);
+    --lp-card: rgba(255, 255, 255, 0.07);
+    --lp-line: rgba(255, 255, 255, 0.1);
+    --lp-chip: rgba(255, 255, 255, 0.09);
+    --lp-ink: #ffffff;
+    --lp-dim: rgba(255, 255, 255, 0.36);
+    --lp-accent: #7fb0ff;
+    --lp-red: #ff4b3e;
+    --lp-amber: #ffb627;
+    --lp-green: #7ce3b1;
+    --lp-red-soft: rgba(255, 75, 62, 0.24);
+  }
+}
+
+:root[data-theme="dark"] :is(.look-preview-console, .look-preview-city) {
+  --lp-bg: #0b1525;
+  --lp-side: #0d1829;
+  --lp-panel: #131d2c;
+  --lp-line: rgba(148, 180, 220, 0.14);
+  --lp-chip: #1a2638;
+  --lp-selected: rgba(5, 216, 244, 0.14);
+  --lp-ink: #e8eef6;
+  --lp-dim: #4a5a72;
+  --lp-faint: #2a3850;
+  --lp-accent: #05d8f4;
+  --lp-violet: #9b8cff;
+  --lp-red: #ef4444;
+  --lp-amber: #f5b942;
+  --lp-green: #34d399;
+  --lp-red-soft: rgba(239, 68, 68, 0.18);
+  --lp-amber-soft: rgba(245, 185, 66, 0.2);
+  --lp-green-soft: rgba(52, 211, 153, 0.16);
+  --lp-plate: #131e33;
+  --lp-plate-edge: rgba(148, 180, 220, 0.24);
+  --lp-roof: #3c4a68;
+  --lp-wall-left: #2a3653;
+  --lp-wall-right: #1e2840;
+  --lp-window: #f5c542;
+  --lp-glow-roof: #b38a2e;
+  --lp-glow-left: #7d6020;
+  --lp-glow-right: #5f4818;
+  --lp-glow-window: #ffe08a;
+  --lp-fire-roof: #c2414b;
+  --lp-fire-left: #8f2633;
+  --lp-fire-right: #6e1d29;
+  --lp-fire-window: #ffc2c2;
+}
+
+:root[data-theme="dark"] .look-preview-forecast {
+  --lp-sky-top: #3a1d40;
+  --lp-sky-bottom: #111a2e;
+  --lp-glow: #6a2548;
+  --lp-rain: rgba(255, 255, 255, 0.14);
+  --lp-rail: rgba(0, 0, 0, 0.22);
+  --lp-card: rgba(255, 255, 255, 0.07);
+  --lp-line: rgba(255, 255, 255, 0.1);
+  --lp-chip: rgba(255, 255, 255, 0.09);
+  --lp-ink: #ffffff;
+  --lp-dim: rgba(255, 255, 255, 0.36);
+  --lp-accent: #7fb0ff;
+  --lp-red: #ff4b3e;
+  --lp-amber: #ffb627;
+  --lp-green: #7ce3b1;
+  --lp-red-soft: rgba(255, 75, 62, 0.24);
+}

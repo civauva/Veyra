@@ -403,11 +403,17 @@
   gap: 12px;
 }
 
+/* The picture across the top, then the radio beside the look's name, then its words under both. */
 .look-option {
   position: relative;
   display: grid;
+  grid-template-areas:
+    "picture picture"
+    "radio name"
+    "words words";
+  grid-template-columns: auto 1fr;
   grid-template-rows: auto auto 1fr;
-  gap: 6px;
+  gap: 8px 8px;
   padding: 10px 10px 12px;
   border: 1px solid var(--line);
   border-radius: min(16px, var(--radius-panel));
@@ -430,51 +436,19 @@
 }
 
 .look-option input {
-  position: absolute;
-  top: 18px;
-  left: 18px;
-  z-index: 1;
-  margin: 0;
+  grid-area: radio;
+  align-self: center;
+  margin: 0 0 0 2px;
   accent-color: var(--accent);
 }
 
-/* Each look in miniature, drawn with gradients so it needs no picture: Console's panels, Forecast's sky. */
-.look-preview {
-  height: 96px;
-  border-radius: 10px;
-}
-
-.look-preview-console {
-  background:
-    linear-gradient(90deg, #0d1829 0 16%, transparent 16%),
-    repeating-linear-gradient(90deg, transparent 0 18%, #131d2c 18% 33%, transparent 33% 34%) 0 14px / 100% 22px
-      no-repeat,
-    linear-gradient(#131d2c, #131d2c) 20% 46px / 36% 40px no-repeat,
-    linear-gradient(#131d2c, #131d2c) 60% 46px / 36% 40px no-repeat,
-    linear-gradient(135deg, #0b1525, #101c30);
-  box-shadow: inset 0 0 0 1px rgba(5, 216, 244, 0.35);
-}
-
-.look-preview-forecast {
-  background:
-    radial-gradient(circle at 24% 38%, #ffc555 0 10%, transparent 11%),
-    linear-gradient(160deg, #3a62d6, #20357a 55%, #0b1022);
-}
-
-/* City: a skyline at night, one building on fire. */
-.look-preview-city {
-  background:
-    linear-gradient(#ef4444, #ef4444) 46% 62% / 8% 26% no-repeat,
-    linear-gradient(#34425e, #34425e) 14% 100% / 10% 52% no-repeat,
-    linear-gradient(#2a3653, #2a3653) 28% 100% / 12% 70% no-repeat,
-    linear-gradient(#34425e, #34425e) 46% 100% / 8% 40% no-repeat,
-    linear-gradient(#f5b942, #f5b942) 62% 100% / 10% 46% no-repeat,
-    linear-gradient(#2a3653, #2a3653) 78% 100% / 12% 60% no-repeat,
-    linear-gradient(180deg, #08111f, #0f1a2b);
-  box-shadow: inset 0 0 0 1px rgba(5, 216, 244, 0.35);
+/* Each look's picture is drawn by LookPreview, with its own colours in lookPreview.css. */
+.look-option .look-preview {
+  grid-area: picture;
 }
 
 .look-name {
+  grid-area: name;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -490,6 +464,7 @@
 }
 
 .look-words {
+  grid-area: words;
   padding-left: 2px;
   color: var(--muted);
   font-size: 13px;

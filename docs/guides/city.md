@@ -4,7 +4,8 @@ City is the third look of Veyra, next to Console and Forecast
 ([ADR 0053](../adr/0053-city-a-variant-of-console.md)). It shows every system of the estate as a building, in
 districts, with the calls between them running along the streets. Behind the city are Console's screens.
 
-Pick it under **Account → Look**. An Admin may make it the default under **Settings → Appearance**.
+Pick it under **Account → Look**, where each look shows a small picture of its home. An Admin may make it the default
+under **Settings → Appearance**.
 
 ## The frame
 
@@ -13,7 +14,8 @@ Pick it under **Account → Look**. An Admin may make it the default under **Set
   - **Observe**, **Resources**, **Respond**, and **Manage** as menus;
   - Console's controls: environment, search, time range, refresh, Live, Simple or Advanced, alerts, help, and you.
 
-  Manage ends with whether Veyra answers and its version, which opens what is new.
+  Manage ends with whether Veyra answers and its version, which opens what is new. While alerts are open, their red
+  and amber counts show beside Alerts and on **Respond**, the menu that holds it, so they show while it is closed.
 - **On smaller screens**, the menu button opens the same menu as a drawer.
 - **The skyline** runs under the bar on every screen but the city itself. It shows the city from the street and how
   many systems are on fire, glowing, and calm. Click it to go back to the city.

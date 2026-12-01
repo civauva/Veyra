@@ -8,6 +8,12 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+### Changed
+
+- Each look on Account and Settings shows a picture of its own home, light or dark as the app is: Console's sidebar,
+  tiles, and charts; Forecast's storm and its hours; City's buildings, one on fire.
+- City's top bar counts the open alerts on Respond, the menu that holds Alerts, so they show while it is closed.
+
 ## [0.5.18] - 2026-12-01
 
 City, a third look that draws the estate as a city, and uptime checks that name the service or host they watch.

@@ -2,6 +2,7 @@ import { useId } from "react";
 
 import { lookIds, lookNames } from "../api/looks";
 import { HelpTip } from "../ui/HelpTip";
+import { LookPreview } from "./LookPreview";
 import { lookWords, useLookChoice } from "./useLookChoice";
 
 /**
@@ -41,7 +42,7 @@ export function LookPanel() {
               disabled={!mayChoose || busy}
               onChange={() => void save(id)}
             />
-            <span className={`look-preview look-preview-${id}`} aria-hidden="true" />
+            <LookPreview look={id} />
             <span className="look-name">
               <b>{lookNames[id]}</b>
               {id === fallback && <small>Default</small>}

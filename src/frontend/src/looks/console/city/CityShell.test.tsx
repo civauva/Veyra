@@ -153,7 +153,7 @@ describe("The City shell", () => {
     expect(
       within(main)
         .getAllByRole("button")
-        .map((button) => button.textContent),
+        .map((button) => button.firstChild?.textContent),
     ).toEqual(["Observe", "Resources", "Respond", "Manage"]);
 
     await userEvent.click(within(main).getByRole("button", { name: "Observe" }));
@@ -168,6 +168,17 @@ describe("The City shell", () => {
     const main = await screen.findByRole("navigation", { name: "Main" });
     expect(within(main).getByRole("button", { name: "Resources" }).closest(".ct-group")).toHaveClass("on");
     expect(within(main).getByRole("button", { name: "Observe" }).closest(".ct-group")).not.toHaveClass("on");
+  });
+
+  it("CityShell_OpenAlerts_CountsThemOnTheGroupHoldingAlerts", async () => {
+    renderAt("/logs");
+
+    const main = await screen.findByRole("navigation", { name: "Main" });
+    const respond = await within(main).findByRole("button", { name: /^Respond/ });
+    expect(respond).toHaveAccessibleName("Respond, 1 warning, 1 caution");
+    expect(respond.querySelector(".cn-count.warning")).toHaveTextContent("1");
+    expect(respond.querySelector(".cn-count.caution")).toHaveTextContent("1");
+    expect(within(main).getByRole("button", { name: "Observe" })).not.toHaveTextContent(/\d/);
   });
 
   it("CityShell_Manage_EndsWithTheVersionWhichOpensTheReleaseNotes", async () => {

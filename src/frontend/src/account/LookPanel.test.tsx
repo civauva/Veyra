@@ -34,6 +34,15 @@ describe("LookPanel", () => {
     expect(screen.queryByRole("button", { name: /Use the default/ })).not.toBeInTheDocument();
   });
 
+  it("LookPanel_EveryLook_ShowsItsPicture", () => {
+    renderWith({ chosen: null, default: "console", mayChoose: true });
+
+    for (const look of ["console", "forecast", "city"]) {
+      const option = screen.getByRole("radio", { name: new RegExp(look, "i") }).closest("label");
+      expect(option?.querySelector(`svg.look-preview-${look}`)).toBeInTheDocument();
+    }
+  });
+
   it("LookPanel_PickConsole_KeepsItOnTheAccount", async () => {
     const setLook = renderWith({ chosen: null, default: "forecast", mayChoose: true });
 

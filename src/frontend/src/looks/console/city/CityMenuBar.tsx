@@ -39,6 +39,9 @@ export function CityMenuBar({ session, counts, answering, version, newer, onNote
   const { pathname } = useLocation();
   const owner = consoleOwners.find((one) => pathname.startsWith(one.prefix))?.route;
 
+  // The open alerts' counts sit beside Alerts, and on the bar on the group holding it, so they show while it is closed.
+  const open = counts && counts.warning + counts.caution > 0 ? counts : null;
+
   function current(item: NavItem): boolean {
     if (owner) {
       return owner === item.route.id;
@@ -55,8 +58,9 @@ export function CityMenuBar({ session, counts, answering, version, newer, onNote
       </NavLink>
       {groups.map((group) => {
         const items = group.items.filter((item) => item.route.id !== "home");
-        const open = items.some(current);
+        const here = items.some(current);
         const last = group === groups[groups.length - 1];
+        const alerting = open && items.some((item) => item.route.id === "alerts") ? open : null;
 
         if (items.length === 0 || group.title === null) {
           return null;
@@ -65,13 +69,14 @@ export function CityMenuBar({ session, counts, answering, version, newer, onNote
         return (
           <ConsoleMenu
             key={group.title}
-            wrapClass={open ? "ct-group on" : "ct-group"}
+            wrapClass={here ? "ct-group on" : "ct-group"}
             buttonClass="ct-menu-button"
             menuClass="ct-drop"
             menuLabel={group.title}
             button={
               <>
                 {group.title}
+                {alerting && <AlertBadges counts={alerting} spoken={`, ${alerting.words}`} />}
                 <ConsoleIcon name="chevron" size={12} className="ct-caret" />
               </>
             }
@@ -80,26 +85,19 @@ export function CityMenuBar({ session, counts, answering, version, newer, onNote
               <>
                 <ul className="ct-drop-list">
                   {items.map((item) => {
-                    const here = current(item);
-                    const alerting = item.route.id === "alerts" && counts && counts.warning + counts.caution > 0;
+                    const on = current(item);
 
                     return (
                       <li key={item.route.id}>
                         <Link
                           to={carryTime(item.route.path, params)}
-                          className={here ? "ct-entry on" : "ct-entry"}
-                          aria-current={here ? "page" : undefined}
+                          className={on ? "ct-entry on" : "ct-entry"}
+                          aria-current={on ? "page" : undefined}
                           onClick={close}
                         >
                           <ConsoleIcon name={consoleIcons[item.route.id] ?? "overview"} className="ct-entry-icon" />
                           <span>{item.label}</span>
-                          {alerting && counts && (
-                            <span className="cn-counts">
-                              {counts.warning > 0 && <em className="cn-count warning">{counts.warning}</em>}
-                              {counts.caution > 0 && <em className="cn-count caution">{counts.caution}</em>}
-                              <span className="visually-hidden">{counts.words}</span>
-                            </span>
-                          )}
+                          {open && item.route.id === "alerts" && <AlertBadges counts={open} spoken={open.words} />}
                         </Link>
                       </li>
                     );
@@ -130,5 +128,36 @@ export function CityMenuBar({ session, counts, answering, version, newer, onNote
         );
       })}
     </nav>
+  );
+}
+
+/** Props for {@link AlertBadges}. */
+interface AlertBadgesProps {
+  /** The open alerts, at least one. */
+  counts: AlertCounts;
+  /** What a screen reader hears in place of the numbers. */
+  spoken: string;
+}
+
+/**
+ * The open warnings and cautions as Console's red and amber counts, beside Alerts and on the group that holds it.
+ *
+ * @param props - The counts and their words.
+ */
+function AlertBadges({ counts, spoken }: AlertBadgesProps) {
+  return (
+    <span className="cn-counts">
+      {counts.warning > 0 && (
+        <em className="cn-count warning" aria-hidden="true">
+          {counts.warning}
+        </em>
+      )}
+      {counts.caution > 0 && (
+        <em className="cn-count caution" aria-hidden="true">
+          {counts.caution}
+        </em>
+      )}
+      <span className="visually-hidden">{spoken}</span>
+    </span>
   );
 }
