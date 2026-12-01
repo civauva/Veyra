@@ -417,6 +417,59 @@ describe("OverviewScreen tiles (ADR 0046)", () => {
     expect(screen.queryByRole("toolbar", { name: "Customize the Overview" })).not.toBeInTheDocument();
   });
 
+  it("OverviewScreen_Customize_SetsATilesHeightAsAShareOfThePageAndSaves", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    const user = userEvent.setup();
+    vi.mocked(api.overviewLayout).mockResolvedValue(
+      overviewLayout(
+        [
+          { tile: "figures", size: "full" },
+          { tile: "needs", size: "small", height: null },
+          { tile: "activity", size: "wide" },
+        ],
+        "own",
+      ),
+    );
+    vi.mocked(api.saveOverviewLayout).mockImplementation((tiles) => Promise.resolve(overviewLayout(tiles, "own")));
+    renderOverview();
+    await screen.findByRole("region", { name: "Request activity" });
+
+    await user.click(screen.getByRole("button", { name: "Customize" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Height of Request activity" }), "half");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Height of Needs attention" }), "page");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(api.saveOverviewLayout).toHaveBeenCalledWith([
+      { tile: "figures", size: "full" },
+      { tile: "needs", size: "small", height: "page" },
+      { tile: "activity", size: "wide", height: "half" },
+    ]);
+    const activity = (await screen.findByRole("region", { name: "Request activity" })).closest(".ov-tile");
+    expect(activity).toHaveAttribute("data-height", "half");
+  });
+
+  it("OverviewScreen_Customize_OffersEveryHeightButNoneForTheFigures", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    const user = userEvent.setup();
+    renderOverview();
+    await screen.findByRole("region", { name: "Figures" });
+
+    await user.click(screen.getByRole("button", { name: "Customize" }));
+
+    expect(screen.queryByRole("combobox", { name: "Height of Figures" })).not.toBeInTheDocument();
+    const heights = within(screen.getByRole("combobox", { name: "Height of Needs attention" })).getAllByRole("option");
+    expect(heights.map((option) => option.textContent)).toEqual([
+      "Row height",
+      "A quarter of the page",
+      "A third of the page",
+      "Half the page",
+      "Two thirds of the page",
+      "Three quarters of the page",
+      "The whole page",
+    ]);
+    expect(screen.getByRole("combobox", { name: "Height of Needs attention" })).toHaveValue("");
+  });
+
   it("OverviewScreen_CustomizeCancel_KeepsTheSavedBoard", async () => {
     localStorage.setItem("veyra.view", "advanced");
     const user = userEvent.setup();

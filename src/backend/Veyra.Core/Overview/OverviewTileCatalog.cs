@@ -10,8 +10,9 @@ namespace Veyra.Core.Overview;
 /// A size is a span on the board's grid of 12 columns: <c>small</c> 4 columns, <c>medium</c> 6, <c>wide</c> 8,
 /// <c>full</c> 12, each one row high; <c>tall</c> 4 columns, <c>large</c> 8, and <c>fullTall</c> 12, each two rows
 /// high. A tile offers only the sizes its content was designed and tested for, so no tile ever meets a size that
-/// breaks it. The dependency map and the data flow read their own endpoints, so they add no part to the Overview's
-/// read.
+/// breaks it. A tile may also have a height as a share of the visible page (ADR 0050), the same steps for every tile
+/// whose content fills its box; the figures fit their content and take none. The dependency map and the data flow read
+/// their own endpoints, so they add no part to the Overview's read.
 /// </remarks>
 public static class OverviewTileCatalog
 {
@@ -57,23 +58,30 @@ public static class OverviewTileCatalog
     /// <summary>How telemetry flows through Veyra, ADR 0045, read by its own endpoint.</summary>
     public const string DataFlow = "dataFlow";
 
+    /// <summary>
+    /// The heights a tile may have, as a share of the visible page, lowest first (ADR 0050): a quarter, a third, half,
+    /// two thirds, three quarters, and the whole page.
+    /// </summary>
+    public static IReadOnlyList<string> Heights { get; } =
+        ["quarter", "third", "half", "twoThirds", "threeQuarters", "page"];
+
     /// <summary>Every tile, in the order the Add a tile list shows them.</summary>
     public static IReadOnlyList<OverviewTileKind> Tiles { get; } =
     [
-        new(Figures, ["full", "medium"], AdvancedOnly: false),
-        new(Needs, ["small", "medium", "tall"], AdvancedOnly: false),
-        new(Activity, ["small", "medium", "wide", "full", "large"], AdvancedOnly: false),
-        new(Applications, ["small", "medium", "wide", "tall"], AdvancedOnly: false),
-        new(Infrastructure, ["small", "medium", "wide", "tall"], AdvancedOnly: false),
-        new(Databases, ["small", "medium", "wide", "tall"], AdvancedOnly: false),
-        new(Pipelines, ["small", "medium", "wide"], AdvancedOnly: false),
-        new(Uptime, ["small", "medium", "wide", "tall"], AdvancedOnly: false),
-        new(Ingestion, ["small", "medium", "wide"], AdvancedOnly: true),
-        new(HostTrends, ["small", "medium", "wide"], AdvancedOnly: true),
-        new(Collectors, ["small", "medium", "wide"], AdvancedOnly: true),
+        new(Figures, ["full", "medium"], AdvancedOnly: false, Heights: []),
+        new(Needs, ["small", "medium", "tall"], AdvancedOnly: false, Heights),
+        new(Activity, ["small", "medium", "wide", "full", "large"], AdvancedOnly: false, Heights),
+        new(Applications, ["small", "medium", "wide", "tall"], AdvancedOnly: false, Heights),
+        new(Infrastructure, ["small", "medium", "wide", "tall"], AdvancedOnly: false, Heights),
+        new(Databases, ["small", "medium", "wide", "tall"], AdvancedOnly: false, Heights),
+        new(Pipelines, ["small", "medium", "wide"], AdvancedOnly: false, Heights),
+        new(Uptime, ["small", "medium", "wide", "tall"], AdvancedOnly: false, Heights),
+        new(Ingestion, ["small", "medium", "wide"], AdvancedOnly: true, Heights),
+        new(HostTrends, ["small", "medium", "wide"], AdvancedOnly: true, Heights),
+        new(Collectors, ["small", "medium", "wide"], AdvancedOnly: true, Heights),
         // Fitted to their box and zoomed (VEY-138), so they come in half and two thirds as well.
-        new(Topology, ["full", "medium", "wide", "large", "fullTall"], AdvancedOnly: true),
-        new(DataFlow, ["full", "medium", "wide", "large", "fullTall"], AdvancedOnly: true),
+        new(Topology, ["full", "medium", "wide", "large", "fullTall"], AdvancedOnly: true, Heights),
+        new(DataFlow, ["full", "medium", "wide", "large", "fullTall"], AdvancedOnly: true, Heights),
     ];
 
     /// <summary>
@@ -134,7 +142,10 @@ public static class OverviewTileCatalog
         return area is not { } needed || access.May(needed, AreaLevel.View);
     }
 
-    /// <summary>Checks a layout someone saves: known tiles, each once, at sizes they are made for, at most 16.</summary>
+    /// <summary>
+    /// Checks a layout someone saves: known tiles, each once, at sizes they are made for and heights they offer, at
+    /// most 16.
+    /// </summary>
     /// <param name="tiles">The tiles in board order.</param>
     /// <returns>What is wrong with the first tile that breaks a rule, in words; <see langword="null"/> when none does.</returns>
     public static string? Check(IReadOnlyList<OverviewTile> tiles)
@@ -160,6 +171,13 @@ public static class OverviewTileCatalog
                 return $"The tile '{tile.Tile}' comes in {string.Join(" or ", kind.Sizes)}, not {tile.Size}.";
             }
 
+            if (tile.Height is { } height && !kind.Heights.Contains(height, StringComparer.Ordinal))
+            {
+                return kind.Heights.Count == 0
+                    ? $"The tile '{tile.Tile}' fits its content and takes no height."
+                    : $"The tile '{tile.Tile}' comes in heights {Words(kind.Heights)}, not {height}.";
+            }
+
             if (!seen.Add(tile.Tile))
             {
                 return $"The tile '{tile.Tile}' is on the board twice.";
@@ -171,7 +189,8 @@ public static class OverviewTileCatalog
 
     /// <summary>
     /// The tiles of a stored layout that Veyra still knows, at sizes still offered, each once. A tile retired by a
-    /// newer version is left out instead of failing the whole board.
+    /// newer version is left out instead of failing the whole board, and a height no longer offered is dropped, so
+    /// the tile takes its row's height.
     /// </summary>
     /// <param name="tiles">The stored tiles in board order.</param>
     /// <returns>The tiles to show, in the same order.</returns>
@@ -186,7 +205,16 @@ public static class OverviewTileCatalog
             .. tiles
                 .Where(tile => Find(tile.Tile) is { } kind && kind.Sizes.Contains(tile.Size, StringComparer.Ordinal))
                 .Where(tile => seen.Add(tile.Tile))
-                .Take(Most),
+                .Take(Most)
+                .Select(tile => HeightOffered(tile) ? tile : tile with { Height = null }),
         ];
     }
+
+    /// <summary>Whether a tile has no height, or one its kind still offers.</summary>
+    private static bool HeightOffered(OverviewTile tile) =>
+        tile.Height is not { } height || Find(tile.Tile)?.Heights.Contains(height, StringComparer.Ordinal) == true;
+
+    /// <summary>A list in words, the last joined with "or": <c>a, b, or c</c>.</summary>
+    private static string Words(IReadOnlyList<string> items) =>
+        items.Count == 1 ? items[0] : $"{string.Join(", ", items.Take(items.Count - 1))}, or {items[^1]}";
 }

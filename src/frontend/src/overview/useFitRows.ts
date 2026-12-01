@@ -14,19 +14,29 @@ export interface FitMeasure {
   least: number;
   /** The most rows to ask for, what the server answers at most. */
   most: number;
+  /**
+   * Whether the tile has a height of its own (ADR 0050), so its list fits it exactly: fewer rows when it spills, and
+   * never below one, as the tile does not grow with its list.
+   */
+  exact?: boolean;
 }
 
 /**
  * The rows to ask the server for: those shown and as many more as fit in the empty room below them. It never asks
  * for fewer than before, so a list with fewer rows than asked, or one that grew its tile, does not shrink back and
- * forth; a tile without room keeps what it asked.
+ * forth; a tile without room keeps what it asked. A tile with a height of its own cannot grow, so its list fits it
+ * exactly, below the least if it must.
  *
  * @param measure - The list, its rows, and the room below it.
  * @returns How many rows to ask for.
  */
-export function fitRows({ shown, rowHeight, spare, asked, least, most }: FitMeasure): number {
+export function fitRows({ shown, rowHeight, spare, asked, least, most, exact = false }: FitMeasure): number {
   if (shown === 0 || rowHeight <= 0) {
     return Math.max(least, asked);
+  }
+
+  if (exact) {
+    return Math.min(most, Math.max(1, shown + Math.floor(spare / rowHeight)));
   }
 
   const fit = shown + Math.floor(Math.max(0, spare) / rowHeight);
@@ -77,10 +87,14 @@ export function useFitRows(rowSelector: string, least: number, most = 50): FitRo
         return;
       }
 
-      const spare = body.clientHeight - list.getBoundingClientRect().height;
+      // A list in a scrolling wrapper as tall as the body spills inside it; its content's height counts.
+      const spare = body.clientHeight - Math.max(list.getBoundingClientRect().height, list.scrollHeight);
       const rowHeight = last.getBoundingClientRect().height;
 
-      setRows((asked) => fitRows({ shown: items.length, rowHeight, spare, asked, least, most }));
+      // A tile with a height of its own (ADR 0050) does not grow with its list.
+      const exact = body.closest(".ov-tile[data-height]") !== null;
+
+      setRows((asked) => fitRows({ shown: items.length, rowHeight, spare, asked, least, most, exact }));
     };
 
     const settle = () => {

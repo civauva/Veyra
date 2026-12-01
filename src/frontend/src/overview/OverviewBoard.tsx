@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
 import { Link } from "react-router";
 
 import { api } from "../api/client";
@@ -27,6 +27,7 @@ import {
   ServicesTable,
 } from "./OverviewTiles";
 import { useFitRows } from "./useFitRows";
+import { usePageHeight } from "./usePageHeight";
 import { UptimeTile } from "./UptimeTile";
 
 /** The window outside a shell, as in a component test: the last 24 hours. */
@@ -58,7 +59,8 @@ export interface OverviewBoardProps {
 /**
  * The Overview board (ADR 0046): tiles on a grid of 12 columns, each at one of the sizes it is made for, in board
  * order. Six columns on a tablet and one on a phone. Rows are at least 220 pixels high and share the screen's height,
- * so the board fills a large screen as it always did. One read builds the parts of the tiles on the board; the lists
+ * so the board fills a large screen as it always did; a tile with a height takes that share of the visible page
+ * instead (ADR 0050). One read builds the parts of the tiles on the board; the lists
  * of applications and infrastructure read their own pages.
  *
  * @param props - The tiles, the alerts, and Customize's tools.
@@ -82,6 +84,11 @@ export function OverviewBoard({ tiles, alerts, tools, onExpand }: OverviewBoardP
     { choices: JSON.stringify(rows) },
   );
   const first = tiles[0]?.tile;
+  const board = useRef<HTMLDivElement>(null);
+  // A tile with a height takes that share of the visible page (ADR 0050).
+  const heights = tiles.some((placed) => placed.height);
+
+  usePageHeight(board);
 
   const tile = (placed: OverviewTile): ReactNode => {
     switch (placed.tile) {
@@ -200,13 +207,20 @@ export function OverviewBoard({ tiles, alerts, tools, onExpand }: OverviewBoardP
       )}
 
       {/* The figures keep their own height when they lead the board, instead of a row's (ADR 0046). */}
-      <div className="ov-board" data-first={first} data-editing={tools ? "true" : undefined}>
+      <div
+        ref={board}
+        className="ov-board"
+        data-first={first}
+        data-editing={tools ? "true" : undefined}
+        data-heights={heights ? "true" : undefined}
+      >
         {tiles.map((placed, index) => (
           <div
             key={placed.tile}
             className={["ov-tile", advancedOnly.has(placed.tile) ? "advanced-only" : ""].filter(Boolean).join(" ")}
             data-tile={placed.tile}
             data-size={placed.size}
+            data-height={placed.height ?? undefined}
           >
             {tile(placed)}
             {tools?.(placed, index)}

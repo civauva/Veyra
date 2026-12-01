@@ -1,6 +1,10 @@
 namespace Veyra.Core.Overview;
 
-/// <summary>One tile on an Overview board (ADR 0046): which tile, and the size it is shown at.</summary>
+/// <summary>One tile on an Overview board (ADR 0046): which tile, the size it is shown at, and its height.</summary>
 /// <param name="Tile">The tile's ID from <see cref="OverviewTileCatalog.Tiles"/>, such as <c>activity</c>.</param>
 /// <param name="Size">One of the sizes the tile is made for, such as <c>wide</c>.</param>
-public sealed record OverviewTile(string Tile, string Size);
+/// <param name="Height">
+/// Its height as a share of the visible page, one of <see cref="OverviewTileCatalog.Heights"/> such as <c>half</c>
+/// (ADR 0050); <see langword="null"/> for the height its row gives it, as before heights.
+/// </param>
+public sealed record OverviewTile(string Tile, string Size, string? Height = null);

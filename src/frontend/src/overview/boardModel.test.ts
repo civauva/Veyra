@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 import type { OverviewTile, OverviewTileKind } from "../api/types";
-import { addTile, moveTile, readsOf, removeTile, resizeTile, sameBoard, simpleBoard, tilesToAdd } from "./boardModel";
+import {
+  addTile,
+  moveTile,
+  readsOf,
+  removeTile,
+  resizeTile,
+  sameBoard,
+  setTileHeight,
+  simpleBoard,
+  tilesToAdd,
+} from "./boardModel";
 
 const board: OverviewTile[] = [
   { tile: "figures", size: "full" },
@@ -9,12 +19,22 @@ const board: OverviewTile[] = [
   { tile: "activity", size: "wide" },
 ];
 
-const collectors: OverviewTileKind = { id: "collectors", sizes: ["small", "medium", "wide"], advancedOnly: true };
+const collectors: OverviewTileKind = {
+  id: "collectors",
+  sizes: ["small", "medium", "wide"],
+  advancedOnly: true,
+  heights: ["quarter", "third", "half", "twoThirds", "threeQuarters", "page"],
+};
 
 const catalog: OverviewTileKind[] = [
-  { id: "figures", sizes: ["full", "medium"], advancedOnly: false },
-  { id: "needs", sizes: ["small", "medium", "tall"], advancedOnly: false },
-  { id: "activity", sizes: ["small", "medium", "wide", "full", "large"], advancedOnly: false },
+  { id: "figures", sizes: ["full", "medium"], advancedOnly: false, heights: [] },
+  { id: "needs", sizes: ["small", "medium", "tall"], advancedOnly: false, heights: collectors.heights },
+  {
+    id: "activity",
+    sizes: ["small", "medium", "wide", "full", "large"],
+    advancedOnly: false,
+    heights: collectors.heights,
+  },
   collectors,
 ];
 
@@ -33,6 +53,14 @@ describe("moveTile", () => {
 describe("resizeTile, removeTile, addTile", () => {
   it("changes one tile's size", () => {
     expect(resizeTile(board, 1, "tall")[1]).toEqual({ tile: "needs", size: "tall" });
+  });
+
+  it("sets one tile's height as a share of the page, and clears it back to its row's (VEY-148)", () => {
+    const half = setTileHeight(board, 1, "half");
+
+    expect(half[1]).toEqual({ tile: "needs", size: "small", height: "half" });
+    expect(setTileHeight(half, 1, null)[1]).toEqual({ tile: "needs", size: "small" });
+    expect(half[0]).toBe(board[0]);
   });
 
   it("removes one tile", () => {
@@ -61,6 +89,16 @@ describe("sameBoard", () => {
     expect(sameBoard(board, [...board])).toBe(true);
     expect(sameBoard(board, resizeTile(board, 1, "tall"))).toBe(false);
     expect(sameBoard(board, moveTile(board, 1, 1))).toBe(false);
+  });
+
+  it("compares heights too, a missing height the same as none (VEY-148)", () => {
+    expect(sameBoard(board, setTileHeight(board, 1, "page"))).toBe(false);
+    expect(
+      sameBoard(
+        board,
+        board.map((tile) => ({ ...tile, height: null })),
+      ),
+    ).toBe(true);
   });
 });
 

@@ -22,4 +22,14 @@ describe("fitRows", () => {
   it("fitRows_NothingShownYet_KeepsWhatItAsked", () => {
     expect(fitRows({ shown: 0, rowHeight: 0, spare: 400, asked: 8, least: 8, most: 50 })).toBe(8);
   });
+
+  it("fitRows_TileWithAHeight_FitsExactlyEvenBelowTheLeast", () => {
+    // A quarter of the page holds three rows; eight shown spill 160 pixels (VEY-148).
+    expect(fitRows({ shown: 8, rowHeight: 32, spare: -160, asked: 8, least: 8, most: 50, exact: true })).toBe(3);
+  });
+
+  it("fitRows_TileWithAHeight_GrowsIntoItsRoomAndKeepsOneRow", () => {
+    expect(fitRows({ shown: 3, rowHeight: 32, spare: 70, asked: 3, least: 8, most: 50, exact: true })).toBe(5);
+    expect(fitRows({ shown: 3, rowHeight: 32, spare: -400, asked: 3, least: 8, most: 50, exact: true })).toBe(1);
+  });
 });

@@ -1,4 +1,10 @@
-import type { OverviewTile, OverviewTileId, OverviewTileKind, OverviewTileSize } from "../api/types";
+import type {
+  OverviewTile,
+  OverviewTileHeight,
+  OverviewTileId,
+  OverviewTileKind,
+  OverviewTileSize,
+} from "../api/types";
 
 /**
  * The Simple view's board (ADR 0046): Veyra's own, never arranged. The figures, what needs you, one chart, and the
@@ -60,6 +66,16 @@ export const sizeNames: Record<OverviewTileSize, string> = {
   fullTall: "Full width, two rows",
 };
 
+/** Each height in words, for the height menu (ADR 0050). */
+export const heightNames: Record<OverviewTileHeight, string> = {
+  quarter: "A quarter of the page",
+  third: "A third of the page",
+  half: "Half the page",
+  twoThirds: "Two thirds of the page",
+  threeQuarters: "Three quarters of the page",
+  page: "The whole page",
+};
+
 /**
  * Moves a tile one place earlier or later.
  *
@@ -90,6 +106,26 @@ export function moveTile(board: OverviewTile[], index: number, by: -1 | 1): Over
  */
 export function resizeTile(board: OverviewTile[], index: number, size: OverviewTileSize): OverviewTile[] {
   return board.map((tile, at) => (at === index ? { ...tile, size } : tile));
+}
+
+/**
+ * Changes one tile's height (ADR 0050).
+ *
+ * @param board - The tiles in board order.
+ * @param index - The tile's place.
+ * @param height - A share of the page, or null for the height its row gives it.
+ * @returns The new board; a tile without a height carries none, as the server stores it.
+ */
+export function setTileHeight(board: OverviewTile[], index: number, height: OverviewTileHeight | null): OverviewTile[] {
+  return board.map((tile, at) => {
+    if (at !== index) {
+      return tile;
+    }
+
+    const rest: OverviewTile = { tile: tile.tile, size: tile.size };
+
+    return height ? { ...rest, height } : rest;
+  });
 }
 
 /**
@@ -147,6 +183,11 @@ export function readsOf(board: OverviewTile[]): OverviewTileId[] {
 export function sameBoard(one: OverviewTile[], other: OverviewTile[]): boolean {
   return (
     one.length === other.length &&
-    one.every((tile, at) => tile.tile === other[at]?.tile && tile.size === other[at]?.size)
+    one.every(
+      (tile, at) =>
+        tile.tile === other[at]?.tile &&
+        tile.size === other[at]?.size &&
+        (tile.height ?? null) === (other[at]?.height ?? null),
+    )
   );
 }

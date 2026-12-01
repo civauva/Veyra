@@ -47,6 +47,37 @@ public class OverviewLayoutEndpointTests(PostgresFixture postgres)
         Assert.Equal(
             ["full", "medium", "wide", "large", "fullTall"],
             Assert.Single(layout.Catalog, tile => tile.Id == "topology").Sizes);
+        Assert.Equal(
+            ["quarter", "third", "half", "twoThirds", "threeQuarters", "page"],
+            activity.Heights);
+        Assert.Empty(Assert.Single(layout.Catalog, tile => tile.Id == "figures").Heights);
+    }
+
+    [Fact]
+    public async Task PutLayout_TilesWithHeights_KeepsEachHeight()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        Placed[] board = [new("figures", "full"), new("needs", "tall", "page"), new("activity", "wide", "half")];
+
+        using var saved = await admin.PutAsJsonAsync(_path, new { tiles = board });
+        var layout = await admin.GetFromJsonAsync<Layout>(_path);
+
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        Assert.Equal(board, layout!.Tiles);
+    }
+
+    [Fact]
+    public async Task PutLayout_HeightNotOffered_IsAProblem()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        Placed[] board = [new("figures", "full", "half")];
+
+        using var saved = await admin.PutAsJsonAsync(_path, new { tiles = board });
+
+        Assert.Equal(HttpStatusCode.BadRequest, saved.StatusCode);
+        Assert.Equal("application/problem+json", saved.Content.Headers.ContentType?.MediaType);
     }
 
     [Fact]
@@ -278,9 +309,9 @@ public class OverviewLayoutEndpointTests(PostgresFixture postgres)
         return await factory.CreateSignedInClientAsync(email, _password);
     }
 
-    private sealed record Placed(string Tile, string Size);
+    private sealed record Placed(string Tile, string Size, string? Height = null);
 
-    private sealed record Kind(string Id, List<string> Sizes, bool AdvancedOnly);
+    private sealed record Kind(string Id, List<string> Sizes, bool AdvancedOnly, List<string> Heights);
 
     private sealed record Layout(List<Placed> Tiles, string Source, List<Kind> Catalog, int Most);
 

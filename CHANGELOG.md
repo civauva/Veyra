@@ -8,6 +8,11 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+### Added
+
+- A height for each tile of the Advanced Overview, chosen in Customize as a share of the page: a quarter, a third, half,
+  two thirds, three quarters, or the whole page. Lists show the rows that fit it.
+
 ### Removed
 
 - The topology line on the Simple Overview, with its button to the map in Advanced. The view switch leads there.

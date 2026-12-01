@@ -132,21 +132,24 @@ export const overview: Overview = {
   },
 };
 
-/** Every tile of the board and the sizes it is made for, as the server answers them (ADR 0046). */
+/** The heights every tile but the figures may have, as a share of the page (ADR 0050). */
+const everyHeight: OverviewTileKind["heights"] = ["quarter", "third", "half", "twoThirds", "threeQuarters", "page"];
+
+/** Every tile of the board, the sizes it is made for, and its heights, as the server answers them (ADR 0046). */
 export const overviewCatalog: OverviewTileKind[] = [
-  { id: "figures", sizes: ["full", "medium"], advancedOnly: false },
-  { id: "needs", sizes: ["small", "medium", "tall"], advancedOnly: false },
-  { id: "activity", sizes: ["small", "medium", "wide", "full", "large"], advancedOnly: false },
-  { id: "applications", sizes: ["small", "medium", "wide", "tall"], advancedOnly: false },
-  { id: "infrastructure", sizes: ["small", "medium", "wide", "tall"], advancedOnly: false },
-  { id: "databases", sizes: ["small", "medium", "wide", "tall"], advancedOnly: false },
-  { id: "pipelines", sizes: ["small", "medium", "wide"], advancedOnly: false },
-  { id: "uptime", sizes: ["small", "medium", "wide", "tall"], advancedOnly: false },
-  { id: "ingestion", sizes: ["small", "medium", "wide"], advancedOnly: true },
-  { id: "hostTrends", sizes: ["small", "medium", "wide"], advancedOnly: true },
-  { id: "collectors", sizes: ["small", "medium", "wide"], advancedOnly: true },
-  { id: "topology", sizes: ["full", "medium", "wide", "large", "fullTall"], advancedOnly: true },
-  { id: "dataFlow", sizes: ["full", "medium", "wide", "large", "fullTall"], advancedOnly: true },
+  { id: "figures", sizes: ["full", "medium"], advancedOnly: false, heights: [] },
+  { id: "needs", sizes: ["small", "medium", "tall"], advancedOnly: false, heights: everyHeight },
+  { id: "activity", sizes: ["small", "medium", "wide", "full", "large"], advancedOnly: false, heights: everyHeight },
+  { id: "applications", sizes: ["small", "medium", "wide", "tall"], advancedOnly: false, heights: everyHeight },
+  { id: "infrastructure", sizes: ["small", "medium", "wide", "tall"], advancedOnly: false, heights: everyHeight },
+  { id: "databases", sizes: ["small", "medium", "wide", "tall"], advancedOnly: false, heights: everyHeight },
+  { id: "pipelines", sizes: ["small", "medium", "wide"], advancedOnly: false, heights: everyHeight },
+  { id: "uptime", sizes: ["small", "medium", "wide", "tall"], advancedOnly: false, heights: everyHeight },
+  { id: "ingestion", sizes: ["small", "medium", "wide"], advancedOnly: true, heights: everyHeight },
+  { id: "hostTrends", sizes: ["small", "medium", "wide"], advancedOnly: true, heights: everyHeight },
+  { id: "collectors", sizes: ["small", "medium", "wide"], advancedOnly: true, heights: everyHeight },
+  { id: "topology", sizes: ["full", "medium", "wide", "large", "fullTall"], advancedOnly: true, heights: everyHeight },
+  { id: "dataFlow", sizes: ["full", "medium", "wide", "large", "fullTall"], advancedOnly: true, heights: everyHeight },
 ];
 
 /**

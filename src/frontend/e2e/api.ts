@@ -622,6 +622,13 @@ function databaseAnswer(url: URL): unknown {
   }
 }
 
+/** A list's page cut to the `limit` the screen asked for, as the server cuts it, so a tile shows what fits it. */
+function limited<T extends { items: unknown[] }>(page: T, url: URL): T {
+  const limit = Number(url.searchParams.get("limit"));
+
+  return limit > 0 ? { ...page, items: page.items.slice(0, limit) } : page;
+}
+
 /**
  * Answers the REST API inside the browser, as a signed-in administrator would see it.
  *
@@ -868,9 +875,9 @@ export async function answerApi(
         });
       }
       case "/api/v1/resources/services":
-        return route.fulfill({ json: servicesList });
+        return route.fulfill({ json: limited(servicesList, url) });
       case "/api/v1/resources/hosts":
-        return route.fulfill({ json: hostsList });
+        return route.fulfill({ json: limited(hostsList, url) });
       case "/api/v1/resources/databases":
         return route.fulfill({ json: databasesList });
       case "/api/v1/live":

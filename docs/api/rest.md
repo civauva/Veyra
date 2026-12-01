@@ -1457,13 +1457,15 @@ The board of the Advanced Overview (ADR 0046). Each signed-in person may arrange
 for everyone without one; without either, Veyra's own board shows. The Simple view always shows Veyra's short board
 and reads no layout.
 
-`GET` answers the board to show, whose it is, and every tile with the sizes it is made for:
+`GET` answers the board to show, whose it is, and every tile with the sizes it is made for and the heights it offers:
 
 ```json
-{ "tiles": [ { "tile": "figures", "size": "full" }, { "tile": "activity", "size": "wide" } ],
+{ "tiles": [ { "tile": "figures", "size": "full", "height": null },
+             { "tile": "activity", "size": "wide", "height": "half" } ],
   "source": "own",
-  "catalog": [ { "id": "figures", "sizes": ["full", "medium"], "advancedOnly": false },
-               { "id": "collectors", "sizes": ["small", "medium", "wide"], "advancedOnly": true } ],
+  "catalog": [ { "id": "figures", "sizes": ["full", "medium"], "advancedOnly": false, "heights": [] },
+               { "id": "collectors", "sizes": ["small", "medium", "wide"], "advancedOnly": true,
+                 "heights": ["quarter", "third", "half", "twoThirds", "threeQuarters", "page"] } ],
   "most": 16 }
 ```
 
@@ -1471,12 +1473,15 @@ and reads no layout.
 - **Sizes** are spans on the board's 12 columns: `small` 4, `medium` 6, `wide` 8, and `full` 12, each one row
   high; `tall` 4, `large` 8, and `fullTall` 12, each two rows high. A tile offers only the sizes it was designed and tested for; the
   first is the size a newly added tile gets.
+- **Heights** are shares of the visible page (ADR 0050): `quarter`, `third`, `half`, `twoThirds`,
+  `threeQuarters`, and `page`. `height` is null, or left out, for the height the tile's row gives it. A tile offers
+  the heights in its `heights`; the figures fit their content and offer none.
 - **A stored board** shows only the tiles and sizes Veyra still knows, each once; a tile a newer version retired is
-  left out rather than failing the board.
+  left out rather than failing the board, and a height no longer offered is dropped.
 
-`PUT` takes `{ "tiles": [ { "tile": "activity", "size": "wide" } ] }` and answers the board as `GET` does. It is
-`400` with no tiles, more than 16, a tile the catalogue does not know, a tile twice, or a size the tile is not made
-for. `DELETE` drops the person's own board (`204`).
+`PUT` takes `{ "tiles": [ { "tile": "activity", "size": "wide", "height": "half" } ] }` and answers the board as
+`GET` does. It is `400` with no tiles, more than 16, a tile the catalogue does not know, a tile twice, a size the
+tile is not made for, or a height it does not offer. `DELETE` drops the person's own board (`204`).
 
 `PUT /api/v1/overview/layout/default` and `DELETE /api/v1/overview/layout/default` set and drop the default, Admins
 only (`403` for others). Each change joins the settings history (ADR 0017) as the subject `Overview`, named

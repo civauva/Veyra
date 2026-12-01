@@ -151,4 +151,75 @@ test.describe("Overview tiles (ADR 0046)", () => {
       .evaluateAll((tiles) => [...new Set(tiles.map((tile) => Math.round(tile.getBoundingClientRect().left)))]);
     expect(lefts).toHaveLength(1);
   });
+
+  test("gives a tile its share of the page, and a phone's tiles their content's height (VEY-148)", async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(120_000);
+    await answerApi(page, { look: "console" });
+    await page.goto("/");
+    await expect(page.getByRole("region", { name: "Applications" })).toContainText("payments-gateway");
+
+    await saveBoard(page, [
+      { tile: "figures", size: "full" },
+      { tile: "needs", size: "tall", height: "page" },
+      { tile: "activity", size: "wide", height: "half" },
+      { tile: "applications", size: "wide", height: "half" },
+      { tile: "infrastructure", size: "small", height: "quarter" },
+      { tile: "topology", size: "wide", height: "twoThirds" },
+    ]);
+    await page.reload();
+    await expect(page.getByRole("region", { name: "Applications" })).toContainText("payments-gateway");
+
+    const measured = await page.evaluate(() => {
+      const screen = document.querySelector<HTMLElement>(".ov");
+      const style = screen ? getComputedStyle(screen) : null;
+      const visible =
+        screen && style ? screen.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) : 0;
+      const height = (tile: string) =>
+        document.querySelector<HTMLElement>(`.ov-tile[data-tile="${tile}"]`)?.getBoundingClientRect().height ?? 0;
+
+      return {
+        visible,
+        needs: height("needs"),
+        activity: height("activity"),
+        applications: height("applications"),
+        infrastructure: height("infrastructure"),
+        topology: height("topology"),
+      };
+    });
+
+    const share = (part: number) => Math.max(220, part * (measured.visible + 14) - 14);
+
+    if (testInfo.project.name === "phone") {
+      expect(measured.needs).toBeLessThan(measured.visible);
+    } else {
+      expect(measured.needs).toBeCloseTo(share(1), 0);
+      expect(measured.activity).toBeCloseTo(share(1 / 2), 0);
+      // Two halves stacked beside a whole page fill it, the gap between them included.
+      expect(measured.activity + 14 + measured.applications).toBeCloseTo(measured.needs, 0);
+      expect(measured.infrastructure).toBeCloseTo(share(1 / 4), 0);
+      expect(Math.abs(measured.topology - share(2 / 3))).toBeLessThan(2);
+    }
+
+    expect(await spills(page)).toEqual({ page: false, tables: [], tiles: [] });
+
+    // A list in a tile with a height shows the rows that fit it, none cut at its foot.
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          [...document.querySelectorAll<HTMLElement>(".ov-tile[data-height] .ov-body")]
+            .filter((body) => {
+              const list = body.firstElementChild;
+
+              return (
+                list !== null &&
+                Math.max(list.getBoundingClientRect().height, list.scrollHeight) > body.clientHeight + 1
+              );
+            })
+            .map((body) => body.closest(".ov-tile")?.getAttribute("data-tile")),
+        ),
+      )
+      .toEqual([]);
+  });
 });

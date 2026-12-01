@@ -296,6 +296,51 @@
   --zc-max: 620px;
 }
 
+/* A tile's height as a share of the visible page (ADR 0050): --ov-page is the page's height, measured by the board.
+   Shares count the gaps between tiles, so two halves stacked fill the page exactly, and a tile is never lower than a
+   row's least. Its row is as tall as its tallest tile; a board with heights keeps its rows at the top instead of
+   stretching them over the screen. The map's and the flow's canvas get the tile's room, less its heading. */
+.ov-board[data-heights] {
+  align-content: start;
+}
+
+.ov-tile[data-height] {
+  --ov-tile-height: max(220px, calc(var(--ov-share) * (var(--ov-page, 100dvh) + 14px) - 14px));
+  --zc-max: calc(var(--ov-tile-height) - 96px);
+  height: var(--ov-tile-height);
+}
+
+/* Its panel keeps to the tile, its foot in view, and its list is fitted to the body (useFitRows). */
+.ov-tile[data-height] > .ov-panel,
+.ov-tile[data-height] .ov-body {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.ov-tile[data-height="quarter"] {
+  --ov-share: 0.25;
+}
+
+.ov-tile[data-height="third"] {
+  --ov-share: 0.3333;
+}
+
+.ov-tile[data-height="half"] {
+  --ov-share: 0.5;
+}
+
+.ov-tile[data-height="twoThirds"] {
+  --ov-share: 0.6667;
+}
+
+.ov-tile[data-height="threeQuarters"] {
+  --ov-share: 0.75;
+}
+
+.ov-tile[data-height="page"] {
+  --ov-share: 1;
+}
+
 /* The figures leading the board take only the height they need. */
 .ov-tile[data-tile="figures"] {
   min-height: 0;
@@ -338,6 +383,12 @@
 
   .ov-tile[data-tile="figures"] {
     min-height: 0;
+  }
+
+  /* Heights are a desktop's and a tablet's; a phone's tiles take their content's height (ADR 0050). */
+  .ov-tile[data-height] {
+    --zc-max: 300px;
+    height: auto;
   }
 
   /* Arranging twelve columns needs a wider screen. */
@@ -884,9 +935,12 @@
 
 .ov-tile-controls {
   display: flex;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 6px;
+  max-width: 100%;
   margin-left: auto;
 }
 

@@ -4425,12 +4425,17 @@ export type OverviewTileId =
  */
 export type OverviewTileSize = "small" | "medium" | "wide" | "full" | "tall" | "large" | "fullTall";
 
+/** A tile's height as a share of the visible page, lowest first (ADR 0050). */
+export type OverviewTileHeight = "quarter" | "third" | "half" | "twoThirds" | "threeQuarters" | "page";
+
 /** One tile on a board, at one of its sizes. */
 export interface OverviewTile {
   /** Which tile. */
   tile: OverviewTileId;
   /** Its size. */
   size: OverviewTileSize;
+  /** Its height as a share of the page; missing or null for the height its row gives it. */
+  height?: OverviewTileHeight | null;
 }
 
 /** A tile the board may hold, with the sizes it is made for; the first is the size a newly added tile gets. */
@@ -4441,6 +4446,8 @@ export interface OverviewTileKind {
   sizes: OverviewTileSize[];
   /** Whether only the Advanced view shows it. */
   advancedOnly: boolean;
+  /** The heights it may have as a share of the page; empty for a tile that fits its content (ADR 0050). */
+  heights: OverviewTileHeight[];
 }
 
 /** The board a person's Advanced Overview shows, and what Customize may put on it (ADR 0046). */

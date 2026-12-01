@@ -1,8 +1,8 @@
 import { useState, type DragEvent } from "react";
 
-import type { OverviewTile, OverviewTileKind, OverviewTileSize } from "../api/types";
+import type { OverviewTile, OverviewTileHeight, OverviewTileKind, OverviewTileSize } from "../api/types";
 import { HelpTip } from "../ui/HelpTip";
-import { sizeNames, tileNames } from "./boardModel";
+import { heightNames, sizeNames, tileNames } from "./boardModel";
 
 /** Props for {@link CustomizeBar}. */
 export interface CustomizeBarProps {
@@ -84,7 +84,7 @@ export function CustomizeBar(props: CustomizeBarProps) {
 
 /** Props for {@link TileTools}. */
 export interface TileToolsProps {
-  /** The tile and its size. */
+  /** The tile, its size, and its height. */
   tile: OverviewTile;
   /** Its place on the board. */
   index: number;
@@ -92,8 +92,12 @@ export interface TileToolsProps {
   count: number;
   /** The sizes the tile is made for. */
   sizes: OverviewTileSize[];
+  /** The heights it may have as a share of the page; none for a tile that fits its content (ADR 0050). */
+  heights: OverviewTileHeight[];
   /** Changes its size. */
   onResize: (size: OverviewTileSize) => void;
+  /** Changes its height, or gives it back the height of its row with null. */
+  onHeight: (height: OverviewTileHeight | null) => void;
   /** Moves it one place earlier or later. */
   onMove: (by: -1 | 1) => void;
   /** Moves it to another tile's place, when it is dragged there. */
@@ -106,14 +110,25 @@ export interface TileToolsProps {
 const dragType = "application/x-veyra-tile";
 
 /**
- * What Customize draws over a tile (ADR 0046): its name, a menu of the sizes it is made for, Move earlier and Move
- * later, and Remove. Every control is a button or a menu the keyboard reaches; dragging the tile onto another is only
+ * What Customize draws over a tile (ADR 0046): its name, a menu of the sizes it is made for, a menu of its heights as
+ * a share of the page (ADR 0050), Move earlier and Move later, and Remove. Every control is a button or a menu the keyboard reaches; dragging the tile onto another is only
  * a faster way to move it. The tile under it stays drawn at its new size, so the board shows what Save keeps.
  *
  * @param props - The tile, its sizes, and what each control does.
  * @returns The tools.
  */
-export function TileTools({ tile, index, count, sizes, onResize, onMove, onDrop, onRemove }: TileToolsProps) {
+export function TileTools({
+  tile,
+  index,
+  count,
+  sizes,
+  heights,
+  onResize,
+  onHeight,
+  onMove,
+  onDrop,
+  onRemove,
+}: TileToolsProps) {
   const name = tileNames[tile.tile];
   const [over, setOver] = useState(false);
 
@@ -164,6 +179,22 @@ export function TileTools({ tile, index, count, sizes, onResize, onMove, onDrop,
               ))}
             </select>
           </label>
+          {heights.length > 0 && (
+            <label className="ov-tile-size">
+              <span className="visually-hidden">Height of {name}</span>
+              <select
+                value={tile.height ?? ""}
+                onChange={(event) => onHeight((event.target.value || null) as OverviewTileHeight | null)}
+              >
+                <option value="">Row height</option>
+                {heights.map((height) => (
+                  <option key={height} value={height}>
+                    {heightNames[height]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <button
             type="button"
             className="ov-tile-icon"

@@ -37,6 +37,36 @@ public sealed class OverviewTileCatalogTests
         Assert.Null(OverviewTileCatalog.Check([new OverviewTile(tile, "wide")]));
     }
 
+    [Theory]
+    [InlineData("quarter")]
+    [InlineData("third")]
+    [InlineData("half")]
+    [InlineData("twoThirds")]
+    [InlineData("threeQuarters")]
+    [InlineData("page")]
+    public void Check_HeightTheTileOffers_IsAccepted(string height)
+    {
+        Assert.Null(OverviewTileCatalog.Check([new OverviewTile("needs", "small", height)]));
+    }
+
+    [Fact]
+    public void Check_HeightNotOffered_NamesTheHeights()
+    {
+        var problem = OverviewTileCatalog.Check([new OverviewTile("needs", "small", "tiny")]);
+
+        Assert.Equal(
+            "The tile 'needs' comes in heights quarter, third, half, twoThirds, threeQuarters, or page, not tiny.",
+            problem);
+    }
+
+    [Fact]
+    public void Check_FiguresWithAHeight_IsRefusedAsTheyFitTheirContent()
+    {
+        var problem = OverviewTileCatalog.Check([new OverviewTile("figures", "full", "half")]);
+
+        Assert.Equal("The tile 'figures' fits its content and takes no height.", problem);
+    }
+
     [Fact]
     public void Check_SameTileTwice_IsRefused()
     {
@@ -77,6 +107,37 @@ public sealed class OverviewTileCatalogTests
         ]);
 
         Assert.Equal([new OverviewTile("figures", "full"), new OverviewTile("needs", "tall")], kept);
+    }
+
+    [Fact]
+    public void KeepKnown_StoredHeightNoLongerOffered_KeepsTheTileWithoutIt()
+    {
+        var kept = OverviewTileCatalog.KeepKnown(
+        [
+            new OverviewTile("figures", "full", "half"),
+            new OverviewTile("needs", "small", "tiny"),
+            new OverviewTile("activity", "wide", "twoThirds"),
+        ]);
+
+        Assert.Equal(
+            [
+                new OverviewTile("figures", "full"),
+                new OverviewTile("needs", "small"),
+                new OverviewTile("activity", "wide", "twoThirds"),
+            ],
+            kept);
+    }
+
+    [Fact]
+    public void Tiles_EveryTileButTheFigures_OffersEveryHeight()
+    {
+        Assert.Empty(OverviewTileCatalog.Find("figures")!.Heights);
+        Assert.All(
+            OverviewTileCatalog.Tiles.Where(tile => tile.Id != "figures"),
+            tile => Assert.Equal(OverviewTileCatalog.Heights, tile.Heights));
+        Assert.Equal(
+            ["quarter", "third", "half", "twoThirds", "threeQuarters", "page"],
+            OverviewTileCatalog.Heights);
     }
 
     [Fact]

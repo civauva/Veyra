@@ -15,6 +15,7 @@ import {
   removeTile,
   resizeTile,
   sameBoard,
+  setTileHeight,
   simpleBoard,
   tilesToAdd,
   veyraBoard,
@@ -218,7 +219,9 @@ function Arranging({ draft, onChange, onDone, alerts, layouts }: ArrangingProps)
               index={index}
               count={draft.length}
               sizes={catalog.find((kind) => kind.id === tile.tile)?.sizes ?? [tile.size]}
+              heights={catalog.find((kind) => kind.id === tile.tile)?.heights ?? []}
               onResize={(size) => onChange(resizeTile(draft, index, size))}
+              onHeight={(height) => onChange(setTileHeight(draft, index, height))}
               onMove={(by) => onChange(moveTile(draft, index, by))}
               onDrop={(from) => {
                 const moved = draft[from];
