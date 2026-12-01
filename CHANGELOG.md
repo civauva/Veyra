@@ -8,6 +8,10 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+## [0.5.16] - 2026-12-01
+
+Veyra checks your sites, ports, names, hosts, and Windows services, and says when one is down and when it is back.
+
 ### Added
 
 - Uptime checks: Veyra checks web addresses, ports, names, and hosts itself, and watches Windows services through
