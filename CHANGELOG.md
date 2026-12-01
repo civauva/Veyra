@@ -8,6 +8,10 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+## [0.5.17] - 2026-12-01
+
+Tiles on the Overview take the height you give them, as a share of the page.
+
 ### Added
 
 - A height for each tile of the Advanced Overview, chosen in Customize as a share of the page: a quarter, a third, half,
