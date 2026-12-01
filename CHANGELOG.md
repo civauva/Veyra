@@ -8,6 +8,8 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+## [0.5.15] - 2026-12-01
+
 ### Fixed
 
 - An agent reading IIS sites no longer opens every log IIS ever kept five times a second, which cost a quiet
