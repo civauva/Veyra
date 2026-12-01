@@ -5371,16 +5371,26 @@ export interface TopologyEdge {
 
 /** A frame around the nodes of one host, for Group by host, or of one system, for Group by system. */
 export interface TopologyGroup {
-  /** Its stable ID; a system's is its ID in the catalog. */
+  /** Its stable ID; a system's is its ID in the catalog, an environment's `environment:<name>`. */
   id: string;
-  /** What groups the nodes: the host they run on, or a system someone made. */
-  kind: "host" | "system";
-  /** The host's or the system's name. */
+  /** What groups the nodes: the host they run on, a system someone made, or their environment (ADR 0052). */
+  kind: "host" | "system" | "environment";
+  /** The host's, the system's, or the environment's name. */
   name: string;
   /** The IDs of the nodes that run on it or belong to it. */
   nodeIds: string[];
   /** A system's criticality, or null; a host has none. */
   criticality?: TopologyCriticality | null;
+  /** How many of its nodes have a warning open (ADR 0052). */
+  warnings?: number;
+  /** How many have a caution open, and no warning. */
+  cautions?: number;
+  /** How many have no alert open. */
+  calm?: number;
+  /** A host's own worst open alert; null for a system or an environment. */
+  state?: TopologyState | null;
+  /** How many alerts are open on a host itself. */
+  alerts?: number;
 }
 
 /** A block someone hid: left out of the map's nodes and edges, listed for the "Hidden" tray. */
@@ -5432,6 +5442,133 @@ export interface Topology {
   hidden: TopologyHiddenNode[];
   /** Whether the person may edit the topology: Editors and Admins. */
   mayEdit: boolean;
+  /**
+   * With `?path=`: the way of an alert, from an entry block to the node and on along its failing dependencies
+   * (ADR 0052); otherwise null.
+   */
+  path?: string[] | null;
+}
+
+/** A point on the city's ground, in tiles: `x` along a row of districts, `y` from the back to the front. */
+export interface CityPoint {
+  /** Along the row. */
+  x: number;
+  /** From the back. */
+  y: number;
+}
+
+/** What a district of the city is: a group of the grouping, the blocks in none, or the outside. */
+export type CityDistrictKind = "system" | "host" | "environment" | "none" | "outside";
+
+/** A district of the city (ADR 0052). */
+export interface CityDistrict {
+  /** The group's ID, `none`, or `outside`. */
+  id: string;
+  /** What it is. */
+  kind: CityDistrictKind;
+  /** Its name, such as "Checkout", "No system", or "Outside". */
+  name: string;
+  /** The plot's left corner, in tiles. */
+  x: number;
+  /** The plot's back corner, in tiles. */
+  y: number;
+  /** The plot's width, in tiles. */
+  width: number;
+  /** The plot's depth, in tiles. */
+  depth: number;
+  /** The street in front of its row, in tiles; null for the outside. */
+  street: number | null;
+  /** Its blocks with a warning open. */
+  warnings: number;
+  /** Its blocks with a caution open, and no warning. */
+  cautions: number;
+  /** Its blocks with no alert open. */
+  calm: number;
+  /** A host's own worst open alert, by host; otherwise null. */
+  state: TopologyState | null;
+  /** A system's criticality, or null. */
+  criticality: TopologyCriticality | null;
+}
+
+/** One block on its lot (ADR 0052); its figures are its node's in the model. */
+export interface CityBuilding {
+  /** The block's node ID. */
+  nodeId: string;
+  /** Its name. */
+  name: string;
+  /** Its kind, which gives its shape. */
+  kind: TopologyNodeKind;
+  /** The district it stands in. */
+  district: string;
+  /** Its lot in the district, from 0, three to a row. */
+  lot: number;
+  /** The lot's left corner, in tiles; a lot is two tiles square. */
+  x: number;
+  /** The lot's back corner, in tiles. */
+  y: number;
+  /** From 2 to 8, from its calls per second. */
+  floors: number;
+  /** The share of lit windows, from 0.15 to 0.9. */
+  lit: number;
+  /** Seen in the last 7 days but not in the window; Advanced only. */
+  ghost: boolean;
+  /** Pinned to its lot. */
+  pinned: boolean;
+}
+
+/** The calls between two districts added up (`street`), or between two blocks of one district (`alley`). */
+export interface CityStreet {
+  /** Unique in the city. */
+  id: string;
+  /** A street between districts, or an alley inside one. */
+  kind: "street" | "alley";
+  /** The district the calls leave. */
+  from: string;
+  /** The district they reach. */
+  to: string;
+  /** The model's edges it carries. */
+  edges: string[];
+  /** Its calls per second added up; null without calls, and in the Simple view. */
+  callsPerSecond: number | null;
+  /** The share of those calls that failed; null without calls, and in the Simple view. */
+  errorRatio: number | null;
+  /** The worst of its edges. */
+  health: "ok" | "degraded" | "failing";
+  /** Its way along the streets, in tiles. */
+  route: CityPoint[];
+}
+
+/** The grouping of the city's districts, the same choice as the map's (ADR 0052). */
+export type CityGroup = "system" | "host" | "environment";
+
+/** The city of a window, from `GET /api/v1/city` (ADR 0052). */
+export interface City {
+  /** The topology's one model, as `GET /api/v1/topology` answers it. */
+  model: Topology;
+  /** The grouping of the districts. */
+  group: CityGroup;
+  /** The districts, then the blocks in no group, then the outside. */
+  districts: CityDistrict[];
+  /** Every block on its lot, and the ghosts. */
+  buildings: CityBuilding[];
+  /** The streets and the alleys. */
+  streets: CityStreet[];
+  /** Where the users come in, or null without an entry block. */
+  users: CityPoint | null;
+  /** The city limits, in tiles. */
+  limitX: number;
+  /** The city's width with the outside, in tiles. */
+  width: number;
+  /** Its depth, in tiles. */
+  depth: number;
+  /** The way of the model's path from the users, or null. */
+  pathRoute: CityPoint[] | null;
+  /** Its blocks with a warning open: on fire. */
+  warnings: number;
+  /** Its blocks with a caution open, and no warning: glowing. */
+  cautions: number;
+  /** Its blocks with no alert open: calm. */
+  calm: number;
 }
 
 /** A system of the topology catalog: blocks grouped by hand. */

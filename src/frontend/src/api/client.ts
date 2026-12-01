@@ -2,6 +2,7 @@ import type {
   AuditCheck,
   AuditPage,
   AuditRecord,
+  City,
   DataFlow,
   Topology,
   TopologyCatalog,
@@ -820,6 +821,14 @@ export const api = {
    */
   topology: (params: URLSearchParams, signal?: AbortSignal) =>
     request<Topology>(`/api/v1/topology?${params.toString()}`, { signal }),
+
+  /**
+   * The city of a window (ADR 0052): the topology's one model, laid out in districts, lots, and streets.
+   *
+   * @param params - from, to, environment, group, view, and optionally focus and path, node IDs.
+   */
+  city: (params: URLSearchParams, signal?: AbortSignal) =>
+    request<City>(`/api/v1/city?${params.toString()}`, { signal }),
 
   /**
    * The hand-made part of the topology as saved: its systems, what is set on blocks, and declared dependencies, with

@@ -1,7 +1,7 @@
 # 0021. Looks: one app, several ways to show it
 
 Date: 2026-11-26
-Status: Accepted
+Status: Accepted; City built as a variant of Console by [0053](0053-city-a-variant-of-console.md)
 
 ## Context
 

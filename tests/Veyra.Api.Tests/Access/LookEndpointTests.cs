@@ -43,10 +43,10 @@ public class LookEndpointTests(PostgresFixture postgres)
         using var admin = await factory.CreateAdminClientAsync();
         using var first = await admin.PutAsJsonAsync(_path, new { look = "console" });
 
-        using var wrong = await admin.PutAsJsonAsync(_path, new { look = "city" });
+        using var wrong = await admin.PutAsJsonAsync(_path, new { look = "town" });
 
         Assert.Equal(HttpStatusCode.BadRequest, wrong.StatusCode);
-        Assert.Equal("The look must be one of: forecast, console.", await TitleAsync(wrong));
+        Assert.Equal("The look must be one of: forecast, console, city.", await TitleAsync(wrong));
         Assert.Equal("console", (await LookAsync(admin)).GetProperty("chosen").GetString());
     }
 
@@ -135,7 +135,7 @@ public class LookEndpointTests(PostgresFixture postgres)
             new
             {
                 version,
-                changes = new[] { new { key = "Veyra:Access:DefaultLook", value = "city" } },
+                changes = new[] { new { key = "Veyra:Access:DefaultLook", value = "town" } },
                 confirmed = true,
             });
 

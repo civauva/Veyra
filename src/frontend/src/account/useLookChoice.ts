@@ -8,6 +8,7 @@ import { useSession } from "../session/useSession";
 export const lookWords: Record<LookId, string> = {
   console: "Dense panels and tables: everything at a glance, made for daily work.",
   forecast: "The environment read like a weather report: one condition, the next hours, the outlook.",
+  city: "Every system a building in its district, with the calls between them running along the streets.",
 };
 
 /** One look a person can pick. */

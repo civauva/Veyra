@@ -3,7 +3,7 @@ import { Link, NavLink, useLocation, useSearchParams } from "react-router";
 
 import type { Session } from "../../api/types";
 import type { AlertCounts } from "../../app/alertCounts";
-import { navFor, type NavItem } from "../../app/look";
+import { navFor, type NavGroup, type NavItem } from "../../app/look";
 import type { RouteId } from "../../app/routes";
 import type { ShellStatus } from "../../app/shellContext";
 import { carryTime } from "../../time/carryTime";
@@ -36,10 +36,14 @@ interface ConsoleSidebarProps {
   newer: boolean;
   /** Opens the release notes. */
   onNotes(): void;
+  /** The menu to draw: Console's own, or City's, which draws this sidebar as its drawer (ADR 0053). */
+  nav?: NavGroup[];
+  /** The home's picture: Console's Overview, or City's buildings. */
+  homeIcon?: ConsoleIconName;
 }
 
-/** Console's picture for each menu route. */
-const icons: Partial<Record<RouteId, ConsoleIconName>> = {
+/** Each menu entry's picture, shared by Console's sidebar and City's menu bar (ADR 0053). */
+export const consoleIcons: Partial<Record<RouteId, ConsoleIconName>> = {
   home: "overview",
   logs: "logs",
   traces: "traces",
@@ -76,8 +80,10 @@ export function ConsoleSidebar({
   version,
   newer,
   onNotes,
+  nav = consoleNav,
+  homeIcon = "overview",
 }: ConsoleSidebarProps) {
-  const groups = navFor({ nav: consoleNav }, session);
+  const groups = navFor({ nav }, session);
   const agents = useAgentsSummary(mayReach(session, "settings"));
   const answering = status.error === null;
 
@@ -110,7 +116,12 @@ export function ConsoleSidebar({
             </p>
             <ul className="cn-list">
               {group.items.map((item) => (
-                <Entry key={item.route.id} item={item} counts={item.route.id === "alerts" ? counts : null} />
+                <Entry
+                  key={item.route.id}
+                  item={item}
+                  counts={item.route.id === "alerts" ? counts : null}
+                  homeIcon={homeIcon}
+                />
               ))}
             </ul>
           </section>
@@ -153,10 +164,12 @@ interface EntryProps {
   item: NavItem;
   /** The open alerts, for the Alerts entry only. */
   counts: AlertCounts | null;
+  /** The home's picture. */
+  homeIcon: ConsoleIconName;
 }
 
 /** One entry: its picture and name, and for Alerts the open warnings and cautions, also in words for screen readers. */
-function Entry({ item, counts }: EntryProps) {
+function Entry({ item, counts, homeIcon }: EntryProps) {
   const { route, label } = item;
   // Moving to another screen keeps the range on screen (ADR 0022).
   const [params] = useSearchParams();
@@ -168,7 +181,10 @@ function Entry({ item, counts }: EntryProps) {
 
   const content = (
     <>
-      <ConsoleIcon name={icons[route.id] ?? "overview"} className="cn-item-icon" />
+      <ConsoleIcon
+        name={(route.id === "home" ? homeIcon : consoleIcons[route.id]) ?? "overview"}
+        className="cn-item-icon"
+      />
       <span className="cn-label">{label}</span>
       {counts && counts.warning + counts.caution > 0 && (
         <span className="cn-counts" aria-hidden="true">

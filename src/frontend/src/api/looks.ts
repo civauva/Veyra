@@ -4,13 +4,13 @@ import type { LookChoice } from "./types";
  * The looks the server knows (ADR 0021): the values `PUT /api/v1/account/look` accepts and the session names. Kept in
  * the API layer because they are part of the contract, so every layer, screens included, may name them.
  */
-export const lookIds = ["console", "forecast"] as const;
+export const lookIds = ["console", "forecast", "city"] as const;
 
 /** One of the looks. */
 export type LookId = (typeof lookIds)[number];
 
 /** Each look's name on screen. */
-export const lookNames: Record<LookId, string> = { console: "Console", forecast: "Forecast" };
+export const lookNames: Record<LookId, string> = { console: "Console", forecast: "Forecast", city: "City" };
 
 /**
  * Whether a value names a look this app has.

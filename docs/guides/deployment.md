@@ -145,8 +145,9 @@ without a restart ([ADR 0017](../adr/0017-settings-in-the-admin-ui.md)).
   server, sign-in, and the look. Advanced adds the rest, such as how rules measure and clear and the queue lengths.
   The search finds every setting in either view. Metrics, Logs, Traces, and Alerts have the same toggle, and the
   choice holds across them: Simple shows the fundamentals, Advanced everything.
-- **Look.** The Appearance section sets the default look, Console or Forecast, and whether people may
-  pick their own ([ADR 0021](../adr/0021-looks.md), [ADR 0029](../adr/0029-console-remaining-screens.md)). An
+- **Look.** The Appearance section sets the default look, Console, Forecast, or City, and whether people may
+  pick their own ([ADR 0021](../adr/0021-looks.md), [ADR 0029](../adr/0029-console-remaining-screens.md),
+  [ADR 0053](../adr/0053-city-a-variant-of-console.md)). City shows Console's screens under one top bar. An
   installation whose Admin never saved a default look shows Console after the upgrade that made it the default; one
   that saved Forecast keeps it, and so does a person who picked it. With choosing off, everyone sees the default
   look; the look each person picked stays saved for when choosing is on again.

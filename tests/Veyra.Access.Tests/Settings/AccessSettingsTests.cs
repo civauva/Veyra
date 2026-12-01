@@ -49,7 +49,7 @@ public sealed class AccessSettingsTests
     [Fact]
     public void Validate_UnknownDefaultLook_NamesTheField()
     {
-        var problem = Assert.Single(Settings().Validate(Configuration(("Veyra:Access:DefaultLook", "city"))));
+        var problem = Assert.Single(Settings().Validate(Configuration(("Veyra:Access:DefaultLook", "town"))));
 
         Assert.Equal("Veyra:Access:DefaultLook", problem.Key);
     }
@@ -57,6 +57,7 @@ public sealed class AccessSettingsTests
     [Theory]
     [InlineData("forecast")]
     [InlineData("console")]
+    [InlineData("city")]
     public void Validate_KnownDefaultLook_HasNoProblem(string look)
     {
         Assert.Empty(Settings().Validate(Configuration(("Veyra:Access:DefaultLook", look))));
@@ -73,7 +74,7 @@ public sealed class AccessSettingsTests
         Assert.Equal(
             (SettingKind.Choice, "console", "Look", "Default look"),
             (looks[0].Kind, looks[0].Default, looks[0].Group, looks[0].Label));
-        Assert.Equal(["forecast", "console"], looks[0].Choices);
+        Assert.Equal(["forecast", "console", "city"], looks[0].Choices);
         Assert.Equal(
             (SettingKind.Switch, "true", "Look", "Let people choose their look"),
             (looks[1].Kind, looks[1].Default, looks[1].Group, looks[1].Label));

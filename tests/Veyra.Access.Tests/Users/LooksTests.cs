@@ -7,13 +7,14 @@ public sealed class LooksTests
     [Theory]
     [InlineData("forecast")]
     [InlineData("console")]
+    [InlineData("city")]
     public void IsKnown_LookOfTheApp_IsTrue(string look)
     {
         Assert.True(Looks.IsKnown(look));
     }
 
     [Theory]
-    [InlineData("city")]
+    [InlineData("town")]
     [InlineData("Console")]
     [InlineData("")]
     [InlineData(null)]
@@ -23,14 +24,14 @@ public sealed class LooksTests
     }
 
     [Fact]
-    public void All_ForecastAndConsole_InTheOrderTheyAreOffered()
+    public void All_ForecastConsoleAndCity_InTheOrderTheyAreOffered()
     {
-        Assert.Equal(["forecast", "console"], Looks.All);
+        Assert.Equal(["forecast", "console", "city"], Looks.All);
     }
 
     [Fact]
     public void Unknown_ListsEveryLook()
     {
-        Assert.Equal("The look must be one of: forecast, console.", Looks.Unknown);
+        Assert.Equal("The look must be one of: forecast, console, city.", Looks.Unknown);
     }
 }

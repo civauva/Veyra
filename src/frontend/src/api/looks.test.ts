@@ -15,8 +15,13 @@ describe("lookIdOf", () => {
     expect(lookIdOf({ chosen: "console", default: "forecast", mayChoose: false })).toBe("forecast");
   });
 
+  it("lookIdOf_City_IsALookOfItsOwn", () => {
+    expect(lookIdOf({ chosen: "city", default: "console", mayChoose: true })).toBe("city");
+    expect(lookIdOf({ chosen: null, default: "city", mayChoose: true })).toBe("city");
+  });
+
   it("lookIdOf_UnknownLook_FallsBackToTheDefaultThenConsole", () => {
-    expect(lookIdOf({ chosen: "city", default: "forecast", mayChoose: true })).toBe("forecast");
-    expect(lookIdOf({ chosen: null, default: "city", mayChoose: true })).toBe("console");
+    expect(lookIdOf({ chosen: "town", default: "forecast", mayChoose: true })).toBe("forecast");
+    expect(lookIdOf({ chosen: null, default: "town", mayChoose: true })).toBe("console");
   });
 });

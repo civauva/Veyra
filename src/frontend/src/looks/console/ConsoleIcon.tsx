@@ -1,6 +1,7 @@
 /** The pictures the Console look draws, as in the VEY-69 mockups: thin strokes on a 24 grid. */
 const paths = {
   overview: "M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z",
+  city: "M3 21h18M5 21V10h5v11M10 21V4h6v17M16 21v-8h4v8M12.5 8h1M12.5 12h1M7 14h1",
   logs: "M4 6h16M4 10h16M4 14h10M4 18h7",
   traces: "M4 5h7M8 10h9M12 15h8M6 20h5M4 5v15",
   metrics: "M4 20V10M10 20V4M16 20v-7M22 20H2",

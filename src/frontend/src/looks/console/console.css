@@ -1,14 +1,14 @@
 /*
  * The Console look (VEY-69), built to its approved mockups: a dense operations console in the brand kit's navy, ink,
- * cyan, and blue (VEY-92), set in Inter
- * Tight at 13 px. Its colour tokens apply while its shell sets data-look="console" on the page, so every screen inside
- * takes Console's colours without a rule of its own; the shared controls (buttons, chips, the Simple and Advanced
- * toggle, the screen bar) take Console's shapes here too. The frame fills the window; each screen scrolls on its own.
+ * cyan, and blue (VEY-92), set in Inter Tight at 13 px. Its colour tokens apply while its shell, or City's
+ * (ADR 0053), sets data-look on the page, so every screen inside takes Console's colours without a rule of its own; the
+ * shared controls (buttons, chips, the Simple and Advanced toggle, the screen bar) take Console's shapes here too. The
+ * frame fills the window; each screen scrolls on its own.
  */
 
 /* ---- Colours, light ---- */
 
-:root[data-look="console"] {
+:root:is([data-look="console"], [data-look="city"]) {
   --bg: #f5f8fc;
   --panel: #ffffff;
   --panel-2: #f8fafd;
@@ -41,7 +41,7 @@
 /* ---- Colours, dark: when the system prefers it and the person did not pick light, or when they picked dark ---- */
 
 @media (prefers-color-scheme: dark) {
-  :root[data-look="console"]:not([data-theme="light"]) {
+  :root:is([data-look="console"], [data-look="city"]):not([data-theme="light"]) {
     --bg: #0b1525;
     --panel: #131d2c;
     --panel-2: #0f1928;
@@ -72,7 +72,7 @@
   }
 }
 
-:root[data-look="console"][data-theme="dark"] {
+:root:is([data-look="console"], [data-look="city"])[data-theme="dark"] {
   --bg: #0b1525;
   --panel: #131d2c;
   --panel-2: #0f1928;
@@ -104,7 +104,7 @@
 
 /* ---- Shapes, both themes: the dense panels, controls, and type of the mockups, for every screen in the frame ---- */
 
-:root[data-look="console"] {
+:root:is([data-look="console"], [data-look="city"]) {
   --radius-sheet: 12px;
   --radius-panel: 11px;
   --radius-tile: 8px;
@@ -129,7 +129,7 @@
  * The colours the shared screens borrow from Forecast's weather (alerts, timelines, state chips). Forecast sets them on
  * its weather frame; Console has no weather, so it gives the same names its own colours, in both themes.
  */
-:root[data-look="console"] {
+:root:is([data-look="console"], [data-look="city"]) {
   --fc-red: var(--error-fg);
   --fc-red-strong: var(--error-fg);
   --fc-amber: var(--warning-fg);
@@ -1126,7 +1126,7 @@
 
 /* ---- The shared controls in Console's shapes ---- */
 
-:root[data-look="console"] .button {
+:root:is([data-look="console"], [data-look="city"]) .button {
   min-height: 32px;
   padding: 0 13px;
   border-color: var(--cn-line-2);
@@ -1135,23 +1135,23 @@
   font-weight: 500;
 }
 
-:root[data-look="console"] .button.primary {
+:root:is([data-look="console"], [data-look="city"]) .button.primary {
   border-color: transparent;
   font-weight: 600;
 }
 
-:root[data-look="console"] .button.small {
+:root:is([data-look="console"], [data-look="city"]) .button.small {
   min-height: 28px;
   padding: 0 10px;
   border-radius: 6px;
   font-size: 12px;
 }
 
-:root[data-look="console"] .button.quiet {
+:root:is([data-look="console"], [data-look="city"]) .button.quiet {
   border-color: transparent;
 }
 
-:root[data-look="console"] .view-toggle {
+:root:is([data-look="console"], [data-look="city"]) .view-toggle {
   gap: 0;
   padding: 2px;
   border: 1px solid var(--cn-line-2);
@@ -1159,7 +1159,7 @@
   background: var(--panel-2);
 }
 
-:root[data-look="console"] .view-toggle button {
+:root:is([data-look="console"], [data-look="city"]) .view-toggle button {
   min-height: 26px;
   padding: 0 11px;
   border-radius: 5px;
@@ -1167,7 +1167,7 @@
   font-weight: 400;
 }
 
-:root[data-look="console"] .view-toggle button[aria-pressed="true"] {
+:root:is([data-look="console"], [data-look="city"]) .view-toggle button[aria-pressed="true"] {
   background: var(--selected);
   color: var(--accent);
   font-weight: 600;
@@ -1175,7 +1175,7 @@
 }
 
 /* No padding here: a screen that sets its chips' padding, such as the Log Explorer's row of time ranges, keeps it. */
-:root[data-look="console"] .chip-button {
+:root:is([data-look="console"], [data-look="city"]) .chip-button {
   min-height: 28px;
   border: 1px solid var(--cn-line-2);
   border-radius: 7px;
@@ -1183,7 +1183,7 @@
   font-size: 12px;
 }
 
-:root[data-look="console"] .chip-button[aria-pressed="true"] {
+:root:is([data-look="console"], [data-look="city"]) .chip-button[aria-pressed="true"] {
   border-color: var(--accent);
   background: var(--selected);
   color: var(--fg);

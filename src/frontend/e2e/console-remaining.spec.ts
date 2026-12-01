@@ -114,7 +114,7 @@ test.describe("Console traces, a trace, metrics, an alert, and settings (ADR 002
     await page.goto("/settings?section=Appearance");
 
     const looks = page.getByRole("radiogroup", { name: "Look" });
-    await expect(looks.getByRole("radio")).toHaveCount(2);
+    await expect(looks.getByRole("radio")).toHaveCount(3);
     await expect(looks.getByRole("radio", { name: /Console/ })).toBeChecked();
 
     const everyone = page.getByRole("region", { name: "Look for everyone" });

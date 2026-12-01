@@ -16,6 +16,8 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 - The dependency map and the coming City look read one model (ADR 0052). The map now answers the way of an alert from
   the users to its cause, the health of every host, system, and environment, and a host's own alerts.
 - `GET /api/v1/city`: the same model laid out as a city, with districts, lots that never move, and streets.
+- City, a third look to pick on Account or as the default (ADR 0053): Console's screens under one top bar, its groups
+  as drop-down menus, and a skyline of the estate under it on every screen. Its city home comes next.
 
 ### Changed
 

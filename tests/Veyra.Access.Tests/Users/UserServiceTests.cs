@@ -202,7 +202,7 @@ public class UserServiceTests(PostgresFixture postgres)
         var access = new AccessServices(await AccessDatabase.CreateAsync(postgres), _clock);
         var user = await CreateAnaAsync(access);
 
-        var change = await access.Users.SetLookAsync(user.Id, "city", CancellationToken.None);
+        var change = await access.Users.SetLookAsync(user.Id, "town", CancellationToken.None);
 
         Assert.Equal(LookChange.UnknownLook, change);
         Assert.Null((await access.Store.FindByIdAsync(user.Id, CancellationToken.None))!.Look);

@@ -1,0 +1,96 @@
+/*
+ * The City look's skyline band (ADR 0052): the city seen from the street under the top bar of every screen but the
+ * city itself. Its colours are the look's: --city-calm, --city-fire, --city-glow, and --city-light, with the shared
+ * tokens as a fallback.
+ */
+
+.skyline {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  height: 46px;
+  padding: 0 20px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(var(--city-sky-top, var(--panel-2)), var(--city-sky, var(--bg)));
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.skyline:hover .skyline-words,
+.skyline:focus-visible .skyline-words {
+  color: var(--fg);
+}
+
+.skyline:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.skyline-words {
+  align-self: center;
+  flex: none;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.skyline-words.fire {
+  color: var(--error-fg);
+}
+
+.skyline-art {
+  display: block;
+  height: 40px;
+  min-width: 0;
+  flex: 1;
+}
+
+.skyline-ground {
+  stroke: var(--line);
+}
+
+.skyline-body {
+  fill: var(--city-calm, color-mix(in srgb, var(--fg) 24%, var(--bg)));
+}
+
+.skyline-building.warning .skyline-body {
+  fill: var(--city-fire, var(--error-fg));
+}
+
+.skyline-building.caution .skyline-body {
+  fill: var(--city-glow, var(--warning-fg));
+}
+
+.skyline-window {
+  fill: var(--city-light, var(--warning-fg));
+}
+
+.skyline-mast {
+  fill: none;
+  stroke: var(--city-calm, var(--muted));
+  stroke-width: 2;
+}
+
+.skyline-beacon {
+  fill: var(--accent);
+}
+
+.skyline-building.caution .skyline-beacon {
+  fill: var(--warning-fg);
+}
+
+.skyline-building.warning .skyline-beacon {
+  fill: var(--error-fg);
+}
+
+/* On a phone the words are enough: the band keeps its place, with the words and the first buildings. */
+@media (max-width: 719px) {
+  .skyline {
+    height: 38px;
+    padding: 0 12px;
+  }
+
+  .skyline-art {
+    height: 32px;
+  }
+}

@@ -207,7 +207,10 @@ internal static class CityLayout
             limitX,
             limitX + 4,
             Math.Max(depth, outsideDepth),
-            PathRoute(model.Path, standing, districts, nodes, users, limitX));
+            PathRoute(model.Path, standing, districts, nodes, users, limitX),
+            plots.Sum(plot => plot.Warnings),
+            plots.Sum(plot => plot.Cautions),
+            plots.Sum(plot => plot.Calm));
     }
 
     // From 2 to 8 floors: a block without calls is low, and a busy one tall, on a log scale.

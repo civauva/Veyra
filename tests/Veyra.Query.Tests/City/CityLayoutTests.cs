@@ -37,6 +37,7 @@ public class CityLayoutTests
         Assert.All(
             city.Buildings.Where(building => building.District != "outside"),
             building => Assert.True(building.X + 2 <= city.LimitX));
+        Assert.Equal((1, 1, 3), (city.Warnings, city.Cautions, city.Calm));
     }
 
     [Fact]

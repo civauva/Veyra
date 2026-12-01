@@ -1,0 +1,217 @@
+/*
+ * City (VEY-153, ADR 0053): Console's variant. Console's tokens, type, shapes, and controls apply to it as well
+ * (console.css), so this sheet only lays out its one-bar frame and drop-down menus, and gives the city its colours:
+ * day in the light theme and night in the dark one.
+ */
+
+:root[data-look="city"] {
+  --city-sky-top: #e6eef8;
+  --city-sky: #f5f8fc;
+  --city-calm: #c3d0e1;
+  --city-fire: #e39393;
+  --city-glow: #e5bd70;
+  --city-light: #5d83b4;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-look="city"]:not([data-theme="light"]) {
+    --city-sky-top: #08111f;
+    --city-sky: #0b1525;
+    --city-calm: #34425e;
+    --city-fire: #7d2c3c;
+    --city-glow: #705624;
+    --city-light: #ffd27a;
+  }
+}
+
+:root[data-look="city"][data-theme="dark"] {
+  --city-sky-top: #08111f;
+  --city-sky: #0b1525;
+  --city-calm: #34425e;
+  --city-fire: #7d2c3c;
+  --city-glow: #705624;
+  --city-light: #ffd27a;
+}
+
+/* ---- The frame: one column, the top bar holding the menu ---- */
+
+.ct,
+.ct[data-form="drawer"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ct-top {
+  gap: 6px;
+  padding: 8px 14px;
+}
+
+.ct-brand {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  margin-right: 6px;
+  color: var(--fg);
+}
+
+.ct-gap {
+  flex: 1 1 0;
+  min-width: 4px;
+}
+
+/* The search gives way first when the bar is full. */
+.ct .cn-search {
+  flex: 0 1 260px;
+  min-width: 120px;
+}
+
+/* ---- The menu across the bar ---- */
+
+.ct-menu {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.ct-menu-home,
+.ct-menu-button {
+  position: relative;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 500;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.ct-menu-home:hover,
+.ct-menu-button:hover,
+.ct-menu-button[aria-expanded="true"] {
+  background: var(--chip);
+  color: var(--fg);
+}
+
+.ct-menu-home.active,
+.ct-group.on .ct-menu-button {
+  background: var(--selected);
+  color: var(--fg);
+}
+
+/* The open place in the menu is underlined on the bar's edge, as a street sign marks where you are. */
+.ct-menu-home.active::after,
+.ct-group.on .ct-menu-button::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: -9px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.ct-menu-home:focus-visible,
+.ct-menu-button:focus-visible,
+.ct-entry:focus-visible,
+.ct-brand:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.ct-caret {
+  opacity: 0.6;
+}
+
+.ct-drop {
+  left: 0;
+  right: auto;
+  width: 260px;
+  padding: 6px;
+}
+
+.ct-drop-list {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ct-entry {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 8px;
+  border-radius: var(--radius-control);
+  color: var(--fg);
+  text-decoration: none;
+}
+
+.ct-entry:hover,
+.ct-entry.on {
+  background: var(--selected);
+}
+
+.ct-entry-icon {
+  color: var(--accent);
+}
+
+.ct-drop-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding: 8px 8px 2px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ct-drop-foot .cn-version {
+  margin-left: auto;
+}
+
+/* ---- Narrower desktops: the menu still across the bar, the refresh without its words ---- */
+
+@media (max-width: 1679px) {
+  .ct .cn-refresh .cn-control-words,
+  .ct .cn-search kbd {
+    display: none;
+  }
+
+  .ct .cn-search {
+    flex-basis: 200px;
+  }
+}
+
+/* ---- Smaller screens: the menu behind its button, Console's sidebar as the drawer ---- */
+
+@media (max-width: 1179px) {
+  .ct .cn-search {
+    flex: 1 1 200px;
+  }
+}
+
+@media (max-width: 719px) {
+  .ct-top {
+    gap: 6px;
+    padding: 8px 12px;
+  }
+
+  /* The drawer holds the brand on a phone, as Console's does, so the bar keeps its room for the controls. */
+  .ct-brand {
+    display: none;
+  }
+
+  .ct .cn-search {
+    min-width: 64px;
+  }
+}

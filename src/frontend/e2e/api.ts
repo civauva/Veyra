@@ -35,6 +35,7 @@ import { busyFlow } from "../src/dataflow/testDataFlow";
 import { environmentChoicesOf, stormSnapshot } from "../src/home/testSnapshots";
 import { applyCatalog } from "../src/topology/topologyCatalog";
 import { focusOf, shopCatalog, shopSeen } from "../src/topology/testTopology";
+import { shopCity } from "../src/city/testCity";
 import { incidentContext, incidentDetails, openIncident, resolvedIncident } from "../src/incidents/testIncidents";
 import {
   branchIntegration,
@@ -844,6 +845,9 @@ export async function answerApi(
 
         return route.fulfill({ json: focus ? focusOf(map, focus) : map });
       }
+      case "/api/v1/city":
+        // The shop as a city (ADR 0052), as the server lays it out.
+        return route.fulfill({ json: shopCity });
       case "/api/v1/data-flow":
         // The busy flow of the approved mockup (VEY-125 part 3): the traces queue 91 % full, refusing the Collectors.
         return route.fulfill({ json: busyFlow });

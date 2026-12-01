@@ -204,6 +204,6 @@ export function Shell({ session }: ShellProps) {
  * @param perSecond - Events per second.
  * @returns The rate, such as "248" or "3.1".
  */
-function rateWords(perSecond: number): string {
+export function rateWords(perSecond: number): string {
   return perSecond >= 10 ? Math.round(perSecond).toLocaleString("en") : perSecond.toFixed(1);
 }

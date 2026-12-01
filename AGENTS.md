@@ -66,6 +66,7 @@ Do not re-open these without a new ADR (see section 7).
 | Tile heights | A tile's height as a share of the visible page, per tile, on the Advanced board; figures fit content | `docs/adr/0050` |
 | Check links | A check watches a service or host, shown on its page and the map; "service" means only what sends telemetry | `docs/adr/0051` |
 | Map and city | One model for both: same groupings, connections, and features; the City read; stable lots; Simple | `docs/adr/0052` |
+| City look | A variant of Console: its screens and controls, one top bar with drop-down menus, the skyline band | `docs/adr/0053` |
 | Monitoring scope | Targets, supported versions, and retention | `docs/architecture/monitoring-scope.md` |
 | Tech stack | Libraries and tools beyond the ADRs | `docs/architecture/tech-stack.md` |
 

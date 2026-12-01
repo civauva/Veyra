@@ -1791,7 +1791,7 @@ the browser's zone is used.
 ## Look: `PUT /api/v1/account/look`
 
 The look of the web app the signed-in person picked (VEY-69, ADR 0021), kept on the account so it follows them to
-every device. The looks are `forecast` and `console`.
+every device. The looks are `forecast`, `console`, and `city` (ADR 0053).
 
 ```json
 { "look": "console" }

@@ -128,7 +128,7 @@ describe("ConsoleSettings", () => {
     const setLook = renderAt("/settings?section=Appearance");
 
     const looks = await screen.findByRole("radiogroup", { name: "Look" });
-    expect(within(looks).getAllByRole("radio")).toHaveLength(2);
+    expect(within(looks).getAllByRole("radio")).toHaveLength(3);
     expect(within(looks).getByRole("radio", { name: /Console/ })).toBeChecked();
     expect(within(looks).getByText("Default")).toBeVisible();
 
