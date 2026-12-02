@@ -26,6 +26,12 @@ public sealed class DigestOptions
     /// <summary>Whether it counts the issues that began or came back, and names the busiest (VEY-123).</summary>
     public bool Issues { get; set; } = true;
 
+    /// <summary>Whether it names the slowest services and the N+1s that began or came back (VEY-123).</summary>
+    public bool Speed { get; set; } = true;
+
+    /// <summary>Whether it names the disks filling and the databases with an old backup (VEY-123).</summary>
+    public bool Infrastructure { get; set; } = true;
+
     /// <summary>Whether it counts each job's runs and failures.</summary>
     public bool Jobs { get; set; } = true;
 

@@ -1,8 +1,12 @@
 using Microsoft.Extensions.Options;
 using Veyra.Alerting.Alerts;
 using Veyra.Alerting.Issues;
+using Veyra.Alerting.MetricRules;
+using Veyra.Alerting.NPlusOne;
 using Veyra.Core.Jobs;
+using Veyra.Core.Metrics.Health;
 using Veyra.Core.Telemetry;
+using Veyra.Core.Topology;
 
 namespace Veyra.Alerting.Digest;
 
@@ -17,19 +21,40 @@ namespace Veyra.Alerting.Digest;
 /// <param name="jobs">The job runs (ADR 0027), when the Storage module is there.</param>
 /// <param name="logs">How much the logs use, when the Storage module is there.</param>
 /// <param name="ingest">How much telemetry arrived (ADR 0023), when the Storage module is there.</param>
+/// <param name="nPlusOnes">The stored N+1 findings (ADR 0039).</param>
+/// <param name="calls">The traced calls counted per minute (ADR 0043), when the Storage module is there.</param>
+/// <param name="health">The hosts' disks and the database servers as they stand, when the Query module is there.</param>
 internal sealed class DigestBuilder(
     AlertStore alerts,
     IssueStore issues,
     IOptionsMonitor<AlertingOptions> options,
     IJobRuns? jobs = null,
     ILogStorageUsage? logs = null,
-    IIngestCounts? ingest = null)
+    IIngestCounts? ingest = null,
+    NPlusOneFindingStore? nPlusOnes = null,
+    ICallCounts? calls = null,
+    IMetricHealth? health = null)
 {
     /// <summary>The most open alerts the digest names.</summary>
     public const int LongestOpen = 3;
 
     /// <summary>The most issues the digest reads; it names the busiest and counts the rest.</summary>
     public const int BusiestIssues = 20;
+
+    /// <summary>How many services, N+1s, disks, and backups the Speed and Hosts and databases parts name.</summary>
+    public const int Named = 5;
+
+    /// <summary>A service needs this many traced requests in the week to count among the slowest.</summary>
+    public const long LeastRequests = 100;
+
+    /// <summary>A disk this full is named, whatever its pace.</summary>
+    public const double FullRatio = 0.8;
+
+    /// <summary>A disk that fills within this many days is named.</summary>
+    public const double FillsWithinDays = 30;
+
+    /// <summary>A full backup older than this is named.</summary>
+    public static readonly TimeSpan OldBackup = TimeSpan.FromDays(1);
 
     /// <summary>Reads the facts of a week.</summary>
     /// <param name="week">The week.</param>
@@ -53,7 +78,79 @@ internal sealed class DigestBuilder(
             ? await issues.ListNewAndRegressedAsync(week.From, week.To, BusiestIssues, cancellationToken)
             : null;
 
-        return new DigestFacts(week, counts, open, runs, usage, arrived);
+        var speed = settings.Speed ? await SpeedAsync(week, cancellationToken) : null;
+        var infrastructure = settings.Infrastructure ? await InfrastructureAsync(week, cancellationToken) : null;
+
+        return new DigestFacts(week, counts, open, runs, usage, arrived, speed, infrastructure);
+    }
+
+    // The slowest services by p95 over the week, each with the week before, from the traced calls; and the N+1s that
+    // began or came back. Without the call counts or the findings, the part is left out.
+    private async Task<DigestSpeed?> SpeedAsync(DigestWeek week, CancellationToken cancellationToken)
+    {
+        if (calls is null || nPlusOnes is null)
+        {
+            return null;
+        }
+
+        var span = week.To - week.From;
+        var now = Inbound(await calls.ListAsync(week.From, week.To, null, cancellationToken));
+        var before = Inbound(await calls.ListAsync(week.From - span, week.From, null, cancellationToken));
+        var slowest = now
+            .Where(entry => entry.Value.Requests >= LeastRequests && entry.Value.P95 is not null)
+            .OrderByDescending(entry => entry.Value.P95)
+            .Take(Named)
+            .Select(entry => new DigestServiceSpeed(
+                entry.Key.Service,
+                entry.Key.Environment,
+                entry.Value.P95!.Value,
+                before.TryGetValue(entry.Key, out var last) ? last.P95 : null,
+                entry.Value.Requests))
+            .ToList();
+
+        return new DigestSpeed(slowest, await nPlusOnes.ListFoundInAsync(week.From, week.To, Named, cancellationToken));
+    }
+
+    // Each service's own requests over a window, by service and environment.
+    private static Dictionary<(string Service, string? Environment), (long Requests, double? P95)> Inbound(
+        IReadOnlyList<CallCount> counted) =>
+        counted
+            .Where(call => call.Kind == CallTargetKind.Inbound)
+            .GroupBy(call => (call.Service, call.Environment))
+            .ToDictionary(
+                group => group.Key,
+                group => (group.Sum(call => call.Calls), group.Max(call => call.P95Milliseconds)));
+
+    // The disks nearly full or filling, and the databases whose last full backup is old, as they stand at the week's
+    // end. A database the backup-age rule leaves out on purpose, such as tempdb, is left out here too.
+    private async Task<DigestInfrastructure?> InfrastructureAsync(DigestWeek week, CancellationToken cancellationToken)
+    {
+        if (health is null)
+        {
+            return null;
+        }
+
+        var disks = (await health.ListDisksAsync(week.To, cancellationToken))
+            .Where(disk => disk.Ratio >= FullRatio || disk.DaysUntilFull <= FillsWithinDays)
+            .OrderBy(disk => disk.DaysUntilFull ?? double.MaxValue)
+            .ThenByDescending(disk => disk.Ratio)
+            .Take(Named)
+            .ToList();
+        var ignored = options.CurrentValue.DatabaseBackupAge;
+        var backups = (await health.ListDatabasesAsync(week.To, cancellationToken))
+            .SelectMany(server => server.Databases
+                .Where(database => database.BackupAgeSeconds > OldBackup.TotalSeconds
+                    && DatabaseBackupAgeRule.Judges(database.Name, ignored))
+                .Select(database => new DigestBackup(
+                    server.Server.Server ?? server.Server.Name,
+                    server.Environment,
+                    database.Name,
+                    database.BackupAgeSeconds!.Value)))
+            .OrderByDescending(backup => backup.AgeSeconds)
+            .Take(Named)
+            .ToList();
+
+        return new DigestInfrastructure(disks, backups);
     }
 
     private async Task<DigestUsage?> UsageAsync(DigestWeek week, CancellationToken cancellationToken)

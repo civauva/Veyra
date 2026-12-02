@@ -98,6 +98,31 @@ public class NPlusOneFindingStoreTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task ListFoundInAsync_Week_CountsAndListsTheNewAndTheReturned_MostCallsFirst()
+    {
+        await using var database = await AlertingDatabase.CreateAsync(postgres);
+        var store = new NPlusOneFindingStore(database);
+        var weekAgo = _noon.AddDays(-7);
+        await store.RecordAsync("production", "shop-api", [Call("/orders", "SELECT old", 20)], weekAgo.AddDays(-3), default);
+        await store.RecordAsync("production", "billing", [Call("/pay", "SELECT gone", 15)], weekAgo.AddDays(-3), default);
+        await store.RecordAsync("production", "billing", [], weekAgo.AddDays(-2), default);
+
+        // In the week: one begins, one comes back after it was gone, and the old one is only found again.
+        await store.RecordAsync(
+            "production",
+            "shop-api",
+            [Call("/orders", "SELECT old", 22), Call("/cart", "SELECT new", 40)],
+            _noon.AddDays(-1),
+            default);
+        await store.RecordAsync("production", "billing", [Call("/pay", "SELECT gone", 15)], _noon.AddDays(-1), default);
+
+        var week = await store.ListFoundInAsync(weekAgo, _noon, 10, default);
+
+        Assert.Equal(2, week.Found);
+        Assert.Equal(["SELECT new", "SELECT gone"], week.Busiest.Select(finding => finding.Statement));
+    }
+
+    [Fact]
     public async Task RecordAsync_LongStatement_IsCut()
     {
         await using var database = await AlertingDatabase.CreateAsync(postgres);

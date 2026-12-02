@@ -10,6 +10,12 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ### Added
 
+- The weekly digest names the five slowest services by p95, each with the week before, and the N+1s that began or came
+  back. A Hosts and databases part names the disks nearly full or filling and the databases whose last full backup is
+  old. Each part has its own switch on Settings, under Notifications and email.
+
+### Added
+
 - **Keep parameter values in plans**, a choice per SQL Server under the Queries module: for a parameter-sniffing
   case, that server's plans arrive with the values they were compiled with. Off by default.
 - A block on the map can be the same as another, for one thing that arrives under two names, such as the address an

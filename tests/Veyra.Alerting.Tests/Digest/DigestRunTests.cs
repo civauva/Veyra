@@ -5,9 +5,15 @@ using Veyra.Alerting.Alerts;
 using Veyra.Alerting.Digest;
 using Veyra.Alerting.Issues;
 using Veyra.Alerting.Notifications;
+using Veyra.Alerting.NPlusOne;
+using Veyra.Alerting.Tests.MetricRules;
 using Veyra.Alerting.Tests.Notifications;
 using Veyra.Core.Alerts;
 using Veyra.Core.Jobs;
+using Veyra.Core.Metrics.Health;
+using Veyra.Core.Telemetry;
+using Veyra.Core.Topology;
+using Veyra.Core.Traces;
 using Veyra.Testing;
 
 namespace Veyra.Alerting.Tests.Digest;
@@ -41,6 +47,85 @@ public class DigestRunTests(PostgresFixture postgres)
             (DeliveryState.Pending, 1, _clock.GetUtcNow() + NotificationDispatcher.RetryDelays[0]),
             (delivery.State, delivery.Attempts, delivery.NextAttemptAt));
         Assert.Contains("VEYRA_SMTP_HOST", delivery.LastError, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task BuildAsync_SpeedAndHostsAndDatabases_KeepWhatMattersWithTheWeekBefore()
+    {
+        await using var database = await AlertingDatabase.CreateAsync(postgres);
+        var week = new DigestWeek(_due.AddDays(-7), _due);
+        var calls = new FakeCallCounts();
+        calls.Windows[week.From] =
+        [
+            new CallCount("production", "orders-api", CallTargetKind.Inbound, "", 500, 5, 1_800),
+            new CallCount("production", "rare-api", CallTargetKind.Inbound, "", 10, 0, 9_000),
+            new CallCount("production", "orders-api", CallTargetKind.Database, "postgresql pg-01", 900, 0, 40),
+        ];
+        calls.Windows[week.From.AddDays(-7)] =
+            [new CallCount("production", "orders-api", CallTargetKind.Inbound, "", 400, 0, 1_200)];
+        var health = new FakeMetricHealth
+        {
+            Disks =
+            [
+                new DiskHealth("web-01", "production", "/data", 81, 100, 0.81, 23),
+                new DiskHealth("web-02", "production", "/", 40, 100, 0.40, null),
+            ],
+            Databases =
+            [
+                new DatabaseHealth(
+                    TelemetryBlock.Database("microsoft.sql_server", "sql-01"),
+                    "production",
+                    null,
+                    null,
+                    null,
+                    null,
+                    [
+                        new DatabasePartHealth("orders", null, null, 9 * 86_400),
+                        new DatabasePartHealth("tempdb", null, null, 9 * 86_400),
+                        new DatabasePartHealth("billing", null, null, 3_600),
+                    ],
+                    []),
+            ],
+        };
+        var findings = new NPlusOneFindingStore(database);
+        await findings.RecordAsync(
+            "production",
+            "orders-api",
+            [
+                new RouteCall(
+                    "/orders",
+                    "GET",
+                    RouteCallKind.Database,
+                    "SELECT items",
+                    RouteRequests: 40,
+                    Requests: 12,
+                    Calls: 360,
+                    MostPerRequest: 30,
+                    Total: TimeSpan.FromSeconds(3),
+                    P95: TimeSpan.FromMilliseconds(4)),
+            ],
+            week.From.AddDays(2),
+            default);
+        var options = new AlertingOptions();
+        options.DatabaseBackupAge.IgnoredDatabases = "tempdb";
+
+        var facts = await new DigestBuilder(
+            new AlertStore(database),
+            new IssueStore(database, TimeProvider.System),
+            new TestOptionsMonitor<AlertingOptions>(options),
+            nPlusOnes: findings,
+            calls: calls,
+            health: health).BuildAsync(week, default);
+
+        // A service with few requests is left out; a database the backup rule ignores is too (VEY-123).
+        var orders = Assert.Single(facts.Speed!.Slowest);
+        Assert.Equal(
+            ("orders-api", 1_800d, (double?)1_200, 500L),
+            (orders.Service, orders.P95Milliseconds, orders.PreviousP95Milliseconds, orders.Requests));
+        Assert.Equal(1, facts.Speed.NPlusOnes.Found);
+        Assert.Equal("web-01", Assert.Single(facts.Infrastructure!.Disks).Host);
+        var backup = Assert.Single(facts.Infrastructure.Backups);
+        Assert.Equal(("sql-01", "orders"), (backup.Server, backup.Database));
     }
 
     [Fact]

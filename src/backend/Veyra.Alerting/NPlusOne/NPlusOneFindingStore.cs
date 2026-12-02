@@ -112,27 +112,49 @@ internal sealed class NPlusOneFindingStore(NpgsqlDataSource dataSource)
         command.Parameters.Add(new NpgsqlParameter { Value = query.To });
         command.Parameters.Add(new NpgsqlParameter { Value = query.Limit });
 
-        var findings = new List<NPlusOneFinding>();
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        return await ReadAsync(command, cancellationToken);
+    }
 
-        while (await reader.ReadAsync(cancellationToken))
-        {
-            findings.Add(new NPlusOneFinding(
-                Blank(reader.GetString(0)),
-                reader.GetString(1),
-                Blank(reader.GetString(2)),
-                reader.GetString(3),
-                reader.GetString(4),
-                reader.GetFieldValue<DateTimeOffset>(5),
-                reader.GetFieldValue<DateTimeOffset>(6),
-                reader.GetInt32(7),
-                reader.GetInt32(8),
-                reader.GetInt32(9),
-                reader.IsDBNull(10) ? null : reader.GetFieldValue<DateTimeOffset>(10),
-                reader.IsDBNull(11) ? null : reader.GetFieldValue<DateTimeOffset>(11)));
-        }
+    /// <summary>
+    /// Counts the findings of every service that began in a window or came back in it, and lists the busiest, for the
+    /// weekly digest (VEY-123). Both were found in the window, so the read starts from those seen since its start.
+    /// </summary>
+    /// <param name="from">The start of the window.</param>
+    /// <param name="to">Its end.</param>
+    /// <param name="limit">The most findings to list.</param>
+    /// <param name="cancellationToken">Cancels the reads.</param>
+    /// <returns>How many, and the busiest, the most calls in one request first.</returns>
+    public async Task<NPlusOneWeek> ListFoundInAsync(
+        DateTimeOffset from,
+        DateTimeOffset to,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        const string Where = """
+            last_seen >= $1
+            AND ((first_seen >= $1 AND first_seen < $2) OR (came_back_at >= $1 AND came_back_at < $2))
+            """;
 
-        return findings;
+        await using var count = dataSource.CreateCommand(
+            $"SELECT count(*)::int FROM alerting.n_plus_one_finding WHERE {Where}");
+        count.Parameters.Add(new NpgsqlParameter { Value = from });
+        count.Parameters.Add(new NpgsqlParameter { Value = to });
+        var found = (int)(await count.ExecuteScalarAsync(cancellationToken) ?? 0);
+
+        await using var list = dataSource.CreateCommand(
+            $"""
+            SELECT environment, service, method, route, statement, first_seen, last_seen, most_calls, latest_calls,
+                   reads, gone_at, came_back_at
+            FROM alerting.n_plus_one_finding
+            WHERE {Where}
+            ORDER BY most_calls DESC, service, route, statement
+            LIMIT $3
+            """);
+        list.Parameters.Add(new NpgsqlParameter { Value = from });
+        list.Parameters.Add(new NpgsqlParameter { Value = to });
+        list.Parameters.Add(new NpgsqlParameter { Value = limit });
+
+        return new NPlusOneWeek(found, await ReadAsync(list, cancellationToken));
     }
 
     /// <summary>Deletes the findings no read has found since a time.</summary>
@@ -163,5 +185,30 @@ internal sealed class NPlusOneFindingStore(NpgsqlDataSource dataSource)
         }
 
         return command;
+    }
+
+    private static async Task<List<NPlusOneFinding>> ReadAsync(NpgsqlCommand command, CancellationToken cancellationToken)
+    {
+        var findings = new List<NPlusOneFinding>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            findings.Add(new NPlusOneFinding(
+                Blank(reader.GetString(0)),
+                reader.GetString(1),
+                Blank(reader.GetString(2)),
+                reader.GetString(3),
+                reader.GetString(4),
+                reader.GetFieldValue<DateTimeOffset>(5),
+                reader.GetFieldValue<DateTimeOffset>(6),
+                reader.GetInt32(7),
+                reader.GetInt32(8),
+                reader.GetInt32(9),
+                reader.IsDBNull(10) ? null : reader.GetFieldValue<DateTimeOffset>(10),
+                reader.IsDBNull(11) ? null : reader.GetFieldValue<DateTimeOffset>(11)));
+        }
+
+        return findings;
     }
 }

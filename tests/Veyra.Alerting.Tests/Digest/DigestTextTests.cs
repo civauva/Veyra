@@ -1,8 +1,10 @@
 using Veyra.Alerting.Alerts;
 using Veyra.Alerting.Digest;
 using Veyra.Alerting.Issues;
+using Veyra.Alerting.NPlusOne;
 using Veyra.Core.Alerts;
 using Veyra.Core.Jobs;
+using Veyra.Core.Metrics.Health;
 using Veyra.Core.Telemetry;
 
 namespace Veyra.Alerting.Tests.Digest;
@@ -93,6 +95,37 @@ public class DigestTextTests
     }
 
     [Fact]
+    public void Compose_Speed_NamesTheSlowestServicesWithTheWeekBefore_AndTheNPlusOnes()
+    {
+        var digest = DigestText.Compose(Busy(), _veyra, TimeZoneInfo.Utc);
+
+        Assert.Contains("\nSpeed\nSlowest services by p95:\n", digest.Body, StringComparison.Ordinal);
+        Assert.Contains(
+            "- orders-api (production): 1.8 s, 1.2 s the week before, 120,000 requests: "
+                + "https://veyra.example.com/metrics/services/orders-api?from=2026-11-23T08%3A00%3A00.000Z"
+                + "&to=2026-11-30T08%3A00%3A00.000Z",
+            digest.Body,
+            StringComparison.Ordinal);
+        Assert.Contains("- catalog-api (production): 840 ms, 3,000 requests:", digest.Body, StringComparison.Ordinal);
+        Assert.Contains("1 N+1 began or came back:\n", digest.Body, StringComparison.Ordinal);
+        Assert.Contains(
+            "- shop-api GET /cart (production): SELECT cart ran 40 times in one request.",
+            digest.Body,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Compose_HostsAndDatabases_NamesTheDisksFillingAndTheOldBackups()
+    {
+        var digest = DigestText.Compose(Busy(), _veyra, TimeZoneInfo.Utc);
+
+        Assert.Contains("\nHosts and databases\n", digest.Body, StringComparison.Ordinal);
+        Assert.Contains("- web-01 /data: 81% full, full in 23 days.", digest.Body, StringComparison.Ordinal);
+        Assert.Contains("- db-01 /: 92% full.", digest.Body, StringComparison.Ordinal);
+        Assert.Contains("- sql-01 orders: last full backup 9 days ago.", digest.Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Compose_Usage_SaysWhatVeyraKeepsAndReceived()
     {
         var digest = DigestText.Compose(Busy(), _veyra, TimeZoneInfo.Utc);
@@ -107,7 +140,15 @@ public class DigestTextTests
     [Fact]
     public void Compose_QuietWeek_SaysSo()
     {
-        var facts = new DigestFacts(_week, [], [], [], null, new NewAndRegressedIssues(0, 0, []));
+        var facts = new DigestFacts(
+            _week,
+            [],
+            [],
+            [],
+            null,
+            new NewAndRegressedIssues(0, 0, []),
+            new DigestSpeed([], new NPlusOneWeek(0, [])),
+            new DigestInfrastructure([], []));
 
         var digest = DigestText.Compose(facts, _veyra, TimeZoneInfo.Utc);
 
@@ -115,16 +156,26 @@ public class DigestTextTests
         Assert.Contains("No alert was raised, and none is open.", digest.Body, StringComparison.Ordinal);
         Assert.Contains("No job ran.", digest.Body, StringComparison.Ordinal);
         Assert.Contains("No new issue, and none came back.", digest.Body, StringComparison.Ordinal);
+        Assert.Contains("No service answered requests, and no N+1 began.", digest.Body, StringComparison.Ordinal);
+        Assert.Contains(
+            "Every disk has room, and every database has a full backup from the last day.",
+            digest.Body,
+            StringComparison.Ordinal);
         Assert.DoesNotContain("Veyra itself", digest.Body, StringComparison.Ordinal);
     }
 
     [Fact]
     public void Compose_BlockSwitchedOff_LeavesItOut()
     {
-        var digest = DigestText.Compose(Busy() with { Jobs = null, Issues = null }, _veyra, TimeZoneInfo.Utc);
+        var digest = DigestText.Compose(
+            Busy() with { Jobs = null, Issues = null, Speed = null, Infrastructure = null },
+            _veyra,
+            TimeZoneInfo.Utc);
 
         Assert.DoesNotContain("Job runs", digest.Body, StringComparison.Ordinal);
         Assert.DoesNotContain("Issues", digest.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("Speed", digest.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("Hosts and databases", digest.Body, StringComparison.Ordinal);
         Assert.Equal("Weekly digest, 23 Nov to 30 Nov 2026: 3 alerts raised", digest.Subject);
     }
 
@@ -169,7 +220,35 @@ public class DigestTextTests
             [
                 Item(42, "System.TimeoutException", "orders", "Checkout.Pay", 120),
                 Item(7, "System.InvalidOperationException", "billing", null, 1, regressed: true),
-            ]));
+            ]),
+        new DigestSpeed(
+            [
+                new DigestServiceSpeed("orders-api", "production", 1_800, 1_200, 120_000),
+                new DigestServiceSpeed("catalog-api", "production", 840, null, 3_000),
+            ],
+            new NPlusOneWeek(
+                1,
+                [
+                    new NPlusOneFinding(
+                        "production",
+                        "shop-api",
+                        "GET",
+                        "/cart",
+                        "SELECT cart",
+                        _week.From.AddDays(2),
+                        _week.To.AddHours(-1),
+                        40,
+                        38,
+                        12,
+                        null,
+                        null),
+                ])),
+        new DigestInfrastructure(
+            [
+                new DiskHealth("web-01", "production", "/data", 81, 100, 0.81, 23),
+                new DiskHealth("db-01", "production", "/", 92, 100, 0.92, null),
+            ],
+            [new DigestBackup("sql-01", "production", "orders", 9 * 86_400)]));
 
     private static IssueListItem Item(long id, string type, string service, string? function, long errors, bool regressed = false) => new(
         new Issue(

@@ -47,9 +47,19 @@ internal static class DigestText
             AppendIssues(body, issues, week, publicUrl);
         }
 
+        if (facts.Speed is { } speed)
+        {
+            AppendSpeed(body, speed, week, publicUrl);
+        }
+
         if (facts.Jobs is { } jobs)
         {
             AppendJobs(body, jobs, week, publicUrl);
+        }
+
+        if (facts.Infrastructure is { } infrastructure)
+        {
+            AppendInfrastructure(body, infrastructure);
         }
 
         if (facts.Usage is { } usage)
@@ -237,6 +247,86 @@ internal static class DigestText
 
         AppendLink(body, "Every job of the week", Link(publicUrl, "jobs", week));
     }
+
+    // The slowest services by p95 with the week before, each linking to its page; then the N+1s that began or came
+    // back (VEY-123).
+    private static void AppendSpeed(StringBuilder body, DigestSpeed speed, DigestWeek week, Uri? publicUrl)
+    {
+        body.Append("\nSpeed\n");
+
+        if (speed.Slowest.Count == 0 && speed.NPlusOnes.Found == 0)
+        {
+            body.Append("No service answered requests, and no N+1 began.\n");
+
+            return;
+        }
+
+        if (speed.Slowest.Count > 0)
+        {
+            body.Append("Slowest services by p95:\n");
+        }
+
+        foreach (var service in speed.Slowest)
+        {
+            var where = service.Environment is { } environment ? $" ({environment})" : string.Empty;
+            var before = service.PreviousP95Milliseconds is { } previous
+                ? $", {Duration(previous)} the week before"
+                : string.Empty;
+            var link = Link(publicUrl, $"metrics/services/{Uri.EscapeDataString(service.Service)}", week);
+
+            body.Append(_words, $"- {service.Service}{where}: {Duration(service.P95Milliseconds)}{before}, ")
+                .Append(Count((int)Math.Min(service.Requests, int.MaxValue), "request"))
+                .Append(link is null ? ".\n" : $": {link}\n");
+        }
+
+        if (speed.NPlusOnes.Found > 0)
+        {
+            body.Append(_words, $"{(speed.NPlusOnes.Found == 1 ? "1 N+1" : $"{speed.NPlusOnes.Found:N0} N+1s")} ")
+                .Append("began or came back:\n");
+        }
+
+        foreach (var finding in speed.NPlusOnes.Busiest)
+        {
+            var route = finding.Method is { } method ? $"{method} {finding.Route}" : finding.Route;
+            var where = finding.Environment is { } environment ? $" ({environment})" : string.Empty;
+
+            body.Append(_words, $"- {finding.Service} {route}{where}: {finding.Statement} ran ")
+                .Append(_words, $"{finding.MostCalls:N0} times in one request.\n");
+        }
+    }
+
+    // The disks nearly full or filling, and the databases whose last full backup is old, at the week's end (VEY-123).
+    private static void AppendInfrastructure(StringBuilder body, DigestInfrastructure infrastructure)
+    {
+        body.Append("\nHosts and databases\n");
+
+        if (infrastructure.Disks.Count == 0 && infrastructure.Backups.Count == 0)
+        {
+            body.Append("Every disk has room, and every database has a full backup from the last day.\n");
+
+            return;
+        }
+
+        foreach (var disk in infrastructure.Disks)
+        {
+            var full = disk.DaysUntilFull is { } days
+                ? $", full in {Count((int)Math.Max(1, Math.Round(days, MidpointRounding.AwayFromZero)), "day")}"
+                : string.Empty;
+
+            body.Append(_words, $"- {disk.Host} {disk.Mountpoint}: {disk.Ratio * 100:0}% full{full}.\n");
+        }
+
+        foreach (var backup in infrastructure.Backups)
+        {
+            body.Append(_words, $"- {backup.Server} {backup.Database}: last full backup ")
+                .Append(_words, $"{Age(TimeSpan.FromSeconds(backup.AgeSeconds))} ago.\n");
+        }
+    }
+
+    // A request's time: milliseconds below a second, then seconds.
+    private static string Duration(double milliseconds) => milliseconds < 1_000
+        ? string.Create(_words, $"{milliseconds:0} ms")
+        : string.Create(_words, $"{milliseconds / 1_000:0.#} s");
 
     private static void AppendUsage(StringBuilder body, DigestUsage usage)
     {
