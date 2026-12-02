@@ -7,7 +7,6 @@ import {
   compareVersions,
   configWords,
   elapsedWords,
-  grantsScript,
   historyWords,
   integrationPath,
   intervalWords,
@@ -18,7 +17,6 @@ import {
   productName,
   readerWords,
   runTimeWords,
-  setupScript,
   targetWords,
   uptimeWords,
   versionWords,
@@ -160,22 +158,5 @@ describe("the words of the integration screens", () => {
 
   it("integrationPath_Id_IsThePackagePage", () => {
     expect(integrationPath("s1")).toBe("/integrations/sqlserver/s1");
-  });
-
-  it("setupScript_WindowsLogin_CreatesItFromWindowsWithTheSameGrants", () => {
-    const sql = setupScript("sql", "veyra_monitor", "Secret1");
-    const ntlm = setupScript("ntlm", "CORP\\veyra_monitor", "ignored");
-
-    expect(sql).toContain("CREATE LOGIN [veyra_monitor] WITH PASSWORD = N'Secret1';");
-    expect(ntlm).toContain("CREATE LOGIN [CORP\\veyra_monitor] FROM WINDOWS;");
-    expect(ntlm).not.toContain("PASSWORD");
-    expect(ntlm).toContain("GRANT VIEW SERVER STATE TO [CORP\\veyra_monitor];");
-  });
-
-  it("grantsScript_Login_LeavesOutCreatingIt", () => {
-    const script = grantsScript("veyra_monitor");
-
-    expect(script).not.toContain("CREATE LOGIN");
-    expect(script).toContain("GRANT VIEW SERVER STATE TO [veyra_monitor];");
   });
 });

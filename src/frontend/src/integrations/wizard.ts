@@ -8,6 +8,7 @@ import type {
   SqlServerInput,
   SqlServerPlatform,
 } from "../api/types";
+import { sqlServerScript } from "../settings/loginScripts";
 import { newPassword } from "../settings/monitoringFormat";
 import { isWindowsAgent, targetWords } from "./integrationWords";
 
@@ -16,13 +17,16 @@ import { isWindowsAgent, targetWords } from "./integrationWords";
  * the draft becomes. Every look's wizard lays it out; the rules live here once, so the steps say the same everywhere.
  */
 
-/** The wizard's steps, in order. */
-export type WizardStep = "connection" | "permissions" | "modules" | "validation" | "installation";
+/**
+ * The wizard's steps, in order. The login and the script that creates it come before any test, since the test signs in
+ * with that login (VEY-129): a test before the script was run could only fail.
+ */
+export type WizardStep = "where" | "login" | "modules" | "validation" | "installation";
 
 /** The steps with their names, as the step strip shows them. */
 export const wizardSteps: { id: WizardStep; label: string }[] = [
-  { id: "connection", label: "Connection" },
-  { id: "permissions", label: "Permissions" },
+  { id: "where", label: "Where" },
+  { id: "login", label: "Login" },
   { id: "modules", label: "Modules" },
   { id: "validation", label: "Validation" },
   { id: "installation", label: "Installation" },
@@ -174,9 +178,9 @@ function validPort(port: string): boolean {
 export function stepProblems(draft: WizardDraft, step: WizardStep, context: WizardContext): string[] {
   const problems: string[] = [];
 
-  if (step === "connection") {
-    const agent = context.agents.find((one) => one.id === draft.agentId);
+  const agent = context.agents.find((one) => one.id === draft.agentId);
 
+  if (step === "where") {
     if (!draft.address.trim()) {
       problems.push("Enter the server's host.");
     } else if (/[\s\\/]/.test(draft.address.trim())) {
@@ -195,6 +199,16 @@ export function stepProblems(draft: WizardDraft, step: WizardStep, context: Wiza
       problems.push("Enter the database an Azure SQL Database is read in.");
     }
 
+    if (!agent) {
+      problems.push("Choose the agent that reads the server.");
+    }
+
+    if (!draft.environment.trim()) {
+      problems.push("Enter the environment.");
+    }
+  }
+
+  if (step === "login") {
     if (!draft.login.trim()) {
       problems.push(draft.authentication === "integrated" ? "Enter the agent's service account." : "Enter the login.");
     } else if (draft.authentication === "ntlm" && !/[\\@]/.test(draft.login)) {
@@ -205,14 +219,8 @@ export function stepProblems(draft: WizardDraft, step: WizardStep, context: Wiza
       problems.push("Enter the password.");
     }
 
-    if (!agent) {
-      problems.push("Choose the agent that reads the server.");
-    } else if (draft.authentication === "integrated" && !isWindowsAgent(agent)) {
+    if (agent && draft.authentication === "integrated" && !isWindowsAgent(agent)) {
       problems.push("Integrated Windows authentication needs an agent on Windows.");
-    }
-
-    if (!draft.environment.trim()) {
-      problems.push("Enter the environment.");
     }
   }
 
@@ -235,6 +243,23 @@ export function stepProblems(draft: WizardDraft, step: WizardStep, context: Wiza
   }
 
   return problems;
+}
+
+/**
+ * The script that creates the draft's login, for its kind of SQL Server, its sign-in, and the login and password as
+ * entered (VEY-129). The Login step shows it before the test, and Validation again when the sign-in is refused.
+ *
+ * @param draft - The draft.
+ * @returns The script.
+ */
+export function loginScriptOf(draft: WizardDraft): string {
+  return sqlServerScript({
+    platform: draft.platform,
+    authentication: draft.authentication,
+    login: draft.login,
+    password: draft.password,
+    database: draft.database,
+  });
 }
 
 /**

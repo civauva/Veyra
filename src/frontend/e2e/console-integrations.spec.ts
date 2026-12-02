@@ -58,27 +58,36 @@ test.describe("Console Integrations (ADR 0028)", () => {
     expect(await scrollsSideways(page)).toBe(false);
   });
 
-  test("tests the connection through the agent, saying first that its Collector restarts", async ({ page }) => {
+  test("shows the login script with Copy before the test, then tests through the agent (VEY-129)", async ({ page }) => {
     await openConsole(page);
     await page.goto("/integrations/sqlserver/new");
 
-    const connection = page.getByRole("region", { name: "1. Connect to SQL Server" });
-    await expect(connection).toContainText("its Collector restarts twice for a few seconds");
+    const where = page.getByRole("region", { name: "1. Where the server is" });
     await expect(
-      page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Connection/ }),
+      page.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Where/ }),
     ).toHaveAttribute("aria-current", "step");
 
-    // Testing without a host asks for it instead of starting a probe.
-    await page.getByRole("button", { name: "Test connection" }).first().click();
+    // Going on without a host asks for it.
+    await page.getByRole("button", { name: "Next: login →" }).click();
     await expect(page.getByRole("alert", { name: "What the step still needs" })).toContainText(
       "Enter the server's host.",
     );
 
-    await connection.getByLabel("Server (host)").fill("sql-prod-01.corp.local");
+    await where.getByLabel("Server (host)").fill("sql-prod-01.corp.local");
+    await page.getByRole("button", { name: "Next: login →" }).click();
+
+    // The script that creates exactly this login comes first, with its password hidden until shown.
+    const connection = page.getByRole("region", { name: "2. Login" });
+    await expect(connection).toContainText("its Collector restarts twice for a few seconds");
+    await expect(connection.getByLabel("Login script", { exact: true })).toContainText(
+      "CREATE LOGIN [veyra_monitor] WITH PASSWORD = N'••••••••••••';",
+    );
+    await expect(connection.getByRole("button", { name: "Copy" })).toBeVisible();
+
     const started = page.waitForRequest(
       (request) => request.url().endsWith("/api/v1/integrations/probes") && request.method() === "POST",
     );
-    await page.getByRole("button", { name: "Test connection" }).first().click();
+    await connection.getByRole("button", { name: "I ran it, test the connection" }).click();
     const body = (await started).postDataJSON() as Record<string, unknown>;
     expect(body).toMatchObject({
       address: "sql-prod-01.corp.local",
@@ -103,29 +112,28 @@ test.describe("Console Integrations (ADR 0028)", () => {
     await openConsole(page);
     await page.goto("/integrations/sqlserver/new");
 
-    const connection = page.getByRole("region", { name: "1. Connect to SQL Server" });
-    await connection.getByLabel("Server (host)").fill("sql-prod-01.corp.local");
-    await connection.getByRole("group", { name: "Instance" }).getByRole("button", { name: "Named instance" }).click();
-    await connection.getByLabel("Instance name").fill("REPORTS");
+    const where = page.getByRole("region", { name: "1. Where the server is" });
+    await where.getByLabel("Server (host)").fill("sql-prod-01.corp.local");
+    await where.getByRole("group", { name: "Instance" }).getByRole("button", { name: "Named instance" }).click();
+    await where.getByLabel("Instance name").fill("REPORTS");
+    await where.getByLabel("Read by").selectOption(windowsAgent.id);
+    await page.getByRole("button", { name: "Next: login →" }).click();
 
-    // Integrated sign-in is only offered once a Windows agent reads the server.
+    // Integrated sign-in is only offered once a Windows agent reads the server, as this one does.
+    const connection = page.getByRole("region", { name: "2. Login" });
     const authentication = connection.getByLabel("Authentication");
-    await expect(authentication.locator("option")).toHaveCount(2);
-    await connection.getByLabel("Read by").selectOption(windowsAgent.id);
     await expect(authentication.locator("option")).toHaveCount(3);
     await authentication.selectOption("ntlm");
     await connection.getByLabel("Domain login").fill("CORP\\veyra_monitor");
     await connection.getByLabel("Password", { exact: true }).fill("Secret-Pass-123");
+    await expect(connection.getByLabel("Login script", { exact: true })).toContainText(
+      "CREATE LOGIN [CORP\\veyra_monitor] FROM WINDOWS;",
+    );
 
     const summary = page.getByRole("region", { name: "Integration summary" });
     await expect(summary).toContainText("sql-prod-01\\REPORTS");
     await expect(summary).toContainText("Windows (NTLM)");
     await expect(summary).toContainText("9 of 9");
-
-    await page.getByRole("button", { name: "Next: permissions →" }).click();
-    await expect(page.getByLabel("Login script", { exact: true })).toContainText(
-      "CREATE LOGIN [CORP\\veyra_monitor] FROM WINDOWS;",
-    );
 
     await page.getByRole("button", { name: "Next: modules →" }).click();
     const modules = page.getByRole("region", { name: "3. Modules" });

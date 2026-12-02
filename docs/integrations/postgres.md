@@ -24,7 +24,10 @@ Veyra's host can reach; an agent in another network reads the servers there (ADR
    agent that reads it.
 3. **The role Veyra uses.** The page makes a strong password and writes the script that creates the role (step 1
    below). Copy it and run it once in `psql` as a superuser. Using a role of your own, type its password instead; it
-   may not hold spaces, quotes, or backslashes, which the `postgresql` receiver cannot pass on.
+   may not hold spaces, quotes, or backslashes, which the `postgresql` receiver cannot pass on. The script can run
+   again: an existing role keeps its grant and takes the password. Changing a server, whose stored password is never
+   shown back, the panel offers the grant alone, with **Copy**; **Give the role a new password** shows the whole
+   script.
 4. **Encryption.** *Required* uses TLS and checks the server's certificate and name against what the agent trusts.
    *Trust its certificate* uses TLS and accepts any certificate, such as a self-signed one. *Off* sends everything,
    the password too, without TLS; use it only on a network you trust.

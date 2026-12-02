@@ -2,15 +2,8 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
 import { api } from "../api/client";
 import type { Agent, PostgresEncryption, PostgresServer, PostgresServerInput } from "../api/types";
-import {
-  checkLines,
-  encryptionLabels,
-  newPassword,
-  postgresLoginScript,
-  postgresPasswordScript,
-  readerOf,
-  serverStateWords,
-} from "./monitoringFormat";
+import { checkLines, encryptionLabels, newPassword, readerOf, serverStateWords } from "./monitoringFormat";
+import { postgresScript } from "./loginScripts";
 import { StateChip } from "./StateChip";
 
 /** How often the check asks how the saved server stands. */
@@ -110,8 +103,9 @@ export function PostgresServerPanel({ server, agents, onClose, onSaved }: Postgr
     return () => window.clearInterval(timer);
   }, [saved]);
 
-  const script =
-    server && changingPassword ? postgresPasswordScript(login, password) : postgresLoginScript(login, password);
+  // With a new password, the whole script: it creates the role, or gives an existing one the password. With the stored
+  // one, which is never shown back, the grant alone brings the role up to date (VEY-129).
+  const script = postgresScript({ role: login, password, part: changingPassword ? "everything" : "grants" });
   const shownScript = showPassword ? script : script.replaceAll(password.replaceAll("'", "''"), "•".repeat(12));
 
   function input(): PostgresServerInput {
@@ -240,7 +234,7 @@ export function PostgresServerPanel({ server, agents, onClose, onSaved }: Postgr
                   <>
                     <p>
                       {server
-                        ? "Run this once in psql as a superuser: it gives the role its new password."
+                        ? "Run this once in psql as a superuser: it gives the role its new password, or creates it with its grant if it is gone."
                         : "Veyra reads the server's statistics and every session's state through pg_monitor, never a table's rows. Run this once in psql as a superuser; it creates the role with a password made here. pg_hba.conf must let the agent in, as the script's last line says."}
                     </p>
                     <div className="monitor-code">
@@ -251,19 +245,34 @@ export function PostgresServerPanel({ server, agents, onClose, onSaved }: Postgr
                     </div>
                   </>
                 ) : (
-                  <p>
-                    The stored password stays.{" "}
-                    <button
-                      type="button"
-                      className="link-button"
-                      onClick={() => {
-                        setPassword(newPassword());
-                        setChangingPassword(true);
-                      }}
-                    >
-                      Give the role a new password
-                    </button>
-                  </p>
+                  <>
+                    <p>
+                      The stored password stays, and is never shown back. Run this once in psql as a superuser to give
+                      the role {login.trim() || "veyra_monitor"} the grant Veyra reads with; it changes nothing it
+                      already has.{" "}
+                      <button
+                        type="button"
+                        className="link-button"
+                        onClick={() => {
+                          setPassword(newPassword());
+                          setChangingPassword(true);
+                        }}
+                      >
+                        Give the role a new password
+                      </button>
+                    </p>
+                    <div className="monitor-code">
+                      <button
+                        type="button"
+                        className="link-button"
+                        aria-label="Copy the grants"
+                        onClick={() => void copyScript()}
+                      >
+                        {copied ? "Copied" : "Copy"}
+                      </button>
+                      <pre aria-label="Grants script">{script}</pre>
+                    </div>
+                  </>
                 )}
                 <div className="monitor-fields">
                   <label className="monitor-field">

@@ -236,8 +236,12 @@ describe("PostgreSQL on Database monitoring", () => {
       within(await screen.findByRole("article", { name: "pg-main" })).getByRole("button", { name: "Edit" }),
     );
     const panel = screen.getByRole("dialog", { name: "Change pg-main" });
+    // The stored password is never shown back, so the grants alone bring the role up to date (VEY-129).
+    expect(within(panel).getByLabelText("Grants script")).toHaveTextContent('GRANT pg_monitor TO "veyra_monitor";');
+    expect(within(panel).getByLabelText("Grants script")).not.toHaveTextContent("PASSWORD");
     await user.click(within(panel).getByRole("button", { name: "Give the role a new password" }));
-    expect(within(panel).getByLabelText("Role script")).toHaveTextContent('ALTER ROLE "veyra_monitor" PASSWORD');
+    expect(within(panel).getByLabelText("Role script")).toHaveTextContent('ALTER ROLE "veyra_monitor" LOGIN PASSWORD');
+    expect(within(panel).getByLabelText("Role script")).toHaveTextContent('CREATE ROLE "veyra_monitor" LOGIN PASSWORD');
     await user.click(within(panel).getByRole("button", { name: "Save changes" }));
 
     expect(vi.mocked(api.updatePostgresServer).mock.calls[0]?.[0]).toBe("p1");
@@ -384,9 +388,32 @@ describe("Database monitoring", () => {
     );
     const panel = screen.getByRole("dialog", { name: "Change sql-report-02" });
     expect(within(panel).getByText(/The stored password stays/)).toBeVisible();
+    // The stored password is never shown back, so the grants alone bring the login up to date (VEY-129).
+    const grants = within(panel).getByLabelText("Grants script");
+    expect(grants).toHaveTextContent("GRANT VIEW SERVER STATE TO [veyra_monitor];");
+    expect(grants).not.toHaveTextContent("CREATE LOGIN");
+    expect(grants).not.toHaveTextContent("PASSWORD");
+    expect(within(panel).getByRole("button", { name: "Copy the grants" })).toBeVisible();
     await user.click(within(panel).getByRole("button", { name: "Save changes" }));
 
     expect(vi.mocked(api.updateSqlServer).mock.calls[0]?.[1].password).toBeNull();
+  });
+
+  it("gives an existing login a new password with the whole script, which also creates it if it is gone", async () => {
+    const user = userEvent.setup();
+    renderAt("/settings?section=Databases");
+
+    await user.click(
+      within(await screen.findByRole("article", { name: "sql-report-02" })).getByRole("button", { name: "Fix" }),
+    );
+    const panel = screen.getByRole("dialog", { name: "Change sql-report-02" });
+    await user.click(within(panel).getByRole("button", { name: "Give the login a new password" }));
+
+    const script = within(panel).getByLabelText("Login script");
+    expect(script).toHaveTextContent("CREATE LOGIN [veyra_monitor] WITH PASSWORD");
+    expect(script).toHaveTextContent("ALTER LOGIN [veyra_monitor] WITH PASSWORD");
+    expect(script).toHaveTextContent("GRANT VIEW SERVER STATE TO [veyra_monitor];");
+    expect(within(panel).queryByLabelText("Grants script")).not.toBeInTheDocument();
   });
 
   it("removes a server after a second click", async () => {

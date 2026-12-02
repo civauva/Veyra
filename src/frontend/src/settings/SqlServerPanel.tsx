@@ -5,13 +5,12 @@ import type { Agent, SqlServer, SqlServerEncryption, SqlServerInput, SqlServerPl
 import {
   checkLines,
   encryptionLabels,
-  loginScript,
   newPassword,
-  passwordScript,
   platformLabels,
   readerOf,
   serverStateWords,
 } from "./monitoringFormat";
+import { sqlServerScript } from "./loginScripts";
 import { StateChip } from "./StateChip";
 
 /** How often the check asks how the saved server stands. */
@@ -115,10 +114,16 @@ export function SqlServerPanel({ server, agents, onClose, onSaved }: SqlServerPa
   }, [saved]);
 
   const azureDatabase = platform === "AzureSqlDatabase";
-  const script =
-    server && changingPassword
-      ? passwordScript(login, password, platform)
-      : loginScript(login, password, platform, database.trim());
+  // With a new password, the whole script: it creates the login, or gives an existing one the password. With the stored
+  // one, which is never shown back, the grants alone bring the login up to date (VEY-129).
+  const script = sqlServerScript({
+    platform,
+    authentication: server?.authentication ?? "sql",
+    login,
+    password,
+    database,
+    part: changingPassword ? "everything" : "grants",
+  });
   const shownScript = showPassword ? script : script.replaceAll(password.replaceAll("'", "''"), "•".repeat(12));
 
   function input(): SqlServerInput {
@@ -287,10 +292,10 @@ export function SqlServerPanel({ server, agents, onClose, onSaved }: SqlServerPa
                     <p>
                       {azureDatabase
                         ? server
-                          ? `Run this once in the database ${database.trim()}, connected as its administrator: it gives the user its new password.`
+                          ? `Run this once in the database ${database.trim()}, connected as its administrator: it gives the user its new password, or creates it with its grants if it is gone.`
                           : `Veyra reads one database's state and Query Store, nothing else. Run this once in the database ${database.trim() || "you named"}, connected as its administrator; it creates a contained user with a password made here.`
                         : server
-                          ? "Run this once in SQL Server Management Studio as an administrator: it gives the login its new password."
+                          ? "Run this once in SQL Server Management Studio as an administrator: it gives the login its new password, or creates it with every grant if it is gone."
                           : "Veyra reads server state, backups, and SQL Agent history, nothing else. Run this once in SQL Server Management Studio as an administrator; it creates the login with a password made here."}
                     </p>
                     <div className="monitor-code">
@@ -301,19 +306,34 @@ export function SqlServerPanel({ server, agents, onClose, onSaved }: SqlServerPa
                     </div>
                   </>
                 ) : (
-                  <p>
-                    The stored password stays.{" "}
-                    <button
-                      type="button"
-                      className="link-button"
-                      onClick={() => {
-                        setPassword(newPassword());
-                        setChangingPassword(true);
-                      }}
-                    >
-                      Give the login a new password
-                    </button>
-                  </p>
+                  <>
+                    <p>
+                      The stored password stays, and is never shown back. Run this once as an administrator to give the
+                      login {login.trim() || "veyra_monitor"} every grant Veyra reads with; it changes nothing it
+                      already has.{" "}
+                      <button
+                        type="button"
+                        className="link-button"
+                        onClick={() => {
+                          setPassword(newPassword());
+                          setChangingPassword(true);
+                        }}
+                      >
+                        Give the login a new password
+                      </button>
+                    </p>
+                    <div className="monitor-code">
+                      <button
+                        type="button"
+                        className="link-button"
+                        aria-label="Copy the grants"
+                        onClick={() => void copyScript()}
+                      >
+                        {copied ? "Copied" : "Copy"}
+                      </button>
+                      <pre aria-label="Grants script">{script}</pre>
+                    </div>
+                  </>
                 )}
                 <div className="monitor-fields">
                   <label className="monitor-field">

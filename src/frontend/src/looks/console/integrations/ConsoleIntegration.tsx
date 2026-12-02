@@ -7,7 +7,6 @@ import {
   authenticationShort,
   configWords,
   elapsedWords,
-  grantsScript,
   historyWords,
   intervalWords,
   probeFacts,
@@ -24,6 +23,7 @@ import { rangeOf, rangeWords } from "../../../metrics/metricRange";
 import { MiniLine } from "../../../resources/MiniLine";
 import { ReadOnlyNotice } from "../../../session/ReadOnlyNotice";
 import { useAdminOnly } from "../../../session/useAdminOnly";
+import { sqlServerScript } from "../../../settings/loginScripts";
 import { serverStateWords } from "../../../settings/monitoringFormat";
 import { HelpTip } from "../../../ui/HelpTip";
 import { ScreenBar } from "../../../ui/ScreenBar";
@@ -700,7 +700,16 @@ function Permissions({ details }: { details: IntegrationDetails }) {
           Run this in SQL Server Management Studio as an administrator to give the login every grant again. It changes
           nothing for grants it already has.
         </p>
-        <ScriptBlock label="Grants script" text={grantsScript(pack.login)} />
+        <ScriptBlock
+          label="Grants script"
+          text={sqlServerScript({
+            platform: "SqlServer",
+            authentication: pack.authentication,
+            login: pack.login,
+            password: "",
+            part: "grants",
+          })}
+        />
       </div>
     </section>
   );

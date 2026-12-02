@@ -8,7 +8,6 @@ import type {
   ProbeResult,
   SqlServerAuthentication,
 } from "../api/types";
-import { loginScript } from "../settings/monitoringFormat";
 
 /*
  * The words and links every look's integration screens share (ADR 0028). They only word what the server sent; the
@@ -220,7 +219,7 @@ const failures: Record<ProbeFailure, FailureWords> = {
   },
   "login-failed": {
     title: "Login failed",
-    fix: "Check the login and the password, or run the login script under Permissions first.",
+    fix: "The login does not exist yet, or its password differs: run the login script shown here as an administrator, then test again.",
   },
   certificate: {
     title: "Certificate refused",
@@ -386,39 +385,3 @@ export function integrationPath(id: string): string {
 
 /** The wizard that adds a SQL Server. */
 export const newIntegrationPath = "/integrations/sqlserver/new";
-
-/**
- * The script that sets up the login Veyra signs in with. A SQL login gets its password; a Windows login, over NTLM or
- * the agent's own service account, is created from Windows instead. The grants are the same (docs/integrations).
- *
- * @param authentication - How the agent signs in.
- * @param login - The login, the domain login, or the service account.
- * @param password - The SQL login's password; unused for Windows logins.
- * @returns The T-SQL script.
- */
-export function setupScript(authentication: SqlServerAuthentication, login: string, password: string): string {
-  const name = login.trim() || "veyra_monitor";
-  const script = loginScript(name, password);
-
-  if (authentication === "sql") {
-    return script;
-  }
-
-  const quoted = `[${name.replaceAll("]", "]]")}]`;
-
-  return script.replace(/^CREATE LOGIN .*$/m, `CREATE LOGIN ${quoted} FROM WINDOWS;`);
-}
-
-/**
- * The grants alone, for a login that exists and lacks one: the setup script without the statement that creates the
- * login.
- *
- * @param login - The login.
- * @returns The T-SQL script.
- */
-export function grantsScript(login: string): string {
-  return loginScript(login, "")
-    .split("\n")
-    .filter((line) => !line.startsWith("CREATE LOGIN"))
-    .join("\n");
-}

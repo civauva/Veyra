@@ -19,12 +19,12 @@ import {
   probeFailureWords,
   productName,
   readerWords,
-  setupScript,
 } from "../../../integrations/integrationWords";
 import { useInstall, useProbe, useWizardData, type ProbeView } from "../../../integrations/useIntegrations";
 import {
   connectionKey,
   draftTarget,
+  loginScriptOf,
   nameOf,
   newDraft,
   probeInputOf,
@@ -52,8 +52,8 @@ import "./consoleIntegrations.css";
 const trail = [{ label: "Integrations", to: "/integrations" }, { label: "Add a SQL Server" }];
 
 /**
- * Console's wizard that adds a SQL Server (VEY-78, reference screenshot 2, ADR 0028): Connection with a test through
- * the agent, Permissions with the login script, Modules each with its interval, Validation, and Installation, which
+ * Console's wizard that adds a SQL Server (VEY-78, reference screenshot 2, ADR 0028): Where the server is, the Login
+ * with the script that creates it and then a test through the agent (VEY-129), Modules each with its interval, Validation, and Installation, which
  * saves the server and follows it until its figures arrive. The summary and what happens next stay beside it. Only
  * Admins add a server: anyone else is told so, with no wizard (ADR 0047).
  */
@@ -104,7 +104,7 @@ interface WizardProps {
 /** The wizard itself, once the agents and the modules are known. */
 function Wizard({ agents, catalog, templateVersion }: WizardProps) {
   const [draft, setDraft] = useState<WizardDraft>(() => newDraft(agents, catalog));
-  const [step, setStep] = useState<WizardStep>("connection");
+  const [step, setStep] = useState<WizardStep>("where");
   const [tried, setTried] = useState<WizardStep | null>(null);
   const probe = useProbe();
   const install = useInstall();
@@ -127,9 +127,11 @@ function Wizard({ agents, catalog, templateVersion }: WizardProps) {
   }
 
   function test() {
-    if (stepProblems(draft, "connection", context).length > 0) {
-      setTried("connection");
-      setStep("connection");
+    const unfinished = (["where", "login"] as const).find((one) => stepProblems(draft, one, context).length > 0);
+
+    if (unfinished) {
+      setTried(unfinished);
+      setStep(unfinished);
 
       return;
     }
@@ -191,8 +193,9 @@ function Wizard({ agents, catalog, templateVersion }: WizardProps) {
 
       <div className="ig-columns">
         <div className="ig-main">
-          {step === "connection" && (
-            <ConnectionStep
+          {step === "where" && <WhereStep draft={draft} agents={agents} onChange={change} />}
+          {step === "login" && (
+            <LoginStep
               draft={draft}
               agents={agents}
               probe={probe}
@@ -202,7 +205,6 @@ function Wizard({ agents, catalog, templateVersion }: WizardProps) {
               onTest={test}
             />
           )}
-          {step === "permissions" && <PermissionsStep draft={draft} probe={probe} fresh={fresh} />}
           {step === "modules" && (
             <section className="cn-card" aria-labelledby="ig-modules">
               <header>
@@ -300,7 +302,7 @@ function Wizard({ agents, catalog, templateVersion }: WizardProps) {
                 </button>
               )
             )}
-            {step === "connection" && (
+            {step === "login" && (
               <button type="button" className="cn-button" disabled={probe.running} onClick={test}>
                 <ConsoleIcon name="play" size={12} />
                 {probe.running ? "Testing…" : "Test connection"}
@@ -339,45 +341,28 @@ function Wizard({ agents, catalog, templateVersion }: WizardProps) {
   );
 }
 
-/** Props for {@link ConnectionStep}. */
-interface ConnectionStepProps {
+/** Props for {@link WhereStep}. */
+interface WhereStepProps {
   draft: WizardDraft;
   agents: Agent[];
-  probe: ProbeView;
-  /** Whether the probe tried the connection as it is now. */
-  fresh: boolean;
-  /** The agent as a sentence names it. */
-  agentName: string;
   onChange(patch: Partial<WizardDraft>): void;
-  onTest(): void;
 }
 
-/** Step 1: where the server is, how the agent signs in, which agent reads it, and the test. */
-function ConnectionStep({ draft, agents, probe, fresh, agentName, onChange, onTest }: ConnectionStepProps) {
+/** Step 1: where the server is, what kind it is, and which agent reads it. */
+function WhereStep({ draft, agents, onChange }: WhereStepProps) {
   const id = useId();
-  const [showPassword, setShowPassword] = useState(false);
-  const agent = agents.find((one) => one.id === draft.agentId);
-  const windows = isWindowsAgent(agent);
   const named = draft.instanceKind === "named";
-  const integrated = draft.authentication === "integrated";
-  const authentications: SqlServerAuthentication[] = windows ? ["sql", "ntlm", "integrated"] : ["sql", "ntlm"];
-  const finished = fresh && probe.probe?.finishedAt ? probe.probe.finishedAt : null;
 
   return (
     <section className="cn-card" aria-labelledby={`${id}-title`}>
       <header>
         <ConsoleIcon name="database" size={15} />
-        <h2 id={`${id}-title`}>1. Connect to SQL Server</h2>
-        <HelpTip label="Connect to SQL Server">
-          Where the agent finds the server and how it signs in. A default instance listens on its port, usually 1433; a
-          named instance is found through the SQL Server Browser on UDP 1434. Test connection asks the agent to connect
-          with these settings before anything is saved.
+        <h2 id={`${id}-title`}>1. Where the server is</h2>
+        <HelpTip label="Where the server is">
+          Where the agent finds the server, what kind it is, and which agent reads it. A default instance listens on its
+          port, usually 1433; a named instance is found through the SQL Server Browser on UDP 1434. The login comes
+          next, with the script that creates it.
         </HelpTip>
-        {finished && (
-          <span className="cn-meta">
-            tested {formatClock(finished)} by {agentName}
-          </span>
-        )}
       </header>
       <div className="ig-form">
         <div className="ig-seg" role="group" aria-label="Instance">
@@ -428,117 +413,6 @@ function ConnectionStep({ draft, agents, probe, fresh, agentName, onChange, onTe
           )}
         </div>
 
-        <label className="ig-field">
-          <span>Authentication</span>
-          <select
-            className="ig-select"
-            value={draft.authentication}
-            onChange={(event) => onChange({ authentication: event.target.value as SqlServerAuthentication })}
-          >
-            {authentications.map((option) => (
-              <option key={option} value={option}>
-                {authenticationLabels[option]}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        {integrated ? (
-          <label className="ig-field">
-            <span>The agent&apos;s service account</span>
-            <input
-              className="ig-input"
-              value={draft.login}
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="CORP\svc-veyra-agent"
-              onChange={(event) => onChange({ login: event.target.value })}
-            />
-            <small>The account the agent&apos;s service runs as; the login script creates it in SQL Server.</small>
-          </label>
-        ) : (
-          <div className="ig-row">
-            <label className="ig-field">
-              <span>{draft.authentication === "ntlm" ? "Domain login" : "Login"}</span>
-              <input
-                className="ig-input"
-                value={draft.login}
-                autoComplete="off"
-                spellCheck={false}
-                placeholder={draft.authentication === "ntlm" ? "CORP\\veyra_monitor" : "veyra_monitor"}
-                onChange={(event) => onChange({ login: event.target.value })}
-              />
-            </label>
-            <label className="ig-field narrow">
-              <span>Password</span>
-              <span className="ig-password">
-                <input
-                  className="ig-input"
-                  type={showPassword ? "text" : "password"}
-                  value={draft.password}
-                  autoComplete="new-password"
-                  onChange={(event) => onChange({ password: event.target.value })}
-                />
-                <button
-                  type="button"
-                  className="ig-icon-button"
-                  aria-label={showPassword ? "Hide the password" : "Show the password"}
-                  aria-pressed={showPassword}
-                  onClick={() => setShowPassword(!showPassword)}
-                >
-                  <ConsoleIcon name="eye" size={15} />
-                </button>
-                {draft.authentication === "sql" && (
-                  <button
-                    type="button"
-                    className="ig-icon-button"
-                    aria-label="Make a new password"
-                    title="Make a new password"
-                    onClick={() => onChange({ password: newPassword() })}
-                  >
-                    <ConsoleIcon name="refresh" size={14} />
-                  </button>
-                )}
-              </span>
-            </label>
-          </div>
-        )}
-
-        <div className="ig-row">
-          <label className="ig-field">
-            <span>Read by</span>
-            <select
-              className="ig-select"
-              value={draft.agentId}
-              onChange={(event) => {
-                const next = agents.find((one) => one.id === event.target.value);
-
-                // Only a Windows agent signs in with its own account.
-                onChange({
-                  agentId: event.target.value,
-                  ...(integrated && !isWindowsAgent(next) ? { authentication: "ntlm" as const } : {}),
-                });
-              }}
-            >
-              {agents.length === 0 && <option value="">No agent yet</option>}
-              {agents.map((one) => (
-                <option key={one.id} value={one.id}>
-                  {agentWords(one)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="ig-field narrow">
-            <span>Environment</span>
-            <input
-              className="ig-input"
-              value={draft.environment}
-              autoComplete="off"
-              onChange={(event) => onChange({ environment: event.target.value })}
-            />
-          </label>
-        </div>
-
         <div className="ig-row">
           <label className="ig-field">
             <span>Kind</span>
@@ -584,9 +458,185 @@ function ConnectionStep({ draft, agents, probe, fresh, agentName, onChange, onTe
           </label>
         )}
 
+        <div className="ig-row">
+          <label className="ig-field">
+            <span>Read by</span>
+            <select
+              className="ig-select"
+              value={draft.agentId}
+              onChange={(event) => {
+                const next = agents.find((one) => one.id === event.target.value);
+
+                // Only a Windows agent signs in with its own account.
+                onChange({
+                  agentId: event.target.value,
+                  ...(draft.authentication === "integrated" && !isWindowsAgent(next)
+                    ? { authentication: "ntlm" as const }
+                    : {}),
+                });
+              }}
+            >
+              {agents.length === 0 && <option value="">No agent yet</option>}
+              {agents.map((one) => (
+                <option key={one.id} value={one.id}>
+                  {agentWords(one)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="ig-field narrow">
+            <span>Environment</span>
+            <input
+              className="ig-input"
+              value={draft.environment}
+              autoComplete="off"
+              onChange={(event) => onChange({ environment: event.target.value })}
+            />
+          </label>
+        </div>
+
+        <small className="ig-hint">A named instance needs UDP 1434 open from the agent.</small>
+      </div>
+    </section>
+  );
+}
+
+/** Props for {@link LoginStep}. */
+interface LoginStepProps {
+  draft: WizardDraft;
+  agents: Agent[];
+  probe: ProbeView;
+  /** Whether the probe tried the connection as it is now. */
+  fresh: boolean;
+  /** The agent as a sentence names it. */
+  agentName: string;
+  onChange(patch: Partial<WizardDraft>): void;
+  onTest(): void;
+}
+
+/**
+ * Step 2: how the agent signs in, the script that creates exactly that login with exactly that password, and then the
+ * test (VEY-129). The test signs in with the login, so it comes after the script: a "Login failed" then really means
+ * the script was not run or the password differs.
+ */
+function LoginStep({ draft, agents, probe, fresh, agentName, onChange, onTest }: LoginStepProps) {
+  const id = useId();
+  const [showPassword, setShowPassword] = useState(false);
+  const agent = agents.find((one) => one.id === draft.agentId);
+  const windows = isWindowsAgent(agent);
+  const integrated = draft.authentication === "integrated";
+  const sql = draft.authentication === "sql";
+  const authentications: SqlServerAuthentication[] = windows ? ["sql", "ntlm", "integrated"] : ["sql", "ntlm"];
+  const finished = fresh && probe.probe?.finishedAt ? probe.probe.finishedAt : null;
+  const result = fresh ? probe.probe?.result : null;
+  const where =
+    draft.platform === "AzureSqlDatabase"
+      ? `in the database ${draft.database.trim() || "Veyra reads"}, connected as its administrator`
+      : "in SQL Server Management Studio, connected as an administrator";
+
+  return (
+    <section className="cn-card" aria-labelledby={`${id}-title`}>
+      <header>
+        <ConsoleIcon name="keys" size={15} />
+        <h2 id={`${id}-title`}>2. Login</h2>
+        <HelpTip label="Login">
+          How the agent signs in, and the script that creates that login with read-only grants: server state, Query
+          Store, backups, and SQL Agent history, never table data. Only an administrator of the server can run it. Run
+          it first, then test: the test signs in with the login.
+        </HelpTip>
+        {finished && (
+          <span className="cn-meta">
+            tested {formatClock(finished)} by {agentName}
+          </span>
+        )}
+      </header>
+      <div className="ig-form">
+        <label className="ig-field">
+          <span>Authentication</span>
+          <select
+            className="ig-select"
+            value={draft.authentication}
+            onChange={(event) => onChange({ authentication: event.target.value as SqlServerAuthentication })}
+          >
+            {authentications.map((option) => (
+              <option key={option} value={option}>
+                {authenticationLabels[option]}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        {integrated ? (
+          <label className="ig-field">
+            <span>The agent&apos;s service account</span>
+            <input
+              className="ig-input"
+              value={draft.login}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="CORP\WEB01$"
+              onChange={(event) => onChange({ login: event.target.value })}
+            />
+            <small>The account the agent&apos;s service runs as, such as CORP\WEB01$ for the machine itself.</small>
+          </label>
+        ) : (
+          <div className="ig-row">
+            <label className="ig-field">
+              <span>{draft.authentication === "ntlm" ? "Domain login" : "Login"}</span>
+              <input
+                className="ig-input"
+                value={draft.login}
+                autoComplete="off"
+                spellCheck={false}
+                placeholder={draft.authentication === "ntlm" ? "CORP\\veyra_monitor" : "veyra_monitor"}
+                onChange={(event) => onChange({ login: event.target.value })}
+              />
+            </label>
+            <label className="ig-field narrow">
+              <span>Password</span>
+              <span className="ig-password">
+                <input
+                  className="ig-input"
+                  type={showPassword ? "text" : "password"}
+                  value={draft.password}
+                  autoComplete="new-password"
+                  onChange={(event) => onChange({ password: event.target.value })}
+                />
+                <button
+                  type="button"
+                  className="ig-icon-button"
+                  aria-label={showPassword ? "Hide the password" : "Show the password"}
+                  aria-pressed={showPassword}
+                  onClick={() => setShowPassword(!showPassword)}
+                >
+                  <ConsoleIcon name="eye" size={15} />
+                </button>
+                {sql && (
+                  <button
+                    type="button"
+                    className="ig-icon-button"
+                    aria-label="Make a new password"
+                    title="Make a new password"
+                    onClick={() => onChange({ password: newPassword() })}
+                  >
+                    <ConsoleIcon name="refresh" size={14} />
+                  </button>
+                )}
+              </span>
+            </label>
+          </div>
+        )}
+
+        <p className="ig-text">
+          {sql
+            ? `Run this once ${where}, before the test. It creates the login with the password above and read-only grants; run again, it gives an existing login that password.`
+            : `Run this once ${where}, before the test. It creates the Windows login with read-only grants, and can run again.`}
+        </p>
+        <ScriptBlock label="Login script" text={loginScriptOf(draft)} secret={sql ? draft.password : undefined} />
+
         <small className="ig-hint">
           Windows authentication: NTLM with a domain login from any agent, or the agent&apos;s own account on a Windows
-          agent. A named instance needs UDP 1434 open from the agent.
+          agent.
         </small>
 
         {(fresh || probe.error) && (
@@ -598,71 +648,22 @@ function ConnectionStep({ draft, agents, probe, fresh, agentName, onChange, onTe
             error={probe.error}
           />
         )}
+        {result && result.missingPermissions.length > 0 && (
+          <ul className="ig-found bad" aria-label="Missing permissions">
+            {result.missingPermissions.map((permission) => (
+              <li key={permission}>
+                <ConsoleIcon name="close" size={13} /> {permission}
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
       <footer>
         <span>The test runs on the agent: its Collector restarts twice for a few seconds</span>
         <button type="button" className="link-button" disabled={probe.running} onClick={onTest}>
-          {fresh && probe.probe ? "Test again" : "Test connection"}
+          {fresh && probe.probe ? "Test again" : "I ran it, test the connection"}
         </button>
       </footer>
-    </section>
-  );
-}
-
-/** Props for {@link PermissionsStep}. */
-interface PermissionsStepProps {
-  draft: WizardDraft;
-  probe: ProbeView;
-  fresh: boolean;
-}
-
-/** Step 2: the login script, and what the latest test found missing. */
-function PermissionsStep({ draft, probe, fresh }: PermissionsStepProps) {
-  const script = setupScript(draft.authentication, draft.login, draft.password);
-  const result = fresh ? probe.probe?.result : null;
-
-  return (
-    <section className="cn-card" aria-labelledby="ig-permissions">
-      <header>
-        <ConsoleIcon name="keys" size={15} />
-        <h2 id="ig-permissions">2. Permissions</h2>
-        <HelpTip label="Permissions">
-          Veyra reads server state, Query Store, backups, and SQL Agent history, and nothing else: no table data. The
-          script creates the login with exactly those grants. Only an administrator of the server can run it.
-        </HelpTip>
-      </header>
-      <div className="ig-body">
-        <p className="ig-text">
-          {draft.authentication === "sql"
-            ? "Run this once in SQL Server Management Studio as an administrator. It creates the login with the password from Connection and grants it read-only access."
-            : "Run this once in SQL Server Management Studio as an administrator. It creates the Windows login and grants it read-only access."}
-        </p>
-        <ScriptBlock
-          label="Login script"
-          text={script}
-          secret={draft.authentication === "sql" ? draft.password : undefined}
-        />
-        <h3 className="ig-subhead">What the test found</h3>
-        {result ? (
-          result.missingPermissions.length === 0 ? (
-            <p className="ig-found ok">
-              <ConsoleIcon name="check" size={14} /> The login has every permission Veyra reads with.
-            </p>
-          ) : (
-            <ul className="ig-found bad" aria-label="Missing permissions">
-              {result.missingPermissions.map((permission) => (
-                <li key={permission}>
-                  <ConsoleIcon name="close" size={13} /> {permission}
-                </li>
-              ))}
-            </ul>
-          )
-        ) : (
-          <p className="ig-text sq-muted">
-            Test the connection to see which permissions the login lacks. Validation tests it again before saving.
-          </p>
-        )}
-      </div>
     </section>
   );
 }
@@ -755,6 +756,13 @@ function ValidationStep({ draft, probe, fresh, agentName }: ValidationStepProps)
           <p className="ig-text cn-bad">
             {probeFailureWords(current.error.reason).title}: {probeFailureWords(current.error.reason).fix}
           </p>
+        )}
+        {current?.state === "failed" && current.error?.reason === "login-failed" && (
+          <ScriptBlock
+            label="Login script"
+            text={loginScriptOf(draft)}
+            secret={draft.authentication === "sql" ? draft.password : undefined}
+          />
         )}
         <ProbeBanner
           probe={null}

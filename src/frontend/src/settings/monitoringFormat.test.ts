@@ -1,18 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { PostgresServer, SqlServer } from "../api/types";
-import {
-  ago,
-  checkLines,
-  installCommand,
-  loginScript,
-  newPassword,
-  passwordScript,
-  postgresLoginScript,
-  postgresPasswordScript,
-  serverExplanation,
-  uninstallCommand,
-} from "./monitoringFormat";
+import { ago, checkLines, installCommand, newPassword, serverExplanation, uninstallCommand } from "./monitoringFormat";
 
 const now = new Date("2026-11-13T12:00:00Z");
 
@@ -113,78 +102,6 @@ describe("checkLines", () => {
   });
 });
 
-describe("loginScript", () => {
-  it("creates the login with exactly the grants of the SQL Server guide", () => {
-    expect(loginScript("veyra_monitor", "Abc123")).toBe(
-      [
-        "USE master;",
-        "CREATE LOGIN [veyra_monitor] WITH PASSWORD = N'Abc123';",
-        "GRANT VIEW SERVER STATE TO [veyra_monitor];",
-        "GRANT VIEW ANY DEFINITION TO [veyra_monitor];",
-        "GRANT CONNECT ANY DATABASE TO [veyra_monitor];",
-        "GO",
-        "",
-        "USE msdb;",
-        "CREATE USER [veyra_monitor] FOR LOGIN [veyra_monitor];",
-        "GRANT SELECT ON dbo.backupset TO [veyra_monitor];",
-        "GRANT SELECT ON dbo.sysjobs TO [veyra_monitor];",
-        "GRANT SELECT ON dbo.sysjobhistory TO [veyra_monitor];",
-        "GRANT EXECUTE ON dbo.agent_datetime TO [veyra_monitor];",
-        "GRANT SELECT ON dbo.backupmediafamily TO [veyra_monitor];",
-        "GRANT SELECT ON dbo.sysjobsteps TO [veyra_monitor];",
-        "GRANT SELECT ON dbo.sysjobactivity TO [veyra_monitor];",
-        "GRANT SELECT ON dbo.sysjobschedules TO [veyra_monitor];",
-        "GRANT SELECT ON dbo.sysschedules TO [veyra_monitor];",
-        "GRANT SELECT ON dbo.suspect_pages TO [veyra_monitor];",
-        "GRANT SELECT ON dbo.log_shipping_monitor_primary TO [veyra_monitor];",
-        "GRANT SELECT ON dbo.log_shipping_monitor_secondary TO [veyra_monitor];",
-        "GO",
-      ].join("\n"),
-    );
-  });
-
-  it("quotes a name and a password that would end their quotes", () => {
-    expect(loginScript("odd]name", "it's")).toContain("CREATE LOGIN [odd]]name] WITH PASSWORD = N'it''s';");
-    expect(passwordScript("odd]name", "it's")).toBe("ALTER LOGIN [odd]]name] WITH PASSWORD = N'it''s';");
-  });
-});
-
-describe("loginScript for Azure SQL Database", () => {
-  it("creates a contained user in the database itself, without USE", () => {
-    const script = loginScript("veyra_monitor", "Abc123", "AzureSqlDatabase", "orders");
-
-    expect(script).not.toContain("USE ");
-    expect(script).toBe(
-      [
-        "-- Run this in the database orders, connected as its administrator.",
-        "CREATE USER [veyra_monitor] WITH PASSWORD = N'Abc123';",
-        "GRANT VIEW DATABASE STATE TO [veyra_monitor];",
-        "GRANT VIEW DEFINITION TO [veyra_monitor];",
-        "GO",
-        "",
-        "-- Azure SQL Database records no deadlocks unless asked.",
-        "CREATE EVENT SESSION [veyra_deadlocks] ON DATABASE ADD EVENT sqlserver.xml_deadlock_report " +
-          "ADD TARGET package0.ring_buffer (SET max_memory = 4096) WITH (STARTUP_STATE = ON);",
-        "ALTER EVENT SESSION [veyra_deadlocks] ON DATABASE STATE = START;",
-        "GO",
-      ].join("\n"),
-    );
-  });
-
-  it("quotes a name and a password that would end their quotes", () => {
-    expect(loginScript("odd]name", "it's", "AzureSqlDatabase", "orders")).toContain(
-      "CREATE USER [odd]]name] WITH PASSWORD = N'it''s';",
-    );
-    expect(passwordScript("odd]name", "it's", "AzureSqlDatabase")).toBe(
-      "ALTER USER [odd]]name] WITH PASSWORD = N'it''s';",
-    );
-  });
-
-  it("gives a Managed Instance the same script as SQL Server", () => {
-    expect(loginScript("veyra_monitor", "Abc123", "ManagedInstance")).toBe(loginScript("veyra_monitor", "Abc123"));
-  });
-});
-
 describe("newPassword", () => {
   it("makes 24 characters with capitals, small letters, and digits", () => {
     const password = newPassword();
@@ -232,23 +149,6 @@ describe("installCommand and uninstallCommand", () => {
 
 describe("PostgreSQL servers", () => {
   const postgres: PostgresServer = { ...server, name: "pg-main", address: "10.0.0.5", port: 5432 };
-
-  it("writes the role with pg_monitor, and says where pg_hba.conf must let the agent in", () => {
-    const script = postgresLoginScript("veyra_monitor", "S3cret-Pass");
-
-    expect(script).toContain(`CREATE ROLE "veyra_monitor" LOGIN PASSWORD 'S3cret-Pass';`);
-    expect(script).toContain(`GRANT pg_monitor TO "veyra_monitor";`);
-    expect(script).toContain("pg_hba.conf");
-    expect(script).toContain("scram-sha-256");
-  });
-
-  it("doubles quotes in the role and the password", () => {
-    expect(postgresLoginScript('odd"role', "it's")).toContain(`CREATE ROLE "odd""role" LOGIN PASSWORD 'it''s';`);
-  });
-
-  it("gives an existing role a new password in one line", () => {
-    expect(postgresPasswordScript("veyra_monitor", "N3w-Pass")).toBe(`ALTER ROLE "veyra_monitor" PASSWORD 'N3w-Pass';`);
-  });
 
   it("tells what a refused login means for PostgreSQL, pg_hba.conf included", () => {
     expect(serverExplanation({ ...postgres, state: "LoginFailed" }, now, "the built-in agent", "PostgreSQL")).toBe(

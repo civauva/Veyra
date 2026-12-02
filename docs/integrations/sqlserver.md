@@ -24,12 +24,18 @@ SQL Server that Veyra's host can reach.
 2. **Where it is.** Give the server its name in Veyra, such as `sql-prod-01`; its history and alerts are filed under
    it, so keep it once chosen. Enter its address and port, and its environment.
 3. **The login Veyra uses.** The page makes a strong password and writes the script that creates the login with
-   exactly the grants of step 1 below. Copy it and run it once in SQL Server Management Studio as an administrator;
-   only an administrator of the server can. Using a login of your own, type its password instead.
+   exactly the grants of step 1 below, with the login and password as entered. Copy it and run it once in SQL Server
+   Management Studio as an administrator; only an administrator of the server can. Using a login of your own, type
+   its password instead. The script can run again: an existing login keeps its grants and takes the password.
 4. **Encryption.** *Required* checks the server's certificate against what the agent trusts. *Trust its certificate*
    accepts SQL Server's own self-signed one. *Off* encrypts only the login; use it only on a private network.
 5. **Save and start watching.** The agent gets the new settings within half a minute. The panel then follows what it
    finds, line by line: reached the server, encrypted the connection, logged in, read every figure.
+
+**Changing a server.** Its stored password is never shown back. The panel offers the grants alone, with **Copy**: the
+script without the login and its password, which gives an existing login every grant it lacks and changes nothing
+else. Bring a login up to date with it after *A grant is missing*. **Give the login a new password** shows the whole
+script instead, with the new password: it changes the password of the login that exists, or creates it if it is gone.
 
 Each server on the page says how it stands, in words: *Receiving*, *Waiting for first data*, *Login failed*, *Not
 reachable*, *Certificate refused*, *A grant is missing*, or a problem with the agent itself, each with what to do. The
@@ -123,6 +129,155 @@ read, so it costs the same.
   Every read after it reads only what is new.
 - **For a busy production server** every module can stay on at its default. Activity at 10 seconds costs about three
   times as much as at 30, still a few seconds an hour.
+
+### The Add a SQL Server wizard
+
+The Console look's **Integrations → Add a SQL Server** asks in this order (VEY-129):
+
+1. **Where:** the address, the port or the named instance, the kind of SQL Server, encryption, the agent that reads it
+   (**Read by**), and the environment.
+2. **Login:** how the agent signs in, the login, and its password, made there or typed. Right below them is the
+   script that creates exactly that login with exactly that password, with **Copy**: run it once as an administrator,
+   then choose **I ran it, test the connection**. The test signs in with the login, so it comes after the script; a
+   *Login failed* then means the script was not run or the password differs, and the script is shown again with it.
+   Windows logins are created `FROM WINDOWS`; the agent's own account is the machine's, `DOMAINMACHINE# SQL Server
+
+The OpenTelemetry Collector watches a SQL Server instance with its `sqlserver` and `sqlquery` receivers and sends
+requests, waits, blocking, deadlocks, file I/O, database sizes, backup ages, SQL Agent jobs, and the queries running
+now to Veyra over OTLP. Veyra shows the server as a database block with its own screen, and its built-in rules raise
+alerts for blocking, deadlocks, long queries, missing backups, and failed jobs (ADR 0018). The tested configuration
+is [`integrations/sqlserver/collector.yaml`](../../integrations/sqlserver/collector.yaml).
+
+Tested with SQL Server 2019, 2022, and 2025 on Linux, and the Collector contrib distribution 0.140.0. CI runs the
+check in [`integrations/sqlserver/test/`](../../integrations/sqlserver/test/run.sh) against each version on every
+push.
+
+There are two ways to set it up. **From the Settings screen** is the usual one: Veyra's built-in agent reads the
+server, and nothing is edited by hand. **With your own Collector** is for people who already run one.
+
+## From the Settings screen
+
+When Veyra runs with its Docker Compose deployment, a second container beside it is Veyra's built-in agent: the
+official Collector and its OpAMP supervisor, which Veyra sets up and configures by itself (ADR 0019). It reads every
+SQL Server that Veyra's host can reach.
+
+1. Open **Settings → Database monitoring**. Its top line says which agent reads the servers and whether it runs; when
+   the agent has not started or needs attention, it says so there, before anything is added. Choose **Add SQL Server**.
+2. **Where it is.** Give the server its name in Veyra, such as `sql-prod-01`; its history and alerts are filed under
+   it, so keep it once chosen. Enter its address and port, and its environment.
+3. **The login Veyra uses.** The page makes a strong password and writes the script that creates the login with
+   exactly the grants of step 1 below, with the login and password as entered. Copy it and run it once in SQL Server
+   Management Studio as an administrator; only an administrator of the server can. Using a login of your own, type
+   its password instead. The script can run again: an existing login keeps its grants and takes the password.
+4. **Encryption.** *Required* checks the server's certificate against what the agent trusts. *Trust its certificate*
+   accepts SQL Server's own self-signed one. *Off* encrypts only the login; use it only on a private network.
+5. **Save and start watching.** The agent gets the new settings within half a minute. The panel then follows what it
+   finds, line by line: reached the server, encrypted the connection, logged in, read every figure.
+
+**Changing a server.** Its stored password is never shown back. The panel offers the grants alone, with **Copy**: the
+script without the login and its password, which gives an existing login every grant it lacks and changes nothing
+else. Bring a login up to date with it after *A grant is missing*. **Give the login a new password** shows the whole
+script instead, with the new password: it changes the password of the login that exists, or creates it if it is gone.
+
+Each server on the page says how it stands, in words: *Receiving*, *Waiting for first data*, *Login failed*, *Not
+reachable*, *Certificate refused*, *A grant is missing*, or a problem with the agent itself, each with what to do. The
+reasons come from the agent's own logs, which it sends to Veyra like any telemetry.
+
+The password is stored encrypted with Veyra's Data Protection keys and never shown again. Veyra sends it only to the
+agent that reads that server, which keeps its configuration in a file only its own user can read. **Settings →
+Agents** shows the agent: its version, when it last reported, and how many servers it reads. Under **How the
+built-in agent runs** it has the commands to check, start, and read the agent on Veyra's server; it opens by itself
+when the agent is not running.
+
+For SQL Servers the built-in agent cannot reach, such as those behind a company firewall while Veyra runs elsewhere,
+add an agent for their network under **Settings → Agents** and install it there with one line; see
+[`agents.md`](agents.md#an-agent-in-another-network). Then choose it under **Read by**.
+
+### Named instances
+
+A server may name an instance, such as `sql01.corp.local\REPORTS`: type it so in the address, or give the instance on
+its own (ADR 0028). The agent then asks the SQL Server Browser on the server for the instance's port instead of using
+one, so **UDP 1434** must be open from the agent to the server, and the SQL Server Browser service must run there. An
+instance on a fixed port can instead be added by its port, without the instance's name.
+
+### Windows authentication
+
+Besides a SQL login and its password, the agent can sign in with Windows authentication:
+
+- **Windows (NTLM)**: a domain login, written `DOMAIN\name`, and its password, from an agent on any system. On Linux
+  the agent uses NTLM; on Windows it signs in with those credentials through Windows itself. Grant the domain login
+  what step 1 below grants, with `CREATE LOGIN [DOMAIN\name] FROM WINDOWS` in place of the SQL login.
+- **Windows (integrated)**: the account the agent's service runs as, with no login or password in Veyra. Only for an
+  agent on Windows, and only once it has reported its operating system. Run the agent's service as a domain account,
+  or as the machine account (`DOMAIN\MACHINE$`), and grant that account the same permissions.
+
+Azure SQL Managed Instance and Azure SQL Database sign in with SQL authentication.
+
+### Modules and intervals
+
+The template's reads come in modules, each switched on or off and timed per server (ADR 0028):
+
+| Module | Reads | Default | Choices |
+| --- | --- | --- | --- |
+| Core | the `sqlserver` receiver, the minute's queries (sizes, backup age, jobs' last runs, the longest request, each statement's time), the server | 15 s | 10 s, 15 s, 30 s, 1 min |
+| Activity and blocking | the live view's sessions | 30 s | 10 s, 15 s, 30 s, 1 min |
+| Queries | execution plans and Query Store | 15 min | 5 min, 15 min, 1 h |
+| Storage | databases, files, volumes, the log, integrity | 5 min | 1 min, 5 min, 15 min, 1 h |
+| Backups | every backup msdb records | 5 min | 1 min, 5 min, 15 min, 1 h |
+| Jobs | SQL Agent jobs, runs, and steps | 1 min | 30 s, 1 min, 5 min, 15 min |
+| Events | deadlocks and errors from system_health | 1 min | 30 s, 1 min, 5 min, 15 min |
+| Configuration | server and database settings | 1 h | 15 min, 1 h |
+| Indexes | index usage, missing indexes, fragmentation | 1 h | 15 min, 1 h |
+
+- **Core cannot be switched off.** The login's permissions are read every 5 minutes even with Storage off, so every
+  screen can still say why it is empty.
+- **One interval per module.** A module's other receivers keep their ratio to its first: Core at 30 seconds reads the
+  `sqlserver` receiver every 30 seconds and the minute's queries every 2 minutes. Each statement's time stays in Core,
+  since the integration page's active checks and the top queries need it every minute.
+- **The live view every 30 seconds.** Until template 0.3.0 the live view was read every 10 seconds. For a server
+  where blocking comes and goes within seconds, choose 10 seconds for Activity and blocking; the Live tab still asks
+  every 10 seconds, so it shows each read soon after it arrives.
+- **At the defaults,** the agent reads exactly as the template says. A switched-off module's tabs say Veyra cannot read
+  them, as for a missing permission.
+
+### What each read costs
+
+What the agent costs the server, measured with `integrations/sqlserver/test/measure.sh` (VEY-96). The test server was
+SQL Server 2022 CU14 in a container. An application sent the same few statements with their values written into the
+SQL, about 100 a second, so the plan cache held about 20,000 statements. The `system_health` event file was 44 MB. The
+figures are SQL Server's own CPU time of the agent's statements, which are marked `veyra-agent`; the integration page
+shows the same for each server under its checks. 0.2.1 reads what 0.2.0 does, with one more column in the events
+read, so it costs the same.
+
+| Module | One read | An hour at the default | 0.2.0, an hour |
+| --- | --- | --- | --- |
+| Core | 47 ms for the `sqlserver` receiver; 49 ms and 34 logical reads for the statements; 65 ms for their text; under 5 ms for each other read | 19 s | 20 s |
+| Activity and blocking | 10 ms | 1.3 s at 30 s; 3.8 s at 10 s | 3 s |
+| Queries | 100 ms and 37,000 logical reads for the plans; 26 ms and 600 for Query Store | 0.5 s | the same reads |
+| Storage | 13 ms for all its reads | 0.2 s | the same reads |
+| Backups | under 1 ms | under 0.1 s | the same read |
+| Jobs | under 1 ms | under 0.1 s | the same reads |
+| Events | 70 ms; 12 s for the first read after the Collector starts | 4 s, and 12 s at each start | 650 s |
+| Configuration | 2 ms | under 0.1 s | the same read |
+| Indexes | 20 ms and 4,900 logical reads, for two small databases | under 0.1 s | failed |
+
+- **The whole agent** takes about 25 seconds of CPU an hour on this server, under 1% of one core. 0.2.0 took about 11
+  minutes, about 18% of one core, almost all of it in the events read: it read the whole event file twice a minute.
+- **What makes a read dearer.** The statements and plans grow with the plan cache, the live view with the number of
+  busy sessions, the events read's first read with the size of the `system_health` file, Storage and Indexes with the
+  number of databases and indexes. Every other read stays about the same on any server.
+- **The first events read.** After the Collector starts, and so after every change of the agent's configuration,
+  such as Test connection, the events read reads the current file once, which on a large file takes seconds of CPU.
+  Every read after it reads only what is new.
+- **For a busy production server** every module can stay on at its default. Activity at 10 seconds costs about three
+  times as much as at 30, still a few seconds an hour.
+
+. An Azure SQL
+   Database gets a contained user in its database instead of a login.
+3. **Modules**, **Validation**, and **Installation**, as below.
+
+Every script, in the wizard and on Settings, can run again without failing (`IF NOT EXISTS`), so a retry after a typo
+does not meet "login already exists".
 
 ### Test connection and Validate now
 

@@ -20,9 +20,17 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 - SQL Server template 0.3.2: the execution plans the agent sends no longer carry the values they were compiled with,
   such as an e-mail address a statement filtered by. Each value reads `(removed)` before it leaves the network; the
   parameters' names and types, the plan analysis, and the `.sqlplan` download stay as they were.
+- Adding a SQL Server in the Console look asks where it is first, then the login with the script that creates it and
+  a **Copy** button, and only then tests the connection, so the first test signs in with a login that exists.
+- Every login script, for SQL Server, Azure SQL, and PostgreSQL, uses the login and password as entered and can run
+  again without failing; run with a password, it gives an existing login that password.
+- Changing a database server on Settings offers its grants alone, with **Copy**, since the stored password is never
+  shown back; giving the login a new password shows the whole script.
 
 ### Fixed
 
+- The Console wizard's login script for an Azure SQL Database creates a contained user in its database, as Settings
+  does, instead of a server login.
 - An alert's chart keeps the shaded time it was open inside the chart when the alert opened before the chosen range;
   it no longer spreads over the page. Its opened and resolved lines show only when they fall in the range.
 

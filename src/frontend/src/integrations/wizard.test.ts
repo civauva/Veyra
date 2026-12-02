@@ -6,6 +6,7 @@ import {
   changeModule,
   connectionKey,
   draftTarget,
+  loginScriptOf,
   nameOf,
   newDraft,
   probeInputOf,
@@ -13,6 +14,7 @@ import {
   serverInputOf,
   stepProblems,
   suggestedName,
+  wizardSteps,
   type WizardContext,
   type WizardDraft,
 } from "./wizard";
@@ -46,63 +48,67 @@ describe("the SQL Server wizard", () => {
     expect(draft.modules.find((module) => module.id === "queries")?.intervalSeconds).toBe(900);
   });
 
-  it("stepProblems_EmptyHost_AsksForIt", () => {
-    expect(stepProblems(newDraft(wizardAgents, moduleCatalog), "connection", context)).toEqual([
-      "Enter the server's host.",
-    ]);
+  it("wizardSteps_TheLoginAndItsScript_ComeBeforeAnyTest", () => {
+    // The test signs in with the login, so the script that creates it comes first (VEY-129).
+    expect(wizardSteps.map((step) => step.label)).toEqual(["Where", "Login", "Modules", "Validation", "Installation"]);
   });
 
-  it("stepProblems_FilledConnection_HasNone", () => {
-    expect(stepProblems(filled(), "connection", context)).toEqual([]);
+  it("stepProblems_EmptyHost_AsksForIt", () => {
+    expect(stepProblems(newDraft(wizardAgents, moduleCatalog), "where", context)).toEqual(["Enter the server's host."]);
+  });
+
+  it("stepProblems_FilledWhereAndLogin_HaveNone", () => {
+    expect(stepProblems(filled(), "where", context)).toEqual([]);
+    expect(stepProblems(filled(), "login", context)).toEqual([]);
   });
 
   it("stepProblems_BadPortOrInstance_SaysWhichIsWrong", () => {
-    expect(stepProblems(filled({ port: "70000" }), "connection", context)).toEqual([
+    expect(stepProblems(filled({ port: "70000" }), "where", context)).toEqual([
       "The port is a number from 1 to 65535.",
     ]);
-    expect(stepProblems(filled({ instanceKind: "named", port: "x", instance: "" }), "connection", context)).toEqual([
+    expect(stepProblems(filled({ instanceKind: "named", port: "x", instance: "" }), "where", context)).toEqual([
       "Enter the instance's name: up to 16 letters, digits, underscores, or dollar signs.",
     ]);
-    expect(stepProblems(filled({ instanceKind: "named", instance: "REPORTS" }), "connection", context)).toEqual([]);
-    expect(stepProblems(filled({ address: "sql-prod-01\\REPORTS" }), "connection", context)).toEqual([
+    expect(stepProblems(filled({ instanceKind: "named", instance: "REPORTS" }), "where", context)).toEqual([]);
+    expect(stepProblems(filled({ address: "sql-prod-01\\REPORTS" }), "where", context)).toEqual([
       "Enter the host alone; a named instance goes in its own field.",
     ]);
   });
 
   it("stepProblems_MissingLoginOrPassword_AsksForThem", () => {
-    expect(stepProblems(filled({ login: " ", password: "" }), "connection", context)).toEqual([
+    expect(stepProblems(filled({ login: " ", password: "" }), "login", context)).toEqual([
       "Enter the login.",
       "Enter the password.",
     ]);
   });
 
   it("stepProblems_NtlmWithoutDomain_AsksForTheDomain", () => {
-    expect(stepProblems(filled({ authentication: "ntlm", login: "veyra_monitor" }), "connection", context)).toEqual([
+    expect(stepProblems(filled({ authentication: "ntlm", login: "veyra_monitor" }), "login", context)).toEqual([
       "A Windows login names its domain, as CORP\\veyra_monitor.",
     ]);
-    expect(
-      stepProblems(filled({ authentication: "ntlm", login: "CORP\\veyra_monitor" }), "connection", context),
-    ).toEqual([]);
+    expect(stepProblems(filled({ authentication: "ntlm", login: "CORP\\veyra_monitor" }), "login", context)).toEqual(
+      [],
+    );
   });
 
   it("stepProblems_IntegratedOnLinuxAgent_RefusesIt", () => {
     const integrated = { authentication: "integrated" as const, login: "CORP\\svc-veyra", password: "" };
 
-    expect(stepProblems(filled({ ...integrated, agentId: builtInAgent.id }), "connection", context)).toEqual([
+    expect(stepProblems(filled({ ...integrated, agentId: builtInAgent.id }), "login", context)).toEqual([
       "Integrated Windows authentication needs an agent on Windows.",
     ]);
-    expect(stepProblems(filled({ ...integrated, agentId: windowsAgent.id }), "connection", context)).toEqual([]);
+    expect(stepProblems(filled({ ...integrated, agentId: windowsAgent.id }), "login", context)).toEqual([]);
   });
 
   it("stepProblems_NoAgentOrEnvironment_AsksForThem", () => {
-    expect(stepProblems(filled({ agentId: "", environment: "" }), "connection", context)).toEqual([
+    expect(stepProblems(filled({ agentId: "", environment: "" }), "where", context)).toEqual([
       "Choose the agent that reads the server.",
       "Enter the environment.",
     ]);
   });
 
   it("stepProblems_AzureSqlDatabase_NeedsTheDatabase", () => {
-    expect(stepProblems(filled({ platform: "AzureSqlDatabase" }), "connection", context)).toEqual([
+    expect(stepProblems(filled({ platform: "AzureSqlDatabase" }), "where", context)).toEqual([
       "Enter the database an Azure SQL Database is read in.",
     ]);
   });
@@ -124,8 +130,24 @@ describe("the SQL Server wizard", () => {
     ]);
   });
 
+  it("loginScriptOf_Draft_IsTheScriptForItsKindSignInLoginAndPassword", () => {
+    expect(loginScriptOf(filled({ login: "veyra_monitor", password: "Abc123" }))).toContain(
+      "CREATE LOGIN [veyra_monitor] WITH PASSWORD = N'Abc123';",
+    );
+    expect(loginScriptOf(filled({ authentication: "ntlm", login: "CORP\veyra" }))).toContain(
+      "CREATE LOGIN [CORP\veyra] FROM WINDOWS;",
+    );
+
+    // An Azure SQL Database gets a contained user in its database, not a server login.
+    const azure = loginScriptOf(filled({ platform: "AzureSqlDatabase", database: "orders", password: "Abc123" }));
+    expect(azure).toContain("-- Run this in the database orders");
+    expect(azure).toContain("CREATE USER [veyra_monitor] WITH PASSWORD = N'Abc123';");
+    expect(azure).not.toContain("CREATE LOGIN");
+  });
+
   it("reachableStep_FirstIncompleteStep_IsTheFurthest", () => {
     expect(reachableStep(newDraft(wizardAgents, moduleCatalog), context)).toBe(0);
+    expect(reachableStep(filled({ password: "" }), context)).toBe(1);
     expect(reachableStep(filled(), context)).toBe(4);
   });
 
