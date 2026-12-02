@@ -141,8 +141,9 @@ describe("Home on large screens", () => {
     expect(within(chart).getAllByRole("listitem")).toHaveLength(30);
     expect(within(chart).getByText(/the busiest hour ahead is 10:00, 1\.6 times an average hour/)).toBeVisible();
 
+    // The month reads its own history, which can arrive after the region is drawn; a slow runner sees it empty first.
     const month = await screen.findByRole("region", { name: "Last 30 days" });
-    const days = within(month).getAllByRole("listitem");
+    const days = await within(month).findAllByRole("listitem");
     expect(days).toHaveLength(30);
     expect(days[29]).toHaveAccessibleName("2026-11-10: 3 alerts, worst warning");
 
