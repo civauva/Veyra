@@ -8,13 +8,17 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+## [0.5.20] - 2026-12-02
+
+Empty panels hide, the login script comes before the connection test, plans leave without their values, and the
+digest counts issues.
+
 ### Added
 
 - Dashboards hide the panels that have nothing in the range, and two icons at the top right switch between Hide empty
   and Show all. Your choice is kept on your account. A line under the page says how many panels are hidden, with Show
   all. It covers the Overview, the service, host, and database pages, a SQL Server's overview, and the panel beside
   City's map. Customize still shows every tile.
-
 - The weekly digest counts the issues that began or came back after being resolved, and names the five busiest
   with a link to each. Its own switch is on Settings, under Notifications and email.
 - Each failing job in the weekly digest links to its page, on the week.
