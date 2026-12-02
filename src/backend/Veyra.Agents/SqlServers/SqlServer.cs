@@ -32,6 +32,10 @@ namespace Veyra.Agents.SqlServers;
 /// </param>
 /// <param name="TemplateSetAt">When that version was set.</param>
 /// <param name="TemplateSetBy">Who set it; <see langword="null"/> for Veyra itself.</param>
+/// <param name="KeepPlanValues">
+/// Whether its agent keeps the parameter values in the plans it sends (VEY-163). Off, the plans leave without the
+/// values they were compiled with (VEY-126).
+/// </param>
 internal sealed record SqlServer(
     Guid Id,
     string Name,
@@ -50,7 +54,8 @@ internal sealed record SqlServer(
     IReadOnlyList<SqlServerModuleChoice>? Modules = null,
     string? TemplateVersion = null,
     DateTimeOffset? TemplateSetAt = null,
-    string? TemplateSetBy = null)
+    string? TemplateSetBy = null,
+    bool KeepPlanValues = false)
 {
     /// <summary>Every module's switch and interval, the defaults filled in.</summary>
     public IReadOnlyList<SqlServerModuleChoice> Choices => Modules ?? SqlServerModules.Defaults();

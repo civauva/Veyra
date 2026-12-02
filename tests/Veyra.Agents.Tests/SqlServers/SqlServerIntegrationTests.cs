@@ -222,6 +222,29 @@ public class SqlServerIntegrationTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task UpdateAsync_KeepPlanValues_IsStoredKeptWhenLeftOutAndInTheHistory()
+    {
+        await using var database = await AgentsDatabase.CreateAsync(postgres);
+        await SeedAgentAsync(database);
+        var service = Service(database);
+        var added = await service.AddAsync(Input(), _by, default);
+
+        var switched = await service.UpdateAsync(
+            added.Id,
+            Input() with { Password = null, KeepPlanValues = true },
+            _by,
+            default);
+        var kept = await service.UpdateAsync(added.Id, Input() with { Password = null }, _by, default);
+
+        // A new server sends its plans without their values (VEY-126); keeping them is a choice per server (VEY-163).
+        Assert.False(added.KeepPlanValues);
+        Assert.True(switched!.KeepPlanValues);
+        Assert.True(kept!.KeepPlanValues);
+        Assert.True((await service.FindAsync(added.Id, default))!.KeepPlanValues);
+        Assert.Equal(["plan values"], _history.Changes[^1].Change.Fields);
+    }
+
+    [Fact]
     public async Task AddAsync_NewServer_TakesTheCurrentVersionSetByWhoAddedIt()
     {
         await using var database = await AgentsDatabase.CreateAsync(postgres);

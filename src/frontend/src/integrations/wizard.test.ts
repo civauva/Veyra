@@ -186,6 +186,9 @@ describe("the SQL Server wizard", () => {
       database: null,
     });
     expect(input.modules).toEqual(draft.modules);
+    // Plans leave without their values unless the Admin keeps them for this server (VEY-163).
+    expect(input.keepPlanValues).toBe(false);
+    expect(serverInputOf({ ...draft, keepPlanValues: true }).keepPlanValues).toBe(true);
   });
 
   it("serverInputOf_Integrated_SendsNoPassword", () => {

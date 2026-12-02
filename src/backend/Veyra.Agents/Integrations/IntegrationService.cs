@@ -194,7 +194,8 @@ internal sealed class IntegrationService(
             server.Authentication,
             await LoginLacksAsync(block, now, cancellationToken),
             server.Platform,
-            server.Database);
+            server.Database,
+            server.KeepPlanValues);
     }
 
     // The permissions the login lacked at the agent's last check, from the permissions read's metric.

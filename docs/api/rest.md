@@ -2352,8 +2352,10 @@ A SQL Server, as `POST` and `PUT` take it:
 - `modules` switches and times the template's modules (see `GET /api/v1/integrations/modules/sqlserver`). Those left
   out keep what the server has, their defaults for a new one; `null` changes none. `core` cannot be switched off, and
   an interval must be one of the module's `choices`.
-- Each server in an answer also has `instance`, `authentication`, `modules` (every module, in order), and `version`,
-  the template version it is read with. A new server takes the current version.
+- `keepPlanValues` makes the server's agent send its plans with their parameter values (VEY-163); left out, it keeps
+  what the server has, off for a new one.
+- Each server in an answer also has `instance`, `authentication`, `modules` (every module, in order), `version`, the
+  template version it is read with, and `keepPlanValues`. A new server takes the current version.
 - Each server in an answer has `state` and `detail`: `Receiving`, `WaitingForData`, `LoginFailed`, `Unreachable`,
   `CertificateRejected`, `GrantMissing`, `Failing`, `ConfigurationFailed`, `AgentOffline`, or `AgentNotConnected`,
   with the agent's or SQL Server's own words for an error, and `since`, when that error or the last data was seen.
@@ -2419,7 +2421,7 @@ order: `[{ "id": "core", "name": "Core", "description": "…", "defaultIntervalS
     "setAt": "2026-11-26T09:00:00Z", "setBy": "Dana Kim", "collectorVersion": "0.140.1",
     "collectorCompatibility": "otelcol-contrib 0.140", "minimumSqlServer": "SQL Server 2019",
     "login": "veyra_monitor", "authentication": "sql", "loginLacks": ["VIEW SERVER STATE"],
-    "platform": "SqlServer", "database": null
+    "platform": "SqlServer", "database": null, "keepPlanValues": false
   },
   "collector": {
     "agentId": "0195…", "agentName": "Built in", "healthy": true, "startedAt": "2026-11-26T06:00:00Z",

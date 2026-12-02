@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import type { IntegrationModule, IntegrationModuleInfo, Probe } from "../../../api/types";
 import { elapsedWords, intervalWords, probeFacts, probeFailureWords } from "../../../integrations/integrationWords";
@@ -74,6 +74,53 @@ export function ModuleRows({ catalog, modules, onChange, disabled = false }: Mod
         );
       })}
     </ul>
+  );
+}
+
+/** Props for {@link PlanValuesSwitch}. */
+export interface PlanValuesSwitchProps {
+  /** Whether the agent keeps the parameter values in the plans it sends. */
+  keep: boolean;
+  /** Whether the Queries module, which reads the plans, is on. */
+  queries: boolean;
+  /** Turns it on or off. */
+  onChange(keep: boolean): void;
+  /** Read-only, for people who may not change the integration. */
+  disabled?: boolean;
+}
+
+/**
+ * The per-server choice to keep the parameter values in plans (VEY-163). Off, the agent sends plans without the values
+ * they were compiled with, which can be e-mail addresses or names (VEY-126); on, a DBA sees them for a
+ * parameter-sniffing case. It belongs to the Queries module, so it waits while that module is off.
+ *
+ * @param props - The choice, whether Queries is on, and what to do on a change.
+ */
+export function PlanValuesSwitch({ keep, queries, onChange, disabled = false }: PlanValuesSwitchProps) {
+  const id = useId();
+
+  return (
+    <div className="ig-plan-values">
+      <input
+        type="checkbox"
+        className="ig-check"
+        id={id}
+        checked={keep}
+        disabled={disabled || !queries}
+        aria-describedby={`${id}-words`}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+      <div className="ig-module-text">
+        <label htmlFor={id}>
+          <b>Keep parameter values in plans</b>
+        </label>
+        <small id={`${id}-words`}>
+          {keep
+            ? "Plans arrive with the values they were compiled with, such as e-mail addresses a query filtered by. Use it for a parameter-sniffing case, then switch it off."
+            : "Plans arrive without the values they were compiled with, so they stay on the server. Their names and types still show."}
+        </small>
+      </div>
+    </div>
   );
 }
 

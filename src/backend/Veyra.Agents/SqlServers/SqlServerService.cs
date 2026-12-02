@@ -83,6 +83,7 @@ internal sealed partial class SqlServerService(
             TemplateVersion = SqlServerTemplates.Current.Version,
             TemplateSetAt = now,
             TemplateSetBy = by.Identity?.Name,
+            KeepPlanValues = input.KeepPlanValues ?? false,
         };
 
         await servers.InsertAsync(server, passwords.Protect(input.Password ?? ""), cancellationToken);
@@ -135,6 +136,7 @@ internal sealed partial class SqlServerService(
             TemplateVersion = stored.Server.TemplateVersion,
             TemplateSetAt = stored.Server.TemplateSetAt,
             TemplateSetBy = stored.Server.TemplateSetBy,
+            KeepPlanValues = input.KeepPlanValues ?? stored.Server.KeepPlanValues,
         };
 
         var password = input.Authentication == SqlServerAuthentication.Integrated
@@ -292,6 +294,7 @@ internal sealed partial class SqlServerService(
             (password, "password"),
             (before.Encryption != after.Encryption, "encryption"),
             (!before.Choices.SequenceEqual(after.Choices), "modules"),
+            (before.KeepPlanValues != after.KeepPlanValues, "plan values"),
         }.Where(entry => entry.Changed).Select(entry => entry.Field).ToList();
 
     private async Task<SqlServer> ToServerAsync(

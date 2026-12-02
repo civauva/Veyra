@@ -45,7 +45,7 @@ import { HelpTip } from "../../../ui/HelpTip";
 import { ScreenBar } from "../../../ui/ScreenBar";
 import { docs } from "../ConsoleHelp";
 import { ConsoleIcon } from "../ConsoleIcon";
-import { ModuleRows, ProbeBanner, ScriptBlock } from "./integrationParts";
+import { ModuleRows, PlanValuesSwitch, ProbeBanner, ScriptBlock } from "./integrationParts";
 import "./consoleIntegrations.css";
 
 /** The trail every state of the wizard shows. */
@@ -219,6 +219,11 @@ function Wizard({ agents, catalog, templateVersion }: WizardProps) {
               </header>
               <div className="ig-body">
                 <ModuleRows catalog={catalog} modules={draft.modules} onChange={(modules) => change({ modules })} />
+                <PlanValuesSwitch
+                  keep={draft.keepPlanValues}
+                  queries={draft.modules.find((module) => module.id === "queries")?.enabled ?? true}
+                  onChange={(keepPlanValues) => change({ keepPlanValues })}
+                />
               </div>
             </section>
           )}

@@ -21,6 +21,7 @@ namespace Veyra.Agents.Api;
 /// The kind of SQL Server, so the grants script fits it: an Azure SQL Database has a contained user (VEY-129).
 /// </param>
 /// <param name="Database">The database an Azure SQL Database is read in; <see langword="null"/> for the others.</param>
+/// <param name="KeepPlanValues">Whether the agent keeps the parameter values in the plans it sends (VEY-163).</param>
 public sealed record PackageResponse(
     string Name,
     string Version,
@@ -35,4 +36,5 @@ public sealed record PackageResponse(
     SqlServerAuthentication Authentication,
     IReadOnlyList<string> LoginLacks,
     SqlServerPlatform Platform,
-    string? Database);
+    string? Database,
+    bool KeepPlanValues);

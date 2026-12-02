@@ -30,7 +30,7 @@ import { ScreenBar } from "../../../ui/ScreenBar";
 import { BlockArt } from "../../../ui/BlockArt";
 import { lineOver } from "../database/sqlParts";
 import { ConsoleIcon, type ConsoleIconName } from "../ConsoleIcon";
-import { BigState, ModuleRows, ScriptBlock } from "./integrationParts";
+import { BigState, ModuleRows, PlanValuesSwitch, ScriptBlock } from "./integrationParts";
 import "./consoleIntegrations.css";
 
 /** The package page's tabs. */
@@ -567,15 +567,20 @@ function Configuration({ view, details }: TabProps) {
     intervalSeconds: module.intervalSeconds,
   }));
   const [modules, setModules] = useState<IntegrationModule[] | null>(null);
+  const [keep, setKeep] = useState<boolean | null>(null);
   const [saved, setSaved] = useState(false);
   const { mayChange } = useAdminOnly();
   const shown = modules ?? stored;
-  const changed = modules !== null && JSON.stringify(modules) !== JSON.stringify(stored);
   const pack = details.package;
+  const keepShown = keep ?? pack.keepPlanValues;
+  const changed =
+    (modules !== null && JSON.stringify(modules) !== JSON.stringify(stored)) ||
+    (keep !== null && keep !== pack.keepPlanValues);
 
   async function save() {
-    if (modules && (await view.saveModules(modules))) {
+    if (await view.saveModules(shown, keepShown)) {
       setModules(null);
+      setKeep(null);
       setSaved(true);
     }
   }
@@ -606,6 +611,15 @@ function Configuration({ view, details }: TabProps) {
           ) : (
             <p className="cn-empty">{error ? `Could not read the modules: ${error}` : "Reading the modules…"}</p>
           )}
+          <PlanValuesSwitch
+            keep={keepShown}
+            queries={shown.find((module) => module.id === "queries")?.enabled ?? true}
+            disabled={view.busy || !mayChange}
+            onChange={(next) => {
+              setKeep(next);
+              setSaved(false);
+            }}
+          />
         </div>
         {mayChange && (
           <footer className="ig-foot">
@@ -615,7 +629,10 @@ function Configuration({ view, details }: TabProps) {
                 type="button"
                 className="cn-button"
                 disabled={!changed || view.busy}
-                onClick={() => setModules(null)}
+                onClick={() => {
+                  setModules(null);
+                  setKeep(null);
+                }}
               >
                 Undo
               </button>

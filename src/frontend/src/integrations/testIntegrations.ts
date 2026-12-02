@@ -243,6 +243,7 @@ export const prodDetails: IntegrationDetails = {
     loginLacks: [],
     platform: "SqlServer",
     database: null,
+    keepPlanValues: false,
   },
   collector: {
     agentId: "a2",

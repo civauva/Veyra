@@ -375,7 +375,7 @@ export interface IntegrationView {
    * @param modules - The modules.
    * @returns Whether it saved.
    */
-  saveModules(modules: IntegrationModule[]): Promise<boolean>;
+  saveModules(modules: IntegrationModule[], keepPlanValues?: boolean): Promise<boolean>;
   /**
    * Removes the integration; the data it sent stays until retention removes it.
    *
@@ -405,6 +405,7 @@ export function inputOfServer(server: SqlServer): SqlServerInput {
     instance: server.instance ?? null,
     authentication: server.authentication ?? "sql",
     modules: server.modules,
+    keepPlanValues: server.keepPlanValues ?? null,
   };
 }
 
@@ -458,7 +459,7 @@ export function useIntegration(id: string): IntegrationView {
   );
 
   const saveModules = useCallback(
-    async (modules: IntegrationModule[]) => {
+    async (modules: IntegrationModule[], keepPlanValues?: boolean) => {
       const saved = await act(async () => {
         const server = (await api.sqlServers()).find((one) => one.id === id);
 
@@ -466,7 +467,11 @@ export function useIntegration(id: string): IntegrationView {
           throw new Error("This server was removed.");
         }
 
-        await api.updateSqlServer(id, { ...inputOfServer(server), modules });
+        await api.updateSqlServer(id, {
+          ...inputOfServer(server),
+          modules,
+          ...(keepPlanValues === undefined ? {} : { keepPlanValues }),
+        });
       });
 
       if (saved) {

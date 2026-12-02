@@ -1,11 +1,13 @@
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type * as client from "../../../api/client";
 import { api } from "../../../api/client";
-import type { Session } from "../../../api/types";
+import type { Session, SqlServer } from "../../../api/types";
 import { integrationList, moduleCatalog, prodDetails, wizardAgents } from "../../../integrations/testIntegrations";
+import { sqlServers } from "../../../settings/testMonitoring";
 import { SignedIn } from "../../../test/signedIn";
 import { adminAccess, previewSession, sessionWith, settingsViewerAccess } from "../../../users/testAccess";
 import { ConsoleIntegration } from "./ConsoleIntegration";
@@ -24,6 +26,8 @@ vi.mock("../../../api/client", async (importOriginal) => {
       agents: vi.fn(),
       databaseOverview: vi.fn(),
       databaseBackups: vi.fn(),
+      sqlServers: vi.fn(),
+      updateSqlServer: vi.fn(),
     },
   };
 });
@@ -107,6 +111,20 @@ describe("Console integrations for a person who may only read them (ADR 0047)", 
     expect(boxes.length).toBeGreaterThan(0);
     boxes.forEach((box) => expect(box).toBeDisabled());
     expect(within(modules).queryByRole("button", { name: "Save changes" })).toBeNull();
+  });
+
+  it("ConsoleIntegration_KeepPlanValues_IsSavedWithTheModules", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.sqlServers).mockResolvedValue([{ ...(sqlServers[0] as SqlServer), id: prodDetails.integration.id }]);
+    vi.mocked(api.updateSqlServer).mockResolvedValue({ ...(sqlServers[0] as SqlServer), keepPlanValues: true });
+    renderAs(admin, `/integrations/sqlserver/${prodDetails.integration.id}?tab=configuration`);
+
+    const keep = await screen.findByRole("checkbox", { name: "Keep parameter values in plans" });
+    expect(keep).not.toBeChecked();
+    await user.click(keep);
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(vi.mocked(api.updateSqlServer).mock.calls[0]?.[1]).toMatchObject({ keepPlanValues: true });
   });
 
   it("ConsoleIntegration_Preview_SaysNothingCanBeChanged", async () => {

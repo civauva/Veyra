@@ -122,6 +122,18 @@ public partial class CollectorConfigIntegrationTests
     }
 
     [Fact]
+    public void Build_ServerKeepsPlanValues_SendsItsPlansAsTheyAre()
+    {
+        var root = Parse(CollectorConfig.Build(_connection, [new SqlServerTarget(_prod with { KeepPlanValues = true }, "a")]));
+
+        // A DBA may keep the values for a parameter-sniffing case (VEY-163): that server's plans skip the step.
+        Assert.DoesNotContain(
+            "transform/plans",
+            Sequence(root, "service", "pipelines", $"logs/live/{_suffix}", "processors"));
+        Assert.Contains("resource/" + _suffix, Sequence(root, "service", "pipelines", $"logs/live/{_suffix}", "processors"));
+    }
+
+    [Fact]
     public void Build_IndexesRead_ReadsOnlyTablesAndViewsAndGathersItsRowsFirst()
     {
         var root = Parse(CollectorConfig.Build(_connection, [new SqlServerTarget(_prod, "a")]));

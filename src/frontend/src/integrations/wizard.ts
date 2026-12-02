@@ -65,6 +65,8 @@ export interface WizardDraft {
   modules: IntegrationModule[];
   /** Its name in Veyra as typed; empty to take the one made from the host. */
   name: string;
+  /** Whether its agent keeps the parameter values in the plans it sends (VEY-163); off unless chosen. */
+  keepPlanValues: boolean;
 }
 
 /** What the rules need besides the draft. */
@@ -116,6 +118,7 @@ export function newDraft(
     encryption: "Required",
     modules: defaultModules(catalog),
     name: "",
+    keepPlanValues: false,
   };
 }
 
@@ -334,6 +337,7 @@ export function serverInputOf(draft: WizardDraft): SqlServerInput {
     instance: named ? draft.instance.trim() : null,
     authentication: draft.authentication,
     modules: draft.modules,
+    keepPlanValues: draft.keepPlanValues,
   };
 }
 

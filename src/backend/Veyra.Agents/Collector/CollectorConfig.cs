@@ -32,6 +32,9 @@ namespace Veyra.Agents.Collector;
 /// </remarks>
 internal static partial class CollectorConfig
 {
+    /// <summary>The template's processor that removes parameter values from plans before they leave (VEY-126).</summary>
+    public const string PlanValuesStep = "transform/plans";
+
     private const string _azureResource = "Veyra.Agents.Templates.azure-sql-database.yaml";
 
     // The reads that run whatever module they sit in, such as the login's permissions, which every screen needs to
@@ -264,7 +267,7 @@ internal static partial class CollectorConfig
                 var copy = new YamlMappingNode
                 {
                     { "receivers", new YamlSequenceNode(names.Select(one => new YamlScalarNode($"{one}/{suffix}"))) },
-                    { "processors", Names(pipeline, "processors", perServerProcessors.Contains, suffix) },
+                    { "processors", Processors(pipeline, perServerProcessors, suffix, target.Server.KeepPlanValues) },
                     { "exporters", Names(pipeline, "exporters", _ => false, suffix) },
                 };
 
@@ -721,6 +724,21 @@ internal static partial class CollectorConfig
             : pair));
 
     // The processors of a template that name the server, which each server gets a copy of, in the template's order.
+    // A pipeline's processors for one server: its own copies named after it, the shared ones by name. A server that
+    // keeps its plans' parameter values (VEY-163) leaves out the step that removes them (VEY-126).
+    private static YamlSequenceNode Processors(
+        YamlMappingNode pipeline,
+        List<string> perServer,
+        string suffix,
+        bool keepPlanValues)
+    {
+        var names = Names(pipeline, "processors", perServer.Contains, suffix);
+
+        return keepPlanValues
+            ? new YamlSequenceNode(names.Children.Where(name => Text(name) != PlanValuesStep))
+            : names;
+    }
+
     private static List<string> PerServerProcessors(YamlMappingNode template) =>
         Mapping(template, "processors").Children
             .Where(processor => NamesTheServer(processor.Value))

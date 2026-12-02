@@ -34,6 +34,7 @@ public sealed class IntegrationsEndpointTests(PostgresFixture postgres) : IDispo
             encryption = "TrustServerCertificate",
             authentication = "sql",
             modules = new[] { new { id = "activity", enabled = false, intervalSeconds = 10 } },
+            keepPlanValues = true,
         });
 
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
@@ -44,6 +45,7 @@ public sealed class IntegrationsEndpointTests(PostgresFixture postgres) : IDispo
         Assert.Equal("sql", server.GetProperty("authentication").GetString());
         Assert.Equal("0.3.2", server.GetProperty("version").GetString());
         Assert.False(Module(server.GetProperty("modules"), "activity").GetProperty("enabled").GetBoolean());
+        Assert.True(server.GetProperty("keepPlanValues").GetBoolean());
 
         var list = (await admin.GetFromJsonAsync<JsonElement>("/api/v1/integrations")).GetProperty("items");
         var item = Assert.Single(list.EnumerateArray());

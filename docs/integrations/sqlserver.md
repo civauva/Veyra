@@ -512,8 +512,10 @@ part of a connection string; `p@ss` becomes `p%40ss`.
   a `.sqlplan` file. A cached plan carries the values it was compiled with, such as the e-mail address a statement
   filtered by. From template 0.3.2 the agent replaces each `ParameterCompiledValue` and `ParameterRuntimeValue` with
   `(removed)` before sending, so the values never leave the network (VEY-126). The parameters' names and types stay,
-  so implicit conversions still show, and the plan still opens in SSMS. To see the values for a parameter-sniffing
-  case, open the plan on the server itself. Literals the application writes into its SQL are not parameters: they
+  so implicit conversions still show, and the plan still opens in SSMS. For a parameter-sniffing case, an Admin can
+  switch on **Keep parameter values in plans** for one server, under the Queries module in the wizard or on its
+  integration page (VEY-163): that server's plans then arrive as they are, values included, until it is switched off
+  again. The change is in the monitoring history. Literals the application writes into its SQL are not parameters: they
   stay in the statement text and in the plan's `StatementText`.
 - **Databases, backups, and integrity (ADR 0020).** Every 5 minutes `sqlquery/storage` reads each database's state
   and settings, its log's use and virtual log files (`sys.dm_db_log_stats`), every file with its growth and maximum,

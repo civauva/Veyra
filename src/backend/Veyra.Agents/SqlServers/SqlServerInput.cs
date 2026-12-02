@@ -32,6 +32,10 @@ namespace Veyra.Agents.SqlServers;
 /// Modules to switch or time; those left out keep what the server has, their defaults for a new one.
 /// <see langword="null"/> changes none.
 /// </param>
+/// <param name="KeepPlanValues">
+/// Whether its agent keeps the parameter values in the plans it sends (VEY-163); <see langword="null"/> keeps what
+/// the server has, off for a new one.
+/// </param>
 public sealed record SqlServerInput(
     string Name,
     string Address,
@@ -45,7 +49,8 @@ public sealed record SqlServerInput(
     string? Database = null,
     string? Instance = null,
     SqlServerAuthentication Authentication = SqlServerAuthentication.Sql,
-    IReadOnlyList<SqlServerModuleChoice>? Modules = null)
+    IReadOnlyList<SqlServerModuleChoice>? Modules = null,
+    bool? KeepPlanValues = null)
 {
     /// <summary>Keeps the password out of logs and debugger views, which print records by their members.</summary>
     /// <returns>The server's name and address.</returns>

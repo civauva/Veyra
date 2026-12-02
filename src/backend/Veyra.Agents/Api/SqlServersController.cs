@@ -113,5 +113,6 @@ public sealed class SqlServersController : ControllerBase
             Instance: view.Server.Instance,
             Authentication: view.Server.Authentication,
             Modules: view.Server.Choices,
-            Version: view.Server.Version);
+            Version: view.Server.Version,
+            KeepPlanValues: view.Server.KeepPlanValues);
 }

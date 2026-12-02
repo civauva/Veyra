@@ -23,6 +23,7 @@ namespace Veyra.Agents.Api;
 /// <param name="Authentication">How the agent signs in.</param>
 /// <param name="Modules">Each module's switch and interval, in the catalog's order.</param>
 /// <param name="Version">The template version it is read with.</param>
+/// <param name="KeepPlanValues">Whether its agent keeps the parameter values in the plans it sends (VEY-163).</param>
 public sealed record SqlServerResponse(
     Guid Id,
     string Name,
@@ -43,4 +44,5 @@ public sealed record SqlServerResponse(
     string? Instance,
     SqlServerAuthentication Authentication,
     IReadOnlyList<SqlServerModuleChoice> Modules,
-    string Version);
+    string Version,
+    bool KeepPlanValues);

@@ -558,6 +558,22 @@
   border-radius: 9px;
 }
 
+/* The choice to keep parameter values in plans (VEY-163): a row like a module's, set apart under the modules. */
+.ig-plan-values {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px dashed var(--line);
+  border-radius: 9px;
+}
+
+.ig-plan-values .ig-check {
+  margin-top: 2px;
+}
+
 .ig-module-text {
   min-width: 0;
   display: grid;

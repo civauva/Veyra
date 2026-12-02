@@ -2784,6 +2784,8 @@ export interface SqlServer extends MonitoredServer {
   modules?: IntegrationModule[];
   /** The integration template's version it is read with, such as `0.2.0` (ADR 0028). */
   version?: string;
+  /** Whether its agent keeps the parameter values in the plans it sends (VEY-163). */
+  keepPlanValues?: boolean;
 }
 
 /**
@@ -2968,6 +2970,8 @@ export interface IntegrationDetails {
     platform: SqlServerPlatform;
     /** The database an Azure SQL Database is read in; null for the other kinds. */
     database: string | null;
+    /** Whether the agent keeps the parameter values in the plans it sends (VEY-163). */
+    keepPlanValues: boolean;
   };
   /** The agent's Collector, from OpAMP. */
   collector: {
@@ -3069,6 +3073,8 @@ export interface SqlServerInput {
   authentication?: SqlServerAuthentication;
   /** Each module's switch and interval (ADR 0028); the stored ones, or the defaults, when left out. */
   modules?: IntegrationModule[];
+  /** Whether its agent keeps the parameter values in plans (VEY-163); the stored choice, or off, when left out. */
+  keepPlanValues?: boolean | null;
 }
 
 /** A wait type explained (ADR 0020): its category, words for the Simple view, and what it means and usually causes. */

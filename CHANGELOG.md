@@ -8,6 +8,11 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+### Added
+
+- **Keep parameter values in plans**, a choice per SQL Server under the Queries module: for a parameter-sniffing
+  case, that server's plans arrive with the values they were compiled with. Off by default.
+
 ### Fixed
 
 - An Azure SQL Database's integration page gives the grants for its database, not a server's.

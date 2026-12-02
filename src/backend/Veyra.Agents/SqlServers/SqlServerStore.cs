@@ -12,7 +12,7 @@ internal sealed class SqlServerStore(NpgsqlDataSource dataSource)
     private const string _columns =
         "id, name, address, port, environment, agent_id, login, encryption, created_at, changed_at, password, " +
         "platform, database_name, instance, authentication, modules, template_version, template_set_at, " +
-        "template_set_by";
+        "template_set_by, keep_plan_values";
 
     // PostgreSQL's code for a unique violation, raised when another server has the name.
     private const string _uniqueViolation = "23505";
@@ -30,7 +30,7 @@ internal sealed class SqlServerStore(NpgsqlDataSource dataSource)
         await using var command = dataSource.CreateCommand(
             $"""
             INSERT INTO agents.sql_server ({_columns})
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
             """);
         AddAll(command, server, protectedPassword);
 
@@ -56,7 +56,7 @@ internal sealed class SqlServerStore(NpgsqlDataSource dataSource)
             SET name = $2, address = $3, port = $4, environment = $5, agent_id = $6, login = $7, encryption = $8,
                 changed_at = $10, password = COALESCE($11, password), platform = $12,
                 database_name = $13, instance = $14, authentication = $15, modules = $16, template_version = $17,
-                template_set_at = $18, template_set_by = $19
+                template_set_at = $18, template_set_by = $19, keep_plan_values = $20
             WHERE id = $1
             """);
         AddAll(command, server, protectedPassword);
@@ -143,6 +143,7 @@ internal sealed class SqlServerStore(NpgsqlDataSource dataSource)
         command.Parameters.AddWithValue(server.Version);
         command.Parameters.AddWithValue(server.TemplateSetAt ?? server.CreatedAt);
         command.Parameters.AddWithValue(NpgsqlDbType.Text, (object?)server.TemplateSetBy ?? DBNull.Value);
+        command.Parameters.AddWithValue(server.KeepPlanValues);
     }
 
     private static async Task<int> ExecuteAsync(NpgsqlCommand command, string name, CancellationToken cancellationToken)
@@ -185,7 +186,8 @@ internal sealed class SqlServerStore(NpgsqlDataSource dataSource)
                 Modules: SqlServerModules.FromStored(Modules(reader.GetString(15))),
                 TemplateVersion: reader.GetString(16),
                 TemplateSetAt: reader.GetFieldValue<DateTimeOffset>(17),
-                TemplateSetBy: reader.IsDBNull(18) ? null : reader.GetString(18));
+                TemplateSetBy: reader.IsDBNull(18) ? null : reader.GetString(18),
+                KeepPlanValues: reader.GetBoolean(19));
 
             servers.Add((server, reader.GetString(10)));
         }
