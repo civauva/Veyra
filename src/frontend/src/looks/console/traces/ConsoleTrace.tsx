@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 
 import type { LogEntry, Trace, TraceSpan } from "../../../api/types";
-import { formatCount, formatTime } from "../../../logs/format";
+import { formatCount, formatInstant, formatTime } from "../../../logs/format";
 import { levelName } from "../../../logs/levelWords";
 import { termText } from "../../../logs/queryText";
 import { criticalShare, firstException, shortTraceId, traceLevels } from "../../../traces/traceFigures";
 import { formatDuration, startOf } from "../../../traces/traceMath";
-import { clockSeconds } from "../../../traces/traceWords";
+import { dayAndClock } from "../../../traces/traceWords";
 import { useFoldRuns } from "../../../traces/useFoldRuns";
 import { useTrace, useTraceRecords } from "../../../traces/useTrace";
 import { HelpTip } from "../../../ui/HelpTip";
@@ -186,7 +186,7 @@ function TraceView({ trace, root, at, error, errorsOnly, onErrorsOnly }: TraceVi
             <span className="mono" title={trace.traceId}>
               {shortTraceId(trace.traceId)}
             </span>
-            <span>Started {clockSeconds(summary.start)}</span>
+            <span title={formatInstant(summary.start)}>Started {dayAndClock(summary.start)}</span>
             <span>{formatDuration(summary.durationMs)}</span>
             <span>{summary.services.map((share) => share.service).join(" → ")}</span>
           </p>

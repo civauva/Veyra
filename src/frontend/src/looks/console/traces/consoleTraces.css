@@ -844,3 +844,8 @@
     grid-column: 2;
   }
 }
+
+/* The start names its day as well as its time (VEY-164); it stays on one line so the column stays narrow. */
+.tr-start {
+  white-space: nowrap;
+}

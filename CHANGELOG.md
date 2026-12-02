@@ -24,6 +24,11 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
   own, a query string is listed by parameter, a user agent reads as a browser and a system, and each value has a
   copy button.
 
+### Changed
+
+- A trace's start, in the trace list and on the trace, names its day as well as its time, and the year when it is
+  not this one, so a long range or **Worst first** no longer mixes days that look alike. Hover it for the full time.
+
 ### Fixed
 
 - Show the first run on an N+1 now goes to the run: it opens the Spans tab, unfolds the spans above it, scrolls

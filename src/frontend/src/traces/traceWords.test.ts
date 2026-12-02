@@ -4,6 +4,7 @@ import { setDisplayZone } from "../time/zone";
 import { tracesPage } from "./testTraces";
 import {
   clockSeconds,
+  dayAndClock,
   durationChoices,
   failedShare,
   orderChoices,
@@ -59,6 +60,38 @@ describe("traceStatus", () => {
 describe("clockSeconds", () => {
   it("clockSeconds_Instant_IsTheTimeOfDayWithSeconds", () => {
     expect(clockSeconds("2026-11-09T14:32:08.421Z")).toBe("14:32:08");
+  });
+});
+
+describe("dayAndClock", () => {
+  const now = new Date("2026-12-02T12:00:00Z");
+
+  it("dayAndClock_ThisYear_IsTheDayAndTheTimeWithSeconds", () => {
+    expect(dayAndClock("2026-12-02T10:02:29.421Z", now)).toBe("Dec 2 10:02:29");
+  });
+
+  it("dayAndClock_AnotherYear_AddsTheYear", () => {
+    expect(dayAndClock("2025-12-31T23:59:59Z", now)).toBe("Dec 31 2025 23:59:59");
+  });
+
+  it("dayAndClock_DisplayZone_IsTheDayAndTimeThere", () => {
+    setDisplayZone("Europe/Berlin");
+
+    expect(dayAndClock("2026-12-01T23:30:05Z", now)).toBe("Dec 2 00:30:05");
+  });
+
+  it("dayAndClock_MidnightInTheZone_ChangesTheDay", () => {
+    setDisplayZone("America/New_York");
+
+    expect(dayAndClock("2026-12-02T04:59:59Z", now)).toBe("Dec 1 23:59:59");
+    expect(dayAndClock("2026-12-02T05:00:00Z", now)).toBe("Dec 2 00:00:00");
+  });
+
+  it("dayAndClock_NewYearInTheZone_ComparesTheZonesYear", () => {
+    setDisplayZone("Europe/Berlin");
+    const newYear = new Date("2026-12-31T23:30:00Z");
+
+    expect(dayAndClock("2026-12-31T22:00:00Z", newYear)).toBe("Dec 31 2026 23:00:00");
   });
 });
 

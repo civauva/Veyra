@@ -56,6 +56,7 @@ describe("ConsoleTrace", () => {
 
     expect(await screen.findByRole("heading", { level: 1, name: /POST \/api\/checkout/ })).toHaveTextContent("Failed");
     expect(screen.getByText("4bf92f3577…4736")).toBeVisible();
+    expect(screen.getByText(/^Started Nov 9 (2026 )?12:00:00$/)).toBeVisible();
 
     const figures = screen.getByRole("region", { name: "Figures" });
     expect(within(figures).getByText("1.84 s")).toBeVisible();

@@ -1,9 +1,10 @@
 import { Link } from "react-router";
 
 import type { TraceItem } from "../api/types";
-import { formatTime } from "../logs/format";
+import { formatInstant } from "../logs/format";
 import { serviceColor } from "./serviceColors";
 import { formatDuration } from "./traceMath";
+import { dayAndClock } from "./traceWords";
 import { SensitiveText } from "../ui/HiddenValue";
 
 /** Props for {@link TraceTable}. */
@@ -55,7 +56,10 @@ export function TraceTable({ items, slowestMs, p95Ms }: TraceTableProps) {
               <strong>{item.name}</strong>
               <small>
                 {item.service}
-                {item.environment && ` · ${item.environment}`} · {formatTime(item.start)}
+                {item.environment && ` · ${item.environment}`} ·{" "}
+                <time dateTime={item.start} title={formatInstant(item.start)}>
+                  {dayAndClock(item.start)}
+                </time>
               </small>
             </span>
             <span role="cell" className="trace-cause">

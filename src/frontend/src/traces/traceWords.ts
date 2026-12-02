@@ -1,5 +1,5 @@
 import type { TraceItem, TracesSummary } from "../api/types";
-import { zoneParts } from "../time/zone";
+import { shortDate, zoneParts } from "../time/zone";
 import type { TraceOrder, TraceShow } from "./traceFilters";
 
 /*
@@ -80,4 +80,19 @@ export function clockSeconds(instant: string): string {
   const pad = (value: number) => String(value).padStart(2, "0");
 
   return `${pad(hour)}:${pad(minute)}:${pad(second)}`;
+}
+
+/**
+ * The day and time of an instant in the display zone, to the second, for a start that may lie on another day than
+ * the rows around it (VEY-164). The year is shown only when it is not the current one in that zone.
+ *
+ * @param instant - The instant.
+ * @param now - The current instant, for the year.
+ * @returns For example `Dec 2 10:02:29`, or `Dec 31 2025 23:59:59`.
+ */
+export function dayAndClock(instant: string, now: Date = new Date()): string {
+  const { year } = zoneParts(instant);
+  const day = year === zoneParts(now).year ? shortDate(instant) : `${shortDate(instant)} ${year}`;
+
+  return `${day} ${clockSeconds(instant)}`;
 }

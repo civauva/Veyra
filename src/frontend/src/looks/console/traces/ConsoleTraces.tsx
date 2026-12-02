@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 
 import type { TraceItem, TraceService } from "../../../api/types";
 import { useShell } from "../../../app/shellContext";
-import { formatClock, formatCount } from "../../../logs/format";
+import { formatClock, formatCount, formatInstant } from "../../../logs/format";
 import { termText } from "../../../logs/queryText";
 import { changeTone, changeWords } from "../../../resources/resourceFormat";
 import { DurationChart, type PickedWindow } from "../../../traces/DurationChart";
@@ -19,7 +19,7 @@ import {
 import { formatDuration } from "../../../traces/traceMath";
 import "../../../traces/traces.css";
 import {
-  clockSeconds,
+  dayAndClock,
   durationChoices,
   failedShare,
   orderChoices,
@@ -611,7 +611,9 @@ function TraceList({ items, p95Ms, total, order, hasMore, loading, onMore }: Tra
 
                 return (
                   <tr key={item.traceId}>
-                    <td className="mono">{clockSeconds(item.start)}</td>
+                    <td className="mono tr-start" title={formatInstant(item.start)}>
+                      {dayAndClock(item.start)}
+                    </td>
                     <td>
                       <Link
                         className="cn-table-name"

@@ -96,6 +96,11 @@ describe("ConsoleTraces", () => {
     expect(within(table).getByText("Failed")).toBeVisible();
     expect(within(table).getByText("OK")).toBeVisible();
     expect(screen.getByText("2 of 18,402")).toBeVisible();
+
+    // The start names its day, since a long range or Worst first mixes days (VEY-164); hovering says it in full.
+    const start = within(table).getAllByText(/^Nov 9 (2026 )?12:00:00$/)[0];
+    expect(start).toBeVisible();
+    expect(start).toHaveAttribute("title", "2026-11-09 12:00:00.000 UTC");
   });
 
   it("ConsoleTraces_TraceIdPasted_OpensIt", async () => {
