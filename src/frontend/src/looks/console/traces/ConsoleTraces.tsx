@@ -652,7 +652,7 @@ function TraceList(props: TraceListProps) {
         </span>
       </header>
       {/* The headings stay while the list is read or holds nothing, so the focus on a heading, and its funnel, stay. */}
-      <div className="cn-table-scroll">
+      <div className="cn-table-scroll tr-list-scroll">
         <table className="cn-table" aria-label="Traces">
           <thead>
             <tr>

@@ -9,12 +9,12 @@ async function headingHeight(page: Page): Promise<number> {
   return box?.height ?? 0;
 }
 
-/** Whether the page, or the main area, scrolls sideways. */
+/** Whether the page, the main area, or the trace list inside its card scrolls sideways. */
 async function scrollsSideways(page: Page): Promise<boolean> {
   return page.evaluate(
     () =>
       document.documentElement.scrollWidth > window.innerWidth ||
-      [...document.querySelectorAll("main")].some((box) => box.scrollWidth > box.clientWidth + 1),
+      [...document.querySelectorAll("main, .tr-list-scroll")].some((box) => box.scrollWidth > box.clientWidth + 1),
   );
 }
 

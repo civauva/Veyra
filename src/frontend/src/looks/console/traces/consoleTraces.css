@@ -1015,3 +1015,24 @@
   color: var(--muted);
   white-space: normal;
 }
+
+/* On a phone the dated start and the funnels leave little room, so the list's cells are tighter and Status fits. */
+@media (max-width: 719px) {
+  .tr-list-scroll .cn-table :is(th, td) {
+    padding-right: 8px;
+    padding-left: 8px;
+  }
+
+  .tr-list-scroll .cn-table th.tr-th {
+    padding-right: 20px;
+  }
+
+  .tr-list-scroll .tr-th-filter {
+    right: 2px;
+  }
+
+  /* The start may break between its day and its time, so the columns beside it keep their room. */
+  .tr-list-scroll .tr-start {
+    white-space: normal;
+  }
+}
