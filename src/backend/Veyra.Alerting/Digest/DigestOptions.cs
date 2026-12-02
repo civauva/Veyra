@@ -23,6 +23,9 @@ public sealed class DigestOptions
     /// <summary>Whether it counts the alerts raised and resolved, and names the longest open.</summary>
     public bool Alerts { get; set; } = true;
 
+    /// <summary>Whether it counts the issues that began or came back, and names the busiest (VEY-123).</summary>
+    public bool Issues { get; set; } = true;
+
     /// <summary>Whether it counts each job's runs and failures.</summary>
     public bool Jobs { get; set; } = true;
 

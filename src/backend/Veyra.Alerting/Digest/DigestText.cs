@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Veyra.Alerting.Issues;
 using Veyra.Alerting.Notifications;
 using Veyra.Core.Alerts;
 using Veyra.Core.Jobs;
@@ -14,6 +15,9 @@ internal static class DigestText
 {
     /// <summary>The most jobs with failures that are named one by one; the rest are counted.</summary>
     public const int MaxJobs = 10;
+
+    /// <summary>The most issues that are named one by one; the rest are counted.</summary>
+    public const int MaxIssues = 5;
 
     private static readonly CultureInfo _words = CultureInfo.InvariantCulture;
 
@@ -36,6 +40,11 @@ internal static class DigestText
         if (facts.Alerts is { } alerts)
         {
             AppendAlerts(body, alerts, facts.LongestOpen, week, publicUrl, zone);
+        }
+
+        if (facts.Issues is { } issues)
+        {
+            AppendIssues(body, issues, week, publicUrl);
         }
 
         if (facts.Jobs is { } jobs)
@@ -75,6 +84,11 @@ internal static class DigestText
         else if (facts.Alerts is not null && facts.LongestOpen.Count > 0)
         {
             parts.Add(Count(facts.LongestOpen.Count, "alert") + " still open");
+        }
+
+        if (facts.Issues is { New: > 0 } issues)
+        {
+            parts.Add(Count(issues.New, "new issue"));
         }
 
         if (failing > 0)
@@ -129,6 +143,58 @@ internal static class DigestText
         AppendLink(body, "Every alert of the week", Link(publicUrl, "alerts", week));
     }
 
+    // The issues that began or came back (VEY-123): how many of each, then the busiest, each linking to its page.
+    private static void AppendIssues(StringBuilder body, NewAndRegressedIssues issues, DigestWeek week, Uri? publicUrl)
+    {
+        body.Append("\nIssues\n");
+
+        if (issues.New == 0 && issues.Regressed == 0)
+        {
+            body.Append("No new issue, and none came back.\n");
+
+            return;
+        }
+
+        var parts = new List<string>();
+
+        if (issues.New > 0)
+        {
+            parts.Add(Count(issues.New, "new issue"));
+        }
+
+        if (issues.Regressed > 0)
+        {
+            parts.Add(issues.Regressed == 1
+                ? "1 issue came back after it was resolved"
+                : $"{Count(issues.Regressed, "issue")} came back after they were resolved");
+        }
+
+        body.Append(string.Join("; ", parts)).Append(".\n");
+
+        foreach (var item in issues.Busiest.Take(MaxIssues))
+        {
+            var issue = item.Issue;
+            var type = issue.Type[(issue.Type.LastIndexOf('.') + 1)..];
+            var at = issue.Function is { } function ? $", at {function}" : string.Empty;
+            var where = issue.Environment.Length > 0 ? $" ({issue.Environment})" : string.Empty;
+            var began = issue.FirstSeen >= week.From && issue.FirstSeen < week.To ? "new" : "came back";
+            var errors = Count((int)Math.Min(item.InRange, int.MaxValue), "error");
+            var link = Link(publicUrl, $"issues/{issue.Id.ToString(_words)}", null);
+
+            body.Append(_words, $"- {type} in {issue.Service}{at}{where}, {began}, {errors}")
+                .Append(link is null ? ".\n" : $": {link}\n");
+        }
+
+        var rest = issues.New + issues.Regressed - Math.Min(issues.Busiest.Count, MaxIssues);
+
+        if (rest > 0)
+        {
+            body.Append(_words, $"{Count(rest, "more issue")} began or came back.\n");
+        }
+
+        AppendLink(body, "Every issue of the week", Link(publicUrl, "issues", week));
+    }
+
     private static void AppendJobs(StringBuilder body, IReadOnlyList<JobSummary> jobs, DigestWeek week, Uri? publicUrl)
     {
         body.Append("\nJob runs\n");
@@ -150,8 +216,11 @@ internal static class DigestText
         {
             var share = job.Runs == 0 ? 0 : Math.Round(100.0 * job.Succeeded / job.Runs, MidpointRounding.AwayFromZero);
 
+            var link = Link(publicUrl, $"jobs/{JobIds.Encode(job.Job)}", week);
+
             body.Append(_words, $"{JobName(job.Job)}: {job.Succeeded:N0} of {Count(job.Runs, "run")} succeeded ")
-                .Append(_words, $"({share:0}%), {job.Failed:N0} failed.\n");
+                .Append(_words, $"({share:0}%), {job.Failed:N0} failed")
+                .Append(link is null ? ".\n" : $": {link}\n");
         }
 
         if (failing.Count > MaxJobs)

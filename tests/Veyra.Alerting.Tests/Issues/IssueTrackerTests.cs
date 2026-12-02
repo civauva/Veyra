@@ -143,6 +143,35 @@ public class IssueTrackerTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task ListNewAndRegressedAsync_Week_CountsAndListsOnlyIssuesThatBeganOrCameBackInIt()
+    {
+        await using var database = await AlertingDatabase.CreateAsync(postgres);
+        _records.Add(_noon.AddDays(-10));
+        _records.Add(_noon.AddDays(-10), type: "System.Exception", function: "Old.Thing");
+        await Tracker(database).RunAsync(default);
+        var store = Store(database);
+        var old = (await store.ListAsync(Window() with { From = _noon.AddDays(-11) }, default))
+            .Single(issue => issue.Issue.Type == "System.Exception");
+        await store.ChangeAsync(old.Issue.Id, IssueState.Resolved, Guid.NewGuid(), "Ana", default);
+
+        // The first only happens again, the second comes back after it was resolved, and a third begins.
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        _records.Add(_noon.AddMinutes(2));
+        _records.Add(_noon.AddMinutes(2), type: "System.Exception", function: "Old.Thing");
+        _records.Add(_noon.AddMinutes(2), type: "System.NullReferenceException", function: "Cart.Get");
+        _records.Add(_noon.AddMinutes(3), type: "System.NullReferenceException", function: "Cart.Get");
+        _clock.Advance(TimeSpan.FromMinutes(10));
+        await Tracker(database).RunAsync(default);
+
+        var week = await store.ListNewAndRegressedAsync(_noon.AddDays(-7), _noon.AddHours(1), 10, default);
+
+        Assert.Equal((1, 1), (week.New, week.Regressed));
+        Assert.Equal(
+            [("System.NullReferenceException", 2L), ("System.Exception", 1L)],
+            week.Busiest.Select(issue => (issue.Issue.Type, issue.InRange)));
+    }
+
+    [Fact]
     public async Task ListAsync_IssueFirstSeenInTheServicesLatestRelease_IsNewInIt()
     {
         await using var database = await AlertingDatabase.CreateAsync(postgres);

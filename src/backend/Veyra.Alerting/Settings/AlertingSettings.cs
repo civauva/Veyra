@@ -69,6 +69,7 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
         _prefix + "NPlusOne:Calls",
         _prefix + "NPlusOne:Findings",
         _prefix + "Digest:Alerts",
+        _prefix + "Digest:Issues",
         _prefix + "Digest:Jobs",
         _prefix + "Digest:Usage",
     ];
@@ -659,6 +660,7 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
                 SettingKind.Text,
                 digest.TimeZone),
             DigestBlock("Alerts", "Alerts", "The alerts raised and resolved per environment, and the longest open."),
+            DigestBlock("Issues", "Issues", "The issues that began or came back, and the busiest of them."),
             DigestBlock("Jobs", "Job runs", "Each job's runs, the ones that failed first."),
             DigestBlock("Usage", "Veyra itself", "How much disk the logs use, and how much telemetry arrived."),
         ];

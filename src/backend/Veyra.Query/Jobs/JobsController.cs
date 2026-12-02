@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Veyra.Core.Jobs;
 using Veyra.Core.Security;
 using Veyra.Query.Jobs.Api;
 using Veyra.Query.Metrics;

@@ -1,5 +1,6 @@
 using Veyra.Alerting.Alerts;
 using Veyra.Alerting.Digest;
+using Veyra.Alerting.Issues;
 using Veyra.Core.Alerts;
 using Veyra.Core.Jobs;
 using Veyra.Core.Telemetry;
@@ -20,7 +21,9 @@ public class DigestTextTests
     {
         var digest = DigestText.Compose(Busy(), _veyra, TimeZoneInfo.Utc);
 
-        Assert.Equal("Weekly digest, 23 Nov to 30 Nov 2026: 3 alerts raised, 1 job failing", digest.Subject);
+        Assert.Equal(
+            "Weekly digest, 23 Nov to 30 Nov 2026: 3 alerts raised, 2 new issues, 1 job failing",
+            digest.Subject);
         Assert.Contains("production: 2 alerts raised (1 warning), 1 resolved.", digest.Body, StringComparison.Ordinal);
         Assert.Contains("staging: 1 alert raised, 2 resolved.", digest.Body, StringComparison.Ordinal);
         Assert.Contains(
@@ -41,13 +44,52 @@ public class DigestTextTests
         var digest = DigestText.Compose(Busy(), _veyra, TimeZoneInfo.Utc);
 
         Assert.Contains(
-            "nightly-import on sql-01 (production): 5 of 7 runs succeeded (71%), 2 failed.",
+            "nightly-import on sql-01 (production): 5 of 7 runs succeeded (71%), 2 failed: "
+                + $"https://veyra.example.com/jobs/{JobIds.Encode(Job("nightly-import", 7, 2).Job)}"
+                + "?from=2026-11-23T08%3A00%3A00.000Z&to=2026-11-30T08%3A00%3A00.000Z",
             digest.Body,
             StringComparison.Ordinal);
         Assert.Contains("1 more job: every run succeeded.", digest.Body, StringComparison.Ordinal);
         Assert.True(
             digest.Body.IndexOf("nightly-import", StringComparison.Ordinal)
                 < digest.Body.IndexOf("1 more job", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Compose_Issues_CountTheNewAndTheReturned_AndNameTheBusiestWithTheirPages()
+    {
+        var digest = DigestText.Compose(Busy(), _veyra, TimeZoneInfo.Utc);
+
+        Assert.Contains(
+            "\nIssues\n2 new issues; 1 issue came back after it was resolved.\n",
+            digest.Body,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "- TimeoutException in orders, at Checkout.Pay (production), new, 120 errors: "
+                + "https://veyra.example.com/issues/42",
+            digest.Body,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "- InvalidOperationException in billing (production), came back, 1 error: https://veyra.example.com/issues/7",
+            digest.Body,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "Every issue of the week: https://veyra.example.com/issues?from=2026-11-23T08%3A00%3A00.000Z"
+                + "&to=2026-11-30T08%3A00%3A00.000Z",
+            digest.Body,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Compose_ManyIssues_NamesTheBusiestAndCountsTheRest()
+    {
+        var many = Enumerable.Range(1, 8).Select(id => Item(id, "System.TimeoutException", "orders", null, 9 - id)).ToList();
+
+        var digest = DigestText.Compose(Busy() with { Issues = new(8, 0, many) }, _veyra, TimeZoneInfo.Utc);
+
+        Assert.Contains("https://veyra.example.com/issues/5", digest.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("https://veyra.example.com/issues/6", digest.Body, StringComparison.Ordinal);
+        Assert.Contains("3 more issues began or came back.", digest.Body, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -65,22 +107,24 @@ public class DigestTextTests
     [Fact]
     public void Compose_QuietWeek_SaysSo()
     {
-        var facts = new DigestFacts(_week, [], [], [], null);
+        var facts = new DigestFacts(_week, [], [], [], null, new NewAndRegressedIssues(0, 0, []));
 
         var digest = DigestText.Compose(facts, _veyra, TimeZoneInfo.Utc);
 
         Assert.Equal("Weekly digest, 23 Nov to 30 Nov 2026: a quiet week", digest.Subject);
         Assert.Contains("No alert was raised, and none is open.", digest.Body, StringComparison.Ordinal);
         Assert.Contains("No job ran.", digest.Body, StringComparison.Ordinal);
+        Assert.Contains("No new issue, and none came back.", digest.Body, StringComparison.Ordinal);
         Assert.DoesNotContain("Veyra itself", digest.Body, StringComparison.Ordinal);
     }
 
     [Fact]
     public void Compose_BlockSwitchedOff_LeavesItOut()
     {
-        var digest = DigestText.Compose(Busy() with { Jobs = null }, _veyra, TimeZoneInfo.Utc);
+        var digest = DigestText.Compose(Busy() with { Jobs = null, Issues = null }, _veyra, TimeZoneInfo.Utc);
 
         Assert.DoesNotContain("Job runs", digest.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("Issues", digest.Body, StringComparison.Ordinal);
         Assert.Equal("Weekly digest, 23 Nov to 30 Nov 2026: 3 alerts raised", digest.Subject);
     }
 
@@ -118,7 +162,39 @@ public class DigestTextTests
             Job("backup-all", runs: 7, failed: 0),
             Job("nightly-import", runs: 7, failed: 2),
         ],
-        new DigestUsage(2_254_857_830, 10L << 30, 1_200_000, 3_400, 20_000_000));
+        new DigestUsage(2_254_857_830, 10L << 30, 1_200_000, 3_400, 20_000_000),
+        new NewAndRegressedIssues(
+            2,
+            1,
+            [
+                Item(42, "System.TimeoutException", "orders", "Checkout.Pay", 120),
+                Item(7, "System.InvalidOperationException", "billing", null, 1, regressed: true),
+            ]));
+
+    private static IssueListItem Item(long id, string type, string service, string? function, long errors, bool regressed = false) => new(
+        new Issue(
+            id,
+            "production",
+            new string('a', 32),
+            service,
+            type,
+            function,
+            "The operation timed out.",
+            regressed ? _week.From.AddDays(-30) : _week.From.AddDays(2),
+            _week.To.AddHours(-1),
+            null,
+            null,
+            errors,
+            IssueState.Open,
+            null,
+            null,
+            null,
+            regressed ? _week.From.AddDays(3) : null,
+            null),
+        errors,
+        1,
+        [],
+        false);
 
     private static JobSummary Job(string name, int runs, int failed) => new(
         new JobKey(

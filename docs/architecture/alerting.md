@@ -298,15 +298,18 @@ message is sent again when its lease runs out. The decision and its alternatives
 ### The weekly digest
 
 Once a week Veyra emails a digest to the email channels whose **Weekly digest** switch is on
-([ADR 0037](../adr/0037-weekly-digest.md)). It covers the seven days before it is due and has three parts, each with
+([ADR 0037](../adr/0037-weekly-digest.md)). It covers the seven days before it is due and has four parts, each with
 its switch on Settings, under Notifications and email:
 
 - **Alerts**: per environment, raised (and how many reached warning) and resolved, and the three open longest.
-- **Job runs**: the jobs that failed, with their share of successful runs, and a count of the rest.
+- **Issues** (VEY-123): how many issues began in the week and how many came back after being resolved (ADR 0036),
+  and the five busiest of them, each with its errors of the week and a link to its page.
+- **Job runs**: the jobs that failed, with their share of successful runs and a link to each job's page on the week,
+  and a count of the rest.
 - **Veyra itself**: the disk the logs use against their budget, and the telemetry received.
 
-Lines link to the alert, the Alerts screen, or the Jobs screen with the week as the time range, when Veyra's address is
-set. It goes out on the day and hour set on Settings, in its time zone: Monday at 08:00 UTC by default. A digest more
+Lines link to the alert, the issue, the job, or the Alerts, Issues, and Jobs screens with the week as the time range,
+when Veyra's address is set. It goes out on the day and hour set on Settings, in its time zone: Monday at 08:00 UTC by default. A digest more
 than a day late is skipped. It is stored once per week, so two Veyra instances send it once, and its deliveries are
 retried as alert messages are. Settings, under Notifications and email, previews it for the last seven days.
 
@@ -480,6 +483,7 @@ SMTP server (`VEYRA_PUBLIC_URL`, `VEYRA_SMTP_*` in `deploy/.env`) as first value
 | `Veyra:Alerting:Digest:Hour` | `8` | The hour it goes out, from 0 to 23 |
 | `Veyra:Alerting:Digest:TimeZone` | `UTC` | The IANA time zone of the day and the hour, such as `Europe/Berlin` |
 | `Veyra:Alerting:Digest:Alerts` | `true` | Whether it counts the week's alerts |
+| `Veyra:Alerting:Digest:Issues` | `true` | Whether it counts the issues that began or came back |
 | `Veyra:Alerting:Digest:Jobs` | `true` | Whether it counts each job's runs |
 | `Veyra:Alerting:Digest:Usage` | `true` | Whether it says what Veyra keeps and received |
 | `Veyra:Alerting:Notifications:SendTimeout` | `00:00:10` | How long one try may take |

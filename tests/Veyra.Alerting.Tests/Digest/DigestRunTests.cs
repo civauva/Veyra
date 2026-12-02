@@ -3,6 +3,7 @@ using Microsoft.Extensions.Time.Testing;
 using Npgsql;
 using Veyra.Alerting.Alerts;
 using Veyra.Alerting.Digest;
+using Veyra.Alerting.Issues;
 using Veyra.Alerting.Notifications;
 using Veyra.Alerting.Tests.Notifications;
 using Veyra.Core.Alerts;
@@ -92,7 +93,11 @@ public class DigestRunTests(PostgresFixture postgres)
         NullLogger<DigestRun>.Instance);
 
     private static DigestBuilder Builder(NpgsqlDataSource database, IJobRuns jobs) =>
-        new(new AlertStore(database), new TestOptionsMonitor<AlertingOptions>(new AlertingOptions()), jobs);
+        new(
+            new AlertStore(database),
+            new IssueStore(database, TimeProvider.System),
+            new TestOptionsMonitor<AlertingOptions>(new AlertingOptions()),
+            jobs);
 
     private static async Task<NotificationChannel> AddAsync(NpgsqlDataSource database, NotificationChannel channel) =>
         await new ChannelStore(database).InsertAsync(channel, CancellationToken.None);

@@ -150,6 +150,56 @@ internal sealed class IssueStore(NpgsqlDataSource dataSource, TimeProvider clock
             .ToList();
     }
 
+    /// <summary>
+    /// Counts the issues that began in a window or came back in it after being resolved, and lists the busiest of both,
+    /// for the weekly digest (VEY-123). Both kinds were seen in the window, so the read starts from the issues seen
+    /// since its start, as the list does.
+    /// </summary>
+    /// <param name="from">The start of the window.</param>
+    /// <param name="to">Its end.</param>
+    /// <param name="limit">The most issues to list.</param>
+    /// <param name="cancellationToken">Cancels the queries.</param>
+    /// <returns>How many began, how many came back, and the busiest.</returns>
+    public async Task<NewAndRegressedIssues> ListNewAndRegressedAsync(
+        DateTimeOffset from,
+        DateTimeOffset to,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        const string Began = "i.first_seen >= $1 AND i.first_seen < $2";
+        const string CameBack = "i.regressed_at >= $1 AND i.regressed_at < $2";
+        const string Where = $"i.last_seen >= $1 AND (({Began}) OR ({CameBack}))";
+
+        await using var count = dataSource.CreateCommand();
+        AddWindow(count, from, to);
+        count.CommandText =
+            $"SELECT count(*) FILTER (WHERE {Began})::int, count(*) FILTER (WHERE {CameBack})::int "
+            + $"FROM alerting.issue i WHERE {Where}";
+
+        int began;
+        int cameBack;
+
+        await using (var reader = await count.ExecuteReaderAsync(cancellationToken))
+        {
+            await reader.ReadAsync(cancellationToken);
+            began = reader.GetInt32(0);
+            cameBack = reader.GetInt32(1);
+        }
+
+        await using var list = dataSource.CreateCommand();
+        AddWindow(list, from, to);
+        list.Parameters.AddWithValue(limit);
+        list.CommandText = $"{Select(Where)} ORDER BY in_range DESC, i.id DESC LIMIT $3";
+
+        var rows = await ReadRowsAsync(list, cancellationToken);
+
+        return new NewAndRegressedIssues(
+            began,
+            cameBack,
+            rows.Select(row => new IssueListItem(row.Issue, row.InRange, row.Users, Flat(from, to), row.NewInRelease))
+                .ToList());
+    }
+
     /// <summary>Finds an issue with its figures of a window and its routes.</summary>
     /// <param name="id">The issue's ID.</param>
     /// <param name="query">The window; its filters are not used.</param>

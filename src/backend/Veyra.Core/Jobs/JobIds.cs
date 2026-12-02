@@ -1,17 +1,33 @@
 using System.Buffers.Text;
 using System.Text.Json;
 using Veyra.Core.Alerts;
-using Veyra.Core.Jobs;
 using Veyra.Core.Telemetry;
 
-namespace Veyra.Query.Jobs;
+namespace Veyra.Core.Jobs;
 
 /// <summary>
 /// A job's ID in the API (ADR 0027): its source, environment, block, and name as a JSON array, in URL-safe base64. It
-/// is opaque to the screens, the same every time, and needs no table of its own, because the job is its identity.
+/// is opaque to the screens, the same every time, and needs no table of its own, because the job is its identity. It
+/// lives in Core because more than one module names a job: the Query module's job pages, and the weekly digest that
+/// links to them (VEY-123).
 /// </summary>
-internal static class JobIds
+public static class JobIds
 {
+    /// <summary>The name of a source, as the API and the IDs write it.</summary>
+    /// <param name="source">The source.</param>
+    /// <returns><c>trace</c> or <c>sqlagent</c>.</returns>
+    public static string SourceName(JobSource source) => source == JobSource.SqlAgent ? "sqlagent" : "trace";
+
+    /// <summary>Reads the name of a source, in any case.</summary>
+    /// <param name="name"><c>trace</c> or <c>sqlagent</c>.</param>
+    /// <returns>The source, or null for any other name.</returns>
+    public static JobSource? SourceOf(string? name) => name?.ToLowerInvariant() switch
+    {
+        "trace" => JobSource.Trace,
+        "sqlagent" => JobSource.SqlAgent,
+        _ => null,
+    };
+
     /// <summary>The ID of a job.</summary>
     /// <param name="job">The job.</param>
     /// <returns>The ID, which holds only letters, digits, <c>-</c>, and <c>_</c>.</returns>
@@ -19,7 +35,7 @@ internal static class JobIds
     {
         ArgumentNullException.ThrowIfNull(job);
 
-        string?[] parts = [JobText.Source(job.Source), job.Environment, job.Block.Name, job.Name];
+        string?[] parts = [SourceName(job.Source), job.Environment, job.Block.Name, job.Name];
 
         return Base64Url.EncodeToString(JsonSerializer.SerializeToUtf8Bytes(parts));
     }
@@ -49,7 +65,7 @@ internal static class JobIds
         }
 
         if (parts is not [{ } source, var environment, { } block, { } name]
-            || JobText.SourceOf(source) is not { } known)
+            || SourceOf(source) is not { } known)
         {
             return false;
         }

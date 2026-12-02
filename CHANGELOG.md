@@ -15,6 +15,10 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
   all. It covers the Overview, the service, host, and database pages, a SQL Server's overview, and the panel beside
   City's map. Customize still shows every tile.
 
+- The weekly digest counts the issues that began or came back after being resolved, and names the five busiest
+  with a link to each. Its own switch is on Settings, under Notifications and email.
+- Each failing job in the weekly digest links to its page, on the week.
+
 ### Changed
 
 - SQL Server template 0.3.2: the execution plans the agent sends no longer carry the values they were compiled with,

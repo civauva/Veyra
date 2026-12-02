@@ -1,3 +1,4 @@
+using Veyra.Alerting.Issues;
 using Veyra.Core.Alerts;
 using Veyra.Core.Jobs;
 
@@ -9,9 +10,11 @@ namespace Veyra.Alerting.Digest;
 /// <param name="LongestOpen">The alerts still open at the week's end, longest open first, at most three.</param>
 /// <param name="Jobs">Each job's runs over the week.</param>
 /// <param name="Usage">What Veyra keeps and received.</param>
+/// <param name="Issues">The issues that began or came back over the week (VEY-123).</param>
 internal sealed record DigestFacts(
     DigestWeek Week,
     IReadOnlyList<DigestAlertCount>? Alerts,
     IReadOnlyList<AlertState> LongestOpen,
     IReadOnlyList<JobSummary>? Jobs,
-    DigestUsage? Usage);
+    DigestUsage? Usage,
+    NewAndRegressedIssues? Issues = null);
