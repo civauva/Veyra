@@ -241,6 +241,8 @@ export const prodDetails: IntegrationDetails = {
     login: "veyra_monitor",
     authentication: "sql",
     loginLacks: [],
+    platform: "SqlServer",
+    database: null,
   },
   collector: {
     agentId: "a2",

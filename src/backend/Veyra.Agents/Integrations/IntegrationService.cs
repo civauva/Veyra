@@ -192,7 +192,9 @@ internal sealed class IntegrationService(
             template.MinimumSqlServer,
             server.Authentication == SqlServerAuthentication.Integrated ? null : server.Login,
             server.Authentication,
-            await LoginLacksAsync(block, now, cancellationToken));
+            await LoginLacksAsync(block, now, cancellationToken),
+            server.Platform,
+            server.Database);
     }
 
     // The permissions the login lacked at the agent's last check, from the permissions read's metric.

@@ -2964,6 +2964,10 @@ export interface IntegrationDetails {
     authentication: SqlServerAuthentication;
     /** The permissions the login lacks; empty when none. */
     loginLacks: string[];
+    /** The kind of SQL Server, so the grants script fits it: an Azure SQL Database has a contained user. */
+    platform: SqlServerPlatform;
+    /** The database an Azure SQL Database is read in; null for the other kinds. */
+    database: string | null;
   };
   /** The agent's Collector, from OpAMP. */
   collector: {

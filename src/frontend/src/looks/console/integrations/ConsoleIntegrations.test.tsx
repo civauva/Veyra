@@ -86,6 +86,19 @@ describe("Console integrations for a person who may only read them (ADR 0047)", 
     expect(screen.queryByRole("button", { name: "Validate now" })).not.toBeInTheDocument();
   });
 
+  it("ConsoleIntegration_AzureSqlDatabase_GivesTheDatabasesGrantsNotTheServers", async () => {
+    vi.mocked(api.sqlServerIntegration).mockResolvedValue({
+      ...prodDetails,
+      package: { ...prodDetails.package, platform: "AzureSqlDatabase", database: "orders" },
+    });
+    renderAs(viewer, `/integrations/sqlserver/${prodDetails.integration.id}?tab=permissions`);
+
+    const script = await screen.findByLabelText("Grants script");
+    expect(script).toHaveTextContent("-- Run this in the database orders");
+    expect(script).toHaveTextContent("GRANT VIEW DATABASE STATE TO [veyra_monitor];");
+    expect(script).not.toHaveTextContent("USE msdb");
+  });
+
   it("ConsoleIntegration_ViewOnly_ShowsTheModulesSwitchedOffWithoutSave", async () => {
     renderAs(viewer, `/integrations/sqlserver/${prodDetails.integration.id}?tab=configuration`);
 

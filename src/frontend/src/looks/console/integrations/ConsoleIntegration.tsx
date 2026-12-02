@@ -697,16 +697,18 @@ function Permissions({ details }: { details: IntegrationDetails }) {
           </ul>
         )}
         <p className="ig-text">
-          Run this in SQL Server Management Studio as an administrator to give the login every grant again. It changes
-          nothing for grants it already has.
+          {pack.platform === "AzureSqlDatabase"
+            ? `Run this in the database ${pack.database ?? ""}, connected as its administrator, to give the user every grant again. It changes nothing for grants it already has.`
+            : "Run this in SQL Server Management Studio as an administrator to give the login every grant again. It changes nothing for grants it already has."}
         </p>
         <ScriptBlock
           label="Grants script"
           text={sqlServerScript({
-            platform: "SqlServer",
+            platform: pack.platform,
             authentication: pack.authentication,
-            login: pack.login,
+            login: pack.login ?? "",
             password: "",
+            database: pack.database ?? undefined,
             part: "grants",
           })}
         />

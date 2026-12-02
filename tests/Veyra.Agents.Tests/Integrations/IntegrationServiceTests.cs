@@ -160,6 +160,31 @@ public class IntegrationServiceTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task DetailAsync_AzureSqlDatabase_SaysItsKindAndDatabase_SoItsGrantsFitIt()
+    {
+        await using var database = await AgentsDatabase.CreateAsync(postgres);
+        await SeedAgentAsync(database);
+        var server = await Servers(database).AddAsync(
+            new SqlServerInput(
+                "orders-db",
+                "orders.database.windows.net",
+                1433,
+                "production",
+                null,
+                "veyra_monitor",
+                "Server-Horse-1",
+                SqlServerEncryption.Required,
+                Platform: SqlServerPlatform.AzureSqlDatabase,
+                Database: "orders"),
+            FakeMonitoringHistory.Admin,
+            default);
+
+        var package = (await Service(database).DetailAsync(server.Id, Window(), default))!.Package;
+
+        Assert.Equal((SqlServerPlatform.AzureSqlDatabase, "orders"), (package.Platform, package.Database));
+    }
+
+    [Fact]
     public async Task DetailAsync_NextSteps_SayWhatTheInstallationStillLacks()
     {
         await using var database = await AgentsDatabase.CreateAsync(postgres);

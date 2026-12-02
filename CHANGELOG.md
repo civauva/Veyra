@@ -8,6 +8,10 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+### Fixed
+
+- An Azure SQL Database's integration page gives the grants for its database, not a server's.
+
 ## [0.5.20] - 2026-12-02
 
 Empty panels hide, the login script comes before the connection test, plans leave without their values, and the

@@ -17,6 +17,10 @@ namespace Veyra.Agents.Api;
 /// <param name="Login">The login; <see langword="null"/> for integrated authentication.</param>
 /// <param name="Authentication">How the agent signs in.</param>
 /// <param name="LoginLacks">The permissions the login lacked at the agent's last check.</param>
+/// <param name="Platform">
+/// The kind of SQL Server, so the grants script fits it: an Azure SQL Database has a contained user (VEY-129).
+/// </param>
+/// <param name="Database">The database an Azure SQL Database is read in; <see langword="null"/> for the others.</param>
 public sealed record PackageResponse(
     string Name,
     string Version,
@@ -29,4 +33,6 @@ public sealed record PackageResponse(
     string MinimumSqlServer,
     string? Login,
     SqlServerAuthentication Authentication,
-    IReadOnlyList<string> LoginLacks);
+    IReadOnlyList<string> LoginLacks,
+    SqlServerPlatform Platform,
+    string? Database);

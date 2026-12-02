@@ -2418,7 +2418,8 @@ order: `[{ "id": "core", "name": "Core", "description": "…", "defaultIntervalS
     "name": "veyra-sqlserver-integration", "version": "0.2.1", "latestVersion": "0.2.1", "previousVersion": "0.2.0",
     "setAt": "2026-11-26T09:00:00Z", "setBy": "Dana Kim", "collectorVersion": "0.140.1",
     "collectorCompatibility": "otelcol-contrib 0.140", "minimumSqlServer": "SQL Server 2019",
-    "login": "veyra_monitor", "authentication": "sql", "loginLacks": ["VIEW SERVER STATE"]
+    "login": "veyra_monitor", "authentication": "sql", "loginLacks": ["VIEW SERVER STATE"],
+    "platform": "SqlServer", "database": null
   },
   "collector": {
     "agentId": "0195…", "agentName": "Built in", "healthy": true, "startedAt": "2026-11-26T06:00:00Z",
@@ -2436,7 +2437,8 @@ order: `[{ "id": "core", "name": "Core", "description": "…", "defaultIntervalS
 
 - `previousVersion` is the version Roll back moves to, `null` when the server is on it. `setBy` is `null` for Veyra
   itself. `login` is `null` for integrated authentication. `loginLacks` is what the permissions read reported missing
-  in the last 15 minutes.
+  in the last 15 minutes. `platform` is the kind of SQL Server, and `database` the database an Azure SQL Database is
+  read in (`null` for the others), so the grants script fits the server.
 - `collector` comes from the agent's OpAMP reports; `startedAt` is its health's start time. `configState` is
   `applied`, `applying`, `failed`, or `unknown`.
 - `validation.lastProbe` is the server's latest probe of the last day, shaped like `GET …/probes/{id}`.
