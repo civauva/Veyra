@@ -61,7 +61,7 @@ export function ContainerPanel({ host, containers, restarting, range }: Containe
   }, [picked]);
 
   return (
-    <section className="metric-panel wide container-panel" aria-labelledby="host-containers">
+    <section data-panel className="metric-panel wide container-panel" aria-labelledby="host-containers">
       <div className="metric-panel-head">
         <PanelName id="host-containers" name="Containers">
           The Docker containers on this host, from the Collector&apos;s docker_stats receiver: CPU over the last 5

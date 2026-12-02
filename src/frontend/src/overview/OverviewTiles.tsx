@@ -535,7 +535,11 @@ export function PipelinesTable({ pipelines, to }: { pipelines: NonNullable<Overv
   const now = Date.parse(to);
 
   if (pipelines.length === 0) {
-    return <p className="ov-empty">No job ran in the time range.</p>;
+    return (
+      <p className="ov-empty" data-panel-empty>
+        No job ran in the time range.
+      </p>
+    );
   }
 
   return (
@@ -590,7 +594,19 @@ export function CollectorsTable({ collectors, to }: { collectors: Overview["coll
   const now = Date.parse(to);
 
   if (collectors === null) {
-    return <p className="ov-empty">Agents are listed for Admins, on Settings → Agents.</p>;
+    return (
+      <p className="ov-empty" data-panel-empty>
+        Agents are listed for Admins, on Settings → Agents.
+      </p>
+    );
+  }
+
+  if (collectors.length === 0) {
+    return (
+      <p className="ov-empty" data-panel-empty>
+        No agent is set up yet. Add one on Settings → Agents.
+      </p>
+    );
   }
 
   return (

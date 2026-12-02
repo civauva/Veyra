@@ -24,6 +24,7 @@ internal static class AccessResponses
         new LookResponse(user.Look, options.DefaultLook, options.PeopleChooseLook))
     {
         MayReadAudit = access.May(AccessArea.AuditTrail, AreaLevel.View),
+        ShowEmptyPanels = user.ShowEmptyPanels,
         Access = TeamResponses.Access(access),
     };
 

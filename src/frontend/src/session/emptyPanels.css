@@ -1,0 +1,68 @@
+/* Hide empty panels, or show them all (ADR 0054). */
+
+/* A panel whose whole read has nothing in the range, while the dashboard hides empty panels. */
+[data-panels="hide"] [data-panel]:has([data-panel-empty]) {
+  display: none !important;
+}
+
+/* The switch: two icons side by side, the one in effect raised, as the Simple and Advanced toggle. */
+.panels-toggle {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--chip);
+}
+
+.panels-toggle button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.panels-toggle button:hover {
+  color: var(--fg);
+}
+
+.panels-toggle button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.panels-toggle button[aria-pressed="true"] {
+  background: var(--panel);
+  color: var(--accent);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+
+.panels-toggle svg rect {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+}
+
+/* The place an empty panel would take: dashed, as a gap in the grid. */
+.panels-toggle svg .panels-toggle-gap {
+  stroke-dasharray: 1.6 1.4;
+  opacity: 0.7;
+}
+
+/* The line that says how many empty panels are hidden. */
+.panels-hidden {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}

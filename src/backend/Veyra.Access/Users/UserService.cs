@@ -52,6 +52,14 @@ internal sealed partial class UserService(
         return await store.SetTimeZoneAsync(id, timeZone, cancellationToken);
     }
 
+    /// <summary>Sets whether a person's dashboards show the panels that have nothing in the range (ADR 0054).</summary>
+    /// <param name="id">The person's ID.</param>
+    /// <param name="showEmpty">True to show every panel, false to hide the empty ones.</param>
+    /// <param name="cancellationToken">Cancels the update.</param>
+    /// <returns>Whether the person exists.</returns>
+    public Task<bool> SetShowEmptyPanelsAsync(Guid id, bool showEmpty, CancellationToken cancellationToken) =>
+        store.SetShowEmptyPanelsAsync(id, showEmpty, cancellationToken);
+
     /// <summary>
     /// Sets the look of the app a person picked (ADR 0021), unless an Admin set one look for everyone.
     /// </summary>

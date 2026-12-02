@@ -166,7 +166,7 @@ export function SqlOverviewTab({ overview, backups, alerts, onTab }: SqlOverview
       </section>
 
       <div className="sq-row sq-row-main">
-        <section className="cn-card" aria-labelledby="sq-performance">
+        <section data-panel className="cn-card" aria-labelledby="sq-performance">
           <header>
             <CardTitle id="sq-performance" icon="activity" title="Performance" subtitle="CPU, memory & waits" />
             <HelpTip label="Instance performance">
@@ -177,6 +177,7 @@ export function SqlOverviewTab({ overview, backups, alerts, onTab }: SqlOverview
           <div className="sq-chart">
             <LineChart
               title="CPU and memory"
+              marksPanel={overview.performance.waitMsPerSecond.every((value) => value === null)}
               format={(value) => `${Math.round(value * 100)}%`}
               max={1}
               height={200}
@@ -211,7 +212,7 @@ export function SqlOverviewTab({ overview, backups, alerts, onTab }: SqlOverview
             </div>
           </div>
         </section>
-        <section className="cn-card advanced-only" aria-labelledby="sq-counters">
+        <section data-panel className="cn-card advanced-only" aria-labelledby="sq-counters">
           <header>
             <h2 id="sq-counters">Core counters</h2>
             <HelpTip label="Core counters">
@@ -301,7 +302,7 @@ export function Waits({ overview, onMore }: { overview: ServerOverview; onMore?:
   const types = overview.waits.types;
 
   return (
-    <section id="sq-waits-card" className="cn-card advanced-only" aria-labelledby="sq-waits" tabIndex={-1}>
+    <section id="sq-waits-card" data-panel className="cn-card advanced-only" aria-labelledby="sq-waits" tabIndex={-1}>
       <header>
         <CardTitle id="sq-waits" icon="clock" title="Waits" subtitle="Where the time goes" />
         <HelpTip label="Top wait types">
@@ -310,7 +311,9 @@ export function Waits({ overview, onMore }: { overview: ServerOverview; onMore?:
         </HelpTip>
       </header>
       {types.length === 0 ? (
-        <p className="cn-empty">Nothing waited in the range.</p>
+        <p className="cn-empty" data-panel-empty>
+          Nothing waited in the range.
+        </p>
       ) : (
         <div className="sq-waits">
           <Donut
@@ -356,7 +359,7 @@ function BackupsPanel({ backups, onMore }: { backups: ServerBackups | null; onMo
   const overdue = backups?.freshness.filter((one) => one.state === "warning" || one.state === "caution").length ?? 0;
 
   return (
-    <section className="cn-card" aria-labelledby="sq-backups">
+    <section data-panel className="cn-card" aria-labelledby="sq-backups">
       <header>
         <CardTitle id="sq-backups" icon="archive" title="Backups" subtitle="History & status" />
         <HelpTip label="Backups">
@@ -368,7 +371,7 @@ function BackupsPanel({ backups, onMore }: { backups: ServerBackups | null; onMo
       {!backups ? (
         <p className="cn-empty">Reading the backup history…</p>
       ) : backups.selfManaged ? (
-        <p className="cn-empty">
+        <p className="cn-empty" data-panel-empty>
           This platform backs up its databases by itself, so there is no backup history to read.
         </p>
       ) : (
@@ -438,7 +441,7 @@ function BlockingPanel({ overview, onMore }: { overview: ServerOverview; onMore(
   const blocked = chains.reduce((sum, chain) => sum + chain.blockedCount, 0);
 
   return (
-    <section className="cn-card" aria-labelledby="sq-blocking">
+    <section data-panel className="cn-card" aria-labelledby="sq-blocking">
       <header>
         <CardTitle id="sq-blocking" icon="lock" title="Blocking" subtitle="Sessions & locks" />
         <HelpTip label="Blocking">
@@ -503,7 +506,7 @@ function StoragePanel({ overview, onMore }: { overview: ServerOverview; onMore()
   const fullest = [...storage.volumes].sort((a, b) => a.freeRatio - b.freeRatio)[0];
 
   return (
-    <section className="cn-card" aria-labelledby="sq-storage">
+    <section data-panel className="cn-card" aria-labelledby="sq-storage">
       <header>
         <CardTitle id="sq-storage" icon="disk" title="Storage" subtitle="Size & growth" />
         <HelpTip label="Storage">
@@ -553,7 +556,7 @@ function StoragePanel({ overview, onMore }: { overview: ServerOverview; onMore()
 /** Each database with its files, growth, recovery model, and state. */
 function Inventory({ overview }: { overview: ServerOverview }) {
   return (
-    <section className="cn-card advanced-only" aria-labelledby="sq-inventory">
+    <section data-panel className="cn-card advanced-only" aria-labelledby="sq-inventory">
       <header>
         <h2 id="sq-inventory">Database inventory</h2>
         <HelpTip label="Database inventory">
@@ -611,7 +614,7 @@ function Inventory({ overview }: { overview: ServerOverview }) {
 /** The server's open alerts, and which monitoring areas deliver data. */
 function CoverageAndAlerts({ overview, alerts }: { overview: ServerOverview; alerts: AlertListItem[] | null }) {
   return (
-    <section className="cn-card advanced-only" aria-labelledby="sq-coverage">
+    <section data-panel className="cn-card advanced-only" aria-labelledby="sq-coverage">
       <header>
         <h2 id="sq-coverage">Alerts and coverage</h2>
         <HelpTip label="Alerts and coverage">

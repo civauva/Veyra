@@ -630,4 +630,60 @@ describe("MetricsScreen", () => {
     expect(await screen.findByText("No host or service matches “nobody”.")).toBeVisible();
     expect(screen.queryByText("No metrics yet")).not.toBeInTheDocument();
   });
+  it("marks a service's empty panels, hides them, and says how many (VEY-160)", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    vi.mocked(api.serviceMetrics).mockResolvedValue({
+      ...serviceMetrics,
+      latency: [],
+      requests: [],
+      routes: [],
+      slowestRoutes: [],
+    });
+    renderAt("/metrics/services/payments-gateway?environment=production");
+
+    const empty = async (name: string) =>
+      (await screen.findByRole("region", { name })).closest("[data-panel]")?.querySelector("[data-panel-empty]");
+
+    for (const name of ["Latency", "Requests", "Routes", "Where requests spend their time", "N+1 findings"]) {
+      await waitFor(async () => expect(await empty(name), name).toBeTruthy());
+    }
+    expect(screen.getByRole("main")).toHaveAttribute("data-panels", "hide");
+    expect(screen.getByRole("group", { name: "Empty panels" })).toBeInTheDocument();
+    expect(await screen.findByText(/empty panels hidden/)).toBeInTheDocument();
+  });
+
+  it("keeps a service's panels with data unmarked (VEY-160)", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    renderAt("/metrics/services/payments-gateway?environment=production");
+
+    const latency = await screen.findByRole("region", { name: "Latency" });
+
+    expect(latency.closest("[data-panel]")?.querySelector("[data-panel-empty]")).toBeNull();
+    expect(
+      screen.getByRole("region", { name: "Routes" }).closest("[data-panel]")?.querySelector("[data-panel-empty]"),
+    ).toBeNull();
+  });
+
+  it("marks a host's empty panels and hides them (VEY-160)", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    vi.mocked(api.hostMetrics).mockResolvedValue({
+      ...hostMetrics,
+      cpu: [],
+      memory: [],
+      disks: [],
+      network: [],
+      diskIo: [],
+      load: [],
+      containers: [],
+    });
+    renderAt("/metrics/hosts/web-01");
+
+    const empty = async (name: string) =>
+      (await screen.findByRole("region", { name })).closest("[data-panel]")?.querySelector("[data-panel-empty]");
+
+    for (const name of ["CPU", "Memory", "Network", "Disk I/O", "Disks"]) {
+      await waitFor(async () => expect(await empty(name), name).toBeTruthy());
+    }
+    expect(screen.getByRole("main")).toHaveAttribute("data-panels", "hide");
+  });
 });

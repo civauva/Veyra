@@ -39,7 +39,13 @@ export function ProgramsPanel({ programs, advanced }: ProgramsPanelProps) {
   useHashPulse("host-programs", section, true);
 
   return (
-    <section className="metric-panel wide" id="host-programs" ref={section} aria-labelledby="host-programs-name">
+    <section
+      data-panel
+      className="metric-panel wide"
+      id="host-programs"
+      ref={section}
+      aria-labelledby="host-programs-name"
+    >
       <div className="metric-panel-head">
         <PanelName id="host-programs-name" name="Programs by memory">
           Each program&apos;s processes added up under its name: the memory it uses now, its share of all CPUs over the

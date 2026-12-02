@@ -1262,6 +1262,8 @@ export const api = {
 
   /** Keeps the look the person picked, or clears it with null for the instance's default (VEY-71). */
   setLook: (look: LookId | null) => request<undefined>("/api/v1/account/look", { method: "PUT", body: { look } }),
+  setEmptyPanels: (showEmpty: boolean) =>
+    request<undefined>("/api/v1/account/panels", { method: "PUT", body: { showEmpty } }),
 
   /** The people a search and a chip keep, with every figure the Users screen shows (VEY-67). */
   listUsers: (choices: UserListChoices, signal?: AbortSignal) => {

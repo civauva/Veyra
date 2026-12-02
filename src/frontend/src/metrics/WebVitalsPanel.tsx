@@ -89,7 +89,7 @@ export function WebVitalsPanel({ service, environment, range, advanced }: WebVit
           })}
       </dl>
       {advanced && data.pages.length > 0 && (
-        <section className="metric-panel wide" aria-labelledby="service-web-vitals-pages">
+        <section data-panel className="metric-panel wide" aria-labelledby="service-web-vitals-pages">
           <div className="metric-panel-head">
             <PanelName id="service-web-vitals-pages" name="Pages">
               The pages with the most page loads in the range, at most 50, each with its vitals at the 75th percentile.

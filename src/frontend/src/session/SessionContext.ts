@@ -39,6 +39,13 @@ export interface SessionValue {
    */
   setLook(look: LookId | null): Promise<void>;
   /**
+   * Hides the panels that have nothing in the range, or shows them all, on every dashboard (ADR 0054). The session
+   * changes at once; the account keeps the choice, except during View as, when it lasts for the preview.
+   *
+   * @param showEmpty - True to show every panel, false to hide the empty ones.
+   */
+  setShowEmptyPanels(showEmpty: boolean): Promise<void>;
+  /**
    * Starts a read-only preview as another person (ADR 0047): the session becomes theirs, so the whole app renders as
    * they see it. Throws an ApiError the screen can show.
    *

@@ -126,6 +126,7 @@ see everything.
 | `POST /api/v1/account/sessions/end-others` | Viewer | Ends every other session of yours |
 | `PUT /api/v1/account/time-zone` | Viewer | Keeps the time zone your screens show times in, or clears it |
 | `PUT /api/v1/account/look` | Viewer | Keeps the look of the app you picked, or clears it |
+| `PUT /api/v1/account/panels` | Viewer | Hides the empty panels on your dashboards, or shows them all |
 | `GET /api/v1/about` | Viewer | The running version and the build of the app it serves (ADR 0030) |
 | `GET /api/v1/about/releases` | Viewer | The release notes, newest first |
 | `GET /api/v1/views` | Viewer | Your saved views of a screen, and those others shared |
@@ -1801,6 +1802,19 @@ every device. The looks are `forecast`, `console`, and `city` (ADR 0053).
 - `null` clears the choice, so the default look is used again.
 - `204` when kept; `400` with a problem when the look is not one of the looks; `403` with a problem when an Admin
   set one look for everyone.
+
+## Empty panels: `PUT /api/v1/account/panels`
+
+Whether the signed-in person's dashboards hide the panels that have nothing in the range, or show them all (VEY-160,
+ADR 0054). It is one choice for every dashboard, kept on the account. `GET /api/v1/session` answers it as
+`showEmptyPanels`; it is `false`, so empty panels are hidden, until the person shows them all.
+
+```json
+{ "showEmpty": true }
+```
+
+- `204` when kept. During View as (ADR 0047) the preview refuses it with `403`, and the app keeps the choice for the
+  preview only.
 
 ### Single sign-on: `/api/v1/session/provider`
 

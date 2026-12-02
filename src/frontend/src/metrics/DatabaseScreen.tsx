@@ -1,3 +1,5 @@
+import { useRef } from "react";
+
 import { useShell } from "../app/shellContext";
 import { useParams, useSearchParams } from "react-router";
 
@@ -6,6 +8,7 @@ import type { AlertListItem, BlockHealth, ChartLine, DatabaseMetrics, DatabasePa
 import { engineName } from "../alerts/ruleWords";
 import { ScreenBar } from "../ui/ScreenBar";
 import { useViewMode } from "../ui/ViewToggle";
+import { HiddenPanels, PanelsToggle, useEmptyPanels } from "../session/EmptyPanels";
 import { BlockPage } from "./BlockPage";
 import { BlockStatus } from "./BlockStatus";
 import { LineChart } from "./LineChart";
@@ -71,6 +74,9 @@ export function DatabaseScreen() {
   const range = rangeOf(params);
   const [mode, setMode] = useViewMode();
   const advanced = mode === "advanced";
+  // Panels with nothing in the range are hidden unless the person shows them all (ADR 0054).
+  const { panels } = useEmptyPanels();
+  const page = useRef<HTMLElement>(null);
   const postgres = isPostgres(engine);
   // Admins may watch a SQL Server's machine in one click, through the agent already on it (VEY-107).
   const machine = useWatchMachine(postgres ? "" : server);
@@ -110,7 +116,7 @@ export function DatabaseScreen() {
   }
 
   return (
-    <main className="metrics">
+    <main ref={page} className="metrics" data-panels={panels}>
       <ScreenBar
         trail={[
           ...parentCrumbs(trailParents?.database, range, "Database servers", "metrics-databases"),
@@ -137,6 +143,7 @@ export function DatabaseScreen() {
           />
         )}
         <SystemToggle />
+        <PanelsToggle />
       </ScreenBar>
       <ServerAlerts.Provider value={alerts}>
         <BlockPage kind="database" name={`${engine} ${server}`} alerts={alerts}>
@@ -238,6 +245,7 @@ export function DatabaseScreen() {
           )}
         </BlockPage>
       </ServerAlerts.Provider>
+      <HiddenPanels root={page} />
     </main>
   );
 }
@@ -473,7 +481,7 @@ function Tile({ label, help, value, unit, line, tone, onOpen, where }: TileProps
 /** What sessions waited on, per category, over the range. Advanced only. */
 function Waits({ database }: { database: DatabaseMetrics }) {
   return (
-    <section className="metric-panel" aria-labelledby="database-waits">
+    <section data-panel className="metric-panel" aria-labelledby="database-waits">
       <PanelHead
         id="database-waits"
         name="Waits"
@@ -487,7 +495,9 @@ function Waits({ database }: { database: DatabaseMetrics }) {
         <span>seconds waited per second, by category</span>
       </PanelHead>
       {database.waits.length === 0 ? (
-        <p className="metrics-empty">No waits within the range.</p>
+        <p className="metrics-empty" data-panel-empty>
+          No waits within the range.
+        </p>
       ) : (
         <LineChart
           title="Waits"
@@ -507,7 +517,7 @@ function Waits({ database }: { database: DatabaseMetrics }) {
 /** Connections, blocked sessions, and the longest query over the range. Advanced only. */
 function Activity({ database }: { database: DatabaseMetrics }) {
   return (
-    <section className="metric-panel" aria-labelledby="database-activity">
+    <section data-panel className="metric-panel" aria-labelledby="database-activity">
       <PanelHead
         id="database-activity"
         name="Sessions"
@@ -522,6 +532,7 @@ function Activity({ database }: { database: DatabaseMetrics }) {
       </PanelHead>
       <LineChart
         title="Sessions"
+        marksPanel
         format={(value) => whole(value)}
         series={[
           { line: database.connections, color: "var(--accent)", name: "Connections", filled: true },
@@ -547,7 +558,7 @@ function Databases({ databases, hidden, advanced }: DatabasesProps) {
   const listed = databases;
 
   return (
-    <section className="metric-panel" aria-labelledby="database-databases">
+    <section data-panel className="metric-panel" aria-labelledby="database-databases">
       <PanelHead
         id="database-databases"
         name="Databases"
@@ -562,7 +573,9 @@ function Databases({ databases, hidden, advanced }: DatabasesProps) {
         <span>{listed.length === 1 ? "1 database" : `${listed.length} databases`}</span>
       </PanelHead>
       {listed.length === 0 ? (
-        <p className="metrics-empty">The server reports no databases.</p>
+        <p className="metrics-empty" data-panel-empty>
+          The server reports no databases.
+        </p>
       ) : (
         <table className="route-table">
           <thead>

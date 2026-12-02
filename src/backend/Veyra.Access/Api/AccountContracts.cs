@@ -162,3 +162,7 @@ public sealed record TimeZoneRequest([StringLength(64)] string? TimeZone);
 /// A look, such as <c>forecast</c> or <c>console</c>, or <see langword="null"/> for the default look.
 /// </param>
 public sealed record LookRequest(string? Look);
+
+/// <summary>Whether dashboards show the panels that have nothing in the range (ADR 0054).</summary>
+/// <param name="ShowEmpty">True to show every panel, false to hide the empty ones.</param>
+public sealed record EmptyPanelsRequest(bool ShowEmpty);

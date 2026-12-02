@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
 import { alertFixPath } from "../../../alerts/rulePath";
@@ -25,6 +25,7 @@ import { HelpTip } from "../../../ui/HelpTip";
 import { ScreenBar } from "../../../ui/ScreenBar";
 import { ZoomCanvas } from "../../../ui/ZoomCanvas";
 import { useViewMode } from "../../../ui/ViewToggle";
+import { HiddenPanels, PanelsToggle, useEmptyPanels } from "../../../session/EmptyPanels";
 import { useConsoleForm } from "../useConsoleForm";
 import "./cityHome.css";
 
@@ -55,6 +56,9 @@ const groupings: { value: GroupBy; label: string }[] = [
 export function CityHome() {
   const { status } = useShell();
   const [mode] = useViewMode();
+  // An empty Districts panel is hidden unless the person shows them all; Needs you never is (ADR 0054).
+  const { panels } = useEmptyPanels();
+  const pane = useRef<HTMLElement>(null);
   const advanced = mode === "advanced";
   const [groupBy, setGroupBy] = useGroupBy();
   const phone = useConsoleForm() === "drawer";
@@ -109,8 +113,10 @@ export function CityHome() {
   const building = city?.buildings.find((one) => one.nodeId === selected) ?? null;
 
   return (
-    <main className="ch" data-view={mode}>
-      <ScreenBar trail={[{ label: "City" }]} view />
+    <main className="ch" data-view={mode} data-panels={panels}>
+      <ScreenBar trail={[{ label: "City" }]} view>
+        <PanelsToggle />
+      </ScreenBar>
       <header className="ch-head">
         <div className="ch-title">
           <p className="ch-where">
@@ -255,9 +261,10 @@ export function CityHome() {
           )}
         </section>
 
-        <aside className="ch-pane">
+        <aside ref={pane} className="ch-pane">
           <Needs alerts={alerts} chosen={alert} onChoose={(one) => setChosen(one.id)} />
           {city && <Districts city={city} />}
+          <HiddenPanels root={pane} />
         </aside>
       </div>
     </main>
@@ -341,7 +348,7 @@ function Needs({ alerts, chosen, onChoose }: NeedsProps) {
 /** The districts with their health (Advanced). */
 function Districts({ city }: { city: City }) {
   return (
-    <section className="ch-panel ch-districts advanced-only" aria-labelledby="ch-districts-title">
+    <section data-panel className="ch-panel ch-districts advanced-only" aria-labelledby="ch-districts-title">
       <div className="ch-panel-head">
         <h2 id="ch-districts-title">Districts · by {city.group}</h2>
         <HelpTip label="Districts">
@@ -350,11 +357,17 @@ function Districts({ city }: { city: City }) {
           same way.
         </HelpTip>
       </div>
-      <ul className="ch-district-list">
-        {city.districts.map((district) => (
-          <DistrictRow key={district.id} district={district} />
-        ))}
-      </ul>
+      {city.districts.length === 0 ? (
+        <p className="ch-empty-line" data-panel-empty>
+          No district in this range: nothing stands in the city yet.
+        </p>
+      ) : (
+        <ul className="ch-district-list">
+          {city.districts.map((district) => (
+            <DistrictRow key={district.id} district={district} />
+          ))}
+        </ul>
+      )}
     </section>
   );
 }

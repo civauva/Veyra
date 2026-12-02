@@ -497,4 +497,65 @@ describe("OverviewScreen tiles (ADR 0046)", () => {
     expect(screen.getByRole("button", { name: "Move Figures earlier" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
   });
+  it("OverviewScreen_NothingInTheRange_MarksTheEmptyTilesAndHidesThem", async () => {
+    // Hide empty panels is the default (ADR 0054): a tile whose read has nothing says so, and the board hides it.
+    localStorage.setItem("veyra.view", "advanced");
+    vi.mocked(api.overview).mockResolvedValue({
+      ...overview,
+      activity: { stepSeconds: 60, points: [{ at: overview.from, requests: null, errors: null }] },
+      ingestion: { stepSeconds: 60, points: [{ at: overview.from, logs: 0, spans: 0, points: 0 }] },
+      hostTrends: { stepSeconds: 60, points: [{ at: overview.from, cpu: null, memory: null, disk: null }] },
+      pipelines: [],
+      collectors: [],
+      databases: { items: [], total: 0 },
+    });
+    vi.mocked(api.resourceServices).mockResolvedValue({ ...servicesList, items: [], total: 0 });
+    vi.mocked(api.resourceHosts).mockResolvedValue({ ...hostsList, items: [], total: 0 });
+    const { container } = renderOverview();
+
+    await screen.findByText("1.24M");
+    const empty = (name: string) =>
+      screen.getByRole("region", { name }).closest("[data-panel]")?.querySelector("[data-panel-empty]") ?? null;
+
+    for (const name of [
+      "Request activity",
+      "Telemetry ingestion",
+      "Applications",
+      "Infrastructure",
+      "SQL Server databases",
+      "Pipeline executions",
+      "Host resource trends",
+      "Collector health",
+    ]) {
+      expect(await screen.findByRole("region", { name })).toBeInTheDocument();
+      await vi.waitFor(() => expect(empty(name), name).not.toBeNull());
+    }
+
+    expect(screen.getByRole("region", { name: "Figures" }).closest("[data-panel]")).not.toBeNull();
+    expect(container.querySelector(".ov-board")?.closest("[data-panels]")).toHaveAttribute("data-panels", "hide");
+    expect(await screen.findByText(/empty panels hidden/)).toBeInTheDocument();
+  });
+
+  it("OverviewScreen_TilesWithData_SayNothingIsEmpty", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    const { container } = renderOverview();
+
+    await screen.findByText("1.24M");
+    await screen.findAllByText("payments-gateway");
+
+    expect(container.querySelectorAll("[data-panel-empty]")).toHaveLength(0);
+  });
+
+  it("OverviewScreen_Customize_ShowsEveryTileToArrange", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("veyra.view", "advanced");
+    vi.mocked(api.overview).mockResolvedValue({ ...overview, pipelines: [] });
+    const { container } = renderOverview();
+
+    await screen.findByText("1.24M");
+    const root = () => container.querySelector(".ov-board")?.closest("[data-panels]");
+
+    await user.click(screen.getByRole("button", { name: "Customize" }));
+    expect(root()).toHaveAttribute("data-panels", "all");
+  });
 });

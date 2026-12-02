@@ -119,6 +119,11 @@ export interface Session {
   look: LookChoice;
   /** Whether the person may read the audit trail: an Admin, or someone an Admin named (ADR 0041). */
   mayReadAudit?: boolean;
+  /**
+   * Whether dashboards show the panels that have nothing in the range (ADR 0054); they are hidden when false or left
+   * out, as by servers older than the choice.
+   */
+  showEmptyPanels?: boolean;
   /** What the person may see and do (ADR 0047); left out by servers older than teams, when the role decides. */
   access?: AccessSummary;
   /**

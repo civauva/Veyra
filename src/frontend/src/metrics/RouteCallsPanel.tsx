@@ -32,7 +32,7 @@ export interface RouteCallsPanelProps {
  */
 export function RouteCallsPanel({ service, calls, error, window }: RouteCallsPanelProps) {
   return (
-    <section className="metric-panel wide" aria-labelledby="service-calls">
+    <section data-panel className="metric-panel wide" aria-labelledby="service-calls">
       <div className="metric-panel-head">
         <PanelName id="service-calls" name="Where requests spend their time">
           From the service&apos;s newest traces in the range: for each route, the database statements and other hosts
@@ -52,7 +52,7 @@ export function RouteCallsPanel({ service, calls, error, window }: RouteCallsPan
       ) : calls === null ? (
         <p className="metrics-empty">Reading the traces…</p>
       ) : calls.routes.length === 0 ? (
-        <p className="metrics-empty">
+        <p className="metrics-empty" data-panel-empty>
           No traced request called a database or another host in this range. A service shows its calls here once its SDK
           sends traces with database and HTTP client spans.
         </p>

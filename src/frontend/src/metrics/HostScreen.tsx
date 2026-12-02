@@ -1,3 +1,5 @@
+import { useRef } from "react";
+
 import { useShell } from "../app/shellContext";
 import { BlockArt } from "../ui/BlockArt";
 import { useParams, useSearchParams } from "react-router";
@@ -6,6 +8,7 @@ import { api } from "../api/client";
 import type { ChartLine, HostMetrics, MetricRange } from "../api/types";
 import { ScreenBar } from "../ui/ScreenBar";
 import { useViewMode } from "../ui/ViewToggle";
+import { HiddenPanels, PanelsToggle, useEmptyPanels } from "../session/EmptyPanels";
 import { BlockPage } from "./BlockPage";
 import { BlockStatus } from "./BlockStatus";
 import { ContainerPanel } from "./ContainerPanel";
@@ -38,13 +41,17 @@ export function HostScreen() {
     api.hostMetrics(host, range, signal),
   );
   const [mode] = useViewMode();
+  // Panels with nothing in the range are hidden unless the person shows them all (ADR 0054).
+  const { panels } = useEmptyPanels();
+  const page = useRef<HTMLElement>(null);
   // Read once for the banner and the rail beside the screen, so the two never disagree (VEY-63).
   const { alerts } = useOpenAlerts("host", host);
 
   return (
-    <main className="metrics">
+    <main ref={page} className="metrics" data-panels={panels}>
       <ScreenBar trail={[...parentCrumbs(trailParents?.host, range, "Hosts", "metrics-hosts"), { label: host }]} view>
         <RangePicker value={range} onChange={(next) => setParams(withRange(params, next), { replace: true })} />
+        <PanelsToggle />
       </ScreenBar>
       <BlockPage kind="host" name={host} alerts={alerts}>
         <div className="metrics-detail-head">
@@ -95,6 +102,7 @@ export function HostScreen() {
           </div>
         )}
       </BlockPage>
+      <HiddenPanels root={page} />
     </main>
   );
 }
@@ -124,7 +132,7 @@ function HostNow({ host }: { host: HostMetrics }) {
   const fullest = card.fullestDisk;
 
   return (
-    <section className="metric-panel metric-now" aria-labelledby="host-now">
+    <section data-panel className="metric-panel metric-now" aria-labelledby="host-now">
       <div className="metric-panel-head">
         <PanelName id="host-now" name="Now">
           CPU in use over the last 5 minutes, and memory and the fullest disk in use now, from the Collector&apos;s
@@ -165,7 +173,7 @@ function HostBasics({ host, range }: HostViewProps) {
 
   return (
     <div className="metric-panels">
-      <section className="metric-panel" aria-labelledby="host-cpu-memory">
+      <section data-panel className="metric-panel" aria-labelledby="host-cpu-memory">
         <div className="metric-panel-head">
           <PanelName id="host-cpu-memory" name="CPU and memory">
             The share of CPU and of memory in use {rangeWords(range, "over")}. Memory in use leaves out the cache, which
@@ -174,6 +182,7 @@ function HostBasics({ host, range }: HostViewProps) {
         </div>
         <LineChart
           title="CPU and memory"
+          marksPanel
           max={1}
           format={formatShare}
           series={[
@@ -193,7 +202,7 @@ function DiskPanel({ host }: { host: HostMetrics }) {
   const filling = host.fillingDisks;
 
   return (
-    <section className="metric-panel wide" aria-labelledby="host-disks">
+    <section data-panel className="metric-panel wide" aria-labelledby="host-disks">
       <div className="metric-panel-head">
         <PanelName id="host-disks" name="Disks">
           Every mounted filesystem, the fullest first, with its share in use and size. When it is full is at the pace of
@@ -202,7 +211,9 @@ function DiskPanel({ host }: { host: HostMetrics }) {
         <span>{filling === 0 ? "none filling" : `${filling} filling · at the pace of the last day`}</span>
       </div>
       {host.disks.length === 0 ? (
-        <p className="metrics-empty">The Collector reports no filesystems for this host.</p>
+        <p className="metrics-empty" data-panel-empty>
+          The Collector reports no filesystems for this host.
+        </p>
       ) : (
         <ul className="disk-list">
           {host.disks.map((disk) => (
@@ -245,7 +256,7 @@ function HostPanels({ host, range }: HostViewProps) {
 
   return (
     <div className="metric-panels">
-      <section className="metric-panel" aria-labelledby="host-cpu">
+      <section data-panel className="metric-panel" aria-labelledby="host-cpu">
         <div className="metric-panel-head">
           <PanelName id="host-cpu" name="CPU">
             The share of CPU in use {rangeWords(range, "over")}, and by state: user is programs, system is the kernel,
@@ -256,6 +267,7 @@ function HostPanels({ host, range }: HostViewProps) {
         </div>
         <LineChart
           title="CPU in use"
+          marksPanel
           max={1}
           format={formatShare}
           series={[
@@ -273,7 +285,7 @@ function HostPanels({ host, range }: HostViewProps) {
         </p>
       </section>
 
-      <section className="metric-panel" aria-labelledby="host-memory">
+      <section data-panel className="metric-panel" aria-labelledby="host-memory">
         <div className="metric-panel-head">
           <PanelName id="host-memory" name="Memory">
             The share of memory in use {rangeWords(range, "over")}, and the cache and buffers the system keeps of files.
@@ -291,6 +303,7 @@ function HostPanels({ host, range }: HostViewProps) {
         </div>
         <LineChart
           title="Memory"
+          marksPanel
           max={1}
           format={formatShare}
           series={[
@@ -305,7 +318,7 @@ function HostPanels({ host, range }: HostViewProps) {
 
       <DiskPanel host={host} />
 
-      <section className="metric-panel" aria-labelledby="host-network">
+      <section data-panel className="metric-panel" aria-labelledby="host-network">
         <div className="metric-panel-head">
           <PanelName id="host-network" name="Network">
             Bytes per second received and sent over every network interface, {rangeWords(range, "over")}.
@@ -313,6 +326,7 @@ function HostPanels({ host, range }: HostViewProps) {
         </div>
         <LineChart
           title="Network"
+          marksPanel
           format={(value) => formatAmount(value, true)}
           series={series(host.network, [
             ["received", "var(--accent)"],
@@ -321,7 +335,7 @@ function HostPanels({ host, range }: HostViewProps) {
         />
       </section>
 
-      <section className="metric-panel" aria-labelledby="host-io">
+      <section data-panel className="metric-panel" aria-labelledby="host-io">
         <div className="metric-panel-head">
           <PanelName id="host-io" name="Disk I/O">
             Bytes per second read from and written to every disk, {rangeWords(range, "over")}. Long high stretches with
@@ -330,6 +344,7 @@ function HostPanels({ host, range }: HostViewProps) {
         </div>
         <LineChart
           title="Disk I/O"
+          marksPanel
           format={(value) => formatAmount(value, true)}
           series={series(host.diskIo, [
             ["read", "var(--accent)"],

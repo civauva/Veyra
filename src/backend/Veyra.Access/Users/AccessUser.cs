@@ -20,6 +20,8 @@ namespace Veyra.Access.Users;
 /// <param name="Look">The look of the app the person picked, such as <c>console</c>, or <see langword="null"/> for the
 /// default (ADR 0021).</param>
 /// <param name="Auditor">Whether they may read the audit trail besides the Admins (ADR 0041).</param>
+/// <param name="ShowEmptyPanels">Whether dashboards show the panels that have nothing in the range; they are hidden
+/// by default (ADR 0054).</param>
 internal sealed record AccessUser(
     Guid Id,
     string Email,
@@ -34,7 +36,8 @@ internal sealed record AccessUser(
     string? Team = null,
     string? TimeZone = null,
     string? Look = null,
-    bool Auditor = false)
+    bool Auditor = false,
+    bool ShowEmptyPanels = false)
 {
     /// <summary>The longest team name an Admin can set.</summary>
     public const int MaxTeamLength = 100;

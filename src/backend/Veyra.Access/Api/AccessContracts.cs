@@ -44,6 +44,9 @@ public sealed record SessionResponse(
     /// <summary>What the user may see and do (ADR 0047), for the menu and the screens.</summary>
     public AccessSummaryResponse? Access { get; init; }
 
+    /// <summary>Whether dashboards show the panels that have nothing in the range; hidden by default (ADR 0054).</summary>
+    public bool ShowEmptyPanels { get; init; }
+
     /// <summary>During View as: the Admin who previews; the rest of the answer is the person previewed.</summary>
     public PreviewByResponse? PreviewBy { get; init; }
 }

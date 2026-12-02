@@ -34,6 +34,11 @@ interface LineChartProps {
    * same row, the plot grows to fill it.
    */
   height?: number;
+  /**
+   * Whether the chart is all its panel holds, so a range without data makes the panel empty, and a dashboard that
+   * hides empty panels hides it (ADR 0054).
+   */
+  marksPanel?: boolean;
 }
 
 const left = 48;
@@ -49,7 +54,7 @@ const axis = 20;
  * Hovering the plot shows the moment under the pointer, with each line's value there and a mark on each line (VEY-83).
  * The keyboard reaches the same: the plot takes the focus, and the arrow keys, Home, and End move through the points.
  */
-export function LineChart({ series, format, title, max, height: least = 170 }: LineChartProps) {
+export function LineChart({ series, format, title, max, height: least = 170, marksPanel = false }: LineChartProps) {
   const plot = useRef<HTMLDivElement>(null);
   const size = useSize(plot);
   const width = size.width;
@@ -186,7 +191,11 @@ export function LineChart({ series, format, title, max, height: least = 170 }: L
             </g>
           )}
         </svg>
-        {values.length === 0 && <p className="chart-empty">No data in this range</p>}
+        {values.length === 0 && (
+          <p className="chart-empty" data-panel-empty={marksPanel ? "" : undefined}>
+            No data in this range
+          </p>
+        )}
         {shown !== null && (
           <div
             className="chart-tip"

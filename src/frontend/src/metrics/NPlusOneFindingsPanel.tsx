@@ -30,7 +30,7 @@ export interface NPlusOneFindingsPanelProps {
  */
 export function NPlusOneFindingsPanel({ service, findings, error, now = new Date() }: NPlusOneFindingsPanelProps) {
   return (
-    <section className="metric-panel wide" aria-labelledby="service-n-plus-one">
+    <section data-panel className="metric-panel wide" aria-labelledby="service-n-plus-one">
       <div className="metric-panel-head">
         <PanelName id="service-n-plus-one" name="N+1 findings">
           Every five minutes Veyra reads the newest traces of the busiest services and keeps each statement one request
@@ -43,7 +43,7 @@ export function NPlusOneFindingsPanel({ service, findings, error, now = new Date
       ) : findings === null ? (
         <p className="metrics-empty">Reading the findings…</p>
       ) : findings.findings.length === 0 ? (
-        <p className="metrics-empty">
+        <p className="metrics-empty" data-panel-empty>
           {findings.kept ? (
             "No N+1 was found in this range."
           ) : (

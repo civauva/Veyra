@@ -245,4 +245,26 @@ describe("City home", () => {
     await screen.findByRole("group", { name: /^The city by system:/ });
     expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
   });
+  it("CityHome_NoDistricts_MarksTheDistrictsPanelEmpty_AndNeedsYouNever", async () => {
+    // Hide empty panels (ADR 0054): an empty Districts panel hides; Needs you is an answer, never hidden.
+    localStorage.setItem("veyra.view", "advanced");
+    vi.mocked(api.city).mockResolvedValue({ ...shopCity, districts: [] });
+    const { container } = renderAt("/");
+
+    const districts = await screen.findByRole("region", { name: /Districts/ });
+
+    expect(districts.closest("[data-panel]")?.querySelector("[data-panel-empty]")).not.toBeNull();
+    expect(screen.getByRole("region", { name: /Needs you/ }).closest("[data-panel]")).toBeNull();
+    expect(container.querySelector(".ch")).toHaveAttribute("data-panels", "hide");
+    expect(screen.getByRole("group", { name: "Empty panels" })).toBeInTheDocument();
+  });
+
+  it("CityHome_Districts_AreNotEmpty", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    renderAt("/");
+
+    const districts = await screen.findByRole("region", { name: /Districts/ });
+
+    expect(districts.closest("[data-panel]")?.querySelector("[data-panel-empty]")).toBeNull();
+  });
 });

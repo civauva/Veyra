@@ -1,3 +1,5 @@
+import { useRef } from "react";
+
 import { useShell } from "../app/shellContext";
 import { BlockArt } from "../ui/BlockArt";
 import { Link, useParams, useSearchParams } from "react-router";
@@ -6,6 +8,7 @@ import { api } from "../api/client";
 import type { ChartLine, MetricRange, ServiceMetrics } from "../api/types";
 import { ScreenBar } from "../ui/ScreenBar";
 import { useViewMode } from "../ui/ViewToggle";
+import { HiddenPanels, PanelsToggle, useEmptyPanels } from "../session/EmptyPanels";
 import { defaultFilters, filtersToUrl } from "../logs/logFilters";
 import { BlockPage } from "./BlockPage";
 import { BlockStatus } from "./BlockStatus";
@@ -43,6 +46,9 @@ export function ServiceScreen() {
     api.serviceMetrics(service, environment, range, signal),
   );
   const [mode] = useViewMode();
+  // Panels with nothing in the range are hidden unless the person shows them all (ADR 0054).
+  const { panels } = useEmptyPanels();
+  const page = useRef<HTMLElement>(null);
   // From the service's traces, over the window its metrics answered (VEY-99).
   const calls = useRouteCalls(service, environment, data ? { from: data.from, to: data.to } : null);
   // What the reads every five minutes kept, since when and whether it is gone (ADR 0039).
@@ -51,12 +57,13 @@ export function ServiceScreen() {
   const { alerts } = useOpenAlerts("service", service);
 
   return (
-    <main className="metrics">
+    <main ref={page} className="metrics" data-panels={panels}>
       <ScreenBar
         trail={[...parentCrumbs(trailParents?.service, range, "Services", "metrics-services"), { label: service }]}
         view
       >
         <RangePicker value={range} onChange={(next) => setParams(withRange(params, next), { replace: true })} />
+        <PanelsToggle />
       </ScreenBar>
       <BlockPage kind="service" name={service} alerts={alerts}>
         <div className="metrics-detail-head">
@@ -97,6 +104,7 @@ export function ServiceScreen() {
           ))}
         {mode === "advanced" && <DependenciesPanel service={service} environment={environment} />}
       </BlockPage>
+      <HiddenPanels root={page} />
     </main>
   );
 }
@@ -182,7 +190,7 @@ function ServiceBasics({ service }: { service: ServiceMetrics }) {
         </div>
       </dl>
       <div className="metric-panels">
-        <section className="metric-panel wide" aria-labelledby="service-slowest">
+        <section data-panel className="metric-panel wide" aria-labelledby="service-slowest">
           <div className="metric-panel-head">
             <PanelName id="service-slowest" name="Slowest routes">
               Of the ten busiest routes over the last 5 minutes, the five whose 95th percentile of duration was highest,
@@ -191,7 +199,9 @@ function ServiceBasics({ service }: { service: ServiceMetrics }) {
             <span>p95, last 5 minutes</span>
           </div>
           {slowest.length === 0 ? (
-            <p className="metrics-empty">No requests in the last 5 minutes.</p>
+            <p className="metrics-empty" data-panel-empty>
+              No requests in the last 5 minutes.
+            </p>
           ) : (
             <table className="route-table">
               <thead>
@@ -301,7 +311,7 @@ function ServicePanels({ service, range, calls, findings }: ServicePanelsProps) 
       </dl>
 
       <div className="metric-panels">
-        <section className="metric-panel" aria-labelledby="service-latency">
+        <section data-panel className="metric-panel" aria-labelledby="service-latency">
           <div className="metric-panel-head">
             <PanelName id="service-latency" name="Latency">
               How long requests took {rangeWords(range, "over")}: p50 is the typical request, p95 and p99 the slow ones.
@@ -311,6 +321,7 @@ function ServicePanels({ service, range, calls, findings }: ServicePanelsProps) 
           </div>
           <LineChart
             title="Request duration"
+            marksPanel
             format={formatSeconds}
             series={[
               ...pick(service.latency, [["p95", "var(--metric-violet)"]]).map((one) => ({ ...one, filled: true })),
@@ -320,7 +331,7 @@ function ServicePanels({ service, range, calls, findings }: ServicePanelsProps) 
           />
         </section>
 
-        <section className="metric-panel" aria-labelledby="service-requests">
+        <section data-panel className="metric-panel" aria-labelledby="service-requests">
           <div className="metric-panel-head">
             <PanelName id="service-requests" name="Requests" label="the Requests chart">
               Requests per second {rangeWords(range, "over")}, by the class of their status: 2xx and 3xx answered well,
@@ -330,6 +341,7 @@ function ServicePanels({ service, range, calls, findings }: ServicePanelsProps) 
           </div>
           <LineChart
             title="Requests per second"
+            marksPanel
             format={formatRate}
             series={[
               ...pick(service.requests, [["ok", "var(--ok-fg)", "2xx and 3xx"]]).map((one) => ({
@@ -344,7 +356,7 @@ function ServicePanels({ service, range, calls, findings }: ServicePanelsProps) 
           />
         </section>
 
-        <section className="metric-panel wide" aria-labelledby="service-routes">
+        <section data-panel className="metric-panel wide" aria-labelledby="service-routes">
           <div className="metric-panel-head">
             <PanelName id="service-routes" name="Routes">
               The ten busiest routes over the last 5 minutes, with requests per second, the 95th percentile of their
@@ -353,7 +365,9 @@ function ServicePanels({ service, range, calls, findings }: ServicePanelsProps) 
             <span>busiest first, last 5 minutes</span>
           </div>
           {service.routes.length === 0 ? (
-            <p className="metrics-empty">No requests in the last 5 minutes.</p>
+            <p className="metrics-empty" data-panel-empty>
+              No requests in the last 5 minutes.
+            </p>
           ) : (
             <table className="route-table">
               <thead>
@@ -413,7 +427,7 @@ function ServicePanels({ service, range, calls, findings }: ServicePanelsProps) 
         <NPlusOneFindingsPanel service={service.card.name} findings={findings.data} error={findings.error} />
 
         {hasResources && (
-          <section className="metric-panel" aria-labelledby="service-resources">
+          <section data-panel className="metric-panel" aria-labelledby="service-resources">
             <div className="metric-panel-head">
               <PanelName id="service-resources" name="CPU and memory">
                 CPU the service&apos;s processes use, of the CPUs they may use, and their memory, added up over its
@@ -439,7 +453,7 @@ function ServicePanels({ service, range, calls, findings }: ServicePanelsProps) 
         )}
 
         {hasRuntime && (
-          <section className="metric-panel" aria-labelledby="service-runtime">
+          <section data-panel className="metric-panel" aria-labelledby="service-runtime">
             <div className="metric-panel-head">
               <PanelName id="service-runtime" name={card.runtime ?? "Runtime"} label="Runtime">
                 The runtime&apos;s own metrics {rangeWords(range, "over")}, where the SDK sends them: garbage
@@ -449,6 +463,7 @@ function ServicePanels({ service, range, calls, findings }: ServicePanelsProps) 
             </div>
             <LineChart
               title="Runtime"
+              marksPanel
               format={formatRate}
               series={pick(service.runtime, [
                 ["gc", "var(--metric-violet)", "collections per minute"],

@@ -106,7 +106,14 @@ export function OverviewBoard({ tiles, alerts, tools, onExpand }: OverviewBoardP
             meta={data?.figures ? `${shortCount(data.figures.requests.count)} requests` : undefined}
             flush
           >
-            {data?.activity && <ActivityChart activity={data.activity} />}
+            {data?.activity &&
+              (hasAny(data.activity.points, (point) => [point.requests, point.errors]) ? (
+                <ActivityChart activity={data.activity} />
+              ) : (
+                <p className="ov-empty" data-panel-empty>
+                  No service sent HTTP requests in this range.
+                </p>
+              ))}
           </OverviewPanel>
         );
       case "ingestion":
@@ -121,10 +128,16 @@ export function OverviewBoard({ tiles, alerts, tools, onExpand }: OverviewBoardP
             {/* Counted per environment, so the server leaves it out for someone who sees only some blocks (ADR 0047);
                 the tile keeps its place on the board and says why. */}
             {data?.ingestion ? (
-              <IngestionBars ingestion={data.ingestion} />
+              hasAny(data.ingestion.points, (point) => [point.logs, point.spans, point.points]) ? (
+                <IngestionBars ingestion={data.ingestion} />
+              ) : (
+                <p className="ov-empty" data-panel-empty>
+                  Nothing arrived in this range.
+                </p>
+              )
             ) : (
               data && (
-                <p className="ov-empty">
+                <p className="ov-empty" data-panel-empty>
                   Counted for whole environments, so it is not shown to teams that see only some blocks.
                 </p>
               )
@@ -148,7 +161,14 @@ export function OverviewBoard({ tiles, alerts, tools, onExpand }: OverviewBoardP
             flush
             bodyRef={fit.databases.box}
           >
-            {data?.databases && <DatabasesTable databases={data.databases} />}
+            {data?.databases &&
+              (data.databases.total > 0 ? (
+                <DatabasesTable databases={data.databases} />
+              ) : (
+                <p className="ov-empty" data-panel-empty>
+                  No SQL Server database is monitored here yet.
+                </p>
+              ))}
           </OverviewPanel>
         );
       case "pipelines":
@@ -174,7 +194,14 @@ export function OverviewBoard({ tiles, alerts, tools, onExpand }: OverviewBoardP
             help="The average CPU and memory across hosts, and the fullest disk of any host, in each step of the time range."
             flush
           >
-            {data?.hostTrends && <HostTrendsChart hostTrends={data.hostTrends} />}
+            {data?.hostTrends &&
+              (hasAny(data.hostTrends.points, (point) => [point.cpu, point.memory, point.disk]) ? (
+                <HostTrendsChart hostTrends={data.hostTrends} />
+              ) : (
+                <p className="ov-empty" data-panel-empty>
+                  No host reported its CPU, memory, or disks in this range.
+                </p>
+              ))}
           </OverviewPanel>
         );
       case "collectors":
@@ -218,6 +245,7 @@ export function OverviewBoard({ tiles, alerts, tools, onExpand }: OverviewBoardP
           <div
             key={placed.tile}
             className={["ov-tile", advancedOnly.has(placed.tile) ? "advanced-only" : ""].filter(Boolean).join(" ")}
+            data-panel
             data-tile={placed.tile}
             data-size={placed.size}
             data-height={placed.height ?? undefined}
@@ -229,6 +257,18 @@ export function OverviewBoard({ tiles, alerts, tools, onExpand }: OverviewBoardP
       </div>
     </>
   );
+}
+
+/**
+ * Whether a series has anything to draw: a value above zero in any step. A chart of nothing but gaps and zeros is an
+ * empty tile (ADR 0054).
+ *
+ * @param points - The steps.
+ * @param values - The values of a step.
+ * @returns True when any step has a value above zero.
+ */
+function hasAny<TPoint>(points: TPoint[], values: (point: TPoint) => (number | null)[]): boolean {
+  return points.some((point) => values(point).some((value) => value !== null && value > 0));
 }
 
 /** The button that grows a tile over the whole Overview (ADR 0046). */
@@ -326,7 +366,13 @@ function ApplicationsTile({ reading }: { reading: string }) {
       flush
       bodyRef={fit.box}
     >
-      <ServicesTable rows={services.items} />
+      {!services.loading && services.items.length === 0 ? (
+        <p className="ov-empty" data-panel-empty>
+          No service sent telemetry in this range.
+        </p>
+      ) : (
+        <ServicesTable rows={services.items} />
+      )}
     </OverviewPanel>
   );
 }
@@ -361,7 +407,13 @@ function InfrastructureTile({ reading, meta }: { reading: string; meta?: { onlin
       flush
       bodyRef={fit.box}
     >
-      <HostsTable rows={hosts.items} />
+      {!hosts.loading && hosts.items.length === 0 ? (
+        <p className="ov-empty" data-panel-empty>
+          No host or container reported in this range.
+        </p>
+      ) : (
+        <HostsTable rows={hosts.items} />
+      )}
     </OverviewPanel>
   );
 }

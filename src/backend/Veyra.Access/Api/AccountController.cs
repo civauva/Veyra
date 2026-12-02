@@ -90,6 +90,25 @@ public sealed class AccountController : ControllerBase
     }
 
     /// <summary>
+    /// Sets whether the person's dashboards hide the panels that have nothing in the range, or show them all (ADR 0054).
+    /// One choice for every dashboard page, so it follows the person to any browser.
+    /// </summary>
+    /// <param name="request">The choice.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>No content.</returns>
+    /// <response code="204">The choice is kept.</response>
+    [HttpPut("panels")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> SetEmptyPanelsAsync(EmptyPanelsRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        return await _users.SetShowEmptyPanelsAsync(User.UserId(), request.ShowEmpty, cancellationToken)
+            ? NoContent()
+            : Unauthorized();
+    }
+
+    /// <summary>
     /// Sets the look of the app the person sees (ADR 0021), or clears it so the default look is used. Refused while an
     /// Admin has set one look for everyone.
     /// </summary>

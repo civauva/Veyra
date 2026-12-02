@@ -8,6 +8,13 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+### Added
+
+- Dashboards hide the panels that have nothing in the range, and two icons at the top right switch between Hide empty
+  and Show all. Your choice is kept on your account. A line under the page says how many panels are hidden, with Show
+  all. It covers the Overview, the service, host, and database pages, a SQL Server's overview, and the panel beside
+  City's map. Customize still shows every tile.
+
 ### Fixed
 
 - An alert's chart keeps the shaded time it was open inside the chart when the alert opened before the chosen range;

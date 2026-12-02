@@ -648,6 +648,22 @@
   padding-right: 14px;
 }
 
+/*
+ * Empty cards hidden (ADR 0054) leave no gap either: on a wide screen each card that shows takes an equal share of the
+ * row, however many are hidden, and the main row gives a hidden card's room to the other.
+ */
+@media (min-width: 1280px) {
+  [data-panels="hide"] .sq-row-four:has(> [data-panel] [data-panel-empty]) {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+}
+
+[data-panels="hide"] .sq-row-main:has(> [data-panel] [data-panel-empty]) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 /* In the Simple view a row gives the room of the parts only Advanced shows to the parts left (VEY-88). */
 [data-view="simple"] .sq-row-four:has(> .advanced-only) {
   grid-template-columns: repeat(3, minmax(0, 1fr));

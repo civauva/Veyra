@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { HomeAlert, OverviewTile } from "../api/types";
 import { useShell } from "../app/shellContext";
 import { useIsAdmin } from "../session/useIsAdmin";
 import { useViewMode } from "../ui/ViewToggle";
+import { HiddenPanels, PanelsToggle, useEmptyPanels } from "../session/EmptyPanels";
 import { ScreenBar } from "../ui/ScreenBar";
 import { useZoom } from "../ui/useZoom";
 import { DataFlowTools, DataFlowView } from "../dataflow/DataFlowView";
@@ -35,7 +36,8 @@ export { availabilityWords } from "./OverviewTiles";
  * and the three lists. The Advanced view shows the person's own board, the default an Admin set, or Veyra's, and
  * Customize arranges all of it: which tiles, their sizes from those each is made for, and their order. It is one
  * page: the dependency map and the data flow are tiles too, and expand over it in place. The server works out every
- * figure, order, and filter; the screen lays them out.
+ * figure, order, and filter; the screen lays them out. Tiles with nothing in the range are hidden unless the person
+ * shows them all (ADR 0054); Customize shows every tile, so each can be arranged.
  */
 export function OverviewScreen() {
   const { status } = useShell();
@@ -52,14 +54,18 @@ export function OverviewScreen() {
   // The map and the data flow are Advanced tiles; Simple keeps to its short board, without the topology (VEY-147).
   const open = mode === "advanced" && expanded !== null && may(expanded) ? expanded : null;
   const customizing = draft !== null && mode === "advanced" && open === null;
+  const { panels } = useEmptyPanels();
+  const page = useRef<HTMLElement>(null);
 
   if (open) {
     return <Expanded tile={open} onClose={close} />;
   }
 
   return (
-    <main className="ov" data-view={mode}>
-      <ScreenBar trail={[{ label: "Overview" }, ...(customizing ? [{ label: "Customize" }] : [])]} view />
+    <main ref={page} className="ov" data-view={mode} data-panels={customizing ? "all" : panels}>
+      <ScreenBar trail={[{ label: "Overview" }, ...(customizing ? [{ label: "Customize" }] : [])]} view>
+        {!customizing && <PanelsToggle />}
+      </ScreenBar>
       <header className="ov-head">
         <div>
           <h1>
@@ -90,6 +96,7 @@ export function OverviewScreen() {
           onExpand={expand}
         />
       )}
+      {!customizing && <HiddenPanels root={page} />}
     </main>
   );
 }

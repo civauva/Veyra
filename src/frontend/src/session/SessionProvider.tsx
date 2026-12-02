@@ -86,6 +86,23 @@ export function SessionProvider({ children }: SessionProviderProps) {
     );
   }, []);
 
+  // A preview refuses every change (ADR 0047), so there the choice lasts for the preview only.
+  const preview = state.status === "signedIn" && state.session.previewBy !== undefined;
+  const setShowEmptyPanels = useCallback(
+    async (showEmpty: boolean) => {
+      setState((current) =>
+        current.status === "signedIn"
+          ? { status: "signedIn", session: { ...current.session, showEmptyPanels: showEmpty } }
+          : current,
+      );
+
+      if (!preview) {
+        await api.setEmptyPanels(showEmpty);
+      }
+    },
+    [preview],
+  );
+
   const viewAs = useCallback(async (userId: string) => {
     const session = await api.startViewAs(userId);
 
@@ -104,8 +121,30 @@ export function SessionProvider({ children }: SessionProviderProps) {
   }, []);
 
   const value = useMemo<SessionValue>(
-    () => ({ state, signIn, completeSignIn, signOut, setupCompleted, setTimeZone, setLook, viewAs, endViewAs }),
-    [state, signIn, completeSignIn, signOut, setupCompleted, setTimeZone, setLook, viewAs, endViewAs],
+    () => ({
+      state,
+      signIn,
+      completeSignIn,
+      signOut,
+      setupCompleted,
+      setTimeZone,
+      setLook,
+      setShowEmptyPanels,
+      viewAs,
+      endViewAs,
+    }),
+    [
+      state,
+      signIn,
+      completeSignIn,
+      signOut,
+      setupCompleted,
+      setTimeZone,
+      setLook,
+      setShowEmptyPanels,
+      viewAs,
+      endViewAs,
+    ],
   );
 
   return <SessionContext value={value}>{children}</SessionContext>;

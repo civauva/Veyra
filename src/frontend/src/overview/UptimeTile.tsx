@@ -59,7 +59,9 @@ export function UptimeTile({ reading }: UptimeTileProps) {
             ))}
           </dl>
           {data.checks.length === 0 ? (
-            <p className="ov-up-empty">No uptime checks yet. Add one on the Uptime screen.</p>
+            <p className="ov-up-empty" data-panel-empty>
+              No uptime checks yet. Add one on the Uptime screen.
+            </p>
           ) : (
             <ul className="ov-up-list">
               {shown.map((check) => (

@@ -59,6 +59,7 @@ supersedes the old one and update both status lines.
 | [0051](0051-what-a-check-watches.md) | What a check watches: a service or a host, and one meaning for "service" | Accepted |
 | [0052](0052-one-model-for-map-and-city.md) | One model for the map and the city | Accepted |
 | [0053](0053-city-a-variant-of-console.md) | City, a variant of Console | Accepted |
+| [0054](0054-hide-empty-panels.md) | Hide empty panels, or show them all | Accepted |
 
 ## Template
 

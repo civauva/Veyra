@@ -658,6 +658,8 @@ export async function answerApi(
     signIn?: "code";
     view?: "simple" | "advanced";
     look?: LookId;
+    /** Whether the person shows every panel, the empty ones too; hidden when left out, as for a new person (ADR 0054). */
+    showEmptyPanels?: boolean;
     as?: "limited" | "hidden" | "settings-viewer";
     /** The builds the server answers, one a read and then the last for good, for the notice of a newer one (VEY-82). */
     builds?: { version: string; build: string }[];
@@ -669,6 +671,8 @@ export async function answerApi(
   // The open incident, which acknowledging changes for the rest of the test, as the server would.
   const incident = { value: openIncident };
   const look = { chosen: (options.look ?? null) as string | null, default: "console", mayChoose: true };
+  // Hide empty panels or show them all, as the test changes it (ADR 0054).
+  const panels = { showEmpty: options.showEmptyPanels ?? false };
   // The integrations as the test changes them (ADR 0028): each probe answers pending on its first read and succeeds on
   // the next, a server the wizard saves receives once the wizard asks again, and Update or Roll back sets a version.
   const probeReads = new Map<string, number>();
@@ -759,7 +763,7 @@ export async function answerApi(
         }
 
         return signedIn
-          ? route.fulfill({ json: { ...me, look } })
+          ? route.fulfill({ json: { ...me, look, showEmptyPanels: panels.showEmpty } })
           : route.fulfill({ status: 401, json: { title: "Sign in" } });
       case "/api/v1/setup":
         return route.fulfill({ json: { required: false } });
@@ -906,6 +910,10 @@ export async function answerApi(
           headers: { "content-type": "text/event-stream" },
           body: ["event: rate", 'data: {"logs":180.2,"spans":42.5,"points":25.3}', "", ""].join("\n"),
         });
+      case "/api/v1/account/panels":
+        panels.showEmpty = (request.postDataJSON() as { showEmpty: boolean }).showEmpty;
+
+        return route.fulfill({ status: 204 });
       case "/api/v1/account/look":
         look.chosen = (request.postDataJSON() as { look: string | null }).look;
 

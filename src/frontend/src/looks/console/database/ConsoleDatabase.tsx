@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 
 import type { ServerMachine } from "../../../api/types";
@@ -23,6 +24,7 @@ import { rangeOf } from "../../../metrics/metricRange";
 import { BlockArt } from "../../../ui/BlockArt";
 import { ScreenBar } from "../../../ui/ScreenBar";
 import { useViewMode } from "../../../ui/ViewToggle";
+import { HiddenPanels, PanelsToggle, useEmptyPanels } from "../../../session/EmptyPanels";
 import { ConsoleIcon, type ConsoleIconName } from "../ConsoleIcon";
 import { SqlBackupsTab } from "./SqlBackupsTab";
 import { SqlBlockingTab } from "./SqlBlockingTab";
@@ -67,6 +69,9 @@ function SqlServerScreen() {
   const range = rangeOf(params);
   const [system] = useSystemShown();
   const [mode, setMode] = useViewMode();
+  // Cards with nothing in the range are hidden unless the person shows them all (ADR 0054).
+  const { panels } = useEmptyPanels();
+  const page = useRef<HTMLElement>(null);
   const advanced = mode === "advanced";
   const overview = useServerOverview(engine, server, range, system);
   const { alerts } = useOpenAlerts("database", `${engine} ${server}`);
@@ -103,7 +108,7 @@ function SqlServerScreen() {
   }
 
   return (
-    <main className="cn-screen sq" data-view={mode}>
+    <main ref={page} className="cn-screen sq" data-view={mode} data-panels={panels}>
       <ScreenBar
         trail={[
           { label: "Databases", to: "/resources/databases" },
@@ -117,7 +122,9 @@ function SqlServerScreen() {
           ...(tab === "overview" ? [] : [{ label: tabs.find((one) => one.id === tab)?.label ?? tab }]),
         ]}
         view
-      />
+      >
+        <PanelsToggle />
+      </ScreenBar>
       {/* The server's card (VEY-88): its picture lit in its state, its name and state, and its facts with icons. */}
       <div className="sq-hero">
         <BlockArt kind="database" tone={!alerts || open === 0 ? "ok" : warnings > 0 ? "bad" : "warn"} />
@@ -212,6 +219,7 @@ function SqlServerScreen() {
       {tab === "server" && (
         <ServerTab engine={engine} server={server} range={range} advanced={advanced} blind={blind} />
       )}
+      <HiddenPanels root={page} />
     </main>
   );
 }

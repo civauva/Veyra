@@ -44,7 +44,7 @@ export function TopologyPreview({ zoom: control }: TopologyPreviewProps) {
 
   if (data.nodes.length === 0) {
     return (
-      <p className="topo-message">
+      <p className="topo-message" data-panel-empty>
         No blocks in this range. Services show once they send traces, hosts once they send metrics.
       </p>
     );
