@@ -70,6 +70,7 @@ Do not re-open these without a new ADR (see section 7).
 | Empty panels | Hidden by default, Show all per person on the account; a line says how many are hidden | `docs/adr/0054` |
 | Same block | A block can be the same as another; its calls and lines join it on the map and the city | `docs/adr/0055` |
 | Large traces | Ten or more alike spans fold into one row on the server; runs page in; N+1 cards say how to fix it | `docs/adr/0056` |
+| Trace list order | Every column sorts both ways with its own cursor and index; span counts kept per trace; headings filter | `docs/adr/0057` |
 | Monitoring scope | Targets, supported versions, and retention | `docs/architecture/monitoring-scope.md` |
 | Tech stack | Libraries and tools beyond the ADRs | `docs/architecture/tech-stack.md` |
 

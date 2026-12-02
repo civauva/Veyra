@@ -188,6 +188,87 @@ public class TracesEndpointTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.BadRequest, mixed.StatusCode);
     }
 
+    [Fact]
+    public async Task GetTraces_HeaderOrders_SortEachColumnBothWaysWithTheirOwnCursors()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        var now = DateTimeOffset.UtcNow;
+        await WriteAsync(
+            factory,
+            Root(1, now.AddMinutes(-4), 900),
+            Root(2, now.AddMinutes(-3), 50) with { Status = SpanStatus.Error },
+            Root(3, now.AddMinutes(-2), 300),
+            Root(4, now.AddMinutes(-1), 20),
+            Child(3, 31, now.AddMinutes(-2)),
+            Child(3, 32, now.AddMinutes(-2)),
+            Child(1, 11, now.AddMinutes(-4)));
+
+        async Task<string[]> NamesAsync(string order) =>
+            [.. (await admin.GetFromJsonAsync<TraceListDto>($"/api/v1/traces?order={order}"))!.Items
+                .Select(item => item.Name)];
+
+        Assert.Equal(["GET /4", "GET /2", "GET /3", "GET /1"], await NamesAsync("duration"));
+        Assert.Equal(["GET /1", "GET /3", "GET /2", "GET /4"], await NamesAsync("-duration"));
+        Assert.Equal(["GET /1", "GET /2", "GET /3", "GET /4"], await NamesAsync("start"));
+        Assert.Equal(["GET /4", "GET /3", "GET /2", "GET /1"], await NamesAsync("newest"));
+        Assert.Equal(["GET /4", "GET /3", "GET /1", "GET /2"], await NamesAsync("status"));
+        Assert.Equal(["GET /4", "GET /3", "GET /2", "GET /1"], await NamesAsync("-name"));
+        Assert.Equal(["GET /3", "GET /1", "GET /2", "GET /4"], await NamesAsync("-spans"));
+
+        var first = await admin.GetFromJsonAsync<TraceListDto>("/api/v1/traces?order=-duration&limit=2");
+        var second = await admin.GetFromJsonAsync<TraceListDto>(
+            $"/api/v1/traces?order=-duration&limit=2&cursor={first!.NextCursor}");
+        using var reversed = await admin.GetAsync(
+            new Uri($"/api/v1/traces?order=duration&limit=2&cursor={first.NextCursor}", UriKind.Relative));
+
+        Assert.Equal(["GET /2", "GET /4"], second!.Items.Select(item => item.Name));
+        // A cursor of one direction does not continue the other.
+        Assert.Equal(HttpStatusCode.BadRequest, reversed.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetTraces_SpanCountAndOk_KeepOnlyTheTracesWithin()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        var now = DateTimeOffset.UtcNow;
+        await WriteAsync(
+            factory,
+            [.. Enumerable.Range(1, 19).Select(i => Root(i, now.AddMinutes(-30).AddSeconds(i), i * 10)),
+             Root(20, now.AddMinutes(-20), 1000) with { Status = SpanStatus.Error },
+             Root(21, now.AddMinutes(-19), 5) with { Status = SpanStatus.Error },
+             Child(5, 51, now.AddMinutes(-30)),
+             Child(5, 52, now.AddMinutes(-30)),
+             Child(7, 71, now.AddMinutes(-30))]);
+
+        var counted = await admin.GetFromJsonAsync<TraceListDto>("/api/v1/traces?minSpans=2&maxSpans=3");
+        var ok = await admin.GetFromJsonAsync<TraceListDto>("/api/v1/traces?ok=true&limit=100");
+        var figures = await admin.GetFromJsonAsync<SummaryFiguresDto>("/api/v1/traces/summary?minSpans=3");
+
+        Assert.Equal(["GET /7", "GET /5"], counted!.Items.Select(item => item.Name));
+        Assert.Equal(18, ok!.Items.Count);
+        Assert.DoesNotContain(ok.Items, item => item.Failed || item.DurationMs >= 190);
+        Assert.Equal(1, figures!.Traces);
+    }
+
+    [Theory]
+    [InlineData("/api/v1/traces?order=-worst")]
+    [InlineData("/api/v1/traces?order=Duration")]
+    [InlineData("/api/v1/traces?minSpans=-1")]
+    [InlineData("/api/v1/traces?minSpans=5&maxSpans=2")]
+    [InlineData("/api/v1/traces/summary?maxSpans=-3")]
+    [InlineData("/api/v1/traces?ok=true&failed=true")]
+    public async Task Get_InvalidOrderOrSpanCount_IsAProblem(string path)
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+
+        using var response = await admin.GetAsync(new Uri(path, UriKind.Relative));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
     [Theory]
     [InlineData("/api/v1/traces?order=sideways")]
     [InlineData("/api/v1/traces/services?order=sideways")]
@@ -414,6 +495,15 @@ public class TracesEndpointTests(PostgresFixture postgres)
 
     private static Task WriteAsync(VeyraApiFactory factory, params Span[] spans) =>
         factory.Services.GetRequiredService<ISpanWriter>().WriteAsync(spans, CancellationToken.None);
+
+    private static Span Child(int trace, int number, DateTimeOffset start) =>
+        Root(trace, start, 1) with
+        {
+            SpanId = number.ToString("x16", CultureInfo.InvariantCulture),
+            ParentSpanId = trace.ToString("x16", CultureInfo.InvariantCulture),
+            Name = "SELECT",
+            Kind = SpanKind.Client,
+        };
 
     private static Span Root(int number, DateTimeOffset start, int milliseconds) => new(
         number.ToString("x32", CultureInfo.InvariantCulture),

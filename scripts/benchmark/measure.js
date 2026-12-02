@@ -83,6 +83,13 @@ const requests = [
   ["Traces: a name, 24 h", `/api/v1/traces?${window(day)}&name=orders`, 300],
   ["Traces: an attribute, 24 h", `/api/v1/traces?${window(day)}&attribute=${searchRoute}`, 300],
   ["Traces: slow, 24 h", `/api/v1/traces?${window(day)}&slow=true`, 300],
+  // Every column orders the list, each from its own index (ADR 0057); by span count among the newest 20,000.
+  ["Traces: by duration, 7 days", `/api/v1/traces?${window(7 * day)}&order=-duration`, 300],
+  ["Traces: by operation, 7 days", `/api/v1/traces?${window(7 * day)}&order=name`, 300],
+  ["Traces: by service, 7 days", `/api/v1/traces?${window(7 * day)}&order=-service`, 300],
+  ["Traces: by span count, 24 h", `/api/v1/traces?${window(day)}&order=-spans`, 300],
+  ["Traces: at least 10 spans, 24 h", `/api/v1/traces?${window(day)}&minSpans=10`, 300],
+  ["Traces: figures, at least 10 spans, 24 h", `/api/v1/traces/summary?${window(day)}&minSpans=10`, 300],
   ["Traces: duration chart, 1 h", "/api/v1/traces/durations", null],
   ["Traces: duration chart, 24 h", `/api/v1/traces/durations?${window(day)}`, null],
   ["Traces: services, 24 h", `/api/v1/traces/services?${window(day)}`, null],

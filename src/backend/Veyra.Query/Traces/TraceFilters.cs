@@ -29,6 +29,14 @@ public sealed class TraceFilters : IRequestedEnvironments
     /// <summary>Only traces that took at most this many milliseconds.</summary>
     public double? MaxDurationMs { get; set; }
 
+    /// <summary>
+    /// Only traces with at least this many spans (VEY-165): counted among the newest traces of the window (ADR 0057).
+    /// </summary>
+    public int? MinSpans { get; set; }
+
+    /// <summary>Only traces with at most this many spans, counted like <see cref="MinSpans"/>.</summary>
+    public int? MaxSpans { get; set; }
+
     /// <summary>Only traces whose name contains this, ignoring case.</summary>
     public string? Name { get; set; }
 

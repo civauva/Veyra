@@ -54,6 +54,26 @@ public class TraceRetentionTests(PostgresFixture postgres)
         Assert.Equal(["GET /3"], await NamesAsync(database));
     }
 
+    [Fact]
+    public async Task ApplyAsync_DroppedDays_TakeTheirSpanCountsAlong()
+    {
+        await using var database = await CreateAsync(_now.AddDays(-9), _now.AddDays(-3), _now);
+        await TestStores.Spans(database).WriteAsync(
+            [Root(1, _now.AddDays(-9)), Root(2, _now.AddDays(-3)), Root(3, _now), Root(4, _now.AddDays(-60))],
+            default);
+
+        // A tiny budget as well, so a day goes for its size and one for its age, and old counts leave the default.
+        var tiny = new StorageOptions { MaxTraceStorageGigabytes = 0.000001 };
+        await Retention(database, tiny).ApplyAsync(_now, default);
+
+        await using var command = database.CreateCommand(
+            "SELECT count(*)::int, min(day) FROM storage.trace_spans");
+        await using var reader = await command.ExecuteReaderAsync();
+        await reader.ReadAsync();
+        Assert.Equal(1, reader.GetInt32(0));
+        Assert.Equal(new DateTimeOffset(_now.UtcDateTime.Date, TimeSpan.Zero), reader.GetFieldValue<DateTimeOffset>(1));
+    }
+
     private static Core.Traces.Span Root(int number, DateTimeOffset start) =>
         Span(Trace(number), Id(number), null, $"GET /{number}", start, 10);
 

@@ -62,6 +62,7 @@ supersedes the old one and update both status lines.
 | [0054](0054-hide-empty-panels.md) | Hide empty panels, or show them all | Accepted |
 | [0055](0055-a-block-the-same-as-another.md) | A block the same as another | Accepted |
 | [0056](0056-large-traces.md) | Large traces: repeated spans fold on the server, N+1s say how to fix them | Accepted |
+| [0057](0057-trace-list-sorts-by-every-column.md) | The trace list sorts and filters by every column | Accepted |
 
 ## Template
 

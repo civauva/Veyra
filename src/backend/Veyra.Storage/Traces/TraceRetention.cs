@@ -57,9 +57,24 @@ internal sealed partial class TraceRetention(
             LogDroppedForAge(name, settings.TraceRetentionDays);
         }
 
+        var before = new DateTimeOffset(firstDayKept.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+
+        // The span counts of a day go with its spans (ADR 0057); they are small, so they are not counted as dropped.
+        var counts = await DailyPartitions.ListAsync(dataSource, TraceSpans.Table, cancellationToken);
+
+        foreach (var (name, _, _) in counts.Where(p => p.Day < firstDayKept))
+        {
+            await DropAsync(name, cancellationToken);
+        }
+
+        await using (var stale = dataSource.CreateCommand("DELETE FROM storage.trace_spans_default WHERE day < $1"))
+        {
+            stale.Parameters.AddWithValue(before);
+            await stale.ExecuteNonQueryAsync(cancellationToken);
+        }
+
         await using (var command = dataSource.CreateCommand("DELETE FROM storage.span_default WHERE start_time < $1"))
         {
-            var before = new DateTimeOffset(firstDayKept.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
             command.Parameters.AddWithValue(before);
             var deleted = await command.ExecuteNonQueryAsync(cancellationToken);
 
@@ -72,7 +87,7 @@ internal sealed partial class TraceRetention(
             var remaining = partitions.Where(p => p.Day >= firstDayKept).ToList();
             var total = remaining.Sum(p => p.Bytes) + await DefaultBytesAsync(cancellationToken);
 
-            foreach (var (name, _, bytes) in remaining.Where(p => p.Day < today))
+            foreach (var (name, day, bytes) in remaining.Where(p => p.Day < today))
             {
                 if (total <= budget)
                 {
@@ -80,6 +95,7 @@ internal sealed partial class TraceRetention(
                 }
 
                 await DropAsync(name, cancellationToken);
+                await DropAsync(DailyPartitions.Name(TraceSpans.Table, day), cancellationToken);
                 dropped.Add(name);
                 total -= bytes;
                 LogDroppedForSize(name, budgetGigabytes);
@@ -91,7 +107,7 @@ internal sealed partial class TraceRetention(
 
     private async Task DropAsync(string partition, CancellationToken cancellationToken)
     {
-        // The name comes from pg_class and was checked to be span_ followed by a date, so it is safe to inline.
+        // The name comes from pg_class or DailyPartitions, a table and a date, so it is safe to inline.
         await using var command = dataSource.CreateCommand($"DROP TABLE IF EXISTS storage.{partition}");
         await command.ExecuteNonQueryAsync(cancellationToken);
     }

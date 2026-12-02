@@ -23,6 +23,8 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 - A span's attributes come in groups: request, database, client, and the rest folded. Long values get a line of their
   own, a query string is listed by parameter, a user agent reads as a browser and a system, and each value has a
   copy button.
+- The trace list sorts by any column: click a heading, and again for the other way. Its funnel filters by that
+  column, including by how many spans a trace has, and the headings keep their size (ADR 0057).
 
 ### Changed
 

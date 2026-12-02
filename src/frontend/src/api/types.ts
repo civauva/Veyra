@@ -2201,6 +2201,11 @@ export interface TracesPage {
   items: TraceItem[];
   /** Pass it as `cursor` for the next page; null on the last page. */
   nextCursor: string | null;
+  /**
+   * How many of the newest traces of the window the page was chosen among, when it is ordered or filtered by span
+   * count and the window held more (VEY-165, ADR 0057); null or absent when the whole window was read.
+   */
+  newestRead?: number | null;
 }
 
 /** One trace on the duration chart. */
@@ -2259,6 +2264,11 @@ export interface TracesSummary {
   p95Ms: number | null;
   /** The services that sent traces in the window. */
   services: number;
+  /**
+   * How many of the newest traces of the window the figures were counted among, when a span count filter is on and
+   * the window held more (VEY-165, ADR 0057); null or absent when the whole window was counted.
+   */
+  newestRead?: number | null;
 }
 
 /** A moment during a span; an exception is an event named `exception`. */

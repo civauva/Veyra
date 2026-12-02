@@ -10,10 +10,81 @@ export type TraceRange = (typeof traceRanges)[number];
  * Which traces to show: all, those whose request failed, those as slow as the slowest 5%, or those that are both
  * (ADR 0029).
  */
-export type TraceShow = "all" | "failed" | "slow" | "failed-slow";
+export type TraceShow = "all" | "failed" | "slow" | "failed-slow" | "ok";
 
-/** The order of the list (ADR 0029): newest first, or worst first, failed and then the slowest. */
-export type TraceOrder = "newest" | "worst";
+/** A column of the trace list the server can order it by (VEY-165, ADR 0057). */
+export type TraceColumn = "start" | "duration" | "status" | "name" | "service" | "spans";
+
+/**
+ * The order of the list: newest first or worst first (ADR 0029), or any column either way, a minus in front for
+ * descending (VEY-165). Newest first is `-start` and worst first `-status`, under the names people know them by.
+ */
+export type TraceOrder = "newest" | "worst" | TraceColumn | `-${TraceColumn}`;
+
+/** The columns, in the list's order. */
+export const traceColumns: readonly TraceColumn[] = ["start", "name", "service", "spans", "duration", "status"];
+
+/** The columns a first click sorts largest, latest, or worst first; names sort A to Z. */
+const descendingFirst: ReadonlySet<TraceColumn> = new Set(["start", "duration", "status", "spans"]);
+
+/**
+ * Whether a text names an order the server knows.
+ *
+ * @param text - The text, from the address.
+ * @returns Whether it is a {@link TraceOrder}.
+ */
+export function isTraceOrder(text: string | null): text is TraceOrder {
+  if (text === null) {
+    return false;
+  }
+
+  const column = text.startsWith("-") ? text.slice(1) : text;
+
+  return text === "newest" || text === "worst" || traceColumns.includes(column as TraceColumn);
+}
+
+/**
+ * The column an order sorts by and its direction.
+ *
+ * @param order - The order.
+ * @returns The column, and whether the largest, latest, worst, or last in the alphabet comes first.
+ */
+export function orderColumn(order: TraceOrder): { column: TraceColumn; descending: boolean } {
+  if (order === "newest") {
+    return { column: "start", descending: true };
+  }
+
+  if (order === "worst") {
+    return { column: "status", descending: true };
+  }
+
+  return order.startsWith("-")
+    ? { column: order.slice(1) as TraceColumn, descending: true }
+    : { column: order as TraceColumn, descending: false };
+}
+
+/**
+ * The order a click on a column's header asks for: the other way when the list is already sorted by it; otherwise
+ * the way people look at it first, the latest, longest, worst, or most first, and names from A to Z.
+ *
+ * @param current - The order now.
+ * @param column - The column clicked.
+ * @returns The new order, under its known name when it has one.
+ */
+export function nextOrder(current: TraceOrder, column: TraceColumn): TraceOrder {
+  const now = orderColumn(current);
+  const descending = now.column === column ? !now.descending : descendingFirst.has(column);
+
+  if (column === "start" && descending) {
+    return "newest";
+  }
+
+  if (column === "status" && descending) {
+    return "worst";
+  }
+
+  return descending ? `-${column}` : column;
+}
 
 /** A trace ID as people paste it: 32 hexadecimal characters. */
 const traceIdPattern = /^[0-9a-f]{32}$/i;
@@ -52,6 +123,10 @@ export interface TraceFilters {
   maxMs: number | null;
   /** Only traces whose name contains this. */
   name: string;
+  /** Only traces with at least this many spans, or null (VEY-165). */
+  minSpans: number | null;
+  /** Only traces with at most this many spans, or null. */
+  maxSpans: number | null;
   /** Attributes the root span must have. */
   attributes: AttributeFilter[];
   /** The start of a window picked on the chart, in ISO 8601; null to count back from now. */
@@ -70,6 +145,8 @@ export const defaultTraceFilters: TraceFilters = {
   minMs: null,
   maxMs: null,
   name: "",
+  minSpans: null,
+  maxSpans: null,
   attributes: [],
   from: null,
   to: null,
@@ -108,24 +185,31 @@ export function filtersFromSearch(params: URLSearchParams, order: TraceOrder = "
 
     return params.has(name) && Number.isFinite(value) && value >= 0 ? value : null;
   };
+  const spans = (name: string) => {
+    const value = Number(params.get(name));
+
+    return params.has(name) && Number.isInteger(value) && value >= 1 ? value : null;
+  };
   const from = params.get("from");
   const to = params.get("to");
   const picked = from !== null && to !== null && !Number.isNaN(Date.parse(from)) && !Number.isNaN(Date.parse(to));
 
   return {
     range: traceRanges.includes(range as TraceRange) ? (range as TraceRange) : defaultTraceFilters.range,
-    show: show === "failed" || show === "slow" || show === "failed-slow" ? show : "all",
+    show: show === "failed" || show === "slow" || show === "failed-slow" || show === "ok" ? show : "all",
     services: params.getAll("service"),
     minMs: number("min"),
     maxMs: number("max"),
     name: params.get("name") ?? "",
+    minSpans: spans("minSpans"),
+    maxSpans: spans("maxSpans"),
     attributes: params
       .getAll("attribute")
       .map((pair) => ({ key: pair.slice(0, pair.indexOf(":")), value: pair.slice(pair.indexOf(":") + 1) }))
       .filter((attribute) => attribute.key.length > 0),
     from: picked ? from : null,
     to: picked ? to : null,
-    order: named === "worst" || named === "newest" ? named : order,
+    order: isTraceOrder(named) ? named : order,
   };
 }
 
@@ -159,6 +243,14 @@ export function filtersToSearch(filters: TraceFilters, order: TraceOrder = "newe
 
   if (filters.name) {
     params.set("name", filters.name);
+  }
+
+  if (filters.minSpans !== null) {
+    params.set("minSpans", String(filters.minSpans));
+  }
+
+  if (filters.maxSpans !== null) {
+    params.set("maxSpans", String(filters.maxSpans));
   }
 
   filters.attributes.forEach((attribute) => params.append("attribute", `${attribute.key}:${attribute.value}`));
@@ -209,9 +301,13 @@ export function filtersToApiParams(
     params.set("slow", "true");
   }
 
-  // Newest first is the server's own order, so only worst first is asked for (ADR 0029).
-  if (filters.order === "worst") {
-    params.set("order", "worst");
+  if (filters.show === "ok") {
+    params.set("ok", "true");
+  }
+
+  // Newest first is the server's own order, so only another is asked for (ADR 0029, VEY-165).
+  if (filters.order !== "newest") {
+    params.set("order", filters.order);
   }
 
   if (filters.minMs !== null) {
@@ -224,6 +320,14 @@ export function filtersToApiParams(
 
   if (filters.name) {
     params.set("name", filters.name);
+  }
+
+  if (filters.minSpans !== null) {
+    params.set("minSpans", String(filters.minSpans));
+  }
+
+  if (filters.maxSpans !== null) {
+    params.set("maxSpans", String(filters.maxSpans));
   }
 
   filters.attributes.forEach((attribute) => params.append("attribute", `${attribute.key}:${attribute.value}`));

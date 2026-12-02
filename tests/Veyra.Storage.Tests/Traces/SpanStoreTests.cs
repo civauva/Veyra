@@ -63,7 +63,7 @@ public class SpanStoreTests(PostgresFixture postgres)
         var query = new TraceQuery(_day, _day.AddDays(1), Limit: 3);
 
         var seen = new List<string>();
-        TraceCursor? cursor = null;
+        TraceListCursor? cursor = null;
 
         do
         {
@@ -253,17 +253,16 @@ public class SpanStoreTests(PostgresFixture postgres)
                 i % 3 == 0 ? SpanStatus.Error : SpanStatus.Ok))
             .ToList();
         await store.WriteAsync(roots, default);
-        var query = new TraceQuery(_day, _day.AddDays(1), Limit: 3, Order: TraceOrder.Worst);
+        var query = new TraceQuery(_day, _day.AddDays(1), Limit: 3, Sort: TraceSort.Worst);
 
         var seen = new List<string>();
-        TraceWorstCursor? cursor = null;
+        TraceListCursor? cursor = null;
 
         do
         {
-            var page = await store.ListAsync(query with { AfterWorst = cursor }, default);
-            Assert.Null(page.Next);
+            var page = await store.ListAsync(query with { After = cursor }, default);
             seen.AddRange(page.Items.Select(item => item.TraceId));
-            cursor = page.NextWorst;
+            cursor = page.Next;
         }
         while (cursor is not null);
 

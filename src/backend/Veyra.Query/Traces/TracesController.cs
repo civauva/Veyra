@@ -61,12 +61,16 @@ public sealed class TracesController : ControllerBase
         _access = access;
     }
 
-    /// <summary>Lists traces by their root spans, newest or worst first.</summary>
+    /// <summary>Lists traces by their root spans, in any column's order (VEY-165, ADR 0057).</summary>
     /// <param name="filters">The window and the filters.</param>
     /// <param name="slow">Only traces at least as slow as the 95th percentile of the window.</param>
+    /// <param name="ok">
+    /// Only traces that neither failed nor were slow: faster than the 95th percentile of the window (VEY-165).
+    /// </param>
     /// <param name="order">
-    /// <c>newest</c> (the default) for newest first, or <c>worst</c> for failed traces first, then the slowest
-    /// (ADR 0029).
+    /// A column, with a minus for descending: <c>start</c>, <c>duration</c>, <c>status</c>, <c>name</c>,
+    /// <c>service</c>, or <c>spans</c>. <c>newest</c> (the default) is <c>-start</c>, and <c>worst</c>, failed traces
+    /// first and then the slowest (ADR 0029), is <c>-status</c>.
     /// </param>
     /// <param name="limit">The page size; 50 when omitted.</param>
     /// <param name="cursor">The token from the previous page in the same order, or none for the first page.</param>
@@ -78,6 +82,7 @@ public sealed class TracesController : ControllerBase
     public async Task<IActionResult> ListAsync(
         [FromQuery] TraceFilters filters,
         [FromQuery] bool? slow,
+        [FromQuery] bool? ok,
         [FromQuery] string? order,
         [FromQuery] int? limit,
         [FromQuery] string? cursor,
@@ -94,29 +99,27 @@ public sealed class TracesController : ControllerBase
                 statusCode: StatusCodes.Status400BadRequest);
         }
 
-        TraceOrder? listOrder = order switch
+        if (!TraceSort.TryParse(order, out var sort))
         {
-            null or "newest" => TraceOrder.Newest,
-            "worst" => TraceOrder.Worst,
-            _ => null,
-        };
-
-        if (listOrder is null)
-        {
-            return Problem(title: "The order must be newest or worst.", statusCode: StatusCodes.Status400BadRequest);
+            return Problem(
+                title: "The order must be newest, worst, or a column (start, duration, status, name, service, spans), "
+                    + "with a minus in front for descending.",
+                statusCode: StatusCodes.Status400BadRequest);
         }
 
-        // A token holds the position in its own order, so one order's token never continues the other.
-        TraceCursor? after = null;
-        TraceWorstCursor? afterWorst = null;
-        var validCursor = cursor is null
-            || (listOrder == TraceOrder.Worst
-                ? TraceWorstCursor.TryDecode(cursor, out afterWorst)
-                : TraceCursor.TryDecode(cursor, out after));
+        // A token holds the position in its own order, so one order's token never continues another.
+        TraceListCursor? after = null;
 
-        if (!validCursor)
+        if (cursor is not null && !TraceListCursor.TryDecode(cursor, sort!, out after))
         {
             return Problem(title: "The cursor is not valid.", statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        if (ok == true && (slow == true || filters.Failed == true))
+        {
+            return Problem(
+                title: "OK traces neither failed nor were slow, so ok cannot be asked with failed or slow.",
+                statusCode: StatusCodes.Status400BadRequest);
         }
 
         if (TryBuildQuery(filters, out var query) is { } error)
@@ -124,7 +127,25 @@ public sealed class TracesController : ControllerBase
             return error;
         }
 
-        query = query! with { Limit = pageSize, After = after, Order = listOrder.Value, AfterWorst = afterWorst };
+        query = query! with { Limit = pageSize, After = after, Sort = sort };
+
+        if (ok == true)
+        {
+            // Faster than the 95th percentile the chart draws, which is of every trace the filters keep, failed or not.
+            var durations = await _search.DurationsAsync(query, 0, cancellationToken);
+
+            if (durations.P95 is not { } p95)
+            {
+                return Ok(new TraceListResponse([], null));
+            }
+
+            var below = p95 - TimeSpan.FromMicroseconds(1);
+            query = query with
+            {
+                NotFailed = true,
+                MaxDuration = query.MaxDuration is { } max && max < below ? max : below,
+            };
+        }
 
         if (slow == true)
         {
@@ -143,7 +164,8 @@ public sealed class TracesController : ControllerBase
 
         return Ok(new TraceListResponse(
             page.Items.Select(trace => ToItem(trace, _access.Current)).ToList(),
-            page.NextWorst?.Encode() ?? page.Next?.Encode()));
+            page.Next?.Encode(),
+            page.NewestRead));
     }
 
     /// <summary>
@@ -176,7 +198,8 @@ public sealed class TracesController : ControllerBase
             figures.P50?.TotalMilliseconds,
             figures.P95?.TotalMilliseconds,
             figures.Services,
-            figures.PreviousTraces));
+            figures.PreviousTraces,
+            figures.NewestRead));
     }
 
     /// <summary>The durations of the newest traces of the window, for the list's chart.</summary>
@@ -424,6 +447,13 @@ public sealed class TracesController : ControllerBase
             return Problem(title: "Durations cannot be negative.", statusCode: StatusCodes.Status400BadRequest);
         }
 
+        if (filters.MinSpans is < 1 || filters.MaxSpans is < 1 || filters.MinSpans > filters.MaxSpans)
+        {
+            return Problem(
+                title: "Span counts must be at least 1, and the least at most the most.",
+                statusCode: StatusCodes.Status400BadRequest);
+        }
+
         if (!TryParseAttributes(filters.Attribute, out var attributes))
         {
             return Problem(
@@ -450,7 +480,9 @@ public sealed class TracesController : ControllerBase
             filters.MaxDurationMs is { } max ? TimeSpan.FromMilliseconds(max) : null,
             string.IsNullOrWhiteSpace(filters.Name) ? null : filters.Name,
             attributes,
-            Blocks: _access.Current.Scope.Blocks);
+            Blocks: _access.Current.Scope.Blocks,
+            MinSpans: filters.MinSpans,
+            MaxSpans: filters.MaxSpans);
 
         return null;
     }

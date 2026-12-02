@@ -15,6 +15,10 @@ namespace Veyra.Query.Traces.Api;
 /// How many traces the equally long period just before the window holds, under the same filters, for the change;
 /// <see langword="null"/> when that period would start before the earliest time there is.
 /// </param>
+/// <param name="NewestRead">
+/// How many of the newest traces of the window the figures were counted among, when a filter is by span count and the
+/// window held more (VEY-165, ADR 0057); <see langword="null"/> when the whole window was counted.
+/// </param>
 public sealed record TraceFiguresResponse(
     int Traces,
     int Failed,
@@ -22,4 +26,5 @@ public sealed record TraceFiguresResponse(
     double? P50Ms,
     double? P95Ms,
     int Services,
-    int? PreviousTraces);
+    int? PreviousTraces,
+    int? NewestRead = null);

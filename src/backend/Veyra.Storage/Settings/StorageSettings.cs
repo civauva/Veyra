@@ -29,7 +29,7 @@ internal sealed class StorageSettings(
     [
         new("logs", ["log_record", "log_count_minute", "log_count_hour"], "LogRetentionDays", "MaxLogStorageGigabytes"),
         new("metrics", MetricPartitions.Tables, "MetricRetentionDays", null),
-        new("traces", [SpanStore.Table], "TraceRetentionDays", "MaxTraceStorageGigabytes"),
+        new("traces", [SpanStore.Table, TraceSpans.Table], "TraceRetentionDays", "MaxTraceStorageGigabytes"),
         new("live sessions", [ActivityTables.Sessions], "DatabaseSessionRetentionDays", null),
         new("database records", [ActivityTables.Records], "DatabaseRecordRetentionDays", null),
         new("job runs", [JobRuns.Table], "JobRunRetentionDays", null),

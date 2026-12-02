@@ -13,6 +13,7 @@ export const showChoices: [TraceShow, string][] = [
   ["failed", "Failed"],
   ["slow", "Slow"],
   ["failed-slow", "Both failed and slow"],
+  ["ok", "OK"],
 ];
 
 /** What the Order choice offers, with its words. */
@@ -20,6 +21,34 @@ export const orderChoices: [TraceOrder, string][] = [
   ["worst", "Worst first"],
   ["newest", "Newest"],
 ];
+
+/** What each order puts first, in words (VEY-165). */
+const orderNames: Record<TraceOrder, string> = {
+  worst: "Worst first",
+  newest: "Newest first",
+  "-start": "Newest first",
+  start: "Oldest first",
+  "-status": "Worst first",
+  status: "OK first, fastest",
+  "-duration": "Slowest first",
+  duration: "Fastest first",
+  name: "Operation A–Z",
+  "-name": "Operation Z–A",
+  service: "Service A–Z",
+  "-service": "Service Z–A",
+  "-spans": "Most spans first",
+  spans: "Fewest spans first",
+};
+
+/**
+ * What an order puts first, for the Order choice and the list's heading.
+ *
+ * @param order - The order.
+ * @returns For example `Slowest first` or `Operation A–Z`.
+ */
+export function orderWords(order: TraceOrder): string {
+  return orderNames[order];
+}
 
 /** The shortest durations the Duration choice offers, in milliseconds, with their words; null for any. */
 export const durationChoices: [number | null, string][] = [

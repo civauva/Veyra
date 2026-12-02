@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 
 /** What {@link usePopover} gives the component that opens it. */
 export interface Popover<T extends HTMLElement> {
@@ -25,7 +25,7 @@ export interface Popover<T extends HTMLElement> {
  * Escape is caught before it reaches the rest of the page, so inside the phone drawer it closes only the popover and
  * leaves the drawer open.
  *
- * @returns The state, the ways to change it, and the two elements it watches.
+ * @returns The state, the ways to change it, which stay the same across renders, and the two elements it watches.
  */
 export function usePopover<T extends HTMLElement = HTMLButtonElement>(): Popover<T> {
   const [open, setOpen] = useState(false);
@@ -61,17 +61,14 @@ export function usePopover<T extends HTMLElement = HTMLButtonElement>(): Popover
     };
   }, [open]);
 
-  return {
-    open,
-    toggle: () => setOpen((current) => !current),
-    close(refocus = false) {
-      setOpen(false);
+  const toggle = useCallback(() => setOpen((current) => !current), []);
+  const close = useCallback((refocus = false) => {
+    setOpen(false);
 
-      if (refocus) {
-        buttonRef.current?.focus();
-      }
-    },
-    rootRef,
-    buttonRef,
-  };
+    if (refocus) {
+      buttonRef.current?.focus();
+    }
+  }, []);
+
+  return { open, toggle, close, rootRef, buttonRef };
 }

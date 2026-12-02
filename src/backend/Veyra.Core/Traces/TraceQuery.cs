@@ -15,15 +15,22 @@ namespace Veyra.Core.Traces;
 /// <param name="Name">Only traces whose root span's name contains this, ignoring case.</param>
 /// <param name="Attributes">Only traces whose root span has all these attributes.</param>
 /// <param name="Limit">The most traces on a page.</param>
-/// <param name="After">The page of the newest-first list to continue, or <see langword="null"/> for its first.</param>
-/// <param name="Order">The order of the list; the chart and the services always read the newest traces.</param>
-/// <param name="AfterWorst">
-/// The page of the worst-first list to continue (ADR 0029), or <see langword="null"/> for its first.
+/// <param name="After">
+/// The page of the list to continue, made in <see cref="Order"/>, or <see langword="null"/> for its first.
+/// </param>
+/// <param name="Sort">
+/// The order of the list (VEY-165); newest first when <see langword="null"/>. The chart and the services always read
+/// the newest traces.
 /// </param>
 /// <param name="Blocks">
 /// Only traces whose root span came from one of these blocks, by its service or its host: the blocks a person sees
 /// (ADR 0047). Every block when <see langword="null"/>.
 /// </param>
+/// <param name="NotFailed">Only traces whose request did not fail: the list's OK traces with a duration bound.</param>
+/// <param name="MinSpans">
+/// Only traces with at least this many spans (VEY-165); read among the newest traces, see <see cref="ReadsNewest"/>.
+/// </param>
+/// <param name="MaxSpans">Only traces with at most this many spans; read like <paramref name="MinSpans"/>.</param>
 public sealed record TraceQuery(
     DateTimeOffset From,
     DateTimeOffset To,
@@ -35,7 +42,22 @@ public sealed record TraceQuery(
     string? Name = null,
     IReadOnlyDictionary<string, string>? Attributes = null,
     int Limit = 50,
-    TraceCursor? After = null,
-    TraceOrder Order = TraceOrder.Newest,
-    TraceWorstCursor? AfterWorst = null,
-    VisibleBlocks? Blocks = null);
+    TraceListCursor? After = null,
+    TraceSort? Sort = null,
+    VisibleBlocks? Blocks = null,
+    bool NotFailed = false,
+    int? MinSpans = null,
+    int? MaxSpans = null)
+{
+    /// <summary>The most traces a read limited to the newest traces of the window reads (VEY-165).</summary>
+    public const int NewestRead = 20_000;
+
+    /// <summary>The order of the list: <see cref="Sort"/>, or newest first.</summary>
+    public TraceSort Order => Sort ?? TraceSort.Newest;
+
+    /// <summary>
+    /// Whether the list and the figures are read among the <see cref="NewestRead"/> newest traces of the window: the
+    /// span count is kept per trace, not on its root span, so no index orders or filters a whole window by it.
+    /// </summary>
+    public bool ReadsNewest => Order.ReadsNewest || MinSpans is not null || MaxSpans is not null;
+}

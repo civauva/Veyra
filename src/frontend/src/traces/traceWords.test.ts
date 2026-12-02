@@ -8,6 +8,7 @@ import {
   durationChoices,
   failedShare,
   orderChoices,
+  orderWords,
   showChoices,
   traceChange,
   traceStatus,
@@ -95,9 +96,26 @@ describe("dayAndClock", () => {
   });
 });
 
+describe("orderWords", () => {
+  it("orderWords_EveryOrder_SaysWhatComesFirst", () => {
+    expect(orderWords("worst")).toBe("Worst first");
+    expect(orderWords("newest")).toBe("Newest first");
+    expect(orderWords("start")).toBe("Oldest first");
+    expect(orderWords("status")).toBe("OK first, fastest");
+    expect(orderWords("-duration")).toBe("Slowest first");
+    expect(orderWords("duration")).toBe("Fastest first");
+    expect(orderWords("name")).toBe("Operation A–Z");
+    expect(orderWords("-name")).toBe("Operation Z–A");
+    expect(orderWords("service")).toBe("Service A–Z");
+    expect(orderWords("-service")).toBe("Service Z–A");
+    expect(orderWords("-spans")).toBe("Most spans first");
+    expect(orderWords("spans")).toBe("Fewest spans first");
+  });
+});
+
 describe("the chips' choices", () => {
   it("offer every show, both orders, and duration bands", () => {
-    expect(showChoices.map(([value]) => value)).toEqual(["all", "failed", "slow", "failed-slow"]);
+    expect(showChoices.map(([value]) => value)).toEqual(["all", "failed", "slow", "failed-slow", "ok"]);
     expect(orderChoices.map(([value]) => value)).toEqual(["worst", "newest"]);
     expect(durationChoices[0]).toEqual([null, "Any"]);
     expect(durationChoices.map(([value]) => value)).toContain(300);

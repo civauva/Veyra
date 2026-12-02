@@ -6,6 +6,8 @@ import {
   filtersToApiParams,
   filtersToSearch,
   isTraceId,
+  nextOrder,
+  orderColumn,
   traceWindow,
 } from "./traceFilters";
 
@@ -22,6 +24,8 @@ describe("trace filters in the address", () => {
       maxMs: null,
       name: "checkout",
       attributes: [{ key: "http.route", value: "/payments" }],
+      minSpans: 2,
+      maxSpans: 900,
     };
 
     expect(filtersFromSearch(filtersToSearch(filters))).toEqual(filters);
@@ -97,6 +101,64 @@ describe("the order and failed-and-slow (ADR 0029)", () => {
     expect(params.get("failed")).toBe("true");
     expect(params.get("slow")).toBe("true");
     expect(filtersToApiParams(defaultTraceFilters, now, null).has("order")).toBe(false);
+  });
+});
+
+describe("sorting and filtering from the column headers (VEY-165)", () => {
+  it("read and write every column's order both ways, and nothing else", () => {
+    for (const order of ["start", "-duration", "duration", "status", "-name", "name", "service", "-spans"] as const) {
+      const filters = { ...defaultTraceFilters, order };
+
+      expect(filtersToSearch(filters).get("order")).toBe(order);
+      expect(filtersFromSearch(filtersToSearch(filters)).order).toBe(order);
+    }
+
+    expect(filtersFromSearch(new URLSearchParams("order=-worst")).order).toBe("newest");
+    expect(filtersFromSearch(new URLSearchParams("order=--name")).order).toBe("newest");
+  });
+
+  it("name newest and worst by their columns", () => {
+    expect(orderColumn("newest")).toEqual({ column: "start", descending: true });
+    expect(orderColumn("worst")).toEqual({ column: "status", descending: true });
+    expect(orderColumn("name")).toEqual({ column: "name", descending: false });
+    expect(orderColumn("-spans")).toEqual({ column: "spans", descending: true });
+  });
+
+  it("sort a column first the way people look at it, and reverse it on the next click", () => {
+    expect(nextOrder("worst", "duration")).toBe("-duration");
+    expect(nextOrder("-duration", "duration")).toBe("duration");
+    expect(nextOrder("worst", "name")).toBe("name");
+    expect(nextOrder("name", "name")).toBe("-name");
+    expect(nextOrder("worst", "service")).toBe("service");
+    expect(nextOrder("worst", "spans")).toBe("-spans");
+    expect(nextOrder("worst", "start")).toBe("newest");
+    expect(nextOrder("newest", "start")).toBe("start");
+    expect(nextOrder("start", "start")).toBe("newest");
+    expect(nextOrder("newest", "status")).toBe("worst");
+    expect(nextOrder("worst", "status")).toBe("status");
+  });
+
+  it("ask the server for the order, the span counts, and OK traces", () => {
+    const filters = {
+      ...defaultTraceFilters,
+      order: "-spans" as const,
+      minSpans: 100,
+      maxSpans: null,
+      show: "ok" as const,
+    };
+    const params = filtersToApiParams(filters, now, null);
+
+    expect(params.get("order")).toBe("-spans");
+    expect(params.get("minSpans")).toBe("100");
+    expect(params.has("maxSpans")).toBe(false);
+    expect(params.get("ok")).toBe("true");
+    expect(params.has("failed")).toBe(false);
+    expect(params.has("slow")).toBe(false);
+    expect(filtersFromSearch(filtersToSearch(filters))).toEqual(filters);
+  });
+
+  it("drop span counts that are not whole numbers of at least one", () => {
+    expect(filtersFromSearch(new URLSearchParams("minSpans=0&maxSpans=2.5"))).toEqual(defaultTraceFilters);
   });
 });
 

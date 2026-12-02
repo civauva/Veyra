@@ -570,19 +570,30 @@ Traces arrive over OTLP (ADR 0014) and are read here. Every endpoint takes the s
 | `minDurationMs`, `maxDurationMs` | none | Only traces that took at least, or at most, this long |
 | `name` | none | Only traces whose name contains this, ignoring case |
 | `attribute` | none | `key:value` the root span must have; repeat for several |
+| `minSpans`, `maxSpans` | none | Only traces with at least, or at most, this many spans, among the newest 20,000 of the window (ADR 0057) |
 
 ### `GET /api/v1/traces`
 
-Also takes `slow=true` (only traces at least as slow as the 95th percentile of `/durations`), `order`, `limit` (1 to
+Also takes `slow=true` (only traces at least as slow as the 95th percentile of `/durations`), `ok=true` (only traces
+that neither failed nor were that slow; `400` with `failed` or `slow`), `order`, `limit` (1 to
 `Veyra:Query:MaxPageSize`, default 50), and `cursor` from the previous page.
+
+`order` is a column, with a minus in front for descending (ADR 0057):
 
 | `order` | Order |
 | --- | --- |
-| `newest` (default) | Newest first, by the root span's start |
-| `worst` | Failed traces first, then the longest, then by trace ID (ADR 0029) |
+| `start`, `-start` | By the root span's start; `newest` (the default) is `-start` |
+| `duration`, `-duration` | By how long the trace took, then by trace ID |
+| `status`, `-status` | Failed traces last, or first, then by duration and trace ID; `worst` (ADR 0029) is `-status` |
+| `name`, `-name` | By operation, A to Z or Z to A; within one, the newest first, or the oldest first |
+| `service`, `-service` | By the service the request came to, as `name` |
+| `spans`, `-spans` | By how many spans arrived, as `name`, among the newest 20,000 traces of the window |
 
-Any other `order` answers `400` with a problem. A `cursor` continues the order it came from; one of the other order
-answers `400`.
+Any other `order` answers `400` with a problem. A `cursor` continues the order and direction it came from; in any
+other it answers `400`.
+
+When the list is ordered or filtered by span count, `newestRead` says how many traces were read when that was the
+whole 20,000: the list then holds only the newest of the window, and a narrower window reaches older ones.
 
 ```json
 {
@@ -601,8 +612,9 @@ answers `400`.
 - `spans`, `failedSpans`, `cause`, and `services` are counted from the trace's other spans when the page is read.
   `cause` is the deepest failed span, preferring one with an exception: the cause rather than the requests that passed
   the failure on. Its `message` is the exception message, else the status message, else the span name.
-- Pages by keyset in either order: the 20th page costs what the first does. Each order has its own root-span
-  indexes, so a page is read in order from an index alone.
+- Pages by keyset in every order: the 20th page costs what the first does. Each order reads a root-span index, so a
+  page is read in order from an index alone; by span count, from the newest 20,000 roots and their counts, kept per
+  trace as the spans are stored (ADR 0057).
 
 ### `GET /api/v1/traces/durations`
 
@@ -634,6 +646,8 @@ The figures of the window under the same filters (ADR 0029), counted on the serv
 ```
 
 - `traces`, `failed`, and `services` count every trace of the window, read from the root-span indexes alone.
+- With `minSpans` or `maxSpans`, every figure counts the newest 20,000 traces of the window with that many spans, and
+  `newestRead` says when all 20,000 were read.
 - `p50Ms` and `p95Ms` are the median and 95th percentile of the newest 20,000 traces, by nearest rank, the same
   `p95Ms` as `/durations`; `null` when the window has no trace.
 - `slow` counts the traces of the window at least as slow as `p95Ms`: the traces `slow=true` lists.

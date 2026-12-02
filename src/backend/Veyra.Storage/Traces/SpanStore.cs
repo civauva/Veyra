@@ -49,6 +49,10 @@ internal sealed class SpanStore(NpgsqlDataSource dataSource, IOptionsMonitor<Sto
         + "environment, host_name, attributes::text, resource_attributes::text, events::text, links::text, "
         + "dropped_attributes, dropped_events, dropped_links";
 
+    // The columns of a row of the list, in the order ListAsync reads them; every root-span index holds them.
+    private const string _listColumns =
+        "trace_id, span_id, name, service_name, environment, start_time, duration_us, status";
+
     // Per trace and service: how many spans and how many failed.
     private const string _servicesOfTraces =
         """
@@ -171,6 +175,9 @@ internal sealed class SpanStore(NpgsqlDataSource dataSource, IOptionsMonitor<Sto
 
         // Who calls whom, per minute, for the topology (ADR 0043), exact as the batch is.
         await Calls.CallCounts.AddAsync(connection, spans, cancellationToken);
+
+        // How many spans each trace has, for the list by span count (ADR 0057).
+        await TraceSpans.AddAsync(connection, spans, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
 
@@ -199,18 +206,29 @@ internal sealed class SpanStore(NpgsqlDataSource dataSource, IOptionsMonitor<Sto
         return await ReadTraceAsync(id, null, null, cancellationToken);
     }
 
+    /// <summary>
+    /// How many of the newest traces of a window a read by span count orders or filters (ADR 0057); smaller in tests.
+    /// </summary>
+    internal int NewestLimit { get; init; } = TraceQuery.NewestRead;
+
     /// <inheritdoc />
     public async Task<TracePage> ListAsync(TraceQuery query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
 
-        await using var command = CreateRootsCommand(
-            query,
-            "trace_id, span_id, name, service_name, environment, start_time, duration_us, status",
-            query.Limit + 1,
-            paged: true);
+        var newest = query.ReadsNewest;
         var roots = new List<TraceSummary>();
+        var counted = new List<int>();
+        var read = 0;
 
+        // The connection goes back to the pool once the roots are read, before the page's other spans are counted.
+        await using (var connection = await OpenRootsAsync(query, cancellationToken))
+        await using (var built = CreateRootsCommand(
+            query,
+            newest ? _listColumns + ", spans, newest_read" : _listColumns,
+            query.Limit + 1,
+            paged: true))
+        await using (var command = On(connection, built))
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
         {
             while (await reader.ReadAsync(cancellationToken))
@@ -228,27 +246,42 @@ internal sealed class SpanStore(NpgsqlDataSource dataSource, IOptionsMonitor<Sto
                     0,
                     null,
                     []));
+
+                if (newest)
+                {
+                    counted.Add(reader.GetInt32(8));
+                    read = reader.GetInt32(9);
+                }
             }
         }
 
+        // Said only when the window held more traces than were read, so the list was chosen among the newest.
+        int? newestRead = newest && read >= NewestLimit ? read : null;
+
         if (roots.Count <= query.Limit)
         {
-            return new TracePage(await CountOthersAsync(roots, cancellationToken), null);
+            return new TracePage(await CountOthersAsync(roots, cancellationToken), null, newestRead);
         }
 
         roots.RemoveRange(query.Limit, roots.Count - query.Limit);
         var last = roots[^1];
-        var items = await CountOthersAsync(roots, cancellationToken);
+        var sort = query.Order;
+        var next = new TraceListCursor(
+            sort,
+            last.Start,
+            last.TraceId,
+            last.RootSpanId,
+            last.Duration,
+            last.Failed,
+            sort.Key switch
+            {
+                TraceSortKey.Name => last.Name,
+                TraceSortKey.Service => last.ServiceName,
+                _ => null,
+            },
+            sort.Key == TraceSortKey.Spans ? counted[query.Limit - 1] : 0);
 
-        if (query.Order == TraceOrder.Worst)
-        {
-            return new TracePage(
-                items,
-                null,
-                new TraceWorstCursor(last.Failed, last.Duration, last.TraceId, last.RootSpanId));
-        }
-
-        return new TracePage(items, new TraceCursor(last.Start, last.RootSpanId));
+        return new TracePage(await CountOthersAsync(roots, cancellationToken), next, newestRead);
     }
 
     /// <inheritdoc />
@@ -259,11 +292,13 @@ internal sealed class SpanStore(NpgsqlDataSource dataSource, IOptionsMonitor<Sto
     {
         ArgumentNullException.ThrowIfNull(query);
 
-        await using var command = CreateRootsCommand(
+        await using var connection = await OpenRootsAsync(query, cancellationToken);
+        await using var built = CreateRootsCommand(
             query,
             "trace_id, start_time, duration_us, status",
             MaxDurationsRead,
             paged: false);
+        await using var command = On(connection, built);
         var read = new List<TraceDurationPoint>();
 
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
@@ -310,7 +345,8 @@ internal sealed class SpanStore(NpgsqlDataSource dataSource, IOptionsMonitor<Sto
     {
         ArgumentNullException.ThrowIfNull(query);
 
-        await using var command = CreateRootsCommand(
+        await using var connection = await OpenRootsAsync(query, cancellationToken);
+        await using var built = CreateRootsCommand(
             query with { Services = null },
             "service_name, duration_us, status",
             MaxDurationsRead,
@@ -318,11 +354,12 @@ internal sealed class SpanStore(NpgsqlDataSource dataSource, IOptionsMonitor<Sto
 
         // Counted from the newest roots the chart reads, so the cost has the same bound however busy the window was.
         // percentile_disc is the nearest rank, as the chart's 95th percentile.
-        command.CommandText =
+        built.CommandText =
             "SELECT service_name, count(*)::int, count(*) FILTER (WHERE status = 2)::int, "
             + "percentile_disc(0.95) WITHIN GROUP (ORDER BY duration_us) "
-            + $"FROM ({command.CommandText}) AS newest GROUP BY 1 ORDER BY 2 DESC, 1";
+            + $"FROM ({built.CommandText}) AS newest GROUP BY 1 ORDER BY 2 DESC, 1";
 
+        await using var command = On(connection, built);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         var services = new List<TraceServiceCount>();
 
@@ -348,11 +385,11 @@ internal sealed class SpanStore(NpgsqlDataSource dataSource, IOptionsMonitor<Sto
     {
         ArgumentNullException.ThrowIfNull(query);
 
-        var (p50, p95) = await PercentilesAsync(query, cancellationToken);
+        await using var connection = await OpenRootsAsync(query, cancellationToken);
+        var (p50, p95) = await PercentilesAsync(connection, query, cancellationToken);
         var length = query.To - query.From;
         var hasPrevious = query.From.UtcTicks - DateTimeOffset.MinValue.UtcTicks >= length.Ticks;
 
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var batch = connection.CreateBatch();
         await using var figures = CreateFiguresCommand(query, p95);
         batch.BatchCommands.Add(Batched(figures));
@@ -371,6 +408,9 @@ internal sealed class SpanStore(NpgsqlDataSource dataSource, IOptionsMonitor<Sto
         var failed = reader.GetInt32(1);
         var slow = reader.GetInt32(2);
         var services = reader.GetInt32(3);
+
+        // Said only when the window held more traces than were read, so the figures were counted among the newest.
+        int? newestRead = query.ReadsNewest && reader.GetInt32(4) >= NewestLimit ? reader.GetInt32(4) : null;
         int? previousTraces = null;
 
         if (await reader.NextResultAsync(cancellationToken) && await reader.ReadAsync(cancellationToken))
@@ -378,7 +418,7 @@ internal sealed class SpanStore(NpgsqlDataSource dataSource, IOptionsMonitor<Sto
             previousTraces = reader.GetInt32(0);
         }
 
-        return new TraceFigures(traces, failed, slow, p50, p95, services, previousTraces);
+        return new TraceFigures(traces, failed, slow, p50, p95, services, previousTraces, newestRead);
     }
 
     /// <summary>
@@ -391,30 +431,33 @@ internal sealed class SpanStore(NpgsqlDataSource dataSource, IOptionsMonitor<Sto
     internal NpgsqlCommand CreateFiguresCommand(TraceQuery query, TimeSpan? slowFrom)
     {
         var command = dataSource.CreateCommand();
-        var filters = RootFilters(command, query);
+        var (with, source, filters) = Source(command, query);
         command.Parameters.AddWithValue(slowFrom is { } duration ? (long)duration.TotalMicroseconds : long.MaxValue);
         command.CommandText =
-            "SELECT count(*)::int, count(*) FILTER (WHERE status = 2)::int, "
+            $"{with}SELECT count(*)::int, count(*) FILTER (WHERE status = 2)::int, "
             + string.Create(
                 CultureInfo.InvariantCulture,
                 $"count(*) FILTER (WHERE duration_us >= ${command.Parameters.Count})::int, ")
-            + "count(DISTINCT service_name)::int "
-            + $"FROM storage.span WHERE {filters}";
+            + "count(DISTINCT service_name)::int"
+            + (query.ReadsNewest ? ", (SELECT count(*)::int FROM newest) " : " ")
+            + $"FROM {source} WHERE {filters}";
 
         return command;
     }
 
     // The median and the 95th percentile of the newest roots the chart reads, by nearest rank as the chart has them.
     private async Task<(TimeSpan? P50, TimeSpan? P95)> PercentilesAsync(
+        NpgsqlConnection connection,
         TraceQuery query,
         CancellationToken cancellationToken)
     {
-        await using var command = CreateRootsCommand(query, "duration_us", MaxDurationsRead, paged: false);
-        command.CommandText =
+        await using var built = CreateRootsCommand(query, "duration_us", MaxDurationsRead, paged: false);
+        built.CommandText =
             "SELECT percentile_disc(0.5) WITHIN GROUP (ORDER BY duration_us), "
             + "percentile_disc(0.95) WITHIN GROUP (ORDER BY duration_us) "
-            + $"FROM ({command.CommandText}) AS newest";
+            + $"FROM ({built.CommandText}) AS newest";
 
+        await using var command = On(connection, built);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         await reader.ReadAsync(cancellationToken);
 
@@ -436,8 +479,59 @@ internal sealed class SpanStore(NpgsqlDataSource dataSource, IOptionsMonitor<Sto
         return batched;
     }
 
+    // A command on a connection, with the statement and the parameters of one built for plan tests.
+    private static NpgsqlCommand On(NpgsqlConnection connection, NpgsqlCommand built)
+    {
+        var command = new NpgsqlCommand(built.CommandText, connection);
+
+        foreach (NpgsqlParameter parameter in built.Parameters)
+        {
+            command.Parameters.Add(parameter.Clone());
+        }
+
+        return command;
+    }
+
     /// <summary>
-    /// Builds the statement over root spans: the window, the filters, and the order. The plan tests explain it.
+    /// Opens a connection for a read of root spans. A read by span count (ADR 0057) looks up the counts of the newest
+    /// 20,000 traces, which PostgreSQL prices high enough to compile with JIT, and compiling takes longer than the
+    /// read: such a read runs in a transaction of its own with JIT off. Closing the connection rolls the transaction
+    /// back, which ends the setting; the read changes nothing.
+    /// </summary>
+    /// <param name="query">The read.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The open connection, which the caller disposes.</returns>
+    private async Task<NpgsqlConnection> OpenRootsAsync(TraceQuery query, CancellationToken cancellationToken)
+    {
+        var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+
+        if (!query.ReadsNewest)
+        {
+            return connection;
+        }
+
+        try
+        {
+            // Npgsql sends the BEGIN with the SET, in one round trip. The transaction stays open for the read, so it is
+            // not disposed here: disposing the connection rolls it back.
+            var transaction = await connection.BeginTransactionAsync(cancellationToken);
+            await using var command = new NpgsqlCommand("SET LOCAL jit = off", connection, transaction);
+            await command.ExecuteNonQueryAsync(cancellationToken);
+
+            return connection;
+        }
+        catch
+        {
+            await connection.DisposeAsync();
+
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Builds the statement over root spans: the window, the filters, the order, and the page after a cursor. Each
+    /// order is spelled as the root-span index that holds it is made, so a page is read from that index in order,
+    /// either way; the plan tests explain it. A read by span count chooses among the newest roots first (ADR 0057).
     /// </summary>
     /// <param name="query">The window, filters, order, and cursor.</param>
     /// <param name="columns">The columns to read; all are in the root-span indexes.</param>
@@ -450,38 +544,128 @@ internal sealed class SpanStore(NpgsqlDataSource dataSource, IOptionsMonitor<Sto
     internal NpgsqlCommand CreateRootsCommand(TraceQuery query, string columns, int limit, bool paged)
     {
         var command = dataSource.CreateCommand();
-        var sql = new StringBuilder($"SELECT {columns} FROM storage.span WHERE {RootFilters(command, query)}");
-        var worst = paged && query.Order == TraceOrder.Worst;
+        var (with, source, filters) = Source(command, query);
+        var sort = paged ? query.Order : TraceSort.Newest;
+        var order = RootOrder.Of(sort);
+        string sql;
 
-        if (worst && query.AfterWorst is { } afterWorst)
+        if (paged && query.After is { } after && order.Ties.Length == 0)
         {
-            // All four keys descend, so one row comparison continues the order exactly, and the index can seek to it.
-            command.Parameters.AddWithValue(afterWorst.Failed);
-            command.Parameters.AddWithValue((long)afterWorst.Duration.TotalMicroseconds);
-            command.Parameters.AddWithValue(Convert.FromHexString(afterWorst.TraceId));
-            command.Parameters.AddWithValue(Convert.FromHexString(afterWorst.SpanId));
-            var count = command.Parameters.Count;
-            sql.Append(" AND ((status = 2), duration_us, trace_id, span_id) < ")
-                .Append(CultureInfo.InvariantCulture, $"(${count - 3}, ${count - 2}, ${count - 1}, ${count})");
+            // Every key runs one way, so one row comparison continues the order exactly, and the index seeks to it.
+            var keyset = Keyset(command, order.Keys, after, sort.Descending ? "<" : ">");
+            command.Parameters.AddWithValue(limit);
+            sql = $"{with}SELECT {columns} FROM {source} WHERE {filters} AND {keyset} "
+                + $"ORDER BY {order.By} LIMIT ${command.Parameters.Count}";
         }
-        else if (paged && !worst && query.After is { } after)
+        else if (paged && query.After is { } next)
         {
-            command.Parameters.AddWithValue(after.Start);
-            command.Parameters.AddWithValue(Convert.FromHexString(after.SpanId));
-            var count = command.Parameters.Count;
-            sql.Append(CultureInfo.InvariantCulture, $" AND (start_time, span_id) < (${count - 1}, ${count})");
+            // The ties run against the key, which no row comparison can say: the rest of the cursor's key comes
+            // first, then the keys after it. Each part seeks in the index and reads in order; the outer sort has at
+            // most two pages to put together.
+            var key = order.Keys[0];
+            var value = Value(command, key, next);
+            var ties = Keyset(command, order.Ties, next, sort.Descending ? ">" : "<");
+            command.Parameters.AddWithValue(limit);
+            var count = $"${command.Parameters.Count}";
+            sql = $"{with}SELECT * FROM ("
+                + $"(SELECT {columns} FROM {source} WHERE {filters} AND {key} = {value} AND {ties} "
+                + $"ORDER BY {order.By} LIMIT {count}) UNION ALL "
+                + $"(SELECT {columns} FROM {source} WHERE {filters} AND {key} {(sort.Descending ? "<" : ">")} {value} "
+                + $"ORDER BY {order.By} LIMIT {count})) AS page ORDER BY {order.By} LIMIT {count}";
+        }
+        else
+        {
+            command.Parameters.AddWithValue(limit);
+            sql = $"{with}SELECT {columns} FROM {source} WHERE {filters} "
+                + $"ORDER BY {order.By} LIMIT ${command.Parameters.Count}";
         }
 
-        // The worst order is spelled as the worst-first index is made, so the index reads the roots in order.
-        sql.Append(
-            worst
-                ? " ORDER BY (status = 2) DESC, duration_us DESC, trace_id DESC, span_id DESC"
-                : " ORDER BY start_time DESC, span_id DESC");
-        command.Parameters.AddWithValue(limit);
-        sql.Append(CultureInfo.InvariantCulture, $" LIMIT ${command.Parameters.Count}");
-        command.CommandText = sql.ToString();
+        command.CommandText = sql;
 
         return command;
+    }
+
+    /// <summary>
+    /// Where a read of root spans takes its rows from: the root spans of the window, or, when it orders or filters by
+    /// span count (ADR 0057), the newest of them with their counts.
+    /// </summary>
+    /// <param name="command">The command the parameters are added to.</param>
+    /// <param name="query">The window and the filters.</param>
+    /// <returns>A <c>WITH</c> clause, empty or ending in a space; the relation; and the conditions on it.</returns>
+    private (string With, string Source, string Filters) Source(NpgsqlCommand command, TraceQuery query)
+    {
+        var filters = RootFilters(command, query);
+
+        if (!query.ReadsNewest)
+        {
+            return ("", "storage.span", filters);
+        }
+
+        command.Parameters.AddWithValue(NewestLimit);
+
+        // The newest roots through the newest-first index, then each one's count by its trace ID on the days its spans
+        // can have started; a trace with no count yet, which only a race with its writer leaves, has none.
+        var with =
+            $"WITH newest AS MATERIALIZED (SELECT {_listColumns} FROM storage.span WHERE {filters} "
+            + $"ORDER BY start_time DESC, span_id DESC LIMIT ${command.Parameters.Count}), "
+            + "counted AS (SELECT newest.*, coalesce((SELECT sum(counts.spans) FROM storage.trace_spans AS counts "
+            + "WHERE counts.trace_id = newest.trace_id "
+            + "AND counts.day >= date_trunc('day', newest.start_time - interval '30 minutes', 'UTC') "
+            + "AND counts.day <= newest.start_time + newest.duration_us * interval '1 microsecond' "
+            + "+ interval '30 minutes'), 0)::int AS spans, "
+            + "(SELECT count(*)::int FROM newest) AS newest_read FROM newest) ";
+        var counts = "true";
+
+        if (query.MinSpans is { } min)
+        {
+            counts += Condition(command, "spans >= {0}", min);
+        }
+
+        if (query.MaxSpans is { } max)
+        {
+            counts += Condition(command, "spans <= {0}", max);
+        }
+
+        return (with, "counted", counts);
+    }
+
+    // A row comparison of the keys with the cursor's values, such as (start_time, span_id) < ($3, $4).
+    private static string Keyset(NpgsqlCommand command, string[] keys, TraceListCursor after, string comparison)
+    {
+        var values = keys.Select(key => Value(command, key, after)).ToList();
+
+        return $"({string.Join(", ", keys)}) {comparison} ({string.Join(", ", values)})";
+    }
+
+    // The cursor's value of one key, as a parameter.
+    private static string Value(NpgsqlCommand command, string key, TraceListCursor after)
+    {
+        switch (key)
+        {
+            case "start_time":
+                command.Parameters.AddWithValue(after.Start);
+                break;
+            case "span_id":
+                command.Parameters.AddWithValue(Convert.FromHexString(after.SpanId));
+                break;
+            case "trace_id":
+                command.Parameters.AddWithValue(Convert.FromHexString(after.TraceId));
+                break;
+            case "duration_us":
+                command.Parameters.AddWithValue((long)after.Duration.TotalMicroseconds);
+                break;
+            case RootOrder.Failed:
+                command.Parameters.AddWithValue(after.Failed);
+                break;
+            case "spans":
+                command.Parameters.AddWithValue(after.Spans);
+                break;
+            default:
+                command.Parameters.AddWithValue(after.Text ?? "");
+                break;
+        }
+
+        return string.Create(CultureInfo.InvariantCulture, $"${command.Parameters.Count}");
     }
 
     /// <inheritdoc />
@@ -642,6 +826,11 @@ internal sealed class SpanStore(NpgsqlDataSource dataSource, IOptionsMonitor<Sto
         if (query.FailedOnly)
         {
             sql.Append(" AND status = 2");
+        }
+
+        if (query.NotFailed)
+        {
+            sql.Append(" AND status <> 2");
         }
 
         if (query.MinDuration is { } min)

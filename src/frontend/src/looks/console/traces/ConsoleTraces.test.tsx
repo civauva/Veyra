@@ -114,4 +114,102 @@ describe("ConsoleTraces", () => {
 
     expect(await screen.findByText("One trace")).toBeVisible();
   });
+
+  it("ConsoleTraces_HeaderClicked_SortsOnTheServerBothWaysAndMarksTheColumn", async () => {
+    const user = userEvent.setup();
+    renderAt("/traces");
+
+    const table = await screen.findByRole("table", { name: "Traces" });
+    const status = within(table).getByRole("columnheader", { name: /Status/ });
+    expect(status).toHaveAttribute("aria-sort", "descending");
+
+    await user.click(within(table).getByRole("button", { name: "Sort by duration" }));
+    await waitFor(() => expect(vi.mocked(api.listTraces).mock.lastCall?.[0].get("order")).toBe("-duration"));
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Order" })).toHaveDisplayValue("Slowest first"));
+
+    const duration = within(await screen.findByRole("table", { name: "Traces" })).getByRole("columnheader", {
+      name: /Duration/,
+    });
+    expect(duration).toHaveAttribute("aria-sort", "descending");
+    await user.click(within(duration).getByRole("button", { name: "Sort by duration" }));
+
+    await waitFor(() => expect(vi.mocked(api.listTraces).mock.lastCall?.[0].get("order")).toBe("duration"));
+    expect(
+      within(await screen.findByRole("table", { name: "Traces" })).getByRole("columnheader", { name: /Duration/ }),
+    ).toHaveAttribute("aria-sort", "ascending");
+  });
+
+  it("ConsoleTraces_SpanCountFilteredInItsHeader_IsSentAndShownAsAChipToo", async () => {
+    const user = userEvent.setup();
+    renderAt("/traces");
+
+    const table = await screen.findByRole("table", { name: "Traces" });
+    await user.click(within(table).getByRole("button", { name: "Filter spans" }));
+    const dialog = screen.getByRole("dialog", { name: "Filter spans" });
+    await user.type(within(dialog).getByRole("spinbutton", { name: "At least" }), "100");
+    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+
+    await waitFor(() => expect(vi.mocked(api.listTraces).mock.lastCall?.[0].get("minSpans")).toBe("100"));
+    expect(vi.mocked(api.traceSummary).mock.lastCall?.[0].get("minSpans")).toBe("100");
+    expect(screen.queryByRole("dialog", { name: "Filter spans" })).toBeNull();
+
+    const filtered = within(await screen.findByRole("table", { name: "Traces" })).getByRole("button", {
+      name: "Filter spans",
+    });
+    expect(filtered).toHaveAttribute("aria-pressed", "true");
+
+    const chips = screen.getByRole("group", { name: "Filters" });
+    await user.click(within(chips).getByRole("button", { name: "Remove the span count filter" }));
+    await waitFor(() => expect(vi.mocked(api.listTraces).mock.lastCall?.[0].has("minSpans")).toBe(false));
+  });
+
+  it("ConsoleTraces_StatusFilteredToOk_AsksForTracesNeitherFailedNorSlow", async () => {
+    const user = userEvent.setup();
+    renderAt("/traces");
+
+    const table = await screen.findByRole("table", { name: "Traces" });
+    await user.click(within(table).getByRole("button", { name: "Filter status" }));
+    const dialog = screen.getByRole("dialog", { name: "Filter status" });
+    await user.selectOptions(within(dialog).getByRole("combobox", { name: "Show" }), "ok");
+    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+
+    await waitFor(() => expect(vi.mocked(api.listTraces).mock.lastCall?.[0].get("ok")).toBe("true"));
+  });
+
+  it("ConsoleTraces_HeaderFilterEscaped_ClosesAndGivesTheFocusBack", async () => {
+    const user = userEvent.setup();
+    renderAt("/traces");
+
+    const table = await screen.findByRole("table", { name: "Traces" });
+    const button = within(table).getByRole("button", { name: "Filter operation" });
+    await user.click(button);
+    expect(screen.getByRole("dialog", { name: "Filter operation" })).toBeVisible();
+
+    await user.keyboard("{Escape}");
+
+    expect(screen.queryByRole("dialog", { name: "Filter operation" })).toBeNull();
+    expect(button).toHaveFocus();
+  });
+
+  it("ConsoleTraces_NothingMatchesAHeaderFilter_KeepsTheHeadingsToChangeIt", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.listTraces).mockResolvedValue({ items: [], nextCursor: null });
+    renderAt("/traces?minSpans=9000");
+
+    const table = await screen.findByRole("table", { name: "Traces" });
+    expect(await within(table).findByText(/No trace matches the filters in the range/)).toBeVisible();
+
+    const funnel = within(table).getByRole("button", { name: "Filter spans" });
+    expect(funnel).toHaveAttribute("aria-pressed", "true");
+    await user.click(funnel);
+    expect(within(screen.getByRole("dialog", { name: "Filter spans" })).getByDisplayValue("9000")).toBeVisible();
+  });
+
+  it("ConsoleTraces_SortedAmongTheNewest_SaysSo", async () => {
+    vi.mocked(api.listTraces).mockResolvedValue({ ...tracesPage, newestRead: 20_000 });
+    renderAt("/traces?order=-spans");
+
+    expect(await screen.findByText("Among the newest 20,000 traces of the range")).toBeVisible();
+    expect(vi.mocked(api.listTraces).mock.lastCall?.[0].get("order")).toBe("-spans");
+  });
 });

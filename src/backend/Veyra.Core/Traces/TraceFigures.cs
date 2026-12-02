@@ -16,6 +16,10 @@ namespace Veyra.Core.Traces;
 /// How many traces the equally long period just before the window holds, for the change; <see langword="null"/> when
 /// that period would start before the earliest time there is.
 /// </param>
+/// <param name="NewestRead">
+/// How many of the newest traces of the window the figures were counted among, when a filter reads only those
+/// (<see cref="TraceQuery.ReadsNewest"/>, VEY-165); <see langword="null"/> when the whole window was counted.
+/// </param>
 public sealed record TraceFigures(
     int Traces,
     int Failed,
@@ -23,4 +27,5 @@ public sealed record TraceFigures(
     TimeSpan? P50,
     TimeSpan? P95,
     int Services,
-    int? PreviousTraces);
+    int? PreviousTraces,
+    int? NewestRead = null);

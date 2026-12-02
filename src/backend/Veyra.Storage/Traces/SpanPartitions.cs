@@ -5,7 +5,7 @@ using Veyra.Storage.Schema;
 namespace Veyra.Storage.Traces;
 
 /// <summary>
-/// Creates the daily partitions of <c>storage.span</c> (ADR 0014) ahead of time.
+/// Creates the daily partitions of <c>storage.span</c> (ADR 0014) and of its span counts (ADR 0057) ahead of time.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -50,7 +50,7 @@ internal sealed partial class SpanPartitions(
 
     private async Task EnsureDayAsync(DateOnly day, CancellationToken cancellationToken)
     {
-        foreach (var table in new[] { SpanStore.Table })
+        foreach (var table in new[] { SpanStore.Table, TraceSpans.Table })
         {
             if (!await DailyPartitions.EnsureDayAsync(dataSource, table, day, cancellationToken))
             {

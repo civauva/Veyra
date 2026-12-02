@@ -18,6 +18,11 @@ export interface TraceList {
   services: TraceService[];
   /** The figures of the window under the filters, when asked for; null before they arrive or when not asked for. */
   summary: TracesSummary | null;
+  /**
+   * How many of the newest traces of the window the list or the figures were read among, when they are ordered or
+   * filtered by span count and the window held more (VEY-165); null when the whole window was read.
+   */
+  newestRead: number | null;
   /** Whether older traces can be loaded. */
   hasOlder: boolean;
   /** Whether a request is running. */
@@ -105,6 +110,7 @@ export function useTraceList(
           now,
           items: page.items,
           cursor: page.nextCursor,
+          newestRead: page.newestRead ?? summary?.newestRead ?? null,
           durations,
           services,
           summary,
@@ -146,6 +152,7 @@ export function useTraceList(
     durations: state.durations,
     services: state.services,
     summary: state.summary,
+    newestRead: state.newestRead,
     hasOlder: state.cursor !== null,
     loading: state.loading,
     error: state.error,
@@ -161,6 +168,7 @@ function initial(key: string) {
     now: new Date(),
     items: null as TraceItem[] | null,
     cursor: null as string | null,
+    newestRead: null as number | null,
     durations: null as TraceDurations | null,
     services: [] as TraceService[],
     summary: null as TracesSummary | null,

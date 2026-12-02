@@ -12,6 +12,7 @@ import {
   filtersToSearch,
   isTraceId,
   traceWindow,
+  type TraceColumn,
   type TraceFilters,
   type TraceOrder,
   type TraceShow,
@@ -23,11 +24,13 @@ import {
   durationChoices,
   failedShare,
   orderChoices,
+  orderWords,
   showChoices,
   traceChange,
   traceStatus,
 } from "../../../traces/traceWords";
 import { useTraceList } from "../../../traces/useTraceList";
+import { TraceColumnHeader } from "./TraceColumnHeader";
 import { HelpTip } from "../../../ui/HelpTip";
 import { useSensitiveShown } from "../../../session/useSensitiveShown";
 import { showPart } from "../../../metrics/database/drill";
@@ -252,7 +255,10 @@ export function ConsoleTraces() {
         items={list.items}
         p95Ms={p95}
         total={summary?.traces ?? null}
-        order={filters.order}
+        newestRead={list.newestRead}
+        filters={filters}
+        services={list.services}
+        onChange={apply}
         hasMore={list.hasOlder}
         loading={list.loading}
         onMore={list.loadOlder}
@@ -354,8 +360,25 @@ function Filters({ filters, services, advanced, onChange, onTrace }: FiltersProp
               {words}
             </option>
           ))}
+          {/* An order chosen from a heading (VEY-165) shows here too. */}
+          {!orderChoices.some(([value]) => value === filters.order) && (
+            <option value={filters.order}>{orderWords(filters.order)}</option>
+          )}
         </select>
       </label>
+      {(filters.minSpans !== null || filters.maxSpans !== null) && (
+        <span className="cn-filter on tr-attribute">
+          <span>Spans:</span>
+          <b>{spanWords(filters.minSpans, filters.maxSpans)}</b>
+          <button
+            type="button"
+            aria-label="Remove the span count filter"
+            onClick={() => onChange({ ...filters, minSpans: null, maxSpans: null })}
+          >
+            ×
+          </button>
+        </span>
+      )}
       {filters.attributes.map((attribute, index) => (
         <span key={`${attribute.key}:${attribute.value}`} className="cn-filter on tr-attribute">
           <span>{attribute.key}:</span>
@@ -393,6 +416,21 @@ function Filters({ filters, services, advanced, onChange, onTrace }: FiltersProp
       />
     </div>
   );
+}
+
+/**
+ * A span count filter in words, as its chip shows it.
+ *
+ * @param least - The fewest spans, or null.
+ * @param most - The most spans, or null.
+ * @returns For example `≥ 100`, `≤ 20`, or `100–500`.
+ */
+function spanWords(least: number | null, most: number | null): string {
+  if (least !== null && most !== null) {
+    return `${formatCount(least)}–${formatCount(most)}`;
+  }
+
+  return least !== null ? `≥ ${formatCount(least)}` : `≤ ${formatCount(most ?? 0)}`;
 }
 
 /** Props for {@link AttributeForm}. */
@@ -557,8 +595,17 @@ interface TraceListProps {
   p95Ms: number | null;
   /** The traces the server counted under the filters, or null before the figures arrive. */
   total: number | null;
-  /** The order the server listed them in. */
-  order: TraceOrder;
+  /**
+   * How many of the newest traces of the range the list was chosen among, when it is ordered or filtered by span
+   * count and the range held more (ADR 0057); null when the server read the whole range.
+   */
+  newestRead: number | null;
+  /** What the person chose, the order the server listed them in among it. */
+  filters: TraceFilters;
+  /** The services of the window, for the Service heading's filter. */
+  services: TraceService[];
+  /** Called with the order or filters a heading applies. */
+  onChange: (next: TraceFilters) => void;
   /** Whether the server has more. */
   hasMore: boolean;
   /** Whether a page is loading. */
@@ -567,84 +614,104 @@ interface TraceListProps {
   onMore: () => void;
 }
 
-/** The traces, one row each, in the server's order, with Load more. */
-function TraceList({ items, p95Ms, total, order, hasMore, loading, onMore }: TraceListProps) {
+/** The list's columns, with their headings and the classes that hide the wide ones on a phone. */
+const listColumns: { column: TraceColumn; label: string; className?: string }[] = [
+  { column: "start", label: "Start" },
+  { column: "name", label: "Operation" },
+  { column: "service", label: "Service", className: "wide" },
+  { column: "spans", label: "Spans", className: "num wide" },
+  { column: "duration", label: "Duration", className: "num" },
+  { column: "status", label: "Status" },
+];
+
+/**
+ * The traces, one row each, in the server's order, with Load more. Each heading sorts and filters by its column on
+ * the server (VEY-165).
+ */
+function TraceList(props: TraceListProps) {
+  const { items, p95Ms, total, newestRead, filters, services, onChange, hasMore, loading, onMore } = props;
+
   return (
     <section className="cn-card" aria-labelledby="tr-list">
       <header>
         <h2 id="tr-list">Traces</h2>
         <HelpTip label="Traces">
           One row per trace, from its first span: when it started, its operation, the service it started in, how many
-          spans arrived, and how long it took. Worst first lists failed traces, then the slowest; the server orders and
-          pages them. Open one for its waterfall.
+          spans arrived, and how long it took. Click a heading to sort by it, and again for the other way; its funnel
+          filters by it. Worst first lists failed traces, then the slowest. The server orders, filters, and pages them;
+          by span count, among the newest 20,000 traces of the range. Open one for its waterfall.
         </HelpTip>
-        <span className="cn-meta">{order === "worst" ? "Worst first: failed, then slowest" : "Newest first"}</span>
+        <span className="cn-meta">
+          {filters.order === "worst" ? "Worst first: failed, then slowest" : orderWords(filters.order)}
+          {newestRead !== null && (
+            <>
+              {" · "}
+              <span className="tr-newest">Among the newest {formatCount(newestRead)} traces of the range</span>
+            </>
+          )}
+        </span>
       </header>
-      {items === null ? (
-        <p className="cn-empty">Reading the traces…</p>
-      ) : items.length === 0 ? (
-        <p className="cn-empty">
-          No trace matches the filters in the range. Traces arrive over OTLP from the OpenTelemetry SDKs.
-        </p>
-      ) : (
-        <div className="cn-table-scroll">
-          <table className="cn-table" aria-label="Traces">
-            <thead>
+      {/* The headings stay while the list is read or holds nothing, so the focus on a heading, and its funnel, stay. */}
+      <div className="cn-table-scroll">
+        <table className="cn-table" aria-label="Traces">
+          <thead>
+            <tr>
+              {listColumns.map((one) => (
+                <TraceColumnHeader
+                  key={one.column}
+                  column={one.column}
+                  label={one.label}
+                  className={one.className}
+                  filters={filters}
+                  services={services}
+                  onChange={onChange}
+                />
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {(items === null || items.length === 0) && (
               <tr>
-                <th scope="col">Start</th>
-                <th scope="col">Operation</th>
-                <th scope="col" className="wide">
-                  Service
-                </th>
-                <th scope="col" className="num wide">
-                  Spans
-                </th>
-                <th scope="col" className="num">
-                  Duration
-                </th>
-                <th scope="col">Status</th>
+                <td className="tr-empty" colSpan={listColumns.length}>
+                  {items === null
+                    ? "Reading the traces…"
+                    : "No trace matches the filters in the range. Traces arrive over OTLP from the OpenTelemetry SDKs."}
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {items.map((item) => {
-                const state = traceStatus(item, p95Ms);
+            )}
+            {(items ?? []).map((item) => {
+              const state = traceStatus(item, p95Ms);
 
-                return (
-                  <tr key={item.traceId}>
-                    <td className="mono tr-start" title={formatInstant(item.start)}>
-                      {dayAndClock(item.start)}
-                    </td>
-                    <td>
-                      <Link
-                        className="cn-table-name"
-                        to={`/traces/${item.traceId}?at=${encodeURIComponent(item.start)}`}
-                      >
-                        {item.name}
-                      </Link>
-                    </td>
-                    <td className="wide">
-                      <Link className="cn-cell-link" to={`/metrics/services/${encodeURIComponent(item.service)}`}>
-                        {item.service}
-                      </Link>
-                    </td>
-                    <td className="num wide">{formatCount(item.spans)}</td>
-                    <td className={state === "failed" ? "num cn-bad" : "num"}>{formatDuration(item.durationMs)}</td>
-                    <td>
-                      <span
-                        className={
-                          state === "failed" ? "cn-pill bad" : state === "slow" ? "cn-pill warn" : "cn-pill ok"
-                        }
-                      >
-                        {state === "failed" ? "Failed" : state === "slow" ? "Slow" : "OK"}
-                      </span>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
+              return (
+                <tr key={item.traceId}>
+                  <td className="mono tr-start" title={formatInstant(item.start)}>
+                    {dayAndClock(item.start)}
+                  </td>
+                  <td>
+                    <Link className="cn-table-name" to={`/traces/${item.traceId}?at=${encodeURIComponent(item.start)}`}>
+                      {item.name}
+                    </Link>
+                  </td>
+                  <td className="wide">
+                    <Link className="cn-cell-link" to={`/metrics/services/${encodeURIComponent(item.service)}`}>
+                      {item.service}
+                    </Link>
+                  </td>
+                  <td className="num wide">{formatCount(item.spans)}</td>
+                  <td className={state === "failed" ? "num cn-bad" : "num"}>{formatDuration(item.durationMs)}</td>
+                  <td>
+                    <span
+                      className={state === "failed" ? "cn-pill bad" : state === "slow" ? "cn-pill warn" : "cn-pill ok"}
+                    >
+                      {state === "failed" ? "Failed" : state === "slow" ? "Slow" : "OK"}
+                    </span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
       {items !== null && items.length > 0 && (
         <footer>
           <span>
