@@ -52,6 +52,13 @@ sqlcmd -Q "ALTER EVENT SESSION system_health ON SERVER STATE = STOP;
   ALTER EVENT SESSION system_health ON SERVER WITH (MAX_DISPATCH_LATENCY = 5 SECONDS);
   ALTER EVENT SESSION system_health ON SERVER STATE = START;" > /dev/null
 
+# A statement that filters by a parameter, busy enough to be among the plans the agent sends. Its cached plan was
+# compiled with this e-mail address; the agent must send the plan without it (VEY-126, check.mjs).
+sqlcmd -d shop -Q "DECLARE @i int = 0; WHILE @i < 300 BEGIN
+  EXEC sp_executesql N'SELECT COUNT(*) FROM dbo.Orders AS o CROSS JOIN sys.all_objects AS a WHERE o.Status <> @email',
+    N'@email nvarchar(256)', @email = N'max.mustermann@example.com';
+  SET @i += 1; END" > /dev/null
+
 # One session holds a row; the next waits on it, so it is both blocked and the longest running query.
 sqlcmd -d shop -Q "BEGIN TRAN; UPDATE dbo.Orders SET Status = N'held' WHERE Id = 1; WAITFOR DELAY '00:03:00'; ROLLBACK;" > /dev/null 2>&1 &
 sleep 2

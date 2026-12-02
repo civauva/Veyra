@@ -42,7 +42,7 @@ public class IntegrationServiceTests(PostgresFixture postgres)
         var item = Assert.Single(await Service(database).ListAsync(default));
 
         Assert.Equal(
-            (server.Id, "sqlserver", "sql-prod-01", "production", "Built in", "0.3.1", "0.3.1"),
+            (server.Id, "sqlserver", "sql-prod-01", "production", "Built in", "0.3.2", "0.3.2"),
             (item.Id, item.Kind, item.Name, item.Environment, item.Agent.Name, item.Version, item.LatestVersion));
         Assert.Equal(SqlServerModules.Defaults(), item.Modules);
         Assert.Equal(SqlServerState.Receiving, item.State);
@@ -59,7 +59,7 @@ public class IntegrationServiceTests(PostgresFixture postgres)
 
         var package = detail.Package;
         Assert.Equal(
-            ("veyra-sqlserver-integration", "0.3.1", "0.3.1", (string?)"0.3.0", (string?)"Lena Adler"),
+            ("veyra-sqlserver-integration", "0.3.2", "0.3.2", (string?)"0.3.1", (string?)"Lena Adler"),
             (package.Name, package.Version, package.LatestVersion, package.PreviousVersion, package.SetBy));
         Assert.Equal(
             ((string?)"0.140.1", "otelcol-contrib 0.140", "SQL Server 2019", (string?)"veyra_monitor"),
@@ -77,13 +77,13 @@ public class IntegrationServiceTests(PostgresFixture postgres)
         await using var database = await AgentsDatabase.CreateAsync(postgres);
         await SeedAgentAsync(database);
         var server = await AddServerAsync(database);
-        await Servers(database).SetVersionAsync(server.Id, "0.3.0", FakeMonitoringHistory.Admin, default);
+        await Servers(database).SetVersionAsync(server.Id, "0.3.1", FakeMonitoringHistory.Admin, default);
 
         var detail = (await Service(database).DetailAsync(server.Id, Window(), default))!;
 
-        Assert.Equal(("0.3.0", (string?)null), (detail.Package.Version, detail.Package.PreviousVersion));
+        Assert.Equal(("0.3.1", (string?)null), (detail.Package.Version, detail.Package.PreviousVersion));
         var change = detail.History[0];
-        Assert.Equal(("version", (string?)"0.3.1", (string?)"0.3.0"), (change.Kind, change.From, change.To));
+        Assert.Equal(("version", (string?)"0.3.2", (string?)"0.3.1"), (change.Kind, change.From, change.To));
     }
 
     [Fact]

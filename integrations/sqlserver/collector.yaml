@@ -1,9 +1,9 @@
-# veyra-template: sqlserver 0.3.1
+# veyra-template: sqlserver 0.3.2
 # veyra-collector: otelcol-contrib 0.140
 # veyra-sql-server: SQL Server 2019
 #
 # The lines above are the template's version, the Collector it is tested with, and the oldest SQL Server it reads
-# (ADR 0028). Veyra ships this version and the one before it (collector.0.3.0.yaml); a change to the reads below
+# (ADR 0028). Veyra ships this version and the one before it (collector.0.3.1.yaml); a change to the reads below
 # needs a new version, and the old file kept as the previous one.
 #
 # OpenTelemetry Collector (contrib distribution) for one SQL Server instance (2019, 2022, or 2025): requests, waits,
@@ -1441,6 +1441,16 @@ processors:
       - key: deployment.environment.name
         value: ${env:VEYRA_ENVIRONMENT:-production}
         action: upsert
+  # A cached plan carries the values it was compiled with, such as the e-mail address a statement filtered by. They
+  # are replaced here, before sending, so they never leave the network (VEY-126). The parameters' names and types stay,
+  # as do the operators, estimates, and warnings the plan analysis reads, and the plan still opens in SSMS.
+  transform/plans:
+    error_mode: ignore
+    log_statements:
+      - context: log
+        statements:
+          - 'replace_pattern(log.body, "ParameterCompiledValue=\"[^\"]*\"", "ParameterCompiledValue=\"(removed)\"") where log.attributes["veyra_record"] == "sqlserver.plan"'
+          - 'replace_pattern(log.body, "ParameterRuntimeValue=\"[^\"]*\"", "ParameterRuntimeValue=\"(removed)\"") where log.attributes["veyra_record"] == "sqlserver.plan"'
   # Keeps the Collector's own memory bounded when Veyra is unreachable for a while.
   memory_limiter:
     check_interval: 1s
@@ -1502,6 +1512,7 @@ service:
         - sqlquery/backups
       processors:
         - memory_limiter
+        - transform/plans
         - resource
         - batch/live
       exporters:

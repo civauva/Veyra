@@ -42,14 +42,14 @@ public sealed class IntegrationsEndpointTests(PostgresFixture postgres) : IDispo
         Assert.Equal("REPORTS", server.GetProperty("instance").GetString());
         Assert.Equal(1433, server.GetProperty("port").GetInt32());
         Assert.Equal("sql", server.GetProperty("authentication").GetString());
-        Assert.Equal("0.3.1", server.GetProperty("version").GetString());
+        Assert.Equal("0.3.2", server.GetProperty("version").GetString());
         Assert.False(Module(server.GetProperty("modules"), "activity").GetProperty("enabled").GetBoolean());
 
         var list = (await admin.GetFromJsonAsync<JsonElement>("/api/v1/integrations")).GetProperty("items");
         var item = Assert.Single(list.EnumerateArray());
         Assert.Equal("sqlserver", item.GetProperty("kind").GetString());
         Assert.Equal("Built in", item.GetProperty("agent").GetProperty("name").GetString());
-        Assert.Equal("0.3.1", item.GetProperty("latestVersion").GetString());
+        Assert.Equal("0.3.2", item.GetProperty("latestVersion").GetString());
         Assert.Equal("AgentNotConnected", item.GetProperty("state").GetString());
         Assert.Equal(15, Module(item.GetProperty("modules"), "core").GetProperty("intervalSeconds").GetInt32());
     }
@@ -80,20 +80,20 @@ public sealed class IntegrationsEndpointTests(PostgresFixture postgres) : IDispo
 
         using var back = await admin.PostAsJsonAsync(
             $"/api/v1/integrations/sqlserver/{id}/version",
-            new { version = "0.3.0" });
+            new { version = "0.3.1" });
         Assert.Equal(HttpStatusCode.OK, back.StatusCode);
         var moved = JsonDocument.Parse(await back.Content.ReadAsStringAsync()).RootElement;
-        Assert.Equal("0.3.0", moved.GetProperty("version").GetString());
+        Assert.Equal("0.3.1", moved.GetProperty("version").GetString());
 
         var detail = await admin.GetFromJsonAsync<JsonElement>($"/api/v1/integrations/sqlserver/{id}?range=1h");
 
         var package = detail.GetProperty("package");
         Assert.Equal("veyra-sqlserver-integration", package.GetProperty("name").GetString());
-        Assert.Equal("0.3.0", package.GetProperty("version").GetString());
+        Assert.Equal("0.3.1", package.GetProperty("version").GetString());
         Assert.Equal(JsonValueKind.Null, package.GetProperty("previousVersion").ValueKind);
         Assert.Equal("Root", package.GetProperty("setBy").GetString());
         var change = detail.GetProperty("history")[0];
-        Assert.Equal(("version", "0.3.1", "0.3.0"), (
+        Assert.Equal(("version", "0.3.2", "0.3.1"), (
             change.GetProperty("kind").GetString(),
             change.GetProperty("from").GetString(),
             change.GetProperty("to").GetString()));

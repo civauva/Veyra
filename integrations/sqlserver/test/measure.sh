@@ -6,7 +6,7 @@
 #
 # Needs Docker. Run from anywhere:
 #   bash integrations/sqlserver/test/measure.sh                                 the current template
-#   bash integrations/sqlserver/test/measure.sh ../collector.0.3.0.yaml        another version, relative to this folder
+#   bash integrations/sqlserver/test/measure.sh ../collector.0.3.1.yaml        another version, relative to this folder
 # MEASURE_SECONDS sets how long the Collector runs (default 360). MSSQL_IMAGE_TAG picks the SQL Server version.
 set -euo pipefail
 

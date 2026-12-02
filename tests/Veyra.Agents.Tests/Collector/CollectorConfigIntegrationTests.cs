@@ -92,10 +92,33 @@ public partial class CollectorConfigIntegrationTests
             _connection,
             [new SqlServerTarget(_prod with { TemplateVersion = SqlServerTemplates.Previous.Version }, "a")]);
 
-        // 0.3.1 gathers the indexes read's rows before sending any; 0.3.0 sent them as they came (VEY-108).
+        // 0.3.2 removes the parameter values from plans before they leave (VEY-126); 0.3.1 sent them as they came. The
+        // processor is shared, so it is defined either way; only the current version's pipeline uses it.
+        var pipeline = $"logs/live/{_suffix}";
         Assert.NotEqual(current, previous);
-        Assert.Contains("INSERT #indexes EXEC sp_executesql", current, StringComparison.Ordinal);
-        Assert.DoesNotContain("INSERT #indexes", previous, StringComparison.Ordinal);
+        Assert.Contains("transform/plans", Sequence(Parse(current), "service", "pipelines", pipeline, "processors"));
+        Assert.DoesNotContain(
+            "transform/plans",
+            Sequence(Parse(previous), "service", "pipelines", pipeline, "processors"));
+    }
+
+    [Fact]
+    public void Build_Plans_LeaveWithoutTheValuesTheyWereCompiledWith()
+    {
+        var root = Parse(CollectorConfig.Build(_connection, [new SqlServerTarget(_prod, "a")]));
+
+        // A cached plan carries the values it was compiled with, such as an e-mail address a statement filtered by.
+        // The agent replaces them before sending, so they never leave the network (VEY-126); names and types stay.
+        Assert.Contains("transform/plans", Sequence(root, "service", "pipelines", $"logs/live/{_suffix}", "processors"));
+        var statements = string.Join(
+            '\n',
+            ((YamlSequenceNode)Node(root, "processors", "transform/plans", "log_statements")).Children
+                .Cast<YamlMappingNode>()
+                .SelectMany(entry => ((YamlSequenceNode)entry["statements"]).Children)
+                .Select(statement => ((YamlScalarNode)statement).Value));
+        Assert.Contains("ParameterCompiledValue=\\\"(removed)\\\"", statements, StringComparison.Ordinal);
+        Assert.Contains("ParameterRuntimeValue=\\\"(removed)\\\"", statements, StringComparison.Ordinal);
+        Assert.Contains("attributes[\"veyra_record\"] == \"sqlserver.plan\"", statements, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -277,8 +300,8 @@ public partial class CollectorConfigIntegrationTests
     [Fact]
     public void Templates_CurrentAndPrevious_StateTheirVersionCollectorAndSqlServer()
     {
-        Assert.Equal("0.3.1", SqlServerTemplates.Current.Version);
-        Assert.Equal("0.3.0", SqlServerTemplates.Previous.Version);
+        Assert.Equal("0.3.2", SqlServerTemplates.Current.Version);
+        Assert.Equal("0.3.1", SqlServerTemplates.Previous.Version);
         Assert.Equal("otelcol-contrib 0.140", SqlServerTemplates.Current.CollectorCompatibility);
         Assert.Equal("SQL Server 2019", SqlServerTemplates.Current.MinimumSqlServer);
         Assert.Null(SqlServerTemplates.Find("0.0.9"));

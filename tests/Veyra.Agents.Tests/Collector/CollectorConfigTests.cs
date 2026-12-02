@@ -104,7 +104,7 @@ public class CollectorConfigTests
             ],
             Sequence(root, "service", "pipelines", $"logs/live/{test}", "receivers"));
         Assert.Equal(
-            ["memory_limiter", $"resource/{test}", "batch/live"],
+            ["memory_limiter", "transform/plans", $"resource/{test}", "batch/live"],
             Sequence(root, "service", "pipelines", $"logs/live/{test}", "processors"));
         Assert.Equal(["otlphttp"], Sequence(root, "service", "pipelines", $"logs/live/{test}", "exporters"));
         Assert.Contains("@sqltest.internal:1433?", Scalar(root, "receivers", $"sqlquery/live/{test}", "datasource"));

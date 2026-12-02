@@ -135,10 +135,14 @@ encrypted while it runs and deleted when it finishes.
 
 ### Template versions, Update, and Roll back
 
-The template carries its version in its header, such as `# veyra-template: sqlserver 0.3.1`, with the Collector it is
+The template carries its version in its header, such as `# veyra-template: sqlserver 0.3.2`, with the Collector it is
 tested with and the oldest SQL Server it reads. Veyra ships the current version and the one before it
-(`integrations/sqlserver/collector.0.3.0.yaml`). A new server takes the current version. A server still on a version
-Veyra no longer ships, 0.2.1 or older, reads with 0.3.0.
+(`integrations/sqlserver/collector.0.3.1.yaml`). A new server takes the current version. A server still on a version
+Veyra no longer ships, 0.3.0 or older, reads with 0.3.1.
+
+0.3.2 sends the plans without the values they were compiled with (VEY-126): each `ParameterCompiledValue` and
+`ParameterRuntimeValue` reads `(removed)`. The reads are the same as 0.3.1's. A server rolled back to 0.3.1 sends the
+values again.
 
 0.3.1 fixes the indexes read (VEY-108). On a database with a multi-statement table-valued function, SQL Server
 refused the read (Msg 5238): `sys.indexes` lists the function's table, which the index usage functions do not
@@ -350,7 +354,12 @@ part of a connection string; `p@ss` becomes `p%40ss`.
   measured on its own and a plan change shows. Every 15 minutes `sqlquery/plans` sends the plan XML of the 10
   busiest statements, up to 2 MB each; Veyra keeps a plan once a day, reads its operators and warnings (implicit
   conversions, spills, joins without a condition, missing indexes with a `CREATE INDEX` to copy), and offers it as
-  a `.sqlplan` file.
+  a `.sqlplan` file. A cached plan carries the values it was compiled with, such as the e-mail address a statement
+  filtered by. From template 0.3.2 the agent replaces each `ParameterCompiledValue` and `ParameterRuntimeValue` with
+  `(removed)` before sending, so the values never leave the network (VEY-126). The parameters' names and types stay,
+  so implicit conversions still show, and the plan still opens in SSMS. To see the values for a parameter-sniffing
+  case, open the plan on the server itself. Literals the application writes into its SQL are not parameters: they
+  stay in the statement text and in the plan's `StatementText`.
 - **Databases, backups, and integrity (ADR 0020).** Every 5 minutes `sqlquery/storage` reads each database's state
   and settings, its log's use and virtual log files (`sys.dm_db_log_stats`), every file with its growth and maximum,
   the volumes under them (`sys.dm_os_volume_stats`, no agent on the machine needed), the age of log and differential
@@ -593,5 +602,5 @@ logical reads (see [What each read costs](#what-each-read-costs)). It takes abou
 
 ```bash
 bash integrations/sqlserver/test/measure.sh                           # the current version
-bash integrations/sqlserver/test/measure.sh ../collector.0.3.0.yaml   # the previous one
+bash integrations/sqlserver/test/measure.sh ../collector.0.3.1.yaml   # the previous one
 ```

@@ -23,6 +23,9 @@ const events = new Set();
 /** Log records whose attributes still carry a query plan. */
 let plans = 0;
 
+/** The plan XML the plans read sent (ADR 0020), one per plan. */
+const planXml = [];
+
 /** The rows of the live view's sessions query (ADR 0020), with their attributes and body. */
 const sessions = [];
 
@@ -114,6 +117,10 @@ for (const line of lines) {
 
         if (row.veyra_record === "sqlserver.deadlock") {
           deadlocks.push(row.key);
+        }
+
+        if (row.veyra_record === "sqlserver.plan") {
+          planXml.push(text(record.body) ?? "");
         }
 
         if (row.veyra_record === "sqlserver.backup") {
@@ -248,6 +255,17 @@ expect(
 expect(!sessions.some((row) => row.program === "veyra-collector" && row.blocking === "0" && row.blocked_by === "0"),
   "the agent's own sessions were sent");
 expect(plans === 0, `${plans} log records still carry a query plan`);
+
+// The plans leave without the values they were compiled with (VEY-126): run.sh compiled one with an e-mail address.
+// The parameter keeps its name and type, and the plan stays whole, so it still opens in SSMS.
+const emailPlan = planXml.find((xml) => xml.includes('Column="@email"'));
+expect(planXml.length > 0, `no plan arrived; records: ${received}`);
+expect(!planXml.some((xml) => xml.includes("max.mustermann")), "a plan still carries the value it was compiled with");
+expect(
+  emailPlan !== undefined && emailPlan.includes('ParameterCompiledValue="(removed)"') && emailPlan.includes("nvarchar(256)"),
+  `the plan with @email lost its parameter or kept its value: ${(emailPlan ?? "none").slice(0, 300)}`,
+);
+expect(planXml.every((xml) => xml.trimEnd().endsWith("</ShowPlanXML>")), "a plan arrived cut or broken");
 
 // The statements, as what each minute added: the query run once arrives counted in full, in its database, as the
 // application's; the agent's own statements are marked as its own and carry their read's name. An application's

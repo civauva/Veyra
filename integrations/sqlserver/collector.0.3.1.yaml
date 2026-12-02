@@ -1,9 +1,9 @@
-# veyra-template: sqlserver 0.3.0
+# veyra-template: sqlserver 0.3.1
 # veyra-collector: otelcol-contrib 0.140
 # veyra-sql-server: SQL Server 2019
 #
 # The lines above are the template's version, the Collector it is tested with, and the oldest SQL Server it reads
-# (ADR 0028). Veyra ships this version and the one before it (collector.0.2.1.yaml); a change to the reads below
+# (ADR 0028). Veyra ships this version and the one before it (collector.0.3.0.yaml); a change to the reads below
 # needs a new version, and the old file kept as the previous one.
 #
 # OpenTelemetry Collector (contrib distribution) for one SQL Server instance (2019, 2022, or 2025): requests, waits,
@@ -936,7 +936,10 @@ receivers:
   # allows no ORDER BY before a UNION; before 0.3.0 the missing indexes came first without one, and the read failed on
   # every server with a database of its own (VEY-96). Names take the server's collation: a database with a collation
   # of its own otherwise fails the UNION with a collation conflict (VEY-102). The batch it builds carries the read's
-  # name too, so its time counts as the agent's own.
+  # name too, so its time counts as the agent's own. Only tables and indexed views are read: sys.indexes also lists the
+  # table of a multi-statement table-valued function, which the usage functions refuse (Msg 5238), and that failed the
+  # whole read. The rows are gathered before any is sent, so an error reaches Veyra: the receiver drops an error that
+  # comes after the result has begun, and the read then looked merely empty (VEY-108).
   sqlquery/indexes:
     driver: sqlserver
     datasource: >-
@@ -988,6 +991,7 @@ receivers:
             CASE WHEN i.is_unique = 1 OR i.is_primary_key = 1 THEN 1 ELSE 0 END AS uq, ''0'' AS upd
             FROM ' + QUOTENAME(name) + N'.sys.indexes AS i
             JOIN ' + QUOTENAME(name) + N'.sys.objects AS o ON o.object_id = i.object_id AND o.is_ms_shipped = 0
+              AND o.type IN (''U'', ''V'')
             LEFT JOIN sys.dm_db_index_usage_stats AS u ON u.database_id = DB_ID(' + QUOTENAME(name, '''') + N')
               AND u.object_id = i.object_id AND u.index_id = i.index_id
             ORDER BY sz DESC) AS ' + QUOTENAME(CONCAT('x', database_id))
@@ -1001,12 +1005,24 @@ receivers:
               ''0'') AS upd
             FROM ' + QUOTENAME(name) + N'.sys.stats AS st
             JOIN ' + QUOTENAME(name) + N'.sys.objects AS o ON o.object_id = st.object_id AND o.is_ms_shipped = 0
+              AND o.type IN (''U'', ''V'')
             CROSS APPLY (SELECT SUM(p.row_count) AS row_count FROM ' + QUOTENAME(name) + N'.sys.dm_db_partition_stats AS p
               WHERE p.object_id = st.object_id AND p.index_id IN (0, 1)) AS r
             WHERE r.row_count > 100000
             ORDER BY STATS_DATE(st.object_id, st.stats_id)) AS ' + QUOTENAME(CONCAT('y', database_id))
           FROM sys.databases WHERE database_id > 4 AND state = 0;
-          EXEC sp_executesql @sql, N'@sample varchar(30)', @sample = @sample;
+          CREATE TABLE #indexes (veyra_record varchar(20), sample varchar(30), [key] nvarchar(max),
+            row_type varchar(10), database_name nvarchar(128), table_name nvarchar(max), index_name nvarchar(128),
+            index_type nvarchar(60), key_columns nvarchar(max), more_columns nvarchar(max),
+            include_columns nvarchar(max), impact float, reads float, writes float, size_bytes float,
+            table_rows float, escalations float, is_unique int, updated varchar(30));
+          BEGIN TRY
+            INSERT #indexes EXEC sp_executesql @sql, N'@sample varchar(30)', @sample = @sample;
+          END TRY
+          BEGIN CATCH
+            THROW;
+          END CATCH;
+          SELECT * FROM #indexes;
         logs:
           - body_column: key_columns
             attribute_columns: [veyra_record, sample, key, row_type, database_name, table_name, index_name, index_type,

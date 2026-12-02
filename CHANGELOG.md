@@ -15,6 +15,12 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
   all. It covers the Overview, the service, host, and database pages, a SQL Server's overview, and the panel beside
   City's map. Customize still shows every tile.
 
+### Changed
+
+- SQL Server template 0.3.2: the execution plans the agent sends no longer carry the values they were compiled with,
+  such as an e-mail address a statement filtered by. Each value reads `(removed)` before it leaves the network; the
+  parameters' names and types, the plan analysis, and the `.sqlplan` download stay as they were.
+
 ### Fixed
 
 - An alert's chart keeps the shaded time it was open inside the chart when the alert opened before the chosen range;
