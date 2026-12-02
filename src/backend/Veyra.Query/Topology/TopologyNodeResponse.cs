@@ -25,6 +25,9 @@ namespace Veyra.Query.Topology;
 /// An uptime check's state, <c>up</c>, <c>down</c>, <c>waiting</c>, or <c>paused</c> (ADR 0049); <see langword="null"/>
 /// for every other block.
 /// </param>
+/// <param name="StandsFor">
+/// The names of the blocks someone said are the same as this one (ADR 0055), whose calls it shows; empty for none.
+/// </param>
 public sealed record TopologyNodeResponse(
     string Id,
     string Kind,
@@ -44,4 +47,5 @@ public sealed record TopologyNodeResponse(
     string? Criticality = null,
     Catalog.TopologyPoint? Pinned = null,
     bool Declared = false,
-    string? Check = null);
+    string? Check = null,
+    IReadOnlyList<string>? StandsFor = null);

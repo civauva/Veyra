@@ -5344,6 +5344,8 @@ export interface TopologyNode {
   declared: boolean;
   /** An uptime check's state (ADR 0049); null or left out for every other block. */
   check?: CheckState | null;
+  /** The names of the blocks someone said are the same as this one (ADR 0055); null or left out for none. */
+  standsFor?: string[] | null;
 }
 
 /**
@@ -5610,6 +5612,8 @@ export interface TopologyNodeSetting {
   hidden: boolean;
   /** Whether it is pinned to its lot in the city: it keeps it for good (ADR 0052). False when left out. */
   cityPinned?: boolean;
+  /** The node ID of the block it really is (ADR 0055); null or left out when it is itself. */
+  sameAs?: string | null;
 }
 
 /** A dependency telemetry cannot see, declared by hand in the topology catalog. */

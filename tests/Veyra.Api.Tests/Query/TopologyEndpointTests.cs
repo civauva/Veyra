@@ -118,6 +118,62 @@ public class TopologyEndpointTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task SaveCatalog_BlockSameAsAnother_IsKept_AndTheMapDrawsOneBlockWithBothNames()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        var now = DateTimeOffset.UtcNow.AddMinutes(-2);
+        await factory.Services.GetRequiredService<ISpanWriter>().WriteAsync(
+        [
+            Span("a1", null, "orders-api", SpanKind.Server, now),
+            Span(
+                "a2",
+                "a1",
+                "orders-api",
+                SpanKind.Client,
+                now,
+                ("db.system.name", "postgresql"),
+                ("server.address", "127.0.0.1")),
+        ], CancellationToken.None);
+        var catalog = new
+        {
+            version = 0L,
+            systems = Array.Empty<object>(),
+            nodes = new[]
+            {
+                new
+                {
+                    id = "database:production:postgresql 127.0.0.1",
+                    system = (string?)null,
+                    criticality = (string?)null,
+                    pinned = (object?)null,
+                    hidden = false,
+                    sameAs = "database:production:postgresql pg-01",
+                },
+            },
+            edges = Array.Empty<object>(),
+        };
+
+        using var saved = await admin.PutAsJsonAsync("/api/v1/topology/catalog", catalog);
+        var back = await admin.GetFromJsonAsync<JsonElement>("/api/v1/topology/catalog");
+        var map = await admin.GetFromJsonAsync<JsonElement>("/api/v1/topology?environment=production");
+
+        // The application reaches the server as 127.0.0.1; the map draws it once, as pg-01 (ADR 0055).
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        Assert.Equal(
+            "database:production:postgresql pg-01",
+            back.GetProperty("nodes")[0].GetProperty("sameAs").GetString());
+        var database = map.GetProperty("nodes")
+            .EnumerateArray()
+            .Single(node => node.GetProperty("kind").GetString() == "database");
+        Assert.Equal("database:production:postgresql pg-01", database.GetProperty("id").GetString());
+        Assert.Equal("127.0.0.1", database.GetProperty("standsFor")[0].GetString());
+        Assert.Equal(
+            "database:production:postgresql pg-01",
+            Assert.Single(map.GetProperty("edges").EnumerateArray().ToList()).GetProperty("to").GetString());
+    }
+
+    [Fact]
     public async Task SaveCatalog_BadCatalog_Returns400WithWhy_AndAnEditorIsForbidden()
     {
         await using var factory = await VeyraApiFactory.CreateAsync(postgres);

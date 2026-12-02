@@ -80,6 +80,14 @@
 }
 
 .topo-set-note,
+/* The block a block is the same as (ADR 0055), with Draw it again beside it. */
+.topo-set-same {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
 .topo-set-dim,
 .topo-set-why {
   margin: 0;

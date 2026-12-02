@@ -6,7 +6,7 @@ import type * as client from "../api/client";
 import { api, ApiError } from "../api/client";
 import type { TopologyCatalog } from "../api/types";
 import { SignedIn } from "../test/signedIn";
-import { shopCatalog, shopSeen } from "../topology/testTopology";
+import { shopCatalog, shopNodes, shopSeen } from "../topology/testTopology";
 import { adminAccess, sessionWith, settingsViewerAccess } from "../users/testAccess";
 import { TopologySettings } from "./TopologySettings";
 
@@ -138,6 +138,30 @@ describe("TopologySettings", () => {
     const put = vi.mocked(api.saveTopologyCatalog).mock.calls[0]?.[0];
     expect(put?.edges).toEqual([]);
     expect(put?.nodes.some((one) => one.id === "host:production:app-01")).toBe(false);
+  });
+
+  it("TopologySettings_BlockSameAsAnother_SaysWhichAndCanBeDrawnAgain", async () => {
+    const user = userEvent.setup();
+    const { catalogDb, ordersDb } = shopNodes;
+    vi.mocked(api.topologyCatalog).mockResolvedValue({
+      ...saved,
+      nodes: [
+        ...saved.nodes.filter((one) => one.id !== catalogDb.id),
+        { id: catalogDb.id, system: null, criticality: null, pinned: null, hidden: false, sameAs: ordersDb.id },
+      ],
+    });
+    renderPage();
+    await screen.findByRole("textbox", { name: "Name of Shop" });
+
+    await user.click(screen.getByRole("tab", { name: /^Blocks/ }));
+    const row = screen.getByRole("row", { name: /^catalog-db/ });
+    expect(within(row).getByText(/^orders-db/)).toBeVisible();
+    await user.click(within(row).getByRole("button", { name: /^Draw catalog-db/ }));
+    await user.click(screen.getByRole("button", { name: "Save for everyone" }));
+
+    // ADR 0055: undoing the join leaves nothing set on the block, so its entry goes.
+    const put = vi.mocked(api.saveTopologyCatalog).mock.calls[0]?.[0];
+    expect(put?.nodes.some((one) => one.id === catalogDb.id)).toBe(false);
   });
 
   it("TopologySettings_NotAnAdmin_ReadsItWithoutChangingIt", async () => {

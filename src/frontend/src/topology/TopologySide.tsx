@@ -60,6 +60,9 @@ export function TopologySide({ map, node, focus, highlight, onHighlight, onSelec
             <div>
               <h3>{node.name}</h3>
               <p>{[node.label, node.host, node.environment].filter(Boolean).join(" · ")}</p>
+              {node.standsFor && node.standsFor.length > 0 && (
+                <p className="topo-stands">Also reached as {node.standsFor.join(", ")}</p>
+              )}
             </div>
           </div>
 

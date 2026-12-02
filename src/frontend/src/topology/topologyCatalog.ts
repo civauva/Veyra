@@ -74,7 +74,14 @@ export function externalId(name: string): string {
 
 /** Whether a block's setting says nothing, so the catalog leaves it out. */
 function isEmpty(setting: TopologyNodeSetting): boolean {
-  return setting.system === null && setting.criticality === null && setting.pinned === null && !setting.hidden;
+  return (
+    setting.system === null &&
+    setting.criticality === null &&
+    setting.pinned === null &&
+    !setting.hidden &&
+    !setting.cityPinned &&
+    !setting.sameAs
+  );
 }
 
 /**
@@ -375,7 +382,11 @@ export function declaredEdge(edge: TopologyDeclaredEdge): TopologyEdge {
  */
 export function applyCatalog(map: Topology, catalog: TopologyCatalog): Topology {
   const settings = new Map(catalog.nodes.map((one) => [one.id, one]));
-  const hiddenIds = new Set(catalog.nodes.filter((one) => one.hidden).map((one) => one.id));
+  // A block the same as another is drawn as that one (ADR 0055): it goes, and its lines run to the other.
+  const joinedTo = new Map(
+    catalog.nodes.flatMap((one) => (one.sameAs && one.sameAs !== one.id ? [[one.id, one.sameAs] as const] : [])),
+  );
+  const hiddenIds = new Set([...catalog.nodes.filter((one) => one.hidden).map((one) => one.id), ...joinedTo.keys()]);
   const seen = map.nodes.filter((node) => !node.declared);
   const seenIds = new Set(seen.map((node) => node.id));
   const lastRow = Math.max(0, ...map.nodes.map((node) => node.row + 1));
@@ -410,9 +421,15 @@ export function applyCatalog(map: Topology, catalog: TopologyCatalog): Topology 
       };
     });
   const shown = new Set(nodes.map((node) => node.id));
-  const edges = [...map.edges.filter((edge) => edge.source !== "declared"), ...catalog.edges.map(declaredEdge)].filter(
-    (edge) => shown.has(edge.from) && shown.has(edge.to),
+  const moved = [...map.edges.filter((edge) => edge.source !== "declared"), ...catalog.edges.map(declaredEdge)].map(
+    (edge) => ({ ...edge, from: joinedTo.get(edge.from) ?? edge.from, to: joinedTo.get(edge.to) ?? edge.to }),
   );
+  const edges = moved
+    .filter((edge) => edge.from !== edge.to && shown.has(edge.from) && shown.has(edge.to))
+    .filter(
+      (edge, index, all) =>
+        all.findIndex((one) => one.from === edge.from && one.to === edge.to && one.kind === edge.kind) === index,
+    );
   const groups: TopologyGroup[] = [
     ...map.groups
       .filter((group) => group.kind === "host")
@@ -432,7 +449,7 @@ export function applyCatalog(map: Topology, catalog: TopologyCatalog): Topology 
     edges,
     groups,
     hidden: all
-      .filter((node) => hiddenIds.has(node.id))
+      .filter((node) => hiddenIds.has(node.id) && !joinedTo.has(node.id))
       .map((node) => ({ id: node.id, name: node.name, label: node.label })),
   };
 }
@@ -458,4 +475,26 @@ export function dependencyWords(kind: TopologyEdgeKind, from: string, to: string
     default:
       return `${from} sends requests to ${to}`;
   }
+}
+
+/** The kinds a block of each kind can be the same as (ADR 0055); the others are never another block. */
+const sameAsKinds: Partial<Record<TopologyNode["kind"], TopologyNode["kind"][]>> = {
+  database: ["database"],
+  external: ["service", "external"],
+  service: ["service"],
+};
+
+/**
+ * The blocks a block can be the same as (ADR 0055): a database another database, an HTTP host a service or another
+ * host, a service another service; never itself, and never an agent, a host, a container, or a check.
+ *
+ * @param map - The map as shown.
+ * @param id - The block's node ID.
+ * @returns The blocks it may be joined to, in the map's order.
+ */
+export function sameAsChoices(map: Topology, id: string): TopologyNode[] {
+  const node = map.nodes.find((one) => one.id === id);
+  const kinds = node ? (sameAsKinds[node.kind] ?? []) : [];
+
+  return map.nodes.filter((one) => one.id !== id && !one.declared && kinds.includes(one.kind));
 }

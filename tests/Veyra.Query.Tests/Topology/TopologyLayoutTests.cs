@@ -180,6 +180,81 @@ public class TopologyLayoutTests
     }
 
     [Fact]
+    public void Build_DatabaseSameAsTheAgentsServer_DrawsOneBlockWithTheLineAndBothNames()
+    {
+        // The application reaches the server as 127.0.0.1; the agent names it sql-01 (ADR 0055).
+        var calls = new[] { Call("orders-api", CallTargetKind.Database, "microsoft.sql_server 127.0.0.1", 600) };
+        var blocks = new[] { Block(TelemetryBlock.Database("microsoft.sql_server", "sql-01"), "sql-host") };
+        var catalog = new TopologyCatalog(
+            [],
+            [
+                new TopologyNodeSetting(
+                    "database:production:microsoft.sql_server 127.0.0.1",
+                    null,
+                    null,
+                    null,
+                    false,
+                    SameAs: "database:production:microsoft.sql_server sql-01"),
+            ],
+            []);
+
+        var map = Build(calls, blocks, catalog: catalog);
+
+        Assert.DoesNotContain(map.Nodes, node => node.Id == "database:production:microsoft.sql_server 127.0.0.1");
+        var server = Assert.Single(map.Nodes, node => node.Kind == "database");
+        Assert.Equal("database:production:microsoft.sql_server sql-01", server.Id);
+        Assert.Equal(["127.0.0.1"], server.StandsFor);
+        Assert.Equal(1.0 / 6, server.CallsPerSecond!.Value, 3);
+        var line = Assert.Single(map.Edges);
+        Assert.Equal(("service:production:orders-api", server.Id), (line.From, line.To));
+    }
+
+    [Fact]
+    public void Build_HttpHostSameAsAService_RunsItsLinesToTheService()
+    {
+        var calls = new[]
+        {
+            Inbound("billing", 60),
+            Call("orders-api", CallTargetKind.Http, "payments.internal", 120),
+        };
+        var catalog = new TopologyCatalog(
+            [],
+            [new TopologyNodeSetting("external::payments.internal", null, null, null, false, SameAs: "service:production:billing")],
+            []);
+
+        var map = Build(calls, catalog: catalog);
+
+        Assert.DoesNotContain(map.Nodes, node => node.Kind == "external");
+        Assert.Contains(
+            map.Edges,
+            edge => (edge.From, edge.To) == ("service:production:orders-api", "service:production:billing"));
+    }
+
+    [Fact]
+    public void Build_SameAsABlockNotSeen_DrawsItSoTheLineHasSomewhereToGo()
+    {
+        var calls = new[] { Call("orders-api", CallTargetKind.Database, "microsoft.sql_server 127.0.0.1", 60) };
+        var catalog = new TopologyCatalog(
+            [],
+            [
+                new TopologyNodeSetting(
+                    "database:production:microsoft.sql_server 127.0.0.1",
+                    null,
+                    null,
+                    null,
+                    false,
+                    SameAs: "database:production:microsoft.sql_server sql-09"),
+            ],
+            []);
+
+        var map = Build(calls, catalog: catalog);
+
+        var server = Assert.Single(map.Nodes, node => node.Kind == "database");
+        Assert.Equal(("microsoft.sql_server sql-09", true), (server.Name, server.Declared));
+        Assert.Equal(server.Id, Assert.Single(map.Edges).To);
+    }
+
+    [Fact]
     public void Build_Catalog_SetsSystemsCriticalityPinsAndHiddenBlocks()
     {
         var catalog = new TopologyCatalog(

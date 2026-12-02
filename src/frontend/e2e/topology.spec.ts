@@ -186,4 +186,24 @@ test.describe("Topology (VEY-125)", () => {
     await expect(map.locator('.topo-edge.declared[data-edge$="#reads"]')).toHaveCount(1);
     expect(await scrollsSideways(page)).toBe(false);
   });
+
+  test("joins a block to the one it really is, and draws it again (ADR 0055)", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === "phone", "The map is edited on larger screens.");
+    await answerApi(page, { look: "console" });
+    await page.goto("/?tab=topology");
+
+    const map = page.getByRole("region", { name: "Topology map" });
+    await map.getByRole("button", { name: "Edit topology" }).click();
+    await map.getByRole("button", { name: /^catalog-db,/ }).click();
+    await page.getByRole("combobox", { name: "Same as" }).selectOption({ label: "orders-db · production" });
+
+    // At once, as Hide is: catalog-db goes, and orders-db stands for it, with Draw it again.
+    await expect(map.getByRole("button", { name: /^catalog-db,/ })).toHaveCount(0);
+    const standsFor = page.getByRole("list").filter({ hasText: "catalog-db" });
+    await expect(standsFor.getByRole("button", { name: "Draw it again" })).toBeVisible();
+    expect(await scrollsSideways(page)).toBe(false);
+
+    await standsFor.getByRole("button", { name: "Draw it again" }).click();
+    await expect(map.getByRole("button", { name: /^catalog-db,/ })).toBeVisible();
+  });
 });

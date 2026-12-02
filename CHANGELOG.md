@@ -12,10 +12,14 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 - **Keep parameter values in plans**, a choice per SQL Server under the Queries module: for a parameter-sniffing
   case, that server's plans arrive with the values they were compiled with. Off by default.
+- A block on the map can be the same as another, for one thing that arrives under two names, such as the address an
+  application reaches its SQL Server by and the name its agent gives it. Its calls and lines join the other block, in
+  the map and the city; **Draw it again** undoes it (ADR 0055).
 
 ### Fixed
 
 - An Azure SQL Database's integration page gives the grants for its database, not a server's.
+- In the city's edit mode, **Pin to its lot** on a block with nothing else set is kept in the draft and saved.
 
 ## [0.5.20] - 2026-12-02
 

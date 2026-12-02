@@ -8,6 +8,7 @@ import {
   putEdge,
   removeEdge,
   removeSystem,
+  sameAsChoices,
   setNode,
 } from "./topologyCatalog";
 import { layoutMap } from "./topologyLayout";
@@ -35,6 +36,37 @@ describe("topologyCatalog", () => {
       { id: "service:p:a", system: null, criticality: null, pinned: { x: 1, y: 2 }, hidden: false },
     ]);
     expect(setNode(pinned, "service:p:a", { pinned: null }).nodes).toEqual([]);
+  });
+
+  it("setNode_OnlyPinnedToItsLotOrTheSameAsAnother_KeepsTheBlock", () => {
+    const lot = setNode(emptyCatalog, "service:p:a", { cityPinned: true });
+    const joined = setNode(emptyCatalog, "database:p:postgresql 127.0.0.1", { sameAs: "database:p:postgresql pg-01" });
+
+    expect(lot.nodes).toHaveLength(1);
+    expect(joined.nodes[0]?.sameAs).toBe("database:p:postgresql pg-01");
+    expect(setNode(joined, "database:p:postgresql 127.0.0.1", { sameAs: null }).nodes).toEqual([]);
+  });
+
+  it("applyCatalog_BlockSameAsAnother_DrawsItsLinesToTheOtherAndItNoMore", () => {
+    const { catalogDb, ordersDb, catalog } = shopNodes;
+    const joined = applyCatalog(shopSeen, setNode(emptyCatalog, catalogDb.id, { sameAs: ordersDb.id }));
+
+    // ADR 0055: catalog-db is drawn as orders-db, with its line, until the join is undone.
+    expect(joined.nodes.some((node) => node.id === catalogDb.id)).toBe(false);
+    expect(joined.edges.some((edge) => edge.from === catalog.id && edge.to === ordersDb.id)).toBe(true);
+    expect(joined.edges.some((edge) => edge.to === catalogDb.id)).toBe(false);
+  });
+
+  it("sameAsChoices_ByKind_OffersOnlyBlocksItCanBe", () => {
+    const { catalogDb, ordersDb, stripe, payments, orders, agent } = shopNodes;
+
+    expect(sameAsChoices(shopSeen, catalogDb.id).map((node) => node.id)).toEqual([ordersDb.id]);
+    expect(sameAsChoices(shopSeen, stripe.id).map((node) => node.kind)).not.toContain("database");
+    expect(sameAsChoices(shopSeen, stripe.id).map((node) => node.id)).toContain(payments.id);
+    expect(sameAsChoices(shopSeen, orders.id).every((node) => node.kind === "service" && node.id !== orders.id)).toBe(
+      true,
+    );
+    expect(sameAsChoices(shopSeen, agent.id)).toEqual([]);
   });
 
   it("groupInto_ExistingName_AddsToItAndANewNameMakesASystem", () => {

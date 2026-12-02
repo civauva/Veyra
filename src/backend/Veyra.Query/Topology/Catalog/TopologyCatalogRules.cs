@@ -80,6 +80,28 @@ internal static class TopologyCatalogRules
             }
         }
 
+        // A block the same as another (ADR 0055): a fitting kind, never itself, and never a target that is itself joined.
+        var joined = catalog.Nodes.Where(node => node.SameAs is not null).Select(node => node.Id).ToHashSet(StringComparer.Ordinal);
+
+        foreach (var node in catalog.Nodes.Where(node => node.SameAs is not null))
+        {
+            if (!IsId(node.SameAs) || node.SameAs == node.Id)
+            {
+                return $"The block {node.Id} must be the same as another block, named kind:environment:name.";
+            }
+
+            if (!Fits(node.Id, node.SameAs!))
+            {
+                return "A database can be the same as a database, an HTTP host as a service or a host, and a service as a "
+                    + "service.";
+            }
+
+            if (joined.Contains(node.SameAs!))
+            {
+                return $"The block {node.SameAs} is itself the same as another; choose that one.";
+            }
+        }
+
         var edges = new HashSet<(string, string, string)>();
 
         foreach (var edge in catalog.Edges)
@@ -129,6 +151,17 @@ internal static class TopologyCatalogRules
             && Kinds.Contains(parts[0], StringComparer.Ordinal)
             && parts[2].Trim().Length is > 0 and <= 300;
     }
+
+    // Which blocks can stand for which (ADR 0055): an agent, a host, a container, or a check is never another block.
+    private static bool Fits(string id, string sameAs) => (Kind(id), Kind(sameAs)) switch
+    {
+        ("database", "database") => true,
+        ("external", "service" or "external") => true,
+        ("service", "service") => true,
+        _ => false,
+    };
+
+    private static string Kind(string id) => id.Split(':', 2)[0];
 
     private static bool Criticality(string? value) =>
         value is null || Criticalities.Contains(value, StringComparer.Ordinal);

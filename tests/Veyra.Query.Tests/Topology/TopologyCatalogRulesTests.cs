@@ -32,6 +32,18 @@ public class TopologyCatalogRulesTests
     }
 
     [Theory]
+    [InlineData("database:production:microsoft.sql_server 127.0.0.1", "database:production:microsoft.sql_server sql-01")]
+    [InlineData("external::payments.internal", "service:production:payments-api")]
+    [InlineData("external::pay.internal", "external::payments.internal")]
+    [InlineData("service:production:orders", "service:production:orders-api")]
+    public void Problem_SameAsAFittingBlock_IsNone(string id, string sameAs)
+    {
+        var catalog = _good with { Nodes = [new TopologyNodeSetting(id, null, null, null, false, SameAs: sameAs)] };
+
+        Assert.Null(TopologyCatalogRules.Problem(catalog));
+    }
+
+    [Theory]
     [InlineData("empty system name")]
     [InlineData("duplicate system name")]
     [InlineData("unknown system")]
@@ -41,6 +53,10 @@ public class TopologyCatalogRulesTests
     [InlineData("bad criticality")]
     [InlineData("bad id")]
     [InlineData("long note")]
+    [InlineData("same as itself")]
+    [InlineData("same as a block of another kind")]
+    [InlineData("same as a block that is the same as another")]
+    [InlineData("same as a bad id")]
     public void Problem_BadCatalog_SaysWhy(string bad)
     {
         var catalog = bad switch
@@ -56,6 +72,20 @@ public class TopologyCatalogRulesTests
             "bad kind" => _good with { Edges = [_good.Edges[0] with { Kind = "loves" }] },
             "bad criticality" => _good with { Nodes = [_good.Nodes[0] with { Criticality = "urgent" }] },
             "bad id" => _good with { Nodes = [_good.Nodes[0] with { Id = "orders-api" }] },
+            "same as itself" => _good with { Nodes = [_good.Nodes[0] with { SameAs = _good.Nodes[0].Id }] },
+            "same as a block of another kind" => _good with
+            {
+                Nodes = [_good.Nodes[0] with { SameAs = "database:production:microsoft.sql_server sql-01" }],
+            },
+            "same as a block that is the same as another" => _good with
+            {
+                Nodes =
+                [
+                    new TopologyNodeSetting("external::pay.internal", null, null, null, false, SameAs: "service:production:payments-api"),
+                    new TopologyNodeSetting("service:production:payments-api", null, null, null, false, SameAs: "service:production:pay"),
+                ],
+            },
+            "same as a bad id" => _good with { Nodes = [_good.Nodes[0] with { SameAs = "payments-api" }] },
             _ => _good with { Edges = [_good.Edges[0] with { Note = new string('x', 501) }] },
         };
 

@@ -316,6 +316,9 @@ internal static class TopologyLayout
             };
         }
 
+        // Blocks someone said are the same as another (ADR 0055): their calls and lines join that block.
+        JoinSameBlocks(nodes, edges, catalog, sees, Declared);
+
         foreach (var alert in alerts.Where(alert => alert.ResolvedAt is null))
         {
             var match = nodes.Values.FirstOrDefault(node =>
@@ -653,9 +656,62 @@ internal static class TopologyLayout
     private static string Health(double? errors) =>
         errors >= Failing ? "failing" : errors >= Degraded ? "degraded" : "ok";
 
+    // Joins each block someone said is the same as another into it (ADR 0055): its figures, its lines, and its name. A
+    // block whose target the person does not see stays as it is (ADR 0047). A target not drawn yet is drawn, as a
+    // declared block is, so the line has somewhere to go.
+    private static void JoinSameBlocks(
+        Dictionary<string, Draft> nodes,
+        Dictionary<string, EdgeDraft> edges,
+        TopologyCatalog catalog,
+        Func<string, bool>? sees,
+        Action<string> declare)
+    {
+        foreach (var setting in catalog.Nodes.Where(node => node.SameAs is { Length: > 0 }))
+        {
+            var target = setting.SameAs!;
+
+            if (target == setting.Id
+                || !nodes.TryGetValue(setting.Id, out var joined)
+                || (sees is not null && !sees(target)))
+            {
+                continue;
+            }
+
+            declare(target);
+            var into = nodes[target];
+            into.Absorb(joined);
+            nodes.Remove(setting.Id);
+
+            foreach (var edge in edges.Values.Where(edge => edge.From == setting.Id || edge.To == setting.Id).ToList())
+            {
+                edges.Remove(edge.Id);
+                var from = edge.From == setting.Id ? target : edge.From;
+                var to = edge.To == setting.Id ? target : edge.To;
+
+                if (from == to)
+                {
+                    continue;
+                }
+
+                var id = edge.Id.Replace(edge.From + "->" + edge.To, from + "->" + to, StringComparison.Ordinal);
+
+                if (edges.TryGetValue(id, out var existing))
+                {
+                    existing.Absorb(edge);
+                }
+                else
+                {
+                    edges[id] = edge.MovedTo(id, from, to);
+                }
+            }
+        }
+    }
+
     // A node as it is gathered: its calls, errors, slowest p95, and worst alert.
     private sealed class Draft(string id, string kind, string name, string? environment, string label)
     {
+        private readonly List<string> _standsFor = [];
+
         private long _calls;
         private long _errors;
         private double? _p95;
@@ -688,6 +744,16 @@ internal static class TopologyLayout
             _p95 = p95 is { } value ? Math.Max(_p95 ?? 0, value) : _p95;
         }
 
+        // Takes in a block that is the same as this one (ADR 0055): its calls, and its name for the panel to say.
+        public void Absorb(Draft other)
+        {
+            Add(other._calls, other._errors, other._p95);
+            _alerts += other._alerts;
+            _warning |= other._warning;
+            _standsFor.Add(other.Kind == "database" ? other.Name.Split(' ', 2)[^1] : other.Name);
+            _standsFor.AddRange(other._standsFor);
+        }
+
         public void Alert(AlertSeverity severity)
         {
             _alerts++;
@@ -717,7 +783,8 @@ internal static class TopologyLayout
             setting?.Criticality,
             setting?.Pinned,
             IsDeclared,
-            Check?.ToString().ToLowerInvariant());
+            Check?.ToString().ToLowerInvariant(),
+            _standsFor.Count == 0 ? null : _standsFor);
     }
 
     // An edge as it is gathered from the calls of one caller to one target.
@@ -747,6 +814,18 @@ internal static class TopologyLayout
             _calls += calls;
             _errors += errors;
             _p95 = p95 is { } value ? Math.Max(_p95 ?? 0, value) : _p95;
+        }
+
+        // Takes in the calls of a line that joined this one when its block was joined into another (ADR 0055).
+        public void Absorb(EdgeDraft other) => Add(other._calls, other._errors, other._p95);
+
+        // The same line between other blocks, with its figures and what someone set on it.
+        public EdgeDraft MovedTo(string id, string from, string to)
+        {
+            var moved = new EdgeDraft(id, from, to, kind, Source) { Criticality = Criticality, Note = Note };
+            moved.Absorb(this);
+
+            return moved;
         }
 
         public TopologyEdgeResponse Response(double seconds)

@@ -68,6 +68,7 @@ Do not re-open these without a new ADR (see section 7).
 | Map and city | One model for both: same groupings, connections, and features; the City read; stable lots; Simple | `docs/adr/0052` |
 | City look | A variant of Console: its screens and controls, one top bar with drop-down menus, the skyline band | `docs/adr/0053` |
 | Empty panels | Hidden by default, Show all per person on the account; a line says how many are hidden | `docs/adr/0054` |
+| Same block | A block can be the same as another; its calls and lines join it on the map and the city | `docs/adr/0055` |
 | Monitoring scope | Targets, supported versions, and retention | `docs/architecture/monitoring-scope.md` |
 | Tech stack | Libraries and tools beyond the ADRs | `docs/architecture/tech-stack.md` |
 

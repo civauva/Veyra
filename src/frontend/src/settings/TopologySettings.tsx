@@ -571,7 +571,10 @@ function ConnectionsTable({
   );
 }
 
-/** The blocks with something set: system, criticality, pinned, hidden; and a block to set something on. */
+/**
+ * The blocks with something set: system, criticality, pinned, hidden, or the block it is the same as (ADR 0055); and a
+ * block to set something on.
+ */
 function BlocksTable({
   catalog,
   blocks,
@@ -594,6 +597,7 @@ function BlocksTable({
             <th scope="col">Criticality</th>
             <th scope="col">Pinned</th>
             <th scope="col">Hidden</th>
+            <th scope="col">Same as</th>
           </tr>
         </thead>
         <tbody>
@@ -652,6 +656,25 @@ function BlocksTable({
                     disabled={!mayChange}
                     onChange={(event) => onChange(setNode(catalog, node.id, { hidden: event.target.checked }))}
                   />
+                </td>
+                <td>
+                  {node.sameAs ? (
+                    <span className="topo-set-same">
+                      <span>{blockName(node.sameAs, names)}</span>
+                      {mayChange && (
+                        <button
+                          type="button"
+                          className="button small quiet"
+                          aria-label={`Draw ${name} again`}
+                          onClick={() => onChange(setNode(catalog, node.id, { sameAs: null }))}
+                        >
+                          Draw it again
+                        </button>
+                      )}
+                    </span>
+                  ) : (
+                    <span className="topo-set-dim">Itself</span>
+                  )}
                 </td>
               </tr>
             );

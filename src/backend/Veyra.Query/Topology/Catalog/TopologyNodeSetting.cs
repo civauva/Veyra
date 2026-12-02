@@ -10,10 +10,15 @@ namespace Veyra.Query.Topology.Catalog;
 /// Whether it is pinned to its lot in the city (ADR 0052): it keeps the lot for good, even unseen for longer than 7
 /// days.
 /// </param>
+/// <param name="SameAs">
+/// The map ID of the block it really is (ADR 0055), such as the server an agent reads for the address an application
+/// reaches it by; <see langword="null"/> when it is itself. Its calls count for that block, and it is drawn no more.
+/// </param>
 public sealed record TopologyNodeSetting(
     string Id,
     string? System,
     string? Criticality,
     TopologyPoint? Pinned,
     bool Hidden,
-    bool CityPinned = false);
+    bool CityPinned = false,
+    string? SameAs = null);

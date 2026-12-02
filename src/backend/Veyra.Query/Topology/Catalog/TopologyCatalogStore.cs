@@ -63,7 +63,7 @@ internal sealed class TopologyCatalogStore(NpgsqlDataSource dataSource, TimeProv
 
         await using (var command = new NpgsqlCommand(
             """
-            SELECT node_id, system_id, criticality, pinned_x, pinned_y, hidden, city_pinned
+            SELECT node_id, system_id, criticality, pinned_x, pinned_y, hidden, city_pinned, same_as
             FROM query.topology_node ORDER BY node_id
             """,
             connection,
@@ -80,7 +80,8 @@ internal sealed class TopologyCatalogStore(NpgsqlDataSource dataSource, TimeProv
                         ? null
                         : new TopologyPoint(reader.GetDouble(3), reader.GetDouble(4)),
                     reader.GetBoolean(5),
-                    reader.GetBoolean(6)));
+                    reader.GetBoolean(6),
+                    Optional(reader, 7)));
             }
         }
 
@@ -180,8 +181,8 @@ internal sealed class TopologyCatalogStore(NpgsqlDataSource dataSource, TimeProv
             batch.BatchCommands.Add(Command(
                 """
                 INSERT INTO query.topology_node
-                    (node_id, system_id, criticality, pinned_x, pinned_y, hidden, city_pinned, updated_at)
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                    (node_id, system_id, criticality, pinned_x, pinned_y, hidden, city_pinned, same_as, updated_at)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
                 """,
                 node.Id,
                 node.System,
@@ -190,6 +191,7 @@ internal sealed class TopologyCatalogStore(NpgsqlDataSource dataSource, TimeProv
                 node.Pinned?.Y,
                 node.Hidden,
                 node.CityPinned,
+                node.SameAs,
                 now));
         }
 

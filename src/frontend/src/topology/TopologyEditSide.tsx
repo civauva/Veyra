@@ -23,6 +23,7 @@ import {
   removeEdge,
   removeSystem,
   sameEdge,
+  sameAsChoices,
   setNode,
   setNodes,
 } from "./topologyCatalog";
@@ -508,6 +509,8 @@ function BlockPanel({
   const setting = nodeSetting(draft, node.id);
   const systemId = useId();
   const pinned = node.pinned;
+  const choices = sameAsChoices(map, node.id);
+  const standsFor = draft.nodes.filter((one) => one.sameAs === node.id);
 
   return (
     <section className="topo-edit-card" aria-labelledby={`${systemId}-title`}>
@@ -557,6 +560,58 @@ function BlockPanel({
           label={`Criticality of ${node.name}`}
         />
       </div>
+
+      {choices.length > 0 && (
+        <label className="topo-field" htmlFor={`${systemId}-same`}>
+          <span className="topo-field-label">Same as</span>
+          <select
+            id={`${systemId}-same`}
+            className="topo-select"
+            aria-describedby={`${systemId}-same-help`}
+            value={setting.sameAs ?? ""}
+            onChange={(event) => {
+              const sameAs = event.target.value || null;
+
+              onChange(setNode(draft, node.id, { sameAs }));
+
+              if (sameAs) {
+                onSelect({ kind: "nodes", ids: [sameAs] });
+              }
+            }}
+          >
+            <option value="">Itself</option>
+            {choices.map((one) => (
+              <option key={one.id} value={one.id}>
+                {[one.name, one.environment].filter(Boolean).join(" · ")}
+              </option>
+            ))}
+          </select>
+          <small id={`${systemId}-same-help`} className="topo-field-help">
+            When one server or service arrives under two names, such as the address an application uses and the name an
+            agent gives it. Its calls and lines join the other block, which stands for both.
+          </small>
+        </label>
+      )}
+
+      {standsFor.length > 0 && (
+        <div className="topo-field">
+          <span className="topo-field-label">Stands for</span>
+          <ul className="topo-stands-for">
+            {standsFor.map((one) => (
+              <li key={one.id}>
+                <span>{parseNodeId(one.id).name}</span>
+                <button
+                  type="button"
+                  className="button small"
+                  onClick={() => onChange(setNode(draft, one.id, { sameAs: null }))}
+                >
+                  Draw it again
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <div className="topo-field">
         <span className="topo-field-label">Place</span>

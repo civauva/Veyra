@@ -60,6 +60,7 @@ supersedes the old one and update both status lines.
 | [0052](0052-one-model-for-map-and-city.md) | One model for the map and the city | Accepted |
 | [0053](0053-city-a-variant-of-console.md) | City, a variant of Console | Accepted |
 | [0054](0054-hide-empty-panels.md) | Hide empty panels, or show them all | Accepted |
+| [0055](0055-a-block-the-same-as-another.md) | A block the same as another | Accepted |
 
 ## Template
 

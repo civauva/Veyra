@@ -1907,6 +1907,37 @@
   margin-left: auto;
 }
 
+/* The names a block also arrives under (ADR 0055), in the reading panel. */
+.topo-who .topo-stands {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+/* The names a block stands for (ADR 0055), each with Draw it again. */
+.topo-stands-for {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.topo-stands-for li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  color: var(--fg);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.topo-stands-for .button {
+  margin-left: auto;
+}
+
 .topo-edit-rename {
   display: flex;
   gap: 8px;

@@ -77,6 +77,13 @@ Admins see **Edit** above the map (ADR 0046); everyone else reads it. Changes st
   the layout place it again.
 - **Hide:** take noise off the map. Hidden blocks are listed in the **Hidden** tray under the map, from where **Show**
   brings them back.
+- **Same as:** when one thing arrives under two names, say so on the block ([ADR
+  0055](../adr/0055-a-block-the-same-as-another.md)). An application that reaches its SQL Server as `127.0.0.1` draws a
+  block of that name, while the agent that reads the server names it `ec2-52-58-46-1…`; choose **Same as** on
+  `127.0.0.1` and pick the agent's block. Its calls and lines join that block, which says "Also reached as 127.0.0.1". A
+  database can be another database, an HTTP host a service or another host, and a service another service. The block's
+  own pages keep their figures. **Draw it again** on the block it joined, or on Settings → Topology, undoes it. Fixing
+  the name at the sender is better when you can: the connection string, or `server.address` in the instrumentation.
 - A declared dependency can be edited or deleted (Delete key); one seen in telemetry cannot, but its blocks can be
   hidden.
 
@@ -86,7 +93,7 @@ wider screen.
 ## Settings → Topology
 
 The same catalog in tables, on any screen and with the keyboard (ADR 0046): **Systems** (name, criticality, how
-many blocks), **Connections** (the declared dependencies, with their note), **Blocks** (system, criticality,
+many blocks), **Connections** (the declared dependencies, with their note), **Blocks** (system, criticality, same as,
 pinned, hidden), and **Hidden** (Bring back). The search asks the server for the rows that hold its words. Only
 Admins change it; anyone else who opens Settings reads it. A block's panel on the map links here.
 
