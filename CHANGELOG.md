@@ -8,11 +8,7 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
-### Added
-
-- The weekly digest names the five slowest services by p95, each with the week before, and the N+1s that began or came
-  back. A Hosts and databases part names the disks nearly full or filling and the databases whose last full backup is
-  old. Each part has its own switch on Settings, under Notifications and email.
+## [0.5.21] - 2026-12-02
 
 ### Added
 
@@ -31,6 +27,9 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
   copy button.
 - The trace list sorts by any column: click a heading, and again for the other way. Its funnel filters by that
   column, including by how many spans a trace has, and the headings keep their size (ADR 0057).
+- The weekly digest names the five slowest services by p95, each with the week before, and the N+1s that began or came
+  back. A Hosts and databases part names the disks nearly full or filling and the databases whose last full backup is
+  old. Each part has its own switch on Settings, under Notifications and email.
 
 ### Changed
 
