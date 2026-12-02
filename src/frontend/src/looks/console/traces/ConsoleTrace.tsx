@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 
 import type { LogEntry, Trace, TraceSpan } from "../../../api/types";
@@ -6,17 +6,22 @@ import { formatCount, formatTime } from "../../../logs/format";
 import { levelName } from "../../../logs/levelWords";
 import { termText } from "../../../logs/queryText";
 import { criticalShare, firstException, shortTraceId, traceLevels } from "../../../traces/traceFigures";
-import { endOf, formatDuration, startOf, waterfallRows } from "../../../traces/traceMath";
+import { formatDuration, startOf } from "../../../traces/traceMath";
 import { clockSeconds } from "../../../traces/traceWords";
+import { useFoldRuns } from "../../../traces/useFoldRuns";
 import { useTrace, useTraceRecords } from "../../../traces/useTrace";
 import { HelpTip } from "../../../ui/HelpTip";
 import { ScreenBar } from "../../../ui/ScreenBar";
 import { BlockArt } from "../../../ui/BlockArt";
+import { pulseOnce } from "../../../ui/useHashPulse";
 import { useViewMode } from "../../../ui/ViewToggle";
 import { ConsoleIcon } from "../ConsoleIcon";
 import { SqlFigure } from "../database/sqlParts";
 import "./consoleTraces.css";
 import { AttributesHiddenNote, SensitiveText } from "../../../ui/HiddenValue";
+import { NPlusOneCards } from "./NPlusOneCards";
+import { SpanAttributes } from "./SpanAttributes";
+import { TraceWaterfall } from "./TraceWaterfall";
 
 /** The tabs of a trace. */
 type TraceTab = "spans" | "logs" | "attributes";
@@ -73,6 +78,7 @@ export function ConsoleTrace() {
       key={trace.data.traceId}
       trace={trace.data}
       root={root}
+      at={at}
       error={trace.error}
       errorsOnly={errorsOnly}
       onErrorsOnly={setErrorsOnly}
@@ -86,6 +92,8 @@ interface TraceViewProps {
   trace: Trace;
   /** Its root span, or its first span when the root has not arrived. */
   root: TraceSpan;
+  /** When the trace is known to have happened, from the address, or null. */
+  at: string | null;
   /** Why the latest refresh failed, or null. */
   error: string | null;
   /** Whether the server was asked for the failed spans and the spans above them only. */
@@ -95,7 +103,7 @@ interface TraceViewProps {
 }
 
 /** The trace once it arrived: head, figures, tabs, and the tab's panels. */
-function TraceView({ trace, root, error, errorsOnly, onErrorsOnly }: TraceViewProps) {
+function TraceView({ trace, root, at, error, errorsOnly, onErrorsOnly }: TraceViewProps) {
   const [mode] = useViewMode();
   const advanced = mode === "advanced";
   const { spans, summary } = trace;
@@ -107,7 +115,57 @@ function TraceView({ trace, root, error, errorsOnly, onErrorsOnly }: TraceViewPr
   const exception = firstException(trace);
   const critical = criticalShare(trace);
   const [copied, setCopied] = useState(false);
-  const selectedSpan = spans.find((span) => span.spanId === selected) ?? null;
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  const runs = useFoldRuns(trace.traceId, at);
+  // The span a link asked to see, brought into view and pulsed once it is drawn; the count tells two asks apart.
+  const [jump, setJump] = useState<{ spanId: string; count: number } | null>(null);
+  const screen = useRef<HTMLElement>(null);
+  const selectedSpan = spans.find((span) => span.spanId === selected) ?? runs.find(selected);
+
+  useEffect(() => {
+    if (!jump) {
+      return;
+    }
+
+    const row = screen.current?.querySelector<HTMLElement>(`.tr-waterfall [data-span="${jump.spanId}"]`);
+
+    if (!row) {
+      return;
+    }
+
+    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+
+    row.scrollIntoView?.({ block: "center", behavior: still ? "auto" : "smooth" });
+    row.querySelector<HTMLElement>(".tr-wf-pick")?.focus({ preventScroll: true });
+    pulseOnce(row);
+  }, [jump, runs.folds]);
+
+  /**
+   * Shows a span on the waterfall (VEY-166): the Spans tab, every span above it unfolded, the row in view and pulsed,
+   * and the span picked. A run inside a folded row opens that row first, in the order asked.
+   */
+  async function show(spanId: string, fold?: { spanId: string; order: "start" | "slowest" }) {
+    setTab("spans");
+
+    if (fold && !spans.some((span) => span.spanId === spanId && !span.fold)) {
+      await runs.open(fold.spanId, fold.order);
+    }
+
+    const byId = new Map(spans.map((span) => [span.spanId, span]));
+    const above = new Set<string>();
+
+    for (
+      let at = byId.get(spanId)?.parentSpanId ?? runs.find(spanId)?.parentSpanId;
+      at;
+      at = byId.get(at)?.parentSpanId
+    ) {
+      above.add(at);
+    }
+
+    setCollapsed((current) => new Set([...current].filter((id) => !above.has(id))));
+    setSelected(spanId);
+    setJump((current) => ({ spanId, count: (current?.count ?? 0) + 1 }));
+  }
   const logsOf = (spanId: string | null) =>
     `/logs?${new URLSearchParams({
       q: [termText("trace", trace.traceId), spanId ? termText("span", spanId) : null].filter(Boolean).join(" AND "),
@@ -115,7 +173,7 @@ function TraceView({ trace, root, error, errorsOnly, onErrorsOnly }: TraceViewPr
     }).toString()}`;
 
   return (
-    <main className="cn-screen sq tr">
+    <main className="cn-screen sq tr" ref={screen}>
       <ScreenBar trail={[{ label: "Traces", to: "/traces" }, { label: trace.traceId.slice(0, 8) }]} view />
       <div className="sq-head">
         <BlockArt kind="trace" tone={failed ? "bad" : "ok"} size="medium" />
@@ -203,25 +261,8 @@ function TraceView({ trace, root, error, errorsOnly, onErrorsOnly }: TraceViewPr
         </p>
       )}
 
-      {/* An N+1 (VEY-99): one statement run again and again under one span, as a lazy load in a loop does. */}
-      {summary.repeats.slice(0, 3).map((repeat, index) => {
-        const parent = trace.spans.find((span) => span.spanId === repeat.parentSpanId);
-
-        return (
-          <p key={`${index} ${repeat.parentSpanId}`} className="tr-notice" role="status">
-            <b>N+1.</b>{" "}
-            <SensitiveText value={repeat.statement}>
-              <code>{repeat.statement}</code>
-            </SensitiveText>{" "}
-            ran {formatCount(repeat.count)} times under {parent ? parent.name : "one span"},{" "}
-            {formatDuration(repeat.totalMs)} in all. Load what it reads in one query, before the loop, instead of once
-            for each item.{" "}
-            <button type="button" className="link-button" onClick={() => setSelected(repeat.spanIds[0] ?? null)}>
-              Show the first run
-            </button>
-          </p>
-        );
-      })}
+      {/* An N+1 (VEY-99): one statement run again and again under one span; the card says how to fix it (VEY-166). */}
+      <NPlusOneCards trace={trace} root={root} onShow={(spanId, fold) => void show(spanId, fold)} />
 
       <div className="cn-tabs tr-tabs" role="tablist" aria-label="Trace">
         <button type="button" role="tab" aria-selected={tab === "spans"} onClick={() => setTab("spans")}>
@@ -239,11 +280,24 @@ function TraceView({ trace, root, error, errorsOnly, onErrorsOnly }: TraceViewPr
 
       {(tab === "spans" || (tab === "attributes" && !advanced)) && (
         <div className="sq-row tr-main" role="tabpanel" aria-label="Spans">
-          <Waterfall
+          <TraceWaterfall
             trace={trace}
             selected={selected}
             errorsOnly={errorsOnly}
+            collapsed={collapsed}
+            runs={runs}
             onSelect={setSelected}
+            onToggle={(spanId) =>
+              setCollapsed((current) => {
+                const next = new Set(current);
+
+                if (!next.delete(spanId)) {
+                  next.add(spanId);
+                }
+
+                return next;
+              })
+            }
             onErrorsOnly={onErrorsOnly}
           />
           <div className="tr-side">
@@ -272,14 +326,7 @@ function TraceView({ trace, root, error, errorsOnly, onErrorsOnly }: TraceViewPr
               Open in Logs →
             </Link>
           </header>
-          <Records
-            logs={records.logs}
-            spans={spans}
-            onSpan={(spanId) => {
-              setSelected(spanId);
-              setTab("spans");
-            }}
-          />
+          <Records logs={records.logs} spans={spans} onSpan={(spanId) => void show(spanId)} />
         </section>
       )}
 
@@ -299,148 +346,6 @@ function TraceView({ trace, root, error, errorsOnly, onErrorsOnly }: TraceViewPr
         </section>
       )}
     </main>
-  );
-}
-
-/** Props for {@link Waterfall}. */
-interface WaterfallProps {
-  /** The trace, with the spans the server listed for the view and the figures of every span. */
-  trace: Trace;
-  /** The chosen span, or null. */
-  selected: string | null;
-  /** Whether only the failed spans and those above them are listed. */
-  errorsOnly: boolean;
-  /** Called with the span the person picks. */
-  onSelect: (spanId: string) => void;
-  /** Asks for the failed spans only, or for every span again. */
-  onErrorsOnly: (errorsOnly: boolean) => void;
-}
-
-/**
- * The spans on one timeline, in the server's tree order, indented under their parents. The spans of the critical
- * path carry a mark; failed spans are red. A span with children folds them away.
- */
-function Waterfall({ trace, selected, errorsOnly, onSelect, onErrorsOnly }: WaterfallProps) {
-  const { spans, summary } = trace;
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
-  const path = new Set(summary.criticalPath);
-  const repeated = new Map(
-    summary.repeats.flatMap((repeat) => repeat.spanIds.map((id) => [id, repeat.count] as const)),
-  );
-  const start = Date.parse(summary.start);
-  const length = Math.max(summary.durationMs, 0.001);
-  const at = (time: number) => ((time - start) / length) * 100;
-  const rows = waterfallRows(spans, collapsed);
-
-  function fold(spanId: string) {
-    const next = new Set(collapsed);
-
-    if (next.has(spanId)) {
-      next.delete(spanId);
-    } else {
-      next.add(spanId);
-    }
-
-    setCollapsed(next);
-  }
-
-  return (
-    <section className="cn-card" aria-labelledby="tr-waterfall">
-      <header>
-        <h2 id="tr-waterfall">Waterfall</h2>
-        <HelpTip label="Waterfall">
-          Every span of the trace on one timeline, indented under the span that called it. The bar shows when it ran and
-          for how long; red ones failed. The mark at the left is the critical path: the chain of spans the trace waited
-          on. N+1 marks a database statement that ran ten or more times under one span. Errors only asks the server for
-          the failed spans and the spans above them.
-        </HelpTip>
-        <span className="cn-meta">
-          <button
-            type="button"
-            className="tr-errors"
-            aria-pressed={errorsOnly}
-            disabled={summary.failed === 0 && !errorsOnly}
-            onClick={() => onErrorsOnly(!errorsOnly)}
-          >
-            Errors only
-          </button>{" "}
-          {formatCount(spans.length)} of {formatCount(summary.spans)} spans
-        </span>
-      </header>
-      <div className="tr-wf-row tr-wf-head" aria-hidden="true">
-        <span>Span</span>
-        <span className="tr-wf-ticks">
-          {[0, 1 / 3, 2 / 3, 1].map((share) => (
-            <span key={share}>{share === 0 ? "0" : formatDuration(summary.durationMs * share)}</span>
-          ))}
-        </span>
-        <span className="tr-wf-time">Time</span>
-      </div>
-      <ul className="tr-waterfall" aria-label="Spans">
-        {rows.map((row) => {
-          const span = row.span;
-          const left = at(startOf(span));
-          const width = Math.max(0.3, at(endOf(span)) - left);
-          const onPath = path.has(span.spanId);
-          const bad = span.status === "Error";
-
-          return (
-            <li key={span.spanId} className={span.spanId === selected ? "tr-wf-row selected" : "tr-wf-row"}>
-              <span className="tr-wf-name" style={{ paddingLeft: `${row.depth * 14}px` }}>
-                {row.children > 0 ? (
-                  <button
-                    type="button"
-                    className="tr-wf-twist"
-                    aria-expanded={!collapsed.has(span.spanId)}
-                    aria-label={`${collapsed.has(span.spanId) ? "Show" : "Hide"} the ${row.children} spans under ${span.name}`}
-                    onClick={() => fold(span.spanId)}
-                  >
-                    {collapsed.has(span.spanId) ? "▸" : "▾"}
-                  </button>
-                ) : (
-                  <span className="tr-wf-twist" />
-                )}
-                {onPath ? (
-                  <i className="tr-wf-mark on" title="On the critical path" />
-                ) : (
-                  <i className="tr-wf-mark" aria-hidden="true" />
-                )}
-                <button
-                  type="button"
-                  className="tr-wf-pick"
-                  aria-pressed={span.spanId === selected}
-                  onClick={() => onSelect(span.spanId)}
-                >
-                  {span.name} <small>{span.service}</small>
-                  {row.missingParent && <small> · parent not received</small>}
-                  {repeated.has(span.spanId) && (
-                    <small className="tr-wf-repeat"> · N+1, {formatCount(repeated.get(span.spanId) ?? 0)} times</small>
-                  )}
-                </button>
-              </span>
-              <span className="tr-wf-track" aria-hidden="true">
-                <i
-                  className={bad ? "bad" : onPath ? "critical" : undefined}
-                  style={{ left: `${left}%`, width: `${Math.min(width, 100 - left)}%` }}
-                />
-              </span>
-              <span className={bad ? "tr-wf-time cn-bad" : "tr-wf-time"}>{formatDuration(span.durationMs)}</span>
-            </li>
-          );
-        })}
-      </ul>
-      <footer>
-        <span>
-          <i className="tr-wf-mark on tr-wf-key" aria-hidden="true" /> marks the critical path: the spans the trace
-          waited on
-        </span>
-        {errorsOnly && (
-          <button type="button" className="link-button" onClick={() => onErrorsOnly(false)}>
-            Show all {formatCount(summary.spans)} →
-          </button>
-        )}
-      </footer>
-    </section>
   );
 }
 
@@ -483,11 +388,8 @@ function SpanPanel({ span, traceStart, logs, logsLink }: SpanPanelProps) {
           <dd>{formatDuration(span.durationMs)}</dd>
           <dt>Status</dt>
           <dd className={failed ? "cn-bad" : undefined}>{failed ? "Error" : span.status === "Ok" ? "OK" : "Unset"}</dd>
-          {/* The server sends the attributes sorted by key (VEY-68). */}
-          {Object.entries(span.attributes).map(([key, value]) => (
-            <AttributeRow key={key} name={key} value={value} />
-          ))}
         </dl>
+        <SpanAttributes attributes={span.attributes} />
         {(exception || (failed && span.statusMessage)) && (
           <div className="tr-banner" role="note">
             <b>{exception?.attributes["exception.type"] ?? "Error"}</b>

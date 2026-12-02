@@ -92,24 +92,69 @@ export const checkoutTrace: Trace = {
 };
 
 /**
- * The checkout with an N+1 (VEY-99): its customer read ran twelve times under POST /payments. Only the first run's span
- * is in the fixture; the summary names all twelve, as the server does.
+ * The checkout with an N+1 (VEY-99): its customer read ran twelve times under POST /payments. The server folds the runs
+ * into the first one's row (VEY-166), which says what it stands for; the others are read when the row is opened.
  */
 export const checkoutWithRepeat: Trace = {
   ...checkoutTrace,
+  spans: checkoutTrace.spans.map((span) =>
+    span.spanId === "0000000000000004"
+      ? {
+          ...span,
+          fold: {
+            count: 12,
+            totalMs: 168,
+            medianMs: 12,
+            maxMs: 31,
+            slowestSpanId: "00000000000000a7",
+            failed: 0,
+            until: "2026-11-09T12:00:00.400Z",
+          },
+        }
+      : span,
+  ),
   summary: {
     ...checkoutTrace.summary,
+    spans: 16,
     repeats: [
       {
         parentSpanId: "0000000000000002",
-        statement: "SELECT payments.customer",
+        statement: "SELECT c.Name FROM Billing.Customer c WHERE c.Id = @p0",
         count: 12,
         totalMs: 168,
-        spanIds: ["0000000000000004", ...Array.from({ length: 11 }, (_, at) => `00000000000000a${at.toString(16)}`)],
+        medianMs: 12,
+        maxMs: 31,
+        firstSpanId: "0000000000000004",
+        slowestSpanId: "00000000000000a7",
+        language: "dotnet",
+        dbSystem: "postgresql",
       },
     ],
   },
 };
+
+/** The runs the folded customer read stands for, as the server pages them by start (VEY-166). */
+export function customerRuns(order: "start" | "slowest", offset: number, limit: number): TraceSpan[] {
+  const runs = [
+    ...checkoutTrace.spans.slice(2, 3),
+    ...Array.from({ length: 11 }, (_, at) =>
+      testSpan(
+        `00000000000000a${at.toString(16)}`,
+        "0000000000000002",
+        "postgres",
+        "SELECT payments.customer",
+        80 + at * 25,
+        at === 7 ? 31 : 12,
+        {
+          depth: 2,
+        },
+      ),
+    ),
+  ];
+  const ordered = order === "slowest" ? [...runs].sort((a, b) => b.durationMs - a.durationMs) : runs;
+
+  return ordered.slice(offset, offset + limit);
+}
 
 /** The failed checkout as the server answers with `errorsOnly`: the failed spans and the spans above them. */
 export const checkoutErrors: Trace = {

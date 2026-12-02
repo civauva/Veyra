@@ -5,13 +5,20 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type * as client from "../../../api/client";
 import { api, ApiError } from "../../../api/client";
-import { checkoutErrors, checkoutId, checkoutTrace, pspLog } from "../../../traces/testTraces";
+import {
+  checkoutErrors,
+  checkoutId,
+  checkoutTrace,
+  checkoutWithRepeat,
+  customerRuns,
+  pspLog,
+} from "../../../traces/testTraces";
 import { ConsoleTrace } from "./ConsoleTrace";
 
 vi.mock("../../../api/client", async (importOriginal) => {
   const original = await importOriginal<typeof client>();
 
-  return { ...original, api: { trace: vi.fn(), searchLogs: vi.fn() } };
+  return { ...original, api: { trace: vi.fn(), traceRuns: vi.fn(), searchLogs: vi.fn() } };
 });
 
 function renderAt(path: string) {
@@ -30,7 +37,18 @@ beforeEach(() => {
     Promise.resolve(errorsOnly ? checkoutErrors : checkoutTrace),
   );
   vi.mocked(api.searchLogs).mockResolvedValue({ items: [pspLog], nextCursor: null });
+  vi.mocked(api.traceRuns).mockImplementation((_trace, _span, options) =>
+    Promise.resolve({ total: 12, runs: customerRuns(options.order, options.offset, Math.min(options.limit, 5)) }),
+  );
 });
+
+/** Opens the checkout whose customer read ran twelve times, folded into one row (VEY-166). */
+async function openRepeat() {
+  vi.mocked(api.trace).mockResolvedValue(checkoutWithRepeat);
+  renderAt(`/traces/${checkoutId}`);
+
+  return screen.findByRole("region", { name: "N+1 queries" });
+}
 
 describe("ConsoleTrace", () => {
   it("ConsoleTrace_Opened_ShowsTheHeadFactsAndFigures", async () => {
@@ -75,6 +93,67 @@ describe("ConsoleTrace", () => {
     await user.click(await screen.findByRole("tab", { name: /Logs of this trace/ }));
 
     expect(await screen.findByText(pspLog.body)).toBeVisible();
+  });
+
+  it("ConsoleTrace_NPlusOne_SaysWhatItCostsWhereItRanAndHowToFixIt", async () => {
+    const card = await openRepeat();
+
+    expect(within(card).getByRole("heading", { name: "The same query ran 12 times in one request" })).toBeVisible();
+    expect(within(card).getByText("9% of the trace")).toBeVisible();
+    expect(within(card).getByText(/differs only in its parameters/)).toBeVisible();
+    expect(within(card).getByText(/db.Customer/)).toBeVisible();
+    expect(within(card).getByText(/Under/)).toHaveTextContent("POST /payments");
+  });
+
+  it("ConsoleTrace_ShowTheFirstRun_OpensTheSpansTabUnfoldsItsParentsPicksAndPulsesTheRow", async () => {
+    const user = userEvent.setup();
+    const card = await openRepeat();
+    await user.click(screen.getByRole("button", { name: "Hide the 2 spans under POST /payments" }));
+    await user.click(screen.getByRole("tab", { name: /Logs of this trace/ }));
+
+    await user.click(within(card).getByRole("button", { name: "Show the first run" }));
+
+    const waterfall = await screen.findByRole("list", { name: "Spans" });
+    const pick = within(waterfall).getByRole("button", { name: /^SELECT payments.customer/ });
+    expect(pick).toHaveAttribute("aria-pressed", "true");
+    expect(pick).toHaveFocus();
+    expect(pick.closest("li")).toHaveClass("pulse-once");
+  });
+
+  it("ConsoleTrace_ShowTheSlowestRun_OpensTheFoldSlowestFirstAndPicksIt", async () => {
+    const user = userEvent.setup();
+    const card = await openRepeat();
+
+    await user.click(within(card).getByRole("button", { name: /Show the slowest run/ }));
+
+    await waitFor(() => expect(vi.mocked(api.traceRuns).mock.lastCall?.[2].order).toBe("slowest"));
+    const waterfall = screen.getByRole("list", { name: "Spans" });
+    const slowest = await within(waterfall).findByRole("button", { name: /slowest/, pressed: true });
+    expect(slowest.closest("li")).toHaveAttribute("data-span", "00000000000000a7");
+  });
+
+  it("ConsoleTrace_FoldedRow_SaysHowManyRanAndPagesItsRuns", async () => {
+    const user = userEvent.setup();
+    await openRepeat();
+    const waterfall = screen.getByRole("list", { name: "Spans" });
+    expect(within(waterfall).getByText("×12")).toBeVisible();
+    expect(screen.getByText("16 of 16 spans · 5 rows")).toBeVisible();
+
+    await user.click(within(waterfall).getByRole("button", { name: "Show the 12 runs of SELECT payments.customer" }));
+
+    expect(await within(waterfall).findByRole("button", { name: "Show 7 more of 7" })).toBeVisible();
+    await user.click(within(waterfall).getByRole("button", { name: "Show 7 more of 7" }));
+    await waitFor(() => expect(vi.mocked(api.traceRuns).mock.lastCall?.[2].offset).toBe(5));
+  });
+
+  it("ConsoleTrace_SpanAttributes_AreGroupedWithLongValuesOnTheirOwnLine", async () => {
+    renderAt(`/traces/${checkoutId}`);
+
+    const span = await screen.findByRole("region", { name: "POST /authorize" });
+
+    expect(within(span).getByText("Request")).toBeVisible();
+    expect(within(span).getByText("response.status_code")).toBeVisible();
+    expect(within(span).getByRole("button", { name: "Copy http.route" })).toBeVisible();
   });
 
   it("ConsoleTrace_Unknown_SaysItIsNotKept", async () => {

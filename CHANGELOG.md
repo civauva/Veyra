@@ -15,9 +15,19 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 - A block on the map can be the same as another, for one thing that arrives under two names, such as the address an
   application reaches its SQL Server by and the name its agent gives it. Its calls and lines join the other block, in
   the map and the city; **Draw it again** undoes it (ADR 0055).
+- A trace whose loop ran the same query thousands of times opens fast: ten or more spans alike under one span are one
+  row in the waterfall, with how many ran and how long they took together. Open the row to see its runs, 50 at a
+  time.
+- Each N+1 on a trace is a card: the statement, how often it ran, its share of the trace, where it ran, and how to fix
+  it in the service's language, with code that names its table. Show the slowest run goes straight to it.
+- A span's attributes come in groups: request, database, client, and the rest folded. Long values get a line of their
+  own, a query string is listed by parameter, a user agent reads as a browser and a system, and each value has a
+  copy button.
 
 ### Fixed
 
+- Show the first run on an N+1 now goes to the run: it opens the Spans tab, unfolds the spans above it, scrolls
+  to the row, and highlights it.
 - An Azure SQL Database's integration page gives the grants for its database, not a server's.
 - In the city's edit mode, **Pin to its lot** on a block with nothing else set is kept in the draft and saved.
 

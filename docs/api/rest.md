@@ -157,6 +157,7 @@ see everything.
 | `GET /api/v1/findings/n-plus-one` | Viewer | One service's stored N+1 findings: since when, still found, gone, or back |
 | `GET /api/v1/traces/summary` | Viewer | The figures of the window: traces, failed, slow, median, p95, services, period before |
 | `GET /api/v1/traces/{traceId}` | Viewer | One trace with the spans that have arrived and the figures of all of them |
+| `GET /api/v1/traces/{traceId}/spans/{spanId}/runs` | Viewer | One page of the runs a folded row of the trace stands for |
 | `GET /api/v1/metrics/overview` | Viewer | Every host, service, database server, and container that sent metrics, and metric storage use |
 | `GET /api/v1/metrics/hosts/{host}` | Viewer | One host: CPU, memory, disks, network, disk I/O, load, containers, programs |
 | `GET /api/v1/metrics/services/{service}` | Viewer | One service: latency, requests, routes, CPU, memory, runtime |
@@ -662,7 +663,8 @@ ID is not 32 hexadecimal characters, `404` when no span of it is stored.
                "services": [{ "service": "checkout-web", "spans": 1 }],
                "criticalPath": ["00f067aa0ba902b7"], "cause": "53995c3f42cd8ad8",
                "repeats": [{ "parentSpanId": "00f067aa0ba902b7", "statement": "SELECT customers", "count": 12,
-                             "totalMs": 36.4, "spanIds": ["…"] }] } }
+                             "totalMs": 36.4, "medianMs": 2.9, "maxMs": 5.1, "firstSpanId": "a3ce929d0e0e4736",
+                             "slowestSpanId": "b7ad6b7169203331", "language": "dotnet", "dbSystem": "mssql" }] } }
 ```
 
 - `spans` come depth first from each root, children by start (VEY-68). A span whose parent has not arrived is a root
@@ -678,7 +680,29 @@ ID is not 32 hexadecimal characters, `404` when no span of it is stored.
   failed. The screen opens on it.
 - `repeats` are the trace's N+1s (VEY-99, ADR 0035): client spans with a database attribute and the same statement
   under one parent, ten or more of them, the longest together first. The statement is the span's `db.query.summary`,
-  else its `db.query.text` or `db.statement`, else its name.
+  else its `db.query.text` or `db.statement`, else its name. Each has the median and slowest run, the first and
+  slowest run's span IDs, the service's `telemetry.sdk.language`, and the database system, so the screen can say
+  how to fix it (VEY-166, ADR 0056).
+- Ten or more children of one span that have no children of their own and did the same thing (the same service, kind,
+  and statement, or name) are sent as their first run only, with `fold` (VEY-166, ADR 0056):
+
+  ```json
+  "fold": { "count": 4312, "totalMs": 21604.2, "medianMs": 4.8, "maxMs": 41.2, "slowestSpanId": "b7ad6b7169203331",
+            "failed": 0, "until": "2026-11-09T12:00:49.6Z" }
+  ```
+
+  `fold` is `null` on other spans. The `summary` still counts every span.
+
+### `GET /api/v1/traces/{traceId}/spans/{spanId}/runs`
+
+One page of the runs a folded row stands for (VEY-166, ADR 0056). `spanId` is any of the runs, usually the row's
+own. `order` is `start` (the default) or `slowest`; `offset` passes over runs; `limit` is 1 to 200, 50 by default.
+`at` works as for the trace. The runs are spans as above, masked the same way. `400` for a malformed ID, order,
+offset, or limit; `404` when the trace or the span is not stored.
+
+```json
+{ "total": 4312, "runs": [{ "spanId": "b7ad6b7169203331", "name": "SELECT Deployment", "durationMs": 41.2, "…": "…" }] }
+```
 
 ## What a service's requests called: `GET /api/v1/traces/routes`
 

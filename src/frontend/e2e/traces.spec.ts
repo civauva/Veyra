@@ -129,11 +129,13 @@ test.describe("Traces", () => {
     await answerApi(page, { look: "console" });
     await page.goto(`/traces/${checkoutId}`);
 
-    const notice = page.getByRole("status").filter({ hasText: "N+1" });
-    await expect(notice).toContainText("SELECT payments.customer ran 12 times under POST /payments");
-    await expect(page.getByRole("list", { name: "Spans" })).toContainText("N+1, 12 times");
+    // The card says what the N+1 costs and how to fix it, and its runs are one folded row (VEY-166).
+    const card = page.getByRole("region", { name: "N+1 queries" });
+    await expect(card).toContainText("The same query ran 12 times in one request");
+    await expect(card).toContainText("POST /payments");
+    await expect(page.getByRole("list", { name: "Spans" })).toContainText("×12 · N+1");
 
-    await notice.getByRole("button", { name: "Show the first run" }).click();
+    await card.getByRole("button", { name: "Show the first run" }).click();
     await expect(page.getByRole("button", { name: /^SELECT payments.customer/, pressed: true })).toBeVisible();
   });
 

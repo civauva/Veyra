@@ -31,6 +31,9 @@ public sealed class TracesController : ControllerBase
 
     private const int _defaultLimit = 50;
 
+    // The most runs of a folded row in one page (VEY-166): enough to scroll through, small enough to answer at once.
+    private const int _maxRuns = 200;
+
     // About one point per pixel of a wide chart; failed and slow traces are always among them.
     private const int _chartPoints = 1_500;
 
@@ -338,6 +341,68 @@ public sealed class TracesController : ControllerBase
         }
 
         return Ok(TraceMasks.Hide(TraceView.Build(id, spans, errorsOnly), spans, _access.Current));
+    }
+
+    /// <summary>
+    /// One page of the runs a folded row of the trace stands for (VEY-166): the sibling spans alike that the trace
+    /// answer counted into the row, read only when the row is opened.
+    /// </summary>
+    /// <param name="traceId">The trace ID, 32 hex characters.</param>
+    /// <param name="spanId">Any run of the fold, usually the row's own span.</param>
+    /// <param name="at">
+    /// When the trace is known to have happened; its day and the days next to it are read first.
+    /// </param>
+    /// <param name="order"><c>start</c> (the default) or <c>slowest</c>.</param>
+    /// <param name="offset">How many runs to pass over.</param>
+    /// <param name="limit">The most runs to return, 1 to 200; 50 by default.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The page, 400 for malformed input, or 404 when the trace or the span is not stored.</returns>
+    [HttpGet("{traceId}/spans/{spanId}/runs")]
+    [ProducesResponseType<SpanRunsResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> RunsAsync(
+        string traceId,
+        string spanId,
+        [FromQuery] DateTimeOffset? at,
+        [FromQuery] string? order,
+        [FromQuery] int offset,
+        [FromQuery] int? limit,
+        CancellationToken cancellationToken)
+    {
+        if (traceId is not { Length: 32 } || !traceId.All(char.IsAsciiHexDigit)
+            || spanId is not { Length: 16 } || !spanId.All(char.IsAsciiHexDigit))
+        {
+            return Problem(
+                title: "A trace ID is 32 hexadecimal characters and a span ID 16.",
+                statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        if (order is not (null or "start" or "slowest") || offset < 0 || limit is < 1 or > _maxRuns)
+        {
+            return Problem(
+                title: $"The order is start or slowest, the offset 0 or more, and the limit 1 to {_maxRuns}.",
+                statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        var scope = _access.Current.Scope;
+        var spans = await _search.GetTraceAsync(traceId.ToLowerInvariant(), at, cancellationToken);
+
+        if (scope.IsLimited)
+        {
+            spans = [.. spans.Where(span => Sees(scope, span))];
+        }
+
+        var page = TraceView.Runs(spans, spanId.ToLowerInvariant(), order == "slowest", offset, limit ?? 50);
+
+        if (page is null)
+        {
+            return Problem(
+                title: "No such span of this trace is stored.",
+                statusCode: StatusCodes.Status404NotFound);
+        }
+
+        return Ok(page with { Runs = [.. page.Runs.Select(run => TraceMasks.Hide(run, _access.Current))] });
     }
 
     private ObjectResult? TryBuildQuery(TraceFilters filters, out TraceQuery? query)

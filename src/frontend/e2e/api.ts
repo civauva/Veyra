@@ -85,6 +85,7 @@ import {
   checkoutErrors,
   checkoutTrace,
   checkoutWithRepeat,
+  customerRuns,
   durations,
   pspLog,
   tracesPage,
@@ -1337,6 +1338,14 @@ export async function answerApi(
           return route.fulfill({
             json: { ...jobList, figures: { ...jobList.figures, jobs: items.length }, items },
           });
+        }
+
+        // The runs a folded row of the checkout stands for, a page at a time (VEY-166).
+        if (url.pathname.startsWith(`/api/v1/traces/${checkoutTrace.traceId}/spans/`)) {
+          const order = url.searchParams.get("order") === "slowest" ? "slowest" : "start";
+          const offset = Number(url.searchParams.get("offset") ?? "0");
+
+          return route.fulfill({ json: { total: 12, runs: customerRuns(order, offset, 5) } });
         }
 
         if (url.pathname.startsWith("/api/v1/jobs/")) {

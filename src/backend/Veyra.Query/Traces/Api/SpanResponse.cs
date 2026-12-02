@@ -28,6 +28,9 @@ namespace Veyra.Query.Traces.Api;
 /// Whether the person's teams hide request details (ADR 0047), so its attributes, its resource's, and those of its
 /// events and links hold only the keys that name what sent it, and the app says the rest is hidden.
 /// </param>
+/// <param name="Fold">
+/// Set when the row stands for ten or more runs like it under one parent (VEY-166); <see langword="null"/> otherwise.
+/// </param>
 public sealed record SpanResponse(
     string SpanId,
     string? ParentSpanId,
@@ -48,4 +51,5 @@ public sealed record SpanResponse(
     int Depth = 0,
     int Children = 0,
     bool MissingParent = false,
-    bool AttributesHidden = false);
+    bool AttributesHidden = false,
+    FoldResponse? Fold = null);

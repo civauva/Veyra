@@ -2326,6 +2326,37 @@ export interface TraceSpan {
    * and links then hold only the keys that say what sent it and where it ran. Left out by servers older than teams.
    */
   attributesHidden?: boolean;
+  /**
+   * Set when the row stands for ten or more runs like it under one parent, such as one query per item of a loop
+   * (VEY-166); the other runs are read a page at a time with `api.traceRuns`. Null or left out otherwise.
+   */
+  fold?: TraceFold | null;
+}
+
+/** What a folded row of the waterfall stands for (VEY-166). */
+export interface TraceFold {
+  /** How many runs the row stands for, its own included. */
+  count: number;
+  /** How long they took together, in milliseconds. */
+  totalMs: number;
+  /** The median run, in milliseconds. */
+  medianMs: number;
+  /** The slowest run, in milliseconds. */
+  maxMs: number;
+  /** The slowest run. */
+  slowestSpanId: string;
+  /** How many of the runs failed. */
+  failed: number;
+  /** When the last run ended, in ISO 8601 UTC. */
+  until: string;
+}
+
+/** One page of the runs a folded row stands for (VEY-166). */
+export interface SpanRuns {
+  /** How many runs the row stands for. */
+  total: number;
+  /** The page, in the order asked for. */
+  runs: TraceSpan[];
 }
 
 /** A whole trace: every span that has arrived, by start time. */
@@ -2372,8 +2403,18 @@ export interface TraceRepeat {
   count: number;
   /** How long the runs took together, in milliseconds. */
   totalMs: number;
-  /** The spans of the runs. */
-  spanIds: string[];
+  /** The median run, in milliseconds. */
+  medianMs: number;
+  /** The slowest run, in milliseconds. */
+  maxMs: number;
+  /** The first run, which is the waterfall's folded row when the runs fold (VEY-166). */
+  firstSpanId: string;
+  /** The slowest run. */
+  slowestSpanId: string;
+  /** The `telemetry.sdk.language` of the service that ran it, such as `dotnet`; null when the SDK did not say. */
+  language: string | null;
+  /** The database it ran on, such as `mssql`, when the span said. */
+  dbSystem: string | null;
 }
 
 /** A database statement or an outgoing host a route's requests called (VEY-99). */

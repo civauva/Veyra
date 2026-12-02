@@ -8,6 +8,10 @@ public class TraceViewTests
 {
     private static readonly DateTimeOffset _start = new(2026, 11, 10, 12, 0, 0, TimeSpan.Zero);
 
+    private const string _sdk = "telemetry.sdk.language";
+
+    private static readonly (string Key, string Value) _statement = ("db.statement", "S");
+
     // checkout (0-100 ms) calls cart (5-20) and pay (25-95); pay calls psp (30-90), which failed with an exception.
     // An orphan, whose parent never arrived, sits apart.
     private static readonly Span _checkout = Make("a1", null, "checkout", 0, 100, SpanStatus.Error);
@@ -132,7 +136,100 @@ public class TraceViewTests
         var repeat = Assert.Single(view.Summary.Repeats);
         Assert.Equal(("a1", "SELECT customers", 12), (repeat.ParentSpanId, repeat.Statement, repeat.Count));
         Assert.Equal(36, repeat.TotalMs, 6);
-        Assert.Equal(loads.Select(load => load.SpanId), repeat.SpanIds);
+        Assert.Equal((3.0, 3.0), (repeat.MedianMs, repeat.MaxMs));
+        Assert.Equal(("q00", "q00"), (repeat.FirstSpanId, repeat.SlowestSpanId));
+    }
+
+    [Fact]
+    public void Build_Repeat_NamesTheSlowestRunTheLanguageAndTheDatabase()
+    {
+        var api = Make("a1", null, "orders", 0, 100);
+        var loads = Enumerable.Range(0, 11)
+            .Select(index => Db($"q{index:00}", "a1", 10 + index, index == 7 ? 9 : 1, ("db.system.name", "mssql")))
+            .Select(load => load with { ResourceAttributes = new Dictionary<string, string> { [_sdk] = "dotnet" } })
+            .ToList();
+
+        var repeat = Assert.Single(TraceView.Build("t", [api, .. loads], errorsOnly: false).Summary.Repeats);
+
+        Assert.Equal(("q00", "q07"), (repeat.FirstSpanId, repeat.SlowestSpanId));
+        Assert.Equal((1.0, 9.0), (repeat.MedianMs, repeat.MaxMs));
+        Assert.Equal(("dotnet", "mssql"), (repeat.Language, repeat.DbSystem));
+    }
+
+    [Fact]
+    public void Build_TenOrMoreLeafSiblingsAlike_FoldIntoTheirFirstRun()
+    {
+        // The export runs one query per week: 4 weeks become one row that says how many ran and how long they took.
+        var api = Make("a1", null, "orders", 0, 100);
+        var loads = Enumerable.Range(0, 12)
+            .Select(index => Db($"q{index:00}", "a1", 10 + (index * 5), index == 4 ? 8 : 2, ("db.statement", "SELECT")))
+            .ToList();
+        var other = Db("x1", "a1", 80, 4, ("db.statement", "SELECT orders"));
+
+        var view = TraceView.Build("t", [api, .. loads, other], errorsOnly: false);
+
+        Assert.Equal(["a1", "q00", "x1"], view.Spans.Select(span => span.SpanId));
+        var fold = view.Spans[1].Fold!;
+        Assert.Equal((12, 30.0, 2.0, 8.0), (fold.Count, fold.TotalMs, fold.MedianMs, fold.MaxMs));
+        Assert.Equal("q04", fold.SlowestSpanId);
+        Assert.Equal((0, _start.AddMilliseconds(67)), (fold.Failed, fold.Until));
+        Assert.Null(view.Spans[0].Fold);
+        Assert.Equal(14, view.Summary.Spans);
+    }
+
+    [Fact]
+    public void Build_FewerThanTenAlike_OrSiblingsWithChildren_StayApart()
+    {
+        // Nine queries are listed one by one; ten calls that each have a child of their own are no simple repeat.
+        var spans = new List<Span> { Make("a1", null, "orders", 0, 100) };
+        spans.AddRange(Enumerable.Range(0, 9).Select(index => Db($"q{index}", "a1", 1 + index, 1, _statement)));
+        spans.AddRange(Enumerable.Range(0, 10).Select(index => Make($"c{index}", "a1", "orders", 20 + index, 1)));
+        spans.AddRange(Enumerable.Range(0, 10).Select(index => Make($"d{index}", $"c{index}", "orders", 20, 1)));
+
+        var view = TraceView.Build("t", spans, errorsOnly: false);
+
+        Assert.Equal(spans.Count, view.Spans.Count);
+        Assert.All(view.Spans, span => Assert.Null(span.Fold));
+    }
+
+    [Fact]
+    public void Build_FailedRuns_AreCountedInTheirFold()
+    {
+        var spans = new List<Span> { Make("a1", null, "orders", 0, 100) };
+        var runs = Enumerable.Range(0, 10).Select(index => Db($"q{index}", "a1", 1 + index, 1, _statement));
+        spans.AddRange(runs.Select((run, index) => run with
+        {
+            Status = index < 3 ? SpanStatus.Error : SpanStatus.Unset,
+        }));
+
+        var view = TraceView.Build("t", spans, errorsOnly: false);
+
+        Assert.Equal(3, view.Spans[1].Fold!.Failed);
+    }
+
+    [Fact]
+    public void Runs_SlowestFirst_PagesTheRunsOfTheFoldOneOfThemStandsFor()
+    {
+        var spans = new List<Span> { Make("a1", null, "orders", 0, 100) };
+        spans.AddRange(Enumerable.Range(0, 12).Select(index => Db($"q{index:00}", "a1", index, index, _statement)));
+        spans.Add(Db("x1", "a1", 50, 99, ("db.statement", "other")));
+
+        var page = TraceView.Runs(spans, "q03", slowestFirst: true, offset: 2, limit: 3)!;
+
+        Assert.Equal(12, page.Total);
+        Assert.Equal(["q09", "q08", "q07"], page.Runs.Select(run => run.SpanId));
+    }
+
+    [Fact]
+    public void Runs_InOrder_StartFromTheFirstRun_AndAnUnknownSpanHasNone()
+    {
+        var spans = new List<Span> { Make("a1", null, "orders", 0, 100) };
+        spans.AddRange(Enumerable.Range(0, 10).Select(index => Db($"q{index}", "a1", index, 1, ("db.statement", "S"))));
+
+        var page = TraceView.Runs(spans, "q5", slowestFirst: false, offset: 0, limit: 2)!;
+
+        Assert.Equal(["q0", "q1"], page.Runs.Select(run => run.SpanId));
+        Assert.Null(TraceView.Runs(spans, "nope", slowestFirst: false, offset: 0, limit: 2));
     }
 
     [Fact]

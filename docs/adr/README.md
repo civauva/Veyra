@@ -61,6 +61,7 @@ supersedes the old one and update both status lines.
 | [0053](0053-city-a-variant-of-console.md) | City, a variant of Console | Accepted |
 | [0054](0054-hide-empty-panels.md) | Hide empty panels, or show them all | Accepted |
 | [0055](0055-a-block-the-same-as-another.md) | A block the same as another | Accepted |
+| [0056](0056-large-traces.md) | Large traces: repeated spans fold on the server, N+1s say how to fix them | Accepted |
 
 ## Template
 

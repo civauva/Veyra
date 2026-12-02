@@ -239,6 +239,61 @@ public class TracesEndpointTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
+    [Fact]
+    public async Task GetTrace_LoopOfQueries_FoldsThemIntoOneRow_AndPagesTheRunsSlowestFirst()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        var start = DateTimeOffset.UtcNow.AddMinutes(-5);
+        var root = Root(7, start, 900);
+        var runs = Enumerable.Range(1, 30)
+            .Select(index => root with
+            {
+                SpanId = (0x100 + index).ToString("x16", CultureInfo.InvariantCulture),
+                ParentSpanId = root.SpanId,
+                Name = "SELECT Deployment",
+                Kind = SpanKind.Client,
+                Start = start.AddMilliseconds(index * 10),
+                Duration = TimeSpan.FromMilliseconds(index == 17 ? 40 : 5),
+                Attributes = new Dictionary<string, string> { ["db.system.name"] = "mssql" },
+            })
+            .ToArray();
+        await WriteAsync(factory, [root, .. runs]);
+        var at = Uri.EscapeDataString(start.ToString("O"));
+
+        var trace = await admin.GetFromJsonAsync<JsonElement>($"/api/v1/traces/{root.TraceId}?at={at}");
+        var page = await admin.GetFromJsonAsync<JsonElement>(
+            $"/api/v1/traces/{root.TraceId}/spans/{runs[0].SpanId}/runs?at={at}&order=slowest&limit=2");
+
+        var spans = trace.GetProperty("spans");
+        Assert.Equal(2, spans.GetArrayLength());
+        var fold = spans[1].GetProperty("fold");
+        Assert.Equal(30, fold.GetProperty("count").GetInt32());
+        Assert.Equal(runs[16].SpanId, fold.GetProperty("slowestSpanId").GetString());
+        var repeat = trace.GetProperty("summary").GetProperty("repeats")[0];
+        Assert.Equal(runs[0].SpanId, repeat.GetProperty("firstSpanId").GetString());
+        Assert.Equal("mssql", repeat.GetProperty("dbSystem").GetString());
+        Assert.Equal(30, page.GetProperty("total").GetInt32());
+        Assert.Equal(runs[16].SpanId, page.GetProperty("runs")[0].GetProperty("spanId").GetString());
+        Assert.Equal(2, page.GetProperty("runs").GetArrayLength());
+    }
+
+    [Theory]
+    [InlineData("0000000000000001", "start", HttpStatusCode.NotFound)]
+    [InlineData("zz", "start", HttpStatusCode.BadRequest)]
+    [InlineData("0000000000000001", "fastest", HttpStatusCode.BadRequest)]
+    public async Task GetRuns_UnknownSpanOrMalformedInput_SaysSo(string spanId, string order, HttpStatusCode expected)
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+
+        using var response = await admin.GetAsync(new Uri(
+            $"/api/v1/traces/00000000000000000000000000000001/spans/{spanId}/runs?order={order}",
+            UriKind.Relative));
+
+        Assert.Equal(expected, response.StatusCode);
+    }
+
     [Theory]
     [InlineData("00000000000000000000000000000001", HttpStatusCode.NotFound)]
     [InlineData("not-a-trace-id", HttpStatusCode.BadRequest)]

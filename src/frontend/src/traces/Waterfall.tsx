@@ -1,6 +1,7 @@
 import { useMemo, useState, type CSSProperties } from "react";
 
 import type { TraceSpan, TraceSummary } from "../api/types";
+import { formatCount } from "../logs/format";
 import { serviceColor } from "./serviceColors";
 import { endOf, formatDuration, startOf, waterfallRows } from "./traceMath";
 
@@ -104,6 +105,12 @@ export function Waterfall({ spans, summary, selected, onSelect, showCriticalPath
                 >
                   {span.name}
                   {row.missingParent && <small> · parent not received</small>}
+                  {span.fold && (
+                    <small title={`${formatDuration(span.fold.totalMs)} together`}>
+                      {" "}
+                      · ×{formatCount(span.fold.count)} runs
+                    </small>
+                  )}
                 </button>
                 {span.kind !== "Internal" && span.kind !== "Unspecified" && (
                   <span className="wf-kind">{kindLabel[span.kind]}</span>

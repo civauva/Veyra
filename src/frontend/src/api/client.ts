@@ -118,6 +118,7 @@ import type {
   UserListChoices,
   UserSummary,
   Trace,
+  SpanRuns,
   DatabaseServerRow,
   DatabasesHeader,
   HostRow,
@@ -537,6 +538,32 @@ export const api = {
     const query = params.toString();
 
     return request<Trace>(`/api/v1/traces/${encodeURIComponent(traceId)}${query ? `?${query}` : ""}`, { signal });
+  },
+
+  /**
+   * One page of the runs a folded row of a trace stands for (VEY-166), by start or slowest first; `spanId` is the
+   * row's own span.
+   */
+  traceRuns: (
+    traceId: string,
+    spanId: string,
+    options: { at: string | null; order: "start" | "slowest"; offset: number; limit: number },
+    signal?: AbortSignal,
+  ) => {
+    const params = new URLSearchParams({
+      order: options.order,
+      offset: String(options.offset),
+      limit: String(options.limit),
+    });
+
+    if (options.at) {
+      params.set("at", options.at);
+    }
+
+    return request<SpanRuns>(
+      `/api/v1/traces/${encodeURIComponent(traceId)}/spans/${encodeURIComponent(spanId)}/runs?${params.toString()}`,
+      { signal },
+    );
   },
 
   /**

@@ -45,11 +45,11 @@ internal static class TraceView
             .OrderBy(span => span.ParentSpanId is not null)
             .ToList();
         var rows = new List<SpanResponse>(spans.Count);
-        var waiting = new Stack<(Span Span, int Depth)>();
+        var waiting = new Stack<(Span Span, int Depth, FoldResponse? Fold)>();
 
         for (var index = tops.Count - 1; index >= 0; index--)
         {
-            waiting.Push((tops[index], 0));
+            waiting.Push((tops[index], 0, null));
         }
 
         // A stack instead of recursion, so a very deep trace cannot run out of stack.
@@ -61,16 +61,117 @@ internal static class TraceView
                 Depth = next.Depth,
                 Children = own.Count,
                 MissingParent = next.Depth == 0 && next.Span.ParentSpanId is not null,
+                Fold = next.Fold,
             });
 
-            for (var index = own.Count - 1; index >= 0; index--)
+            var shown = FoldRepeats(own, children);
+
+            for (var index = shown.Count - 1; index >= 0; index--)
             {
-                waiting.Push((own[index], next.Depth + 1));
+                waiting.Push((shown[index].Span, next.Depth + 1, shown[index].Fold));
             }
         }
 
         return rows;
     }
+
+    /// <summary>
+    /// One page of the runs a folded row stands for (VEY-166): the span's siblings without children that did the same
+    /// thing, the span included. Pure.
+    /// </summary>
+    /// <param name="spans">Every span of the trace the person may see.</param>
+    /// <param name="spanId">Any run of the fold, usually the row's own first run.</param>
+    /// <param name="slowestFirst">Whether the slowest runs come first; otherwise they come by start.</param>
+    /// <param name="offset">How many runs to pass over.</param>
+    /// <param name="limit">The most runs to return.</param>
+    /// <returns>The page, or <see langword="null"/> when the trace has no such span.</returns>
+    public static SpanRunsResponse? Runs(
+        IReadOnlyList<Span> spans,
+        string spanId,
+        bool slowestFirst,
+        int offset,
+        int limit)
+    {
+        ArgumentNullException.ThrowIfNull(spans);
+
+        var span = spans.FirstOrDefault(candidate => candidate.SpanId == spanId);
+
+        if (span is null)
+        {
+            return null;
+        }
+
+        var parents = spans
+            .Where(candidate => candidate.ParentSpanId is not null)
+            .Select(candidate => candidate.ParentSpanId!)
+            .ToHashSet(StringComparer.Ordinal);
+        var key = FoldKey(span);
+        var runs = span.ParentSpanId is null
+            ? [span]
+            : spans
+                .Where(candidate => candidate.ParentSpanId == span.ParentSpanId
+                    && !parents.Contains(candidate.SpanId)
+                    && FoldKey(candidate) == key)
+                .ToList();
+        var ordered = slowestFirst
+            ? runs.OrderByDescending(run => run.Duration).ThenBy(run => run.Start)
+            : runs.OrderBy(run => run.Start);
+
+        return new SpanRunsResponse(
+            runs.Count,
+            [.. ordered.ThenBy(run => run.SpanId, StringComparer.Ordinal).Skip(offset).Take(limit).Select(Respond)]);
+    }
+
+    // Ten or more children alike and without children of their own become one row, their first run, which says what
+    // it stands for; the others are read when the row is opened. A loop of 9,000 queries is then one row, not 9,000.
+    private static List<(Span Span, FoldResponse? Fold)> FoldRepeats(
+        List<Span> siblings,
+        ILookup<string, Span> children)
+    {
+        var folds = siblings
+            .Where(span => !children.Contains(span.SpanId))
+            .GroupBy(FoldKey)
+            .Where(group => group.Count() >= RepeatThreshold)
+            .Select(group => group.ToList())
+            .ToList();
+
+        if (folds.Count == 0)
+        {
+            return [.. siblings.Select(span => (span, (FoldResponse?)null))];
+        }
+
+        var first = folds.ToDictionary(runs => runs[0].SpanId, FoldOf, StringComparer.Ordinal);
+        var hidden = folds.SelectMany(runs => runs.Skip(1)).Select(run => run.SpanId).ToHashSet(StringComparer.Ordinal);
+
+        return
+        [
+            .. siblings
+                .Where(span => !hidden.Contains(span.SpanId))
+                .Select(span => (span, first.GetValueOrDefault(span.SpanId))),
+        ];
+    }
+
+    private static FoldResponse FoldOf(List<Span> runs)
+    {
+        var slowest = runs.MaxBy(run => run.Duration)!;
+
+        return new FoldResponse(
+            runs.Count,
+            runs.Sum(run => run.Duration.TotalMilliseconds),
+            Median(runs),
+            slowest.Duration.TotalMilliseconds,
+            slowest.SpanId,
+            runs.Count(run => run.Status == SpanStatus.Error),
+            runs.Max(run => run.Start + run.Duration));
+    }
+
+    // The lower median, so it is the duration of a run that happened.
+    private static double Median(List<Span> runs) =>
+        runs.Select(run => run.Duration.TotalMilliseconds).Order().ElementAt((runs.Count - 1) / 2);
+
+    // Runs alike: the same service, kind, and statement, or the same name when the span ran no statement.
+    private static (string Service, SpanKind Kind, string What) FoldKey(Span span) =>
+        (span.ServiceName, span.Kind, IsDatabase(span) ? StatementOf(span) : span.Name);
 
     /// <summary>A span as the API answers it.</summary>
     /// <param name="span">The span.</param>
@@ -139,12 +240,24 @@ internal static class TraceView
             .Where(span => span.Kind == SpanKind.Client && span.ParentSpanId is not null && IsDatabase(span))
             .GroupBy(span => (Parent: span.ParentSpanId!, Statement: StatementOf(span)))
             .Where(group => group.Count() >= RepeatThreshold)
-            .Select(group => new RepeatResponse(
-                group.Key.Parent,
-                group.Key.Statement,
-                group.Count(),
-                group.Sum(span => span.Duration.TotalMilliseconds),
-                [.. group.Select(span => span.SpanId)]))
+            .Select(group =>
+            {
+                var runs = group.ToList();
+                var fold = FoldOf(runs);
+
+                return new RepeatResponse(
+                    group.Key.Parent,
+                    group.Key.Statement,
+                    fold.Count,
+                    fold.TotalMs,
+                    fold.MedianMs,
+                    fold.MaxMs,
+                    runs[0].SpanId,
+                    fold.SlowestSpanId,
+                    runs[0].ResourceAttributes.GetValueOrDefault("telemetry.sdk.language"),
+                    runs[0].Attributes.GetValueOrDefault("db.system.name")
+                        ?? runs[0].Attributes.GetValueOrDefault("db.system"));
+            })
             .OrderByDescending(repeat => repeat.TotalMs)
             .ThenBy(repeat => repeat.Statement, StringComparer.Ordinal)
             .ToList();

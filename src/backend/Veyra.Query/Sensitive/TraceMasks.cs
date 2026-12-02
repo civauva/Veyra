@@ -44,7 +44,7 @@ internal static class TraceMasks
                     {
                         Statement = Statement(
                             repeat.Statement,
-                            repeat.SpanIds.Count == 0 ? null : byId.GetValueOrDefault(repeat.SpanIds[0]),
+                            byId.GetValueOrDefault(repeat.FirstSpanId),
                             access),
                     }),
                 ],
