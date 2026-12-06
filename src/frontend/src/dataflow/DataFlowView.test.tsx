@@ -55,6 +55,17 @@ function boxOf(element: HTMLElement): HTMLElement {
   return box;
 }
 
+/** The flow line whose screen-reader label starts with the given words. */
+function flowOf(label: string): HTMLElement {
+  const flow = screen.getByText(`${label}:`, { exact: false }).closest<HTMLElement>(".df-flow");
+
+  if (!flow) {
+    throw new Error(`No flow line for ${label}.`);
+  }
+
+  return flow;
+}
+
 beforeEach(() => {
   vi.mocked(api.dataFlow).mockResolvedValue(busyFlow);
 });
@@ -261,5 +272,51 @@ describe("DataFlowView", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not refresh: Unavailable");
     expect(screen.getByRole("region", { name: "Flow figures" })).toHaveTextContent("4.70k");
+  });
+  it("DataFlowView_Live_MovesTheLinesThatCarryRecords", async () => {
+    vi.mocked(api.dataFlow).mockResolvedValue(withTraces({ inPerSecond: 0, outPerSecond: 0 }));
+    renderFlow();
+    await screen.findByRole("region", { name: "Flow figures" });
+
+    expect(flowOf("OTel SDKs into the receiver")).toHaveClass("moving");
+    expect(flowOf("Collectors into the receiver")).toHaveClass("moving");
+    expect(flowOf("Logs queue into the logs store")).toHaveClass("moving");
+    expect(flowOf("Traces queue into the traces store")).not.toHaveClass("moving");
+    // The query layer's lines carry no rate: they show what reads, not records moving.
+    for (const line of document.querySelectorAll(".df-store-row .df-flow, .df-consumer-row .df-flow")) {
+      expect(line).not.toHaveClass("moving");
+    }
+  });
+
+  it("DataFlowView_Live_LetsTheBoxesThatReceiveRecordsBreathe", async () => {
+    vi.mocked(api.dataFlow).mockResolvedValue(withTraces({ inPerSecond: 0, outPerSecond: 0 }));
+    renderFlow();
+    await screen.findByRole("region", { name: "Flow figures" });
+
+    expect(screen.getByText("OTLP receiver").closest(".df-receiver")).toHaveClass("receiving");
+    expect(boxOf(screen.getByRole("link", { name: "Logs queue" }))).toHaveClass("receiving");
+    expect(boxOf(screen.getByRole("link", { name: "Logs" }))).toHaveClass("receiving");
+    expect(boxOf(screen.getByRole("link", { name: "Traces queue" }))).not.toHaveClass("receiving");
+    expect(boxOf(screen.getByRole("link", { name: "Traces" }))).not.toHaveClass("receiving");
+    expect(boxOf(screen.getByRole("link", { name: "OTel SDKs" }))).not.toHaveClass("receiving");
+  });
+
+  it("DataFlowView_Quiet_NothingMovesOrBreathes", async () => {
+    vi.mocked(api.dataFlow).mockResolvedValue(quietFlow);
+    renderFlow();
+    await screen.findByRole("region", { name: "Flow figures" });
+
+    expect(document.querySelectorAll(".moving, .receiving")).toHaveLength(0);
+  });
+
+  it("DataFlowView_Paused_StopsEveryMovement", async () => {
+    const user = userEvent.setup();
+    renderFlow();
+    await screen.findByRole("region", { name: "Flow figures" });
+    expect(document.querySelectorAll(".moving").length).toBeGreaterThan(0);
+
+    await user.click(screen.getByRole("button", { name: "Pause" }));
+
+    expect(document.querySelectorAll(".moving, .receiving")).toHaveLength(0);
   });
 });

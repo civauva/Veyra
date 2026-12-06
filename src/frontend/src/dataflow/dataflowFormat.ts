@@ -207,6 +207,21 @@ export function flowWidth(perSecond: number, busiest: number): number {
   return Math.round((1.5 + 3.5 * Math.sqrt(Math.min(1, perSecond / busiest))) * 10) / 10;
 }
 
+/**
+ * How long a dash of light takes to move one step along a moving flow line, in seconds: the busier the line against the
+ * busiest one, the faster, from 1.5 s for a trickle to 0.5 s for the busiest, on the same square-root scale as its
+ * width.
+ *
+ * @param perSecond - Records per second along the line.
+ * @param busiest - The busiest flow on the screen.
+ * @returns The seconds one dash takes to move into the next one's place.
+ */
+export function moveSeconds(perSecond: number, busiest: number): number {
+  const share = busiest > 0 ? Math.sqrt(Math.min(1, Math.max(0, perSecond) / busiest)) : 0;
+
+  return Math.round((1.5 - share) * 10) / 10;
+}
+
 /** The screen behind each piece of Veyra's own work, by its ID. */
 const workScreens: Record<string, string> = {
   "alert-evaluation": "/alerts",

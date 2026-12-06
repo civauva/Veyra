@@ -14,6 +14,9 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
   name with one state pill that opens its alerts, the line saying what needs you, its facts with icons, and the pin
   and its own actions on the right. Services, hosts, containers, PostgreSQL servers, jobs, and uptime checks all
   wear it, in every look; an uptime check gets its own picture, a shield.
+- The Data flow moves while it is live: dashes of light travel along each line that carries records, faster the busier
+  it is, and the receiver, the queues, and the stores taking records in breathe. Lines with nothing on them hold still,
+  as does everything while the view is paused or when the system asks for reduced motion.
 
 ### Fixed
 

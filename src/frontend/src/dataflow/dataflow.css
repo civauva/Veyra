@@ -1130,3 +1130,98 @@ a.df-job-name:hover {
 .df-job.warning .df-job-meta {
   color: var(--error-fg);
 }
+
+/* ---- Movement: records travelling, receivers breathing (VEY-200) ---- */
+
+/*
+ * A line that carries records while the view is live: a faint track with short dashes of light travelling the way the
+ * records go, as the City's streets do, faster the busier the line (--df-move: the time one dash takes to move into
+ * the next one's place). A line with nothing on it, or a paused view, holds still.
+ */
+.df-flow.moving .df-flow-line,
+.df-down.moving .df-down-line {
+  background-color: color-mix(in srgb, currentColor 34%, transparent);
+}
+
+.df-flow.moving .df-flow-line {
+  background-image: linear-gradient(90deg, transparent 0 40%, currentColor 40% 100%);
+  background-size: 16px 100%;
+  animation: df-travel var(--df-move, 1s) linear infinite;
+}
+
+.df-down.moving .df-down-line {
+  background-image: linear-gradient(180deg, transparent 0 40%, currentColor 40% 100%);
+  background-size: 100% 16px;
+  animation: df-fall 0.8s linear infinite;
+}
+
+@keyframes df-travel {
+  from {
+    background-position: 0 0;
+  }
+
+  to {
+    background-position: 16px 0;
+  }
+}
+
+@keyframes df-fall {
+  from {
+    background-position: 0 0;
+  }
+
+  to {
+    background-position: 0 16px;
+  }
+}
+
+/*
+ * A part taking records in breathes: a soft glow that swells and settles, in the accent, or in amber or red when the
+ * part is troubled. The receiver breathes through its tile, as it has no box of its own.
+ */
+.df-box.receiving,
+.df-receiver.receiving .df-tile {
+  --df-breath: var(--accent);
+  animation: df-breathe 3.2s ease-in-out infinite;
+}
+
+.df-box.caution.receiving {
+  --df-breath: var(--warning-fg);
+}
+
+.df-box.warning.receiving {
+  --df-breath: var(--error-fg);
+}
+
+/* Each column breathes a little after the one before it, so the breath follows the records along. */
+.df-store.receiving {
+  animation-delay: 0.6s;
+}
+
+@keyframes df-breathe {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+
+  50% {
+    box-shadow:
+      0 0 0 3px color-mix(in srgb, var(--df-breath) 14%, transparent),
+      0 0 16px color-mix(in srgb, var(--df-breath) 24%, transparent);
+  }
+}
+
+/* Asked for less motion, the lines stay solid and the parts still: the rates and widths say the same. */
+@media (prefers-reduced-motion: reduce) {
+  .df-flow.moving .df-flow-line,
+  .df-down.moving .df-down-line {
+    background-color: currentColor;
+    background-image: none;
+    animation: none;
+  }
+
+  .df-box.receiving,
+  .df-receiver.receiving .df-tile {
+    animation: none;
+  }
+}

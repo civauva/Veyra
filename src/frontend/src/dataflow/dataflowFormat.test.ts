@@ -6,6 +6,7 @@ import {
   fullShare,
   lagParts,
   lagState,
+  moveSeconds,
   recordNoun,
   recordRate,
   senderCount,
@@ -82,5 +83,12 @@ describe("dataflowFormat", () => {
     expect(workHref("notification-delivery")).toBe("/notifications");
     expect(workHref("storage-maintenance")).toBe("/settings?section=Data");
     expect(workHref("something-new")).toBeNull();
+  });
+
+  it("moveSeconds_Rates_MoveFasterTheBusierTheLine", () => {
+    expect(moveSeconds(1000, 1000)).toBe(0.5);
+    expect(moveSeconds(250, 1000)).toBe(1);
+    expect(moveSeconds(1, 1000)).toBe(1.5);
+    expect(moveSeconds(5000, 1000)).toBe(0.5);
   });
 });

@@ -23,6 +23,7 @@ import {
   fullShare,
   lagParts,
   lagState,
+  moveSeconds,
   recordNoun,
   recordRate,
   senderCount,
@@ -152,7 +153,7 @@ export function DataFlowView({ paused, compact = false, zoom }: DataFlowViewProp
       */}
       <ZoomCanvas label="Data flow" contentWidth={flowWidthAtLeast} plainBelow={600} zoom={zoom} className="df-zoom">
         <section className="df-canvas" aria-label={compact ? "How telemetry flows" : "Data flow"}>
-          <FlowMap flow={data} carry={carry} />
+          <FlowMap flow={data} carry={carry} live={!paused} />
           {!compact && <Legend flow={data} paused={paused} />}
         </section>
       </ZoomCanvas>
@@ -271,16 +272,28 @@ interface FlowProps {
   back?: string | null;
   /** What flows along it, for screen readers, such as "OTel SDKs into the receiver". */
   label: string;
+  /**
+   * Whether the view is live: then a line that carries records moves, light travelling along it the way they go, faster
+   * the busier it is. Paused, the picture holds still.
+   */
+  live?: boolean;
 }
 
-/** A flow line with its arrow, its rate's pill, and the backpressure under it when a sender is refused. */
-function Flow({ rate, busiest, state, plain, back, label }: FlowProps) {
+/**
+ * A flow line with its arrow, its rate's pill, and the backpressure under it when a sender is refused. While live, a
+ * line that carries records moves.
+ */
+function Flow({ rate, busiest, state, plain, back, label, live = false }: FlowProps) {
   const tone = plain ? "plain" : state === "warning" || state === "caution" ? state : rate === 0 ? "still" : "on";
   const width = plain ? 1.5 : rate === undefined ? 2 : flowWidth(rate, busiest);
-  const style = { "--df-w": `${width}px` } as CSSProperties;
+  const moving = live && !plain && rate !== undefined && rate > 0;
+  const style = {
+    "--df-w": `${width}px`,
+    ...(moving ? { "--df-move": `${moveSeconds(rate, busiest)}s` } : {}),
+  } as CSSProperties;
 
   return (
-    <div className={`df-flow ${tone}`} style={style}>
+    <div className={`df-flow ${tone}${moving ? " moving" : ""}`} style={style}>
       <span className="df-flow-line" aria-hidden="true" />
       {rate !== undefined && (
         <span className="df-flow-pill">
@@ -314,9 +327,10 @@ function busiestOf(flow: DataFlow): number {
 
 /**
  * The map: the four columns on a desktop, laid on one grid so each queue lines up with its store, and one column on
- * tablets and phones, where the sections follow each other with arrows between them.
+ * tablets and phones, where the sections follow each other with arrows between them. While live, the lines that carry
+ * records move and the parts that take them in breathe: the receiver, a queue records enter, and a store being written.
  */
-function FlowMap({ flow, carry }: { flow: DataFlow; carry: Carry }) {
+function FlowMap({ flow, carry, live }: { flow: DataFlow; carry: Carry; live: boolean }) {
   const busiest = busiestOf(flow);
   const storesBySignal = new Map(flow.storage.stores.map((store) => [store.signal, store]));
   const maintenance = flow.work.find((work) => work.id === "storage-maintenance");
@@ -335,18 +349,22 @@ function FlowMap({ flow, carry }: { flow: DataFlow; carry: Carry }) {
                 state={sender.refusedPerMinute > 0 ? sender.state : undefined}
                 back={sender.refusedPerMinute > 0 ? `503 · ${sender.refusedPerMinute}/min` : null}
                 label={`${sender.label} into the receiver`}
+                live={live}
               />
             </li>
           ))}
         </ul>
       </section>
 
-      <Down label={`${formatRate(flow.figures.receivedPerSecond)} in`} />
+      <Down
+        label={`${formatRate(flow.figures.receivedPerSecond)} in`}
+        moving={live && flow.figures.receivedPerSecond > 0}
+      />
 
       <section className="df-sec df-sec-ingestion" aria-label="Ingestion">
         <h2 className="df-head df-head-ingestion">Ingestion · OTLP</h2>
         <div className="df-frame df-frame-ingestion" aria-hidden="true" />
-        <div className="df-receiver">
+        <div className={`df-receiver${live && flow.figures.receivedPerSecond > 0 ? " receiving" : ""}`}>
           <div className="df-receiver-top">
             <span className="df-tile">
               <DataFlowIcon name="receiver" size={18} />
@@ -360,12 +378,13 @@ function FlowMap({ flow, carry }: { flow: DataFlow; carry: Carry }) {
         </div>
         {flow.queues.map((queue, index) => (
           <div key={queue.signal} className={`df-row df-queue-row df-r${index + 1}`}>
-            <QueueBox queue={queue} carry={carry} />
+            <QueueBox queue={queue} carry={carry} receiving={live && queue.inPerSecond > 0} />
             <Flow
               rate={queue.outPerSecond}
               busiest={busiest}
               state={queue.state}
               label={`${queue.label} into the ${queue.signal} store`}
+              live={live}
             />
           </div>
         ))}
@@ -375,7 +394,10 @@ function FlowMap({ flow, carry }: { flow: DataFlow; carry: Carry }) {
         </p>
       </section>
 
-      <Down label={`${formatRate(flow.figures.storedPerSecond)} stored`} />
+      <Down
+        label={`${formatRate(flow.figures.storedPerSecond)} stored`}
+        moving={live && flow.figures.storedPerSecond > 0}
+      />
 
       <section className="df-sec df-sec-storage" aria-label="Storage">
         <h2 className="df-head df-head-storage">Storage</h2>
@@ -404,7 +426,7 @@ function FlowMap({ flow, carry }: { flow: DataFlow; carry: Carry }) {
 
           return store ? (
             <div key={store.signal} className={`df-row df-store-row df-r${index + 1}`}>
-              <StoreBox store={store} carry={carry} />
+              <StoreBox store={store} carry={carry} receiving={live && queue.outPerSecond > 0} />
               <Flow plain busiest={busiest} label={`${store.label} read by the query layer`} />
             </div>
           ) : null;
@@ -425,10 +447,13 @@ function FlowMap({ flow, carry }: { flow: DataFlow; carry: Carry }) {
   );
 }
 
-/** An arrow between two sections when they are stacked, on tablets and phones; a desktop draws the lines instead. */
-function Down({ label }: { label: string }) {
+/**
+ * An arrow between two sections when they are stacked, on tablets and phones; a desktop draws the lines instead. It
+ * moves, as a flow line does, while records pass along it.
+ */
+function Down({ label, moving = false }: { label: string; moving?: boolean }) {
   return (
-    <div className="df-down" aria-hidden="true">
+    <div className={`df-down${moving ? " moving" : ""}`} aria-hidden="true">
       <span className="df-down-line" />
       <span className="df-down-pill">{label}</span>
     </div>
@@ -493,13 +518,13 @@ function Keys({ flow, carry }: { flow: DataFlow; carry: Carry }) {
   );
 }
 
-/** One signal's queue: how full it is, what enters it, and what it dropped. */
-function QueueBox({ queue, carry }: { queue: DataFlowQueue; carry: Carry }) {
+/** One signal's queue: how full it is, what enters it, and what it dropped; it breathes while records enter it. */
+function QueueBox({ queue, carry, receiving }: { queue: DataFlowQueue; carry: Carry; receiving: boolean }) {
   const share = fullShare(queue.ratio);
   const troubled = queue.state === "warning" || queue.state === "caution";
 
   return (
-    <div className={`df-box df-queue ${queue.state}`}>
+    <div className={`df-box df-queue ${queue.state}${receiving ? " receiving" : ""}`}>
       <p className="df-box-top">
         <DataFlowIcon name={queue.signal} size={15} />
         <Link className="df-box-link" to={carry(ingestionSettings)}>
@@ -534,10 +559,10 @@ function QueueBox({ queue, carry }: { queue: DataFlowQueue; carry: Carry }) {
   );
 }
 
-/** One signal's store: its size, how it is kept, and for how long. */
-function StoreBox({ store, carry }: { store: DataFlowStore; carry: Carry }) {
+/** One signal's store: its size, how it is kept, and for how long; it breathes while its queue writes into it. */
+function StoreBox({ store, carry, receiving }: { store: DataFlowStore; carry: Carry; receiving: boolean }) {
   return (
-    <div className="df-box df-store">
+    <div className={`df-box df-store${receiving ? " receiving" : ""}`}>
       <p className="df-box-top">
         <DataFlowIcon name={store.signal} size={15} />
         <Link className="df-box-link" to={carry(storeScreens[store.signal])}>

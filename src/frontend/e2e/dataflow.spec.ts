@@ -73,6 +73,37 @@ test.describe("Data flow (VEY-125 part 3)", () => {
     expect(await scrollsSideways(page)).toBe(false);
   });
 
+  test("moves the lines that carry records and lets receivers breathe, unless asked for less motion", async ({
+    page,
+  }) => {
+    await answerApi(page, { look: "console" });
+    await page.goto("/?tab=flow");
+
+    /** The animation running on the first element that matches. */
+    const animationOf = (selector: string) =>
+      page
+        .locator(selector)
+        .first()
+        .evaluate((element) => getComputedStyle(element).animationName);
+
+    // Live, records travel along the busy lines and the queues and stores taking them in breathe (VEY-200).
+    await expect(page.locator(".df-flow.moving").first()).toBeAttached();
+    expect(await animationOf(".df-flow.moving .df-flow-line")).toBe("df-travel");
+    expect(await animationOf(".df-queue.receiving")).toBe("df-breathe");
+    expect(await animationOf(".df-store.receiving")).toBe("df-breathe");
+
+    // Paused, the picture holds still.
+    await page.getByRole("button", { name: "Pause" }).click();
+    await expect(page.locator(".df-flow.moving, .receiving")).toHaveCount(0);
+
+    // Asked for less motion, the lines are marked but nothing animates.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.getByRole("button", { name: "Resume" }).click();
+    await expect(page.locator(".df-flow.moving").first()).toBeAttached();
+    expect(await animationOf(".df-flow.moving .df-flow-line")).toBe("none");
+    expect(await animationOf(".df-queue.receiving")).toBe("none");
+  });
+
   test("keeps the Simple view without the tab", async ({ page }) => {
     await answerApi(page, { look: "console", view: "simple" });
     await page.goto("/?tab=flow");

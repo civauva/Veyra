@@ -138,6 +138,11 @@ it also shows the legend and Veyra's own background work:
 - **Veyra's own work:** alert evaluation, outbox delivery, partitions and retention, and the rest, with when each last
   ran. A failed or overdue run is a caution.
 
+While the view is live, the lines that carry records move: dashes of light travel the way the records go, faster
+on a busier line. The parts taking records in breathe with a soft glow: the receiver while records arrive, a queue
+while records enter it, and a store while its queue writes into it. A line with nothing on it, and every part while the
+view is paused, holds still. When the system asks for reduced motion, nothing moves; the widths and rates say the same.
+
 The top figures say what was received, stored, refused, and lost, and how long a record takes to become searchable.
 The figures are counted in Veyra's memory and start again when Veyra restarts. When a queue keeps filling, raise its
 limit under **Settings → Ingestion**, or give PostgreSQL more room to write.
