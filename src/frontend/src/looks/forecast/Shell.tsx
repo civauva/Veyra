@@ -12,6 +12,7 @@ import { useShellFrame } from "../../app/useShellFrame";
 import { useShellTime } from "../../app/useShellTime";
 import { useSession } from "../../session/useSession";
 import { NavIcon } from "../../ui/NavIcon";
+import { fromMenu } from "../../ui/wayBack";
 import { AlertBadges, Brand, Sidebar } from "./Sidebar";
 import { EnvironmentSwitcher } from "./EnvironmentSwitcher";
 import { useBlendedNavigation } from "./useBlendedNavigation";
@@ -92,9 +93,10 @@ export function Shell({ session }: ShellProps) {
           <span className="shell-spacer" />
           <NavLink
             to="/alerts"
+            state={fromMenu}
             className="shell-top-button shell-top-alerts"
             aria-describedby={counts ? "shell-top-alerts-description" : undefined}
-            onClick={(event) => blend(event, "/alerts")}
+            onClick={(event) => blend(event, "/alerts", fromMenu)}
           >
             <NavIcon name="alerts" size={22} />
             <span className="visually-hidden">Alerts</span>

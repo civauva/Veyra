@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { mayOpen, navFor, screenOf } from "./look";
+import { mayOpen, navFor, screenOf, type NavGroup, type NavItemGroup } from "./look";
 import { looks } from "./looks";
-import { routeById, routes } from "./routes";
+import { routeById, routes, type RouteId } from "./routes";
 import type { Role } from "../api/types";
 import { adminAccess, sessionWith, supportAccess } from "../users/testAccess";
 
@@ -26,6 +26,23 @@ const adminOnly = new Set([
 
 const lookList = Object.values(looks);
 
+/** Every route a menu places: each entry's own, the routes of its section, and a group's "All" link. */
+function placedRoutes(nav: NavGroup[]): RouteId[] {
+  return nav.flatMap((group) => [
+    ...(group.all ? [group.all] : []),
+    ...group.entries.flatMap((entry) => [...new Set([entry.route, ...(entry.section ?? [])])]),
+  ]);
+}
+
+/** Every route a person's menu reaches: each item's, and the routes of its section. */
+function shownRoutes(groups: NavItemGroup[]): RouteId[] {
+  return [
+    ...new Set(
+      groups.flatMap((group) => group.items.flatMap((item) => [item.route.id, ...item.section.map((one) => one.id)])),
+    ),
+  ];
+}
+
 /** Whether a screen loads its code only when first opened, as React.lazy makes it (VEY-119). */
 function loadsWhenOpened(screen: unknown): boolean {
   return (screen as { $$typeof?: symbol } | undefined)?.$$typeof === Symbol.for("react.lazy");
@@ -44,10 +61,18 @@ describe("routes", () => {
 
 describe.each(lookList.map((look) => [look.id, look] as const))("the %s look", (_id, look) => {
   it("nav_EveryMenuRoute_AppearsExactlyOnce", () => {
-    const placed = look.nav.flatMap((group) => group.entries.map((entry) => entry.route));
+    const placed = placedRoutes(look.nav);
     const menu = routes.filter((route) => route.place === "menu").map((route) => route.id);
 
-    expect([...placed].sort()).toEqual([...menu].sort());
+    expect(placed.filter((id) => routeById(id).place === "menu").sort()).toEqual([...menu].sort());
+  });
+
+  it("nav_EveryPlacedRoute_IsAMenuOrALookRoute", () => {
+    // A look may also place the routes only some looks list, such as Console's Inventory (ADR 0058); never a detail.
+    const placed = placedRoutes(look.nav);
+
+    expect(placed.filter((id) => !["menu", "look"].includes(routeById(id).place))).toEqual([]);
+    expect(new Set(placed).size).toBe(placed.length);
   });
 
   it("screenOf_EveryRoute_ResolvesToAScreen", () => {
@@ -70,16 +95,14 @@ describe.each(lookList.map((look) => [look.id, look] as const))("the %s look", (
 
   it("navFor_ViewerWithoutAccess_LeavesOutAdminRoutesAndEmptyGroups", () => {
     const groups = navFor(look, byRole("Viewer"));
-    const shown = groups.flatMap((group) => group.items.map((item) => item.route.id));
+    const shown = shownRoutes(groups);
 
-    expect(groups.every((group) => group.items.length > 0)).toBe(true);
+    expect(groups.every((group) => group.items.length > 0 || group.pinned)).toBe(true);
     expect(shown.some((id) => adminOnly.has(id))).toBe(false);
   });
 
   it("navFor_PersonWithFewAreas_ListsOnlyTheirAreas", () => {
-    const shown = navFor(look, sessionWith("Viewer", supportAccess)).flatMap((group) =>
-      group.items.map((item) => item.route.id),
-    );
+    const shown = shownRoutes(navFor(look, sessionWith("Viewer", supportAccess)));
 
     expect([...shown].sort()).toEqual(["alerts", "home", "incidents", "issues", "logs"]);
   });
@@ -88,6 +111,61 @@ describe.each(lookList.map((look) => [look.id, look] as const))("the %s look", (
     const nothing = { ...supportAccess, areas: {}, teams: [] };
 
     expect(navFor(look, sessionWith("Editor", nothing))).toEqual([]);
+  });
+});
+
+describe("the Console look's menu", () => {
+  /** A menu as text: each group's heading, its "All" link, whether it holds the pins, and its entries. */
+  function drawn(groups: NavItemGroup[]) {
+    return groups.map((group) => ({
+      title: group.title,
+      all: group.all?.path ?? null,
+      pinned: group.pinned,
+      items: group.items.map((item) => `${item.label} ${item.route.path}`),
+    }));
+  }
+
+  it("navFor_Admin_ListsOverviewInventoryPinnedExploreAndSettings", () => {
+    // ADR 0058: flat, one heading for the kinds, the pins, then Explore and Settings.
+    expect(drawn(navFor(looks.console, byRole("Admin")))).toEqual([
+      { title: null, all: null, pinned: false, items: ["Overview /"] },
+      {
+        title: "Inventory",
+        all: "/inventory",
+        pinned: false,
+        items: [
+          "Services /services",
+          "Databases /databases",
+          "Hosts /hosts",
+          "Containers /containers",
+          "Jobs /jobs",
+          "Checks /checks",
+        ],
+      },
+      { title: "Pinned", all: null, pinned: true, items: [] },
+      { title: null, all: null, pinned: false, items: ["Explore /explore/logs", "Settings /settings"] },
+    ]);
+  });
+
+  it("navFor_Admin_FilesTheListsAndAdminScreensUnderTheirEntries", () => {
+    const sections = Object.fromEntries(
+      navFor(looks.console, byRole("Admin"))
+        .flatMap((group) => group.items)
+        .map((item) => [item.label, item.section.map((route) => route.id)]),
+    );
+
+    expect(sections.Overview).toEqual(["incidents", "alerts", "issues"]);
+    expect(sections.Explore).toEqual(["logs", "traces", "metrics"]);
+    expect(sections.Settings).toEqual(["settings", "integrations", "keys", "users", "notifications", "audit"]);
+  });
+
+  it("navFor_ViewerWhoMayReadTheAuditTrail_LeadsSettingsToTheAuditTrail", () => {
+    const settings = navFor(looks.console, byRole("Viewer", true))
+      .flatMap((group) => group.items)
+      .find((item) => item.label === "Settings");
+
+    expect(settings?.route.path).toBe("/audit");
+    expect(settings?.section.map((route) => route.id)).toEqual(["audit"]);
   });
 });
 
@@ -103,14 +181,14 @@ describe("the Forecast look's menu", () => {
         title: null,
         items: [
           "Home /",
-          "Logs /logs",
-          "Traces /traces",
-          "Metrics /metrics",
-          "Services /resources/services",
-          "Hosts /resources/hosts",
-          "Databases /resources/databases",
+          "Logs /explore/logs",
+          "Traces /explore/traces",
+          "Metrics /explore/metrics",
+          "Services /services",
+          "Hosts /hosts",
+          "Databases /databases",
           "Jobs /jobs",
-          "Uptime checks /uptime",
+          "Uptime checks /checks",
           "Incidents /incidents",
           "Issues /issues",
           "Alerts /alerts",
@@ -163,5 +241,16 @@ describe("mayOpen", () => {
     expect(mayOpen(routeById("trace"), session)).toBe(false);
     expect(mayOpen(routeById("team"), session)).toBe(false);
     expect(mayOpen(routeById("account"), session)).toBe(true);
+  });
+
+  it("mayOpen_ARoutesPage_FollowsItsService", () => {
+    // A route is an item of its service's Routes area (ADR 0058), so whoever opens the service opens its routes.
+    for (const access of [supportAccess, adminAccess]) {
+      const session = sessionWith("Viewer", access);
+
+      expect(mayOpen(routeById("service-route"), session)).toBe(mayOpen(routeById("service"), session));
+    }
+
+    expect(routeById("service-route").path).toBe("/services/:service/routes/:route");
   });
 });

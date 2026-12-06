@@ -28,6 +28,8 @@ export interface MetricDataOptions {
    * blank while it is filtered.
    */
   choices?: string;
+  /** True to not ask yet, as while a chart has not measured the width its steps come from; it asks once it may. */
+  waiting?: boolean;
 }
 
 /**
@@ -50,6 +52,7 @@ export function useMetricData<T>(
   const refreshMs = options.refreshMs ?? shared;
   const paused = options.paused ?? false;
   const choices = options.choices ?? "";
+  const waiting = options.waiting ?? false;
   const [state, setState] = useState<MetricDataState<T> & { key: string }>({
     key,
     data: null,
@@ -63,6 +66,10 @@ export function useMetricData<T>(
   }
 
   useEffect(() => {
+    if (waiting) {
+      return;
+    }
+
     let controller: AbortController | null = null;
     let stopped = false;
 
@@ -122,7 +129,7 @@ export function useMetricData<T>(
     };
     // The key and the choices stand for everything fetch depends on; fetch itself is a new function on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, choices, refreshMs, paused]);
+  }, [key, choices, refreshMs, paused, waiting]);
 
   return { data: state.data, notFound: state.notFound, error: state.error };
 }

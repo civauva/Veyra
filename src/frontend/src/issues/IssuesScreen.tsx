@@ -58,7 +58,11 @@ export function IssuesScreen() {
                 {issue.service} · {formatCount(issue.count)} errors · last {formatTime(issue.lastSeen)}
                 {issue.regressedAt && issue.state === "Open" ? " · regressed" : ""}
               </span>
-              <IssueTrend points={issue.trend} label={issueTitle(issue)} />
+              <IssueTrend
+                points={issue.trend}
+                label={issueTitle(issue)}
+                lead={{ href: `/issues/${issue.id}`, says: "Click to open the issue" }}
+              />
             </li>
           ))}
         </ul>

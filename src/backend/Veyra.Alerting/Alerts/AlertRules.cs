@@ -61,6 +61,9 @@ internal static class AlertRules
     /// <summary>An issue first seen, or come back after it was resolved, in the last day (ADR 0036).</summary>
     public const string NewIssue = "new-issue";
 
+    /// <summary>A traced job whose latest finished run failed (ADR 0059).</summary>
+    public const string JobFailed = "job-failed";
+
     /// <summary>Every built-in rule, in the order screens list them.</summary>
     public static readonly IReadOnlyList<string> All =
     [
@@ -75,6 +78,7 @@ internal static class AlertRules
         UptimeDown,
         CertificateExpiry,
         NewIssue,
+        JobFailed,
         DatabaseBlocking,
         DatabaseDeadlocks,
         DatabaseLongQuery,

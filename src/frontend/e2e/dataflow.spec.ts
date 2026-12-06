@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { answerApi } from "./api";
+import { onDesktop } from "./sizes";
 
 /*
  * The data flow into Veyra (VEY-125 part 3): a tab of the Console Overview in the Advanced view, after the approved
@@ -41,7 +42,7 @@ test.describe("Data flow (VEY-125 part 3)", () => {
     const senders = await page.getByRole("link", { name: "OTel SDKs" }).boundingBox();
     const logs = await page.getByRole("link", { name: "Logs queue" }).boundingBox();
 
-    if (testInfo.project.name === "desktop") {
+    if (onDesktop(testInfo)) {
       expect(logs?.x ?? 0).toBeGreaterThan((senders?.x ?? 0) + 150);
     } else {
       expect(logs?.y ?? 0).toBeGreaterThan(senders?.y ?? 0);
@@ -50,7 +51,7 @@ test.describe("Data flow (VEY-125 part 3)", () => {
     expect(await scrollsSideways(page)).toBe(false);
 
     await page.getByRole("region", { name: "Storage" }).getByRole("link", { name: "Logs" }).click();
-    await expect(page).toHaveURL(/\/logs/);
+    await expect(page).toHaveURL(/\/explore\/logs/);
   });
 
   test("pauses refreshing and explains a full queue inside the window", async ({ page }) => {

@@ -14,6 +14,11 @@ Written pages:
   TypeScript, SQL, the REST API, and tests.
 - [`methodology.md`](methodology.md) — how work is planned, built, delivered, and released.
 - [`releasing.md`](releasing.md) — version numbers, release notes, and cutting a release.
+- [`navigation.md`](navigation.md) — the menu, a thing's page with its areas, pins, and the addresses that moved.
+- [`instruments.md`](instruments.md) — the shared charts, grids, and tables screens draw: the mark contract, picks,
+  steps, and sizes.
+- [`explore.md`](explore.md) — one query over logs, traces, and metrics: which terms each reads, the tabs, and
+  opening a line where it stands.
 - [`city.md`](city.md) — the City look: its frame, reading the city, Needs you, and Simple and Advanced.
 - [`topology.md`](topology.md) — read the map of who depends on whom, edit what telemetry cannot see, and follow
   the data flow into Veyra.

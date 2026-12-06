@@ -161,6 +161,26 @@ public class AlertHistoryStoreTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task ListPageAsync_OpenedWithin_KeepsOnlyAlertsOpenedInThatSpan()
+    {
+        await using var database = await AlertingDatabase.CreateAsync(postgres);
+        var store = new AlertStore(database);
+        await store.InsertAsync(Service("day-before") with { OpenedAt = _noon.AddDays(-1) }, CancellationToken.None);
+        await store.InsertAsync(Service("that-day") with { OpenedAt = _noon }, CancellationToken.None);
+        await store.InsertAsync(Service("day-after") with { OpenedAt = _noon.AddDays(1) }, CancellationToken.None);
+
+        var day = await store.ListPageAsync(
+            Query() with { OpenedFrom = _noon.AddHours(-12), OpenedBefore = _noon.AddHours(12) },
+            CancellationToken.None);
+        var first = await store.ListPageAsync(
+            Query() with { OpenedBefore = _noon.AddHours(-12) },
+            CancellationToken.None);
+
+        Assert.Equal(["that-day"], day.Items.Select(entry => entry.Alert.Subject.Name));
+        Assert.Equal(["day-before"], first.Items.Select(entry => entry.Alert.Subject.Name));
+    }
+
+    [Fact]
     public async Task ListSpansAsync_ReturnsRuleSeveritiesAndTimes()
     {
         await using var database = await AlertingDatabase.CreateAsync(postgres);

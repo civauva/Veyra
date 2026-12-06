@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { answerApi } from "./api";
 
 test.describe("Console look (VEY-71)", () => {
-  test("groups the menu and keeps the environment and the open alerts in view on every screen", async ({
+  test("lists the menu's parts and keeps the environment and the open alerts in view on every screen", async ({
     page,
   }, testInfo) => {
     await answerApi(page, { look: "console" });
@@ -24,17 +24,22 @@ test.describe("Console look (VEY-71)", () => {
       await page.getByRole("button", { name: "Menu" }).click();
     }
 
-    for (const group of ["Observe", "Resources", "Respond", "Manage"]) {
+    // The menu's five parts (ADR 0058): the Overview, the Inventory, the pins, Explore, and Settings.
+    for (const group of ["Inventory", "Pinned"]) {
       await expect(main.getByRole("region", { name: group })).toBeAttached();
     }
+    // The narrow sidebar on a tablet hides the counts; the link is still there.
+    await expect(main.getByRole("link", { name: "All 21", includeHidden: true })).toBeAttached();
 
-    await main.getByRole("link", { name: "Logs" }).click();
-    await expect(page).toHaveURL(/\/logs$/);
+    await main.getByRole("link", { name: "Explore" }).click();
+    await expect(page).toHaveURL(/\/explore\/logs$/);
+    await page.getByRole("navigation", { name: "Explore" }).getByRole("link", { name: "Traces" }).click();
+    await expect(page).toHaveURL(/\/explore\/traces$/);
   });
 
   test("never scrolls sideways and keeps the frame still while the screen scrolls", async ({ page }) => {
     await answerApi(page, { look: "console" });
-    await page.goto("/logs");
+    await page.goto("/explore/logs");
     await expect(page.getByRole("banner").getByRole("link", { name: "Open alerts" })).toBeVisible();
 
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -63,7 +68,7 @@ test.describe("Console look (VEY-71)", () => {
 
   test("opens the account menu with the theme and signing out", async ({ page }) => {
     await answerApi(page, { look: "console" });
-    await page.goto("/logs");
+    await page.goto("/explore/logs");
 
     await page.getByRole("button", { name: /^Account: / }).click();
     const menu = page.getByRole("dialog", { name: "Account" });

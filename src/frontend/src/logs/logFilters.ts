@@ -1,4 +1,5 @@
 import { selectableSeverities, type Severity } from "../api/types";
+import { presetLengthMs } from "../time/presets";
 
 /**
  * The time ranges offered as one-click choices, counted back from now: the shared presets of every screen (ADR 0022).
@@ -8,15 +9,6 @@ export const timeRanges = ["15m", "1h", "6h", "24h", "7d", "30d"] as const;
 
 /** One of the {@link timeRanges}. */
 export type TimeRange = (typeof timeRanges)[number];
-
-const rangeMinutes: Record<TimeRange, number> = {
-  "15m": 15,
-  "1h": 60,
-  "6h": 360,
-  "24h": 1440,
-  "7d": 10_080,
-  "30d": 43_200,
-};
 
 /** One `key = value` attribute filter. */
 export interface AttributeFilter {
@@ -98,6 +90,17 @@ export function filtersToApiParams(filters: LogFilters, now: Date, cursor?: stri
 }
 
 /**
+ * Whether the filters' window ends now: a range counted back from now, not a window of one's own or the minute
+ * around a record. Only such a window has new records to follow.
+ *
+ * @param filters - What the person chose.
+ * @returns True when the window ends now.
+ */
+export function endsNow(filters: LogFilters): boolean {
+  return filters.around === null && filters.window === null;
+}
+
+/**
  * The time window the filters describe.
  *
  * @param filters - What the person chose.
@@ -115,7 +118,7 @@ export function timeWindow(filters: LogFilters, now: Date): { from: Date; to: Da
     return { from: new Date(filters.window.from), to: new Date(filters.window.to) };
   }
 
-  return { from: new Date(now.getTime() - rangeMinutes[filters.range] * 60_000), to: now };
+  return { from: new Date(now.getTime() - presetLengthMs[filters.range]), to: now };
 }
 
 /**
@@ -229,4 +232,20 @@ function windowFrom(params: URLSearchParams): { from: string; to: string } | nul
   const end = Date.parse(to);
 
   return Number.isNaN(start) || Number.isNaN(end) || start >= end ? null : { from, to };
+}
+
+/**
+ * The slice of time one bar of the log volume covers, for narrowing the search to it (VEY-180): from the bar's start
+ * to where the next bar starts, or to the window's end when that is sooner.
+ *
+ * @param start - The bar's start, as an ISO instant.
+ * @param bucketSeconds - How long each bar is.
+ * @param to - The end of the searched window.
+ * @returns The slice, as ISO instants.
+ */
+export function bucketWindow(start: string, bucketSeconds: number, to: Date): { from: string; to: string } {
+  const from = new Date(start);
+  const end = new Date(Math.min(from.getTime() + bucketSeconds * 1000, to.getTime()));
+
+  return { from: from.toISOString(), to: end.toISOString() };
 }

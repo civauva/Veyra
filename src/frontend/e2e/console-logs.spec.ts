@@ -1,6 +1,13 @@
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { answerApi } from "./api";
+
+/** Opens the first line of the list where it stands, and answers it. */
+async function openFirstLine(page: Page) {
+  await page.getByRole("region", { name: "Lines" }).locator("tbody tr").first().getByRole("button").first().click();
+
+  return page.getByRole("group", { name: "Line" }).first();
+}
 
 /** The box of an element that is on the screen. */
 async function box(locator: Locator) {
@@ -16,12 +23,12 @@ async function box(locator: Locator) {
 test.describe("Console Log explorer (VEY-74)", () => {
   test("shows every part of the reference, with the time left to the top bar", async ({ page }) => {
     await answerApi(page, { look: "console" });
-    await page.goto("/logs");
+    await page.goto("/explore/logs");
 
-    await expect(page.getByRole("heading", { level: 1, name: "Logs" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Explore" })).toBeVisible();
     await expect(page.getByRole("textbox", { name: "Query" })).toBeVisible();
 
-    for (const region of ["Log volume", "By level", "Events", "Event"]) {
+    for (const region of ["Log volume", "Lines", "By level"]) {
       await expect(page.getByRole("region", { name: region, exact: true })).toBeVisible();
     }
 
@@ -31,11 +38,13 @@ test.describe("Console Log explorer (VEY-74)", () => {
     }
     await expect(filters.getByRole("button", { name: /^Time/ })).toHaveCount(0);
 
-    const inspector = page.getByRole("region", { name: "Event", exact: true });
-    await expect(inspector).toContainText("Exception");
-    await expect(inspector).toContainText("System.TimeoutException");
-    await expect(inspector).toContainText("Correlation");
-    await expect(page.getByRole("region", { name: "Events" })).toContainText("web-02");
+    // No inspector beside the list: a line opens where it stands, with everything it carries (ADR 0058).
+    await expect(page.getByRole("region", { name: "Event", exact: true })).toHaveCount(0);
+    const line = await openFirstLine(page);
+    await expect(line).toContainText("Exception");
+    await expect(line).toContainText("System.TimeoutException");
+    await expect(line).toContainText("Correlation");
+    await expect(page.getByRole("region", { name: "Lines" })).toContainText("web-02");
     await expect(page.getByRole("region", { name: "By level" })).toContainText("2,610");
 
     const sideways = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
@@ -46,9 +55,11 @@ test.describe("Console Log explorer (VEY-74)", () => {
     page,
   }) => {
     await answerApi(page, { look: "console", view: "simple" });
-    await page.goto("/logs");
-    const inspector = page.getByRole("region", { name: "Event", exact: true });
-    const route = inspector.getByRole("term").filter({ hasText: "Route" });
+    await page.goto("/explore/logs");
+
+    // Simple opens a line where it stands (ADR 0058), with the attributes that matter in plain words.
+    await page.getByRole("region", { name: "Lines" }).locator("tbody button").first().click();
+    const route = page.getByRole("group", { name: "Line" }).getByRole("term").filter({ hasText: "Route" });
 
     await expect(route).toHaveText("Route");
     await expect(route.locator("[title*='http.route']")).toBeVisible();
@@ -56,12 +67,14 @@ test.describe("Console Log explorer (VEY-74)", () => {
     await page.getByRole("button", { name: "Simple view" }).click();
     await page.getByRole("menuitemradio", { name: /^Advanced/ }).click();
 
-    await expect(route).toContainText("http.route");
+    // Advanced adds every attribute under the opened line, with its key under its name.
+    const request = page.getByRole("group", { name: "Line" }).getByRole("region", { name: "Request" });
+    await expect(request.getByRole("term").filter({ hasText: "Route" })).toContainText("http.route");
   });
 
   test("runs a query on the server, shows its terms as chips, and removes one", async ({ page }) => {
     const searches = await answerApi(page, { look: "console" });
-    await page.goto("/logs");
+    await page.goto("/explore/logs");
 
     const bar = page.getByRole("textbox", { name: "Query" });
     await bar.fill("service:payments-gateway AND host:web-02");
@@ -81,7 +94,7 @@ test.describe("Console Log explorer (VEY-74)", () => {
 
   test("says where a query went wrong", async ({ page }) => {
     await answerApi(page, { look: "console" });
-    await page.goto("/logs?q=level%3E%3Dwarnig");
+    await page.goto("/explore/logs?q=level%3E%3Dwarnig");
 
     await expect(page.getByRole("alert")).toContainText("At 8:");
     await expect(page.getByRole("textbox", { name: "Query" })).toHaveAttribute("aria-invalid", "true");
@@ -89,7 +102,7 @@ test.describe("Console Log explorer (VEY-74)", () => {
 
   test("filters by a level from By level, and opens a saved view", async ({ page }) => {
     await answerApi(page, { look: "console" });
-    await page.goto("/logs");
+    await page.goto("/explore/logs");
 
     await page
       .getByRole("region", { name: "By level" })
@@ -108,7 +121,7 @@ test.describe("Console Log explorer (VEY-74)", () => {
 
   test("saves the query as a view", async ({ page }) => {
     await answerApi(page, { look: "console" });
-    await page.goto("/logs?q=host%3Aweb-02");
+    await page.goto("/explore/logs?q=host%3Aweb-02");
 
     const saved = page.waitForRequest(
       (request) => request.url().endsWith("/api/v1/views") && request.method() === "POST",
@@ -122,101 +135,70 @@ test.describe("Console Log explorer (VEY-74)", () => {
     expect((await saved).postDataJSON()).toMatchObject({ name: "Web two", query: "host:web-02", shared: true });
   });
 
-  test("steps through events and shows the inspector's tabs", async ({ page }) => {
+  test("opens a line where it stands, with its trace's records and its JSON", async ({ page }) => {
     await answerApi(page, { look: "console" });
-    await page.goto("/logs");
+    await page.goto("/explore/logs");
 
-    const inspector = page.getByRole("region", { name: "Event", exact: true });
-    await expect(inspector).toContainText("1 of 3,540");
-    await inspector.getByRole("button", { name: "Next event" }).click();
-    await expect(inspector).toContainText("2 of 3,540");
+    const line = await openFirstLine(page);
+    const records = line.getByRole("region", { name: /^Its trace's records/ });
+    await expect(records).toContainText("payments-gateway");
+    await expect(line.getByRole("button", { name: "Copy JSON" })).toBeVisible();
 
-    await inspector.getByRole("button", { name: "Previous event" }).click();
-    await inspector.getByRole("tab", { name: /^Related/ }).click();
-    await expect(inspector.getByRole("tabpanel")).toContainText("payments-gateway");
-    await inspector.getByRole("tab", { name: "JSON" }).click();
-    await expect(inspector.getByRole("tabpanel")).toContainText('"serviceName"');
+    // Another line opens in its place in the list; the first closes.
+    const second = page.getByRole("region", { name: "Lines" }).locator("tbody tr").nth(2);
+    await second.getByRole("button").first().click();
+    await expect(page.getByRole("group", { name: "Line" })).toHaveCount(1);
+    await expect(page.getByRole("region", { name: "Lines" }).locator("tr.chosen")).toHaveCount(1);
   });
 
   test("opens a record of the trace from Related, whether the list holds it or not (VEY-115)", async ({ page }) => {
     await answerApi(page, { look: "console" });
-    await page.goto("/logs");
+    await page.goto("/explore/logs");
 
-    const inspector = page.getByRole("region", { name: "Event", exact: true });
-    await expect(inspector).toContainText("1 of 3,540");
-    await inspector.getByRole("tab", { name: /^Related/ }).click();
-    await inspector.getByRole("button", { name: /ledger-api/ }).click();
+    const line = await openFirstLine(page);
+    const records = line.getByRole("region", { name: /^Its trace's records/ });
+    await records.getByRole("button", { name: /ledger-api/ }).click();
 
-    // The record outside the list: Details opens, the head clamps the message, and Details shows all of it.
-    await expect(inspector.getByRole("tab", { name: "Details" })).toHaveAttribute("aria-selected", "true");
-    await expect(inspector).toContainText("From the trace");
-    await expect(inspector.getByRole("heading", { level: 3 })).toContainText("Failed executing DbCommand");
-    await expect(inspector.getByRole("tabpanel")).toContainText("Message");
-    await expect(inspector.getByRole("tabpanel")).toContainText("[LEDGER_ENTRIES]");
+    // The record outside the list opens under the line, with its whole message.
+    const picked = line.getByRole("region", { name: "From the trace" });
+    await expect(picked).toContainText("Failed executing DbCommand");
+    await expect(picked).toContainText("[LEDGER_ENTRIES]");
 
-    // A record the list holds: it is chosen in the list too.
-    await inspector.getByRole("tab", { name: /^Related/ }).click();
-    await inspector.getByRole("button", { name: /\(#3\)/ }).click();
-    await expect(inspector).toContainText("4 of 3,540");
-    await expect(page.getByRole("region", { name: "Events" }).locator("tr.chosen")).toContainText("(#3)");
+    // A record the list holds opens where it stands in the list. The record under the line lists its trace's records
+    // too; the first list is the line's own.
+    await records
+      .getByRole("button", { name: /\(#3\)/ })
+      .first()
+      .click();
+    await expect(page.getByRole("region", { name: "Lines" }).locator("tr.chosen")).toContainText("(#3)");
   });
 
-  test("gives the inspector room: wide, as tall as the screen, and JSON filling it (VEY-115)", async ({
+  test("gives an opened line the list's width: its stack beside its attributes on a wide screen (VEY-115)", async ({
     page,
-  }, testInfo) => {
-    test.skip(testInfo.project.name !== "desktop", "The inspector stands beside the events on a desktop only.");
+  }) => {
+    test.skip(
+      (page.viewportSize()?.width ?? 0) < 1180,
+      "The stack stands beside the attributes on a wide screen only.",
+    );
     await answerApi(page, { look: "console" });
-    await page.goto("/logs");
+    await page.goto("/explore/logs");
 
-    const inspector = page.getByRole("region", { name: "Event", exact: true });
-    const events = page.getByRole("region", { name: "Events" });
-    await expect(inspector).toContainText("1 of 3,540");
-    const beside = await box(inspector);
-    const list = await box(events);
-    expect(beside.width).toBeGreaterThan(0.6 * list.width);
+    const line = await openFirstLine(page);
+    const list = await box(page.getByRole("region", { name: "Lines" }));
+    expect((await box(line)).width).toBeGreaterThan(0.85 * list.width);
 
-    // Attribute values start at the left, under or beside their names, instead of hugging the right edge.
-    const value = inspector.getByRole("definition").first();
+    // The stack trace on the left, the attributes on the right, each value starting at the left of its row.
+    const stack = await box(line.getByRole("list", { name: "Stack trace" }));
+    const attributes = await box(line.getByRole("heading", { name: "Attributes" }));
+    expect(attributes.x).toBeGreaterThan(stack.x + stack.width / 2);
+    const value = line.locator(".cn-kv").getByRole("definition").first();
     expect(await value.evaluate((node) => getComputedStyle(node).textAlign)).not.toBe("right");
-
-    await inspector.getByRole("tab", { name: "JSON" }).click();
-    const json = await box(inspector.getByRole("tabpanel").locator("pre"));
-    expect(json.height).toBeGreaterThan(0.5 * 900);
-
-    // The inspector stays in view while the screen scrolls down the events.
-    await page.locator(".cn-screen").evaluate((node) => node.scrollBy(0, 1_200));
-    await expect.poll(async () => (await box(inspector)).y).toBeGreaterThanOrEqual(0);
-    await expect.poll(async () => (await box(inspector)).y).toBeLessThan(120);
   });
-
-  test("opens the event large, steps in it, and goes back with Escape (VEY-117)", async ({ page }) => {
-    await answerApi(page, { look: "console" });
-    await page.goto("/logs");
-
-    const inspector = page.getByRole("region", { name: "Event", exact: true });
-    const events = page.getByRole("region", { name: "Events" });
-    const large = inspector.getByRole("button", { name: "Show the event large" });
-    await expect(large).toHaveAttribute("aria-pressed", "false");
-
-    await large.click();
-    await expect(large).toHaveAttribute("aria-pressed", "true");
-    await expect(events).toBeHidden();
-    const screen = await box(page.locator(".cn-screen"));
-    expect((await box(inspector)).width).toBeGreaterThan(0.85 * screen.width);
-
-    await inspector.getByRole("button", { name: "Next event" }).click();
-    await expect(inspector).toContainText("2 of 3,540");
-
-    await page.keyboard.press("Escape");
-    await expect(events).toBeVisible();
-    await expect(large).toHaveAttribute("aria-pressed", "false");
-  });
-
   test("shows the stack trace as frames with the framework's folded away (VEY-117)", async ({ page }) => {
     await answerApi(page, { look: "console" });
-    await page.goto("/logs");
+    await page.goto("/explore/logs");
 
-    const stack = page.getByRole("list", { name: "Stack trace" });
+    const stack = (await openFirstLine(page)).getByRole("list", { name: "Stack trace" });
     await expect(stack).toContainText("PspClient.AuthorizeAsync");
     await expect(stack).toContainText("PspClient.cs:88");
     await expect(stack).toContainText("ErrorMiddleware.cs:31");
@@ -230,27 +212,34 @@ test.describe("Console Log explorer (VEY-74)", () => {
 
   test("groups the attributes and shows a repeated one once (VEY-117)", async ({ page }) => {
     await answerApi(page, { look: "console", view: "simple" });
-    await page.goto("/logs");
+    await page.goto("/explore/logs");
 
-    const inspector = page.getByRole("region", { name: "Event", exact: true });
-    await expect(inspector.getByRole("heading", { name: "Request", level: 5 })).toBeVisible();
-    await expect(inspector.getByRole("term").filter({ hasText: /^Route/ })).toHaveCount(1);
-    await expect(inspector.getByRole("term").filter({ hasText: /^Trace ID/ })).toHaveCount(0);
+    // In Simple a line opened where it stands shows the route once, and not the trace it leads to.
+    await page.getByRole("region", { name: "Lines" }).locator("tbody button").first().click();
+    const line = page.getByRole("group", { name: "Line" });
+    await expect(line.getByRole("term").filter({ hasText: /^Route/ })).toHaveCount(1);
+    await expect(line.getByRole("term").filter({ hasText: /^Trace ID/ })).toHaveCount(0);
+    await expect(line.getByRole("link", { name: "Its request →" })).toBeVisible();
 
     await page.getByRole("button", { name: "Simple view" }).click();
     await page.getByRole("menuitemradio", { name: /^Advanced/ }).click();
 
-    const route = inspector.getByRole("term").filter({ hasText: /^Route/ });
+    // Advanced adds every attribute under the same opened line, grouped, the trace's ID once.
+    await expect(line.getByRole("heading", { name: "Request", level: 5 })).toBeVisible();
+    const route = line
+      .getByRole("region", { name: "Request" })
+      .getByRole("term")
+      .filter({ hasText: /^Route/ });
     await expect(route).toContainText("http.route");
     await expect(route).toContainText("Route");
-    await expect(inspector.getByRole("term").filter({ hasText: /^Trace ID/ })).toHaveCount(1);
+    await expect(line.getByRole("term").filter({ hasText: /^Trace ID/ })).toHaveCount(1);
   });
 
   test("opens a frame's code and how often it failed there, and shows those records (VEY-118)", async ({ page }) => {
     await answerApi(page, { look: "console" });
-    await page.goto("/logs");
+    await page.goto("/explore/logs");
 
-    const stack = page.getByRole("list", { name: "Stack trace" });
+    const stack = (await openFirstLine(page)).getByRole("list", { name: "Stack trace" });
     const frame = stack.getByRole("button", { name: "PspClient.cs:88" });
     await expect(frame).toHaveAttribute("aria-expanded", "false");
     await frame.click();
@@ -269,11 +258,39 @@ test.describe("Console Log explorer (VEY-74)", () => {
 
   test("says why a frame shows no code (VEY-118)", async ({ page }) => {
     await answerApi(page, { look: "console" });
-    await page.goto("/logs");
+    await page.goto("/explore/logs");
 
-    const stack = page.getByRole("list", { name: "Stack trace" });
+    const stack = (await openFirstLine(page)).getByRole("list", { name: "Stack trace" });
     await stack.getByRole("button", { name: "ErrorMiddleware.cs:31" }).click();
 
     await expect(stack).toContainText("GitHub has no file Web/ErrorMiddleware.cs at main.");
+  });
+
+  test("shows only a bar's slice when the bar is clicked, and Back widens it again (VEY-180)", async ({ page }) => {
+    await answerApi(page, { look: "console" });
+    await page.goto("/explore/logs");
+
+    const volume = page.getByRole("region", { name: "Log volume", exact: true });
+    const plot = volume.getByRole("application", { name: /^Log volume by level: use the arrow keys/ });
+    const bars = volume.getByRole("link", { name: /Click to show only this slice$/ });
+    await expect(bars).toHaveCount(30);
+    // Every bar is a link to its slice, with the query kept (ADR 0058).
+    expect(await bars.first().getAttribute("href")).toMatch(/^\/explore\/logs\?/);
+
+    // The first of the volume's 30 bars of 2 minutes, from 06:34 UTC.
+    await bars.first().click();
+    await expect.poll(() => new URL(page.url()).searchParams.get("from")).toBe("2026-11-09T06:34:00.000Z");
+    expect(new URL(page.url()).searchParams.get("to")).toBe("2026-11-09T06:36:00.000Z");
+    expect(new URL(page.url()).searchParams.get("range")).toBeNull();
+
+    await page.goBack();
+    await expect.poll(() => new URL(page.url()).searchParams.get("from")).toBeNull();
+
+    // The keyboard: the chart is one stop, the arrows read a bar, and Enter shows its slice. Away from the pointer,
+    // focus starts on the last bar, 07:32.
+    await page.mouse.move(0, 0);
+    await plot.focus();
+    await page.keyboard.press("Enter");
+    await expect.poll(() => new URL(page.url()).searchParams.get("from")).toBe("2026-11-09T07:32:00.000Z");
   });
 });

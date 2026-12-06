@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 using Npgsql;
 using Veyra.Core.Telemetry;
 using Veyra.Storage.Logs;
@@ -152,6 +153,60 @@ public class LogRetentionTests(PostgresFixture postgres)
         Assert.True(usage.UsedBytes > 0);
     }
 
+    [Fact]
+    public async Task GetUsageAsync_AskedAgainWithinAMinute_AnswersFromTheFirstMeasurement()
+    {
+        await using var database = await CreateAsync();
+        var clock = new FakeTimeProvider(_now);
+        var retention = Retention(database, new TestOptionsMonitor<StorageOptions>(new StorageOptions()), clock);
+        await PartitionsAsync(database).EnsureAsync(_now, CancellationToken.None);
+        var first = await retention.GetUsageAsync(CancellationToken.None);
+        await PartitionsAsync(database).EnsureAsync(_now.AddDays(10), CancellationToken.None);
+        clock.Advance(TimeSpan.FromSeconds(30));
+
+        // The Overview, the data flow, and the digest all ask; the partitions are measured once a minute (VEY-176).
+        var again = await retention.GetUsageAsync(CancellationToken.None);
+        clock.Advance(TimeSpan.FromSeconds(30));
+        var later = await retention.GetUsageAsync(CancellationToken.None);
+
+        Assert.Equal(first.UsedBytes, again.UsedBytes);
+        Assert.True(later.UsedBytes > first.UsedBytes);
+    }
+
+    [Fact]
+    public async Task GetUsageAsync_SettingsSavedWithinAMinute_AreShownAtOnce()
+    {
+        await using var database = await CreateAsync();
+        var options = new TestOptionsMonitor<StorageOptions>(new StorageOptions { LogRetentionDays = 7 });
+        var retention = Retention(database, options, new FakeTimeProvider(_now));
+        await PartitionsAsync(database).EnsureAsync(_now, CancellationToken.None);
+        await retention.GetUsageAsync(CancellationToken.None);
+
+        options.Set(new StorageOptions { LogRetentionDays = 30, MaxLogStorageGigabytes = 1 });
+        var after = await retention.GetUsageAsync(CancellationToken.None);
+
+        Assert.Equal((30, 1024L * 1024 * 1024), (after.RetentionDays, after.BudgetBytes));
+    }
+
+    [Fact]
+    public async Task GetUsageAsync_AfterRetentionDroppedDays_MeasuresAnew()
+    {
+        await using var database = await CreateAsync();
+        var clock = new FakeTimeProvider(_now);
+        var retention = Retention(
+            database,
+            new TestOptionsMonitor<StorageOptions>(new StorageOptions { LogRetentionDays = 14 }),
+            clock);
+        await PartitionsAsync(database).EnsureAsync(_now.AddDays(-20), CancellationToken.None);
+        await PartitionsAsync(database).EnsureAsync(_now, CancellationToken.None);
+        var before = await retention.GetUsageAsync(CancellationToken.None);
+
+        await retention.ApplyAsync(CancellationToken.None);
+        var after = await retention.GetUsageAsync(CancellationToken.None);
+
+        Assert.True(after.UsedBytes < before.UsedBytes);
+    }
+
     private static string[] Day(string day) =>
         [$"storage.log_record_{day}", $"storage.log_count_minute_{day}", $"storage.log_count_hour_{day}"];
 
@@ -191,11 +246,13 @@ public class LogRetentionTests(PostgresFixture postgres)
         new(database, TimeProvider.System, NullLogger<LogPartitions>.Instance);
 
     private static LogRetention Retention(NpgsqlDataSource database, StorageOptions options) =>
-        new(
-            database,
-            new TestOptionsMonitor<StorageOptions>(options),
-            TimeProvider.System,
-            NullLogger<LogRetention>.Instance);
+        Retention(database, new TestOptionsMonitor<StorageOptions>(options), TimeProvider.System);
+
+    private static LogRetention Retention(
+        NpgsqlDataSource database,
+        TestOptionsMonitor<StorageOptions> options,
+        TimeProvider clock) =>
+        new(database, options, clock, NullLogger<LogRetention>.Instance);
 
     private static LogRecord Record(DateTimeOffset timestamp, string body) => new(
         timestamp,

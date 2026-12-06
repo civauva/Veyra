@@ -1,17 +1,29 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router";
 
-import type { CheckState } from "../api/types";
+import type { CheckState, UptimeCheck } from "../api/types";
 import { useTimeInBar } from "../app/shellContext";
 import { rangeOf, withRange } from "../metrics/metricRange";
 import { RangePicker } from "../metrics/RangePicker";
 import { useMayEdit } from "../session/useMayEdit";
+import { carryTime } from "../time/carryTime";
 import { HelpTip } from "../ui/HelpTip";
+import { DataTable, type TableColumn } from "../ui/instruments";
 import { ScreenBar } from "../ui/ScreenBar";
 import { useViewMode } from "../ui/ViewToggle";
 import { CheckEditor } from "./CheckEditor";
-import { CheckRow } from "./CheckRow";
-import { parseWatches, stateLabels, stateTones } from "./uptimeWords";
+import {
+  certificateWords,
+  checkPath,
+  kindLabels,
+  msWords,
+  parseWatches,
+  sinceWords,
+  stateLabels,
+  stateTones,
+  targetWords,
+  uptimeWords,
+} from "./uptimeWords";
 import { stateChoices, useUptimeChecks, useUptimeChoices } from "./useUptime";
 import "./uptime.css";
 
@@ -165,11 +177,15 @@ export function UptimeScreen() {
             )}
           </div>
         ) : (
-          <ul>
-            {list.checks.map((check) => (
-              <CheckRow key={check.id} check={check} params={params} />
-            ))}
-          </ul>
+          <DataTable
+            label="Checks"
+            columns={viewMode === "advanced" ? [...checkColumns, certificateColumn] : checkColumns}
+            rows={list.checks}
+            rowKey={(check) => check.id}
+            row={(check) => ({ href: carryTime(checkPath(check.id), params), says: "Click to open the check" })}
+            rowClass={(check) => `up-tr ${stateTones[check.state]}`}
+            sort={null}
+          />
         )}
       </section>
 
@@ -187,3 +203,64 @@ export function UptimeScreen() {
     </main>
   );
 }
+
+/** The columns of the checks, in the server's order: down first. A row opens the check. */
+const checkColumns: TableColumn<UptimeCheck>[] = [
+  {
+    key: "check",
+    title: "Check",
+    sortable: false,
+    main: true,
+    cell: (check) => (
+      <span className="up-row-name">
+        <strong>{check.name}</strong>
+        <small>
+          {kindLabels[check.kind]} · {targetWords(check)}
+          {check.watches && check.kind !== "windows-service" && ` · watches ${check.watches.name}`}
+          <span className="advanced-only"> · {check.environment}</span>
+        </small>
+      </span>
+    ),
+  },
+  {
+    key: "state",
+    title: "State",
+    sortable: false,
+    cell: (check) => <span className={`up-pill ${stateTones[check.state]}`}>{stateLabels[check.state]}</span>,
+  },
+  {
+    key: "since",
+    title: "Since",
+    sortable: false,
+    priority: 2,
+    cell: (check) => (
+      <span className="up-row-since">
+        {sinceWords(check)}
+        {check.state === "down" && check.lastDetail && <small>{check.lastDetail}</small>}
+      </span>
+    ),
+  },
+  { key: "uptime", title: "Uptime", sortable: false, align: "end", cell: (check) => uptimeWords(check.uptime) },
+  {
+    key: "response",
+    title: "Response",
+    sortable: false,
+    align: "end",
+    priority: 2,
+    cell: (check) => msWords(check.lastMs),
+  },
+];
+
+/** When a web check's certificate expires: an Advanced column. */
+const certificateColumn: TableColumn<UptimeCheck> = {
+  key: "certificate",
+  title: "Certificate",
+  sortable: false,
+  align: "end",
+  priority: 3,
+  cell: (check) => {
+    const certificate = certificateWords(check.certificateExpiresAt);
+
+    return certificate ? <span className={`up-cert ${certificate.tone}`}>{certificate.text}</span> : "—";
+  },
+};

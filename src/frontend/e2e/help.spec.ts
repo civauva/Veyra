@@ -9,7 +9,7 @@ import { answerApi } from "./api";
  * question mark in view opens its explanation inside the window, readable, without the page scrolling sideways.
  */
 
-const sqlServer = "/metrics/databases/microsoft.sql_server/sql-prod-01";
+const sqlServer = "/databases/microsoft.sql_server/sql-prod-01";
 
 /** The screens, each by a name and its address. */
 const screens: [string, string][] = [
@@ -21,15 +21,15 @@ const screens: [string, string][] = [
   ["logs", "/logs"],
   ["traces", "/traces"],
   ["metrics", "/metrics"],
-  ["host", "/metrics/hosts/web-01"],
-  ["service", "/metrics/services/payments-gateway?environment=production"],
+  ["host", "/hosts/web-01"],
+  ["service", "/services/payments-gateway?environment=production"],
   ...["live", "queries", "waits", "blocking", "databases", "jobs", "events", "server"].map((tab): [string, string] => [
     `SQL Server ${tab}`,
     `${sqlServer}?tab=${tab}`,
   ]),
-  ["PostgreSQL", "/metrics/databases/postgresql/pg-main"],
-  ["uptime", "/uptime"],
-  ["uptime check", "/uptime/0195a000-0000-7000-8000-000000000001"],
+  ["PostgreSQL", "/databases/postgresql/pg-main"],
+  ["uptime", "/checks"],
+  ["uptime check", "/checks/0195a000-0000-7000-8000-000000000001"],
   ["keys", "/keys"],
   ["users", "/users"],
   ["notifications", "/notifications"],

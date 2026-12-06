@@ -49,4 +49,13 @@ public sealed record AgentResponse(
 
     /// <summary>The environment its host belongs to, such as <c>production</c>.</summary>
     public string HostEnvironment { get; init; } = "production";
+
+    /// <summary>The version of the Collector and the supervisor this Veyra installs and tests (VEY-127).</summary>
+    public string ExpectedVersion { get; init; } = "";
+
+    /// <summary>
+    /// How <see cref="Version"/> stands against <see cref="ExpectedVersion"/>; <see langword="null"/> until the agent
+    /// says its version (VEY-127).
+    /// </summary>
+    public AgentVersionState? VersionState { get; init; }
 }

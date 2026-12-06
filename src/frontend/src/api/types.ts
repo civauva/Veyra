@@ -124,6 +124,8 @@ export interface Session {
    * out, as by servers older than the choice.
    */
   showEmptyPanels?: boolean;
+  /** The things the person pinned to the menu, as ids `kind:environment:name`, in the order pinned (ADR 0058). */
+  pins?: string[];
   /** What the person may see and do (ADR 0047); left out by servers older than teams, when the role decides. */
   access?: AccessSummary;
   /**
@@ -373,6 +375,45 @@ export interface LogQueryParse {
   terms: LogQueryTerm[];
 }
 
+/** The signals Explore shows under one query, one tab each (ADR 0058). */
+export type ExploreSignal = "logs" | "traces" | "metrics";
+
+/** A term of Explore's query that one signal cannot use, where it is, and why. */
+export interface ExploreRefusal {
+  /** Where the term starts in the text, counted in characters from 0. */
+  start: number;
+  /** Where it ends, exclusive. */
+  end: number;
+  /** Why the signal cannot use it, ready to show. */
+  reason: string;
+}
+
+/** Whether one signal can read Explore's query. */
+export interface ExploreSignalUse {
+  /** Whether it can use every term, so its tab reads and counts. */
+  usable: boolean;
+  /** The terms it cannot use, in the order written. */
+  refusals: ExploreRefusal[];
+}
+
+/** Explore's query parsed once for every signal (`GET /api/v1/explore/parse`, ADR 0058). */
+export interface ExploreParse {
+  /** The terms in the order written. */
+  terms: LogQueryTerm[];
+  /** How each signal reads them. */
+  signals: Record<ExploreSignal, ExploreSignalUse>;
+}
+
+/** How many records a tab of Explore holds for its query: the total its own list reads (ADR 0058). */
+export interface ExploreCount {
+  /** How many match, or how many were counted when the count stops at its bound. */
+  count: number;
+  /** Whether more match than were counted, so the tab shows the count with a plus, such as "3,200+". */
+  more: boolean;
+  /** The most the count reads, or null when it counts every one. */
+  bound: number | null;
+}
+
 /** A saved view of a screen's query (ADR 0024): the query, not the time range. */
 export interface SavedView {
   /** The view's ID. */
@@ -448,8 +489,9 @@ export type AlertSeverity = "Caution" | "Warning";
  * Veyra agent refused or dropped telemetry in 10 minutes (ADR 0032), `n-plus-one` the most calls of one database
  * statement in one request of a route (ADR 0035), and `new-issue` 1 for a new issue or 2 for one that came back after
  * it was resolved (ADR 0036), `uptime-down` the seconds an uptime check has been down, and `certificate-expiry` the
- * days before an HTTPS check's certificate expires (ADR 0049). The catalog rules (ADR 0020)
- * word themselves from {@link CatalogRule}.
+ * days before an HTTPS check's certificate expires (ADR 0049), and `job-failed` 1 for a traced job whose latest
+ * finished run failed and 0 once a later run succeeded (ADR 0059). The catalog rules (ADR 0020) word themselves from
+ * {@link CatalogRule}.
  */
 export type AlertRule =
   | "error-rate"
@@ -463,6 +505,7 @@ export type AlertRule =
   | "uptime-down"
   | "certificate-expiry"
   | "new-issue"
+  | "job-failed"
   | "db-blocking"
   | "db-deadlocks"
   | "db-long-query"
@@ -628,6 +671,13 @@ export interface HomeAlert {
   since: string;
   /** When it resolved; null while open. */
   resolvedAt: string | null;
+  /**
+   * The incident it is in while that incident is not resolved (ADR 0026), so the Overview shows the alerts of one
+   * incident as one line (ADR 0058); null or missing otherwise.
+   */
+  incidentId?: string | null;
+  /** The thing it is about, `kind:environment:name` as its page names it (ADR 0058); null or missing when unknown. */
+  thing?: string | null;
 }
 
 /** One monitored thing: a service seen in its logs, or a host with an open alert. */
@@ -1039,6 +1089,11 @@ export interface AlertDetails {
    * null or absent (VEY-106).
    */
   memory?: MemoryDetails | null;
+  /**
+   * For a failed traced job, the job's id as the Jobs list gives it, so the alert opens the job's own page (ADR 0059);
+   * otherwise null or absent.
+   */
+  jobId?: string | null;
 }
 
 /** What Veyra saw of a database server's machine and memory over a low-memory alert's last day (VEY-106). */
@@ -1195,6 +1250,11 @@ export interface AlertQuery {
   order?: "newest" | "worst";
   /** The most alerts on the page, up to 200; 50 when left out. */
   limit?: number;
+  /**
+   * Only the alerts that opened on this day of the person's zone, as `2026-11-10`: a day picked on the alerts per
+   * day (ADR 0058). Alerts opened before the period count on its first day.
+   */
+  day?: string;
 }
 
 /** A channel's deliveries on one UTC day. */
@@ -1445,6 +1505,10 @@ export interface MetricsOverviewChoices {
   search: string;
   /** The environment chosen in the top bar, or null for all. */
   environment: string | null;
+  /** The service Explore's `service:` term names, exactly; none for every one (ADR 0058). */
+  service?: string | null;
+  /** The host Explore's `host:` term names, exactly; none for every one (ADR 0058). */
+  host?: string | null;
 }
 
 /** The Metrics overview from `GET /api/v1/metrics/overview`: the cards that match its choices. */
@@ -2754,7 +2818,14 @@ export interface Agent {
   docker: boolean;
   /** The environment its host belongs to, such as `production`. */
   hostEnvironment: string;
+  /** The version of the Collector and the supervisor this Veyra installs and tests (VEY-127). */
+  expectedVersion: string;
+  /** How {@link Agent.version} stands against {@link Agent.expectedVersion}; null until the agent says (VEY-127). */
+  versionState: AgentVersionState | null;
 }
+
+/** How an agent's version stands against the one Veyra pins (VEY-127): the same, older, or newer. */
+export type AgentVersionState = "Current" | "Outdated" | "Newer";
 
 /** A one-time code that installs an agent in another network. */
 export interface AgentCode {
@@ -4136,6 +4207,164 @@ export interface NamedRatio {
   ratio: number;
 }
 
+/** How many things of each kind a person sees (ADR 0058); null for a kind whose area they may not view. */
+export interface ThingCounts {
+  /** Services that send telemetry. */
+  services: number | null;
+  /** Database servers. */
+  databases: number | null;
+  /** Hosts. */
+  hosts: number | null;
+  /** Containers. */
+  containers: number | null;
+  /** Jobs. */
+  jobs: number | null;
+  /** Uptime checks. */
+  checks: number | null;
+}
+
+/** A pinned thing's state, for its dot in the menu (ADR 0058). */
+export interface ThingState {
+  /** The thing's id, `kind:environment:name`. */
+  id: string;
+  /** Its health from its open alerts. */
+  health: BlockHealth;
+}
+
+/** One area of a thing's page, with its state (ADR 0058). */
+export interface ThingAreaState {
+  /** The area, such as `now`, `routes`, or `backups`. */
+  area: string;
+  /** Its health from the thing's open alerts that belong to it. */
+  health: BlockHealth;
+  /** How many open alerts belong to it. */
+  alerts: number;
+}
+
+/** What a thing's page reads first (ADR 0058): its state and its areas, Now first, then worst first. */
+export interface ThingSummary {
+  /** Its kind, as the address says it. */
+  kind: string;
+  /** Its name. */
+  name: string;
+  /** Its environment; null for none. */
+  environment: string | null;
+  /** Its health. */
+  health: BlockHealth;
+  /** Its open warnings. */
+  warnings: number;
+  /** Its open cautions. */
+  cautions: number;
+  /** Its areas, Now first, then worst first. */
+  areas: ThingAreaState[];
+}
+
+/** One thing of an incident's strip (ADR 0058), with the area of its page its alert is about. */
+export interface IncidentThing {
+  /** The thing's id, `kind:environment:name`, as its page names it; null for a check that no longer exists. */
+  id: string | null;
+  /** Its kind: `service`, `host`, `database`, `container`, or `check`. */
+  kind: string;
+  /** Its block's name as alerts name it; for a database server, its engine and server. */
+  name: string;
+  /** The name people say: a database server's server, a check's name. */
+  label: string;
+  /** The area of its page its leading alert is about, such as `blocking`. */
+  area: string;
+  /** The worst of its open alerts in the incident. */
+  health: BlockHealth;
+  /** How many of its alerts in the incident are open. */
+  alerts: number;
+  /** Its leading alert: the worst open one, and of those the first. */
+  alertId: string;
+  /** That alert's rule. */
+  rule: AlertRule;
+  /** That alert's severity. */
+  severity: AlertSeverity;
+  /** That alert's latest measurement, in the rule's unit. */
+  value: number;
+  /** The threshold of that alert's severity. */
+  threshold: number;
+  /** When its first alert in the incident opened. */
+  openedAt: string;
+  /** Whether it is the likely cause. */
+  cause: boolean;
+  /**
+   * How it depends on the likely cause: `runs-on` its host, `calls` it, or `through` another thing of the incident;
+   * null for the cause and for a thing that does not depend on it.
+   */
+  via: "runs-on" | "calls" | "through" | null;
+  /** How many other things of the incident depend on it. */
+  dependedOnBy: number;
+  /** Whether the person may open its page. */
+  opens: boolean;
+}
+
+/** An incident's row and strip (ADR 0058), in the shape of a thing's page. */
+export interface IncidentSummary {
+  /** The incident's id. */
+  id: string;
+  /** Its key, such as `INC-42`. */
+  key: string;
+  /** Its name: the headline of its first alert, or of the worst that joined later. */
+  title: string;
+  /** Where it stands. */
+  state: IncidentState;
+  /** The worst of its open alerts. */
+  health: BlockHealth;
+  /** The environment of its alerts; null for none. */
+  environment: string | null;
+  /** When its first alert opened. */
+  openedAt: string;
+  /** When its last alert resolved; null while any is open. */
+  resolvedAt: string | null;
+  /** When someone acknowledged it; null when nobody has. */
+  acknowledgedAt: string | null;
+  /** Who acknowledged it; null when nobody has. */
+  acknowledgedBy: string | null;
+  /** Its open warnings. */
+  warnings: number;
+  /** Its open cautions. */
+  cautions: number;
+  /**
+   * Why the first thing is the likely cause: the most other things depend on it, or none depends on another and its
+   * alert opened first.
+   */
+  causeReason: "depended-on" | "first-alert";
+  /** The things, the likely cause first. */
+  things: IncidentThing[];
+}
+
+/** One thing on Inventory's list (ADR 0058), worst first across the kinds. */
+export interface ThingListItem {
+  /** The thing's id, `kind:environment:name`, as its page and its pin name it. */
+  id: string;
+  /** Its kind. */
+  kind: string;
+  /** The name its page addresses it by: a database server's engine and server, a job's or check's id. */
+  name: string;
+  /** The name people know it by. */
+  label: string;
+  /** Where it is: a container's host, a job's service or server, a check's target, a server's engine; or null. */
+  detail: string | null;
+  /** Its environment; null for a host, container, or database server, which serve every one. */
+  environment: string | null;
+  /** Its health from its open alerts. */
+  health: BlockHealth;
+  /** Whether nothing arrived from it for longer than the setting allows. */
+  silent: boolean;
+  /** Its open warnings. */
+  warnings: number;
+  /** Its open cautions. */
+  cautions: number;
+  /** The rule of its worst open alert, or null without one. */
+  rule: string | null;
+  /** The area of its page that alert lights, or null without one. */
+  area: string | null;
+  /** When something last arrived from it, as ISO; null when not known. */
+  lastSeen: string | null;
+}
+
 /** What every resource list asks for (ADR 0022): the shared window, the environment, the filters, and the page. */
 export interface ResourceQuery {
   /** The window's start, as ISO. */
@@ -4324,22 +4553,31 @@ export interface FigureChange {
   change: number | null;
 }
 
+/**
+ * The thing a red or amber figure opens (ADR 0058), as `kind:environment:name`, worked out by the server from the
+ * whole lists; null when there is none.
+ */
+export interface FigureThing {
+  /** The thing, read with `readThingId`. */
+  thing: string | null;
+}
+
 /** The header figures of the Overview (ADR 0023). */
 export interface OverviewFigures {
-  /** Services by health; silent ones sent nothing lately. */
-  services: { healthy: number; total: number; warning: number; caution: number; silent: number };
-  /** Hosts that reported lately, of every host Veyra knows. */
-  hosts: { online: number; known: number };
+  /** Services by health; silent ones sent nothing lately. Its thing is the worst service. */
+  services: FigureThing & { healthy: number; total: number; warning: number; caution: number; silent: number };
+  /** Hosts that reported lately, of every host Veyra knows. Its thing is the first silent host. */
+  hosts: FigureThing & { online: number; known: number };
   /** Database servers Veyra watches and their databases, system ones left out. */
   databases: { servers: number; databases: number };
   /** HTTP requests in the window; null without HTTP metrics. */
   requests: FigureChange & { count: number | null };
-  /** The share of requests answered with a server error; null without HTTP metrics. */
-  errorRatio: FigureChange & { value: number | null };
-  /** Open alerts by severity. */
-  openAlerts: { warning: number; caution: number };
-  /** SQL Server Agent job runs in the window: the share that succeeded, null without runs. */
-  jobs: { succeededRatio: number | null; runs: number; failed: number };
+  /** The share of requests answered with a server error; null without HTTP metrics. Its thing has the most errors. */
+  errorRatio: FigureChange & FigureThing & { value: number | null };
+  /** Open alerts by severity. Its thing is the worst open alert's. */
+  openAlerts: FigureThing & { warning: number; caution: number };
+  /** Job runs in the window: the share that succeeded, null without runs. Its thing is the latest failed job. */
+  jobs: FigureThing & { succeededRatio: number | null; runs: number; failed: number };
   /** The share of the last days without an open warning on any service; null without services. */
   availability: FigureChange & { ratio: number | null; days: number };
 }
@@ -4467,6 +4705,10 @@ export interface Overview {
   collectors: CollectorHealth[] | null;
   /** Every server's databases, worst first, as one page; null when no tile asked. */
   databases: { items: DatabaseAcross[]; total: number } | null;
+  /** The Services list's first page, as the list answers it, for Applications; null when no tile asked (VEY-173). */
+  applications: ResourcePage<ServicesHeader, ServiceRow> | null;
+  /** The Hosts and containers list's first page, for Infrastructure; null when no tile asked (VEY-173). */
+  infrastructure: ResourcePage<HostsHeader, HostRow> | null;
 }
 
 /** A tile of the Overview board (ADR 0046). */
@@ -5349,6 +5591,14 @@ export interface TopologyPoint {
   y: number;
 }
 
+/** The size someone gave a block's card on the map, in map units (VEY-169), so a long name shows in full. */
+export interface TopologySize {
+  /** Across, 128 to 480. */
+  width: number;
+  /** Down, 62 to 240. */
+  height: number;
+}
+
 /** The column a node sits in on the topology map, left to right: nobody calls it, a service, or data and outside. */
 export type TopologyColumn = "entry" | "services" | "data";
 
@@ -5383,7 +5633,7 @@ export interface TopologyNode {
   errorRatio: number | null;
   /** The 95th percentile of an incoming call in milliseconds, or null. */
   p95Ms: number | null;
-  /** The screen that shows it, such as `/metrics/services/orders-api?environment=production`, or null. */
+  /** The screen that shows it, such as `/services/orders-api?environment=production`, or null. */
   href: string | null;
   /** The ID of the system it belongs to, or null. */
   system: string | null;
@@ -5397,6 +5647,8 @@ export interface TopologyNode {
   check?: CheckState | null;
   /** The names of the blocks someone said are the same as this one (ADR 0055); null or left out for none. */
   standsFor?: string[] | null;
+  /** The size someone gave its card (VEY-169); null or left out for the card's own size. */
+  size?: TopologySize | null;
 }
 
 /**
@@ -5473,8 +5725,10 @@ export interface TopologyHiddenNode {
 
 /** The focus of a block's Dependencies panel, and the blast radius on the map. */
 export interface TopologyFocus {
-  /** The ID of the focused node. */
+  /** The ID of the focused node, or a host's (`host:<name>`) that stands for the blocks on it. */
   node: string;
+  /** The blocks the focus stands for: the block alone, or every block that runs on the host (VEY-125). */
+  members: string[];
   /** The callers that would break if it fails, followed upstream two hops. */
   blastRadius: string[];
   /** What it calls, which may be the cause, two hops downstream. */
@@ -5665,6 +5919,8 @@ export interface TopologyNodeSetting {
   cityPinned?: boolean;
   /** The node ID of the block it really is (ADR 0055); null or left out when it is itself. */
   sameAs?: string | null;
+  /** The size of its card on the map (VEY-169); null or left out for the card's own size. */
+  size?: TopologySize | null;
 }
 
 /** A dependency telemetry cannot see, declared by hand in the topology catalog. */

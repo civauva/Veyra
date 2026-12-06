@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { permissionsMissingJobSteps } from "../src/metrics/database/testDatabase";
 import { answerApi } from "./api";
 
-const server = "/metrics/databases/microsoft.sql_server/sql-prod-01";
+const server = "/databases/microsoft.sql_server/sql-prod-01";
 
 test.describe("Console SQL Server (VEY-75)", () => {
   test("advises what to tune first, and leads to a statement's advice, in both views and themes (ADR 0044)", async ({
@@ -110,8 +110,14 @@ test.describe("Console SQL Server (VEY-75)", () => {
     await expect(chains).toContainText("LCK_M_X");
     await expect(page.getByRole("region", { name: "Session 64" })).toContainText("UPDATE dbo.Orders");
 
-    await chains.getByRole("button", { name: "115" }).click();
+    // The chosen head blocker is in the address, so Back and a shared link open the same tree (ADR 0058).
+    await chains.getByRole("link", { name: "115" }).click();
+    await expect(page).toHaveURL(/sql-prod-01\/blocking\?.*chain=115/);
     await expect(page.getByRole("region", { name: "Session 115" })).toContainText("DELETE FROM dbo.OrderItems");
+
+    // The waits have their own area now; Blocking leads there.
+    await expect(page.getByRole("region", { name: /^Waits/ })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Total wait time" })).toHaveAttribute("href", /sql-prod-01\/waits/);
   });
 
   test("shows backup freshness against the policy, the last 7 days, and the history", async ({ page }) => {
@@ -122,8 +128,21 @@ test.describe("Console SQL Server (VEY-75)", () => {
     await expect(freshness).toContainText("ReportingDB");
     await expect(freshness).toContainText("Overdue");
     await expect(freshness).toContainText("Full backup within 26 h");
-    await expect(page.getByRole("region", { name: "The last 7 days" })).toContainText("L·96");
+    const days = page.getByRole("region", { name: "The last 7 days" });
+    await expect(days).toContainText("L·96");
     await expect(page.getByRole("region", { name: "Backup history" })).toContainText("SalesDB");
+
+    // A day lists its backups below, read for that day; the chip clears it and the range never changes (ADR 0058).
+    await days
+      .getByRole("link", { name: /^\d{4}-\d{2}-\d{2}: / })
+      .first()
+      .click();
+    await expect(page).toHaveURL(/sql-prod-01\/backups\?.*day=\d{4}-\d{2}-\d{2}/);
+    const history = page.getByRole("region", { name: /^Backups · / });
+    await expect(history).toBeVisible();
+    await history.getByRole("button", { name: /^Clear the pick/ }).click();
+    await expect(page).not.toHaveURL(/day=/);
+    await expect(page.getByRole("region", { name: "Backup history" })).toBeVisible();
   });
 
   test("shows storage growth and volume capacity", async ({ page }) => {
@@ -134,6 +153,36 @@ test.describe("Console SQL Server (VEY-75)", () => {
     const volumes = page.getByRole("region", { name: "Volume capacity" });
     await expect(volumes).toContainText("D:");
     await expect(volumes).toContainText("11% free");
+    // A volume running out leads to what it means and how to fix it; a database to its details below.
+    await expect(volumes.getByRole("link", { name: /^D:: 89% used/ })).toHaveAttribute(
+      "href",
+      /db-volume-space.*#fix$/,
+    );
+    await expect(
+      page.getByRole("region", { name: "Largest databases" }).getByRole("link", { name: "SalesDB" }),
+    ).toHaveAttribute("href", /sql-prod-01\/storage(\?.*)?#database-detail-SalesDB$/);
+  });
+
+  test("leads from the overview's bars, days, and rows to what they stand for (ADR 0058)", async ({ page }) => {
+    await answerApi(page, { look: "console" });
+    await page.goto(`${server}?range=7d`);
+
+    // A wait type opens the Waits area with that type picked over the overview's window.
+    const waits = page.getByRole("region", { name: "Waits – Where the time goes", exact: true });
+    await expect(waits.getByRole("link", { name: /^LCK_M_X: / })).toHaveAttribute(
+      "href",
+      /sql-prod-01\/waits\?cells=.*LCK_M_X.*range=7d/,
+    );
+    await expect(waits.getByRole("link", { name: "Waits →" })).toHaveAttribute("href", /sql-prod-01\/waits\?range=7d/);
+
+    // A day of the backups opens that day's backups in the Backups area.
+    const backups = page.getByRole("region", { name: "Backups – History & status", exact: true });
+    await backups
+      .getByRole("link", { name: /^\d{4}-\d{2}-\d{2}: / })
+      .last()
+      .click();
+    await expect(page).toHaveURL(/sql-prod-01\/backups\?day=\d{4}-\d{2}-\d{2}&range=7d/);
+    await expect(page.getByRole("region", { name: /^Backups · / })).toBeVisible();
   });
 
   test("opens a figure's tab from anywhere on its tile (VEY-82)", async ({ page }) => {
@@ -145,6 +194,6 @@ test.describe("Console SQL Server (VEY-75)", () => {
       .locator(".cn-figure", { hasText: "Blocked sessions" })
       .locator(".cn-figure-value")
       .click({ force: true });
-    await expect(page).toHaveURL(/tab=blocking/);
+    await expect(page).toHaveURL(/sql-prod-01\/blocking/);
   });
 });

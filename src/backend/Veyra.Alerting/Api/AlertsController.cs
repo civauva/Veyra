@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -68,10 +69,14 @@ public sealed class AlertsController : ControllerBase
     /// <param name="order"><c>newest</c> first, the default, or <c>worst</c>: warnings first, each the oldest first.</param>
     /// <param name="limit">The most alerts on the page, 1 to 200. Defaults to 50.</param>
     /// <param name="cursor">The <c>next</c> cursor of the previous page.</param>
+    /// <param name="day">
+    /// Only the alerts that opened on this day of the viewer's zone, as <c>2026-11-10</c>: the day's slice of the
+    /// summary's days (ADR 0058). Alerts opened before the period count on its first day, as there.
+    /// </param>
     /// <param name="cancellationToken">Cancels the query when the client goes away.</param>
     /// <returns>The page.</returns>
     /// <response code="200">The page.</response>
-    /// <response code="400">A filter, the limit, or the cursor is not valid.</response>
+    /// <response code="400">A filter, the day, the limit, or the cursor is not valid.</response>
     [HttpGet]
     [ProducesResponseType<AlertListResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -89,6 +94,7 @@ public sealed class AlertsController : ControllerBase
         [FromQuery] string? order,
         [FromQuery] int? limit,
         [FromQuery] string? cursor,
+        [FromQuery] string? day,
         CancellationToken cancellationToken)
     {
         if (!ZoneOf(timeZone, out var zone))
@@ -99,6 +105,25 @@ public sealed class AlertsController : ControllerBase
         if (Period(days, zone) is not { } from)
         {
             return DaysProblem();
+        }
+
+        DateOnly? picked = null;
+
+        if (!string.IsNullOrEmpty(day))
+        {
+            if (!DateOnly.TryParseExact(
+                    day,
+                    "yyyy-MM-dd",
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.None,
+                    out var parsed))
+            {
+                return Problem(
+                    title: "The day must be a date such as 2026-11-10.",
+                    statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            picked = parsed;
         }
 
         bool? open;
@@ -173,10 +198,31 @@ public sealed class AlertsController : ControllerBase
             return Problem(title: "The cursor is not valid.", statusCode: StatusCodes.Status400BadRequest);
         }
 
+        var now = _clock.GetUtcNow();
+        DateTimeOffset? openedFrom = null;
+        DateTimeOffset? openedBefore = null;
+
+        if (picked is { } wanted)
+        {
+            var back = TimeZones.LocalDay(now, zone).DayNumber - wanted.DayNumber;
+
+            // A day outside the period has no alerts of the period.
+            if (back < 0 || TimeZones.LocalMidnight(now, zone, back) < from)
+            {
+                return Ok(new AlertListResponse([], null));
+            }
+
+            var start = TimeZones.LocalMidnight(now, zone, back);
+
+            // The period's first day also holds the alerts opened before the period, as the summary counts them.
+            openedFrom = start > from ? start : null;
+            openedBefore = TimeZones.LocalMidnight(now, zone, back - 1);
+        }
+
         var page = await _store.ListPageAsync(
             new AlertListQuery(
                 From: from,
-                To: _clock.GetUtcNow(),
+                To: now,
                 Limit: pageSize,
                 Open: open,
                 Rules: rule,
@@ -188,7 +234,9 @@ public sealed class AlertsController : ControllerBase
                 Name: string.IsNullOrEmpty(block) ? null : block,
                 Part: string.IsNullOrEmpty(part) ? null : part,
                 WorstFirst: worstFirst,
-                Blocks: _access.Current.Scope.Blocks),
+                Blocks: _access.Current.Scope.Blocks,
+                OpenedFrom: openedFrom,
+                OpenedBefore: openedBefore),
             cancellationToken);
 
         return Ok(new AlertListResponse(page.Items.Select(AlertListItemResponse.Of).ToList(), page.Next?.Encode()));

@@ -23,6 +23,10 @@ vi.mock("../../../api/client", async (importOriginal) => {
     ...original,
     api: {
       alertIgnores: vi.fn(),
+      thingCounts: vi.fn(() =>
+        Promise.resolve({ services: 0, databases: 0, hosts: 0, containers: 0, jobs: 0, checks: 0 }),
+      ),
+      thingStates: vi.fn(() => Promise.resolve([])),
       setupStatus: vi.fn(),
       currentSession: vi.fn(),
       signOut: vi.fn(),
@@ -186,7 +190,7 @@ describe("City home", () => {
     expect(within(drawer).getByRole("region", { name: "Called by" })).toHaveTextContent("shop-web");
     expect(within(drawer).getByRole("link", { name: "Open orders-api" })).toHaveAttribute(
       "href",
-      "/metrics/services/orders-api?environment=production",
+      "/services/orders-api?environment=production",
     );
     await waitFor(() => expect(lastCityRead().get("focus")).toBe("service:production:orders-api"));
 

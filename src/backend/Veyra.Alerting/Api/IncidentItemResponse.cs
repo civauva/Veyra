@@ -1,5 +1,6 @@
 using Veyra.Alerting.Alerts;
 using Veyra.Alerting.Incidents;
+using Veyra.Alerting.Notifications;
 using Veyra.Core.Alerts;
 
 namespace Veyra.Alerting.Api;
@@ -36,24 +37,40 @@ public sealed record IncidentItemResponse(
     int AlertCount,
     IReadOnlyList<AlertBlockResponse> Blocks)
 {
-    /// <summary>The item of a stored incident.</summary>
+    /// <summary>The item of a stored incident, as a person sees it.</summary>
     /// <param name="incident">The incident.</param>
-    /// <param name="alerts">Its alerts, in the order they joined.</param>
+    /// <param name="alerts">The alerts of it the person sees (ADR 0047), in the order they joined.</param>
+    /// <param name="total">How many alerts it has; when the person sees fewer, its title and times are theirs.</param>
     /// <returns>The item.</returns>
-    internal static IncidentItemResponse Of(Incident incident, IReadOnlyList<AlertListEntry> alerts) => new(
-        incident.Id,
-        incident.Number,
-        incident.Key,
-        incident.Title,
-        incident.Environment,
-        incident.Severity,
-        IncidentStates.NameOf(incident.Status),
-        incident.OpenedAt,
-        incident.AcknowledgedAt,
-        incident.AcknowledgedByName,
-        incident.ResolvedAt,
-        alerts.Count,
-        [.. alerts.Select(entry => Whole(AlertBlockResponse.Of(entry.Alert))).Distinct()]);
+    internal static IncidentItemResponse Of(Incident incident, IReadOnlyList<AlertListEntry> alerts, int total)
+    {
+        ArgumentNullException.ThrowIfNull(incident);
+        ArgumentNullException.ThrowIfNull(alerts);
+
+        var head = SeenIncident.Of(
+            new SeenIncident(incident.Title, incident.Severity, incident.OpenedAt, incident.ResolvedAt),
+            total,
+            [.. alerts.Select(entry => entry.Alert)],
+            NotificationMessages.Headline);
+
+        // Over for them once every alert they see resolved, even while one they do not see is still open.
+        var state = head.ResolvedAt is not null ? IncidentStatus.Resolved : incident.Status;
+
+        return new IncidentItemResponse(
+            incident.Id,
+            incident.Number,
+            incident.Key,
+            head.Title,
+            incident.Environment,
+            head.Severity,
+            IncidentStates.NameOf(state),
+            head.OpenedAt,
+            incident.AcknowledgedAt,
+            incident.AcknowledgedByName,
+            head.ResolvedAt,
+            alerts.Count,
+            [.. alerts.Select(entry => Whole(AlertBlockResponse.Of(entry.Alert))).Distinct()]);
+    }
 
     // A block as a whole: two disks of one host are one affected block. A container keeps its host, which tells
     // containers of one name apart (ADR 0018).

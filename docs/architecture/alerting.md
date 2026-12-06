@@ -42,7 +42,7 @@ interfaces to their implementations.
 An alert belongs to a **block** (ADR 0007, ADR 0018): a **service**, named by `service.name`, a **host**, named by
 `host.name`, a **database server**, named by its engine and server, such as `microsoft.sql_server sql-prod-01`, or a
 **container**, named by `container.name`. It can also name a **part** of its block: the mount point of a disk, a
-database, a SQL Agent job, or the host a container runs on. Every environment counts
+database, a SQL Agent job, a traced job of a service (ADR 0059), or the host a container runs on. Every environment counts
 separately, so `orders` in production and `orders` in staging are two services with two alerts, and every disk of a
 host has alerts of its own. At most one alert per rule and subject is open at a time; a unique index enforces it.
 
@@ -72,6 +72,7 @@ close an alert every 30 seconds.
 | `uptime-down` | An uptime check failed as many times in a row as it allows, or its Windows service stopped (ADR 0049) | | down | The check's first success |
 | `certificate-expiry` | Days before an HTTPS uptime check's certificate expires (ADR 0049) | 14 days | 3 days | Valid beyond the caution days |
 | `new-issue` | An issue of a service first seen in the last day, or come back after it was resolved (ADR 0036) | new | came back | resolved, ignored, or a day old |
+| `job-failed` | The latest finished run of a traced job failed, from the job runs of the last day, or the latest few in a row as set (ADR 0059) | failed | | A later run succeeds, or 30 days without a run |
 
 - **N+1 queries (ADR 0035).** `n-plus-one` is off until an Admin turns it on. Every 5 minutes it reads the newest
   500 requests of the 20 services that logged most in the last 15 minutes, as the service's screen reads its routes, and
@@ -84,6 +85,26 @@ close an alert every 30 seconds.
   which the Uptime module implements. Their block is the check, `check:{environment}/{name}`. A resolved
   `uptime-down` keeps the last time down it measured, so its notification says how long the check was down. A check
   deleted or paused resolves both. See [Uptime checks](../guides/uptime-checks.md).
+- **Failed jobs (ADR 0059).** `job-failed` has a read of its own, `IJobOutcomes`.
+  - **What it reads.** It finds the traced jobs (ADR 0027) with a failed run in the last day, through a partial index
+    of failed runs, and adds the jobs of its open alerts. For each one it reads the newest finished runs through the
+    job's key.
+  - **The order of runs.** Runs are ordered by when they ended, so a long run that failed after a shorter one
+    succeeded counts as the newest. A job is its service, environment, and name: the replicas of a service are one
+    job.
+  - **When it opens and clears.** A failed newest run raises a caution. When **failures in a row** is set above 1, the
+    newest runs must all have failed, as many as it asks for. A later run that succeeds clears the alert. A run going
+    on changes nothing.
+  - **Where it shows.** The alert is the service's, with the job's name as its part. The job's page and the Inventory
+    show it on the job, and its Runs area lights. The Inventory lists the job of every open job alert, even when its
+    failed run is older than the list's 6 hours.
+  - **Ignoring and access.** It is ignored and seen like the service's other alerts. An ignore covers every
+    environment of the job.
+  - **A job that stops running.** A job without a finished run in the day keeps its alert. A job without any run in
+    30 days has gone: its alert closes, and its words say so. A run that started more than a day before it ended is
+    not read. The alert's details carry the job's id, so it opens the job's Runs, and an
+  incident with it shows the failed run's steps when no failing trace says more. SQL Agent jobs keep their own rule,
+  `db-agent-job`, which also lights the job's Runs.
 - **The agent's own trouble (ADR 0032).** `agent-loss` reads the agents' own warnings, not their routine lines: the
   memory limiter's "Refusing data." and "above hard limit", and an exporter's "Dropping data." and "Rejecting
   data.". A retry or a cleanup loses nothing and does not count. Its details list what the agent wrote on that host.
@@ -185,8 +206,18 @@ The Alerts screen (`/alerts`) shows the alerts of the last 30 or 90 days, newest
 some time in the period. A weather log draws one cell per day with the worst alert that opened that day and how
 many opened; alerts opened before the period count on its first day. The list can be narrowed to open or resolved
 alerts, to some rules, and to a service, host, or disk by name, and the filters stay in the address. The built-in
-rules stand beside it with their thresholds as this installation sets them. Days are the viewer's days: they start at
-midnight in the zone the person sees times in (VEY-22).
+rules stand beside it with their thresholds as this installation sets them, each leading to its rule page. Days are
+the viewer's days: they start at midnight in the zone the person sees times in (VEY-22).
+
+A day of the weather log, and a bar of Console's alerts per day, opens that day's slice (ADR 0058): the address
+carries `day=YYYY-MM-DD`, the server lists only the alerts that opened that day (`GET /api/v1/alerts?day=`), counted
+the same way as the cells, and a chip above the list names the day and how many alerts opened on it, and clears it.
+Choosing a figure clears the day, so the list is what the figure counts. A day without alerts leads nowhere, and a
+day of the home wall's month keeps the range in the address. The Simple view asks the server for the newest five
+alerts and offers the Advanced view for the rest; the Advanced view pages through all of them. A row opens the alert,
+keeping the time range. In Console a row also names the thing the alert is about and, in Advanced, its rule, and each
+opens its own page; in Forecast the whole row is the link, and the alert's page leads on to the thing. A rule page's
+count of alerts opens the Alerts screen over the same 30 days.
 
 ## Incidents
 
@@ -222,10 +253,36 @@ flowchart LR
   cannot be acknowledged.
 - **Runbooks.** Each rule may have a link to the installation's own runbook,
   `Veyra:Alerting:Runbooks:{rule}`, set on the Settings screen under Alert rules, Runbooks (Advanced view). The
-  incident's View runbook opens it; a rule without one shows Veyra's built-in guidance.
+  incident's **Runbook** opens the one of its likely cause's rule, or of another of its rules; without one, **How to
+  fix it** opens the likely cause's alert with Veyra's built-in guidance.
 - **History.** Incidents share the alerts' retention: when retention has deleted every alert of a resolved incident,
   the incident goes too. Clearing telemetry on the Settings screen clears incidents with the alerts. Alerts opened
   before Veyra kept incidents belong to none.
+- **Its page** (ADR 0058) has the shape of a thing's page. The row holds its title, how long it is open, one line of
+  its effect, and who acknowledged it, with **Acknowledge** for Editors and the runbook. The strip holds **Now**, the
+  things in it with the likely cause first, and **Timeline**, each with a dot for its state. Now says in one sentence
+  what spreads where and what ends it, draws the things together in one chart, each as a share of its own peak, and
+  lists how it spreads. A thing of the strip opens under it the area its alert is about, drawn by the thing's own page,
+  with **<thing>'s page** one click further. Timeline is short in Simple; Advanced adds every moment and alert. The open
+  part is in the address: `/incidents/{id}`, `/incidents/{id}/timeline`, or `/incidents/{id}/{kind}/{name}`, such as
+  `/incidents/…/database/microsoft.sql_server%20sql-01`.
+- **The likely cause.** `GET /api/v1/incidents/{id}/summary` lists the things and picks the likely cause from what
+  Veyra already knows, so it can be said in one sentence:
+  1. The thing the most other things of the incident depend on, directly or through each other: a host they run on
+     (the links above), or a service or database server they call (the calls counted for the map, ADR 0043). Ties go
+     to the thing whose alert opened first.
+  2. When no thing depends on another, the thing whose alert opened first.
+
+  The rest follow: those the most others depend on, then the worst, then the first to open. The calls are read only
+  when the incident holds a service and more than one thing, over its window and at most its last seven days.
+- **On the Overview** (ADR 0058), the open alerts of one incident are one line of Needs attention: its title, how
+  many things it holds and the likely cause, and the things, each opening under the incident's strip. The home
+  snapshot names each open alert's incident while it is not resolved (`incidentId`) and its thing (`thing`); an
+  incident of one alert stays that alert's line. Every other line opens the thing its alert is about.
+- **What a person sees of it** (ADR 0047). A person whose teams see only some of an incident's blocks sees it as the
+  alerts on those blocks make it: its title is the headline of the worst of them, its severity, opening, and end are
+  theirs, and it is resolved for them once they all resolved. The list, the incident, and its summary never name a
+  block they do not see, nor take its alert's headline as the title.
 - **What surrounds it.** `GET /api/v1/incidents/{id}/context` is the Query module's: it reads the incident through
   `IIncidentReader` and gathers the failing trace's critical path or the failed job run, the exception, failed job
   runs, setting changes, deadlocks and first errors, charts, warnings from the logs, and the related components, all
@@ -404,6 +461,17 @@ spans below (VEY-112):
 A service's alert links to its traces (ADR 0014) from ten minutes before the alert opened to five minutes after its
 last check or its end: an error-rate alert to the failed traces, a latency alert to the slow ones.
 
+The charts are drawn by the shared instruments (ADR 0058). The rule's warning and caution levels are dashed lines,
+the time the alert was open is shaded, and the alert's own changes (opened, became a warning or a caution, resolved,
+ignored) and its peak are marked on the time axis; changes so close that their labels would cover each other share one
+mark. The chart's summary for screen readers says the shaded time. Every moment and mark leads to what stands behind
+it: a point of the error rate to the service's errors in Explore (`/explore/logs?q=…&from&to`) over the rule's window
+that ends there, a bar of the records chart to the records of its step, and a mark to the errors of its minute; on a
+latency chart the service's traces of that minute in Explore (`/explore/traces`), slowest first; on a disk chart the
+host's resources at that time. A frequent error opens its records in Explore, its first line as the phrase; a route
+opens its page, a disk its host's resources, and a line of the logs around the alert its neighbours in Explore. The thing the alert is about opens its
+page wherever it is named: the title, the list, the affected blocks, and the rule page.
+
 Every alert says what it means and how to fix it (VEY-60), in the Simple and the Advanced view: why it matters, then
 the steps in order, each script ready to copy with the server and database filled in. The steps of a database rule
 follow the server's engine. Catalog rules bring theirs from `GET /api/v1/alerts/catalog`; the other rules' are in the
@@ -471,6 +539,8 @@ SMTP server (`VEYRA_PUBLIC_URL`, `VEYRA_SMTP_*` in `deploy/.env`) as first value
 | `Veyra:Alerting:DatabaseBackupAge:IgnoredDatabases` | empty | Databases not backed up on purpose, separated by commas |
 | `Veyra:Alerting:DatabaseAgentJob:Enabled` | `true` | Whether the SQL Agent job rule runs |
 | `Veyra:Alerting:AgentLoss:Enabled` | `true` | Whether the rule for a Veyra agent losing telemetry runs (ADR 0032) |
+| `Veyra:Alerting:JobFailed:Enabled` | `true` | Whether the rule for a traced job whose latest run failed runs (ADR 0059) |
+| `Veyra:Alerting:JobFailed:FailuresInARow` | `1` | How many of a job's newest runs, 1 to 10, must fail in a row before it alerts (ADR 0059) |
 | `Veyra:Alerting:NPlusOne:Enabled` | `false` | Whether the rule for N+1 queries on a route runs (ADR 0035) |
 | `Veyra:Alerting:NPlusOne:Calls` | `10` | The calls of one statement in one request that count as an N+1 |
 | `Veyra:Alerting:NPlusOne:Findings` | `true` | Whether the same reads keep N+1 findings, with the rule on or off (ADR 0039) |

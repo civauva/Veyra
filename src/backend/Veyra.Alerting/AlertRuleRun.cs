@@ -4,6 +4,7 @@ using Veyra.Alerting.Alerts;
 using Veyra.Alerting.ErrorRates;
 using Veyra.Alerting.Ignores;
 using Veyra.Alerting.Issues;
+using Veyra.Alerting.Jobs;
 using Veyra.Alerting.MetricRules;
 using Veyra.Alerting.NPlusOne;
 using Veyra.Alerting.Uptime;
@@ -12,7 +13,7 @@ namespace Veyra.Alerting;
 
 /// <summary>
 /// One run of every built-in rule: drops alerts that resolved longer ago than the history is kept, then evaluates the
-/// error-rate rule, the metric rules, and the rule for agents losing telemetry.
+/// error-rate rule, the metric rules, the rule for agents losing telemetry, and the other rules of their own.
 /// </summary>
 /// <param name="store">Where alerts are kept.</param>
 /// <param name="errorRates">The error-rate rule.</param>
@@ -24,6 +25,7 @@ namespace Veyra.Alerting;
 /// <param name="nPlusOne">The rule for N+1 queries on a route (ADR 0035); none in tests of the other rules.</param>
 /// <param name="newIssues">The rule for new and regressed issues (ADR 0036); none in tests of the other rules.</param>
 /// <param name="uptime">The rules over uptime checks (ADR 0049); none without the Uptime module.</param>
+/// <param name="jobFailed">The rule for traced jobs whose run failed (ADR 0059); none in tests of the other rules.</param>
 internal sealed class AlertRuleRun(
     AlertStore store,
     ErrorRateEvaluator errorRates,
@@ -34,7 +36,8 @@ internal sealed class AlertRuleRun(
     AgentLossEvaluator? agentLoss = null,
     NPlusOneEvaluator? nPlusOne = null,
     IssueAlertEvaluator? newIssues = null,
-    UptimeEvaluator? uptime = null)
+    UptimeEvaluator? uptime = null,
+    JobFailedEvaluator? jobFailed = null)
 {
     /// <summary>Runs every rule once.</summary>
     /// <remarks>
@@ -75,6 +78,11 @@ internal sealed class AlertRuleRun(
         if (uptime is not null)
         {
             await uptime.EvaluateAsync(cancellationToken);
+        }
+
+        if (jobFailed is not null)
+        {
+            await jobFailed.EvaluateAsync(cancellationToken);
         }
     }
 }

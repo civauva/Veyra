@@ -9,6 +9,7 @@ import { useShell } from "../../app/shellContext";
 import { rangeSearch } from "../metricRange";
 import { useMetricData } from "../useMetricData";
 import { connectionsRatio, connectionsTone, wraparoundTone } from "./postgres";
+import { areaOfTab, serverPath } from "./leads";
 import { tabsOf } from "./tabs";
 import "./switcher.css";
 
@@ -30,8 +31,6 @@ export interface ServerSwitcherProps {
   tab: string;
   /** The range shown, which another server keeps. */
   range: MetricRange;
-  /** Whether the Advanced view is on, which decides the tabs another server has. */
-  advanced: boolean;
   /**
    * The shown server's own card, from its screen's data, so the menu lists it even when the overview of the range
    * does not, or has not answered yet; null until the screen has loaded.
@@ -47,10 +46,10 @@ export interface ServerSwitcherProps {
  *
  * The menu is drawn on the page itself, under the button and inside the window, since the trail clips what overflows.
  *
- * @param props - The server shown, its health, and the tab, range, and view to keep.
+ * @param props - The server shown, its health, and the tab and range to keep.
  * @returns The button and, while open, its menu.
  */
-export function ServerSwitcher({ engine, server, health, tab, range, advanced, card = null }: ServerSwitcherProps) {
+export function ServerSwitcher({ engine, server, health, tab, range, card = null }: ServerSwitcherProps) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -80,15 +79,12 @@ export function ServerSwitcher({ engine, server, health, tab, range, advanced, c
 
   function choose(card: DatabaseCard) {
     const params = new URLSearchParams(rangeSearch(range));
-    const tabs = tabsOf(card.engine, advanced);
-
-    // Another server keeps the tab when it has it; its first tab is its default, which the address leaves out.
-    if (tabs.some((one) => one.id === tab) && tabs[0]?.id !== tab) {
-      params.set("tab", tab);
-    }
+    const tabs = tabsOf(card.engine);
+    // Another server keeps the tab when it has it, at the tab's own address; its first tab is its own address.
+    const kept = tabs.some((one) => one.id === tab) && tabs[0]?.id !== tab ? areaOfTab(tab) : undefined;
 
     close(true);
-    navigate(`/metrics/databases/${encodeURIComponent(card.engine)}/${encodeURIComponent(card.server)}?${params}`);
+    navigate(`${serverPath(card.engine, card.server, kept)}?${params}`);
   }
 
   // The menu goes under the button and inside the window, and follows it while the page scrolls or resizes.

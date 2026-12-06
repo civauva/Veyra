@@ -46,6 +46,27 @@ public sealed class IncidentContextTests
         Assert.Equal(_noon.AddMinutes(62), IncidentWindow.Of(incident, _noon.AddMinutes(62)).To);
     }
 
+    [Theory]
+    [InlineData(90, 60)]
+    [InlineData(360, 300)]
+    [InlineData(17 * 60, 3600)]
+    [InlineData(4 * 24 * 60, 3600)]
+    [InlineData(6 * 24 * 60, 3 * 3600)]
+    public void ChartLines_Window_StepIsMinutesUpToSixHoursAndWholeHoursBeyond(int minutes, int bucketSeconds)
+    {
+        // Past six hours the whole hours come from the hourly rollups, as on the screens (ADR 0022). 15-minute buckets
+        // over a 17-hour incident read every 5-minute rollup of every latency series, about a second (VEY-179).
+        var from = _noon.AddMinutes(-47);
+        var window = new IncidentWindow(from, from.AddMinutes(minutes));
+
+        var lines = IncidentCharts.Lines(window);
+
+        Assert.Equal(TimeSpan.FromSeconds(bucketSeconds), lines.Bucket);
+        Assert.Equal(0, lines.Start.UtcTicks % lines.Bucket.Ticks);
+        Assert.InRange(from - lines.Start, TimeSpan.Zero, lines.Bucket - TimeSpan.FromTicks(1));
+        Assert.Equal((from, window.To), (lines.From, lines.End));
+    }
+
     [Fact]
     public void Affected_AlertsOnPartsOfOneBlock_CountTheBlockOnce()
     {
@@ -194,6 +215,45 @@ public sealed class IncidentContextTests
         Assert.Equal(
             [("extract", "billing", "ok"), ("load", "billing", "error")],
             path.Steps.Select(step => (step.Name, step.Service!, step.Status)));
+    }
+
+    [Fact]
+    public void JobOf_FailedTracedJob_IsTheTracedJobOfItsService()
+    {
+        var alert = Alert(new AlertSubject(AlertBlockKind.Service, "billing", "import")) with { Rule = "job-failed" };
+
+        var job = IncidentPaths.JobOf(alert);
+
+        Assert.Equal(
+            new JobKey(JobSource.Trace, "production", new TelemetryBlock(AlertBlockKind.Service, "billing"), "import"),
+            job);
+    }
+
+    [Fact]
+    public void JobOf_FailedAgentJob_IsTheAgentJobOfItsServer()
+    {
+        var server = "microsoft.sql_server sql-prod-01";
+        var alert = Alert(AlertSubject.Database(server, "nightly-etl")) with { Rule = "db-agent-job" };
+
+        var job = IncidentPaths.JobOf(alert);
+
+        Assert.Equal(
+            new JobKey(
+                JobSource.SqlAgent,
+                "production",
+                new TelemetryBlock(AlertBlockKind.Database, server),
+                "nightly-etl"),
+            job);
+    }
+
+    [Theory]
+    [InlineData("error-rate", "import")]
+    [InlineData("job-failed", null)]
+    public void JobOf_NoJobAlert_IsNone(string rule, string? part)
+    {
+        var alert = Alert(new AlertSubject(AlertBlockKind.Service, "billing", part)) with { Rule = rule };
+
+        Assert.Null(IncidentPaths.JobOf(alert));
     }
 
     [Fact]

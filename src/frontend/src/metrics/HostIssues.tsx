@@ -6,6 +6,7 @@ import { formatClockTime } from "./metricFormat";
 import { PanelName } from "./TileName";
 import { useMetricData } from "./useMetricData";
 import { SensitiveText } from "../ui/HiddenValue";
+import { exploreWith } from "../explore/exploreAddress";
 
 /** Props for {@link HostIssues}. */
 export interface HostIssuesProps {
@@ -48,7 +49,7 @@ export function HostIssues({ host }: HostIssuesProps) {
           The newest errors of the last day in the host&apos;s own logs, such as the Windows Event Log errors its agent
           reads. All of them, and what came before each, are in Logs.
         </PanelName>
-        <Link to={`/logs?${all}`}>All of the last day ›</Link>
+        <Link to={exploreWith("logs", all)}>All of the last day ›</Link>
       </div>
       <ul className="host-issues">
         {data.items.map((issue) => (

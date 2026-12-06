@@ -261,6 +261,28 @@
   color: var(--accent);
 }
 
+/* A kind's count and a pin's state close the entry's line (ADR 0058). */
+.ct-entry-count {
+  color: var(--faint);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* "All" lines up with the names above it. */
+.ct-entry-all {
+  display: block;
+  padding-left: 35px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ct-drop-hint {
+  margin: 0;
+  padding: 6px 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .ct-drop-foot {
   display: flex;
   align-items: center;

@@ -54,6 +54,12 @@ public sealed class OverviewController : ControllerBase
     /// <param name="pipelines">
     /// The most pipelines to list, from 1 to 50: as many as fit in the screen's tile. 8 when omitted.
     /// </param>
+    /// <param name="services">
+    /// The most services Applications lists, from 1 to 50: as many as fit in the screen's tile. 8 when omitted.
+    /// </param>
+    /// <param name="hosts">
+    /// The most hosts and containers Infrastructure lists, from 1 to 50: as many as fit in the tile. 8 when omitted.
+    /// </param>
     /// <param name="tiles">
     /// The tiles on the board, comma-separated, such as <c>figures,activity,pipelines</c> (ADR 0046): only their
     /// parts are built, and the others are null. Every part when omitted.
@@ -76,6 +82,8 @@ public sealed class OverviewController : ControllerBase
         [FromQuery] DateTimeOffset? to,
         [FromQuery] int? databases,
         [FromQuery] int? pipelines,
+        [FromQuery] int? services,
+        [FromQuery] int? hosts,
         [FromQuery] string? tiles,
         CancellationToken cancellationToken)
     {
@@ -93,7 +101,7 @@ public sealed class OverviewController : ControllerBase
                 statusCode: StatusCodes.Status400BadRequest);
         }
 
-        if (databases is < 1 or > OverviewRows.Most || pipelines is < 1 or > OverviewRows.Most)
+        if (new[] { databases, pipelines, services, hosts }.Any(rows => rows is < 1 or > OverviewRows.Most))
         {
             return Problem(
                 title: $"The number of rows must be between 1 and {OverviewRows.Most}.",
@@ -102,7 +110,9 @@ public sealed class OverviewController : ControllerBase
 
         var rows = new OverviewRows(
             databases ?? OverviewRows.Default.Databases,
-            pipelines ?? OverviewRows.Default.Pipelines);
+            pipelines ?? OverviewRows.Default.Pipelines,
+            services ?? OverviewRows.Default.Services,
+            hosts ?? OverviewRows.Default.Hosts);
 
         var admin = (await _authorization.AuthorizeAsync(User, VeyraPolicies.Admin)).Succeeded;
 

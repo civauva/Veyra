@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
@@ -103,7 +104,7 @@ public class IntegrationServiceTests(PostgresFixture postgres)
 
         var storage = modules.Single(module => module.Id == "storage");
         Assert.Equal((1, 10L), (storage.Series, storage.Points));
-        Assert.Equal(60, storage.Line.Count);
+        Assert.Equal(24, storage.Line.Count);
         Assert.Equal([4, null, 6], storage.Line.Take(3));
         Assert.Equal((1, 20L), (modules[0].Series, modules[0].Points));
         var jobs = modules.Single(module => module.Id == "jobs");
@@ -209,12 +210,32 @@ public class IntegrationServiceTests(PostgresFixture postgres)
         Assert.Null(await Service(database).DetailAsync(Guid.CreateVersion7(), Window(), default));
     }
 
-    [Fact]
-    public void Window_SixHours_HasSixtyBucketsOfSixMinutes()
+    [Theory]
+    [InlineData("15m", 1, "2026-11-26T12:19:00Z", 16)]
+    [InlineData(null, 15, "2026-11-26T06:30:00Z", 25)]
+    [InlineData("24h", 60, "2026-11-25T12:00:00Z", 25)]
+    [InlineData("7d", 180, "2026-11-19T12:00:00Z", 57)]
+    [InlineData("30d", 720, "2026-10-27T12:00:00Z", 61)]
+    public void Window_Range_HasRollupStepsStartingOnTheirBoundaries(
+        string? range,
+        int minutes,
+        string from,
+        int points)
     {
-        var window = IntegrationWindow.Resolve(null, null, null, _clock.GetUtcNow())!;
+        // A step that is a whole number of the 5-minute or hourly rollup, starting on its own boundary, lets the read
+        // take whole rollup rows instead of every point (VEY-175).
+        var now = new DateTimeOffset(2026, 11, 26, 12, 34, 29, 610, TimeSpan.Zero);
 
-        Assert.Equal((TimeSpan.FromMinutes(6), 60), (window.Bucket, window.Points));
+        var window = IntegrationWindow.Resolve(range, null, null, now)!;
+
+        Assert.Equal(
+            (TimeSpan.FromMinutes(minutes), DateTimeOffset.Parse(from, CultureInfo.InvariantCulture), now, points),
+            (window.Bucket, window.From, window.To, window.Points));
+    }
+
+    [Fact]
+    public void Window_NotPositiveOrLongerThanThirtyOneDays_IsRefused()
+    {
         Assert.Null(IntegrationWindow.Resolve(null, _clock.GetUtcNow(), _clock.GetUtcNow(), _clock.GetUtcNow()));
         Assert.Null(IntegrationWindow.Resolve(null, _clock.GetUtcNow().AddDays(-32), null, _clock.GetUtcNow()));
     }

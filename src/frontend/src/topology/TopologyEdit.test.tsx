@@ -353,6 +353,113 @@ describe("TopologyMap in edit mode", () => {
     });
   });
 
+  it("TopologyMap_DragOneOfSeveralSelected_MovesThemAllTogether", async () => {
+    const { user } = await startEditing();
+    const at = (name: string) => {
+      const box = card(name).querySelector(".topo-card");
+
+      return { x: Number(box?.getAttribute("x")), y: Number(box?.getAttribute("y")) };
+    };
+    const catalogAt = at("catalog-api");
+    const sqlAt = at("sql-01");
+
+    await user.click(card("catalog-api"));
+    await user.keyboard("{Shift>}");
+    await user.click(card("sql-01"));
+    await user.keyboard("{/Shift}");
+    fireEvent.pointerDown(card("sql-01"), { button: 0, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(window, { clientX: 140, clientY: 160 });
+    fireEvent.pointerUp(window, { clientX: 140, clientY: 160 });
+
+    expect(at("catalog-api")).toEqual({ x: catalogAt.x + 40, y: catalogAt.y + 60 });
+    expect(at("sql-01")).toEqual({ x: sqlAt.x + 40, y: sqlAt.y + 60 });
+    expect(screen.getByRole("heading", { name: "2 blocks selected" })).toBeInTheDocument();
+
+    // The arrow keys move them together too, and one Undo takes back the whole move.
+    card("sql-01").focus();
+    await user.keyboard("{Shift>}{ArrowLeft}{/Shift}");
+    expect(at("catalog-api")).toEqual({ x: catalogAt.x + 39, y: catalogAt.y + 60 });
+    expect(at("sql-01")).toEqual({ x: sqlAt.x + 39, y: sqlAt.y + 60 });
+    await user.click(within(bar()).getByRole("button", { name: "Undo" }));
+    await user.click(within(bar()).getByRole("button", { name: "Undo" }));
+    expect(at("catalog-api")).toEqual(catalogAt);
+    expect(at("sql-01")).toEqual(sqlAt);
+  });
+
+  it("TopologyMap_DragTheCorner_ResizesTheSelectedBlockWithinItsLimits", async () => {
+    const { user, container } = await startEditing();
+    const sizeOf = () => {
+      const box = card("catalog-api").querySelector(".topo-card");
+
+      return { width: Number(box?.getAttribute("width")), height: Number(box?.getAttribute("height")) };
+    };
+
+    await user.click(card("catalog-api"));
+    const corner = container.querySelector(`[data-resize="${shopNodes.catalog.id}"]`) as Element;
+    fireEvent.pointerDown(corner, { button: 0, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(window, { clientX: 160, clientY: 130 });
+    fireEvent.pointerUp(window, { clientX: 160, clientY: 130 });
+
+    // The card grows by the drag, stays selected, and says its size beside Default size (VEY-169).
+    expect(sizeOf()).toEqual({ width: 188, height: 92 });
+    expect(screen.getByRole("heading", { name: "catalog-api" })).toBeInTheDocument();
+    expect(screen.getByText("188 × 92")).toBeInTheDocument();
+
+    // Alt and the arrow keys resize it from the keyboard; it never grows past its largest.
+    card("catalog-api").focus();
+    await user.keyboard("{Alt>}{ArrowRight}{/Alt}");
+    expect(sizeOf()).toEqual({ width: 198, height: 92 });
+    fireEvent.pointerDown(container.querySelector(`[data-resize="${shopNodes.catalog.id}"]`) as Element, {
+      button: 0,
+      clientX: 100,
+      clientY: 100,
+    });
+    fireEvent.pointerMove(window, { clientX: 2000, clientY: 2000 });
+    fireEvent.pointerUp(window, { clientX: 2000, clientY: 2000 });
+    expect(sizeOf()).toEqual({ width: 480, height: 240 });
+
+    await user.click(within(bar()).getByRole("button", { name: "Save" }));
+    expect(vi.mocked(api.saveTopologyCatalog).mock.calls[0]?.[0].nodes).toContainEqual(
+      expect.objectContaining({ id: shopNodes.catalog.id, size: { width: 480, height: 240 } }),
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Edit topology" }));
+    await user.click(card("catalog-api"));
+    await user.click(screen.getByRole("button", { name: "Default size" }));
+    expect(sizeOf()).toEqual({ width: 128, height: 62 });
+  });
+
+  it("TopologyMap_Arrange_LaysTheMapOutAgainAsOneChange_AndAutomaticUnpinsIt", async () => {
+    const { user } = await startEditing();
+    const top = (name: string) => Number(card(name).querySelector(".topo-card")?.getAttribute("y"));
+
+    await user.click(within(bar()).getByRole("button", { name: "Arrange" }));
+    const menu = screen.getByRole("menu", { name: "Arrange the map" });
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((item) => item.querySelector("strong")?.textContent),
+    ).toEqual(["Automatic", "Waterfall", "Star", "Grid"]);
+    await user.click(within(menu).getByRole("menuitem", { name: /^Waterfall/ }));
+
+    // Callers above what they call, every block pinned, the menu closed, and one change to undo (VEY-169).
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(top("shop-web")).toBeLessThan(top("storefront-api"));
+    expect(top("storefront-api")).toBeLessThan(top("catalog-api"));
+    expect(card("catalog-api").querySelector(".topo-pin")).not.toBeNull();
+    expect(within(bar()).getByText("1 change")).toBeInTheDocument();
+
+    await user.click(within(bar()).getByRole("button", { name: "Arrange" }));
+    await user.click(screen.getByRole("menuitem", { name: /^Automatic/ }));
+    expect(card("catalog-api").querySelector(".topo-pin")).toBeNull();
+
+    // Escape closes the menu and gives the focus back to its button.
+    await user.click(within(bar()).getByRole("button", { name: "Arrange" }));
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(within(bar()).getByRole("button", { name: "Arrange" })).toHaveFocus();
+  });
+
   it("TopologyMap_Unpin_PutsTheBlockBackInTheLayout", async () => {
     const { user } = await startEditing();
 

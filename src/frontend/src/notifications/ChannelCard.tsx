@@ -2,7 +2,9 @@ import { useState } from "react";
 
 import { api } from "../api/client";
 import type { EmailServer, NotificationChannel } from "../api/types";
-import { formatClock } from "../logs/format";
+import { formatClock, formatCount } from "../logs/format";
+import { localDayName } from "../time/zone";
+import { TimeChart } from "../ui/instruments";
 import { useAdminOnly } from "../session/useAdminOnly";
 import { activitySummary, channelTarget, lastTry, testOutcome, toggledInput } from "./channelFormat";
 import { ChannelIcon } from "./ChannelIcon";
@@ -26,6 +28,11 @@ function sentence(text: string | null): string {
   return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
 }
 
+/** A day's noon, where its bar sits, so the axis names the day on any calendar near the server's. */
+function noonOf(day: string): string {
+  return `${day}T12:00:00.000Z`;
+}
+
 /** The message of anything thrown. */
 function messageOf(failure: unknown): string {
   return failure instanceof Error ? failure.message : String(failure);
@@ -44,7 +51,6 @@ export function ChannelCard({ channel, emailServer, onEdit, onChanged }: Channel
   const { activity } = channel;
   const failing = activity.lastError !== null;
   const noServer = channel.kind === "Email" && !emailServer.configured;
-  const most = Math.max(1, ...activity.days.map((day) => day.sent + day.failed));
   const last = lastTry(channel);
 
   async function act(action: () => Promise<void>) {
@@ -139,20 +145,37 @@ export function ChannelCard({ channel, emailServer, onEdit, onChanged }: Channel
       {!channel.enabled && <p className="channel-off">Switched off. Nothing is sent while it is off.</p>}
 
       <div className="activity">
-        <ol className="activity-bars" aria-label={`${activitySummary(channel)}, per day`}>
-          {activity.days.map((day) => (
-            <li key={day.day} title={`${day.day}: ${day.sent} sent, ${day.failed} failed`}>
-              {day.sent + day.failed === 0 ? (
-                <i className="empty" />
-              ) : (
-                <>
-                  {day.failed > 0 && <i className="failed" style={{ height: `${(day.failed / most) * 100}%` }} />}
-                  {day.sent > 0 && <i className="sent" style={{ height: `${(day.sent / most) * 100}%` }} />}
-                </>
-              )}
-            </li>
-          ))}
-        </ol>
+        <TimeChart
+          title={`${activitySummary(channel)}, per day`}
+          kind="bars"
+          format={formatCount}
+          height={72}
+          series={[
+            {
+              name: "Sent",
+              color: "color-mix(in srgb, var(--ok-fg) 60%, transparent)",
+              latest: activity.sent,
+              points: activity.days.map((day) => ({ at: noonOf(day.day), value: day.sent })),
+            },
+            {
+              name: "Failed",
+              color: "var(--error-fg)",
+              latest: activity.failed,
+              points: activity.days.map((day) => ({ at: noonOf(day.day), value: day.failed })),
+            },
+          ]}
+          momentWords={(moment) => {
+            const day = activity.days.find((one) => noonOf(one.day) === moment.at);
+
+            return day
+              ? `${localDayName(day.day, new Date())}: ${day.sent} sent, ${day.failed} failed`
+              : moment.at.slice(0, 10);
+          }}
+          moment={(moment) => ({
+            href: `/alerts?day=${moment.at.slice(0, 10)}`,
+            says: "Click to list the alerts of that day",
+          })}
+        />
         <p className="activity-line">
           <span>{activitySummary(channel)}</span>
           {last && <b>{last}</b>}

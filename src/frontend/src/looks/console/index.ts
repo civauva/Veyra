@@ -5,9 +5,17 @@ import { consoleNav } from "./nav";
 import { Shell } from "./Shell";
 
 /**
+ * Explore, one component for its three tabs, so switching tabs keeps the screen instead of loading it again (ADR 0058).
+ */
+const explore = lazyScreen(
+  () => import("./explore/ConsoleExplore"),
+  (module) => module.ConsoleExplore,
+);
+
+/**
  * Console: a dense operations console (VEY-69), the menu grouped by what people do, with the Overview as its home and
- * a Log explorer (VEY-74), a SQL Server screen (VEY-75), jobs and pipelines (ADR 0027), integrations with their wizard
- * and package page (ADR 0028), Alerts and an alert, Traces and a trace, Metrics, and Settings of its own (ADR 0029),
+ * Explore with its Logs, Traces, and Metrics tabs (ADR 0058), a SQL Server screen (VEY-75), jobs and pipelines (ADR 0027), integrations with their wizard
+ * and package page (ADR 0028), Alerts and an alert, a trace, and Settings of its own (ADR 0029),
  * without Forecast's weather. It is the default look. Every screen but the home loads when first opened (VEY-119).
  */
 export const consoleLook: Look = {
@@ -17,21 +25,18 @@ export const consoleLook: Look = {
   nav: consoleNav,
   screens: {
     home: OverviewScreen,
-    logs: lazyScreen(
-      () => import("./ConsoleLogs"),
-      (module) => module.ConsoleLogs,
-    ),
-    traces: lazyScreen(
-      () => import("./traces/ConsoleTraces"),
-      (module) => module.ConsoleTraces,
-    ),
+    // Logs, Traces, and Metrics are the tabs of one Explore screen (ADR 0058).
+    logs: explore,
+    traces: explore,
     trace: lazyScreen(
       () => import("./traces/ConsoleTrace"),
       (module) => module.ConsoleTrace,
     ),
-    metrics: lazyScreen(
-      () => import("./metrics/ConsoleMetrics"),
-      (module) => module.ConsoleMetrics,
+    metrics: explore,
+    // The menu lists hosts and containers apart (ADR 0058); the Forecast look keeps them in one list.
+    hosts: lazyScreen(
+      () => import("../../resources/HostsScreen"),
+      (module) => module.HostsOnlyScreen,
     ),
     database: lazyScreen(
       () => import("./database/ConsoleDatabase"),

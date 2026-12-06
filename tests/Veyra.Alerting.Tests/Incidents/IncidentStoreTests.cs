@@ -290,6 +290,47 @@ public class IncidentStoreTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task GetAsync_AsIncidentReader_CarriesItsTitleAndWhoAcknowledgedIt()
+    {
+        await using var database = await AlertingDatabase.CreateAsync(postgres);
+        var (alerts, incidents) = Stores(database);
+        await alerts.InsertAsync(ErrorRate("orders", _noon), CancellationToken.None);
+        var id = Assert.Single((await incidents.ListPageAsync(Everything(), default)).Items).Id;
+        await incidents.AcknowledgeAsync(id, null, "Ana", _noon.AddMinutes(2), default);
+
+        var read = await ((IIncidentReader)incidents).GetAsync(id, default);
+
+        Assert.Equal(
+            ("orders logs 2% errors", _noon.AddMinutes(2), "Ana", "acknowledged"),
+            (read!.Title, read.AcknowledgedAt, read.AcknowledgedBy, read.State));
+    }
+
+    [Fact]
+    public async Task ListOpenMembersAsync_TellsTheIncidentOfEachAlertOfAnIncidentNotResolved()
+    {
+        await using var database = await AlertingDatabase.CreateAsync(postgres);
+        var (alerts, incidents) = Stores(database);
+        var disk = Disk("web-01", _noon);
+        var container = Container("shop-api", "web-01", _noon.AddMinutes(1));
+        var orders = ErrorRate("orders", _noon);
+        await alerts.InsertAsync(disk, CancellationToken.None);
+        await alerts.InsertAsync(container, CancellationToken.None);
+        await alerts.InsertAsync(orders, CancellationToken.None);
+        await alerts.ResolveAsync(orders.Id, 0, _noon.AddMinutes(5), CancellationToken.None);
+        var hosts = (await alerts.ListForIncidentsAsync(
+                [.. (await incidents.ListPageAsync(Everything(), default)).Items.Select(incident => incident.Id)],
+                default))
+            .Single(member => member.Entry.Alert.Id == disk.Id)
+            .IncidentId;
+
+        var members = await ((IIncidentReader)incidents).ListOpenMembersAsync(default);
+
+        Assert.Equal(
+            [(disk.Id, hosts), (container.Id, hosts)],
+            members.OrderBy(member => member.Key == container.Id).Select(member => (member.Key, member.Value)));
+    }
+
+    [Fact]
     public async Task ListPageAsync_OfAlerts_TellsTheIncidentOfEach()
     {
         await using var database = await AlertingDatabase.CreateAsync(postgres);

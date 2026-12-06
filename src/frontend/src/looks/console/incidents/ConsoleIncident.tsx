@@ -1,31 +1,55 @@
-import { useRef, type ReactNode } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Suspense, useId, useRef, type ComponentType, type ReactNode } from "react";
+import { Link, useNavigate, useParams, useSearchParams, type NavigateFunction, type Params } from "react-router";
 
+import { screenOf } from "../../../app/look";
+import { routeById } from "../../../app/routes";
 import { blockLink } from "../../../alerts/alertFigures";
 import { alertFixPath } from "../../../alerts/rulePath";
-
-import { headlineParts } from "../../../alerts/headlineParts";
 import { ruleGuidance } from "../../../alerts/ruleGuidance";
 import { alertTitle, formatMeasure, formatThreshold, ruleName } from "../../../alerts/ruleWords";
-import type { AlertBlock, IncidentChart, IncidentContext, IncidentDetails } from "../../../api/types";
+import type {
+  AlertBlock,
+  IncidentChart,
+  IncidentContext,
+  IncidentDetails,
+  IncidentSummary,
+  IncidentThing,
+} from "../../../api/types";
 import { formatBytes } from "../../../home/homeFormat";
+import {
+  areaLabel,
+  IncidentNow,
+  IncidentRow,
+  IncidentStrip,
+  IncidentTimelineShort,
+} from "../../../incidents/IncidentParts";
+import {
+  incidentPath,
+  incidentTime,
+  openIncidentPart,
+  thingHeadline,
+  thingKey,
+} from "../../../incidents/incidentShape";
 import { momentWords, useMayAcknowledge } from "../../../incidents/incidentWords";
 import { useIncident } from "../../../incidents/useIncidents";
 import { formatClock, formatTime } from "../../../logs/format";
 import { levelName } from "../../../logs/levelWords";
-import { showPart } from "../../../metrics/database/drill";
 import { LineChart } from "../../../metrics/LineChart";
+import { readThingId, thingAddress, type ThingRef } from "../../../things/thingId";
+import { exploreWith } from "../../../explore/exploreAddress";
+import { carryTime } from "../../../time/carryTime";
+import { Embedded } from "../../../ui/embedded";
 import { FixSteps } from "../../../ui/FixSteps";
 import { HelpTip } from "../../../ui/HelpTip";
-import { ScreenBar } from "../../../ui/ScreenBar";
-import { SubjectTitle } from "../SubjectTitle";
-import { BlockArt } from "../../../ui/BlockArt";
+import { ScreenBar, type Crumb } from "../../../ui/ScreenBar";
 import { useHashPulse } from "../../../ui/useHashPulse";
 import { useViewMode } from "../../../ui/ViewToggle";
+import { consoleLook } from "..";
 import { SqlFigure, stepWords, timeWords } from "../database/sqlParts";
 import "./consoleIncidents.css";
 import { HiddenValue, SensitiveText } from "../../../ui/HiddenValue";
 import { isHidden } from "../../../ui/hidden";
+import { BusyBox } from "../../../ui/BusyBox";
 
 /** One moment of the merged timeline. */
 interface Moment {
@@ -37,18 +61,30 @@ interface Moment {
   tag: string;
 }
 
+/** The screens that draw each kind of thing's own page in Console and City, by its route. */
+const thingPages: Record<string, ComponentType> = {
+  service: screenOf(consoleLook, routeById("service")),
+  host: screenOf(consoleLook, routeById("host")),
+  database: screenOf(consoleLook, routeById("database")),
+  container: screenOf(consoleLook, routeById("container")),
+  check: screenOf(consoleLook, routeById("uptime-check")),
+};
+
 /**
- * Console's incident (VEY-76, reference screenshot 7, ADR 0026): its state with Acknowledge and the runbook, the
- * figures, the execution path that failed and its exception, one timeline across signals, the charts and logs of the
- * affected blocks, and what to check, from the rules' own guidance.
+ * Console's incident (ADR 0026), in the shape of a thing's page (ADR 0058): its row with Acknowledge and the runbook,
+ * its strip of Now, the things in it with the likely cause first, and Timeline, and the one part the address opens
+ * under the strip. Now says what spreads where in one sentence, with one chart and how it spreads; Advanced adds the
+ * figures, the failing path, every chart and log, and what to check. A thing opens the area its alert is about, drawn
+ * by the thing's own page. Console and City share it.
  */
 export function ConsoleIncident() {
   const navigate = useNavigate();
   const [viewMode] = useViewMode();
-  const { id = "" } = useParams();
+  const { id = "", part, name } = useParams();
   const view = useIncident(id);
   const mayAcknowledge = useMayAcknowledge();
   const details = view.details;
+  const summary = view.summary;
 
   if (view.notFound) {
     return (
@@ -63,79 +99,83 @@ export function ConsoleIncident() {
     return (
       <main className="cn-screen in">
         <ScreenBar trail={[{ label: "Incidents", to: "/incidents" }, { label: "…" }]} />
-        <p className="cn-empty">
-          {view.error ? `Could not read the incident: ${view.error}` : "Reading the incident…"}
-        </p>
+        {view.error ? (
+          <p className="cn-empty">Could not read the incident: {view.error}</p>
+        ) : (
+          <BusyBox message="Reading the incident…" />
+        )}
       </main>
     );
   }
 
-  const { incident, figures } = details;
-  const leading = details.alerts.find((alert) => alert.id === figures.leading.alertId) ?? details.alerts[0];
-  const runbook = details.runbooks.find((one) => one.rule === figures.leading.rule) ?? details.runbooks[0];
-  const ongoing = incident.state !== "resolved";
+  const { incident } = details;
+  const open = openIncidentPart(summary, part, name);
+  const cause = summary?.things[0];
+  const runbook =
+    details.runbooks.find((one) => one.rule === cause?.rule) ??
+    details.runbooks.find((one) => one.rule === details.figures.leading.rule) ??
+    details.runbooks[0] ??
+    null;
+  const trail: Crumb[] = [
+    { label: "Incidents", to: "/incidents" },
+    open.kind === "now" ? { label: incident.key } : { label: incident.key, to: incidentPath(id) },
+    ...(open.kind === "thing" ? [{ label: open.thing.label }] : []),
+    ...(open.kind === "timeline" ? [{ label: "Timeline" }] : []),
+  ];
 
   return (
     <main className="cn-screen in" data-view={viewMode}>
-      <ScreenBar trail={[{ label: "Incidents", to: "/incidents" }, { label: incident.key }]} view />
-      <div className="cn-head cn-head-art">
-        <BlockArt
-          kind="incident"
-          tone={!ongoing ? "ok" : incident.severity === "Warning" ? "bad" : "warn"}
-          size="medium"
-        />
-        <div>
-          {incident.blocks[0] ? (
-            <SubjectTitle
-              parts={headlineParts(incident.title, incident.blocks[0])}
-              resolved={!ongoing}
-              open={{
-                words: `${incident.severity} · ${incident.state === "acknowledged" ? "acknowledged" : "ongoing"}`,
-                tone: incident.severity === "Warning" ? "bad" : "warn",
-              }}
-            />
-          ) : (
-            <h1>{incident.title}</h1>
-          )}
-          {/* Two lines in the head, beside its drawing; the key and the blocks are for Advanced (VEY-90). */}
-          <p className="advanced-only">
-            <span className="mono">{incident.key}</span> · {incident.alertCount}{" "}
-            {incident.alertCount === 1 ? "alert" : "alerts"} on {incident.blocks.map((block) => block.name).join(", ")}{" "}
-            · opened {formatClock(incident.openedAt)}
-            {incident.acknowledgedBy ? ` · acknowledged by ${incident.acknowledgedBy}` : ""}
-          </p>
-        </div>
-        <div className="cn-head-actions">
-          {mayAcknowledge && ongoing && (
-            <button
-              type="button"
-              className="cn-button"
-              disabled={view.saving}
-              onClick={() => view.setAcknowledged(incident.state !== "acknowledged")}
-            >
-              {incident.state === "acknowledged" ? "Take back" : "Acknowledge"}
-            </button>
-          )}
-          {runbook ? (
-            <a className="cn-button primary" href={runbook.url} target="_blank" rel="noreferrer noopener">
-              View runbook →
-            </a>
-          ) : (
-            <Link className="cn-button primary" to="#fix">
-              How to fix →
-            </Link>
-          )}
-        </div>
-      </div>
+      <ScreenBar trail={trail} view />
+      <IncidentRow
+        incident={incident}
+        openSeconds={details.figures.durationSeconds}
+        summary={summary}
+        runbook={runbook}
+        mayAcknowledge={mayAcknowledge}
+        saving={view.saving}
+        onAcknowledge={view.setAcknowledged}
+      />
       {view.error && (
         <p className="cn-error" role="alert">
           {view.error}
         </p>
       )}
+      <IncidentStrip id={id} summary={summary} open={open} />
 
-      <section className="sq-figures in-figures" aria-label="Figures">
+      {open.kind === "now" && (
+        <NowPart details={details} summary={summary} context={view.context} navigate={navigate} />
+      )}
+      {open.kind === "thing" && <ThingPart thing={open.thing} summary={summary} />}
+      {open.kind === "timeline" && <TimelinePart details={details} summary={summary} context={view.context} />}
+    </main>
+  );
+}
+
+/**
+ * Now: the sentence, the chart of the things together, and how it spreads; Advanced adds the figures, the failing path,
+ * every chart and log of the things, and what to check for each rule.
+ */
+function NowPart({
+  details,
+  summary,
+  context,
+  navigate,
+}: {
+  details: IncidentDetails;
+  summary: IncidentSummary | null;
+  context: IncidentContext | null;
+  navigate: NavigateFunction;
+}) {
+  const { incident, figures } = details;
+  const leading = details.alerts.find((alert) => alert.id === figures.leading.alertId) ?? details.alerts[0];
+  const ongoing = incident.state !== "resolved";
+
+  return (
+    <>
+      {summary ? <IncidentNow summary={summary} context={context} /> : <BusyBox message="Reading what is in it…" />}
+
+      <section className="sq-figures in-figures advanced-only" aria-label="Figures">
         <SqlFigure
-          advanced
           label="First detected"
           value={formatClock(figures.firstDetectedAt)}
           detail={`${timeWords(figures.durationSeconds)} ${ongoing ? "ago" : "long"}`}
@@ -159,12 +199,11 @@ export function ConsoleIncident() {
           onOpen={incident.blocks[0] ? () => void navigate(blockLink(incident.blocks[0] as AlertBlock).to) : undefined}
         />
         <SqlFigure
-          advanced
           label="Alerts"
           value={incident.alertCount}
           detail={`${details.alerts.filter((alert) => alert.resolvedAt === null).length} still open`}
-          help="Alerts grouped into this incident because they hit related blocks within minutes of each other."
-          onOpen={() => showPart("in-timeline-card")}
+          help="Alerts grouped into this incident because they hit related blocks within minutes of each other. Timeline lists every one."
+          onOpen={() => void navigate(incidentPath(incident.id, "timeline"))}
         />
         <SqlFigure
           label="Duration"
@@ -173,37 +212,176 @@ export function ConsoleIncident() {
           help="From the first alert opening to the last one resolving, or to now."
         />
         <SqlFigure
-          advanced
           label="Notified"
           value={new Set(details.timeline.flatMap((moment) => moment.deliveries.map((one) => one.channelName))).size}
           detail="channels told"
-          help="The notification channels told about the incident's alerts. Each delivery shows on the timeline."
+          help="The notification channels told about the incident's alerts. Timeline shows each delivery."
+          onOpen={() => void navigate(incidentPath(incident.id, "timeline"))}
         />
       </section>
 
-      <div className="sq-row sq-row-main">
-        <PathAndException context={view.context} />
-        {/* The timeline and the logs are for the Advanced view; Simple keeps what failed and how to fix it (VEY-88). */}
-        <div className="advanced-only">
-          <Timeline details={details} context={view.context} />
-        </div>
+      <div className="sq-row sq-row-main advanced-only">
+        <PathAndException context={context} />
+        <Investigation details={details} context={context} />
       </div>
 
-      {view.context && view.context.charts.length > 0 && (
-        <div className="in-charts">
-          {view.context.charts.map((chart, index) => (
+      {context && context.charts.length > 0 && (
+        <div className="in-charts advanced-only">
+          {context.charts.map((chart, index) => (
             <ChartCard key={index} chart={chart} />
           ))}
         </div>
       )}
 
-      <div className="sq-row sq-row-main">
-        <div className="advanced-only">
-          <Logs context={view.context} />
-        </div>
-        <Investigation details={details} context={view.context} />
+      <div className="advanced-only">
+        <Logs context={context} />
       </div>
-    </main>
+    </>
+  );
+}
+
+/**
+ * The address a thing's own page reads, opened at the area its alert is about.
+ *
+ * @param thing - The thing, as its id names it.
+ * @param area - The area its alert is about; `now` opens the page's first area.
+ * @returns The parts of the address, by the names of the page's route.
+ */
+function pageParams(thing: ThingRef, area: string): Params<string> {
+  const opened = area === "now" ? undefined : area;
+
+  switch (thing.kind) {
+    case "service":
+      return { service: thing.name, area: opened, environment: thing.environment || undefined };
+    case "database": {
+      const [engine = "", ...server] = thing.name.split(" ");
+
+      return { engine, server: server.join(" "), area: opened };
+    }
+    case "container": {
+      // A container's id names it with its host; the server gives one without its host no page.
+      const slash = thing.name.indexOf("/");
+
+      return slash > 0
+        ? { host: thing.name.slice(0, slash), name: thing.name.slice(slash + 1), area: opened }
+        : { name: thing.name, area: opened };
+    }
+    case "check":
+      return { id: thing.name, area: opened };
+    default:
+      return { host: thing.name, area: opened };
+  }
+}
+
+/**
+ * A thing opened under the strip (ADR 0058): the area its alert is about, drawn by the thing's own page, so it reads as
+ * it does there, with that page one click further, in the thing's environment and the incident's time.
+ *
+ * @param props.thing - The thing.
+ * @param props.summary - The incident's summary, whose time a resolved incident's links carry.
+ */
+function ThingPart({ thing, summary }: { thing: IncidentThing; summary: IncidentSummary | null }) {
+  const [params] = useSearchParams();
+  const titleId = useId();
+  const ref = thing.id ? readThingId(thing.id) : null;
+  const Page = ref && thing.opens ? thingPages[thing.kind] : undefined;
+  const page = ref ? thingAddress(ref, thing.area === "now" ? undefined : thing.area) : null;
+  const tone = thing.health === "Warning" ? "bad" : thing.health === "Caution" ? "warn" : "ok";
+  const area = areaLabel(thing.area);
+
+  return (
+    <section className="inc-thing" aria-labelledby={titleId}>
+      <header className="inc-thing-head">
+        <span className={`inc-chip ${tone}`}>{area}</span>
+        <div>
+          <h2 id={titleId}>{thingHeadline(thing)}</h2>
+          <p className="inc-muted">
+            {thing.label}&apos;s {area} area, as on its own page{thing.cause ? " · the likely cause" : ""}{" "}
+            <HelpTip label={`${thing.label} in the incident`}>
+              The area of {thing.label}&apos;s page its alert is about, drawn as its own page draws it, with the same
+              range. Its page holds every area; The alert says what the alert means and how to fix it.
+            </HelpTip>
+          </p>
+        </div>
+        <div className="inc-thing-links">
+          {Page && page && (
+            <Link className="inc-button primary" to={carryTime(page, incidentTime(summary, params))}>
+              {thing.label}&apos;s page ›
+            </Link>
+          )}
+          <Link className="inc-button" to={alertFixPath(thing.alertId)}>
+            The alert ›
+          </Link>
+        </div>
+      </header>
+      {Page && ref ? (
+        <div className="inc-thing-page">
+          <Embedded key={thingKey(thing)} params={pageParams(ref, thing.area)}>
+            <Suspense fallback={<BusyBox message={`Opening ${thing.label}…`} />}>
+              <Page />
+            </Suspense>
+          </Embedded>
+        </div>
+      ) : (
+        <p className="inc-muted">
+          {!ref || thing.opens
+            ? `${thing.label} has no page of its own; its alert says what happened and how to fix it.`
+            : `Your teams do not let you see ${thing.label}; its alert says what happened and how to fix it.`}
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** Timeline: the short story in Simple; Advanced adds every moment, notification, signal, and alert. */
+function TimelinePart({
+  details,
+  summary,
+  context,
+}: {
+  details: IncidentDetails;
+  summary: IncidentSummary | null;
+  context: IncidentContext | null;
+}) {
+  return (
+    <>
+      {summary ? <IncidentTimelineShort summary={summary} /> : <BusyBox message="Reading what happened…" />}
+      <div className="sq-row sq-row-main advanced-only">
+        <Timeline details={details} context={context} />
+        <EveryAlert details={details} />
+      </div>
+    </>
+  );
+}
+
+/** Every alert of the incident, each opening its own page with what it means and how to fix it. */
+function EveryAlert({ details }: { details: IncidentDetails }) {
+  return (
+    <section className="cn-card" aria-labelledby="in-alerts">
+      <header>
+        <h2 id="in-alerts">Every alert</h2>
+        <HelpTip label="Every alert">
+          The alerts grouped into the incident, in the order they opened. Each opens with what it means and how to fix
+          it.
+        </HelpTip>
+        <span className="cn-meta">{details.alerts.length}</span>
+      </header>
+      <ol className="in-alerts">
+        {details.alerts.map((alert) => (
+          <li key={alert.id}>
+            <span className="mono">{formatClock(alert.openedAt)}</span>
+            <Link to={alertFixPath(alert.id)}>
+              {alertTitle(alert.rule, alert.block, alert.value, alert.resolvedAt !== null)}
+            </Link>
+            <span
+              className={`cn-pill ${alert.resolvedAt !== null ? "ok" : alert.severity === "Warning" ? "bad" : "warn"}`}
+            >
+              {alert.resolvedAt !== null ? "Resolved" : alert.severity}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 
@@ -232,22 +410,21 @@ function PathAndException({ context }: { context: IncidentContext | null }) {
         ) : !path || path.steps.length === 0 ? (
           <p className="sq-muted">No trace or job run of the window shows the failing path.</p>
         ) : (
+          // One row per step down a rail, however many there are: a row of equal columns left a long path a few
+          // pixels a step, and its names and exceptions ran into each other (VEY-178).
           <ol className="in-path">
             {path.steps.map((step, index) => (
               <li key={index} className={step.status === "error" ? "bad" : step.status === "ok" ? "ok" : undefined}>
-                <b>
+                <b title={step.name}>
                   {step.status === "error" ? "× " : step.status === "ok" ? "✓ " : ""}
                   {step.name}
                 </b>
-                <span>
-                  {step.durationMs === null ? "" : stepWords(step.durationMs)}
-                  {step.detail && (
-                    <>
-                      {" · "}
-                      <SensitiveText value={step.detail} />
-                    </>
-                  )}
-                </span>
+                <span className="in-path-took">{step.durationMs === null ? "" : stepWords(step.durationMs)}</span>
+                {step.detail && (
+                  <span className="in-path-detail">
+                    <SensitiveText value={step.detail} />
+                  </span>
+                )}
                 {step.service && <small>{step.service}</small>}
               </li>
             ))}
@@ -392,6 +569,7 @@ function ChartCard({ chart }: { chart: IncidentChart }) {
 
 /** Warnings and errors from the affected blocks around the incident. */
 function Logs({ context }: { context: IncidentContext | null }) {
+  const [params] = useSearchParams();
   const logs = context?.logs;
 
   return (
@@ -439,7 +617,11 @@ function Logs({ context }: { context: IncidentContext | null }) {
                     <SensitiveText value={record.body} />
                   </td>
                   <td className="wide mono">
-                    {record.traceId ? <Link to={`/traces/${record.traceId}`}>{record.traceId.slice(0, 8)}</Link> : "—"}
+                    {record.traceId ? (
+                      <Link to={carryTime(`/traces/${record.traceId}`, params)}>{record.traceId.slice(0, 8)}</Link>
+                    ) : (
+                      "—"
+                    )}
                   </td>
                 </tr>
               ))}
@@ -450,10 +632,7 @@ function Logs({ context }: { context: IncidentContext | null }) {
       {logs && logs.query && context && (
         <footer>
           <span>From the affected blocks</span>
-          <Link
-            to={`/logs?${new URLSearchParams({ q: logs.query, from: context.from, to: context.to }).toString()}`}
-            className="link-button"
-          >
+          <Link to={exploreWith("logs", { q: logs.query, from: context.from, to: context.to })} className="link-button">
             Open in Logs →
           </Link>
         </footer>

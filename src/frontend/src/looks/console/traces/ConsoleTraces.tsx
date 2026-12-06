@@ -1,12 +1,14 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 
-import type { TraceItem, TraceService } from "../../../api/types";
+import type { TraceItem, TraceService, TracesSummary } from "../../../api/types";
+import { exploreQuery } from "../../../explore/exploreAddress";
 import { useShell } from "../../../app/shellContext";
-import { formatClock, formatCount, formatInstant } from "../../../logs/format";
+import { formatCount, formatInstant } from "../../../logs/format";
 import { termText } from "../../../logs/queryText";
+import { carryTime } from "../../../time/carryTime";
 import { changeTone, changeWords } from "../../../resources/resourceFormat";
-import { DurationChart, type PickedWindow } from "../../../traces/DurationChart";
+import { DurationChart } from "../../../traces/DurationChart";
 import {
   filtersFromSearch,
   filtersToSearch,
@@ -20,6 +22,7 @@ import {
 import { formatDuration } from "../../../traces/traceMath";
 import "../../../traces/traces.css";
 import {
+  boxWords,
   dayAndClock,
   durationChoices,
   failedShare,
@@ -32,82 +35,125 @@ import {
 import { useTraceList } from "../../../traces/useTraceList";
 import { TraceColumnHeader } from "./TraceColumnHeader";
 import { HelpTip } from "../../../ui/HelpTip";
+import { bandPick, PickChip, usePick } from "../../../ui/instruments";
 import { useSensitiveShown } from "../../../session/useSensitiveShown";
 import { showPart } from "../../../metrics/database/drill";
 import { ScreenBar } from "../../../ui/ScreenBar";
-import { useViewMode } from "../../../ui/ViewToggle";
+import { useKeptSimple, useViewMode } from "../../../ui/ViewToggle";
 import { SqlFigure } from "../database/sqlParts";
 import "./consoleTraces.css";
 
+/** How many traces the Simple view lists. */
+const shortList = 5;
+
 /** The order Console's trace list opens on: failed first, then the slowest (ADR 0029). */
 const consoleOrder: TraceOrder = "worst";
+
+/** Props for {@link ConsoleTraces}. */
+export interface ConsoleTracesProps {
+  /** Whether Explore draws the bar, the heading, and the query around it; false for a screen of its own. */
+  embedded?: boolean;
+  /** Explore's one sentence about the figures, drawn first; none outside Explore. */
+  sentence?(summary: TracesSummary | null, from: Date, to: Date): ReactNode;
+  /**
+   * Called with the figures as they arrive, so Explore's tab shows the count the list reads.
+   *
+   * @param summary - The figures, or null while they are read or when the read failed.
+   * @param failed - Whether the read failed, so the tab stops counting.
+   */
+  onSummary?(summary: TracesSummary | null, failed: boolean): void;
+}
 
 /**
  * Console's traces (VEY-79, ADR 0029): the window's figures, the filters as chips, the duration of every trace with
  * its p95, the slowest services, and the traces worst first. Every filter and the order are address parameters the
  * server applies; the figures and the ranking of the services come from the server. The time range is the top bar's.
+ * Inside Explore (ADR 0058) it leaves its bar to Explore, starts with Explore's sentence, takes Explore's query in
+ * `q`, and tells Explore its count.
+ *
+ * @param props - Whether it sits inside Explore, its sentence, and where its count goes.
  */
-export function ConsoleTraces() {
+export function ConsoleTraces({ embedded = false, sentence, onSummary }: ConsoleTracesProps) {
   const [params, setParams] = useSearchParams();
   const filters = filtersFromSearch(params, consoleOrder);
   const { status } = useShell();
-  const list = useTraceList(filters, status.environment, { summary: true, slowest: true });
-  const navigate = useNavigate();
   const [mode] = useViewMode();
   const advanced = mode === "advanced";
+  // A box drawn on the chart is a pick (ADR 0058): it narrows the list on the server and never the shared range. One
+  // drawn in another range leaves the address; a preset's window is placed at the time the page opened.
+  const [openedAt] = useState(() => new Date());
+  const shown = traceWindow(filters, openedAt);
+  const { pick, setPick, clear, asRange } = usePick(bandPick, "box", {
+    within: { from: shown.from.toISOString(), to: shown.to.toISOString() },
+  });
+  // Simple is short: the server lists the five worst, without the headings' filters or pages (ADR 0058).
+  const list = useTraceList(filters, status.environment, {
+    summary: true,
+    slowest: true,
+    limit: advanced ? undefined : shortList,
+    box: pick,
+  });
+  const navigate = useNavigate();
   const { from, to } = traceWindow(filters, list.now);
   const summary = list.summary;
   const p95 = list.durations?.p95Ms ?? null;
   const points = list.durations?.points ?? [];
-  const banded = filters.minMs !== null || filters.maxMs !== null;
-  const picked: PickedWindow | null =
-    filters.from && filters.to && banded
-      ? {
-          from: new Date(filters.from),
-          to: new Date(filters.to),
-          minMs: filters.minMs ?? 0,
-          maxMs: filters.maxMs ?? Math.max(...points.map((point) => point.durationMs), 1),
-        }
-      : null;
 
   function apply(next: TraceFilters) {
-    setParams(filtersToSearch(next, consoleOrder));
+    setParams((current) => {
+      const changed = filtersToSearch(next, consoleOrder);
+      const box = current.get("box");
+
+      // The box stays while other filters change; it leaves with the range, as usePick drops one outside it.
+      if (box !== null) {
+        changed.set("box", box);
+      }
+
+      return changed;
+    });
   }
 
   const service = filters.services[0] ?? null;
-  const logsOfServices = carryWindow(
-    service ? `/logs?${new URLSearchParams({ q: termText("service", service) }).toString()}` : "/logs",
-    params,
-  );
+  const logsOfServices = exploreQuery("logs", service ? termText("service", service) : "", params);
+
+  const failed = summary === null && list.error !== null;
+
+  useEffect(() => {
+    onSummary?.(summary, failed);
+  }, [onSummary, summary, failed]);
 
   return (
-    <main className="cn-screen sq tr" data-view={mode}>
-      <ScreenBar trail={[{ label: "Traces" }]} view />
-      <div className="cn-head">
-        <div>
-          <h1>
-            Traces
-            {summary && (summary.failed > 0 || summary.slow > 0) && (
-              <button
-                type="button"
-                className={summary.failed > 0 ? "cn-pill bad" : "cn-pill warn"}
-                onClick={() => apply({ ...filters, show: summary.failed > 0 ? "failed" : "slow" })}
-              >
-                {formatCount(summary.failed)} failed · {formatCount(summary.slow)} slow
-              </button>
-            )}
-          </h1>
-          <p>
-            Requests across services. Failed and slow traces first; every filter and the order are applied by the
-            server.
-          </p>
+    <TracesFrame embedded={embedded} mode={mode}>
+      {!embedded && <ScreenBar trail={[{ label: "Traces" }]} view />}
+      {embedded && sentence && <p className="ex-sentence">{sentence(summary, from, to)}</p>}
+      {/* Inside Explore its tabs lead to the logs, and the figures below say how many failed. */}
+      {!embedded && (
+        <div className="cn-head">
+          <div>
+            <h1>
+              Traces
+              {summary && (summary.failed > 0 || summary.slow > 0) && (
+                <button
+                  type="button"
+                  className={summary.failed > 0 ? "cn-pill bad" : "cn-pill warn"}
+                  onClick={() => apply({ ...filters, show: summary.failed > 0 ? "failed" : "slow" })}
+                >
+                  {formatCount(summary.failed)} failed · {formatCount(summary.slow)} slow
+                </button>
+              )}
+            </h1>
+            <p>
+              Requests across services. Failed and slow traces first; every filter and the order are applied by the
+              server.
+            </p>
+          </div>
+          <div className="cn-head-actions">
+            <Link className="cn-button" to={logsOfServices}>
+              {service ? `Logs of ${service}` : "Logs of these services"}
+            </Link>
+          </div>
         </div>
-        <div className="cn-head-actions">
-          <Link className="cn-button" to={logsOfServices}>
-            {service ? `Logs of ${service}` : "Logs of these services"}
-          </Link>
-        </div>
-      </div>
+      )}
 
       <section className="sq-figures sq-figures-five" aria-label="Figures">
         <SqlFigure
@@ -189,18 +235,8 @@ export function ConsoleTraces() {
               and slow trace and a sample of the rest. Drag a box to narrow the list to a time and a duration, or click
               a dot to open its trace.
             </HelpTip>
-            {picked ? (
-              <span className="cn-meta">
-                {formatClock(picked.from)}–{formatClock(picked.to)} · {formatDuration(picked.minMs)}–
-                {formatDuration(picked.maxMs)}{" "}
-                <button
-                  type="button"
-                  className="link-button"
-                  onClick={() => apply({ ...filters, from: null, to: null, minMs: null, maxMs: null })}
-                >
-                  Clear
-                </button>
-              </span>
+            {pick ? (
+              <PickChip label={boxWords(pick)} onClear={clear} onUseAsRange={asRange} />
             ) : (
               list.durations && <span className="cn-meta">{formatCount(list.durations.read)} traces read</span>
             )}
@@ -214,17 +250,9 @@ export function ConsoleTraces() {
               slow={list.durations?.slow ?? 0}
               from={from}
               to={to}
-              picked={picked}
-              onPick={(window) =>
-                apply({
-                  ...filters,
-                  from: window.from.toISOString(),
-                  to: window.to.toISOString(),
-                  minMs: window.minMs,
-                  maxMs: window.maxMs,
-                })
-              }
-              onOpen={(point) => void navigate(`/traces/${point.traceId}?at=${encodeURIComponent(point.start)}`)}
+              picked={pick}
+              onPick={setPick}
+              href={(point) => carryTime(`/traces/${point.traceId}?at=${encodeURIComponent(point.start)}`, params)}
             />
           </div>
           <ul className="tr-legend">
@@ -262,7 +290,27 @@ export function ConsoleTraces() {
         hasMore={list.hasOlder}
         loading={list.loading}
         onMore={list.loadOlder}
+        simple={!advanced}
       />
+    </TracesFrame>
+  );
+}
+
+/**
+ * The screen around the traces: a screen of its own, or a part of Explore's.
+ *
+ * @param props.embedded - Whether it sits inside Explore.
+ * @param props.mode - The view, for parts only Advanced shows.
+ * @param props.children - The traces.
+ */
+function TracesFrame({ embedded, mode, children }: { embedded: boolean; mode: string; children: ReactNode }) {
+  return embedded ? (
+    <section className="sq tr" aria-label="Traces">
+      {children}
+    </section>
+  ) : (
+    <main className="cn-screen sq tr" data-view={mode}>
+      {children}
     </main>
   );
 }
@@ -612,6 +660,8 @@ interface TraceListProps {
   loading: boolean;
   /** Loads the next page. */
   onMore: () => void;
+  /** Whether the Simple view shows the short list: plain headings, no pages, and the way to every trace. */
+  simple: boolean;
 }
 
 /** The list's columns, with their headings and the classes that hide the wide ones on a phone. */
@@ -629,7 +679,9 @@ const listColumns: { column: TraceColumn; label: string; className?: string }[] 
  * the server (VEY-165).
  */
 function TraceList(props: TraceListProps) {
-  const { items, p95Ms, total, newestRead, filters, services, onChange, hasMore, loading, onMore } = props;
+  const { items, p95Ms, total, newestRead, filters, services, onChange, hasMore, loading, onMore, simple } = props;
+  const [, setMode] = useViewMode();
+  const kept = useKeptSimple();
 
   return (
     <section className="cn-card" aria-labelledby="tr-list">
@@ -656,17 +708,23 @@ function TraceList(props: TraceListProps) {
         <table className="cn-table" aria-label="Traces">
           <thead>
             <tr>
-              {listColumns.map((one) => (
-                <TraceColumnHeader
-                  key={one.column}
-                  column={one.column}
-                  label={one.label}
-                  className={one.className}
-                  filters={filters}
-                  services={services}
-                  onChange={onChange}
-                />
-              ))}
+              {listColumns.map((one) =>
+                simple ? (
+                  <th key={one.column} scope="col" className={one.className}>
+                    {one.label}
+                  </th>
+                ) : (
+                  <TraceColumnHeader
+                    key={one.column}
+                    column={one.column}
+                    label={one.label}
+                    className={one.className}
+                    filters={filters}
+                    services={services}
+                    onChange={onChange}
+                  />
+                ),
+              )}
             </tr>
           </thead>
           <tbody>
@@ -693,7 +751,7 @@ function TraceList(props: TraceListProps) {
                     </Link>
                   </td>
                   <td className="wide">
-                    <Link className="cn-cell-link" to={`/metrics/services/${encodeURIComponent(item.service)}`}>
+                    <Link className="cn-cell-link" to={`/services/${encodeURIComponent(item.service)}`}>
                       {item.service}
                     </Link>
                   </td>
@@ -712,43 +770,32 @@ function TraceList(props: TraceListProps) {
           </tbody>
         </table>
       </div>
-      {items !== null && items.length > 0 && (
-        <footer>
-          <span>
-            {formatCount(items.length)}
-            {total !== null ? ` of ${formatCount(total)}` : ""}
-          </span>
-          {hasMore && (
-            <button type="button" className="link-button" disabled={loading} onClick={onMore}>
-              {loading ? "Loading…" : "Load more →"}
-            </button>
+      {simple
+        ? !kept &&
+          total !== null &&
+          items !== null &&
+          total > items.length && (
+            <footer>
+              <span>The rest, with the headings&apos; filters and every page, are in Advanced.</span>
+              <button type="button" className="link-button" onClick={() => setMode("advanced")}>
+                Every trace →
+              </button>
+            </footer>
+          )
+        : items !== null &&
+          items.length > 0 && (
+            <footer>
+              <span>
+                {formatCount(items.length)}
+                {total !== null ? ` of ${formatCount(total)}` : ""}
+              </span>
+              {hasMore && (
+                <button type="button" className="link-button" disabled={loading} onClick={onMore}>
+                  {loading ? "Loading…" : "Load more →"}
+                </button>
+              )}
+            </footer>
           )}
-        </footer>
-      )}
     </section>
   );
-}
-
-/**
- * A path with the range of the address added, keeping the query the path already has.
- *
- * @param path - The path, perhaps with a query.
- * @param current - The address's query parameters now.
- * @returns The path with the range.
- */
-function carryWindow(path: string, current: URLSearchParams): string {
-  const [base = path, query = ""] = path.split("?");
-  const merged = new URLSearchParams(query);
-
-  for (const key of ["range", "from", "to"]) {
-    const value = current.get(key);
-
-    if (value !== null) {
-      merged.set(key, value);
-    }
-  }
-
-  const search = merged.toString();
-
-  return search ? `${base}?${search}` : base;
 }

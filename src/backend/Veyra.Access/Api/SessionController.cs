@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
+using Veyra.Access.Pins;
 using Veyra.Access.SecondFactor;
 using Veyra.Access.Sessions;
 using Veyra.Access.Teams;
@@ -36,6 +37,8 @@ public sealed class SessionController : ControllerBase
 
     private readonly AccessCache _access;
 
+    private readonly PinStore _pins;
+
     internal SessionController(
         SignInService signIn,
         SessionService sessions,
@@ -44,9 +47,11 @@ public sealed class SessionController : ControllerBase
         UserStore store,
         IAntiforgery antiforgery,
         IOptionsMonitor<AccessOptions> options,
-        AccessCache access)
+        AccessCache access,
+        PinStore pins)
     {
         _access = access;
+        _pins = pins;
         _signIn = signIn;
         _sessions = sessions;
         _secondFactor = secondFactor;
@@ -201,10 +206,7 @@ public sealed class SessionController : ControllerBase
         var result = await _signIn.FinishAfterSetupAsync(user, SignInClient.From(HttpContext), cancellationToken);
         await BeginSessionAsync(result, cancellationToken);
 
-        return Ok(new SetupConfirmedResponse(AccessResponses.Session(
-            result.User!,
-            _options.CurrentValue,
-            await _access.ForAsync(result.User!, cancellationToken)), codes));
+        return Ok(new SetupConfirmedResponse(await SessionOfAsync(result.User!, cancellationToken), codes));
     }
 
     /// <summary>Returns the signed-in user.</summary>
@@ -227,16 +229,13 @@ public sealed class SessionController : ControllerBase
         // During View as the app shows the person previewed, and who previews them (ADR 0047).
         if (HttpCallerAccess.Preview(HttpContext) is { } preview)
         {
-            return Ok(AccessResponses.Session(
-                preview.Person,
-                _options.CurrentValue,
-                await _access.ForAsync(preview.Person, cancellationToken)) with
+            return Ok(await SessionOfAsync(preview.Person, cancellationToken) with
             {
                 PreviewBy = new PreviewByResponse(preview.Admin.Id, preview.Admin.DisplayName),
             });
         }
 
-        return Ok(AccessResponses.Session(user, _options.CurrentValue, await _access.ForAsync(user, cancellationToken)));
+        return Ok(await SessionOfAsync(user, cancellationToken));
     }
 
     /// <summary>Signs out: ends the session and removes the session cookie.</summary>
@@ -305,11 +304,16 @@ public sealed class SessionController : ControllerBase
     {
         await BeginSessionAsync(result, cancellationToken);
 
-        return Ok(AccessResponses.Session(
-            result.User!,
-            _options.CurrentValue,
-            await _access.ForAsync(result.User!, cancellationToken)));
+        return Ok(await SessionOfAsync(result.User!, cancellationToken));
     }
+
+    // The session answer for a person: their access and their pins as they are now.
+    private async Task<SessionResponse> SessionOfAsync(AccessUser user, CancellationToken cancellationToken) =>
+        AccessResponses.Session(
+            user,
+            _options.CurrentValue,
+            await _access.ForAsync(user, cancellationToken),
+            await _pins.ListAsync(user.Id, cancellationToken));
 
     // Records the session, replaces a pending cookie with the session cookie.
     private async Task BeginSessionAsync(SignInResult result, CancellationToken cancellationToken)

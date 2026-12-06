@@ -8,8 +8,10 @@ import { formatBytes, severityWord } from "../home/homeFormat";
 import { WeatherIcon } from "../home/WeatherIcon";
 import { formatClock, formatCount } from "../logs/format";
 import { defaultFilters, filtersToUrl, type TimeRange } from "../logs/logFilters";
+import { termText } from "../logs/queryText";
 import { HelpTip } from "../ui/HelpTip";
 import { alertScene, alertStory, atMoment, formatDuration, headline, isErrorRate, stateLine } from "./alertFormat";
+import { jobLink } from "./alertFigures";
 import { AlertGuidance } from "./AlertGuidance";
 import { AlertOutsideRange } from "./AlertOutsideRange";
 import { AlertTimeline } from "./AlertTimeline";
@@ -36,6 +38,7 @@ import { SlowRoutes } from "./SlowRoutes";
 import { TopErrors } from "./TopErrors";
 import { useAlertDetails } from "./useAlertDetails";
 import { localDay, shortDate, zoneLabel } from "../time/zone";
+import { exploreWith } from "../explore/exploreAddress";
 import { defaultTraceFilters, filtersToSearch, type TraceShow } from "../traces/traceFilters";
 import "../home/home.css";
 import "./alert.css";
@@ -122,7 +125,7 @@ export function AlertScreen() {
             <AlertTimeline alert={alert} />
             {(isErrorRate(alert) || alert.rule === "agent-loss") && <TopErrors alert={alert} />}
             {alert.disk && <HostDisks alert={alert} disk={alert.disk} />}
-            {alert.latency && <SlowRoutes latency={alert.latency} />}
+            {alert.latency && <SlowRoutes alert={alert} latency={alert.latency} />}
           </div>
         ) : (
           <p className="fine alert-advanced-note">{alert.block.kind === "database" ? databaseNote : advancedNote}</p>
@@ -158,8 +161,8 @@ function AlertHero({ alert }: { alert: AlertDetails }) {
 }
 
 /**
- * Where to look next: a service's error logs and failed traces, a slow service's metrics and slow traces, a host's
- * disks, a database server's queries, databases, and jobs.
+ * Where to look next: a service's error logs and failed traces, a slow service's metrics and slow traces, a failed
+ * job and its failed traces, a host's disks, a database server's queries, databases, and jobs.
  */
 function Onward({ alert }: { alert: AlertDetails }) {
   const name = alert.block.name;
@@ -180,7 +183,7 @@ function Onward({ alert }: { alert: AlertDetails }) {
         <Link className="step-button primary" to={containerPath(alert.block)}>
           Open {alert.block.part ? `${alert.block.part}'s containers` : "Metrics"}
         </Link>
-        <Link className="step-button" to={`/logs?${around}`}>
+        <Link className="step-button" to={exploreWith("logs", around)}>
           Its logs ± 1 minute around {formatClock(alert.openedAt)}
         </Link>
       </>
@@ -189,7 +192,7 @@ function Onward({ alert }: { alert: AlertDetails }) {
 
   if (alert.block.kind === "host") {
     return (
-      <Link className="step-button primary" to={`/metrics/hosts/${encodeURIComponent(name)}`}>
+      <Link className="step-button primary" to={`/hosts/${encodeURIComponent(name)}`}>
         Open {name}&apos;s metrics
       </Link>
     );
@@ -202,13 +205,13 @@ function Onward({ alert }: { alert: AlertDetails }) {
   if (alert.rule === "latency-p95") {
     return (
       <>
-        <Link className="step-button primary" to={`/metrics/services/${encodeURIComponent(name)}`}>
+        <Link className="step-button primary" to={`/services/${encodeURIComponent(name)}`}>
           Open {name}&apos;s metrics
         </Link>
         <Link className="step-button" to={tracesOf(alert, "slow")}>
           Its slow traces
         </Link>
-        <Link className="step-button" to={`/logs?${around}`}>
+        <Link className="step-button" to={exploreWith("logs", around)}>
           Its logs ± 1 minute around {formatClock(alert.openedAt)}
         </Link>
       </>
@@ -216,16 +219,33 @@ function Onward({ alert }: { alert: AlertDetails }) {
   }
 
   const logs = filtersToUrl({ ...defaultFilters, range, minimumSeverity: "Error", services: [name] });
+  const job = jobLink(alert);
+
+  if (job) {
+    return (
+      <>
+        <Link className="step-button primary" to={job.to}>
+          {job.label}
+        </Link>
+        <Link className="step-button" to={tracesOf(alert, "failed")}>
+          Its failed traces
+        </Link>
+        <Link className="step-button" to={exploreWith("logs", logs)}>
+          Its error logs
+        </Link>
+      </>
+    );
+  }
 
   return (
     <>
-      <Link className="step-button primary" to={`/logs?${logs}`}>
+      <Link className="step-button primary" to={exploreWith("logs", logs)}>
         Open its error logs
       </Link>
       <Link className="step-button" to={tracesOf(alert, "failed")}>
         Its failed traces
       </Link>
-      <Link className="step-button" to={`/logs?${around}`}>
+      <Link className="step-button" to={exploreWith("logs", around)}>
         ± 1 minute around {formatClock(alert.openedAt)}
       </Link>
     </>
@@ -242,12 +262,13 @@ function tracesOf(alert: AlertDetails, show: TraceShow): string {
   const search = filtersToSearch({
     ...defaultTraceFilters,
     show,
-    services: [alert.block.name],
+    // The service as a term of the query, so it stays when the tab switches and the counts agree (ADR 0058).
+    query: termText("service", alert.block.name),
     from: from.toISOString(),
     to: to.toISOString(),
   });
 
-  return `/traces?${search}`;
+  return exploreWith("traces", search);
 }
 
 /** Five numbers: now, the rule's own figure, the threshold, how long, and who was told. */
@@ -430,11 +451,6 @@ function AlertChart({ alert }: { alert: AlertDetails }) {
               The forecast runs on from now at the pace of the last day, to the day the disk is full.
             </HelpTip>
           </div>
-          <ul className="alert-legend" aria-hidden="true">
-            <li className="legend-disk">in use</li>
-            <li className="legend-forecast">forecast</li>
-            <li className="legend-warning">full</li>
-          </ul>
         </div>
         <AlertOutsideRange alert={alert} />
         <DiskChart alert={alert} disk={alert.disk} />
@@ -457,13 +473,6 @@ function AlertChart({ alert }: { alert: AlertDetails }) {
               The rule judges the p95 against the dashed caution and warning lines.
             </HelpTip>
           </div>
-          <ul className="chart-legend" aria-hidden="true">
-            <li className="legend-p95">p95</li>
-            <li className="legend-p50">p50</li>
-            <li className="legend-warning">warning {formatMeasure(alert.rule, alert.warningThreshold)}</li>
-            <li className="legend-caution">caution {formatMeasure(alert.rule, alert.cautionThreshold)}</li>
-            <li className="legend-records">requests</li>
-          </ul>
         </div>
         <AlertOutsideRange alert={alert} />
         <LatencyChart alert={alert} latency={alert.latency} />
@@ -490,12 +499,6 @@ function AlertChart({ alert }: { alert: AlertDetails }) {
             are the caution and warning thresholds.
           </HelpTip>
         </div>
-        <ul className="chart-legend" aria-hidden="true">
-          <li className="legend-rate">error rate</li>
-          <li className="legend-warning">warning {formatMeasure(alert.rule, alert.warningThreshold)}</li>
-          <li className="legend-caution">caution {formatMeasure(alert.rule, alert.cautionThreshold)}</li>
-          <li className="legend-records">records</li>
-        </ul>
       </div>
       <AlertOutsideRange alert={alert} />
       <ErrorRateChart alert={alert} />

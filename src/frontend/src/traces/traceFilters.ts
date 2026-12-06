@@ -1,4 +1,5 @@
 import type { AttributeFilter } from "../logs/logFilters";
+import type { BandPick } from "../ui/instruments";
 
 /** The time ranges offered as one-click choices, counted back from now. Traces keep 7 days (ADR 0014). */
 export const traceRanges = ["15m", "1h", "6h", "24h", "7d", "30d"] as const;
@@ -135,6 +136,11 @@ export interface TraceFilters {
   to: string | null;
   /** The order the server lists the traces in. */
   order: TraceOrder;
+  /**
+   * Explore's query (ADR 0058), `q` in the address, which the server parses and ANDs with the other filters; empty
+   * for none.
+   */
+  query: string;
 }
 
 /** The view a person sees first: the last 24 hours, as every screen opens (ADR 0022), every trace. */
@@ -151,6 +157,7 @@ export const defaultTraceFilters: TraceFilters = {
   from: null,
   to: null,
   order: "newest",
+  query: "",
 };
 
 /**
@@ -210,6 +217,7 @@ export function filtersFromSearch(params: URLSearchParams, order: TraceOrder = "
     from: picked ? from : null,
     to: picked ? to : null,
     order: isTraceOrder(named) ? named : order,
+    query: params.get("q") ?? "",
   };
 }
 
@@ -262,6 +270,10 @@ export function filtersToSearch(filters: TraceFilters, order: TraceOrder = "newe
 
   if (filters.order !== order) {
     params.set("order", filters.order);
+  }
+
+  if (filters.query.trim()) {
+    params.set("q", filters.query.trim());
   }
 
   return params;
@@ -332,9 +344,45 @@ export function filtersToApiParams(
 
   filters.attributes.forEach((attribute) => params.append("attribute", `${attribute.key}:${attribute.value}`));
 
+  if (filters.query.trim()) {
+    params.set("q", filters.query.trim());
+  }
+
   if (cursor) {
     params.set("cursor", cursor);
   }
+
+  return params;
+}
+
+/**
+ * The list's parameters narrowed to a box drawn on the duration chart (ADR 0058): its time span within the list's
+ * window, and its band of durations within the duration filter. The box is a pick: it narrows the list on the server
+ * and never the shared range, so the chart above keeps the whole range.
+ *
+ * @param params - The list's parameters, from {@link filtersToApiParams}.
+ * @param box - The box, or null when none is drawn.
+ * @returns The same parameters, narrowed to the box.
+ */
+export function narrowToBox(params: URLSearchParams, box: BandPick | null): URLSearchParams {
+  if (!box) {
+    return params;
+  }
+
+  const from = Math.max(Date.parse(params.get("from") ?? box.from), Date.parse(box.from));
+  const to = Math.min(Date.parse(params.get("to") ?? box.to), Date.parse(box.to));
+  // Whole milliseconds, rounded outward, so a trace on the box's edge stays in it.
+  const low = Math.max(Number(params.get("minDurationMs") ?? 0), Math.floor(box.low));
+  const high = Math.min(Number(params.get("maxDurationMs") ?? Infinity), Math.ceil(box.high));
+
+  params.set("from", new Date(from).toISOString());
+  params.set("to", new Date(to).toISOString());
+
+  if (low > 0) {
+    params.set("minDurationMs", String(low));
+  }
+
+  params.set("maxDurationMs", String(high));
 
   return params;
 }

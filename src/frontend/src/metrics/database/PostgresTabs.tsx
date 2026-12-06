@@ -1,35 +1,50 @@
-import type { ChartLine, DatabaseMetrics, DatabaseTable, HiddenRows } from "../../api/types";
+import { Link, useLocation, useSearchParams } from "react-router";
+
+import type { DatabaseMetrics, DatabasePart, DatabaseTable, HiddenRows } from "../../api/types";
 import { HelpTip } from "../../ui/HelpTip";
-import { LineChart } from "../LineChart";
+import { DataTable, RankedBars, TimeChart, type Lead, type RankedItem, type TableColumn } from "../../ui/instruments";
 import { formatAmount, formatRate, formatShare } from "../metricFormat";
 import { Ring } from "../Ring";
-import { Sparkline } from "../Sparkline";
-import { PanelHead, TileName } from "./helpNames";
+import { databaseRowId, showPart } from "./drill";
+import { FigureTile } from "./FigureTile";
+import { HashTarget, partHref } from "./HashTarget";
+import { PanelHead } from "./helpNames";
+import { areaHref } from "./leads";
 import { connectionsRatio, connectionsTone, formatRows, wraparoundTone } from "./postgres";
+import { seriesOf } from "./series";
 import { SystemHidden, SystemTag } from "./SystemFilter";
 import "./postgres.css";
 
 /** Props for {@link PostgresOverview} and {@link PostgresDatabases}. */
 export interface PostgresTabProps {
+  /** The engine, as `db.system.name` spells it. */
+  engine: string;
+  /** The server. */
+  server: string;
   /** The server's screen, from `GET /api/v1/metrics/databases/postgresql/{server}`. */
   database: DatabaseMetrics;
   /** Whether the Advanced view is on. */
   advanced: boolean;
 }
 
-/** Props for {@link PostgresOverview}. */
-export interface PostgresOverviewProps extends PostgresTabProps {
-  /** Opens the Databases tab, where the database closest to wraparound leads (VEY-62). */
-  onDatabases?: () => void;
+/** The IDs of the Advanced view's charts, which the figures that sum them up scroll to. */
+const connectionsPanel = "pg-connections-panel";
+const transactionsPanel = "pg-transactions-panel";
+
+/** A figure's lead to a chart on the screen: it scrolls there, gives it the focus, and pulses it (VEY-83). */
+function toChart(id: string): Lead {
+  return { onOpen: () => void showPart(id), says: "See them over the range" };
 }
 
 /**
  * A PostgreSQL server's Overview tab (VEY-33): its connections of the maximum and the database closest to transaction
  * ID wraparound as rings, then blocked sessions, deadlocks, the longest running query, and transactions now. The
  * Advanced view adds connections against the maximum and transactions over the range. The wraparound ring leads to
- * the databases, each with its own age (VEY-62).
+ * the database's row on the Databases tab, and in the Advanced view the connections ring and the transaction figures
+ * lead to their charts (ADR 0058). The server has no Live area, so the charts' moments lead nowhere.
  */
-export function PostgresOverview({ database, advanced, onDatabases }: PostgresOverviewProps) {
+export function PostgresOverview({ engine, server, database, advanced }: PostgresTabProps) {
+  const [params] = useSearchParams();
   const { card } = database;
   const ratio = connectionsRatio(card.connections, card.maxConnections);
   // The server picks the database oldest to wraparound (VEY-68).
@@ -66,6 +81,11 @@ export function PostgresOverview({ database, advanced, onDatabases }: PostgresOv
                   pool in front of the applications keeps it low.
                 </HelpTip>
               </span>
+              {advanced && (
+                <button type="button" className="link-button pg-ring-go" onClick={() => showPart(connectionsPanel)}>
+                  See them over the range ›
+                </button>
+              )}
             </div>
             <div className="pg-ring">
               <Ring
@@ -81,20 +101,19 @@ export function PostgresOverview({ database, advanced, onDatabases }: PostgresOv
                   red from 75%; near the limit PostgreSQL stops taking writes, so make sure autovacuum keeps up.
                 </HelpTip>
               </span>
-              {oldest && onDatabases && (
-                <button
-                  type="button"
+              {oldest && (
+                <Link
                   className="link-button pg-ring-go"
+                  to={areaHref(engine, server, "databases", params, { hash: databaseRowId(oldest.name) })}
                   aria-label={`See ${oldest.name} and the other databases`}
-                  onClick={onDatabases}
                 >
                   See the databases ›
-                </button>
+                </Link>
               )}
             </div>
           </div>
           <div className="database-tiles pg-tiles">
-            <Figure
+            <FigureTile
               label="Blocked"
               help={
                 "Sessions that have waited over 30 seconds for a lock, from pg_locks, read every " +
@@ -105,8 +124,9 @@ export function PostgresOverview({ database, advanced, onDatabases }: PostgresOv
               unit="sessions"
               line={database.blocked}
               warn={card.blocked !== null && card.blocked > 0}
+              lead={null}
             />
-            <Figure
+            <FigureTile
               label="Deadlocks"
               help={
                 "Deadlocks in the last 15 minutes, from pg_stat_database. PostgreSQL ends one of " +
@@ -117,8 +137,9 @@ export function PostgresOverview({ database, advanced, onDatabases }: PostgresOv
               unit="in 15 min"
               line={database.deadlocks}
               warn={card.deadlocks !== null && card.deadlocks > 0}
+              lead={null}
             />
-            <Figure
+            <FigureTile
               label="Longest query"
               help={
                 "The longest active query of the applications now, from pg_stat_activity, read " +
@@ -129,8 +150,9 @@ export function PostgresOverview({ database, advanced, onDatabases }: PostgresOv
               unit={card.longestQuerySeconds !== null && card.longestQuerySeconds >= 60 ? "min" : "s"}
               line={database.longestQuery}
               warn={card.longestQuerySeconds !== null && card.longestQuerySeconds >= 300}
+              lead={null}
             />
-            <Figure
+            <FigureTile
               label="Commits"
               help={
                 "Transactions committed a second, from pg_stat_database, read every 30 seconds. " +
@@ -139,8 +161,9 @@ export function PostgresOverview({ database, advanced, onDatabases }: PostgresOv
               value={formatRate(card.commitsPerSecond)}
               unit="/s"
               line={database.commits ?? database.requests}
+              lead={advanced ? toChart(transactionsPanel) : null}
             />
-            <Figure
+            <FigureTile
               label="Rollbacks"
               help={
                 "Transactions rolled back a second, from pg_stat_database, read every 30 seconds. " +
@@ -150,13 +173,19 @@ export function PostgresOverview({ database, advanced, onDatabases }: PostgresOv
               value={formatRate(card.rollbacksPerSecond)}
               unit="/s"
               line={database.rollbacks ?? database.requests}
+              lead={advanced ? toChart(transactionsPanel) : null}
             />
           </div>
         </div>
       </section>
       {advanced && (
         <div className="metric-panels">
-          <section className="metric-panel" aria-labelledby="pg-connections">
+          <section
+            id={connectionsPanel}
+            className="metric-panel db-drill-target"
+            aria-labelledby="pg-connections"
+            tabIndex={-1}
+          >
             <PanelHead
               id="pg-connections"
               name="Connections"
@@ -168,18 +197,24 @@ export function PostgresOverview({ database, advanced, onDatabases }: PostgresOv
             >
               <span>in use against the maximum</span>
             </PanelHead>
-            <LineChart
+            <TimeChart
               title="Connections"
               format={whole}
+              tallest={320}
               series={[
-                { line: database.connections, color: "var(--accent)", name: "In use", filled: true },
+                seriesOf(database.connections, "var(--accent)", { name: "In use", filled: true }),
                 ...(database.maxConnections
-                  ? [{ line: database.maxConnections, color: "var(--faint)", name: "Maximum", dashed: true }]
+                  ? [seriesOf(database.maxConnections, "var(--faint)", { name: "Maximum", dashed: true })]
                   : []),
               ]}
             />
           </section>
-          <section className="metric-panel" aria-labelledby="pg-transactions">
+          <section
+            id={transactionsPanel}
+            className="metric-panel db-drill-target"
+            aria-labelledby="pg-transactions"
+            tabIndex={-1}
+          >
             <PanelHead
               id="pg-transactions"
               name="Transactions"
@@ -191,14 +226,13 @@ export function PostgresOverview({ database, advanced, onDatabases }: PostgresOv
             >
               <span>committed and rolled back per second</span>
             </PanelHead>
-            <LineChart
+            <TimeChart
               title="Transactions"
               format={(value) => formatRate(value)}
+              tallest={320}
               series={[
-                { line: database.commits ?? database.requests, color: "var(--ok-fg)", name: "Commits", filled: true },
-                ...(database.rollbacks
-                  ? [{ line: database.rollbacks, color: "var(--error-fg)", name: "Rollbacks" }]
-                  : []),
+                seriesOf(database.commits ?? database.requests, "var(--ok-fg)", { name: "Commits", filled: true }),
+                ...(database.rollbacks ? [seriesOf(database.rollbacks, "var(--error-fg)", { name: "Rollbacks" })] : []),
               ]}
             />
           </section>
@@ -208,15 +242,110 @@ export function PostgresOverview({ database, advanced, onDatabases }: PostgresOv
   );
 }
 
+/** The share of a table's rows that are dead from which vacuums fall behind: amber from a fifth, red from half. */
+const deadCaution = 0.2;
+const deadWarning = 0.5;
+
+/** A table's full name, with its schema. */
+function tableName(table: DatabaseTable): string {
+  return table.schema ? `${table.schema}.${table.name}` : table.name;
+}
+
+/** A ranked bar's tone from a rule's tone. */
+function barTone(tone: "ok" | "warn" | "bad"): RankedItem["tone"] {
+  return tone === "bad" ? "critical" : tone === "warn" ? "warning" : "accent";
+}
+
+/** The tone of a share of dead rows, at the levels where vacuums fall behind. */
+function deadTone(ratio: number | null): "ok" | "warn" | "bad" {
+  if (ratio === null || ratio < deadCaution) {
+    return "ok";
+  }
+
+  return ratio < deadWarning ? "warn" : "bad";
+}
+
 /**
  * A PostgreSQL server's Databases tab (VEY-33): each database with its size and growth, how far its oldest
- * transaction ID is to wraparound, and its dead rows; then the tables with the most dead rows, which a vacuum
- * clears. The Advanced view adds connections per database, live rows, and vacuums of the last day.
+ * transaction ID is to wraparound, and its dead rows; then the tables with the most dead rows, which a vacuum clears,
+ * as ranked bars. The Advanced view adds connections per database, manual vacuums, each database's transaction ID age
+ * as bars, and every dead-row figure of the tables. A database named anywhere on the tab leads to its row, which an
+ * address naming it scrolls to and pulses (ADR 0058, "Drilling in").
  */
 export function PostgresDatabases({ database, advanced }: PostgresTabProps) {
+  const location = useLocation();
   // The server leaves out postgres and the templates unless System is on (VEY-64, VEY-66); the Overview's
   // wraparound still counts them.
   const listed = database.databases;
+  const toDatabase = (name: string): Lead => ({
+    href: partHref(location, databaseRowId(name)),
+    says: `Click to see ${name} in the list`,
+  });
+
+  const columns: TableColumn<DatabasePart>[] = [
+    {
+      key: "name",
+      title: "Name",
+      cell: (part) => (
+        <HashTarget id={databaseRowId(part.name)}>
+          {part.name}
+          {part.system && <SystemTag />}
+        </HashTarget>
+      ),
+    },
+    { key: "size", title: "Size", cell: (part) => formatAmount(part.sizeBytes), align: "end" },
+    {
+      key: "growth",
+      title: "Growth / day",
+      cell: (part) =>
+        part.growthBytesPerDay === null
+          ? "–"
+          : `${sign(part.growthBytesPerDay)}${formatAmount(Math.abs(part.growthBytesPerDay))}`,
+      align: "end",
+      priority: 2,
+    },
+    ...(advanced
+      ? [
+          {
+            key: "connections",
+            title: "Connections",
+            cell: (part: DatabasePart) => whole(part.connections),
+            align: "end" as const,
+            priority: 3 as const,
+          },
+        ]
+      : []),
+    {
+      key: "age",
+      title: "Transaction ID age",
+      cell: (part) => (
+        <span className={`pg-tone ${wraparoundTone(part.wraparoundRatio)}`}>{formatShare(part.wraparoundRatio)}</span>
+      ),
+      align: "end",
+    },
+    {
+      key: "dead",
+      title: "Dead rows",
+      cell: (part) => (
+        <>
+          {formatShare(part.deadRowsRatio)}
+          {part.deadRows !== null && <small className="pg-muted"> {formatRows(part.deadRows)}</small>}
+        </>
+      ),
+      align: "end",
+    },
+    ...(advanced
+      ? [
+          {
+            key: "vacuums",
+            title: "Manual vacuums / day",
+            cell: (part: DatabasePart) => whole(part.vacuums),
+            align: "end" as const,
+            priority: 3 as const,
+          },
+        ]
+      : []),
+  ];
 
   return (
     <div className="metric-panels pg-panels">
@@ -226,8 +355,8 @@ export function PostgresDatabases({ database, advanced }: PostgresTabProps) {
           name="Databases"
           help={
             "Each database with its size and growth a day, its transaction ID age against the " +
-            "wraparound limit, and its share of dead rows, read every 30 seconds. The age bar " +
-            "turns amber from 50% and red from 75%. Advanced adds its sessions and manual " +
+            "wraparound limit, and its share of dead rows, read every 30 seconds. The age turns " +
+            "amber from 50% and red from 75%. Advanced adds its sessions and manual " +
             "vacuums a day; autovacuum runs are not counted."
           }
         >
@@ -236,73 +365,78 @@ export function PostgresDatabases({ database, advanced }: PostgresTabProps) {
         {listed.length === 0 ? (
           <p className="metrics-empty">The server reports no databases.</p>
         ) : (
-          <table className="route-table pg-table">
-            <thead>
-              <tr>
-                <th scope="col">Name</th>
-                <th scope="col" className="number">
-                  Size
-                </th>
-                <th scope="col" className="number">
-                  Growth / day
-                </th>
-                {advanced && (
-                  <th scope="col" className="number">
-                    Connections
-                  </th>
-                )}
-                <th scope="col">Transaction ID age</th>
-                <th scope="col" className="number">
-                  Dead rows
-                </th>
-                {advanced && (
-                  <th scope="col" className="number">
-                    Manual vacuums / day
-                  </th>
-                )}
-              </tr>
-            </thead>
-            <tbody>
-              {listed.map((part) => (
-                <tr key={part.name}>
-                  <th scope="row">
-                    {part.name}
-                    {part.system && <SystemTag />}
-                  </th>
-                  <td data-label="Size" className="number">
-                    {formatAmount(part.sizeBytes)}
-                  </td>
-                  <td data-label="Growth / day" className="number">
-                    {part.growthBytesPerDay === null
-                      ? "–"
-                      : `${sign(part.growthBytesPerDay)}${formatAmount(Math.abs(part.growthBytesPerDay))}`}
-                  </td>
-                  {advanced && (
-                    <td data-label="Connections" className="number">
-                      {whole(part.connections)}
-                    </td>
-                  )}
-                  <td data-label="Transaction ID age" className="pg-xid-cell">
-                    <Wraparound name={part.name} ratio={part.wraparoundRatio} age={part.transactionIdAge} />
-                  </td>
-                  <td data-label="Dead rows" className="number">
-                    {formatShare(part.deadRowsRatio)}
-                    {part.deadRows !== null && <small> {formatRows(part.deadRows)}</small>}
-                  </td>
-                  {advanced && (
-                    <td data-label="Manual vacuums / day" className="number">
-                      {whole(part.vacuums)}
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          // A database's row is where everything that names it leads, so the row itself leads nowhere further.
+          <DataTable
+            label="Databases"
+            columns={columns}
+            rows={listed}
+            rowKey={(part) => part.name}
+            row={() => null}
+            sort={null}
+          />
         )}
         <SystemHidden hidden={database.hiddenDatabases} noun="database" />
       </section>
-      <Tables tables={database.tables} hidden={database.hiddenTables} advanced={advanced} />
+      {advanced && <Wraparound databases={listed} toDatabase={toDatabase} />}
+      <Tables tables={database.tables} hidden={database.hiddenTables} advanced={advanced} toDatabase={toDatabase} />
     </div>
+  );
+}
+
+/** Props for {@link Wraparound}. */
+interface WraparoundProps {
+  /** The databases, in the server's order. */
+  databases: DatabasePart[];
+  /** Where a database leads: its row in the list. */
+  toDatabase: (name: string) => Lead;
+}
+
+/**
+ * How far each database's oldest transaction ID is to wraparound, as bars of the limit coloured at the wraparound
+ * rule's levels, in the server's order. Advanced only: the list above says the same in figures.
+ */
+function Wraparound({ databases, toDatabase }: WraparoundProps) {
+  const items: RankedItem[] = databases.flatMap((part) =>
+    part.wraparoundRatio === null
+      ? []
+      : [
+          {
+            key: part.name,
+            label: part.name,
+            detail:
+              part.transactionIdAge === null ? undefined : `${formatRows(part.transactionIdAge)} of 2.1B transactions`,
+            value: part.wraparoundRatio,
+            tone: barTone(wraparoundTone(part.wraparoundRatio)),
+          },
+        ],
+  );
+
+  if (items.length === 0) {
+    return null;
+  }
+
+  return (
+    <section className="metric-panel" aria-labelledby="pg-wraparound">
+      <PanelHead
+        id="pg-wraparound"
+        name="Transaction ID age"
+        help={
+          "Each database's age(datfrozenxid) against the wraparound limit of about 2.1 billion " +
+          "transactions, read every 30 seconds. Amber from 50% and red from 75%; near the limit " +
+          "PostgreSQL stops taking writes. Vacuum freezes old rows and lowers it."
+        }
+      >
+        <span>of the wraparound limit, per database</span>
+      </PanelHead>
+      <RankedBars
+        title="Transaction ID age"
+        items={items}
+        format={(value) => formatShare(value)}
+        max={1}
+        shares={false}
+        bar={(item) => toDatabase(item.key)}
+      />
+    </section>
   );
 }
 
@@ -314,11 +448,53 @@ interface TablesProps {
   hidden: HiddenRows;
   /** Whether the Advanced view is on. */
   advanced: boolean;
+  /** Where a database leads: its row in the list. */
+  toDatabase: (name: string) => Lead;
 }
 
-/** The tables with the most dead rows, with the share of their rows that are dead and their vacuums of the day. */
-function Tables({ tables, hidden, advanced }: TablesProps) {
-  const listed = tables;
+/**
+ * The tables with the most dead rows, as bars in the server's order, each with the share of its rows that are dead
+ * and its manual vacuums of the day, leading to its database. The Advanced view adds every figure in a table.
+ */
+function Tables({ tables, hidden, advanced, toDatabase }: TablesProps) {
+  const keyOf = (table: DatabaseTable) => `${table.database}.${table.schema ?? ""}.${table.name}`;
+  const items: RankedItem[] = tables.map((table) => ({
+    key: keyOf(table),
+    label: tableName(table),
+    detail: `in ${table.database} · ${formatShare(table.deadRowsRatio)} dead · ${whole(table.vacuums)} manual vacuums a day`,
+    value: table.deadRows ?? 0,
+    tone: barTone(deadTone(table.deadRowsRatio)),
+  }));
+  const databaseOf = new Map(tables.map((table) => [keyOf(table), table.database]));
+  const columns: TableColumn<DatabaseTable>[] = [
+    {
+      key: "table",
+      title: "Table",
+      cell: (table) => (
+        <>
+          <code>{tableName(table)}</code>
+          <small className="pg-muted"> in {table.database}</small>
+        </>
+      ),
+    },
+    { key: "live", title: "Live rows", cell: (table) => formatRows(table.liveRows), align: "end", priority: 2 },
+    { key: "dead", title: "Dead rows", cell: (table) => formatRows(table.deadRows), align: "end" },
+    {
+      key: "share",
+      title: "Dead share",
+      cell: (table) => (
+        <span className={`pg-tone ${deadTone(table.deadRowsRatio)}`}>{formatShare(table.deadRowsRatio)}</span>
+      ),
+      align: "end",
+    },
+    {
+      key: "vacuums",
+      title: "Manual vacuums / day",
+      cell: (table) => whole(table.vacuums),
+      align: "end",
+      priority: 3,
+    },
+  ];
 
   return (
     <section className="metric-panel" aria-labelledby="pg-tables">
@@ -334,154 +510,28 @@ function Tables({ tables, hidden, advanced }: TablesProps) {
       >
         <span>the tables with the most, until a vacuum clears them</span>
       </PanelHead>
-      {listed.length === 0 ? (
+      {tables.length === 0 ? (
         <p className="metrics-empty">No table has dead rows.</p>
       ) : (
-        <table className="route-table pg-table">
-          <thead>
-            <tr>
-              <th scope="col">Table</th>
-              {advanced && (
-                <th scope="col" className="number">
-                  Live rows
-                </th>
-              )}
-              <th scope="col" className="number">
-                Dead rows
-              </th>
-              <th scope="col">Dead share</th>
-              <th scope="col" className="number">
-                Manual vacuums / day
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {listed.map((table) => (
-              <tr key={`${table.database}.${table.schema ?? ""}.${table.name}`}>
-                <th scope="row">
-                  <code>{table.schema ? `${table.schema}.${table.name}` : table.name}</code>
-                  <small className="pg-table-database"> in {table.database}</small>
-                </th>
-                {advanced && (
-                  <td data-label="Live rows" className="number">
-                    {formatRows(table.liveRows)}
-                  </td>
-                )}
-                <td data-label="Dead rows" className="number">
-                  {formatRows(table.deadRows)}
-                </td>
-                <td data-label="Dead share" className="pg-xid-cell">
-                  <Share ratio={table.deadRowsRatio} label={`Dead rows of ${table.name}`} />
-                </td>
-                <td data-label="Manual vacuums / day" className="number">
-                  {whole(table.vacuums)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <RankedBars
+          title="Dead rows"
+          items={items}
+          format={formatRows}
+          bar={(item) => toDatabase(databaseOf.get(item.key) ?? "")}
+        />
+      )}
+      {advanced && tables.length > 0 && (
+        <DataTable
+          label="Tables with dead rows"
+          columns={columns}
+          rows={tables}
+          rowKey={keyOf}
+          row={(table) => toDatabase(table.database)}
+          sort={null}
+        />
       )}
       <SystemHidden hidden={hidden} noun="table" />
     </section>
-  );
-}
-
-/** Props for {@link Wraparound}. */
-interface WraparoundProps {
-  /** The database. */
-  name: string;
-  /** Its transaction ID age of the limit, from 0 to 1, or null when not reported. */
-  ratio: number | null;
-  /** The age, in transactions. */
-  age: number | null;
-}
-
-/** How far a database's oldest transaction ID is to wraparound: a bar coloured at the wraparound rule's levels. */
-function Wraparound({ name, ratio, age }: WraparoundProps) {
-  if (ratio === null) {
-    return <span className="pg-muted">not reported</span>;
-  }
-
-  const percent = Math.round(Math.min(Math.max(ratio, 0), 1) * 100);
-
-  return (
-    <span className="pg-meter" title={age === null ? undefined : `${formatRows(age)} of 2.1B transactions`}>
-      <span
-        className="disk-bar"
-        role="meter"
-        aria-label={`Transaction ID age of ${name}`}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={percent}
-      >
-        <i className={wraparoundTone(ratio)} style={{ width: `${percent}%` }} />
-      </span>
-      <b>{percent}%</b>
-    </span>
-  );
-}
-
-/** Props for {@link Share}. */
-interface ShareProps {
-  /** The share, from 0 to 1, or null when unknown. */
-  ratio: number | null;
-  /** What the bar measures, for assistive technology. */
-  label: string;
-}
-
-/** A share of rows as a short bar: amber from a fifth, red from half, where vacuums fall behind. */
-function Share({ ratio, label }: ShareProps) {
-  if (ratio === null) {
-    return <span className="pg-muted">–</span>;
-  }
-
-  const percent = Math.min(Math.max(ratio, 0), 1) * 100;
-  const tone = ratio >= 0.5 ? "bad" : ratio >= 0.2 ? "warn" : "";
-
-  return (
-    <span className="pg-meter">
-      <span
-        className="disk-bar"
-        role="meter"
-        aria-label={label}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={Math.round(percent)}
-      >
-        <i className={tone} style={{ width: `${percent}%` }} />
-      </span>
-      <b>{formatShare(ratio)}</b>
-    </span>
-  );
-}
-
-/** Props for {@link Figure}. */
-interface FigureProps {
-  /** What the number is. */
-  label: string;
-  /** What the number means, behind the question mark beside its name (VEY-60). */
-  help: string;
-  /** The number now, formatted. */
-  value: string;
-  /** The unit after it. */
-  unit: string;
-  /** The number over the range. */
-  line: ChartLine;
-  /** Whether the number needs a look. */
-  warn?: boolean;
-}
-
-/** One number with its line under it and a question mark that explains it, as on the SQL Server screen. */
-function Figure({ label, help, value, unit, line, warn = false }: FigureProps) {
-  return (
-    <div className={warn ? "database-tile warn" : "database-tile"}>
-      <TileName name={label} help={help} />
-      <b>
-        {value}
-        <small> {unit}</small>
-      </b>
-      <Sparkline line={line} color={warn ? "var(--warning-fg)" : "var(--accent)"} />
-    </div>
   );
 }
 

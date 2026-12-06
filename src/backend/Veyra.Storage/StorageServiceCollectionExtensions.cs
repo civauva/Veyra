@@ -103,15 +103,18 @@ public static class StorageServiceCollectionExtensions
             services.AddSingleton<SpanStore>();
             services.AddSingleton<ISpanWriter>(provider => provider.GetRequiredService<SpanStore>());
             services.AddSingleton<ITraceSearch>(provider => provider.GetRequiredService<SpanStore>());
+            services.AddSingleton<IRouteRequestSearch, RouteRequestStore>();
             services.AddSingleton<ISignalSearch, SignalSearchStore>();
             services.AddSingleton<IIngestCounts, IngestCountStore>();
             services.AddSingleton<ICallCounts, CallCountStore>();
             services.AddSingleton<IStorageSizes, StorageSizeStore>();
             services.AddSingleton<IJobRuns, JobRunStore>();
+            services.AddSingleton<IJobOutcomes, JobOutcomeStore>();
             services.AddSingleton<ActivityStore>();
             services.AddSingleton<IDatabaseActivityWriter>(provider => provider.GetRequiredService<ActivityStore>());
             services.AddSingleton<IDatabaseActivitySearch>(provider => provider.GetRequiredService<ActivityStore>());
             services.AddSingleton<IBackupHistory>(provider => provider.GetRequiredService<ActivityStore>());
+            services.AddSingleton<IWaitedStatements, WaitedStatementStore>();
             services.AddSingleton<MetricRollups>();
             services.AddSingleton<ITelemetryClearer, StorageClearer>();
             services.AddSingleton<LogCountBackfill>();
@@ -140,11 +143,13 @@ public static class StorageServiceCollectionExtensions
             services.AddSingleton<UnconfiguredSpanStore>();
             services.AddSingleton<ISpanWriter>(provider => provider.GetRequiredService<UnconfiguredSpanStore>());
             services.AddSingleton<ITraceSearch>(provider => provider.GetRequiredService<UnconfiguredSpanStore>());
+            services.AddSingleton<IRouteRequestSearch, UnconfiguredRouteRequestStore>();
             services.AddSingleton<ISignalSearch, UnconfiguredSignalSearch>();
             services.AddSingleton<IIngestCounts, UnconfiguredIngestCounts>();
             services.AddSingleton<ICallCounts, UnconfiguredCallCounts>();
             services.AddSingleton<IStorageSizes, UnconfiguredStorageSizes>();
             services.AddSingleton<IJobRuns, UnconfiguredJobRuns>();
+            services.AddSingleton<IJobOutcomes, UnconfiguredJobOutcomes>();
             services.AddSingleton<UnconfiguredActivityStore>();
             services.AddSingleton<IDatabaseActivityWriter>(
                 provider => provider.GetRequiredService<UnconfiguredActivityStore>());
@@ -152,6 +157,7 @@ public static class StorageServiceCollectionExtensions
                 provider => provider.GetRequiredService<UnconfiguredActivityStore>());
             services.AddSingleton<IBackupHistory>(
                 provider => provider.GetRequiredService<UnconfiguredActivityStore>());
+            services.AddSingleton<IWaitedStatements, UnconfiguredWaitedStatements>();
             services.AddSingleton<UnconfiguredAuditStore>();
             services.AddSingleton<IAuditWriter>(provider => provider.GetRequiredService<UnconfiguredAuditStore>());
             services.AddSingleton<IAuditTrail>(provider => provider.GetRequiredService<UnconfiguredAuditStore>());

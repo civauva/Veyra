@@ -480,6 +480,34 @@ public class NotificationMessagesTests
     private static AlertEvent Event(AlertEventKind kind, double value) =>
         new(1, Alert().Id, kind, AlertSeverity.Warning, value, _opened);
 
+    [Theory]
+    [InlineData(AlertEventKind.Opened, 1, "Caution: CustomerSync: job Nightly sync failed (production)")]
+    [InlineData(AlertEventKind.Resolved, 0, "Resolved: CustomerSync: job Nightly sync succeeded again (production)")]
+    [InlineData(AlertEventKind.Resolved, 1, "Resolved: CustomerSync: job Nightly sync had no run in 30 days (production)")]
+    public void For_JobFailed_NamesTheServiceAndTheJob(AlertEventKind kind, double value, string expected)
+    {
+        var alert = Alert() with
+        {
+            Rule = "job-failed",
+            Severity = AlertSeverity.Caution,
+            Subject = new AlertSubject(AlertBlockKind.Service, "CustomerSync", "Nightly sync"),
+            Value = value,
+            Peak = 1,
+            Threshold = 1,
+            Window = TimeSpan.FromDays(1),
+        };
+        var happened = Event(kind, value) with { Severity = AlertSeverity.Caution };
+
+        var message = NotificationMessages.For(happened, alert, _site);
+        var body = NotificationMessages.ToEmailBody(message, "On-call");
+
+        // A resolution also says how long it lasted, after the words checked here.
+        Assert.StartsWith(expected, message.Text, StringComparison.Ordinal);
+        Assert.Contains("Service:      CustomerSync", body, StringComparison.Ordinal);
+        Assert.Contains("Job:          Nightly sync", body, StringComparison.Ordinal);
+        Assert.Contains($"Last run:     {(value >= 1 ? "failed" : "succeeded")}", body, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void For_NPlusOne_NamesTheServiceTheRouteAndTheRepeats()
     {

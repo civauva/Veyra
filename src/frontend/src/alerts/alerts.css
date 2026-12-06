@@ -357,6 +357,12 @@
   cursor: pointer;
 }
 
+.alerts-more-line {
+  margin: 0;
+  color: var(--muted);
+  text-align: center;
+}
+
 /* ---- Built-in rules ---- */
 
 .built-in-rules {
@@ -516,11 +522,6 @@
   }
 }
 
-/* A 90-day log keeps 30 cells a row on wide screens. */
-.log-days.long .log-date {
-  font-size: 9.5px;
-}
-
 /* Touch screens get larger targets. */
 @media (pointer: coarse) {
   .alerts-screen .seg button,
@@ -534,4 +535,25 @@
 
 .alerts-split.alone {
   grid-template-columns: minmax(0, 1fr);
+}
+
+/* A count's name lists the alerts it counts (ADR 0058). */
+.fact-open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fact-open:hover {
+  text-decoration: underline;
+}
+
+.fact-open:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }

@@ -1,0 +1,217 @@
+/*
+ * The busy box (VEY-170): the Veyra mark with a signal travelling along it, "Please wait", what is starting, and its
+ * steps. It fades in after 400 ms, so a quick read never flashes it. With reduced motion nothing moves: the mark stands
+ * in full colour and the steps still change.
+ */
+
+/* ---- The mark at work ---- */
+
+.pulse-mark {
+  display: block;
+  flex: none;
+}
+
+.pulse-mark-ghost {
+  opacity: 0.14;
+}
+
+:root[data-theme="dark"] .pulse-mark-ghost {
+  opacity: 0.2;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .pulse-mark-ghost {
+    opacity: 0.2;
+  }
+}
+
+/* A stretch a third as long as the spine runs from before its left end to past its right end, then starts again. */
+.pulse-mark-travel {
+  stroke-dasharray: 30 100;
+  animation: pulse-mark-travel 2.2s cubic-bezier(0.45, 0.05, 0.35, 1) infinite;
+}
+
+@keyframes pulse-mark-travel {
+  from {
+    stroke-dashoffset: 30;
+  }
+
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+
+/* ---- The box ---- */
+
+.busy-box-page {
+  display: grid;
+  place-items: center;
+  min-height: min(420px, 70vh);
+  padding: 24px 16px;
+}
+
+.busy-card,
+.busy-box-inline {
+  animation: busy-box-in 0.2s ease-out 0.4s both;
+}
+
+@keyframes busy-box-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.busy-card {
+  width: min(400px, 100%);
+  padding: 26px 26px 22px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--panel);
+  box-shadow: 0 24px 60px rgba(3, 8, 16, 0.14);
+  color: var(--fg);
+  text-align: center;
+}
+
+.busy-card .pulse-mark {
+  margin: 0 auto;
+}
+
+.busy-card h2 {
+  margin: 12px 0 4px;
+  font-size: 18px;
+  font-weight: 650;
+}
+
+.busy-card p {
+  margin: 0 0 16px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+/* ---- Its steps ---- */
+
+.busy-steps {
+  margin: 0;
+  padding: 0;
+  font-size: 13px;
+  list-style: none;
+  text-align: left;
+}
+
+.busy-steps li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  color: var(--muted);
+}
+
+.busy-steps li + li {
+  border-top: 1px solid var(--line);
+}
+
+.busy-steps .busy-step-done {
+  color: var(--fg);
+}
+
+.busy-steps .busy-step-now {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.busy-steps time {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+}
+
+.busy-step-icon {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  font-size: 10px;
+}
+
+.busy-step-done .busy-step-icon {
+  background: var(--ok-bg);
+  color: var(--ok-fg);
+}
+
+.busy-step-now .busy-step-icon {
+  border: 2px solid var(--chip);
+  border-top-color: var(--accent);
+  animation: busy-step-spin 0.9s linear infinite;
+}
+
+.busy-step-next .busy-step-icon {
+  border: 2px dashed var(--line);
+}
+
+@keyframes busy-step-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* ---- In a panel ---- */
+
+.busy-box-inline {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  color: var(--fg);
+}
+
+.busy-inline-words {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.busy-inline-words b {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.busy-inline-words span {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* ---- Reduced motion ---- */
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse-mark-ghost {
+    opacity: 1;
+  }
+
+  :root[data-theme="dark"] .pulse-mark-ghost,
+  :root:not([data-theme="light"]) .pulse-mark-ghost {
+    opacity: 1;
+  }
+
+  .pulse-mark-lit {
+    display: none;
+  }
+
+  .busy-card,
+  .busy-box-inline,
+  .busy-step-now .busy-step-icon {
+    animation: none;
+  }
+}

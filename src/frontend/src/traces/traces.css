@@ -97,17 +97,6 @@
   align-items: center;
 }
 
-.trace-picked {
-  display: inline-flex;
-  gap: 10px;
-  padding: 2px 10px;
-  border-radius: var(--radius-pill);
-  background: var(--selected);
-  color: var(--accent);
-  font-size: 12px;
-  font-weight: 600;
-}
-
 .traces-legend {
   display: flex;
   gap: 14px;
@@ -126,34 +115,6 @@
 
 .duration-chart {
   width: 100%;
-  overflow: hidden;
-  touch-action: none;
-  cursor: crosshair;
-}
-
-.duration-chart svg {
-  display: block;
-}
-
-.dc-grid {
-  stroke: var(--line);
-}
-
-.dc-label {
-  fill: var(--faint);
-  font-size: 10.5px;
-  font-variant-numeric: tabular-nums;
-}
-
-.dc-p95 {
-  stroke: var(--warning-fg);
-  stroke-dasharray: 2 4;
-  opacity: 0.8;
-}
-
-.dc-p95-label {
-  fill: var(--warning-fg);
-  font-size: 10.5px;
 }
 
 .dc-ok,
@@ -173,18 +134,6 @@
 .traces-legend .dc-failed {
   fill: var(--histogram-error);
   background: var(--histogram-error);
-}
-
-circle.dc-failed {
-  stroke: color-mix(in srgb, var(--histogram-error) 35%, transparent);
-  stroke-width: 3;
-}
-
-.dc-picked,
-.dc-drag {
-  fill: var(--selected);
-  stroke: var(--accent);
-  stroke-dasharray: 4 3;
 }
 
 /* ---- Trace table ---- */
@@ -456,6 +405,16 @@ circle.dc-failed {
   gap: 6px;
 }
 
+a.trace-service-tag {
+  color: inherit;
+  text-decoration: none;
+}
+
+a.trace-service-tag:hover,
+a.trace-service-tag:focus-visible {
+  color: var(--accent);
+}
+
 .trace-service-tag i {
   width: 8px;
   height: 8px;
@@ -564,208 +523,6 @@ circle.dc-failed {
   margin-left: auto;
 }
 
-/* Waterfall */
-
-.waterfall {
-  --who: 330px;
-}
-
-.wf-ruler {
-  display: grid;
-  grid-template-columns: var(--who) 1fr;
-  padding: 6px 0;
-  border-bottom: 1px solid var(--line);
-  font-size: 11px;
-  color: var(--faint);
-}
-
-.wf-ticks {
-  position: relative;
-  margin-right: 64px;
-}
-
-.wf-ticks span {
-  position: absolute;
-  transform: translateX(-50%);
-  white-space: nowrap;
-}
-
-.wf-ticks span:first-child {
-  transform: none;
-}
-
-.wf-rows {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.wf-row {
-  display: grid;
-  grid-template-columns: var(--who) 1fr;
-  align-items: center;
-  min-height: 31px;
-  border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent);
-}
-
-.wf-row.selected {
-  border-radius: 8px;
-  background: var(--selected);
-}
-
-.wf-who {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  white-space: nowrap;
-}
-
-.wf-twist {
-  flex: 0 0 14px;
-  width: 14px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--faint);
-  font-size: 10px;
-  cursor: pointer;
-}
-
-.wf-service {
-  flex: 0 0 3px;
-  height: 18px;
-  border-radius: 2px;
-}
-
-.wf-name {
-  min-width: 0;
-  overflow: hidden;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  text-overflow: ellipsis;
-  cursor: pointer;
-}
-
-.wf-row.failed .wf-name {
-  color: var(--error-fg);
-}
-
-.wf-row.orphan .wf-name {
-  color: var(--warning-fg);
-}
-
-.wf-name small {
-  color: inherit;
-  opacity: 0.85;
-}
-
-.wf-kind {
-  flex: 0 0 auto;
-  padding: 0 4px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  font-size: 10px;
-  color: var(--faint);
-}
-
-.wf-track {
-  position: relative;
-  align-self: stretch;
-  margin-right: 64px;
-}
-
-.wf-grid {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 1px;
-  background: var(--line);
-  opacity: 0.6;
-}
-
-/* The whole trace as a thin track on every row, as on the alert rows, so each bar shows where it sat in the request. */
-.wf-line {
-  position: absolute;
-  top: 50%;
-  left: 0;
-  right: 0;
-  height: 2px;
-  margin-top: -1px;
-  border-radius: 1px;
-  background: color-mix(in srgb, var(--fg) 12%, transparent);
-}
-
-.wf-bar {
-  position: absolute;
-  top: 50%;
-  height: 10px;
-  min-width: 6px;
-  margin-top: -5px;
-  border-radius: 999px;
-  background: var(--c);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--c) 55%, transparent);
-  transition: opacity 0.2s ease;
-}
-
-/* Failed spans keep their service colour, so the trace still reads by service, with a red ring that glows. */
-.wf-bar.failed {
-  box-shadow:
-    0 0 0 2px var(--histogram-error),
-    0 0 14px color-mix(in srgb, var(--histogram-error) 60%, transparent);
-}
-
-/* Off the critical path: still there, but quiet, so the chain that decided the duration stands out. */
-.wf-bar.dim {
-  opacity: 0.32;
-  box-shadow: none;
-}
-
-.wf-row.orphan .wf-bar {
-  background: transparent;
-  border: 1.5px dashed var(--warning-fg);
-  box-shadow: none;
-}
-
-.wf-exception {
-  position: absolute;
-  top: 50%;
-  width: 2px;
-  height: 18px;
-  margin: -9px 0 0 -1px;
-  border-radius: 1px;
-  background: var(--histogram-error);
-}
-
-.wf-exception::before {
-  content: "!";
-  position: absolute;
-  top: -4px;
-  left: -5px;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--histogram-error);
-  color: #fff;
-  font: 700 9px/12px var(--font);
-  text-align: center;
-}
-
-.wf-time {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  font-size: 11px;
-  font-style: normal;
-  color: var(--muted);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
 /* Span panel */
 
 .span-panel {
@@ -862,6 +619,19 @@ circle.dc-failed {
   margin: 0;
   font-size: 12px;
   overflow-wrap: anywhere;
+}
+
+/* A value that opens its logs reads as text until pointed at, so the list stays calm. */
+.span-attribute-link {
+  color: inherit;
+  text-decoration: underline dotted var(--faint);
+  text-underline-offset: 3px;
+}
+
+.span-attribute-link:hover,
+.span-attribute-link:focus-visible {
+  color: var(--accent);
+  text-decoration-color: currentColor;
 }
 
 .span-events,
@@ -972,10 +742,6 @@ circle.dc-failed {
   .trace-stats div {
     min-width: 0;
   }
-
-  .waterfall {
-    --who: 260px;
-  }
 }
 
 /* ---- Phone: cards, a stacked waterfall, and the span as a bottom sheet ---- */
@@ -1080,32 +846,8 @@ circle.dc-failed {
   }
 
   .trace-toggles,
-  .trace-services-note,
-  .wf-ruler {
+  .trace-services-note {
     display: none;
-  }
-
-  .wf-row {
-    grid-template-columns: minmax(0, 1fr);
-    padding: 6px 0;
-  }
-
-  .wf-track {
-    height: 14px;
-    margin-right: 56px;
-  }
-
-  .wf-bar {
-    height: 8px;
-    margin-top: -4px;
-  }
-
-  /* No room beside a bar on a phone: the duration sits at the end of the name line instead. Important, because the
-     waterfall places it beside the bar inline. */
-  .wf-time {
-    top: -14px;
-    right: -56px !important;
-    left: auto !important;
   }
 
   .span-panel {
@@ -1120,4 +862,22 @@ circle.dc-failed {
     border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
     box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.45);
   }
+}
+
+/* The query a link from Console's Explore carried, as a chip the person can clear (ADR 0058). */
+.trace-query {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--selected);
+  color: var(--accent);
+  font-size: 12px;
+}
+
+.trace-query code {
+  overflow-wrap: anywhere;
 }

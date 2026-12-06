@@ -1,14 +1,14 @@
-import { type ReactNode, useRef } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 
 import { api } from "../api/client";
-import type { HomeAlert, OverviewTile, OverviewTileId } from "../api/types";
+import type { HomeAlert, Overview, OverviewTile, OverviewTileId } from "../api/types";
 import { useShell } from "../app/shellContext";
 import { useMetricData } from "../metrics/useMetricData";
 import { shortCount } from "../resources/resourceFormat";
-import { useResourcePages } from "../resources/useResourcePages";
 import { DataFlowView } from "../dataflow/DataFlowView";
 import { TopologyPreview } from "../topology/TopologyPreview";
+import { BusyBox } from "../ui/BusyBox";
 import { useZoom } from "../ui/useZoom";
 import { ZoomTools } from "../ui/ZoomCanvas";
 import { readsOf } from "./boardModel";
@@ -29,6 +29,7 @@ import {
 import { useFitRows } from "./useFitRows";
 import { usePageHeight } from "./usePageHeight";
 import { UptimeTile } from "./UptimeTile";
+import { explorePath } from "../explore/exploreAddress";
 
 /** The window outside a shell, as in a component test: the last 24 hours. */
 function outsideWindow(): { from: string; to: string } {
@@ -40,6 +41,12 @@ function outsideWindow(): { from: string; to: string } {
  * The full lists are a click away.
  */
 const least = { services: 8, hosts: 8, databases: 12, pipelines: 8, alerts: 5 };
+
+/**
+ * The longest the board stays out of sight waiting for its first reads (VEY-171): a slow part then fills in where it
+ * stands instead of holding back the rest.
+ */
+const revealAtMostMs = 3000;
 
 /** The tiles about Veyra's own plumbing, which only the Advanced view shows. */
 const advancedOnly = new Set<OverviewTileId>(["ingestion", "hostTrends", "collectors", "topology", "dataFlow"]);
@@ -63,6 +70,10 @@ export interface OverviewBoardProps {
  * instead (ADR 0050). One read builds the parts of the tiles on the board; the lists
  * of applications and infrastructure read their own pages.
  *
+ * The board is laid out out of sight until those first reads answer, then shown in one go (VEY-171), so no tile grows
+ * and pushes the others while the page opens; the busy box shows meanwhile when it takes longer than a moment.
+ * Customize shows its board at once, as its parts have been read.
+ *
  * @param props - The tiles, the alerts, and Customize's tools.
  * @returns The board.
  */
@@ -73,11 +84,18 @@ export function OverviewBoard({ tiles, alerts, tools, onExpand }: OverviewBoardP
   const key = JSON.stringify({ choice: time?.choice ?? null, environment, reads });
   const windowNow = () => (time ? time.window() : outsideWindow());
   const fit = {
+    services: useFitRows("tbody > tr", least.services),
+    hosts: useFitRows("tbody > tr", least.hosts),
     databases: useFitRows("tbody > tr", least.databases),
     pipelines: useFitRows("tbody > tr", least.pipelines),
     alerts: useFitRows(".ov-needs > li", least.alerts),
   };
-  const rows = { databases: fit.databases.rows, pipelines: fit.pipelines.rows };
+  const rows = {
+    databases: fit.databases.rows,
+    pipelines: fit.pipelines.rows,
+    services: fit.services.rows,
+    hosts: fit.hosts.rows,
+  };
   const { data, error } = useMetricData(
     `overview-${key}`,
     (signal) => api.overview(windowNow(), environment, signal, rows, reads),
@@ -90,6 +108,28 @@ export function OverviewBoard({ tiles, alerts, tools, onExpand }: OverviewBoardP
 
   usePageHeight(board);
 
+  // Whether the board has been shown; once shown it stays.
+  const [shown, setShown] = useState(tools !== undefined);
+  // What needs attention comes from the shell's snapshot; outside a shell, as in a component test, there is none.
+  const snapshotRead = status.snapshot !== null || status.error !== null || time === undefined;
+  const firstReads =
+    (data !== null || error !== null) && tiles.every((placed) => placed.tile !== "needs" || snapshotRead);
+  const waiting = !shown;
+
+  if (waiting && firstReads) {
+    setShown(true);
+  }
+
+  useEffect(() => {
+    if (shown) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => setShown(true), revealAtMostMs);
+
+    return () => window.clearTimeout(timer);
+  }, [shown]);
+
   const tile = (placed: OverviewTile): ReactNode => {
     switch (placed.tile) {
       case "figures":
@@ -100,7 +140,7 @@ export function OverviewBoard({ tiles, alerts, tools, onExpand }: OverviewBoardP
         return (
           <OverviewPanel
             title="Request activity"
-            to="/traces"
+            to={explorePath("traces")}
             whole
             help="HTTP requests and server errors (5xx) across every service that sends HTTP metrics, in each step of the time range."
             meta={data?.figures ? `${shortCount(data.figures.requests.count)} requests` : undefined}
@@ -120,7 +160,7 @@ export function OverviewBoard({ tiles, alerts, tools, onExpand }: OverviewBoardP
         return (
           <OverviewPanel
             title="Telemetry ingestion"
-            to="/logs"
+            to={explorePath("logs")}
             whole
             help="Log records, spans, and metric points that arrived in each step, counted when they were written."
             flush
@@ -145,19 +185,21 @@ export function OverviewBoard({ tiles, alerts, tools, onExpand }: OverviewBoardP
           </OverviewPanel>
         );
       case "applications":
-        return <ApplicationsTile reading={key} />;
+        return <ApplicationsTile page={data?.applications ?? null} bodyRef={fit.services.box} />;
       case "infrastructure":
-        return <InfrastructureTile reading={key} meta={data?.figures?.hosts} />;
+        return (
+          <InfrastructureTile page={data?.infrastructure ?? null} meta={data?.figures?.hosts} bodyRef={fit.hosts.box} />
+        );
       case "databases":
         return (
           <OverviewPanel
             title="SQL Server databases"
-            to="/resources/databases"
+            to="/databases"
             anchor="databases"
             settled={data !== null}
             help="Every database of every server, worst first: a late backup or a database that is not online first."
             meta={data?.databases ? `${data.databases.total} databases` : undefined}
-            foot={<Link to="/resources/databases">All database servers →</Link>}
+            foot={<Link to="/databases">All database servers →</Link>}
             flush
             bodyRef={fit.databases.box}
           >
@@ -189,7 +231,7 @@ export function OverviewBoard({ tiles, alerts, tools, onExpand }: OverviewBoardP
         return (
           <OverviewPanel
             title="Host resource trends"
-            to="/resources/hosts"
+            to="/hosts"
             whole
             help="The average CPU and memory across hosts, and the fullest disk of any host, in each step of the time range."
             flush
@@ -233,27 +275,36 @@ export function OverviewBoard({ tiles, alerts, tools, onExpand }: OverviewBoardP
         </p>
       )}
 
-      {/* The figures keep their own height when they lead the board, instead of a row's (ADR 0046). */}
-      <div
-        ref={board}
-        className="ov-board"
-        data-first={first}
-        data-editing={tools ? "true" : undefined}
-        data-heights={heights ? "true" : undefined}
-      >
-        {tiles.map((placed, index) => (
-          <div
-            key={placed.tile}
-            className={["ov-tile", advancedOnly.has(placed.tile) ? "advanced-only" : ""].filter(Boolean).join(" ")}
-            data-panel
-            data-tile={placed.tile}
-            data-size={placed.size}
-            data-height={placed.height ?? undefined}
-          >
-            {tile(placed)}
-            {tools?.(placed, index)}
+      <div className="ov-stage">
+        {waiting && (
+          <div className="ov-board-busy">
+            <BusyBox message="Reading the overview…" />
           </div>
-        ))}
+        )}
+        {/* The figures keep their own height when they lead the board, instead of a row's (ADR 0046). */}
+        <div
+          ref={board}
+          className="ov-board"
+          data-waiting={waiting ? "true" : undefined}
+          aria-hidden={waiting ? true : undefined}
+          data-first={first}
+          data-editing={tools ? "true" : undefined}
+          data-heights={heights ? "true" : undefined}
+        >
+          {tiles.map((placed, index) => (
+            <div
+              key={placed.tile}
+              className={["ov-tile", advancedOnly.has(placed.tile) ? "advanced-only" : ""].filter(Boolean).join(" ")}
+              data-panel
+              data-tile={placed.tile}
+              data-size={placed.size}
+              data-height={placed.height ?? undefined}
+            >
+              {tile(placed)}
+              {tools?.(placed, index)}
+            </div>
+          ))}
+        </div>
       </div>
     </>
   );
@@ -336,83 +387,67 @@ function FlowTile({ onExpand }: { onExpand: () => void }) {
   );
 }
 
-/** The applications, worst first, as many as fit in the tile, from the Services list. */
-function ApplicationsTile({ reading }: { reading: string }) {
-  const { status, time } = useShell();
-  const environment = status.environment;
-  const fit = useFitRows("tbody > tr", least.services);
-  const services = useResourcePages(
-    `overview-services-${reading}`,
-    (_cursor, signal) =>
-      api.resourceServices(
-        {
-          ...(time ? time.window() : outsideWindow()),
-          environment,
-          filters: { limit: String(fit.rows) },
-          cursor: null,
-        },
-        signal,
-      ),
-    String(fit.rows),
-  );
+/** Props for {@link ApplicationsTile}. */
+interface ApplicationsTileProps {
+  /** The Services list's first page from the Overview's read; null until it answers. */
+  page: Overview["applications"];
+  /** The table's body, measured for how many rows fit. */
+  bodyRef: RefObject<HTMLDivElement | null>;
+}
 
+/** The applications, worst first, as many as fit in the tile, from the Overview's one read (VEY-173). */
+function ApplicationsTile({ page, bodyRef }: ApplicationsTileProps) {
   return (
     <OverviewPanel
       title="Applications"
-      to="/resources/services"
+      to="/services"
+      settled={page !== null}
       help="Services worst first: warnings, cautions, silent ones, then the rest, with their requests, p95, and errors."
-      meta={`${services.total} services`}
-      foot={<Link to="/resources/services">All services →</Link>}
+      meta={page ? `${page.total} services` : undefined}
+      foot={<Link to="/services">All services →</Link>}
       flush
-      bodyRef={fit.box}
+      bodyRef={bodyRef}
     >
-      {!services.loading && services.items.length === 0 ? (
+      {page && page.items.length === 0 ? (
         <p className="ov-empty" data-panel-empty>
           No service sent telemetry in this range.
         </p>
       ) : (
-        <ServicesTable rows={services.items} />
+        <ServicesTable rows={page?.items ?? []} />
       )}
     </OverviewPanel>
   );
 }
 
-/** The hosts and containers, worst first, as many as fit in the tile, from the Hosts list. */
-function InfrastructureTile({ reading, meta }: { reading: string; meta?: { online: number; known: number } }) {
-  const { status, time } = useShell();
-  const environment = status.environment;
-  const fit = useFitRows("tbody > tr", least.hosts);
-  const hosts = useResourcePages(
-    `overview-hosts-${reading}`,
-    (_cursor, signal) =>
-      api.resourceHosts(
-        {
-          ...(time ? time.window() : outsideWindow()),
-          environment,
-          filters: { limit: String(fit.rows) },
-          cursor: null,
-        },
-        signal,
-      ),
-    String(fit.rows),
-  );
+/** Props for {@link InfrastructureTile}. */
+interface InfrastructureTileProps {
+  /** The Hosts and containers list's first page from the Overview's read; null until it answers. */
+  page: Overview["infrastructure"];
+  /** The hosts online and known, from the figures, when the board has them. */
+  meta?: { online: number; known: number };
+  /** The table's body, measured for how many rows fit. */
+  bodyRef: RefObject<HTMLDivElement | null>;
+}
 
+/** The hosts and containers, worst first, as many as fit in the tile, from the Overview's one read (VEY-173). */
+function InfrastructureTile({ page, meta, bodyRef }: InfrastructureTileProps) {
   return (
     <OverviewPanel
       title="Infrastructure"
-      to="/resources/hosts"
+      to="/hosts"
+      settled={page !== null}
       help="Hosts and containers worst first, with CPU, memory, the fullest disk, and what runs on them."
-      meta={meta ? `${meta.online} of ${meta.known} online` : `${hosts.total} hosts and containers`}
-      foot={<Link to="/resources/hosts">All hosts and containers →</Link>}
+      meta={meta ? `${meta.online} of ${meta.known} online` : page ? `${page.total} hosts and containers` : undefined}
+      foot={<Link to="/hosts">All hosts and containers →</Link>}
       flush
-      bodyRef={fit.box}
+      bodyRef={bodyRef}
     >
-      {!hosts.loading && hosts.items.length === 0 ? (
+      {page && page.items.length === 0 ? (
         <p className="ov-empty" data-panel-empty>
           No host or container reported in this range.
         </p>
       ) : (
-        <HostsTable rows={hosts.items} />
+        <HostsTable rows={page?.items ?? []} />
       )}
     </OverviewPanel>
   );

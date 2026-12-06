@@ -1,4 +1,6 @@
 import { api } from "../../api/client";
+import type { ConfigurationView } from "../../api/types";
+import { DataTable, type TableColumn } from "../../ui/instruments";
 import { unreadText } from "./unread";
 import { formatClockTime } from "../metricFormat";
 import { useMetricData } from "../useMetricData";
@@ -16,6 +18,16 @@ export interface ConfigurationSectionProps {
   /** Whether the login lacks a permission this tab needs, so an empty answer proves nothing (VEY-58). */
   blind?: boolean;
 }
+
+/** One server setting with its recommended value. */
+type Setting = ConfigurationView["settings"][number];
+
+/** The settings' columns; a setting off its recommendation is a finding above, so its row leads nowhere. */
+const settingColumns: TableColumn<Setting>[] = [
+  { key: "setting", title: "Setting", cell: (setting) => setting.name },
+  { key: "value", title: "Value", cell: (setting) => setting.value || "–" },
+  { key: "recommended", title: "Recommended", cell: (setting) => setting.recommended },
+];
 
 /**
  * A SQL Server's configuration and security posture on the Server tab (ADR 0020, area 13): what to change, with the
@@ -57,24 +69,14 @@ export function ConfigurationSection({ engine, server, advanced, blind = false }
       )}
       {advanced && (
         <>
-          <table className="route-table">
-            <thead>
-              <tr>
-                <th scope="col">Setting</th>
-                <th scope="col">Value</th>
-                <th scope="col">Recommended</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.settings.map((setting) => (
-                <tr key={setting.name}>
-                  <th scope="row">{setting.name}</th>
-                  <td data-label="Value">{setting.value || "–"}</td>
-                  <td data-label="Recommended">{setting.recommended}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <DataTable
+            label="Settings"
+            columns={settingColumns}
+            rows={data.settings}
+            rowKey={(setting) => setting.name}
+            row={() => null}
+            sort={null}
+          />
           <p className="metrics-empty">sysadmin: {data.sysadmins.join(", ") || "–"}</p>
           {data.changes.length > 0 && (
             <ul className="live-plain">

@@ -17,7 +17,8 @@ import {
  * alert reads the same wherever it shows: "payments-gateway logs 21.6% errors", "Disk / on web-01 is full in 9 days".
  * Each rule has its own unit: error rate a ratio, latency seconds, disk space a share, disk filling days until full,
  * container restarts a count and container memory a share of the limit, and the database rules sessions, deadlocks,
- * seconds, a failed run, or a share of PostgreSQL's maximum connections or of its transaction ID limit (ADR 0018).
+ * seconds, a failed run, or a share of PostgreSQL's maximum connections or of its transaction ID limit (ADR 0018). A
+ * traced job's failed run is the service's alert with the job's name as its part (ADR 0059).
  */
 
 /** The built-in rules in the order every screen lists them. */
@@ -33,6 +34,7 @@ export const ruleOrder: AlertRule[] = [
   "uptime-down",
   "certificate-expiry",
   "new-issue",
+  "job-failed",
   "db-blocking",
   "db-deadlocks",
   "db-long-query",
@@ -59,12 +61,12 @@ export function serverName(block: string): string {
  * The path of a database server's screen.
  *
  * @param block - The server's block name, its engine and server, such as `microsoft.sql_server sql-prod-01`.
- * @returns For example `/metrics/databases/microsoft.sql_server/sql-prod-01`.
+ * @returns For example `/databases/microsoft.sql_server/sql-prod-01`.
  */
 export function databasePath(block: string): string {
   const [engine = "", ...server] = block.split(" ");
 
-  return `/metrics/databases/${encodeURIComponent(engine)}/${encodeURIComponent(server.join(" "))}`;
+  return `/databases/${encodeURIComponent(engine)}/${encodeURIComponent(server.join(" "))}`;
 }
 
 /**
@@ -78,15 +80,15 @@ export function containerName(subject: Subject): string {
 }
 
 /**
- * Where a container shows: its row on its host's screen.
+ * Where a container shows: its own page, named with its host (ADR 0058).
  *
  * @param subject - The container's subject: its name, and its host as the part.
- * @returns For example `/metrics/hosts/web-01#container-shop-api`; the Metrics overview when the host is unknown.
+ * @returns For example `/containers/web-01/shop-api`; the Containers list, found by name, when the host is unknown.
  */
 export function containerPath(subject: Subject): string {
   return subject.part
-    ? `/metrics/hosts/${encodeURIComponent(subject.part)}#${containerAnchor(subject.name)}`
-    : "/metrics";
+    ? `/containers/${encodeURIComponent(subject.part)}/${encodeURIComponent(subject.name)}`
+    : `/containers?search=${encodeURIComponent(subject.name)}`;
 }
 
 /**
@@ -173,6 +175,8 @@ export function ruleName(rule: AlertRule): string {
       return "N+1 queries";
     case "new-issue":
       return "New or regressed issue";
+    case "job-failed":
+      return "Failed job";
     case "db-connections":
       return "Connections";
     case "db-wraparound":
@@ -245,6 +249,7 @@ export function formatMeasure(rule: AlertRule, value: number): string {
     case "db-backup-age":
       return formatSpan(value);
     case "db-agent-job":
+    case "job-failed":
       return value >= 1 ? "failed" : "succeeded";
     case "agent-loss":
       return count(value, "time");
@@ -339,6 +344,8 @@ export function alertTitle(rule: AlertRule, subject: Subject, value: number, res
         : `${subject.name}: a new issue, ${subject.part ?? ""}`;
     case "db-agent-job":
       return `${server}: SQL Agent job ${subject.part ?? ""} ${resolved ? "had failed" : "failed"}`;
+    case "job-failed":
+      return `${subject.name}: job ${subject.part ?? ""} ${resolved ? "had failed" : "failed"}`;
     case "db-connections":
       return `${server}: connections ${resolved ? "were at" : "at"} ${formatDiskShare(value)} of the maximum`;
     case "db-wraparound":
@@ -407,6 +414,8 @@ export function ruleSummary(rule: AlertRule, threshold: number, windowSeconds: n
       return `N+1 queries · one statement ${count(threshold, "time")} or more in a request`;
     case "new-issue":
       return "New or regressed issue · first seen, or back, in the last day";
+    case "job-failed":
+      return "Failed job · the latest finished run failed";
     case "db-connections":
       return `Connections · above ${formatDiskShare(threshold)} of the maximum`;
     case "db-wraparound":
@@ -469,6 +478,8 @@ export function ruleSentence(
       return `Built-in rule, off at first: a caution when one request of a route runs the same database statement ${count(threshold, "time")} or more. It reads the newest traces every 5 minutes and clears when the repeats are gone.`;
     case "new-issue":
       return "Built-in rule: a caution for an issue first seen in the last day, a warning for one that came back after it was resolved. It clears when the issue is resolved or ignored, or after the day.";
+    case "job-failed":
+      return `Built-in rule: ${word} when the latest finished run of a traced job failed. A later run that succeeds clears it.`;
     case "db-connections":
       return `Built-in rule: ${word} when ${formatDiskShare(threshold)} or more of the server's maximum connections are in use.`;
     case "db-wraparound":
@@ -526,6 +537,8 @@ export function ruleMeasures(rule: AlertRule, windowSeconds: number): string {
       return "The most calls of one database statement in one request of a route";
     case "new-issue":
       return "Whether an issue is new, or came back after it was resolved";
+    case "job-failed":
+      return "The latest finished run of a traced job";
     case "db-connections":
       return "Connections in use of a server's maximum (PostgreSQL)";
     case "db-wraparound":

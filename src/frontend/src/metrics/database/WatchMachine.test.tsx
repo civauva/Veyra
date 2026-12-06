@@ -33,7 +33,7 @@ describe("WatchMachine", () => {
     show({ watching: "PC-DRAZAN-2023" });
 
     expect(screen.getByRole("status")).toHaveTextContent("Veyra now watches PC-DRAZAN-2023");
-    expect(screen.getByRole("link", { name: "its page" })).toHaveAttribute("href", "/metrics/hosts/PC-DRAZAN-2023");
+    expect(screen.getByRole("link", { name: "its page" })).toHaveAttribute("href", "/hosts/PC-DRAZAN-2023");
   });
 
   it("says what went wrong, and shows nothing without an offer", () => {

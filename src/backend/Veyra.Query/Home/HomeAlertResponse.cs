@@ -23,6 +23,14 @@ namespace Veyra.Query.Home;
 /// <param name="WindowSeconds">The window the rule measures over, in seconds.</param>
 /// <param name="Since">When it opened.</param>
 /// <param name="ResolvedAt">When it resolved, or null while it is open.</param>
+/// <param name="IncidentId">
+/// The incident it is in while that incident is not resolved (ADR 0026), so the Overview shows the alerts of one
+/// incident as one line (ADR 0058); null otherwise.
+/// </param>
+/// <param name="Thing">
+/// The thing it is about, <c>kind:environment:name</c> as its page names it (ADR 0058), so its line opens the thing;
+/// null for a check that no longer exists.
+/// </param>
 public sealed record HomeAlertResponse(
     int? N,
     Guid Id,
@@ -39,4 +47,6 @@ public sealed record HomeAlertResponse(
     double Threshold,
     int WindowSeconds,
     DateTimeOffset Since,
-    DateTimeOffset? ResolvedAt);
+    DateTimeOffset? ResolvedAt,
+    Guid? IncidentId = null,
+    string? Thing = null);

@@ -20,6 +20,7 @@ using Veyra.Access.Api;
 using Veyra.Access.History;
 using Veyra.Access.Keys;
 using Veyra.Access.Overview;
+using Veyra.Access.Pins;
 using Veyra.Access.SecondFactor;
 using Veyra.Access.Sessions;
 using Veyra.Access.Settings;
@@ -128,6 +129,7 @@ public static class AccessServiceCollectionExtensions
         services.AddSingleton<SavedViewService>();
         services.AddSingleton<OverviewLayoutStore>();
         services.AddSingleton<OverviewLayoutService>();
+        services.AddSingleton<PinStore>();
         services.AddSingleton<AccessCleanup>();
         services.AddHostedService<AccessCleanupService>();
         services.AddSingleton<SetupService>();
@@ -173,7 +175,8 @@ public static class AccessServiceCollectionExtensions
             provider.GetRequiredService<UserStore>(),
             provider.GetRequiredService<IAntiforgery>(),
             provider.GetRequiredService<IOptionsMonitor<AccessOptions>>(),
-            provider.GetRequiredService<AccessCache>()));
+            provider.GetRequiredService<AccessCache>(),
+            provider.GetRequiredService<PinStore>()));
         services.AddTransient(provider => new SingleSignOnController(
             provider.GetRequiredService<ProviderSignIn>(),
             provider.GetRequiredService<SessionService>(),
@@ -184,7 +187,8 @@ public static class AccessServiceCollectionExtensions
             provider.GetRequiredService<AccessCache>(),
             provider.GetRequiredService<IAuditWriter>(),
             provider.GetRequiredService<IOptionsMonitor<AccessOptions>>(),
-            provider.GetRequiredService<TimeProvider>()));
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<PinStore>()));
         services.AddTransient(provider => new TeamsController(
             provider.GetRequiredService<TeamService>(),
             provider.GetRequiredService<UserStore>(),
@@ -201,7 +205,8 @@ public static class AccessServiceCollectionExtensions
             provider.GetRequiredService<UserDirectory>(),
             provider.GetRequiredService<UserService>(),
             provider.GetRequiredService<SecondFactorService>(),
-            provider.GetRequiredService<SessionService>()));
+            provider.GetRequiredService<SessionService>(),
+            provider.GetRequiredService<PinStore>()));
         services.AddTransient(provider =>
             new IngestionKeysController(provider.GetRequiredService<IngestionKeyService>()));
         services.AddTransient(provider => new BrowserAppsController(

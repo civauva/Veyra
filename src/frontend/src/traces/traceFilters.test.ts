@@ -6,6 +6,7 @@ import {
   filtersToApiParams,
   filtersToSearch,
   isTraceId,
+  narrowToBox,
   nextOrder,
   orderColumn,
   traceWindow,
@@ -26,9 +27,17 @@ describe("trace filters in the address", () => {
       attributes: [{ key: "http.route", value: "/payments" }],
       minSpans: 2,
       maxSpans: 900,
+      query: "service:payments checkout",
     };
 
     expect(filtersFromSearch(filtersToSearch(filters))).toEqual(filters);
+  });
+
+  it("send Explore's query to the server as it is, for the server to parse (ADR 0058)", () => {
+    const filters = { ...defaultTraceFilters, query: "service:payments customer.id:88412" };
+
+    expect(filtersToApiParams(filters, now, null).get("q")).toBe("service:payments customer.id:88412");
+    expect(filtersToApiParams(defaultTraceFilters, now, null).has("q")).toBe(false);
   });
 
   it("leave defaults out of the address and fall back to them for nonsense", () => {
@@ -159,6 +168,40 @@ describe("sorting and filtering from the column headers (VEY-165)", () => {
 
   it("drop span counts that are not whole numbers of at least one", () => {
     expect(filtersFromSearch(new URLSearchParams("minSpans=0&maxSpans=2.5"))).toEqual(defaultTraceFilters);
+  });
+
+  it("narrow the list to a box drawn on the chart, inside the window and the duration filter", () => {
+    const filters = { ...defaultTraceFilters, range: "1h" as const, minMs: 300, maxMs: null };
+    const params = narrowToBox(filtersToApiParams(filters, now, null), {
+      from: "2026-11-09T11:10:00.000Z",
+      to: "2026-11-09T11:20:00.000Z",
+      low: 120.4,
+      high: 899.6,
+    });
+
+    expect(params.get("from")).toBe("2026-11-09T11:10:00.000Z");
+    expect(params.get("to")).toBe("2026-11-09T11:20:00.000Z");
+    // The stricter bound of the two wins, so the box never widens a filter.
+    expect(params.get("minDurationMs")).toBe("300");
+    expect(params.get("maxDurationMs")).toBe("900");
+  });
+
+  it("keep the list's window where a box reaches outside it, and leave the list alone without one", () => {
+    const filters = { ...defaultTraceFilters, range: "1h" as const };
+    const params = narrowToBox(filtersToApiParams(filters, now, null), {
+      from: "2026-11-09T10:30:00.000Z",
+      to: "2026-11-09T12:30:00.000Z",
+      low: 0,
+      high: 50,
+    });
+
+    expect(params.get("from")).toBe("2026-11-09T11:00:00.000Z");
+    expect(params.get("to")).toBe("2026-11-09T12:00:00.000Z");
+    expect(params.has("minDurationMs")).toBe(false);
+    expect(params.get("maxDurationMs")).toBe("50");
+    expect(narrowToBox(filtersToApiParams(filters, now, null), null).toString()).toBe(
+      filtersToApiParams(filters, now, null).toString(),
+    );
   });
 });
 

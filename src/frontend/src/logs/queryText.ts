@@ -21,7 +21,29 @@ export interface TermPlace {
  * @returns The value, quoted with its own quotes escaped when it needs quoting.
  */
 export function quoteValue(value: string): string {
-  return /^[^\s"()]+$/.test(value) ? value : `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+  return /^[^\s"()]+$/.test(value) ? value : quoted(value);
+}
+
+/**
+ * A value in quotes, with its quotes and backslashes escaped, as the server reads `\"` and `\\` inside quotes.
+ *
+ * @param value - The value.
+ * @returns The quoted value.
+ */
+function quoted(value: string): string {
+  return `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+}
+
+/**
+ * Whether a word of the message stays one word of text when written bare: not empty, and without a space, a colon,
+ * `>=` or `<=`, a quote, or a bracket, and not a joint (`AND`, `OR`, `NOT`), which the server would read as a field,
+ * a level, a joint, or a broken quote instead.
+ *
+ * @param value - The word.
+ * @returns True when it may be written as it is.
+ */
+function readsAsWord(value: string): boolean {
+  return /^[^\s:"()]+$/.test(value) && !/[<>]=/.test(value) && !/^(AND|OR|NOT)$/.test(value);
 }
 
 /**
@@ -35,7 +57,7 @@ export function quoteValue(value: string): string {
  */
 export function termText(field: LogQueryField, value: string, op: ":" | ">=" = ":", key?: string): string {
   if (field === "text") {
-    return /\s/.test(value) ? quoteValue(value) : value;
+    return readsAsWord(value) ? value : quoted(value);
   }
 
   const name = field === "attribute" ? (key ?? "") : field;

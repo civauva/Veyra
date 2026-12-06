@@ -1,10 +1,11 @@
-import { Link, useParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 
 import { formatCount, formatTime } from "../logs/format";
 import { ScreenBar } from "../ui/ScreenBar";
 import { IssueTrend } from "./IssueTrend";
 import { issueTitle, useIssue, useMayChangeIssues } from "./useIssues";
 import "./issues.css";
+import { exploreQuery } from "../explore/exploreAddress";
 
 /**
  * One issue (VEY-98, ADR 0036) in the Forecast look: what and where it is, Resolve, Ignore, and Reopen for Editors,
@@ -14,6 +15,7 @@ import "./issues.css";
  */
 export function IssueScreen() {
   const { id = "" } = useParams();
+  const [params] = useSearchParams();
   const view = useIssue(Number(id));
   const mayChange = useMayChangeIssues();
   const details = view.details;
@@ -42,7 +44,7 @@ export function IssueScreen() {
       <ScreenBar trail={[{ label: "Issues", to: "/issues" }, { label: `#${issue.id}` }]} />
       <h1>{issueTitle(issue)}</h1>
       <p className="issues-lead">{lead}</p>
-      <IssueTrend points={issue.trend} label="Errors over the range" large />
+      <IssueTrend points={issue.trend} label="Errors over the range" window={view.window} query={query} />
       {mayChange && (
         <p>
           {issue.state === "Open" ? (
@@ -61,7 +63,7 @@ export function IssueScreen() {
           )}
         </p>
       )}
-      <Link to={`/logs?${new URLSearchParams({ q: query })}`}>Its errors in Logs →</Link>
+      <Link to={exploreQuery("logs", query, params)}>Its errors in Logs →</Link>
     </main>
   );
 }

@@ -123,6 +123,131 @@ public class MetricStoreTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task ListBlocksAsync_AskedAgainWithinSeconds_AnswersFromTheFirstRead()
+    {
+        await using var database = await CreateAsync();
+        var store = Store(database);
+        await store.WriteAsync([Cpu("user", 1, _noon)], CancellationToken.None);
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        var first = await store.ListBlocksAsync([AlertBlockKind.Host], _clock.GetUtcNow(), default);
+        await RenameBlocksAsync(database, "web-09");
+        _clock.Advance(TimeSpan.FromSeconds(5));
+
+        // A burst of reads, as the Overview's, asks the database once (VEY-172).
+        var again = await store.ListBlocksAsync([AlertBlockKind.Host], _clock.GetUtcNow(), default);
+        _clock.Advance(TimeSpan.FromSeconds(10));
+        var later = await store.ListBlocksAsync([AlertBlockKind.Host], _clock.GetUtcNow(), default);
+
+        Assert.Equal(["web-01"], first.Select(block => block.Block.Name));
+        Assert.Equal(["web-01"], again.Select(block => block.Block.Name));
+        Assert.Equal(["web-09"], later.Select(block => block.Block.Name));
+    }
+
+    [Fact]
+    public async Task ListBlocksAsync_NewSeriesWrittenWithinSeconds_IsListedAtOnce()
+    {
+        await using var database = await CreateAsync();
+        var store = Store(database);
+        await store.WriteAsync([Cpu("user", 1, _noon)], CancellationToken.None);
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        await store.ListBlocksAsync([AlertBlockKind.Host], _clock.GetUtcNow(), default);
+
+        // A block that starts sending is listed at once, not when the shared read runs out.
+        await store.WriteAsync(
+            [Cpu("user", 1, _noon) with { HostName = "web-02", ResourceAttributes = Host("web-02") }],
+            CancellationToken.None);
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        var after = await store.ListBlocksAsync([AlertBlockKind.Host], _clock.GetUtcNow(), default);
+
+        Assert.Equal(["web-01", "web-02"], after.Select(block => block.Block.Name).Order());
+    }
+
+    [Fact]
+    public async Task ListBlocksAsync_KindsAskedApart_EachGetsOnlyItsKinds()
+    {
+        await using var database = await CreateAsync();
+        var store = Store(database);
+        await store.WriteAsync(
+            [
+                Cpu("user", 1, _noon),
+                Gauge("dotnet.gc.heap", 1, _noon) with
+                {
+                    ServiceName = "orders",
+                    ResourceAttributes = Service("orders", "orders-1", "web-01"),
+                    Block = new TelemetryBlock(AlertBlockKind.Service, "orders"),
+                },
+            ],
+            CancellationToken.None);
+        _clock.Advance(TimeSpan.FromSeconds(1));
+
+        var hosts = await store.ListBlocksAsync([AlertBlockKind.Host], _clock.GetUtcNow(), default);
+        var services = await store.ListBlocksAsync([AlertBlockKind.Service], _clock.GetUtcNow(), default);
+
+        Assert.Equal([AlertBlockKind.Host], hosts.Select(block => block.Block.Kind));
+        Assert.Equal([AlertBlockKind.Service], services.Select(block => block.Block.Kind));
+    }
+
+    [Fact]
+    public async Task ListBlocksAsync_WindowEndedEarlier_LeavesOutBlocksFirstSeenAfterIt()
+    {
+        await using var database = await CreateAsync();
+        var store = Store(database);
+        await store.WriteAsync([Cpu("user", 1, _noon)], CancellationToken.None);
+        _clock.Advance(TimeSpan.FromHours(1));
+        await store.WriteAsync(
+            [Cpu("user", 1, _clock.GetUtcNow()) with { HostName = "web-02", ResourceAttributes = Host("web-02") }],
+            CancellationToken.None);
+        await store.ListBlocksAsync([AlertBlockKind.Host], _clock.GetUtcNow(), default);
+
+        // A window of the past is answered as it was then, not from the read shared by the present.
+        var then = await store.ListBlocksAsync([AlertBlockKind.Host], _noon.AddMinutes(30), default);
+
+        Assert.Equal(["web-01"], then.Select(block => block.Block.Name));
+    }
+
+    [Fact]
+    public async Task ListBlocksAsync_PastWindowAskedAgainWithinSeconds_AnswersFromTheFirstRead()
+    {
+        await using var database = await CreateAsync();
+        var store = Store(database);
+        await store.WriteAsync([Cpu("user", 1, _noon)], CancellationToken.None);
+        _clock.Advance(TimeSpan.FromHours(1));
+        var end = _noon.AddMinutes(30);
+        var first = await store.ListBlocksAsync([AlertBlockKind.Host], end, default);
+        await RenameBlocksAsync(database, "web-09");
+        _clock.Advance(TimeSpan.FromSeconds(5));
+
+        // An Overview over a past range asks for several kinds at once; the database is asked once (VEY-174).
+        var again = await store.ListBlocksAsync([AlertBlockKind.Host, AlertBlockKind.Service], end, default);
+        var elsewhen = await store.ListBlocksAsync([AlertBlockKind.Host], end.AddMinutes(1), default);
+        _clock.Advance(TimeSpan.FromSeconds(10));
+        var later = await store.ListBlocksAsync([AlertBlockKind.Host], end, default);
+
+        Assert.Equal(["web-01"], first.Select(block => block.Block.Name));
+        Assert.Equal(["web-01"], again.Select(block => block.Block.Name));
+        Assert.Equal(["web-09"], elsewhen.Select(block => block.Block.Name));
+        Assert.Equal(["web-09"], later.Select(block => block.Block.Name));
+    }
+
+    [Fact]
+    public async Task ListBlocksAsync_PastWindowAfterSeriesCleared_ReadsAnew()
+    {
+        await using var database = await CreateAsync();
+        var store = Store(database);
+        await store.WriteAsync([Cpu("user", 1, _noon)], CancellationToken.None);
+        _clock.Advance(TimeSpan.FromHours(1));
+        var end = _noon.AddMinutes(30);
+        await store.ListBlocksAsync([AlertBlockKind.Host], end, default);
+        await RenameBlocksAsync(database, "web-09");
+
+        // Retention deleted series, so the blocks of that window may be gone.
+        store.ClearSeriesCache();
+        var after = await store.ListBlocksAsync([AlertBlockKind.Host], end, default);
+
+        Assert.Equal(["web-09"], after.Select(block => block.Block.Name));
+    }
+
+    [Fact]
     public async Task FindSeriesAsync_BlockNameContains_MatchesPartOfTheNameInAnyCase()
     {
         await using var database = await CreateAsync();
@@ -370,6 +495,14 @@ public class MetricStoreTests(PostgresFixture postgres)
         new TestOptionsMonitor<StorageOptions>(new StorageOptions { MaxMetricSeries = maxSeries }),
         _clock,
         NullLogger<MetricStore>.Instance);
+
+    // Renames every block behind the store's back, so a test can tell a shared answer from a new read.
+    private static async Task RenameBlocksAsync(NpgsqlDataSource database, string name)
+    {
+        await using var rename = database.CreateCommand("UPDATE storage.metric_series SET block_name = $1");
+        rename.Parameters.AddWithValue(name);
+        await rename.ExecuteNonQueryAsync();
+    }
 
     private static Dictionary<string, string> Host(string host = "web-01") =>
         new() { ["host.name"] = host, ["deployment.environment.name"] = "production" };

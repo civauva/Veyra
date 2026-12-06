@@ -10,6 +10,8 @@ import { changeTone, changeWords, shortCount } from "./resourceFormat";
 import { HealthPill, ResourceScreen, type ResourceColumn, type ResourceFilter } from "./ResourceScreen";
 import { listQuery } from "./listQuery";
 import { MiniLine } from "./MiniLine";
+import { carryTime } from "../time/carryTime";
+import { explorePath, exploreWith } from "../explore/exploreAddress";
 import { useResourcePages } from "./useResourcePages";
 
 const filters: ResourceFilter[] = [
@@ -34,51 +36,78 @@ const filters: ResourceFilter[] = [
   },
 ];
 
-const columns: ResourceColumn<ServiceRow>[] = [
-  { title: "Service", cell: (row) => row.name },
-  { title: "Health", cell: (row) => <HealthPill health={row.health} silent={row.silent} name={row.name} /> },
-  { title: "Req / min", numeric: true, cell: (row) => shortCount(row.requestsPerMinute) },
-  { title: "p95", numeric: true, cell: (row) => formatSeconds(row.p95Seconds) },
-  {
-    title: "Errors",
-    numeric: true,
-    cell: (row) => (
-      <Link
-        className={row.health === "Warning" ? "rs-bad rs-cell-link" : "rs-cell-link"}
-        to={`/traces?${new URLSearchParams({ service: row.name, show: "failed" }).toString()}`}
-        aria-label={`Failed traces of ${row.name}: ${formatRatio(row.errorRatio)} errors`}
-      >
-        {formatRatio(row.errorRatio)}
-      </Link>
-    ),
-  },
-  { title: "Instances", numeric: true, wide: true, advanced: true, cell: (row) => row.instances },
-  {
-    title: "Runs on",
-    wide: true,
-    advanced: true,
-    cell: (row) => (
-      <span className="rs-muted">
-        {row.hosts.length === 0
-          ? "—"
-          : row.hosts.map((host, index) => (
-              <span key={host}>
-                {index > 0 && ", "}
-                <Link className="rs-cell-link" to={`/metrics/hosts/${encodeURIComponent(host)}`}>
-                  {host}
-                </Link>
-              </span>
-            ))}
-      </span>
-    ),
-  },
-  {
-    title: "Requests",
-    wide: true,
-    advanced: true,
-    cell: (row) => <MiniLine values={row.requests} tone={row.health === "Warning" ? "bad" : "ok"} />,
-  },
-];
+/**
+ * A service's page, keeping the time range the list was read over.
+ *
+ * @param row - The service.
+ * @param params - The list's query.
+ * @returns The path.
+ */
+function servicePath(row: ServiceRow, params: URLSearchParams): string {
+  return carryTime(`/services/${encodeURIComponent(row.name)}`, params);
+}
+
+/**
+ * The list's columns. The requests line opens the service, as its name does (ADR 0058).
+ *
+ * @param params - The list's query, whose time range the links keep.
+ * @returns The columns.
+ */
+function columnsOf(params: URLSearchParams): ResourceColumn<ServiceRow>[] {
+  return [
+    { title: "Service", cell: (row) => row.name },
+    { title: "Health", cell: (row) => <HealthPill health={row.health} silent={row.silent} name={row.name} /> },
+    { title: "Req / min", numeric: true, cell: (row) => shortCount(row.requestsPerMinute) },
+    { title: "p95", numeric: true, cell: (row) => formatSeconds(row.p95Seconds) },
+    {
+      title: "Errors",
+      numeric: true,
+      cell: (row) => (
+        <Link
+          className={row.health === "Warning" ? "rs-bad rs-cell-link" : "rs-cell-link"}
+          to={carryTime(exploreWith("traces", { service: row.name, show: "failed" }), params)}
+          aria-label={`Failed traces of ${row.name}: ${formatRatio(row.errorRatio)} errors`}
+        >
+          {formatRatio(row.errorRatio)}
+        </Link>
+      ),
+    },
+    { title: "Instances", numeric: true, wide: true, advanced: true, cell: (row) => row.instances },
+    {
+      title: "Runs on",
+      wide: true,
+      advanced: true,
+      cell: (row) => (
+        <span className="rs-muted">
+          {row.hosts.length === 0
+            ? "—"
+            : row.hosts.map((host, index) => (
+                <span key={host}>
+                  {index > 0 && ", "}
+                  <Link className="rs-cell-link" to={`/hosts/${encodeURIComponent(host)}`}>
+                    {host}
+                  </Link>
+                </span>
+              ))}
+        </span>
+      ),
+    },
+    {
+      title: "Requests",
+      wide: true,
+      advanced: true,
+      cell: (row) => (
+        <MiniLine
+          values={row.requests}
+          tone={row.health === "Warning" ? "bad" : "ok"}
+          title={`Requests of ${row.name}`}
+          format={(value) => `${shortCount(value)}/min`}
+          lead={{ href: servicePath(row, params), says: "Click to open the service" }}
+        />
+      ),
+    },
+  ];
+}
 
 /**
  * Resources → Services (ADR 0022): every service that sends telemetry, worst first, with its requests, latency,
@@ -131,11 +160,11 @@ export function ServicesScreen() {
                 help: "Services without an open alert, of every service the filters keep. Silent services sent nothing for 2 hours.",
                 to:
                   header.warning > 0
-                    ? "/resources/services?health=warning"
+                    ? "/services?health=warning"
                     : header.caution > 0
-                      ? "/resources/services?health=caution"
+                      ? "/services?health=caution"
                       : header.silent > 0
-                        ? "/resources/services?health=silent"
+                        ? "/services?health=silent"
                         : undefined,
               },
               {
@@ -148,7 +177,7 @@ export function ServicesScreen() {
                   </span>
                 ),
                 help: "HTTP requests the services answered in the time range, against the period of the same length before it.",
-                to: "/traces",
+                to: explorePath("traces"),
               },
               {
                 label: "Error rate",
@@ -160,7 +189,7 @@ export function ServicesScreen() {
                 ),
                 tone: changeTone(header.errorRatioChange, true) === "bad" ? "bad" : undefined,
                 help: "The share of requests answered with a server error (5xx) in the time range, and its change in percentage points.",
-                to: "/traces?show=failed",
+                to: exploreWith("traces", { show: "failed" }),
               },
               {
                 label: "p95 latency",
@@ -169,7 +198,7 @@ export function ServicesScreen() {
                   <span className={`rs-${changeTone(header.p95Change, true)}`}>{changeWords(header.p95Change)}</span>
                 ),
                 help: "95 of every 100 requests were answered faster than this, across the services, in the time range.",
-                to: "/traces?show=slow&order=worst",
+                to: exploreWith("traces", { show: "slow", order: "worst" }),
               },
               {
                 advanced: true,
@@ -177,7 +206,7 @@ export function ServicesScreen() {
                 value: header.instances,
                 detail: `on ${header.hosts} ${header.hosts === 1 ? "host" : "hosts"}`,
                 help: "Running copies of the services, from their service.instance.id, and the hosts they run on.",
-                to: "/resources/hosts",
+                to: "/hosts",
               },
             ]
           : []
@@ -186,10 +215,10 @@ export function ServicesScreen() {
       find="Find a service"
       listName="Services"
       listHelp="Every service, worst first: warnings, cautions, silent ones, then the rest. Open one for its requests, errors, and traces."
-      columns={columns}
+      columns={columnsOf(params)}
       items={list.items}
       keyOf={(row) => `${row.environment ?? ""}/${row.name}`}
-      linkOf={(row) => `/metrics/services/${encodeURIComponent(row.name)}`}
+      linkOf={(row) => servicePath(row, params)}
       total={list.total}
       note="A service is silent when nothing arrived for 2 hours."
       more={list.more}

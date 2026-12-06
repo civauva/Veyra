@@ -31,7 +31,7 @@ export const busyFlow: DataFlow = {
       perSecond: 1900,
       refusedPerMinute: 0,
       state: "ok",
-      href: "/resources/services",
+      href: "/services",
     },
     {
       kind: "collector",
@@ -42,7 +42,7 @@ export const busyFlow: DataFlow = {
       perSecond: 2400,
       refusedPerMinute: 42,
       state: "caution",
-      href: "/resources/hosts",
+      href: "/hosts",
     },
     {
       kind: "agent",

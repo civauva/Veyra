@@ -4,10 +4,13 @@ using Microsoft.Extensions.Time.Testing;
 using Npgsql;
 using Veyra.Alerting.Alerts;
 using Veyra.Alerting.ErrorRates;
+using Veyra.Alerting.Jobs;
 using Veyra.Alerting.MetricRules;
 using Veyra.Alerting.Tests.ErrorRates;
+using Veyra.Alerting.Tests.Jobs;
 using Veyra.Alerting.Tests.MetricRules;
 using Veyra.Core.Alerts;
+using Veyra.Core.Jobs;
 using Veyra.Core.Metrics.Health;
 using Veyra.Core.Telemetry;
 using Veyra.Testing;
@@ -62,6 +65,19 @@ public class AlertRuleRunTests(PostgresFixture postgres)
         Assert.Equal([AlertRules.DiskSpace, AlertRules.ErrorRate], open.Select(alert => alert.Rule).Order());
     }
 
+    [Fact]
+    public async Task RunAsync_TracedJobFailed_OpensTheJobRulesAlert()
+    {
+        await using var database = await AlertingDatabase.CreateAsync(postgres);
+        var jobs = new FakeJobOutcomes();
+        jobs.Traced("CustomerSync", "Nightly sync", [JobRunStatus.Failed]);
+
+        await Run(database, jobs: jobs).RunAsync(CancellationToken.None);
+
+        var open = await new AlertStore(database).ListAsync(_noon, CancellationToken.None);
+        Assert.Equal([AlertRules.JobFailed], open.Select(alert => alert.Rule));
+    }
+
     private static async Task<AlertState> ResolvedAsync(AlertStore store, string service, DateTimeOffset resolvedAt)
     {
         var alert = new AlertState(
@@ -83,7 +99,7 @@ public class AlertRuleRunTests(PostgresFixture postgres)
         return alert;
     }
 
-    private AlertRuleRun Run(NpgsqlDataSource database, AlertingOptions? options = null)
+    private AlertRuleRun Run(NpgsqlDataSource database, AlertingOptions? options = null, FakeJobOutcomes? jobs = null)
     {
         var settings = new TestOptionsMonitor<AlertingOptions>(options ?? new AlertingOptions());
         var store = new AlertStore(database);
@@ -94,6 +110,7 @@ public class AlertRuleRunTests(PostgresFixture postgres)
             new ErrorRateEvaluator(_rates, store, transitions, settings, _clock),
             new MetricRuleEvaluator(_health, store, transitions, settings, _clock),
             settings,
-            _clock);
+            _clock,
+            jobFailed: jobs is null ? null : new JobFailedEvaluator(jobs, store, transitions, settings, _clock));
     }
 }

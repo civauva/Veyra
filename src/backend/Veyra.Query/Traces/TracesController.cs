@@ -5,6 +5,9 @@ using Microsoft.Extensions.Options;
 using Veyra.Core.Alerts;
 using Veyra.Core.Security;
 using Veyra.Core.Traces;
+using Veyra.Query.Explore;
+using Veyra.Query.Explore.Api;
+using Veyra.Query.Logs;
 using Veyra.Query.Sensitive;
 using Veyra.Query.Traces.Api;
 
@@ -202,6 +205,37 @@ public sealed class TracesController : ControllerBase
             figures.NewestRead));
     }
 
+    /// <summary>
+    /// Counts the traces of the window under the filters, for the Traces tab of Explore (ADR 0058): the figures' count,
+    /// read the same way, within ADR 0057's bound.
+    /// </summary>
+    /// <param name="filters">The window and the filters, with Explore's query as <c>q</c>.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The count, or 400 when a filter is invalid or the query has a term traces cannot use.</returns>
+    [HttpGet("count")]
+    [ProducesResponseType<ExploreCountResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> CountAsync(
+        [FromQuery] TraceFilters filters,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(filters);
+
+        if (TryBuildQuery(filters, out var query) is { } error)
+        {
+            return error;
+        }
+
+        var count = await _search.CountAsync(query!, cancellationToken);
+
+        // Counted among the newest traces when a filter is by span count (ADR 0057) or by a value any span may carry
+        // (ADR 0058), and the window held more.
+        return Ok(new ExploreCountResponse(
+            count.Traces,
+            count.NewestRead is not null,
+            query!.ReadsNewest ? TraceQuery.NewestRead : null));
+    }
+
     /// <summary>The durations of the newest traces of the window, for the list's chart.</summary>
     /// <param name="filters">The window and the filters.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
@@ -295,7 +329,7 @@ public sealed class TracesController : ControllerBase
     /// </summary>
     /// <param name="filters">The window, exactly one service, and optionally its environment.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
-    /// <returns>The routes, or 400 without exactly one service.</returns>
+    /// <returns>The routes, or 400 without exactly one service or with a query, which the routes would ignore.</returns>
     [HttpGet("routes")]
     [ProducesResponseType<RouteCallsResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -306,6 +340,14 @@ public sealed class TracesController : ControllerBase
         if (filters.Service is not { Length: 1 })
         {
             return Problem(title: "Name exactly one service.", statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        // The routes are read by service and environment alone, so a query would be ignored: it is refused instead.
+        if (!string.IsNullOrWhiteSpace(filters.Q))
+        {
+            return Problem(
+                title: "The routes take no query: name the service and the environment.",
+                statusCode: StatusCodes.Status400BadRequest);
         }
 
         if (TryBuildQuery(filters, out var query) is { } error)
@@ -470,19 +512,63 @@ public sealed class TracesController : ControllerBase
             return Problem(title: sensitive, statusCode: StatusCodes.Status400BadRequest);
         }
 
-        query = new TraceQuery(
-            start,
-            end,
-            filters.Service is { Length: > 0 } services ? services : null,
-            _access.Current.Scope.Narrow(filters.Environment),
-            filters.Failed == true,
-            filters.MinDurationMs is { } min ? TimeSpan.FromMilliseconds(min) : null,
-            filters.MaxDurationMs is { } max ? TimeSpan.FromMilliseconds(max) : null,
-            string.IsNullOrWhiteSpace(filters.Name) ? null : filters.Name,
-            attributes,
-            Blocks: _access.Current.Scope.Blocks,
-            MinSpans: filters.MinSpans,
-            MaxSpans: filters.MaxSpans);
+        // Explore's query (ADR 0058): a term traces cannot use, or one the person's teams hide, is refused with why.
+        var parse = LogQueryParser.Parse(filters.Q);
+
+        if (parse.Error is { } parseError)
+        {
+            return LogRequests.Problem(
+                this,
+                new LogFilterProblem(parseError.Message, parseError.Position, parseError.Expected));
+        }
+
+        if (ExploreTerms.Refusals(parse.Terms, ExploreSignal.Traces, _access.Current) is [var refusal, ..])
+        {
+            return Problem(title: refusal.Reason, statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        var scope = _access.Current.Scope;
+
+        query = TraceQueryTerms.Apply(
+            new TraceQuery(
+                start,
+                end,
+                filters.Service is { Length: > 0 } services ? services : null,
+                filters.Environment is { Length: > 0 } environments ? environments : null,
+                filters.Failed == true,
+                filters.MinDurationMs is { } min ? TimeSpan.FromMilliseconds(min) : null,
+                filters.MaxDurationMs is { } max ? TimeSpan.FromMilliseconds(max) : null,
+                string.IsNullOrWhiteSpace(filters.Name) ? null : filters.Name,
+                attributes,
+                Blocks: scope.Blocks,
+                MinSpans: filters.MinSpans,
+                MaxSpans: filters.MaxSpans),
+            parse.Terms);
+
+        if (query.TraceId is { } traceId && (traceId.Length != 32 || !traceId.All(char.IsAsciiHexDigit)))
+        {
+            query = null;
+
+            return Problem(
+                title: "A trace ID is 32 hexadecimal characters.",
+                statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        // Terms that exclude each other match no trace, and read none; otherwise an environment outside the person's
+        // scope, as a parameter or an env: term, is not found (ADR 0047).
+        if (TraceQueryTerms.MatchesNothing(query))
+        {
+            return null;
+        }
+
+        if (!scope.Allows(query.Environments))
+        {
+            query = null;
+
+            return LogRequests.Problem(this, LogFilterProblem.OutOfScope);
+        }
+
+        query = query with { Environments = scope.Narrow(query.Environments) };
 
         return null;
     }

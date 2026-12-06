@@ -39,10 +39,18 @@ public class TeamAccessEndpointTests(PostgresFixture postgres)
         using var logs = await luka.GetAsync(new Uri("/api/v1/logs", UriKind.Relative));
         using var traces = await luka.GetAsync(new Uri("/api/v1/traces", UriKind.Relative));
         using var topology = await luka.GetAsync(new Uri("/api/v1/topology", UriKind.Relative));
+        using var logsCount = await luka.GetAsync(new Uri("/api/v1/logs/count", UriKind.Relative));
+        using var tracesCount = await luka.GetAsync(new Uri("/api/v1/traces/count", UriKind.Relative));
+        using var parse = await luka.GetAsync(new Uri("/api/v1/explore/parse?q=service%3Aorders", UriKind.Relative));
         var session = await luka.GetFromJsonAsync<JsonElement>("/api/v1/session");
 
         Assert.Equal(HttpStatusCode.OK, logs.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, traces.StatusCode);
+
+        // Explore's tabs count as their own lists read, so each keeps to its area; the parse reads no telemetry.
+        Assert.Equal(HttpStatusCode.OK, logsCount.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, tracesCount.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, parse.StatusCode);
 
         // Topology opens to view, and Support keeps its people to the Simple view: the map comes trimmed (ADR 0052).
         Assert.Equal(HttpStatusCode.OK, topology.StatusCode);

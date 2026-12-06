@@ -3,6 +3,7 @@ import { useId, useState } from "react";
 import type { IntegrationModule, IntegrationModuleInfo, Probe } from "../../../api/types";
 import { elapsedWords, intervalWords, probeFacts, probeFailureWords } from "../../../integrations/integrationWords";
 import { changeModule } from "../../../integrations/wizard";
+import { PulseMark } from "../../../ui/PulseMark";
 import { ConsoleIcon } from "../ConsoleIcon";
 
 /*
@@ -146,7 +147,7 @@ export function ProbeBanner({ probe, running, elapsedSeconds, agent, error }: Pr
   if (running) {
     return (
       <div className="ig-banner wait" role="status">
-        <span className="ig-spinner" aria-hidden="true" />
+        <PulseMark size="small" />
         <div>
           <b>Testing through {agent}…</b>
           <small>

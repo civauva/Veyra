@@ -27,6 +27,29 @@ test.describe("Console Alerts (VEY-73)", () => {
     expect(sideways).toBe(false);
   });
 
+  test("opens a day's alerts from the alerts per day and clears the pick with its chip", async ({ page }) => {
+    await answerApi(page, { look: "console" });
+    await page.goto("/alerts");
+
+    const days = page.getByRole("region", { name: "Alerts per day" });
+    const asked = page.waitForRequest(
+      (request) => request.url().includes("/api/v1/alerts?") && /[?&]day=\d{4}-\d{2}-\d{2}/.test(request.url()),
+    );
+    await days
+      .getByRole("link", { name: /Click to list that day's alerts/ })
+      .last()
+      .click();
+    await asked;
+    await expect(page.getByRole("heading", { name: "Alerts of the day" })).toBeVisible();
+
+    await page
+      .getByRole("button", { name: /^Clear the pick/ })
+      .first()
+      .click();
+    await expect(page).not.toHaveURL(/day=/);
+    await expect(page.getByRole("heading", { name: "Alerts of the day" })).toHaveCount(0);
+  });
+
   test("charts the top bar's range and reads the moment under the pointer (VEY-112)", async ({ page }, testInfo) => {
     await answerApi(page, { look: "console", alert: openWarning });
     const asked = page.waitForRequest(
@@ -43,7 +66,7 @@ test.describe("Console Alerts (VEY-73)", () => {
     await page.mouse.move((box?.x ?? 0) + (box?.width ?? 0) * 0.6, (box?.y ?? 0) + 100);
     const tip = page.getByRole("status").filter({ hasText: "error rate" });
     await expect(tip).toBeVisible();
-    await expect(tip).toContainText("records");
+    await expect(tip).toContainText("warning");
     await page.screenshot({ path: testInfo.outputPath("alert-pointer.png") });
 
     // The alert lies outside the last hour: the screen says so and offers the alert's own time.
@@ -130,7 +153,7 @@ test.describe("Console Alerts (VEY-73)", () => {
     const chart = page.getByLabel("Request duration: use the arrow keys to read each moment");
     await chart.scrollIntoViewIfNeeded();
     const box = await chart.boundingBox();
-    const band = await chart.locator(".episode").boundingBox();
+    const band = await chart.locator(".ins-shade").boundingBox();
 
     expect(box).not.toBeNull();
     expect(band).not.toBeNull();

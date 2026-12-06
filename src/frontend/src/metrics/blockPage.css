@@ -13,14 +13,7 @@
 }
 
 @media (min-width: 1800px) {
-  /*
-   * The content keeps up to its 1360 px, and the rail takes the spare width beside it. At 1800 px the content is as
-   * wide as on a 1440 px window without the rail.
-   */
-  .metrics:has(> .block-page > .alert-rail) {
-    padding-inline: max(clamp(12px, 3vw, 28px), calc((100% - 1720px) / 2));
-  }
-
+  /* The content fills the width beside the menu, and the rail stands at its right (ADR 0058). */
   .block-page:has(> .alert-rail) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 340px;

@@ -1,24 +1,17 @@
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
+import { usePageParams } from "../../../ui/embedded";
 
 import { alertTitle } from "../../../alerts/ruleWords";
 import type { AlertListItem, BackupType, ServerArea, ServerBackups, ServerOverview } from "../../../api/types";
 import { formatBytes } from "../../../home/homeFormat";
-import { LineChart } from "../../../metrics/LineChart";
+import { databaseDetailId } from "../../../metrics/database/drill";
+import { areaHref, liveAtHref, waitsHref } from "../../../metrics/database/leads";
 import { formatAmount } from "../../../metrics/metricFormat";
 import { MiniLine } from "../../../resources/MiniLine";
 import { HelpTip } from "../../../ui/HelpTip";
-import {
-  CardGo,
-  CardTitle,
-  Change,
-  Donut,
-  growthWords,
-  lineOver,
-  partColors,
-  SqlFigure,
-  timeWords,
-  waitClock,
-} from "./sqlParts";
+import { DataTable, DayGrid, RankedBars, TimeChart, type TableColumn } from "../../../ui/instruments";
+import { backupGridDays, utcDay } from "./backupDays";
+import { CardGo, CardTitle, Change, growthWords, seriesOver, SqlFigure, timeWords, waitClock } from "./sqlParts";
 
 /** Props for {@link SqlOverviewTab}. */
 export interface SqlOverviewTabProps {
@@ -28,8 +21,6 @@ export interface SqlOverviewTabProps {
   backups: ServerBackups | null;
   /** The server's open alerts, or null while they are read. */
   alerts: AlertListItem[] | null;
-  /** Opens another tab. */
-  onTab(tab: "blocking" | "backups" | "storage" | "server" | "live" | "queries"): void;
 }
 
 /** The names of the core counters, as reference screenshot 1 words them. */
@@ -48,6 +39,14 @@ const counterUpIsBad: Record<ServerOverview["counters"][number]["name"], boolean
   waits: true,
 };
 
+/** The area that explains each counter: statements for batches and compilations, the server for memory, waits. */
+const counterAreas: Record<ServerOverview["counters"][number]["name"], string> = {
+  batchRequests: "queries",
+  compilations: "queries",
+  pageLife: "server",
+  waits: "waits",
+};
+
 /** The areas of coverage in words. */
 const areaNames: Record<ServerArea, string> = {
   activity: "Activity",
@@ -61,12 +60,32 @@ const areaNames: Record<ServerArea, string> = {
   availability: "Availability",
 };
 
+/** The area of the screen that shows each monitoring area's data, where a coverage chip leads. */
+const coverageAreas: Record<ServerArea, string> = {
+  activity: "live",
+  waits: "waits",
+  queries: "queries",
+  storage: "storage",
+  backups: "backups",
+  jobs: "jobs",
+  events: "events",
+  configuration: "server",
+  availability: "server",
+};
+
+/** Builds the address of one of the server's areas, keeping the range. */
+type AreaLink = (area: string, extra?: { query?: Record<string, string>; hash?: string }) => string;
+
 /**
  * A SQL Server at a glance (VEY-75, reference screenshots 1 and 8): the figures with their change, the instance's
  * performance, the core counters and I/O, the top waits, and a panel each for backups, blocking, and storage, then the
- * databases and what is monitored. Every number comes from the server (ADR 0025).
+ * databases and what is monitored. Every number comes from the server (ADR 0025). Every figure, bar, day, row, and
+ * moment leads to what it sums up (ADR 0058), keeping the range.
  */
-export function SqlOverviewTab({ overview, backups, alerts, onTab }: SqlOverviewTabProps) {
+export function SqlOverviewTab({ overview, backups, alerts }: SqlOverviewTabProps) {
+  const { engine = "", server = "" } = usePageParams();
+  const [params] = useSearchParams();
+  const area: AreaLink = (name, extra) => areaHref(engine, server, name, params, extra);
   const { figures, machine } = overview;
   const memoryShare =
     figures.sqlMemory.value !== null && machine.memoryBytes ? figures.sqlMemory.value / machine.memoryBytes : null;
@@ -78,7 +97,7 @@ export function SqlOverviewTab({ overview, backups, alerts, onTab }: SqlOverview
         <SqlFigure
           icon="cpu"
           label="Instance CPU"
-          onOpen={() => onTab("live")}
+          href={area("live")}
           value={figures.cpu.value === null ? "—" : `${Math.round(figures.cpu.value * 100)}%`}
           detail={<Change change={figures.cpu.change} upIsBad points short />}
           line={figures.cpu.line}
@@ -88,6 +107,7 @@ export function SqlOverviewTab({ overview, backups, alerts, onTab }: SqlOverview
           advanced
           icon="memory"
           label="SQL memory"
+          href={area("server")}
           value={
             <>
               {formatAmount(figures.sqlMemory.value)}
@@ -96,13 +116,13 @@ export function SqlOverviewTab({ overview, backups, alerts, onTab }: SqlOverview
           }
           detail={memoryShare === null ? undefined : `${(memoryShare * 100).toFixed(1)}% of the machine`}
           line={figures.sqlMemory.line}
-          help="The memory SQL Server holds, against the machine's physical memory. SQL Server keeps what it takes, so a high share is normal; a falling page life says it is short."
+          help="The memory SQL Server holds, against the machine's physical memory. SQL Server keeps what it takes, so a high share is normal; a falling page life says it is short. Server shows memory against its target."
         />
         <SqlFigure
           advanced
           icon="users"
           label="Active sessions"
-          onOpen={() => onTab("live")}
+          href={area("live")}
           value={figures.sessions.value === null ? "—" : Math.round(figures.sessions.value).toLocaleString("en")}
           detail={<Change change={figures.sessions.change} upIsBad={false} short />}
           line={figures.sessions.line}
@@ -111,7 +131,7 @@ export function SqlOverviewTab({ overview, backups, alerts, onTab }: SqlOverview
         <SqlFigure
           icon="lock"
           label="Blocked sessions"
-          onOpen={() => onTab("blocking")}
+          href={area("blocking")}
           value={figures.blocked.value === null ? "—" : Math.round(figures.blocked.value)}
           detail={`${overview.blocking.chains.length} ${overview.blocking.chains.length === 1 ? "chain" : "chains"} now`}
           line={figures.blocked.line}
@@ -122,7 +142,7 @@ export function SqlOverviewTab({ overview, backups, alerts, onTab }: SqlOverview
           advanced
           icon="database"
           label="Database size"
-          onOpen={() => onTab("storage")}
+          href={area("storage")}
           value={formatAmount(figures.size.value)}
           detail={`${growthWords(overview.storage.growth24hBytes, formatBytes)} in 24 h`}
           line={figures.size.line}
@@ -131,7 +151,7 @@ export function SqlOverviewTab({ overview, backups, alerts, onTab }: SqlOverview
         <SqlFigure
           icon="archive"
           label="Last full backup"
-          onOpen={() => onTab("backups")}
+          href={area("backups")}
           value={timeWords(figures.lastFullBackupSeconds.value)}
           detail="the oldest of the databases"
           help="How long ago the database with the oldest full backup had its last one. Backups shows each database against the policy."
@@ -140,7 +160,7 @@ export function SqlOverviewTab({ overview, backups, alerts, onTab }: SqlOverview
           advanced
           icon="activity"
           label="Batch requests"
-          onOpen={() => onTab("queries")}
+          href={area("queries")}
           value={
             <>
               {figures.batchRequests.value === null
@@ -156,7 +176,7 @@ export function SqlOverviewTab({ overview, backups, alerts, onTab }: SqlOverview
         <SqlFigure
           icon="disk"
           label={`Volume ${figures.volumeFree.volume ?? ""} free`.replace("  ", " ")}
-          onOpen={() => onTab("storage")}
+          href={area("storage")}
           value={free === null ? "—" : `${Math.round(free * 100)}%`}
           detail={fullIn(overview, figures.volumeFree.volume)}
           line={figures.volumeFree.line}
@@ -171,45 +191,41 @@ export function SqlOverviewTab({ overview, backups, alerts, onTab }: SqlOverview
             <CardTitle id="sq-performance" icon="activity" title="Performance" subtitle="CPU, memory & waits" />
             <HelpTip label="Instance performance">
               SQL Server&apos;s share of the CPU and of the machine&apos;s memory over the range, and the time sessions
-              spent waiting each second, idle waits left out.
+              spent waiting each second, idle waits left out. A moment opens Live as it was then.
             </HelpTip>
           </header>
           <div className="sq-chart">
-            <LineChart
+            <TimeChart
               title="CPU and memory"
               marksPanel={overview.performance.waitMsPerSecond.every((value) => value === null)}
               format={(value) => `${Math.round(value * 100)}%`}
               max={1}
               height={200}
+              tallest={360}
               series={[
-                {
-                  line: lineOver(
-                    "CPU (instance)",
-                    overview.performance.cpu,
-                    overview.from,
-                    overview.to,
-                    overview.performance.starts,
-                  ),
-                  color: "var(--accent)",
-                  filled: true,
-                },
-                {
-                  line: lineOver(
-                    "Memory (SQL)",
-                    overview.performance.sqlMemoryRatio,
-                    overview.from,
-                    overview.to,
-                    overview.performance.starts,
-                  ),
-                  color: "var(--info-fg)",
-                },
+                seriesOver(
+                  "CPU (instance)",
+                  "var(--accent)",
+                  overview.performance.cpu,
+                  { from: overview.from, to: overview.to, starts: overview.performance.starts },
+                  true,
+                ),
+                seriesOver("Memory (SQL)", "var(--info-fg)", overview.performance.sqlMemoryRatio, {
+                  from: overview.from,
+                  to: overview.to,
+                  starts: overview.performance.starts,
+                }),
               ]}
+              moment={(moment) => ({
+                href: liveAtHref(engine, server, moment.at, params),
+                says: "Click to see the sessions at that moment",
+              })}
             />
-            <div className="sq-waitline">
+            <Link className="sq-waitline" to={area("waits")}>
               <span>Wait time per second</span>
               <MiniLine values={overview.performance.waitMsPerSecond} tone="bad" className="sq-waitline-line" />
               <b>{lastOf(overview.performance.waitMsPerSecond)}</b>
-            </div>
+            </Link>
           </div>
         </section>
         <section data-panel className="cn-card advanced-only" aria-labelledby="sq-counters">
@@ -217,14 +233,16 @@ export function SqlOverviewTab({ overview, backups, alerts, onTab }: SqlOverview
             <h2 id="sq-counters">Core counters</h2>
             <HelpTip label="Core counters">
               Averages over the range against the period before. Compilations rise when plans are not reused; page life
-              falls when memory is short; waits say how long sessions stood still.
+              falls when memory is short; waits say how long sessions stood still. Each opens the area that explains it.
             </HelpTip>
             <span className="cn-meta">vs the period before</span>
           </header>
           <dl className="sq-counters">
             {overview.counters.map((counter) => (
               <div key={counter.name}>
-                <dt>{counterNames[counter.name]}</dt>
+                <dt>
+                  <Link to={area(counterAreas[counter.name])}>{counterNames[counter.name]}</Link>
+                </dt>
                 <dd>
                   <b>{counterValue(counter)}</b>
                   <Change change={counter.change} upIsBad={counterUpIsBad[counter.name]} />
@@ -248,15 +266,15 @@ export function SqlOverviewTab({ overview, backups, alerts, onTab }: SqlOverview
       </div>
 
       <div className="sq-row sq-row-four">
-        <Waits overview={overview} onMore={() => onTab("blocking")} />
-        <BackupsPanel backups={backups} onMore={() => onTab("backups")} />
-        <BlockingPanel overview={overview} onMore={() => onTab("blocking")} />
-        <StoragePanel overview={overview} onMore={() => onTab("storage")} />
+        <Waits overview={overview} area={area} />
+        <BackupsPanel backups={backups} area={area} />
+        <BlockingPanel overview={overview} area={area} />
+        <StoragePanel overview={overview} area={area} />
       </div>
 
       <div className="sq-row sq-row-main">
-        <Inventory overview={overview} />
-        <CoverageAndAlerts overview={overview} alerts={alerts} />
+        <Inventory overview={overview} area={area} />
+        <CoverageAndAlerts overview={overview} alerts={alerts} area={area} />
       </div>
     </>
   );
@@ -297,76 +315,114 @@ function fullIn(overview: ServerOverview, name: string | null): string {
   return `full in ~${timeWords(volume.daysUntilFull * 86_400)}`;
 }
 
-/** The top wait types as a donut and a list. */
-export function Waits({ overview, onMore }: { overview: ServerOverview; onMore?: () => void }) {
+/** Props of the overview's cards. */
+interface CardProps {
+  /** Builds the address of one of the server's areas, keeping the range. */
+  area: AreaLink;
+}
+
+/**
+ * The top wait types as ranked bars, the largest first as the server ranked them. A wait type opens the Waits area with
+ * that type picked over the overview's window; "Other" opens the area as it is.
+ */
+function Waits({ overview, area }: CardProps & { overview: ServerOverview }) {
+  const { engine = "", server = "" } = usePageParams();
+  const [params] = useSearchParams();
   const types = overview.waits.types;
 
   return (
-    <section id="sq-waits-card" data-panel className="cn-card advanced-only" aria-labelledby="sq-waits" tabIndex={-1}>
+    <section data-panel className="cn-card advanced-only" aria-labelledby="sq-waits">
       <header>
         <CardTitle id="sq-waits" icon="clock" title="Waits" subtitle="Where the time goes" />
         <HelpTip label="Top wait types">
-          What sessions waited for over the range, by share of the time, idle waits left out. Locks mean blocking,
-          PAGEIOLATCH means reading from disk, CXPACKET means parallel plans.
+          What sessions waited for over the range, the longest first, idle waits left out. Locks mean blocking,
+          PAGEIOLATCH means reading from disk, CXPACKET means parallel plans. A wait type opens it in Waits.
         </HelpTip>
+        <CardGo name="Waits" to={area("waits")} />
       </header>
       {types.length === 0 ? (
         <p className="cn-empty" data-panel-empty>
           Nothing waited in the range.
         </p>
       ) : (
-        <div className="sq-waits">
-          <Donut
-            center={timeWords(overview.waits.totalSeconds)}
-            under="waited"
-            parts={types.map((one, index) => ({
-              name: one.type,
-              share: one.share,
-              color: partColors[index] ?? "var(--faint)",
+        <div className="sq-pad">
+          <p className="sq-muted sq-small">{timeWords(overview.waits.totalSeconds)} waited in the range</p>
+          <RankedBars
+            title="Top wait types"
+            items={types.map((one) => ({
+              key: one.type,
+              label: one.type,
+              detail: `${one.category ?? "the rest"} · ${Math.round(one.share * 100)}% of the time`,
+              value: one.seconds,
             }))}
+            format={timeWords}
+            bar={(item) =>
+              // "Other" is every smaller wait together, not a wait type of SQL Server's.
+              item.key === "Other" && types.find((one) => one.type === item.key)?.category === null
+                ? { href: area("waits"), says: "Click to open Waits" }
+                : {
+                    href: waitsHref(engine, server, params, {
+                      from: overview.from,
+                      to: overview.to,
+                      types: [item.key],
+                    }),
+                    says: "Click to see this wait over time",
+                  }
+            }
           />
-          <ul>
-            {types.map((one, index) => (
-              <li key={one.type}>
-                <i style={{ background: partColors[index] ?? "var(--faint)" }} aria-hidden="true" />
-                <span className="mono">{one.type}</span>
-                <span className="sq-muted">{timeWords(one.seconds)}</span>
-                <b>{Math.round(one.share * 100)}%</b>
-              </li>
-            ))}
-          </ul>
         </div>
       )}
-      {onMore && (
-        <footer>
-          <span>Idle waits are left out on the server</span>
-          <button type="button" className="link-button" onClick={onMore}>
-            Waits and blocking →
-          </button>
-        </footer>
-      )}
+      <footer>
+        <span>Idle waits are left out on the server</span>
+        <Link className="link-button" to={area("waits")}>
+          Waits →
+        </Link>
+      </footer>
     </section>
   );
 }
 
-/** The newest backup of each type, the overdue databases, and full backup time per day. */
-function BackupsPanel({ backups, onMore }: { backups: ServerBackups | null; onMore(): void }) {
+/** One backup type's newest backup, a row of the Backups card. */
+interface NewestBackup {
+  /** The type. */
+  type: BackupType;
+  /** The type in words. */
+  name: string;
+  /** Its newest backup in the range, or undefined when none ran. */
+  newest: ServerBackups["backups"][number] | undefined;
+}
+
+/** The newest backup of each type, the overdue databases, and the last 7 days. */
+function BackupsPanel({ backups, area }: CardProps & { backups: ServerBackups | null }) {
   const types: [BackupType, string][] = [
     ["full", "Full"],
     ["differential", "Differential"],
     ["log", "Log"],
   ];
   const overdue = backups?.freshness.filter((one) => one.state === "warning" || one.state === "caution").length ?? 0;
+  const columns: TableColumn<NewestBackup>[] = [
+    { key: "type", title: "Type", cell: (row) => row.name },
+    { key: "newest", title: "Newest", cell: (row) => (row.newest ? row.newest.database : "none in the range") },
+    {
+      key: "age",
+      title: "Age",
+      align: "end",
+      cell: (row) =>
+        row.newest && backups ? timeWords((Date.parse(backups.to) - Date.parse(row.newest.finishedAt)) / 1000) : "—",
+    },
+  ];
 
   return (
-    <section data-panel className="cn-card" aria-labelledby="sq-backups">
+    // The other areas' summaries are Advanced: Simple's strip already says how each is (ADR 0058).
+    <section data-panel className="cn-card advanced-only" aria-labelledby="sq-backups">
       <header>
         <CardTitle id="sq-backups" icon="archive" title="Backups" subtitle="History & status" />
         <HelpTip label="Backups">
-          The newest backup of each type in the range, and how long full backups took each day. A database is overdue
-          when its backups are older than the backup alert rules allow.
+          The newest backup of each type in the range, and the last 7 days: how many backups ran each day, red or amber
+          when a database is late. A database is overdue when its backups are older than the backup alert rules allow. A
+          day lists its backups in Backups.
         </HelpTip>
-        <CardGo name="Backups" onOpen={onMore} />
+        <CardGo name="Backups" to={area("backups")} />
       </header>
       {!backups ? (
         <p className="cn-empty">Reading the backup history…</p>
@@ -384,71 +440,72 @@ function BackupsPanel({ backups, onMore }: { backups: ServerBackups | null; onMo
             </b>
             <small>{backups.backups.length.toLocaleString("en")} backups in the range</small>
           </div>
-          <table className="cn-table">
-            <thead>
-              <tr>
-                <th scope="col">Type</th>
-                <th scope="col">Newest</th>
-                <th scope="col" className="num">
-                  Age
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {types.map(([type, name]) => {
-                const newest = backups.backups.find((one) => one.type === type);
-
-                return (
-                  <tr key={type}>
-                    <td>{name}</td>
-                    <td>{newest ? newest.database : "none in the range"}</td>
-                    <td className="num">
-                      {newest ? timeWords((Date.parse(backups.to) - Date.parse(newest.finishedAt)) / 1000) : "—"}
-                    </td>
-                  </tr>
-                );
+          <DataTable
+            label="Newest backup of each type"
+            columns={columns}
+            rows={types.map(([type, name]) => ({
+              type,
+              name,
+              newest: backups.backups.find((one) => one.type === type),
+            }))}
+            rowKey={(row) => row.type}
+            row={(row) =>
+              row.newest
+                ? {
+                    href: area("backups", { query: { day: utcDay(row.newest.finishedAt) } }),
+                    says: "Click to list that day's backups",
+                  }
+                : null
+            }
+            sort={null}
+          />
+          <div className="sq-pad">
+            <DayGrid
+              title="Backups per day"
+              days={backupGridDays(backups)}
+              day={(day) => ({
+                href: area("backups", { query: { day: day.date } }),
+                says: "Click to list that day's backups",
               })}
-            </tbody>
-          </table>
-          <div className="sq-bars" aria-label="Full backup minutes per day">
-            {backups.days.slice(-7).map((day) => {
-              const most = Math.max(1, ...backups.days.slice(-7).map((one) => one.full.seconds));
-
-              return (
-                <span key={day.day} title={`${day.day}: ${timeWords(day.full.seconds)}`}>
-                  <i
-                    style={{ height: `${Math.max(day.full.seconds > 0 ? 4 : 0, (day.full.seconds / most) * 100)}%` }}
-                  />
-                </span>
-              );
-            })}
+            />
           </div>
         </>
       )}
       <footer>
-        <span>Full backup time per day</span>
-        <button type="button" className="link-button" onClick={onMore}>
+        <span>The last 7 days</span>
+        <Link className="link-button" to={area("backups")}>
           Backups →
-        </button>
+        </Link>
       </footer>
     </section>
   );
 }
 
 /** The blocking chains now and blocked sessions over the range. */
-function BlockingPanel({ overview, onMore }: { overview: ServerOverview; onMore(): void }) {
+function BlockingPanel({ overview, area }: CardProps & { overview: ServerOverview }) {
   const chains = overview.blocking.chains;
   const blocked = chains.reduce((sum, chain) => sum + chain.blockedCount, 0);
+  const columns: TableColumn<(typeof chains)[number]>[] = [
+    { key: "session", title: "Session", cell: (chain) => chain.headSessionId },
+    { key: "wait", title: "Wait type", cell: (chain) => <span className="mono">{chain.waitType ?? "—"}</span> },
+    { key: "blocks", title: "Blocks", align: "end", cell: (chain) => chain.blockedCount },
+    {
+      key: "for",
+      title: "For",
+      align: "end",
+      cell: (chain) => <span className="mono">{waitClock(chain.waitSeconds)}</span>,
+    },
+  ];
 
   return (
-    <section data-panel className="cn-card" aria-labelledby="sq-blocking">
+    <section data-panel className="cn-card advanced-only" aria-labelledby="sq-blocking">
       <header>
         <CardTitle id="sq-blocking" icon="lock" title="Blocking" subtitle="Sessions & locks" />
         <HelpTip label="Blocking">
           Sessions at the head of a blocking chain in the latest live read, and how many sessions were blocked over the
-          range.
+          range. A session opens its tree in Blocking.
         </HelpTip>
-        <CardGo name="Blocking" onOpen={onMore} />
+        <CardGo name="Blocking" to={area("blocking")} />
       </header>
       <div className={chains.length > 0 ? "sq-banner bad" : "sq-banner ok"}>
         <b>
@@ -459,61 +516,46 @@ function BlockingPanel({ overview, onMore }: { overview: ServerOverview; onMore(
         <small>{chains.length > 0 ? `${blocked} sessions are blocked now` : "in the latest live read"}</small>
       </div>
       {chains.length > 0 && (
-        <div className="cn-table-scroll">
-          <table className="cn-table sq-tight">
-            <thead>
-              <tr>
-                <th scope="col">Session</th>
-                <th scope="col">Wait type</th>
-                <th scope="col" className="num">
-                  Blocks
-                </th>
-                <th scope="col" className="num">
-                  For
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {chains.slice(0, 4).map((chain) => (
-                <tr key={chain.headSessionId}>
-                  <td>{chain.headSessionId}</td>
-                  <td className="mono">{chain.waitType ?? "—"}</td>
-                  <td className="num">{chain.blockedCount}</td>
-                  <td className="num mono">{waitClock(chain.waitSeconds)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          label="Head blockers"
+          columns={columns}
+          rows={chains.slice(0, 4)}
+          rowKey={(chain) => String(chain.headSessionId)}
+          row={(chain) => ({
+            href: area("blocking", { query: { chain: String(chain.headSessionId) } }),
+            says: "Click to see its tree and statement",
+          })}
+          sort={null}
+        />
       )}
-      <div className="sq-subline">
+      <Link className="sq-subline" to={area("blocking")}>
         <span>Blocked sessions over the range</span>
         <MiniLine values={overview.blocking.blockedLine} tone="bad" className="sq-blocked-line" />
-      </div>
+      </Link>
       <footer>
         <span>{overview.blocking.deadlocks} deadlocks in the range</span>
-        <button type="button" className="link-button" onClick={onMore}>
+        <Link className="link-button" to={area("blocking")}>
           Blocking →
-        </button>
+        </Link>
       </footer>
     </section>
   );
 }
 
 /** Total size, the fullest volume, and the largest databases with their growth. */
-function StoragePanel({ overview, onMore }: { overview: ServerOverview; onMore(): void }) {
+function StoragePanel({ overview, area }: CardProps & { overview: ServerOverview }) {
   const storage = overview.storage;
   const fullest = [...storage.volumes].sort((a, b) => a.freeRatio - b.freeRatio)[0];
 
   return (
-    <section data-panel className="cn-card" aria-labelledby="sq-storage">
+    <section data-panel className="cn-card advanced-only" aria-labelledby="sq-storage">
       <header>
         <CardTitle id="sq-storage" icon="disk" title="Storage" subtitle="Size & growth" />
         <HelpTip label="Storage">
           All databases together and their growth in 24 hours, the fullest volume, and the largest databases with what
-          they grew.
+          they grew. A database opens its files and settings in Storage.
         </HelpTip>
-        <CardGo name="Storage" onOpen={onMore} />
+        <CardGo name="Storage" to={area("storage")} />
       </header>
       <div className="sq-minis">
         <div>
@@ -529,97 +571,96 @@ function StoragePanel({ overview, onMore }: { overview: ServerOverview; onMore()
           </div>
         )}
       </div>
-      <h3 className="cn-section sq-pad">Largest databases</h3>
-      <dl className="sq-largest">
-        {storage.largest.slice(0, 5).map((one) => (
-          <div key={one.database}>
-            <dt>{one.database}</dt>
-            <dd>
-              {formatBytes(one.bytes)}
-              <span className={(one.growth24hBytes ?? 0) > 0 ? "sq-grow" : "sq-muted"}>
-                {growthWords(one.growth24hBytes, formatBytes)}
-              </span>
-            </dd>
-          </div>
-        ))}
-      </dl>
+      <div className="sq-pad">
+        <RankedBars
+          title="Largest databases"
+          items={storage.largest.slice(0, 5).map((one) => ({
+            key: one.database,
+            label: one.database,
+            detail: `${growthWords(one.growth24hBytes, formatBytes)} in 24 h`,
+            value: one.bytes,
+          }))}
+          format={formatBytes}
+          bar={(item) => ({
+            href: area("storage", { hash: databaseDetailId(item.key) }),
+            says: "Click to see its files and settings",
+          })}
+        />
+      </div>
       <footer>
         <span>Growth over 24 h</span>
-        <button type="button" className="link-button" onClick={onMore}>
+        <Link className="link-button" to={area("storage")}>
           Storage →
-        </button>
+        </Link>
       </footer>
     </section>
   );
 }
 
 /** Each database with its files, growth, recovery model, and state. */
-function Inventory({ overview }: { overview: ServerOverview }) {
+function Inventory({ overview, area }: CardProps & { overview: ServerOverview }) {
+  const columns: TableColumn<ServerOverview["inventory"][number]>[] = [
+    { key: "database", title: "Database", cell: (one) => one.database },
+    { key: "data", title: "Data", align: "end", cell: (one) => formatAmount(one.dataBytes) },
+    { key: "log", title: "Log", align: "end", priority: 2, cell: (one) => formatAmount(one.logBytes) },
+    {
+      key: "growth",
+      title: "Growth / day",
+      align: "end",
+      priority: 2,
+      cell: (one) => growthWords(one.growthPerDayBytes, formatBytes),
+    },
+    { key: "recovery", title: "Recovery", priority: 3, cell: (one) => one.recoveryModel ?? "—" },
+    {
+      key: "state",
+      title: "State",
+      cell: (one) => (
+        <span className={one.state === null || one.state.toLowerCase() === "online" ? "cn-pill ok" : "cn-pill warn"}>
+          {one.state ?? "Unknown"}
+        </span>
+      ),
+    },
+  ];
+
   return (
     <section data-panel className="cn-card advanced-only" aria-labelledby="sq-inventory">
       <header>
         <h2 id="sq-inventory">Database inventory</h2>
         <HelpTip label="Database inventory">
           Every database with its data and log files, how much it grows a day, its recovery model, and its state. The
-          server leaves its own databases out unless System is on.
+          server leaves its own databases out unless System is on. A database opens its files and settings in Storage.
         </HelpTip>
         <span className="cn-meta">{overview.inventory.length} databases</span>
       </header>
-      <div className="cn-table-scroll">
-        <table className="cn-table">
-          <thead>
-            <tr>
-              <th scope="col">Database</th>
-              <th scope="col" className="num">
-                Data
-              </th>
-              <th scope="col" className="num">
-                Log
-              </th>
-              <th scope="col" className="num">
-                Growth / day
-              </th>
-              <th scope="col" className="wide">
-                Recovery
-              </th>
-              <th scope="col">State</th>
-            </tr>
-          </thead>
-          <tbody>
-            {overview.inventory.map((one) => (
-              <tr key={one.database}>
-                <td>{one.database}</td>
-                <td className="num">{formatAmount(one.dataBytes)}</td>
-                <td className="num">{formatAmount(one.logBytes)}</td>
-                <td className="num">{growthWords(one.growthPerDayBytes, formatBytes)}</td>
-                <td className="wide">{one.recoveryModel ?? "—"}</td>
-                <td>
-                  <span
-                    className={
-                      one.state === null || one.state.toLowerCase() === "online" ? "cn-pill ok" : "cn-pill warn"
-                    }
-                  >
-                    {one.state ?? "Unknown"}
-                  </span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <DataTable
+        label="Databases"
+        columns={columns}
+        rows={overview.inventory}
+        rowKey={(one) => one.database}
+        row={(one) => ({
+          href: area("storage", { hash: databaseDetailId(one.database) }),
+          says: "Click to see its files and settings",
+        })}
+        sort={null}
+      />
     </section>
   );
 }
 
 /** The server's open alerts, and which monitoring areas deliver data. */
-function CoverageAndAlerts({ overview, alerts }: { overview: ServerOverview; alerts: AlertListItem[] | null }) {
+function CoverageAndAlerts({
+  overview,
+  alerts,
+  area,
+}: CardProps & { overview: ServerOverview; alerts: AlertListItem[] | null }) {
   return (
     <section data-panel className="cn-card advanced-only" aria-labelledby="sq-coverage">
       <header>
         <h2 id="sq-coverage">Alerts and coverage</h2>
         <HelpTip label="Alerts and coverage">
           The server&apos;s open alerts, and each monitoring area with whether its data arrives. An area that is silent
-          names the permission its login lacks, when that is the reason.
+          names the permission its login lacks, when that is the reason. An alert opens what it means and how to fix it;
+          an area opens its part of the screen.
         </HelpTip>
         <span className="cn-meta">{alerts === null ? "…" : `${alerts.length} open`}</span>
       </header>
@@ -645,8 +686,10 @@ function CoverageAndAlerts({ overview, alerts }: { overview: ServerOverview; ale
               className={one.delivering ? "on" : "off"}
               title={one.missingPermission ? `Needs ${one.missingPermission}` : undefined}
             >
-              <span aria-hidden="true">{one.delivering ? "●" : "○"}</span> {areaNames[one.area]}
-              <span className="visually-hidden">{one.delivering ? " delivers data" : " sends nothing"}</span>
+              <Link to={area(coverageAreas[one.area])}>
+                <span aria-hidden="true">{one.delivering ? "●" : "○"}</span> {areaNames[one.area]}
+                <span className="visually-hidden">{one.delivering ? " delivers data" : " sends nothing"}</span>
+              </Link>
             </li>
           ))}
         </ul>

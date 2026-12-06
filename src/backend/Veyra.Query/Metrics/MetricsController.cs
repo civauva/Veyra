@@ -54,6 +54,8 @@ public sealed class MetricsController : ControllerBase
     /// <param name="environment">
     /// The environment; hosts, database servers, and containers that name none belong to every one. All when omitted.
     /// </param>
+    /// <param name="service">Only this service's series, by its exact name, as Explore keeps to it (ADR 0058).</param>
+    /// <param name="host">Only this host's series, by its exact name, as Explore keeps to it (ADR 0058).</param>
     /// <param name="cancellationToken">Cancels the reads when the client goes away.</param>
     /// <returns>The overview.</returns>
     /// <response code="200">The overview.</response>
@@ -67,6 +69,8 @@ public sealed class MetricsController : ControllerBase
         [FromQuery] DateTimeOffset? to,
         [FromQuery] string? search,
         [FromQuery] string? environment,
+        [FromQuery] string? service,
+        [FromQuery] string? host,
         CancellationToken cancellationToken)
     {
         var span = new MetricSpan(range, from, to);
@@ -77,7 +81,7 @@ public sealed class MetricsController : ControllerBase
         }
 
         var scope = _access.Current.Scope;
-        var filter = new MetricsOverviewFilter(search, environment, scope.Visible, scope.Blocks);
+        var filter = new MetricsOverviewFilter(search, environment, scope.Visible, scope.Blocks, service, host);
 
         return Ok(await _views.OverviewAsync(span, filter, cancellationToken));
     }
@@ -87,6 +91,10 @@ public sealed class MetricsController : ControllerBase
     /// <param name="range">The window, ending now.</param>
     /// <param name="from">The start of the window, in ISO 8601 UTC, instead of a range.</param>
     /// <param name="to">The end of the window, in ISO 8601 UTC; now when omitted.</param>
+    /// <param name="steps">
+    /// The most steps the charts want, about one per pixel (ADR 0058), clamped to 12 to 1,000; 180 when omitted.
+    /// </param>
+    /// <param name="simple"><c>true</c> for the Simple view, which lists only the five biggest programs (ADR 0058).</param>
     /// <param name="cancellationToken">Cancels the reads when the client goes away.</param>
     /// <returns>The host's metrics.</returns>
     /// <response code="200">The host's metrics.</response>
@@ -101,9 +109,11 @@ public sealed class MetricsController : ControllerBase
         [FromQuery] string? range,
         [FromQuery] DateTimeOffset? from,
         [FromQuery] DateTimeOffset? to,
+        [FromQuery] int? steps,
+        [FromQuery] bool simple,
         CancellationToken cancellationToken)
     {
-        var span = new MetricSpan(range, from, to);
+        var span = new MetricSpan(range, from, to) { Steps = steps };
 
         if (MetricSpans.Refuse(this, span, _clock) is { } refused)
         {
@@ -111,7 +121,7 @@ public sealed class MetricsController : ControllerBase
         }
 
         return await _views.HostAsync(host, span, _access.Current.Scope, cancellationToken) is { } view
-            ? Ok(view)
+            ? Ok(simple ? HostView.Simple(view) : view)
             : NotFound();
     }
 
@@ -124,6 +134,9 @@ public sealed class MetricsController : ControllerBase
     /// <param name="range">The window, ending now.</param>
     /// <param name="from">The start of the window, in ISO 8601 UTC, instead of a range.</param>
     /// <param name="to">The end of the window, in ISO 8601 UTC; now when omitted.</param>
+    /// <param name="steps">
+    /// The most steps the charts want, about one per pixel (ADR 0058), clamped to 12 to 1,000; 180 when omitted.
+    /// </param>
     /// <param name="system">
     /// Whether the server's own databases, jobs, statements, and tables are listed (VEY-64); left out when omitted, and
     /// counted in the <c>hidden</c> fields instead.
@@ -144,10 +157,11 @@ public sealed class MetricsController : ControllerBase
         [FromQuery] string? range,
         [FromQuery] DateTimeOffset? from,
         [FromQuery] DateTimeOffset? to,
+        [FromQuery] int? steps,
         [FromQuery] bool system,
         CancellationToken cancellationToken)
     {
-        var span = new MetricSpan(range, from, to);
+        var span = new MetricSpan(range, from, to) { Steps = steps };
 
         if (MetricSpans.Refuse(this, span, _clock) is { } refused)
         {
@@ -167,6 +181,10 @@ public sealed class MetricsController : ControllerBase
     /// <param name="range">The window, ending now.</param>
     /// <param name="from">The start of the window, in ISO 8601 UTC, instead of a range.</param>
     /// <param name="to">The end of the window, in ISO 8601 UTC; now when omitted.</param>
+    /// <param name="steps">
+    /// The most steps the charts want, about one per pixel (ADR 0058), clamped to 12 to 1,000; 180 when omitted.
+    /// </param>
+    /// <param name="simple"><c>true</c> for the Simple view, which lists only the five busiest routes (ADR 0058).</param>
     /// <param name="cancellationToken">Cancels the reads when the client goes away.</param>
     /// <returns>The service's metrics.</returns>
     /// <response code="200">The service's metrics.</response>
@@ -182,23 +200,30 @@ public sealed class MetricsController : ControllerBase
         [FromQuery] string? range,
         [FromQuery] DateTimeOffset? from,
         [FromQuery] DateTimeOffset? to,
+        [FromQuery] int? steps,
+        [FromQuery] bool simple,
         CancellationToken cancellationToken)
     {
-        var span = new MetricSpan(range, from, to);
+        var span = new MetricSpan(range, from, to) { Steps = steps };
 
         if (MetricSpans.Refuse(this, span, _clock) is { } refused)
         {
             return refused;
         }
 
-        return await _views.ServiceAsync(
+        var view = await _views.ServiceAsync(
             service,
             string.IsNullOrEmpty(environment) ? null : environment,
             span,
             _access.Current.Scope,
-            cancellationToken) is { } view
-            ? Ok(view)
-            : NotFound();
+            cancellationToken);
+
+        if (view is null)
+        {
+            return NotFound();
+        }
+
+        return Ok(simple ? ServiceView.Simple(view) : view);
     }
 
     /// <summary>
@@ -245,6 +270,7 @@ public sealed class MetricsController : ControllerBase
     /// <param name="range">The window, ending now.</param>
     /// <param name="from">The start of the window, in ISO 8601 UTC, instead of a range.</param>
     /// <param name="to">The end of the window, in ISO 8601 UTC; now when omitted.</param>
+    /// <param name="environment">Only names seen in this environment, as Explore keeps to it (ADR 0058).</param>
     /// <param name="cancellationToken">Cancels the read when the client goes away.</param>
     /// <returns>The names, alphabetically.</returns>
     /// <response code="200">The names.</response>
@@ -257,6 +283,7 @@ public sealed class MetricsController : ControllerBase
         [FromQuery] string? range,
         [FromQuery] DateTimeOffset? from,
         [FromQuery] DateTimeOffset? to,
+        [FromQuery] string? environment,
         CancellationToken cancellationToken)
     {
         var span = new MetricSpan(range, from, to);
@@ -266,7 +293,7 @@ public sealed class MetricsController : ControllerBase
             return refused;
         }
 
-        return Ok(await _views.NamesAsync(search, span, _access.Current.Scope, cancellationToken));
+        return Ok(await _views.NamesAsync(search, span, environment, _access.Current.Scope, cancellationToken));
     }
 
     /// <summary>Charts one metric for the browser, as one line or split by an attribute.</summary>
@@ -278,8 +305,12 @@ public sealed class MetricsController : ControllerBase
     /// <param name="range">The window, ending now.</param>
     /// <param name="from">The start of the window, in ISO 8601 UTC, instead of a range.</param>
     /// <param name="to">The end of the window, in ISO 8601 UTC; now when omitted.</param>
+    /// <param name="steps">
+    /// The most steps the charts want, about one per pixel (ADR 0058), clamped to 12 to 1,000; 180 when omitted.
+    /// </param>
     /// <param name="service">Only this service's series.</param>
     /// <param name="host">Only this host's series.</param>
+    /// <param name="environment">Only this environment's series, as Explore keeps to it (ADR 0058).</param>
     /// <param name="cancellationToken">Cancels the reads when the client goes away.</param>
     /// <returns>The chart.</returns>
     /// <response code="200">The chart.</response>
@@ -296,8 +327,10 @@ public sealed class MetricsController : ControllerBase
         [FromQuery] string? range,
         [FromQuery] DateTimeOffset? from,
         [FromQuery] DateTimeOffset? to,
+        [FromQuery] int? steps,
         [FromQuery] string? service,
         [FromQuery] string? host,
+        [FromQuery] string? environment,
         CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(name))
@@ -312,7 +345,7 @@ public sealed class MetricsController : ControllerBase
             return Problem(title: sensitive, statusCode: StatusCodes.Status400BadRequest);
         }
 
-        var span = new MetricSpan(range, from, to);
+        var span = new MetricSpan(range, from, to) { Steps = steps };
 
         if (MetricSpans.Refuse(this, span, _clock) is { } refused)
         {
@@ -326,6 +359,7 @@ public sealed class MetricsController : ControllerBase
             span,
             service,
             host,
+            environment,
             _access.Current.Scope,
             cancellationToken);
 

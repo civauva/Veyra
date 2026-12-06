@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { daysOfWindow, summarySentence } from "./alertQuery";
+import { daysOfWindow, dayWords, readQuery, summarySentence, writeQuery } from "./alertQuery";
 import { historySummary } from "./testAlertHistory";
 
 const now = Date.parse("2026-11-26T12:00:00Z");
@@ -36,5 +36,30 @@ describe("the alerts period of a look whose top bar chooses the range", () => {
 
   it("summarySentence_OneDay_SaysTheLastDay", () => {
     expect(summarySentence({ ...historySummary, total: 0 }, 1)).toContain("No alerts in the last day.");
+  });
+});
+
+describe("the day picked on the alerts per day (ADR 0058)", () => {
+  it("readQuery_Day_IsKeptAsADate", () => {
+    expect(readQuery(new URLSearchParams("day=2026-11-10")).day).toBe("2026-11-10");
+  });
+
+  it("readQuery_DayNotADate_IsNone", () => {
+    expect(readQuery(new URLSearchParams("day=yesterday")).day).toBeUndefined();
+    expect(readQuery(new URLSearchParams("day=2026-13-40")).day).toBeUndefined();
+  });
+
+  it("writeQuery_Day_IsWrittenAndLeftOutWithoutOne", () => {
+    const query = readQuery(new URLSearchParams());
+
+    expect(writeQuery({ ...query, day: "2026-11-10" }).get("day")).toBe("2026-11-10");
+    expect(writeQuery(query).has("day")).toBe(false);
+  });
+
+  it("dayWords_Day_SaysTheDayAndHowManyOpenedThatDay", () => {
+    // The count is of every alert that opened that day, whatever else the list is narrowed to.
+    expect(dayWords("2026-11-10", 3)).toBe("Tue, Nov 10 · 3 opened that day");
+    expect(dayWords("2026-11-10", 1)).toBe("Tue, Nov 10 · 1 opened that day");
+    expect(dayWords("2026-11-10", null)).toBe("Tue, Nov 10");
   });
 });

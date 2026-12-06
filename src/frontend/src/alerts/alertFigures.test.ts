@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { setDisplayZone } from "../time/zone";
-import { alertFigures, alertState, blockLink } from "./alertFigures";
+import { alertFigures, alertState, blockLink, jobLink } from "./alertFigures";
 import { openDiskFilling, openWarning, resolvedLatency } from "./testAlerts";
 
 beforeEach(() => setDisplayZone("UTC"));
@@ -93,9 +93,53 @@ describe("alertState", () => {
 describe("blockLink", () => {
   it("blockLink_EachKind_LeadsToItsScreen", () => {
     expect(blockLink(openWarning.block)).toEqual({
-      to: "/metrics/services/payments-gateway",
+      to: "/services/payments-gateway",
       label: "Open payments-gateway",
     });
-    expect(blockLink(openDiskFilling.block)).toEqual({ to: "/metrics/hosts/web-01", label: "Open host web-01" });
+    expect(blockLink(openDiskFilling.block)).toEqual({ to: "/hosts/web-01", label: "Open host web-01" });
+  });
+});
+
+describe("jobLink", () => {
+  const block = {
+    kind: "service" as const,
+    name: "CustomerSync",
+    part: "Nightly sync",
+    id: "service:production/CustomerSync",
+  };
+  const times = {
+    openedAt: "2026-11-26T02:10:00.000Z",
+    updatedAt: "2026-11-26T09:00:00.000Z",
+    resolvedAt: null,
+  };
+
+  it("jobLink_FailedJob_OpensTheRunsOfTheJobsOwnPageFromADayBeforeItOpened", () => {
+    expect(jobLink({ rule: "job-failed", block, jobId: "WyJ0cmFjZSJd-_", ...times })).toEqual({
+      to: "/jobs/WyJ0cmFjZSJd-_/runs?from=2026-11-25T02%3A10%3A00.000Z&to=2026-11-26T09%3A05%3A00.000Z",
+      label: "Open the job Nightly sync",
+    });
+  });
+
+  it("jobLink_ResolvedAlert_EndsTheRangeAfterItResolved", () => {
+    const link = jobLink({
+      rule: "job-failed",
+      block,
+      jobId: "WyJ0cmFjZSJd-_",
+      ...times,
+      resolvedAt: "2026-11-27T02:20:00.000Z",
+    });
+
+    expect(link?.to).toContain("&to=2026-11-27T02%3A25%3A00.000Z");
+  });
+
+  it("jobLink_FailedJobWithoutAnId_LeadsToTheJobsFoundByItsName", () => {
+    expect(jobLink({ rule: "job-failed", block, ...times })).toEqual({
+      to: "/jobs?q=Nightly+sync&from=2026-11-25T02%3A10%3A00.000Z&to=2026-11-26T09%3A05%3A00.000Z",
+      label: "Open the job Nightly sync",
+    });
+  });
+
+  it("jobLink_OtherRule_IsNone", () => {
+    expect(jobLink(openWarning)).toBeNull();
   });
 });

@@ -1,26 +1,18 @@
-import { useState, type FormEvent, type ReactNode } from "react";
-import { useSearchParams } from "react-router";
+import { useState, type ReactNode } from "react";
 
-import type { LogEntry, LogQueryField, LogQueryTerm, LogSummary, Severity } from "../../api/types";
+import type { LogQueryField, LogQueryTerm, LogSummary, Severity } from "../../api/types";
 import { useShell } from "../../app/shellContext";
-import { exportLogs } from "../../logs/exportLink";
-import { formatClock, formatCount, formatTime } from "../../logs/format";
+import { formatCount } from "../../logs/format";
 import { levelName, levelWord, pickableLevels, severityOfWord } from "../../logs/levelWords";
-import { filtersFromUrl } from "../../logs/logFilters";
+import type { LogFilters } from "../../logs/logFilters";
 import { addTerm, removeTerm, replaceTerm, termText } from "../../logs/queryText";
-import { useLogQueryTerms, type QueryProblem } from "../../logs/useLogQueryTerms";
-import { useLogSearch } from "../../logs/useLogSearch";
-import { useSavedViews } from "../../logs/useSavedViews";
-import { StackedBars } from "../../overview/StackedBars";
+import type { QueryProblem } from "../../logs/useLogQueryTerms";
+import type { LogSearch } from "../../logs/useLogSearch";
+import type { useSavedViews } from "../../logs/useSavedViews";
 import { shortCount } from "../../resources/resourceFormat";
-import { useIsPreview } from "../../session/useIsPreview";
 import { useSensitiveShown } from "../../session/useSensitiveShown";
 import { HelpTip } from "../../ui/HelpTip";
-import { bodySearchOffWords } from "../../ui/hidden";
-import { SensitiveText } from "../../ui/HiddenValue";
-import { ScreenBar } from "../../ui/ScreenBar";
-import { useViewMode } from "../../ui/ViewToggle";
-import { ConsoleLogInspector } from "./ConsoleLogInspector";
+import { TimeChart, type LeadOf, type TimeMoment, type TimeSeries } from "../../ui/instruments";
 import { ConsoleMenu } from "./ConsoleMenu";
 import "./consoleLogs.css";
 
@@ -33,74 +25,34 @@ const levelColor: Partial<Record<Severity, string>> = {
   Fatal: "var(--error-fg)",
 };
 
+/** Props for {@link ConsoleLogs}. */
+export interface ConsoleLogsProps {
+  /** The lines and their counts, read once by Explore for every part of its Logs tab. */
+  search: LogSearch;
+  /** The filters from the address: the query, the time, and a line's surroundings. */
+  filters: LogFilters;
+  /** The query's terms as the server parsed them, for the chips. */
+  terms: LogQueryTerm[];
+  /**
+   * Runs another query.
+   *
+   * @param next - The query.
+   */
+  run(next: string): void;
+}
+
 /**
- * Console's Log explorer (VEY-74, reference screenshot 6). The query bar holds every filter as text the server parses
- * (ADR 0024); the chips show the terms the server found and add or remove them; the time is the top bar's. Below, the
- * volume by level, the totals by level, the events, and the inspector of the chosen one. During an Admin's preview the
- * saved views open but are neither saved nor deleted, as the server refuses every change then (ADR 0047).
+ * Console's Log explorer (VEY-74, reference screenshot 6), what Advanced adds below the lines of Explore's Logs tab
+ * (ADR 0058): the chips, which show the terms the server found and add or remove them, and the totals by level. Explore
+ * draws the query bar, the saved views, the sentence, the volume, and the lines above it, and the time is the top
+ * bar's.
+ *
+ * @param props - The search, the filters, the terms, and how to run another query.
  */
-export function ConsoleLogs() {
-  const [viewMode] = useViewMode();
-  const [params, setParams] = useSearchParams();
-  const { status, time } = useShell();
-  const filters = filtersFromUrl(params);
-  const query = filters.query;
-  const search = useLogSearch(filters, time?.live ?? false, status.environment);
-  const { terms, problem } = useLogQueryTerms(query);
-  const views = useSavedViews("logs");
-  const preview = useIsPreview();
+export function ConsoleLogs({ search, filters, terms, run }: ConsoleLogsProps) {
+  const { status } = useShell();
   const sensitive = useSensitiveShown();
-  const [draft, setDraft] = useState({ for: query, text: query });
-  const [chosenId, setChosenId] = useState<number | null>(null);
-  // A record of the chosen one's trace that the list does not hold, opened from Related (VEY-115).
-  const [picked, setPicked] = useState<LogEntry | null>(null);
-  // The event shown across the screen instead of beside the events (VEY-117).
-  const [large, setLarge] = useState(false);
-  const text = draft.for === query ? draft.text : query;
-  const items = search.items;
-  const chosenIndex = Math.max(
-    0,
-    items.findIndex((item) => item.id === chosenId),
-  );
-  const chosen: LogEntry | undefined = picked ?? items[chosenIndex];
-  const currentView = views.views?.find((view) => view.query.trim() === query.trim()) ?? null;
-
-  /** Runs a query: it goes into the address, so a link or a reload shows the same search. */
-  function run(next: string) {
-    const changed = new URLSearchParams(params);
-    const trimmed = next.trim();
-
-    if (trimmed) {
-      changed.set("q", trimmed);
-    } else {
-      changed.delete("q");
-    }
-
-    changed.delete("around");
-    setDraft({ for: trimmed, text: trimmed });
-    choose(null);
-    setParams(changed, { replace: true });
-  }
-
-  /** Chooses a record of the list, leaving any record opened from outside it. */
-  function choose(id: number | null) {
-    setPicked(null);
-    setChosenId(id);
-  }
-
-  /** Opens a record from Related: chosen in the list when the list holds it, shown on its own when not. */
-  function open(entry: LogEntry) {
-    if (items.some((item) => item.id === entry.id)) {
-      choose(entry.id);
-    } else {
-      setPicked(entry);
-    }
-  }
-
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    run(text);
-  }
+  const query = filters.query;
 
   /** Puts a term in the place of the first one on the same field, or adds it. */
   function setTerm(field: LogQueryField, term: string) {
@@ -109,104 +61,8 @@ export function ConsoleLogs() {
     run(existing ? replaceTerm(query, existing, term) : addTerm(query, term));
   }
 
-  function around(entry: LogEntry) {
-    const changed = new URLSearchParams(params);
-    changed.set("around", entry.timestamp);
-    setParams(changed, { replace: true });
-  }
-
-  const window = { from: search.from.toISOString(), to: search.to.toISOString() };
-  const total = search.summary?.total ?? null;
-
   return (
-    <main className="cn-screen cn-logs" data-view={viewMode}>
-      <ScreenBar trail={[{ label: "Logs" }]} view />
-      <div className="cn-head">
-        <div>
-          <h1>Logs</h1>
-          <p>Search and filter structured events. Every filter runs on the server.</p>
-        </div>
-        <div className="cn-head-actions">
-          {time?.live && (
-            <span className="cn-live-pill">
-              <span className="cn-dot ok" aria-hidden="true" />
-              Live
-            </span>
-          )}
-          <ViewsMenu
-            views={views.views}
-            current={currentView?.id ?? null}
-            onOpen={(viewQuery) => run(viewQuery)}
-            onDelete={preview ? undefined : (id) => void views.remove(id)}
-          />
-          {!preview && <SaveViewMenu query={query} onSave={views.save} />}
-          <ConsoleMenu button={<>Export ▾</>} buttonClass="cn-button" menuLabel="Export" menuClass="cn-menu-export">
-            {(close) => (
-              <>
-                <p className="cn-menu-cap">Every matching record · from the server</p>
-                {(["ndjson", "csv"] as const).map((format) => (
-                  <button
-                    key={format}
-                    type="button"
-                    className="cn-menu-option"
-                    onClick={() => {
-                      exportLogs(filters, status.environment, format, viewMode === "simple");
-                      close();
-                    }}
-                  >
-                    {format === "ndjson" ? "NDJSON, one record a line" : "CSV, for a spreadsheet"}
-                  </button>
-                ))}
-                <p className="cn-menu-note">Up to the export limit an Admin sets in Settings.</p>
-              </>
-            )}
-          </ConsoleMenu>
-        </div>
-      </div>
-
-      <form className="cn-query" role="search" aria-label="Query" onSubmit={submit}>
-        <label className={problem ? "cn-query-input bad" : "cn-query-input"}>
-          <span className="visually-hidden">Query</span>
-          <span aria-hidden="true">⌕</span>
-          <input
-            value={text}
-            spellCheck={false}
-            placeholder={
-              sensitive.logBodies
-                ? 'service:orders AND level>=warning "timed out"'
-                : "service:orders AND level>=warning"
-            }
-            aria-invalid={problem ? true : undefined}
-            aria-describedby={
-              [problem ? "cn-query-problem" : null, sensitive.logBodies ? null : "cn-query-off"]
-                .filter(Boolean)
-                .join(" ") || undefined
-            }
-            onChange={(event) => setDraft({ for: query, text: event.target.value })}
-          />
-        </label>
-        <button type="submit" className="cn-button primary">
-          ▶ Run
-        </button>
-        <HelpTip label="Query">
-          Terms are joined with AND, or a space: <code>service:</code>, <code>env:</code>, <code>host:</code>,{" "}
-          <code>level:</code> or <code>level&gt;=</code>, <code>trace:</code>, <code>span:</code>
-          {sensitive.requestDetails && (
-            <>
-              , any attribute as <code>key:value</code>
-            </>
-          )}
-          {sensitive.logBodies && <>, and words or &quot;quoted phrases&quot; of the message</>}. The server parses the
-          query, so a link with it shows the same search. The time comes from the top bar.
-        </HelpTip>
-      </form>
-      {!sensitive.logBodies && (
-        <p id="cn-query-off" className="cn-query-off">
-          {bodySearchOffWords}
-        </p>
-      )}
-      {problem && <QueryProblemLine problem={problem} />}
-
+    <div className="cn-logs">
       <Chips
         terms={terms}
         summary={search.summary}
@@ -217,63 +73,17 @@ export function ConsoleLogs() {
         onRemove={(term) => run(removeTerm(query, term))}
       />
 
-      {search.error && (
-        <p className="cn-error" role="alert">
-          Could not search: {search.error}
-        </p>
-      )}
-
-      <div className="cn-columns cn-logs-columns">
-        <Volume summary={search.summary} />
-        <ByLevel summary={search.summary} onPick={(level) => setTerm("level", termText("level", levelWord[level]))} />
-      </div>
-
-      <div className={large && chosen ? "cn-columns cn-logs-events large" : "cn-columns cn-logs-events"}>
-        <Events
-          items={items}
-          chosenId={chosen?.id ?? null}
-          total={total}
-          loading={search.loading}
-          hasMore={search.hasMore}
-          loadingMore={search.loadingMore}
-          onChoose={choose}
-          onMore={search.loadMore}
-          aroundNote={
-            filters.around
-              ? `± 1 minute around ${formatTime(filters.around)}`
-              : `${formatClock(search.from)} – ${formatClock(search.to)}`
-          }
-        />
-        {chosen ? (
-          <ConsoleLogInspector
-            entry={chosen}
-            index={picked ? null : chosenIndex}
-            total={total}
-            window={window}
-            onPrevious={chosenIndex > 0 ? () => choose(items[chosenIndex - 1]?.id ?? null) : null}
-            onNext={chosenIndex < items.length - 1 ? () => choose(items[chosenIndex + 1]?.id ?? null) : null}
-            onTrace={(traceId) => setTerm("trace", termText("trace", traceId))}
-            onAround={around}
-            onOpen={open}
-            large={large}
-            onLarge={setLarge}
-            onSearch={(next) => {
-              setLarge(false);
-              run(next);
-            }}
-          />
-        ) : (
-          <section className="cn-card cn-inspector" aria-label="Event">
-            <p className="cn-empty">{search.loading ? "Searching…" : "No event to show."}</p>
-          </section>
-        )}
-      </div>
-    </main>
+      <ByLevel summary={search.summary} onPick={(level) => setTerm("level", termText("level", levelWord[level]))} />
+    </div>
   );
 }
 
-/** Says where and why the server could not parse the query. */
-function QueryProblemLine({ problem }: { problem: QueryProblem }) {
+/**
+ * Says where and why the server could not parse the query.
+ *
+ * @param props.problem - What the server said, and where.
+ */
+export function QueryProblemLine({ problem }: { problem: QueryProblem }) {
   return (
     <p id="cn-query-problem" className="cn-query-problem" role="alert">
       ⚠ {problem.position === null ? "" : `At ${problem.position + 1}: `}
@@ -493,16 +303,23 @@ function AttributeForm({ onAdd, close }: { onAdd(term: string): void; close(): v
 }
 
 /** Props for {@link ViewsMenu}. */
-interface ViewsMenuProps {
+export interface ViewsMenuProps {
+  /** The person's own views and those others shared; null before they arrive. */
   views: ReturnType<typeof useSavedViews>["views"];
+  /** The open view's ID, or null. */
   current: string | null;
+  /** Runs a view's query. */
   onOpen(query: string): void;
   /** Deletes one of the person's views; left out during a preview, so none shows a delete button. */
   onDelete?(id: string): void;
 }
 
-/** The saved views: one's own, then those others shared. Opening one runs its query in the top bar's range. */
-function ViewsMenu({ views, current, onOpen, onDelete }: ViewsMenuProps) {
+/**
+ * The saved views: one's own, then those others shared. Opening one runs its query in the top bar's range.
+ *
+ * @param props - The views, the open one, and what opening or deleting one does.
+ */
+export function ViewsMenu({ views, current, onOpen, onDelete }: ViewsMenuProps) {
   const mine = (views ?? []).filter((view) => view.mine);
   const shared = (views ?? []).filter((view) => !view.mine);
   const currentName = views?.find((view) => view.id === current)?.name;
@@ -572,8 +389,13 @@ function ViewsMenu({ views, current, onOpen, onDelete }: ViewsMenuProps) {
   );
 }
 
-/** Saves the current query as a view, with a name and whether everyone may open it. */
-function SaveViewMenu({ query, onSave }: { query: string; onSave: ReturnType<typeof useSavedViews>["save"] }) {
+/**
+ * Saves the current query as a view, with a name and whether everyone may open it.
+ *
+ * @param props.query - The query to save.
+ * @param props.onSave - Saves it.
+ */
+export function SaveViewMenu({ query, onSave }: { query: string; onSave: ReturnType<typeof useSavedViews>["save"] }) {
   return (
     <ConsoleMenu button={<>Save view</>} buttonClass="cn-button" menuLabel="Save view" menuClass="cn-menu-views">
       {(close) => <SaveViewForm query={query} onSave={onSave} close={close} />}
@@ -632,13 +454,65 @@ function SaveViewForm({
   );
 }
 
-/** The volume over the window, stacked by level. */
-function Volume({ summary }: { summary: LogSummary | null }) {
+/** Props for {@link Volume}. */
+export interface VolumeProps {
+  /** The counts, or null before they arrive. */
+  summary: LogSummary | null;
+  /** Where a bar leads: its slice of the window, with the query kept; null for a bar that leads nowhere. */
+  slice: LeadOf<TimeMoment>;
+}
+
+/**
+ * The volume over the window on the shared time chart (ADR 0058), stacked by level: debug, info, warning, and error
+ * with fatal on top. The legend says each level's total of the window, as the server added it up. Each bar is a link
+ * to its slice, so the pointer and the keyboard open it alike, and Back widens it again.
+ *
+ * @param props - The counts and where a bar leads.
+ */
+export function Volume({ summary, slice }: VolumeProps) {
   const buckets = summary?.buckets ?? [];
-  const count = (bucket: LogSummary["buckets"][number], levels: Severity[]) =>
+  const count = (bucket: { levels?: Partial<Record<Severity, number>> }, levels: Severity[]) =>
     levels.reduce((sum, level) => sum + (bucket.levels?.[level] ?? 0), 0);
   const hasLevels = buckets.some((bucket) => bucket.levels);
-  const label = (index: number) => (buckets[index] ? formatClock(buckets[index].start) : "");
+  const layer = (
+    name: string,
+    color: string,
+    value: (bucket: LogSummary["buckets"][number]) => number,
+    total: number,
+  ) => ({
+    name,
+    color,
+    points: buckets.map((bucket) => ({ at: bucket.start, value: value(bucket) })),
+    latest: total,
+  });
+  const series: TimeSeries[] = !summary
+    ? []
+    : hasLevels
+      ? [
+          layer(
+            "Debug",
+            levelColor.Debug ?? "",
+            (b) => count(b, ["Trace", "Debug"]),
+            count(summary, ["Trace", "Debug"]),
+          ),
+          layer(
+            "Info",
+            levelColor.Information ?? "",
+            (b) => count(b, ["Information", "Unspecified"]),
+            count(summary, ["Information", "Unspecified"]),
+          ),
+          layer("Warning", levelColor.Warning ?? "", (b) => count(b, ["Warning"]), count(summary, ["Warning"])),
+          layer(
+            "Error and fatal",
+            levelColor.Error ?? "",
+            (b) => count(b, ["Error", "Fatal"]),
+            count(summary, ["Error", "Fatal"]),
+          ),
+        ]
+      : [
+          layer("Below error", "var(--info-fg)", (b) => b.total - b.errors, summary.total - summary.errors),
+          layer("Error and fatal", "var(--error-fg)", (b) => b.errors, summary.errors),
+        ];
 
   return (
     <section className="cn-card" aria-labelledby="cn-logs-volume">
@@ -646,7 +520,9 @@ function Volume({ summary }: { summary: LogSummary | null }) {
         <h2 id="cn-logs-volume">Log volume</h2>
         <HelpTip label="Log volume">
           How many matching records arrived in each step of the top bar&apos;s range, stacked by level: debug, info,
-          warning, and error with fatal on top. The server counts them.
+          warning, and error with fatal on top. The server counts them, and the legend says each level&apos;s total.
+          Point at a bar, or Tab to the chart and use the arrows, for its counts. Click a bar, or press Enter, to show
+          only that slice; Back widens it again.
         </HelpTip>
         <span className="cn-meta">
           {summary ? `${formatCount(summary.total)} events · per ${stepWords(summary.bucketSeconds)}` : "Counting…"}
@@ -654,31 +530,14 @@ function Volume({ summary }: { summary: LogSummary | null }) {
       </header>
       {buckets.length > 0 && (
         <div className="cn-logs-bars">
-          <StackedBars
+          <TimeChart
             title="Log volume by level"
-            steps={buckets.map((_, index) => label(index))}
-            labels={[label(0), label(Math.floor(buckets.length / 2)), "now"]}
-            layers={
-              hasLevels
-                ? [
-                    { name: "Debug", color: "var(--faint)", values: buckets.map((b) => count(b, ["Trace", "Debug"])) },
-                    {
-                      name: "Info",
-                      color: "var(--info-fg)",
-                      values: buckets.map((b) => count(b, ["Information", "Unspecified"])),
-                    },
-                    { name: "Warning", color: "var(--warning-fg)", values: buckets.map((b) => count(b, ["Warning"])) },
-                    {
-                      name: "Error and fatal",
-                      color: "var(--error-fg)",
-                      values: buckets.map((b) => count(b, ["Error", "Fatal"])),
-                    },
-                  ]
-                : [
-                    { name: "Below error", color: "var(--info-fg)", values: buckets.map((b) => b.total - b.errors) },
-                    { name: "Error and fatal", color: "var(--error-fg)", values: buckets.map((b) => b.errors) },
-                  ]
-            }
+            kind="bars"
+            series={series}
+            format={formatCount}
+            height={160}
+            tallest={260}
+            moment={slice}
           />
         </div>
       )}
@@ -724,94 +583,6 @@ function ByLevel({ summary, onPick }: { summary: LogSummary | null; onPick(level
           </button>
         ))}
       </div>
-    </section>
-  );
-}
-
-/** Props for {@link Events}. */
-interface EventsProps {
-  items: LogEntry[];
-  chosenId: number | null;
-  total: number | null;
-  loading: boolean;
-  hasMore: boolean;
-  loadingMore: boolean;
-  aroundNote: string;
-  onChoose(id: number): void;
-  onMore(): void;
-}
-
-/** The matching records, newest first, a page at a time from the server. */
-function Events({ items, chosenId, total, loading, hasMore, loadingMore, aroundNote, onChoose, onMore }: EventsProps) {
-  return (
-    <section className="cn-card cn-events" aria-labelledby="cn-logs-events">
-      <header>
-        <h2 id="cn-logs-events">Events</h2>
-        <HelpTip label="Events">
-          The matching records, newest first. Choose one to see everything it carries. Pages and their order come from
-          the server.
-        </HelpTip>
-        <span className="cn-meta">
-          {total === null
-            ? aroundNote
-            : `${items.length.toLocaleString("en")} of ${formatCount(total)} · ${aroundNote}`}
-        </span>
-      </header>
-      {items.length === 0 ? (
-        <p className="cn-empty">{loading ? "Searching…" : "No record matches this query in the range."}</p>
-      ) : (
-        <div className="cn-table-scroll">
-          <table className="cn-table cn-events-table">
-            <thead>
-              <tr>
-                <th scope="col">Time ↓</th>
-                <th scope="col">Level</th>
-                <th scope="col">Service</th>
-                <th scope="col">Message</th>
-                <th scope="col" className="wide advanced-only">
-                  Host
-                </th>
-                <th scope="col" className="wide advanced-only">
-                  Trace
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((item) => (
-                <tr
-                  key={item.id}
-                  aria-selected={item.id === chosenId}
-                  className={item.id === chosenId ? "chosen" : undefined}
-                  onClick={() => onChoose(item.id)}
-                >
-                  <td className="mono">
-                    <button type="button" className="cn-row-pick" onClick={() => onChoose(item.id)}>
-                      {formatTime(item.timestamp)}
-                    </button>
-                  </td>
-                  <td>
-                    <span className={`cn-level ${item.severity.toLowerCase()}`}>{levelName[item.severity]}</span>
-                  </td>
-                  <td>{item.serviceName}</td>
-                  <td className="cn-events-message">
-                    <SensitiveText value={item.body} />
-                  </td>
-                  <td className="wide advanced-only">{item.hostName ?? item.resourceAttributes["host.name"] ?? "—"}</td>
-                  <td className="wide mono advanced-only">{item.traceId ? item.traceId.slice(0, 8) : "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      <footer>
-        <span>Pages come from the server</span>
-        {hasMore && (
-          <button type="button" className="link-button" onClick={onMore} disabled={loadingMore}>
-            {loadingMore ? "Loading…" : "Load older →"}
-          </button>
-        )}
-      </footer>
     </section>
   );
 }

@@ -1,5 +1,6 @@
 import { api } from "../api/client";
-import type { MetricRange, WebVital, WebVitalRating } from "../api/types";
+import type { MetricRange, WebVitalsPage, WebVital, WebVitalRating } from "../api/types";
+import { DataTable, type TableColumn } from "../ui/instruments";
 import { formatSeconds } from "./metricFormat";
 import { FigureName, PanelName } from "./TileName";
 import { useMetricData } from "./useMetricData";
@@ -35,6 +36,30 @@ export function formatVital(vital: WebVital | undefined): string {
 
   return vital.unit === "ms" ? formatSeconds(vital.p75 / 1000) : vital.p75.toFixed(2);
 }
+
+/** The tone classes of the ratings in the pages table. */
+const pageTones: Record<WebVitalRating, string> = {
+  Good: "route-good",
+  NeedsImprovement: "route-warn",
+  Poor: "route-bad",
+};
+
+/** The columns of the pages table: the page, its loads, and each vital. */
+const pageColumns: TableColumn<WebVitalsPage>[] = [
+  { key: "page", title: "Page", main: true, cell: (page) => page.page },
+  { key: "loads", title: "Loads", align: "end", cell: (page) => page.loads.toLocaleString("en-US") },
+  ...order.map((name): TableColumn<WebVitalsPage> => ({
+    key: name,
+    title: name,
+    align: "end",
+    priority: name === "TTFB" ? 2 : 1,
+    cell: (page) => {
+      const vital = page.vitals.find((one) => one.name === name);
+
+      return <span className={vital?.rating ? pageTones[vital.rating] : undefined}>{formatVital(vital)}</span>;
+    },
+  })),
+];
 
 /** Props for {@link WebVitalsPanel}. */
 export interface WebVitalsPanelProps {
@@ -97,44 +122,15 @@ export function WebVitalsPanel({ service, environment, range, advanced }: WebVit
             </PanelName>
             <span>p75</span>
           </div>
-          <table className="route-table">
-            <thead>
-              <tr>
-                <th scope="col">Page</th>
-                <th scope="col" className="number">
-                  Loads
-                </th>
-                {order.map((name) => (
-                  <th key={name} scope="col" className="number">
-                    {name}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {data.pages.map((page) => (
-                <tr key={page.page}>
-                  <th scope="row">{page.page}</th>
-                  <td data-label="Loads" className="number">
-                    {page.loads.toLocaleString("en-US")}
-                  </td>
-                  {order.map((name) => {
-                    const vital = page.vitals.find((one) => one.name === name);
-
-                    return (
-                      <td
-                        key={name}
-                        data-label={name}
-                        className={`number${vital?.rating ? ` ${ratings[vital.rating].tone}` : ""}`}
-                      >
-                        {formatVital(vital)}
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <DataTable
+            label="Pages"
+            columns={pageColumns}
+            rows={data.pages}
+            rowKey={(page) => page.page}
+            // A page has no screen of its own in Veyra; its row shows its vitals only.
+            row={() => null}
+            sort={null}
+          />
         </section>
       )}
     </section>

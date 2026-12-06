@@ -2,15 +2,19 @@ import { useState } from "react";
 import { Link } from "react-router";
 
 import { api } from "../../api/client";
-import type { MetricRange, QueryRow, QuerySort, QueryStoreState } from "../../api/types";
+import type { MetricRange, QueryRow, QueryStoreState } from "../../api/types";
 import { formatSeconds } from "../metricFormat";
 import { rangeSearch, rangeWords } from "../metricRange";
 import { useMetricData } from "../useMetricData";
 import { PanelHead } from "./helpNames";
+import { statementHref } from "./leads";
 import { copyText, shortCount } from "./liveFormat";
+import { queryOrderWords, querySortOf, statementSort } from "./querySort";
 import { SystemHidden, SystemTag, useSystemShown } from "./SystemFilter";
 import { TuningPanel } from "./TuningPanel";
 import { SensitiveText } from "../../ui/HiddenValue";
+import { BusyBox } from "../../ui/BusyBox";
+import { DataTable, useSortParam, type TableColumn, type TableSort } from "../../ui/instruments";
 
 /** Props for {@link QueriesTab}. */
 export interface QueriesTabProps {
@@ -24,25 +28,65 @@ export interface QueriesTabProps {
   advanced: boolean;
 }
 
-/** What the Advanced view can rank the statements by; the server ranks them before it keeps the top 100 (VEY-66). */
-const sorts: { key: QuerySort; label: string }[] = [
-  { key: "totalTime", label: "Total time" },
-  { key: "cpu", label: "CPU" },
-  { key: "reads", label: "Reads" },
-  { key: "runs", label: "Runs" },
-  { key: "timePerRun", label: "Time per run" },
+/**
+ * The Statements table's columns. The measures carry the queries read's sort names as their keys, so a heading asks
+ * the server to rank by it before it keeps the top 100 (VEY-66); the server ranks highest first only.
+ */
+const statementColumns: TableColumn<QueryRow>[] = [
+  {
+    key: "statement",
+    title: "Statement",
+    sortable: false,
+    main: true,
+    cell: (row) => (
+      <>
+        {row.name}
+        {row.system && <SystemTag />}
+      </>
+    ),
+  },
+  { key: "database", title: "Database", sortable: false, priority: 3, cell: (row) => row.database ?? "–" },
+  { key: "totalTime", title: "Total", align: "end", cell: (row) => formatSeconds(row.totalSeconds) },
+  { key: "runs", title: "Runs", align: "end", priority: 2, cell: (row) => shortCount(row.executions) },
+  { key: "timePerRun", title: "Per run", align: "end", priority: 2, cell: (row) => formatSeconds(row.perRunSeconds) },
+  { key: "cpu", title: "CPU", align: "end", priority: 3, cell: (row) => formatSeconds(row.cpuSeconds) },
+  { key: "reads", title: "Reads", align: "end", priority: 3, cell: (row) => shortCount(row.reads) },
+  {
+    key: "findings",
+    title: "Findings",
+    sortable: false,
+    priority: 2,
+    cell: (row) =>
+      row.findings.map((finding) => (
+        <span key={finding.kind} className={`live-pill ${finding.severity === "warning" ? "bad" : "wait"}`}>
+          {finding.kind}
+        </span>
+      )),
+  },
+  {
+    key: "text",
+    title: "Text",
+    sortable: false,
+    priority: 3,
+    cell: (row) => (
+      <small className="live-text-plain">
+        <SensitiveText value={row.text} />
+      </small>
+    ),
+  },
 ];
 
 /**
  * A SQL Server's Queries tab (ADR 0020, area 4). The Simple view lists only the statements with something worth a
- * look, each named by what it does with its finding in words; the Advanced view ranks every statement by any measure.
- * A statement opens its page.
+ * look, each named by what it does with its finding in words; the Advanced view ranks every statement by the heading
+ * chosen, kept in the address, and the server ranks them (ADR 0058). A statement opens its page.
  */
 export function QueriesTab({ engine, server, range, advanced }: QueriesTabProps) {
-  const [chosen, setSort] = useState<QuerySort>("totalTime");
+  const order = useSortParam("sort", statementSort("totalTime"));
   const [systemShown] = useSystemShown();
-  // The Simple view leads with the busiest statements; only the Advanced view ranks by another measure.
-  const sort = advanced ? chosen : "totalTime";
+  // Both views rank by the order asked, so a figure that opens the statements that read the most finds them first in
+  // Simple too; with none asked, the time they took.
+  const sort = querySortOf(order.sort);
   const { data, error } = useMetricData(
     `queries-${engine}-${server}-${range}`,
     (signal) => api.databaseQueries(engine, server, range, systemShown, sort, !advanced, signal),
@@ -55,13 +99,16 @@ export function QueriesTab({ engine, server, range, advanced }: QueriesTabProps)
         The queries could not be loaded: {error}
       </p>
     ) : (
-      <p className="metrics-empty">Reading the statements…</p>
+      <BusyBox variant="inline" message="Reading the statements…" />
     );
   }
 
   const off = data.queryStoreOff;
-  const base = `/metrics/databases/${encodeURIComponent(engine)}/${encodeURIComponent(server)}/queries/`;
-  const link = (row: QueryRow) => `${base}${encodeURIComponent(row.queryHash)}?${rangeSearch(range)}`;
+  // The tab is given its range; a statement's page opens over the same one.
+  const current = new URLSearchParams(rangeSearch(range));
+  const link = (row: QueryRow) => statementHref(engine, server, row.queryHash, current);
+  // The server ranks each measure highest first only, so every heading asks for that.
+  const highestFirst = (next: TableSort): TableSort => ({ key: next.key, direction: "desc" });
 
   const store = off.length > 0 && <QueryStoreOff states={off} />;
   // The server leaves out its own statements, such as SSMS reading the catalog, unless asked (VEY-64, VEY-66).
@@ -85,10 +132,13 @@ export function QueriesTab({ engine, server, range, advanced }: QueriesTabProps)
               "The statements in which Veyra found a problem over the range: a plan that got " +
               "slower, a missing index, a parameter of the wrong type, a spill to tempdb. Read " +
               "every minute from sys.dm_exec_query_stats, and every 15 minutes from the busiest " +
-              "statements' plans. Each leads to how to fix it."
+              "statements' plans. Each leads to how to fix it. They are listed by the time they took, or by the " +
+              "order a figure opened them with, as the most reads first."
             }
           >
-            <span>{rangeWords(range, "over")}</span>
+            <span>
+              {queryOrderWords(sort)} · {rangeWords(range, "over")}
+            </span>
           </PanelHead>
           {worth.length === 0 ? (
             <p className="metrics-empty">
@@ -132,7 +182,7 @@ export function QueriesTab({ engine, server, range, advanced }: QueriesTabProps)
           id="queries-ranking"
           name="Statements"
           help={
-            "Every statement that ran over the range, ranked by the measure chosen, from " +
+            "Every statement that ran over the range, ranked by the heading chosen, the highest first, from " +
             "sys.dm_exec_query_stats, read every minute. Total is all runs together, Per run " +
             "the average, Reads the logical reads: 8 KB pages read from memory or disk. A " +
             "statement counts only while its plan stays in the cache."
@@ -140,88 +190,17 @@ export function QueriesTab({ engine, server, range, advanced }: QueriesTabProps)
         >
           <span>{rangeWords(range, "over")}</span>
         </PanelHead>
-        <div className="live-filters" role="group" aria-label="Rank by">
-          {sorts.map((one) => (
-            <button
-              key={one.key}
-              type="button"
-              className={`live-chip ${sort === one.key ? "on" : ""}`}
-              aria-pressed={sort === one.key}
-              onClick={() => setSort(one.key)}
-            >
-              {one.label}
-            </button>
-          ))}
-        </div>
-        {rows.length === 0 ? (
-          <p className="metrics-empty">No statement ran in this range, apart from Veyra&apos;s agent.</p>
-        ) : (
-          <div className="live-table-wrap">
-            <table className="route-table live-table">
-              <thead>
-                <tr>
-                  <th scope="col">Statement</th>
-                  <th scope="col">Database</th>
-                  <th scope="col" className="number">
-                    Total
-                  </th>
-                  <th scope="col" className="number">
-                    Runs
-                  </th>
-                  <th scope="col" className="number">
-                    Per run
-                  </th>
-                  <th scope="col" className="number">
-                    CPU
-                  </th>
-                  <th scope="col" className="number">
-                    Reads
-                  </th>
-                  <th scope="col">Findings</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr key={row.queryHash}>
-                    <th scope="row">
-                      <Link to={link(row)}>{row.name}</Link>
-                      {row.system && <SystemTag />}
-                      <small className="live-text">
-                        <SensitiveText value={row.text} />
-                      </small>
-                    </th>
-                    <td data-label="Database">{row.database ?? "–"}</td>
-                    <td data-label="Total" className="number">
-                      {formatSeconds(row.totalSeconds)}
-                    </td>
-                    <td data-label="Runs" className="number">
-                      {shortCount(row.executions)}
-                    </td>
-                    <td data-label="Per run" className="number">
-                      {formatSeconds(row.perRunSeconds)}
-                    </td>
-                    <td data-label="CPU" className="number">
-                      {formatSeconds(row.cpuSeconds)}
-                    </td>
-                    <td data-label="Reads" className="number">
-                      {shortCount(row.reads)}
-                    </td>
-                    <td data-label="Findings">
-                      {row.findings.map((finding) => (
-                        <span
-                          key={finding.kind}
-                          className={`live-pill ${finding.severity === "warning" ? "bad" : "wait"}`}
-                        >
-                          {finding.kind}
-                        </span>
-                      ))}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        <DataTable
+          label="Statements"
+          columns={statementColumns}
+          rows={rows}
+          rowKey={(row) => row.queryHash}
+          row={(row) => ({ href: link(row), says: "Click to open the statement" })}
+          sort={statementSort(sort)}
+          onSort={(next) => order.setSort(highestFirst(next))}
+          sortHref={(next) => order.sortHref(highestFirst(next))}
+          empty="No statement ran in this range, apart from Veyra's agent."
+        />
         {hidden}
         {data.agentStatements > 0 && (
           <p className="database-agent-work">

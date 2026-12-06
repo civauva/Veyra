@@ -27,7 +27,7 @@ const probeWait = { timeout: 20_000 };
 test.describe("Console Integrations (ADR 0028)", () => {
   test("lists the integrations with their state, version, and modules, without scrolling sideways", async ({
     page,
-  }, testInfo) => {
+  }) => {
     await openConsole(page);
     await page.goto("/integrations");
 
@@ -49,11 +49,10 @@ test.describe("Console Integrations (ADR 0028)", () => {
       "/integrations/sqlserver/new",
     );
 
-    if (testInfo.project.name !== "phone") {
-      await expect(
-        page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Integrations" }),
-      ).toHaveAttribute("aria-current", "page");
-    }
+    // Integrations is a tab of Settings (ADR 0058), shown at every size.
+    await expect(
+      page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Integrations" }),
+    ).toHaveAttribute("aria-current", "page");
 
     expect(await scrollsSideways(page)).toBe(false);
   });
@@ -99,6 +98,8 @@ test.describe("Console Integrations (ADR 0028)", () => {
     });
 
     await expect(connection.getByRole("status")).toContainText("Testing through the built-in agent");
+    // The test runs under the Veyra mark at work (VEY-170).
+    await expect(connection.getByRole("status").locator(".pulse-mark-small")).toBeVisible();
     await expect(connection.getByRole("status")).toContainText("Connection successful", probeWait);
     await expect(connection.getByRole("status")).toContainText(
       "SQL Server 2022 CU14 (16.0.4135.4) · Enterprise · 96 databases · no permission missing",

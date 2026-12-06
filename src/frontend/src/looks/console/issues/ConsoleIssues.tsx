@@ -133,7 +133,11 @@ function IssueRow({ issue }: { issue: IssueItem }) {
       <td className="num">{formatCount(issue.count)}</td>
       <td className="num wide advanced-only">{formatCount(issue.users)}</td>
       <td className="wide advanced-only">
-        <IssueTrend points={issue.trend} label={`${issueTitle(issue)} over the range`} />
+        <IssueTrend
+          points={issue.trend}
+          label={`${issueTitle(issue)} over the range`}
+          lead={{ href: `/issues/${issue.id}`, says: "Click to open the issue" }}
+        />
       </td>
       <td className="wide">{formatTime(issue.lastSeen)}</td>
       <td className="wide advanced-only">{formatTime(issue.firstSeen)}</td>

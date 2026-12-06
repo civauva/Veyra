@@ -133,6 +133,11 @@ app.MapVeyraAgents();
 app.MapFallbackToFile("{*path:nonfile:regex(^(?!api/|v1/|browser/).*$)}", "index.html", FrontendFiles.Options())
     .AllowAnonymous();
 
+// A route's own page names the route in one encoded segment, which may hold a dot, such as GET /v1.0/orders (ADR
+// 0058); nonfile would take it for a file, so its address opens the app on its own.
+app.MapFallbackToFile("services/{service}/routes/{*route}", "index.html", FrontendFiles.Options())
+    .AllowAnonymous();
+
 // The catch-all above does not match the empty path, so the start page gets its own route.
 app.MapFallbackToFile("/", "index.html", FrontendFiles.Options())
     .AllowAnonymous();

@@ -581,14 +581,6 @@
   background: color-mix(in srgb, var(--accent) 9%, var(--panel-2));
 }
 
-.live-table tr.selected > * {
-  background: color-mix(in srgb, var(--accent) 9%, transparent);
-}
-
-.live-table tr.selected > :first-child {
-  box-shadow: inset 4px 0 0 var(--accent);
-}
-
 .live-node-id {
   display: flex;
   flex-direction: column;
@@ -658,8 +650,21 @@
   overflow-x: auto;
 }
 
-.live-table td[data-label="Statement"] {
-  max-width: 360px;
+/* A session's statement in the Sessions table, leading to its page. */
+.live-statement {
+  max-width: 48ch;
+}
+
+/* A statement's text in a table's cell: one line, cut, readable in full on its own page. */
+.live-text-plain {
+  display: block;
+  max-width: 48ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-family: var(--mono, monospace);
+  font-size: 11.5px;
 }
 
 .live-panel {
@@ -796,57 +801,48 @@
   }
 }
 
+/* A plan chosen by a link, which keeps the plan in the address. */
+a.live-chip {
+  text-decoration: none;
+}
+
 .live-chip.on {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--panel);
 }
 
-.query-operators {
-  list-style: none;
-  margin: 10px 0 0;
-  padding: 0;
-}
-
-.query-operators li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 80px 46px;
-  gap: 10px;
+/* A plan operator in its table: indented by its depth in the plan, its warning beside it. */
+.query-operator {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
   align-items: center;
-  padding: 5px 0;
-  border-top: 1px solid var(--line);
-  font-size: 12.5px;
 }
 
-.query-cost {
-  height: 6px;
-  border-radius: 3px;
-  background: var(--chip);
-  overflow: hidden;
+/* An operator that takes more than 30% of the plan's cost, where to start. */
+.query-cost-hot {
+  color: var(--error-fg);
+  font-weight: 700;
 }
 
-.query-cost i {
+/* The sessions of a deadlock, or what it locked, one under the other in a table's cell. */
+.deadlock-sessions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.deadlock-sessions .victim b {
+  color: var(--error-fg);
+}
+
+/* One more line of a table's cell, under its first. */
+.live-line {
   display: block;
-  height: 100%;
-  background: var(--accent);
-}
-
-.query-cost i.hot {
-  background: var(--error-fg);
-}
-
-.deadlock-graph {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 10px;
-  margin-top: 8px;
-}
-
-.deadlock-resources {
-  margin: 8px 0 0;
-  padding-left: 18px;
-  font-size: 12.5px;
-  color: var(--muted);
 }
 
 .storage-database {
@@ -860,4 +856,50 @@
 
 .storage-database .live-facts {
   margin: 10px 0;
+}
+
+/* A SQL Agent job's runs, opened below the jobs. */
+.job-runs {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.job-runs h3 {
+  margin: 0;
+  font-size: 13px;
+}
+
+/* A message of SQL Server's, readable in full: a failed step's or an event's says why. */
+.live-message {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* An event's words, after a dot in its severity's colour. */
+.live-event::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+
+.live-event.warning::before {
+  background: var(--error-fg);
+}
+
+.live-event.caution::before {
+  background: var(--warning-fg);
+}
+
+.live-event.ok::before {
+  background: var(--ok-fg);
 }

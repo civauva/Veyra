@@ -54,6 +54,7 @@ function partNoun(rule: AlertRule): string | null {
     case "db-wraparound":
       return "database";
     case "db-agent-job":
+    case "job-failed":
       return "job";
     default:
       return null;

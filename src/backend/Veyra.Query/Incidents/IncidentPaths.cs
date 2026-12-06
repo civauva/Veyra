@@ -1,5 +1,6 @@
 using System.Globalization;
 using Veyra.Core.Activity;
+using Veyra.Core.Alerts;
 using Veyra.Core.Jobs;
 using Veyra.Core.Telemetry;
 using Veyra.Core.Traces;
@@ -11,12 +12,44 @@ namespace Veyra.Query.Incidents;
 
 /// <summary>
 /// Works out the path that failed and the exception behind it (ADR 0026), from a failing trace, from a failed SQL Agent
-/// job run, or from the logs. Pure; the builder reads what it needs.
+/// or traced job run, or from the logs. Pure; the builder reads what it needs.
 /// </summary>
 internal static class IncidentPaths
 {
     /// <summary>The kind of record a run or step of a SQL Agent job is.</summary>
     public const string JobKind = "sqlserver.job";
+
+    // The rule of a failed SQL Agent job, on its database server (ADR 0018), and of a failed traced job, on the
+    // service that runs it (ADR 0059). The part of either alert's subject is the job's name.
+    private const string _agentJobRule = "db-agent-job";
+    private const string _tracedJobRule = "job-failed";
+
+    /// <summary>The job an alert says failed, whose runs the incident's path is read from.</summary>
+    /// <param name="alert">An alert of the incident.</param>
+    /// <returns>
+    /// The SQL Agent job of a <c>db-agent-job</c> alert or the traced job of a <c>job-failed</c> alert; otherwise
+    /// <see langword="null"/>.
+    /// </returns>
+    public static JobKey? JobOf(AlertState alert)
+    {
+        ArgumentNullException.ThrowIfNull(alert);
+
+        if (alert.Subject.Part is not { } name)
+        {
+            return null;
+        }
+
+        var source = alert.Rule switch
+        {
+            _agentJobRule => JobSource.SqlAgent,
+            _tracedJobRule => JobSource.Trace,
+            _ => (JobSource?)null,
+        };
+
+        return source is { } known
+            ? new JobKey(known, alert.Environment, new TelemetryBlock(alert.Subject.Kind, alert.Subject.Name), name)
+            : null;
+    }
 
     /// <summary>The attribute OpenTelemetry puts an exception's type in.</summary>
     public const string ExceptionType = "exception.type";

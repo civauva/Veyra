@@ -515,6 +515,17 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
             sql.Append(CultureInfo.InvariantCulture, $" AND part = {Parameter(part)}");
         }
 
+        // One day of the period (ADR 0058): the alerts that opened on it, as the summary counts them per day.
+        if (query.OpenedFrom is { } openedFrom)
+        {
+            sql.Append(CultureInfo.InvariantCulture, $" AND opened_at >= {Parameter(openedFrom)}");
+        }
+
+        if (query.OpenedBefore is { } openedBefore)
+        {
+            sql.Append(CultureInfo.InvariantCulture, $" AND opened_at < {Parameter(openedBefore)}");
+        }
+
         if (query.After is { } after)
         {
             if (query.WorstFirst)

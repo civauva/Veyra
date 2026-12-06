@@ -214,14 +214,16 @@ export interface CheckResultsView {
 }
 
 /**
- * A check's runs, newest first, a page at a time: a part of the Advanced view, so the Simple view never asks.
+ * A check's runs, newest first, a page at a time: a part of the Advanced view, so the Simple view never asks. A moment
+ * of the response chart or an outage opens them from a time of its own (ADR 0058), as `before` in the address.
  *
  * @param id - The check's ID.
  * @param advanced - Whether the Advanced view is on.
+ * @param before - Only runs before this instant; null for the newest.
  * @returns The results read so far, whether more remain, and a way to read them.
  */
-export function useCheckResults(id: string, advanced: boolean): CheckResultsView {
-  const key = `uptime-results-${id}-${advanced}`;
+export function useCheckResults(id: string, advanced: boolean, before: string | null = null): CheckResultsView {
+  const key = `uptime-results-${id}-${advanced}-${before ?? "newest"}`;
   // Older pages belong to the key they were read for, so another check or view starts again from its first page.
   const [pages, setPages] = useState<{ key: string; results: CheckResult[]; next: string | null }>({
     key,
@@ -229,7 +231,7 @@ export function useCheckResults(id: string, advanced: boolean): CheckResultsView
     next: null,
   });
   const { data } = useMetricData(key, (signal) =>
-    advanced ? api.uptimeResults(id, null, signal) : Promise.resolve(null),
+    advanced ? api.uptimeResults(id, before, signal) : Promise.resolve(null),
   );
   const older = pages.key === key ? pages.results : [];
   const cursor = older.length > 0 ? pages.next : (data?.next ?? null);

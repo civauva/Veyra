@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import type { BlockHealth, HealthCounts, HomeHostTile, HomeSnapshot } from "../../api/types";
 import { HelpTip } from "../../ui/HelpTip";
 import { databasePath, formatDays, formatDiskShare, serverName } from "../../alerts/ruleWords";
+import { explorePath, exploreWith } from "../../explore/exploreAddress";
 import { defaultFilters, filtersToUrl } from "../../logs/logFilters";
 import { formatRatio } from "../homeFormat";
 import { WeatherIcon, type WeatherKind } from "../WeatherIcon";
@@ -64,7 +65,7 @@ export function BlocksPanel({ snapshot, limit }: BlocksPanelProps) {
             <li key={block.id}>
               <Link
                 className={`lg-tile ${tone(block.health)}`}
-                to={`/logs?${filtersToUrl({ ...defaultFilters, services: [block.name] })}`}
+                to={exploreWith("logs", filtersToUrl({ ...defaultFilters, services: [block.name] }))}
                 title={block.name}
               >
                 <WeatherIcon kind={weatherOf(block.health)} />
@@ -83,7 +84,7 @@ export function BlocksPanel({ snapshot, limit }: BlocksPanelProps) {
         </ul>
       )}
       {hidden > 0 && (
-        <Link className="lg-more lg-more-services" to="/logs">
+        <Link className="lg-more lg-more-services" to={explorePath("logs")}>
           +{hidden} more {hidden === 1 ? "service" : "services"}
         </Link>
       )}
@@ -104,7 +105,7 @@ export function BlocksPanel({ snapshot, limit }: BlocksPanelProps) {
         <ul className="lg-tiles" aria-label="Hosts">
           {hosts.map((host) => (
             <li key={host.name}>
-              <Link className={`lg-tile ${tone(host.health)}`} to={`/metrics/hosts/${encodeURIComponent(host.name)}`}>
+              <Link className={`lg-tile ${tone(host.health)}`} to={`/hosts/${encodeURIComponent(host.name)}`}>
                 <WeatherIcon kind={weatherOf(host.health)} />
                 <span className="lg-tile-what">
                   <b>{host.name}</b>

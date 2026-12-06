@@ -38,7 +38,7 @@ How work moves from an idea to a release.
   - The build has zero warnings, and the format check passes.
   - The code meets [`coding-standards.md`](coding-standards.md), including comments and XML or TSDoc.
   - No secrets, input is validated, SQL is parameterised, and authorisation is checked.
-  - UI changes work on desktop, tablet, and phone, in light and dark themes, and with the keyboard.
+  - UI changes work on desktop, wide desktop, tablet, and phone, in light and dark themes, and with the keyboard.
   - Documentation and ADRs are updated.
 
   A finding is fixed before closing, or filed as a new work item.

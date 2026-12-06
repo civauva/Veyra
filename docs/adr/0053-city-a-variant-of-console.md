@@ -1,7 +1,7 @@
 # 0053. City, a variant of Console
 
 Date: 2026-12-01
-Status: Accepted; adds to [0021](0021-looks.md)
+Status: Accepted; adds to [0021](0021-looks.md); its drop-down menus superseded by [0058](0058-navigation-by-things-and-areas.md)
 
 ## Context
 

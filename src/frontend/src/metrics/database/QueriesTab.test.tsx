@@ -3,6 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { expectNoDeadMarks } from "../../ui/instruments";
+
 import type * as client from "../../api/client";
 import { api } from "../../api/client";
 import type { MetricRange } from "../../api/types";
@@ -16,9 +18,9 @@ vi.mock("../../api/client", async (importOriginal) => {
 });
 
 /** Renders the tab for the SQL Server of the fixtures, over the last 6 hours unless a range is given. */
-function renderTab(advanced: boolean, range: MetricRange = "6h") {
+function renderTab(advanced: boolean, range: MetricRange = "6h", address = "/") {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[address]}>
       <QueriesTab engine="microsoft.sql_server" server="sql-prod-01" range={range} advanced={advanced} />
     </MemoryRouter>,
   );
@@ -45,7 +47,7 @@ describe("QueriesTab", () => {
     expect(index).toHaveTextContent("DROP_EXISTING = ON");
     expect(within(fixes).getByRole("link", { name: "Monthly sales by region ›" })).toHaveAttribute(
       "href",
-      `/metrics/databases/microsoft.sql_server/sql-prod-01/queries/${monthlyReportHash}?range=6h`,
+      `/databases/microsoft.sql_server/sql-prod-01/queries/${monthlyReportHash}?range=6h`,
     );
     expect(api.databaseTuning).toHaveBeenCalledWith(
       "microsoft.sql_server",
@@ -84,7 +86,7 @@ describe("QueriesTab", () => {
     expect(within(worth).queryByText(/Update the status of an order/)).not.toBeInTheDocument();
     expect(within(worth).getByRole("link", { name: /How to fix it/ })).toHaveAttribute(
       "href",
-      `/metrics/databases/microsoft.sql_server/sql-prod-01/queries/${monthlyReportHash}?range=6h`,
+      `/databases/microsoft.sql_server/sql-prod-01/queries/${monthlyReportHash}?range=6h`,
     );
   });
 
@@ -94,11 +96,11 @@ describe("QueriesTab", () => {
     renderTab(false, `${from}~${to}`);
 
     const worth = await screen.findByRole("region", { name: "Queries worth a look" });
-    expect(within(worth).getByText("from 25 Nov 09:00 to 26 Nov 09:00")).toBeVisible();
+    expect(within(worth).getByText("the most time first · from 25 Nov 09:00 to 26 Nov 09:00")).toBeVisible();
     const window = new URLSearchParams({ from, to }).toString();
     expect(within(worth).getByRole("link", { name: /How to fix it/ })).toHaveAttribute(
       "href",
-      `/metrics/databases/microsoft.sql_server/sql-prod-01/queries/${monthlyReportHash}?${window}`,
+      `/databases/microsoft.sql_server/sql-prod-01/queries/${monthlyReportHash}?${window}`,
     );
     expect(api.databaseQueries).toHaveBeenCalledWith(
       "microsoft.sql_server",
@@ -126,7 +128,7 @@ describe("QueriesTab", () => {
     expect(within(store).getByRole("button", { name: "Copy the statement" })).toBeVisible();
   });
 
-  it("asks the server to rank by the measure chosen, and lists the statements in its order", async () => {
+  it("asks the server to rank by the heading chosen, and lists the statements in its order", async () => {
     // The server ranks before it keeps the top 100, so a statement outside the slowest still shows (VEY-66).
     vi.mocked(api.databaseQueries).mockImplementation((_engine, _server, _range, _system, sort) =>
       Promise.resolve(
@@ -136,14 +138,16 @@ describe("QueriesTab", () => {
     const user = userEvent.setup();
     renderTab(true);
 
-    const ranking = await screen.findByRole("region", { name: "Statements" });
+    const table = await screen.findByRole("table", { name: "Statements" });
     const names = () =>
-      within(ranking)
-        .getAllByRole("rowheader")
-        .map((cell) => cell.textContent);
+      within(table)
+        .getAllByRole("row")
+        .slice(1)
+        .map((row) => row.textContent);
     expect(names()[0]).toContain("Monthly sales by region");
+    expect(within(table).getByRole("columnheader", { name: /Total/ })).toHaveAttribute("aria-sort", "descending");
 
-    await user.click(within(ranking).getByRole("button", { name: "Runs" }));
+    await user.click(within(table).getByRole("link", { name: "Runs" }));
 
     expect(api.databaseQueries).toHaveBeenLastCalledWith(
       "microsoft.sql_server",
@@ -155,21 +159,68 @@ describe("QueriesTab", () => {
       expect.any(AbortSignal),
     );
     await waitFor(() => expect(names()[0]).toContain("Update the status of an order"));
-    expect(within(ranking).getByRole("button", { name: "Runs" })).toHaveAttribute("aria-pressed", "true");
-    expect(within(ranking).getByText(/Not ranked: .* 6 statements/)).toBeVisible();
+    expect(within(table).getByRole("columnheader", { name: /Runs/ })).toHaveAttribute("aria-sort", "descending");
+    expect(screen.getByText(/Not ranked: .* 6 statements/)).toBeVisible();
   });
 
-  it("asks for the busiest statements in the Simple view, whatever the Advanced view ranked by", async () => {
-    renderTab(false);
+  it("reads the order from the address, so Back and a shared link rank alike", async () => {
+    renderTab(true, "6h", "/?sort=reads.desc");
 
-    await screen.findByRole("region", { name: "Queries worth a look" });
+    await screen.findByRole("table", { name: "Statements" });
 
     expect(api.databaseQueries).toHaveBeenLastCalledWith(
       "microsoft.sql_server",
       "sql-prod-01",
       "6h",
       false,
+      "reads",
+      false,
+      expect.any(AbortSignal),
+    );
+  });
+
+  it("leads from each statement's row to its page, with no dead mark", async () => {
+    const { container } = renderTab(true);
+
+    const table = await screen.findByRole("table", { name: "Statements" });
+
+    expect(within(table).getByRole("link", { name: "Monthly sales by region" })).toHaveAttribute(
+      "href",
+      `/databases/microsoft.sql_server/sql-prod-01/queries/${monthlyReportHash}?range=6h`,
+    );
+    expectNoDeadMarks(container);
+  });
+
+  it("ranks the Simple view's statements by the time they took unless another order is asked", async () => {
+    renderTab(false);
+
+    const worth = await screen.findByRole("region", { name: "Queries worth a look" });
+
+    expect(within(worth).getByText(/^the most time first · /)).toBeVisible();
+    expect(api.databaseQueries).toHaveBeenLastCalledWith(
+      "microsoft.sql_server",
+      "sql-prod-01",
+      "6h",
+      false,
       "totalTime",
+      true,
+      expect.any(AbortSignal),
+    );
+  });
+
+  it("asks the server for the order a figure leads with in the Simple view and names it", async () => {
+    // The waits' figures lead here with sort=reads.desc: the statements that read the most first, in Simple too.
+    renderTab(false, "6h", "/?sort=reads.desc");
+
+    const worth = await screen.findByRole("region", { name: "Queries worth a look" });
+
+    expect(within(worth).getByText(/^the most reads first · /)).toBeVisible();
+    expect(api.databaseQueries).toHaveBeenLastCalledWith(
+      "microsoft.sql_server",
+      "sql-prod-01",
+      "6h",
+      false,
+      "reads",
       true,
       expect.any(AbortSignal),
     );

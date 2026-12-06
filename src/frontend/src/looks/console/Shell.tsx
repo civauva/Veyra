@@ -10,6 +10,7 @@ import { useLiveRate } from "../../app/useLiveRate";
 import { useShellTime } from "../../app/useShellTime";
 import { useSession } from "../../session/useSession";
 import { partOfVeyraWords } from "../../ui/hidden";
+import { fromMenu } from "../../ui/wayBack";
 import { useAbout } from "../../about/useAbout";
 import { ReleaseNotesDialog } from "../../about/ReleaseNotesDialog";
 import { UpdateNotice } from "../../about/UpdateNotice";
@@ -22,6 +23,8 @@ import { ConsoleSearch } from "./ConsoleSearch";
 import { ConsoleRefresh, ConsoleTime } from "./ConsoleTime";
 import { ConsoleSidebar } from "./ConsoleSidebar";
 import { useConsoleForm } from "./useConsoleForm";
+import { consoleNav } from "./nav";
+import { SectionTabs } from "./SectionTabs";
 import "./console.css";
 
 /** Props for {@link Shell}. */
@@ -43,9 +46,9 @@ interface ShellProps {
  */
 /** Where Console files the screens of a host, a service, and a database server: under its resource lists. */
 const trailParents: ShellContext["trailParents"] = {
-  host: { label: "Hosts & containers", to: "/resources/hosts" },
-  service: { label: "Services", to: "/resources/services" },
-  database: { label: "Databases", to: "/resources/databases" },
+  host: { label: "Hosts", to: "/hosts" },
+  service: { label: "Services", to: "/services" },
+  database: { label: "Databases", to: "/databases" },
 };
 
 export function Shell({ session }: ShellProps) {
@@ -162,6 +165,7 @@ export function Shell({ session }: ShellProps) {
           {form !== "drawer" && <div ref={setViewSlot} className="cn-view-slot" />}
           <NavLink
             to="/alerts"
+            state={fromMenu}
             className="cn-icon cn-bell"
             aria-describedby={counts ? "cn-bell-description" : undefined}
           >
@@ -187,6 +191,7 @@ export function Shell({ session }: ShellProps) {
             onSignOut={() => void signOut()}
           />
         </header>
+        <SectionTabs session={session} nav={consoleNav} />
         <div ref={setBar} className="screen-bar" />
         {/* As in every look: the UTC switch starts the screen over in the other zone, as on a reload. */}
         <Outlet key={times.utc ? "utc" : "local"} context={context} />

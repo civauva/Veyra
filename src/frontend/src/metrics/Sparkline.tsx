@@ -1,6 +1,5 @@
-import { useId } from "react";
-
 import type { ChartLine } from "../api/types";
+import { Spark, type Lead } from "../ui/instruments";
 
 /** Props for {@link Sparkline}. */
 interface SparklineProps {
@@ -10,62 +9,32 @@ interface SparklineProps {
   color: string;
   /** The top of the scale; the line's own highest value when left out. */
   max?: number;
+  /** What the line shows, as "CPU of web-1"; the line's label when left out. */
+  title?: string;
+  /** Formats values for its name and the value under the pointer; up to two decimals when left out. */
+  format?: (value: number) => string;
+  /** Where the line leads, when the card around it is not one link already (ADR 0058). */
+  lead?: Lead | null;
 }
 
-const width = 380;
-const height = 40;
+/** Up to two decimals, for a line whose unit the card names. */
+const plain = (value: number) => value.toLocaleString("en-US", { maximumFractionDigits: 2 });
 
 /**
- * A small line with a soft fill, stretched to the width of its card. Decorative: the card states the numbers.
+ * A small line with a soft fill, stretched to the width of its card: a thin wrapper over the shared {@link Spark}
+ * (ADR 0058), so it shows the value under the pointer. The card around it states the numbers and is the link.
  */
-export function Sparkline({ line, color, max }: SparklineProps) {
-  const gradient = useId();
-  const values = line.points.map((point) => point.value);
-  const top = max ?? Math.max(1e-9, ...values.map((value) => value ?? 0)) * 1.15;
-  const step = values.length > 1 ? width / (values.length - 1) : width;
-  let path = "";
-  let drawing = false;
-  let firstX: string | null = null;
-  let lastX = "0";
-
-  values.forEach((value, index) => {
-    if (value === null) {
-      drawing = false;
-
-      return;
-    }
-
-    const x = (index * step).toFixed(1);
-    const y = height - 2 - (Math.min(value, top) / top) * (height - 4);
-    path += `${drawing ? "L" : "M"}${x} ${y.toFixed(1)} `;
-    drawing = true;
-    firstX ??= x;
-    lastX = x;
-  });
-
-  // The fill closes under the points that arrived, so a series that started late does not rise from the left edge.
-  const fill = `${path.trim()} L${lastX} ${height} L${firstX ?? "0"} ${height} Z`;
-
+export function Sparkline({ line, color, max, title, format = plain, lead }: SparklineProps) {
   return (
-    <svg
+    <Spark
+      title={title ?? line.label}
+      points={line.points}
+      format={format}
+      color={color}
+      max={max}
+      lead={lead}
+      filled
       className="sparkline"
-      viewBox={`0 0 ${width} ${height}`}
-      preserveAspectRatio="none"
-      aria-hidden="true"
-      style={{ color }}
-    >
-      <defs>
-        <linearGradient id={gradient} x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0" stopColor="currentColor" stopOpacity="0.28" />
-          <stop offset="1" stopColor="currentColor" stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      {path && (
-        <>
-          <path d={fill} fill={`url(#${gradient})`} />
-          <path d={path.trim()} fill="none" stroke="currentColor" strokeWidth="1.8" vectorEffect="non-scaling-stroke" />
-        </>
-      )}
-    </svg>
+    />
   );
 }

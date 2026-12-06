@@ -49,6 +49,9 @@ public class TopologyEndpointTests(PostgresFixture postgres)
         Assert.Equal(
             ["database:production:postgresql pg-01"],
             focus.GetProperty("focus").GetProperty("suspects").EnumerateArray().Select(id => id.GetString()));
+        Assert.Equal(
+            ["service:production:orders-api"],
+            focus.GetProperty("focus").GetProperty("members").EnumerateArray().Select(id => id.GetString()));
     }
 
     [Fact]
@@ -171,6 +174,47 @@ public class TopologyEndpointTests(PostgresFixture postgres)
         Assert.Equal(
             "database:production:postgresql pg-01",
             Assert.Single(map.GetProperty("edges").EnumerateArray().ToList()).GetProperty("to").GetString());
+    }
+
+    [Fact]
+    public async Task SaveCatalog_BlockWithASize_IsKept_AndTheMapDrawsItAtThatSize()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        await factory.Services.GetRequiredService<ISpanWriter>().WriteAsync(
+            [Span("a1", null, "orders-api", SpanKind.Server, DateTimeOffset.UtcNow.AddMinutes(-2))],
+            CancellationToken.None);
+        var catalog = new
+        {
+            version = 0L,
+            systems = Array.Empty<object>(),
+            nodes = new[]
+            {
+                new
+                {
+                    id = "service:production:orders-api",
+                    system = (string?)null,
+                    criticality = (string?)null,
+                    pinned = (object?)null,
+                    hidden = false,
+                    size = new { width = 220d, height = 80d },
+                },
+            },
+            edges = Array.Empty<object>(),
+        };
+
+        using var saved = await admin.PutAsJsonAsync("/api/v1/topology/catalog", catalog);
+        var back = await admin.GetFromJsonAsync<JsonElement>("/api/v1/topology/catalog");
+        var map = await admin.GetFromJsonAsync<JsonElement>("/api/v1/topology?environment=production");
+
+        // A block made larger, so its long name shows, keeps its size for everyone (VEY-169).
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        var size = back.GetProperty("nodes")[0].GetProperty("size");
+        Assert.Equal((220d, 80d), (size.GetProperty("width").GetDouble(), size.GetProperty("height").GetDouble()));
+        var orders = map.GetProperty("nodes")
+            .EnumerateArray()
+            .Single(node => node.GetProperty("id").GetString() == "service:production:orders-api");
+        Assert.Equal(220d, orders.GetProperty("size").GetProperty("width").GetDouble());
     }
 
     [Fact]

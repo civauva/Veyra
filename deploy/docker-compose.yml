@@ -91,7 +91,14 @@ services:
     # over a day gives them up to 64 MB of work memory each (ADR 0015), so they get more room.
     shm_size: 256mb
     # PostgreSQL's own page cache. The default suits a small host; a quarter of the memory is faster (deploy/.env).
-    command: ["postgres", "-c", "shared_buffers=${POSTGRES_SHARED_BUFFERS:-128MB}"]
+    # Work memory lets a large metric read sort in memory: PostgreSQL's 4 MB sent a chart of a few hundred latency
+    # series to disk and took a third longer (VEY-182).
+    command:
+      - postgres
+      - -c
+      - shared_buffers=${POSTGRES_SHARED_BUFFERS:-128MB}
+      - -c
+      - work_mem=${POSTGRES_WORK_MEM:-16MB}
     volumes:
       # PostgreSQL 18 images keep their data under /var/lib/postgresql/18, so the volume mounts one level up.
       - postgres-data:/var/lib/postgresql

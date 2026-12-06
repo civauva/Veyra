@@ -7,6 +7,7 @@ using Veyra.Alerting.Notifications;
 using Veyra.Alerting.Tests.MetricRules;
 using Veyra.Alerting.Tests.Notifications;
 using Veyra.Core.Alerts;
+using Veyra.Core.Jobs;
 using Veyra.Core.Metrics.Health;
 using Veyra.Core.Telemetry;
 using Veyra.Testing;
@@ -176,6 +177,45 @@ public class AlertDetailsBuilderTests(PostgresFixture postgres)
         Assert.Equal(
             ("microsoft.sql_server PC-01", "severe-errors", _opened.AddMinutes(-15), _clock.GetUtcNow()),
             _metrics.ErrorReads.Single());
+    }
+
+    [Fact]
+    public async Task BuildAsync_FailedJob_NamesTheJobsIdForItsPage()
+    {
+        await using var database = await AlertingDatabase.CreateAsync(postgres);
+        var alert = await OpenAsync(database) with
+        {
+            Id = Guid.CreateVersion7(),
+            Rule = AlertRules.JobFailed,
+            Subject = new AlertSubject(AlertBlockKind.Service, "CustomerSync", "Nightly sync"),
+            Value = 1,
+            Peak = 1,
+            Threshold = 1,
+            Window = TimeSpan.FromDays(1),
+        };
+        await new AlertStore(database).InsertAsync(alert, CancellationToken.None);
+
+        var details = (await Builder(database).BuildAsync(alert.Id, CancellationToken.None))!;
+
+        // The same ID the Jobs list gives the job, so the alert opens the job's own page (ADR 0059).
+        var job = new JobKey(
+            JobSource.Trace,
+            "production",
+            new TelemetryBlock(AlertBlockKind.Service, "CustomerSync"),
+            "Nightly sync");
+        Assert.Equal(JobIds.Encode(job), details.JobId);
+        Assert.Empty(_logs.Grouped);
+    }
+
+    [Fact]
+    public async Task BuildAsync_OtherRule_NamesNoJob()
+    {
+        await using var database = await AlertingDatabase.CreateAsync(postgres);
+        var alert = await OpenAsync(database);
+
+        var details = (await Builder(database).BuildAsync(alert.Id, CancellationToken.None))!;
+
+        Assert.Null(details.JobId);
     }
 
     [Fact]

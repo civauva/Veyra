@@ -1,3 +1,5 @@
+using Veyra.Query.Resources.Api;
+
 namespace Veyra.Query.Overview.Api;
 
 /// <summary>
@@ -26,6 +28,14 @@ namespace Veyra.Query.Overview.Api;
 /// no tile asked.
 /// </param>
 /// <param name="Databases">One page of the databases of every server, worst first; null when no tile asked.</param>
+/// <param name="Applications">
+/// The first page of the Services list, as the list itself answers it, for the Applications tile; null when no tile
+/// asked (VEY-173).
+/// </param>
+/// <param name="Infrastructure">
+/// The first page of the Hosts and containers list, as the list itself answers it, for the Infrastructure tile; null
+/// when no tile asked (VEY-173).
+/// </param>
 public sealed record OverviewResponse(
     DateTimeOffset From,
     DateTimeOffset To,
@@ -35,4 +45,6 @@ public sealed record OverviewResponse(
     OverviewSeriesResponse<HostTrendPointResponse>? HostTrends,
     IReadOnlyList<PipelineResponse>? Pipelines,
     IReadOnlyList<CollectorResponse>? Collectors,
-    OverviewDatabasesResponse? Databases);
+    OverviewDatabasesResponse? Databases,
+    ServiceListResponse? Applications,
+    HostListResponse? Infrastructure);

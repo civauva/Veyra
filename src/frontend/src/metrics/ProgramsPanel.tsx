@@ -1,42 +1,75 @@
-import { useRef, useState } from "react";
+import { useRef } from "react";
+import { Link, useLocation } from "react-router";
 
 import type { HostProgram, HostPrograms } from "../api/types";
+import { RankedBars, TimeChart, type Lead } from "../ui/instruments";
 import { useHashPulse } from "../ui/useHashPulse";
-import { LineChart } from "./LineChart";
+import { seriesOf } from "./hostLinks";
 import { formatAmount, formatShare } from "./metricFormat";
 import { PanelName } from "./TileName";
-
-/** The programs the Simple view lists. */
-const simpleCount = 5;
 
 /** The colours of the programs in the memory chart, biggest first. */
 const colors = ["var(--accent)", "var(--error-fg)", "var(--info-fg)", "var(--ok-fg)", "var(--warning-fg)"];
 
+/** How much a program's memory grows in the range before it is marked as growing. */
+const growing = 256 * 1024 * 1024;
+
+/** The address parameter that names the program whose own lines are open. */
+const programParam = "program";
+
 /** Props for {@link ProgramsPanel}. */
 export interface ProgramsPanelProps {
-  /** The host's programs, as the server answered them. */
+  /** The host's programs, as the server answered them: the five biggest for the Simple view, twenty otherwise. */
   programs: HostPrograms;
-  /** Whether the Advanced view shows them: every program, the chart, and each program's own lines. */
+  /** Whether the Advanced view shows them: the rest, the chart of the biggest five, and a program's CPU. */
   advanced: boolean;
 }
 
 /**
- * The programs on a host by memory (VEY-107, ADR 0040): each program's processes added up, with its memory now, its
- * share of the CPUs, how many processes run, and how much its memory grew in the range. The Simple view lists the five
- * biggest; the Advanced view lists every program shown, charts the biggest five, and opens a program's own memory and
- * CPU over the range. A link to `#host-programs`, as from a low-memory alert, scrolls here.
+ * The programs on a host by memory (VEY-107, ADR 0040), as ranked bars: each program's processes added up, with its
+ * memory now, its share of the CPUs, how many processes run, and how much its memory grew in the range. The server
+ * sends the five biggest for the Simple view and twenty for the Advanced one, so the panel never hides a program.
+ *
+ * A program's bar opens its own lines under the bars, its name in the address as `program=`: its memory over the
+ * range, and in the Advanced view its CPU. The Advanced view also charts the biggest five, whose legend entries open
+ * the same. When the address names a program this answer does not hold, as a link kept from another range, the panel
+ * says so and offers to clear the pick. A link to `#host-programs`, as from a low-memory alert, scrolls here.
  *
  * @param props - The programs and the view.
  * @returns The panel.
  */
 export function ProgramsPanel({ programs, advanced }: ProgramsPanelProps) {
   const section = useRef<HTMLElement>(null);
-  const [opened, setOpened] = useState<string | null>(null);
-  const shown = advanced ? programs.programs : programs.programs.slice(0, simpleCount);
-  const most = Math.max(1, ...programs.programs.map((program) => program.memoryBytes ?? 0));
-  const biggest = programs.programs.slice(0, colors.length);
+  const location = useLocation();
+  const opened = new URLSearchParams(location.search).get(programParam);
+  const shown = programs.programs;
+  const chosen = shown.find((program) => program.name === opened) ?? null;
+  const biggest = shown.slice(0, colors.length);
 
   useHashPulse("host-programs", section, true);
+
+  /** This address with a program's lines open, or with none when the name is null. */
+  function addressWith(name: string | null): string {
+    const next = new URLSearchParams(location.search);
+
+    if (name === null) {
+      next.delete(programParam);
+    } else {
+      next.set(programParam, name);
+    }
+
+    const search = next.toString();
+
+    return `${location.pathname}${search ? `?${search}` : ""}`;
+  }
+
+  /** Where a program leads: its own lines, or, when they are open, back to the bars alone. */
+  function leadOf(name: string): Lead {
+    return {
+      href: addressWith(opened === name ? null : name),
+      says: opened === name ? "Click to close its lines" : "Click to see its memory and CPU",
+    };
+  }
 
   return (
     <section
@@ -50,128 +83,87 @@ export function ProgramsPanel({ programs, advanced }: ProgramsPanelProps) {
         <PanelName id="host-programs-name" name="Programs by memory">
           Each program&apos;s processes added up under its name: the memory it uses now, its share of all CPUs over the
           last five minutes, and how much its memory grew in the range. Programs under 30 MiB are not read. A program
-          whose memory keeps growing is the one to look at when the host runs short of memory.
+          whose memory keeps growing is the one to look at when the host runs short of memory. A program opens its own
+          memory and CPU over the range.
         </PanelName>
         <span>
-          {advanced ? `the ${shown.length} biggest` : `the ${shown.length} biggest of ${programs.programs.length}`}
+          {advanced || programs.othersCount === 0
+            ? `the ${shown.length} biggest`
+            : `the ${shown.length} biggest of ${shown.length + programs.othersCount}`}
         </span>
       </div>
-      <table className="route-table programs-table">
-        <thead>
-          <tr>
-            <th scope="col">Program</th>
-            <th scope="col">Memory</th>
-            <th scope="col" className="number">
-              CPU
-            </th>
-            <th scope="col" className="number">
-              Change
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {shown.map((program) => (
-            <ProgramRow
-              key={program.name}
-              program={program}
-              most={most}
-              advanced={advanced}
-              opened={opened === program.name}
-              onOpen={() => setOpened(opened === program.name ? null : program.name)}
-            />
-          ))}
-        </tbody>
-        {advanced && programs.othersCount > 0 && (
-          <tfoot>
-            <tr>
-              <th scope="row">
-                Everything else ({programs.othersCount} {programs.othersCount === 1 ? "program" : "programs"})
-              </th>
-              <td data-label="Memory">{formatAmount(programs.othersMemoryBytes)}</td>
-              <td />
-              <td />
-            </tr>
-          </tfoot>
-        )}
-      </table>
+      <RankedBars
+        title="Programs by memory"
+        format={(value) => formatAmount(value)}
+        items={shown.map((program) => ({
+          key: program.name,
+          label:
+            program.processes !== null && program.processes > 1
+              ? `${program.name} (${program.processes})`
+              : program.name,
+          detail: detailOf(program),
+          badge: (program.memoryChangeBytes ?? 0) > growing ? "growing" : undefined,
+          value: program.memoryBytes ?? 0,
+          tone: (program.memoryChangeBytes ?? 0) > growing ? "warning" : "accent",
+        }))}
+        bar={(item) => leadOf(item.key)}
+      />
+      {advanced && programs.othersCount > 0 && (
+        <p className="metric-note">
+          Everything else ({programs.othersCount} {programs.othersCount === 1 ? "program" : "programs"}):{" "}
+          {formatAmount(programs.othersMemoryBytes)}
+        </p>
+      )}
+      {chosen && <ProgramLines program={chosen} advanced={advanced} />}
+      {opened !== null && chosen === null && (
+        <p className="metric-note">
+          {opened} is not among the programs read over this range. <Link to={addressWith(null)}>Clear the pick</Link>
+        </p>
+      )}
       {advanced && biggest.length > 0 && (
-        <LineChart
+        <TimeChart
           title="Memory per program"
           format={(value) => formatAmount(value)}
+          tallest={320}
           series={biggest.map((program, at) => ({
-            line: program.memory,
-            color: colors[at] ?? "var(--muted)",
-            name: program.name,
+            ...seriesOf(program.memory, { color: colors[at] ?? "var(--muted)", name: program.name }),
+            lead: leadOf(program.name),
           }))}
         />
       )}
-      {!advanced && programs.programs.length > simpleCount && (
-        <p className="metric-more">The Advanced view lists every program and charts their memory.</p>
+      {!advanced && programs.othersCount > 0 && (
+        <p className="metric-more">The Advanced view lists up to twenty programs and charts their memory.</p>
       )}
     </section>
   );
 }
 
-/** One program: its name, a bar of its memory against the biggest, and its figures; Advanced opens its lines. */
-function ProgramRow({
-  program,
-  most,
-  advanced,
-  opened,
-  onOpen,
-}: {
-  program: HostProgram;
-  most: number;
-  advanced: boolean;
-  opened: boolean;
-  onOpen: () => void;
-}) {
-  const growth = program.memoryChangeBytes ?? 0;
-  const grew = growth > 256 * 1024 * 1024;
+/** A program's figures beside its bar: its CPU and how much its memory grew in the range. */
+function detailOf(program: HostProgram): string {
+  const cpu = program.cpuRatio === null ? "CPU —" : `CPU ${formatShare(program.cpuRatio)}`;
+  const growth = program.memoryChangeBytes;
+  const change = growth === null ? "no change known" : `${growth >= 0 ? "+" : ""}${formatAmount(growth)} in the range`;
 
+  return `${cpu} · ${change}`;
+}
+
+/** A program's own lines: its memory over the range, and in the Advanced view its CPU. */
+function ProgramLines({ program, advanced }: { program: HostProgram; advanced: boolean }) {
   return (
-    <>
-      <tr>
-        <th scope="row">
-          {advanced ? (
-            <button type="button" className="programs-name" aria-expanded={opened} onClick={onOpen}>
-              {program.name}
-            </button>
-          ) : (
-            program.name
-          )}
-          {program.processes !== null && program.processes > 1 && <small> ({program.processes})</small>}
-        </th>
-        <td data-label="Memory">
-          <span className="programs-bar" aria-hidden="true">
-            <i style={{ width: `${((program.memoryBytes ?? 0) / most) * 100}%` }} />
-          </span>
-          {formatAmount(program.memoryBytes)}
-        </td>
-        <td data-label="CPU" className="number">
-          {program.cpuRatio === null ? "—" : formatShare(program.cpuRatio)}
-        </td>
-        <td data-label="Change" className={grew ? "number programs-grew" : "number"}>
-          {program.memoryChangeBytes === null ? "—" : `${growth >= 0 ? "+" : ""}${formatAmount(growth)}`}
-        </td>
-      </tr>
-      {advanced && opened && (
-        <tr className="programs-lines">
-          <td colSpan={4}>
-            <LineChart
-              title={`${program.name}: memory`}
-              format={(value) => formatAmount(value)}
-              series={[{ line: program.memory, color: "var(--accent)", name: "Memory", filled: true }]}
-            />
-            <LineChart
-              title={`${program.name}: CPU`}
-              max={1}
-              format={formatShare}
-              series={[{ line: program.cpu, color: "var(--info-fg)", name: "CPU" }]}
-            />
-          </td>
-        </tr>
+    <div className="programs-lines" aria-label={`${program.name} over the range`} role="group">
+      <TimeChart
+        title={`${program.name}: memory`}
+        format={(value) => formatAmount(value)}
+        series={[seriesOf(program.memory, { color: "var(--accent)", name: "Memory", filled: true })]}
+      />
+      {advanced && (
+        <TimeChart
+          title={`${program.name}: CPU`}
+          max={1}
+          format={formatShare}
+          series={[seriesOf(program.cpu, { color: "var(--info-fg)", name: "CPU" })]}
+        />
       )}
-    </>
+    </div>
   );
 }

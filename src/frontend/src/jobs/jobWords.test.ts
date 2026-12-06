@@ -69,12 +69,12 @@ describe("the words of the job screens", () => {
 
 describe("the links of the job screens", () => {
   it("blockPath_Service_OpensTheServiceScreen", () => {
-    expect(blockPath(customerSync.block)).toBe("/metrics/services/CustomerSync");
+    expect(blockPath(customerSync.block)).toBe("/services/CustomerSync");
     expect(blockWords(customerSync.block)).toBe("CustomerSync");
   });
 
   it("blockPath_DatabaseServer_OpensItsJobsTab", () => {
-    expect(blockPath(nightlyBackup.block)).toBe("/metrics/databases/microsoft.sql_server/sql-prod-01?tab=jobs");
+    expect(blockPath(nightlyBackup.block)).toBe("/databases/microsoft.sql_server/sql-prod-01/jobs");
     expect(blockWords(nightlyBackup.block)).toBe("sql-prod-01");
   });
 
@@ -87,7 +87,7 @@ describe("the links of the job screens", () => {
     const path = runLogsPath(customerSync, failedSyncRun);
     const params = new URLSearchParams(path?.split("?")[1]);
 
-    expect(path?.startsWith("/logs?")).toBe(true);
+    expect(path?.startsWith("/explore/logs?")).toBe(true);
     expect(params.get("q")).toBe("service:CustomerSync");
     expect(params.get("from")).toBe("2026-11-26T14:44:00.000Z");
     expect(params.get("to")).toBe("2026-11-26T14:47:14.200Z");

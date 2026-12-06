@@ -157,12 +157,19 @@ public class IncidentEndpointTests(PostgresFixture postgres)
 
         using var details = await admin.GetAsync(new Uri($"/api/v1/incidents/{id}", UriKind.Relative));
         using var context = await admin.GetAsync(new Uri($"/api/v1/incidents/{id}/context", UriKind.Relative));
+        using var summary = await admin.GetAsync(new Uri($"/api/v1/incidents/{id}/summary", UriKind.Relative));
         using var acknowledge = await admin.PostAsync(new Uri($"/api/v1/incidents/{id}/acknowledge", UriKind.Relative), null);
         using var takeBack = await admin.DeleteAsync(new Uri($"/api/v1/incidents/{id}/acknowledge", UriKind.Relative));
 
         Assert.Equal(
-            [HttpStatusCode.NotFound, HttpStatusCode.NotFound, HttpStatusCode.NotFound, HttpStatusCode.NotFound],
-            new[] { details.StatusCode, context.StatusCode, acknowledge.StatusCode, takeBack.StatusCode });
+            [
+                HttpStatusCode.NotFound,
+                HttpStatusCode.NotFound,
+                HttpStatusCode.NotFound,
+                HttpStatusCode.NotFound,
+                HttpStatusCode.NotFound,
+            ],
+            new[] { details.StatusCode, context.StatusCode, summary.StatusCode, acknowledge.StatusCode, takeBack.StatusCode });
     }
 
     [Theory]
@@ -246,6 +253,60 @@ public class IncidentEndpointTests(PostgresFixture postgres)
                 component.GetProperty("inIncident").GetBoolean(),
                 component.GetProperty("relation").GetString()));
         Assert.Equal(JsonValueKind.Array, context.GetProperty("charts").ValueKind);
+    }
+
+    [Fact]
+    public async Task Summary_HostIncident_PutsTheHostFirstAsTheCauseWithItsAreaAndWhoAcknowledged()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        var (disk, container) = await OpenHostIncidentAsync(factory);
+        var id = await IncidentIdAsync(admin);
+        using var acknowledged = await admin.PostAsync(new Uri($"/api/v1/incidents/{id}/acknowledge", UriKind.Relative), null);
+
+        var summary = await admin.GetFromJsonAsync<JsonElement>($"/api/v1/incidents/{id}/summary");
+
+        Assert.Equal(
+            ("INC-1", "acknowledged", "Warning", "Root", 1, 1, "depended-on"),
+            (
+                summary.GetProperty("key").GetString(),
+                summary.GetProperty("state").GetString(),
+                summary.GetProperty("health").GetString(),
+                summary.GetProperty("acknowledgedBy").GetString(),
+                summary.GetProperty("warnings").GetInt32(),
+                summary.GetProperty("cautions").GetInt32(),
+                summary.GetProperty("causeReason").GetString()));
+        Assert.Equal("Container shop-api on web-01 uses 95% of its memory limit", summary.GetProperty("title").GetString());
+        Assert.Equal(
+            [
+                ("host::web-01", true, "resources", "Caution", disk.Id, JsonValueKind.Null, true),
+                ("container::web-01/shop-api", false, "now", "Warning", container.Id, JsonValueKind.String, true),
+            ],
+            summary.GetProperty("things").EnumerateArray().Select(thing => (
+                thing.GetProperty("id").GetString(),
+                thing.GetProperty("cause").GetBoolean(),
+                thing.GetProperty("area").GetString(),
+                thing.GetProperty("health").GetString(),
+                thing.GetProperty("alertId").GetGuid(),
+                thing.GetProperty("via").ValueKind,
+                thing.GetProperty("opens").GetBoolean())));
+    }
+
+    [Fact]
+    public async Task Home_AlertsOfAnOpenIncident_CarryItAndTheirThings()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        await OpenHostIncidentAsync(factory);
+        var id = await IncidentIdAsync(admin);
+
+        var home = await admin.GetFromJsonAsync<JsonElement>("/api/v1/home");
+
+        Assert.Equal(
+            [(id, "container::web-01/shop-api"), (id, "host::web-01")],
+            home.GetProperty("alerts").EnumerateArray().Select(alert => (
+                alert.GetProperty("incidentId").GetGuid(),
+                alert.GetProperty("thing").GetString())));
     }
 
     // A disk on web-01 fills, and ten minutes later a container on it runs out of memory: one incident.

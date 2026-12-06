@@ -103,6 +103,52 @@ function meaningOf(agent: Agent): string {
         "machine in its network with a one-time code.";
 }
 
+/** What an agent's version state means, behind the question mark beside its chip (VEY-127). */
+const versionMeanings: Record<"Outdated" | "Newer", string> = {
+  Outdated:
+    "Its Collector and supervisor were installed with an older Veyra. Each Veyra release names the version it " +
+    "installs and tests; the programs already on a machine stay as they are until they are installed again.",
+  Newer:
+    "It runs a newer version than this Veyra installs and tests, which happens after Veyra was rolled back to an " +
+    "earlier release. It may run settings this Veyra has not tested with it.",
+};
+
+/** Props for {@link VersionNotice}. */
+interface VersionNoticeProps {
+  /** The agent, whose version is not the one Veyra expects. */
+  agent: Agent;
+  /** Its version state, outdated or newer. */
+  state: "Outdated" | "Newer";
+}
+
+/**
+ * The line that says an agent runs another version than Veyra expects, with both, and how to make them match: an
+ * agent in another network is installed again with a new code; the built-in one comes with Veyra's containers.
+ *
+ * @param props - The agent and its version state.
+ * @returns The line.
+ */
+function VersionNotice({ agent, state }: VersionNoticeProps) {
+  const versions = `${state}: version ${agent.version ?? "unknown"}, Veyra expects ${agent.expectedVersion}.`;
+
+  if (agent.placement === "BuiltIn") {
+    return (
+      <span className="monitor-why wait">
+        {versions} The built-in agent's version moves with Veyra's containers, so the two should always match. Deploy
+        Veyra again so its agent container is rebuilt with it.
+      </span>
+    );
+  }
+
+  return (
+    <span className="monitor-why wait">
+      {versions} {state === "Newer" && "This happens after Veyra was rolled back. "}
+      Install it again: <b>New code</b>, then run the install line on its machine. Its settings and database servers
+      stay; its key changes.
+    </span>
+  );
+}
+
 /**
  * Settings → Agents (ADR 0019): Veyra's agents, each the official OpenTelemetry Collector that Veyra configures. The
  * built-in agent comes with Veyra; agents for other networks are added here and installed with a one-time code. Only
@@ -190,6 +236,8 @@ export function AgentsPanel() {
       {agents?.map((agent) => {
         const words = wordsOf(agent);
         const remote = agent.placement === "Remote";
+        // An agent running another version than Veyra pins says so, with how to match them (VEY-127).
+        const mismatch = agent.versionState === "Current" ? null : agent.versionState;
 
         return (
           <Fragment key={agent.id}>
@@ -204,6 +252,7 @@ export function AgentsPanel() {
                 <b>{remote ? agent.name : "Built-in agent"}</b>
                 <span className="monitor-meta">{agentLine(agent, now)}</span>
                 {agent.error && <span className="monitor-why bad">{agent.error}</span>}
+                {mismatch && <VersionNotice agent={agent} state={mismatch} />}
                 {!remote && agent.state === "NotConnected" && (
                   <span className="monitor-why wait">
                     Its container starts with Veyra and connects within half a minute. If it stays like this, check that
@@ -233,9 +282,15 @@ export function AgentsPanel() {
                   <StateChip label={words.label} tone={words.tone} />
                   <HelpTip label={words.label}>{meaningOf(agent)}</HelpTip>
                 </span>
+                {mismatch && (
+                  <span className="monitor-state-help">
+                    <StateChip label={mismatch} tone="wait" />
+                    <HelpTip label={mismatch}>{versionMeanings[mismatch]}</HelpTip>
+                  </span>
+                )}
                 {mayChange &&
                   remote &&
-                  (!agent.installed || agent.state === "NotConnected" || agent.state === "Offline") && (
+                  (!agent.installed || agent.state === "NotConnected" || agent.state === "Offline" || mismatch) && (
                     <button type="button" className="button small" onClick={() => void newCode(agent)}>
                       New code
                     </button>

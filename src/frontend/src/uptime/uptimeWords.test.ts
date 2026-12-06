@@ -68,14 +68,14 @@ describe("uptimeWords", () => {
   });
 
   it("checkPath_Id_IsItsPage", () => {
-    expect(checkPath("a b")).toBe("/uptime/a%20b");
+    expect(checkPath("a b")).toBe("/checks/a%20b");
   });
 
   it("watchesPath_ServiceOrHost_IsItsPageInItsEnvironment", () => {
     expect(watchesPath({ kind: "service", name: "shop web" }, "production")).toBe(
-      "/metrics/services/shop%20web?environment=production",
+      "/services/shop%20web?environment=production",
     );
-    expect(watchesPath({ kind: "host", name: "win-01" }, "production")).toBe("/metrics/hosts/win-01");
+    expect(watchesPath({ kind: "host", name: "win-01" }, "production")).toBe("/hosts/win-01");
   });
 
   it("parseWatches_AddressValue_IsAServiceOrHostOrNothing", () => {

@@ -18,7 +18,7 @@ async function scrollsSideways(page: Page, selector: string): Promise<boolean> {
 test.describe("Traces", () => {
   test("lists traces with the chart and opens one at every size", async ({ page }) => {
     await answerApi(page, { look: "forecast" });
-    await page.goto("/traces");
+    await page.goto("/explore/traces");
 
     await expect(page.getByRole("img", { name: /3 traces: 1 failed/ })).toBeVisible();
     const row = page.getByRole("row", { name: /POST \/api\/checkout/ });
@@ -28,8 +28,46 @@ test.describe("Traces", () => {
     await row.click();
 
     await expect(page.getByRole("heading", { level: 1, name: /POST \/api\/checkout/ })).toBeVisible();
-    await expect(page.getByRole("status")).toContainText("Part of this trace has not arrived");
+    // The waterfall under the resting pointer shows its readout, a status of its own (ADR 0058).
+    await expect(page.getByRole("status").filter({ hasText: "Part of this trace" })).toContainText(
+      "Part of this trace has not arrived",
+    );
     expect(await scrollsSideways(page, ".trace-main")).toBe(false);
+  });
+
+  test("narrows the list to a box drawn on the duration chart, keeping the range (ADR 0058)", async ({ page }) => {
+    await answerApi(page, { look: "console", view: "advanced" });
+    await page.goto("/explore/traces?range=1h");
+
+    const plot = page.locator(".duration-chart .ins-plot");
+    await expect(plot).toBeVisible();
+    await plot.scrollIntoViewIfNeeded();
+    const box = await plot.boundingBox();
+    const listed = page.waitForRequest((request) => {
+      const url = new URL(request.url());
+
+      return url.pathname === "/api/v1/traces" && url.searchParams.has("maxDurationMs");
+    });
+
+    await page.mouse.move((box?.x ?? 0) + (box?.width ?? 0) * 0.3, (box?.y ?? 0) + (box?.height ?? 0) * 0.3);
+    await page.mouse.down();
+    await page.mouse.move((box?.x ?? 0) + (box?.width ?? 0) * 0.7, (box?.y ?? 0) + (box?.height ?? 0) * 0.7, {
+      steps: 6,
+    });
+    await page.mouse.up();
+
+    // The box is a pick: the address keeps the range, and the list alone asks for the box.
+    await expect(page).toHaveURL(/[?&]box=/);
+    expect(new URL(page.url()).searchParams.get("range")).toBe("1h");
+    expect(new URL(page.url()).searchParams.has("from")).toBe(false);
+    await listed;
+    await expect(page.getByRole("button", { name: "Use as range" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Use as range" }).click();
+
+    await expect(page).not.toHaveURL(/[?&]box=/);
+    expect(new URL(page.url()).searchParams.has("from")).toBe(true);
+    expect(new URL(page.url()).searchParams.has("range")).toBe(false);
   });
 
   test("shows the cause beside the waterfall, or as a sheet on phones", async ({ page }, testInfo) => {
@@ -113,7 +151,7 @@ test.describe("Traces", () => {
 
   test("goes from a log record to its trace", async ({ page }) => {
     await answerApi(page, { look: "forecast" });
-    await page.goto("/logs");
+    await page.goto("/explore/logs");
 
     await page
       .getByRole("button", { name: /Payment declined by PSP/ })
@@ -141,7 +179,8 @@ test.describe("Traces", () => {
 
   test("shows where a service's requests spend their time in the Advanced view (VEY-99)", async ({ page }) => {
     await answerApi(page, { look: "console" });
-    await page.goto("/metrics/services/payments-gateway?environment=production");
+    // What each route called is in the service's Routes area (ADR 0058).
+    await page.goto("/services/payments-gateway/routes?environment=production");
 
     const panel = page.getByRole("region", { name: "Where requests spend their time" });
     const route = panel.getByRole("article", { name: "POST /checkout/confirm" });
@@ -149,7 +188,8 @@ test.describe("Traces", () => {
     await expect(route.getByRole("table", { name: "Other hosts" })).toContainText("psp.example.com");
     await expect(route.getByRole("link", { name: "POST /checkout/confirm" })).toHaveAttribute(
       "href",
-      /attribute=http.route%3A%2Fcheckout%2Fconfirm/,
+      // The route's own page (ADR 0058).
+      /^\/services\/payments-gateway\/routes\/POST%20%2Fcheckout%2Fconfirm\?/,
     );
 
     // The stored finding says since when it runs (ADR 0039).
@@ -160,7 +200,7 @@ test.describe("Traces", () => {
 
   test("names a service's N+1 and how to fix it in the Simple view (VEY-99)", async ({ page }) => {
     await answerApi(page, { look: "console", view: "simple" });
-    await page.goto("/metrics/services/payments-gateway?environment=production");
+    await page.goto("/services/payments-gateway?environment=production");
 
     await expect(page.getByRole("status").filter({ hasText: "N+1" })).toContainText(
       "one request ran SELECT payments.customer 12 times. Found since",

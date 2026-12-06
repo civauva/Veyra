@@ -37,7 +37,7 @@ function renderInShell() {
     ],
   } as unknown as HomeSnapshot;
   const shell = {
-    status: { snapshot, error: null, environment: "production", choose: () => undefined },
+    status: { snapshot, error: null, environment: "production", settled: true, choose: () => undefined },
     setScene: () => undefined,
     bar: null,
   } satisfies ShellContext;

@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router";
 
 import type { HomeAlert, OverviewTile } from "../api/types";
 import { useShell } from "../app/shellContext";
 import { useIsAdmin } from "../session/useIsAdmin";
 import { useViewMode } from "../ui/ViewToggle";
 import { HiddenPanels, PanelsToggle, useEmptyPanels } from "../session/EmptyPanels";
+import { BusyBox } from "../ui/BusyBox";
 import { ScreenBar } from "../ui/ScreenBar";
 import { useZoom } from "../ui/useZoom";
 import { DataFlowTools, DataFlowView } from "../dataflow/DataFlowView";
@@ -85,7 +87,10 @@ export function OverviewScreen() {
         )}
       </header>
 
-      {customizing ? (
+      {!layouts.answered ? (
+        // A first visit waits for the person's board, so no other board is drawn and then swapped (VEY-171).
+        <BusyBox message="Opening the overview…" />
+      ) : customizing ? (
         <Arranging draft={draft} onChange={setDraft} onDone={() => setDraft(null)} alerts={alerts} layouts={layouts} />
       ) : (
         <OverviewBoard
@@ -117,6 +122,16 @@ interface ExpandedProps {
  */
 function Expanded({ tile, onClose }: ExpandedProps) {
   const [editing, setEditing] = useState(false);
+  const [params] = useSearchParams();
+  // The board in the same range, which the trail's Overview links to, as Close goes back to it (VEY-169).
+  const board = useMemo(() => {
+    const rest = new URLSearchParams(params);
+    rest.delete("expand");
+    rest.delete("tab");
+    const search = rest.toString();
+
+    return search ? `/?${search}` : "/";
+  }, [params]);
   const [paused, setPaused] = useState(false);
   const flowZoom = useZoom();
   const map = tile === "topology";
@@ -145,7 +160,12 @@ function Expanded({ tile, onClose }: ExpandedProps) {
   return (
     <main className="ov ov-expanded" data-view="advanced">
       <ScreenBar
-        trail={[{ label: "Overview" }, { label: name }, ...(map && editing ? [{ label: "Edit" }] : [])]}
+        trail={[
+          // While the map is edited, leaving through the trail would lose the changes, as Close would.
+          { label: "Overview", to: editing ? undefined : board },
+          { label: name },
+          ...(map && editing ? [{ label: "Edit" }] : []),
+        ]}
         view
       />
       <header className="ov-head">

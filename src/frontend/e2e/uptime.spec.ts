@@ -17,19 +17,20 @@ test.describe("Uptime checks (ADR 0049)", () => {
     test(`lists the checks down first without scrolling sideways, ${theme}`, async ({ page }, testInfo) => {
       await page.emulateMedia({ colorScheme: theme });
       await answerApi(page, { look: "console" });
-      await page.goto("/uptime");
+      await page.goto("/checks");
 
       const figures = page.getByRole("region", { name: "Figures" });
       await expect(figures.getByRole("button", { name: "Show the checks that are down" })).toHaveText("1");
 
-      const rows = page.getByRole("region", { name: "Checks" }).getByRole("listitem");
-      await expect(rows).toHaveCount(5);
-      await expect(rows.first()).toContainText("Shop");
-      await expect(rows.first()).toContainText("Down");
+      // The heading row, then the checks, down first.
+      const rows = page.getByRole("region", { name: "Checks" }).getByRole("row");
+      await expect(rows).toHaveCount(6);
+      await expect(rows.nth(1)).toContainText("Shop");
+      await expect(rows.nth(1)).toContainText("Down");
 
       if (testInfo.project.name !== "phone") {
         await expect(
-          page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Uptime" }),
+          page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^Checks/ }),
         ).toHaveAttribute("aria-current", "page");
       }
 
@@ -39,21 +40,26 @@ test.describe("Uptime checks (ADR 0049)", () => {
 
   test("narrows the list to the down checks on the server", async ({ page }) => {
     await answerApi(page, { look: "console" });
-    await page.goto("/uptime");
+    await page.goto("/checks");
 
     await page.getByRole("button", { name: "Show the checks that are down" }).click();
 
     await expect(page).toHaveURL(/state=down/);
-    await expect(page.getByRole("region", { name: "Checks" }).getByRole("listitem")).toHaveCount(1);
+    await expect(page.getByRole("region", { name: "Checks" }).getByRole("row")).toHaveCount(2);
   });
 
   test("opens a down check with what needs you, and its outages in the Advanced view", async ({ page }) => {
     await answerApi(page, { look: "console" });
-    await page.goto(`/uptime/${shopCheck.id}`);
+    await page.goto(`/checks/${shopCheck.id}`);
 
     await expect(page.getByRole("heading", { level: 1, name: "Shop" })).toBeVisible();
     await expect(page.getByRole("region", { name: "What needs you" })).toContainText("Status 503");
     await expect(page.getByRole("region", { name: "Response time" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Pin" })).toBeVisible();
+    expect(await scrollsSideways(page)).toBe(false);
+
+    await page.getByRole("navigation", { name: "Areas" }).getByRole("link", { name: "Outages" }).click();
+    await expect(page).toHaveURL(new RegExp(`/checks/${shopCheck.id}/outages`));
     await expect(page.getByRole("region", { name: "Outages" })).toContainText("still down");
 
     expect(await scrollsSideways(page)).toBe(false);
@@ -61,7 +67,7 @@ test.describe("Uptime checks (ADR 0049)", () => {
 
   test("keeps a check's page to its fundamentals in the Simple view", async ({ page }) => {
     await answerApi(page, { look: "console", view: "simple" });
-    await page.goto(`/uptime/${shopCheck.id}`);
+    await page.goto(`/checks/${shopCheck.id}`);
 
     await expect(page.getByRole("region", { name: "Figures" })).toBeVisible();
     await expect(page.getByRole("region", { name: "Outages" })).toBeHidden();
@@ -70,7 +76,7 @@ test.describe("Uptime checks (ADR 0049)", () => {
 
   test("adds a check from the side panel", async ({ page }) => {
     await answerApi(page, { look: "console" });
-    await page.goto("/uptime");
+    await page.goto("/checks");
 
     await page.getByRole("button", { name: "Add a check", exact: true }).click();
     const panel = page.getByRole("dialog", { name: "Add a check" });
@@ -94,7 +100,7 @@ test.describe("Uptime checks on what they watch (VEY-150)", () => {
     test(`a service's page lists its checks, and a check links back to it, ${theme}`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: theme });
       await answerApi(page, { look: "console" });
-      await page.goto("/metrics/services/shop-web?environment=production");
+      await page.goto("/services/shop-web/checks?environment=production");
 
       const checks = page.getByRole("region", { name: "Uptime checks" });
       await expect(checks.getByRole("listitem")).toHaveCount(1);
@@ -111,13 +117,13 @@ test.describe("Uptime checks on what they watch (VEY-150)", () => {
 
   test("a host's page lists its Windows service, and a service without checks offers one", async ({ page }) => {
     await answerApi(page, { look: "console" });
-    await page.goto("/metrics/hosts/win-01");
+    await page.goto("/hosts/win-01/checks");
 
     await expect(page.getByRole("region", { name: "Uptime checks" }).getByRole("listitem")).toContainText(
       "Print spooler",
     );
 
-    await page.goto("/metrics/services/payments-gateway?environment=production");
+    await page.goto("/services/payments-gateway/checks?environment=production");
     const empty = page.getByRole("region", { name: "Uptime checks" });
     await expect(empty).toContainText("No uptime check watches the service payments-gateway.");
 

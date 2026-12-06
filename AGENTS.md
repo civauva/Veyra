@@ -71,6 +71,8 @@ Do not re-open these without a new ADR (see section 7).
 | Same block | A block can be the same as another; its calls and lines join it on the map and the city | `docs/adr/0055` |
 | Large traces | Ten or more alike spans fold into one row on the server; runs page in; N+1 cards say how to fix it | `docs/adr/0056` |
 | Trace list order | Every column sorts both ways with its own cursor and index; span counts kept per trace; headings filter | `docs/adr/0057` |
+| Navigation | Five menu parts; a thing's row, area strip, one open area; Simple short, Advanced deeper below | `docs/adr/0058` |
+| Failed jobs | A traced job's failed run raises a caution on the job, its Runs; a later success clears it | `docs/adr/0059` |
 | Monitoring scope | Targets, supported versions, and retention | `docs/architecture/monitoring-scope.md` |
 | Tech stack | Libraries and tools beyond the ADRs | `docs/architecture/tech-stack.md` |
 
@@ -129,11 +131,15 @@ folders without updating this map.
 - Strict TypeScript. Function components and hooks only. No `any` without a comment explaining why.
 - Co-locate component, styles, and tests. Follow ESLint and Prettier configs in `src/frontend`.
 - TSDoc comments on every exported component, hook, function, and type, with props documented field by field.
-- Every screen must be responsive on desktop, tablet, and phone, work in light and dark themes, and be keyboard
-  accessible.
+- Every screen must be responsive on desktop (1440 px and a wide 2560 px), tablet, and phone, work in light and dark
+  themes, and be keyboard accessible.
 - Every tile explains itself with a question mark (`HelpTip` in `src/ui`), and every alert rule says what its alert
   means and how to fix it.
-- Every tile, figure, chart, and row that has more behind it opens it when clicked, keeping the time range.
+- Every tile, figure, chart, and row that has more behind it opens it when clicked, keeping the time range. Every
+  mark of a chart that stands for more opens it: a heat map cell, a dot, a bar, a span, an attribute (ADR 0058).
+- Every page drilled into shows the way back: its trail, and "← where you came from" when opened from elsewhere. The
+  view (area, pick, sort, filters) is in the address, so Back returns to it exactly.
+- Monitoring screens use the whole window on large screens: no fixed maximum width; instruments grow with it.
 - Every warning and error leads to what it means and how to fix it: its alert, or its rule's page
   (`/alerts/rules/:rule`). A link to a part of a screen scrolls to it and pulses it (`ui/useHashPulse.ts`).
 - Every monitoring screen honours Simple and Advanced: parts only Advanced shows carry `advanced-only` under a

@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 
 import type { ContainerCard, DatabaseCard, HostCard, MetricRange, ServiceCard } from "../api/types";
-import { containerAnchor, engineName } from "../alerts/ruleWords";
+import { containerPath, engineName } from "../alerts/ruleWords";
 import {
   containerIsHot,
   formatAgo,
@@ -140,7 +140,12 @@ export function ContainerCardView({ container, range, now }: ContainerCardViewPr
           <dd className={restarting ? "warn" : undefined}>{container.restarts === null ? "—" : container.restarts}</dd>
         </div>
       </dl>
-      <Sparkline line={container.cpu} color="var(--metric-pink)" />
+      <Sparkline
+        line={container.cpu}
+        color="var(--metric-pink)"
+        title={`CPU of ${container.name}`}
+        format={formatCpuPercent}
+      />
       <div className="metric-card-foot">
         <span>CPU, {rangeWords(range)}</span>
         {restarting ? (
@@ -154,14 +159,12 @@ export function ContainerCardView({ container, range, now }: ContainerCardViewPr
     </>
   );
 
-  const row = containerAnchor(container.name);
-
   return (
     <article className={containerIsHot(container) ? "metric-card hot" : "metric-card"} aria-labelledby={id}>
       {container.host ? (
         <Link
           className="metric-card-link"
-          to={`/metrics/hosts/${encodeURIComponent(container.host)}?${rangeSearch(range)}#${row}`}
+          to={`${containerPath({ kind: "container", name: container.name, part: container.host })}?${rangeSearch(range)}`}
         >
           {body}
         </Link>
@@ -206,7 +209,7 @@ export function DatabaseCardView({ database, range, now }: DatabaseCardViewProps
   const wrapping = wraparoundTone(database.wraparoundRatio) !== "ok";
   const hot = blocked || longQuery || lateBackup || database.failedJobs > 0 || crowded || wrapping;
 
-  const page = `/metrics/databases/${encodeURIComponent(database.engine)}/${encodeURIComponent(database.server)}`;
+  const page = `/databases/${encodeURIComponent(database.engine)}/${encodeURIComponent(database.server)}`;
 
   return (
     <article className={hot ? "metric-card hot" : "metric-card"} aria-labelledby={id}>
@@ -250,7 +253,12 @@ export function DatabaseCardView({ database, range, now }: DatabaseCardViewProps
             </dd>
           </div>
         </dl>
-        <Sparkline line={database.requests} color="var(--metric-teal)" />
+        <Sparkline
+          line={database.requests}
+          color="var(--metric-teal)"
+          title={`${postgres ? "Transactions" : "Batch requests"} of ${database.server}`}
+          format={(value) => `${formatRate(value)}/s`}
+        />
         <div className="metric-card-foot">
           <span>
             {postgres ? "Transactions" : "Batch requests"}, {rangeWords(range)}
@@ -312,7 +320,7 @@ export function HostCardView({ host, range, now }: HostCardViewProps) {
 
   return (
     <article className={host.fillingDisk ? "metric-card hot" : "metric-card"} aria-labelledby={`host-${host.name}`}>
-      <Link className="metric-card-link" to={`/metrics/hosts/${encodeURIComponent(host.name)}?${rangeSearch(range)}`}>
+      <Link className="metric-card-link" to={`/hosts/${encodeURIComponent(host.name)}?${rangeSearch(range)}`}>
         <div className="metric-card-head">
           <span className="metric-icon">
             <HostIcon />
@@ -340,7 +348,7 @@ export function HostCardView({ host, range, now }: HostCardViewProps) {
             detail={disk ? `${formatAmount(disk.usedBytes)} of ${formatAmount(disk.totalBytes)}` : "not reported"}
           />
         </div>
-        <Sparkline line={host.cpu} color="var(--accent)" max={1} />
+        <Sparkline line={host.cpu} color="var(--accent)" max={1} title={`CPU of ${host.name}`} format={formatShare} />
         <div className="metric-card-foot">
           <span>CPU, {rangeWords(range)}</span>
           {host.fillingDisk ? (
@@ -389,10 +397,7 @@ export function ServiceCardView({ service, range, now }: ServiceCardViewProps) {
 
   return (
     <article className="metric-card" aria-labelledby={`service-${service.name}-${service.environment ?? ""}`}>
-      <Link
-        className="metric-card-link"
-        to={`/metrics/services/${encodeURIComponent(service.name)}?${params.toString()}`}
-      >
+      <Link className="metric-card-link" to={`/services/${encodeURIComponent(service.name)}?${params.toString()}`}>
         <div className="metric-card-head">
           <span className="metric-icon service">
             <ServiceIcon />
@@ -420,7 +425,12 @@ export function ServiceCardView({ service, range, now }: ServiceCardViewProps) {
             <dd className={errors !== null && errors >= 0.01 ? "bad" : undefined}>{formatShare(errors)}</dd>
           </div>
         </dl>
-        <Sparkline line={service.latency} color="var(--metric-violet)" />
+        <Sparkline
+          line={service.latency}
+          color="var(--metric-violet)"
+          title={`p95 latency of ${service.name}`}
+          format={formatSeconds}
+        />
         <div className="metric-card-foot">
           <span>p95 latency, {rangeWords(range)}</span>
           <span>

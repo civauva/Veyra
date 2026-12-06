@@ -66,12 +66,12 @@ export function OverviewPanel({
       tabIndex={anchor ? -1 : undefined}
       className={["ov-panel", to && whole ? "whole" : "", className].filter(Boolean).join(" ")}
       aria-labelledby={id}
-      // A chart's panel opens from a click anywhere on it, so the chart under the pointer still shows its moments
-      // (VEY-83); its title stays the link the keyboard and screen readers use.
+      // A chart's panel opens from a click anywhere around the chart (VEY-83); its title stays the link the keyboard and
+      // screen readers use. A click on the chart itself is the chart's: its moment or bar opens its own slice (ADR 0058).
       onClick={
         to && whole
           ? (event) => {
-              if (!(event.target as Element).closest("a, button")) {
+              if (!(event.target as Element).closest("a, button, [data-instrument]")) {
                 void navigate(carryTime(to, params));
               }
             }

@@ -4,12 +4,14 @@ import { useNavigate, useSearchParams } from "react-router";
 import { HelpTip } from "../ui/HelpTip";
 import { ScreenBar } from "../ui/ScreenBar";
 import { useShell } from "../app/shellContext";
-import { formatClock, formatCount } from "../logs/format";
+import { carryTime } from "../time/carryTime";
+import { formatCount } from "../logs/format";
+import { bandPick, PickChip, usePick } from "../ui/instruments";
 import "../logs/logs.css";
-import { DurationChart, type PickedWindow } from "./DurationChart";
+import { DurationChart } from "./DurationChart";
 import { TraceFilterPanel } from "./TraceFilterPanel";
 import { filtersFromSearch, filtersToSearch, isTraceId, traceWindow, type TraceFilters } from "./traceFilters";
-import { formatDuration } from "./traceMath";
+import { boxWords } from "./traceWords";
 import "./traces.css";
 import { TraceTable } from "./TraceTable";
 import { useTraceList } from "./useTraceList";
@@ -23,33 +25,31 @@ export function TracesScreen() {
   const [searchParams, setSearchParams] = useSearchParams();
   const filters = filtersFromSearch(searchParams);
   const { status } = useShell();
-  const list = useTraceList(filters, status.environment);
   const navigate = useNavigate();
   const [filtersOpen, setFiltersOpen] = useState(false);
+  // A box drawn on the chart is a pick (ADR 0058): it narrows the list on the server and never the shared range. One
+  // drawn in another range leaves the address; a preset's window is placed at the time the page opened.
+  const [openedAt] = useState(() => new Date());
+  const shown = traceWindow(filters, openedAt);
+  const { pick, setPick, clear, asRange } = usePick(bandPick, "box", {
+    within: { from: shown.from.toISOString(), to: shown.to.toISOString() },
+  });
+  const list = useTraceList(filters, status.environment, { box: pick });
   const { from, to } = traceWindow(filters, list.now);
   const p95 = list.durations?.p95Ms ?? null;
   const points = list.durations?.points ?? [];
-  const picked: PickedWindow | null =
-    filters.from && filters.to
-      ? {
-          from: new Date(filters.from),
-          to: new Date(filters.to),
-          minMs: filters.minMs ?? 0,
-          maxMs: filters.maxMs ?? Math.max(...points.map((point) => point.durationMs), 1),
-        }
-      : null;
 
   function apply(next: TraceFilters) {
-    setSearchParams(filtersToSearch(next));
-  }
+    setSearchParams((current) => {
+      const changed = filtersToSearch(next);
+      const box = current.get("box");
 
-  function pick(window: PickedWindow) {
-    apply({
-      ...filters,
-      from: window.from.toISOString(),
-      to: window.to.toISOString(),
-      minMs: window.minMs,
-      maxMs: window.maxMs,
+      // The box stays while other filters change; it leaves with the range, as usePick drops one outside it.
+      if (box !== null) {
+        changed.set("box", box);
+      }
+
+      return changed;
     });
   }
 
@@ -59,6 +59,7 @@ export function TracesScreen() {
     filters.services.length > 0,
     filters.minMs !== null || filters.maxMs !== null,
     filters.attributes.length > 0,
+    filters.query.trim() !== "",
   ].filter(Boolean).length;
 
   return (
@@ -99,6 +100,21 @@ export function TracesScreen() {
           </button>
         </header>
 
+        {/* A link from Console's Explore may carry its query (ADR 0058); the server applies it, so it shows. */}
+        {filters.query.trim() && (
+          <p className="trace-query" role="group" aria-label="Query">
+            <span>Query</span> <code>{filters.query.trim()}</code>{" "}
+            <button
+              type="button"
+              className="link-button"
+              aria-label="Clear the query"
+              onClick={() => apply({ ...filters, query: "" })}
+            >
+              Clear
+            </button>
+          </p>
+        )}
+
         {list.error && (
           <p className="explorer-error" role="alert">
             {list.error}
@@ -118,18 +134,8 @@ export function TracesScreen() {
                 one.
               </HelpTip>
             </div>
-            {picked ? (
-              <span className="trace-picked">
-                {formatClock(picked.from)} – {formatClock(picked.to)} · {formatDuration(picked.minMs)} –{" "}
-                {formatDuration(picked.maxMs)}
-                <button
-                  type="button"
-                  className="link-button"
-                  onClick={() => apply({ ...filters, from: null, to: null, minMs: null, maxMs: null })}
-                >
-                  Clear
-                </button>
-              </span>
+            {pick ? (
+              <PickChip label={boxWords(pick)} onClear={clear} onUseAsRange={asRange} />
             ) : (
               <span className="filter-note">Drag across the chart to pick traces by time and duration.</span>
             )}
@@ -156,9 +162,9 @@ export function TracesScreen() {
             slow={list.durations?.slow ?? 0}
             from={from}
             to={to}
-            picked={picked}
-            onPick={pick}
-            onOpen={(point) => void navigate(`/traces/${point.traceId}?at=${encodeURIComponent(point.start)}`)}
+            picked={pick}
+            onPick={setPick}
+            href={(point) => carryTime(`/traces/${point.traceId}?at=${encodeURIComponent(point.start)}`, searchParams)}
           />
           {list.durations && list.durations.read >= list.durations.maxRead && (
             <p className="filter-note">

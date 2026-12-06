@@ -1,7 +1,13 @@
+import { useLocation } from "react-router";
+
 import { api } from "../../api/client";
+import type { IndexInfo } from "../../api/types";
+import { DataTable, type TableColumn } from "../../ui/instruments";
 import { unreadText } from "./unread";
 import { formatAmount } from "../metricFormat";
 import { useMetricData } from "../useMetricData";
+import { databaseDetailId } from "./drill";
+import { partHref } from "./HashTarget";
 import { PanelHead } from "./helpNames";
 import { shortCount } from "./liveFormat";
 import { FindingItem } from "./StorageTab";
@@ -19,12 +25,51 @@ export interface IndexesSectionProps {
   blind?: boolean;
 }
 
+/** The indexes' columns, the index named with its database and table. */
+const indexColumns: TableColumn<IndexInfo>[] = [
+  {
+    key: "index",
+    title: "Index",
+    cell: (index) => (
+      <>
+        {index.name || "(heap)"}{" "}
+        <small className="faint">
+          {index.database} · {index.table}
+        </small>
+      </>
+    ),
+  },
+  {
+    key: "keys",
+    title: "Keys",
+    cell: (index) => (
+      <span className="mono">
+        {index.keys}
+        {index.include ? ` + ${index.include}` : ""}
+      </span>
+    ),
+    priority: 2,
+  },
+  { key: "size", title: "Size", cell: (index) => formatAmount(index.sizeBytes), align: "end" },
+  { key: "reads", title: "Reads", cell: (index) => shortCount(index.reads), align: "end" },
+  { key: "writes", title: "Writes", cell: (index) => shortCount(index.writes), align: "end" },
+  {
+    key: "escalations",
+    title: "Escalations",
+    cell: (index) => shortCount(index.escalations),
+    align: "end",
+    priority: 3,
+  },
+];
+
 /**
  * Index and statistics advice of a SQL Server (ADR 0020, area 9): missing, unused, and duplicate indexes, heaps, stale
  * statistics, and lock escalations, each with the statement to run; the Advanced view adds the largest indexes and
- * their use.
+ * their use, each leading to its database's details on the same tab (ADR 0058: a database named anywhere opens it), since
+ * Veyra keeps no page of a table.
  */
 export function IndexesSection({ engine, server, advanced, blind = false }: IndexesSectionProps) {
+  const location = useLocation();
   const [systemShown] = useSystemShown();
   // The server leaves the system databases out of the advice and the list unless System is on (VEY-66), and keeps the
   // Simple view to the five worst findings (VEY-67).
@@ -65,56 +110,17 @@ export function IndexesSection({ engine, server, advanced, blind = false }: Inde
         </ul>
       )}
       {advanced && data.indexes.length > 0 && (
-        <div className="live-table-wrap">
-          <table className="route-table">
-            <thead>
-              <tr>
-                <th scope="col">Index</th>
-                <th scope="col">Keys</th>
-                <th scope="col" className="number">
-                  Size
-                </th>
-                <th scope="col" className="number">
-                  Reads
-                </th>
-                <th scope="col" className="number">
-                  Writes
-                </th>
-                <th scope="col" className="number">
-                  Escalations
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.indexes.map((index) => (
-                <tr key={`${index.database}-${index.table}-${index.name}`}>
-                  <th scope="row">
-                    {index.name || "(heap)"}{" "}
-                    <small className="faint">
-                      {index.database} · {index.table}
-                    </small>
-                  </th>
-                  <td data-label="Keys" className="mono">
-                    {index.keys}
-                    {index.include ? ` + ${index.include}` : ""}
-                  </td>
-                  <td data-label="Size" className="number">
-                    {formatAmount(index.sizeBytes)}
-                  </td>
-                  <td data-label="Reads" className="number">
-                    {shortCount(index.reads)}
-                  </td>
-                  <td data-label="Writes" className="number">
-                    {shortCount(index.writes)}
-                  </td>
-                  <td data-label="Escalations" className="number">
-                    {shortCount(index.escalations)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          label="Indexes"
+          columns={indexColumns}
+          rows={data.indexes}
+          rowKey={(index) => `${index.database}-${index.table}-${index.name}`}
+          row={(index) => ({
+            href: partHref(location, databaseDetailId(index.database)),
+            says: `Click to see ${index.database}'s files, log, and backups`,
+          })}
+          sort={null}
+        />
       )}
       {advanced && <SystemHidden hidden={data.hiddenIndexes} noun="index" plural="indexes" />}
     </section>

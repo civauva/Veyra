@@ -66,6 +66,23 @@ public class SchemaMigratorTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task MigrateAsync_ScriptLongerThanTheCommandTimeout_IsAppliedNotCancelled()
+    {
+        // An index on a large table can take minutes (V0018). A timeout would cancel the build, roll back every script,
+        // and stop Veyra at every start the same way, so migrations wait as long as a script takes.
+        var connection = new NpgsqlConnectionStringBuilder(await postgres.CreateDatabaseConnectionStringAsync())
+        {
+            CommandTimeout = 1,
+        };
+        await using var database = NpgsqlDataSource.Create(connection.ConnectionString);
+        var slow = new SchemaMigration("sample", 2, "slow", "SELECT pg_sleep(2);");
+
+        var applied = await CreateMigrator(database, _createTable, slow).MigrateAsync(CancellationToken.None);
+
+        Assert.Equal(2, applied);
+    }
+
+    [Fact]
     public async Task MigrateAsync_ConcurrentRuns_ApplyEachScriptOnce()
     {
         await using var database = await postgres.CreateDatabaseAsync();

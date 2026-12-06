@@ -24,7 +24,7 @@ test.describe("Resources (VEY-72)", () => {
 
   test("keeps silent hosts listed and names the disk that fills first", async ({ page }) => {
     await answerApi(page, { look: "console" });
-    await page.goto("/resources/hosts");
+    await page.goto("/hosts");
 
     await expect(page.getByRole("link", { name: "branch-01" })).toBeVisible();
     await expect(page.getByRole("region", { name: "Figures" })).toContainText("sql-01 D: full in ~38 h");
@@ -33,7 +33,7 @@ test.describe("Resources (VEY-72)", () => {
 
   test("sends a filter to the server and keeps it in the address", async ({ page }) => {
     await answerApi(page, { look: "console" });
-    await page.goto("/resources/databases");
+    await page.goto("/databases");
     await expect(page.getByRole("link", { name: "SQL-PROD-01", exact: true })).toBeVisible();
 
     const asked = page.waitForRequest(
@@ -45,9 +45,9 @@ test.describe("Resources (VEY-72)", () => {
     await expect(page).toHaveURL(/engine=postgresql/);
   });
 
-  test("opens the Resources screens from the Console menu, with the range kept", async ({ page }, testInfo) => {
+  test("opens a kind of the Inventory from the Console menu, with the range kept", async ({ page }, testInfo) => {
     await answerApi(page, { look: "console" });
-    await page.goto("/logs?range=7d");
+    await page.goto("/explore/logs?range=7d");
 
     const main = page.getByRole("navigation", { name: "Main" });
 
@@ -55,7 +55,7 @@ test.describe("Resources (VEY-72)", () => {
       await page.getByRole("button", { name: "Menu" }).click();
     }
 
-    await main.getByRole("link", { name: "Hosts & containers" }).click();
-    await expect(page).toHaveURL(/\/resources\/hosts\?range=7d$/);
+    await main.getByRole("link", { name: /^Hosts/ }).click();
+    await expect(page).toHaveURL(/\/hosts\?range=7d$/);
   });
 });

@@ -1,5 +1,5 @@
 import { api } from "../api/client";
-import type { MetricRange, MetricsOverview } from "../api/types";
+import type { MetricRange, MetricsOverview, MetricsOverviewChoices } from "../api/types";
 import { useMetricData, type MetricDataState } from "./useMetricData";
 
 /**
@@ -10,14 +10,16 @@ import { useMetricData, type MetricDataState } from "./useMetricData";
  * @param range - The window of the cards' lines.
  * @param search - The words a host or service must hold.
  * @param environment - The environment chosen in the shell, or null for all.
+ * @param exact - The service and host Explore's query names, kept to exactly (ADR 0058); null outside Explore.
  * @returns The overview, and the latest error.
  */
 export function useMetricsOverview(
   range: MetricRange,
   search: string,
   environment: string | null,
+  exact: { service: string | null; host: string | null } | null = null,
 ): MetricDataState<MetricsOverview> {
-  const choices = { search, environment };
+  const choices: MetricsOverviewChoices = exact ? { search, environment, ...exact } : { search, environment };
 
   return useMetricData(`overview-${range}`, (signal) => api.metricsOverview(range, choices, signal), {
     choices: JSON.stringify(choices),

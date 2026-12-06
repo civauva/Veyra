@@ -98,6 +98,8 @@ export function useIssues(state: IssueState | "all", environment: string | null)
 export interface IssueView {
   /** The issue's page, or null while it is read. */
   details: IssueDetails | null;
+  /** The window the issue was read over, which its trend divides into equal parts; null while it is read. */
+  window: { from: string; to: string } | null;
   /** Whether no issue has the ID. */
   notFound: boolean;
   /** Why the latest read or change failed, or null. */
@@ -118,17 +120,23 @@ export function useIssue(id: number): IssueView {
   const { window: windowNow, range, tick } = useWindowTick();
   const [moved, setMoved] = useState(0);
   const key = `${id}#${range}`;
-  const [answer, setAnswer] = useState<{ key: string; details: IssueDetails | null } | null>(null);
+  const [answer, setAnswer] = useState<{
+    key: string;
+    details: IssueDetails | null;
+    window: { from: string; to: string } | null;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
 
-    api.issue(id, windowNow(), controller.signal).then(
+    const over = windowNow();
+
+    api.issue(id, over, controller.signal).then(
       (details) => {
         if (!controller.signal.aborted) {
-          setAnswer({ key, details });
+          setAnswer({ key, details, window: over });
           setError(null);
         }
       },
@@ -138,7 +146,7 @@ export function useIssue(id: number): IssueView {
         }
 
         if (failure instanceof Error && "status" in failure && failure.status === 404) {
-          setAnswer({ key, details: null });
+          setAnswer({ key, details: null, window: null });
         } else {
           setError(messageOf(failure));
         }
@@ -171,6 +179,7 @@ export function useIssue(id: number): IssueView {
 
   return {
     details: current?.details ?? null,
+    window: current?.window ?? null,
     notFound: current !== null && current.details === null,
     error,
     saving,

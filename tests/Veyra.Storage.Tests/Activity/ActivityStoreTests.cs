@@ -279,10 +279,10 @@ public class ActivityStoreTests(PostgresFixture postgres)
             new Dictionary<string, string> { ["event_name"] = name },
             "");
 
-    private static ServerSample Server(DateTimeOffset at, long free = 60_000) =>
+    internal static ServerSample Server(DateTimeOffset at, long free = 60_000) =>
         new(_server, "production", at, TempdbSizeKilobytes: 65_536, TempdbFreeKilobytes: free, GrantsWaiting: 0);
 
-    private static SessionSample Session(int id, DateTimeOffset at) =>
+    internal static SessionSample Session(int id, DateTimeOffset at) =>
         new(
             _server,
             "production",

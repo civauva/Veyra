@@ -1,4 +1,4 @@
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import type { IssueItem } from "../../../api/types";
 import { IssueTrend } from "../../../issues/IssueTrend";
@@ -12,6 +12,7 @@ import { ConsoleStackTrace } from "../ConsoleStackTrace";
 import { SqlFigure } from "../database/sqlParts";
 import "./consoleIssues.css";
 import { SensitiveText } from "../../../ui/HiddenValue";
+import { exploreQuery } from "../../../explore/exploreAddress";
 
 /**
  * Console's issue (VEY-98, ADR 0036): what it is and where, Resolve, Ignore, and Reopen for Editors, its figures of the
@@ -22,6 +23,7 @@ export function ConsoleIssue() {
   const navigate = useNavigate();
   const [viewMode] = useViewMode();
   const { id = "" } = useParams();
+  const [params] = useSearchParams();
   const view = useIssue(Number(id));
   const mayChange = useMayChangeIssues();
   const records = useIssueRecords(view.details?.query ?? null);
@@ -49,7 +51,8 @@ export function ConsoleIssue() {
   const { issue, routes, query } = details;
   const latest = records?.[0];
   const stack = latest?.attributes["exception.stacktrace"];
-  const logs = `/logs?${new URLSearchParams({ q: query })}`;
+  // The errors over the range the page shows, in Explore (ADR 0022).
+  const logs = exploreQuery("logs", query, params);
 
   return (
     <main className="cn-screen is" data-view={viewMode}>
@@ -133,11 +136,12 @@ export function ConsoleIssue() {
         <header>
           <h2 id="is-trend">Over the range</h2>
           <HelpTip label="Over the range">
-            The issue&apos;s errors in equal parts of the time range, oldest at the left. Kept for 30 days.
+            The issue&apos;s errors in equal parts of the time range, oldest at the left. A part opens its errors in
+            Explore. Kept for 30 days.
           </HelpTip>
         </header>
         <div className="is-trend">
-          <IssueTrend points={issue.trend} label="Errors over the range" large />
+          <IssueTrend points={issue.trend} label="Errors over the range" window={view.window} query={query} />
         </div>
       </section>
 

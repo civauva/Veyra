@@ -7,6 +7,8 @@ import { rangeSearch, rangeWords } from "../metricRange";
 import { useMetricData } from "../useMetricData";
 import { AdviceItem } from "./AdviceItem";
 import { PanelHead } from "./helpNames";
+import { statementHref } from "./leads";
+import { BusyBox } from "../../ui/BusyBox";
 
 /** Props for {@link TuningPanel}. */
 export interface TuningPanelProps {
@@ -32,7 +34,8 @@ export function TuningPanel({ engine, server, range, advanced }: TuningPanelProp
     (signal) => api.databaseTuning(engine, server, range, !advanced, signal),
     { choices: String(advanced) },
   );
-  const base = `/metrics/databases/${encodeURIComponent(engine)}/${encodeURIComponent(server)}/queries/`;
+  // The panel is given its range; a statement's page opens over the same one.
+  const current = new URLSearchParams(rangeSearch(range));
 
   return (
     <section className="metric-panel" aria-labelledby="queries-tuning">
@@ -50,9 +53,17 @@ export function TuningPanel({ engine, server, range, advanced }: TuningPanelProp
         <span>{rangeWords(range, "over")}</span>
       </PanelHead>
       {!data ? (
-        <p className={error ? "metrics-error" : "metrics-empty"} role={error ? "alert" : undefined}>
-          {error ? `The advice could not be loaded: ${error}` : "Reading the busiest statements' plans…"}
-        </p>
+        error ? (
+          <p className="metrics-error" role="alert">
+            The advice could not be loaded: {error}
+          </p>
+        ) : (
+          <BusyBox
+            variant="inline"
+            message="Reading the busiest statements' plans…"
+            detail="Veyra reads each plan from the server, so this can take a few seconds."
+          />
+        )
       ) : data.items.length === 0 ? (
         <p className="metrics-empty">
           Nothing to fix in the {data.statementsRead} busiest statements {rangeWords(range, "over")}.
@@ -68,10 +79,7 @@ export function TuningPanel({ engine, server, range, advanced }: TuningPanelProp
               <ul className="advice-statements" aria-label="Statements it helps">
                 {item.statements.map((statement) => (
                   <li key={statement.queryHash}>
-                    <Link
-                      className="live-link"
-                      to={`${base}${encodeURIComponent(statement.queryHash)}?${rangeSearch(range)}`}
-                    >
+                    <Link className="live-link" to={statementHref(engine, server, statement.queryHash, current)}>
                       {statement.name} ›
                     </Link>
                   </li>

@@ -25,7 +25,7 @@ const blindAccess: AccessSummary = { ...adminAccess, isAdmin: false, areas: { me
 function renderPanel(session: Session = sessionWith("Editor", editorAccess)) {
   render(
     <SignedIn session={session}>
-      <MemoryRouter initialEntries={["/metrics/services/shop-web?environment=production"]}>
+      <MemoryRouter initialEntries={["/services/shop-web?environment=production"]}>
         <WatchingChecks watches={{ kind: "service", name: "shop-web" }} environment="production" />
       </MemoryRouter>
     </SignedIn>,
@@ -47,7 +47,7 @@ describe("WatchingChecks", () => {
       expect.objectContaining({ environment: "production", watches: { kind: "service", name: "shop-web" } }),
       expect.anything(),
     );
-    expect(link).toHaveAttribute("href", expect.stringContaining(`/uptime/${shopCheck.id}`));
+    expect(link).toHaveAttribute("href", expect.stringContaining(`/checks/${shopCheck.id}`));
     expect(link).toHaveTextContent("Down");
     expect(link).toHaveTextContent("99.17%");
   });
@@ -61,7 +61,7 @@ describe("WatchingChecks", () => {
     expect(await within(panel).findByText("No uptime check watches the service shop-web.")).toBeVisible();
     expect(within(panel).getByRole("link", { name: "Add a check" })).toHaveAttribute(
       "href",
-      expect.stringContaining("/uptime?add=service%3Ashop-web"),
+      expect.stringContaining("/checks?add=service%3Ashop-web"),
     );
   });
 

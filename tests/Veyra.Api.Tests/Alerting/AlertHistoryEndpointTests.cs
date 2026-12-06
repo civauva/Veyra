@@ -1,12 +1,16 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Veyra.Alerting.Alerts;
 using Veyra.Alerting.Catalog;
 using Veyra.Alerting.ErrorRates;
 using Veyra.Core.Alerts;
 using Veyra.Core.Telemetry;
+using Veyra.Core.Time;
 using Veyra.Testing;
 
 namespace Veyra.Api.Tests.Alerting;
@@ -35,7 +39,67 @@ public class AlertHistoryEndpointTests(PostgresFixture postgres)
         Assert.Equal(7, summary.Days.Count);
         Assert.Equal((1, "Warning"), (summary.Days[^1].Count, summary.Days[^1].Worst));
         Assert.Equal(1, summary.Rules.Single(rule => rule.Rule == "error-rate").Count);
-        Assert.Equal(18 + RuleCatalog.All.Count, summary.Rules.Count);
+        Assert.Equal(19 + RuleCatalog.All.Count, summary.Rules.Count);
+    }
+
+    [Fact]
+    public async Task List_Day_ListsTheAlertsOpenedFromItsMidnightToTheNext()
+    {
+        var today = DateOnly.FromDateTime(_fixedNow.UtcDateTime);
+        var midnight = new DateTimeOffset(today.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+
+        var listed = await ListedAsync(
+            [Opened("at-midnight", midnight), Opened("just-before", midnight.AddSeconds(-1))],
+            Of(today),
+            Of(today.AddDays(-1)),
+            Of(today.AddDays(1)),
+            Of(today.AddDays(-30)));
+
+        Assert.Equal(["at-midnight"], listed[0]);
+        Assert.Equal(["just-before"], listed[1]);
+        Assert.Empty(listed[2]);
+        Assert.Empty(listed[3]);
+    }
+
+    [Fact]
+    public async Task List_DayInAZone_CountsTheDaysOfThatZone()
+    {
+        var auckland = TimeZoneInfo.FindSystemTimeZoneById("Pacific/Auckland");
+        var midnight = TimeZones.LocalMidnight(_fixedNow, auckland, 0);
+        var today = TimeZones.LocalDay(_fixedNow, auckland);
+        const string zone = "&timeZone=Pacific%2FAuckland";
+
+        // Half an hour either side of Auckland's midnight: two days there, one day in UTC.
+        var listed = await ListedAsync(
+            [Opened("after", midnight.AddMinutes(30)), Opened("before", midnight.AddMinutes(-30))],
+            Of(today) + zone,
+            Of(today.AddDays(-1)) + zone,
+            Of(DateOnly.FromDateTime(midnight.UtcDateTime)));
+
+        Assert.Equal(["after"], listed[0]);
+        Assert.Equal(["before"], listed[1]);
+        Assert.Equal(["after", "before"], listed[2]);
+    }
+
+    [Fact]
+    public async Task List_FirstDayOfThePeriod_AlsoHoldsTheAlertsOpenedBeforeIt()
+    {
+        var today = DateOnly.FromDateTime(_fixedNow.UtcDateTime);
+        var first = today.AddDays(-6);
+
+        // Still open, so the period of 7 days holds it; the summary counts it on the period's first day.
+        var listed = await ListedAsync(
+            [
+                Opened("long", _fixedNow.AddDays(-10)),
+                Opened("first", new DateTimeOffset(first.ToDateTime(new TimeOnly(12, 0)), TimeSpan.Zero)),
+            ],
+            Of(first),
+            Of(first.AddDays(1)),
+            Of(today.AddDays(-10)));
+
+        Assert.Equal(["first", "long"], listed[0]);
+        Assert.Empty(listed[1]);
+        Assert.Empty(listed[2]);
     }
 
     [Fact]
@@ -143,6 +207,7 @@ public class AlertHistoryEndpointTests(PostgresFixture postgres)
     [InlineData("limit=201")]
     [InlineData("order=sideways")]
     [InlineData("cursor=not-a-cursor")]
+    [InlineData("day=tomorrow")]
     public async Task List_InvalidQuery_IsAnsweredWithAProblem(string query)
     {
         await using var factory = await VeyraApiFactory.CreateAsync(postgres);
@@ -165,6 +230,73 @@ public class AlertHistoryEndpointTests(PostgresFixture postgres)
 
         Assert.Equal(HttpStatusCode.Unauthorized, list.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, summary.StatusCode);
+    }
+
+    // The most recent 18:00 UTC, which no test outruns: far from midnight in UTC and in Auckland, so no day turns over
+    // between working out what a test expects and the server's reading of the clock.
+    private static readonly DateTimeOffset _fixedNow = MostRecentEvening(DateTimeOffset.UtcNow);
+
+    private static DateTimeOffset MostRecentEvening(DateTimeOffset now)
+    {
+        var evening = new DateTimeOffset(now.UtcDateTime.Date.AddHours(18), TimeSpan.Zero);
+
+        return evening <= now ? evening : evening.AddDays(-1);
+    }
+
+    private static string Of(DateOnly day) =>
+        "/api/v1/alerts?days=7&day=" + day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    // A disk alert on a host named for what the test looks for, opened then and still open.
+    private static AlertState Opened(string host, DateTimeOffset openedAt) =>
+        new(
+            Guid.CreateVersion7(),
+            AlertRules.DiskFilling,
+            "production",
+            AlertSubject.Host(host, "/"),
+            AlertSeverity.Caution,
+            9.2,
+            9.2,
+            14,
+            TimeSpan.FromDays(1),
+            openedAt,
+            _fixedNow,
+            null);
+
+    // Stores the alerts, then asks the API on a clock fixed at _fixedNow; each answer as its hosts in order.
+    private async Task<string[][]> ListedAsync(AlertState[] alerts, params string[] queries)
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+
+        // Setup runs once per database, so the first host creates the admin and the clocked one signs in as it.
+        (await factory.CreateAdminClientAsync()).Dispose();
+
+        using var clocked = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(
+            services => services.AddSingleton<TimeProvider>(new FixedClock(_fixedNow))));
+        var store = clocked.Services.GetRequiredService<AlertStore>();
+
+        foreach (var alert in alerts)
+        {
+            await store.InsertAsync(alert, CancellationToken.None);
+        }
+
+        using var admin = clocked.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost"),
+        });
+        using var signIn = await admin.PostAsJsonAsync(
+            "/api/v1/session",
+            new { email = VeyraApiFactory.AdminEmail, password = VeyraApiFactory.AdminPassword });
+        signIn.EnsureSuccessStatusCode();
+
+        var lists = new List<string[]>();
+
+        foreach (var query in queries)
+        {
+            var list = await admin.GetFromJsonAsync<AlertList>(query);
+            lists.Add([.. list!.Items.Select(item => item.Block.Name).Order(StringComparer.Ordinal)]);
+        }
+
+        return [.. lists];
     }
 
     // 40 records in the last minute, a quarter of them errors: a warning for the error-rate rule.
@@ -228,4 +360,10 @@ public class AlertHistoryEndpointTests(PostgresFixture postgres)
     private sealed record HomeBlock(string Id, string Kind, string Health);
 
     private sealed record Problem(string Title);
+
+    // A clock that stands still, so a test and the server agree on the day.
+    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
 }

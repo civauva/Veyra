@@ -208,8 +208,10 @@ internal sealed class MetricViewBuilder(IMetricSearch search, TimeProvider clock
 
         // The series reads were narrowed before their limits; each card is now held to the filter exactly, since a
         // card's name and environment can differ from the block name of a single series.
-        hosts = [.. hosts.Where(card => filter.Matches(card.Name) && filter.Holds(card.Environment, true))];
-        services = [.. services.Where(card => filter.Matches(card.Name) && filter.Holds(card.Environment, false))];
+        hosts = [.. hosts.Where(card =>
+            filter.Matches(card.Name) && filter.IsHost(card.Name) && filter.Holds(card.Environment, true))];
+        services = [.. services.Where(card =>
+            filter.Matches(card.Name) && filter.IsService(card.Name) && filter.Holds(card.Environment, false))];
         databases = [.. databases.Where(card => filter.Matches(card.Server) && filter.Holds(card.Environment, true))];
         containers = [.. containers.Where(card => filter.Matches(card.Name) && filter.Holds(card.Environment, true))];
 
@@ -439,12 +441,14 @@ internal sealed class MetricViewBuilder(IMetricSearch search, TimeProvider clock
     /// <summary>Lists the metric names seen within a window, for the browser.</summary>
     /// <param name="text">Only names that contain this text; null for all.</param>
     /// <param name="span">The window: a named range ending now, or a from–to period (ADR 0022).</param>
+    /// <param name="environment">Only names seen in this environment, as Explore's `env:` keeps to it (ADR 0058).</param>
     /// <param name="scope">The environments the person sees (ADR 0047); only their series are read.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>The names, alphabetically.</returns>
     public Task<IReadOnlyList<MetricName>> NamesAsync(
         string? text,
         MetricSpan span,
+        string? environment,
         ReadScope scope,
         CancellationToken cancellationToken)
     {
@@ -453,9 +457,28 @@ internal sealed class MetricViewBuilder(IMetricSearch search, TimeProvider clock
         return search.ListNamesAsync(
             text,
             MetricWindow.Of(span, clock.GetUtcNow()).Start,
-            scope.Visible,
+            Within(scope.Visible, environment),
             scope.Blocks,
             cancellationToken);
+    }
+
+    /// <summary>
+    /// The environments a read keeps to: the one Explore's `env:` names (ADR 0058), within those the person sees, or
+    /// every one they see when it names none. One they do not see leaves none.
+    /// </summary>
+    /// <param name="visible">The environments the person sees, or null for every one.</param>
+    /// <param name="environment">The environment asked for, or null.</param>
+    /// <returns>The environments to read, or null for every one.</returns>
+    private static IReadOnlyList<string>? Within(IReadOnlyList<string>? visible, string? environment)
+    {
+        if (string.IsNullOrWhiteSpace(environment))
+        {
+            return visible;
+        }
+
+        var chosen = environment.Trim();
+
+        return visible is null || visible.Contains(chosen, StringComparer.Ordinal) ? [chosen] : [];
     }
 
     /// <summary>Charts one metric, as one line or split by an attribute.</summary>
@@ -467,6 +490,7 @@ internal sealed class MetricViewBuilder(IMetricSearch search, TimeProvider clock
     /// <param name="span">The window: a named range ending now, or a from–to period (ADR 0022).</param>
     /// <param name="service">Only this service's series.</param>
     /// <param name="host">Only this host's series.</param>
+    /// <param name="environment">Only this environment's series, as Explore's `env:` keeps to it (ADR 0058).</param>
     /// <param name="scope">The environments the person sees (ADR 0047); only their series are read.</param>
     /// <param name="cancellationToken">Cancels the reads.</param>
     /// <returns>The chart, or null when no series has the name within the window.</returns>
@@ -477,6 +501,7 @@ internal sealed class MetricViewBuilder(IMetricSearch search, TimeProvider clock
         MetricSpan span,
         string? service,
         string? host,
+        string? environment,
         ReadScope scope,
         CancellationToken cancellationToken)
     {
@@ -489,7 +514,7 @@ internal sealed class MetricViewBuilder(IMetricSearch search, TimeProvider clock
                 Names: [name],
                 ServiceName: service,
                 HostName: host,
-                Environments: scope.Visible,
+                Environments: Within(scope.Visible, environment),
                 Blocks: scope.Blocks),
             window,
             cancellationToken);

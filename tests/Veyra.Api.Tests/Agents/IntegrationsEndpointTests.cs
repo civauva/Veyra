@@ -101,7 +101,8 @@ public sealed class IntegrationsEndpointTests(PostgresFixture postgres) : IDispo
             change.GetProperty("to").GetString()));
         Assert.Equal("Root", change.GetProperty("by").GetString());
         Assert.Equal(9, detail.GetProperty("modules").GetArrayLength());
-        Assert.Equal(60, detail.GetProperty("modules")[0].GetProperty("line").GetArrayLength());
+        // An hour of minutes, and one more when the first bucket starts on the minute before the hour asked for.
+        Assert.InRange(detail.GetProperty("modules")[0].GetProperty("line").GetArrayLength(), 60, 61);
         Assert.Contains(
             detail.GetProperty("checks").EnumerateArray(),
             check => check.GetProperty("name").GetString() == "permissions");

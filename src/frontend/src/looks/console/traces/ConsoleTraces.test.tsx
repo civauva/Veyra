@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type * as client from "../../../api/client";
@@ -18,6 +18,13 @@ vi.mock("../../../api/client", async (importOriginal) => {
 });
 
 const summary = { traces: 18_402, previousTraces: 17_360, failed: 3, slow: 920, p50Ms: 62, p95Ms: 214, services: 9 };
+
+/** Says where the router is. */
+function Where() {
+  const location = useLocation();
+
+  return <output aria-label="Address">{`${location.pathname}${location.search}`}</output>;
+}
 
 function renderAt(path: string) {
   return render(
@@ -211,5 +218,60 @@ describe("ConsoleTraces", () => {
 
     expect(await screen.findByText("Among the newest 20,000 traces of the range")).toBeVisible();
     expect(vi.mocked(api.listTraces).mock.lastCall?.[0].get("order")).toBe("-spans");
+  });
+
+  it("ConsoleTraces_BoxInTheAddress_NarrowsTheListOnTheServerAndKeepsTheChartsRange", async () => {
+    const from = new Date(Date.now() - 20 * 60_000).toISOString();
+    const to = new Date(Date.now() - 10 * 60_000).toISOString();
+    renderAt(`/traces?range=1h&box=${from}~${to}~200~900`);
+
+    expect(await screen.findByRole("button", { name: "Use as range" })).toBeVisible();
+
+    // The box is a pick: the list below reads it, the chart keeps the whole range (ADR 0058).
+    const list = vi.mocked(api.listTraces).mock.calls.at(-1)?.[0];
+    expect(list?.get("from")).toBe(from);
+    expect(list?.get("to")).toBe(to);
+    expect(list?.get("minDurationMs")).toBe("200");
+    expect(list?.get("maxDurationMs")).toBe("900");
+
+    const chart = vi.mocked(api.traceDurations).mock.calls.at(-1)?.[0];
+    expect(Date.parse(chart?.get("to") ?? "") - Date.parse(chart?.get("from") ?? "")).toBe(60 * 60_000);
+    expect(chart?.has("minDurationMs")).toBe(false);
+  });
+
+  it("ConsoleTraces_BoxUsedAsRange_MakesItsWindowTheRangeAndClearedLeavesTheRange", async () => {
+    const user = userEvent.setup();
+    const from = new Date(Date.now() - 20 * 60_000).toISOString();
+    const to = new Date(Date.now() - 10 * 60_000).toISOString();
+    const { unmount } = render(
+      <MemoryRouter initialEntries={[`/traces?range=1h&box=${from}~${to}~200~900`]}>
+        <Routes>
+          <Route
+            path="/traces"
+            element={
+              <>
+                <ConsoleTraces />
+                <Where />
+              </>
+            }
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Use as range" }));
+
+    const address = new URLSearchParams(screen.getByRole("status", { name: "Address" }).textContent?.split("?")[1]);
+    expect(address.get("from")).toBe(from);
+    expect(address.get("to")).toBe(to);
+    expect(address.has("range")).toBe(false);
+    expect(address.has("box")).toBe(false);
+    unmount();
+
+    renderAt(`/traces?range=1h&box=${from}~${to}~200~900`);
+    await user.click(await screen.findByRole("button", { name: /^Clear the pick/ }));
+
+    await waitFor(() => expect(vi.mocked(api.listTraces).mock.calls.at(-1)?.[0].has("minDurationMs")).toBe(false));
+    expect(screen.queryByRole("button", { name: "Use as range" })).not.toBeInTheDocument();
   });
 });

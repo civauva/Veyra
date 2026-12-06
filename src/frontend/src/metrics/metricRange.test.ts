@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { rangeParams } from "../api/client";
 import { setDisplayZone } from "../time/zone";
-import { metricRanges, rangeOf, rangeSearch, rangeWords, withRange } from "./metricRange";
+import { metricRanges, rangeLengthMs, rangeOf, rangeSearch, rangeWindow, rangeWords, withRange } from "./metricRange";
 
 const from = "2026-11-25T09:00:00.000Z";
 const to = "2026-11-26T09:00:00.000Z";
@@ -103,5 +103,20 @@ describe("withRange", () => {
     const next = withRange(new URLSearchParams({ range: "1h", search: "web" }), "24h");
 
     expect(next.toString()).toBe("search=web");
+  });
+
+  it("rangeLengthMs_PresetOrWindow_IsItsLength", () => {
+    expect(rangeLengthMs("7d")).toBe(7 * 86_400_000);
+    expect(rangeLengthMs("2026-11-01T00:00:00.000Z~2026-11-01T06:00:00.000Z")).toBe(6 * 3_600_000);
+  });
+
+  it("rangeWindow_PresetEndsNow_WindowIsItself", () => {
+    const now = Date.parse("2026-12-03T12:00:00Z");
+
+    expect(rangeWindow("1h", now)).toEqual({ from: "2026-12-03T11:00:00.000Z", to: "2026-12-03T12:00:00.000Z" });
+    expect(rangeWindow("2026-12-01T00:00:00Z~2026-12-02T00:00:00Z", now)).toEqual({
+      from: "2026-12-01T00:00:00Z",
+      to: "2026-12-02T00:00:00Z",
+    });
   });
 });

@@ -11,12 +11,13 @@ import { useNavigate } from "react-router";
  * the shell starts them here for its own links. Browsers without view transitions, people who ask for reduced
  * motion, and clicks that open a new tab navigate as usual.
  *
- * @returns A click handler for a link to the given path.
+ * @returns A click handler for a link to the given path. It takes the navigation state the link passes, such as the
+ * main menu's `fromMenu`, so the transition keeps it.
  */
-export function useBlendedNavigation(): (event: MouseEvent<HTMLAnchorElement>, to: string) => void {
+export function useBlendedNavigation(): (event: MouseEvent<HTMLAnchorElement>, to: string, state?: unknown) => void {
   const navigate = useNavigate();
 
-  return (event, to) => {
+  return (event, to, state) => {
     const plainClick = event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
@@ -29,7 +30,7 @@ export function useBlendedNavigation(): (event: MouseEvent<HTMLAnchorElement>, t
     event.preventDefault();
     document.startViewTransition(() => {
       flushSync(() => {
-        void navigate(to);
+        void navigate(to, { state });
       });
     });
   };

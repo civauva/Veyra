@@ -11,11 +11,12 @@ under **Settings → Appearance**.
 
 - **On a wide desktop** (1440 pixels and wider), one top bar holds:
   - **City**, the home;
-  - **Observe**, **Resources**, **Respond**, and **Manage** as menus;
+  - **Inventory**, **Pinned**, **Explore**, and **Settings** as menus, the parts of Console's menu
+    ([ADR 0058](../adr/0058-navigation-by-things-and-areas.md), see [Finding your way around](navigation.md));
   - Console's controls: environment, search, time range, refresh, Live, Simple or Advanced, alerts, help, and you.
 
-  Manage ends with whether Veyra answers and its version, which opens what is new. While alerts are open, their red
-  and amber counts show beside Alerts and on **Respond**, the menu that holds it, so they show while it is closed.
+  The last menu ends with whether Veyra answers and its version, which opens what is new. While alerts are open,
+  their red and amber counts show beside **City**.
 - **On smaller screens**, the menu button opens the same menu as a drawer.
 - **The skyline** runs under the bar on every screen but the city itself. It shows the city from the street and how
   many systems are on fire, glowing, and calm. Click it to go back to the city.

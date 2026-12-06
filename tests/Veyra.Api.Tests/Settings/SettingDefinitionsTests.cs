@@ -136,6 +136,8 @@ public sealed class SettingDefinitionsTests
             "Veyra:Uptime:ResultDays",
             "Veyra:Uptime:OutageDays",
             "Veyra:Alerting:NewIssue:Enabled",
+            "Veyra:Alerting:JobFailed:Enabled",
+            "Veyra:Alerting:JobFailed:FailuresInARow",
             "Veyra:Alerting:DatabaseConnections:Enabled",
             "Veyra:Alerting:DatabaseConnections:CautionRatio",
             "Veyra:Alerting:DatabaseConnections:WarningRatio",

@@ -97,6 +97,37 @@ public sealed class AlertingSettingsTests
     }
 
     [Fact]
+    public void Definitions_JobRule_IsASwitchOnByDefault()
+    {
+        var job = Settings().Definitions.Single(definition => definition.Key == "Veyra:Alerting:JobFailed:Enabled");
+
+        Assert.Equal(
+            (SettingSection.Rules, SettingKind.Switch, "true", false),
+            (job.Section, job.Kind, job.Default, job.Advanced));
+    }
+
+    [Fact]
+    public void Definitions_JobRuleFailuresInARow_IsAWholeNumberBesideTheSwitch()
+    {
+        var definitions = Settings().Definitions;
+        var failures = definitions.Single(definition => definition.Key == "Veyra:Alerting:JobFailed:FailuresInARow");
+        var position = definitions.ToList().IndexOf(failures);
+
+        Assert.Equal(
+            (SettingSection.Rules, SettingKind.WholeNumber, "1", "Failed jobs", 1d),
+            (failures.Section, failures.Kind, failures.Default, failures.Group, failures.Minimum));
+        Assert.Equal("Veyra:Alerting:JobFailed:Enabled", definitions[position - 1].Key);
+    }
+
+    [Fact]
+    public void Definitions_JobRuleRunbook_IsNamedForPeople()
+    {
+        var runbook = Settings().Definitions.Single(definition => definition.Key == "Veyra:Alerting:Runbooks:job-failed");
+
+        Assert.Equal("Failed jobs", runbook.Label);
+    }
+
+    [Fact]
     public void Definitions_GroupingWindow_IsFifteenMinutesUnderIncidents()
     {
         var grouping = Settings().Definitions.Single(definition => definition.Key == "Veyra:Alerting:Incidents:GroupingMinutes");

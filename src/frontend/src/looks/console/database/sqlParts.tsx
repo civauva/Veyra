@@ -1,14 +1,16 @@
 import type { ReactNode } from "react";
+import { Link } from "react-router";
 
 import type { ChartLine, ChartPoint } from "../../../api/types";
 import { MiniLine } from "../../../resources/MiniLine";
 import { changeTone, changeWords } from "../../../resources/resourceFormat";
 import { HelpTip } from "../../../ui/HelpTip";
+import type { TimeSeries } from "../../../ui/instruments";
 import { ConsoleIcon, type ConsoleIconName } from "../ConsoleIcon";
 
 /*
- * The small parts the Console SQL Server tabs share (VEY-75): a figure with its line and change, a donut of shares,
- * and lines for the line chart. They only draw what the server worked out (ADR 0025).
+ * The small parts the Console SQL Server tabs share (VEY-75): a figure with its line and change, and series for the
+ * time chart. They only draw what the server worked out (ADR 0025).
  */
 
 /** Props for {@link SqlFigure}. */
@@ -25,7 +27,12 @@ export interface SqlFigureProps {
   tone?: "warn" | "bad";
   /** What it shows, for its question mark. */
   help: string;
-  /** Opens the tab with its details, when it has one; the whole tile is then a button (VEY-82). */
+  /**
+   * The address of the area or part the figure sums up (ADR 0058: a figure opens its instrument or area); the whole
+   * tile is then a link. It wins over `onOpen`.
+   */
+  href?: string;
+  /** Opens a part on the same screen, when the figure has one; the whole tile is then a button (VEY-82). */
   onOpen?: () => void;
   /** Whether only the Advanced view shows it (VEY-88). */
   advanced?: boolean;
@@ -37,18 +44,40 @@ export interface SqlFigureProps {
  * One figure of a tab's strip: its name and question mark, the value, a line of detail, and a small line. A figure
  * with a tab behind it opens that tab from anywhere on the tile.
  */
-export function SqlFigure({ label, value, detail, line, tone, help, onOpen, advanced = false, icon }: SqlFigureProps) {
+export function SqlFigure({
+  label,
+  value,
+  detail,
+  line,
+  tone,
+  help,
+  href,
+  onOpen,
+  advanced = false,
+  icon,
+}: SqlFigureProps) {
+  let name: ReactNode = label;
+
+  // A link when the figure opens another area or part by address, so Back returns here and a new tab works.
+  if (href) {
+    name = (
+      <Link className="cn-figure-link" to={href}>
+        {label}
+      </Link>
+    );
+  } else if (onOpen) {
+    name = (
+      <button type="button" className="cn-figure-link" onClick={onOpen}>
+        {label}
+      </button>
+    );
+  }
+
   return (
     <div className={["cn-figure", "sq-figure", tone, advanced ? "advanced-only" : ""].filter(Boolean).join(" ")}>
       <div className="cn-figure-name">
         {icon && <ConsoleIcon name={icon} size={15} className="sq-figure-icon" />}
-        {onOpen ? (
-          <button type="button" className="cn-figure-link" onClick={onOpen}>
-            {label}
-          </button>
-        ) : (
-          label
-        )}
+        {name}
         <HelpTip label={label}>{help}</HelpTip>
       </div>
       <div className="cn-figure-value">{value}</div>
@@ -88,70 +117,6 @@ export function Change({
 
 // The product as people name it lives with the integrations, whose probes name it too (ADR 0028).
 export { productName } from "../../../integrations/integrationWords";
-
-/** One share of a donut. */
-export interface DonutPart {
-  /** Its name. */
-  name: string;
-  /** Its share, from 0 to 1. */
-  share: number;
-  /** Its colour, a CSS value. */
-  color: string;
-}
-
-/**
- * A donut of shares with a figure in its middle, as the waits of reference screenshots 1 and 3.
- *
- * @param props - The parts, the figure in the middle, and a word under it.
- * @returns The donut.
- */
-export function Donut({ parts, center, under }: { parts: DonutPart[]; center: string; under: string }) {
-  const radius = 46;
-  const circumference = 2 * Math.PI * radius;
-  // Each arc starts where the parts before it end.
-  const starts = parts.map(
-    (_, index) => parts.slice(0, index).reduce((sum, part) => sum + part.share, 0) * circumference,
-  );
-
-  return (
-    <svg className="sq-donut" viewBox="0 0 120 120" role="img" aria-label={`${center} ${under}`}>
-      <circle r={radius} cx="60" cy="60" fill="none" stroke="var(--chip)" strokeWidth="14" />
-      {parts.map((part, index) => {
-        const length = circumference * part.share;
-
-        return (
-          <circle
-            key={part.name}
-            r={radius}
-            cx="60"
-            cy="60"
-            fill="none"
-            stroke={part.color}
-            strokeWidth="14"
-            strokeDasharray={`${Math.max(0, length - 1.5)} ${circumference - Math.max(0, length - 1.5)}`}
-            strokeDashoffset={-(starts[index] ?? 0)}
-            transform="rotate(-90 60 60)"
-          />
-        );
-      })}
-      <text x="60" y="59" textAnchor="middle" className="sq-donut-center">
-        {center}
-      </text>
-      <text x="60" y="75" textAnchor="middle" className="sq-donut-under">
-        {under}
-      </text>
-    </svg>
-  );
-}
-
-/** The colours of a donut's parts, in order, the last one for "Other". */
-export const partColors = [
-  "var(--accent)",
-  "var(--cn-violet, #a78bfa)",
-  "var(--info-fg)",
-  "var(--warning-fg)",
-  "var(--faint)",
-];
 
 /**
  * A line for {@link LineChart} from values spread evenly over a window.
@@ -252,6 +217,28 @@ export function waitClock(seconds: number | null): string {
 }
 
 /**
+ * A series for the time chart from values spread evenly over a window, as the overview read sends its lines.
+ *
+ * @param name - Its name in the legend and the readout.
+ * @param color - Its colour, a CSS value.
+ * @param values - The values, oldest first.
+ * @param over - The window the values cover, and the start of each value's step when the server gave them.
+ * @param filled - Whether it is filled below the line.
+ * @returns The series.
+ */
+export function seriesOver(
+  name: string,
+  color: string,
+  values: (number | null)[],
+  over: { from: string; to: string; starts?: string[] },
+  filled = false,
+): TimeSeries {
+  const line = lineOver(name, values, over.from, over.to, over.starts);
+
+  return { name, color, points: line.points, latest: line.latest, filled };
+}
+
+/**
  * Growth of an amount, with its sign: `+12.4 GB`, `−1.1 GB`, `0 B`.
  *
  * @param bytes - The growth, or null.
@@ -300,15 +287,15 @@ export function CardTitle({ id, icon, title, subtitle }: CardTitleProps) {
 interface CardGoProps {
   /** What it opens, for its name. */
   name: string;
-  /** Opens it. */
-  onOpen(): void;
+  /** The address of the card's own area, keeping the range. */
+  to: string;
 }
 
-/** The chevron at the right of a card's head, which opens the card's own tab (VEY-88). */
-export function CardGo({ name, onOpen }: CardGoProps) {
+/** The chevron at the right of a card's head, which opens the card's own area (VEY-88). */
+export function CardGo({ name, to }: CardGoProps) {
   return (
-    <button type="button" className="sq-card-go" aria-label={`Open ${name}`} onClick={onOpen}>
+    <Link className="sq-card-go" aria-label={`Open ${name}`} to={to}>
       <ConsoleIcon name="forward" size={15} />
-    </button>
+    </Link>
   );
 }

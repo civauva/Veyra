@@ -9,6 +9,7 @@ import { ThemeChoice } from "./ThemeChoice";
 import type { Times } from "../../app/useTimes";
 import { useBlendedNavigation } from "./useBlendedNavigation";
 import { usePopover } from "../../ui/usePopover";
+import { fromMenu } from "../../ui/wayBack";
 
 /** Props for {@link AccountMenu}. */
 interface AccountMenuProps {
@@ -66,9 +67,10 @@ export function AccountMenu({ session, theme, onTheme, times, onSignOut }: Accou
         <div id={menuId} className="sb-pop account-menu" role="dialog" aria-label="Account">
           <NavLink
             to="/account"
+            state={fromMenu}
             className="account-link"
             onClick={(event) => {
-              blend(event, "/account");
+              blend(event, "/account", fromMenu);
               close();
             }}
           >

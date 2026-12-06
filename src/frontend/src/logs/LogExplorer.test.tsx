@@ -8,6 +8,7 @@ import { api } from "../api/client";
 import type { LogEntry } from "../api/types";
 import { SignedIn } from "../test/signedIn";
 import { hiddenMarker } from "../ui/hidden";
+import { expectNoDeadMarks } from "../ui/instruments";
 import { sessionWith, supportAccess } from "../users/testAccess";
 import { LogExplorer } from "./LogExplorer";
 
@@ -143,13 +144,54 @@ describe("LogExplorer", () => {
     renderExplorer();
 
     expect(await screen.findByRole("button", { name: /Payment declined by PSP/ })).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: /Counting records/ })).toBeInTheDocument();
+    expect(screen.getByText(/^Counting records,/)).toBeInTheDocument();
   });
 
-  it("draws the histogram with errors, for screen readers too", async () => {
+  it("draws the histogram on the time chart with errors, for screen readers too", async () => {
+    const { container } = renderExplorer();
+
+    expect(await screen.findByText(/^3,118 records, 42 errors,/)).toBeInTheDocument();
+    // The legend and the summary say the totals of the window, as the server added them up (VEY-68).
+    expect(
+      screen.getByRole("img", { name: "Records over time: Below error 3,076, Error and fatal 42." }),
+    ).toBeVisible();
+    expectNoDeadMarks(container.querySelector(".histogram") as HTMLElement);
+  });
+
+  it("leads from a bar to its slice, in the URL with the filters kept so Back widens it again", async () => {
+    const user = userEvent.setup();
+    renderExplorer("?service=payments-gateway");
+
+    // Each bar is a link that says its counts and what it opens (ADR 0058).
+    const bar = await screen.findByRole("link", {
+      name: /Below error 116, Error and fatal 2. Click to show only this slice/,
+    });
+    expect(bar.getAttribute("href")).toContain("service=payments-gateway");
+    await user.click(bar);
+
+    await waitFor(() => expect(lastParams(api.searchLogs).get("from")).toBe("2026-11-09T07:32:00.000Z"));
+    expect(lastParams(api.searchLogs).get("to")).toBe("2026-11-09T07:34:00.000Z");
+    expect(lastParams(api.summarizeLogs).get("from")).toBe("2026-11-09T07:32:00.000Z");
+    expect(lastParams(api.searchLogs).getAll("service")).toEqual(["payments-gateway"]);
+    expect(screen.getByTestId("location")).toHaveTextContent("from=2026-11-09T07%3A32%3A00.000Z");
+    expect(screen.getByTestId("location")).toHaveTextContent("to=2026-11-09T07%3A34%3A00.000Z");
+  });
+
+  it("reaches the bars from the keyboard and shows the values of the one in focus", async () => {
+    const user = userEvent.setup();
     renderExplorer();
 
-    expect(await screen.findByRole("img", { name: /3,118 records, 42 errors/ })).toBeInTheDocument();
+    // One stop for the whole chart: the arrows move between its bars, the readout says their counts, Enter opens one.
+    const plot = await screen.findByRole("application", { name: /^Records over time: use the arrow keys/ });
+    plot.focus();
+    await user.keyboard("{Home}");
+    expect(within(plot).getByRole("status")).toHaveTextContent(/Below errors*2,960/);
+    await user.keyboard("{ArrowRight}");
+    expect(within(plot).getByRole("status")).toHaveTextContent(/Error and fatals*2/);
+    expect(within(plot).getByRole("status")).toHaveTextContent("Click to show only this slice");
+
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(lastParams(api.searchLogs).get("from")).toBe("2026-11-09T07:32:00.000Z"));
   });
 
   it("explains the histogram and the filters with a question mark", async () => {

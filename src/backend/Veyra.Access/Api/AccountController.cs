@@ -1,10 +1,12 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Veyra.Access.Pins;
 using Veyra.Access.SecondFactor;
 using Veyra.Access.Sessions;
 using Veyra.Access.Users;
 using Veyra.Core.Security;
+using Veyra.Core.Things;
 
 namespace Veyra.Access.Api;
 
@@ -24,17 +26,20 @@ public sealed class AccountController : ControllerBase
     private readonly UserService _users;
     private readonly SecondFactorService _secondFactor;
     private readonly SessionService _sessions;
+    private readonly PinStore _pins;
 
     internal AccountController(
         UserDirectory directory,
         UserService users,
         SecondFactorService secondFactor,
-        SessionService sessions)
+        SessionService sessions,
+        PinStore pins)
     {
         _directory = directory;
         _users = users;
         _secondFactor = secondFactor;
         _sessions = sessions;
+        _pins = pins;
     }
 
     /// <summary>Returns the account, its second factor, its sessions, and its latest sign-ins.</summary>
@@ -106,6 +111,66 @@ public sealed class AccountController : ControllerBase
         return await _users.SetShowEmptyPanelsAsync(User.UserId(), request.ShowEmpty, cancellationToken)
             ? NoContent()
             : Unauthorized();
+    }
+
+    /// <summary>
+    /// Pins a thing to the person's menu (ADR 0058), after the things pinned before. Pinning a thing pinned already
+    /// keeps it where it is. The session answers the pins as <c>pins</c>.
+    /// </summary>
+    /// <param name="thing">
+    /// The thing's ID, <c>kind:environment:name</c>, at most 400 characters; the kind is <c>service</c>,
+    /// <c>database</c>, <c>host</c>, <c>container</c>, <c>job</c>, or <c>check</c>. Whether the thing exists is not
+    /// checked, so a pin outlives a thing that is gone until its person unpins it.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>No content.</returns>
+    /// <response code="204">The thing is pinned.</response>
+    /// <response code="400">The ID is not a thing's.</response>
+    /// <response code="409">Ten things are pinned already.</response>
+    [HttpPut("pins/{**thing}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> PinAsync(string thing, CancellationToken cancellationToken)
+    {
+        thing = Unescaped(thing);
+
+        if (!ThingIds.TryParse(thing, out _))
+        {
+            return NotAThing();
+        }
+
+        return await _pins.PinAsync(User.UserId(), thing, cancellationToken) switch
+        {
+            PinChange.Pinned => NoContent(),
+            PinChange.Full => Problem(
+                title: $"{PinStore.MaxPins} things are pinned already. Unpin one to pin another.",
+                statusCode: StatusCodes.Status409Conflict),
+            _ => Unauthorized(),
+        };
+    }
+
+    /// <summary>Unpins a thing from the person's menu (ADR 0058); nothing changes when it was not pinned.</summary>
+    /// <param name="thing">The thing's ID, as it was pinned.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>No content.</returns>
+    /// <response code="204">The thing is not pinned.</response>
+    /// <response code="400">The ID is not a thing's.</response>
+    [HttpDelete("pins/{**thing}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> UnpinAsync(string thing, CancellationToken cancellationToken)
+    {
+        thing = Unescaped(thing);
+
+        if (!ThingIds.TryParse(thing, out _))
+        {
+            return NotAThing();
+        }
+
+        await _pins.UnpinAsync(User.UserId(), thing, cancellationToken);
+
+        return NoContent();
     }
 
     /// <summary>
@@ -282,6 +347,14 @@ public sealed class AccountController : ControllerBase
 
     private async Task<AccessUser?> CurrentUserAsync(CancellationToken cancellationToken) =>
         (await _directory.DetailAsync(User.UserId(), cancellationToken))?.User;
+
+    // The server decodes every escape of a path but %2F, so a slash in a name stays escaped in the route value.
+    private static string Unescaped(string thing) => thing.Replace("%2F", "/", StringComparison.OrdinalIgnoreCase);
+
+    private ObjectResult NotAThing() =>
+        Problem(
+            title: $"A pin names a thing as kind:environment:name, at most {ThingIds.MaxLength} characters.",
+            statusCode: StatusCodes.Status400BadRequest);
 
     private ObjectResult WrongPassword() =>
         Problem(title: "The password is wrong.", statusCode: StatusCodes.Status400BadRequest);

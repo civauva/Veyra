@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { useSearchParams } from "react-router";
 
 import type { ShellTime } from "./shellContext";
-import { timeFrom, timeSearch, windowOf, type TimeChoice } from "./time";
+import { narrowedSearch, timeFrom, timeSearch, windowOf, type TimeChoice, type TimeWindow } from "./time";
 
 /** The refresh intervals a person can pick, in milliseconds; null is off. */
 export const refreshChoices: (number | null)[] = [null, 10_000, 30_000, 60_000, 300_000];
@@ -67,6 +67,18 @@ export function useShellTime(): ShellTimeControls {
   const [refreshChoice, setRefreshChoice] = useState<number | null>(readRefresh);
   const [live, setLive] = useState(false);
   const choice = timeFrom(params);
+  // A link that opens a window of its own, as a chart's bar or moment does (ADR 0058), ends in the past, so Live stops,
+  // as it does when the range is narrowed here. Live switched on over a window stays on until the window changes.
+  const windowKey = choice.preset === null ? `${choice.from ?? ""}~${choice.to ?? ""}` : "";
+  const [seenWindow, setSeenWindow] = useState(windowKey);
+
+  if (seenWindow !== windowKey) {
+    setSeenWindow(windowKey);
+
+    if (windowKey !== "") {
+      setLive(false);
+    }
+  }
 
   const setChoice = useCallback(
     (next: TimeChoice) => {
@@ -92,6 +104,14 @@ export function useShellTime(): ShellTimeControls {
     [setParams],
   );
 
+  const narrow = useCallback(
+    (window: TimeWindow) => {
+      setParams((current) => narrowedSearch(current, window));
+      setLive(false);
+    },
+    [setParams],
+  );
+
   const setRefresh = useCallback((every: number | null) => {
     setRefreshChoice(every);
 
@@ -105,6 +125,7 @@ export function useShellTime(): ShellTimeControls {
   return {
     choice,
     window: () => windowOf(choice, Date.now()),
+    narrow,
     refreshMs: live ? liveRefresh : refreshChoice,
     live,
     refreshChoice,

@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 
 import { api } from "../api/client";
+import type { MetricRange } from "../api/types";
+import { rangeWindow } from "../metrics/metricRange";
 import type { NPlusOneFindings } from "../api/types";
 
 /** What {@link useNPlusOneFindings} gives a screen. */
@@ -24,28 +26,27 @@ interface Answer {
  *
  * @param service - The service.
  * @param environment - Its environment, or null for all of them.
- * @param window - The window, as the service's screen answered it.
+ * @param window - The window the service's screen answered, as `from~to`; or its range, read as it stands when asked,
+ *   for a service that sends no request metrics; or null to read nothing yet.
  * @returns The findings, or what went wrong.
  */
 export function useNPlusOneFindings(
   service: string,
   environment: string | null,
-  window: { from: string; to: string } | null,
+  window: MetricRange | null,
 ): NPlusOneFindingsState {
-  const key = window ? `${service}#${environment ?? ""}#${window.from}#${window.to}` : "";
+  const key = window ? `${service}#${environment ?? ""}#${window}` : "";
   const [answer, setAnswer] = useState<Answer | null>(null);
-  const from = window?.from ?? null;
-  const to = window?.to ?? null;
 
   useEffect(() => {
-    if (!from || !to) {
+    if (!window) {
       return undefined;
     }
 
     const controller = new AbortController();
-    const asked = `${service}#${environment ?? ""}#${from}#${to}`;
+    const asked = `${service}#${environment ?? ""}#${window}`;
 
-    api.nPlusOneFindings(service, environment, { from, to }, controller.signal).then(
+    api.nPlusOneFindings(service, environment, rangeWindow(window, Date.now()), controller.signal).then(
       (data) => setAnswer({ key: asked, state: { data, error: null } }),
       (failure: unknown) => {
         if (!controller.signal.aborted) {
@@ -56,7 +57,7 @@ export function useNPlusOneFindings(
     );
 
     return () => controller.abort();
-  }, [service, environment, from, to]);
+  }, [service, environment, window]);
 
   return answer && answer.key === key ? answer.state : { data: null, error: null };
 }

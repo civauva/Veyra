@@ -1,13 +1,14 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type * as client from "../../api/client";
 import { api } from "../../api/client";
 import { hiddenMarker } from "../../ui/hidden";
+import { expectNoDeadMarks } from "../../ui/instruments";
 import { LiveTab } from "./LiveTab";
-import { liveQuietView, liveView } from "./testDatabase";
+import { liveQuietView, liveView, monthlyReportHash } from "./testDatabase";
 
 vi.mock("../../api/client", async (importOriginal) => {
   const original = await importOriginal<typeof client>();
@@ -15,10 +16,17 @@ vi.mock("../../api/client", async (importOriginal) => {
   return { ...original, api: { databaseLive: vi.fn() } };
 });
 
-/** Renders the tab for the SQL Server of the fixtures. */
-function renderTab(advanced: boolean, onAdvanced = vi.fn()) {
+/** Shows the address, so a test can see what opening a session put into it. */
+function Address() {
+  const location = useLocation();
+
+  return <output aria-label="Address">{location.search}</output>;
+}
+
+/** Renders the tab for the SQL Server of the fixtures, at an address of the Live area. */
+function renderTab(advanced: boolean, onAdvanced = vi.fn(), address = "/?range=6h") {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[address]}>
       <LiveTab
         engine="microsoft.sql_server"
         server="sql-prod-01"
@@ -27,6 +35,7 @@ function renderTab(advanced: boolean, onAdvanced = vi.fn()) {
         onNow={vi.fn()}
         onAdvanced={onAdvanced}
       />
+      <Address />
     </MemoryRouter>,
   );
 }
@@ -43,7 +52,7 @@ describe("LiveTab", () => {
     expect(screen.getByRole("button", { name: "Open connection 73" })).toBeVisible();
     expect(screen.getByRole("link", { name: /logs/ })).toHaveAttribute(
       "href",
-      "/logs?service=shop-admin&around=2026-11-10T11%3A00%3A08Z",
+      "/explore/logs?around=2026-11-10T11%3A00%3A08Z&q=service%3Ashop-admin",
     );
 
     const running = screen.getByRole("region", { name: "Running now" });
@@ -59,6 +68,32 @@ describe("LiveTab", () => {
     await user.click(within(running).getByRole("button", { name: /Monthly sales by region/ }));
 
     expect(screen.getByRole("dialog")).toHaveTextContent("EXEC dbo.MonthlyReport @month");
+  });
+
+  it("keeps the open session in the address, so Back closes it and a link opens it", async () => {
+    const user = userEvent.setup();
+    renderTab(false);
+
+    const running = await screen.findByRole("region", { name: "Running now" });
+    await user.click(within(running).getByRole("button", { name: /Monthly sales by region/ }));
+
+    expect(screen.getByRole("status", { name: "Address" })).toHaveTextContent("session=203");
+
+    await user.click(screen.getByRole("button", { name: "Close the session" }));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Address" })).not.toHaveTextContent("session=");
+  });
+
+  it("opens the session the address names", async () => {
+    renderTab(false, vi.fn(), "/?range=6h&session=203");
+
+    const panel = await screen.findByRole("dialog");
+    expect(panel).toHaveTextContent("Connection 203");
+    expect(within(panel).getByRole("link", { name: /Open the statement/ })).toHaveAttribute(
+      "href",
+      `/databases/microsoft.sql_server/sql-prod-01/queries/${monthlyReportHash}?plan=0xA1&range=6h`,
+    );
   });
 
   it("offers the Advanced view from a finding", async () => {
@@ -78,6 +113,28 @@ describe("LiveTab", () => {
 
     const sessions = screen.getByRole("region", { name: "Sessions" });
     expect(within(sessions).getAllByRole("row").length).toBeGreaterThan(3);
+  });
+
+  it("draws the sessions on the shared table: a row opens the session beside it, its statement its page", async () => {
+    const user = userEvent.setup();
+    const { container } = renderTab(true);
+
+    const table = await screen.findByRole("table", { name: "Sessions" });
+    expectNoDeadMarks(container);
+    expect(within(table).getByRole("link", { name: /EXEC dbo.MonthlyReport/ })).toHaveAttribute(
+      "href",
+      `/databases/microsoft.sql_server/sql-prod-01/queries/${monthlyReportHash}?plan=0xA1&range=6h`,
+    );
+
+    await user.click(within(table).getByRole("button", { name: /^Session 203/ }));
+
+    expect(screen.getByRole("dialog")).toHaveTextContent("Session 203");
+    expect(screen.getByRole("status", { name: "Address" })).toHaveTextContent("session=203");
+    expect(
+      within(table)
+        .getByRole("button", { name: /^Session 203/ })
+        .closest("tr"),
+    ).toHaveAttribute("aria-current", "true");
   });
 
   it("marks the open session's row in the blocking tree", async () => {

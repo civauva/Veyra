@@ -140,6 +140,19 @@ describe("ConsoleSettings", () => {
     expect(within(everyone).getByRole("switch", { name: /Let people choose their look/ })).toBeChecked();
   });
 
+  it("ConsoleSettings_Appearance_ShowsEachLookInItsOwnPicture", async () => {
+    renderAt("/settings?section=Appearance");
+
+    // The same miniatures as Account's (VEY-157), so City is not shown with Forecast's picture (VEY-178).
+    const looks = await screen.findByRole("radiogroup", { name: "Look" });
+    for (const look of ["console", "forecast", "city"]) {
+      const card = within(looks)
+        .getByRole("radio", { name: new RegExp(look, "i") })
+        .closest("label");
+      expect(card?.querySelector(`svg.look-preview-${look}`)).toBeInTheDocument();
+    }
+  });
+
   it("ConsoleSettings_Search_IsSentToTheServer", async () => {
     const user = userEvent.setup();
     renderAt("/settings");

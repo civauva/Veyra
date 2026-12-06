@@ -2,6 +2,8 @@ import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 
+import { expectNoDeadMarks } from "../ui/instruments";
+
 import type { NPlusOneFinding, NPlusOneFindings } from "../api/types";
 import { NPlusOneFindingsPanel, stateOf } from "./NPlusOneFindingsPanel";
 
@@ -35,14 +37,14 @@ const cart: NPlusOneFinding = {
 
 function show(findings: NPlusOneFindings | null, error: string | null = null) {
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={["/services/shop-api?range=1h&environment=staging"]}>
       <NPlusOneFindingsPanel service="shop-api" findings={findings} error={error} now={now} />
     </MemoryRouter>,
   );
 }
 
 describe("NPlusOneFindingsPanel", () => {
-  it("lists each finding with its figures and state, and opens the route's traces from when it was last found", () => {
+  it("lists each finding with its figures and state, and opens the route's own page", () => {
     show({ kept: true, findings: [orders, cart] });
 
     const [, still, gone] = within(screen.getByRole("table")).getAllByRole("row");
@@ -55,12 +57,19 @@ describe("NPlusOneFindingsPanel", () => {
     expect(rows[0]).toHaveTextContent("Still found");
     expect(rows[1]).toHaveTextContent(/Gone since/);
 
-    const link = within(still as HTMLElement).getByRole("link", { name: "GET /orders" });
-    const params = new URLSearchParams((link.getAttribute("href") ?? "").split("?")[1]);
-    expect(params.get("service")).toBe("shop-api");
-    expect(params.get("environment")).toBe("production");
-    expect(params.get("attribute")).toBe("http.route:/orders");
-    expect(params.get("from")).toBe("2026-11-30T11:40:00.000Z");
+    // A finding opens its route, an item of the service's Routes area (ADR 0058), where its requests show the calls,
+    // around when it was last seen and in its own environment.
+    const link = within(still as HTMLElement).getByRole("link", { name: /GET \/orders/ });
+    const [path, query = ""] = (link.getAttribute("href") ?? "").split("?");
+    const kept = new URLSearchParams(query);
+    expect(path).toBe("/services/shop-api/routes/GET%20%2Forders");
+    expect([kept.get("from"), kept.get("to"), kept.get("environment"), kept.has("range")]).toEqual([
+      "2026-11-30T11:40:00.000Z",
+      "2026-11-30T11:56:00.000Z",
+      "production",
+      false,
+    ]);
+    expectNoDeadMarks(document.body);
   });
 
   it("says where to turn the findings on when they are not kept", () => {

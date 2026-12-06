@@ -15,6 +15,11 @@ interface BlockStatusProps {
   /** The name in words, when it differs from the block name, such as `SQL Server sql-prod-01`. */
   label?: string;
   /**
+   * The part the banner is about, such as a traced job on its service (ADR 0059), so a dismissal of its alerts is
+   * remembered apart from the block's own; the whole block when left out.
+   */
+  part?: string | null;
+  /**
    * The block's open alerts when the screen has read them already, so they are read once for the whole screen; null
    * while they are read or when they could not be. Left out, the banner reads them itself.
    */
@@ -27,21 +32,23 @@ interface BlockStatusProps {
  * an alert opens that was not open then, or one of them changes severity (VEY-62). On a wide window the rail beside
  * the screen lists the same alerts, and the banner gives way to it (VEY-63).
  */
-export function BlockStatus({ kind, name, label, alerts }: BlockStatusProps) {
-  const block = `${kind}:${name}`;
+export function BlockStatus({ kind, name, label, part, alerts }: BlockStatusProps) {
+  const block = part ? `${kind}:${name}:${part}` : `${kind}:${name}`;
 
   return alerts === undefined ? (
-    <ReadingStatus key={block} kind={kind} name={name} label={label} />
+    <ReadingStatus key={block} kind={kind} name={name} label={label} part={part} />
   ) : (
     <StatusLine key={block} block={block} name={name} label={label} open={alerts} />
   );
 }
 
 /** The banner of a screen that has not read its alerts itself. */
-function ReadingStatus({ kind, name, label }: Omit<BlockStatusProps, "alerts">) {
-  const { alerts: open } = useOpenAlerts(kind, name);
+function ReadingStatus({ kind, name, label, part }: Omit<BlockStatusProps, "alerts">) {
+  const { alerts: open } = useOpenAlerts(kind, name, { part });
 
-  return <StatusLine block={`${kind}:${name}`} name={name} label={label} open={open} />;
+  return (
+    <StatusLine block={part ? `${kind}:${name}:${part}` : `${kind}:${name}`} name={name} label={label} open={open} />
+  );
 }
 
 /** Props for {@link StatusLine}. */

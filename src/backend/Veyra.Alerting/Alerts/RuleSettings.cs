@@ -1,6 +1,7 @@
 using Veyra.Alerting.AgentLoss;
 using Veyra.Alerting.Catalog;
 using Veyra.Alerting.Issues;
+using Veyra.Alerting.Jobs;
 using Veyra.Alerting.MetricRules;
 using Veyra.Alerting.NPlusOne;
 using Veyra.Alerting.Uptime;
@@ -95,6 +96,10 @@ internal sealed record RuleSettings(double Caution, double Warning, double Clear
 
             // A new issue is a caution and a regression a warning; the alert closes with the issue, or after a day.
             AlertRules.NewIssue => new(1, 2, 1, IssueRule.Window),
+
+            // A failed run is a caution only, as for a SQL Agent job; the next run that succeeds clears it.
+            AlertRules.JobFailed => new(1, 1, 1, JobFailedRule.Window),
+
             AlertRules.DatabaseConnections => new(
                 settings.DatabaseConnections.CautionRatio,
                 settings.DatabaseConnections.WarningRatio,

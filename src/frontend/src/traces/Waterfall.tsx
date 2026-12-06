@@ -1,9 +1,10 @@
-import { useMemo, useState, type CSSProperties } from "react";
+import { useState } from "react";
 
 import type { TraceSpan, TraceSummary } from "../api/types";
 import { formatCount } from "../logs/format";
-import { serviceColor } from "./serviceColors";
-import { endOf, formatDuration, startOf, waterfallRows } from "./traceMath";
+import { Waterfall as SpanWaterfall, type WaterfallZoom } from "../ui/instruments";
+import { spanRow } from "./spanRows";
+import { formatDuration, waterfallRows } from "./traceMath";
 
 /** Props for {@link Waterfall}. */
 interface WaterfallProps {
@@ -17,25 +18,24 @@ interface WaterfallProps {
   onSelect: (spanId: string) => void;
   /** Whether to draw the critical path. */
   showCriticalPath: boolean;
+  /** The zoomed window, as the address keeps it, or null for the whole trace. */
+  zoom?: WaterfallZoom | null;
+  /** Called with a new window, or null for the whole trace. */
+  onZoom?: (zoom: WaterfallZoom | null) => void;
 }
 
 /**
- * The spans of a trace on a shared timeline, one row each, indented under their parents. Bars take each service's
- * colour on a track that spans the whole trace, so each shows where it sat in the request; failed spans glow red;
- * exceptions show as red marks at the moment they happened. With the critical path on, the spans that decided the
- * duration stay bright and the rest dim. A span whose parent has not arrived is marked, so a gap is visible where it
- * is (ADR 0014).
+ * The spans of a trace on the shared waterfall (ADR 0058), one row each, indented under their parents, with the
+ * minimap that zooms it. Bars take each service's colour; failed spans are red; exceptions show as red marks at the
+ * moment they happened. With the critical path on, the spans that decided the duration are bold. A span whose parent
+ * has not arrived is marked, so a gap is visible where it is (ADR 0014). Ten or more runs alike are one row that says
+ * how many ran, and N+1 when they are one database statement run again and again (VEY-99). A span's name shows it
+ * beside the waterfall.
  */
-export function Waterfall({ spans, summary, selected, onSelect, showCriticalPath }: WaterfallProps) {
+export function Waterfall({ spans, summary, selected, onSelect, showCriticalPath, zoom, onZoom }: WaterfallProps) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
-  const bounds = { start: Date.parse(summary.start), durationMs: summary.durationMs };
-  const critical = useMemo(
-    () => (showCriticalPath ? new Set(summary.criticalPath) : new Set<string>()),
-    [summary, showCriticalPath],
-  );
-  const rows = waterfallRows(spans, collapsed);
-  const ticks = [0, 0.25, 0.5, 0.75, 1];
-  const at = (time: number) => ((time - bounds.start) / Math.max(bounds.durationMs, 0.001)) * 100;
+  const critical = new Set(showCriticalPath ? summary.criticalPath : []);
+  const repeated = new Set(summary.repeats.map((repeat) => repeat.firstSpanId));
 
   function toggle(spanId: string) {
     const next = new Set(collapsed);
@@ -49,118 +49,47 @@ export function Waterfall({ spans, summary, selected, onSelect, showCriticalPath
     setCollapsed(next);
   }
 
+  const rows = waterfallRows(spans, collapsed).map((row) => {
+    const span = row.span;
+    const hidden = collapsed.has(span.spanId);
+
+    return spanRow(span, {
+      depth: row.depth,
+      critical: critical.has(span.spanId),
+      note: (
+        <>
+          {row.missingParent && <small> · parent not received</small>}
+          {span.fold && (
+            <small title={`${formatDuration(span.fold.totalMs)} together`}>
+              {" "}
+              · ×{formatCount(span.fold.count)} runs
+            </small>
+          )}
+          {span.fold && repeated.has(span.spanId) && <small className="ins-wf-flag"> · N+1</small>}
+        </>
+      ),
+      twist:
+        row.children > 0
+          ? {
+              open: !hidden,
+              label: `${hidden ? "Show" : "Hide"} the ${row.children} spans under ${span.name}`,
+              onToggle: () => toggle(span.spanId),
+            }
+          : null,
+    });
+  });
+
   return (
     <div className="waterfall">
-      <div className="wf-ruler" aria-hidden="true">
-        <span>Span</span>
-        <span className="wf-ticks">
-          {ticks.map((tick) => (
-            <span key={tick} style={{ left: `${tick * 100}%` }}>
-              {formatDuration(bounds.durationMs * tick)}
-            </span>
-          ))}
-        </span>
-      </div>
-      <ul className="wf-rows" aria-label="Spans">
-        {rows.map((row) => {
-          const span = row.span;
-          const left = at(startOf(span));
-          const width = Math.max(0.25, at(endOf(span)) - left);
-          const failed = span.status === "Error";
-          const exceptions = span.events.filter((event) => event.name === "exception");
-
-          return (
-            <li
-              key={span.spanId}
-              className={[
-                "wf-row",
-                span.spanId === selected ? "selected" : "",
-                row.missingParent ? "orphan" : "",
-                failed ? "failed" : "",
-              ]
-                .filter(Boolean)
-                .join(" ")}
-            >
-              <span className="wf-who" style={{ paddingLeft: `${row.depth * 14}px` }}>
-                {row.children > 0 ? (
-                  <button
-                    type="button"
-                    className="wf-twist"
-                    aria-expanded={!collapsed.has(span.spanId)}
-                    aria-label={`${collapsed.has(span.spanId) ? "Show" : "Hide"} the ${row.children} spans under ${span.name}`}
-                    onClick={() => toggle(span.spanId)}
-                  >
-                    {collapsed.has(span.spanId) ? "▸" : "▾"}
-                  </button>
-                ) : (
-                  <span className="wf-twist" />
-                )}
-                <i className="wf-service" style={{ background: serviceColor(span.service) }} aria-hidden="true" />
-                <button
-                  type="button"
-                  className="wf-name"
-                  aria-pressed={span.spanId === selected}
-                  title={`${span.service} · ${span.name}`}
-                  onClick={() => onSelect(span.spanId)}
-                >
-                  {span.name}
-                  {row.missingParent && <small> · parent not received</small>}
-                  {span.fold && (
-                    <small title={`${formatDuration(span.fold.totalMs)} together`}>
-                      {" "}
-                      · ×{formatCount(span.fold.count)} runs
-                    </small>
-                  )}
-                </button>
-                {span.kind !== "Internal" && span.kind !== "Unspecified" && (
-                  <span className="wf-kind">{kindLabel[span.kind]}</span>
-                )}
-              </span>
-              <span className="wf-track" aria-hidden="true">
-                {ticks.slice(1, -1).map((tick) => (
-                  <i key={tick} className="wf-grid" style={{ left: `${tick * 100}%` }} />
-                ))}
-                <i className="wf-line" />
-                <span
-                  className={[
-                    "wf-bar",
-                    failed ? "failed" : "",
-                    showCriticalPath && !critical.has(span.spanId) ? "dim" : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" ")}
-                  style={{ left: `${left}%`, width: `${width}%`, "--c": serviceColor(span.service) } as CSSProperties}
-                />
-                {exceptions.map((event) => (
-                  <i
-                    key={event.timestamp}
-                    className="wf-exception"
-                    style={{ left: `${at(Date.parse(event.timestamp))}%` }}
-                  />
-                ))}
-                <em
-                  className={left + width > 78 ? "wf-time before" : "wf-time"}
-                  style={{
-                    left: left + width > 78 ? undefined : `calc(${left + width}% + 6px)`,
-                    right: left + width > 78 ? `calc(${100 - left}% + 6px)` : undefined,
-                  }}
-                >
-                  {formatDuration(span.durationMs)}
-                </em>
-              </span>
-            </li>
-          );
-        })}
-      </ul>
+      <SpanWaterfall
+        rows={rows}
+        start={Date.parse(summary.start)}
+        durationMs={summary.durationMs}
+        selected={selected}
+        zoom={zoom}
+        onZoom={onZoom}
+        span={(row) => ({ onOpen: () => onSelect(row.spanId), says: "Click to show the span beside the waterfall" })}
+      />
     </div>
   );
 }
-
-const kindLabel: Record<TraceSpan["kind"], string> = {
-  Unspecified: "",
-  Internal: "",
-  Server: "server",
-  Client: "client",
-  Producer: "producer",
-  Consumer: "consumer",
-};

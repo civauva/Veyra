@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 
 import type { ChartLine, HostProgram, HostPrograms } from "../api/types";
+import { expectNoDeadMarks } from "../ui/instruments";
 import { ProgramsPanel } from "./ProgramsPanel";
 
 const line = (label: string, value: number): ChartLine => ({
@@ -37,35 +38,54 @@ const programs: HostPrograms = {
 };
 
 describe("ProgramsPanel", () => {
-  it("lists the five biggest in the Simple view, with their processes, CPU, and growth", () => {
-    render(
+  it("ProgramsPanel_Simple_ListsWhatTheServerSentAsBarsWithTheirProcessesCpuAndGrowth", () => {
+    // The server sends the Simple view the five biggest and counts the rest with the others (ADR 0058).
+    const simple = { ...programs, programs: programs.programs.slice(0, 5), othersCount: 119 };
+    const { container } = render(
       <MemoryRouter>
-        <ProgramsPanel programs={programs} advanced={false} />
+        <ProgramsPanel programs={simple} advanced={false} />
       </MemoryRouter>,
     );
 
-    const rows = within(screen.getByRole("table")).getAllByRole("row").slice(1);
-    expect(rows).toHaveLength(5);
-    expect(rows[1]).toHaveTextContent("chrome.exe (31)");
-    expect(rows[1]).toHaveTextContent("6 GB");
-    expect(rows[1]).toHaveTextContent("9%");
-    expect(rows[1]).toHaveTextContent("+3.8 GB");
+    const bars = screen.getAllByRole("link", { name: /Click to see its memory and CPU/ });
+    expect(bars).toHaveLength(5);
+    expect(bars[1]).toHaveAccessibleName(/^chrome\.exe \(31\): 6 GB/);
+    expect(container).toHaveTextContent("CPU 9% · +3.8 GB in the range");
+    expect(screen.getByText("the 5 biggest of 124")).toBeInTheDocument();
     expect(screen.queryByText(/Everything else/)).not.toBeInTheDocument();
-    expect(screen.getByText(/The Advanced view lists every program/)).toBeInTheDocument();
+    expect(screen.getByText(/The Advanced view lists up to twenty programs/)).toBeInTheDocument();
+    expectNoDeadMarks(container);
   });
 
-  it("lists every program and the rest in the Advanced view, and opens a program's own lines", () => {
+  it("ProgramsPanel_OpenedProgram_ShowsItsLinesAndItsBarCloses", () => {
     render(
-      <MemoryRouter>
+      <MemoryRouter initialEntries={["/hosts/dev-1/programs?program=chrome.exe"]}>
         <ProgramsPanel programs={programs} advanced />
       </MemoryRouter>,
     );
 
-    expect(screen.getByText("Everything else (118 programs)")).toBeInTheDocument();
-    const chrome = screen.getByRole("button", { name: "chrome.exe" });
-    fireEvent.click(chrome);
+    expect(screen.getByText("Everything else (118 programs): 2.9 GB")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /^chrome\.exe: memory/ })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /^chrome\.exe: CPU/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^chrome\.exe \(31\).*Click to close its lines$/ })).toHaveAttribute(
+      "href",
+      "/hosts/dev-1/programs",
+    );
+  });
+  it("ProgramsPanel_PickedProgramNotInTheAnswer_SaysSoAndClearsThePick", () => {
+    // A link kept from another range, or from the Advanced view, can name a program this answer does not hold.
+    const { container } = render(
+      <MemoryRouter initialEntries={["/hosts/dev-1/programs?range=6h&program=backup.exe"]}>
+        <ProgramsPanel programs={programs} advanced={false} />
+      </MemoryRouter>,
+    );
 
-    expect(chrome).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByRole("img", { name: /chrome\.exe: memory/ })).toBeInTheDocument();
+    expect(screen.getByText(/backup\.exe is not among the programs read over this range/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Clear the pick" })).toHaveAttribute(
+      "href",
+      "/hosts/dev-1/programs?range=6h",
+    );
+    expect(screen.queryByRole("img", { name: /^backup\.exe/ })).not.toBeInTheDocument();
+    expectNoDeadMarks(container);
   });
 });

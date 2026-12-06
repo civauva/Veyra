@@ -8,19 +8,10 @@ export interface DatabaseTab {
   label: string;
 }
 
-/** The tabs of a SQL Server's Simple view: what an application owner needs, the overview first (VEY-62). */
-export const simpleTabs: DatabaseTab[] = [
-  { id: "overview", label: "Overview" },
-  { id: "live", label: "Live" },
-  { id: "queries", label: "Queries" },
-  { id: "blocking", label: "Blocking" },
-  { id: "databases", label: "Databases" },
-  { id: "jobs", label: "Jobs" },
-  { id: "events", label: "Events" },
-  { id: "server", label: "Server" },
-];
-
-/** The tabs of a SQL Server's Advanced view, for a DBA: the Simple view's and the waits. */
+/**
+ * The tabs of a SQL Server, the overview first, in both views (VEY-62): the views differ inside each tab, not in which
+ * tabs there are. Waits is one of them since Simple says in words what the server waited for (sketch a4 of VEY-181).
+ */
 export const allTabs: DatabaseTab[] = [
   { id: "overview", label: "Overview" },
   { id: "live", label: "Live" },
@@ -46,18 +37,13 @@ export const postgresTabs: DatabaseTab[] = [
 const tabsWithoutRange = new Set(["live", "jobs"]);
 
 /**
- * The tabs a server has in a view, before what its platform leaves out.
+ * The tabs a server has, before what its platform leaves out.
  *
  * @param engine - As `db.system.name` spells it.
- * @param advanced - Whether the Advanced view is on.
  * @returns The tabs, the default first.
  */
-export function tabsOf(engine: string, advanced: boolean): DatabaseTab[] {
-  if (isPostgres(engine)) {
-    return postgresTabs;
-  }
-
-  return advanced ? allTabs : simpleTabs;
+export function tabsOf(engine: string): DatabaseTab[] {
+  return isPostgres(engine) ? postgresTabs : allTabs;
 }
 
 /**

@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { useSearchParams } from "react-router";
+import { useLocation, useSearchParams } from "react-router";
 
 import type { LogEntry } from "../api/types";
 import { ScreenBar } from "../ui/ScreenBar";
@@ -24,13 +24,16 @@ import { useViewMode } from "../ui/ViewToggle";
 export function LogExplorer() {
   const [mode] = useViewMode();
   const [searchParams, setSearchParams] = useSearchParams();
+  const { pathname } = useLocation();
   const filters = filtersFromUrl(searchParams);
   const [following, setFollowing] = useState(false);
   const [selected, setSelected] = useState<LogEntry | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const { status } = useShell();
   const sensitive = useSensitiveShown();
-  const search = useLogSearch(filters, following && !filters.around, status.environment);
+  // A window of its own, such as a bar's slice, does not end now, so there is nothing new to follow.
+  const fixed = filters.around !== null || filters.window !== null;
+  const search = useLogSearch(filters, following && !fixed, status.environment);
   // The server adds up the window (VEY-68).
   const total = search.summary?.total ?? null;
 
@@ -98,9 +101,9 @@ export function LogExplorer() {
           <button
             type="button"
             className="button follow"
-            aria-pressed={following}
-            disabled={filters.around !== null}
-            title={filters.around ? "Following needs a window that ends now" : "Look for new records every 5 seconds"}
+            aria-pressed={following && !fixed}
+            disabled={fixed}
+            title={fixed ? "Following needs a window that ends now" : "Look for new records every 5 seconds"}
             onClick={() => setFollowing(!following)}
           >
             <span className="follow-dot" aria-hidden="true" />
@@ -126,7 +129,13 @@ export function LogExplorer() {
 
         <FilterSummary filters={filters} />
 
-        <Histogram summary={search.summary} counting={search.counting} from={search.from} to={search.to} />
+        <Histogram
+          summary={search.summary}
+          counting={search.counting}
+          from={search.from}
+          to={search.to}
+          sliceHref={(window) => `${pathname}?${filtersToUrl({ ...filters, window, around: null })}`}
+        />
 
         {search.error && (
           <p className="explorer-error" role="alert">

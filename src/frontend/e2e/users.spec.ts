@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { answerApi } from "./api";
+import { onDesktop } from "./sizes";
 
 /** Whether the page is wider than the window. */
 async function scrollsSideways(page: Page): Promise<boolean> {
@@ -60,7 +61,7 @@ test.describe("Users", () => {
     const grid = await page.getByRole("list", { name: "People" }).boundingBox();
     const box = await panel.boundingBox();
 
-    if (testInfo.project.name === "desktop") {
+    if (onDesktop(testInfo)) {
       // Beside the grid.
       expect(box?.x ?? 0).toBeGreaterThan((grid?.x ?? 0) + (grid?.width ?? 0) - 1);
     } else {
@@ -134,7 +135,7 @@ test.describe("Times in the person's zone (VEY-22)", () => {
 
   test("shows times in the browser's zone, with UTC one click away", async ({ page }, testInfo) => {
     await answerApi(page, { look: "forecast" });
-    await page.goto("/logs");
+    await page.goto("/explore/logs");
     // Phones show records as cards without the column heads, so the zone is checked on the frame there.
     const phone = testInfo.project.name === "phone";
     await expect(page.locator(".shell")).toHaveAttribute("data-zone", "Europe/Berlin");

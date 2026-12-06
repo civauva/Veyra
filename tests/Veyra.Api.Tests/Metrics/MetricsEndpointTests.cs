@@ -136,6 +136,36 @@ public class MetricsEndpointTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task HostSimple_SevenPrograms_TrimsToTheFiveBiggestAndCountsTheRest()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        var key = await CreateKeyAsync(admin);
+        using var channel = GrpcChannel.ForAddress(
+            "https://localhost",
+            new GrpcChannelOptions { HttpHandler = factory.Server.CreateHandler() });
+        var request = Request(Sum("system.memory.usage", 4e9, monotonic: false, ("state", "used")));
+        string[] names = ["sqlservr", "chrome", "devenv", "dotnet", "teams", "code", "node"];
+
+        // Seven programs, each 100 MB smaller than the one before, as the Collector's templates add them up.
+        for (var at = 0; at < names.Length; at++)
+        {
+            request.ResourceMetrics.Add(Program(names[at], (names.Length - at) * 100e6));
+        }
+
+        await new MetricsService.MetricsServiceClient(channel).ExportAsync(
+            request,
+            new Metadata { { "authorization", $"Bearer {key}" } });
+
+        var all = await WaitForProgramsAsync(admin, names.Length);
+        var simple = await admin.GetFromJsonAsync<ProgramsView>("/api/v1/metrics/hosts/web-01?range=1h&simple=true");
+
+        Assert.Equal(names, all.Programs!.Programs.Select(program => program.Name));
+        Assert.Equal(names[..5], simple!.Programs!.Programs.Select(program => program.Name));
+        Assert.Equal((2, 300e6), (simple.Programs.OthersCount, simple.Programs.OthersMemoryBytes));
+    }
+
+    [Fact]
     public async Task PostgresExport_ThenOverviewAndScreen_ShowTheServerItsDatabasesAndTables()
     {
         await using var factory = await VeyraApiFactory.CreateAsync(postgres);
@@ -235,6 +265,42 @@ public class MetricsEndpointTests(PostgresFixture postgres)
         }
 
         throw new TimeoutException("The container was not stored.");
+    }
+
+    // The writer stores points in the background; wait until the host's full read has every program.
+    private static async Task<ProgramsView> WaitForProgramsAsync(HttpClient admin, int count)
+    {
+        for (var attempt = 0; attempt < 50; attempt++)
+        {
+            using var response = await admin.GetAsync(new Uri("/api/v1/metrics/hosts/web-01?range=1h", UriKind.Relative));
+
+            if (response.IsSuccessStatusCode
+                && await response.Content.ReadFromJsonAsync<ProgramsView>() is { Programs.Programs.Count: var shown } view
+                && shown == count)
+            {
+                return view;
+            }
+
+            await Task.Delay(100);
+        }
+
+        throw new TimeoutException("The programs were not stored.");
+    }
+
+    // A program's memory as Veyra's Collector templates send it (ADR 0040): its processes added up, named by executable.
+    private static ResourceMetrics Program(string name, double memoryBytes)
+    {
+        var resource = new Resource();
+        resource.Attributes.Add(Text("host.name", "web-01"));
+        resource.Attributes.Add(Text("process.executable.name", name));
+
+        var scope = new ScopeMetrics();
+        scope.Metrics.Add(Sum("program.memory.usage", memoryBytes, monotonic: false));
+
+        var resourceMetrics = new ResourceMetrics { Resource = resource };
+        resourceMetrics.ScopeMetrics.Add(scope);
+
+        return resourceMetrics;
     }
 
     // A container's metrics as the Collector's docker_stats receiver sends them, with host.name added.
@@ -384,6 +450,12 @@ public class MetricsEndpointTests(PostgresFixture postgres)
         List<ContainerCard> Containers);
 
     private sealed record HostView(List<ContainerCard> Containers);
+
+    private sealed record ProgramsView(ProgramList? Programs);
+
+    private sealed record ProgramList(List<ProgramRow> Programs, int OthersCount, double? OthersMemoryBytes);
+
+    private sealed record ProgramRow(string Name, double? MemoryBytes);
 
     private sealed record ContainerCard(
         string Name,

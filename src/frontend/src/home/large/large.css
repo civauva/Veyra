@@ -121,7 +121,6 @@
 }
 
 .lg-count,
-.lg-legend,
 .lg-more {
   font-size: 12.5px;
   opacity: 0.78;
@@ -264,123 +263,13 @@
   padding: var(--pad-panel) calc(var(--pad-panel) + 2px) min(16px, var(--pad-panel));
 }
 
-.lg-legend i {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  margin: 0 6px 0 14px;
-  border-radius: 3px;
-  vertical-align: -1px;
-}
-
-.lg-legend .records {
-  background: color-mix(in srgb, var(--scene-fg) 32%, transparent);
-}
-
-.lg-legend .errors {
-  background: var(--fc-red);
-}
-
-.lg-legend .expected {
-  background: color-mix(in srgb, var(--scene-fg) 18%, transparent);
-}
-
+/* The chart fills the band's height; its plot grows with it, never below its least height. */
 .lg-chart {
-  position: relative;
+  display: flex;
   flex: 1;
-  min-height: 260px;
-  margin: 10px 0 4px 40px;
-}
-
-.lg-grid,
-.lg-bars {
-  position: absolute;
-  inset: 0 0 24px;
-}
-
-.lg-grid span {
-  position: absolute;
-  left: 0;
-  right: 0;
-  border-top: 1px dashed var(--scene-line);
-}
-
-.lg-grid em {
-  position: absolute;
-  top: -8px;
-  left: -40px;
-  font-size: 11px;
-  font-style: normal;
-  opacity: 0.6;
-}
-
-.lg-bars {
-  display: grid;
-  gap: 6px;
-  align-items: end;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.lg-bar {
-  position: relative;
-  display: flex;
   flex-direction: column;
-  justify-content: flex-end;
-  align-items: center;
-  min-width: 0;
-  height: 100%;
-}
-
-.lg-bar i {
-  display: flex;
-  align-items: flex-end;
-  width: 100%;
-  max-width: 36px;
-  overflow: hidden;
-  border-radius: 6px 6px 2px 2px;
-  background: color-mix(in srgb, var(--scene-fg) 22%, transparent);
-}
-
-.lg-bar b {
-  display: block;
-  width: 100%;
-  min-height: 2px;
-  background: var(--fc-red);
-}
-
-.lg-bar.shower i {
-  background: color-mix(in srgb, var(--fc-amber) 34%, transparent);
-}
-
-.lg-bar.storm i {
-  background: color-mix(in srgb, var(--fc-red) 30%, transparent);
-}
-
-.lg-bar.now i {
-  box-shadow: inset 0 0 0 1px var(--now-line);
-}
-
-.lg-bar.expected i {
-  background: repeating-linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--scene-fg) 18%, transparent) 0 6px,
-    color-mix(in srgb, var(--scene-fg) 6%, transparent) 6px 12px
-  );
-}
-
-.lg-bar-time {
-  position: absolute;
-  bottom: -24px;
-  font-size: 11.5px;
-  font-variant-numeric: tabular-nums;
-  opacity: 0.72;
-}
-
-.lg-bar.now .lg-bar-time {
-  font-weight: 700;
-  opacity: 1;
+  min-height: 0;
+  margin: 10px 0 4px;
 }
 
 .lg-note {

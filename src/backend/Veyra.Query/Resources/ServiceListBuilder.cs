@@ -93,11 +93,7 @@ internal sealed class ServiceListBuilder(
         // Only what the person sees: their environments' alerts, blocks, and series (ADR 0047).
         var health = new ResourceHealth([.. (await reading).Where(alert =>
             query.SeesBlock(alert.Subject.Kind, alert.Environment, alert.Subject.Name))]);
-        var onHost = string.IsNullOrWhiteSpace(host) ? null : host.Trim();
-        var known = (await listing)
-            .Where(block => query.SeesBlock(block.Block.Kind, block.Environment, block.Block.Name))
-            .Where(block => query.Holds(block.Environment, everywhereWithout: false) && query.Matches(block.Block.Name))
-            .Where(block => onHost is null || block.Hosts.Contains(onHost, StringComparer.OrdinalIgnoreCase))
+        var known = Listed(await listing, query, host)
             .Select(block => (
                 Block: block,
                 Health: health.Of(AlertBlockKind.Service, block.Block.Name, block.Environment),
@@ -147,6 +143,29 @@ internal sealed class ServiceListBuilder(
             Header(items.Select(item => (item.Item.Block, item.Response, item.Figures)).ToList()),
             Sum(items.Select(item => item.Figures?.PerBucket)),
             Sum(items.Select(item => item.Figures?.ErrorsPerBucket)));
+    }
+
+    /// <summary>
+    /// The services of the inventory the list holds before its health chips: those the person sees, of the chosen
+    /// environment, that hold the search and run on the host. The menu counts them with it (ADR 0058), so its count is
+    /// the list's total.
+    /// </summary>
+    /// <param name="blocks">The inventory; blocks of other kinds are left out.</param>
+    /// <param name="query">The filters.</param>
+    /// <param name="host">Only services that run on this host, from <c>host.name</c>; null for all.</param>
+    /// <returns>The services, one per name and environment.</returns>
+    internal static IEnumerable<MetricBlockSeen> Listed(
+        IEnumerable<MetricBlockSeen> blocks,
+        ResourceListQuery query,
+        string? host)
+    {
+        var onHost = string.IsNullOrWhiteSpace(host) ? null : host.Trim();
+
+        return blocks
+            .Where(block => block.Block.Kind == AlertBlockKind.Service)
+            .Where(block => query.SeesBlock(block.Block.Kind, block.Environment, block.Block.Name))
+            .Where(block => query.Holds(block.Environment, everywhereWithout: false) && query.Matches(block.Block.Name))
+            .Where(block => onHost is null || block.Hosts.Contains(onHost, StringComparer.OrdinalIgnoreCase));
     }
 
     // Adds up what every service counted per bucket; a bucket no service measured stays out.

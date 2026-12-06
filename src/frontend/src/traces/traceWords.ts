@@ -1,6 +1,9 @@
 import type { TraceItem, TracesSummary } from "../api/types";
+import { formatClock } from "../logs/format";
+import type { BandPick } from "../ui/instruments";
 import { shortDate, zoneParts } from "../time/zone";
 import type { TraceOrder, TraceShow } from "./traceFilters";
+import { formatDuration } from "./traceMath";
 
 /*
  * The words of the trace screens every look can use (ADR 0029): the choices of the filters and what the server's
@@ -124,4 +127,14 @@ export function dayAndClock(instant: string, now: Date = new Date()): string {
   const day = year === zoneParts(now).year ? shortDate(instant) : `${shortDate(instant)} ${year}`;
 
   return `${day} ${clockSeconds(instant)}`;
+}
+
+/**
+ * A box drawn on the duration chart in words, for its chip: its time span and its band of durations.
+ *
+ * @param box - The box.
+ * @returns For example "10:20 – 10:30 · 200 ms – 900 ms".
+ */
+export function boxWords(box: BandPick): string {
+  return `${formatClock(new Date(box.from))} – ${formatClock(new Date(box.to))} · ${formatDuration(box.low)} – ${formatDuration(box.high)}`;
 }

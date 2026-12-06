@@ -8,9 +8,8 @@
   display: flex;
   flex-direction: column;
   gap: min(16px, var(--gap-panel));
+  /* A monitoring screen uses the whole window beside the menu (ADR 0058); only its sentences keep a line length. */
   width: 100%;
-  max-width: 1360px;
-  margin: 0 auto;
   padding: 18px 28px 32px;
 }
 
@@ -224,6 +223,19 @@
   min-width: 0;
 }
 
+/* An alert's chart and the counts under it, both drawn by the shared time chart (ADR 0058). */
+.alert-instruments {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* A route whose p95 is a second or more. */
+.al-slow {
+  color: var(--error-fg);
+  font-weight: 600;
+}
+
 .alert-chart-head {
   display: flex;
   flex-wrap: wrap;
@@ -231,172 +243,6 @@
   align-items: baseline;
   gap: 6px 16px;
   margin-bottom: 6px;
-}
-
-.alert-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: 12px;
-  opacity: 0.8;
-}
-
-.alert-legend li::before {
-  content: "";
-  display: inline-block;
-  width: 14px;
-  height: 3px;
-  margin-right: 6px;
-  border-radius: 2px;
-  vertical-align: middle;
-}
-
-.legend-rate::before {
-  background: var(--fc-red);
-}
-
-.legend-warning::before {
-  background: repeating-linear-gradient(90deg, var(--fc-red) 0 4px, transparent 4px 7px);
-}
-
-.legend-caution::before {
-  background: repeating-linear-gradient(90deg, var(--fc-amber) 0 4px, transparent 4px 7px);
-}
-
-.legend-records::before {
-  background: var(--dot);
-}
-
-.rate-chart {
-  width: 100%;
-  min-width: 0;
-}
-
-.rate-chart svg {
-  display: block;
-  overflow: visible;
-  font-family: var(--font);
-}
-
-.rate-chart .axis {
-  fill: currentColor;
-  opacity: 0.6;
-  font-size: 11px;
-}
-
-.rate-chart .grid {
-  stroke: var(--scene-line);
-}
-
-.rate-chart .band-warning {
-  fill: color-mix(in srgb, var(--fc-red) 7%, transparent);
-}
-
-.rate-chart .band-caution {
-  fill: color-mix(in srgb, var(--fc-amber) 8%, transparent);
-}
-
-.rate-chart .episode {
-  fill: var(--scene-chip);
-}
-
-.rate-chart .threshold {
-  stroke-dasharray: 5 5;
-  stroke-width: 1.2;
-}
-
-.rate-chart .threshold.warning {
-  stroke: var(--fc-red);
-}
-
-.rate-chart .threshold.caution {
-  stroke: var(--fc-amber);
-}
-
-.rate-chart .threshold-label {
-  fill: var(--fc-red);
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.rate-chart .rate-line {
-  fill: none;
-  stroke: var(--fc-red);
-  stroke-width: 2.6;
-  stroke-linejoin: round;
-}
-
-.rate-chart .marker line {
-  stroke-opacity: 0.7;
-}
-
-.rate-chart .marker circle {
-  stroke: var(--marker-ring);
-  stroke-width: 2;
-}
-
-.rate-chart .marker text {
-  font-size: 11.5px;
-  font-weight: 600;
-}
-
-.rate-chart .marker.warning line,
-.rate-chart .marker.warning circle {
-  stroke: var(--fc-red);
-  fill: var(--fc-red);
-}
-
-.rate-chart .marker.caution line,
-.rate-chart .marker.caution circle {
-  stroke: var(--fc-amber);
-  fill: var(--fc-amber);
-}
-
-.rate-chart .marker.resolved line,
-.rate-chart .marker.resolved circle {
-  stroke: var(--fc-green);
-  fill: var(--fc-green);
-}
-
-.rate-chart .marker.warning text {
-  fill: var(--fc-red);
-}
-
-.rate-chart .marker.caution text {
-  fill: var(--fc-amber);
-}
-
-.rate-chart .marker.resolved text {
-  fill: var(--fc-green);
-}
-
-.rate-chart .peak circle {
-  fill: var(--marker);
-  stroke: var(--fc-red);
-  stroke-width: 3;
-}
-
-.rate-chart .peak text {
-  fill: currentColor;
-  font-size: 11.5px;
-  font-weight: 600;
-}
-
-.rate-chart .now circle {
-  fill: var(--marker);
-}
-
-.rate-chart .now .ring {
-  fill: none;
-  stroke: var(--marker);
-  stroke-opacity: 0.35;
-}
-
-.rate-chart .records {
-  fill: var(--dot);
 }
 
 /* ---- Timeline and top errors ---- */
@@ -421,47 +267,6 @@
 }
 
 /* The errors a server's error rule counted (VEY-61): when, which, and what SQL Server said. */
-.server-errors {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.server-errors li {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 2px 14px;
-  padding: 10px 12px;
-  border-left: 3px solid var(--error-fg);
-  border-radius: 8px;
-  background: var(--chip);
-  font-size: var(--size-body);
-}
-
-.server-errors time {
-  grid-row: span 2;
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-  opacity: 0.75;
-}
-
-.server-errors span {
-  overflow-wrap: anywhere;
-  line-height: 1.45;
-}
-
-@media (max-width: 767px) {
-  .server-errors li {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .server-errors time {
-    grid-row: auto;
-  }
-}
 
 .timeline {
   position: relative;
@@ -564,67 +369,6 @@
   background: color-mix(in srgb, var(--fc-red) 22%, transparent);
 }
 
-.top-errors {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.top-errors li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 70px auto;
-  gap: 12px;
-  align-items: center;
-  padding: 10px 0;
-  border-top: 1px solid var(--scene-line);
-}
-
-.top-errors li:first-child {
-  border-top: 0;
-}
-
-.top-error-what {
-  min-width: 0;
-}
-
-.top-error-what code {
-  display: block;
-  overflow: hidden;
-  font-family: var(--mono);
-  font-size: 12.5px;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.top-error-what small {
-  display: block;
-  margin-top: 3px;
-  font-size: 12px;
-  opacity: 0.65;
-}
-
-.top-error-share {
-  display: block;
-  height: 4px;
-  margin-top: 6px;
-  border-radius: 2px;
-  background: var(--fc-red);
-  opacity: 0.8;
-}
-
-.top-error-count {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.top-errors .step-button {
-  min-height: 28px;
-  padding: 0 11px;
-  font-size: 12px;
-}
-
 /* ---- Disk and latency charts (VEY-21) ---- */
 
 .alert-screen {
@@ -632,183 +376,7 @@
   --chart-p50: #3f7fe0;
 }
 
-.legend-disk::before {
-  background: var(--fc-amber);
-}
-
-.legend-forecast::before {
-  background: repeating-linear-gradient(90deg, var(--fc-amber) 0 4px, transparent 4px 7px);
-}
-
-.legend-p95::before {
-  background: var(--chart-p95);
-}
-
-.legend-p50::before {
-  background: var(--chart-p50);
-}
-
-.rate-chart .disk-line {
-  fill: none;
-  stroke: var(--fc-amber);
-  stroke-width: 2.4;
-  stroke-linejoin: round;
-}
-
-.rate-chart .forecast-band {
-  fill: color-mix(in srgb, var(--fc-amber) 7%, transparent);
-}
-
-.rate-chart .forecast-label,
-.rate-chart .now-label {
-  fill: currentColor;
-  font-size: 11.5px;
-  opacity: 0.85;
-}
-
-.rate-chart .forecast-line {
-  fill: none;
-  stroke: var(--fc-amber);
-  stroke-width: 2.2;
-  stroke-dasharray: 7 6;
-}
-
-.rate-chart .full-point {
-  fill: var(--fc-red);
-}
-
-.rate-chart .full-label {
-  fill: var(--fc-red);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.rate-chart .threshold.full {
-  stroke: var(--fc-red);
-}
-
-.rate-chart .p95-line,
-.rate-chart .p50-line {
-  fill: none;
-  stroke-linejoin: round;
-}
-
-.rate-chart .p95-line {
-  stroke: var(--chart-p95);
-  stroke-width: 2.4;
-}
-
-.rate-chart .p50-line {
-  stroke: var(--chart-p50);
-  stroke-width: 1.8;
-}
-
 /* ---- Disks of a host and slow routes ---- */
-
-.host-disks {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.host-disk {
-  display: grid;
-  grid-template-columns: 110px minmax(0, 1fr) 150px;
-  gap: 12px;
-  align-items: center;
-  padding: 6px 0;
-  font-size: 13.5px;
-}
-
-.host-disk.own {
-  margin: 0 -10px;
-  padding: 8px 10px;
-  border-radius: min(12px, var(--radius-tile));
-  background: color-mix(in srgb, var(--fc-amber) 14%, transparent);
-}
-
-.host-disk code,
-.slow-routes code {
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 12.5px;
-  overflow-wrap: anywhere;
-}
-
-.host-disk small {
-  font-size: 12px;
-  text-align: right;
-  opacity: 0.8;
-}
-
-.alert-disk-bar {
-  height: 8px;
-  overflow: hidden;
-  border-radius: 4px;
-  background: var(--dot);
-}
-
-.alert-disk-bar i {
-  display: block;
-  height: 100%;
-  border-radius: 4px;
-  background: var(--fc-green);
-}
-
-.alert-disk-bar i.hot {
-  background: var(--fc-amber);
-}
-
-.routes-scroll {
-  overflow-x: auto;
-}
-
-.slow-routes {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13.5px;
-  font-variant-numeric: tabular-nums;
-}
-
-.slow-routes th {
-  padding: 0 0 8px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-align: left;
-  text-transform: uppercase;
-  opacity: 0.65;
-}
-
-.slow-routes td {
-  padding: 9px 0;
-  border-top: 1px solid var(--scene-line);
-}
-
-.slow-routes th:not(:first-child),
-.slow-routes td:not(:first-child) {
-  padding-left: 12px;
-  text-align: right;
-  white-space: nowrap;
-}
-
-.slow-routes .bad {
-  color: var(--fc-red-strong);
-  font-weight: 600;
-}
-
-@media (max-width: 767px) {
-  .host-disk {
-    grid-template-columns: 80px minmax(0, 1fr);
-  }
-
-  .host-disk small {
-    grid-column: 1 / -1;
-    text-align: left;
-  }
-}
 
 /* ---- Tablet ---- */
 
@@ -864,19 +432,6 @@
   .alert-facts .fact:last-child {
     grid-column: 1 / -1;
   }
-
-  .alert-legend {
-    display: none;
-  }
-
-  .top-errors li {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .top-errors .step-button {
-    grid-column: 1 / -1;
-    justify-self: start;
-  }
 }
 
 /* Touch screens get larger targets. */
@@ -908,12 +463,3 @@
 }
 
 /* The moment under the pointer: the tip sits over the chart, and the keyboard reaches it (VEY-112). */
-.rate-chart {
-  position: relative;
-}
-
-.rate-chart:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-  border-radius: 4px;
-}

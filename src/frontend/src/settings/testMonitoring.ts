@@ -20,6 +20,8 @@ export const builtInAgent: Agent = {
   iis: false,
   docker: false,
   hostEnvironment: "production",
+  expectedVersion: "0.140.1",
+  versionState: "Current",
 };
 
 /** The three SQL Servers of the VEY-38 mockups: one receiving, one refusing the login, one just added. */

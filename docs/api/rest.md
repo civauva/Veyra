@@ -127,6 +127,8 @@ see everything.
 | `PUT /api/v1/account/time-zone` | Viewer | Keeps the time zone your screens show times in, or clears it |
 | `PUT /api/v1/account/look` | Viewer | Keeps the look of the app you picked, or clears it |
 | `PUT /api/v1/account/panels` | Viewer | Hides the empty panels on your dashboards, or shows them all |
+| `PUT /api/v1/account/pins/{thing}` | Viewer | Pins a thing to your menu, after your other pins; at most 10 |
+| `DELETE /api/v1/account/pins/{thing}` | Viewer | Unpins a thing from your menu |
 | `GET /api/v1/about` | Viewer | The running version and the build of the app it serves (ADR 0030) |
 | `GET /api/v1/about/releases` | Viewer | The release notes, newest first |
 | `GET /api/v1/views` | Viewer | Your saved views of a screen, and those others shared |
@@ -136,6 +138,8 @@ see everything.
 | `GET /api/v1/logs` | Viewer | Searches log records |
 | `GET /api/v1/logs/summary` | Viewer | Counts records over time, per level, and per service |
 | `GET /api/v1/logs/parse` | Viewer | The terms of a log query and their places in the text |
+| `GET /api/v1/logs/count` | Viewer | How many records match, the total of the histogram, for Explore's Logs tab |
+| `GET /api/v1/explore/parse` | Viewer | Explore's query: its terms, and for each signal the terms it cannot use and why |
 | `GET /api/v1/logs/export` | Viewer | Every matching record as an NDJSON or CSV file |
 | `GET /api/v1/logs/stream` | Viewer | New log records as they are written, as server-sent events |
 | `GET /api/v1/code` | Viewer | The lines around a stack frame, read from the service's repository |
@@ -149,25 +153,38 @@ see everything.
 | `GET /api/v1/traces/durations` | Viewer | The durations of the newest traces, for the list's chart |
 | `GET /api/v1/traces/services` | Viewer | The services that received requests in the window, with p95 and failures |
 | `GET /api/v1/traces/routes` | Viewer | What one service's newest requests called, route by route, with N+1s |
-| `GET /api/v1/topology` | Viewer | Who calls whom in a window, with health; with `focus`, one block's hops and blast radius |
+| `GET /api/v1/traces/requests` | Viewer | One route's requests, slowest or newest first, with what each waited on (ADR 0058) |
+| `GET /api/v1/traces/requests/points` | Viewer | One route's requests as dots: every failed and slow one, a sample of the rest |
+| `GET /api/v1/traces/requests/time` | Viewer | Where one route's time goes per request, against the period before |
+| `GET /api/v1/topology` | Viewer | Who calls whom in a window, with health; with `focus`, a block's or host's hops and blast radius |
 | `GET /api/v1/city` | Viewer | The same model as the topology, laid out as a city: districts, lots, streets (ADR 0052) |
 | `GET /api/v1/topology/catalog` | Viewer | The hand-made part of the topology: systems, blocks' settings, declared edges |
 | `PUT /api/v1/topology/catalog` | Admin | Replaces the hand-made part of the topology at once, from the version it read |
 | `GET /api/v1/data-flow` | Viewer | How telemetry moves through Veyra now: senders, queues, stores, readers, work |
 | `GET /api/v1/findings/n-plus-one` | Viewer | One service's stored N+1 findings: since when, still found, gone, or back |
 | `GET /api/v1/traces/summary` | Viewer | The figures of the window: traces, failed, slow, median, p95, services, period before |
+| `GET /api/v1/traces/count` | Viewer | How many traces match, for Explore's Traces tab |
 | `GET /api/v1/traces/{traceId}` | Viewer | One trace with the spans that have arrived and the figures of all of them |
 | `GET /api/v1/traces/{traceId}/spans/{spanId}/runs` | Viewer | One page of the runs a folded row of the trace stands for |
 | `GET /api/v1/metrics/overview` | Viewer | Every host, service, database server, and container that sent metrics, and metric storage use |
 | `GET /api/v1/metrics/hosts/{host}` | Viewer | One host: CPU, memory, disks, network, disk I/O, load, containers, programs |
 | `GET /api/v1/metrics/services/{service}` | Viewer | One service: latency, requests, routes, CPU, memory, runtime |
 | `GET /api/v1/metrics/services/{service}/web-vitals` | Viewer | A browser app's Web Vitals at the 75th percentile, for the app and its 50 busiest pages (ADR 0042) |
+| `GET /api/v1/metrics/services/{service}/latency-map` | Viewer | A service's or route's requests per step and duration bucket, for the latency heat map |
+| `GET /api/v1/metrics/services/{service}/routes` | Viewer | Every route of a service with its figures and sparkline, sorted on the server |
+| `GET /api/v1/metrics/services/{service}/route` | Viewer | One route's figures and charts, against the period before |
+| `GET /api/v1/metrics/databases/{engine}/{server}/waits` | Viewer | A SQL Server's waits per step by wait type or category, for the waits heat map |
+| `GET /api/v1/metrics/databases/{engine}/{server}/waits/statements` | Viewer | The statements that waited in a pick of the waits heat map |
 | `GET /api/v1/metrics/names` | Viewer | Metric names seen in the range, for the metric browser |
 | `GET /api/v1/metrics/chart` | Viewer | One metric as lines, optionally split by an attribute |
 | `GET /api/v1/resources/services` | Viewer | Every known service, worst first, a page at a time, with the header strip |
 | `GET /api/v1/resources/hosts` | Viewer | Every known host and container, worst first, a page at a time, with the header strip |
 | `GET /api/v1/resources/databases` | Viewer | Every known database server, worst first, a page at a time, with the header strip |
-| `GET /api/v1/overview` | Viewer | The Console Overview in one read: figures, activity, ingestion, jobs, collectors, databases |
+| `GET /api/v1/things` | Viewer | Every thing you see, every kind together, worst first, a page at a time (ADR 0058) |
+| `GET /api/v1/things/{kind}/summary` | Area of the kind | A thing's row and strip of areas, from its open alerts (ADR 0058) |
+| `GET /api/v1/things/counts` | Viewer | How many things of each kind you see, for the menu |
+| `GET /api/v1/things/states` | Viewer | The health of up to 20 things, for the dots of your pins |
+| `GET /api/v1/overview` | Viewer | The Console Overview in one read: figures, activity, ingestion, jobs, collectors, lists |
 | `GET /api/v1/overview/layout` | Viewer | Your Overview board: your own, the default, or Veyra's, and the tiles it may hold |
 | `PUT /api/v1/overview/layout` | Viewer | Saves your own Overview board |
 | `DELETE /api/v1/overview/layout` | Viewer | Drops your own board, so you see the default again |
@@ -205,6 +222,7 @@ see everything.
 | `POST /api/v1/issues/{id}/reopen` | Editor | Reopens a resolved or ignored issue |
 | `GET /api/v1/incidents/{id}` | Viewer | One incident: its alerts, figures, timeline, and runbooks |
 | `GET /api/v1/incidents/{id}/context` | Viewer | What surrounds an incident: failed path, exception, signals, charts, logs, components |
+| `GET /api/v1/incidents/{id}/summary` | Viewer | An incident's row and strip: its state, and its things with the likely cause first |
 | `POST /api/v1/incidents/{id}/acknowledge` | Editor | Records that you are on the incident |
 | `DELETE /api/v1/incidents/{id}/acknowledge` | Editor | Takes the acknowledgement back |
 | `GET /api/v1/users` | Users view | Lists the users a search and a chip keep, with the screen's counts |
@@ -322,7 +340,9 @@ Each record has `id`, `timestamp`, `observedTimestamp`, `severity`, `severityTex
 ### The query language
 
 `q` is parsed on the server (ADR 0024) into the filters above, and ANDed with any of them given as their own
-parameters. It is the same for `GET /api/v1/logs`, `/logs/summary`, `/logs/export`, and `/logs/stream`.
+parameters. It is the same for `GET /api/v1/logs`, `/logs/summary`, `/logs/count`, `/logs/export`, and
+`/logs/stream`. Traces read it too, for the terms they can use: see `GET /api/v1/traces` and
+`GET /api/v1/explore/parse`.
 
 - **Terms.** Terms are joined by `AND`, or by a space, which means the same. `AND` is upper case; `and` is a word.
   There is no `OR` or `NOT` yet: either is an error, so no query quietly means something else.
@@ -368,8 +388,8 @@ the bar can underline it. `position` is a UTF-16 offset from 0, as JavaScript co
 ```
 
 **Stack traces.** `stack:"SettingsController.cs:line 161"` matches the records whose `exception.stacktrace`
-holds the phrase. The inspector writes the file's name and line as the trace does, so the same frame is found whatever
-folder the build ran in. Like words and attributes, it counts raw records.
+holds the phrase. An opened log line writes the file's name and line as the trace does, so the same frame is found
+whatever folder the build ran in. Like words and attributes, it counts raw records.
 
 ## The terms of a query: `GET /api/v1/logs/parse`
 
@@ -395,6 +415,58 @@ That is `service:"Orders API" AND level>=warn http.route:/pay "timed out"`.
 - `value` is without its quotes and escapes. `start` and `end` are UTF-16 offsets in `q`, `end` exclusive, so
   `q.slice(start, end)` is the term as written, quotes included. `AND` is not a term.
 - An empty `q` has no terms. One that does not parse is `400`, as above.
+
+## Explore's query: `GET /api/v1/explore/parse`
+
+Explore (ADR 0058) has one query for logs, traces, and metrics. This parses `q` once and says, for each signal,
+whether it can use every term, and which it cannot, with the reason and the term's place, so a tab is greyed with
+its reason instead of quietly reading without the term:
+
+```json
+{
+  "terms": [
+    { "field": "service", "op": ":", "value": "orders", "start": 0, "end": 14, "key": null },
+    { "field": "level", "op": ">=", "value": "warn", "start": 15, "end": 26, "key": null }
+  ],
+  "signals": {
+    "logs": { "usable": true, "refusals": [] },
+    "traces": { "usable": false, "refusals": [{ "start": 15, "end": 26,
+      "reason": "Traces have no level; level: is for log lines. A failed request shows as Failed." }] },
+    "metrics": { "usable": true, "refusals": [] }
+  }
+}
+```
+
+| Term | Logs | Traces | Metrics |
+| --- | --- | --- | --- |
+| `service:`, `env:`, `host:` | yes | yes, the root span's | yes, one of each: a second is refused |
+| `level:`, `level>=` | yes | refused | refused |
+| `trace:` | yes | yes | refused |
+| `span:`, `stack:` | yes | refused | refused |
+| `key:value` | yes | yes, on any span of the trace; `http.route` on the root | refused: an attribute is not a metric label |
+| words, "phrases" | yes, in the message | yes, in the request's name | refused |
+
+- `terms` is what `GET /api/v1/logs/parse` answers. One that does not parse is `400`, as above.
+- The person's teams count too (ADR 0047): words are refused for logs when the teams hide log bodies, and attributes
+  and `stack:` when they hide request details, with the reason the list itself gives.
+- It takes any signed-in person; reading each signal keeps to its own area, as its list does.
+
+## Counting for Explore's tabs: `GET /api/v1/logs/count` and `/traces/count`
+
+Each takes the same filters as its list, `q` included, and answers how many match in the window, for the number on
+Explore's tab:
+
+```json
+{ "count": 3200, "more": true, "bound": 20000 }
+```
+
+- `/logs/count` is the `total` of `/logs/summary`, from the same counts, so it costs what the histogram does. `more`
+  is always `false` and `bound` is `null`.
+- `/traces/count` is the `traces` of `/traces/summary`, counted in one read of the root-span indexes, without the
+  percentiles and the period before. With `minSpans` or `maxSpans` (ADR 0057), or a `key:value` in `q` that any span
+  may carry (ADR 0058), it counts among the newest 20,000 traces of the window: `bound` is then 20,000, and `more` is `true` when the window held more. `count` is then how
+  many of those matched, so the tab says "3,200+", and says it counted among the newest 20,000.
+- Each keeps to its area: `/logs/count` takes the Logs area, `/traces/count` the Traces area.
 
 ## Counting logs: `GET /api/v1/logs/summary`
 
@@ -571,6 +643,21 @@ Traces arrive over OTLP (ADR 0014) and are read here. Every endpoint takes the s
 | `name` | none | Only traces whose name contains this, ignoring case |
 | `attribute` | none | `key:value` the root span must have; repeat for several |
 | `minSpans`, `maxSpans` | none | Only traces with at least, or at most, this many spans, among the newest 20,000 of the window (ADR 0057) |
+| `q` | none | Explore's query (ADR 0058), ANDed with the parameters; see below |
+
+`q` is the query language of the logs, read for traces: `service:`, `env:`, and `host:` keep to the root span's
+service, environment, and host; `trace:` to one trace; and each word or phrase must be in the request's name,
+ignoring case. `key:value` keeps to traces with a span that carries it, the root or any span under it, so a statement
+or a host a request called finds its traces; each attribute may be on another span. `http.route` keeps to the root
+span's route, as the `attribute` parameter keeps to root-span attributes. Only spans of the environments and blocks
+your teams let you see count, so a value on another service's span never shows a trace. Such a term is looked for
+among the newest 20,000 traces of the window, each through its trace ID, stopping at the first span that carries it,
+so a value millions of spans carry reads as quickly as a rare one; `newestRead` and the count's `bound` say so, as
+for span counts, and the list and `/traces/count` read the same traces. The query has no `NOT`, so a term never
+excludes a trace a span of which carries it. `level:`, `level>=`, `span:`, and `stack:` are for log lines: a query
+with one answers `400` with a problem whose title says why, as `GET /api/v1/explore/parse` does, so a term is never
+ignored. A service, environment, or host the parameters already narrow keeps only the values both allow; one
+outside the person's teams' scope is `404`, as the parameter is (ADR 0047).
 
 ### `GET /api/v1/traces`
 
@@ -592,7 +679,7 @@ that neither failed nor were that slow; `400` with `failed` or `slow`), `order`,
 Any other `order` answers `400` with a problem. A `cursor` continues the order and direction it came from; in any
 other it answers `400`.
 
-When the list is ordered or filtered by span count, `newestRead` says how many traces were read when that was the
+When the list is ordered or filtered by span count, or by a `key:value` any span may carry, `newestRead` says how many traces were read when that was the
 whole 20,000: the list then holds only the newest of the window, and a narrower window reaches older ones.
 
 ```json
@@ -646,7 +733,8 @@ The figures of the window under the same filters (ADR 0029), counted on the serv
 ```
 
 - `traces`, `failed`, and `services` count every trace of the window, read from the root-span indexes alone.
-- With `minSpans` or `maxSpans`, every figure counts the newest 20,000 traces of the window with that many spans, and
+- With `minSpans` or `maxSpans`, or a `key:value` any span may carry, every figure counts those that match among the
+  newest 20,000 traces of the window, and
   `newestRead` says when all 20,000 were read.
 - `p50Ms` and `p95Ms` are the median and 95th percentile of the newest 20,000 traces, by nearest rank, the same
   `p95Ms` as `/durations`; `null` when the window has no trace.
@@ -720,7 +808,9 @@ offset, or limit; `404` when the trace or the span is not stored.
 
 ## What a service's requests called: `GET /api/v1/traces/routes`
 
-Takes `service` (exactly one), `environment`, and the window (`from`, `to`; the last hour by default). It reads
+Takes `service` (exactly one), `environment`, and the window (`from`, `to`; the last hour by default). It takes no `q`:
+the routes are read by the service and the environment alone, so a query is refused with `400` instead of being
+ignored. It reads
 the service's newest 2,000 requests, its server spans whether or not a trace starts with them, and its own client spans
 of those traces while each request ran (ADR 0035). A client span with a database attribute is a statement, named as
 above; any other is a call to its `server.address`.
@@ -745,6 +835,31 @@ above; any other is a call to its `server.address`.
 - `callsPerRequest` is over all of the route's requests read; `mostPerRequest` is the most in one request, and ten or
   more marks a statement `nPlusOne`.
 - A request without exactly one `service` answers `400`.
+
+## A route's requests: `GET /api/v1/traces/requests`, `/points`, `/time`
+
+The route page's request instruments (ADR 0058), from the service's server spans. Each takes `service` (`400`
+without it), `route`, `method`, `environment`, and the window (`from`, `to`; the last hour by default, at most 31
+days). They read the newest 20,000 requests in the window (`maxRead`); `read` says how many were.
+
+- **`requests`** also takes `failed=true`, `minDurationMs`, and `maxDurationMs` (a box drawn on the dots; each from
+  0 to 86400000, a day, else `400`), `order` (`slowest`, the default, or `newest`), and `limit` (1–200, 20 by
+  default). Each request has `traceId`, `spanId`, `start`, `durationMs`, `failed`, `statusCode`, `instance`,
+  `environment`, `spans` in its trace, and `waitingOn`, the target its calls took longest on (`kind` `service`,
+  `host`, or `database`, `target`, `calls`, `ms`).
+- **`points`** takes the same filters and answers at most 1,500 `points` (`traceId`, `spanId`, `start`,
+  `durationMs`, `failed`): every failed request and every one at least as slow as the 95th percentile, then an even
+  sample of the rest. `p95Ms`, `failed`, and `slow` count every request read.
+- **`time`** says where a request's time goes, against the period of equal length just before: the newest 2,000
+  requests of each (`maxRequests`), their `averageMs` and `usualAverageMs`, and up to six `parts`, the largest
+  first: each target called (`kind`, `target`, `callsPerRequest`, `msPerRequest`, `usualMsPerRequest`,
+  `mostPerRequest`, and `nPlusOne` when one request ran a statement ten times or more), the service's `own` time
+  outside its calls, and `others` for the rest, with `targets` saying how many it adds up. A statement says
+  `summarized` when every call named it by `db.query.summary` rather than its text. `parts=all` lists every part, up
+  to 50, with nothing folded; any other value of `parts` is `400`.
+
+A person whose teams hide SQL text sees statements named by their `db.query.summary` where every call carries one,
+and "hidden for your teams" otherwise (ADR 0047).
 
 ## A service's N+1 findings: `GET /api/v1/findings/n-plus-one`
 
@@ -781,7 +896,8 @@ hosts the metrics name, and the open alerts. Takes `from` and `to` (the last hou
   `host`, `column` (`entry`, `services`, `data`) and `row`, as the server lays the map out, `label` (Service,
   PostgreSQL, SQL Server, HTTP host, Queue, Veyra agent, Declared), `state` and `alerts` from the open alerts,
   `callsPerSecond`, `errorRatio`, and `p95Ms` of its incoming calls, `href`, its screen, and from the catalog its
-  `system`, `criticality`, `pinned` (`x`, `y`), and `declared` (only a declared edge names it). An uptime check shown
+  `system`, `criticality`, `pinned` (`x`, `y`), `size` (`width`, `height`, or `null` for the card's own size), and
+  `declared` (only a declared edge names it). An uptime check shown
   on the map (ADR 0049) has `check`, its state (`up`, `down`, `waiting`, `paused`); a down check's `state` is
   `warning`. `check` is `null` for every other block.
 - `edges`: `from` depends on `to`, with `kind` (`calls`, `reads`, `writes`, `runs-on`, `feeds`, and `watches` from an
@@ -796,8 +912,12 @@ hosts the metrics name, and the open alerts. Takes `from` and `to` (the last hou
   from the alerts open on the host itself; a host with an alert but no block on it has a group with no `nodeIds`.
 - `hidden`: the blocks someone hid (`id`, `name`, `label`), left out of `nodes` and `edges`.
 - `mayEdit`: whether the person may edit the topology (Editors and Admins).
-- `focus` (with `?focus=`): the node, its `blastRadius` (the callers that would break if it fails, two hops up)
-  and its `suspects` (what it calls, two hops down); `nodes` and `edges` are then that part of the map only.
+- `focus` (with `?focus=`): the `node`, its `members`, its `blastRadius` (the callers that would break if it
+  fails, two hops up) and its `suspects` (what it calls, two hops down); `nodes` and `edges` are then that part of
+  the map only. `members` is the block alone; a host, `?focus=host:<name>`, stands for the blocks that run on it,
+  by their own host or a declared `runs-on`, and its blast radius and suspects are theirs (VEY-125). A block asked
+  for without its environment, `kind::name`, is the block of that kind and name when only one environment has it,
+  and `node` names it in full. `focus` is `null` when nothing on the map matches.
 - `path` (with `?path=`): the way of an alert on that node: the shortest chain of calls and declared dependencies
   from an entry block (one nobody calls) to it, then on along its failing dependencies while one is failing. `null`
   without `path`, or for a node not on the map.
@@ -837,7 +957,7 @@ of its district, a block that moved to another group takes one there, and a bloc
 it is pinned. Lots are given under an advisory lock, and a read that moves nothing writes nothing.
 
 `GET /api/v1/topology/catalog` answers the hand-made part as saved: `systems` (`id`, `name`, `criticality`),
-`nodes` (`id`, `system`, `criticality`, `pinned`, `hidden`, and `cityPinned`, pinned to its lot in the city, which it
+`nodes` (`id`, `system`, `criticality`, `pinned`, `size`, `hidden`, and `cityPinned`, pinned to its lot in the city, which it
 then keeps for good; only blocks with something set), and `edges` (`from`,
 `to`, `kind`, `criticality`, `note`), with `version` (0 before anyone saved it, one more with every save), `savedBy`,
 and `savedAt`. `search` keeps only the rows that hold its words: systems by name, blocks by ID, and edges by their
@@ -848,8 +968,8 @@ when the catalog was saved since that version, saying who saved it and when, so 
 before is `400`, since teams scope by `system:<id>` (ADR 0047). Every save is recorded in the audit trail as
 `veyra.topology.catalog.saved`, with what it changed. It answers `400` with the reason as the problem's title
 when a name is empty or over 100 characters, two systems share a name, a block or edge names a system not in the
-list, an edge goes from a block to itself or repeats, a note is over 500 characters, an ID is not
-`kind:environment:name`, or there are over 200 systems, 2,000 blocks, or 2,000 edges.
+list, an edge goes from a block to itself or repeats, a note is over 500 characters, a block's `size` is
+outside 128 to 480 wide and 62 to 240 high, an ID is not `kind:environment:name`, or there are over 200 systems, 2,000 blocks, or 2,000 edges.
 
 ## The data flow: `GET /api/v1/data-flow`
 
@@ -937,6 +1057,11 @@ environment is built at most once every 5 seconds and shared by everyone who ask
   is about (ADR 0012): a `service`, or a `host` and the mount point of one of its disks. `service` is the service
   name for service alerts and `null` for host alerts. `value`, `peak`, and `threshold` are in the rule's unit; see
   the Alerts list below.
+- `incidentId` names the incident an open alert belongs to while that incident is not resolved (ADR 0026), so the
+  Overview shows the alerts of one incident as one line (ADR 0058); `null` otherwise. `thing` is the ID of the thing
+  the alert is about, as `GET /api/v1/things` names it, such as `service:production:orders-api`,
+  `database::microsoft.sql_server sql-01`, or `container::web-01/shop-api`; `null` when it is not known, as for a
+  check that was deleted.
 - `blocks` lists every service that logged in the last hour or has an open alert, by name, then every host with an
   open alert. A host's `records` and `errors` are 0. `health` comes only from open alerts: a service with many errors
   is `Ok` until a rule fires. `Unknown` is not used yet.
@@ -988,6 +1113,11 @@ the window's end. A point's `value` is `null` where nothing arrived. "Now" numbe
 last five minutes before the window's end. Answers that state their `range` (`custom` for a from–to window) also
 state the window as `from` and `to`; the chart does too.
 
+A chart may ask for its own number of steps with `steps`, about one per pixel it has (ADR 0058): the server takes
+the shortest of the steps above that gives no more than that many, clamped to 12–1,000. The host, service, and
+database server screens, the chart, the latency heat map, the routes, a route, and the waits take it; without it,
+they keep the 180 points above.
+
 ### `GET /api/v1/metrics/overview`
 
 | Parameter | Default | Meaning |
@@ -996,6 +1126,8 @@ state the window as `from` and `to`; the chart does too.
 | `from`, `to` | none | The window instead, in ISO 8601 UTC, up to 31 days apart |
 | `search` | none | Text a card's name must hold, in any case: a host, service, container, or database server (VEY-67) |
 | `environment` | all | One environment; hosts, database servers, and containers that name none belong to every one |
+| `service` | none | Exactly this service, from Explore's `service:` term (ADR 0058): its cards and nothing else's |
+| `host` | none | Exactly this host, from Explore's `host:` term: the host's card and what it sent |
 
 The server narrows its series reads to the search and the environment before their limits, so a host is found among
 any number of series, and then holds each card to them exactly.
@@ -1076,15 +1208,48 @@ name none (VEY-111). Both answer `404` when nothing arrived in the range.
   within the range, counted on the server (VEY-68). `programs` holds the programs on the host (ADR 0040), `null`
   when it sends none: `programs`, the 20 using most memory now, each with `name`, `memoryBytes`, `peakMemoryBytes`,
   `memoryChangeBytes` over the range, `cpuRatio` (share of the host's CPUs over the last five minutes), `processes`,
-  and its `memory` and `cpu` lines; `othersCount` and `othersMemoryBytes` add up the rest.
+  and its `memory` and `cpu` lines; `othersCount` and `othersMemoryBytes` add up the rest. With `simple=true`, the
+  Simple view of the host's page, `programs` holds only the five biggest and the others count the rest, so the page
+  lists them without hiding any (ADR 0058).
 - **Service.** `latency` (p50, p95, p99 in seconds), `requests` (ok, 4xx, 5xx per second), `routes` (the busiest
   ten in the last five minutes, with `requestsPerSecond`, `p95Seconds`, and `serverErrorRatio`), `resources` (cpu
   share, memory bytes), `runtime` (garbage collections per minute, thread pool queue, threads), and
   `instanceNames`. `slowestRoutes` holds up to five routes, the slowest first by `p95Seconds`, picked from every
-  route and not only the busiest ten, for the Simple view (VEY-68).
+  route and not only the busiest ten, for the Simple view (VEY-68). With `simple=true`, the Simple view of the
+  service's page, `routes` holds only the busiest five, so the page lists them without hiding any (ADR 0058).
 - **A service that sends only logs** answers `404` here. Its screen then tells it from its logs instead, with
   `GET /api/v1/logs/summary` for that service and range: its records, errors, and their share, one chart of both,
   and in the Advanced view its records per level (VEY-112).
+
+### `GET /api/v1/metrics/services/{service}/latency-map`, `/routes`, `/route`
+
+The Advanced instruments of a service's routes (ADR 0058), from its `http.server.request.duration` histograms.
+Each takes `environment`, the window, and `steps`, and answers `404` when the service sent no request durations
+in the window. Durations are in milliseconds. "Usual" is the period of equal length just before the window.
+
+- **`latency-map`** also takes `route` and `method` for one route. It answers `boundsMs`, the histogram's bucket
+  bounds, and `columns`, one per step, each with `at`, `counts` (one per bucket and one past the last bound),
+  `requests`, and `p95Ms`; with `requests` over the window and `maxCount`, the fullest cell, for the colours.
+- **`routes`** lists every route, at most 500 (five with `simple=true`), with `total` saying how many there are.
+  Each row has `method`, `route` (`(none)` without one), `requests`, `requestsPerMinute`, `errorRatio` (5xx),
+  `p50Ms`, `p95Ms`, `p99Ms`, `totalSeconds` and `shareOfTime` (from the bucket middles), `usualRequestsPerMinute`,
+  `usualP95Ms`, and `p95`, a sparkline over the whole window. `sort` is `route`, `requests`, `errors`, `p50`,
+  `p95`, `p99`, or `share`, with a minus in front for descending; `-p95` by default; `400` for any other.
+  `pickFrom` and `pickTo` narrow the figures to a part of the window, as a brush picks it; the sparklines keep the
+  whole window. A pick that does not start before it ends is `400`. `pickLowMs` and `pickHighMs` narrow them to a
+  heat map cell's band of durations: only the histogram buckets wholly inside it count. Each is from 0 to 86400000, a
+  day, and `pickLowMs` must be below `pickHighMs`; anything else is `400`.
+- **`route`** needs `route` (`400` without it) and takes `method`. It answers the route's `row`, as above,
+  `usualErrorRatio`, `latency` (p50, p95, p99 per step), and `requests` (ok, 4xx, 5xx per minute).
+
+```json
+{ "range": "6h", "bucketSeconds": 300, "sort": "-p95", "total": 14,
+  "from": "2026-11-26T06:00:00Z", "to": "2026-11-26T12:00:00Z",
+  "pickFrom": "2026-11-26T06:00:00Z", "pickTo": "2026-11-26T12:00:00Z",
+  "routes": [{ "method": "POST", "route": "/orders", "requests": 1840, "requestsPerMinute": 5.1, "errorRatio": 0.02,
+               "p50Ms": 310, "p95Ms": 920, "p99Ms": 1800, "totalSeconds": 610, "shareOfTime": 0.61,
+               "usualRequestsPerMinute": 4.6, "usualP95Ms": 460, "p95": { "label": "p95", "points": [] } }] }
+```
 
 ### `GET /api/v1/metrics/databases/{engine}/{server}`
 
@@ -1229,6 +1394,30 @@ blocker's session, `program`, `host`, whether it was `sleeping`, its statement, 
 `waitingPrograms`, and a `summary` sentence; and `deadlocks`, each with `at`, a `summary`, its `processes` (session,
 program, host, login, database, `victim`, the lock it waited for, statement) and `resources` (holders and waiters).
 
+### `GET /api/v1/metrics/databases/{engine}/{server}/waits` and `/waits/statements`
+
+The waits heat map of a SQL Server (ADR 0058, ADR 0020 area 3).
+
+`waits` reads the server's `sqlserver.os.wait.duration` running totals: the seconds waited per step, from a week
+of hours by default (`range` defaults to `7d`). It takes the window, `steps`, `group` (`type`, the default, or
+`category`), `system` (`true` lists the idle waits of the server's own tasks), and `limit` (1–100, 12 by default;
+`400` outside). Rows come the most waited first, each with `key`, `category`, `simple` (what it means),
+`types`, `seconds`, `averageSeconds`, `cells` (one per step in `starts`, `null` where nothing arrived), and
+`system`; `total` counts the rows before the limit and `maxSeconds` is the fullest cell. No waits in the window is
+`404`.
+
+`waits/statements` answers what waited in a pick of it: `from` and `to` (or `range`; the last hour by default),
+and `type`, repeated, for the wait types picked (every type without it). It reads the live view's waiting sessions,
+every 30 seconds, at most `maxRead` (100,000) of the newest; each read counts as up to 30 seconds waited. Statements
+come by `sort`: `waited`, `runs`, `average`, `longest`, `sessions`, or `plans`, with a minus for descending
+(`-waited` by default), sorted before the cut, so the top by any column is the top of every statement that waited
+in the reads read; `limit` is 1–100, 20 by default. Each has `queryHash` (it opens on the Queries tab),
+`database`, `name`, `text`, `waitedSeconds`, `samples`, `sessions`, `runs` and `averageWaitMs` where the server
+reported its runs, `longestWaitMs`, `waitTypes`, `plans` (plan hashes, each opening its plan), `blockedBy` (the
+session that blocked it most often, with its program, host, and statement), and the plan's `findings` and the tuning
+advisor's `advice` where there is data (ADR 0044). A person whose teams hide SQL text gets "hidden for your teams" in
+`text` and the blocker's `text` (ADR 0047).
+
 ### `GET /api/v1/metrics/databases/{engine}/{server}/storage`
 
 Each database in full (ADR 0020): state, recovery model, settings, log use and virtual log files, `files`, backups
@@ -1315,7 +1504,8 @@ it), and the `script` that grants every missing permission, `null` for none.
 
 ### `GET /api/v1/metrics/names` and `/chart`
 
-The metric browser. `names` takes `search` (part of the name, ignoring case) and answers each name with its `kind`
+The metric browser. `names` takes `search` (part of the name, ignoring case) and `environment` (the names that
+environment sent, within your teams' environments) and answers each name with its `kind`
 (`Gauge`, `Sum`, `Histogram`), `unit`, `description`, number of `series`, and the services or hosts that send it.
 
 `chart` takes:
@@ -1326,6 +1516,7 @@ The metric browser. `names` takes `search` (part of the name, ignoring case) and
 | `show` | by kind | `value`, `rate`, `p50`, `p95`, or `p99`. Histograms default to `p95`, growing sums to `rate` |
 | `split` | none | An attribute key, such as `http.route`, `service.name`, or `host.name`: one line per value |
 | `service`, `host` | all | Only the series of this service or host |
+| `environment` | all | Only the series of this environment, within your teams' environments, from Explore's `env:` term |
 
 The answer carries the `unit` (with `/s` for rates), `splitKeys` (every attribute key the series have, to split by),
 and at most eight `lines`, the highest first; the others are left out, not folded into one line.
@@ -1443,34 +1634,169 @@ own databases, such as master or postgres, are counted.
 - `version` and `cpuRatio` (SQL Server's own CPU, the window's average) come from the agent's
   `sqlserver.server.info` and `sqlserver.cpu.sql.ratio`; `null` for PostgreSQL.
 
+## Things: `/api/v1/things`
+
+The menu and a thing's page (ADR 0058). A thing is a service, database server, host, container, job, or check. Its
+ID is `kind:environment:name`, with an empty environment for one that names none, and the name its page addresses it
+by:
+
+| Kind | Name | Example ID |
+| --- | --- | --- |
+| `service` | `service.name` | `service:production:checkout` |
+| `database` | Engine and server | `database:production:microsoft.sql_server SQL-01` |
+| `host` | `host.name` | `host::web-01` |
+| `container` | `host.name/container.name`, or `container.name` alone | `container::web-01/shop-api` |
+| `job` | The job's `id` from `GET /api/v1/jobs` | `job:production:WyJ0cmFjZSIs...` |
+| `check` | The check's `id` from `GET /api/v1/uptime/checks` | `check:production:0199f2d4-...` |
+
+A container named with its host is that host's container, as its page `/containers/web-01/shop-api` shows it; named
+alone, it is every container of that name, as pins made before containers had pages name it.
+
+A thing is read under the area of its kind's list, so it is seen exactly when its list is: Metrics for services,
+hosts, and containers; Databases for database servers; Jobs for jobs; Uptime for checks. Within it, a thing the
+person's teams do not see is not found (ADR 0047). Health comes from open alerts only, as on the lists: a service's
+of its environment, a host's, database server's, or container's of any, a job's those of its server that name the job.
+
+### `GET /api/v1/things`
+
+Inventory's list: every thing the person sees, of every kind together, worst first. Takes `environment`, `kind` and
+`health` (each repeated or separated by commas), `search`, `cursor`, and `limit` (1 to `Veyra:Query:MaxPageSize`,
+50 by default).
+
+```json
+{
+  "counts": { "services": 1, "databases": 1, "hosts": 0, "containers": 0, "jobs": 0, "checks": null },
+  "total": 1,
+  "items": [
+    {
+      "id": "database::microsoft.sql_server SQL-01",
+      "kind": "database",
+      "name": "microsoft.sql_server SQL-01",
+      "label": "SQL-01",
+      "detail": "microsoft.sql_server",
+      "environment": null,
+      "health": "Warning",
+      "silent": false,
+      "warnings": 1,
+      "cautions": 1,
+      "rule": "db-backup-age",
+      "area": "backups",
+      "lastSeen": "2026-12-03T11:59:00+00:00"
+    }
+  ],
+  "next": null
+}
+```
+
+- The order is the resource lists': warnings, cautions, silent things, then the rest, by name within each. Health
+  comes from open alerts, matched as on the thing's summary and its pin, so the three agree.
+- `kind` is one of the kinds above; `health` takes `warning`, `caution`, `ok`, and `silent`, as the resource
+  lists do. `search` matches the name a person knows the thing by, in any case.
+- `counts` counts each kind under the other filters, for the kind chips; `null` for a kind whose area the person may
+  not view. Those kinds are never listed.
+- `label` is the name people know: a database server's server, a job's or check's own name. `detail` says where
+  it is: a host's operating system, a container's host, a database server's engine, a job's service or server, a
+  check's target.
+- `rule` and `area` are the thing's worst open alert, the oldest among equals, and the area of its page it lights.
+- Jobs are those of the last 6 hours, as the counts read them. Jobs and checks are never silent.
+- `400` for a kind, health, limit, or cursor the list does not know.
+
+### `GET /api/v1/things/{kind}/summary`
+
+Takes `name` and `environment`. A job's or check's name holds its environment, so it may be left out.
+
+```json
+{
+  "kind": "database",
+  "name": "microsoft.sql_server SQL-01",
+  "environment": "production",
+  "health": "Warning",
+  "warnings": 1,
+  "cautions": 1,
+  "areas": [
+    { "area": "now", "health": "Warning", "alerts": 2 },
+    { "area": "backups", "health": "Warning", "alerts": 1 },
+    { "area": "storage", "health": "Caution", "alerts": 1 },
+    { "area": "live", "health": "Ok", "alerts": 0 }
+  ]
+}
+```
+
+- `health` is `Warning`, `Caution`, or `Ok`: the worst open alert's.
+- `areas` holds every area of the kind. `now` comes first, with the thing's health and all its alerts; the rest
+  follow worst first, and alike ones keep the kind's order:
+
+  | Kind | Areas, in order |
+  | --- | --- |
+  | `service` | `now`, `routes`, `runtime`, `dependencies`, `logs`, `checks` |
+  | `host` | `now`, `resources`, `programs`, `containers`, `dependencies`, `checks` |
+  | `database` (SQL Server) | `now`, `live`, `queries`, `blocking`, `backups`, `storage`, `jobs`, `events`, `server` |
+  | `database` (PostgreSQL), `container`, `job`, `check` | `now` |
+
+- Each rule names its area: `error-rate`, `latency-p95`, and `n-plus-one` are `routes`; `disk-space` and
+  `disk-filling` are `resources`. A database rule's area is its area of `GET /api/v1/alerts/areas`, except that
+  `databases` splits: backup age, log backup age, and the log chain are `backups`; volume space, a full log, VLFs, and
+  wraparound are `storage`; the rest are `server`. Any other rule is `now`'s.
+- `400` without a name; `403` when the person may not view the kind's area; `404` for an unknown kind, an environment
+  or a thing not seen, or a job or check that does not exist.
+
+### `GET /api/v1/things/counts`
+
+Takes `environment`; every environment the person sees when omitted (`404` for one they do not).
+
+```json
+{ "services": 12, "databases": 3, "hosts": 8, "containers": 21, "jobs": 5, "checks": null }
+```
+
+- Each count is its list's total without filters: `GET /api/v1/resources/services`, `/databases`, `/hosts` (hosts
+  and containers apart), `GET /api/v1/jobs` (the last 6 hours), and `GET /api/v1/uptime/checks`.
+- `null` for a kind whose area the person may not view.
+
+### `GET /api/v1/things/states`
+
+Takes `id`, repeated, 1 to 20 things' IDs; anything else, or an ID that is not a thing's, is `400`.
+
+```json
+[
+  { "id": "service:production:checkout", "health": "Warning" },
+  { "id": "host::web-01", "health": "Ok" }
+]
+```
+
+- The answer keeps the order asked. A thing the person does not see, or whose area they may not view, is left out
+  without a word, as is a job or check that no longer exists.
+
 ## The Overview: `GET /api/v1/overview`
 
 The Console look's Overview (ADR 0023) in one read, so every figure comes from the same moment and a refresh is one
 request. Any signed-in role may read it. It takes `environment` (all when omitted) and the window as the resource
 lists do: `range`, or `from` and `to`, 6 hours by default, `400` beyond 31 days or when `from` is not before `to`.
-`databases` and `pipelines` say how many rows of each table to answer, from 1 to 50, 12 and 8 when omitted, `400`
-outside that: the screen asks for as many as fit in their tiles, so a tall screen shows more (VEY-81).
+`databases`, `pipelines`, `services`, and `hosts` say how many rows of each table to answer, from 1 to 50, 12, 8, 8,
+and 8 when omitted, `400` outside that: the screen asks for as many as fit in their tiles, so a tall screen shows more
+(VEY-81, VEY-173).
 
 `tiles` names the tiles on the board, comma-separated, such as `figures,activity,pipelines` (ADR 0046): only their
 parts are read and built, and every other part of the answer is `null`. `figures` builds the figures; `activity`,
-`ingestion`, `hostTrends`, `pipelines`, `collectors`, and `databases` build the part of that name; `needs`,
-`applications`, `infrastructure`, `uptime`, `topology`, and `dataFlow` read their own endpoints and build nothing here. A name the catalogue does not
-know is `400`. Without `tiles` every part is built, as before tiles.
+`ingestion`, `hostTrends`, `pipelines`, `collectors`, `databases`, `applications`, and `infrastructure` build the
+part of that name; `needs`, `uptime`, `topology`, and `dataFlow` read their own endpoints and build nothing here. A
+name the catalogue does not know is `400`. Without `tiles` every part is built, as before tiles.
 
 Nothing is worked out twice: the figures for services, hosts, and databases are the headers of the three resource
 lists, read whole with no filter, and the request activity and host trends are the buckets those lists read. The
-applications and infrastructure tables use the resource lists themselves; needs attention uses the home snapshot.
+applications and infrastructure tables are the first pages of those same lists, so the screen reads no list again
+(VEY-173); needs attention uses the home snapshot.
 
 ```json
 { "from": "2026-11-26T11:00:00Z", "to": "2026-11-26T12:00:00Z",
   "figures": {
-    "services": { "healthy": 10, "total": 12, "warning": 1, "caution": 1, "silent": 1 },
-    "hosts": { "online": 11, "known": 12 },
+    "services": { "healthy": 10, "total": 12, "warning": 1, "caution": 1, "silent": 1,
+                  "thing": "service:production:orders-api" },
+    "hosts": { "online": 11, "known": 12, "thing": "host::branch-01" },
     "databases": { "servers": 6, "databases": 35 },
     "requests": { "count": 1240000, "change": 0.12 },
-    "errorRatio": { "value": 0.0038, "change": 0.0012 },
-    "openAlerts": { "warning": 1, "caution": 2 },
-    "jobs": { "succeededRatio": 0.972, "runs": 180, "failed": 5 },
+    "errorRatio": { "value": 0.0038, "change": 0.0012, "thing": "service:production:payments-gateway" },
+    "openAlerts": { "warning": 1, "caution": 2, "thing": "database::microsoft.sql_server sql-01" },
+    "jobs": { "succeededRatio": 0.972, "runs": 180, "failed": 5, "thing": "job::WyJzcWxhZ2VudCIs…" },
     "availability": { "ratio": 0.9995, "change": 0.0001, "days": 30 } },
   "activity": { "stepSeconds": 60, "points": [ { "at": "2026-11-26T11:01:00Z", "requests": 1234, "errors": 12 } ] },
   "ingestion": { "stepSeconds": 60,
@@ -1486,7 +1812,9 @@ applications and infrastructure tables use the resource lists themselves; needs 
   "databases": { "items": [ { "name": "Reporting", "server": "SQL-PROD-01", "engine": "microsoft.sql_server",
                               "state": "Online", "sizeBytes": 5.0e9, "growthBytesPerDay": 1.2e8,
                               "lastFullBackupAgeSeconds": 111600, "late": true, "connections": null } ],
-                 "total": 35 } }
+                 "total": 35 },
+  "applications": { "header": { … }, "items": [ … ], "total": 12, "next": "…" },
+  "infrastructure": { "header": { … }, "items": [ … ], "total": 14, "next": "…" } }
 ```
 
 - **Steps.** `activity`, `ingestion`, and `hostTrends` have one point per step, oldest first, in the overview cards'
@@ -1509,6 +1837,13 @@ applications and infrastructure tables use the resource lists themselves; needs 
   percentage points as a ratio. `ratio` and `change` are `null` when no service is known.
 - **Activity.** `requests` and `errors` (5xx answers) per step across every service with HTTP metrics; both `null`
   in a step no service measured.
+- **Things.** A red or amber figure opens the worst thing behind it, never a list (ADR 0058), so five figures name
+  it in `thing`, as `GET /api/v1/things` names things: `services` the first service with a warning open, else
+  with a caution; `hosts` the first silent host, never a container; `errorRatio` the service that answered the most
+  requests with a server error; `openAlerts` the thing of the worst open alert, warnings first and then the first to
+  open; and `jobs` the latest job with a failed run, those whose last run failed first. Each is worked out from the
+  whole list the figure counts, within the person's scope, whichever tiles the board has; `null` when there is
+  none, or when the worst open alert's thing has no page, as a container whose host is not known.
 - **Ingestion.** The log records, spans, and metric points stored per step, from `storage.ingest_count_minute`
   (see [Ingestion](../architecture/ingestion.md)), by their own time: a record's timestamp, a span's start, a point's
   time. A step with nothing is `0`. With an environment chosen, only telemetry that names it counts. The whole
@@ -1531,6 +1866,9 @@ applications and infrastructure tables use the resource lists themselves; needs 
   `Recovery pending`, `null` where it is not sent (PostgreSQL). `late` is a SQL Server database without a full
   backup within 26 hours, tempdb aside; `connections` is the database's connections now where the engine reports them
   per database (PostgreSQL), else `null`.
+- **Applications and infrastructure.** The first page of the Services list and of the Hosts and containers list, at
+  most `services` and `hosts` rows (8 by default), exactly as `GET /api/v1/resources/services` and
+  `GET /api/v1/resources/hosts` answer it with no filter: worst first, with the header and `next` to page on there.
 
 ## Overview layouts: `/api/v1/overview/layout`
 
@@ -1724,7 +2062,7 @@ opened, a page at a time (ADR 0012).
 | `days` | `30` | How many days back, today counting as one; 1 to `Veyra:Alerting:HistoryDays` (90) |
 | `timeZone` | UTC | The viewer's IANA zone, such as `Europe/Berlin`, whose midnight starts each day; `400` when unknown |
 | `state` | `all` | `open`, `resolved`, or `all` |
-| `rule` | all | Only these rules; repeat for several: `error-rate`, `latency-p95`, `disk-space`, `disk-filling`, `container-restarts`, `container-memory`, `db-blocking`, `db-deadlocks`, `db-long-query`, `db-backup-age`, `db-agent-job`, `db-connections`, `db-wraparound`, `agent-loss` |
+| `rule` | all | Only these rules; repeat for several: `error-rate`, `latency-p95`, `disk-space`, `disk-filling`, `container-restarts`, `container-memory`, `db-blocking`, `db-deadlocks`, `db-long-query`, `db-backup-age`, `db-agent-job`, `db-connections`, `db-wraparound`, `agent-loss`, `job-failed` |
 | `severity` | all | Only alerts whose worst severity was `Warning`, or `Caution` |
 | `environment` | all | Only alerts of this environment |
 | `kind` | all | Only alerts about a `service`, a `host`, a `database` server, or a `container` |
@@ -1734,6 +2072,7 @@ opened, a page at a time (ADR 0012).
 | `order` | `newest` | `newest` first by the time each opened, or `worst`: warnings first, each the oldest first (VEY-68) |
 | `limit` | `50` | The most alerts on the page, 1 to 200 |
 | `cursor` | none | The `next` of the previous page |
+| `day` | none | Only the alerts that opened on this day of `timeZone`, as `2026-11-10`: a day of the summary's `days` (ADR 0058). Alerts opened before the period count on its first day, as there; a day outside the period lists none; `400` when not a date |
 
 ```json
 {
@@ -1854,6 +2193,19 @@ ADR 0054). It is one choice for every dashboard, kept on the account. `GET /api/
 - `204` when kept. During View as (ADR 0047) the preview refuses it with `403`, and the app keeps the choice for the
   preview only.
 
+## Pins: `/api/v1/account/pins/{thing}`
+
+The things the signed-in person pinned to the menu (ADR 0058), kept on the account. `{thing}` is a thing's ID, such as
+`service:production:checkout` (see [Things](#things-apiv1things)), escaped as one path segment. `GET /api/v1/session`
+answers them as `pins`, in the order pinned; it is `[]` until something is pinned.
+
+- `PUT` pins a thing after the others and answers `204`. A thing pinned already keeps its place.
+- `PUT` answers `409` with a problem when 10 things are pinned already, and `400` when `{thing}` is not a thing's ID
+  of at most 400 characters. Whether the thing exists is not checked; `GET /api/v1/things/states` leaves out a job
+  or check that is gone.
+- `DELETE` unpins a thing and answers `204`, also when it was not pinned.
+- During View as the preview refuses both with `403`.
+
 ### Single sign-on: `/api/v1/session/provider`
 
 Signing in through an OpenID Connect provider (VEY-13, ADR 0008; set up as in `docs/guides/single-sign-on.md`).
@@ -1964,6 +2316,8 @@ around the alert, as described below, which suits a link from a notification. Wh
 - Each rule fills its own part and leaves the others `null` (or `topErrors` empty): `series` and `topErrors` for
   `error-rate`, `latency` for `latency-p95`, `disk` for `disk-space` and `disk-filling`, `serverErrors` for
   `db-severe-error`, `db-memory-error`, and `db-login-failures`, and `memory` for `db-os-memory-low`.
+- `jobId` is, for a `job-failed` alert, the id the Jobs list gives the job, so a screen opens `/jobs/<jobId>/runs`
+  (ADR 0059); `null` for any other rule.
 - `serverErrors` lists the errors the rule counted, from 15 minutes before the alert opened to its end or now, newest
   first, each with `at` (when the server was read with it), `error`, `severity`, and `message` (VEY-61).
 - `memory` is what Veyra saw over the day up to the alert's end or now (VEY-106): `machineBytes`, `freeBytes` and
@@ -2125,6 +2479,10 @@ alerts; see [`docs/architecture/alerting.md`](../architecture/alerting.md#incide
 
 - `title` is the headline of the incident's first alert, as notifications word it, or of a worse alert that joined
   later. `severity` is the worst of its alerts.
+- A person whose teams see only some of an incident's blocks (ADR 0047) gets it as the alerts they see make it:
+  `title` the headline of the worst of those alerts, the first to open among equals; `severity`, `openedAt`,
+  `resolvedAt`, and `state` from those alerts alone; and only their `blocks`. So the list, the incident, and
+  its summary never name a block the person does not see.
 - `blocks` are the blocks its alerts are about, in the alert list's shape, each once, in the order their alerts joined.
   They are whole blocks: two disks of a host are one block, and `part` is set only for a container, to its host.
 - An unknown state, a limit or a number of days out of range, and a cursor Veyra did not make answer `400`.
@@ -2201,8 +2559,9 @@ blocks. Unknown IDs answer `404`.
   newest failing traces are opened, at most three, and the first whose cause has an exception wins. For a
   `db-agent-job` alert without such a trace, it is the steps of the job's latest failed run in the job runs (ADR 0027;
   a run from before them is found in the job history), with its steps from the job history (`source` `job`,
-  `jobName` set, `service` null, `durationMs` from the run's history). `null` when neither was found. `status` is
-  `ok`, `error`, or `unset`.
+  `jobName` set, `service` null, `durationMs` from the run's history). For a `job-failed` alert without such a
+  trace, it is the steps the traced job's latest failed run kept, with its service and `traceId` (ADR 0059). `null`
+  when none was found. `status` is `ok`, `error`, or `unset`.
 - `exception` is the trace's cause: the failed span none of whose children failed, read from its `exception` event
   (type, message, stack trace), or from the span's attributes. Without one it is the most frequent error message of
   the affected services in the window (`source` `logs`), with the type and stack trace of a record of it that carries
@@ -2214,7 +2573,8 @@ blocks. Unknown IDs answer `404`.
   latency (`ms`); a host's CPU busy and memory used (`ratio`); a container's CPU (`percent`) and memory (`bytes`); a
   database server's connections and blocked sessions (`count`) and, for SQL Server, its waits (`ms` waited per
   second, per category). Each line has `label`, `latest`, `average`, `highest`, and a point per bucket of the window; a
-  block without data draws none.
+  block without data draws none. The buckets are the screens' steps, at most 120 over the window: minutes up to six
+  hours and whole hours beyond, so a long incident reads the hourly rollups.
 - `logs` holds the newest 50 records at Warning or worse of the affected services, hosts, and containers, `query` the
   log query (ADR 0024) that shows all of them on the Logs screen with the same window, and `total` how many match;
   without such blocks, `items` is empty, `query` empty, and `total` `null`.
@@ -2222,6 +2582,47 @@ blocks. Unknown IDs answer `404`.
   affected host (`runs-on-host`), each once, as the series' `host.name` says. `health` is the worst open alert of the
   block now, or `silent` when it stopped sending for longer than the Query settings allow, or `ok`. `inIncident` is
   whether the block has an open alert of the incident.
+
+## An incident's row and strip: `GET /api/v1/incidents/{id}/summary`
+
+Served by the Query module from the incident the Alerting module keeps (ADR 0026), for the incident's page in the shape
+of a thing's (ADR 0058). Unknown IDs answer `404`, as does an incident none of whose alerts the person's teams see
+(ADR 0047).
+
+```json
+{
+  "id": "0193a2b4-…", "key": "INC-51", "title": "orders-api answers slowly: p95 2.8 s", "state": "open",
+  "health": "Warning", "environment": "production", "openedAt": "2026-11-07T07:12:00Z", "resolvedAt": null,
+  "acknowledgedAt": null, "acknowledgedBy": null, "warnings": 2, "cautions": 1, "causeReason": "depended-on",
+  "things": [{ "id": "database::microsoft.sql_server sql-01", "kind": "database",
+               "name": "microsoft.sql_server sql-01", "label": "sql-01", "area": "blocking", "health": "Warning",
+               "alerts": 1, "alertId": "0193a2b5-…", "rule": "db-blocking", "severity": "Warning", "value": 14,
+               "threshold": 5, "openedAt": "2026-11-07T07:13:00Z", "cause": true, "via": null,
+               "dependedOnBy": 2, "opens": true },
+             { "id": "service:production:orders-api", "kind": "service", "name": "orders-api",
+               "label": "orders-api", "area": "routes", "…": "…", "cause": false, "via": "calls",
+               "dependedOnBy": 0, "opens": true }]
+}
+```
+
+- `state` is `open`, `acknowledged`, or `resolved`; `health` the worst open alert's, or `Ok` once resolved.
+  `warnings` and `cautions` count the open alerts the person sees.
+- `things` holds one entry per block the incident's alerts are about, of those the person sees, the likely cause
+  first. A disk's alert belongs to its host; a container's carries its host in its `id`. `label` is how people say
+  it: a database server without its engine.
+- Each thing's `alertId`, `rule`, `severity`, `value`, `threshold`, and `openedAt` are those of its leading
+  alert: the worst open one, the earliest first, or the worst once all resolved. `area` is the area of the thing's
+  page that alert is about. `alerts` counts its open alerts.
+- `causeReason` is `depended-on` when the cause is what the most other things depend on, or `first-alert` when
+  nothing depends on another and the cause's alert opened first; see
+  [`docs/architecture/alerting.md`](../architecture/alerting.md#incidents).
+- `via` says how a thing depends on the cause: `runs-on` (it runs on the host), `calls` (it calls it, as the
+  calls counted for the map show), `through` (through another thing of the incident), or `null` (it does not).
+  `dependedOnBy` counts the other things that depend on it, directly or not.
+- `opens` says whether the person's teams let them view the area of that kind of thing (ADR 0047). `id` is `null`
+  for a check that was deleted, and for a container whose host is not known, since two hosts may run containers of
+  one name; such a thing has no page, and `opens` is `false`.
+- `title`, `state`, `openedAt`, and `resolvedAt` are those of the alerts the person sees, as in the list.
 
 ## What surrounds an alert: `GET /api/v1/alerts/{id}/context`
 
@@ -2406,6 +2807,10 @@ A SQL Server, as `POST` and `PUT` take it:
 - Each agent has `placement` (`BuiltIn` or `Remote`), `state` (`Online`, `NotConnected`, `Offline`,
   `ConfigurationFailed`, or `Unhealthy`), the Collector's `version`, `hostName`, `operatingSystem`, `lastSeenAt`,
   `error`, and how many database `servers` it reads, SQL Server and PostgreSQL together.
+- Each agent also has `expectedVersion`, the version of the Collector and the supervisor this Veyra installs and
+  tests, and `versionState`: `Current`, `Outdated` (older, installed with an earlier Veyra), `Newer` (such as after
+  Veyra was rolled back), or `null` until the agent says its version or when it says something not a version. Versions
+  are compared number by number, without a leading `v` or what follows `-` or `+` (VEY-127).
 - `GET /api/v1/agents/summary` counts them for the Settings list (VEY-68): `{ "sqlServers": 2, "postgresServers": 1,
   "needLook": 1, "agents": 2, "agentsOnline": 1 }`. `needLook` counts the servers whose state is `AgentOffline`,
   `ConfigurationFailed`, `LoginFailed`, `Unreachable`, `CertificateRejected`, `GrantMissing`, or `Failing`.
@@ -2482,8 +2887,10 @@ order: `[{ "id": "core", "name": "Core", "description": "…", "defaultIntervalS
 - `collector` comes from the agent's OpAMP reports; `startedAt` is its health's start time. `configState` is
   `applied`, `applying`, `failed`, or `unknown`.
 - `validation.lastProbe` is the server's latest probe of the last day, shaped like `GET …/probes/{id}`.
-- `modules` counts each module's metric series and points over the window, and its points per bucket in `line` (60
-  buckets, `null` for none). A metric belongs to the module whose receiver's queries name it; the `sqlserver`
+- `modules` counts each module's metric series and points over the window, and its points per bucket in `line`
+  (`null` for none). The buckets are the charts' steps, at most 60 over the window: minutes up to six hours and whole
+  hours beyond, each starting on a multiple of its width, so the first may start a little before `from` and the
+  figures are read from the rollups. A metric belongs to the module whose receiver's queries name it; the `sqlserver`
   receiver's own metrics are Core's. Modules whose reads send records rather than metrics, such as Activity or
   Queries, show no series.
 - `checks` lists the reads the agent runs for the server, by their `/* veyra-agent: name */`, with SQL Server's time
@@ -2671,7 +3078,7 @@ server reads the file through the provider's API with the code source's token, w
 files of up to 1 MB, and keeps what it read for ten minutes. The path only ever names a file of the configured
 repository: a path outside the prefix, absolute, or with `..` is refused.
 
-**Errors.** A problem with `outcome`, so the inspector can say what to do:
+**Errors.** A problem with `outcome`, so the opened line can say what to do:
 
 | Status | `outcome` | When |
 | --- | --- | --- |

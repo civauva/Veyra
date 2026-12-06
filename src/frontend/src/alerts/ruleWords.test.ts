@@ -8,6 +8,7 @@ import {
   formatDiskShare,
   formatMeasure,
   formatThreshold,
+  ruleMeasures,
   ruleName,
   ruleOrder,
   ruleSentence,
@@ -111,7 +112,7 @@ describe("database rules", () => {
     expect(formatMeasure("db-agent-job", 1)).toBe("failed");
     expect(formatMeasure("db-backup-age", 26 * 3600)).toBe("1 d 2 h");
     expect(ruleSummary("db-deadlocks", 1, 900)).toBe("Deadlocks · 1 deadlock or more in 15 min");
-    expect(databasePath(server.name)).toBe("/metrics/databases/microsoft.sql_server/sql-prod-01");
+    expect(databasePath(server.name)).toBe("/databases/microsoft.sql_server/sql-prod-01");
     expect(serverName("postgresql pg-main:5432")).toBe("PostgreSQL pg-main:5432");
   });
 });
@@ -203,7 +204,30 @@ describe("container rules", () => {
     expect(ruleSentence("container-memory", "Warning", 0.95, 300)).toBe(
       "Built-in rule: warning when a container uses 95% or more of its memory limit.",
     );
-    expect(containerPath(container)).toBe("/metrics/hosts/web-01#container-shop-api");
-    expect(containerPath({ ...container, part: null })).toBe("/metrics");
+    expect(containerPath(container)).toBe("/containers/web-01/shop-api");
+    expect(containerPath({ ...container, part: null })).toBe("/containers?search=shop-api");
+  });
+});
+
+describe("the failed-job rule (ADR 0059)", () => {
+  const job = { kind: "service" as const, name: "CustomerSync", part: "Nightly sync" };
+
+  it("names the job and the service that runs it", () => {
+    expect(ruleName("job-failed")).toBe("Failed job");
+    expect(formatMeasure("job-failed", 1)).toBe("failed");
+    expect(formatMeasure("job-failed", 0)).toBe("succeeded");
+    expect(alertTitle("job-failed", job, 1, false)).toBe("CustomerSync: job Nightly sync failed");
+    expect(alertTitle("job-failed", job, 1, true)).toBe("CustomerSync: job Nightly sync had failed");
+    expect(subjectLabel(job)).toBe("CustomerSync · Nightly sync");
+  });
+
+  it("says what it measures and when it clears", () => {
+    expect(ruleSummary("job-failed", 1, 86_400)).toBe("Failed job · the latest finished run failed");
+    expect(ruleSentence("job-failed", "Caution", 1, 86_400)).toBe(
+      "Built-in rule: caution when the latest finished run of a traced job failed. A later run that succeeds clears it.",
+    );
+    expect(ruleMeasures("job-failed", 86_400)).toBe("The latest finished run of a traced job");
+    expect(formatThreshold("job-failed", 1)).toBe("failed");
+    expect(ruleOrder).toContain("job-failed");
   });
 });

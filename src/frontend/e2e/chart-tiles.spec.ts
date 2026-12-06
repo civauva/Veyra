@@ -12,18 +12,18 @@ const screens = [
   "/alerts",
   "/traces",
   "/metrics?tab=all&metric=http.server.request.duration&show=p95&split=service.name",
-  "/metrics/hosts/web-01",
-  "/metrics/services/payments-gateway?environment=production",
-  "/metrics/databases/microsoft.sql_server/sql-prod-01",
-  "/metrics/databases/microsoft.sql_server/sql-prod-01?tab=storage",
-  "/metrics/databases/microsoft.sql_server/sql-prod-01?tab=backups",
+  "/hosts/web-01",
+  "/services/payments-gateway?environment=production",
+  "/databases/microsoft.sql_server/sql-prod-01",
+  "/databases/microsoft.sql_server/sql-prod-01?tab=storage",
+  "/databases/microsoft.sql_server/sql-prod-01?tab=backups",
   "/incidents/inc-42",
   "/integrations/sqlserver/s1",
   "/metrics",
-  "/metrics/databases/microsoft.sql_server/sql-prod-01?tab=blocking",
-  "/metrics/databases/microsoft.sql_server/sql-prod-01?tab=waits",
-  "/metrics/databases/microsoft.sql_server/sql-prod-01?tab=queries",
-  "/metrics/databases/microsoft.sql_server/sql-prod-01?tab=jobs",
+  "/databases/microsoft.sql_server/sql-prod-01?tab=blocking",
+  "/databases/microsoft.sql_server/sql-prod-01?tab=waits",
+  "/databases/microsoft.sql_server/sql-prod-01?tab=queries",
+  "/databases/microsoft.sql_server/sql-prod-01?tab=jobs",
   "/jobs",
   "/jobs/job-customersync",
   "/incidents",
@@ -59,7 +59,7 @@ async function chartProblems(page: Page): Promise<string[]> {
         element.querySelector("h2, h3")?.textContent?.trim() ??
         element.className.toString();
 
-      for (const chart of document.querySelectorAll(".line-chart, .ov-bars")) {
+      for (const chart of document.querySelectorAll(".line-chart")) {
         if (chart.getBoundingClientRect().width === 0) {
           continue;
         }
@@ -81,7 +81,7 @@ async function chartProblems(page: Page): Promise<string[]> {
         const bottom = footer ? footer.getBoundingClientRect().top : box.bottom;
         const where = `"${name(tile)}"`;
 
-        for (const part of chart.querySelectorAll("text, li, figcaption > *, .ov-axis > span")) {
+        for (const part of chart.querySelectorAll("text, li, figcaption > *")) {
           const edge = part.getBoundingClientRect();
 
           if (edge.width === 0 || !part.textContent?.trim()) {

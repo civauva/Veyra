@@ -81,9 +81,9 @@ test.describe("Teams and access (VEY-134, ADR 0047)", () => {
     await expect(banner).toContainText("Viewing as Marco Rossi");
     expect(await scrollsSideways(page)).toBe(false);
 
-    // Marco's teams open the monitoring areas, nothing of Manage.
+    // Marco's teams open the monitoring areas, nothing of Settings.
     const entries = await menuEntries(page, phone);
-    expect(entries).toContain("Logs");
+    expect(entries).toContain("Explore");
     expect(entries).toContain("Databases");
     expect(entries).not.toContain("Users");
     expect(entries).not.toContain("Settings");
@@ -104,7 +104,8 @@ test.describe("Teams and access (VEY-134, ADR 0047)", () => {
     await page.goto("/");
 
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    expect(await menuEntries(page, phone)).toEqual(["Overview", "Logs", "Incidents", "Issues", "Alerts"]);
+    // Incidents, Issues, and Alerts are the Overview's tabs, Logs is Explore (ADR 0058).
+    expect(await menuEntries(page, phone)).toEqual(["Overview", "Explore"]);
     // Support keeps Ana to the Simple view: the toggle is not there.
     await expect(page.getByRole("button", { name: /^(Simple|Advanced) view$/ })).toHaveCount(0);
     await expect(page.getByRole("group", { name: "View" })).toHaveCount(0);
@@ -114,7 +115,7 @@ test.describe("Teams and access (VEY-134, ADR 0047)", () => {
     const home = /:\d+\/(\?[^/]*)?$/;
     await page.goto("/users");
     await expect(page).toHaveURL(home);
-    await page.goto("/traces");
+    await page.goto("/explore/traces");
     await expect(page).toHaveURL(home);
   });
 
@@ -135,11 +136,11 @@ test.describe("Teams and access (VEY-134, ADR 0047)", () => {
 
   test("a person whose teams hide log bodies sees them hidden and cannot search their text", async ({ page }) => {
     await answerApi(page, { as: "hidden" });
-    await page.goto("/logs");
+    await page.goto("/explore/logs");
 
     // Console's query bar keeps its terms, but says the words of the message are not searched.
-    const events = page.getByRole("region", { name: "Events" });
-    await expect(events.getByText("hidden for your teams").first()).toBeVisible();
+    // The lines show in Simple and Advanced alike, their messages hidden.
+    await expect(page.locator(".cn-events-table").getByText("hidden for your teams").first()).toBeVisible();
     await expect(page.getByText("Your teams hide log message bodies, so searching their text is off.")).toBeVisible();
     await expect(page.getByRole("button", { name: "+ Attribute" })).toHaveCount(0);
     expect(await scrollsSideways(page)).toBe(false);
@@ -147,7 +148,7 @@ test.describe("Teams and access (VEY-134, ADR 0047)", () => {
 
   test("Forecast's message search is off for a person whose teams hide log bodies", async ({ page }) => {
     await answerApi(page, { as: "hidden", look: "forecast" });
-    await page.goto("/logs");
+    await page.goto("/explore/logs");
     await expect(page.locator(".log-message").first()).toHaveText("hidden for your teams");
     const search = page.getByRole("searchbox", { name: "Search messages" });
     await expect(search).toBeDisabled();
@@ -163,7 +164,7 @@ test.describe("Teams and access (VEY-134, ADR 0047)", () => {
     await page.getByRole("button", { name: "View as Marco" }).click();
     await expect(page.getByRole("region", { name: "Preview" })).toBeVisible();
 
-    await page.goto("/logs");
+    await page.goto("/explore/logs");
     await expect(page.getByRole("button", { name: /^View:/ })).toBeVisible();
     await expect(page.getByRole("button", { name: "Save view" })).toHaveCount(0);
   });

@@ -153,8 +153,8 @@ export function BrowserApps() {
           <div className="monitor-main">
             <b>{app.name}</b>
             <span className="monitor-meta">
-              <Link to={`/metrics/services/${encodeURIComponent(app.service)}`}>{app.service}</Link> · {app.environment}{" "}
-              · key {app.displayPrefix}… · {app.origins.join(", ")}
+              <Link to={`/services/${encodeURIComponent(app.service)}`}>{app.service}</Link> · {app.environment} · key{" "}
+              {app.displayPrefix}… · {app.origins.join(", ")}
             </span>
             <span className="monitor-meta">
               {count(app.visitorRecordsPerMinute)} records a minute per visitor · {count(app.appRecordsPerMinute)} for

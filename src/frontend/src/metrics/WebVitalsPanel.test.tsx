@@ -1,4 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type * as client from "../api/client";
@@ -49,13 +50,17 @@ describe("WebVitalsPanel", () => {
   });
 
   it("lists each page with its vitals in Advanced, leaving out what it did not send", async () => {
-    render(<WebVitalsPanel service="shop-web" environment={null} range="1h" advanced />);
+    render(
+      <MemoryRouter>
+        <WebVitalsPanel service="shop-web" environment={null} range="1h" advanced />
+      </MemoryRouter>,
+    );
 
     const row = await screen.findByRole("row", { name: /\/vehicles\/\{id\}/ });
     const cells = within(row)
       .getAllByRole("cell")
       .map((cell) => cell.textContent);
-    expect(cells).toEqual(["3,100", "2.7 s", "—", "0.02", "—"]);
+    expect(cells).toEqual(["/vehicles/{id}", "3,100", "2.7 s", "—", "0.02", "—"]);
   });
 
   it("shows nothing for a service that sends no vitals", async () => {

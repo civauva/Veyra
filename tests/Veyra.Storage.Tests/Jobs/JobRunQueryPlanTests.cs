@@ -78,6 +78,31 @@ public class JobRunQueryPlanTests(PostgresFixture postgres)
         Assert.All(spans, index => Assert.Contains("trace_id", index, StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task CreateOutcomesCommand_Day_ReadsTheFailedRunsIndexAndEachJobsKeyIndex()
+    {
+        await using var database = await CreateWeekAsync();
+
+        // The failed-job rule's read every 30 seconds (ADR 0059): the day's failed runs find the jobs, and each job's
+        // newest runs, and whether it ran since a time, are read through its key, never the day's every run. The
+        // week of runs stands in for the 30 days the rule asks about.
+        await using var command = JobOutcomeStore.CreateOutcomesCommand(new JobOutcomeQuery(
+            _today.AddHours(-12),
+            _today.AddHours(12),
+            JobSource.Trace,
+            [_import with { Name = "weekly" }],
+            3,
+            _today.AddDays(-6)));
+        var plan = await QueryPlan.ExplainAsync(database, command, _largeTables);
+
+        var failed = plan.Indexes.Where(index => index.Contains("_started_at_source_", StringComparison.Ordinal)).ToList();
+        var keys = plan.Indexes.Where(index => index.Contains("_source_environment_", StringComparison.Ordinal)).ToList();
+        Assert.NotEmpty(failed);
+        Assert.NotEmpty(keys);
+        Assert.Empty(plan.Indexes.Except(failed).Except(keys));
+        Assert.All(failed, index => Assert.Matches("^job_run_2026112[56]_", index));
+    }
+
     /// <summary>A week of daily partitions, five jobs running every ten minutes, analysed.</summary>
     private async Task<NpgsqlDataSource> CreateWeekAsync()
     {

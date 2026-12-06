@@ -39,7 +39,7 @@ internal sealed class IncidentCharts(IMetricSearch search, ILogSearch logs)
         ArgumentNullException.ThrowIfNull(blocks);
         ArgumentNullException.ThrowIfNull(window);
 
-        var lines = MetricWindow.Covering(window.From, window.To, _points);
+        var lines = Lines(window);
         var charts = new List<IncidentChartResponse>();
 
         foreach (var block in blocks)
@@ -61,6 +61,22 @@ internal sealed class IncidentCharts(IMetricSearch search, ILogSearch logs)
         }
 
         return charts;
+    }
+
+    /// <summary>
+    /// The buckets of the charts over an incident's window, by the step rule of the screens (ADR 0022): minutes up to six
+    /// hours, whole hours beyond, so a long incident reads the hourly rollups rather than every 5-minute one (VEY-179).
+    /// </summary>
+    /// <param name="window">The incident's window.</param>
+    /// <returns>The window of the chart lines; its first bucket starts at or before the incident's window.</returns>
+    public static MetricWindow Lines(IncidentWindow window)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+
+        var bucket = MetricWindow.StepFor(window.To - window.From, _points);
+        var start = new DateTimeOffset(window.From.UtcTicks - (window.From.UtcTicks % bucket.Ticks), TimeSpan.Zero);
+
+        return new MetricWindow(MetricSpan.CustomRange, start, window.To, bucket) { From = window.From };
     }
 
     private async Task<List<IncidentChartResponse>> ServiceAsync(

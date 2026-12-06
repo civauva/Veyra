@@ -1,6 +1,6 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type * as client from "../../api/client";
@@ -9,6 +9,7 @@ import type { HistogramBucket } from "../../api/types";
 import { historyItems, historySummary } from "../../alerts/testAlertHistory";
 import { App } from "../../app/App";
 import { SessionProvider } from "../../session/SessionProvider";
+import { expectNoDeadMarks } from "../../ui/instruments";
 import { stormSnapshot } from "../testSnapshots";
 
 vi.mock("../../api/client", async (importOriginal) => {
@@ -55,12 +56,20 @@ function screenSize(width: number, height: number) {
   });
 }
 
+/** The address the router is at, for a test to read after a mark opens. */
+function Where() {
+  const location = useLocation();
+
+  return <p data-testid="address">{`${location.pathname}${location.search}`}</p>;
+}
+
 function renderHome() {
   return render(
     <MemoryRouter initialEntries={["/"]}>
       <SessionProvider>
         <App />
       </SessionProvider>
+      <Where />
     </MemoryRouter>,
   );
 }
@@ -109,7 +118,7 @@ describe("Home on large screens", () => {
     expect(within(services).getAllByRole("listitem")).toHaveLength(8);
     expect(within(services).getByRole("link", { name: /payments-gateway/ })).toHaveAttribute(
       "href",
-      "/logs?service=payments-gateway",
+      "/explore/logs?q=service%3Apayments-gateway",
     );
     expect(within(services).getByRole("link", { name: /payments-gateway/ })).toHaveTextContent("21.6%");
 
@@ -119,7 +128,7 @@ describe("Home on large screens", () => {
       within(hosts)
         .getAllByRole("link")
         .map((link) => link.getAttribute("href")),
-    ).toEqual(["/metrics/hosts/db-01", "/metrics/hosts/web-01"]);
+    ).toEqual(["/hosts/db-01", "/hosts/web-01"]);
 
     // Disks are drawn on their hosts, so there is no separate list of them.
     expect(screen.queryByRole("region", { name: "Disks" })).not.toBeInTheDocument();
@@ -137,8 +146,10 @@ describe("Home on large screens", () => {
     renderHome();
 
     const chart = await screen.findByRole("region", { name: "Last 24 hours" });
-    // A day of hours observed, six expected.
-    expect(within(chart).getAllByRole("listitem")).toHaveLength(30);
+    // A day of hours observed, six expected: each a stacked bar.
+    const plot = within(chart).getByRole("application", { name: /^Records an hour/ });
+    expect(plot.querySelectorAll("[data-mark=bar][data-lead=href]").length).toBeGreaterThan(0);
+    expectNoDeadMarks(chart);
     expect(within(chart).getByText(/the busiest hour ahead is 10:00, 1\.6 times an average hour/)).toBeVisible();
 
     // The month reads its own history, which can arrive after the region is drawn; a slow runner sees it empty first.
@@ -186,7 +197,7 @@ describe("Home on large screens", () => {
     expect(screen.queryByRole("region", { name: "Last 24 hours" })).not.toBeInTheDocument();
   });
 
-  it("charts the full day the API sends and marks the hour that stormed", async () => {
+  it("charts the full day the API sends, tints the hour that stormed, and leads an hour to its logs", async () => {
     screenSize(3840, 2160);
     // The server adds up the day and averages its hours (VEY-68).
     vi.mocked(api.home).mockResolvedValue({
@@ -197,12 +208,29 @@ describe("Home on large screens", () => {
     renderHome();
 
     const chart = await screen.findByRole("region", { name: "Last 24 hours" });
-    const bars = within(chart).getAllByRole("listitem");
-    expect(bars).toHaveLength(30);
-    expect(bars[23]).toHaveAccessibleName("Now: 10,000 records, 5.8% errors");
-    expect(bars[23]).toHaveClass("storm");
-    expect(bars[24]).toHaveAccessibleName("08:00 expected: 1.1× an average hour");
     expect(within(chart).getByText(/240,000 records in the last 24 hours/)).toBeVisible();
+    const plot = within(chart).getByRole("application", { name: /^Records an hour/ });
+
+    // Each hour says its records and errors; the hour of the storm is tinted red and opens its logs in Explore.
+    const bars = plot.querySelectorAll("[data-mark=bar]");
+    expect(bars).toHaveLength(30);
+    const now = bars[23] as Element;
+    expect(now).toHaveAccessibleName("Now: 10,000 records, 5.8% errors. Click to read the logs of that hour");
+    expect(now).toHaveAttribute(
+      "href",
+      "/explore/logs?q=&from=2026-11-07T07%3A00%3A00.000Z&to=2026-11-07T08%3A00%3A00.000Z",
+    );
+    expect(now.querySelector("rect:not(.ins-hit)")?.getAttribute("style")).toContain("--fc-red");
+    expect(bars[22]?.querySelector("rect:not(.ins-hit)")?.getAttribute("style")).not.toContain("--fc-red");
+
+    // The expected hours say what is expected and lead nowhere.
+    fireEvent.focus(plot);
+    // The keyboard starts at the last hour ahead; the first one ahead is five to the left.
+    for (let hour = 0; hour < 5; hour += 1) {
+      fireEvent.keyDown(plot, { key: "ArrowLeft" });
+    }
+    expect(within(plot).getByRole("status")).toHaveTextContent(/^08:00 expected: 1\.1× an average hour/);
+    expect(within(plot).getByRole("status")).not.toHaveTextContent("Enter opens");
   });
 
   it("keeps six hours and now in the strip when the API sends the full day", async () => {

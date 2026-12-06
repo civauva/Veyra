@@ -54,8 +54,14 @@ public static class TimeZones
             midnight = midnight.AddMinutes(30);
         }
 
+        // A zone that turns its clocks back over midnight has it twice; the day starts at the first, whose offset is the
+        // larger one, so that the instants between belong to the day LocalDay names for them.
+        var offset = zone.IsAmbiguousTime(midnight)
+            ? zone.GetAmbiguousTimeOffsets(midnight).Max()
+            : zone.GetUtcOffset(midnight);
+
         // As UTC, the only offset PostgreSQL accepts for timestamptz parameters.
-        return new DateTimeOffset(midnight, zone.GetUtcOffset(midnight)).ToUniversalTime();
+        return new DateTimeOffset(midnight, offset).ToUniversalTime();
     }
 
     /// <summary>The local calendar day of an instant in a zone.</summary>

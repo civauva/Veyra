@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router";
 
 import type { Finding, LiveSession, WaitTerm } from "../../api/types";
 import { formatAmount, formatSeconds } from "../metricFormat";
@@ -18,6 +19,8 @@ export interface SessionPanelProps {
   waits: Record<string, WaitTerm>;
   /** Whether the Advanced view is on. */
   advanced: boolean;
+  /** The address of the session's statement's own page, on the plan it ran; null when it names no statement. */
+  statement?: string | null;
   /** Filters the page. */
   onFilter: (kind: FilterKind, value: string) => void;
   /** Closes the panel. */
@@ -25,10 +28,18 @@ export interface SessionPanelProps {
 }
 
 /**
- * One session of the Live tab in full (ADR 0020): what it does, who it is, its transaction, its statement, and the
- * statement to end it, which a DBA runs. Veyra itself only reads. Escape closes it.
+ * One session of the Live tab in full (ADR 0020): what it does, who it is, its transaction, its statement with a way
+ * to its own page, and the statement to end it, which a DBA runs. Veyra itself only reads. Escape closes it.
  */
-export function SessionPanel({ session, finding, waits, advanced, onFilter, onClose }: SessionPanelProps) {
+export function SessionPanel({
+  session,
+  finding,
+  waits,
+  advanced,
+  statement = null,
+  onFilter,
+  onClose,
+}: SessionPanelProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const [copied, setCopied] = useState<"kill" | "text" | null>(null);
   const term = session.waitType ? waits[session.waitType] : undefined;
@@ -166,6 +177,11 @@ export function SessionPanel({ session, finding, waits, advanced, onFilter, onCl
         <button type="button" className="button small" onClick={() => void copy("kill", `KILL ${session.id};`)}>
           {copied === "kill" ? "Copied" : `Copy KILL ${session.id}`}
         </button>
+        {statement && (
+          <Link className="live-link" to={statement}>
+            Open the statement ›
+          </Link>
+        )}
       </div>
       <p className="faint live-panel-note">
         Veyra only reads. Ending a connection is a DBA&apos;s decision: it rolls back its open transaction.

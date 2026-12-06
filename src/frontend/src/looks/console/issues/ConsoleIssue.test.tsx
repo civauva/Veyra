@@ -1,0 +1,51 @@
+import { render, screen } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type * as client from "../../../api/client";
+import { api } from "../../../api/client";
+import type { Session } from "../../../api/types";
+import { pspIssueDetails } from "../../../issues/testIssues";
+import { SignedIn } from "../../../test/signedIn";
+import { ConsoleIssue } from "./ConsoleIssue";
+
+vi.mock("../../../api/client", async (importOriginal) => {
+  const original = await importOriginal<typeof client>();
+
+  return { ...original, api: { issue: vi.fn(), searchLogs: vi.fn() } };
+});
+
+const viewer: Session = {
+  id: "1",
+  email: "a@example.com",
+  displayName: "Ana",
+  role: "Viewer",
+  timeZone: "UTC",
+  look: { chosen: "console", default: "console", mayChoose: true },
+};
+
+beforeEach(() => {
+  vi.mocked(api.issue).mockResolvedValue(pspIssueDetails);
+  vi.mocked(api.searchLogs).mockResolvedValue({ items: [], nextCursor: null });
+});
+
+describe("ConsoleIssue", () => {
+  it("ConsoleIssue_LinksToItsErrors_KeepTheRangeOfTheAddress", async () => {
+    render(
+      <SignedIn session={viewer}>
+        <MemoryRouter initialEntries={["/issues/42?range=7d"]}>
+          <Routes>
+            <Route path="/issues/:id" element={<ConsoleIssue />} />
+          </Routes>
+        </MemoryRouter>
+      </SignedIn>,
+    );
+
+    const all = await screen.findByRole("link", { name: "Show all →" });
+    const params = new URLSearchParams(all.getAttribute("href")?.split("?")[1]);
+
+    expect(all.getAttribute("href")?.startsWith("/explore/logs?")).toBe(true);
+    expect(params.get("q")).toBe(pspIssueDetails.query);
+    expect(params.get("range")).toBe("7d");
+  });
+});

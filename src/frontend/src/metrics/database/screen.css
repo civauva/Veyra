@@ -1,27 +1,7 @@
 /*
- * A database server's screen (VEY-62): the weather beside its name, tiles that lead
- * somewhere, and the parts they lead to. Colours come from the theme tokens, so light and dark both work.
+ * A database server's screen (VEY-62): tiles that lead somewhere, and the parts they lead to. Colours come from the
+ * theme tokens, so light and dark both work.
  */
-
-.db-title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 12px;
-}
-
-.db-weather {
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.db-weather.warning {
-  color: var(--error-fg);
-}
-
-.db-weather.caution {
-  color: var(--warning-fg);
-}
 
 /* A figure tile that leads somewhere: a button over the whole tile, under its name's row (see live.css). */
 .database-tile.opens {
@@ -55,8 +35,16 @@
   outline-offset: 2px;
 }
 
-tr.db-drill-target:focus {
-  outline-offset: -2px;
+/* A database's name in its row, where a finding or a bar leads; the pulse rounds its corners (VEY-83). */
+.db-hash-target {
+  display: inline-block;
+  border-radius: 4px;
+}
+
+/* A replica's, a database's, or a node's state in a list, red when it is not well. */
+.db-state.bad {
+  color: var(--error-fg);
+  font-weight: 600;
 }
 
 .pg-ring-go {

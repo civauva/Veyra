@@ -1,5 +1,5 @@
-import { useRef } from "react";
-import { Link, useParams, useSearchParams } from "react-router";
+import { useEffect, useRef } from "react";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
 
 import type { ServerMachine } from "../../../api/types";
 import { formatBytes } from "../../../home/homeFormat";
@@ -7,6 +7,7 @@ import { DatabaseScreen } from "../../../metrics/DatabaseScreen";
 import { BlockingTab } from "../../../metrics/database/BlockingTab";
 import { EventsTab } from "../../../metrics/database/EventsTab";
 import { JobsTab } from "../../../metrics/database/JobsTab";
+import { movedTabAddress } from "../../../metrics/database/leads";
 import { LiveTab } from "../../../metrics/database/LiveTab";
 import { blindingGaps, PermissionNotice } from "../../../metrics/database/PermissionNotice";
 import { tabsLeftOut } from "../../../metrics/database/platforms";
@@ -17,15 +18,15 @@ import { ServerTab } from "../../../metrics/database/ServerTab";
 import { StorageTab } from "../../../metrics/database/StorageTab";
 import { useSystemShown } from "../../../metrics/database/SystemFilter";
 import { useWatchMachine } from "../../../metrics/database/useWatchMachine";
+import { WaitsArea } from "../../../metrics/database/WaitsArea";
 import { WatchMachine } from "../../../metrics/database/WatchMachine";
 import { useOpenAlerts } from "../../../metrics/database/useOpenAlerts";
 import { useServerBackups, useServerOverview } from "../../../metrics/database/useServerOverview";
 import { rangeOf } from "../../../metrics/metricRange";
-import { BlockArt } from "../../../ui/BlockArt";
+import { OwnPageOnly, PageRoot, usePageParams } from "../../../ui/embedded";
 import { ScreenBar } from "../../../ui/ScreenBar";
 import { useViewMode } from "../../../ui/ViewToggle";
 import { HiddenPanels, PanelsToggle, useEmptyPanels } from "../../../session/EmptyPanels";
-import { ConsoleIcon, type ConsoleIconName } from "../ConsoleIcon";
 import { SqlBackupsTab } from "./SqlBackupsTab";
 import { SqlBlockingTab } from "./SqlBlockingTab";
 import { SqlOverviewTab } from "./SqlOverviewTab";
@@ -33,15 +34,25 @@ import { SqlStorageTab } from "./SqlStorageTab";
 import { productName, timeWords } from "./sqlParts";
 import "./consoleDatabase.css";
 import { IgnoredHere } from "../../../alerts/IgnoredHere";
+import { DependenciesPanel } from "../../../topology/DependenciesPanel";
+import { useShell } from "../../../app/shellContext";
+import { AreaStrip, keepView, ThingLine } from "../../../things/ThingParts";
+import { alertState } from "../../../things/heroState";
+import { ThingHero, type HeroFact } from "../../../things/ThingHero";
+import { useThingSummary } from "../../../things/useThingSummary";
 
-/** Console's tabs of a SQL Server, in the order of reference screenshots 1 and 3. */
+/**
+ * Console's areas of a SQL Server (ADR 0058), in the order of reference screenshots 1 and 3; the strip puts the worst
+ * first. The Overview is the area called Now, at the server's own address.
+ */
 const tabs = [
-  { id: "overview", label: "Overview" },
+  { id: "overview", label: "Now" },
   { id: "blocking", label: "Blocking" },
   { id: "backups", label: "Backups" },
   { id: "storage", label: "Storage" },
   { id: "live", label: "Live" },
   { id: "queries", label: "Queries" },
+  { id: "waits", label: "Waits" },
   { id: "jobs", label: "Jobs" },
   { id: "events", label: "Events" },
   { id: "server", label: "Server" },
@@ -51,21 +62,26 @@ const tabs = [
 type TabId = (typeof tabs)[number]["id"];
 
 /**
- * Console's SQL Server screen (VEY-75, reference screenshots 1, 3, and 8): the machine in the header, then Overview,
- * Blocking, Backups, and Storage drawn from one overview read and the backup history (ADR 0025), and the tabs every
- * look shares for Live, Queries, Jobs, Events, and Server. A PostgreSQL server keeps the shared screen. A tab the
+ * Console's SQL Server page (VEY-75, reference screenshots 1, 3, and 8; ADR 0058): the machine in the row, with the
+ * line saying what needs the person and the pin, then the strip of its areas: Now, Blocking, Backups, and Storage drawn
+ * from one overview read and the backup history (ADR 0025), and the areas every look shares for Live, Queries, Waits,
+ * Jobs, Events, and Server. The open area is in the address. A PostgreSQL server keeps the shared screen. A tab the
  * monitoring login may not read says so above it, with the grant that fixes it, instead of claiming all is well (VEY-58).
+ * Advanced ends the Overview with the server's dependencies (VEY-125).
  */
 export function ConsoleDatabase() {
-  const { engine = "" } = useParams();
+  const { engine = "" } = usePageParams();
 
   return isPostgres(engine) ? <DatabaseScreen /> : <SqlServerScreen />;
 }
 
 /** The SQL Server screen itself. */
 function SqlServerScreen() {
-  const { engine = "", server = "" } = useParams();
-  const [params, setParams] = useSearchParams();
+  const { engine = "", server = "", area } = usePageParams();
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const { hash } = useLocation();
+  const { status } = useShell();
   const range = rangeOf(params);
   const [system] = useSystemShown();
   const [mode, setMode] = useViewMode();
@@ -77,47 +93,51 @@ function SqlServerScreen() {
   const { alerts } = useOpenAlerts("database", `${engine} ${server}`);
   const leftOut = tabsLeftOut(overview.data?.machine.platform);
   const shown = tabs.filter((one) => !leftOut?.tabs.includes(one.id));
-  const tab: TabId = shown.find((one) => one.id === params.get("tab"))?.id ?? "overview";
+  // The address names the area; links older than areas name it as their tab.
+  const asked = area ?? params.get("tab");
+  const tab: TabId = shown.find((one) => one.id === asked)?.id ?? "overview";
+  const base = `/databases/${encodeURIComponent(engine)}/${encodeURIComponent(server)}`;
+  const pathOf = (id: string) => (id === "now" || id === "overview" ? base : `${base}/${id}`);
+  // The strip's states follow the open alerts, which the shell's live snapshot counts.
+  const summary = useThingSummary("database", `${engine} ${server}`, null, status.snapshot?.counts);
   const backups = useServerBackups(engine, server, range, system);
   const permissions = usePermissions(engine, server);
   // Admins may watch the server's machine in one click, through the agent already on it (VEY-107).
   const machine = useWatchMachine(server);
   const blind = blindingGaps(permissions, tab).length > 0;
-  const warnings = alerts?.filter((alert) => alert.severity === "Warning").length ?? 0;
-  const open = alerts?.length ?? 0;
+  // A link older than areas names its area as `?tab=`; the address moves to the area's own, so the area's links, Back,
+  // and a shared link all name it the same way (ADR 0058).
+  const moved = movedTabAddress(engine, server, area, params, hash, (one) => tabs.some((known) => known.id === one));
 
+  useEffect(() => {
+    if (moved) {
+      navigate(moved, { replace: true });
+    }
+  }, [moved, navigate]);
+
+  /** Opens an area, keeping the view, with the moment Live opens at when given. */
   function go(next: TabId, extra: Record<string, string | null> = {}) {
-    setParams(
-      (current) => {
-        const changed = new URLSearchParams(current);
+    const changed = new URLSearchParams(params);
 
-        if (next === "overview") {
-          changed.delete("tab");
-        } else {
-          changed.set("tab", next);
-        }
+    changed.delete("tab");
+    Object.entries(extra).forEach(([key, value]) => (value === null ? changed.delete(key) : changed.set(key, value)));
 
-        Object.entries(extra).forEach(([key, value]) =>
-          value === null ? changed.delete(key) : changed.set(key, value),
-        );
+    const query = changed.toString();
 
-        return changed;
-      },
-      { replace: true },
-    );
+    navigate(`${pathOf(next)}${query ? `?${query}` : ""}`);
   }
 
   return (
-    <main ref={page} className="cn-screen sq" data-view={mode} data-panels={panels}>
+    <PageRoot ref={page} className="cn-screen sq" data-view={mode} data-panels={panels}>
       <ScreenBar
         trail={[
-          { label: "Databases", to: "/resources/databases" },
+          { label: "Databases", to: "/databases" },
           // The open tab ends the trail, and the server's name leads back to its overview (VEY-83).
           tab === "overview"
             ? { label: server }
             : {
                 label: server,
-                to: `/metrics/databases/${encodeURIComponent(engine)}/${encodeURIComponent(server)}`,
+                to: keepView(base, params),
               },
           ...(tab === "overview" ? [] : [{ label: tabs.find((one) => one.id === tab)?.label ?? tab }]),
         ]}
@@ -125,50 +145,27 @@ function SqlServerScreen() {
       >
         <PanelsToggle />
       </ScreenBar>
-      {/* The server's card (VEY-88): its picture lit in its state, its name and state, and its facts with icons. */}
-      <div className="sq-hero">
-        <BlockArt kind="database" tone={!alerts || open === 0 ? "ok" : warnings > 0 ? "bad" : "warn"} />
-        <div className="sq-hero-text">
-          <h1>
-            {server}
-            {alerts &&
-              (open === 0 ? (
-                <span className="cn-pill ok">
-                  <ConsoleIcon name="check" size={11} />
-                  Healthy
-                </span>
-              ) : (
-                // The server's open alerts, each with what it means and how to fix it (VEY-83).
-                <Link
-                  className={warnings > 0 ? "cn-pill bad" : "cn-pill warn"}
-                  to={`/alerts?${new URLSearchParams({ state: "open", q: server }).toString()}`}
-                >
-                  {`${warnings > 0 ? "Warning" : "Caution"} · ${open} open`}
-                </Link>
-              ))}
-          </h1>
-          {overview.data && <MachineFacts machine={overview.data.machine} />}
-        </div>
-        <Link className="cn-button sq-monitoring" to="/settings?section=Databases">
-          <ConsoleIcon name="settings" />
-          Monitoring settings
-        </Link>
-      </div>
+      <OwnPageOnly>
+        {/* The server's card (VEY-88), the header every kind now wears (VEY-192). */}
+        <ThingHero
+          kind="database"
+          name={server}
+          state={alertState(alerts, server)}
+          pin={`database::${engine} ${server}`}
+          line={summary && <ThingLine summary={summary} pathOf={pathOf} />}
+          facts={overview.data ? machineFacts(overview.data.machine) : []}
+          actions={[{ label: "Monitoring settings", icon: "settings", to: "/settings?section=Databases" }]}
+        />
 
-      <WatchMachine state={machine} />
+        <WatchMachine state={machine} />
 
-      <nav className="cn-tabs sq-tabs" aria-label="Server">
-        {shown.map((one) => (
-          <button
-            key={one.id}
-            type="button"
-            aria-current={tab === one.id ? "page" : undefined}
-            onClick={() => go(one.id)}
-          >
-            {one.label}
-          </button>
-        ))}
-      </nav>
+        <AreaStrip
+          areas={shown.map((one) => ({ id: one.id === "overview" ? "now" : one.id, label: one.label }))}
+          open={tab === "overview" ? "now" : tab}
+          summary={summary}
+          pathOf={pathOf}
+        />
+      </OwnPageOnly>
 
       {overview.error && (
         <p className="cn-error" role="alert">
@@ -180,18 +177,17 @@ function SqlServerScreen() {
       {tab === "overview" && <IgnoredHere kind="database" name={`${engine} ${server}`} className="advanced-only" />}
 
       {tab === "overview" && overview.data && (
-        <SqlOverviewTab overview={overview.data} backups={backups.data} alerts={alerts} onTab={(next) => go(next)} />
+        <SqlOverviewTab overview={overview.data} backups={backups.data} alerts={alerts} />
+      )}
+      {/* Who calls the server and what breaks if it fails (VEY-125); the overview read names no environment. */}
+      {tab === "overview" && advanced && overview.data && (
+        <DependenciesPanel id={`database::${engine} ${server}`} name={server} environment={null} />
       )}
       {tab === "blocking" && overview.data && (
         <>
-          <SqlBlockingTab overview={overview.data} onLive={() => go("live")} />
-          <BlockingTab
-            engine={engine}
-            server={server}
-            range={range}
-            advanced={advanced}
-            onMoment={(at) => go("live", { at })}
-          />
+          <SqlBlockingTab overview={overview.data} />
+          {/* The episodes and deadlocks of the range are its history, read only for Advanced (ADR 0058). */}
+          {advanced && <BlockingTab engine={engine} server={server} range={range} advanced={advanced} />}
         </>
       )}
       {tab === "backups" && (
@@ -214,19 +210,22 @@ function SqlServerScreen() {
         />
       )}
       {tab === "queries" && <QueriesTab engine={engine} server={server} range={range} advanced={advanced} />}
+      {tab === "waits" && <WaitsArea engine={engine} server={server} range={range} advanced={advanced} />}
       {tab === "jobs" && <JobsTab engine={engine} server={server} advanced={advanced} blind={blind} />}
       {tab === "events" && <EventsTab engine={engine} server={server} range={range} advanced={advanced} />}
       {tab === "server" && (
         <ServerTab engine={engine} server={server} range={range} advanced={advanced} blind={blind} />
       )}
       <HiddenPanels root={page} />
-    </main>
+    </PageRoot>
   );
 }
 
-/** The instance and its machine in one line, as the reference's header: version, edition, OS, CPUs, memory, uptime. */
-function MachineFacts({ machine }: { machine: ServerMachine }) {
-  // The engine, the machine, its size, and how long it has run; the edition and the databases are for Advanced.
+/**
+ * The instance and its machine as the header's facts, as the reference's header: version, OS, CPUs, memory, and
+ * uptime; the edition and the databases are for Advanced.
+ */
+function machineFacts(machine: ServerMachine): HeroFact[] {
   const os =
     machine.osName && [machine.osName, machine.osRelease && `(${machine.osRelease})`].filter(Boolean).join(" ");
   const size = [
@@ -235,29 +234,17 @@ function MachineFacts({ machine }: { machine: ServerMachine }) {
   ]
     .filter(Boolean)
     .join(" · ");
-  const facts: { icon: ConsoleIconName; text: string | false | null | undefined; advanced?: boolean }[] = [
-    { icon: "database", text: machine.version && productName(machine.version, machine.updateLevel) },
-    { icon: "monitor", text: os },
-    { icon: "cpu", text: size },
-    { icon: "clock", text: machine.uptimeSeconds !== null && `Up ${timeWords(machine.uptimeSeconds)}` },
-    { icon: "layers", text: machine.edition, advanced: true },
+
+  return [
+    { icon: "database", text: machine.version ? productName(machine.version, machine.updateLevel) : null },
+    { icon: "monitor", text: os || null },
+    { icon: "cpu", text: size || null },
+    { icon: "clock", text: machine.uptimeSeconds === null ? null : `Up ${timeWords(machine.uptimeSeconds)}` },
+    { icon: "layers", text: machine.edition || null, advanced: true },
     {
       icon: "archive",
       text: `${machine.databases} ${machine.databases === 1 ? "database" : "databases"}`,
       advanced: true,
     },
   ];
-
-  return (
-    <ul className="sq-hero-facts">
-      {facts
-        .filter((fact) => typeof fact.text === "string" && fact.text.length > 0)
-        .map((fact) => (
-          <li key={fact.icon} className={fact.advanced ? "advanced-only" : undefined}>
-            <ConsoleIcon name={fact.icon} size={15} />
-            {fact.text}
-          </li>
-        ))}
-    </ul>
-  );
 }

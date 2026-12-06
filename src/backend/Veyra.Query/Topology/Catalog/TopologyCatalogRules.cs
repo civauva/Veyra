@@ -14,6 +14,18 @@ internal static class TopologyCatalogRules
     /// <summary>How much a block or system may matter.</summary>
     public static readonly string[] Criticalities = ["critical", "normal", "low"];
 
+    /// <summary>The narrowest a block's card may be, its own width on the map (VEY-169).</summary>
+    public const double LeastWidth = 128;
+
+    /// <summary>The widest a block's card may be.</summary>
+    public const double MostWidth = 480;
+
+    /// <summary>The lowest a block's card may be, its own height on the map.</summary>
+    public const double LeastHeight = 62;
+
+    /// <summary>The highest a block's card may be.</summary>
+    public const double MostHeight = 240;
+
     private const int _maxName = 100;
     private const int _maxNote = 500;
     private const int _maxSystems = 200;
@@ -77,6 +89,11 @@ internal static class TopologyCatalogRules
             if (node.Pinned is { } pin && (!double.IsFinite(pin.X) || !double.IsFinite(pin.Y)))
             {
                 return $"The block {node.Id} is pinned outside the map.";
+            }
+
+            if (node.Size is { } size && !(size.Width is >= LeastWidth and <= MostWidth && size.Height is >= LeastHeight and <= MostHeight))
+            {
+                return $"A block's card is {LeastWidth:0} to {MostWidth:0} wide and {LeastHeight:0} to {MostHeight:0} high.";
             }
         }
 

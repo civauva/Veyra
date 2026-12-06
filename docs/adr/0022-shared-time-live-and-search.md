@@ -1,7 +1,7 @@
 # 0022. One time range, live updates, search across signals, and resource lists
 
 Date: 2026-11-26
-Status: Accepted
+Status: Accepted; its Resources menu superseded by [0058](0058-navigation-by-things-and-areas.md)
 
 ## Context
 

@@ -23,7 +23,7 @@ test.describe("Issues (VEY-98, ADR 0036)", () => {
   test("opens an issue with its stack trace and latest errors, and resolves it", async ({ page }) => {
     await answerApi(page, { look: "console" });
     await page.goto("/issues");
-    await page.getByRole("link", { name: /TimeoutException: The PSP did not answer/ }).click();
+    await page.getByRole("link", { name: /^TimeoutException: The PSP did not answer within <n> ms$/ }).click();
 
     await expect(page.getByRole("heading", { level: 1 })).toContainText("TimeoutException");
     await expect(page.getByText("Came back")).toContainText("in 2.4.1 after it was resolved in 2.4.0");
@@ -47,6 +47,8 @@ test.describe("Issues (VEY-98, ADR 0036)", () => {
     await answerApi(page, { look: "forecast" });
     await page.goto("/issues");
 
-    await expect(page.getByRole("link", { name: /TimeoutException: The PSP did not answer/ })).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: /^TimeoutException: The PSP did not answer within <n> ms$/ }),
+    ).toBeVisible();
   });
 });

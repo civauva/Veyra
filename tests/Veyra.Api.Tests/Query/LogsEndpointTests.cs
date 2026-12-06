@@ -187,6 +187,28 @@ public class LogsEndpointTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task GetCount_Query_CountsWhatTheHistogramCounts()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        var now = DateTimeOffset.UtcNow;
+        await WriteAsync(
+            factory,
+            Record(now.AddMinutes(-3), "request timed out", LogSeverity.Error),
+            Record(now.AddMinutes(-2), "request timed out", LogSeverity.Information),
+            Record(now.AddMinutes(-1), "all fine", LogSeverity.Error));
+        var q = Uri.EscapeDataString("level>=warning");
+
+        var count = await admin.GetFromJsonAsync<JsonElement>($"/api/v1/logs/count?q={q}");
+        var summary = await admin.GetFromJsonAsync<Summary>($"/api/v1/logs/summary?q={q}");
+
+        // Explore's Logs tab (ADR 0058): the total its own histogram reads, with no bound.
+        Assert.Equal(2, count.GetProperty("count").GetInt64());
+        Assert.Equal(summary!.Total, count.GetProperty("count").GetInt64());
+        Assert.False(count.GetProperty("more").GetBoolean());
+    }
+
+    [Fact]
     public async Task GetLogs_HostAndLevel_TakeAnyOfTheirValues()
     {
         await using var factory = await VeyraApiFactory.CreateAsync(postgres);

@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,6 +7,7 @@ import type * as client from "../../api/client";
 import { api } from "../../api/client";
 import { App } from "../../app/App";
 import { SessionProvider } from "../../session/SessionProvider";
+import { expectNoDeadMarks } from "../../ui/instruments";
 import { overviewWithPostgres, postgresMetrics } from "../testMetrics";
 
 vi.mock("../../api/client", async (importOriginal) => {
@@ -24,6 +25,7 @@ vi.mock("../../api/client", async (importOriginal) => {
       alerts: vi.fn(),
       databaseLive: vi.fn(),
       databasePermissions: vi.fn(),
+      topology: vi.fn(),
     },
   };
 });
@@ -37,7 +39,7 @@ const viewer = {
   look: { chosen: null, default: "forecast", mayChoose: true },
 };
 
-const path = "/metrics/databases/postgresql/pg-main";
+const path = "/databases/postgresql/pg-main";
 
 function renderAt(where: string) {
   return render(
@@ -55,6 +57,8 @@ beforeEach(() => {
   vi.mocked(api.alerts).mockResolvedValue({ items: [], next: null });
   vi.mocked(api.metricsOverview).mockResolvedValue(overviewWithPostgres);
   vi.mocked(api.databaseMetrics).mockResolvedValue(postgresMetrics);
+  // The Advanced overview's dependencies (VEY-125) are not what these tests are about.
+  vi.mocked(api.topology).mockReturnValue(new Promise(() => {}));
   vi.mocked(api.databaseLive).mockReturnValue(new Promise(() => {}));
   vi.mocked(api.databasePermissions).mockReturnValue(new Promise(() => {}));
 });
@@ -74,7 +78,10 @@ describe("PostgreSQL server screen", () => {
     await user.click(within(card).getByRole("link"));
 
     expect(await screen.findByRole("heading", { level: 1, name: "pg-main" })).toBeVisible();
-    expect(api.databaseMetrics).toHaveBeenCalledWith("postgresql", "pg-main", "24h", false, expect.anything());
+    // The heading shows before the screen asks for its figures, so a slow machine would check too early.
+    await waitFor(() =>
+      expect(api.databaseMetrics).toHaveBeenCalledWith("postgresql", "pg-main", "24h", false, expect.anything()),
+    );
   });
 
   it("opens on its Overview, offers only its own tabs, and never asks SQL Server's agent", async () => {
@@ -98,17 +105,49 @@ describe("PostgreSQL server screen", () => {
     expect(api.databasePermissions).not.toHaveBeenCalled();
   });
 
-  it("charts connections against the maximum and transactions in the Advanced view", async () => {
-    localStorage.setItem("veyra.view", "advanced");
-    renderAt(path);
+  it("leads the wraparound ring to the oldest database's row on the Databases tab, and pulses it", async () => {
+    const user = userEvent.setup();
+    renderAt(`${path}?range=7d`);
 
-    expect(await screen.findByRole("region", { name: "Connections" })).toBeVisible();
-    expect(screen.getByRole("region", { name: "Transactions" })).toBeVisible();
+    const now = await screen.findByRole("region", { name: "Now" });
+    const go = within(now).getByRole("link", { name: "See shop and the other databases" });
+    expect(go).toHaveAttribute("href", "/databases/postgresql/pg-main/databases?range=7d#database-row-shop");
+
+    await user.click(go);
+
+    const tabs = screen.getByRole("navigation", { name: "Server views" });
+    expect(within(tabs).getByRole("button", { name: "Databases" })).toHaveAttribute("aria-current", "page");
+    await waitFor(() => expect(document.getElementById("database-row-shop")).toHaveClass("pulse-once"));
   });
 
-  it("lists each database with its size and wraparound, and the tables with the most dead rows", async () => {
+  it("charts connections against the maximum and transactions in the Advanced view, the figures leading there", async () => {
     const user = userEvent.setup();
+    localStorage.setItem("veyra.view", "advanced");
+    const { container } = renderAt(path);
+
+    const connections = await screen.findByRole("region", { name: "Connections" });
+    expect(within(connections).getByRole("application", { name: /^Connections: use the arrow keys/ })).toBeVisible();
+    const transactions = screen.getByRole("region", { name: "Transactions" });
+
+    await user.click(screen.getByRole("button", { name: "Commits: 631. See them over the range" }));
+
+    expect(transactions).toHaveFocus();
+    expect(transactions).toHaveClass("pulse-once");
+    // PostgreSQL has no Live area, so a moment of its charts shows its values and opens nothing.
+    expectNoDeadMarks(container);
+  });
+
+  it("leaves the figures plain in the Simple view, where no chart is behind them", async () => {
     renderAt(path);
+
+    const now = await screen.findByRole("region", { name: "Now" });
+    expect(within(now).getByText("Commits")).toBeVisible();
+    expect(within(now).queryByRole("button", { name: /^Commits:/ })).not.toBeInTheDocument();
+  });
+
+  it("lists each database with its size and wraparound, and ranks the tables with the most dead rows", async () => {
+    const user = userEvent.setup();
+    const { container } = renderAt(path);
 
     await user.click(await screen.findByRole("button", { name: "Databases" }));
 
@@ -116,16 +155,29 @@ describe("PostgreSQL server screen", () => {
     const shop = within(databases).getByRole("row", { name: /^shop / });
     expect(shop).toHaveTextContent("384 GB");
     expect(shop).toHaveTextContent("+2.9 GB");
-    expect(within(shop).getByRole("meter", { name: "Transaction ID age of shop" })).toHaveAttribute(
-      "aria-valuenow",
-      "52",
-    );
+    expect(shop).toHaveTextContent("52%");
     expect(shop).toHaveTextContent("7.5%");
 
+    // The server ranks the tables by dead rows; each bar leads to its database in the list above.
     const tables = screen.getByRole("region", { name: "Dead rows" });
-    const carts = within(tables).getByRole("row", { name: /carts/ });
-    expect(carts).toHaveTextContent("2.8M");
-    expect(carts).toHaveTextContent("70%");
-    expect(within(tables).getAllByRole("row")).toHaveLength(4);
+    const carts = within(tables).getByRole("link", { name: /^public\.carts: 2\.8M\. Click to see shop in the list/ });
+    expect(carts).toHaveAttribute("href", "/databases/postgresql/pg-main/storage#database-row-shop");
+    expect(within(tables).getAllByRole("link")).toHaveLength(3);
+    expect(within(tables).queryByRole("table")).not.toBeInTheDocument();
+    expectNoDeadMarks(container);
+  });
+
+  it("adds the transaction ID age of each database and every dead-row figure in the Advanced view", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    const { container } = renderAt(`${path}?tab=databases`);
+
+    const age = await screen.findByRole("region", { name: "Transaction ID age" });
+    expect(within(age).getByRole("link", { name: /^shop: 52%\. Click to see shop in the list/ })).toBeVisible();
+
+    const tables = within(screen.getByRole("region", { name: "Dead rows" })).getByRole("table", {
+      name: "Tables with dead rows",
+    });
+    expect(within(tables).getByRole("row", { name: /carts/ })).toHaveTextContent("1.2M");
+    expectNoDeadMarks(container);
   });
 });

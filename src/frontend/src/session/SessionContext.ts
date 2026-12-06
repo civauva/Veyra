@@ -46,6 +46,15 @@ export interface SessionValue {
    */
   setShowEmptyPanels(showEmpty: boolean): Promise<void>;
   /**
+   * Pins a thing to the person's menu, or takes it off (ADR 0058). The menu changes at once and goes back if the
+   * server refuses, as it does an eleventh pin; the ApiError is thrown for the page to say why. During View as the pins
+   * last for the preview.
+   *
+   * @param id - The thing's id, `kind:environment:name`.
+   * @param pinned - True to pin it, false to take it off.
+   */
+  setPinned(id: string, pinned: boolean): Promise<void>;
+  /**
    * Starts a read-only preview as another person (ADR 0047): the session becomes theirs, so the whole app renders as
    * they see it. Throws an ApiError the screen can show.
    *

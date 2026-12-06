@@ -217,8 +217,8 @@ Account page's Times section, or the browser's until they pick one. The account 
 this browser. Column heads and captions name the zone, hovering a log record's time shows it in UTC, and copied
 records and exports keep UTC instants. The alert summary's days start at the person's midnight.
 
-Every screen works on desktop, tablet, and phone, in light and dark themes, and with the keyboard. In the Log
-Explorer the arrow keys move the selection and Escape closes the record or the filter sheet.
+Every screen works on desktop, wide desktop, tablet, and phone, in light and dark themes, and with the keyboard. In the
+Log Explorer the arrow keys move the selection and Escape closes the record or the filter sheet.
 
 A chart fills its tile: `metrics/LineChart.tsx` takes the tile's width and height, with its `height` as the least, so a
 tile made taller by its row has no empty band below the chart, and its labels stay inside the plot. A range without
@@ -232,6 +232,16 @@ tall as its content. Its tables and Needs attention measure the room below their
 and ask the server for as many rows as fit, never fewer than what fits a laptop: the services and hosts lists by
 their `limit`, the databases and pipelines by the Overview read's `databases` and `pipelines`. They do not ask for
 fewer when the window shrinks; the screen then scrolls.
+
+The Overview opens in one go (VEY-171): nothing on the page moves while its parts arrive, and every read is made once.
+The shell settles the environment before a screen reads (`status.settled`, `app/useShellStatus.ts`): a person's
+choice, or the default worked out on the last visit and kept in the browser; only a browser's first visit waits for
+one home snapshot. The person's board is kept in the browser too (`overview/useOverviewLayout.ts`), so a later visit
+draws it at once; a first visit waits for it instead of drawing Veyra's board and swapping it. The board is laid out
+out of sight until its first reads answer, the Overview read, the first page of each list on it, and the snapshot for
+Needs attention, then shown at once, with the busy box over it meanwhile and at most three seconds' wait. The
+sidebar's foot holds the places of its agents' and version lines until they arrive. `e2e/overview-load.spec.ts`
+answers every read a quarter of a second late and checks there is no layout shift and no read made twice.
 
 Tiles drill in (VEY-82): every figure, chart, and row that has more behind it opens it, keeping the range
 (`time/carryTime.ts`). A tile's name is its link or button, stretched over the whole tile by a `::after` above the
@@ -273,6 +283,12 @@ The brand comes from the kit in `marketing/brand-kit` (VEY-92):
 - **The mark.** `ui/BrandMark.tsx` draws the signal ribbon and the rounded wordmark from the kit's own paths
   (`ui/brandPaths.ts`). The `lockup` variant is for a sidebar and the sign-in card; the `mark` variant is the ribbon
   alone, for a narrow sidebar or a phone's top bar. The wordmark takes the text colour.
+- **The mark at work.** While a screen or a panel waits on a read, it shows the busy box (`ui/BusyBox.tsx`, VEY-170):
+  the mark with a signal travelling along it (`ui/PulseMark.tsx`), "Please wait", what is starting, and its steps
+  with their seconds, or one line counting the seconds. `page` is a card in the middle of the screen; `inline` is the
+  small mark beside the message in a panel. It fades in after 400 ms, so a quick read never flashes it, and it is a
+  polite status from the start. With reduced motion the mark stands still in full colour. Use it, not a plain
+  "Reading…" line, wherever a screen or panel waits; a test that looks for another status names it by its words.
 - **Icons and tagline.** `public/` holds the favicons, the app icons, and the web manifest; `public/brand/` holds the
   tagline the sign-in card shows, in one artwork per theme.
 - **Colours.** Console's colours are the brand's: navy `#0B1525` and ink `#131D2C` with cyan `#05D8F4` in the dark,
@@ -413,9 +429,10 @@ src/
   test/       Vitest setup
   traces/     Traces screens: trace list with the duration chart, trace view with the waterfall and span panel
   twofactor/  shared two-factor parts: QR code, code field, setup steps, recovery codes
-  ui/         pieces every look and feature uses: HelpTip, ScreenBar, ViewToggle, CommandBlock, BrandMark, NavIcon
+  ui/         pieces every look and feature uses: HelpTip, ScreenBar, ViewToggle, CommandBlock, BrandMark, NavIcon,
+              BusyBox, PulseMark
   users/      Users screen: security strip, role bar, badges, person panel, add user, reset password
-e2e/          Playwright tests, run at desktop, tablet, and phone sizes
+e2e/          Playwright tests, run at desktop, wide (2560 x 1440), tablet, and phone sizes
 scripts/      checks that ESLint does not cover, run by npm run lint
 ```
 

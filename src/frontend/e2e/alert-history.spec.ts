@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { openDiskFilling, resolvedLatency } from "../src/alerts/testAlerts";
 import { answerApi } from "./api";
+import { onDesktop } from "./sizes";
 
 /** Whether the page, or the screen's own scrolling area, is wider than the window. */
 async function scrollsSideways(page: Page): Promise<boolean> {
@@ -33,7 +34,7 @@ test.describe("Alerts screen", () => {
     const list = await page.getByRole("region", { name: "Alert list" }).boundingBox();
     const rules = await page.getByRole("complementary", { name: "Built-in rules" }).boundingBox();
 
-    if (testInfo.project.name === "desktop") {
+    if (onDesktop(testInfo)) {
       // The rules stand beside the list.
       expect(rules?.x ?? 0).toBeGreaterThan((list?.x ?? 0) + (list?.width ?? 0));
     } else {
@@ -86,6 +87,27 @@ test.describe("Alerts screen", () => {
     await expect(page.getByRole("button", { name: /^Resolved/ })).toHaveAttribute("aria-pressed", "true");
   });
 
+  test("opens a day's alerts from the weather log and clears the pick with its chip", async ({ page }) => {
+    await answerApi(page, { look: "forecast" });
+    await page.goto("/alerts");
+
+    const log = page.getByRole("region", { name: "Weather log · last 30 days" });
+    const day = log.getByRole("link", { name: /Click to list that day's alerts/ }).last();
+    const asked = page.waitForRequest(
+      (request) => request.url().includes("/api/v1/alerts?") && /[?&]day=\d{4}-\d{2}-\d{2}/.test(request.url()),
+    );
+    await day.click();
+    await asked;
+    await expect(page).toHaveURL(/[?&]day=\d{4}-\d{2}-\d{2}/);
+
+    const chip = page.getByRole("button", { name: /^Clear the pick/ }).first();
+    await expect(chip).toBeVisible();
+    expect(await scrollsSideways(page)).toBe(false);
+
+    await chip.click();
+    await expect(page).not.toHaveURL(/day=/);
+  });
+
   test("leads from a row to the alert's details and back", async ({ page }) => {
     await answerApi(page, { look: "forecast" });
     await page.goto("/alerts");
@@ -126,12 +148,12 @@ test.describe("Metric alert details", () => {
     await page.goto(`/alerts/${openDiskFilling.id}`);
 
     await expect(page.getByRole("heading", { level: 1, name: "Disk / on web-01 is full in 9 days" })).toBeVisible();
-    await expect(page.getByRole("img", { name: /full on Nov 19/ })).toBeVisible();
+    await expect(page.getByRole("img", { name: /^Disk \/ in use: in use/ })).toBeVisible();
     await expect(page.getByRole("region", { name: "Disks of web-01" }).getByRole("listitem")).toHaveCount(3);
     expect(await scrollsSideways(page)).toBe(false);
 
-    const chart = await page.locator(".rate-chart svg").boundingBox();
-    const panel = await page.locator(".alert-chart").boundingBox();
+    const chart = await page.locator(".alert-chart [data-instrument] svg").first().boundingBox();
+    const panel = await page.locator(".alert-chart").first().boundingBox();
     expect(chart?.width ?? 0).toBeGreaterThan((panel?.width ?? 0) - 60);
   });
 
@@ -140,7 +162,7 @@ test.describe("Metric alert details", () => {
     await page.goto(`/alerts/${resolvedLatency.id}`);
 
     await expect(page.getByRole("heading", { level: 1, name: "checkout-web is back to p95 420 ms" })).toBeVisible();
-    await expect(page.getByRole("img", { name: /Request durations of checkout-web/ })).toBeVisible();
+    await expect(page.getByRole("img", { name: /^Request duration: p95/ })).toBeVisible();
     await expect(page.getByRole("table").getByRole("row")).toHaveCount(4);
     await expect(page.locator(".shell")).toHaveClass(/scene-clear/);
     expect(await scrollsSideways(page)).toBe(false);

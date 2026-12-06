@@ -15,6 +15,7 @@ import { HelpTip } from "../ui/HelpTip";
 import { formatClock } from "../logs/format";
 import { defaultFilters, filtersToUrl } from "../logs/logFilters";
 import { formatAge } from "./homeFormat";
+import { exploreWith } from "../explore/exploreAddress";
 
 /** The most alerts listed; the rest are counted, as the shell design asks. */
 const maxListed = 9;
@@ -126,7 +127,10 @@ function AlertSteps({ alert }: { alert: HomeAlert }) {
               <span>See its errors in the Log Explorer</span>
               <Link
                 className="step-button primary"
-                to={`/logs?${filtersToUrl({ ...defaultFilters, minimumSeverity: "Error", services: [alert.name] })}`}
+                to={exploreWith(
+                  "logs",
+                  filtersToUrl({ ...defaultFilters, minimumSeverity: "Error", services: [alert.name] }),
+                )}
               >
                 Open logs
               </Link>
@@ -135,7 +139,14 @@ function AlertSteps({ alert }: { alert: HomeAlert }) {
               <span>What else it logged when it started, {since}</span>
               <Link
                 className="step-button"
-                to={`/logs?${filtersToUrl({ ...defaultFilters, services: [alert.name], around: new Date(alert.since).toISOString() })}`}
+                to={exploreWith(
+                  "logs",
+                  filtersToUrl({
+                    ...defaultFilters,
+                    services: [alert.name],
+                    around: new Date(alert.since).toISOString(),
+                  }),
+                )}
               >
                 ± 1 minute
               </Link>
@@ -145,7 +156,7 @@ function AlertSteps({ alert }: { alert: HomeAlert }) {
         {alert.rule === "latency-p95" && (
           <li>
             <span>Its request durations and routes in Metrics</span>
-            <Link className="step-button primary" to={`/metrics/services/${encodeURIComponent(alert.name)}`}>
+            <Link className="step-button primary" to={`/services/${encodeURIComponent(alert.name)}`}>
               Open metrics
             </Link>
           </li>
@@ -170,7 +181,14 @@ function AlertSteps({ alert }: { alert: HomeAlert }) {
               <span>What it logged when it started, {since}</span>
               <Link
                 className="step-button"
-                to={`/logs?${filtersToUrl({ ...defaultFilters, services: [alert.name], around: new Date(alert.since).toISOString() })}`}
+                to={exploreWith(
+                  "logs",
+                  filtersToUrl({
+                    ...defaultFilters,
+                    services: [alert.name],
+                    around: new Date(alert.since).toISOString(),
+                  }),
+                )}
               >
                 ± 1 minute
               </Link>
@@ -180,7 +198,7 @@ function AlertSteps({ alert }: { alert: HomeAlert }) {
         {alert.kind === "host" && (
           <li>
             <span>See the disks of {alert.name} in Metrics</span>
-            <Link className="step-button primary" to={`/metrics/hosts/${encodeURIComponent(alert.name)}`}>
+            <Link className="step-button primary" to={`/hosts/${encodeURIComponent(alert.name)}`}>
               Open metrics
             </Link>
           </li>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { api } from "../api/client";
-import type { IncidentContext, IncidentDetails, IncidentItem, IncidentState } from "../api/types";
+import type { IncidentContext, IncidentDetails, IncidentItem, IncidentState, IncidentSummary } from "../api/types";
 import { useRefreshEvery } from "../app/shellContext";
 
 /** How often incidents are read again outside a shell. */
@@ -94,6 +94,8 @@ export interface IncidentView {
   details: IncidentDetails | null;
   /** What surrounds it; null before it arrives or when it could not be read. */
   context: IncidentContext | null;
+  /** Its row and strip, the likely cause first (ADR 0058); null before it arrives or when it could not be read. */
+  summary: IncidentSummary | null;
   /** Whether the incident does not exist, or was deleted with its alerts. */
   notFound: boolean;
   /** Why the latest read or change failed, or null. */
@@ -114,6 +116,7 @@ export function useIncident(id: string): IncidentView {
   const refreshMs = useRefreshEvery(ownRefresh);
   const [details, setDetails] = useState<{ id: string; value: IncidentDetails } | null>(null);
   const [context, setContext] = useState<{ id: string; value: IncidentContext } | null>(null);
+  const [summary, setSummary] = useState<{ id: string; value: IncidentSummary } | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -148,6 +151,15 @@ export function useIncident(id: string): IncidentView {
       },
       () => undefined,
     );
+    // The strip is a guide: without it the page still shows the incident.
+    api.incidentSummary(id, controller.signal).then(
+      (value) => {
+        if (!controller.signal.aborted) {
+          setSummary({ id, value });
+        }
+      },
+      () => undefined,
+    );
 
     return () => controller.abort();
   }, [id, tick]);
@@ -178,9 +190,60 @@ export function useIncident(id: string): IncidentView {
   return {
     details: details?.id === id ? details.value : null,
     context: context?.id === id ? context.value : null,
+    summary: summary?.id === id ? summary.value : null,
     notFound,
     error,
     saving,
     setAcknowledged,
   };
+}
+
+/**
+ * The summaries of incidents that a line stands for as a whole, as the Overview's Needs attention (ADR 0058). They are
+ * read again when the set of incidents changes and on the shell's refresh; one that cannot be read is left out, and its
+ * line says less.
+ *
+ * @param ids - The incidents' IDs, in any order.
+ * @returns The summaries read so far, by incident ID.
+ */
+export function useIncidentSummaries(ids: string[]): ReadonlyMap<string, IncidentSummary> {
+  const refreshMs = useRefreshEvery(ownRefresh);
+  const key = [...new Set(ids)].sort().join(",");
+  const [read, setRead] = useState<ReadonlyMap<string, IncidentSummary>>(new Map());
+  const [tick, setTick] = useState(0);
+
+  useEffect(() => {
+    if (!key) {
+      return undefined;
+    }
+
+    const controller = new AbortController();
+
+    void Promise.all(
+      key.split(",").map((id) =>
+        api.incidentSummary(id, controller.signal).then(
+          (value) => value,
+          () => null,
+        ),
+      ),
+    ).then((values) => {
+      if (!controller.signal.aborted) {
+        setRead(new Map(values.flatMap((value) => (value ? [[value.id, value] as const] : []))));
+      }
+    });
+
+    return () => controller.abort();
+  }, [key, tick]);
+
+  useEffect(() => {
+    if (refreshMs === null || !key) {
+      return undefined;
+    }
+
+    const timer = window.setInterval(() => setTick((count) => count + 1), refreshMs);
+
+    return () => window.clearInterval(timer);
+  }, [refreshMs, key]);
+
+  return read;
 }

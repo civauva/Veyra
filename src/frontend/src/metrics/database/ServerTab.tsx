@@ -1,14 +1,20 @@
+import { useState } from "react";
+import { Link, useSearchParams } from "react-router";
+
 import { api } from "../../api/client";
 import { unreadText } from "./unread";
 import type { MetricRange, ServerView } from "../../api/types";
-import { LineChart } from "../LineChart";
+import { TimeChart } from "../../ui/instruments";
 import { formatAmount, formatRate, formatSeconds, formatSpan } from "../metricFormat";
 import { useMetricData } from "../useMetricData";
 import { AvailabilitySection } from "./AvailabilitySection";
 import { ConfigurationSection } from "./ConfigurationSection";
 import { PanelHead } from "./helpNames";
+import { liveAtHref, waitsHref } from "./leads";
+import { seriesOf } from "./series";
 import { FindingItem } from "./StorageTab";
 import { SystemHidden, SystemTag, useSystemShown } from "./SystemFilter";
+import { rangeWindow } from "../metricRange";
 
 /** Props for {@link ServerTab} and {@link WaitTypes}. */
 export interface ServerTabProps {
@@ -92,14 +98,30 @@ export function ServerTab({ engine, server, range, advanced, blind = false }: Se
         )}
       </section>
       <AvailabilitySection engine={engine} server={server} advanced={advanced} />
-      <ConfigurationSection engine={engine} server={server} advanced={advanced} blind={blind} />
-      {advanced && <Figures data={data} />}
+      {/* Configuration is Advanced, and read only there (ADR 0058); its findings are the server's, above. */}
+      {advanced && <ConfigurationSection engine={engine} server={server} advanced={advanced} blind={blind} />}
+      {advanced && <Figures engine={engine} server={server} data={data} />}
     </div>
   );
 }
 
-/** The server's figures now and its CPU over the range. Advanced only. */
-function Figures({ data }: { data: ServerView }) {
+/** Props for {@link Figures}. */
+interface FiguresProps {
+  /** The engine. */
+  engine: string;
+  /** The server. */
+  server: string;
+  /** The server as a whole. */
+  data: ServerView;
+}
+
+/**
+ * The server's figures now and its CPU over the range. Advanced only. A moment of the CPU opens Live as it was then,
+ * so a peak leads to the sessions that made it (ADR 0058). The read takes no step count, so the chart keeps the
+ * server's steps.
+ */
+function Figures({ engine, server, data }: FiguresProps) {
+  const [params] = useSearchParams();
   const share = (value: number | null) => (value === null ? "–" : `${Math.round(value * 100)}%`);
 
   return (
@@ -139,22 +161,33 @@ function Figures({ data }: { data: ServerView }) {
         <dt>Memory dumps</dt>
         <dd>{data.dumpsDay ?? 0} in the last day</dd>
       </dl>
-      <LineChart
+      <TimeChart
         title="CPU"
         format={(value) => `${Math.round(value * 100)}%`}
         max={1}
+        tallest={320}
         series={[
-          { line: data.sqlCpuLine, color: "var(--accent)", name: "SQL Server", filled: true },
-          { line: data.otherCpuLine, color: "var(--warning-fg)", name: "Others" },
+          seriesOf(data.sqlCpuLine, "var(--accent)", { name: "SQL Server", filled: true }),
+          seriesOf(data.otherCpuLine, "var(--warning-fg)", { name: "Others" }),
         ]}
+        moment={(moment) => ({
+          href: liveAtHref(engine, server, moment.at, params),
+          says: "Click to see the sessions at that moment",
+        })}
       />
     </section>
   );
 }
 
-/** The wait types with the most time over the range, each explained, for the Waits tab. */
+/**
+ * The wait types with the most time over the range, each explained, for the Waits tab's Advanced view. Each opens the
+ * heat map above with that type picked over the range, and the statements that waited for it (ADR 0058).
+ */
 export function WaitTypes({ engine, server, range }: ServerTabProps) {
   const { data } = useServer(engine, server, range);
+  const [params] = useSearchParams();
+  // A preset ends now; the moment the list was drawn is near enough, since a pick is kept while it overlaps the map.
+  const [now] = useState(() => Date.now());
 
   if (!data || (data.waits.length === 0 && data.hiddenWaits.count === 0)) {
     return null;
@@ -180,7 +213,12 @@ export function WaitTypes({ engine, server, range }: ServerTabProps) {
             <i aria-hidden="true" />
             <div>
               <b>
-                {wait.term.type} · {wait.term.category} · {formatSeconds(wait.seconds)}
+                <Link
+                  to={waitsHref(engine, server, params, { ...rangeWindow(range, now), types: [wait.term.type] })}
+                  title="Pick it on the heat map, with the statements that waited for it"
+                >
+                  {wait.term.type} · {wait.term.category} · {formatSeconds(wait.seconds)}
+                </Link>
                 {wait.system && <SystemTag />}
               </b>
               <p>

@@ -16,6 +16,7 @@ import type { ShellContext } from "../../../app/shellContext";
 import { windowOf, type TimeChoice } from "../../../app/time";
 import { SessionContext, type SessionValue } from "../../../session/SessionContext";
 import { setDisplayZone } from "../../../time/zone";
+import { expectNoDeadMarks } from "../../../ui/instruments";
 import { ConsoleAlert } from "./ConsoleAlert";
 
 vi.mock("../../../api/client", async (importOriginal) => {
@@ -33,7 +34,7 @@ vi.mock("../../../api/client", async (importOriginal) => {
  */
 function renderInShell(choice: TimeChoice, id = openWarning.id) {
   const shell = {
-    status: { snapshot: null, error: null, environment: null, choose: () => undefined },
+    status: { snapshot: null, error: null, environment: null, settled: true, choose: () => undefined },
     setScene: () => undefined,
     bar: null,
     time: { choice, refreshMs: 30_000, live: false, window: () => windowOf(choice, Date.now()) },
@@ -87,10 +88,16 @@ describe("ConsoleAlert", () => {
     renderAs("Admin");
 
     expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Warning · open");
-    expect(screen.getByText("Rule: Error rate")).toBeVisible();
+    expect(screen.getByText(/^Rule:/)).toHaveTextContent("Rule: Error rate");
+    expect(screen.getAllByRole("link", { name: "Error rate" })[0]).toHaveAttribute("href", "/alerts/rules/error-rate");
     expect(screen.getByRole("link", { name: "Open payments-gateway" })).toHaveAttribute(
       "href",
-      "/metrics/services/payments-gateway",
+      "/services/payments-gateway",
+    );
+    // The thing the alert is about, named in the title, opens its page (ADR 0058).
+    expect(screen.getByRole("link", { name: "payments-gateway" })).toHaveAttribute(
+      "href",
+      "/services/payments-gateway",
     );
     expect(screen.getByRole("link", { name: "Incident INC-42" })).toHaveAttribute("href", "/incidents/inc-42");
     expect(screen.getByRole("link", { name: "Rule settings" })).toHaveAttribute("href", "/settings?section=Rules");
@@ -161,9 +168,9 @@ describe("ConsoleAlert", () => {
     const logs = await screen.findByRole("region", { name: "Logs around this" });
     expect(await within(logs).findByText("Payment declined by PSP: upstream timeout after 1800 ms")).toBeVisible();
     expect(within(logs).getByText("2 of 31")).toBeVisible();
-    expect(within(logs).getByRole("link", { name: "Open in Logs →" })).toHaveAttribute(
+    expect(within(logs).getByRole("link", { name: "Open in Explore →" })).toHaveAttribute(
       "href",
-      `/logs?${new URLSearchParams({
+      `/explore/logs?${new URLSearchParams({
         q: "service:payments-gateway AND level>=warning",
         from: openWarningContext.from,
         to: openWarningContext.to,
@@ -174,6 +181,18 @@ describe("ConsoleAlert", () => {
     expect(within(affected).getByRole("row", { name: /payments-gateway/ })).toHaveTextContent("Warning");
     expect(within(affected).getByRole("row", { name: /orders-db/ })).toHaveTextContent("Caution");
     expect(within(affected).getByRole("row", { name: /web-02/ })).toHaveTextContent("Healthy");
+    expect(
+      within(affected)
+        .getByRole("link", { name: /orders-db/ })
+        .getAttribute("href"),
+    ).toMatch(/^\/databases\//);
+    expect(
+      within(logs)
+        .getAllByRole("link", { name: /Payment declined/ })[0]
+        ?.getAttribute("href"),
+    ).toMatch(/^\/explore\/logs\?q=/);
+    expectNoDeadMarks(logs);
+    expectNoDeadMarks(affected);
     expect(api.alertContext).toHaveBeenCalledWith(openWarning.id, expect.anything());
   });
 
@@ -232,9 +251,13 @@ describe("ConsoleAlert", () => {
     });
     renderAs("Admin");
 
-    expect(await screen.findByText("Rule: Agent losing telemetry")).toBeVisible();
+    expect(await screen.findByText(/^Rule:/)).toHaveTextContent("Rule: Agent losing telemetry");
     const wrote = screen.getByRole("region", { name: "What the agent wrote" });
-    expect(within(wrote).getByText("Exporting failed. Dropping data.")).toBeVisible();
+    const line = within(wrote).getByRole("link", { name: /Exporting failed\. Dropping data\./ });
+    expect(new URLSearchParams(line.getAttribute("href")?.split("?")[1]).get("q")).toBe(
+      'service:otelcol-contrib level>=warning "Exporting failed. Dropping data."',
+    );
+    expectNoDeadMarks(wrote);
     expect(screen.queryByRole("region", { name: "Most frequent errors" })).not.toBeInTheDocument();
     expect(screen.getByText(/may have gaps/)).toBeVisible();
   });

@@ -2,41 +2,62 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 
 import { formatDuration } from "../../alerts/alertFormat";
+import { thingOf } from "../../alerts/alertLeads";
 import { alertFixPath, rulePath } from "../../alerts/rulePath";
-import { daysOfWindow, readQuery, stateCount, summarySentence, writeQuery } from "../../alerts/alertQuery";
-import { alertTitle, formatMeasure, formatThreshold, ruleMeasures, ruleName, ruleOrder } from "../../alerts/ruleWords";
+import { daysOfWindow, dayWords, readQuery, stateCount, summarySentence, writeQuery } from "../../alerts/alertQuery";
+import {
+  alertTitle,
+  formatMeasure,
+  formatThreshold,
+  ruleMeasures,
+  ruleName,
+  ruleOrder,
+  subjectLabel,
+} from "../../alerts/ruleWords";
 import { IgnoreMenu } from "../../alerts/IgnoreMenu";
 import { useAlertHistory } from "../../alerts/useAlertHistory";
 import type { AlertListItem, AlertQuery, AlertRule, AlertSummary } from "../../api/types";
+
+/** One built-in rule of the summary, with its thresholds and how many alerts it raised. */
+type RuleCount = AlertSummary["rules"][number];
 import { useShell } from "../../app/shellContext";
 import { timeSearch } from "../../app/time";
-import { formatClock } from "../../logs/format";
-import { StackedBars } from "../../overview/StackedBars";
-import { localDay, localDayName } from "../../time/zone";
-import { HelpTip } from "../../ui/HelpTip";
+import { formatClock, formatCount } from "../../logs/format";
 import { useMayEdit } from "../../session/useMayEdit";
+import { carryTime } from "../../time/carryTime";
+import { instantOfLocalDay, localDay, localDayName, shiftDay } from "../../time/zone";
+import { HelpTip } from "../../ui/HelpTip";
+import { DataTable, PickChip, TimeChart, type LeadOf, type TableColumn, type TimeMoment } from "../../ui/instruments";
 import { ScreenBar } from "../../ui/ScreenBar";
 import { useViewMode } from "../../ui/ViewToggle";
 
+/** How many alerts Simple lists (ADR 0058: Simple is short); the server sends no more. */
+const simpleRows = 5;
+
 /**
  * Console's Alerts screen (VEY-69): the same alerts and filters as every look (`alerts/alertQuery.ts`,
- * `useAlertHistory`), drawn as an operations console instead of a weather report. Figures for the period, the alerts
- * of each day as bars, the list as a table worst first within each day, and the built-in rules with their thresholds.
- * The period is the top bar's range in whole days, at least one, so the screen has no period choice of its own.
+ * `useAlertHistory`), drawn as an operations console instead of a weather report, on the shared instruments
+ * (ADR 0058). Figures for the period, the alerts of each day as bars, the list as a table, and the built-in rules with
+ * their thresholds. A day's bar lists that day's alerts below, with a chip that clears it; the pick is in the address
+ * and the server filters the list. The period is the top bar's range in whole days, at least one, so the screen has no
+ * period choice of its own. Simple lists the newest five.
  */
 export function ConsoleAlerts() {
-  const [viewMode] = useViewMode();
+  const [viewMode, setViewMode] = useViewMode();
+  const advanced = viewMode === "advanced";
   const [params, setParams] = useSearchParams();
   const { status, time } = useShell();
   const filters = readQuery(params);
-  const query = {
+  const query: AlertQuery = {
     ...filters,
     days: time ? daysOfWindow(time.window()) : filters.days,
     environment: status.environment,
+    ...(advanced ? {} : { limit: simpleRows }),
   };
   const history = useAlertHistory(query);
   const [text, setText] = useState(query.text);
   const summary = history.summary;
+  const picked = summary?.days.find((day) => day.date === query.day) ?? null;
 
   // Typing waits a moment before it filters, so every key does not start a request.
   useEffect(() => {
@@ -60,6 +81,19 @@ export function ConsoleAlerts() {
     setParams(written, { replace: true });
   }
 
+  /** The address of a day's slice: this screen as it is, with the day picked (ADR 0058). */
+  function dayHref(day: string): string {
+    const next = new URLSearchParams(params);
+
+    next.set("day", day);
+
+    return `/alerts?${next.toString()}`;
+  }
+
+  const dayChip = query.day ? (
+    <PickChip label={dayWords(query.day, picked ? picked.count : null)} onClear={() => change({ day: undefined })} />
+  ) : null;
+
   return (
     <main className="cn-screen" data-view={viewMode}>
       <ScreenBar trail={[{ label: "Alerts" }]} view />
@@ -81,16 +115,27 @@ export function ConsoleAlerts() {
         </p>
       )}
 
-      {summary && <Figures summary={summary} days={query.days} onState={(state) => change({ state })} />}
+      {summary && (
+        <Figures
+          summary={summary}
+          days={query.days}
+          picked={query.day ?? null}
+          dayHref={dayHref}
+          chip={dayChip}
+          onState={(state) => change({ state, day: undefined })}
+        />
+      )}
 
       <div className="cn-columns">
         <section className="cn-card" aria-labelledby="cn-alert-list">
           <header>
-            <h2 id="cn-alert-list">Alert list</h2>
+            <h2 id="cn-alert-list">{query.day ? "Alerts of the day" : "Alert list"}</h2>
             <HelpTip label="Alert list">
-              Every alert of the period, newest day first and warnings first within a day. Open one for what it means,
-              how to fix it, its chart, and its timeline. The server filters the list.
+              Every alert of the period, newest first, or the alerts that opened on the day picked on the chart. Open
+              one for what it means, how to fix it, its chart, and its timeline; its service, host, or server opens its
+              own page. The server filters the list; Simple shows the newest five.
             </HelpTip>
+            {dayChip}
           </header>
           <div className="cn-filters">
             <div className="cn-seg" role="group" aria-label="State">
@@ -106,7 +151,7 @@ export function ConsoleAlerts() {
                 </button>
               ))}
             </div>
-            <label className="cn-filter">
+            <label className="cn-filter advanced-only">
               <span>Rule:</span>
               <select
                 value={query.rules[0] ?? ""}
@@ -123,15 +168,29 @@ export function ConsoleAlerts() {
             </label>
             <input
               type="search"
-              className="cn-find"
+              className="cn-find advanced-only"
               aria-label="Service, host, or disk"
               placeholder="Service, host, or disk"
               value={text}
               onChange={(event) => setText(event.target.value)}
             />
           </div>
-          <AlertTable items={history.items} now={summary ? new Date(summary.to) : null} />
-          {history.hasMore && (
+          <AlertTable
+            items={history.items}
+            now={summary ? new Date(summary.to) : null}
+            advanced={advanced}
+            empty={query.day ? "No alert of these filters opened on this day." : "No alert matches these filters."}
+          />
+          {/* Simple keeps to the newest few; the rest, page by page, are in Advanced. */}
+          {history.hasMore && !advanced && (
+            <footer>
+              The newest {simpleRows}.{" "}
+              <button type="button" className="link-button" onClick={() => setViewMode("advanced")}>
+                All of them in the Advanced view
+              </button>
+            </footer>
+          )}
+          {history.hasMore && advanced && (
             <footer>
               <button type="button" className="link-button" onClick={history.loadMore} disabled={history.loadingMore}>
                 {history.loadingMore ? "Loading…" : "Show older alerts"}
@@ -139,24 +198,47 @@ export function ConsoleAlerts() {
             </footer>
           )}
         </section>
-        {summary && <Rules summary={summary} />}
+        {summary && advanced && <Rules summary={summary} />}
       </div>
     </main>
   );
 }
 
-/** The figures of the period and the alerts of each day. */
-function Figures({
-  summary,
-  days,
-  onState,
-}: {
+/** Props for {@link Figures}. */
+interface FiguresProps {
+  /** The counts of the period. */
   summary: AlertSummary;
+  /** The period, in days. */
   days: number;
+  /** The day picked, as `2026-11-10`, or null. */
+  picked: string | null;
+  /** The address of a day's slice. */
+  dayHref(day: string): string;
+  /** The chip of the day picked, which clears it, or null. */
+  chip: ReactNode;
+  /**
+   * Shows the alerts behind a figure: the list's filter it sets (VEY-82).
+   *
+   * @param state - The state the figure stands for.
+   */
   onState(state: "open" | "resolved" | "all"): void;
-}) {
+}
+
+/** The figures of the period and the alerts of each day, as bars that each list their day's alerts. */
+function Figures({ summary, days, picked, dayHref, chip, onState }: FiguresProps) {
   const cautions = summary.open - summary.openWarnings;
-  const label = (date: string | undefined) => (date ? date.slice(5).replace("-", "/") : "");
+  const moments = summary.days.map((day) => new Date(instantOfLocalDay(day.date)).toISOString());
+  const day: LeadOf<TimeMoment> = (moment) => {
+    const one = summary.days[moment.index];
+
+    return one && one.count > 0 ? { href: dayHref(one.date), says: "Click to list that day's alerts" } : null;
+  };
+  const pick = picked
+    ? {
+        from: new Date(instantOfLocalDay(picked)).toISOString(),
+        to: new Date(instantOfLocalDay(shiftDay(picked, 1))).toISOString(),
+      }
+    : null;
 
   return (
     // One compact band (VEY-83): the four figures beside the alerts of each day, as tall as their content.
@@ -196,30 +278,37 @@ function Figures({
         <header>
           <h2 id="cn-alert-days">Alerts per day</h2>
           <HelpTip label="Alerts per day">
-            How many alerts were open on each day of the period, in red when one of them reached warning and in amber
-            when only cautions were.
+            How many alerts opened on each day of the period, in red when one of them reached warning and in amber when
+            only cautions did. Alerts opened before the period count on its first day. A day&apos;s bar lists its alerts
+            below; the chip clears it.
           </HelpTip>
+          {chip}
         </header>
-        <StackedBars
+        <TimeChart
           title={days === 1 ? "Alerts per day, last day" : `Alerts per day, last ${days} days`}
-          steps={summary.days.map((day) => label(day.date))}
-          labels={[
-            label(summary.days[0]?.date),
-            label(summary.days[Math.floor(summary.days.length / 2)]?.date),
-            "today",
-          ]}
-          layers={[
+          kind="bars"
+          format={formatCount}
+          series={[
             {
-              name: "Days with a warning",
+              name: "with a warning",
               color: "var(--error-fg)",
-              values: summary.days.map((day) => (day.worst === "Warning" ? day.count : 0)),
+              points: summary.days.map((one, index) => ({
+                at: moments[index] ?? one.date,
+                value: one.worst === "Warning" ? one.count : 0,
+              })),
             },
             {
-              name: "Days with cautions only",
+              name: "cautions only",
               color: "var(--warning-fg)",
-              values: summary.days.map((day) => (day.worst === "Caution" ? day.count : 0)),
+              points: summary.days.map((one, index) => ({
+                at: moments[index] ?? one.date,
+                value: one.worst === "Caution" ? one.count : 0,
+              })),
             },
           ]}
+          moment={day}
+          pick={pick}
+          height={110}
         />
       </section>
     </div>
@@ -253,127 +342,178 @@ function Figure({ label, onOpen, value, detail, help, tone }: FigureProps) {
   );
 }
 
-/** The alerts as a table, a heading row for each day. */
-function AlertTable({ items, now }: { items: AlertListItem[] | null; now: Date | null }) {
+/** Props for {@link AlertTable}. */
+interface AlertTableProps {
+  /** The alerts, newest first as the server sent them; null before they arrive. */
+  items: AlertListItem[] | null;
+  /** The summary's now, for open alerts' ends and day names. */
+  now: Date | null;
+  /** Whether the Advanced view shows its columns: the rule and how long each lasted. */
+  advanced: boolean;
+  /** What shows when no alert matches. */
+  empty: string;
+}
+
+/**
+ * The alerts as the shared table (ADR 0058), newest first as the server sent them. A row opens the alert; its
+ * severity opens what it means and how to fix it, its subject opens the thing's page, and its rule the rule's page.
+ */
+function AlertTable({ items, now, advanced, empty }: AlertTableProps) {
   // Editors and Admins get a column of bell-off buttons on the open alerts (ADR 0031).
   const mayEdit = useMayEdit("alerts");
+  const [params] = useSearchParams();
 
   if (items === null) {
     return <p className="cn-empty">Reading the alerts…</p>;
   }
 
-  if (items.length === 0) {
-    return <p className="cn-empty">No alert matches these filters.</p>;
-  }
-
-  const days: { day: string; items: AlertListItem[] }[] = [];
-
-  for (const item of items) {
-    const day = localDay(item.openedAt);
-    const last = days.at(-1);
-
-    if (last && last.day === day) {
-      last.items.push(item);
-    } else {
-      days.push({ day, items: [item] });
-    }
-  }
+  const endOf = (item: AlertListItem) => item.resolvedAt ?? now?.toISOString() ?? item.updatedAt;
+  const columns: TableColumn<AlertListItem>[] = [
+    {
+      key: "severity",
+      title: "Severity",
+      cell: (item) => (
+        <span data-controls="">
+          <Link
+            className={item.worst === "Warning" ? "cn-pill bad" : "cn-pill warn"}
+            to={alertFixPath(item.id)}
+            title="What it means and how to fix it"
+          >
+            {item.worst === "Warning" ? "Warning" : "Caution"}
+          </Link>
+        </span>
+      ),
+    },
+    {
+      key: "alert",
+      title: "Alert",
+      main: true,
+      cell: (item) => (
+        <>
+          <span className="cn-table-name">
+            {alertTitle(
+              item.rule,
+              item.block,
+              item.resolvedAt === null ? item.value : item.peak,
+              item.resolvedAt !== null,
+            )}
+          </span>
+          <small className="cn-table-sub">
+            {item.block.kind} · {item.environment ?? "no environment"}
+          </small>
+        </>
+      ),
+    },
+    {
+      key: "subject",
+      title: "About",
+      priority: 2,
+      cell: (item) => (
+        <span data-controls="">
+          <Link className="cn-cell-link" to={carryTime(thingOf(item.block), params)}>
+            {subjectLabel(item.block)}
+          </Link>
+        </span>
+      ),
+    },
+    ...(advanced
+      ? [
+          {
+            key: "rule",
+            title: "Rule",
+            priority: 3 as const,
+            cell: (item: AlertListItem) => (
+              <span data-controls="">
+                <Link className="cn-cell-link" to={rulePath(item.rule)}>
+                  {ruleName(item.rule)}
+                </Link>
+              </span>
+            ),
+          },
+        ]
+      : []),
+    { key: "worst", title: "Worst", align: "end", cell: (item) => formatMeasure(item.rule, item.peak) },
+    {
+      key: "open",
+      title: "Open",
+      priority: 2,
+      cell: (item) => (
+        <>
+          {localDayName(localDay(item.openedAt), now ?? new Date(0))} {formatClock(item.openedAt)} –{" "}
+          {item.resolvedAt === null ? <b className="cn-open">now</b> : formatClock(endOf(item))}
+        </>
+      ),
+    },
+    ...(advanced
+      ? [
+          {
+            key: "lasted",
+            title: "Lasted",
+            align: "end" as const,
+            priority: 3 as const,
+            cell: (item: AlertListItem) => formatDuration(Date.parse(endOf(item)) - Date.parse(item.openedAt)),
+          },
+        ]
+      : []),
+    ...(mayEdit
+      ? [
+          {
+            key: "ignore",
+            title: "Ignore",
+            cell: (item: AlertListItem) =>
+              item.resolvedAt === null ? (
+                <span data-controls="" className="cn-ignore-col">
+                  <IgnoreMenu
+                    line={{ rule: item.rule, kind: item.block.kind, name: item.block.name, part: item.block.part }}
+                  />
+                </span>
+              ) : null,
+          },
+        ]
+      : []),
+  ];
 
   return (
-    <div className="cn-table-scroll">
-      <table className="cn-table">
-        <thead>
-          <tr>
-            <th scope="col">Severity</th>
-            <th scope="col">Alert</th>
-            <th scope="col" className="wide advanced-only">
-              Rule
-            </th>
-            <th scope="col" className="num">
-              Worst
-            </th>
-            <th scope="col" className="wide">
-              Open
-            </th>
-            <th scope="col" className="num wide advanced-only">
-              Lasted
-            </th>
-            {mayEdit && (
-              <th scope="col" className="cn-ignore-col">
-                <span className="visually-hidden">Ignore</span>
-              </th>
-            )}
-          </tr>
-        </thead>
-        {days.map((group) => (
-          <tbody key={group.day}>
-            <tr className="cn-table-day">
-              <th scope="rowgroup" colSpan={mayEdit ? 7 : 6}>
-                {localDayName(group.day, now ?? new Date(0))}
-              </th>
-            </tr>
-            {group.items.map((item) => {
-              const open = item.resolvedAt === null;
-              const end = item.resolvedAt ?? now?.toISOString() ?? item.updatedAt;
-
-              return (
-                <tr key={item.id}>
-                  <td>
-                    <Link
-                      className={item.worst === "Warning" ? "cn-pill bad" : "cn-pill warn"}
-                      to={alertFixPath(item.id)}
-                      title="What it means and how to fix it"
-                    >
-                      {item.worst === "Warning" ? "Warning" : "Caution"}
-                    </Link>
-                  </td>
-                  <td>
-                    <Link className="cn-table-name" to={`/alerts/${encodeURIComponent(item.id)}`}>
-                      {alertTitle(item.rule, item.block, open ? item.value : item.peak, !open)}
-                    </Link>
-                    <small className="cn-table-sub">
-                      {item.block.kind} · {item.environment ?? "no environment"}
-                    </small>
-                  </td>
-                  <td className="wide advanced-only">
-                    <Link className="cn-cell-link" to={rulePath(item.rule)}>
-                      {ruleName(item.rule)}
-                    </Link>
-                  </td>
-                  <td className="num">{formatMeasure(item.rule, item.peak)}</td>
-                  <td className="wide">
-                    {formatClock(item.openedAt)} – {open ? <b className="cn-open">now</b> : formatClock(end)}
-                  </td>
-                  <td className="num wide advanced-only">
-                    {formatDuration(Date.parse(end) - Date.parse(item.openedAt))}
-                  </td>
-                  {mayEdit && (
-                    <td className="cn-ignore-col">
-                      {open && (
-                        <IgnoreMenu
-                          line={{
-                            rule: item.rule,
-                            kind: item.block.kind,
-                            name: item.block.name,
-                            part: item.block.part,
-                          }}
-                        />
-                      )}
-                    </td>
-                  )}
-                </tr>
-              );
-            })}
-          </tbody>
-        ))}
-      </table>
-    </div>
+    <DataTable
+      label="Alerts"
+      columns={columns.map((column) => ({ ...column, sortable: false }))}
+      rows={items}
+      rowKey={(item) => item.id}
+      row={(item) => ({
+        href: carryTime(`/alerts/${encodeURIComponent(item.id)}`, params),
+        says: "Click to open the alert",
+      })}
+      sort={null}
+      empty={empty}
+    />
   );
 }
 
-/** The built-in rules with their thresholds and how many alerts each raised. */
+/** The built-in rules with their thresholds and how many alerts each raised; a row opens the rule's page. */
 function Rules({ summary }: { summary: AlertSummary }) {
   const raised = summary.rules.filter((rule) => rule.count > 0 || rule.enabled);
+  const columns: TableColumn<RuleCount>[] = [
+    {
+      key: "rule",
+      title: "Rule",
+      cell: (rule) => <span title={ruleMeasures(rule.rule, rule.windowSeconds)}>{ruleName(rule.rule)}</span>,
+    },
+    {
+      key: "caution",
+      title: "Caution",
+      cell: (rule) => (
+        <span className="cn-warn">{rule.enabled ? formatThreshold(rule.rule, rule.cautionThreshold) : "off"}</span>
+      ),
+    },
+    {
+      key: "warning",
+      title: "Warning",
+      cell: (rule) => (
+        <span className="cn-bad">{rule.enabled ? formatThreshold(rule.rule, rule.warningThreshold) : "off"}</span>
+      ),
+    },
+    { key: "alerts", title: "Alerts", align: "end", cell: (rule) => rule.count },
+  ];
 
   return (
     <section className="cn-card cn-rules advanced-only" aria-labelledby="cn-alert-rules">
@@ -381,37 +521,18 @@ function Rules({ summary }: { summary: AlertSummary }) {
         <h2 id="cn-alert-rules">Built-in rules</h2>
         <HelpTip label="Built-in rules">
           The rules Veyra checks every 30 seconds, with their caution and warning thresholds as this installation sets
-          them, and how many alerts each raised in the period. Admins change them in Settings → Alert rules.
+          them, and how many alerts each raised in the period. A row opens the rule: what its alerts mean and how to fix
+          them. Admins change them in Settings → Alert rules.
         </HelpTip>
       </header>
-      <div className="cn-table-scroll">
-        <table className="cn-table">
-          <thead>
-            <tr>
-              <th scope="col">Rule</th>
-              <th scope="col">Caution</th>
-              <th scope="col">Warning</th>
-              <th scope="col" className="num">
-                Alerts
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {raised.map((rule) => (
-              <tr key={rule.rule} className={rule.enabled ? undefined : "cn-off"}>
-                <td title={ruleMeasures(rule.rule, rule.windowSeconds)}>
-                  <Link className="cn-cell-link" to={rulePath(rule.rule)}>
-                    {ruleName(rule.rule)}
-                  </Link>
-                </td>
-                <td className="cn-warn">{rule.enabled ? formatThreshold(rule.rule, rule.cautionThreshold) : "off"}</td>
-                <td className="cn-bad">{rule.enabled ? formatThreshold(rule.rule, rule.warningThreshold) : "off"}</td>
-                <td className="num">{rule.count}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <DataTable
+        label="Built-in rules"
+        columns={columns.map((column) => ({ ...column, sortable: false }))}
+        rows={raised}
+        rowKey={(rule) => rule.rule}
+        row={(rule) => ({ href: rulePath(rule.rule), says: "Click to open the rule" })}
+        sort={null}
+      />
     </section>
   );
 }

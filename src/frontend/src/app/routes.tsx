@@ -12,7 +12,10 @@ export type RouteId =
   | "traces"
   | "trace"
   | "metrics"
+  | "inventory"
   | "services"
+  | "containers"
+  | "container"
   | "hosts"
   | "databases"
   | "jobs"
@@ -23,6 +26,7 @@ export type RouteId =
   | "database"
   | "query"
   | "service"
+  | "service-route"
   | "incidents"
   | "issues"
   | "issue"
@@ -44,9 +48,10 @@ export type RouteId =
 
 /**
  * Where a route is reached from. Every look puts each `menu` route in its menu exactly once (a test checks it);
+ * `look` is a menu route only some looks list, such as Console's Inventory and Containers (ADR 0058), at most once;
  * `account` is reached from the person's account menu, and `detail` from a row or a link on another screen.
  */
-export type RoutePlace = "menu" | "account" | "detail";
+export type RoutePlace = "menu" | "look" | "account" | "detail";
 
 /** One destination (ADR 0021): the same path in every look, so a shared link opens in whatever look the reader uses. */
 export interface AppRoute {
@@ -69,12 +74,15 @@ export interface AppRoute {
   screen?: ComponentType;
 }
 
-/** Every destination, in menu order. */
+/**
+ * Every destination, in menu order. Logs, Traces, and Metrics are Explore's tabs (ADR 0058), under /explore; a trace
+ * keeps its own page at /traces/:traceId.
+ */
 export const routes: AppRoute[] = [
   { id: "home", path: "/", title: "Home", icon: "home", place: "menu", area: "overview" },
   {
     id: "logs",
-    path: "/logs",
+    path: "/explore/logs",
     title: "Logs",
     icon: "logs",
     place: "menu",
@@ -86,7 +94,7 @@ export const routes: AppRoute[] = [
   },
   {
     id: "traces",
-    path: "/traces",
+    path: "/explore/traces",
     title: "Traces",
     icon: "traces",
     place: "menu",
@@ -110,7 +118,7 @@ export const routes: AppRoute[] = [
   },
   {
     id: "metrics",
-    path: "/metrics",
+    path: "/explore/metrics",
     title: "Metrics",
     icon: "metrics",
     place: "menu",
@@ -121,8 +129,20 @@ export const routes: AppRoute[] = [
     ),
   },
   {
+    id: "inventory",
+    path: "/inventory",
+    title: "Inventory",
+    icon: "services",
+    place: "look",
+    area: "overview",
+    screen: lazyScreen(
+      () => import("../resources/InventoryScreen"),
+      (module) => module.InventoryScreen,
+    ),
+  },
+  {
     id: "services",
-    path: "/resources/services",
+    path: "/services",
     title: "Services",
     icon: "services",
     place: "menu",
@@ -134,8 +154,8 @@ export const routes: AppRoute[] = [
   },
   {
     id: "hosts",
-    path: "/resources/hosts",
-    title: "Hosts & containers",
+    path: "/hosts",
+    title: "Hosts",
     icon: "hosts",
     place: "menu",
     area: "metrics",
@@ -145,8 +165,32 @@ export const routes: AppRoute[] = [
     ),
   },
   {
+    id: "containers",
+    path: "/containers",
+    title: "Containers",
+    icon: "hosts",
+    place: "look",
+    area: "metrics",
+    screen: lazyScreen(
+      () => import("../resources/HostsScreen"),
+      (module) => module.ContainersScreen,
+    ),
+  },
+  {
+    id: "container",
+    path: "/containers/:host/:name/:area?",
+    title: "Container",
+    icon: "hosts",
+    place: "detail",
+    area: "metrics",
+    screen: lazyScreen(
+      () => import("../metrics/ContainerScreen"),
+      (module) => module.ContainerScreen,
+    ),
+  },
+  {
     id: "databases",
-    path: "/resources/databases",
+    path: "/databases",
     title: "Databases",
     icon: "databases",
     place: "menu",
@@ -170,7 +214,7 @@ export const routes: AppRoute[] = [
   },
   {
     id: "job",
-    path: "/jobs/:id",
+    path: "/jobs/:id/:area?",
     title: "Job",
     icon: "jobs",
     place: "detail",
@@ -182,7 +226,7 @@ export const routes: AppRoute[] = [
   },
   {
     id: "uptime",
-    path: "/uptime",
+    path: "/checks",
     title: "Uptime checks",
     icon: "uptime",
     place: "menu",
@@ -194,7 +238,7 @@ export const routes: AppRoute[] = [
   },
   {
     id: "uptime-check",
-    path: "/uptime/:id",
+    path: "/checks/:id/:area?",
     title: "Uptime check",
     icon: "uptime",
     place: "detail",
@@ -206,7 +250,7 @@ export const routes: AppRoute[] = [
   },
   {
     id: "host",
-    path: "/metrics/hosts/:host",
+    path: "/hosts/:host/:area?",
     title: "Host",
     icon: "metrics",
     place: "detail",
@@ -218,7 +262,7 @@ export const routes: AppRoute[] = [
   },
   {
     id: "database",
-    path: "/metrics/databases/:engine/:server",
+    path: "/databases/:engine/:server/:area?",
     title: "Database server",
     icon: "metrics",
     place: "detail",
@@ -230,7 +274,7 @@ export const routes: AppRoute[] = [
   },
   {
     id: "query",
-    path: "/metrics/databases/:engine/:server/queries/:hash",
+    path: "/databases/:engine/:server/queries/:hash",
     title: "Query",
     icon: "metrics",
     place: "detail",
@@ -242,7 +286,7 @@ export const routes: AppRoute[] = [
   },
   {
     id: "service",
-    path: "/metrics/services/:service",
+    path: "/services/:service/:area?",
     title: "Service",
     icon: "metrics",
     place: "detail",
@@ -250,6 +294,19 @@ export const routes: AppRoute[] = [
     screen: lazyScreen(
       () => import("../metrics/ServiceScreen"),
       (module) => module.ServiceScreen,
+    ),
+  },
+  // A route of a service, an item of its Routes area (ADR 0058): the service's row and strip stay above it.
+  {
+    id: "service-route",
+    path: "/services/:service/routes/:route",
+    title: "Route",
+    icon: "metrics",
+    place: "detail",
+    area: "metrics",
+    screen: lazyScreen(
+      () => import("../metrics/RouteScreen"),
+      (module) => module.RouteScreen,
     ),
   },
   {
@@ -266,7 +323,7 @@ export const routes: AppRoute[] = [
   },
   {
     id: "incident",
-    path: "/incidents/:id",
+    path: "/incidents/:id/:part?/:name?",
     title: "Incident",
     icon: "incidents",
     place: "detail",

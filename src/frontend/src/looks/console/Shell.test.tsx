@@ -12,6 +12,7 @@ import { environmentChoicesOf, stormSnapshot } from "../../home/testSnapshots";
 import { overview } from "../../metrics/testMetrics";
 import { SessionProvider } from "../../session/SessionProvider";
 import { shopTopology } from "../../topology/testTopology";
+import { forgetWay } from "../../ui/wayBack";
 
 vi.mock("../../api/client", async (importOriginal) => {
   const original = await importOriginal<typeof client>();
@@ -38,8 +39,22 @@ vi.mock("../../api/client", async (importOriginal) => {
       search: vi.fn(),
       savedViews: vi.fn(),
       parseLogQuery: vi.fn(),
+      parseExplore: vi.fn(() =>
+        Promise.resolve({
+          terms: [],
+          signals: {
+            logs: { usable: true, refusals: [] },
+            traces: { usable: true, refusals: [] },
+            metrics: { usable: true, refusals: [] },
+          },
+        }),
+      ),
+      countLogs: vi.fn(() => Promise.resolve({ count: 0, more: false, bound: null })),
+      countTraces: vi.fn(() => Promise.resolve({ count: 0, more: false, bound: null })),
       databaseOverview: vi.fn(),
       databaseBackups: vi.fn(),
+      thingCounts: vi.fn(),
+      thingStates: vi.fn(),
     },
   };
 });
@@ -97,6 +112,15 @@ beforeEach(() => {
     },
   ]);
   vi.mocked(api.parseLogQuery).mockResolvedValue({ terms: [] });
+  vi.mocked(api.thingCounts).mockResolvedValue({
+    services: 12,
+    databases: 3,
+    hosts: 9,
+    containers: 41,
+    jobs: 7,
+    checks: 4,
+  });
+  vi.mocked(api.thingStates).mockResolvedValue([]);
   // The server screen's reads stay pending: the menu is what these tests look at.
   vi.mocked(api.databaseOverview).mockReturnValue(new Promise(() => undefined));
   vi.mocked(api.databaseBackups).mockReturnValue(new Promise(() => undefined));
@@ -138,24 +162,105 @@ afterEach(() => {
 });
 
 describe("The Console shell", () => {
-  it("Shell_PersonChoseConsole_GroupsTheMenuByWhatPeopleDo", async () => {
+  it("Shell_PersonChoseConsole_ListsOverviewInventoryPinnedExploreAndSettings", async () => {
     vi.mocked(api.currentSession).mockResolvedValue(sessionAs("Admin"));
-    renderAt("/logs");
+    renderAt("/explore/logs");
 
     const main = await screen.findByRole("navigation", { name: "Main" });
     const groups = within(main)
       .getAllByRole("region")
       .map((group) => group.getAttribute("aria-labelledby"));
 
-    expect(groups).toEqual(["cn-group-observe", "cn-group-resources", "cn-group-respond", "cn-group-manage"]);
+    expect(groups).toEqual(["cn-group-inventory", "cn-group-pinned"]);
+    // The alert counts arrive with the snapshot, after the menu.
+    expect(await within(main).findByRole("link", { name: "Overview", description: /warning/ })).toBeVisible();
     expect(within(main).getByRole("link", { name: "Overview" })).toHaveAttribute("href", "/");
-    expect(within(main).getByRole("link", { name: "Logs" })).toHaveClass("active");
+    expect(within(main).getByRole("link", { name: "Explore" })).toHaveAttribute("aria-current", "page");
     expect(within(main).getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
+    expect(within(main).getByText("Pin a service, host, or database from its page.")).toBeVisible();
+  });
+
+  it("Shell_ScreenOfASection_ShowsItsSectionsTabs", async () => {
+    renderAt("/explore/logs?range=24h");
+
+    const tabs = await screen.findByRole("navigation", { name: "Explore" });
+
+    // Explore draws its own tabs, each with its count (ADR 0058).
+    expect(within(tabs).getByRole("link", { name: /^Logs/ })).toHaveAttribute("aria-current", "page");
+    expect(within(tabs).getByRole("link", { name: /^Traces/ })).toHaveAttribute("href", "/explore/traces?range=24h");
+    expect(within(tabs).getByRole("link", { name: /^Metrics/ })).toBeVisible();
+  });
+
+  it("Shell_ListOutsideTheMenu_LeadsBackToTheOverviewInItsTabs", async () => {
+    renderAt("/alerts");
+
+    const tabs = await screen.findByRole("navigation", { name: "Overview" });
+
+    expect(
+      within(tabs)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["Overview", "Incidents", "Alerts", "Issues"]);
+    expect(within(tabs).getByRole("link", { name: "Alerts" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("Shell_MenuEntry_OpensItsScreenWithoutAWayBack", async () => {
+    const user = userEvent.setup();
+    forgetWay();
+    renderAt("/explore/logs");
+
+    const main = await screen.findByRole("navigation", { name: "Main" });
+    await screen.findByRole("navigation", { name: "Where you are" });
+    await user.click(within(main).getByRole("link", { name: "Overview" }));
+
+    // The menu starts afresh; only drilling in leads back (ADR 0058).
+    const trail = await screen.findByRole("navigation", { name: "Where you are" });
+    await waitFor(() => expect(within(trail).queryByText("Overview")).toBeInTheDocument());
+    expect(within(trail).queryByRole("link", { name: /Explore|Logs/ })).not.toBeInTheDocument();
+    expect(trail.querySelector(".came-from")).toBeNull();
+  });
+
+  it("Shell_Home_HasNoSectionTabs", async () => {
+    renderAt("/");
+
+    await screen.findByRole("navigation", { name: "Main" });
+    expect(screen.queryByRole("navigation", { name: "Overview" })).not.toBeInTheDocument();
+  });
+
+  it("Shell_Inventory_CountsEachKindAndAllOfThem", async () => {
+    renderAt("/");
+
+    const main = await screen.findByRole("navigation", { name: "Main" });
+
+    expect(await within(main).findByRole("link", { name: "All 76" })).toHaveAttribute("href", "/inventory");
+    expect(within(main).getByRole("link", { name: /^Containers/ })).toHaveTextContent("41");
+  });
+
+  it("Shell_Pins_ListThePersonsThingsWithTheirState", async () => {
+    vi.mocked(api.currentSession).mockResolvedValue({
+      ...sessionAs("Viewer"),
+      pins: ["service:production:Orders.API", "database:production:microsoft.sql_server sql-01"],
+    });
+    vi.mocked(api.thingStates).mockResolvedValue([
+      { id: "service:production:Orders.API", health: "Warning" },
+      { id: "database:production:microsoft.sql_server sql-01", health: "Ok" },
+    ]);
+    renderAt("/services/Orders.API");
+
+    const main = await screen.findByRole("navigation", { name: "Main" });
+    const pinned = within(main).getByRole("region", { name: "Pinned" });
+    const orders = within(pinned).getByRole("link", { name: /Orders.API/ });
+
+    expect(orders).toHaveAttribute("href", "/services/Orders.API");
+    expect(orders).toHaveAttribute("aria-current", "page");
+    expect(within(main).getByRole("link", { name: /^Services/ })).not.toHaveAttribute("aria-current");
+    expect(within(pinned).getByRole("link", { name: /SQL Server sql-01/ })).toBeVisible();
+    expect(await within(orders).findByText("warning")).toBeInTheDocument();
   });
 
   it("Shell_Admin_SaysAtTheFootHowManyAgentsAreConnected", async () => {
     vi.mocked(api.currentSession).mockResolvedValue(sessionAs("Admin"));
-    renderAt("/logs");
+    renderAt("/explore/logs");
 
     const main = await screen.findByRole("navigation", { name: "Main" });
 
@@ -164,7 +269,7 @@ describe("The Console shell", () => {
   });
 
   it("Shell_Version_AtTheFootOpensTheReleaseNotes", async () => {
-    renderAt("/logs");
+    renderAt("/explore/logs");
 
     const main = await screen.findByRole("navigation", { name: "Main" });
     const version = await within(main).findByRole("button", { name: "Veyra 0.4.1: what's new" });
@@ -212,7 +317,7 @@ describe("The Console shell", () => {
   });
 
   it("Shell_OpenAlerts_CountsThemOnTheBellAndInWords", async () => {
-    renderAt("/logs");
+    renderAt("/explore/logs");
 
     const bell = await screen.findByRole("link", { name: "Open alerts", description: /warning/ });
 
@@ -221,7 +326,7 @@ describe("The Console shell", () => {
   });
 
   it("Shell_WhileDrawn_SwitchesThePageToConsoleColours", async () => {
-    const { unmount } = renderAt("/logs");
+    const { unmount } = renderAt("/explore/logs");
 
     await screen.findByRole("navigation", { name: "Main" });
     expect(document.documentElement.dataset.look).toBe("console");
@@ -232,7 +337,7 @@ describe("The Console shell", () => {
 
   it("Shell_AccountMenu_OffersAccountThemeAndSignOut", async () => {
     vi.mocked(api.signOut).mockResolvedValue(undefined);
-    renderAt("/logs");
+    renderAt("/explore/logs");
 
     await userEvent.click(await screen.findByRole("button", { name: "Account: Dana Kim" }));
     const menu = screen.getByRole("dialog", { name: "Account" });
@@ -252,7 +357,7 @@ describe("The Console shell", () => {
       addEventListener: () => undefined,
       removeEventListener: () => undefined,
     }));
-    renderAt("/logs");
+    renderAt("/explore/logs");
 
     const menuButton = await screen.findByRole("button", { name: "Menu" });
     const main = screen.getByRole("navigation", { name: "Main" });
@@ -268,14 +373,14 @@ describe("The Console shell", () => {
     expect(menuButton).toHaveAttribute("aria-expanded", "false");
   });
   it("Shell_ScreenWithARange_LeavesTheRangeToTheTopBar", async () => {
-    renderAt("/metrics");
+    renderAt("/explore/metrics");
 
-    await screen.findByRole("heading", { level: 1, name: "Metrics" });
+    await screen.findByRole("heading", { level: 1, name: "Explore" });
     expect(screen.queryByRole("group", { name: "Time range" })).not.toBeInTheDocument();
   });
 
   it("Shell_ScreenWithViews_PutsSimpleAndAdvancedInTheTopBar", async () => {
-    renderAt("/logs");
+    renderAt("/explore/logs");
 
     // jsdom also counts the panels' headers as banners; the top bar comes first.
     const [top] = await screen.findAllByRole("banner");
@@ -285,7 +390,7 @@ describe("The Console shell", () => {
   });
 
   it("Shell_ViewLens_ExplainsEachViewAndSwitchesForEveryScreen", async () => {
-    renderAt("/logs");
+    renderAt("/explore/logs");
 
     await userEvent.click(await screen.findByRole("button", { name: "Simple view" }));
     const menu = screen.getByRole("menu", { name: "View" });
@@ -306,7 +411,7 @@ describe("The Console shell", () => {
       addEventListener: () => undefined,
       removeEventListener: () => undefined,
     }));
-    renderAt("/logs");
+    renderAt("/explore/logs");
 
     const toggle = await screen.findByRole("button", { name: /^(Simple|Advanced) view$/ });
     expect(
@@ -326,10 +431,10 @@ describe("The Console shell", () => {
     expect(screen.queryByRole("group", { name: "Period" })).not.toBeInTheDocument();
   });
   it("Shell_ServerPage_MarksDatabasesInTheMenuNotMetrics", async () => {
-    renderAt("/metrics/databases/microsoft.sql_server/sql-prod-01");
+    renderAt("/databases/microsoft.sql_server/sql-prod-01");
 
     const main = await screen.findByRole("navigation", { name: "Main" });
-    expect(within(main).getByRole("link", { name: "Databases" })).toHaveAttribute("aria-current", "page");
-    expect(within(main).getByRole("link", { name: "Metrics" })).not.toHaveAttribute("aria-current");
+    expect(within(main).getByRole("link", { name: /^Databases/ })).toHaveAttribute("aria-current", "page");
+    expect(within(main).getByRole("link", { name: "Explore" })).not.toHaveAttribute("aria-current");
   });
 });

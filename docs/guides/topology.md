@@ -13,7 +13,13 @@ what telemetry cannot see by hand. See ADR 0043 for the design.
     edit mode. **Close**, Escape, or Back returns to the board.
   - The tile is on the Advanced board. The map reads the same one model as the City look's city (ADR 0052), and serves
     the Simple view too, without Veyra's agents, declared blocks, or editing.
-- **Dependencies** on a service's own screen: that service, two hops each way.
+- **Dependencies** on a block's own screen, in the Advanced view: two hops each way, and what breaks if it fails.
+  - A service's screen shows that service.
+  - A database server's shows the server, at the end of its Overview tab.
+  - A host's shows the blocks that run on it in the middle, by their own host or a declared "runs on", with who calls
+    them and what they call. **What breaks if** the host fails lists each caller with the blocks on the host it calls.
+    A host serves every environment, so its panel shows them all.
+  - On a phone the graph is a list, side by side. Every block opens its own screen in the same range.
 
 The map follows the time range at the top of the screen. A call not seen in the range is not drawn.
 
@@ -24,7 +30,8 @@ again.
 
 - **The buttons** in the tile's header, under the expanded map, and in the expanded flow's tools:
   - zoom out, the zoom, and zoom in, from 10% (or half of Fit, for a drawing fitted smaller) to 200%;
-  - **Fit**, which shows all of it and keeps it fitted as the box changes;
+  - **Fit**, which shows all of it and keeps it fitted as the box changes, including when a tile grows to the height
+    chosen for it;
   - **1:1**, which shows the actual size.
 - **Ctrl** (or **⌘**) with the wheel, a touchpad pinch, or two fingers zoom around the pointer.
 - **Drag** to move it. A drag never opens what it started on.
@@ -73,8 +80,21 @@ Admins see **Edit** above the map (ADR 0046); everyone else reads it. Changes st
 - **Group:** put the selected blocks into a system, such as "Checkout", drawn as a frame with its name. A block's
   panel also moves it to another system.
 - **Critical:** mark a block, a system, or a dependency as critical, normal, or low.
-- **Pin:** drag a block where it belongs, or move it with the arrow keys; it stays there for everyone. Unpin it to let
-  the layout place it again.
+- **Pin:** drag a block where it belongs, or move it with the arrow keys (Shift for small steps); it stays there for
+  everyone. With several blocks selected, dragging one of them or pressing an arrow moves them all together. Unpin a
+  block to let the layout place it again.
+- **Size:** a selected block has a handle at its bottom-right corner. Drag it, or hold Alt with the arrow keys, to
+  make the card larger, for example so a long name fits. A card can be 128 to 480 units wide and 62 to 240 high.
+  **Default size** in the block's panel resets it.
+- **Arrange:** lay the whole map out again, as one change you can undo:
+  - **Automatic** removes every pin and goes back to the layout's own columns.
+  - **Waterfall** puts callers above what they call.
+  - **Star** puts the selected block in the middle, or the block with the most lines if none is selected. Its
+    neighbours go on a ring around it, the other blocks on an outer ring, and each system gets its own wedge.
+  - **Grid** puts every block in even rows.
+
+  Waterfall, Star and Grid pin every block, so you can still move any of them afterwards. Arrange is on the map, not
+  on the city, whose blocks stand on lots.
 - **Hide:** take noise off the map. Hidden blocks are listed in the **Hidden** tray under the map, from where **Show**
   brings them back.
 - **Same as:** when one thing arrives under two names, say so on the block ([ADR
@@ -86,6 +106,8 @@ Admins see **Edit** above the map (ADR 0046); everyone else reads it. Changes st
   the name at the sender is better when you can: the connection string, or `server.address` in the instrumentation.
 - A declared dependency can be edited or deleted (Delete key); one seen in telemetry cannot, but its blocks can be
   hidden.
+- An arrow curves into the block it enters and ends with a short straight run under its head. When the room on an
+  edge's line is taken by another label or by a card, the edge's label moves along the line.
 
 Editing works on a desktop or a tablet; on a phone the map can be read and focused, and says that editing needs a
 wider screen.

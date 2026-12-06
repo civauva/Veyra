@@ -672,6 +672,29 @@ function BlockPanel({
         )}
       </div>
 
+      {pin === "map" && (
+        <div className="topo-field">
+          <span className="topo-field-label">Size</span>
+          {setting.size ? (
+            <p className="topo-edit-place">
+              {Math.round(setting.size.width)} × {Math.round(setting.size.height)}
+              <button
+                type="button"
+                className="button small"
+                onClick={() => onChange(setNode(draft, node.id, { size: null }))}
+              >
+                Default size
+              </button>
+            </p>
+          ) : (
+            <p className="topo-field-help">
+              The card's own size. Drag its corner, or hold Alt with the arrow keys, to make it larger so a long name
+              shows.
+            </p>
+          )}
+        </div>
+      )}
+
       <div className="topo-dialog-actions">
         <button type="button" className="button" onClick={() => onConnectFrom(node.id)}>
           <TopologyIcon name="connect" />

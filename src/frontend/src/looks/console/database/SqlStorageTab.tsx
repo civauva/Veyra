@@ -1,23 +1,58 @@
-import { Link } from "react-router";
+import { useSearchParams } from "react-router";
+import { usePageParams } from "../../../ui/embedded";
 
 import { rulePath } from "../../../alerts/rulePath";
-import { showPart } from "../../../metrics/database/drill";
 import type { ServerOverview } from "../../../api/types";
 import { formatBytes } from "../../../home/homeFormat";
-import { LineChart } from "../../../metrics/LineChart";
+import { databaseDetailId, showPart } from "../../../metrics/database/drill";
+import { areaHref } from "../../../metrics/database/leads";
 import { formatAmount } from "../../../metrics/metricFormat";
 import { HelpTip } from "../../../ui/HelpTip";
-import { growthWords, lineOver, SqlFigure, timeWords } from "./sqlParts";
+import { DataTable, RankedBars, TimeChart, type TableColumn } from "../../../ui/instruments";
+import { growthWords, seriesOver, SqlFigure, timeWords } from "./sqlParts";
+
+/** Props for {@link SqlStorageTab}. */
+export interface SqlStorageTabProps {
+  /** The overview read. */
+  overview: ServerOverview;
+  /** The server as its alerts name it, its engine and server, for what a filling volume means and how to fix it. */
+  block: string;
+}
+
+/** A volume's free share below which it is red, and below which it is amber, as the figures colour it. */
+const volumeLevels = { bad: 0.15, warn: 0.25 };
 
 /**
  * A SQL Server's storage (VEY-75, reference screenshots 3 and 8): size and its growth over 24 hours, 7 days, and 30
  * days, the total over 30 days, the volumes, and the largest databases. Files, settings, and checks per database
- * follow below, from the tab every look shares.
+ * follow below, from the area every look shares; a database here opens its details there.
+ *
+ * The growth chart's moments are days of the last 30, a size each: nothing more stands behind one, so they show their
+ * value and lead nowhere. A volume running out leads to what it means and how to fix it.
  */
-export function SqlStorageTab({ overview, block }: { overview: ServerOverview; block: string }) {
+export function SqlStorageTab({ overview, block }: SqlStorageTabProps) {
+  const { engine = "", server = "" } = usePageParams();
+  const [params] = useSearchParams();
   const storage = overview.storage;
   const fullest = [...storage.volumes].sort((a, b) => a.freeRatio - b.freeRatio)[0];
   const monthStart = new Date(Date.parse(overview.to) - 30 * 86_400_000).toISOString();
+  const columns: TableColumn<ServerOverview["storage"]["largest"][number]>[] = [
+    { key: "database", title: "Database", cell: (one) => one.database },
+    { key: "size", title: "Size", align: "end", cell: (one) => formatBytes(one.bytes) },
+    {
+      key: "growth24h",
+      title: "Growth 24 h",
+      align: "end",
+      cell: (one) => growthWords(one.growth24hBytes, formatBytes),
+    },
+    {
+      key: "growth7d",
+      title: "Growth 7 d",
+      align: "end",
+      priority: 2,
+      cell: (one) => growthWords(one.growth7dBytes, formatBytes),
+    },
+  ];
 
   return (
     <>
@@ -37,7 +72,7 @@ export function SqlStorageTab({ overview, block }: { overview: ServerOverview; b
           value={growthWords(storage.growth24hBytes, formatBytes)}
           detail="since yesterday"
           help="How much the databases grew in the last 24 hours."
-          onOpen={() => showPart("sq-growth-card")}
+          onOpen={() => showPart("sq-largest-card")}
         />
         <SqlFigure
           advanced
@@ -64,14 +99,21 @@ export function SqlStorageTab({ overview, block }: { overview: ServerOverview; b
           detail={
             fullest?.daysUntilFull == null ? "not filling" : `full in ~${timeWords(fullest.daysUntilFull * 86_400)}`
           }
-          tone={fullest && fullest.freeRatio < 0.15 ? "bad" : fullest && fullest.freeRatio < 0.25 ? "warn" : undefined}
+          tone={
+            fullest && fullest.freeRatio < volumeLevels.bad
+              ? "bad"
+              : fullest && fullest.freeRatio < volumeLevels.warn
+                ? "warn"
+                : undefined
+          }
           help="The fullest volume that holds database files, and when it fills at the pace of the last days."
           onOpen={() => showPart("sq-volumes-card")}
         />
       </section>
 
       <div className="sq-row sq-row-main">
-        <section id="sq-growth-card" className="cn-card" aria-labelledby="sq-growth" tabIndex={-1}>
+        {/* Growth is a history, Advanced; Simple's one chart is the volumes filling (ADR 0058). */}
+        <section id="sq-growth-card" className="cn-card advanced-only" aria-labelledby="sq-growth" tabIndex={-1}>
           <header>
             <h2 id="sq-growth">Database storage growth</h2>
             <HelpTip label="Database storage growth">
@@ -80,17 +122,15 @@ export function SqlStorageTab({ overview, block }: { overview: ServerOverview; b
             <span className="cn-meta">last 30 days</span>
           </header>
           <div className="sq-chart">
-            <LineChart
+            <TimeChart
               title="Database size over 30 days"
               format={(value) => formatBytes(value)}
               height={200}
+              tallest={360}
               series={[
-                {
-                  line: lineOver("Total size", storage.line, monthStart, overview.to),
-                  color: "var(--accent)",
-                  filled: true,
-                },
+                seriesOver("Total size", "var(--accent)", storage.line, { from: monthStart, to: overview.to }, true),
               ]}
+              moment={() => null}
             />
           </div>
         </section>
@@ -98,38 +138,46 @@ export function SqlStorageTab({ overview, block }: { overview: ServerOverview; b
           <header>
             <h2 id="sq-volumes">Volume capacity</h2>
             <HelpTip label="Volume capacity">
-              Each volume that holds database files: its free space, and when it fills at the pace of the last days.
+              Each volume that holds database files: how full it is, its free space, and when it fills at the pace of
+              the last days. Amber under 25% free, red under 15%; a volume running out opens what it means and how to
+              fix it.
             </HelpTip>
             <span className="cn-meta">{storage.volumes.length} volumes</span>
           </header>
-          <ul className="sq-volumes">
-            {storage.volumes.map((volume) => (
-              <li
-                key={volume.name}
-                className={volume.freeRatio < 0.15 ? "bad" : volume.freeRatio < 0.25 ? "warn" : undefined}
-              >
-                {volume.freeRatio < 0.25 ? (
-                  // A volume running out leads to what it means and how to fix it (VEY-83).
-                  <Link
-                    className="sq-volume-name"
-                    to={rulePath("db-volume-space", { kind: "database", name: block, part: volume.name }) + "#fix"}
-                  >
-                    {volume.name}
-                  </Link>
-                ) : (
-                  <span className="sq-volume-name">{volume.name}</span>
-                )}
-                <span className="sq-volume-free">{Math.round(volume.freeRatio * 100)}% free</span>
-                <span className="sq-volume-bar" aria-hidden="true">
-                  <i style={{ width: `${Math.round((1 - volume.freeRatio) * 100)}%` }} />
-                </span>
-                <span className="sq-muted sq-small">
-                  {formatBytes(volume.freeBytes)} free of {formatBytes(volume.sizeBytes)}
-                  {volume.daysUntilFull !== null && ` · full in ~${timeWords(volume.daysUntilFull * 86_400)}`}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <div className="sq-pad">
+            <RankedBars
+              title="Volume capacity"
+              items={storage.volumes.map((volume) => ({
+                key: volume.name,
+                label: volume.name,
+                detail: [
+                  `${Math.round(volume.freeRatio * 100)}% free`,
+                  `${formatBytes(volume.freeBytes)} of ${formatBytes(volume.sizeBytes)}`,
+                  volume.daysUntilFull === null ? null : `full in ~${timeWords(volume.daysUntilFull * 86_400)}`,
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
+                value: (1 - volume.freeRatio) * 100,
+                tone:
+                  volume.freeRatio < volumeLevels.bad
+                    ? "critical"
+                    : volume.freeRatio < volumeLevels.warn
+                      ? "warning"
+                      : "accent",
+              }))}
+              format={(used) => `${Math.round(used)}% used`}
+              max={100}
+              bar={(item) =>
+                // A volume running out leads to what it means and how to fix it (VEY-83); the others stand for no more.
+                item.tone === "accent"
+                  ? null
+                  : {
+                      href: rulePath("db-volume-space", { kind: "database", name: block, part: item.key }) + "#fix",
+                      says: "Click to see how to fix it",
+                    }
+              }
+            />
+          </div>
         </section>
       </div>
 
@@ -137,38 +185,21 @@ export function SqlStorageTab({ overview, block }: { overview: ServerOverview; b
         <header>
           <h2 id="sq-largest">Largest databases</h2>
           <HelpTip label="Largest databases">
-            The largest databases with their growth over 24 hours and 7 days. Each database&apos;s files, settings, and
-            checks follow below.
+            The largest databases with their growth over 24 hours and 7 days. A database opens its files, settings, and
+            checks below.
           </HelpTip>
         </header>
-        <div className="cn-table-scroll">
-          <table className="cn-table">
-            <thead>
-              <tr>
-                <th scope="col">Database</th>
-                <th scope="col" className="num">
-                  Size
-                </th>
-                <th scope="col" className="num">
-                  Growth 24 h
-                </th>
-                <th scope="col" className="num">
-                  Growth 7 d
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {storage.largest.map((one) => (
-                <tr key={one.database}>
-                  <td>{one.database}</td>
-                  <td className="num">{formatBytes(one.bytes)}</td>
-                  <td className="num">{growthWords(one.growth24hBytes, formatBytes)}</td>
-                  <td className="num">{growthWords(one.growth7dBytes, formatBytes)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          label="Largest databases"
+          columns={columns}
+          rows={storage.largest}
+          rowKey={(one) => one.database}
+          row={(one) => ({
+            href: areaHref(engine, server, "storage", params, { hash: databaseDetailId(one.database) }),
+            says: "Click to see its files and settings",
+          })}
+          sort={null}
+        />
       </section>
     </>
   );

@@ -1,6 +1,7 @@
-import { render } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
+import { expectNoDeadMarks } from "../ui/instruments";
 import { Sparkline } from "./Sparkline";
 
 const line = (values: (number | null)[]) => ({
@@ -10,13 +11,14 @@ const line = (values: (number | null)[]) => ({
 });
 
 describe("Sparkline", () => {
-  it("fills only under the points that arrived", () => {
-    // Five points over the 380-wide box: x = 0, 95, 190, 285, 380. The first two are missing.
+  it("Sparkline_Line_IsTheSharedSparkFilledUnderThePointsThatArrived", () => {
+    // Five points over the 600 pixels a box measures where nothing is measured: x = 0, 150, 300, 450, 600.
     const { container } = render(<Sparkline line={line([null, null, 1, 2, 1])} color="red" />);
 
-    const fill = container.querySelectorAll("path")[0]?.getAttribute("d");
+    const fill = container.querySelector("path.ins-spark-fill")?.getAttribute("d");
 
-    expect(fill).toMatch(/^M190\.0 /);
-    expect(fill).toMatch(/L380\.0 40 L190\.0 40 Z$/);
+    expect(fill).toMatch(/^M300\.0 /);
+    expect(screen.getByRole("img", { name: "p95: latest 1, highest 2" })).toBeInTheDocument();
+    expectNoDeadMarks(container);
   });
 });

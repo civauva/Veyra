@@ -1,0 +1,136 @@
+/*
+ * The parts every thing's page shares (ADR 0058): the line and the pin in its row, and the strip of its areas.
+ */
+
+.thing-strip ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.thing-area {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  color: var(--muted);
+  font-size: 13px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.thing-area:hover {
+  border-color: var(--accent);
+  color: var(--fg);
+}
+
+.thing-area:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.thing-area.on {
+  border-color: var(--accent);
+  background: var(--selected);
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.thing-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+
+.thing-dot.bad {
+  background: var(--error-fg);
+}
+
+.thing-dot.warn {
+  background: var(--warning-fg);
+}
+
+.thing-dot.ok {
+  background: var(--ok-fg);
+}
+
+.thing-count {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--chip);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.thing-count.bad {
+  background: var(--error-fg);
+  color: #ffffff;
+}
+
+.thing-count.warn {
+  background: var(--warning-fg);
+  color: #1c1300;
+}
+
+.thing-line {
+  margin: 0;
+  font-size: 13.5px;
+}
+
+.thing-line.ok {
+  color: var(--ok-fg);
+}
+
+.thing-line.bad a {
+  color: var(--error-fg);
+}
+
+.thing-line.warn a {
+  color: var(--warning-fg);
+}
+
+.thing-pin-wrap {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.thing-pin {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.thing-pin:hover,
+.thing-pin.on {
+  border-color: var(--accent);
+  color: var(--fg);
+}
+
+.thing-pin:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.thing-pin-error {
+  color: var(--error-fg);
+  font-size: 12.5px;
+}

@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { clearSnapshot } from "../src/home/testSnapshots";
 import { answerApi } from "./api";
+import { onDesktop } from "./sizes";
 
 /**
  * Whether the page, or the home's own scrolling area, is wider than the window: the usual sign of a layout that
@@ -34,7 +35,7 @@ test.describe("Forecast home", () => {
     const titleBox = await title.boundingBox();
     const paneBox = await pane.boundingBox();
 
-    if (testInfo.project.name === "desktop") {
+    if (onDesktop(testInfo)) {
       // Side by side: the pane to the right of the forecast.
       expect(paneBox?.x ?? 0).toBeGreaterThan((titleBox?.x ?? 0) + (titleBox?.width ?? 0));
       await expect(page.getByRole("button", { name: /^Environment: production/ })).toBeVisible();
@@ -73,7 +74,7 @@ test.describe("Forecast home", () => {
 
     await page.getByRole("region", { name: "Needs you" }).getByRole("link", { name: "Open logs" }).click();
 
-    await expect(page).toHaveURL(/\/logs\?severity=Error&service=payments-gateway$/);
+    await expect(page).toHaveURL(/\/explore\/logs\?q=service%3Apayments-gateway\+AND\+level%3E%3Derror$/);
     await expect(page.getByRole("heading", { name: "Logs" })).toBeVisible();
   });
 
@@ -87,7 +88,7 @@ test.describe("Forecast home", () => {
     await page.keyboard.press("Enter");
 
     await expect(second).toHaveAttribute("aria-expanded", "true");
-    await expect(page.getByRole("link", { name: "± 1 minute" })).toHaveAttribute("href", /service=billing-worker/);
+    await expect(page.getByRole("link", { name: "± 1 minute" })).toHaveAttribute("href", /q=service%3Abilling-worker/);
   });
 
   test("paints the storm at night in the dark theme", async ({ page }) => {

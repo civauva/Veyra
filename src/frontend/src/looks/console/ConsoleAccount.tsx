@@ -6,6 +6,7 @@ import { themeNames, type ThemeName } from "../../app/useTheme";
 import type { Times } from "../../app/useTimes";
 import { cityOf } from "../../time/zone";
 import { usePopover } from "../../ui/usePopover";
+import { fromMenu } from "../../ui/wayBack";
 
 /** Props for {@link ConsoleAccount}. */
 interface ConsoleAccountProps {
@@ -62,7 +63,7 @@ export function ConsoleAccount({ session, theme, onTheme, times, onSignOut }: Co
               {session.email} · {session.role}
             </small>
           </p>
-          <NavLink to="/account" className="cn-pop-link" onClick={() => close()}>
+          <NavLink to="/account" state={fromMenu} className="cn-pop-link" onClick={() => close()}>
             Your account and look
           </NavLink>
           <p className="cn-pop-cap" aria-hidden="true">

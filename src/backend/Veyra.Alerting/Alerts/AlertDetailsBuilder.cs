@@ -3,6 +3,7 @@ using Veyra.Alerting.Api;
 using Veyra.Alerting.Catalog;
 using Veyra.Alerting.Notifications;
 using Veyra.Core.Alerts;
+using Veyra.Core.Jobs;
 using Veyra.Core.Metrics.Health;
 using Veyra.Core.Telemetry;
 
@@ -137,6 +138,9 @@ internal sealed class AlertDetailsBuilder(
             case AlertRules.NewIssue:
                 // The issue's own page shows its errors and stack trace; the details link to the service.
                 break;
+            case AlertRules.JobFailed:
+                // The job's own page shows its runs, the failed run's steps, and its trace (ADR 0027).
+                break;
             case AlertRules.AgentLoss:
                 // What the agent wrote on that host while it lost telemetry: the lines say why (ADR 0032).
                 topErrors = await logs.GroupMessagesAsync(
@@ -208,8 +212,19 @@ internal sealed class AlertDetailsBuilder(
             ServerErrors: serverErrors,
             IncidentId: incident?.Id,
             IncidentKey: incident is { } member ? IncidentState.KeyOf(member.Number) : null,
-            Memory: memory);
+            Memory: memory,
+            JobId: alert.Rule == AlertRules.JobFailed ? JobIdOf(alert) : null);
     }
+
+    // A failed job's alert names the service that runs it and the job (ADR 0059): the key of its runs, so the ID is
+    // the one the Jobs list gives the job.
+    private static string? JobIdOf(AlertState alert) => alert.Subject.Part is { } name
+        ? JobIds.Encode(new JobKey(
+            JobSource.Trace,
+            alert.Environment,
+            new TelemetryBlock(alert.Subject.Kind, alert.Subject.Name),
+            name))
+        : null;
 
     private async Task<DiskDetailsResponse> DiskAsync(
         AlertState alert,

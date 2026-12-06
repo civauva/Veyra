@@ -119,21 +119,15 @@ internal static class TopologyLayout
             }
         }
 
-        string? ServiceNamed(string host)
-        {
-            var name = host.Split(':')[0];
-
-            return services.FirstOrDefault(service =>
-                service.Equals(name, StringComparison.OrdinalIgnoreCase)
-                || service.Equals(name.Split('.')[0], StringComparison.OrdinalIgnoreCase));
-        }
+        string? ServiceNamed(string host) =>
+            services.FirstOrDefault(service => HostNames.NamesService(host, service));
 
         Draft Database(CallCount call)
         {
             var parts = call.Target.Split(' ', 2);
             var system = parts[0];
             var server = parts.ElementAtOrDefault(1) ?? "";
-            var match = databases.FirstOrDefault(seen => SameHost(seen.Block.Server ?? "", server));
+            var match = databases.FirstOrDefault(seen => HostNames.Same(seen.Block.Server ?? "", server));
 
             if (match is not null)
             {
@@ -359,21 +353,31 @@ internal static class TopologyLayout
             .Where(id => !hidden.Contains(id) && visible.Contains(id))
             .ToHashSet(StringComparer.Ordinal);
 
-        if (focus is not null && nodes.ContainsKey(focus) && visible.Contains(focus))
+        focus = focus is null ? null : Resolve(focus, nodes);
+        var members = focus is null ? [] : Members(focus, nodes, edges, visible);
+
+        if (focus is not null && members.Count > 0)
         {
-            var blast = Reach(focus, callers).Where(visible.Contains).ToHashSet(StringComparer.Ordinal);
-            var suspects = Reach(focus, callees).Where(visible.Contains).ToHashSet(StringComparer.Ordinal);
+            var blast = members
+                .SelectMany(member => Reach(member, callers))
+                .Where(id => visible.Contains(id) && !members.Contains(id))
+                .ToHashSet(StringComparer.Ordinal);
+            var suspects = members
+                .SelectMany(member => Reach(member, callees))
+                .Where(id => visible.Contains(id) && !members.Contains(id))
+                .ToHashSet(StringComparer.Ordinal);
             focused = new TopologyFocusResponse(
                 focus,
+                [.. members.Order(StringComparer.Ordinal)],
                 [.. blast.Order(StringComparer.Ordinal)],
                 [.. suspects.Order(StringComparer.Ordinal)]);
             // The agents reading it show beside it, though they neither break nor cause.
             var readers = edges.Values
-                .Where(edge => edge.Source == "agents" && (edge.To == focus || edge.From == focus))
-                .Select(edge => edge.To == focus ? edge.From : edge.To);
+                .Where(edge => edge.Source == "agents" && (members.Contains(edge.To) || members.Contains(edge.From)))
+                .Select(edge => members.Contains(edge.To) ? edge.From : edge.To);
             shown =
             [
-                .. new[] { focus }.Concat(blast).Concat(suspects).Concat(readers)
+                .. members.Concat(blast).Concat(suspects).Concat(readers)
                     .Where(id => !hidden.Contains(id) && visible.Contains(id)),
             ];
         }
@@ -569,6 +573,63 @@ internal static class TopologyLayout
         return chain;
     }
 
+    // The blocks a focus stands for (VEY-125): a block the person sees alone, or for a host, the blocks they see that
+    // run on it, by their own host or a declared "runs on" to a host of that name. The host's own declared block is not
+    // one.
+    private static HashSet<string> Members(
+        string focus,
+        Dictionary<string, Draft> nodes,
+        Dictionary<string, EdgeDraft> edges,
+        HashSet<string> visible)
+    {
+        if (nodes.ContainsKey(focus))
+        {
+            return visible.Contains(focus) ? [focus] : [];
+        }
+
+        if (!focus.StartsWith("host:", StringComparison.Ordinal))
+        {
+            return [];
+        }
+
+        var host = focus["host:".Length..];
+        var declared = edges.Values
+            .Where(edge => edge.Kind == "runs-on"
+                && nodes.TryGetValue(edge.To, out var target)
+                && target.Kind == "host"
+                && target.Name.Equals(host, StringComparison.OrdinalIgnoreCase))
+            .Select(edge => edge.From);
+
+        return nodes.Values
+            .Where(node => node.Kind != "host" && host.Equals(node.Host, StringComparison.OrdinalIgnoreCase))
+            .Select(node => node.Id)
+            .Concat(declared)
+            .Where(visible.Contains)
+            .ToHashSet(StringComparer.Ordinal);
+    }
+
+    // A focus as the map knows it (VEY-125). A block asked for without its environment (kind::name), as a screen that
+    // does not know it asks, is the block of that kind and name when only one environment has it; otherwise, as asked.
+    private static string Resolve(string focus, Dictionary<string, Draft> nodes)
+    {
+        var parts = focus.Split(':', 3);
+
+        if (nodes.ContainsKey(focus) || parts.Length < 3 || parts[1].Length > 0 || parts[0] is "external" or "host")
+        {
+            return focus;
+        }
+
+        var found = nodes.Values
+            .Where(node => node.Id.Equals(
+                $"{parts[0]}:{node.Environment}:{parts[2]}",
+                StringComparison.OrdinalIgnoreCase))
+            .Select(node => node.Id)
+            .Take(2)
+            .ToList();
+
+        return found.Count == 1 ? found[0] : focus;
+    }
+
     // The nodes within two hops along one direction of the edges.
     private static HashSet<string> Reach(string start, ILookup<string, string> next)
     {
@@ -635,10 +696,6 @@ internal static class TopologyLayout
 
         return check.Kind == "windows-service" && on >= 0 ? check.Target[(on + 4)..] : null;
     }
-
-    private static bool SameHost(string a, string b) =>
-        a.Equals(b, StringComparison.OrdinalIgnoreCase)
-        || a.Split('.', ':', '\\')[0].Equals(b.Split('.', ':', '\\')[0], StringComparison.OrdinalIgnoreCase);
 
     private static string Engine(string system) => system.ToLowerInvariant() switch
     {
@@ -784,7 +841,8 @@ internal static class TopologyLayout
             setting?.Pinned,
             IsDeclared,
             Check?.ToString().ToLowerInvariant(),
-            _standsFor.Count == 0 ? null : _standsFor);
+            _standsFor.Count == 0 ? null : _standsFor,
+            setting?.Size);
     }
 
     // An edge as it is gathered from the calls of one caller to one target.
@@ -801,6 +859,8 @@ internal static class TopologyLayout
         public string To { get; } = to;
 
         public string Source { get; } = source;
+
+        public string Kind { get; } = kind;
 
         public string? Criticality { get; init; }
 
@@ -822,7 +882,7 @@ internal static class TopologyLayout
         // The same line between other blocks, with its figures and what someone set on it.
         public EdgeDraft MovedTo(string id, string from, string to)
         {
-            var moved = new EdgeDraft(id, from, to, kind, Source) { Criticality = Criticality, Note = Note };
+            var moved = new EdgeDraft(id, from, to, Kind, Source) { Criticality = Criticality, Note = Note };
             moved.Absorb(this);
 
             return moved;
@@ -836,7 +896,7 @@ internal static class TopologyLayout
                 Id,
                 From,
                 To,
-                kind,
+                Kind,
                 _calls == 0 ? null : _calls / seconds,
                 errors,
                 _p95,

@@ -90,7 +90,11 @@ public class SpanStoreTests(PostgresFixture postgres)
             [
                 Span(Trace(1), Id(1), null, "POST /api/checkout", at, 1800, SpanStatus.Error),
                 Span(Trace(2), Id(2), null, "POST /api/checkout", at.AddMinutes(1), 90) with { ServiceName = "orders" },
-                Span(Trace(3), Id(3), null, "GET /health", at.AddMinutes(2), 2) with { Environment = "staging" },
+                Span(Trace(3), Id(3), null, "GET /health", at.AddMinutes(2), 2) with
+                {
+                    Environment = "staging",
+                    HostName = "web-1",
+                },
                 Span(Trace(4), Id(4), null, "POST /payments", at.AddMinutes(3), 400) with
                 {
                     Attributes = new Dictionary<string, string> { ["http.route"] = "/payments" },
@@ -112,6 +116,10 @@ public class SpanStoreTests(PostgresFixture postgres)
             await TracesAsync(all with { MinDuration = TimeSpan.FromMilliseconds(400) }));
         Assert.Equal([Trace(3)], await TracesAsync(all with { MaxDuration = TimeSpan.FromMilliseconds(50) }));
         Assert.Equal([Trace(1), Trace(2)], await TracesAsync(all with { Name = "CHECKOUT" }));
+        Assert.Equal([Trace(1), Trace(2)], await TracesAsync(all with { Words = ["post", "CHECKOUT"] }));
+        Assert.Empty(await TracesAsync(all with { Words = ["post", "health"] }));
+        Assert.Equal([Trace(3)], await TracesAsync(all with { Hosts = ["web-1"] }));
+        Assert.Equal([Trace(4)], await TracesAsync(all with { TraceId = Trace(4) }));
         Assert.Equal(
             [Trace(4)],
             await TracesAsync(all with
@@ -338,6 +346,53 @@ public class SpanStoreTests(PostgresFixture postgres)
                 2,
                 2),
             figures);
+    }
+
+    [Fact]
+    public async Task ListAsync_ChildSpanAttribute_FindsItsTraceAndTheCountAgrees()
+    {
+        await using var database = await CreateAsync();
+        var store = TestStores.Spans(database);
+        var start = _day.AddHours(8);
+        var statement = new Dictionary<string, string> { ["db.query.summary"] = "SELECT orders" };
+        await store.WriteAsync(
+            [
+                Span(Trace(1), Id(1), null, "GET /orders", start, 100),
+                Span(Trace(1), Id(2), Id(1), "SELECT", start, 10) with { Attributes = statement },
+                Span(Trace(2), Id(3), null, "GET /orders", start.AddMinutes(1), 100),
+                Span(Trace(2), Id(4), Id(3), "SELECT", start.AddMinutes(1), 10),
+                Span(Trace(3), Id(5), null, "GET /stock", start.AddMinutes(2), 100) with { Attributes = statement },
+            ],
+            default);
+        var query = new TraceQuery(
+            start,
+            start.AddHours(1),
+            SpanAttributes: [new("db.query.summary", "SELECT orders")]);
+
+        var page = await store.ListAsync(query, default);
+        var count = await store.CountAsync(query, default);
+
+        // Any span of the trace may carry the term, its root included; the list and the count read the same traces.
+        Assert.Equal([Trace(3), Trace(1)], page.Items.Select(item => item.TraceId));
+        Assert.Equal(new TraceCount(2, null), count);
+    }
+
+    [Fact]
+    public async Task CountAsync_Window_CountsItsTracesAlone()
+    {
+        await using var database = await CreateAsync();
+        var store = TestStores.Spans(database);
+        var start = _day.AddHours(8);
+        var roots = Enumerable.Range(1, 5)
+            .Select(i => Span(Trace(i), Id(i), null, "GET /", start.AddMinutes(i), 10))
+            .Append(Span(Trace(6), Id(6), Id(1), "SELECT", start.AddMinutes(1), 5))
+            .Append(Span(Trace(7), Id(7), null, "GET /", start.AddMinutes(-10), 50))
+            .ToList();
+        await store.WriteAsync(roots, default);
+
+        var count = await store.CountAsync(new TraceQuery(start, start.AddHours(1)), default);
+
+        Assert.Equal(new TraceCount(5, null), count);
     }
 
     [Fact]

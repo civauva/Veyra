@@ -180,10 +180,11 @@
   border-bottom: 0;
 }
 
+/* Each look in its own picture (LookPreview, VEY-157), framed inside its card as Account shows it. */
 .st-look {
   display: grid;
   gap: 6px;
-  padding: 0 0 12px;
+  padding: 10px 10px 12px;
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 11px;
@@ -204,7 +205,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 12px 0;
+  padding: 4px 2px 0;
 }
 
 .st-look-name input {
@@ -216,136 +217,9 @@
 }
 
 .st-look-words {
-  padding: 0 12px;
+  padding: 0 2px;
   color: var(--muted);
   font-size: 12.5px;
-}
-
-.st-shot {
-  position: relative;
-  height: 150px;
-  overflow: hidden;
-  border-bottom: 1px solid var(--line);
-}
-
-.st-console {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  grid-template-columns: 30px minmax(0, 1fr);
-  background: #0b1525;
-}
-
-.st-console-menu {
-  display: grid;
-  align-content: start;
-  gap: 5px;
-  padding: 8px 7px;
-  border-right: 1px solid rgba(160, 200, 220, 0.1);
-  background: #0d1829;
-}
-
-.st-console-menu i {
-  height: 4px;
-  border-radius: 2px;
-  background: rgba(160, 200, 220, 0.2);
-}
-
-.st-console-page {
-  display: grid;
-  grid-template-rows: auto auto 1fr;
-  gap: 5px;
-  padding: 8px;
-}
-
-.st-console-figures,
-.st-console-panels,
-.st-console-tables {
-  display: grid;
-  gap: 4px;
-}
-
-.st-console-figures {
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-}
-
-.st-console-panels {
-  grid-template-columns: 1fr 1.5fr 1fr;
-}
-
-.st-console-tables {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.st-console i {
-  display: block;
-  border: 1px solid rgba(148, 180, 220, 0.12);
-  border-radius: 4px;
-  background: #131d2c;
-}
-
-.st-console-figures i {
-  height: 22px;
-}
-
-.st-console-figures i.bad {
-  border-color: rgba(248, 113, 113, 0.55);
-}
-
-.st-console-panels i {
-  height: 36px;
-}
-
-.st-console-tables i {
-  background: repeating-linear-gradient(#131d2c 0 7px, rgba(148, 180, 220, 0.08) 7px 8px);
-}
-
-.st-console .st-console-menu i {
-  height: 4px;
-  border: 0;
-  background: rgba(160, 200, 220, 0.2);
-}
-
-.st-forecast {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  align-content: start;
-  gap: 4px;
-  padding: 14px;
-  background: linear-gradient(160deg, #20357a, #0b1022 70%);
-  color: #eceff8;
-}
-
-.st-forecast small {
-  font-size: 10px;
-  opacity: 0.7;
-  text-transform: uppercase;
-}
-
-.st-forecast b {
-  font-size: 24px;
-  font-weight: 650;
-}
-
-.st-forecast-hours {
-  display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
-  align-items: end;
-  gap: 8px;
-  height: 40px;
-  margin-top: 10px;
-}
-
-.st-forecast-hours i {
-  width: 6px;
-  justify-self: center;
-  border-radius: 3px;
-  background: #7fb2ff;
-}
-
-.st-forecast-hours i.bad {
-  background: #ff8a80;
 }
 
 /* ---- The save bar ---- */
@@ -422,9 +296,5 @@
 
   .st-looks {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .st-shot {
-    height: 120px;
   }
 }

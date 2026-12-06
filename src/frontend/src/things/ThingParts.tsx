@@ -1,0 +1,221 @@
+import { useId, useState } from "react";
+import { Link, useSearchParams } from "react-router";
+
+import type { BlockHealth, ThingSummary } from "../api/types";
+import { useSession } from "../session/useSession";
+import { carryTime } from "../time/carryTime";
+import "./things.css";
+
+/** One area a kind's page offers (ADR 0058). */
+export interface AreaChoice {
+  /** Its id, as the address and the server name it: `now`, `routes`, `backups`. */
+  id: string;
+  /** Its name on the strip. */
+  label: string;
+  /** Whether only Advanced shows it. */
+  advanced?: boolean;
+}
+
+/**
+ * The area an address opens.
+ *
+ * @param areas - The areas the kind's page offers, Now first.
+ * @param asked - The area the address names; none for Now.
+ * @returns That area, or Now when the address names none the page offers.
+ */
+export function openArea(areas: AreaChoice[], asked: string | undefined): AreaChoice {
+  const now = areas[0];
+
+  if (!now) {
+    throw new Error("A kind's page offers at least its Now.");
+  }
+
+  return areas.find((area) => area.id === asked) ?? now;
+}
+
+/**
+ * Where a link inside a thing's page leads, keeping the view: the time range and the environment.
+ *
+ * @param path - The path.
+ * @param params - The open page's query.
+ * @returns The path with the range and the environment.
+ */
+export function keepView(path: string, params: URLSearchParams): string {
+  const kept = carryTime(path, params);
+  const environment = params.get("environment");
+
+  return environment ? `${kept}${kept.includes("?") ? "&" : "?"}environment=${encodeURIComponent(environment)}` : kept;
+}
+
+/** How each health is said, and its dot. */
+const healthWords: Record<BlockHealth, { word: string; tone: string }> = {
+  Warning: { word: "warning", tone: "bad" },
+  Caution: { word: "caution", tone: "warn" },
+  Ok: { word: "healthy", tone: "ok" },
+  Unknown: { word: "no state", tone: "" },
+};
+
+/** Props for {@link AreaStrip}. */
+interface AreaStripProps {
+  /** The areas the kind's page offers, in their own order. */
+  areas: AreaChoice[];
+  /** The open area's id. */
+  open: string;
+  /** The thing's summary, which orders the areas and gives their states; null until read. */
+  summary: ThingSummary | null;
+  /** Where an area's page is. */
+  pathOf(area: string): string;
+}
+
+/**
+ * The strip of a thing's areas (ADR 0058): Now first, then the rest worst first as the server ranks them, each with
+ * its state and how many open alerts belong to it, said in words for screen readers too. The open area is marked;
+ * areas only Advanced shows carry `advanced-only`. Every link keeps the range and the environment.
+ *
+ * @param props - The areas, the open one, the summary, and where each area is.
+ */
+export function AreaStrip({ areas, open, summary, pathOf }: AreaStripProps) {
+  const [params] = useSearchParams();
+  const describedBy = useId();
+  const states = new Map(summary?.areas.map((state) => [state.area, state]) ?? []);
+  const rank = new Map(summary?.areas.map((state, index) => [state.area, index]) ?? []);
+  const ordered = [...areas].sort(
+    (a, b) =>
+      Number(b.id === "now") - Number(a.id === "now") ||
+      (rank.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (rank.get(b.id) ?? Number.MAX_SAFE_INTEGER) ||
+      areas.indexOf(a) - areas.indexOf(b),
+  );
+
+  return (
+    <nav className="thing-strip" aria-label="Areas">
+      <ul>
+        {ordered.map((area) => {
+          const state = states.get(area.id);
+          const words = state ? healthWords[state.health] : null;
+          const marked = area.id === open;
+          const description = `${describedBy}-${area.id}`;
+
+          return (
+            <li key={area.id} className={area.advanced ? "advanced-only" : undefined}>
+              <Link
+                to={keepView(pathOf(area.id), params)}
+                className={marked ? "thing-area on" : "thing-area"}
+                aria-current={marked ? "page" : undefined}
+                aria-describedby={state && state.alerts > 0 ? description : undefined}
+              >
+                {words && state && state.alerts > 0 && (
+                  <span className={`thing-dot ${words.tone}`} aria-hidden="true" />
+                )}
+                {area.label}
+                {state && state.alerts > 0 && (
+                  <span className={`thing-count ${words?.tone ?? ""}`} aria-hidden="true">
+                    {state.alerts}
+                  </span>
+                )}
+              </Link>
+              {state && state.alerts > 0 && (
+                <span id={description} className="visually-hidden">
+                  {`${words?.word ?? ""}, ${state.alerts} open ${state.alerts === 1 ? "alert" : "alerts"}`}
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
+
+/** Props for {@link ThingLine}. */
+interface ThingLineProps {
+  /** The thing's summary. */
+  summary: ThingSummary;
+  /** Where an area's page is. */
+  pathOf(area: string): string;
+  /**
+   * Whether the page itself says the thing fails, as a job whose last run failed or a check that is down. Without an
+   * open alert the line then says nothing, rather than that nothing needs the person.
+   */
+  failing?: boolean;
+}
+
+/**
+ * Counted, with the right word.
+ *
+ * @param count - How many.
+ * @param word - The word for one.
+ * @returns For example `2 warnings`.
+ */
+function counted(count: number, word: string): string {
+  return `${count} ${word}${count === 1 ? "" : "s"}`;
+}
+
+/**
+ * The one line of a thing's row (ADR 0058): "Nothing needs you", or how many open alerts need the person, leading to
+ * the worst area.
+ *
+ * @param props - The summary, where each area is, and whether the page says the thing fails.
+ */
+export function ThingLine({ summary, pathOf, failing = false }: ThingLineProps) {
+  const [params] = useSearchParams();
+  const open = summary.warnings + summary.cautions;
+
+  if (open === 0 && failing) {
+    return null;
+  }
+
+  if (open === 0) {
+    return <p className="thing-line ok">Nothing needs you</p>;
+  }
+
+  const words = [
+    summary.warnings > 0 ? counted(summary.warnings, "warning") : null,
+    summary.cautions > 0 ? counted(summary.cautions, "caution") : null,
+  ]
+    .filter(Boolean)
+    .join(" and ");
+  const worst = summary.areas.find((area) => area.alerts > 0)?.area ?? "now";
+
+  return (
+    <p className={summary.warnings > 0 ? "thing-line bad" : "thing-line warn"}>
+      <Link to={keepView(pathOf(worst), params)}>{`${words} ${open === 1 ? "needs" : "need"} you`}</Link>
+    </p>
+  );
+}
+
+/** Props for {@link PinButton}. */
+interface PinButtonProps {
+  /** The thing's id, `kind:environment:name`. */
+  id: string;
+}
+
+/**
+ * "☆ Pin" on a thing's page, and "★ Pinned" once it is (ADR 0058): the thing is added to or taken off the person's
+ * menu at once. When the server refuses, as it does an eleventh pin, the menu goes back and the button says why.
+ */
+export function PinButton({ id }: PinButtonProps) {
+  const session = useSession();
+  const [error, setError] = useState<string | null>(null);
+  const pinned = session.state.status === "signedIn" && (session.state.session.pins ?? []).includes(id);
+
+  function toggle() {
+    setError(null);
+    session
+      .setPinned(id, !pinned)
+      .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "The pin could not be saved."));
+  }
+
+  return (
+    <span className="thing-pin-wrap">
+      <button type="button" className={pinned ? "thing-pin on" : "thing-pin"} aria-pressed={pinned} onClick={toggle}>
+        <span aria-hidden="true">{pinned ? "★ " : "☆ "}</span>
+        {pinned ? "Pinned" : "Pin"}
+      </button>
+      {error && (
+        <span className="thing-pin-error" role="alert">
+          {error}
+        </span>
+      )}
+    </span>
+  );
+}

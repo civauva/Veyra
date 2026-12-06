@@ -31,6 +31,17 @@ namespace Veyra.Core.Traces;
 /// Only traces with at least this many spans (VEY-165); read among the newest traces, see <see cref="ReadsNewest"/>.
 /// </param>
 /// <param name="MaxSpans">Only traces with at most this many spans; read like <paramref name="MinSpans"/>.</param>
+/// <param name="Hosts">Only traces whose root span came from one of these hosts, by <c>host.name</c> (ADR 0058).</param>
+/// <param name="TraceId">Only this trace, by its ID in lower case (ADR 0058).</param>
+/// <param name="Words">
+/// Only traces whose root span's name contains every one of these, ignoring case: the words and phrases of Explore's
+/// query (ADR 0058).
+/// </param>
+/// <param name="SpanAttributes">
+/// Only traces that have, for each of these attributes, a span that carries it: the root or any span under it, such as
+/// the statement or the host a request called (ADR 0058). Each one may be on another span, of the environments and
+/// blocks the person sees; read among the newest traces, see <see cref="ReadsNewest"/>.
+/// </param>
 public sealed record TraceQuery(
     DateTimeOffset From,
     DateTimeOffset To,
@@ -47,7 +58,11 @@ public sealed record TraceQuery(
     VisibleBlocks? Blocks = null,
     bool NotFailed = false,
     int? MinSpans = null,
-    int? MaxSpans = null)
+    int? MaxSpans = null,
+    IReadOnlyList<string>? Hosts = null,
+    string? TraceId = null,
+    IReadOnlyList<string>? Words = null,
+    IReadOnlyList<KeyValuePair<string, string>>? SpanAttributes = null)
 {
     /// <summary>The most traces a read limited to the newest traces of the window reads (VEY-165).</summary>
     public const int NewestRead = 20_000;
@@ -57,7 +72,9 @@ public sealed record TraceQuery(
 
     /// <summary>
     /// Whether the list and the figures are read among the <see cref="NewestRead"/> newest traces of the window: the
-    /// span count is kept per trace, not on its root span, so no index orders or filters a whole window by it.
+    /// span count is kept per trace, not on its root span, so no index orders or filters a whole window by it; and a
+    /// value any span may carry is looked for trace by trace, which a value millions of spans carry keeps bounded.
     /// </summary>
-    public bool ReadsNewest => Order.ReadsNewest || MinSpans is not null || MaxSpans is not null;
+    public bool ReadsNewest =>
+        Order.ReadsNewest || MinSpans is not null || MaxSpans is not null || SpanAttributes is { Count: > 0 };
 }

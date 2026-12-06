@@ -116,6 +116,83 @@ public class TopologyLayoutTests
     }
 
     [Fact]
+    public void Build_FocusOnAHost_StandsForTheBlocksOnItWithTheirCallersAndWhatTheyCall()
+    {
+        var blocks = new[]
+        {
+            Block(new TelemetryBlock(AlertBlockKind.Service, "orders-api"), "app-01"),
+            Block(new TelemetryBlock(AlertBlockKind.Service, "payments-api"), "APP-01"),
+        };
+
+        var map = Build(_shop, blocks, focus: "host:app-01");
+
+        Assert.NotNull(map.Focus);
+        Assert.Equal("host:app-01", map.Focus.Node);
+        Assert.Equal(
+            ["service:production:orders-api", "service:production:payments-api"],
+            map.Focus.Members.Order(StringComparer.Ordinal));
+        Assert.Equal(["service:production:storefront"], map.Focus.BlastRadius);
+        Assert.Equal(
+            ["database:production:postgresql pg-01", "external::api.stripe.com"],
+            map.Focus.Suspects.Order(StringComparer.Ordinal));
+        Assert.Equal(5, map.Nodes.Count);
+    }
+
+    [Fact]
+    public void Build_FocusOnAHost_TakesInTheBlocksDeclaredToRunOnIt()
+    {
+        var catalog = TopologyCatalog.Empty with
+        {
+            Edges =
+            [
+                new TopologyDeclaredEdge("service:production:storefront", "host::web-01", "runs-on", "normal", null),
+            ],
+        };
+
+        var map = Build(_shop, catalog: catalog, focus: "host:web-01");
+
+        Assert.Equal(["service:production:storefront"], map.Focus!.Members);
+        Assert.Empty(map.Focus.BlastRadius);
+        Assert.Contains("service:production:orders-api", map.Focus.Suspects);
+    }
+
+    [Fact]
+    public void Build_FocusOnAHostWithNothingOnIt_IsNoFocus()
+    {
+        var map = Build(_shop, focus: "host:idle-01");
+
+        Assert.Null(map.Focus);
+    }
+
+    [Fact]
+    public void Build_FocusWithoutItsEnvironment_FindsTheBlockOnlyOneEnvironmentHas()
+    {
+        var map = Build(_shop, focus: "database::postgresql pg-01");
+
+        Assert.Equal("database:production:postgresql pg-01", map.Focus!.Node);
+        Assert.Equal(["database:production:postgresql pg-01"], map.Focus.Members);
+        Assert.Equal(["service:production:orders-api", "service:production:storefront"], map.Focus.BlastRadius);
+    }
+
+    [Fact]
+    public void Build_FocusWithoutItsEnvironment_OnABlockOfTwoEnvironments_IsNoFocus()
+    {
+        var staging = _shop.Select(call => call with { Environment = "staging" });
+
+        var map = Build([.. _shop, .. staging], focus: "service::orders-api");
+
+        Assert.Null(map.Focus);
+    }
+
+    [Fact]
+    public void Build_FocusOnABlock_IsItsOwnOnlyMember()
+    {
+        var map = Build(_shop, focus: "service:production:payments-api");
+
+        Assert.Equal(["service:production:payments-api"], map.Focus!.Members);
+    }
+
+    [Fact]
     public void Build_DeclaredEdge_AddsItAndTheBlockOnlyItNames()
     {
         var catalog = TopologyCatalog.Empty with

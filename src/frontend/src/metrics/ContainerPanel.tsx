@@ -1,14 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Link, useLocation } from "react-router";
 
-import { api } from "../api/client";
 import type { AlertListItem, ContainerCard, MetricRange } from "../api/types";
-import { alertTitle, containerAnchor } from "../alerts/ruleWords";
-import { defaultFilters, filtersToUrl } from "../logs/logFilters";
+import { alertTitle, containerAnchor, containerPath } from "../alerts/ruleWords";
 import { BlockArt } from "../ui/BlockArt";
+import { DataTable, type TableColumn } from "../ui/instruments";
 import { formatAmount, formatCpuPercent, formatShare, formatSpan, shareTone } from "./metricFormat";
-import { rangeWords } from "./metricRange";
+import { rangeSearch, rangeWords } from "./metricRange";
+import { containerLogsPath } from "./hostLinks";
 import { Sparkline } from "./Sparkline";
+import { useContainerAlerts } from "./useContainerAlerts";
 import { PanelName } from "./TileName";
 
 /** Props for {@link ContainerPanel}. */
@@ -25,8 +26,9 @@ interface ContainerPanelProps {
 
 /**
  * The Docker containers of a host (ADR 0018): each with its image, CPU now and over the range, memory of its limit as
- * a bar, restarts, uptime, and a way into its logs. A container with an open alert says so and leads to it; one
- * reached by a link to its row is scrolled to and marked. A table on wide screens, a card per container on phones.
+ * a bar, restarts, uptime, and a way into its logs, on the shared table (ADR 0058): a row opens the container's page,
+ * keeping the range. A container with an open alert says so and leads to it; one reached by a link to its row is
+ * scrolled to and marked. The columns that matter least go first on narrow screens.
  */
 export function ContainerPanel({ host, containers, restarting, range }: ContainerPanelProps) {
   const alerts = useContainerAlerts(host);
@@ -60,44 +62,140 @@ export function ContainerPanel({ host, containers, restarting, range }: Containe
     };
   }, [picked]);
 
+  const columns: TableColumn<ContainerCard>[] = [
+    {
+      key: "name",
+      title: "Container",
+      sortable: false,
+      main: true,
+      cell: (container) => (
+        <span className="container-name">
+          {/* The container's drawing (VEY-88), lit by its worst open alert. */}
+          <BlockArt kind="container" tone={toneOf(worstOf(container))} size="small" />
+          <span>
+            <b>{container.name}</b>
+            <small>{[container.image, container.id].filter(Boolean).join(" · ") || "image not reported"}</small>
+          </span>
+        </span>
+      ),
+    },
+    {
+      key: "alert",
+      title: "Needs you",
+      sortable: false,
+      priority: 2,
+      cell: (container) => {
+        const worst = worstOf(container);
+
+        return worst ? (
+          <span data-controls="">
+            <Link className={`container-alert ${worst.severity.toLowerCase()}`} to={`/alerts/${worst.id}`}>
+              {alertTitle(worst.rule, worst.block, worst.value, false)}
+            </Link>
+          </span>
+        ) : (
+          <span className="container-fine">Nothing</span>
+        );
+      },
+    },
+    {
+      key: "cpu",
+      title: "CPU",
+      sortable: false,
+      cell: (container) => (
+        <span className="container-cpu">
+          <b>{formatCpuPercent(container.cpuPercent)}</b>
+          <Sparkline
+            line={container.cpu}
+            color="var(--metric-pink)"
+            title={`CPU of ${container.name}`}
+            format={formatCpuPercent}
+          />
+        </span>
+      ),
+    },
+    {
+      key: "memory",
+      title: "Memory of its limit",
+      sortable: false,
+      cell: (container) => <MemoryCell container={container} />,
+    },
+    {
+      key: "restarts",
+      title: "Restarts",
+      sortable: false,
+      priority: 2,
+      cell: (container) =>
+        container.restarts === null ? (
+          "—"
+        ) : (
+          <span className="container-restarts">
+            <b className={(container.restarts ?? 0) > 0 ? "warn" : undefined}>
+              {container.restarts} {rangeWords(range, "in")}
+            </b>
+            {container.restartsTotal !== null && <small>{container.restartsTotal} in all</small>}
+          </span>
+        ),
+    },
+    {
+      key: "up",
+      title: "Up",
+      sortable: false,
+      priority: 3,
+      cell: (container) => (container.uptimeSeconds === null ? "—" : formatSpan(container.uptimeSeconds)),
+    },
+    {
+      key: "logs",
+      title: "Logs",
+      sortable: false,
+      priority: 2,
+      align: "end",
+      cell: (container) => (
+        <span data-controls="">
+          <Link
+            className="container-logs-link"
+            to={containerLogsPath(container.name)}
+            aria-label={`Logs of ${container.name}`}
+          >
+            Logs
+          </Link>
+        </span>
+      ),
+    },
+  ];
+
+  /** The worst open alert of a container, which the server sends worst first. */
+  function worstOf(container: ContainerCard): AlertListItem | undefined {
+    return alerts.find((alert) => alert.block.name === container.name);
+  }
+
   return (
     <section data-panel className="metric-panel wide container-panel" aria-labelledby="host-containers">
       <div className="metric-panel-head">
         <PanelName id="host-containers" name="Containers">
           The Docker containers on this host, from the Collector&apos;s docker_stats receiver: CPU over the last 5
           minutes and over the range, memory of its limit, restarts in the range, and how long it has been up. A bar
-          turns amber from 75% and red from 90%.
+          turns amber from 75% and red from 90%. A row opens the container.
         </PanelName>
         <span>
           {containers.length === 1 ? "1 container" : `${containers.length} containers`} ·{" "}
           {restarting === 0 ? "none restarted" : `${restarting} restarted`} {rangeWords(range, "in")}
         </span>
       </div>
-      <table className="container-table">
-        <thead>
-          <tr>
-            <th scope="col">Container</th>
-            <th scope="col">CPU</th>
-            <th scope="col">Memory of its limit</th>
-            <th scope="col">Restarts</th>
-            <th scope="col">Up</th>
-            <th scope="col">
-              <span className="visually-hidden">Logs</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {containers.map((container) => (
-            <ContainerRow
-              key={container.name}
-              container={container}
-              range={range}
-              alerts={alerts.filter((alert) => alert.block.name === container.name)}
-              picked={picked === containerAnchor(container.name)}
-            />
-          ))}
-        </tbody>
-      </table>
+      <DataTable
+        label="Containers"
+        columns={columns}
+        rows={containers}
+        rowKey={(container) => container.name}
+        row={(container) => ({
+          href: `${containerPath({ kind: "container", name: container.name, part: host })}?${rangeSearch(range)}`,
+          says: "Click to open the container",
+        })}
+        sort={null}
+        selected={containers.find((container) => picked === containerAnchor(container.name))?.name ?? null}
+        rowId={(container) => containerAnchor(container.name)}
+        rowClass={(container) => worstOf(container)?.severity.toLowerCase()}
+      />
       <p className="metric-note">
         CPU is a share of one CPU, so a container busy on two reads 200%. Without a memory limit of its own, Docker
         counts the host&apos;s memory as its limit.
@@ -106,135 +204,36 @@ export function ContainerPanel({ host, containers, restarting, range }: Containe
   );
 }
 
-/** Props for {@link ContainerRow}. */
-interface ContainerRowProps {
-  /** The container. */
-  container: ContainerCard;
-  /** The range its restarts are counted over. */
-  range: MetricRange;
-  /** Its open alerts, the worst first. */
-  alerts: AlertListItem[];
-  /** Whether a link led to this row. */
-  picked: boolean;
+/** The tone of a container's drawing from its worst open alert. */
+function toneOf(worst: AlertListItem | undefined): "ok" | "warn" | "bad" {
+  return !worst ? "ok" : worst.severity === "Warning" ? "bad" : "warn";
 }
 
-/** One container: a row of the table, laid out as a card on phones. */
-function ContainerRow({ container, range, alerts, picked }: ContainerRowProps) {
-  const worst = alerts[0];
+/** A container's memory of its limit: a meter and the amounts. */
+function MemoryCell({ container }: { container: ContainerCard }) {
   const tone = shareTone(container.memoryRatio);
-  const restarting = (container.restarts ?? 0) > 0;
-  const classes = [worst ? worst.severity.toLowerCase() : null, picked ? "picked" : null].filter(Boolean).join(" ");
-  const logs = filtersToUrl({ ...defaultFilters, services: [container.name] });
 
   return (
-    <tr id={containerAnchor(container.name)} className={classes || undefined}>
-      <th scope="row">
-        <div className="container-name">
-          {/* The container's drawing (VEY-88), lit by its worst open alert. */}
-          <BlockArt
-            kind="container"
-            tone={!worst ? "ok" : worst.severity === "Warning" ? "bad" : "warn"}
-            size="small"
-          />
-          <span>
-            <b>{container.name}</b>
-            <small>{[container.image, container.id].filter(Boolean).join(" · ") || "image not reported"}</small>
-            {worst && (
-              <Link className={`container-alert ${worst.severity.toLowerCase()}`} to={`/alerts/${worst.id}`}>
-                {alertTitle(worst.rule, worst.block, worst.value, false)}
-              </Link>
-            )}
-          </span>
-        </div>
-      </th>
-      <td className="container-cpu" data-label="CPU">
-        <b>{formatCpuPercent(container.cpuPercent)}</b>
-        <Sparkline line={container.cpu} color="var(--metric-pink)" />
-      </td>
-      <td className="container-memory" data-label="Memory">
-        <span
-          className="disk-bar"
-          role="meter"
-          aria-label={`${container.name} memory of its limit`}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round((container.memoryRatio ?? 0) * 100)}
-        >
-          <i className={tone} style={{ width: `${Math.min(1, container.memoryRatio ?? 0) * 100}%` }} />
-        </span>
-        <span className="disk-text">
-          <b className={tone === "ok" ? undefined : tone}>{formatShare(container.memoryRatio)}</b>
-          {container.memoryBytes !== null && container.memoryLimitBytes !== null && (
-            <>
-              {" "}
-              · {formatAmount(container.memoryBytes)} of {formatAmount(container.memoryLimitBytes)}
-            </>
-          )}
-        </span>
-      </td>
-      <td className="container-restarts" data-label="Restarts">
-        {container.restarts === null ? (
-          "—"
-        ) : (
+    <span className="container-memory">
+      <span
+        className="disk-bar"
+        role="meter"
+        aria-label={`${container.name} memory of its limit`}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round((container.memoryRatio ?? 0) * 100)}
+      >
+        <i className={tone} style={{ width: `${Math.min(1, container.memoryRatio ?? 0) * 100}%` }} />
+      </span>
+      <span className="disk-text">
+        <b className={tone === "ok" ? undefined : tone}>{formatShare(container.memoryRatio)}</b>
+        {container.memoryBytes !== null && container.memoryLimitBytes !== null && (
           <>
-            <b className={restarting ? "warn" : undefined}>
-              {container.restarts} {rangeWords(range, "in")}
-            </b>
-            {container.restartsTotal !== null && <small>{container.restartsTotal} in all</small>}
+            {" "}
+            · {formatAmount(container.memoryBytes)} of {formatAmount(container.memoryLimitBytes)}
           </>
         )}
-      </td>
-      <td className="container-up" data-label="Up">
-        {container.uptimeSeconds === null ? "—" : formatSpan(container.uptimeSeconds)}
-      </td>
-      <td className="container-logs">
-        <Link className="container-logs-link" to={`/logs?${logs}`} aria-label={`Logs of ${container.name}`}>
-          Logs
-        </Link>
-      </td>
-    </tr>
+      </span>
+    </span>
   );
-}
-
-/**
- * The open container alerts of a host, the warnings first. Without them, the rows are drawn without marks rather than
- * claiming all is well.
- *
- * @param host - The host the containers run on.
- * @returns The alerts; empty until they load or when they cannot.
- */
-function useContainerAlerts(host: string): AlertListItem[] {
-  const [alerts, setAlerts] = useState<AlertListItem[]>([]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-
-    api
-      .alerts(
-        // The server keeps this host's container alerts, the warnings first (VEY-68).
-        {
-          days: 1,
-          state: "open",
-          rules: ["container-restarts", "container-memory"],
-          text: "",
-          environment: null,
-          kind: "container",
-          part: host,
-          order: "worst",
-          limit: 200,
-        },
-        null,
-        controller.signal,
-      )
-      .then((page) => setAlerts(page.items))
-      .catch(() => {
-        if (!controller.signal.aborted) {
-          setAlerts([]);
-        }
-      });
-
-    return () => controller.abort();
-  }, [host]);
-
-  return alerts;
 }

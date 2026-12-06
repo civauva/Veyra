@@ -9,8 +9,10 @@ import "../logs/logs.css";
 import { SeverityBadge } from "../logs/SeverityBadge";
 import { serviceColor } from "./serviceColors";
 import { SpanPanel } from "./SpanPanel";
+import { carryTime } from "../time/carryTime";
 import { formatDuration } from "./traceMath";
 import "./traces.css";
+import { attributeHref, routeOfSpan, serviceOfSpan, useTraceView } from "./traceView";
 import { useTrace, useTraceRecords } from "./useTrace";
 import { Waterfall } from "./Waterfall";
 import { useViewMode } from "../ui/ViewToggle";
@@ -34,7 +36,7 @@ export function TraceScreen() {
   if (trace.notFound) {
     return (
       <main className="trace-view trace-missing">
-        <ScreenBar trail={[{ label: "Traces", to: "/traces" }, { label: "Trace" }]} view />
+        <ScreenBar trail={[{ label: "Traces", to: "/explore/traces" }, { label: "Trace" }]} view />
         <h1>Trace not found</h1>
         <p>
           No span of trace <span className="mono">{traceId}</span> is stored. It may be older than the traces kept, or
@@ -47,7 +49,7 @@ export function TraceScreen() {
   if (trace.data === null) {
     return (
       <main className="trace-view" aria-busy="true">
-        <ScreenBar trail={[{ label: "Traces", to: "/traces" }, { label: "Trace" }]} view />
+        <ScreenBar trail={[{ label: "Traces", to: "/explore/traces" }, { label: "Trace" }]} view />
         {trace.error ? (
           <p className="explorer-error" role="alert">
             {trace.error}
@@ -94,16 +96,19 @@ interface TraceViewProps {
 
 /** The loaded trace: header, notice, tabs, waterfall, and the selected span. */
 function TraceView({ trace, root, error, errorsOnly, onErrorsOnly }: TraceViewProps) {
+  const [params] = useSearchParams();
   const [mode] = useViewMode();
   const advanced = mode === "advanced";
   const { spans, summary } = trace;
   const bounds = { start: Date.parse(summary.start), durationMs: summary.durationMs };
   const [tab, setTab] = useState<TraceTab>("spans");
-  // Beside the waterfall, the cause is the first thing worth reading; on phones the span is a sheet over the
-  // waterfall, so it opens only when the person taps a span.
-  const [selected, setSelected] = useState<string | null>(() =>
-    besideTheWaterfall() ? (summary.cause ?? root.spanId) : null,
-  );
+  // The span shown and the zoom are in the address (ADR 0058), so a reload or a shared link shows the same view; an
+  // empty span means the person closed it. Beside the waterfall, the cause is the first thing worth reading; on phones
+  // the span is a sheet over the waterfall, so it opens only when the person taps a span.
+  const view = useTraceView();
+  const [opening] = useState(() => (besideTheWaterfall() ? (summary.cause ?? root.spanId) : null));
+  const selected = view.span === null ? opening : view.span || null;
+  const setSelected = view.setSpan;
   const [showCriticalPath, setShowCriticalPath] = useState(true);
   const records = useTraceRecords(trace, selected);
   const logItems = records.logs;
@@ -112,7 +117,7 @@ function TraceView({ trace, root, error, errorsOnly, onErrorsOnly }: TraceViewPr
 
   return (
     <main className={selectedSpan ? "trace-view has-span" : "trace-view"}>
-      <ScreenBar trail={[{ label: "Traces", to: "/traces" }, { label: root.name }]} view />
+      <ScreenBar trail={[{ label: "Traces", to: "/explore/traces" }, { label: root.name }]} view />
       <section className="trace-main">
         <header className="trace-header">
           <div>
@@ -248,6 +253,8 @@ function TraceView({ trace, root, error, errorsOnly, onErrorsOnly }: TraceViewPr
               selected={selected}
               onSelect={setSelected}
               showCriticalPath={showCriticalPath}
+              zoom={view.zoom}
+              onZoom={view.setZoom}
             />
           </div>
         )}
@@ -294,6 +301,12 @@ function TraceView({ trace, root, error, errorsOnly, onErrorsOnly }: TraceViewPr
           traceStart={bounds.start}
           traceDurationMs={bounds.durationMs}
           logs={spanLogItems}
+          serviceLink={serviceOfSpan(selectedSpan, params)}
+          hostLink={selectedSpan.host ? carryTime(`/hosts/${encodeURIComponent(selectedSpan.host)}`, params) : null}
+          routeLink={routeOfSpan(selectedSpan, params)}
+          lead={(key, value) =>
+            attributeHref(key, value, params, { start: bounds.start, end: bounds.start + bounds.durationMs })
+          }
           onClose={() => setSelected(null)}
         />
       )}

@@ -25,7 +25,7 @@ export function WatchMachine({ state }: WatchMachineProps) {
     return (
       <p className="watch-machine done" role="status">
         Veyra now watches <b>{watching}</b>. Its memory, disks, and programs arrive within a minute on{" "}
-        <Link to={`/metrics/hosts/${encodeURIComponent(watching)}`}>its page</Link>.
+        <Link to={`/hosts/${encodeURIComponent(watching)}`}>its page</Link>.
       </p>
     );
   }

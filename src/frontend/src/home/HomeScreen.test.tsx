@@ -82,11 +82,11 @@ describe("HomeScreen", () => {
     expect(alerts[0]).toHaveAttribute("aria-expanded", "true");
     expect(within(pane).getByRole("link", { name: "Open logs" })).toHaveAttribute(
       "href",
-      "/logs?severity=Error&service=payments-gateway",
+      "/explore/logs?q=service%3Apayments-gateway+AND+level%3E%3Derror",
     );
     expect(within(pane).getByRole("link", { name: "± 1 minute" })).toHaveAttribute(
       "href",
-      "/logs?service=payments-gateway&around=2026-11-07T06%3A58%3A00.000Z",
+      "/explore/logs?around=2026-11-07T06%3A58%3A00.000Z&q=service%3Apayments-gateway",
     );
   });
 
@@ -126,7 +126,7 @@ describe("HomeScreen", () => {
     expect(row).toHaveTextContent("Disk filling · full within 14 days");
     expect(row).toHaveTextContent("9 days");
     await user.click(row);
-    expect(within(pane).getByRole("link", { name: "Open metrics" })).toHaveAttribute("href", "/metrics/hosts/web-01");
+    expect(within(pane).getByRole("link", { name: "Open metrics" })).toHaveAttribute("href", "/hosts/web-01");
     expect(within(pane).getByText(/when a disk is full within 14 days/)).toBeVisible();
     // An alert is told once: the outlook does not date the disk again.
     expect(within(screen.getByRole("region", { name: "Outlook" })).queryByText(/web-01/)).not.toBeInTheDocument();
@@ -175,7 +175,7 @@ describe("HomeScreen", () => {
     expect(within(pane).getByRole("button", { name: /billing-worker/ })).toHaveAttribute("aria-expanded", "true");
     expect(within(pane).getByRole("link", { name: "Open logs" })).toHaveAttribute(
       "href",
-      "/logs?severity=Error&service=billing-worker",
+      "/explore/logs?q=service%3Abilling-worker+AND+level%3E%3Derror",
     );
   });
 
@@ -243,7 +243,7 @@ describe("HomeScreen", () => {
       expect.stringContaining("payments-gateway"),
       expect.stringContaining("billing-worker"),
     ]);
-    expect(within(estate).getByRole("link", { name: "+3 more services" })).toHaveAttribute("href", "/logs");
+    expect(within(estate).getByRole("link", { name: "+3 more services" })).toHaveAttribute("href", "/explore/logs");
   });
 
   it("shows the latency and the filling disk from metrics", async () => {

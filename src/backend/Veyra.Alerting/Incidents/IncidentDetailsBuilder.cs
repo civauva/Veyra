@@ -37,7 +37,7 @@ internal sealed class IncidentDetailsBuilder(
 
         var members = await alerts.ListForIncidentsAsync([incident.Id], cancellationToken);
 
-        return IncidentItemResponse.Of(incident, Seen(members.Select(member => member.Entry), scope));
+        return IncidentItemResponse.Of(incident, Seen(members.Select(member => member.Entry), scope), members.Count);
     }
 
     /// <summary>Builds the items of a page of incidents, reading the alerts of all of them at once.</summary>
@@ -55,7 +55,13 @@ internal sealed class IncidentDetailsBuilder(
         var members = (await alerts.ListForIncidentsAsync([.. page.Select(incident => incident.Id)], cancellationToken))
             .ToLookup(member => member.IncidentId, member => member.Entry);
 
-        return [.. page.Select(incident => IncidentItemResponse.Of(incident, Seen(members[incident.Id], scope)))];
+        return
+        [
+            .. page.Select(incident => IncidentItemResponse.Of(
+                incident,
+                Seen(members[incident.Id], scope),
+                members[incident.Id].Count())),
+        ];
     }
 
     /// <summary>Builds the details of one incident.</summary>
@@ -77,9 +83,8 @@ internal sealed class IncidentDetailsBuilder(
             return null;
         }
 
-        var members = Seen(
-            (await alerts.ListForIncidentsAsync([id], cancellationToken)).Select(member => member.Entry),
-            scope);
+        var all = await alerts.ListForIncidentsAsync([id], cancellationToken);
+        var members = Seen(all.Select(member => member.Entry), scope);
 
         // Retention deletes an incident right after its last alerts; in between it is as good as gone.
         if (members.Count == 0)
@@ -91,7 +96,7 @@ internal sealed class IncidentDetailsBuilder(
         var sent = (await deliveries.ListForIncidentAsync(id, cancellationToken))
             .ToLookup(delivery => delivery.EventId);
         var acknowledgements = await incidents.ListEventsAsync(id, cancellationToken);
-        var item = IncidentItemResponse.Of(incident, members);
+        var item = IncidentItemResponse.Of(incident, members, all.Count);
         var byId = members.ToDictionary(member => member.Alert.Id);
 
         var timeline = events

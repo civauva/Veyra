@@ -660,12 +660,50 @@ backed up on purpose can be listed by name on the Settings screen.
 ## The server's screen
 
 A SQL Server opens on its **Overview** (VEY-62): a weather card for each area (Live, Queries, Waits, Blocking,
-Databases, Jobs, Events, Server; in the Simple view only Simple's), worst first. An area's weather comes from the
+Databases, Jobs, Events, Server, in both views), worst first. An area's weather comes from the
 server's open alerts of the rules that belong to it, and its sentence from the worst of them, or from the server's
-figures when none is open. Each card opens its tab. The server's name in the bar at the top switches to another
+figures when none is open. Each card opens its tab. Each tab is its own address (`/databases/<engine>/<server>/<area>`,
+the Databases tab at `storage`), so Back returns through the tabs; an older address that names its tab as `?tab=`
+moves there. The server's name in the bar at the top switches to another
 database server on the same tab, and the alert banner closes with ×. Tiles that lead somewhere say where: Blocked opens
 who blocks whom, the longest request and the oldest open transaction open their session, the Waits tab's Blocked and
 Deadlocks open the Blocking tab, and a finding under Needs doing opens its database.
+
+### Waits
+
+The **Waits** area says what the server waited for over the range (ADR 0058). Simple has one sentence: the kind of
+waiting that took the most time, its share of all waiting against the same length of time just before, and, when it is
+clearly above that usual, what usually fixes it. Four figures follow (the three largest kinds and all waiting
+together, each with its usual) and the three largest kinds in words. Each explains itself with its question mark and
+leads where its cause is: locks to **Blocking**, the disk and memory to **Queries** by reads, the CPU to **Queries** by
+CPU, all waiting to **Queries**, anything else to the sessions waiting now on **Live**.
+
+Advanced adds **Waits by hour**: a heat map of the same waits by SQL Server's own names (`LCK_M_U`, `PAGEIOLATCH_SH`),
+one cell per step, or by category with **Categories**. A week reads as one cell an hour. Click a cell, or drag across
+cells, to pick them: the pick stays in the address (`cells=`) as a chip that clears it, and never changes the range;
+**Use as range** does that on purpose. A pick the range no longer holds, after a narrower range, leaves the address. Below, **Statements that waited** ranks on the server the statements the live
+view saw waiting in the pick (the whole range without one), with their runs, average and longest wait, the session
+that blocked them most, their plans, and the tuning advisor's advice. Every heading sorts on the server, in an order
+of its own (`waitsSort=`), so Queries' order never reaches it. A picked category is read as its wait types once the
+heat map has answered. In Advanced, **Wait types** below lists each type explained, and opens it picked on the map.
+
+### Where each mark leads
+
+Every chart, grid, and table of a database server is one of the shared instruments, and each mark leads on, keeping
+the range:
+
+- A statement, wherever it is named, opens its page under the server (`/databases/<engine>/<server>/queries/<hash>`);
+  a plan opens that page on the plan (`?plan=`).
+- A moment of a server's chart (CPU, sessions, blocked sessions) opens **Live** as it was then (`live?at=`).
+- A wait type opens **Waits** with that type picked. A day of the backups' grid lists that day's backups below,
+  read from the server for that day (`day=`), with a chip that clears it.
+- A database opens its details under **Storage**, scrolled to and pulsed; a volume short of space opens its rule's
+  fix.
+- A blocking chain opens its tree (`chain=`); when that session no longer heads a chain, the tree says so and offers
+  the first one. A session opens beside Live's list (`session=`), and a SQL Agent job opens its runs and a run its
+  steps (`job=`, `run=`).
+- Simple never leads to a part only Advanced shows: there, Deadlocks and a deadlock event open the deadlock rule's fix,
+  and Backups in the range opens each database's freshness.
 
 ### Tuning advisor
 

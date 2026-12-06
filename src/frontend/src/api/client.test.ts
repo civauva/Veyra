@@ -187,6 +187,31 @@ describe("the reads of the Console screens (ADR 0029)", () => {
     expect(sent.searchParams.has("host")).toBe(false);
   });
 
+  it("sends Explore's exact service, host, and environment to the metric reads (ADR 0058)", async () => {
+    const fetchMock = mockFetch(json({ hosts: [] }), json([]), json({ lines: [] }));
+
+    await api.metricsOverview("1h", { search: "", environment: "staging", service: "orders", host: "web-01" });
+    await api.metricNames("cpu", "1h", "staging");
+    await api.metricChart({
+      name: "system.cpu.utilization",
+      show: null,
+      split: null,
+      service: null,
+      host: null,
+      environment: "staging",
+      range: "1h",
+    });
+
+    const [overview, names, chart] = fetchMock.mock.calls.map(
+      (call) => new URL(String(call[0]), "http://veyra").searchParams,
+    );
+    expect(overview?.get("service")).toBe("orders");
+    expect(overview?.get("host")).toBe("web-01");
+    expect(overview?.has("search")).toBe(false);
+    expect(names?.get("environment")).toBe("staging");
+    expect(chart?.get("environment")).toBe("staging");
+  });
+
   it("asks for the traces' figures and an alert's context", async () => {
     const fetchMock = mockFetch(json({ traces: 1 }), json({ logs: { items: [] } }));
 

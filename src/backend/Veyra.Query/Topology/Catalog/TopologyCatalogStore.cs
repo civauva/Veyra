@@ -63,7 +63,8 @@ internal sealed class TopologyCatalogStore(NpgsqlDataSource dataSource, TimeProv
 
         await using (var command = new NpgsqlCommand(
             """
-            SELECT node_id, system_id, criticality, pinned_x, pinned_y, hidden, city_pinned, same_as
+            SELECT node_id, system_id, criticality, pinned_x, pinned_y, hidden, city_pinned, same_as, size_width,
+                size_height
             FROM query.topology_node ORDER BY node_id
             """,
             connection,
@@ -81,7 +82,10 @@ internal sealed class TopologyCatalogStore(NpgsqlDataSource dataSource, TimeProv
                         : new TopologyPoint(reader.GetDouble(3), reader.GetDouble(4)),
                     reader.GetBoolean(5),
                     reader.GetBoolean(6),
-                    Optional(reader, 7)));
+                    Optional(reader, 7),
+                    reader.IsDBNull(8) || reader.IsDBNull(9)
+                        ? null
+                        : new TopologySize(reader.GetDouble(8), reader.GetDouble(9))));
             }
         }
 
@@ -181,8 +185,9 @@ internal sealed class TopologyCatalogStore(NpgsqlDataSource dataSource, TimeProv
             batch.BatchCommands.Add(Command(
                 """
                 INSERT INTO query.topology_node
-                    (node_id, system_id, criticality, pinned_x, pinned_y, hidden, city_pinned, same_as, updated_at)
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                    (node_id, system_id, criticality, pinned_x, pinned_y, hidden, city_pinned, same_as, size_width,
+                     size_height, updated_at)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
                 """,
                 node.Id,
                 node.System,
@@ -192,6 +197,8 @@ internal sealed class TopologyCatalogStore(NpgsqlDataSource dataSource, TimeProv
                 node.Hidden,
                 node.CityPinned,
                 node.SameAs,
+                node.Size?.Width,
+                node.Size?.Height,
                 now));
         }
 

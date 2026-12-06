@@ -103,6 +103,34 @@ export function SessionProvider({ children }: SessionProviderProps) {
     [preview],
   );
 
+  const setPinned = useCallback(
+    async (id: string, pinned: boolean) => {
+      const change = (session: Session, pin: boolean): Session => {
+        const others = (session.pins ?? []).filter((one) => one !== id);
+
+        return { ...session, pins: pin ? [...others, id] : others };
+      };
+
+      setState((current) =>
+        current.status === "signedIn" ? { status: "signedIn", session: change(current.session, pinned) } : current,
+      );
+
+      if (preview) {
+        return;
+      }
+
+      try {
+        await (pinned ? api.pinThing(id) : api.unpinThing(id));
+      } catch (error) {
+        setState((current) =>
+          current.status === "signedIn" ? { status: "signedIn", session: change(current.session, !pinned) } : current,
+        );
+        throw error;
+      }
+    },
+    [preview],
+  );
+
   const viewAs = useCallback(async (userId: string) => {
     const session = await api.startViewAs(userId);
 
@@ -130,6 +158,7 @@ export function SessionProvider({ children }: SessionProviderProps) {
       setTimeZone,
       setLook,
       setShowEmptyPanels,
+      setPinned,
       viewAs,
       endViewAs,
     }),
@@ -142,6 +171,7 @@ export function SessionProvider({ children }: SessionProviderProps) {
       setTimeZone,
       setLook,
       setShowEmptyPanels,
+      setPinned,
       viewAs,
       endViewAs,
     ],

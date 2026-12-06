@@ -41,10 +41,10 @@ export function UptimeTile({ reading }: UptimeTileProps) {
   return (
     <OverviewPanel
       title="Uptime checks"
-      to="/uptime"
+      to="/checks"
       help="The sites, ports, names, hosts, and Windows services Veyra checks, down first, with their uptime over the time range. A check that is down has an open alert."
       meta={data ? (data.down > 0 ? `${data.down} down` : `${data.up} up`) : undefined}
-      foot={<Link to={carryTime("/uptime", params)}>All uptime checks →</Link>}
+      foot={<Link to={carryTime("/checks", params)}>All uptime checks →</Link>}
       flush
       bodyRef={fit.box}
     >

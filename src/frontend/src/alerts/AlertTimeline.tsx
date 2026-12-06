@@ -138,6 +138,7 @@ function eventMeasure(rule: AlertRule, value: number): string {
     case "db-backup-age":
       return `no backup for ${formatMeasure(rule, value)}`;
     case "db-agent-job":
+    case "job-failed":
       return `last run ${formatMeasure(rule, value)}`;
     case "agent-loss":
       return `lost ${formatMeasure(rule, value)}`;

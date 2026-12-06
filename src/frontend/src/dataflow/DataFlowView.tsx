@@ -34,6 +34,7 @@ import {
 import { DataFlowIcon, type DataFlowIconName } from "./DataFlowIcon";
 import { useDataFlow } from "./useDataFlow";
 import "./dataflow.css";
+import { explorePath } from "../explore/exploreAddress";
 
 /** Where the queues' limits are set. */
 export const ingestionSettings = "/settings?section=Ingestion";
@@ -45,7 +46,11 @@ export const ingestionSettings = "/settings?section=Ingestion";
 const flowWidthAtLeast = 1100;
 
 /** The screen that shows each store's telemetry. */
-const storeScreens: Record<FlowSignal, string> = { logs: "/logs", metrics: "/metrics", traces: "/traces" };
+const storeScreens: Record<FlowSignal, string> = {
+  logs: explorePath("logs"),
+  metrics: explorePath("metrics"),
+  traces: explorePath("traces"),
+};
 
 /** The picture of each kind of sender. */
 const senderIcons: Record<SenderKind, DataFlowIconName> = {

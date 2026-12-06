@@ -37,7 +37,6 @@
   --ok-bg: rgba(31, 157, 99, 0.12);
   --ok-fg: #176b45;
   --bar-bg: rgba(255, 255, 255, 0.9);
-  --histogram: rgba(14, 36, 64, 0.22);
   --histogram-error: #e5483d;
   --metric-violet: #7c5cd6;
   --metric-teal: #0f8f8a;
@@ -121,7 +120,6 @@
     --ok-bg: rgba(91, 214, 154, 0.14);
     --ok-fg: #8ee8b9;
     --bar-bg: rgba(6, 8, 18, 0.7);
-    --histogram: rgba(255, 255, 255, 0.22);
     --histogram-error: #ff4b3e;
     --metric-violet: #a58cf0;
     --metric-teal: #4fd1c5;
@@ -168,7 +166,6 @@
   --ok-bg: rgba(91, 214, 154, 0.14);
   --ok-fg: #8ee8b9;
   --bar-bg: rgba(6, 8, 18, 0.7);
-  --histogram: rgba(255, 255, 255, 0.22);
   --histogram-error: #ff4b3e;
   --metric-violet: #a58cf0;
   --metric-teal: #4fd1c5;

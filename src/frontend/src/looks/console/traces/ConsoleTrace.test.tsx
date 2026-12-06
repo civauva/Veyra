@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type * as client from "../../../api/client";
@@ -13,6 +13,7 @@ import {
   customerRuns,
   pspLog,
 } from "../../../traces/testTraces";
+import { expectNoDeadMarks } from "../../../ui/instruments";
 import { ConsoleTrace } from "./ConsoleTrace";
 
 vi.mock("../../../api/client", async (importOriginal) => {
@@ -21,14 +22,34 @@ vi.mock("../../../api/client", async (importOriginal) => {
   return { ...original, api: { trace: vi.fn(), traceRuns: vi.fn(), searchLogs: vi.fn() } };
 });
 
+/** Where the router is, so a test can read the address. */
+function Address() {
+  const location = useLocation();
+
+  return <output data-testid="address">{`${location.pathname}${location.search}`}</output>;
+}
+
 function renderAt(path: string) {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
-        <Route path="/traces/:traceId" element={<ConsoleTrace />} />
+        <Route
+          path="/traces/:traceId"
+          element={
+            <>
+              <ConsoleTrace />
+              <Address />
+            </>
+          }
+        />
       </Routes>
     </MemoryRouter>,
   );
+}
+
+/** The address's query now. */
+function address(): URLSearchParams {
+  return new URLSearchParams((screen.getByTestId("address").textContent ?? "").split("?")[1] ?? "");
 }
 
 beforeEach(() => {
@@ -155,6 +176,78 @@ describe("ConsoleTrace", () => {
     expect(within(span).getByText("Request")).toBeVisible();
     expect(within(span).getByText("response.status_code")).toBeVisible();
     expect(within(span).getByRole("button", { name: "Copy http.route" })).toBeVisible();
+  });
+
+  it("ConsoleTrace_SpanInTheAddress_ShowsItAndAPickIsKeptThere", async () => {
+    renderAt(`/traces/${checkoutId}?range=1h&span=0000000000000002`);
+
+    expect(await screen.findByRole("region", { name: "POST /payments" })).toBeVisible();
+
+    const waterfall = screen.getByRole("list", { name: "Spans" });
+    await userEvent.click(within(waterfall).getByRole("button", { name: /^SELECT payments\.customer/ }));
+
+    expect(screen.getByRole("region", { name: "SELECT payments.customer" })).toBeVisible();
+    expect(address().get("span")).toBe("0000000000000004");
+    expect(address().get("range")).toBe("1h");
+  });
+
+  it("ConsoleTrace_ZoomInTheAddress_ZoomsTheWaterfallAndResetClearsIt", async () => {
+    renderAt(`/traces/${checkoutId}?zoom=0.25~0.5`);
+
+    expect(await screen.findByText(/^Zoomed to 460 ms/)).toBeVisible();
+
+    await userEvent.click(screen.getByRole("button", { name: "Reset zoom" }));
+
+    expect(address().has("zoom")).toBe(false);
+  });
+
+  it("ConsoleTrace_AttributeValue_OpensExploresLogsWithKeyAndValueInTheRange", async () => {
+    renderAt(`/traces/${checkoutId}?range=6h`);
+
+    const span = await screen.findByRole("region", { name: "POST /authorize" });
+    const value = within(span).getByRole("link", { name: "504" });
+    const [path, query] = (value.getAttribute("href") ?? "").split("?");
+
+    expect(path).toBe("/explore/logs");
+    expect(new URLSearchParams(query).get("q")).toBe("http.response.status_code:504");
+    expect(new URLSearchParams(query).get("range")).toBe("6h");
+  });
+
+  it("ConsoleTrace_ServerSpan_LeadsToItsServiceAndToRequestsLikeIt", async () => {
+    const root = checkoutTrace.spans[0];
+
+    vi.mocked(api.trace).mockResolvedValue({
+      ...checkoutTrace,
+      spans: checkoutTrace.spans.map((span) =>
+        span === root
+          ? { ...span, attributes: { "http.route": "/api/checkout", "http.request.method": "POST" } }
+          : span,
+      ),
+    });
+    renderAt(`/traces/${checkoutId}?range=1h&span=0000000000000001`);
+
+    const panel = await screen.findByRole("region", { name: "POST /api/checkout" });
+
+    expect(within(panel).getByRole("link", { name: "checkout-web" })).toHaveAttribute(
+      "href",
+      "/services/checkout-web?range=1h&environment=production",
+    );
+    expect(within(panel).getByRole("link", { name: /Requests like it/ })).toHaveAttribute(
+      "href",
+      "/services/checkout-web/routes/POST%20%2Fapi%2Fcheckout?range=1h&environment=production",
+    );
+  });
+
+  it("ConsoleTrace_Opened_HasNoDeadMarksAndItsServicesOpenTheirPages", async () => {
+    const { container } = renderAt(`/traces/${checkoutId}?range=1h`);
+
+    const services = await screen.findByRole("table", { name: "Services in this trace" });
+
+    expect(within(services).getByRole("link", { name: /psp-client/ })).toHaveAttribute(
+      "href",
+      "/services/psp-client?range=1h",
+    );
+    expectNoDeadMarks(container);
   });
 
   it("ConsoleTrace_Unknown_SaysItIsNotKept", async () => {

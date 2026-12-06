@@ -10,6 +10,7 @@ import { App } from "../app/App";
 import { SessionProvider } from "../session/SessionProvider";
 import { previewSession, sessionWith, settingsViewerAccess } from "../users/testAccess";
 import { listingOf, settingsHistory, settingsPage } from "./testSettings";
+import { clearSnapshot } from "../home/testSnapshots";
 
 vi.mock("../api/client", async (importOriginal) => {
   const original = await importOriginal<typeof client>();
@@ -68,6 +69,8 @@ function renderAt(path = "/settings") {
 }
 
 beforeEach(() => {
+  // The shell settles its environment from the home snapshot before a screen reads (VEY-171), as a server answers it.
+  vi.mocked(api.home).mockResolvedValue(clearSnapshot);
   localStorage.clear();
   vi.mocked(api.currentSession).mockResolvedValue(admin);
   vi.mocked(api.settings).mockResolvedValue(settingsPage);

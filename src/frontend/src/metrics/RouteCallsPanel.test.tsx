@@ -1,11 +1,18 @@
 import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type * as client from "../api/client";
+import { api } from "../api/client";
 import type { RouteCalls } from "../api/types";
+import { expectNoDeadMarks } from "../ui/instruments";
 import { NPlusOneNote, RouteCallsPanel } from "./RouteCallsPanel";
 
-const window = { from: "2026-11-30T08:00:00.000Z", to: "2026-11-30T09:00:00.000Z" };
+vi.mock("../api/client", async (importOriginal) => {
+  const actual = await importOriginal<typeof client>();
+
+  return { ...actual, api: { thingList: vi.fn() } };
+});
 
 /** GET /orders loads each customer one by one and calls the PSP; /health reads one row. */
 const routeCalls: RouteCalls = {
@@ -48,30 +55,77 @@ const routeCalls: RouteCalls = {
   ],
 };
 
+beforeEach(() => {
+  vi.mocked(api.thingList).mockResolvedValue({ header: {} as never, items: [], total: 0, next: null });
+});
+
+/** The query of an address. */
+function queryOf(href: string | null): URLSearchParams {
+  return new URLSearchParams((href ?? "").split("?")[1] ?? "");
+}
+
 function show(calls: RouteCalls | null, error: string | null = null) {
-  render(
-    <MemoryRouter>
-      <RouteCallsPanel service="shop-api" calls={calls} error={error} window={window} />
+  return render(
+    <MemoryRouter initialEntries={["/services/shop-api?range=1h"]}>
+      <RouteCallsPanel service="shop-api" calls={calls} error={error} />
     </MemoryRouter>,
   );
 }
 
 describe("RouteCallsPanel", () => {
-  it("lists each route's statements and hosts, marks the N+1, and opens the route's traces", () => {
+  it("lists each route's statements and hosts, marks the N+1, and opens the route's own page", () => {
     show(routeCalls);
 
     const route = screen.getByRole("article", { name: "GET /orders" });
     const link = within(route).getByRole("link", { name: "GET /orders" });
-    const traces = new URLSearchParams(link.getAttribute("href")?.split("?")[1]);
-    expect(traces.get("service")).toBe("shop-api");
-    expect(traces.get("attribute")).toBe("http.route:/orders");
-    expect(traces.get("from")).toBe(window.from);
+    // A route is an item of the service's Routes area (ADR 0058).
+    expect(link).toHaveAttribute("href", "/services/shop-api/routes/GET%20%2Forders?range=1h");
 
     const statements = within(route).getByRole("table", { name: "Database statements" });
     const customers = within(statements).getByRole("row", { name: /SELECT customers/ });
     expect(customers).toHaveTextContent("N+1");
     expect(customers).toHaveTextContent("12");
     expect(within(route).getByRole("table", { name: "Other hosts" })).toHaveTextContent("psp.example.com");
+  });
+
+  it("RouteCallsPanel_Rows_LeadToTheRequestsThatRanOrCalledThem", () => {
+    const { container } = show(routeCalls);
+
+    const route = screen.getByRole("article", { name: "GET /orders" });
+    const statements = within(route).getByRole("table", { name: "Database statements" });
+    const hosts = within(route).getByRole("table", { name: "Other hosts" });
+    const statement = within(statements)
+      .getByRole("link", { name: /SELECT customers/ })
+      .getAttribute("href");
+    const host = within(hosts)
+      .getByRole("link", { name: /psp\.example\.com/ })
+      .getAttribute("href");
+
+    expect(statement).toMatch(/^\/explore\/traces\?/);
+    expect([
+      queryOf(statement).get("service"),
+      queryOf(statement).getAll("attribute"),
+      queryOf(statement).get("range"),
+    ]).toEqual(["shop-api", ["http.route:/orders", "db.query.summary:SELECT customers"], "1h"]);
+    expect(queryOf(host).getAll("attribute")).toEqual(["http.route:/orders", "server.address:psp.example.com"]);
+    expectNoDeadMarks(container);
+  });
+
+  it("RouteCallsPanel_WatchedHost_OpensItsPage", async () => {
+    vi.mocked(api.thingList).mockResolvedValue({
+      header: {} as never,
+      items: [{ kind: "host", name: "psp.example.com" }] as never,
+      total: 1,
+      next: null,
+    });
+    show(routeCalls);
+
+    const hosts = screen.getByRole("table", { name: "Other hosts" });
+
+    expect(await within(hosts).findByRole("link", { name: /psp\.example\.com/ })).toHaveAttribute(
+      "href",
+      expect.stringMatching(/^\/hosts\/psp\.example\.com\?/),
+    );
   });
 
   it("says what is missing when no traced request called anything", () => {

@@ -8,6 +8,7 @@ import { termText } from "../../../logs/queryText";
 import { criticalShare, firstException, shortTraceId, traceLevels } from "../../../traces/traceFigures";
 import { formatDuration, startOf } from "../../../traces/traceMath";
 import { dayAndClock } from "../../../traces/traceWords";
+import { attributeHref, routeOfSpan, serviceOfSpan, useTraceView } from "../../../traces/traceView";
 import { useFoldRuns } from "../../../traces/useFoldRuns";
 import { useTrace, useTraceRecords } from "../../../traces/useTrace";
 import { HelpTip } from "../../../ui/HelpTip";
@@ -22,6 +23,10 @@ import { AttributesHiddenNote, SensitiveText } from "../../../ui/HiddenValue";
 import { NPlusOneCards } from "./NPlusOneCards";
 import { SpanAttributes } from "./SpanAttributes";
 import { TraceWaterfall } from "./TraceWaterfall";
+import { BusyBox } from "../../../ui/BusyBox";
+import { DataTable, type TableColumn } from "../../../ui/instruments";
+import { explorePath, exploreWith } from "../../../explore/exploreAddress";
+import { carryTime } from "../../../time/carryTime";
 
 /** The tabs of a trace. */
 type TraceTab = "spans" | "logs" | "attributes";
@@ -37,7 +42,7 @@ export function ConsoleTrace() {
   const at = params.get("at");
   const [errorsOnly, setErrorsOnly] = useState(false);
   const trace = useTrace(traceId, at, errorsOnly);
-  const trail = [{ label: "Traces", to: "/traces" }, { label: traceId.slice(0, 8) || "Trace" }];
+  const trail = [{ label: "Traces", to: "/explore/traces" }, { label: traceId.slice(0, 8) || "Trace" }];
 
   if (trace.notFound) {
     return (
@@ -60,7 +65,7 @@ export function ConsoleTrace() {
             {trace.error}
           </p>
         ) : (
-          <p className="cn-empty">Reading the trace…</p>
+          <BusyBox message="Reading the trace…" />
         )}
       </main>
     );
@@ -107,9 +112,14 @@ function TraceView({ trace, root, at, error, errorsOnly, onErrorsOnly }: TraceVi
   const [mode] = useViewMode();
   const advanced = mode === "advanced";
   const { spans, summary } = trace;
+  const [params] = useSearchParams();
   const [tab, setTab] = useState<TraceTab>("spans");
-  // The cause is the first thing worth reading, so the trace opens on it, or on its root when nothing failed.
-  const [selected, setSelected] = useState<string | null>(summary.cause ?? root.spanId);
+  // The span shown and the zoom are in the address (ADR 0058), so a reload or a shared link shows the same view. The
+  // cause is the first thing worth reading, so the trace opens on it, or on its root when nothing failed.
+  const view = useTraceView();
+  const selected = view.span || (summary.cause ?? root.spanId);
+  const setSelected = view.setSpan;
+  const bounds = { start: Date.parse(summary.start), end: Date.parse(summary.start) + summary.durationMs };
   const records = useTraceRecords(trace, selected);
   const failed = summary.failed > 0;
   const exception = firstException(trace);
@@ -120,14 +130,17 @@ function TraceView({ trace, root, at, error, errorsOnly, onErrorsOnly }: TraceVi
   // The span a link asked to see, brought into view and pulsed once it is drawn; the count tells two asks apart.
   const [jump, setJump] = useState<{ spanId: string; count: number } | null>(null);
   const screen = useRef<HTMLElement>(null);
+  // The ask last brought into view, so a later pick of another span does not bring the old one back.
+  const shown = useRef(0);
   const selectedSpan = spans.find((span) => span.spanId === selected) ?? runs.find(selected);
 
   useEffect(() => {
-    if (!jump) {
+    // The pick goes through the address and may be drawn after the ask; the row is pulsed once it shows as picked.
+    if (!jump || jump.count === shown.current || selected !== jump.spanId) {
       return;
     }
 
-    const row = screen.current?.querySelector<HTMLElement>(`.tr-waterfall [data-span="${jump.spanId}"]`);
+    const row = screen.current?.querySelector<HTMLElement>(`.ins-wf-rows [data-span="${jump.spanId}"]`);
 
     if (!row) {
       return;
@@ -136,9 +149,10 @@ function TraceView({ trace, root, at, error, errorsOnly, onErrorsOnly }: TraceVi
     const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
     row.scrollIntoView?.({ block: "center", behavior: still ? "auto" : "smooth" });
-    row.querySelector<HTMLElement>(".tr-wf-pick")?.focus({ preventScroll: true });
+    row.querySelector<HTMLElement>("[data-mark=span]")?.focus({ preventScroll: true });
     pulseOnce(row);
-  }, [jump, runs.folds]);
+    shown.current = jump.count;
+  }, [jump, runs.folds, selected]);
 
   /**
    * Shows a span on the waterfall (VEY-166): the Spans tab, every span above it unfolded, the row in view and pulsed,
@@ -167,14 +181,20 @@ function TraceView({ trace, root, at, error, errorsOnly, onErrorsOnly }: TraceVi
     setJump((current) => ({ spanId, count: (current?.count ?? 0) + 1 }));
   }
   const logsOf = (spanId: string | null) =>
-    `/logs?${new URLSearchParams({
+    exploreWith("logs", {
       q: [termText("trace", trace.traceId), spanId ? termText("span", spanId) : null].filter(Boolean).join(" AND "),
       ...records.window,
-    }).toString()}`;
+    });
 
   return (
     <main className="cn-screen sq tr" ref={screen}>
-      <ScreenBar trail={[{ label: "Traces", to: "/traces" }, { label: trace.traceId.slice(0, 8) }]} view />
+      <ScreenBar
+        trail={[
+          { label: "Traces", to: carryTime(explorePath("traces"), params) },
+          { label: trace.traceId.slice(0, 8) },
+        ]}
+        view
+      />
       <div className="sq-head">
         <BlockArt kind="trace" tone={failed ? "bad" : "ok"} size="medium" />
         <div className="tr-head-text">
@@ -196,7 +216,7 @@ function TraceView({ trace, root, at, error, errorsOnly, onErrorsOnly }: TraceVi
             <ConsoleIcon name="logs" />
             {records.logs === null ? "Logs" : `${formatCount(records.logs.length)} logs`}
           </Link>
-          <Link className="cn-button" to={`/metrics/services/${encodeURIComponent(root.service)}`}>
+          <Link className="cn-button" to={serviceOfSpan(root, params)}>
             <ConsoleIcon name="services" />
             Open {root.service}
           </Link>
@@ -286,6 +306,8 @@ function TraceView({ trace, root, at, error, errorsOnly, onErrorsOnly }: TraceVi
             errorsOnly={errorsOnly}
             collapsed={collapsed}
             runs={runs}
+            zoom={view.zoom}
+            onZoom={view.setZoom}
             onSelect={setSelected}
             onToggle={(spanId) =>
               setCollapsed((current) => {
@@ -304,12 +326,15 @@ function TraceView({ trace, root, at, error, errorsOnly, onErrorsOnly }: TraceVi
             {selectedSpan && (
               <SpanPanel
                 span={selectedSpan}
-                traceStart={Date.parse(summary.start)}
+                traceStart={bounds.start}
                 logs={records.spanLogs}
                 logsLink={logsOf(selectedSpan.spanId)}
+                serviceLink={serviceOfSpan(selectedSpan, params)}
+                routeLink={routeOfSpan(selectedSpan, params)}
+                lead={(key, value) => attributeHref(key, value, params, bounds)}
               />
             )}
-            <Services trace={trace} />
+            <Services trace={trace} params={params} />
           </div>
         </div>
       )}
@@ -359,10 +384,19 @@ interface SpanPanelProps {
   logs: LogEntry[] | null;
   /** The Log explorer with the span's records. */
   logsLink: string;
+  /** The page of the service that sent the span. */
+  serviceLink: string;
+  /** The page of the route a server span answered, listing the requests like it, or null. */
+  routeLink: string | null;
+  /** Where an attribute's value leads: the logs that carry it, or null for a hidden value. */
+  lead: (key: string, value: string) => string | null;
 }
 
-/** The chosen span: its facts and attributes, its exception, and a link to its records. */
-function SpanPanel({ span, traceStart, logs, logsLink }: SpanPanelProps) {
+/**
+ * The chosen span beside the waterfall (VEY-181 sketch a3): its facts, every attribute with each value opening the logs
+ * that carry it, its exception, its service, the route it answered, and a link to its records.
+ */
+function SpanPanel({ span, traceStart, logs, logsLink, serviceLink, routeLink, lead }: SpanPanelProps) {
   const exception = span.events.find((event) => event.name === "exception");
   const failed = span.status === "Error";
 
@@ -379,7 +413,9 @@ function SpanPanel({ span, traceStart, logs, logsLink }: SpanPanelProps) {
       <div className="sq-pad">
         <dl className="tr-kv">
           <dt>Service</dt>
-          <dd>{span.service}</dd>
+          <dd>
+            <Link to={serviceLink}>{span.service}</Link>
+          </dd>
           <dt>Kind</dt>
           <dd>{span.kind}</dd>
           <dt>Started</dt>
@@ -389,7 +425,7 @@ function SpanPanel({ span, traceStart, logs, logsLink }: SpanPanelProps) {
           <dt>Status</dt>
           <dd className={failed ? "cn-bad" : undefined}>{failed ? "Error" : span.status === "Ok" ? "OK" : "Unset"}</dd>
         </dl>
-        <SpanAttributes attributes={span.attributes} />
+        <SpanAttributes attributes={span.attributes} lead={lead} />
         {(exception || (failed && span.statusMessage)) && (
           <div className="tr-banner" role="note">
             <b>{exception?.attributes["exception.type"] ?? "Error"}</b>
@@ -402,7 +438,13 @@ function SpanPanel({ span, traceStart, logs, logsLink }: SpanPanelProps) {
         {span.attributesHidden && <AttributesHiddenNote />}
       </div>
       <footer>
-        <span>Logs of this span</span>
+        {routeLink ? (
+          <Link className="link-button" to={routeLink}>
+            Requests like it →
+          </Link>
+        ) : (
+          <span>Logs of this span</span>
+        )}
         <Link className="link-button" to={logsLink}>
           {logs === null ? "Logs →" : `${formatCount(logs.length)} ${logs.length === 1 ? "log" : "logs"} →`}
         </Link>
@@ -438,41 +480,34 @@ function Attributes({ values }: { values: Record<string, string> }) {
   );
 }
 
-/** The services of the trace with their spans, most first, as the server counted them. */
-function Services({ trace }: { trace: Trace }) {
+/** The columns of the services of a trace. */
+const serviceColumns: TableColumn<Trace["summary"]["services"][number]>[] = [
+  { key: "service", title: "Service", main: true, cell: (share) => share.service },
+  { key: "spans", title: "Spans", align: "end", cell: (share) => formatCount(share.spans) },
+];
+
+/** The services of the trace with their spans, most first, as the server counted them; each opens its page. */
+function Services({ trace, params }: { trace: Trace; params: URLSearchParams }) {
   return (
     <section className="cn-card" aria-labelledby="tr-trace-services">
       <header>
         <h2 id="tr-trace-services">Services in this trace</h2>
         <HelpTip label="Services in this trace">
           The services that sent spans of this trace, with how many each sent, as the server counted every span of the
-          trace. Open one for its metrics.
+          trace. Open one for its page, in the same range.
         </HelpTip>
       </header>
-      <div className="cn-table-scroll">
-        <table className="cn-table">
-          <thead>
-            <tr>
-              <th scope="col">Service</th>
-              <th scope="col" className="num">
-                Spans
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {trace.summary.services.map((share) => (
-              <tr key={share.service}>
-                <td>
-                  <Link className="cn-table-name" to={`/metrics/services/${encodeURIComponent(share.service)}`}>
-                    {share.service}
-                  </Link>
-                </td>
-                <td className="num">{formatCount(share.spans)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <DataTable
+        label="Services in this trace"
+        columns={serviceColumns}
+        rows={trace.summary.services}
+        rowKey={(share) => share.service}
+        sort={null}
+        row={(share) => ({
+          href: carryTime(`/services/${encodeURIComponent(share.service)}`, params),
+          says: "Click to open the service",
+        })}
+      />
     </section>
   );
 }

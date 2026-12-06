@@ -4,7 +4,7 @@ import "./blockArt.css";
 
 /** What a drawing shows: one kind of thing Veyra watches or raises. */
 export type BlockArtKind =
-  "database" | "host" | "container" | "service" | "job" | "trace" | "incident" | "alert" | "integration";
+  "database" | "host" | "container" | "service" | "job" | "check" | "trace" | "incident" | "alert" | "integration";
 
 /** How the thing stands, which colours its lit seams: fine, a caution, or a warning. */
 export type BlockArtTone = "ok" | "warn" | "bad";
@@ -192,6 +192,15 @@ const drawings: Record<BlockArtKind, (paint: Paint) => ReactNode> = {
       <circle cx="92" cy="36" r="5" fill="var(--art-lit)" />
     </>
   ),
+  // A shield, an uptime check's, with a check mark lit across its face (VEY-192).
+  check: (paint) => (
+    <>
+      <path d="M60 22l40 14v34c0 28-17 46-40 56-23-10-40-28-40-56V36z" fill={paint.body} stroke="var(--art-rim)" />
+      <path d="M60 30l32 11v29c0 22-13 37-32 46z" fill={paint.side} opacity="0.55" />
+      <path d="M32 44c0-2 1-3 3-4l25-9" fill="none" stroke="var(--art-top)" strokeWidth="3" opacity="0.6" />
+      {seam(paint, "M42 74l13 13 25-27", 3)}
+    </>
+  ),
   // A plug: its prongs stand on its top face, and its foot is lit where it meets its socket.
   integration: (paint) => (
     <>
@@ -216,9 +225,9 @@ const drawings: Record<BlockArtKind, (paint: Paint) => ReactNode> = {
 };
 
 /**
- * A drawing of what a screen is about (VEY-88): a database server, a host, a container, a service, a job, a trace, an
- * incident, an alert, or an integration, each a solid shape with lit seams and a glow beneath, as the reference design
- * draws the SQL Server. The seams take its state: the accent when it is fine, amber for a caution, red for a warning.
+ * A drawing of what a screen is about (VEY-88): a database server, a host, a container, a service, a job, an uptime
+ * check, a trace, an incident, an alert, or an integration, each a solid shape with lit seams and a glow beneath, as the
+ * reference design draws the SQL Server. The seams take its state: the accent when it is fine, amber for a caution, red for a warning.
  * The shapes take the theme's colours: light slate and white in the light theme, dark slate in the dark one.
  * Decorative: the screen's name and state pill say the same in words.
  */

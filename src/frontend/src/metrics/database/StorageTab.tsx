@@ -1,14 +1,19 @@
-import { useState, type ReactNode } from "react";
-import { unreadText } from "./unread";
+import { useRef, useState, type ReactNode } from "react";
+import { Link, useLocation } from "react-router";
 
 import { api } from "../../api/client";
-import type { DatabaseStorage, PlanWarning, StorageView } from "../../api/types";
+import type { DatabaseFile, DatabaseStorage, DatabaseVolume, PlanWarning, StorageView } from "../../api/types";
+import { rulePath } from "../../alerts/rulePath";
+import { DataTable, RankedBars, type RankedItem, type TableColumn } from "../../ui/instruments";
+import { useHashPulse } from "../../ui/useHashPulse";
 import { formatAmount, formatSpan } from "../metricFormat";
 import { useMetricData } from "../useMetricData";
-import { databaseDetailId, databaseRowId, showPart } from "./drill";
+import { databaseDetailId, databaseRowId } from "./drill";
+import { partHref, useOpenOnHash } from "./HashTarget";
 import { PanelHead } from "./helpNames";
 import { copyText } from "./liveFormat";
 import { SystemHidden, useSystemShown } from "./SystemFilter";
+import { unreadText } from "./unread";
 
 /** Props for {@link StorageTab}. */
 export interface StorageTabProps {
@@ -20,14 +25,20 @@ export interface StorageTabProps {
   advanced: boolean;
   /** Whether the login lacks a permission this tab needs, so an empty answer proves nothing (VEY-58). */
   blind?: boolean;
+  /**
+   * Whether the screen lists the databases above, each row a target of its name's hash, as Forecast's Databases tab
+   * does; a finding in the Simple view then leads to its row. Console's Storage area has no such list.
+   */
+  listed?: boolean;
 }
 
 /**
  * The storage part of a SQL Server's Databases tab (ADR 0020, areas 6 to 8): what needs doing, in words with the
  * statement to run; the volumes and when they fill; and in the Advanced view each database's settings, files, log,
- * backups, and integrity.
+ * backups, and integrity. A database named in a finding leads to its details, which an address naming them opens,
+ * scrolls to, and pulses (ADR 0058, "Drilling in").
  */
-export function StorageTab({ engine, server, advanced, blind = false }: StorageTabProps) {
+export function StorageTab({ engine, server, advanced, blind = false, listed = false }: StorageTabProps) {
   const [systemShown] = useSystemShown();
   // The server leaves out its own databases, such as msdb, and their findings unless System is on (VEY-64, VEY-66).
   const { data, notFound, error } = useMetricData(
@@ -82,7 +93,7 @@ export function StorageTab({ engine, server, advanced, blind = false }: StorageT
           <ul className="live-findings">
             {findings.map(({ finding, database }, index) => (
               <FindingItem key={`${finding.kind}-${index}`} finding={finding}>
-                {database !== null && <DatabaseLink name={database} advanced={advanced} />}
+                {database !== null && (advanced || listed) && <DatabaseLink name={database} advanced={advanced} />}
               </FindingItem>
             ))}
           </ul>
@@ -90,7 +101,7 @@ export function StorageTab({ engine, server, advanced, blind = false }: StorageT
         <SystemHidden hidden={data.hiddenFindings} noun="finding" />
       </section>
 
-      <Volumes data={data} />
+      <Volumes data={data} block={`${engine} ${server}`} />
 
       {advanced && (
         <section className="metric-panel" aria-labelledby="storage-detail">
@@ -117,14 +128,38 @@ export function StorageTab({ engine, server, advanced, blind = false }: StorageT
   );
 }
 
-/** The volumes that hold database files, and when each fills. */
-function Volumes({ data }: { data: StorageView }) {
+/** The volume rule's levels of use: amber from 85% and red from 95%. */
+const volumeCaution = 0.85;
+const volumeWarning = 0.95;
+
+/** Props for {@link Volumes}. */
+interface VolumesProps {
+  /** The storage read. */
+  data: StorageView;
+  /** The server as alerts name it, engine and server, for the volume rule's page. */
+  block: string;
+}
+
+/**
+ * The volumes that hold database files, as bars of how full each is, in the server's order, and when each fills. A
+ * volume at the rule's levels leads to what that means and how to fix it (VEY-83); the others stand for nothing more.
+ */
+function Volumes({ data, block }: VolumesProps) {
   if (data.volumes.length === 0) {
     return null;
   }
 
+  const items: RankedItem[] = data.volumes.map((volume) => ({
+    key: volume.volume,
+    label: volume.volume,
+    detail: volumeWords(volume),
+    value: volume.usedRatio,
+    tone: volume.usedRatio >= volumeWarning ? "critical" : volume.usedRatio >= volumeCaution ? "warning" : "accent",
+  }));
+
   return (
-    <section className="metric-panel" aria-labelledby="storage-volumes">
+    // An inventory of the disks: Advanced (ADR 0058).
+    <section className="metric-panel advanced-only" aria-labelledby="storage-volumes">
       <PanelHead
         id="storage-volumes"
         name="Volumes"
@@ -135,28 +170,32 @@ function Volumes({ data }: { data: StorageView }) {
           "stops its databases from growing, and writes fail."
         }
       >
-        <span>that hold database files</span>
+        <span>share in use, of the disks that hold database files</span>
       </PanelHead>
-      <ul className="live-plain">
-        {data.volumes.map((volume) => (
-          <li key={volume.volume}>
-            <span>
-              <b className="mono">{volume.volume}</b>{" "}
-              <small className="faint">
-                {formatAmount(volume.freeBytes)} free of {formatAmount(volume.sizeBytes)}
-                {volume.daysUntilFull === null
-                  ? " · not filling"
-                  : ` · full in ${Math.round(volume.daysUntilFull)} days`}
-              </small>
-            </span>
-            <span className={`live-time ${volume.usedRatio >= 0.95 ? "bad" : volume.usedRatio >= 0.85 ? "warn" : ""}`}>
-              {Math.round(volume.usedRatio * 100)}%
-            </span>
-          </li>
-        ))}
-      </ul>
+      <RankedBars
+        title="Volumes"
+        items={items}
+        format={(value) => `${Math.round(value * 100)}%`}
+        max={1}
+        shares={false}
+        bar={(item) =>
+          item.value >= volumeCaution
+            ? {
+                href: `${rulePath("db-volume-space", { kind: "database", name: block, part: item.key })}#fix`,
+                says: "Click to see what it means and how to fix it",
+              }
+            : null
+        }
+      />
     </section>
   );
+}
+
+/** A volume's free space and when it fills, in a few words. */
+function volumeWords(volume: DatabaseVolume): string {
+  const fills = volume.daysUntilFull === null ? "not filling" : `full in ${Math.round(volume.daysUntilFull)} days`;
+
+  return `${formatAmount(volume.freeBytes)} free of ${formatAmount(volume.sizeBytes)} · ${fills}`;
 }
 
 /** Props for {@link DatabaseLink}. */
@@ -168,44 +207,49 @@ interface DatabaseLinkProps {
 }
 
 /**
- * Leads from a finding to its database (VEY-62): in the Advanced view to its details, opened; in the Simple view to its
- * row in the list of databases.
+ * Leads from a finding to its database (VEY-62, ADR 0058): in the Advanced view to its details, opened; in the Simple
+ * view to its row in the list of databases. The link keeps the address and adds the part's hash, so Back returns.
  */
 function DatabaseLink({ name, advanced }: DatabaseLinkProps) {
-  function go() {
-    if (advanced) {
-      const detail = document.getElementById(databaseDetailId(name));
-
-      if (detail instanceof HTMLDetailsElement) {
-        detail.open = true;
-      }
-
-      showPart(databaseDetailId(name));
-
-      return;
-    }
-
-    showPart(databaseRowId(name));
-  }
+  const location = useLocation();
+  const target = advanced ? databaseDetailId(name) : databaseRowId(name);
 
   return (
-    <button
-      type="button"
+    <Link
       className="link-button"
+      to={partHref(location, target)}
       aria-label={advanced ? `See ${name}'s details` : `See ${name} in the list`}
-      onClick={go}
     >
       See {name} ›
-    </button>
+    </Link>
   );
 }
 
-/** One database's details, folded until opened. */
+/** The columns of a database's files; a file stands for nothing more, so its row leads nowhere. */
+const fileColumns: TableColumn<DatabaseFile>[] = [
+  { key: "name", title: "File", cell: (file) => file.name },
+  { key: "type", title: "Type", cell: (file) => file.type, priority: 2 },
+  { key: "volume", title: "Volume", cell: (file) => <span className="mono">{file.volume}</span> },
+  { key: "size", title: "Size", cell: (file) => formatAmount(file.sizeBytes), align: "end" },
+  { key: "growth", title: "Growth", cell: (file) => file.growth, priority: 2 },
+  { key: "maximum", title: "Maximum", cell: (file) => file.maxSize, priority: 3 },
+];
+
+/**
+ * One database's details, folded until opened. An address naming them opens them, scrolls to them, and pulses them, as
+ * a finding, a database's row, or Console's Overview leads here.
+ */
 function DatabaseDetail({ database }: { database: DatabaseStorage }) {
+  const id = databaseDetailId(database.name);
+  const part = useRef<HTMLDetailsElement>(null);
   const age = (seconds: number | null) => (seconds === null ? "never" : `${formatSpan(seconds)} ago`);
 
+  // Opened first, so the pulse that follows shows the details rather than a closed summary.
+  useOpenOnHash(id, part);
+  useHashPulse(id, part, true);
+
   return (
-    <details className="storage-database db-drill-target" id={databaseDetailId(database.name)} tabIndex={-1}>
+    <details ref={part} className="storage-database db-drill-target" id={id} tabIndex={-1}>
       <summary>
         <b>{database.name}</b>{" "}
         <small className="faint">
@@ -247,36 +291,14 @@ function DatabaseDetail({ database }: { database: DatabaseStorage }) {
           last good CHECKDB {age(database.checkdbAgeSeconds)} · {database.damagedPages} damaged pages
         </dd>
       </dl>
-      <table className="route-table">
-        <thead>
-          <tr>
-            <th scope="col">File</th>
-            <th scope="col">Type</th>
-            <th scope="col">Volume</th>
-            <th scope="col" className="number">
-              Size
-            </th>
-            <th scope="col">Growth</th>
-            <th scope="col">Maximum</th>
-          </tr>
-        </thead>
-        <tbody>
-          {database.files.map((file) => (
-            <tr key={file.name}>
-              <th scope="row">{file.name}</th>
-              <td data-label="Type">{file.type}</td>
-              <td data-label="Volume" className="mono">
-                {file.volume}
-              </td>
-              <td data-label="Size" className="number">
-                {formatAmount(file.sizeBytes)}
-              </td>
-              <td data-label="Growth">{file.growth}</td>
-              <td data-label="Maximum">{file.maxSize}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <DataTable
+        label={`Files of ${database.name}`}
+        columns={fileColumns}
+        rows={database.files}
+        rowKey={(file) => file.name}
+        row={() => null}
+        sort={null}
+      />
     </details>
   );
 }

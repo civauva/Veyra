@@ -1,6 +1,6 @@
-import { useCallback, useContext, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useMemo, useRef } from "react";
 
-import { useNavigate } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 
 import { rulePath } from "../../alerts/rulePath";
 import { api } from "../../api/client";
@@ -9,12 +9,15 @@ import { formatAmount, formatClockTime, formatRate, formatShare } from "../metri
 import { useMetricData } from "../useMetricData";
 import { showPart } from "./drill";
 import { PanelHead } from "./helpNames";
+import { statementHref } from "./leads";
 import { filterValues, useLiveFilters, type FilterKind, type LiveFilters } from "./liveFilters";
 import { clock, doingWords, programName, shortCount } from "./liveFormat";
 import { FilterChip, FindingActions, LiveTile, WaitPill } from "./liveParts";
 import { SelectedSession } from "./selectedSession";
 import { SessionPanel } from "./SessionPanel";
 import { SensitiveText } from "../../ui/HiddenValue";
+import { BusyBox } from "../../ui/BusyBox";
+import { DataTable, type TableColumn } from "../../ui/instruments";
 
 /**
  * How often the Live tab asks again. The agent reads every 30 seconds by default, and as often as every 10 when an
@@ -59,10 +62,21 @@ export interface LiveTabProps {
 }
 
 /**
+ * The session the address opens beside the Live tab, as `session=88`, or null for none or anything else.
+ *
+ * @param value - The address's `session`.
+ * @returns The session's ID, or null.
+ */
+export function sessionOf(value: string | null): number | null {
+  return value !== null && /^\d+$/.test(value) ? Number(value) : null;
+}
+
+/**
  * A SQL Server's Live tab (ADR 0020, area 3): what runs, waits, and blocks now, refreshed every 10 seconds, or a
  * moment of the last days. The Simple view leads with Veyra's findings in words about programs and machines; the
  * Advanced view shows the blocking tree, every column of every session, and SQL Server's own terms. Every value opens
- * its detail, filters the page, or explains itself.
+ * its detail, filters the page, or explains itself. The session open beside the page is in the address (ADR 0058), so
+ * Back closes it and a link opens it; a session's statement opens its own page.
  */
 export function LiveTab({ engine, server, at, advanced, onNow, onAdvanced }: LiveTabProps) {
   const filters = useLiveFilters();
@@ -73,18 +87,42 @@ export function LiveTab({ engine, server, at, advanced, onNow, onAdvanced }: Liv
     (signal) => api.databaseLive(engine, server, at, values, signal),
     { refreshMs: liveRefreshMilliseconds, paused: at !== null, choices: JSON.stringify(values) },
   );
-  const [selected, setSelected] = useState<number | null>(null);
+  const [params, setParams] = useSearchParams();
+  const selected = sessionOf(params.get("session"));
   const opener = useRef<HTMLElement | null>(null);
 
-  const open = useCallback((id: number) => {
-    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    setSelected(id);
-  }, []);
+  const open = useCallback(
+    (id: number) => {
+      opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      // A new entry, so Back closes the panel again.
+      setParams((current) => {
+        const next = new URLSearchParams(current);
+
+        next.set("session", String(id));
+
+        return next;
+      });
+    },
+    [setParams],
+  );
 
   const close = useCallback(() => {
-    setSelected(null);
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+
+        next.delete("session");
+
+        return next;
+      },
+      { replace: true },
+    );
     opener.current?.focus();
-  }, []);
+  }, [setParams]);
+
+  // A session's statement opens its own page, on the plan the session ran, keeping the range.
+  const statementOf = (session: LiveSession): string | null =>
+    session.queryHash ? statementHref(engine, server, session.queryHash, params, session.planHash) : null;
 
   if (notFound) {
     return <p className="metrics-empty">{server} has sent nothing Veyra can show live.</p>;
@@ -96,7 +134,7 @@ export function LiveTab({ engine, server, at, advanced, onNow, onAdvanced }: Liv
         The live view could not be loaded: {error}
       </p>
     ) : (
-      <p className="metrics-empty">Reading the server…</p>
+      <BusyBox variant="inline" message="Reading the server…" />
     );
   }
 
@@ -108,7 +146,13 @@ export function LiveTab({ engine, server, at, advanced, onNow, onAdvanced }: Liv
       <div className="live-main">
         <SelectedSession.Provider value={session ? session.id : null}>
           {advanced ? (
-            <Advanced live={data} filters={filters} onSession={open} block={`${engine} ${server}`} />
+            <Advanced
+              live={data}
+              filters={filters}
+              onSession={open}
+              block={`${engine} ${server}`}
+              statementOf={statementOf}
+            />
           ) : (
             <Simple live={data} filters={filters} onSession={open} onAdvanced={onAdvanced} />
           )}
@@ -120,6 +164,7 @@ export function LiveTab({ engine, server, at, advanced, onNow, onAdvanced }: Liv
           finding={data.findings.find((finding) => finding.session === session.id) ?? null}
           waits={data.waits}
           advanced={advanced}
+          statement={statementOf(session)}
           onFilter={filters.add}
           onClose={close}
         />
@@ -433,8 +478,16 @@ function Chain({ tree, byId, onSession }: ChainProps) {
   );
 }
 
+/** Props for {@link Advanced}, beyond the views' own. */
+interface AdvancedProps extends ViewProps {
+  /** The server as the alert rules name it, as `microsoft.sql_server sql-prod-01`. */
+  block: string;
+  /** The address of a session's statement, or null when it names none. */
+  statementOf: (session: LiveSession) => string | null;
+}
+
 /** The Advanced view: findings in SQL Server's terms, every number, the blocking tree, and every session. */
-function Advanced({ live, filters, onSession, block }: ViewProps & { block: string }) {
+function Advanced({ live, filters, onSession, block, statementOf }: AdvancedProps) {
   const navigate = useNavigate();
   // A tile that turns amber leads to what it means and how to fix it (VEY-83).
   const fixOf = (rule: "db-grants-pending" | "db-tempdb-session") => () =>
@@ -607,79 +660,116 @@ function Advanced({ live, filters, onSession, block }: ViewProps & { block: stri
             transaction
           </span>
         </PanelHead>
-        {sessions.length === 0 ? (
-          <p className="metrics-empty">No session{filters.filters.length > 0 ? " meets the filters" : " is busy"}.</p>
-        ) : (
-          <div className="live-table-wrap">
-            <table className="route-table live-table">
-              <thead>
-                <tr>
-                  <th scope="col">Session</th>
-                  <th scope="col" className="number">
-                    Time
-                  </th>
-                  <th scope="col">Database</th>
-                  <th scope="col">State</th>
-                  <th scope="col" className="number">
-                    CPU
-                  </th>
-                  <th scope="col" className="number">
-                    Reads
-                  </th>
-                  <th scope="col" className="number">
-                    tempdb
-                  </th>
-                  <th scope="col">Program</th>
-                  <th scope="col">Statement</th>
-                </tr>
-              </thead>
-              <tbody>
-                {sessions.map((session) => (
-                  <tr key={session.id} className={session.id === selected ? "selected" : undefined}>
-                    <th scope="row">
-                      <button type="button" className="link-button mono" onClick={() => onSession(session.id)}>
-                        {session.id}
-                      </button>
-                    </th>
-                    <td data-label="Time" className="number">
-                      {session.status === "sleeping"
-                        ? session.transactionSeconds === null
-                          ? "–"
-                          : `tx ${clock(session.transactionSeconds)}`
-                        : clock(session.elapsedSeconds)}
-                    </td>
-                    <td data-label="Database">
-                      <FilterChip kind="database" value={session.database} onFilter={filters.add} />
-                    </td>
-                    <td data-label="State">
-                      <State session={session} waits={live.waits} onFilter={filters.add} />
-                    </td>
-                    <td data-label="CPU" className="number">
-                      {session.cpuSeconds.toFixed(1)} s
-                    </td>
-                    <td data-label="Reads" className="number">
-                      {shortCount(session.reads)}
-                    </td>
-                    <td data-label="tempdb" className="number">
-                      {session.tempdbBytes > 0 ? formatAmount(session.tempdbBytes) : "–"}
-                    </td>
-                    <td data-label="Program">
-                      <FilterChip kind="program" value={session.program} onFilter={filters.add} />
-                    </td>
-                    <td data-label="Statement">
-                      <button type="button" className="live-text" onClick={() => onSession(session.id)}>
-                        <SensitiveText value={session.text} />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        <DataTable
+          label="Sessions"
+          columns={sessionColumns(live.waits, filters, statementOf)}
+          rows={sessions}
+          rowKey={(session) => String(session.id)}
+          row={(session) => ({ onOpen: () => onSession(session.id), says: "Click to open the session" })}
+          sort={null}
+          selected={selected === null ? null : String(selected)}
+          empty={`No session${filters.filters.length > 0 ? " meets the filters" : " is busy"}.`}
+        />
       </section>
     </>
   );
+}
+
+/**
+ * The Sessions table's columns. The live read takes no order, so the headings stay plain; the server lists the
+ * sessions as it found them. The chips filter the page and the statement opens its page, so they sit in parts marked
+ * as the caller's own controls.
+ *
+ * @param waits - The wait types explained.
+ * @param filters - The page's filters.
+ * @param statementOf - The address of a session's statement, or null.
+ * @returns The columns.
+ */
+function sessionColumns(
+  waits: Record<string, WaitTerm>,
+  filters: LiveFilters,
+  statementOf: (session: LiveSession) => string | null,
+): TableColumn<LiveSession>[] {
+  return [
+    {
+      key: "session",
+      title: "Session",
+      main: true,
+      cell: (session) => (
+        <>
+          <span className="visually-hidden">Session</span> <span className="mono">{session.id}</span>
+        </>
+      ),
+    },
+    {
+      key: "time",
+      title: "Time",
+      align: "end",
+      cell: (session) =>
+        session.status === "sleeping"
+          ? session.transactionSeconds === null
+            ? "–"
+            : `tx ${clock(session.transactionSeconds)}`
+          : clock(session.elapsedSeconds),
+    },
+    {
+      key: "database",
+      title: "Database",
+      priority: 2,
+      cell: (session) => (
+        <span data-controls="">
+          <FilterChip kind="database" value={session.database} onFilter={filters.add} />
+        </span>
+      ),
+    },
+    {
+      key: "state",
+      title: "State",
+      cell: (session) => (
+        <span data-controls="">
+          <State session={session} waits={waits} onFilter={filters.add} />
+        </span>
+      ),
+    },
+    { key: "cpu", title: "CPU", align: "end", priority: 3, cell: (session) => `${session.cpuSeconds.toFixed(1)} s` },
+    { key: "reads", title: "Reads", align: "end", priority: 3, cell: (session) => shortCount(session.reads) },
+    {
+      key: "tempdb",
+      title: "tempdb",
+      align: "end",
+      priority: 3,
+      cell: (session) => (session.tempdbBytes > 0 ? formatAmount(session.tempdbBytes) : "–"),
+    },
+    {
+      key: "program",
+      title: "Program",
+      priority: 2,
+      cell: (session) => (
+        <span data-controls="">
+          <FilterChip kind="program" value={session.program} onFilter={filters.add} />
+        </span>
+      ),
+    },
+    {
+      key: "statement",
+      title: "Statement",
+      priority: 2,
+      cell: (session) => {
+        const href = statementOf(session);
+        const text = <SensitiveText value={session.text} />;
+
+        return href ? (
+          <span data-controls="">
+            <Link className="live-text live-statement" to={href} title="Open the statement">
+              {text}
+            </Link>
+          </span>
+        ) : (
+          <span className="live-text-plain">{text}</span>
+        );
+      },
+    },
+  ];
 }
 
 /**

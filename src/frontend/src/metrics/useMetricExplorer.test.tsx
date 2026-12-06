@@ -40,6 +40,7 @@ describe("useMetricExplorer", () => {
         split: "service.name",
         service: "checkout",
         host: "web-01",
+        environment: null,
         range: "24h",
       },
       expect.anything(),
@@ -49,11 +50,11 @@ describe("useMetricExplorer", () => {
   });
 
   it("useMetricExplorer_NoMetricChosen_ChartsNothing", async () => {
-    const { result } = renderHook(() => useMetricExplorer("1h"), { wrapper: at("/metrics?tab=all&q=http") });
+    const { result } = renderHook(() => useMetricExplorer("1h"), { wrapper: at("/metrics?tab=all&find=http") });
 
     await waitFor(() => expect(result.current.names.data).not.toBeNull());
 
-    expect(api.metricNames).toHaveBeenCalledWith("http", "1h", expect.anything());
+    expect(api.metricNames).toHaveBeenCalledWith("http", "1h", null, expect.anything());
     expect(api.metricChart).not.toHaveBeenCalled();
     expect(result.current.chart.data).toBeNull();
   });

@@ -16,7 +16,9 @@ internal static class OverviewJobs
 
     /// <summary>The share of finished runs that succeeded, and how many failed.</summary>
     /// <param name="jobs">Every job's runs of the window, added up.</param>
-    /// <returns>The figure; without finished runs, its ratio is null.</returns>
+    /// <returns>
+    /// The figure; without finished runs, its ratio is null. Its thing is left to the builder, which has the jobs.
+    /// </returns>
     public static JobsFigureResponse Figure(IReadOnlyCollection<JobSummary> jobs)
     {
         ArgumentNullException.ThrowIfNull(jobs);
@@ -24,7 +26,7 @@ internal static class OverviewJobs
         var succeeded = jobs.Sum(job => job.Succeeded);
         var failed = jobs.Sum(job => job.Failed);
 
-        return new JobsFigureResponse(JobListing.Ratio(succeeded, failed), succeeded + failed, failed);
+        return new JobsFigureResponse(JobListing.Ratio(succeeded, failed), succeeded + failed, failed, null);
     }
 
     /// <summary>

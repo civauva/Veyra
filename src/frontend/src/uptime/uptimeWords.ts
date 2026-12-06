@@ -37,10 +37,10 @@ export const stateTones: Record<CheckState, CheckTone> = {
  * A check's page.
  *
  * @param id - The check's ID.
- * @returns Its path, such as `/uptime/0195…`.
+ * @returns Its path, such as `/checks/0195…`.
  */
 export function checkPath(id: string): string {
-  return `/uptime/${encodeURIComponent(id)}`;
+  return `/checks/${encodeURIComponent(id)}`;
 }
 
 /**
@@ -48,12 +48,12 @@ export function checkPath(id: string): string {
  *
  * @param watches - The service or host.
  * @param environment - The check's environment, which a service's page is read in.
- * @returns Its path, such as `/metrics/services/shop-web?environment=production` or `/metrics/hosts/win-01`.
+ * @returns Its path, such as `/services/shop-web?environment=production` or `/hosts/win-01`.
  */
 export function watchesPath(watches: CheckWatches, environment: string): string {
   return watches.kind === "service"
-    ? `/metrics/services/${encodeURIComponent(watches.name)}?${new URLSearchParams({ environment }).toString()}`
-    : `/metrics/hosts/${encodeURIComponent(watches.name)}`;
+    ? `/services/${encodeURIComponent(watches.name)}?${new URLSearchParams({ environment }).toString()}`
+    : `/hosts/${encodeURIComponent(watches.name)}`;
 }
 
 /**

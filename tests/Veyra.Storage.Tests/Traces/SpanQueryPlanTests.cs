@@ -181,6 +181,83 @@ public class SpanQueryPlanTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task CreateRootsCommand_ChildSpanAttributeOverAWeek_ProbesEachNewestTraceThroughTheTraceIndex()
+    {
+        await using var database = await CreateWeekAsync();
+        var store = TestStores.Spans(database);
+        var query = new TraceQuery(
+            _today.AddDays(-6),
+            _today.AddDays(1),
+            Services: ["payments"],
+            SpanAttributes: [new("db.query.summary", "SELECT orders")]);
+
+        await using var command = store.CreateRootsCommand(query, "trace_id, name, duration_us", 51, paged: true);
+        var plan = await QueryPlan.ExplainAsync(database, command, _largeTables);
+
+        AssertProbedByTrace(plan);
+    }
+
+    [Fact]
+    public async Task CreateCountCommand_ChildSpanAttribute_ProbesEachNewestTraceThroughTheTraceIndex()
+    {
+        await using var database = await CreateWeekAsync();
+        var store = TestStores.Spans(database);
+        var query = new TraceQuery(
+            _today.AddHours(11),
+            _today.AddHours(12),
+            SpanAttributes: [new("server.address", "db-01")]);
+
+        await using var command = store.CreateCountCommand(query);
+        var plan = await QueryPlan.ExplainAsync(database, command, _largeTables);
+
+        AssertProbedByTrace(plan);
+    }
+
+    [Fact]
+    public async Task CreateCountCommand_ExploreTermsOverAWeek_CountsFromTheWindowsDaysIndexesAlone()
+    {
+        await using var database = await CreateWeekAsync();
+        var store = TestStores.Spans(database);
+        var query = new TraceQuery(
+            _today.AddDays(-6),
+            _today.AddDays(1),
+            Hosts: ["web-1"],
+            Words: ["checkout"]);
+
+        await using var command = store.CreateCountCommand(query);
+        var plan = await QueryPlan.ExplainAsync(database, command, _largeTables);
+
+        // Explore's tab counts with one statement over the window's indexes: no percentiles, no period before
+        // (ADR 0058).
+        Assert.Equal(7, plan.Relations.Distinct().Count());
+        Assert.DoesNotContain(plan.Relations, relation => relation.EndsWith("_default", StringComparison.Ordinal));
+        Assert.Equal(plan.Relations.Count, plan.Indexes.Count);
+        Assert.DoesNotContain("percentile", command.CommandText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CreateFiguresCommand_ExploreTermsOverAWeek_ReadsOnlyTheWindowsDaysByIndex()
+    {
+        await using var database = await CreateWeekAsync();
+        var store = TestStores.Spans(database);
+        var query = new TraceQuery(
+            _today.AddDays(-6),
+            _today.AddDays(1),
+            Hosts: ["web-1"],
+            TraceId: SpanStoreTests.Trace(3),
+            Words: ["checkout", "POST /orders"]);
+
+        await using var command = store.CreateFiguresCommand(query, TimeSpan.FromMilliseconds(120));
+        var plan = await QueryPlan.ExplainAsync(database, command, _largeTables);
+
+        // Explore's host, trace, and words narrow the roots the window's indexes find; they never widen the read
+        // (ADR 0058).
+        Assert.Equal(7, plan.Relations.Distinct().Count());
+        Assert.DoesNotContain(plan.Relations, relation => relation.EndsWith("_default", StringComparison.Ordinal));
+        Assert.Equal(plan.Relations.Count, plan.Indexes.Count);
+    }
+
+    [Fact]
     public async Task CreateTraceCommand_KnownDays_ReadsTheTraceIndexOfThoseDaysOnly()
     {
         await using var database = await CreateWeekAsync();
@@ -194,6 +271,106 @@ public class SpanQueryPlanTests(PostgresFixture postgres)
 
         Assert.Equal(["span_20261107", "span_20261108", "span_20261109"], plan.Relations.Distinct().Order());
         Assert.All(plan.Indexes, index => Assert.Contains("trace_id", index, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task CreateRequestsCommand_OneRouteLastHour_ReadsTheServiceIndexOfTodayOnly()
+    {
+        await using var database = await CreateWeekAsync();
+        var store = new RouteRequestStore(database);
+        var query = new RouteRequestQuery(_today.AddHours(11), _today.AddHours(12), "payments", "/payments", "POST");
+
+        await using var command = store.CreateRequestsCommand(query, 20_000);
+        var plan = await QueryPlan.ExplainAsync(database, command, _largeTables);
+
+        // A route's requests are read newest first through the service's time index, never a whole day (ADR 0058).
+        Assert.Equal(["span_20261109"], plan.Relations.Distinct());
+        Assert.NotEmpty(plan.Indexes);
+        Assert.All(plan.Indexes, index => Assert.Contains("service_name", index, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task CreateRequestsCommand_RareRouteOverAWeek_ReadsTheRouteIndexOfEachDay()
+    {
+        await using var database = await CreateWeekAsync();
+        var store = new RouteRequestStore(database);
+        var query = new RouteRequestQuery(_today.AddDays(-6), _today.AddDays(1), "payments", "/refunds", "POST");
+
+        await using var command = store.CreateRequestsCommand(query, 20_000);
+        var plan = await QueryPlan.ExplainAsync(database, command, _largeTables);
+
+        // A route the service rarely answers is reached through its own index, newest first, never by walking every
+        // span of the service (ADR 0058): the read costs what the route has, however busy the service is.
+        Assert.Equal(7, plan.Relations.Distinct().Count());
+        Assert.NotEmpty(plan.Indexes);
+        Assert.All(plan.Indexes, index => Assert.Matches("^span_[0-9]{8}_service_name_coalesce_start_time_", index));
+    }
+
+    [Fact]
+    public async Task CreateCallsCommand_Requests_ReadTheirCallsThroughTheTraceIndex()
+    {
+        await using var database = await CreateWeekAsync();
+        var store = new RouteRequestStore(database);
+        var requests = Enumerable.Range(0, 12)
+            .Select(i => new RouteRequest(
+                SpanStoreTests.Trace((6 * 24 * 12) + 132 + i),
+                SpanStoreTests.Id(1),
+                _today.AddHours(11).AddMinutes(i * 5),
+                TimeSpan.FromMilliseconds(120),
+                false,
+                200,
+                null,
+                "production"))
+            .ToList();
+
+        await using var command = store.CreateCallsCommand("payments", requests);
+        var plan = await QueryPlan.ExplainAsync(database, command, _largeTables);
+
+        Assert.Equal(["span_20261109"], plan.Relations.Distinct());
+        Assert.NotEmpty(plan.Indexes);
+
+        // Each request's calls through the trace index, or the service's calls of those few minutes through its time index,
+        // as the routes of a service read them: never a whole day.
+        Assert.All(
+            plan.Indexes,
+            index => Assert.True(
+                index.Contains("trace_id", StringComparison.Ordinal)
+                    || index.Contains("service_name", StringComparison.Ordinal),
+                index));
+    }
+
+    [Fact]
+    public async Task CreateSpanCountsCommand_Traces_ReadTheCountsOfTheirDaysByTraceId()
+    {
+        await using var database = await CreateWeekAsync();
+        var store = new RouteRequestStore(database);
+
+        await using var command = store.CreateSpanCountsCommand(
+            [SpanStoreTests.Trace(1), SpanStoreTests.Trace(2)],
+            _today.AddHours(11),
+            _today.AddHours(12));
+        var plan = await QueryPlan.ExplainAsync(database, command, _largeTables);
+
+        Assert.Equal(["trace_spans_20261109"], plan.Relations.Distinct());
+        Assert.All(plan.Indexes, index => Assert.Contains("trace_id", index, StringComparison.Ordinal));
+    }
+
+    // A value a request's spans carry is looked for trace by trace among the newest roots (ADR 0058): the roots
+    // through a root index, the counts through the count index, and each trace's spans through the trace ID index,
+    // which stops at the first span that carries it. The attribute index is never read, so a value millions of
+    // spans carry costs no more than a rare one, and no day is read whole.
+    private static void AssertProbedByTrace(QueryPlan plan)
+    {
+        Assert.Equal(plan.Relations.Count, plan.Indexes.Count);
+        Assert.Contains(plan.Indexes, used => Regex.IsMatch(used, "^span_[0-9]{8}_trace_id_idx"));
+        Assert.DoesNotContain(plan.Indexes, used => used.Contains("attributes", StringComparison.Ordinal));
+        Assert.DoesNotContain(plan.Relations, relation => relation == "span_default");
+        Assert.All(
+            plan.Indexes,
+            used => Assert.Matches(
+                "^(span_[0-9]{8}_(name_|service_name_)?start_time_span_id_|span_[0-9]{8}_trace_id_idx"
+                    + "|trace_spans_(default|[0-9]{8})_trace_id_day_)",
+                used));
     }
 
     // A cursor in the middle of the week, with keys every order can continue from.

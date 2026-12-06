@@ -15,18 +15,31 @@ internal static class AccessResponses
     /// <param name="options">The Access settings in effect now, for the default look and whether people choose.</param>
     /// <returns>The answer.</returns>
     /// <param name="access">What the user may see and do (ADR 0047).</param>
-    public static SessionResponse Session(AccessUser user, AccessOptions options, CallerAccess access) => new(
-        user.Id,
-        user.Email,
-        user.DisplayName,
-        user.Role,
-        user.TimeZone,
-        new LookResponse(user.Look, options.DefaultLook, options.PeopleChooseLook))
+    /// <param name="pins">The things the user pinned, in the order pinned (ADR 0058).</param>
+    public static SessionResponse Session(
+        AccessUser user,
+        AccessOptions options,
+        CallerAccess access,
+        IReadOnlyList<string> pins)
     {
-        MayReadAudit = access.May(AccessArea.AuditTrail, AreaLevel.View),
-        ShowEmptyPanels = user.ShowEmptyPanels,
-        Access = TeamResponses.Access(access),
-    };
+        ArgumentNullException.ThrowIfNull(user);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(access);
+
+        return new SessionResponse(
+            user.Id,
+            user.Email,
+            user.DisplayName,
+            user.Role,
+            user.TimeZone,
+            new LookResponse(user.Look, options.DefaultLook, options.PeopleChooseLook))
+        {
+            MayReadAudit = access.May(AccessArea.AuditTrail, AreaLevel.View),
+            ShowEmptyPanels = user.ShowEmptyPanels,
+            Pins = pins,
+            Access = TeamResponses.Access(access),
+        };
+    }
 
     /// <summary>A person as the Users list shows them.</summary>
     /// <param name="person">The person.</param>

@@ -1,7 +1,6 @@
 import type { AlertDetails, ServerError } from "../api/types";
 import { HelpTip } from "../ui/HelpTip";
-import { atMoment } from "./alertFormat";
-import { SensitiveText } from "../ui/HiddenValue";
+import { ServerErrorTable } from "./AlertBreakdowns";
 
 /** Props for {@link ServerErrors}. */
 interface ServerErrorsProps {
@@ -13,7 +12,8 @@ interface ServerErrorsProps {
 
 /**
  * The errors a database server's error rule counted (VEY-61): each with when it was read, its number, its severity,
- * and what SQL Server said, so the alert says which errors set it off and not only how many. Shown in both views.
+ * and what SQL Server said, so the alert says which errors set it off and not only how many. Shown in both views, in
+ * the shared table (ADR 0058).
  *
  * @param props - The alert and its errors.
  * @returns The panel.
@@ -34,23 +34,7 @@ export function ServerErrors({ alert, errors }: ServerErrorsProps) {
           happened. Most of these errors are not in SQL Server&apos;s error log.
         </HelpTip>
       </div>
-      {errors.length === 0 ? (
-        <p className="fine">None of them is stored any more; the server&apos;s Events tab shows what is left.</p>
-      ) : (
-        <ol className="server-errors">
-          {errors.map((error, index) => (
-            <li key={`${index}-${error.at}-${error.error}`}>
-              <time dateTime={error.at}>{atMoment(error.at, alert.resolvedAt ?? alert.updatedAt)}</time>
-              <b>
-                Error {error.error} · severity {error.severity}
-              </b>
-              <span>
-                <SensitiveText value={error.message} />
-              </span>
-            </li>
-          ))}
-        </ol>
-      )}
+      <ServerErrorTable alert={alert} errors={errors} />
     </section>
   );
 }

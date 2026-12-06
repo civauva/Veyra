@@ -5,6 +5,7 @@ import { Link } from "react-router";
 import type { AlertListItem, BlockKind } from "../api/types";
 import { formatDuration } from "../alerts/alertFormat";
 import { titleOnScreen } from "../alerts/ruleWords";
+import { useEmbedded } from "../ui/embedded";
 import { HelpTip } from "../ui/HelpTip";
 import { allTabs } from "./database/tabs";
 import { allDismissed, useDismissedAlerts } from "./dismissedAlerts";
@@ -31,10 +32,13 @@ export interface BlockPageProps {
  * the rail is not shown and the screen is as it was. The rail holds the alerts only, so nothing is lost without it.
  */
 export function BlockPage({ kind, name, alerts, children }: BlockPageProps) {
+  // Inside an incident (ADR 0058) the incident lists the alerts; the rail would repeat them beside the area.
+  const embedded = useEmbedded();
+
   return (
     <div className="block-page">
       <div className="block-main">{children}</div>
-      {alerts !== null && <AlertRail kind={kind} name={name} alerts={alerts} />}
+      {alerts !== null && !embedded && <AlertRail kind={kind} name={name} alerts={alerts} />}
     </div>
   );
 }

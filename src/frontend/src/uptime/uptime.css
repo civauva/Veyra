@@ -316,30 +316,7 @@
   color: var(--warning-fg);
 }
 
-.up-pill.big {
-  padding: 6px 14px;
-  font-size: 14px;
-}
-
 /* ---- A check's page ---- */
-
-.up-title {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 10px 16px;
-}
-
-.up-title p {
-  margin: 4px 0 0;
-  color: var(--muted);
-  overflow-wrap: anywhere;
-}
-
-.up-title-actions {
-  display: flex;
-  gap: 8px;
-}
 
 .up-needs {
   display: grid;
@@ -370,33 +347,57 @@
   color: var(--accent);
 }
 
-.up-table-scroll {
-  overflow-x: auto;
+/* The checks, the outages, and the runs on the shared table (ADR 0058): a check's state down its left edge. */
+.up-tr.bad > td:first-child {
+  box-shadow: inset 3px 0 0 var(--error-fg);
 }
 
-.up-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13.5px;
+.up-tr.good > td:first-child {
+  box-shadow: inset 3px 0 0 var(--ok-fg);
 }
 
-.up-table th,
-.up-table td {
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--line);
-  text-align: left;
-  vertical-align: top;
+.up-tr.wait > td:first-child {
+  box-shadow: inset 3px 0 0 var(--warning-fg);
 }
 
-.up-table th {
+.up-tr.quiet {
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
 }
 
-.up-table tr.bad td:nth-child(2) {
+.up-card tr.bad:not(.up-tr) > td:nth-child(2) {
   color: var(--error-fg);
   font-weight: 600;
+}
+
+.up-cert.bad {
+  color: var(--error-fg);
+}
+
+.up-cert.wait {
+  color: var(--warning-fg);
+}
+
+/* A figure that opens the area it sums up. */
+.up-figure-link {
+  width: fit-content;
+  border-radius: var(--radius-control);
+  text-decoration: none;
+}
+
+.up-figure-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 6px;
+}
+
+.up-figure-link:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.up-before {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .up-facts {
@@ -649,14 +650,6 @@
   .up-row-since {
     grid-column: 1;
     grid-row: auto;
-  }
-
-  .up-title {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .up-title-actions {
-    flex-wrap: wrap;
   }
 
   .up-trio {

@@ -153,12 +153,41 @@ export function blockLink(block: AlertBlock): { to: string; label: string } {
     case "container":
       return { to: containerPath(block), label: `Open ${containerName(block)}` };
     case "host":
-      return { to: `/metrics/hosts/${encodeURIComponent(block.name)}`, label: `Open host ${block.name}` };
+      return { to: `/hosts/${encodeURIComponent(block.name)}`, label: `Open host ${block.name}` };
     case "check":
-      return { to: `/uptime?q=${encodeURIComponent(block.name)}`, label: `Open the uptime check ${block.name}` };
+      return { to: `/checks?q=${encodeURIComponent(block.name)}`, label: `Open the uptime check ${block.name}` };
     default:
-      return { to: `/metrics/services/${encodeURIComponent(block.name)}`, label: `Open ${block.name}` };
+      return { to: `/services/${encodeURIComponent(block.name)}`, label: `Open ${block.name}` };
   }
+}
+
+/**
+ * Where a failed job's alert leads (ADR 0059): the Runs of the job's own page, by the id the server gives it. An alert
+ * without the id, such as one read from an older server, leads to the Jobs list, found by the job's name. Either
+ * shows the runs from a day before the alert opened, so the failed run and the ones before it are in view, to five
+ * minutes after its last check or its end, as the alert's traces do.
+ *
+ * @param alert - The alert: its rule, what it is about, its job's id, and its times.
+ * @returns The path and the link's words; null for an alert of another rule, or without a job.
+ */
+export function jobLink(
+  alert: Pick<AlertDetails, "rule" | "block" | "jobId" | "openedAt" | "updatedAt" | "resolvedAt">,
+): { to: string; label: string } | null {
+  if (alert.rule !== "job-failed" || !alert.block.part) {
+    return null;
+  }
+
+  const range = new URLSearchParams({
+    from: new Date(Date.parse(alert.openedAt) - 24 * 3_600_000).toISOString(),
+    to: new Date(Date.parse(alert.resolvedAt ?? alert.updatedAt) + 5 * 60_000).toISOString(),
+  }).toString();
+
+  return {
+    to: alert.jobId
+      ? `/jobs/${encodeURIComponent(alert.jobId)}/runs?${range}`
+      : `/jobs?${new URLSearchParams({ q: alert.block.part }).toString()}&${range}`,
+    label: `Open the job ${alert.block.part}`,
+  };
 }
 
 /**

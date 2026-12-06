@@ -3,7 +3,8 @@ import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "../api/client";
 import { useRefreshEvery } from "../app/shellContext";
 import type { TraceDurations, TraceItem, TraceService, TracesSummary } from "../api/types";
-import { filtersToApiParams, type TraceFilters } from "./traceFilters";
+import type { BandPick } from "../ui/instruments";
+import { filtersToApiParams, narrowToBox, type TraceFilters } from "./traceFilters";
 
 /** How often a window that ends now looks again. Spans arrive within seconds, but the list need not move under the eye. */
 const refreshMilliseconds = 30_000;
@@ -41,13 +42,17 @@ export interface TraceListOptions {
   summary?: boolean;
   /** Whether to ask for the services slowest p95 first, as a panel of the slowest services shows them. */
   slowest?: boolean;
+  /** How many traces a page holds, as Explore's Simple view asks for its short list (ADR 0058); the server's page when left out. */
+  limit?: number;
+  /** A box drawn on the duration chart, which narrows the list alone on the server (ADR 0058); null for none. */
+  box?: BandPick | null;
 }
 
 /**
  * Loads the trace list, its duration chart, and the services of the window for the chosen filters, and the window's
  * figures when asked. They share one window, so the chart, the figures, and the list agree. A window that ends now
- * looks again every 30 seconds. Only the list is asked for in the chosen order; the services leave the service filter
- * out, so every service stays to pick from.
+ * looks again every 30 seconds. Only the list is asked for in the chosen order, and only the list reads a box drawn on
+ * the chart; the services leave the service filter out, so every service stays to pick from.
  *
  * @param filters - What the person chose.
  * @param environment - The environment chosen in the top bar, or null for all.
@@ -62,7 +67,10 @@ export function useTraceList(
   const picked = filters.from !== null && filters.to !== null;
   const withSummary = options.summary === true;
   const slowest = options.slowest === true;
-  const key = `${JSON.stringify(filters)}#${environment ?? ""}#${withSummary}#${slowest}`;
+  const limit = options.limit ?? null;
+  const box = options.box ?? null;
+  const boxKey = box ? `${box.from}~${box.to}~${box.low}~${box.high}` : "";
+  const key = `${JSON.stringify(filters)}#${environment ?? ""}#${withSummary}#${slowest}#${limit ?? ""}#${boxKey}`;
   const [tick, setTick] = useState(0);
   const [state, setState] = useState(() => initial(key));
 
@@ -89,7 +97,7 @@ export function useTraceList(
   useEffect(() => {
     const controller = new AbortController();
     const now = new Date();
-    const params = filtersToApiParams(filters, now, environment);
+    const params = paged(narrowToBox(filtersToApiParams(filters, now, environment), box), limit);
     // The order is the list's alone; the chart, the services, and the figures read the same traces in any order.
     const unordered = filtersToApiParams({ ...filters, order: "newest" }, now, environment);
     const servicesParams = filtersToApiParams({ ...filters, services: [], order: "newest" }, now, environment);
@@ -135,17 +143,19 @@ export function useTraceList(
     }
 
     setState((previous) => ({ ...previous, loading: true }));
-    api.listTraces(filtersToApiParams(filters, state.now, environment, state.cursor)).then(
-      (page) =>
-        setState((previous) => ({
-          ...previous,
-          items: [...(previous.items ?? []), ...page.items],
-          cursor: page.nextCursor,
-          loading: false,
-        })),
-      (error: unknown) => setState((previous) => ({ ...previous, loading: false, error: message(error) })),
-    );
-  }, [filters, environment, state.cursor, state.loading, state.now]);
+    api
+      .listTraces(paged(narrowToBox(filtersToApiParams(filters, state.now, environment, state.cursor), box), limit))
+      .then(
+        (page) =>
+          setState((previous) => ({
+            ...previous,
+            items: [...(previous.items ?? []), ...page.items],
+            cursor: page.nextCursor,
+            loading: false,
+          })),
+        (error: unknown) => setState((previous) => ({ ...previous, loading: false, error: message(error) })),
+      );
+  }, [filters, environment, limit, box, state.cursor, state.loading, state.now]);
 
   return {
     items: state.items,
@@ -159,6 +169,21 @@ export function useTraceList(
     now: state.now,
     loadOlder,
   };
+}
+
+/**
+ * The list's parameters with the page size asked for, when one is.
+ *
+ * @param params - The list's parameters.
+ * @param limit - The page size, or null for the server's.
+ * @returns The parameters.
+ */
+function paged(params: URLSearchParams, limit: number | null): URLSearchParams {
+  if (limit !== null) {
+    params.set("limit", String(limit));
+  }
+
+  return params;
 }
 
 function initial(key: string) {

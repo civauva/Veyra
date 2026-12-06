@@ -270,6 +270,7 @@ public class MetricViewBuilderTests
             "1h",
             null,
             null,
+            null,
             ReadScope.Everything,
             default))!;
 
@@ -292,6 +293,7 @@ public class MetricViewBuilderTests
             null,
             null,
             "1h",
+            null,
             null,
             null,
             ReadScope.Everything,
@@ -336,6 +338,87 @@ public class MetricViewBuilderTests
         Assert.Equal("web-01", Assert.Single(overview.Hosts).Name);
         Assert.Equal("production", Assert.Single(overview.Services).Environment);
         Assert.Equal((1, 1), (overview.Summary.Hosts, overview.Summary.Services));
+    }
+
+    [Fact]
+    public async Task OverviewAsync_ExploresService_ListsThatServiceExactlyAndNothingElse()
+    {
+        AddHost("web-01", "system.memory.usage", null);
+        AddService("orders", "production");
+        AddService("orders-v2", "production");
+
+        var overview = await Builder().OverviewAsync(
+            "1h",
+            new MetricsOverviewFilter(null, null, Service: "orders"),
+            CancellationToken.None);
+
+        Assert.Equal("orders", Assert.Single(overview.Services).Name);
+        Assert.Empty(overview.Hosts);
+    }
+
+    [Fact]
+    public async Task OverviewAsync_ExploresHost_ListsThatHostExactlyAndWhatItSent()
+    {
+        AddHost("web-01", "system.memory.usage", null);
+        AddHost("web-011", "system.memory.usage", null);
+        AddService("orders", "production");
+
+        var overview = await Builder().OverviewAsync(
+            "1h",
+            new MetricsOverviewFilter(null, null, Host: "web-01"),
+            CancellationToken.None);
+
+        // The service sends from web-01, so it stays: the host term keeps what that host sent.
+        Assert.Equal("web-01", Assert.Single(overview.Hosts).Name);
+        Assert.Equal("orders", Assert.Single(overview.Services).Name);
+    }
+
+    [Fact]
+    public async Task ChartAsync_Environment_ReadsOnlyItsSeries()
+    {
+        AddService("orders", "production");
+
+        var staging = await Builder().ChartAsync(
+            "http.server.request.duration",
+            null,
+            null,
+            "1h",
+            null,
+            null,
+            "staging",
+            ReadScope.Everything,
+            default);
+        var production = await Builder().ChartAsync(
+            "http.server.request.duration",
+            null,
+            null,
+            "1h",
+            null,
+            null,
+            "production",
+            ReadScope.Everything,
+            default);
+
+        Assert.Null(staging);
+        Assert.NotNull(production);
+    }
+
+    [Fact]
+    public async Task NamesAsync_Environment_ListsOnlyItsNames()
+    {
+        AddHost("stage-01", "system.memory.usage", "staging");
+        AddService("orders", "production");
+
+        var names = await Builder().NamesAsync(null, "1h", "staging", ReadScope.Everything, default);
+        var outside = await Builder().NamesAsync(
+            null,
+            "1h",
+            "staging",
+            new ReadScope(new HashSet<string> { "production" }),
+            default);
+
+        Assert.Equal("system.memory.usage", Assert.Single(names).Name);
+        Assert.Empty(outside);
     }
 
     [Fact]

@@ -282,34 +282,18 @@
   background: var(--panel-2);
 }
 
-.histogram-bars {
-  height: 64px;
-  display: flex;
-  align-items: flex-end;
-  gap: 2px;
+/* The window's totals sit at the right of the title, and below it where the line is too short (a phone). */
+.histogram-title {
+  flex-wrap: wrap;
+  gap: 2px 0;
 }
 
-.histogram-bar {
-  flex: 1;
-  min-height: 2px;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  border-radius: 2px 2px 0 0;
-  background: var(--histogram);
-  overflow: hidden;
-}
-
-.histogram-errors {
-  background: var(--histogram-error);
-}
-
-.histogram-axis {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 4px;
-  font-size: 11px;
-  color: var(--faint);
+.histogram-totals {
+  margin-left: auto;
+  padding-left: 12px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 .explorer-error {

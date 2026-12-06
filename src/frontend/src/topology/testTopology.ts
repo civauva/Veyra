@@ -12,11 +12,11 @@ function block(
   const environment = "production";
   const href =
     kind === "service"
-      ? `/metrics/services/${name}?environment=${environment}`
+      ? `/services/${name}?environment=${environment}`
       : kind === "host"
-        ? `/metrics/hosts/${name}`
+        ? `/hosts/${name}`
         : kind === "database"
-          ? `/metrics/databases/microsoft.sql_server/${name}`
+          ? `/databases/microsoft.sql_server/${name}`
           : null;
 
   return {
@@ -120,7 +120,7 @@ const catalogDb = block("database", "catalog-db", "data", 0, {
   callsPerSecond: 400,
   errorRatio: 0,
   p95Ms: 4,
-  href: "/metrics/databases/postgresql/catalog-db",
+  href: "/databases/postgresql/catalog-db",
 });
 const stripe = block("external", "api.stripe.com", "data", 1, {
   label: "HTTP host",
@@ -240,20 +240,51 @@ export const shopTopology: Topology = applyCatalog(shopSeen, shopCatalog);
 
 /**
  * What the server answers with `?focus=<id>` (ADR 0043): the block, two hops each way, its blast radius (the callers
- * that would break, followed upstream) and its suspects (what it calls, followed downstream).
+ * that would break, followed upstream) and its suspects (what it calls, followed downstream). A host (`host:<name>`)
+ * stands for the blocks that run on it (VEY-125); a block asked for without its environment (`kind::name`) is the
+ * one block of that kind and name; a focus on nothing the map has is the whole map without a focus.
  *
  * @param map - The whole map.
- * @param id - The focused block's ID.
+ * @param id - The focused block's ID, or a host's.
  * @returns The focused answer.
  */
-export function focusOf(map: Topology, id: string): Topology {
+export function focusOf(map: Topology, asked: string): Topology {
+  const [kind = "", environment, ...name] = asked.split(":");
+  const rest = name.join(":");
+  const alike =
+    environment === "" && kind !== "host"
+      ? map.nodes.filter((node) => node.id === `${kind}:${node.environment ?? ""}:${rest}`)
+      : [];
+  const id = alike.length === 1 && alike[0] ? alike[0].id : asked;
+  const host = id.startsWith("host:") && !map.nodes.some((node) => node.id === id) ? id.slice(5) : null;
+  const members =
+    host === null
+      ? map.nodes.filter((node) => node.id === id).map((node) => node.id)
+      : map.nodes
+          .filter(
+            (node) =>
+              node.kind !== "host" &&
+              (node.host === host ||
+                map.edges.some(
+                  (one) =>
+                    one.kind === "runs-on" &&
+                    one.from === node.id &&
+                    map.nodes.some((other) => other.id === one.to && other.kind === "host" && other.name === host),
+                )),
+          )
+          .map((node) => node.id);
+
+  if (members.length === 0) {
+    return { ...map, focus: null };
+  }
+
   const follows = map.edges.filter((one) => one.kind !== "runs-on");
   const walk = (next: (id: string) => string[]) => {
     const seen = new Set<string>();
-    let wave = [id];
+    let wave = members;
 
     for (let hop = 0; hop < 2; hop += 1) {
-      wave = wave.flatMap(next).filter((other) => other !== id && !seen.has(other));
+      wave = wave.flatMap(next).filter((other) => !members.includes(other) && !seen.has(other));
       wave.forEach((other) => seen.add(other));
     }
 
@@ -262,15 +293,15 @@ export function focusOf(map: Topology, id: string): Topology {
   const blastRadius = walk((at) => follows.filter((one) => one.to === at).map((one) => one.from));
   const suspects = walk((at) => follows.filter((one) => one.from === at).map((one) => one.to));
   const hosts = map.edges
-    .filter((one) => one.kind === "runs-on" && [id, ...suspects].includes(one.from))
+    .filter((one) => one.kind === "runs-on" && [...members, ...suspects].includes(one.from))
     .map((one) => one.to);
-  const kept = new Set([id, ...blastRadius, ...suspects, ...hosts]);
+  const kept = new Set([...members, ...blastRadius, ...suspects, ...hosts]);
 
   return {
     ...map,
     nodes: map.nodes.filter((node) => kept.has(node.id)),
     edges: map.edges.filter((one) => kept.has(one.from) && kept.has(one.to)),
     groups: [],
-    focus: { node: id, blastRadius, suspects },
+    focus: { node: id, members, blastRadius, suspects },
   };
 }

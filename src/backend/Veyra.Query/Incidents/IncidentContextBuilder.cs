@@ -49,9 +49,6 @@ internal sealed class IncidentContextBuilder(
     // A job's failed run may have started well before its alert opened, as long jobs do.
     private static readonly TimeSpan _jobsBefore = TimeSpan.FromDays(1);
 
-    // The rule of a failed SQL Agent job, whose subject's part is the job (ADR 0018).
-    private const string _jobRule = "db-agent-job";
-
     // Enough error records to find a stack trace of the most frequent message among them.
     private const int _errorRecords = 200;
 
@@ -153,13 +150,12 @@ internal sealed class IncidentContextBuilder(
 
         if (path is null)
         {
-            var jobAlerts = incident.Alerts.Where(alert => alert.Rule == _jobRule && alert.Subject.Part is not null);
-
-            foreach (var alert in jobAlerts)
+            // A failed SQL Agent job (ADR 0018) or a failed traced job (ADR 0059).
+            foreach (var job in incident.Alerts.Select(IncidentPaths.JobOf).OfType<JobKey>())
             {
-                if (await JobAsync(alert, window, cancellationToken) is { } job)
+                if (await JobAsync(job, window, cancellationToken) is { } run)
                 {
-                    path = job;
+                    path = run;
 
                     break;
                 }
@@ -174,19 +170,28 @@ internal sealed class IncidentContextBuilder(
         return (path, exception);
     }
 
-    // The latest failed run of an alert's SQL Agent job, from the job runs (ADR 0027), with its steps from the job
-    // history. A run kept before the job runs existed is found in the history alone, as before.
+    // The latest failed run of an alert's job, from the job runs (ADR 0027). A traced job's run keeps its own steps. A
+    // SQL Agent job's steps come from the job history, and a run kept before the job runs existed is found in the
+    // history alone, as before.
     private async Task<ExecutionPathResponse?> JobAsync(
-        AlertState alert,
+        JobKey job,
         IncidentWindow window,
         CancellationToken cancellationToken)
     {
-        var name = alert.Subject.Part!;
-        var job = new JobKey(
-            JobSource.SqlAgent,
-            alert.Environment,
-            new TelemetryBlock(AlertBlockKind.Database, alert.Subject.Name),
-            name);
+        if (job.Source == JobSource.Trace)
+        {
+            var traced = await jobs.ListRunsAsync(
+                job,
+                window.From - _jobsBefore,
+                window.To,
+                failedOnly: true,
+                limit: 1,
+                cancellationToken);
+
+            return traced is [var failed, ..] ? IncidentPaths.JobRun(failed, []) : null;
+        }
+
+        var name = job.Name;
         var readingRuns = jobs.ListRunsAsync(
             job,
             window.From - _jobsBefore,
@@ -195,7 +200,7 @@ internal sealed class IncidentContextBuilder(
             limit: 1,
             cancellationToken);
         var readingRecords = activity.ListRecordsMatchingAsync(
-            alert.Subject.Name,
+            job.Block.Name,
             IncidentPaths.JobKind,
             window.From - _jobsBefore,
             window.To,

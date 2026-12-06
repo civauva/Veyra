@@ -24,6 +24,7 @@ import {
   setNode,
 } from "../topology/topologyCatalog";
 import { HelpTip } from "../ui/HelpTip";
+import { BusyBox } from "../ui/BusyBox";
 import "./topologySettings.css";
 
 /** The tables of the page. */
@@ -184,7 +185,7 @@ export function TopologySettings() {
         The topology could not be read: {error}
       </p>
     ) : (
-      <p className="topo-set-note">Reading the topology…</p>
+      <BusyBox variant="inline" message="Reading the topology…" />
     );
   }
 

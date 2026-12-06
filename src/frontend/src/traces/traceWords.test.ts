@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { setDisplayZone } from "../time/zone";
 import { tracesPage } from "./testTraces";
 import {
+  boxWords,
   clockSeconds,
   dayAndClock,
   durationChoices,
@@ -119,5 +120,13 @@ describe("the chips' choices", () => {
     expect(orderChoices.map(([value]) => value)).toEqual(["worst", "newest"]);
     expect(durationChoices[0]).toEqual([null, "Any"]);
     expect(durationChoices.map(([value]) => value)).toContain(300);
+  });
+});
+
+describe("boxWords", () => {
+  it("boxWords_Box_SaysItsTimeSpanAndItsDurations", () => {
+    expect(boxWords({ from: "2026-11-09T10:20:00Z", to: "2026-11-09T10:30:00Z", low: 200, high: 1500 })).toBe(
+      "10:20 – 10:30 · 200 ms – 1.50 s",
+    );
   });
 });

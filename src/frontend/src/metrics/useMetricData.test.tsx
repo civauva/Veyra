@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { useMetricData } from "./useMetricData";
 
@@ -30,6 +30,22 @@ describe("useMetricData", () => {
 
     act(() => server.answer("reads"));
     await waitFor(() => expect(result.current.data).toBe("reads"));
+  });
+
+  it("useMetricData_Waiting_AsksOnlyOnceItMayAndThenOnce", () => {
+    // A chart that has not measured its width waits, so it asks once for its steps rather than twice.
+    const fetch = vi.fn(() => new Promise<string>(() => undefined));
+    const { rerender } = renderHook(
+      ({ waiting, steps }: { waiting: boolean; steps: number }) =>
+        useMetricData("map", fetch, { choices: String(steps), waiting }),
+      { initialProps: { waiting: true, steps: 100 } },
+    );
+
+    expect(fetch).not.toHaveBeenCalled();
+
+    rerender({ waiting: false, steps: 140 });
+
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it("starts over when the key changes", async () => {

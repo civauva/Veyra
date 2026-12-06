@@ -52,10 +52,10 @@ describe("ServiceLogs", () => {
     expect(screen.getByText("20%")).toBeVisible();
 
     const chart = screen.getByRole("region", { name: "Records and errors" });
-    expect(within(chart).getByRole("link", { name: "Its errors" })).toHaveAttribute(
-      "href",
-      expect.stringContaining("severity=Error"),
-    );
+    const errors = within(chart).getByRole("link", { name: "Its errors" }).getAttribute("href") ?? "";
+    // Explore's logs of the service at Error or worse, as terms of its query (ADR 0058).
+    expect(errors.split("?")[0]).toBe("/explore/logs");
+    expect(new URLSearchParams(errors.split("?")[1]).get("q")).toBe("service:vpower2-api AND level>=error");
     // Simple keeps to the figures and one chart; the levels are Advanced.
     expect(screen.queryByRole("region", { name: "Records per level" })).not.toBeInTheDocument();
   });

@@ -47,14 +47,15 @@ public class OverviewEndpointTests(PostgresFixture postgres, ITestOutputHelper o
         var overview = await admin.GetFromJsonAsync<Overview>("/api/v1/overview?environment=production&range=1h");
 
         var figures = overview!.Figures;
-        Assert.Equal(new ServicesFigure(1, 1, 0, 0, 0), figures.Services);
-        Assert.Equal(new HostsFigure(1, 1), figures.Hosts);
+        Assert.Equal(new ServicesFigure(1, 1, 0, 0, 0, null), figures.Services);
+        Assert.Equal(new HostsFigure(1, 1, null), figures.Hosts);
         Assert.Equal(new DatabasesFigure(2, 3), figures.Databases);
         Assert.InRange(figures.Requests.Count!.Value, 600, 700);
         Assert.InRange(figures.Requests.Change!.Value, -0.1, 0.1);
         Assert.Equal(1.0 / 11, figures.ErrorRatio.Value!.Value, 2);
         Assert.InRange(figures.ErrorRatio.Change!.Value, -0.01, 0.01);
-        Assert.Equal(new OpenAlertsFigure(0, 1), figures.OpenAlerts);
+        Assert.Equal(new OpenAlertsFigure(0, 1, "host::web-01"), figures.OpenAlerts);
+        Assert.Equal("service:production:orders", figures.ErrorRatio.Thing);
         Assert.Equal((2.0 / 3, 3, 1), (figures.Jobs.SucceededRatio!.Value, figures.Jobs.Runs, figures.Jobs.Failed));
         Assert.Equal(1 - (2.0 / 720), figures.Availability.Ratio!.Value, 6);
         Assert.Equal(-2.0 / 720, figures.Availability.Change!.Value, 6);
@@ -77,6 +78,7 @@ public class OverviewEndpointTests(PostgresFixture postgres, ITestOutputHelper o
             (backup.Server, backup.Engine, backup.Runs, backup.FailedRuns));
         Assert.Equal(120, overview.Pipelines[1].DurationSeconds, 0);
         Assert.NotEqual(backup.JobId, overview.Pipelines[1].JobId);
+        Assert.Equal($"job::{backup.JobId}", figures.Jobs.Thing);
         using var job = await admin.GetAsync(new Uri($"/api/v1/jobs/{backup.JobId}?range=1h", UriKind.Relative));
         Assert.Equal(HttpStatusCode.OK, job.StatusCode);
 
@@ -102,12 +104,12 @@ public class OverviewEndpointTests(PostgresFixture postgres, ITestOutputHelper o
         var overview = await admin.GetFromJsonAsync<Overview>("/api/v1/overview?range=24h");
 
         var figures = overview!.Figures;
-        Assert.Equal(new ServicesFigure(0, 0, 0, 0, 0), figures.Services);
-        Assert.Equal(new HostsFigure(0, 0), figures.Hosts);
+        Assert.Equal(new ServicesFigure(0, 0, 0, 0, 0, null), figures.Services);
+        Assert.Equal(new HostsFigure(0, 0, null), figures.Hosts);
         Assert.Equal(new DatabasesFigure(0, 0), figures.Databases);
         Assert.Equal(new RequestsFigure(null, null), figures.Requests);
-        Assert.Equal(new ErrorRatioFigure(null, null), figures.ErrorRatio);
-        Assert.Equal(new JobsFigure(null, 0, 0), figures.Jobs);
+        Assert.Equal(new ErrorRatioFigure(null, null, null), figures.ErrorRatio);
+        Assert.Equal(new JobsFigure(null, 0, 0, null), figures.Jobs);
         Assert.Equal(new AvailabilityFigure(null, null, 30), figures.Availability);
         Assert.Equal((3600, 24), (overview.Activity.StepSeconds, overview.Activity.Points.Count));
         Assert.All(overview.Activity.Points, point => Assert.Null(point.Requests));
@@ -173,10 +175,14 @@ public class OverviewEndpointTests(PostgresFixture postgres, ITestOutputHelper o
         using var admin = await factory.CreateAdminClientAsync();
 
         var json = await admin.GetFromJsonAsync<JsonElement>(
-            "/api/v1/overview?range=1h&tiles=needs,applications,infrastructure");
+            "/api/v1/overview?range=1h&tiles=needs,uptime,topology");
 
         Assert.All(
-            new[] { "figures", "activity", "ingestion", "hostTrends", "pipelines", "collectors", "databases" },
+            new[]
+            {
+                "figures", "activity", "ingestion", "hostTrends", "pipelines", "collectors", "databases",
+                "applications", "infrastructure",
+            },
             part => Assert.Equal(JsonValueKind.Null, json.GetProperty(part).ValueKind));
         Assert.Equal(JsonValueKind.String, json.GetProperty("to").ValueKind);
     }
@@ -226,11 +232,43 @@ public class OverviewEndpointTests(PostgresFixture postgres, ITestOutputHelper o
         Assert.Single(overview.Pipelines);
     }
 
+    [Fact]
+    public async Task Overview_ApplicationsAndInfrastructure_ListTheFirstRowsOfTheirLists()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        await SeedAsync(factory);
+        await factory.Services.GetRequiredService<IMetricWriter>().WriteAsync(
+            [Container("shop-api", "web-01")],
+            CancellationToken.None);
+
+        // The tiles take their rows from the Overview's one read, not from a read of each list (VEY-173).
+        var json = await admin.GetFromJsonAsync<JsonElement>(
+            "/api/v1/overview?environment=production&range=1h&tiles=applications,infrastructure&services=1&hosts=1");
+        var services = await admin.GetFromJsonAsync<JsonElement>(
+            "/api/v1/resources/services?environment=production&range=1h&limit=1");
+        var hosts = await admin.GetFromJsonAsync<JsonElement>(
+            "/api/v1/resources/hosts?environment=production&range=1h&limit=1");
+
+        var applications = json.GetProperty("applications");
+        var infrastructure = json.GetProperty("infrastructure");
+        Assert.Equal(
+            (services.GetProperty("total").GetInt32(), services.GetProperty("items").GetRawText()),
+            (applications.GetProperty("total").GetInt32(), applications.GetProperty("items").GetRawText()));
+        Assert.Equal(
+            (2, hosts.GetProperty("items").GetRawText()),
+            (infrastructure.GetProperty("total").GetInt32(), infrastructure.GetProperty("items").GetRawText()));
+        Assert.Equal(2, hosts.GetProperty("total").GetInt32());
+        Assert.Equal(JsonValueKind.Null, json.GetProperty("figures").ValueKind);
+    }
+
     [Theory]
     [InlineData("databases=0")]
     [InlineData("databases=51")]
     [InlineData("pipelines=0")]
     [InlineData("pipelines=51")]
+    [InlineData("services=0")]
+    [InlineData("hosts=51")]
     public async Task Overview_RowsOutOfRange_IsAProblem(string rows)
     {
         await using var factory = await VeyraApiFactory.CreateAsync(postgres);
@@ -434,6 +472,24 @@ public class OverviewEndpointTests(PostgresFixture postgres, ITestOutputHelper o
             HostPoint(host, "system.filesystem.usage", false, 11e9, minute, ("mountpoint", "/"), ("state", "free")),
         });
 
+    private static MetricPoint Container(string name, string host) => new(
+        "container.cpu.utilization",
+        MetricKind.Gauge,
+        "1",
+        string.Empty,
+        MetricTemporality.Unspecified,
+        false,
+        null,
+        null,
+        host,
+        new Dictionary<string, string> { ["container.name"] = name, ["host.name"] = host },
+        new Dictionary<string, string>(),
+        _now.AddMinutes(-1),
+        null,
+        50,
+        null,
+        new TelemetryBlock(AlertBlockKind.Container, name));
+
     private static MetricPoint HostPoint(
         string host,
         string name,
@@ -501,19 +557,19 @@ public class OverviewEndpointTests(PostgresFixture postgres, ITestOutputHelper o
         JobsFigure Jobs,
         AvailabilityFigure Availability);
 
-    private sealed record ServicesFigure(int Healthy, int Total, int Warning, int Caution, int Silent);
+    private sealed record ServicesFigure(int Healthy, int Total, int Warning, int Caution, int Silent, string? Thing);
 
-    private sealed record HostsFigure(int Online, int Known);
+    private sealed record HostsFigure(int Online, int Known, string? Thing);
 
     private sealed record DatabasesFigure(int Servers, int Databases);
 
     private sealed record RequestsFigure(long? Count, double? Change);
 
-    private sealed record ErrorRatioFigure(double? Value, double? Change);
+    private sealed record ErrorRatioFigure(double? Value, double? Change, string? Thing);
 
-    private sealed record OpenAlertsFigure(int Warning, int Caution);
+    private sealed record OpenAlertsFigure(int Warning, int Caution, string? Thing);
 
-    private sealed record JobsFigure(double? SucceededRatio, int Runs, int Failed);
+    private sealed record JobsFigure(double? SucceededRatio, int Runs, int Failed, string? Thing);
 
     private sealed record AvailabilityFigure(double? Ratio, double? Change, int Days);
 

@@ -170,8 +170,17 @@ export function ZoomCanvas({
 
     read();
 
+    // The box keeps the height it was given, so it does not change when the room around it grows, as a tile with a
+    // height does once the page is measured or a notice above it goes (VEY-169): what holds the canvas is watched too.
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(read);
     observer?.observe(box);
+
+    const holder = box.parentElement?.parentElement;
+
+    if (holder) {
+      observer?.observe(holder);
+    }
+
     window.addEventListener("resize", read);
 
     return () => {

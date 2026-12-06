@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { answerApi } from "./api";
+import { onDesktop } from "./sizes";
 
 /*
  * The topology map (VEY-125, ADR 0043): a tab of the Console Overview in the Advanced view, one line in Simple, and a
@@ -43,7 +44,7 @@ test.describe("Topology (VEY-125)", () => {
     const canvas = await page.locator(".topo-canvas").boundingBox();
     const panel = await side.boundingBox();
 
-    if (testInfo.project.name === "desktop") {
+    if (onDesktop(testInfo)) {
       expect(panel?.x ?? 0).toBeGreaterThan((canvas?.x ?? 0) + (canvas?.width ?? 0) - 1);
     } else {
       expect(panel?.y ?? 0).toBeGreaterThan((canvas?.y ?? 0) + (canvas?.height ?? 0) - 1);
@@ -118,7 +119,8 @@ test.describe("Topology (VEY-125)", () => {
 
   test("shows a service's dependencies, as a graph or on a phone as a list", async ({ page }, testInfo) => {
     await answerApi(page, { look: "console" });
-    await page.goto("/metrics/services/orders-api?environment=production");
+    // Dependencies are an Advanced area of the page (ADR 0058).
+    await page.goto("/services/orders-api/dependencies?environment=production");
 
     const panel = page.getByRole("region", { name: "Dependencies" });
     await panel.scrollIntoViewIfNeeded();
@@ -140,7 +142,51 @@ test.describe("Topology (VEY-125)", () => {
     expect(await scrollsSideways(page)).toBe(false);
 
     await breaks.getByRole("link", { name: "shop-web" }).click();
-    await expect(page).toHaveURL(/\/metrics\/services\/shop-web/);
+    await expect(page).toHaveURL(/\/services\/shop-web/);
+  });
+
+  test("shows what runs on a host, who calls it, and what breaks if the host fails", async ({ page }, testInfo) => {
+    await answerApi(page, { look: "console" });
+    await page.goto("/hosts/app-01/dependencies?range=1h");
+
+    const panel = page.getByRole("region", { name: "Dependencies" });
+    await panel.scrollIntoViewIfNeeded();
+    await expect(panel).toBeVisible();
+
+    if (testInfo.project.name === "phone") {
+      await expect(panel.getByRole("region", { name: "Runs here" })).toContainText("orders-api");
+      await expect(panel.getByRole("region", { name: "Calls them" })).toContainText("api-gateway");
+    } else {
+      const graph = panel.getByRole("group", { name: "Dependencies of app-01" });
+      await expect(graph).toBeVisible();
+      await expect(graph.getByText("RUNS HERE · 2")).toBeVisible();
+      await expect(graph.getByRole("button", { name: /^shop-web,/ })).toHaveClass(/blast/);
+    }
+
+    const breaks = page.getByRole("region", { name: "What breaks if app-01 fails" });
+    await expect(breaks).toContainText("calls orders-api, storefront-api");
+    expect(await scrollsSideways(page)).toBe(false);
+    await page.screenshot({ path: testInfo.outputPath("host-dependencies.png"), fullPage: true });
+
+    await page.emulateMedia({ colorScheme: "dark" });
+    await panel.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath("host-dependencies-dark.png") });
+
+    // A caller opens its own screen in the same range.
+    await breaks.getByRole("link", { name: "api-gateway" }).click();
+    await expect(page).toHaveURL(/\/services\/api-gateway\?.*range=1h/);
+  });
+
+  test("shows a database server's dependencies on its Overview, and says so when nothing calls it", async ({
+    page,
+  }) => {
+    await answerApi(page, { look: "console" });
+    await page.goto("/databases/microsoft.sql_server/sql-prod-01");
+
+    const panel = page.getByRole("region", { name: "Dependencies" });
+    await panel.scrollIntoViewIfNeeded();
+    await expect(panel).toContainText("No calls to or from sql-prod-01 were seen in this range.");
+    expect(await scrollsSideways(page)).toBe(false);
   });
 
   test("edits the map: connects two blocks with the dialog and saves it for everyone", async ({ page }, testInfo) => {
@@ -205,5 +251,84 @@ test.describe("Topology (VEY-125)", () => {
 
     await standsFor.getByRole("button", { name: "Draw it again" }).click();
     await expect(map.getByRole("button", { name: /^catalog-db,/ })).toBeVisible();
+  });
+
+  test("goes back to the Overview from the expanded map's trail, keeping the time range (VEY-169)", async ({
+    page,
+  }) => {
+    await answerApi(page, { look: "console" });
+    await page.goto("/?range=1h&expand=topology");
+
+    const trail = page.getByRole("navigation", { name: "Where you are" });
+    await expect(trail.getByText("Dependency map")).toBeVisible();
+    await trail.getByRole("link", { name: "Overview" }).click();
+
+    await expect.poll(() => new URL(page.url()).search).toBe("?range=1h");
+    expect(new URL(page.url()).pathname).toBe("/");
+    await expect(page.getByRole("button", { name: "Expand Dependency map" })).toBeVisible();
+  });
+
+  test("moves several blocks at once, resizes a card, arranges the map, and saves it (VEY-169)", async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name === "phone", "The map is edited on larger screens.");
+    await answerApi(page, { look: "console" });
+    await page.goto("/?tab=topology");
+
+    const map = page.getByRole("region", { name: "Topology map" });
+    await map.getByRole("button", { name: "Edit topology" }).click();
+    const bar = map.getByRole("toolbar", { name: "Edit the topology" });
+    const orders = map.getByRole("button", { name: /^orders-api,/ });
+    const payments = map.getByRole("button", { name: /^payments-api,/ });
+    const box = async (block: typeof orders) => (await block.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
+
+    // Shift adds payments-api to the selection; dragging orders-api carries both by the same distance.
+    await orders.click();
+    await payments.click({ modifiers: ["Shift"] });
+    const [ordersBefore, paymentsBefore] = [await box(orders), await box(payments)];
+    await page.mouse.move(ordersBefore.x + 40, ordersBefore.y + 30);
+    await page.mouse.down();
+    await page.mouse.move(ordersBefore.x + 100, ordersBefore.y + 70, { steps: 8 });
+    await page.mouse.up();
+    const [ordersAfter, paymentsAfter] = [await box(orders), await box(payments)];
+
+    expect(ordersAfter.x - ordersBefore.x).toBeGreaterThan(30);
+    expect(Math.abs(paymentsAfter.x - paymentsBefore.x - (ordersAfter.x - ordersBefore.x))).toBeLessThan(2);
+    expect(Math.abs(paymentsAfter.y - paymentsBefore.y - (ordersAfter.y - ordersBefore.y))).toBeLessThan(2);
+    await expect(bar.getByText("1 change")).toBeVisible();
+
+    // A selected card has a corner to drag; it grows, and the panel says its size.
+    const catalog = map.getByRole("button", { name: /^catalog-db,/ });
+    await catalog.click();
+    const catalogBefore = await box(catalog);
+    const corner = (await map.locator('[data-resize$=":catalog-db"]').boundingBox()) ?? {
+      x: 0,
+      y: 0,
+      width: 0,
+      height: 0,
+    };
+    await page.mouse.move(corner.x + corner.width / 2, corner.y + corner.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(corner.x + 80, corner.y + 40, { steps: 8 });
+    await page.mouse.up();
+
+    expect((await box(catalog)).width).toBeGreaterThan(catalogBefore.width + 20);
+    await expect(page.getByRole("button", { name: "Default size" })).toBeVisible();
+
+    // Arrange lays the whole map out again as one more change, from a menu the keyboard reaches.
+    await bar.getByRole("button", { name: "Arrange" }).click();
+    const menu = page.getByRole("menu", { name: "Arrange the map" });
+    await expect(menu.getByRole("menuitem")).toHaveCount(4);
+    await page.keyboard.press("ArrowDown");
+    await expect(menu.getByRole("menuitem", { name: /^Waterfall/ })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(menu).toBeHidden();
+    await expect(bar.getByText("3 changes")).toBeVisible();
+    expect(await scrollsSideways(page)).toBe(false);
+
+    // Saved for everyone: the map read again keeps the larger card.
+    await bar.getByRole("button", { name: "Save" }).click();
+    await expect(bar).toBeHidden();
+    expect((await box(catalog)).width).toBeGreaterThan(catalogBefore.width + 20);
   });
 });

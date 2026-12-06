@@ -16,6 +16,7 @@ import type {
   HostPrograms,
   NPlusOneFindings,
   AlertDetails,
+  AlertListItem,
   AlertIgnore,
   AlertIgnoreRequest,
   HomeSnapshot,
@@ -29,6 +30,7 @@ import type {
   SavedView,
   Team,
   TeamRequest,
+  ThingListItem,
   TopologyCatalog,
 } from "../src/api/types";
 import { busyFlow } from "../src/dataflow/testDataFlow";
@@ -37,7 +39,17 @@ import { applyCatalog } from "../src/topology/topologyCatalog";
 import { focusOf, shopCatalog, shopSeen } from "../src/topology/testTopology";
 import { cityOf } from "../src/city/testCity";
 import type { CityGroup } from "../src/api/types";
-import { incidentContext, incidentDetails, openIncident, resolvedIncident } from "../src/incidents/testIncidents";
+import {
+  checkoutContext,
+  checkoutDetails,
+  checkoutIncident,
+  checkoutSummary,
+  incidentContext,
+  incidentDetails,
+  incidentSummary,
+  openIncident,
+  resolvedIncident,
+} from "../src/incidents/testIncidents";
 import {
   branchIntegration,
   integrationList,
@@ -500,6 +512,113 @@ const summary: LogSummary = {
 };
 
 /** The saved views the server keeps (ADR 0024): one of the person's own and one someone shared. */
+/** A thing of Inventory's list, with the rest of its fields as a healthy one has them. */
+function inventoryThing(
+  thing: Pick<ThingListItem, "id" | "kind" | "name" | "label"> & Partial<ThingListItem>,
+): ThingListItem {
+  return {
+    detail: null,
+    environment: null,
+    health: "Ok",
+    silent: false,
+    warnings: 0,
+    cautions: 0,
+    rule: null,
+    area: null,
+    lastSeen: "2026-11-09T11:58:00.000Z",
+    ...thing,
+  };
+}
+
+/** The caution the failed-job rule keeps open on CustomerSync, whose latest run failed (ADR 0059). */
+const failedJobAlert: AlertListItem = {
+  id: "0193a2b4-0000-7000-8000-000000000301",
+  rule: "job-failed",
+  environment: "production",
+  block: { kind: "service", name: "CustomerSync", part: "CustomerSync", id: "service:production/CustomerSync" },
+  severity: "Caution",
+  worst: "Caution",
+  value: 1,
+  peak: 1,
+  peakAt: null,
+  threshold: 1,
+  windowSeconds: 86_400,
+  openedAt: "2026-11-26T14:47:00.000Z",
+  updatedAt: "2026-11-26T14:59:00.000Z",
+  resolvedAt: null,
+  area: null,
+};
+
+/** Inventory's list (ADR 0058), worst first, as the server orders it. */
+const inventoryThings: ThingListItem[] = [
+  inventoryThing({
+    id: "service:production:payments-gateway",
+    kind: "service",
+    name: "payments-gateway",
+    label: "payments-gateway",
+    environment: "production",
+    health: "Warning",
+    warnings: 1,
+    rule: "error-rate",
+    area: "routes",
+  }),
+  inventoryThing({
+    id: "database::microsoft.sql_server sql-prod-01",
+    kind: "database",
+    name: "microsoft.sql_server sql-prod-01",
+    label: "sql-prod-01",
+    detail: "microsoft.sql_server",
+    health: "Caution",
+    cautions: 2,
+    rule: "db-backup-age",
+    area: "backups",
+  }),
+  // CustomerSync's latest run failed, so the failed-job rule raised a caution on its runs (ADR 0059).
+  inventoryThing({
+    id: "job:production:job-customersync",
+    kind: "job",
+    name: "job-customersync",
+    label: "CustomerSync",
+    detail: "CustomerSync",
+    environment: "production",
+    health: "Caution",
+    cautions: 1,
+    rule: "job-failed",
+    area: "runs",
+  }),
+  inventoryThing({
+    id: "host::web-03",
+    kind: "host",
+    name: "web-03",
+    label: "web-03",
+    detail: "Ubuntu 24.04",
+    silent: true,
+  }),
+  inventoryThing({
+    id: "service:production:orders-api",
+    kind: "service",
+    name: "orders-api",
+    label: "orders-api",
+    environment: "production",
+  }),
+  inventoryThing({
+    id: "container::web-01/shop-api",
+    kind: "container",
+    name: "web-01/shop-api",
+    label: "shop-api",
+    detail: "web-01",
+  }),
+  inventoryThing({
+    id: "check:production:0195a000-0000-7000-8000-000000000002",
+    kind: "check",
+    name: "0195a000-0000-7000-8000-000000000002",
+    label: "Orders API",
+    detail: "https://orders.example.com/health",
+    environment: "production",
+  }),
+  inventoryThing({ id: "host::web-01", kind: "host", name: "web-01", label: "web-01", detail: "Ubuntu 24.04" }),
+];
+
 const savedViews: SavedView[] = [
   {
     id: "v1",
@@ -566,6 +685,66 @@ function parseQuery(query: string): { status: number; json: unknown } {
   return { status: 200, json: { terms } };
 }
 
+/** Why a signal cannot use a term, as the server says it (ADR 0058); null when it can. */
+function refusalOf(signal: "traces" | "metrics", term: { field: string; key?: string }): string | null {
+  if (signal === "traces") {
+    switch (term.field) {
+      case "level":
+        return "Traces have no level; level: is for log lines. A failed request shows as Failed.";
+      case "span":
+        return "Traces are listed by request, not by span; span: is for log lines.";
+      case "stack":
+        return "Stack traces are in log lines; stack: is for logs.";
+      default:
+        return null;
+    }
+  }
+
+  switch (term.field) {
+    case "service":
+    case "host":
+    case "environment":
+      return null;
+    case "attribute":
+      return `${term.key ?? "It"} is not a metric label, so metrics cannot keep to it. Metrics keep to service:, host:, and env:.`;
+    case "text":
+      return "Metrics have no text; words search log lines and request names.";
+    default:
+      return `Metrics cannot keep to ${term.field}:; they keep to service:, host:, and env:.`;
+  }
+}
+
+/**
+ * Parses Explore's query for every signal (`GET /api/v1/explore/parse`, ADR 0058): the terms as the log parse gives
+ * them, and for traces and metrics the terms they cannot use, each with its reason and place.
+ */
+function parseExplore(query: string): { status: number; json: unknown } {
+  const parsed = parseQuery(query);
+
+  if (parsed.status !== 200) {
+    return parsed;
+  }
+
+  const terms = (parsed.json as { terms: { field: string; key?: string; start: number; end: number }[] }).terms;
+  const readFor = (signal: "traces" | "metrics") => {
+    const refusals = terms.flatMap((term) => {
+      const reason = refusalOf(signal, term);
+
+      return reason === null ? [] : [{ start: term.start, end: term.end, reason }];
+    });
+
+    return { usable: refusals.length === 0, refusals };
+  };
+
+  return {
+    status: 200,
+    json: {
+      terms,
+      signals: { logs: { usable: true, refusals: [] }, traces: readFor("traces"), metrics: readFor("metrics") },
+    },
+  };
+}
+
 const keys: IngestionKey[] = [
   {
     id: "k1",
@@ -620,12 +799,26 @@ function databaseAnswer(url: URL): unknown {
       return serverOverview;
     case "backups":
       return serverBackups;
+    case "waits":
+      // The Waits area reads the instruments' fixtures, below, on every look (ADR 0058).
+      return statement === "statements" ? instrumentWaited : instrumentWaits;
     default:
       return databaseMetrics;
   }
 }
 
 /** A list's page cut to the `limit` the screen asked for, as the server cuts it, so a tile shows what fits it. */
+/**
+ * The first rows of a list page, as the Overview cuts them for its tiles.
+ *
+ * @param page - The whole page.
+ * @param rows - How many rows were asked for; all of them when null.
+ * @returns The page with that many rows.
+ */
+function rowsOf<T extends { items: unknown[] }>(page: T, rows: string | null): T {
+  return rows ? { ...page, items: page.items.slice(0, Number(rows)) } : page;
+}
+
 function limited<T extends { items: unknown[] }>(page: T, url: URL): T {
   const limit = Number(url.searchParams.get("limit"));
 
@@ -671,9 +864,13 @@ export async function answerApi(
   const builds = [...(options.builds ?? [{ version: "0.4.1", build: "aaaaaaaaaaaa" }])];
   // The open incident, which acknowledging changes for the rest of the test, as the server would.
   const incident = { value: openIncident };
+  // INC-51, the slow checkout of the walkthrough (ADR 0058), answered by its ID and acknowledged apart.
+  const checkout = { value: checkoutIncident };
   const look = { chosen: (options.look ?? null) as string | null, default: "console", mayChoose: true };
   // Hide empty panels or show them all, as the test changes it (ADR 0054).
   const panels = { showEmpty: options.showEmptyPanels ?? false };
+  // The things the person pinned to the menu, as the test pins them (ADR 0058).
+  const pins: string[] = [];
   // The integrations as the test changes them (ADR 0028): each probe answers pending on its first read and succeeds on
   // the next, a server the wizard saves receives once the wizard asks again, and Update or Roll back sets a version.
   const probeReads = new Map<string, number>();
@@ -764,7 +961,7 @@ export async function answerApi(
         }
 
         return signedIn
-          ? route.fulfill({ json: { ...me, look, showEmptyPanels: panels.showEmpty } })
+          ? route.fulfill({ json: { ...me, look, showEmptyPanels: panels.showEmpty, pins } })
           : route.fulfill({ status: 401, json: { title: "Sign in" } });
       case "/api/v1/setup":
         return route.fulfill({ json: { required: false } });
@@ -821,7 +1018,14 @@ export async function answerApi(
           },
         });
       case "/api/v1/overview":
-        return route.fulfill({ json: overviewAnswer });
+        // The two list tiles get as many rows as they ask for, as the server cuts them (VEY-173).
+        return route.fulfill({
+          json: {
+            ...overviewAnswer,
+            applications: rowsOf(servicesList, url.searchParams.get("services")),
+            infrastructure: rowsOf(hostsList, url.searchParams.get("hosts")),
+          },
+        });
       case "/api/v1/overview/layout":
         // The person's own board as the test saves it (ADR 0046), else the default, else Veyra's.
         if (request.method() === "PUT") {
@@ -921,6 +1125,46 @@ export async function answerApi(
         return route.fulfill({ status: 204 });
       case "/api/v1/session/antiforgery":
         return route.fulfill({ json: { token: "e2e" } });
+      case "/api/v1/things/counts":
+        return route.fulfill({ json: { services: 6, databases: 2, hosts: 3, containers: 3, jobs: 4, checks: 3 } });
+      case "/api/v1/things": {
+        // Inventory's list (ADR 0058), filtered and counted as the server does: the other filters count each kind.
+        const kinds = (url.searchParams.get("kind") ?? "").split(",").filter(Boolean);
+        const healths = (url.searchParams.get("health") ?? "").split(",").filter(Boolean);
+        const search = (url.searchParams.get("search") ?? "").toLowerCase();
+        const kept = inventoryThings.filter(
+          (thing) =>
+            thing.label.toLowerCase().includes(search) &&
+            (healths.length === 0 ||
+              healths.includes(thing.health.toLowerCase()) ||
+              (healths.includes("silent") && thing.silent)),
+        );
+        const counted = (kind: string) => kept.filter((thing) => thing.kind === kind).length;
+        const items = kept.filter((thing) => kinds.length === 0 || kinds.includes(thing.kind));
+
+        return route.fulfill({
+          json: {
+            counts: {
+              services: counted("service"),
+              databases: counted("database"),
+              hosts: counted("host"),
+              containers: counted("container"),
+              jobs: counted("job"),
+              checks: counted("check"),
+            },
+            total: items.length,
+            items,
+            next: null,
+          },
+        });
+      }
+      case "/api/v1/things/states":
+        return route.fulfill({
+          json: url.searchParams.getAll("id").map((id) => ({
+            id,
+            health: id.includes("payments") ? "Warning" : id.includes("customersync") ? "Caution" : "Ok",
+          })),
+        });
       case "/api/v1/logs/summary":
         // The records that passed a stack frame (ADR 0034): a handful, counted by the server.
         if ((url.searchParams.get("q") ?? "").includes("stack:")) {
@@ -945,6 +1189,13 @@ export async function answerApi(
         return route.fulfill({ json: browserApps });
       case "/api/v1/logs/parse":
         return route.fulfill(parseQuery(url.searchParams.get("q") ?? ""));
+      case "/api/v1/explore/parse":
+        return route.fulfill(parseExplore(url.searchParams.get("q") ?? ""));
+      case "/api/v1/logs/count":
+        // The tab's count is the total the histogram counts (ADR 0058).
+        return route.fulfill({ json: { count: summary.total, more: false, bound: null } });
+      case "/api/v1/traces/count":
+        return route.fulfill({ json: { count: traceSummary.traces, more: false, bound: null } });
       case "/api/v1/views":
         if (request.method() === "POST") {
           const input = request.postDataJSON() as Omit<SavedView, "id" | "mine" | "ownerName">;
@@ -1170,6 +1421,14 @@ export async function answerApi(
       case "/api/v1/alerts/catalog":
         return route.fulfill({ json: [integrityRule] });
       case "/api/v1/alerts":
+        // A job's page asks for its own alerts by its service and name (ADR 0059): only CustomerSync has one.
+        if (url.searchParams.has("part") && url.searchParams.get("kind") === "service") {
+          const failed =
+            url.searchParams.get("block") === "CustomerSync" && url.searchParams.get("part") === "CustomerSync";
+
+          return route.fulfill({ json: { items: failed ? [failedJobAlert] : [], next: null } });
+        }
+
         return route.fulfill({ json: { items: historyItems, next: null } });
       case "/api/v1/alerts/summary":
         return route.fulfill({ json: historySummary });
@@ -1195,7 +1454,20 @@ export async function answerApi(
         }
 
         if (url.pathname.startsWith("/api/v1/metrics/hosts/")) {
-          return route.fulfill({ json: { ...hostMetrics, programs: hostPrograms } });
+          // Simple asks for the five biggest programs; the server adds the rest to the others (ADR 0058).
+          const simple = url.searchParams.get("simple") === "true";
+          const rest = hostPrograms.programs.slice(5);
+          const programs = simple
+            ? {
+                programs: hostPrograms.programs.slice(0, 5),
+                othersCount: hostPrograms.othersCount + rest.length,
+                othersMemoryBytes:
+                  (hostPrograms.othersMemoryBytes ?? 0) +
+                  rest.reduce((sum, program) => sum + (program.memoryBytes ?? 0), 0),
+              }
+            : hostPrograms;
+
+          return route.fulfill({ json: { ...hostMetrics, programs } });
         }
 
         if (url.pathname.startsWith("/api/v1/metrics/databases/")) {
@@ -1209,7 +1481,9 @@ export async function answerApi(
           });
         }
 
-        if (url.pathname.startsWith("/api/v1/metrics/services/")) {
+        // A service's own figures; its instruments' reads (routes, latency map, a route) answer only where a spec
+        // asks for them with answerInstruments, and are not found otherwise, as for a service without request durations.
+        if (/^\/api\/v1\/metrics\/services\/[^/]+$/.test(url.pathname)) {
           return route.fulfill({ json: serviceMetrics });
         }
 
@@ -1389,14 +1663,29 @@ export async function answerApi(
 
         if (url.pathname.endsWith("/acknowledge")) {
           const acknowledged = request.method() === "POST";
-          incident.value = {
-            ...incident.value,
+          const held = url.pathname.includes("/inc-51/") ? checkout : incident;
+          held.value = {
+            ...held.value,
             state: acknowledged ? "acknowledged" : "open",
             acknowledgedAt: acknowledged ? new Date().toISOString() : null,
             acknowledgedBy: acknowledged ? "Lena Admin" : null,
           };
 
-          return route.fulfill({ json: incident.value });
+          return route.fulfill({ json: held.value });
+        }
+
+        if (url.pathname.startsWith("/api/v1/incidents/") && url.pathname.endsWith("/summary")) {
+          const held = url.pathname.includes("/inc-51/") ? checkout.value : incident.value;
+          const summary = url.pathname.includes("/inc-51/") ? checkoutSummary : incidentSummary;
+
+          return route.fulfill({
+            json: {
+              ...summary,
+              state: held.state,
+              acknowledgedAt: held.acknowledgedAt,
+              acknowledgedBy: held.acknowledgedBy,
+            },
+          });
         }
 
         if (url.pathname.startsWith("/api/v1/alerts/ignores/") && request.method() === "DELETE") {
@@ -1416,7 +1705,11 @@ export async function answerApi(
         }
 
         if (url.pathname.endsWith("/context")) {
-          return route.fulfill({ json: incidentContext });
+          return route.fulfill({ json: url.pathname.includes("/inc-51/") ? checkoutContext : incidentContext });
+        }
+
+        if (url.pathname === "/api/v1/incidents/inc-51") {
+          return route.fulfill({ json: { ...checkoutDetails, incident: checkout.value } });
         }
 
         if (url.pathname.startsWith("/api/v1/incidents/")) {
@@ -1480,6 +1773,61 @@ export async function answerApi(
           return route.fulfill({ status: 404, json: { title: "Not found" } });
         }
 
+        if (url.pathname.startsWith("/api/v1/account/pins/")) {
+          const id = decodeURIComponent(url.pathname.slice("/api/v1/account/pins/".length));
+          const at = pins.indexOf(id);
+
+          if (request.method() === "PUT" && at < 0) {
+            pins.push(id);
+          }
+
+          if (request.method() === "DELETE" && at >= 0) {
+            pins.splice(at, 1);
+          }
+
+          return route.fulfill({ status: 204 });
+        }
+
+        // A thing's summary: its health from the name, and every area healthy but Routes for a warning (ADR 0058).
+        if (url.pathname.startsWith("/api/v1/things/") && url.pathname.endsWith("/summary")) {
+          const kind = url.pathname.split("/")[4] ?? "";
+          const name = url.searchParams.get("name") ?? "";
+          const warning = name.includes("payments");
+
+          // CustomerSync's failed run lights its Now and its Runs as a caution (ADR 0059).
+          if (kind === "job" && name === "job-customersync") {
+            return route.fulfill({
+              json: {
+                kind,
+                name,
+                environment: "production",
+                health: "Caution",
+                warnings: 0,
+                cautions: 1,
+                areas: [
+                  { area: "now", health: "Caution", alerts: 1 },
+                  { area: "runs", health: "Caution", alerts: 1 },
+                ],
+              },
+            });
+          }
+
+          return route.fulfill({
+            json: {
+              kind,
+              name,
+              environment: url.searchParams.get("environment"),
+              health: warning ? "Warning" : "Ok",
+              warnings: warning ? 1 : 0,
+              cautions: 0,
+              areas: [
+                { area: "now", health: warning ? "Warning" : "Ok", alerts: warning ? 1 : 0 },
+                ...(warning && kind === "service" ? [{ area: "routes", health: "Warning", alerts: 1 }] : []),
+              ],
+            },
+          });
+        }
+
         if (url.pathname.startsWith("/api/v1/sql-servers/") && request.method() === "DELETE") {
           return route.fulfill({ status: 204 });
         }
@@ -1501,4 +1849,331 @@ export async function answerApi(
   });
 
   return searches;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The reads of ADR 0058's Advanced instruments (VEY-186). `answerInstruments` is registered after `answerApi`, so its
+// answers win for these addresses and everything else falls through to `answerApi`.
+// ---------------------------------------------------------------------------------------------------------------------
+
+// Imported here so the block stays together and the lists at the top are left as they are.
+import type {
+  LatencyMap,
+  RequestPoints,
+  RouteFigures,
+  RouteRequests,
+  RouteRow,
+  RouteTable,
+  RouteTime,
+  WaitedStatements,
+  WaitsByHour,
+} from "../src/api/client";
+
+/** The start of the instruments' fixed hour: twelve 5-minute steps from 11:00 UTC. */
+const instrumentFrom = "2026-11-10T11:00:00Z";
+const instrumentHour = Date.parse(instrumentFrom);
+
+/** The starts of the fixed hour's steps. */
+const instrumentSteps = Array.from({ length: 12 }, (_, step) =>
+  new Date(instrumentHour + step * 300_000).toISOString(),
+);
+
+/** A sparkline over the fixed hour, rising in its last quarter. */
+function instrumentLine(label: string, base: number): RouteRow["p95"] {
+  const points = instrumentSteps.map((at, step) => ({ at, value: step >= 9 ? base * 3 : base }));
+
+  return { label, latest: points.at(-1)?.value ?? null, points };
+}
+
+/** A route of `checkout`, as the routes table lists it. */
+function instrumentRoute(method: string, route: string, requests: number, p95Ms: number, share: number): RouteRow {
+  return {
+    method,
+    route,
+    requests,
+    requestsPerMinute: requests / 60,
+    errorRatio: route === "/orders" ? 0.02 : 0,
+    p50Ms: p95Ms / 3,
+    p95Ms,
+    p99Ms: p95Ms * 2,
+    totalSeconds: share * 1_000,
+    shareOfTime: share,
+    usualRequestsPerMinute: requests / 70,
+    usualP95Ms: p95Ms / 2,
+    p95: instrumentLine("p95", p95Ms),
+  };
+}
+
+/** `POST /orders` of `checkout`, its slowest route. */
+const instrumentOrders = instrumentRoute("POST", "/orders", 1_840, 920, 0.61);
+
+/** `checkout`'s routes, slowest first. */
+export const instrumentRoutes: RouteTable = {
+  range: "custom",
+  bucketSeconds: 300,
+  sort: "-p95",
+  total: 3,
+  routes: [
+    instrumentOrders,
+    instrumentRoute("GET", "/orders/{id}", 5_210, 140, 0.3),
+    instrumentRoute("GET", "/health", 720, 4, 0.09),
+  ],
+  from: instrumentFrom,
+  to: "2026-11-10T12:00:00Z",
+  pickFrom: instrumentFrom,
+  pickTo: "2026-11-10T12:00:00Z",
+};
+
+/** `checkout`'s latency heat map: most requests fast, a slow band in the last quarter. */
+export const instrumentLatencyMap: LatencyMap = {
+  range: "custom",
+  bucketSeconds: 300,
+  boundsMs: [5, 10, 25, 50, 100, 250, 500, 1_000, 2_500],
+  columns: instrumentSteps.map((at, step) => {
+    const counts = step >= 9 ? [10, 40, 120, 160, 90, 40, 30, 60, 20, 4] : [12, 48, 150, 180, 70, 14, 4, 1, 0, 0];
+
+    return { at, counts, requests: counts.reduce((sum, count) => sum + count, 0), p95Ms: step >= 9 ? 980 : 180 };
+  }),
+  requests: 6_870,
+  maxCount: 180,
+  from: instrumentFrom,
+  to: "2026-11-10T12:00:00Z",
+};
+
+/** `POST /orders` of `checkout`: its figures and charts. */
+export const instrumentRouteFigures: RouteFigures = {
+  row: instrumentOrders,
+  usualErrorRatio: 0.01,
+  latency: [instrumentLine("p50", 300), instrumentLine("p95", 920), instrumentLine("p99", 1_840)],
+  requests: [instrumentLine("ok", 30), instrumentLine("4xx", 1), instrumentLine("5xx", 0.5)],
+  range: "custom",
+  bucketSeconds: 300,
+  from: instrumentFrom,
+  to: "2026-11-10T12:00:00Z",
+};
+
+/** The slowest requests of `POST /orders`, each opening its trace. */
+export const instrumentRequests: RouteRequests = {
+  read: 1_840,
+  maxRead: 20_000,
+  order: "slowest",
+  requests: [
+    {
+      traceId: "5b8efff798038103d269b633813fc60c",
+      spanId: "eee19b7ec3c1b174",
+      start: "2026-11-10T11:52:14Z",
+      durationMs: 2_410,
+      failed: true,
+      statusCode: 500,
+      instance: "checkout-1",
+      environment: "production",
+      spans: 48,
+      waitingOn: { kind: "database", target: "SQL-01", service: null, calls: 24, ms: 1_960 },
+    },
+    {
+      traceId: "6c9f00a8a9149214e37ac744924fd71d",
+      spanId: "fff2ac8fd4d2c285",
+      start: "2026-11-10T11:49:02Z",
+      durationMs: 1_120,
+      failed: false,
+      statusCode: 201,
+      instance: "checkout-2",
+      environment: "production",
+      spans: 22,
+      waitingOn: { kind: "service", target: "payments", service: "payments", calls: 1, ms: 800 },
+    },
+  ],
+};
+
+/** The dots of `POST /orders`: the failed and slow ones, and a sample of the rest. */
+export const instrumentPoints: RequestPoints = {
+  points: instrumentSteps.flatMap((at, step) => [
+    {
+      traceId: `${step.toString(16).padStart(2, "0")}${"a".repeat(30)}`,
+      spanId: `${step.toString(16).padStart(2, "0")}${"b".repeat(14)}`,
+      start: at,
+      durationMs: step >= 9 ? 1_400 : 220,
+      failed: step === 10,
+    },
+    {
+      traceId: `${step.toString(16).padStart(2, "0")}${"c".repeat(30)}`,
+      spanId: `${step.toString(16).padStart(2, "0")}${"d".repeat(14)}`,
+      start: new Date(Date.parse(at) + 150_000).toISOString(),
+      durationMs: 120,
+      failed: false,
+    },
+  ]),
+  read: 1_840,
+  maxRead: 20_000,
+  p95Ms: 920,
+  failed: 1,
+  slow: 3,
+};
+
+/** Where the time of `POST /orders` goes, against the hour before. */
+export const instrumentTime: RouteTime = {
+  requests: 1_840,
+  usualRequests: 1_610,
+  maxRequests: 2_000,
+  averageMs: 610,
+  usualAverageMs: 280,
+  parts: [
+    {
+      kind: "database",
+      target: "SQL-01",
+      service: null,
+      callsPerRequest: 12,
+      msPerRequest: 420,
+      usualMsPerRequest: 110,
+      mostPerRequest: 24,
+      nPlusOne: true,
+      targets: 1,
+    },
+    {
+      kind: "service",
+      target: "payments",
+      service: "payments",
+      callsPerRequest: 1,
+      msPerRequest: 140,
+      usualMsPerRequest: 130,
+      mostPerRequest: 1,
+      nPlusOne: false,
+      targets: 1,
+    },
+    {
+      kind: "own",
+      target: "checkout",
+      service: "checkout",
+      callsPerRequest: 0,
+      msPerRequest: 50,
+      usualMsPerRequest: 40,
+      mostPerRequest: 0,
+      nPlusOne: false,
+      targets: 1,
+    },
+  ],
+};
+
+/** A week of hours of SQL-01's waits: locks every weekday morning, reads all day. */
+export const instrumentWaits: WaitsByHour = (() => {
+  const start = Date.parse("2026-11-03T12:00:00Z");
+  const starts = Array.from({ length: 168 }, (_, hour) => new Date(start + hour * 3_600_000).toISOString());
+  const cells = (busy: (hour: number) => number) => starts.map((_, hour) => busy(hour));
+  const locks = cells((hour) => ((hour + 12) % 24 >= 8 && (hour + 12) % 24 < 11 ? 1_200 : 30));
+  const reads = cells((hour) => 300 + (hour % 24) * 5);
+  const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
+
+  return {
+    range: "7d",
+    bucketSeconds: 3_600,
+    group: "type",
+    starts,
+    // The server sends the most waited first.
+    rows: [
+      {
+        key: "PAGEIOLATCH_SH",
+        category: "Buffer IO",
+        simple: "waits for a data page to be read from disk",
+        types: ["PAGEIOLATCH_SH"],
+        seconds: sum(reads),
+        averageSeconds: sum(reads) / 168,
+        cells: reads,
+        system: false,
+      },
+      {
+        key: "LCK_M_U",
+        category: "Lock",
+        simple: "waits for a lock another session holds",
+        types: ["LCK_M_U"],
+        seconds: sum(locks),
+        averageSeconds: sum(locks) / 168,
+        cells: locks,
+        system: false,
+      },
+    ],
+    total: 2,
+    maxSeconds: 1_200,
+    from: new Date(start).toISOString(),
+    to: "2026-11-10T12:00:00Z",
+  };
+})();
+
+/** The statements that waited in a pick of SQL-01's waits. */
+export const instrumentWaited: WaitedStatements = {
+  from: "2026-11-10T08:00:00Z",
+  to: "2026-11-10T09:00:00Z",
+  types: ["LCK_M_U"],
+  read: 3_120,
+  maxRead: 100_000,
+  sort: "-waited",
+  statements: [
+    {
+      queryHash: "0xA1B2C3D4",
+      database: "Shop",
+      name: "Update of Orders by Id",
+      text: "UPDATE dbo.Orders SET Status = @status WHERE Id = @id",
+      waitedSeconds: 840,
+      samples: 28,
+      sessions: 6,
+      runs: 4_200,
+      averageWaitMs: 200,
+      longestWaitMs: 31_000,
+      waitTypes: ["LCK_M_U"],
+      plans: ["0xP1"],
+      blockedBy: {
+        sessionId: 73,
+        program: "Nightly import",
+        host: "etl-01",
+        queryHash: "0xE5F6",
+        name: "Update of Orders",
+        text: "UPDATE dbo.Orders SET Archived = 1 WHERE Created < @before",
+        samples: 22,
+      },
+      findings: [],
+      advice: [],
+    },
+  ],
+};
+
+/**
+ * Answers the reads of ADR 0058's Advanced instruments with the fixtures above, for any service, route, or server.
+ * Call it after `answerApi`; other addresses fall through to it.
+ *
+ * @param page - The page whose requests to answer.
+ */
+export async function answerInstruments(page: Page): Promise<void> {
+  await page.route("**/api/v1/**", async (route) => {
+    const { pathname } = new URL(route.request().url());
+
+    if (/^\/api\/v1\/metrics\/services\/[^/]+\/latency-map$/.test(pathname)) {
+      return route.fulfill({ json: instrumentLatencyMap });
+    }
+
+    if (/^\/api\/v1\/metrics\/services\/[^/]+\/routes$/.test(pathname)) {
+      return route.fulfill({ json: instrumentRoutes });
+    }
+
+    if (/^\/api\/v1\/metrics\/services\/[^/]+\/route$/.test(pathname)) {
+      return route.fulfill({ json: instrumentRouteFigures });
+    }
+
+    switch (pathname) {
+      case "/api/v1/traces/requests":
+        return route.fulfill({ json: instrumentRequests });
+      case "/api/v1/traces/requests/points":
+        return route.fulfill({ json: instrumentPoints });
+      case "/api/v1/traces/requests/time":
+        return route.fulfill({ json: instrumentTime });
+    }
+
+    if (/^\/api\/v1\/metrics\/databases\/[^/]+\/[^/]+\/waits$/.test(pathname)) {
+      return route.fulfill({ json: instrumentWaits });
+    }
+
+    if (/^\/api\/v1\/metrics\/databases\/[^/]+\/[^/]+\/waits\/statements$/.test(pathname)) {
+      return route.fulfill({ json: instrumentWaited });
+    }
+
+    return route.fallback();
+  });
 }

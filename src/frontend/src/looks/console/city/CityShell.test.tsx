@@ -42,8 +42,22 @@ vi.mock("../../../api/client", async (importOriginal) => {
       search: vi.fn(),
       savedViews: vi.fn(),
       parseLogQuery: vi.fn(),
+      parseExplore: vi.fn(() =>
+        Promise.resolve({
+          terms: [],
+          signals: {
+            logs: { usable: true, refusals: [] },
+            traces: { usable: true, refusals: [] },
+            metrics: { usable: true, refusals: [] },
+          },
+        }),
+      ),
+      countLogs: vi.fn(() => Promise.resolve({ count: 0, more: false, bound: null })),
+      countTraces: vi.fn(() => Promise.resolve({ count: 0, more: false, bound: null })),
       databaseOverview: vi.fn(),
       databaseBackups: vi.fn(),
+      thingCounts: vi.fn(),
+      thingStates: vi.fn(),
     },
   };
 });
@@ -103,6 +117,15 @@ beforeEach(() => {
     },
   ]);
   vi.mocked(api.parseLogQuery).mockResolvedValue({ terms: [] });
+  vi.mocked(api.thingCounts).mockResolvedValue({
+    services: 12,
+    databases: 3,
+    hosts: 9,
+    containers: 41,
+    jobs: 7,
+    checks: 4,
+  });
+  vi.mocked(api.thingStates).mockResolvedValue([]);
   // The server screen's reads stay pending: the menu is what these tests look at.
   vi.mocked(api.databaseOverview).mockReturnValue(new Promise(() => undefined));
   vi.mocked(api.databaseBackups).mockReturnValue(new Promise(() => undefined));
@@ -144,56 +167,67 @@ afterEach(() => {
 });
 
 describe("The City shell", () => {
-  it("CityShell_Desktop_PutsTheCityAndTheGroupsAcrossTheTopBarAsMenus", async () => {
+  it("CityShell_Desktop_PutsTheCityAndTheMenusPartsAcrossTheTopBar", async () => {
     vi.mocked(api.currentSession).mockResolvedValue(sessionAs("Admin"));
-    renderAt("/logs");
+    renderAt("/explore/logs");
 
     const main = await screen.findByRole("navigation", { name: "Main" });
-    expect(within(main).getByRole("link", { name: "City" })).toHaveAttribute("href", "/");
+    expect(within(main).getByRole("link", { name: /^City/ })).toHaveAttribute("href", "/");
     expect(
       within(main)
         .getAllByRole("button")
         .map((button) => button.firstChild?.textContent),
-    ).toEqual(["Observe", "Resources", "Respond", "Manage"]);
+    ).toEqual(["Inventory", "Pinned", "Explore", "Settings"]);
 
-    await userEvent.click(within(main).getByRole("button", { name: "Observe" }));
-    const observe = screen.getByRole("dialog", { name: "Observe" });
-    expect(within(observe).getByRole("link", { name: "Logs" })).toHaveAttribute("aria-current", "page");
-    expect(within(observe).getByRole("link", { name: "Traces" })).toHaveAttribute("href", "/traces");
+    await userEvent.click(within(main).getByRole("button", { name: "Explore" }));
+    const explore = screen.getByRole("dialog", { name: "Explore" });
+    expect(within(explore).getByRole("link", { name: "Logs" })).toHaveAttribute("aria-current", "page");
+    expect(within(explore).getByRole("link", { name: "Traces" })).toHaveAttribute("href", "/explore/traces");
   });
 
-  it("CityShell_OpenScreen_MarksItsGroupOnTheBar", async () => {
-    renderAt("/metrics/databases/microsoft.sql_server/sql-prod-01");
+  it("CityShell_Inventory_ListsEachKindWithItsCountAndAll", async () => {
+    renderAt("/explore/logs");
 
     const main = await screen.findByRole("navigation", { name: "Main" });
-    expect(within(main).getByRole("button", { name: "Resources" }).closest(".ct-group")).toHaveClass("on");
-    expect(within(main).getByRole("button", { name: "Observe" }).closest(".ct-group")).not.toHaveClass("on");
+    await userEvent.click(within(main).getByRole("button", { name: "Inventory" }));
+    const inventory = screen.getByRole("dialog", { name: "Inventory" });
+
+    expect(await within(inventory).findByRole("link", { name: "All 76" })).toHaveAttribute("href", "/inventory");
+    expect(within(inventory).getByRole("link", { name: /^Containers/ })).toHaveTextContent("41");
   });
 
-  it("CityShell_OpenAlerts_CountsThemOnTheGroupHoldingAlerts", async () => {
-    renderAt("/logs");
+  it("CityShell_OpenScreen_MarksItsPartOnTheBar", async () => {
+    renderAt("/databases/microsoft.sql_server/sql-prod-01");
 
     const main = await screen.findByRole("navigation", { name: "Main" });
-    const respond = await within(main).findByRole("button", { name: /^Respond/ });
-    expect(respond).toHaveAccessibleName("Respond, 1 warning, 1 caution");
-    expect(respond.querySelector(".cn-count.warning")).toHaveTextContent("1");
-    expect(respond.querySelector(".cn-count.caution")).toHaveTextContent("1");
-    expect(within(main).getByRole("button", { name: "Observe" })).not.toHaveTextContent(/\d/);
+    expect(within(main).getByRole("button", { name: "Inventory" }).closest(".ct-group")).toHaveClass("on");
+    expect(within(main).getByRole("button", { name: "Explore" }).closest(".ct-group")).not.toHaveClass("on");
   });
 
-  it("CityShell_Manage_EndsWithTheVersionWhichOpensTheReleaseNotes", async () => {
+  it("CityShell_OpenAlerts_CountsThemOnTheCity", async () => {
+    renderAt("/explore/logs");
+
+    const main = await screen.findByRole("navigation", { name: "Main" });
+    const city = await within(main).findByRole("link", { name: /^City/ });
+    expect(city).toHaveAccessibleName("City, 1 warning, 1 caution");
+    expect(city.querySelector(".cn-count.warning")).toHaveTextContent("1");
+    expect(city.querySelector(".cn-count.caution")).toHaveTextContent("1");
+    expect(within(main).getByRole("button", { name: "Explore" })).not.toHaveTextContent(/d/);
+  });
+
+  it("CityShell_LastMenu_EndsWithTheVersionWhichOpensTheReleaseNotes", async () => {
     vi.mocked(api.currentSession).mockResolvedValue(sessionAs("Admin"));
-    renderAt("/logs");
+    renderAt("/explore/logs");
 
     const main = await screen.findByRole("navigation", { name: "Main" });
-    await userEvent.click(within(main).getByRole("button", { name: "Manage" }));
+    await userEvent.click(within(main).getByRole("button", { name: "Settings" }));
     await userEvent.click(await screen.findByRole("button", { name: "Veyra 0.4.1: what's new" }));
 
     expect(await screen.findByRole("dialog", { name: /What's new/ })).toBeVisible();
   });
 
   it("CityShell_EveryScreenButTheCity_ShowsTheSkylineLeadingHome", async () => {
-    renderAt("/logs");
+    renderAt("/explore/logs");
 
     const skyline = await screen.findByRole("link", { name: /^The city: 2 on fire · 2 glowing/ });
     expect(skyline).toHaveAttribute("href", "/");
@@ -207,7 +241,7 @@ describe("The City shell", () => {
   });
 
   it("CityShell_WhileDrawn_SwitchesThePageToTheCitysColours", async () => {
-    const { unmount } = renderAt("/logs");
+    const { unmount } = renderAt("/explore/logs");
 
     await screen.findByRole("navigation", { name: "Main" });
     expect(document.documentElement.dataset.look).toBe("city");
@@ -223,7 +257,7 @@ describe("The City shell", () => {
       addEventListener: () => undefined,
       removeEventListener: () => undefined,
     }));
-    renderAt("/logs");
+    renderAt("/explore/logs");
 
     const menuButton = await screen.findByRole("button", { name: "Menu" });
     const main = screen.getByRole("navigation", { name: "Main" });

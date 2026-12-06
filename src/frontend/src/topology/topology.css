@@ -1350,6 +1350,15 @@
   stroke: var(--accent);
 }
 
+/* The corner of a selected card that resizes it (VEY-169). */
+.topo-resize {
+  fill: var(--accent);
+  stroke: var(--topo-canvas);
+  stroke-width: 2;
+  cursor: nwse-resize;
+  touch-action: none;
+}
+
 .topo-edge-pick {
   cursor: pointer;
   outline: none;
@@ -2056,4 +2065,63 @@
 
 .topo-node.fresh .topo-icon {
   stroke: var(--accent);
+}
+
+/* ---- Arrange and its menu in the edit bar (VEY-169) ---- */
+
+.topo-arrange {
+  position: relative;
+}
+
+.topo-arrange > .topo-edit-tool[aria-expanded="true"] {
+  background: var(--chip);
+}
+
+.topo-arrange-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  display: grid;
+  gap: 2px;
+  width: min(300px, calc(100vw - 32px));
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel);
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--fg) 16%, transparent);
+}
+
+.topo-arrange-menu button {
+  display: grid;
+  gap: 2px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.topo-arrange-menu button:hover,
+.topo-arrange-menu button:focus-visible {
+  background: var(--chip);
+  outline: none;
+}
+
+.topo-arrange-menu button:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--focus);
+}
+
+.topo-arrange-menu strong {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.topo-arrange-menu small {
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.35;
 }

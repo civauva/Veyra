@@ -11,9 +11,22 @@ export const metricShows: Record<MetricKind, string[]> = {
   Histogram: ["p50", "p95", "p99", "rate"],
 };
 
+/**
+ * What Explore's query keeps the metrics to (ADR 0058): a service, a host, and an environment, each null for none.
+ * Where the query names one, it wins over the explorer's own choice in the address.
+ */
+export interface MetricScope {
+  /** The service, from `service:`. */
+  service: string | null;
+  /** The host, from `host:`. */
+  host: string | null;
+  /** The environment, from `env:`. */
+  environment: string | null;
+}
+
 /** What {@link useMetricExplorer} returns. */
 export interface MetricExplorer {
-  /** The words the metric names are searched for, `q` in the address. */
+  /** The words the metric names are searched for, `find` in the address (`q` is Explore's query, ADR 0058). */
   search: string;
   /** The chosen metric, `metric` in the address, or null. */
   metric: string | null;
@@ -45,21 +58,28 @@ export interface MetricExplorer {
  * filters, and works out each line's figures.
  *
  * @param range - The time range of the names and the chart.
+ * @param scope - What Explore's query keeps the chart to, or null outside Explore.
  * @returns The choices, the names, the chart, and how to change the choices.
  */
-export function useMetricExplorer(range: MetricRange): MetricExplorer {
+export function useMetricExplorer(range: MetricRange, scope: MetricScope | null = null): MetricExplorer {
   const [params, setParams] = useSearchParams();
-  const search = params.get("q") ?? "";
+  const search = params.get("find") ?? "";
   const metric = params.get("metric");
   const show = params.get("show");
   const split = params.get("split");
-  const service = params.get("service");
-  const host = params.get("host");
-  const names = useMetricData(`names-${range}-${search}`, (signal) => api.metricNames(search, range, signal));
+  const service = scope?.service ?? params.get("service");
+  const host = scope?.host ?? params.get("host");
+  // Explore's env: term reaches the server's reads; outside Explore every environment is charted.
+  const environment = scope?.environment ?? null;
+  const names = useMetricData(`names-${range}-${search}-${environment ?? ""}`, (signal) =>
+    api.metricNames(search, range, environment, signal),
+  );
   const chart = useMetricData(
-    `chart-${range}-${metric ?? ""}-${show ?? ""}-${split ?? ""}-${service ?? ""}-${host ?? ""}`,
+    `chart-${range}-${metric ?? ""}-${show ?? ""}-${split ?? ""}-${service ?? ""}-${host ?? ""}-${environment ?? ""}`,
     (signal) =>
-      metric ? api.metricChart({ name: metric, show, split, service, host, range }, signal) : Promise.resolve(null),
+      metric
+        ? api.metricChart({ name: metric, show, split, service, host, environment, range }, signal)
+        : Promise.resolve(null),
   );
 
   function update(changes: Record<string, string | null>) {

@@ -11,6 +11,9 @@ namespace Veyra.Query.Metrics;
 internal static class ServiceView
 {
     private const int _maxRoutes = 10;
+
+    // The routes the Simple view lists (ADR 0058): one short list.
+    private const int _simpleRoutes = 5;
     private const int _slowestRoutes = 5;
 
     /// <summary>The numbers of a service's overview card.</summary>
@@ -140,6 +143,19 @@ internal static class ServiceView
     /// <returns><see langword="true"/> for a status of 500 or more.</returns>
     public static bool IsServerError(MetricSeries series) => StatusCode(series) >= 500;
 
+    /// <summary>
+    /// A service's metrics as the Simple view is sent them (ADR 0058): its routes kept to a short list, the busiest
+    /// first, so the page lists them without hiding any.
+    /// </summary>
+    /// <param name="view">The service's metrics.</param>
+    /// <returns>The metrics with at most five routes.</returns>
+    public static ServiceMetricsResponse Simple(ServiceMetricsResponse view)
+    {
+        ArgumentNullException.ThrowIfNull(view);
+
+        return view with { Routes = [.. view.Routes.Take(_simpleRoutes)] };
+    }
+
     /// <summary>The busiest routes of a service over a window, with their request rates and latencies.</summary>
     /// <param name="recent">The service's request durations over the window.</param>
     /// <returns>Up to ten routes, busiest first.</returns>
@@ -189,7 +205,10 @@ internal static class ServiceView
             .Where(route => route.RequestsPerSecond > 0);
     }
 
-    private static int? StatusCode(MetricSeries series) =>
+    /// <summary>The HTTP status a request duration series counts, in the new or the old conventions.</summary>
+    /// <param name="series">The series.</param>
+    /// <returns>The status, or null when the series names none.</returns>
+    public static int? StatusCode(MetricSeries series) =>
         int.TryParse(
             MetricNames.Attribute(series, "http.response.status_code", "http.status_code"),
             NumberStyles.Integer,

@@ -6,8 +6,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as client from "../api/client";
 import { api, ApiError } from "../api/client";
 import { App } from "../app/App";
-import { stormSnapshot } from "../home/testSnapshots";
+import { clearSnapshot, stormSnapshot } from "../home/testSnapshots";
 import { SessionProvider } from "../session/SessionProvider";
+import { expectNoDeadMarks } from "../ui/instruments";
 import { setRuleCatalog } from "./ruleCatalog";
 import {
   integrityRule,
@@ -26,6 +27,10 @@ vi.mock("../api/client", async (importOriginal) => {
     ...original,
     api: {
       setupStatus: vi.fn(),
+      thingCounts: vi.fn(() =>
+        Promise.resolve({ services: 0, databases: 0, hosts: 0, containers: 0, jobs: 0, checks: 0 }),
+      ),
+      thingStates: vi.fn(() => Promise.resolve([])),
       currentSession: vi.fn(),
       signOut: vi.fn(),
       home: vi.fn(),
@@ -56,6 +61,8 @@ function renderAt(path: string) {
 }
 
 beforeEach(() => {
+  // The shell settles its environment from the home snapshot before a screen reads (VEY-171), as a server answers it.
+  vi.mocked(api.home).mockResolvedValue(clearSnapshot);
   vi.mocked(api.currentSession).mockResolvedValue(viewer);
   vi.mocked(api.searchLogs).mockResolvedValue({ items: [], nextCursor: null });
   vi.mocked(api.summarizeLogs).mockResolvedValue({ bucketSeconds: 60, buckets: [], services: [], total: 0, errors: 0 });
@@ -91,17 +98,17 @@ describe("AlertScreen", () => {
     // Ten minutes before it opened to five after its last check, as the trace list writes a picked window.
     expect(await screen.findByRole("link", { name: "Its failed traces" })).toHaveAttribute(
       "href",
-      "/traces?show=failed&service=payments-gateway&from=2026-11-10T06%3A48%3A00.000Z&to=2026-11-10T07%3A39%3A00.000Z",
+      "/explore/traces?show=failed&from=2026-11-10T06%3A48%3A00.000Z&to=2026-11-10T07%3A39%3A00.000Z&q=service%3Apayments-gateway",
     );
     unmount();
 
     vi.mocked(api.alert).mockResolvedValue(resolvedLatency);
     renderAt(`/alerts/${resolvedLatency.id}`);
 
-    expect(await screen.findByRole("link", { name: "Its slow traces" })).toHaveAttribute(
-      "href",
-      expect.stringContaining("/traces?show=slow&service=checkout-web&from="),
-    );
+    const slow = await screen.findByRole("link", { name: "Its slow traces" });
+    expect(slow).toHaveAttribute("href", expect.stringContaining("/explore/traces?show=slow&from="));
+    // The service is a term of the query, so it stays when the tab switches (ADR 0058).
+    expect(slow).toHaveAttribute("href", expect.stringContaining("&q=service%3Acheckout-web"));
   });
 
   it("shows the five facts with the channels that were told", async () => {
@@ -137,32 +144,33 @@ describe("AlertScreen", () => {
 
     renderAt(`/alerts/${openWarning.id}`);
 
-    expect(
-      await screen.findByRole("img", {
-        name:
-          "Error rate of payments-gateway from 06:28 to 07:34 UTC, peak 24.1% at 07:12, " +
-          "warning from 5%, caution from 1%.",
-      }),
-    ).toBeInTheDocument();
+    const chart = await screen.findByRole("application", {
+      name: "Error rate: use the arrow keys to read each moment",
+    });
+    // The summary screen readers hear names the levels and the time the alert has been open.
+    expect(chart.querySelector("svg")?.getAttribute("aria-label")).toMatch(
+      /^Error rate: error rate .*, warning 5%, caution 1%\. Since the alert opened from 06:58 to .*\.$/,
+    );
+    expect(chart.querySelector(".ins-shade")).not.toBeNull();
   });
 
-  it("links the most frequent errors into the Log Explorer", async () => {
+  it("leads each of the most frequent errors to its records in Explore", async () => {
     vi.mocked(api.alert).mockResolvedValue(openWarning);
-    const user = userEvent.setup();
 
     renderAt(`/alerts/${openWarning.id}`);
 
     const top = await screen.findByRole("region", { name: "Most frequent errors since 06:53" });
     expect(within(top).getAllByRole("listitem")).toHaveLength(5);
-    await user.click(
-      within(top).getByRole("link", { name: "Logs with “Circuit open for card-processor, request rejected”" }),
-    );
+    const bar = within(top).getByRole("link", { name: /^Circuit open for card-processor, request rejected/ });
+    const href = bar.getAttribute("href") ?? "";
+    const params = new URLSearchParams(href.slice(href.indexOf("?") + 1));
 
-    expect(await screen.findByRole("heading", { name: "Logs" })).toBeInTheDocument();
-    const params = vi.mocked(api.searchLogs).mock.calls.at(-1)?.[0];
-    expect(params?.get("text")).toBe("Circuit open for card-processor, request rejected");
-    expect(params?.getAll("service")).toEqual(["payments-gateway"]);
-    expect(params?.get("severity")).toBe("Error");
+    expect(href.startsWith("/explore/logs?")).toBe(true);
+    expect(params.get("q")).toBe(
+      'service:payments-gateway env:production level>=error "Circuit open for card-processor, request rejected"',
+    );
+    expect(params.get("from")).toBe("2026-11-10T06:53:00.000Z");
+    expectNoDeadMarks(top);
   });
 
   it("paints clear skies for a resolved alert and says how long it lasted", async () => {
@@ -327,9 +335,10 @@ describe("AlertScreen errors a server's error rule counted (VEY-61)", () => {
       const { unmount } = renderAt(`/alerts/${openSevereError.id}`);
 
       const counted = await screen.findByRole("region", { name: "Errors it counted" });
-      const error = within(counted).getByRole("listitem");
+      const error = within(counted).getAllByRole("row")[1] as HTMLElement;
       expect(error).toHaveTextContent("13:11");
-      expect(error).toHaveTextContent("Error 824 · severity 24");
+      expect(error).toHaveTextContent("824");
+      expect(error).toHaveTextContent("24");
       expect(error).toHaveTextContent("SQL Server detected a logical consistency-based I/O error: incorrect checksum.");
       expect(within(counted).getByRole("button", { name: "What Errors it counted means" })).toBeVisible();
       unmount();

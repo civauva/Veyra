@@ -344,6 +344,29 @@ export function ruleGuidance(alert: GuidedAlert): Guidance | null {
           ),
         ],
       };
+    case "job-failed":
+      return {
+        meaning:
+          `The latest finished run of job ${part} of ${name} failed. Whatever it does, such as a sync, an import, or ` +
+          "an export, did not finish, and the next run may fail the same way.",
+        steps: [
+          step(
+            "Open the job's Runs and pick the failed run: its steps show which one failed, with its message, records, " +
+              "and retries.",
+          ),
+          step(
+            "Open the run's trace to see the call that failed first, and its logs around the run for the exception.",
+          ),
+          step(
+            "Fix the cause, such as a database or service it could not reach, a timeout, or bad input, then run the " +
+              "job again.",
+          ),
+          step(
+            "The alert closes when a later run succeeds. A job that was removed closes it on its own once it has had " +
+              "no run in 30 days.",
+          ),
+        ],
+      };
     case "db-connections":
       return {
         meaning:

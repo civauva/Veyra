@@ -314,8 +314,8 @@ yet, the screen says what it needs instead of showing a made-up number.
   without scrolling.
 - **Large screens (VEY-24).** From 1800 px wide the estate gets a column of its own. From 2400 by 1200 px the wall adds
   the last 24 hours (records an hour with their errors, the six hours ahead as expected load, an hour tinted at the
-  thresholds of the built-in error-rate rule), the weather log of the last 30 days as on the Alerts screen, and the
-  latest alerts. Only the wall reads the alert history, every 30 seconds.
+  thresholds of the built-in error-rate rule; an observed hour opens its logs in Explore), the weather log of the last
+  30 days as on the Alerts screen, and the latest alerts. Only the wall reads the alert history, every 30 seconds.
 - **Needs you.** Up to nine numbered alerts, each tagged service or host and measured in its rule's unit. An
   error-rate alert offers "Open logs" (its errors in the Log Explorer) and "± 1 minute" (everything the service
   logged around the moment the alert opened); a latency alert the service's metrics; a disk alert the host's

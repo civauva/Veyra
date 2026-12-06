@@ -42,4 +42,10 @@ public sealed class TraceFilters : IRequestedEnvironments
 
     /// <summary>Attribute filters of the root span, each <c>key:value</c>.</summary>
     public string[]? Attribute { get; set; }
+
+    /// <summary>
+    /// Explore's query (ADR 0058), in the language of the log bar (ADR 0024), ANDed with the other filters: the terms
+    /// logs and traces share. A term traces cannot use, such as <c>level:</c>, is refused, never ignored.
+    /// </summary>
+    public string? Q { get; set; }
 }

@@ -50,6 +50,10 @@ public class AnonymousEndpointTests(WebApplicationFactory<Program> factory)
         "HEAD /",
         "GET /{*path:nonfile:regex(^(?!api/|v1/|browser/).*$)}",
         "HEAD /{*path:nonfile:regex(^(?!api/|v1/|browser/).*$)}",
+        // A route's page names its route in the last segment, which may hold a dot, so it is the app's page, not a
+        // file (ADR 0058).
+        "GET /services/{service}/routes/{*route}",
+        "HEAD /services/{service}/routes/{*route}",
     ];
 
     [Fact]

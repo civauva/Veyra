@@ -1,10 +1,20 @@
 import { useRef } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
+
+import {
+  AffectedTable,
+  ContextLogTable,
+  DiskBars,
+  RouteTable,
+  ServerErrorTable,
+  TopErrorBars,
+} from "../../../alerts/AlertBreakdowns";
 
 import { IgnoreMenu } from "../../../alerts/IgnoreMenu";
-import { alertFigures, alertState, blockLink } from "../../../alerts/alertFigures";
+import { alertFigures, alertState, blockLink, jobLink } from "../../../alerts/alertFigures";
 import { AlertOutsideRange } from "../../../alerts/AlertOutsideRange";
 import { deliveryTag, eventTitle, formatDuration, headline, isErrorRate } from "../../../alerts/alertFormat";
+import { exploreLogs } from "../../../alerts/alertLeads";
 import { DiskChart } from "../../../alerts/DiskChart";
 import { ErrorRateChart } from "../../../alerts/ErrorRateChart";
 import { LatencyChart } from "../../../alerts/LatencyChart";
@@ -13,23 +23,16 @@ import { memoryHelp } from "../../../alerts/memoryWords";
 import { headlineParts } from "../../../alerts/headlineParts";
 import { isFlagRule } from "../../../alerts/ruleCatalog";
 import { ruleGuidance } from "../../../alerts/ruleGuidance";
-import {
-  formatDays,
-  formatDiskShare,
-  formatMeasure,
-  formatThreshold,
-  ruleName,
-  subjectLabel,
-} from "../../../alerts/ruleWords";
+import { rulePath } from "../../../alerts/rulePath";
+import { formatMeasure, formatThreshold, ruleName, subjectLabel } from "../../../alerts/ruleWords";
 import { useAlertContext } from "../../../alerts/useAlertContext";
 import { useAlertDetails } from "../../../alerts/useAlertDetails";
 import "../../../alerts/alert.css";
 import type { AlertContext, AlertDetails } from "../../../api/types";
-import { formatClock, formatCount, formatTime } from "../../../logs/format";
-import { levelName } from "../../../logs/levelWords";
-import { formatRate, formatSeconds, formatShare } from "../../../metrics/metricFormat";
+import { formatClock, formatCount } from "../../../logs/format";
 import { isAdmin } from "../../../session/access";
 import { useSession } from "../../../session/useSession";
+import { carryTime } from "../../../time/carryTime";
 import { FixSteps } from "../../../ui/FixSteps";
 import { HelpTip } from "../../../ui/HelpTip";
 import { ScreenBar } from "../../../ui/ScreenBar";
@@ -41,7 +44,6 @@ import { SubjectTitle } from "../SubjectTitle";
 import { SqlFigure } from "../database/sqlParts";
 import "../traces/consoleTraces.css";
 import "./consoleAlert.css";
-import { SensitiveText } from "../../../ui/HiddenValue";
 
 /** The picture of each kind of block. */
 const blockIcons: Record<AlertDetails["block"]["kind"], ConsoleIconName> = {
@@ -98,9 +100,12 @@ function AlertView({ alert, error }: { alert: AlertDetails; error: string | null
   const context = useAlertContext(alert.id, alert.resolvedAt !== null);
   const pill = alertState(alert);
   const block = blockLink(alert.block);
+  const job = jobLink(alert);
   const told = alert.told.map((channel) => channel.name);
   const opened = Date.parse(alert.openedAt);
   const open = alert.resolvedAt === null;
+  const [params] = useSearchParams();
+  const thing = carryTime(block.to, params);
 
   return (
     <main className="cn-screen sq al" data-view={mode}>
@@ -116,11 +121,14 @@ function AlertView({ alert, error }: { alert: AlertDetails; error: string | null
         <div className="tr-head-text">
           <SubjectTitle
             parts={headlineParts(headline(alert), alert.block)}
+            to={thing}
             resolved={!open}
             open={{ words: pill.words, tone: alert.severity === "Warning" ? "bad" : "warn" }}
           />
           <p className="sq-facts tr-facts advanced-only">
-            <span>Rule: {ruleName(alert.rule)}</span>
+            <span>
+              Rule: <Link to={rulePath(alert.rule)}>{ruleName(alert.rule)}</Link>
+            </span>
             <span>
               Opened {formatClock(alert.openedAt)},{" "}
               {open
@@ -141,7 +149,13 @@ function AlertView({ alert, error }: { alert: AlertDetails; error: string | null
               line={{ rule: alert.rule, kind: alert.block.kind, name: alert.block.name, part: alert.block.part }}
             />
           )}
-          <Link className="cn-button" to={block.to}>
+          {job && (
+            <Link className="cn-button" to={job.to}>
+              <ConsoleIcon name="jobs" />
+              {job.label}
+            </Link>
+          )}
+          <Link className="cn-button" to={thing}>
             <ConsoleIcon name={blockIcons[alert.block.kind]} />
             {block.label}
           </Link>
@@ -219,17 +233,13 @@ function Chart({ alert }: { alert: AlertDetails }) {
           <h2 id="al-chart">Used space and forecast · {alert.disk.mountpoint}</h2>
           <HelpTip label="Used space and forecast">
             The disk&apos;s share in use, from a week before the alert opened to a day after it resolved, or to now. The
-            forecast runs on from now at the pace of the last day, to the day the disk is full.
+            forecast runs on from now at the pace of the last day, to the day the disk is full. A moment opens the
+            host&apos;s resources at that time.
           </HelpTip>
         </header>
         <div className="sq-chart">
           <AlertOutsideRange alert={alert} />
           <DiskChart alert={alert} disk={alert.disk} />
-          <ul className="alert-legend al-legend" aria-hidden="true">
-            <li className="legend-disk">Used</li>
-            <li className="legend-forecast">Forecast</li>
-            <li className="legend-warning">Full</li>
-          </ul>
         </div>
       </section>
     );
@@ -243,19 +253,12 @@ function Chart({ alert }: { alert: AlertDetails }) {
           <HelpTip label="Request duration">
             How long the service took to answer HTTP requests, the median and the 95th percentile, with its requests
             below, from 30 minutes before the alert opened to 10 minutes after it resolved, or to now. The rule judges
-            the p95 against the dashed lines.
+            the p95 against the dashed lines. A moment opens the service&apos;s traces of that minute in Explore.
           </HelpTip>
         </header>
         <div className="sq-chart">
           <AlertOutsideRange alert={alert} />
           <LatencyChart alert={alert} latency={alert.latency} />
-          <ul className="alert-legend al-legend" aria-hidden="true">
-            <li className="legend-p95">p95</li>
-            <li className="legend-p50">p50</li>
-            <li className="legend-warning">warning {formatMeasure(alert.rule, alert.warningThreshold)}</li>
-            <li className="legend-caution">caution {formatMeasure(alert.rule, alert.cautionThreshold)}</li>
-            <li className="legend-records">requests</li>
-          </ul>
         </div>
       </section>
     );
@@ -272,18 +275,12 @@ function Chart({ alert }: { alert: AlertDetails }) {
         <HelpTip label="Error rate">
           The share of the service&apos;s log records at Error or worse over the rule&apos;s window, as the rule
           measured it, with its records below. It runs from 30 minutes before the alert opened to 10 minutes after it
-          resolved, or to now; the dashed lines are the thresholds.
+          resolved, or to now; the dashed lines are the thresholds. A moment opens its errors in Explore.
         </HelpTip>
       </header>
       <div className="sq-chart">
         <AlertOutsideRange alert={alert} />
         <ErrorRateChart alert={alert} />
-        <ul className="alert-legend al-legend" aria-hidden="true">
-          <li className="legend-rate">error rate</li>
-          <li className="legend-warning">warning {formatMeasure(alert.rule, alert.warningThreshold)}</li>
-          <li className="legend-caution">caution {formatMeasure(alert.rule, alert.cautionThreshold)}</li>
-          <li className="legend-records">records</li>
-        </ul>
       </div>
     </section>
   );
@@ -331,8 +328,6 @@ function Guidance({ alert }: { alert: AlertDetails }) {
 
 /** The errors a database server's error alert counted, newest first. */
 function ServerErrorList({ alert }: { alert: AlertDetails }) {
-  const errors = alert.serverErrors ?? [];
-
   return (
     <section className="cn-card" aria-labelledby="al-server-errors">
       <header>
@@ -342,34 +337,7 @@ function ServerErrorList({ alert }: { alert: AlertDetails }) {
           what it said.
         </HelpTip>
       </header>
-      <div className="cn-table-scroll">
-        <table className="cn-table">
-          <thead>
-            <tr>
-              <th scope="col">Time</th>
-              <th scope="col" className="num">
-                Error
-              </th>
-              <th scope="col" className="num wide">
-                Severity
-              </th>
-              <th scope="col">Message</th>
-            </tr>
-          </thead>
-          <tbody>
-            {errors.map((one, index) => (
-              <tr key={`${one.at}-${index}`}>
-                <td className="mono">{formatClock(one.at)}</td>
-                <td className="num">{one.error}</td>
-                <td className="num wide">{one.severity}</td>
-                <td>
-                  <SensitiveText value={one.message} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <ServerErrorTable alert={alert} errors={alert.serverErrors ?? []} />
     </section>
   );
 }
@@ -394,45 +362,19 @@ function Logs({ alert, context, error }: LogsProps) {
         <h2 id="al-logs">Logs around this</h2>
         <HelpTip label="Logs around this">
           Warnings and worse from the alert&apos;s block and the blocks related to it, from an hour before the alert
-          opened until it closed or now, newest first. The server picks them, at most 50.
+          opened until it closed or now, newest first. The server picks them, at most 50. A line opens the minute around
+          it in Explore.
         </HelpTip>
         <span className="cn-meta">{subjectLabel(alert.block)} · from an hour before</span>
       </header>
-      {!logs ? (
+      {!logs || !context ? (
         <p className={error ? "cn-error sq-pad" : "cn-empty"}>
           {error ? `Could not read the logs: ${error}` : "Reading the logs…"}
         </p>
       ) : logs.items.length === 0 ? (
         <p className="cn-empty">No warning or error from these blocks around the alert.</p>
       ) : (
-        <div className="cn-table-scroll">
-          <table className="cn-table">
-            <thead>
-              <tr>
-                <th scope="col">Time</th>
-                <th scope="col">Level</th>
-                <th scope="col" className="wide">
-                  Source
-                </th>
-                <th scope="col">Message</th>
-              </tr>
-            </thead>
-            <tbody>
-              {logs.items.map((record) => (
-                <tr key={record.id}>
-                  <td className="mono">{formatTime(record.timestamp)}</td>
-                  <td>
-                    <span className={`cn-level ${record.severity.toLowerCase()}`}>{levelName[record.severity]}</span>
-                  </td>
-                  <td className="wide">{record.serviceName}</td>
-                  <td className="al-message">
-                    <SensitiveText value={record.body} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ContextLogTable context={context} />
       )}
       {logs && context && logs.items.length > 0 && (
         <footer>
@@ -441,11 +383,8 @@ function Logs({ alert, context, error }: LogsProps) {
             {logs.total !== null ? ` of ${formatCount(logs.total)}` : ""}
           </span>
           {logs.query && (
-            <Link
-              className="link-button"
-              to={`/logs?${new URLSearchParams({ q: logs.query, from: context.from, to: context.to }).toString()}`}
-            >
-              Open in Logs →
+            <Link className="link-button" to={exploreLogs(logs.query, { from: context.from, to: context.to })}>
+              Open in Explore →
             </Link>
           )}
         </footer>
@@ -471,37 +410,14 @@ function Breakdowns({ alert }: { alert: AlertDetails }) {
             <HelpTip label={linesTitle}>
               {agent
                 ? "The warnings the Veyra agent on this host wrote while it lost telemetry, most frequent first. They " +
-                  "say whether it ran out of memory or could not send; How to fix says what to do about each."
+                  "say whether it ran out of memory or could not send; How to fix says what to do about each. A bar " +
+                  "opens those lines in Explore."
                 : "The error messages the service logged most while the alert was open, with how many records have " +
-                  "each and when the last one came."}
+                  "each and when the last one came. A bar opens those records in Explore."}
             </HelpTip>
           </header>
-          <div className="cn-table-scroll">
-            <table className="cn-table">
-              <thead>
-                <tr>
-                  <th scope="col">Message</th>
-                  <th scope="col" className="num">
-                    Records
-                  </th>
-                  <th scope="col" className="num wide">
-                    Last
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {alert.topErrors.map((group, index) => (
-                  // A hidden message reads the same as the next hidden one (ADR 0047), so its place keeps the key apart.
-                  <tr key={`${index} ${group.message}`}>
-                    <td className="al-message">
-                      <SensitiveText value={group.message} />
-                    </td>
-                    <td className="num">{formatCount(group.count)}</td>
-                    <td className="num wide">{formatClock(group.last)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="sq-pad">
+            <TopErrorBars alert={alert} />
           </div>
         </section>
       )}
@@ -511,37 +427,10 @@ function Breakdowns({ alert }: { alert: AlertDetails }) {
             <h2 id="al-routes">Slowest routes</h2>
             <HelpTip label="Slowest routes">
               The service&apos;s routes while the alert was open, slowest first as the server ranked them: requests per
-              second, their 95th percentile, and the share answered with a 5xx status.
+              second, their 95th percentile, and the share answered with a 5xx status. A row opens the route.
             </HelpTip>
           </header>
-          <div className="cn-table-scroll">
-            <table className="cn-table">
-              <thead>
-                <tr>
-                  <th scope="col">Route</th>
-                  <th scope="col" className="num wide">
-                    Requests/s
-                  </th>
-                  <th scope="col" className="num">
-                    p95
-                  </th>
-                  <th scope="col" className="num">
-                    5xx
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {alert.latency.routes.map((route) => (
-                  <tr key={`${route.method ?? ""} ${route.route}`}>
-                    <td className="mono">{[route.method, route.route].filter(Boolean).join(" ")}</td>
-                    <td className="num wide">{formatRate(route.requestsPerSecond)}</td>
-                    <td className="num">{formatSeconds(route.p95Seconds)}</td>
-                    <td className="num">{formatShare(route.serverErrorRatio)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <RouteTable alert={alert} latency={alert.latency} />
         </section>
       )}
       {alert.disk && alert.disk.disks.length > 0 && (
@@ -550,34 +439,11 @@ function Breakdowns({ alert }: { alert: AlertDetails }) {
             <h2 id="al-disks">The host&apos;s disks</h2>
             <HelpTip label="The host's disks">
               Every disk of the host now, fullest first as the server sent them, and when each is full at the pace of
-              its last day.
+              its last day. A bar opens the host&apos;s resources.
             </HelpTip>
           </header>
-          <div className="cn-table-scroll">
-            <table className="cn-table">
-              <thead>
-                <tr>
-                  <th scope="col">Disk</th>
-                  <th scope="col" className="num">
-                    Used
-                  </th>
-                  <th scope="col" className="num">
-                    Full in
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {alert.disk.disks.map((disk) => (
-                  <tr key={disk.mountpoint}>
-                    <td className="mono">{disk.mountpoint}</td>
-                    <td className="num">{formatDiskShare(disk.ratio)}</td>
-                    <td className="num">
-                      {disk.daysUntilFull === null ? "not filling" : formatDays(disk.daysUntilFull)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="sq-pad">
+            <DiskBars alert={alert} disk={alert.disk} />
           </div>
         </section>
       )}
@@ -668,7 +534,9 @@ function Rule({ alert, told }: { alert: AlertDetails; told: string[] }) {
       </header>
       <dl className="sq-pad tr-kv">
         <dt>Rule</dt>
-        <dd>{ruleName(alert.rule)}</dd>
+        <dd>
+          <Link to={rulePath(alert.rule)}>{ruleName(alert.rule)}</Link>
+        </dd>
         {isFlagRule(alert.rule) ? (
           // A yes-or-no rule has one condition, not a caution and a warning level (VEY-88).
           <>
@@ -697,7 +565,7 @@ function Rule({ alert, told }: { alert: AlertDetails; told: string[] }) {
   );
 }
 
-/** The blocks the alert touches, with their state now, from the alert's context. */
+/** The blocks the alert touches, with their state now, from the alert's context; each opens its page. */
 function Affected({ context }: { context: AlertContext | null }) {
   return (
     <section className="cn-card" aria-labelledby="al-affected">
@@ -705,67 +573,10 @@ function Affected({ context }: { context: AlertContext | null }) {
         <h2 id="al-affected">Affected</h2>
         <HelpTip label="Affected">
           The alert&apos;s block and the blocks related to it, such as the host it runs on or the database it calls,
-          each with its state now, from the open alerts.
+          each with its state now, from the open alerts. A row opens the thing&apos;s page.
         </HelpTip>
       </header>
-      {!context ? (
-        <p className="cn-empty">Reading…</p>
-      ) : (
-        <div className="cn-table-scroll">
-          <table className="cn-table">
-            <thead>
-              <tr>
-                <th scope="col">Block</th>
-                <th scope="col">State</th>
-              </tr>
-            </thead>
-            <tbody>
-              {context.components.map((component) => {
-                const link = blockLink(component.block);
-
-                return (
-                  <tr key={component.block.id}>
-                    <td>
-                      <Link className="cn-table-name" to={link.to}>
-                        {subjectLabel(component.block)}
-                      </Link>
-                      <span className="cn-table-sub">
-                        {component.block.kind}
-                        {component.relation === "host"
-                          ? " · its host"
-                          : component.relation === "runs-on-host"
-                            ? " · runs on the host"
-                            : ""}
-                      </span>
-                    </td>
-                    <td>
-                      <span
-                        className={
-                          component.health === "warning"
-                            ? "cn-pill bad"
-                            : component.health === "caution"
-                              ? "cn-pill warn"
-                              : component.health === "silent"
-                                ? "cn-pill off"
-                                : "cn-pill ok"
-                        }
-                      >
-                        {component.health === "warning"
-                          ? "Warning"
-                          : component.health === "caution"
-                            ? "Caution"
-                            : component.health === "silent"
-                              ? "Silent"
-                              : "Healthy"}
-                      </span>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
+      {!context ? <p className="cn-empty">Reading…</p> : <AffectedTable context={context} />}
     </section>
   );
 }

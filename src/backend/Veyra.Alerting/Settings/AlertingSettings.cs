@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.Extensions.Options;
 using Veyra.Alerting.Alerts;
 using Veyra.Alerting.Catalog;
+using Veyra.Alerting.Jobs;
 using Veyra.Alerting.Notifications;
 using Veyra.Core;
 using Veyra.Core.Settings;
@@ -37,6 +38,7 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
         [AlertRules.CertificateExpiry] = "Certificate expiry",
         [AlertRules.NPlusOne] = "N+1 queries",
         [AlertRules.NewIssue] = "New and regressed issues",
+        [AlertRules.JobFailed] = "Failed jobs",
         [AlertRules.DatabaseBlocking] = "Database blocking",
         [AlertRules.DatabaseDeadlocks] = "Deadlocks",
         [AlertRules.DatabaseLongQuery] = "Long query",
@@ -97,6 +99,7 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
         ["CertificateExpiry"] = "The certificate rule",
         ["NPlusOne"] = "The N+1 rule",
         ["NewIssue"] = "The issue rule",
+        ["JobFailed"] = "The failed-job rule",
     };
 
     /// <inheritdoc />
@@ -432,6 +435,24 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
                 "New and regressed issues",
                 "Whether the rule runs that raises an alert for an issue first seen in the last day, and a warning for "
                 + "one that came back after it was resolved."),
+
+            Switch(
+                "JobFailed",
+                "Failed jobs",
+                "Whether the rule runs that raises a caution when the latest run of a traced job failed. A later run "
+                + "that succeeds clears it, and so do 30 days without a run. SQL Agent jobs have their own rule."),
+            Whole(
+                SettingSection.Rules,
+                "JobFailed:FailuresInARow",
+                "Failed jobs",
+                "After failures in a row",
+                "How many runs of a job must fail one after another before it alerts. More quiets a job that fails now "
+                + "and then and recovers by itself, but you hear of a real failure that many runs later.",
+                _defaults.JobFailed.FailuresInARow,
+                "runs") with
+            {
+                Maximum = JobFailedOptions.MostFailuresInARow,
+            },
 
             Switch(
                 "AgentLoss",

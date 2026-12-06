@@ -36,6 +36,15 @@ public interface ITraceSearch
     /// <returns>The figures.</returns>
     Task<TraceFigures> FiguresAsync(TraceQuery query, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Counts the traces of a window under the query's filters, in one read: no percentiles and no period before, so
+    /// Explore's tabs stay cheap (ADR 0058).
+    /// </summary>
+    /// <param name="query">The window and the filters.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The count.</returns>
+    Task<TraceCount> CountAsync(TraceQuery query, CancellationToken cancellationToken);
+
     /// <summary>Reads every span of a trace.</summary>
     /// <param name="traceId">The trace ID, 32 hex characters.</param>
     /// <param name="around">

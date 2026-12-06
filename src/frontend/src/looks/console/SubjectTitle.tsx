@@ -1,3 +1,5 @@
+import { Link } from "react-router";
+
 import type { HeadlineParts } from "../../alerts/headlineParts";
 import { ConsoleIcon } from "./ConsoleIcon";
 
@@ -9,6 +11,8 @@ interface SubjectTitleProps {
   resolved: boolean;
   /** While it is open: its words, such as "Warning · open", and its colour. */
   open: { words: string; tone: "bad" | "warn" };
+  /** The page of the thing it is about (ADR 0058); its name then opens it. Left out, the name is plain text. */
+  to?: string;
 }
 
 /**
@@ -16,11 +20,18 @@ interface SubjectTitleProps {
  * what happened, with the state chip at its end. Two lines and no more: the drawing beside the title is as tall as
  * they are. Resolved reads as good news, in the ok colour with a tick; open keeps its severity's colour.
  */
-export function SubjectTitle({ parts, resolved, open }: SubjectTitleProps) {
+export function SubjectTitle({ parts, resolved, open, to }: SubjectTitleProps) {
   return (
     <h1 className="cn-subject-title">
       <span className="cn-subject">
-        <span className="cn-subject-kind">{parts.kind}</span> {parts.name}
+        <span className="cn-subject-kind">{parts.kind}</span>{" "}
+        {to ? (
+          <Link className="cn-subject-name" to={to}>
+            {parts.name}
+          </Link>
+        ) : (
+          parts.name
+        )}
         {/* A screen reader hears the two lines as one sentence, not run together. */}
         <span className="visually-hidden">: </span>
       </span>

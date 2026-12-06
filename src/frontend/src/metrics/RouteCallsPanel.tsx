@@ -1,4 +1,4 @@
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 
 import type { NPlusOneFinding, RouteCall, RouteCalls, RouteCallsRoute } from "../api/types";
 import { formatCount } from "../logs/format";
@@ -6,6 +6,12 @@ import { formatClockTime } from "./metricFormat";
 import { formatDuration } from "../traces/traceMath";
 import { PanelName } from "./TileName";
 import { SensitiveText } from "../ui/HiddenValue";
+import { BusyBox } from "../ui/BusyBox";
+import { DataTable, type Lead, type TableColumn } from "../ui/instruments";
+import { keepView } from "../things/ThingParts";
+import { routeKey, routePagePath } from "./routeAddress";
+import { hostLead, statementLead } from "./callLeads";
+import { useWatchedHosts } from "./useWatchedHosts";
 
 /** The routes the panel lists. */
 const shownRoutes = 8;
@@ -18,19 +24,22 @@ export interface RouteCallsPanelProps {
   calls: RouteCalls | null;
   /** What went wrong reading it, or null. */
   error: string | null;
-  /** The window, for the links to the traces. */
-  window: { from: string; to: string };
 }
 
 /**
  * Where a service's requests spend their time (VEY-99): route by route, the database statements and outgoing hosts of
  * its newest traces in the window, with calls per request, the 95th percentile of a call, and their time together. A
- * statement one request runs ten or more times is marked N+1. Each route opens its traces.
+ * statement one request runs ten or more times is marked N+1. Each route opens its own page, each statement the route's
+ * requests that ran it, and each host its page when Veyra watches it, else the route's requests that called it
+ * (ADR 0058).
  *
- * @param props - The service, its calls, and the window.
+ * @param props - The service and its calls.
  * @returns The panel, for the Advanced view.
  */
-export function RouteCallsPanel({ service, calls, error, window }: RouteCallsPanelProps) {
+export function RouteCallsPanel({ service, calls, error }: RouteCallsPanelProps) {
+  const shown = (calls?.routes ?? []).slice(0, shownRoutes);
+  const watched = useWatchedHosts(shown.flatMap((route) => route.hosts.map((host) => host.target)));
+
   return (
     <section data-panel className="metric-panel wide" aria-labelledby="service-calls">
       <div className="metric-panel-head">
@@ -50,7 +59,7 @@ export function RouteCallsPanel({ service, calls, error, window }: RouteCallsPan
       {error ? (
         <p className="metrics-empty">Could not read the traces: {error}</p>
       ) : calls === null ? (
-        <p className="metrics-empty">Reading the traces…</p>
+        <BusyBox variant="inline" message="Reading the traces…" />
       ) : calls.routes.length === 0 ? (
         <p className="metrics-empty" data-panel-empty>
           No traced request called a database or another host in this range. A service shows its calls here once its SDK
@@ -58,8 +67,13 @@ export function RouteCallsPanel({ service, calls, error, window }: RouteCallsPan
         </p>
       ) : (
         <div className="route-calls">
-          {calls.routes.slice(0, shownRoutes).map((route) => (
-            <RouteBlock key={`${route.method ?? ""} ${route.route}`} service={service} route={route} window={window} />
+          {shown.map((route) => (
+            <RouteBlock
+              key={`${route.method ?? ""} ${route.route}`}
+              service={service}
+              route={route}
+              watched={watched}
+            />
           ))}
         </div>
       )}
@@ -67,30 +81,23 @@ export function RouteCallsPanel({ service, calls, error, window }: RouteCallsPan
   );
 }
 
-/** One route: its name, which opens its traces, then its statements and its hosts. */
+/** One route: its name, which opens its own page, then its statements and its hosts. */
 function RouteBlock({
   service,
   route,
-  window,
+  watched,
 }: {
   service: string;
   route: RouteCallsRoute;
-  window: { from: string; to: string };
+  watched: ReadonlySet<string>;
 }) {
-  const traces = new URLSearchParams({ service, from: window.from, to: window.to });
-
-  if (route.route !== "(none)") {
-    traces.append("attribute", `http.route:${route.route}`);
-  }
+  const [params] = useSearchParams();
 
   return (
-    <article className="route-calls-route" aria-label={`${route.method ?? ""} ${route.route}`.trim()}>
+    <article className="route-calls-route" aria-label={routeKey(route)}>
       <h4>
-        <Link to={`/traces?${traces.toString()}`}>
-          <code>
-            {route.method ? `${route.method} ` : ""}
-            {route.route}
-          </code>
+        <Link to={keepView(routePagePath(service, route), params)}>
+          <code>{routeKey(route)}</code>
         </Link>
         <small>
           {formatCount(route.requests)} {route.requests === 1 ? "request" : "requests"} ·{" "}
@@ -99,62 +106,85 @@ function RouteBlock({
         {route.nPlusOne && <span className="route-calls-n1">N+1</span>}
       </h4>
       {route.statements.length > 0 && (
-        <CallTable caption="Database statements" calls={route.statements} more={route.statementCount} />
+        <CallTable
+          caption="Database statements"
+          calls={route.statements}
+          more={route.statementCount}
+          lead={(call) => statementLead(service, route, call.target, undefined, params)}
+        />
       )}
-      {route.hosts.length > 0 && <CallTable caption="Other hosts" calls={route.hosts} more={route.hostCount} />}
+      {route.hosts.length > 0 && (
+        <CallTable
+          caption="Other hosts"
+          calls={route.hosts}
+          more={route.hostCount}
+          lead={(call) => hostLead(service, route, call.target, watched.has(call.target), params)}
+        />
+      )}
     </article>
   );
 }
 
-/** A route's statements or hosts, the longest together first. */
-function CallTable({ caption, calls, more }: { caption: string; calls: RouteCall[]; more: number }) {
+/**
+ * A route's statements or hosts, the longest together first, as the server ranked them. Each row leads where its
+ * caller says: a statement to the requests that ran it, a host to its page or the requests that called it. A statement
+ * the person's teams hide leads nowhere.
+ */
+function CallTable({
+  caption,
+  calls,
+  more,
+  lead,
+}: {
+  caption: string;
+  calls: RouteCall[];
+  more: number;
+  lead: (call: RouteCall) => Lead | null;
+}) {
+  const columns: TableColumn<RouteCall>[] = [
+    {
+      key: "target",
+      title: caption === "Other hosts" ? "Host" : "Statement",
+      main: true,
+      cell: (call) => (
+        <>
+          <SensitiveText value={call.target}>
+            <code>{call.target}</code>
+          </SensitiveText>
+          {call.nPlusOne && (
+            <span className="route-calls-n1" title={`One request ran it ${call.mostPerRequest} times`}>
+              N+1
+            </span>
+          )}
+        </>
+      ),
+    },
+    {
+      key: "perRequest",
+      title: "Per request",
+      align: "end",
+      cell: (call) => call.callsPerRequest.toFixed(call.callsPerRequest < 10 ? 1 : 0),
+    },
+    { key: "p95", title: "p95", align: "end", priority: 2, cell: (call) => formatDuration(call.p95Ms) },
+    { key: "together", title: "Together", align: "end", cell: (call) => formatDuration(call.totalMs) },
+  ];
+
   return (
-    <table className="route-table route-calls-table">
-      <caption>
+    <div className="route-calls-table">
+      <h5>
         {caption}
         {more > calls.length ? `, the ${calls.length} longest of ${more}` : ""}
-      </caption>
-      <thead>
-        <tr>
-          <th scope="col">{caption === "Other hosts" ? "Host" : "Statement"}</th>
-          <th scope="col" className="number">
-            Per request
-          </th>
-          <th scope="col" className="number">
-            p95
-          </th>
-          <th scope="col" className="number">
-            Together
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {calls.map((call, index) => (
-          // A hidden statement reads the same as the next hidden one (ADR 0047), so its place keeps the key apart.
-          <tr key={`${index} ${call.target}`}>
-            <th scope="row">
-              <SensitiveText value={call.target}>
-                <code>{call.target}</code>
-              </SensitiveText>
-              {call.nPlusOne && (
-                <span className="route-calls-n1" title={`One request ran it ${call.mostPerRequest} times`}>
-                  N+1
-                </span>
-              )}
-            </th>
-            <td data-label="Per request" className="number">
-              {call.callsPerRequest.toFixed(call.callsPerRequest < 10 ? 1 : 0)}
-            </td>
-            <td data-label="p95" className="number">
-              {formatDuration(call.p95Ms)}
-            </td>
-            <td data-label="Together" className="number">
-              {formatDuration(call.totalMs)}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+      </h5>
+      <DataTable
+        label={caption}
+        columns={columns}
+        rows={calls}
+        // A hidden statement reads the same as the next hidden one (ADR 0047), so its place keeps the key apart.
+        rowKey={(call) => `${calls.indexOf(call)} ${call.target}`}
+        row={lead}
+        sort={null}
+      />
+    </div>
   );
 }
 

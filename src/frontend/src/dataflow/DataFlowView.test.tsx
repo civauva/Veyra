@@ -162,9 +162,9 @@ describe("DataFlowView", () => {
     expect(storage).toHaveTextContent("Logs41.2 GBdaily partitions · 14 days");
     expect(storage).toHaveTextContent("Traces22.0 GBspans and job runs · 7 days");
     expect(storage).toHaveTextContent("Retention runs hourly");
-    expect(within(storage).getByRole("link", { name: "Logs" })).toHaveAttribute("href", "/logs?range=1h");
-    expect(within(storage).getByRole("link", { name: "Metrics" })).toHaveAttribute("href", "/metrics?range=1h");
-    expect(within(storage).getByRole("link", { name: "Traces" })).toHaveAttribute("href", "/traces?range=1h");
+    expect(within(storage).getByRole("link", { name: "Logs" })).toHaveAttribute("href", "/explore/logs?range=1h");
+    expect(within(storage).getByRole("link", { name: "Metrics" })).toHaveAttribute("href", "/explore/metrics?range=1h");
+    expect(within(storage).getByRole("link", { name: "Traces" })).toHaveAttribute("href", "/explore/traces?range=1h");
   });
 
   it("DataFlowView_Links_OpenWhatIsBehindEachPart", async () => {
@@ -187,10 +187,7 @@ describe("DataFlowView", () => {
     expect(within(consumers).queryByRole("link", { name: "Screens" })).not.toBeInTheDocument();
 
     const senders = screen.getByRole("region", { name: "Senders" });
-    expect(within(senders).getByRole("link", { name: "OTel SDKs" })).toHaveAttribute(
-      "href",
-      "/resources/services?range=1h",
-    );
+    expect(within(senders).getByRole("link", { name: "OTel SDKs" })).toHaveAttribute("href", "/services?range=1h");
     expect(screen.getByRole("link", { name: "Logs queue" })).toHaveAttribute(
       "href",
       "/settings?section=Ingestion&range=1h",

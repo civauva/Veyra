@@ -1,13 +1,13 @@
-import { Link } from "react-router";
-
 import { rulePath } from "../../alerts/rulePath";
 import { api } from "../../api/client";
 import type { AlertRule, MetricRange, ServerEvent } from "../../api/types";
 import { formatClockTime } from "../metricFormat";
-import { rangeWords } from "../metricRange";
+import { rangeSearch, rangeWords } from "../metricRange";
 import { useMetricData } from "../useMetricData";
 import { PanelHead } from "./helpNames";
+import { areaHref } from "./leads";
 import { SensitiveText } from "../../ui/HiddenValue";
+import { DataTable, type Lead, type TableColumn } from "../../ui/instruments";
 
 /** Props for {@link EventsTab}. */
 export interface EventsTabProps {
@@ -21,9 +21,54 @@ export interface EventsTabProps {
   advanced: boolean;
 }
 
+/** The events' columns in the Simple view: when, and what happened in words, which leads to what it stands for. */
+const eventColumns: TableColumn<ServerEvent>[] = [
+  { key: "at", title: "When", sortable: false, cell: (event) => formatClockTime(event.at) },
+  {
+    key: "words",
+    title: "What happened",
+    sortable: false,
+    main: true,
+    cell: (event) => <span className={`live-event ${event.severity}`}>{event.words}</span>,
+  },
+];
+
+/** The Advanced view adds the event's name, its error or wait, and SQL Server's message in full. */
+const eventDetailColumns: TableColumn<ServerEvent>[] = [
+  ...eventColumns,
+  { key: "name", title: "Event", sortable: false, priority: 3, cell: (event) => event.name },
+  {
+    key: "error",
+    title: "Error or wait",
+    sortable: false,
+    priority: 2,
+    cell: (event) =>
+      [
+        event.error ? `error ${event.error}` : "",
+        event.errorSeverity ? `severity ${event.errorSeverity}` : "",
+        event.wait,
+      ]
+        .filter(Boolean)
+        .join(" · ") || "–",
+  },
+  {
+    key: "message",
+    title: "Message",
+    sortable: false,
+    priority: 2,
+    cell: (event) => (
+      <span className="live-message">
+        <SensitiveText value={event.message} />
+      </span>
+    ),
+  },
+];
+
 /**
- * A SQL Server's Events tab (ADR 0020, area 11): what its built-in system_health session recorded. The Simple view
- * keeps the events that need a look, in words; the Advanced view lists every event with its fields and message.
+ * A SQL Server's Events tab (ADR 0020, area 11): what its built-in system_health session recorded, in the shared table
+ * (ADR 0058). The Simple view keeps the events that need a look, in words; the Advanced view lists every event with its
+ * fields and message. An event leads to what it stands for: its rule's fix, or a deadlock to the server's deadlocks
+ * in Advanced and to how to fix them in Simple. The events carry no session or statement, so none leads to one.
  */
 export function EventsTab({ engine, server, range, advanced }: EventsTabProps) {
   // The server leaves out the events that need nothing in the Simple view (VEY-67).
@@ -42,6 +87,35 @@ export function EventsTab({ engine, server, range, advanced }: EventsTabProps) {
   }
 
   const shown = data;
+  // Each event's place, found once, keys its row: two events may share a moment and a name.
+  const places = new Map(shown.map((event, index) => [event, index]));
+  // The tab is given its range; what an event leads to opens over the same one.
+  const current = new URLSearchParams(rangeSearch(range));
+  const block = `${engine} ${server}`;
+  const leadOf = (event: ServerEvent): Lead | null => {
+    const rule = eventRule(event);
+
+    if (rule) {
+      return { href: `${rulePath(rule, { kind: "database", name: block })}#fix`, says: "Click to see how to fix it" };
+    }
+
+    // The deadlocks' list is Advanced on Console's Blocking, so Simple leads to what they mean and how to fix them.
+    if (/deadlock/i.test(event.name) && !advanced) {
+      return {
+        href: `${rulePath("db-deadlocks", { kind: "database", name: block })}#fix`,
+        says: "Click to see how to fix it",
+      };
+    }
+
+    if (/deadlock/i.test(event.name)) {
+      return {
+        href: areaHref(engine, server, "blocking", current, { hash: "blocking-deadlocks-part" }),
+        says: "Click to see the deadlock",
+      };
+    }
+
+    return null;
+  };
 
   return (
     <section className="metric-panel" aria-labelledby="events-head">
@@ -57,45 +131,15 @@ export function EventsTab({ engine, server, range, advanced }: EventsTabProps) {
       >
         <span>from SQL Server&apos;s system_health session, {rangeWords(range, "over")}</span>
       </PanelHead>
-      {shown.length === 0 ? (
-        <p className="metrics-empty">No error, long wait, or failed login {rangeWords(range, "over")}.</p>
-      ) : (
-        <ul className="live-findings">
-          {shown.map((event, index) => (
-            <li key={`${event.at}-${index}`} className={`live-finding ${event.severity}`}>
-              <i aria-hidden="true" />
-              <div>
-                <b>
-                  {formatClockTime(event.at)} · {event.words}
-                </b>
-                {eventRule(event) && (
-                  <p>
-                    <Link
-                      to={`${rulePath(eventRule(event) as AlertRule, { kind: "database", name: `${engine} ${server}` })}#fix`}
-                    >
-                      What it means and how to fix it ›
-                    </Link>
-                  </p>
-                )}
-                {advanced && (
-                  <p>
-                    {event.name}
-                    {event.error ? ` · error ${event.error}` : ""}
-                    {event.errorSeverity ? ` · severity ${event.errorSeverity}` : ""}
-                    {event.wait ? ` · ${event.wait}` : ""}
-                    {event.message && (
-                      <>
-                        {" · "}
-                        <SensitiveText value={event.message} />
-                      </>
-                    )}
-                  </p>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+      <DataTable
+        label="Events"
+        columns={advanced ? eventDetailColumns : eventColumns}
+        rows={shown}
+        rowKey={(event) => `${event.at}-${places.get(event)}`}
+        row={leadOf}
+        sort={null}
+        empty={`No error, long wait, or failed login ${rangeWords(range, "over")}.`}
+      />
     </section>
   );
 }

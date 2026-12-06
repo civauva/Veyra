@@ -1,3 +1,5 @@
+import { Link } from "react-router";
+
 import { formatShare, shareTone } from "./metricFormat";
 
 /** Props for {@link Ring}. */
@@ -10,6 +12,13 @@ interface RingProps {
   detail: string;
   /** The colour, where a rule's own levels decide it; by default amber from 75 % and red from 90 %. */
   tone?: "ok" | "warn" | "bad";
+  /**
+   * Where the ring leads: the area or the instrument it sums up (ADR 0058, "a figure opens the instrument or area it
+   * sums up"), with the time range. Left out inside a card that is one link already.
+   */
+  to?: string;
+  /** What a click opens, as "Open CPU and memory"; read after the figure. */
+  says?: string;
 }
 
 const radius = 31;
@@ -17,13 +26,12 @@ const circumference = 2 * Math.PI * radius;
 
 /**
  * A ring that fills with a share: green, amber from 75 %, red from 90 %, like the disk bars. The number in the middle
- * and the label say the same in words.
+ * and the label say the same in words. With `to`, the ring is a link to what it sums up.
  */
-export function Ring({ share, label, detail, tone }: RingProps) {
+export function Ring({ share, label, detail, tone, to, says }: RingProps) {
   const filled = share === null ? 0 : Math.min(Math.max(share, 0), 1) * circumference;
-
-  return (
-    <div className="ring-box">
+  const body = (
+    <>
       <span className={`usage-ring ${tone ?? shareTone(share)}`}>
         <svg width="74" height="74" viewBox="0 0 74 74" aria-hidden="true">
           <circle className="ring-track" cx="37" cy="37" r={radius} />
@@ -40,6 +48,21 @@ export function Ring({ share, label, detail, tone }: RingProps) {
       </span>
       <span className="usage-ring-label">{label}</span>
       <em>{detail}</em>
-    </div>
+    </>
   );
+
+  if (to) {
+    return (
+      <Link
+        className="ring-box ring-link"
+        to={to}
+        aria-label={`${label} ${formatShare(share)}${detail ? `, ${detail}` : ""}: ${says ?? "Open it"}`}
+        title={says}
+      >
+        {body}
+      </Link>
+    );
+  }
+
+  return <div className="ring-box">{body}</div>;
 }

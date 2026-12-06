@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { openIntegrity, resolvedCaution } from "../src/alerts/testAlerts";
 import { answerApi } from "./api";
+import { onDesktop } from "./sizes";
 
 const path = "/alerts/0193a2b4-5c6d-7e8f-9a0b-1c2d3e4f5a6b";
 
@@ -26,13 +27,13 @@ test.describe("Alert details", () => {
     const timeline = page.getByRole("region", { name: "Timeline" });
     const errors = page.getByRole("region", { name: /Most frequent errors/ });
     await expect(title).toBeVisible();
-    await expect(page.getByRole("img", { name: /Error rate of payments-gateway/ })).toBeVisible();
+    await expect(page.getByRole("img", { name: /^Error rate: error rate/ })).toBeVisible();
     expect(await scrollsSideways(page)).toBe(false);
 
     const timelineBox = await timeline.boundingBox();
     const errorsBox = await errors.boundingBox();
 
-    if (testInfo.project.name === "desktop") {
+    if (onDesktop(testInfo)) {
       // Timeline and errors side by side.
       expect(errorsBox?.x ?? 0).toBeGreaterThan((timelineBox?.x ?? 0) + (timelineBox?.width ?? 0));
     } else {
@@ -41,8 +42,8 @@ test.describe("Alert details", () => {
     }
 
     // The chart fills its panel at every size.
-    const chart = await page.locator(".rate-chart svg").boundingBox();
-    const panel = await page.locator(".alert-chart").boundingBox();
+    const chart = await page.locator(".alert-chart [data-instrument] svg").first().boundingBox();
+    const panel = await page.locator(".alert-chart").first().boundingBox();
     expect(chart?.width ?? 0).toBeGreaterThan((panel?.width ?? 0) - 60);
   });
 
@@ -50,10 +51,17 @@ test.describe("Alert details", () => {
     await answerApi(page, { look: "forecast" });
     await page.goto(path);
 
-    await page.getByRole("link", { name: "Logs with “Payment authorisation failed: upstream returned 503”" }).click();
+    // The bar leads to the records of that error in Explore, over the alert's time (ADR 0058).
+    const bar = page
+      .getByRole("region", { name: /Most frequent errors/ })
+      .getByRole("link", { name: /Payment authorisation failed: upstream returned 503/ });
+    const href = new URL((await bar.getAttribute("href")) ?? "", "http://veyra.test");
 
-    await expect(page).toHaveURL(/\/logs\?.*service=payments-gateway/);
-    await expect(page.getByRole("heading", { name: "Logs" })).toBeVisible();
+    expect(href.pathname).toBe("/explore/logs");
+    expect(href.searchParams.get("q")).toBe(
+      'service:payments-gateway env:production level>=error "Payment authorisation failed: upstream returned 503"',
+    );
+    expect(href.searchParams.get("from")).not.toBeNull();
   });
 
   test("is reached from Needs you with the keyboard", async ({ page }, testInfo) => {

@@ -33,12 +33,68 @@ public sealed class IncidentItemResponseTests
                 Entry(AlertSubject.Host("web-01", "/var")),
                 Entry(AlertSubject.Container("shop-api", "web-01")),
                 Entry(AlertSubject.Container("shop-api", "web-02")),
-            ]);
+            ],
+            4);
 
         Assert.Equal(("INC-42", "open", 4), (item.Key, item.State, item.AlertCount));
         Assert.Equal(
             [("host", (string?)null), ("container", "web-01"), ("container", "web-02")],
             item.Blocks.Select(block => (block.Kind, block.Part)));
+    }
+
+    [Fact]
+    public void Of_PersonSeesSomeAlerts_TakesTitleSeverityAndTimesFromThoseSeen()
+    {
+        var incident = new Incident(
+            Guid.CreateVersion7(),
+            43,
+            "production",
+            "ledger logs 75% errors",
+            AlertSeverity.Warning,
+            IncidentStatus.Open,
+            _noon,
+            null,
+            null,
+            null,
+            null,
+            _noon);
+        var seen = Entry(AlertSubject.Host("web-01", "/")) with
+        {
+            Alert = Entry(AlertSubject.Host("web-01", "/")).Alert with
+            {
+                OpenedAt = _noon.AddMinutes(1),
+                ResolvedAt = _noon.AddMinutes(9),
+            },
+        };
+
+        var item = IncidentItemResponse.Of(incident, [seen], 2);
+
+        Assert.Equal("disk / on web-01 is 92% full", item.Title);
+        Assert.Equal(AlertSeverity.Caution, item.Severity);
+        Assert.Equal(_noon.AddMinutes(1), item.OpenedAt);
+        Assert.Equal(("resolved", _noon.AddMinutes(9)), (item.State, item.ResolvedAt));
+    }
+
+    [Fact]
+    public void Of_PersonSeesEveryAlert_KeepsTheIncidentsOwnTitle()
+    {
+        var incident = new Incident(
+            Guid.CreateVersion7(),
+            44,
+            "production",
+            "the title it was given",
+            AlertSeverity.Caution,
+            IncidentStatus.Open,
+            _noon,
+            null,
+            null,
+            null,
+            null,
+            _noon);
+
+        var item = IncidentItemResponse.Of(incident, [Entry(AlertSubject.Host("web-01", "/"))], 1);
+
+        Assert.Equal(("the title it was given", "open"), (item.Title, item.State));
     }
 
     private static AlertListEntry Entry(AlertSubject subject) => new(

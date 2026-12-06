@@ -3,19 +3,26 @@ import { Link, useSearchParams } from "react-router";
 
 import { IgnoreMenu } from "../alerts/IgnoreMenu";
 import { alertFixPath } from "../alerts/rulePath";
-import { formatMeasure, ruleSentence, ruleSummary, subjectLabel } from "../alerts/ruleWords";
-import type { AgentState, HomeAlert, HostRow, Overview, ServiceRow } from "../api/types";
+import { containerPath, formatMeasure, ruleName, ruleSentence, ruleSummary, subjectLabel } from "../alerts/ruleWords";
+import type { AgentState, HomeAlert, HostRow, IncidentSummary, Overview, ServiceRow } from "../api/types";
 import { formatAge, formatBytes, formatRatio } from "../home/homeFormat";
-import { LineChart } from "../metrics/LineChart";
 import { formatSeconds, formatSpan } from "../metrics/metricFormat";
 import { changeTone, changeWords, seenWords, shortCount } from "../resources/resourceFormat";
 import { HealthPill } from "../resources/ResourceScreen";
 import { MiniLine } from "../resources/MiniLine";
 import { agentStateWords } from "../settings/monitoringFormat";
 import { carryTime } from "../time/carryTime";
+import { incidentPath, thingKey } from "../incidents/incidentShape";
+import { useIncidentSummaries } from "../incidents/useIncidents";
+import { mayReach } from "../session/access";
+import { useSession } from "../session/useSession";
+import { readThingId, thingAddress } from "../things/thingId";
+import { sliceHref } from "../time/sliceHref";
+import { explorePath, exploreWith } from "../explore/exploreAddress";
 import { HelpTip } from "../ui/HelpTip";
+import { TimeChart, type LeadOf, type TimeMoment, type TimeSeries } from "../ui/instruments";
+import { alertTarget, needsLines, type NeedsLine } from "./needsLines";
 import { OverviewPanel } from "./OverviewPanel";
-import { StackedBars } from "./StackedBars";
 
 /*
  * The tiles of the Overview board (ADR 0046). Each scales to its own box, not to the window: a table fits as many rows
@@ -103,9 +110,43 @@ function Percent({ ratio }: { ratio: number | null }) {
 }
 
 /**
- * The figure strip of screenshot 5: eight figures in Advanced, four in Simple, wrapping to the width of its tile.
+ * Whether the signed-in person may open incidents, which belong to the alerts area (ADR 0047).
  *
- * @param props - The Overview, while it loads null.
+ * @returns True when they may.
+ */
+function useMayOpenIncidents(): boolean {
+  const { state } = useSession();
+
+  return state.status === "signedIn" && mayReach(state.session, "alerts");
+}
+
+/**
+ * Where a figure leads (ADR 0058): when it is red or amber, the thing the server names behind it, never a list; when it
+ * is fine, or no thing is named, the list behind it.
+ *
+ * @param thing - The figure's thing, `kind:environment:name`, or null.
+ * @param alarmed - Whether the figure is red or amber.
+ * @param list - The list behind the figure.
+ * @returns Where the figure leads.
+ */
+function figurePath(thing: string | null, alarmed: boolean, list: string): string {
+  const ref = alarmed && thing ? readThingId(thing) : null;
+
+  return ref ? thingAddress(ref) : list;
+}
+
+/** A host's or a container's own page (ADR 0058). */
+function hostPath(row: HostRow): string {
+  return row.kind === "host"
+    ? `/hosts/${encodeURIComponent(row.name)}`
+    : containerPath({ kind: "container", name: row.name, part: row.parent });
+}
+
+/**
+ * The figure strip of screenshot 5: eight figures in Advanced, four in Simple, wrapping to the width of its tile. A red
+ * or amber figure opens the worst thing behind it (ADR 0058).
+ *
+ * @param props.overview - The Overview, while it loads null.
  * @returns The figures.
  */
 export function Figures({ overview }: { overview: Overview | null }) {
@@ -116,24 +157,27 @@ export function Figures({ overview }: { overview: Overview | null }) {
   const { services, hosts, databases, requests, errorRatio, openAlerts, jobs, availability } = overview.figures;
   const activity = overview.activity?.points ?? [];
   const alertsOpen = openAlerts.warning + openAlerts.caution;
+  const servicesTone = services.warning > 0 ? "bad" : services.caution > 0 ? "warn" : undefined;
+  const errorTone = changeTone(errorRatio.change, true) === "bad" ? "bad" : undefined;
+  const alertsTone = openAlerts.warning > 0 ? "bad" : openAlerts.caution > 0 ? "warn" : undefined;
 
   return (
     <section className="ov-figures" aria-label="Figures">
       <Figure
         label="Services healthy"
-        to="/resources/services"
+        to={figurePath(services.thing, servicesTone !== undefined, "/services")}
         value={
           <>
             {services.healthy} <small>/ {services.total}</small>
           </>
         }
         detail={`${services.warning} warning · ${services.caution} caution · ${services.silent} silent`}
-        tone={services.warning > 0 ? "bad" : services.caution > 0 ? "warn" : undefined}
-        help="Services without an open alert, of every service Veyra knows. Silent services sent nothing lately."
+        tone={servicesTone}
+        help="Services without an open alert, of every service Veyra knows. Silent services sent nothing lately. When one is not healthy, the figure opens the worst."
       />
       <Figure
         label="Hosts online"
-        to="/resources/hosts"
+        to={figurePath(hosts.thing, hosts.known > hosts.online, "/hosts")}
         value={
           <>
             {hosts.online} <small>/ {hosts.known}</small>
@@ -141,12 +185,12 @@ export function Figures({ overview }: { overview: Overview | null }) {
         }
         detail={hosts.known > hosts.online ? `${hosts.known - hosts.online} silent` : "all reporting"}
         tone={hosts.known > hosts.online ? "warn" : undefined}
-        help="Hosts and containers that reported lately, of every one Veyra has seen while its metrics are kept."
+        help="Hosts that reported lately, of every host Veyra has seen while its metrics are kept. When one is silent, the figure opens it."
       />
       <Figure
         advanced
         label="Database instances"
-        to="/resources/databases"
+        to="/databases"
         value={databases.servers}
         detail={`${databases.databases} databases`}
         help="Database servers Veyra watches, and their databases without the system ones."
@@ -154,7 +198,7 @@ export function Figures({ overview }: { overview: Overview | null }) {
       <Figure
         advanced
         label="Request volume"
-        to="/traces"
+        to={explorePath("traces")}
         line={activity.map((point) => point.requests)}
         value={shortCount(requests.count)}
         detail={<span className={`ov-${changeTone(requests.change, false)}`}>{shortChange(requests.change)}</span>}
@@ -162,31 +206,31 @@ export function Figures({ overview }: { overview: Overview | null }) {
       />
       <Figure
         label="Error rate"
-        to="/traces?show=failed"
+        to={figurePath(errorRatio.thing, errorTone !== undefined, exploreWith("traces", { show: "failed" }))}
         line={activity.map((point) => (point.requests && point.errors !== null ? point.errors / point.requests : null))}
         value={formatRatio(errorRatio.value)}
         detail={
           <span className={`ov-${changeTone(errorRatio.change, true)}`}>{shortChange(errorRatio.change, true)}</span>
         }
-        tone={changeTone(errorRatio.change, true) === "bad" ? "bad" : undefined}
-        help="The share of requests answered with a server error (5xx), and its change in percentage points."
+        tone={errorTone}
+        help="The share of requests answered with a server error (5xx), and its change in percentage points. When it rises, the figure opens the service with the most errors."
       />
       <Figure
         label="Open alerts"
-        to="/alerts"
+        to={figurePath(openAlerts.thing, alertsTone !== undefined, "/alerts")}
         value={alertsOpen}
         detail={`${openAlerts.warning} warning · ${openAlerts.caution} caution`}
-        tone={openAlerts.warning > 0 ? "bad" : openAlerts.caution > 0 ? "warn" : undefined}
-        help="Alerts open now, by severity. They become incidents when incidents arrive (VEY-69, step 5)."
+        tone={alertsTone}
+        help="Alerts open now, by severity. The figure opens the thing the worst one is about."
       />
       <Figure
         advanced
         label="Jobs succeeded"
-        to={jobs.failed > 0 ? "/jobs?status=failing" : "/jobs"}
+        to={figurePath(jobs.thing, jobs.failed > 0, jobs.failed > 0 ? "/jobs?status=failing" : "/jobs")}
         value={formatRatio(jobs.succeededRatio)}
         detail={jobs.runs === 0 ? "no runs in the range" : `${jobs.failed} of ${jobs.runs} runs failed`}
         tone={jobs.failed > 0 ? "warn" : undefined}
-        help="Job runs in the time range that succeeded, of all finished runs: SQL Server Agent jobs, and jobs recognised from traces."
+        help="Job runs in the time range that succeeded, of all finished runs: SQL Server Agent jobs, and jobs recognised from traces. When one failed, the figure opens the job."
       />
       <Figure
         advanced
@@ -201,10 +245,12 @@ export function Figures({ overview }: { overview: Overview | null }) {
 }
 
 /**
- * What needs attention: the open alerts, worst first, as the shell counts them; the first one with its sentence. It
- * shows as many as fit in its tile, which its row may make taller (VEY-81).
+ * What needs attention: the open alerts, worst first, as the shell counts them; the first one with its sentence. The
+ * alerts of one open incident are one line that opens the incident, with the things in it; every other line opens the
+ * thing its alert is about (ADR 0058). It shows as many lines as fit in its tile, which its row may make taller
+ * (VEY-81).
  *
- * @param props - The alerts, how many fit, and the body that measures it.
+ * @param props - The alerts, how many lines fit, and the body that measures it.
  * @returns The tile.
  */
 export function NeedsAttention({
@@ -216,15 +262,18 @@ export function NeedsAttention({
   shownAtMost: number;
   bodyRef: RefObject<HTMLDivElement | null>;
 }) {
+  const [params] = useSearchParams();
+  const lines = needsLines(alerts, useMayOpenIncidents());
+  const shown = lines.slice(0, shownAtMost);
+  const summaries = useIncidentSummaries(lines.flatMap((line) => (line.kind === "incident" ? [line.id] : [])));
   const now = new Date();
-  const shown = alerts.slice(0, shownAtMost);
   const first = shown[0];
 
   return (
     <OverviewPanel
       title="Needs attention"
       to="/alerts"
-      help="The open alerts, warnings first, numbered as the alert bell counts them. Open one for what it means and how to fix it. Editors can ignore one with its bell-off button: this line, the rule on its target, or for a while."
+      help="The open alerts, warnings first, numbered as the alert bell counts them. The alerts of one incident are one line, which opens the incident; any other line opens the thing its alert is about. Editors can ignore an alert with its bell-off button: this line, the rule on its target, or for a while."
       meta={`${alerts.length} open`}
       foot={<Link to="/alerts">All alerts →</Link>}
       flush
@@ -234,42 +283,130 @@ export function NeedsAttention({
         <p className="ov-empty">Nothing needs attention.</p>
       ) : (
         <ol className="ov-needs">
-          {shown.map((alert) => (
-            <li key={alert.id} className={alert.severity === "Warning" ? "bad" : "warn"}>
-              <span className="ov-n">{alert.n}</span>
-              <Link to={`/alerts/${alert.id}`} className="ov-needs-what">
-                <b>{subjectLabel(alert)}</b>
-                <small>{ruleSummary(alert.rule, alert.threshold, alert.windowSeconds)}</small>
-              </Link>
-              <span className="ov-needs-value">
-                <b>{formatMeasure(alert.rule, alert.value)}</b>
-                <small>{formatAge(alert.since, now)}</small>
-              </span>
-              <IgnoreMenu line={{ rule: alert.rule, kind: alert.kind, name: alert.name, part: alert.part }} />
-              {alert === first && (
-                <p className="ov-needs-why">
-                  {ruleSentence(alert.rule, alert.severity, alert.threshold, alert.windowSeconds)}{" "}
-                  <Link to={alertFixPath(alert.id)}>What it means and how to fix it →</Link>
-                </p>
-              )}
-            </li>
-          ))}
+          {shown.map((line) =>
+            line.kind === "incident" ? (
+              <IncidentLine key={line.id} line={line} summary={summaries.get(line.id) ?? null} now={now} />
+            ) : (
+              <li key={line.alert.id} className={line.alert.severity === "Warning" ? "bad" : "warn"}>
+                <span className="ov-n">{line.alert.n}</span>
+                <Link to={carryTime(alertTarget(line.alert), params)} className="ov-needs-what">
+                  <b>{subjectLabel(line.alert)}</b>
+                  <small>{ruleSummary(line.alert.rule, line.alert.threshold, line.alert.windowSeconds)}</small>
+                </Link>
+                <span className="ov-needs-value">
+                  <b>{formatMeasure(line.alert.rule, line.alert.value)}</b>
+                  <small>{formatAge(line.alert.since, now)}</small>
+                </span>
+                <IgnoreMenu
+                  line={{ rule: line.alert.rule, kind: line.alert.kind, name: line.alert.name, part: line.alert.part }}
+                />
+                {line === first && (
+                  <p className="ov-needs-why">
+                    {ruleSentence(line.alert.rule, line.alert.severity, line.alert.threshold, line.alert.windowSeconds)}{" "}
+                    <Link to={alertFixPath(line.alert.id)}>What it means and how to fix it →</Link>
+                  </p>
+                )}
+              </li>
+            ),
+          )}
         </ol>
       )}
     </OverviewPanel>
   );
 }
 
-/** A series of the Overview as a chart line. */
-function lineOf<T extends { at: string }>(label: string, points: T[], value: (point: T) => number | null) {
-  const values = points.map((point) => ({ at: point.at, value: value(point) }));
-  const known = values.filter((point) => point.value !== null);
+/**
+ * The line of an open incident (ADR 0058): its title, how many things it holds and its likely cause, and the things
+ * themselves, each opening under the incident's strip.
+ */
+function IncidentLine({
+  line,
+  summary,
+  now,
+}: {
+  line: Extract<NeedsLine, { kind: "incident" }>;
+  summary: IncidentSummary | null;
+  now: Date;
+}) {
+  const [params] = useSearchParams();
+  const worst = line.alerts.some((alert) => alert.severity === "Warning") ? "bad" : "warn";
+  const since = line.alerts.reduce(
+    (earliest, alert) => (Date.parse(alert.since) < Date.parse(earliest) ? alert.since : earliest),
+    line.alerts[0]?.since ?? now.toISOString(),
+  );
+  const cause = summary?.things[0];
+  const names = [...new Set(line.alerts.map((alert) => subjectLabel(alert)))];
 
-  return { label, latest: known.at(-1)?.value ?? null, points: values };
+  return (
+    <li className={`${worst} ov-needs-incident`}>
+      <span className="ov-n">{line.alerts[0]?.n}</span>
+      <Link to={carryTime(incidentPath(line.id), params)} className="ov-needs-what">
+        <b>{summary?.title ?? `${line.alerts.length} alerts on related things`}</b>
+        <small>
+          incident ·{" "}
+          {summary && cause
+            ? `${summary.things.length} things, one likely cause: ${cause.label} · ${ruleName(cause.rule).toLowerCase()}`
+            : `${names.length} things`}
+        </small>
+      </Link>
+      <span className="ov-needs-value">
+        <b>{line.alerts.length} alerts</b>
+        <small>{formatAge(since, now)}</small>
+      </span>
+      <p className="ov-needs-things" aria-label="In the incident">
+        {summary
+          ? summary.things.map((thing) => (
+              <Link
+                key={thingKey(thing)}
+                className={thing.cause ? "ov-thing cause" : "ov-thing"}
+                to={carryTime(incidentPath(line.id, thing), params)}
+              >
+                {thing.label}
+              </Link>
+            ))
+          : names.map((name) => (
+              <span key={name} className="ov-thing">
+                {name}
+              </span>
+            ))}
+      </p>
+    </li>
+  );
 }
 
 /**
- * Requests and errors across services.
+ * One series of a tile's chart from the Overview's points.
+ *
+ * @param name - The series' name.
+ * @param color - Its colour.
+ * @param points - The Overview's points, oldest first.
+ * @param value - The series' value at a point, or null for a gap.
+ * @param more - Further settings of the series, such as a fill or the lead of its legend entry.
+ * @returns The series.
+ */
+function seriesOf<T extends { at: string }>(
+  name: string,
+  color: string,
+  points: T[],
+  value: (point: T) => number | null,
+  more: Partial<TimeSeries> = {},
+): TimeSeries {
+  return { name, color, points: points.map((point) => ({ at: point.at, value: value(point) })), ...more };
+}
+
+/**
+ * Where a moment of a tile's chart leads: the screen with the details, over that step alone (ADR 0058).
+ *
+ * @param target - The screen.
+ * @param says - What a click opens.
+ * @returns The lead of each moment.
+ */
+function stepOf(target: string, says: string): LeadOf<TimeMoment> {
+  return (moment) => ({ href: sliceHref(target, { from: moment.at, to: moment.until }), says });
+}
+
+/**
+ * Requests and errors across services. A moment lists the requests of its step in Explore.
  *
  * @param props - The activity of the Overview.
  * @returns The chart.
@@ -279,45 +416,66 @@ export function ActivityChart({ activity }: { activity: NonNullable<Overview["ac
 
   return (
     <div className="ov-chart">
-      <LineChart
+      <TimeChart
         title="Request activity"
         format={(value) => shortCount(value)}
         height={chartLeast}
         series={[
-          { line: lineOf("Requests", points, (point) => point.requests), color: "var(--accent)", filled: true },
-          { line: lineOf("Server errors", points, (point) => point.errors), color: "var(--error-fg)" },
+          seriesOf("Requests", "var(--accent)", points, (point) => point.requests, { filled: true }),
+          seriesOf("Server errors", "var(--error-fg)", points, (point) => point.errors),
         ]}
+        moment={stepOf(explorePath("traces"), "Click to list the requests of this step")}
       />
     </div>
   );
 }
 
 /**
- * Telemetry arriving, by signal.
+ * Telemetry arriving, by signal, as stacked bars. A bar reads the logs of its step, and each signal in the legend opens
+ * its own tab of Explore over the range.
  *
  * @param props - The ingestion of the Overview.
  * @returns The bars.
  */
 export function IngestionBars({ ingestion }: { ingestion: NonNullable<Overview["ingestion"]> }) {
+  const [params] = useSearchParams();
   const points = ingestion.points;
-  const clock = (at: string | undefined) => (at ? at.slice(11, 16) : "");
+  const tab = (signal: "logs" | "traces" | "metrics", says: string) => ({
+    lead: { href: carryTime(explorePath(signal), params), says },
+  });
 
   return (
-    <StackedBars
-      title="Telemetry ingestion"
-      steps={points.map((point) => clock(point.at))}
-      labels={[clock(points[0]?.at), clock(points[Math.floor(points.length / 2)]?.at), "now"]}
-      layers={[
-        { name: "Logs", color: "var(--accent)", values: points.map((point) => point.logs) },
-        { name: "Spans", color: "var(--metric-violet)", values: points.map((point) => point.spans) },
-        { name: "Metric points", color: "var(--info-fg)", values: points.map((point) => point.points) },
-      ]}
-    />
+    <div className="ov-chart">
+      <TimeChart
+        title="Telemetry ingestion"
+        kind="bars"
+        format={(value) => shortCount(value)}
+        height={chartLeast}
+        series={[
+          seriesOf("Logs", "var(--accent)", points, (point) => point.logs, tab("logs", "Click to explore the logs")),
+          seriesOf(
+            "Spans",
+            "var(--metric-violet)",
+            points,
+            (point) => point.spans,
+            tab("traces", "Click to explore the traces"),
+          ),
+          seriesOf(
+            "Metric points",
+            "var(--info-fg)",
+            points,
+            (point) => point.points,
+            tab("metrics", "Click to explore the metrics"),
+          ),
+        ]}
+        moment={stepOf(explorePath("logs"), "Click to read the logs of this step")}
+      />
+    </div>
   );
 }
 
 /**
- * The hosts' resources.
+ * The hosts' resources. A moment lists the hosts over its step.
  *
  * @param props - The host trends of the Overview.
  * @returns The chart.
@@ -327,16 +485,17 @@ export function HostTrendsChart({ hostTrends }: { hostTrends: NonNullable<Overvi
 
   return (
     <div className="ov-chart">
-      <LineChart
+      <TimeChart
         title="Host resource trends"
         format={(value) => formatRatio(value)}
         max={1}
         height={chartLeast}
         series={[
-          { line: lineOf("CPU, average", points, (point) => point.cpu), color: "var(--accent)" },
-          { line: lineOf("Memory, average", points, (point) => point.memory), color: "var(--info-fg)" },
-          { line: lineOf("Fullest disk", points, (point) => point.disk), color: "var(--warning-fg)" },
+          seriesOf("CPU, average", "var(--accent)", points, (point) => point.cpu),
+          seriesOf("Memory, average", "var(--info-fg)", points, (point) => point.memory),
+          seriesOf("Fullest disk", "var(--warning-fg)", points, (point) => point.disk),
         ]}
+        moment={stepOf("/hosts", "Click to list the hosts of this step")}
       />
     </div>
   );
@@ -401,7 +560,7 @@ export function ServicesTable({ rows }: { rows: ServiceRow[] }) {
       {rows.map((row) => (
         <tr key={`${row.environment ?? ""}/${row.name}`}>
           <td>
-            <Link className="ov-name" to={`/metrics/services/${encodeURIComponent(row.name)}`}>
+            <Link className="ov-name" to={`/services/${encodeURIComponent(row.name)}`}>
               {row.name}
             </Link>
           </td>
@@ -438,14 +597,7 @@ export function HostsTable({ rows }: { rows: HostRow[] }) {
       {rows.map((row) => (
         <tr key={`${row.kind}/${row.name}`}>
           <td>
-            <Link
-              className="ov-name"
-              to={
-                row.kind === "host"
-                  ? `/metrics/hosts/${encodeURIComponent(row.name)}`
-                  : `/metrics?search=${encodeURIComponent(row.name)}`
-              }
-            >
+            <Link className="ov-name" to={hostPath(row)}>
               {row.name}
             </Link>
           </td>
@@ -494,7 +646,7 @@ export function DatabasesTable({ databases }: { databases: NonNullable<Overview[
           <td>
             <Link
               className="ov-name"
-              to={`/metrics/databases/${encodeURIComponent(row.engine)}/${encodeURIComponent(row.server)}?tab=databases`}
+              to={`/databases/${encodeURIComponent(row.engine)}/${encodeURIComponent(row.server)}/${row.late ? "backups" : "storage"}`}
               title={`${row.name} on ${row.server}`}
             >
               {row.name}
@@ -559,7 +711,7 @@ export function PipelinesTable({ pipelines, to }: { pipelines: NonNullable<Overv
               to={
                 run.jobId
                   ? `/jobs/${encodeURIComponent(run.jobId)}`
-                  : `/metrics/databases/${encodeURIComponent(run.engine ?? "")}/${encodeURIComponent(run.server)}?tab=jobs`
+                  : `/databases/${encodeURIComponent(run.engine ?? "")}/${encodeURIComponent(run.server)}/jobs`
               }
               title={`${run.name} on ${run.server}`}
             >

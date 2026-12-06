@@ -46,17 +46,17 @@ function pathOf(item: SearchItem): string {
 
   switch (item.kind) {
     case "service":
-      return `/metrics/services/${part(item.name)}`;
+      return `/services/${part(item.name)}`;
     case "host":
-      return `/metrics/hosts/${part(item.name)}`;
+      return `/hosts/${part(item.name)}`;
     case "container":
-      return `/metrics?search=${part(item.name)}`;
+      return `/explore/metrics?search=${part(item.name)}`;
     case "server":
-      return `/metrics/databases/${part(item.engine ?? "")}/${part(item.server ?? item.name)}`;
+      return `/databases/${part(item.engine ?? "")}/${part(item.server ?? item.name)}`;
     case "database":
-      return `/metrics/databases/${part(item.engine ?? "")}/${part(item.server ?? "")}?tab=databases`;
+      return `/databases/${part(item.engine ?? "")}/${part(item.server ?? "")}/databases`;
     case "operation":
-      return `/traces?name=${part(item.name)}`;
+      return `/explore/traces?name=${part(item.name)}`;
   }
 }
 
@@ -132,8 +132,8 @@ export function ConsoleSearch({ environment, time }: ConsoleSearchProps) {
           icon: "logs",
           name: `Messages with “${query}”`,
           detail: logCount === undefined ? "Counting…" : `${logCount.toLocaleString("en")} in the range`,
-          // Console's Log explorer takes the words as a query (ADR 0024), the words of the message.
-          path: `/logs?q=${encodeURIComponent(termText("text", query))}`,
+          // Explore's Logs tab takes the words as its query (ADR 0024, ADR 0058), the words of the message.
+          path: `/explore/logs?q=${encodeURIComponent(termText("text", query))}`,
         }
       : null;
 

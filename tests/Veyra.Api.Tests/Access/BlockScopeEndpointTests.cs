@@ -75,6 +75,44 @@ public class BlockScopeEndpointTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Traces_AttributeOnlyAnotherServicesSpanCarries_FindNoTraceOfTheirs()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        var at = DateTimeOffset.UtcNow.AddMinutes(-2);
+        var request = Span(Trace("checkout"), "0000000000000001", "POST /orders", "checkout", "web-01", at) with
+        {
+            Kind = SpanKind.Server,
+        };
+
+        // A checkout request that called billing: only billing's span carries the customer.
+        await factory.Services.GetRequiredService<ISpanWriter>().WriteAsync(
+            [
+                request,
+                Span(Trace("checkout"), "0000000000000002", "charge", "billing", "web-02", at) with
+                {
+                    ParentSpanId = request.SpanId,
+                    Kind = SpanKind.Server,
+                    Attributes = new Dictionary<string, string> { ["customer.id"] = "88412" },
+                },
+            ],
+            CancellationToken.None);
+        var team = await TeamAsync(admin, "Checkout", ["production"], ["service:production:checkout"]);
+        using var member = await PersonAsync(factory, admin, team);
+        const string query = "/api/v1/traces?q=customer.id%3A88412";
+        const string count = "/api/v1/traces/count?q=customer.id%3A88412";
+
+        // The admin, who sees billing, finds the request through billing's span.
+        Assert.Single((await GetAsync(admin, query)).GetProperty("items").EnumerateArray());
+        Assert.Equal(1, (await GetAsync(admin, count)).GetProperty("count").GetInt64());
+
+        // The person sees checkout's request but not billing's span, so it cannot say what billing's span carries.
+        Assert.Single((await GetAsync(member, "/api/v1/traces")).GetProperty("items").EnumerateArray());
+        Assert.Empty((await GetAsync(member, query)).GetProperty("items").EnumerateArray());
+        Assert.Equal(0, (await GetAsync(member, count)).GetProperty("count").GetInt64());
+    }
+
+    [Fact]
     public async Task Lists_Admin_SeeEveryBlockAsBefore()
     {
         await using var factory = await VeyraApiFactory.CreateAsync(postgres);
@@ -124,6 +162,7 @@ public class BlockScopeEndpointTests(PostgresFixture postgres)
             $"/api/v1/alerts/{alerts["checkout"]}",
             $"/api/v1/alerts/{alerts["checkout"]}/context",
             $"/api/v1/incidents/{incidents["checkout"]}",
+            $"/api/v1/incidents/{incidents["checkout"]}/summary",
             $"/api/v1/issues/{issues["checkout"]}",
             $"/api/v1/jobs/{jobs["checkout"]}?range=24h",
             "/api/v1/metrics/hosts/web-01",
@@ -137,6 +176,7 @@ public class BlockScopeEndpointTests(PostgresFixture postgres)
             $"/api/v1/alerts/{alerts["billing"]}/context",
             $"/api/v1/incidents/{incidents["billing"]}",
             $"/api/v1/incidents/{incidents["billing"]}/context",
+            $"/api/v1/incidents/{incidents["billing"]}/summary",
             $"/api/v1/issues/{issues["billing"]}",
             $"/api/v1/jobs/{jobs["billing"]}?range=24h",
             "/api/v1/metrics/hosts/web-02",
@@ -159,6 +199,73 @@ public class BlockScopeEndpointTests(PostgresFixture postgres)
 
             Assert.True(response.StatusCode == HttpStatusCode.NotFound, $"{url} answered {response.StatusCode}.");
         }
+    }
+
+    [Fact]
+    public async Task Incident_SomeOfItsAlertsOnBlocksNotSeen_TakesItsTitleAndTimesFromTheAlertsSeen()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        var now = DateTimeOffset.UtcNow;
+
+        // ledger runs on web-01, which the person sees; ledger itself they do not. Its series come first, so the
+        // grouping knows it runs there.
+        await factory.Services.GetRequiredService<IMetricWriter>().WriteAsync(
+            [.. Metrics("ledger", "web-01", now)],
+            CancellationToken.None);
+        await SeedAsync(factory);
+        await SaveCatalogAsync(admin, "service:production:checkout");
+        using var member = await MemberAsync(factory, admin);
+        var alerts = factory.Services.GetRequiredService<AlertStore>();
+        var diskOpened = now.AddMinutes(-4);
+        await alerts.InsertAsync(
+            new AlertState(
+                Guid.CreateVersion7(),
+                AlertRules.ErrorRate,
+                "production",
+                AlertSubject.Service("ledger"),
+                AlertSeverity.Warning,
+                0.75,
+                0.75,
+                0.05,
+                TimeSpan.FromMinutes(5),
+                now.AddMinutes(-5),
+                now.AddMinutes(-5),
+                null),
+            CancellationToken.None);
+        await alerts.InsertAsync(
+            new AlertState(
+                Guid.CreateVersion7(),
+                AlertRules.DiskSpace,
+                "production",
+                AlertSubject.Host("web-01", "/"),
+                AlertSeverity.Caution,
+                0.91,
+                0.91,
+                0.9,
+                TimeSpan.FromMinutes(5),
+                diskOpened,
+                diskOpened,
+                null),
+            CancellationToken.None);
+        var ledger = (await GetAsync(admin, "/api/v1/incidents?state=all")).GetProperty("items").EnumerateArray()
+            .Single(row => row.GetProperty("title").GetString()!.Contains("ledger", StringComparison.Ordinal));
+        var id = ledger.GetProperty("id").GetString();
+        Assert.Equal(2, ledger.GetProperty("alertCount").GetInt32());
+
+        var listed = (await GetAsync(member, "/api/v1/incidents?state=all")).GetProperty("items").EnumerateArray()
+            .Single(row => row.GetProperty("id").GetString() == id);
+        var item = (await GetAsync(member, $"/api/v1/incidents/{id}")).GetProperty("incident");
+        var summary = await GetAsync(member, $"/api/v1/incidents/{id}/summary");
+
+        foreach (var seen in new[] { listed, item, summary })
+        {
+            Assert.Equal("disk / on web-01 is 91% full", seen.GetProperty("title").GetString());
+            Assert.Equal(diskOpened, seen.GetProperty("openedAt").GetDateTimeOffset(), TimeSpan.FromMilliseconds(1));
+        }
+
+        Assert.Equal("Caution", listed.GetProperty("severity").GetString());
+        Assert.Equal("Caution", summary.GetProperty("health").GetString());
     }
 
     [Fact]

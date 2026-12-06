@@ -31,6 +31,20 @@ public class TopologyCatalogRulesTests
         Assert.Null(TopologyCatalogRules.Problem(TopologyCatalog.Empty));
     }
 
+    [Fact]
+    public void Problem_ACardAsLargeAsAllowed_IsNone()
+    {
+        var catalog = _good with
+        {
+            Nodes =
+            [
+                _good.Nodes[0] with { Size = new TopologySize(TopologyCatalogRules.MostWidth, TopologyCatalogRules.MostHeight) },
+            ],
+        };
+
+        Assert.Null(TopologyCatalogRules.Problem(catalog));
+    }
+
     [Theory]
     [InlineData("database:production:microsoft.sql_server 127.0.0.1", "database:production:microsoft.sql_server sql-01")]
     [InlineData("external::payments.internal", "service:production:payments-api")]
@@ -57,6 +71,9 @@ public class TopologyCatalogRulesTests
     [InlineData("same as a block of another kind")]
     [InlineData("same as a block that is the same as another")]
     [InlineData("same as a bad id")]
+    [InlineData("smaller than a card")]
+    [InlineData("larger than a card may be")]
+    [InlineData("size not a number")]
     public void Problem_BadCatalog_SaysWhy(string bad)
     {
         var catalog = bad switch
@@ -86,6 +103,15 @@ public class TopologyCatalogRulesTests
                 ],
             },
             "same as a bad id" => _good with { Nodes = [_good.Nodes[0] with { SameAs = "payments-api" }] },
+            "smaller than a card" => _good with { Nodes = [_good.Nodes[0] with { Size = new TopologySize(100, 62) }] },
+            "larger than a card may be" => _good with
+            {
+                Nodes = [_good.Nodes[0] with { Size = new TopologySize(TopologyCatalogRules.MostWidth + 1, 80) }],
+            },
+            "size not a number" => _good with
+            {
+                Nodes = [_good.Nodes[0] with { Size = new TopologySize(double.NaN, 80) }],
+            },
             _ => _good with { Edges = [_good.Edges[0] with { Note = new string('x', 501) }] },
         };
 

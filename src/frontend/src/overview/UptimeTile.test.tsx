@@ -35,7 +35,7 @@ describe("UptimeTile", () => {
     expect(within(tile).getByText("Down").nextSibling).toHaveTextContent("1");
     expect(first).toHaveTextContent("Shop");
     expect(first).toHaveTextContent("Down for");
-    expect(within(first).getByRole("link")).toHaveAttribute("href", expect.stringContaining(`/uptime/${shopCheck.id}`));
+    expect(within(first).getByRole("link")).toHaveAttribute("href", expect.stringContaining(`/checks/${shopCheck.id}`));
     expect(api.uptimeChecks).toHaveBeenCalledWith(expect.objectContaining({ state: null, q: "" }), expect.anything());
   });
 });

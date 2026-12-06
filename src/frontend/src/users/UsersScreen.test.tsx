@@ -8,6 +8,7 @@ import { api } from "../api/client";
 import { App } from "../app/App";
 import { SessionProvider } from "../session/SessionProvider";
 import { shopCatalog } from "../topology/testTopology";
+import { expectNoDeadMarks } from "../ui/instruments";
 import { teams } from "./testAccess";
 import { dana, people, tom, tomDetail, userList, userListOf } from "./testUsers";
 
@@ -132,7 +133,19 @@ describe("UsersScreen", () => {
     const panel = await screen.findByRole("region", { name: "Tom Okafor" });
     await user.click(within(panel).getByRole("tab", { name: /Sign-ins/ }));
 
-    expect(within(panel).getByRole("img", { name: "Last 14 days: 2 signed in, 64 failed" })).toBeVisible();
+    expect(
+      within(panel).getByRole("application", { name: /^Last 14 days: 2 signed in, 64 failed/ }),
+    ).toBeInTheDocument();
+    // A day without attempts stands for nothing more; a day with some shows them in the list below.
+    const days = within(panel).getAllByRole("button", { name: /Click to show its attempts in the list below$/ });
+    expect(days).toHaveLength(2);
+    expect(days[1]).toHaveAccessibleName(/1 signed in, 64 failed/);
+
+    await user.click(days[1] as HTMLElement);
+    const first = within(within(panel).getByRole("list", { name: "Latest sign-ins" })).getAllByRole("listitem")[0];
+    expect(first).toHaveFocus();
+    expect(first).toHaveClass("pulse-once");
+    expectNoDeadMarks(panel);
   });
 
   it("asks the server for the people without a second factor and lists its answer", async () => {

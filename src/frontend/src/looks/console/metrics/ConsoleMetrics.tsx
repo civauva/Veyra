@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useLocation, useSearchParams } from "react-router";
 
 import { rulePath } from "../../../alerts/rulePath";
 import { containerPath, databasePath, engineName } from "../../../alerts/ruleWords";
@@ -7,6 +7,7 @@ import type { MetricChart, MetricRange, MetricsOverview } from "../../../api/typ
 import { useShell } from "../../../app/shellContext";
 import { showPart } from "../../../metrics/database/drill";
 import { LineChart } from "../../../metrics/LineChart";
+import { metricChartLeads } from "../../../metrics/metricLeads";
 import { unitFormat } from "../../../metrics/MetricBrowser";
 import {
   formatAmount,
@@ -17,7 +18,12 @@ import {
   formatShare,
 } from "../../../metrics/metricFormat";
 import { rangeOf } from "../../../metrics/metricRange";
-import { metricShows, useMetricExplorer, type MetricExplorer } from "../../../metrics/useMetricExplorer";
+import {
+  metricShows,
+  useMetricExplorer,
+  type MetricExplorer,
+  type MetricScope,
+} from "../../../metrics/useMetricExplorer";
 import { useMetricsOverview } from "../../../metrics/useMetricsOverview";
 import { HelpTip } from "../../../ui/HelpTip";
 import { partOfVeyraWords } from "../../../ui/hidden";
@@ -26,7 +32,11 @@ import { ScreenBar } from "../../../ui/ScreenBar";
 import { useViewMode } from "../../../ui/ViewToggle";
 import { ConsoleIcon } from "../ConsoleIcon";
 import { SqlFigure } from "../database/sqlParts";
+import { BusyBox } from "../../../ui/BusyBox";
 import "./consoleMetrics.css";
+import { exploreWith } from "../../../explore/exploreAddress";
+import { termText } from "../../../logs/queryText";
+import { carryTime } from "../../../time/carryTime";
 
 /** The colours of the chart's lines in Console, in the order the server sends the lines. */
 const lineColors = [
@@ -40,13 +50,24 @@ const lineColors = [
   "var(--faint)",
 ];
 
+/** Props for {@link ConsoleMetrics}. */
+export interface ConsoleMetricsProps {
+  /** Whether Explore draws the bar, the heading, and the query around it; false for a screen of its own. */
+  embedded?: boolean;
+  /** What Explore's query keeps the metrics to; null outside Explore, or when the query names none. */
+  scope?: MetricScope | null;
+}
+
 /**
  * Console's Metrics (VEY-79, ADR 0029): the Overview of every host, service, database server, and container that sends
  * metrics, and the Explorer of every metric name: the server finds and ranks the names, charts the chosen one with what
  * to show, its split, and the service and host it keeps to, and works out each line's latest, average, and highest
- * value. Every choice lives in the address. The time range is the top bar's.
+ * value. Every choice lives in the address. The time range is the top bar's. Inside Explore (ADR 0058) it leaves its
+ * bar and heading to Explore, and keeps to what Explore's query names.
+ *
+ * @param props - Whether it sits inside Explore, and what Explore's query keeps it to.
  */
-export function ConsoleMetrics() {
+export function ConsoleMetrics({ embedded = false, scope = null }: ConsoleMetricsProps) {
   const [params, setParams] = useSearchParams();
   const range = rangeOf(params);
   const explorer = params.get("tab") === "all";
@@ -60,7 +81,7 @@ export function ConsoleMetrics() {
     if (all) {
       next.set("tab", "all");
     } else {
-      for (const key of ["tab", "metric", "show", "split", "service", "host", "q"]) {
+      for (const key of ["tab", "metric", "show", "split", "service", "host", "find"]) {
         next.delete(key);
       }
     }
@@ -69,11 +90,11 @@ export function ConsoleMetrics() {
   }
 
   return (
-    <main className="cn-screen sq mx">
-      <ScreenBar trail={[{ label: "Metrics" }]} view />
-      <div className="cn-head">
+    <MetricsFrame embedded={embedded}>
+      {!embedded && <ScreenBar trail={[{ label: "Metrics" }]} view />}
+      <div className={embedded ? "cn-head mx-embedded-head" : "cn-head"}>
         <div>
-          <h1>Metrics</h1>
+          {!embedded && <h1>Metrics</h1>}
           <p>
             {explorer
               ? "Every metric Veyra receives. Pick one, choose what to show, and split it by an attribute."
@@ -105,8 +126,28 @@ export function ConsoleMetrics() {
         </div>
       )}
 
-      {explorer ? <Explorer range={range} /> : <Overview range={range} advanced={advanced} />}
-    </main>
+      {explorer ? (
+        <Explorer range={range} scope={scope} />
+      ) : (
+        <Overview range={range} advanced={advanced} scope={scope} />
+      )}
+    </MetricsFrame>
+  );
+}
+
+/**
+ * The screen around the metrics: a screen of its own, or a part of Explore's.
+ *
+ * @param props.embedded - Whether it sits inside Explore.
+ * @param props.children - The metrics.
+ */
+function MetricsFrame({ embedded, children }: { embedded: boolean; children: ReactNode }) {
+  return embedded ? (
+    <section className="sq mx" aria-label="Metrics">
+      {children}
+    </section>
+  ) : (
+    <main className="cn-screen sq mx">{children}</main>
   );
 }
 
@@ -116,15 +157,25 @@ interface OverviewProps {
   range: MetricRange;
   /** Whether the Advanced view is on, which adds the usage figures. */
   advanced: boolean;
+  /** What Explore's query keeps the metrics to, or null. */
+  scope: MetricScope | null;
 }
 
 /** The figures, the search, and a table per kind of block, as the server found and counted them. */
-function Overview({ range, advanced }: OverviewProps) {
+function Overview({ range, advanced, scope }: OverviewProps) {
   const admin = useIsAdmin();
   const [params, setParams] = useSearchParams();
-  const search = params.get("search") ?? "";
+  // A service or host Explore's query names keeps the cards to exactly it, on the server; the find box then shows the
+  // query's words instead of its own (ADR 0058).
+  const named = scope?.service ?? scope?.host ?? null;
+  const search = named === null ? (params.get("search") ?? "") : "";
   const { status } = useShell();
-  const { data, error } = useMetricsOverview(range, search, status.environment);
+  const { data, error } = useMetricsOverview(
+    range,
+    search,
+    scope?.environment ?? status.environment,
+    scope ? { service: scope.service, host: scope.host } : null,
+  );
 
   function find(words: string) {
     const next = new URLSearchParams(params);
@@ -152,12 +203,14 @@ function Overview({ range, advanced }: OverviewProps) {
           className="cn-find"
           aria-label="Find a host or service"
           placeholder="Find a host or service"
-          value={search}
+          value={named ?? search}
+          readOnly={named !== null}
+          title={named !== null ? "From the query" : undefined}
           onChange={(event) => find(event.target.value)}
         />
       </div>
       {!data ? (
-        !error && <p className="cn-empty">Reading the metrics…</p>
+        !error && <BusyBox message="Reading the metrics…" />
       ) : !data.summary.anySent ? (
         <p className="cn-empty">
           No metrics yet. Point the OpenTelemetry SDK of a service, or a Collector with the hostmetrics receiver, at
@@ -258,6 +311,7 @@ function leftOut(value: number | null, help: string): string {
 }
 
 function OverviewTables({ overview, search }: { overview: MetricsOverview; search: string }) {
+  const [params] = useSearchParams();
   const { hosts, services, databases, containers } = overview;
 
   if (hosts.length + services.length + databases.length + containers.length === 0) {
@@ -276,7 +330,7 @@ function OverviewTables({ overview, search }: { overview: MetricsOverview; searc
           {hosts.map((host) => (
             <tr key={host.name}>
               <td>
-                <Link className="cn-table-name" to={`/metrics/hosts/${encodeURIComponent(host.name)}`}>
+                <Link className="cn-table-name" to={`/hosts/${encodeURIComponent(host.name)}`}>
                   {host.name}
                 </Link>
                 <span className="cn-table-sub">{host.os ?? host.environment ?? "—"}</span>
@@ -313,7 +367,7 @@ function OverviewTables({ overview, search }: { overview: MetricsOverview; searc
           {services.map((service) => (
             <tr key={`${service.name}-${service.environment ?? ""}`}>
               <td>
-                <Link className="cn-table-name" to={`/metrics/services/${encodeURIComponent(service.name)}`}>
+                <Link className="cn-table-name" to={`/services/${encodeURIComponent(service.name)}`}>
                   {service.name}
                 </Link>
                 <span className="cn-table-sub">{service.runtime ?? service.environment ?? "—"}</span>
@@ -323,7 +377,10 @@ function OverviewTables({ overview, search }: { overview: MetricsOverview; searc
               <td className={(service.serverErrorRatio ?? 0) > 0.01 ? "num cn-bad" : "num"}>
                 <Link
                   className="mx-cell-link"
-                  to={`/traces?${new URLSearchParams({ service: service.name, show: "failed" }).toString()}`}
+                  to={carryTime(
+                    exploreWith("traces", { q: termText("service", service.name), show: "failed" }),
+                    params,
+                  )}
                 >
                   {formatShare(service.serverErrorRatio)}
                 </Link>
@@ -351,15 +408,12 @@ function OverviewTables({ overview, search }: { overview: MetricsOverview; searc
               <td className="num">{formatRate(database.batchRequests ?? database.commitsPerSecond)}</td>
               <td className="num">{database.connections ?? "—"}</td>
               <td className={(database.blocked ?? 0) > 0 ? "num cn-bad" : "num"}>
-                <Link
-                  className="mx-cell-link"
-                  to={`${databasePath(`${database.engine} ${database.server}`)}?tab=blocking`}
-                >
+                <Link className="mx-cell-link" to={`${databasePath(`${database.engine} ${database.server}`)}/blocking`}>
                   {database.blocked ?? "—"}
                 </Link>
               </td>
               <td className={database.failedJobs > 0 ? "num cn-bad" : "num"}>
-                <Link className="mx-cell-link" to={`${databasePath(`${database.engine} ${database.server}`)}?tab=jobs`}>
+                <Link className="mx-cell-link" to={`${databasePath(`${database.engine} ${database.server}`)}/jobs`}>
                   {database.failedJobs}
                 </Link>
               </td>
@@ -452,8 +506,8 @@ function Table({ id, title, help, heads, children }: TableProps) {
 }
 
 /** The metric names beside the chosen metric's chart and its lines' figures. */
-function Explorer({ range }: { range: MetricRange }) {
-  const explorer = useMetricExplorer(range);
+function Explorer({ range, scope }: { range: MetricRange; scope: MetricScope | null }) {
+  const explorer = useMetricExplorer(range, scope);
   const { metric, names, chart } = explorer;
 
   return (
@@ -473,7 +527,7 @@ function Explorer({ range }: { range: MetricRange }) {
             aria-label="Find a metric"
             placeholder="Find a metric, for example http"
             value={explorer.search}
-            onChange={(event) => explorer.update({ q: event.target.value })}
+            onChange={(event) => explorer.update({ find: event.target.value })}
           />
         </div>
         <ul className="mx-name-list" aria-label="Metric names">
@@ -526,6 +580,9 @@ interface ChartPanelsProps {
 /** The choices of the chart, the chart with its legend, and the table of its lines with their figures. */
 function ChartPanels({ chart, explorer }: ChartPanelsProps) {
   const format = unitFormat(chart.unit, chart.show);
+  const [params] = useSearchParams();
+  const { pathname } = useLocation();
+  const leads = metricChartLeads(pathname, params, chart);
   const sources = explorer.selected?.sources ?? [];
   const bucket =
     chart.bucketSeconds >= 60 ? `${Math.round(chart.bucketSeconds / 60)}-minute` : `${chart.bucketSeconds}-second`;
@@ -594,7 +651,12 @@ function ChartPanels({ chart, explorer }: ChartPanelsProps) {
             title={`${chart.name} ${chart.show}`}
             height={260}
             format={format}
-            series={chart.lines.map((line, index) => ({ line, color: lineColors[index % lineColors.length] ?? "" }))}
+            series={chart.lines.map((line, index) => ({
+              line,
+              color: lineColors[index % lineColors.length] ?? "",
+              lead: leads.line(line.label),
+            }))}
+            moment={leads.moment}
           />
         </div>
       </section>

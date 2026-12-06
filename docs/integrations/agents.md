@@ -63,9 +63,24 @@ The machine needs outbound HTTPS to Veyra and to `github.com`, and access to its
 Running the installer again with a new code reinstalls the agent in place: it gets a new key and the old one is
 revoked. Files downloaded before are used again when they still match.
 
+### Keep an agent's version current
+
+Each Veyra release names the version of the Collector and the supervisor it installs and tests. The programs already
+on a machine stay at the version they were installed with, so after a release raises it, an agent's card on
+**Settings → Agents** says **Outdated** with both versions, for example "version 0.139.0, Veyra expects 0.140.0".
+To update it, press **New code** on its card and run the install line on its machine again: it installs the
+expected version in place, its settings and database servers stay, and it gets a new key.
+
+An agent **newer** than Veyra expects says so too; this happens after Veyra was rolled back to an earlier release, and
+installing it again the same way brings it back to the version Veyra tests.
+
+The built-in agent's version moves with Veyra's containers, so it should never be outdated. If its card says so,
+deploy Veyra again so its agent container is rebuilt with it.
+
 ### Change or remove an agent
 
-- **New code** on an agent that never connected, or went offline, installs it again, on the same machine or another.
+- **New code** on an agent that never connected, went offline, or runs another version than Veyra expects, installs
+  it again, on the same machine or another.
 - **Remove** revokes the agent's key, so it can no longer connect or send. An agent that still reads database servers
   cannot be removed; give them to another agent first. Then uninstall it on its machine:
 

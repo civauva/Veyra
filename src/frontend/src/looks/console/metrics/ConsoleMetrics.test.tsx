@@ -6,6 +6,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as client from "../../../api/client";
 import { api } from "../../../api/client";
 import { durationChart, names, overviewWithDatabase } from "../../../metrics/testMetrics";
+import type { MetricScope } from "../../../metrics/useMetricExplorer";
+import { expectNoDeadMarks } from "../../../ui/instruments";
 import { ConsoleMetrics } from "./ConsoleMetrics";
 
 vi.mock("../../../api/client", async (importOriginal) => {
@@ -21,7 +23,7 @@ function Address() {
   return <output aria-label="Address">{location.search}</output>;
 }
 
-function renderAt(path: string) {
+function renderAt(path: string, scope: MetricScope | null = null) {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
@@ -29,7 +31,7 @@ function renderAt(path: string) {
           path="/metrics"
           element={
             <>
-              <ConsoleMetrics />
+              <ConsoleMetrics embedded={scope !== null} scope={scope} />
               <Address />
             </>
           }
@@ -75,6 +77,30 @@ describe("ConsoleMetrics", () => {
     );
   });
 
+  it("ConsoleMetrics_ExploreScope_SendsTheExactServiceHostAndEnvironmentToTheOverview", async () => {
+    renderAt("/metrics", { service: "orders", host: "web-01", environment: "staging" });
+
+    await waitFor(() =>
+      expect(api.metricsOverview).toHaveBeenLastCalledWith(
+        "24h",
+        { search: "", environment: "staging", service: "orders", host: "web-01" },
+        expect.anything(),
+      ),
+    );
+  });
+
+  it("ConsoleMetrics_ExploreScope_SendsTheEnvironmentToTheNamesAndTheChart", async () => {
+    renderAt(explorer, { service: null, host: null, environment: "staging" });
+
+    await waitFor(() =>
+      expect(api.metricChart).toHaveBeenLastCalledWith(
+        expect.objectContaining({ environment: "staging" }),
+        expect.anything(),
+      ),
+    );
+    expect(api.metricNames).toHaveBeenLastCalledWith("", "24h", "staging", expect.anything());
+  });
+
   it("ConsoleMetrics_Explorer_ShowsTheChartAndEachLinesFiguresFromTheServer", async () => {
     renderAt(explorer);
 
@@ -111,5 +137,42 @@ describe("ConsoleMetrics", () => {
     await user.click(await screen.findByRole("button", { name: "p99" }));
 
     expect(screen.getByRole("status", { name: "Address" })).toHaveTextContent("show=p99");
+  });
+
+  it("ConsoleMetrics_Chart_AMomentZoomsToItsStepAndALegendEntryShowsOnlyItsService", async () => {
+    const user = userEvent.setup();
+    const { container } = renderAt(`${explorer}&range=24h`);
+
+    const chart = await screen.findByRole("application", { name: /^http.server.request.duration p95: use the arrow/ });
+    expectNoDeadMarks(container);
+
+    // A legend entry shows only its line: the chart kept to that service, with the rest of the view (ADR 0058).
+    const entry = screen.getByRole("link", { name: /^checkout-web .*Click to show only it$/ });
+    const href = entry.getAttribute("href") ?? "";
+    const kept = new URLSearchParams(href.slice(href.indexOf("?") + 1));
+    expect(href.startsWith("/metrics?")).toBe(true);
+    expect(kept.get("service")).toBe("checkout-web");
+    expect(kept.get("split")).toBeNull();
+    expect(kept.get("metric")).toBe("http.server.request.duration");
+    expect(kept.get("range")).toBe("24h");
+
+    // A moment zooms to its step, keeping the metric and what it shows.
+    chart.focus();
+    await user.keyboard("{Home}");
+    expect(within(chart).getByRole("status")).toHaveTextContent("Click to zoom to this step");
+    await user.keyboard("{Enter}");
+    const address = new URLSearchParams(screen.getByRole("status", { name: "Address" }).textContent ?? "");
+    expect(address.get("from")).toBe(durationChart.lines[0]?.points[0]?.at);
+    expect(address.get("range")).toBeNull();
+    expect(address.get("metric")).toBe("http.server.request.duration");
+    expect(address.get("split")).toBe("service.name");
+  });
+
+  it("ConsoleMetrics_SplitTheReadCannotKeepTo_LeavesTheLegendPlain", async () => {
+    vi.mocked(api.metricChart).mockResolvedValue({ ...durationChart, split: "http.route" });
+    renderAt(explorer.replace("service.name", "http.route"));
+
+    await screen.findByRole("application", { name: /^http.server.request.duration p95/ });
+    expect(screen.queryByRole("link", { name: /Click to show only it$/ })).not.toBeInTheDocument();
   });
 });

@@ -1,0 +1,194 @@
+/* ---- A thing's header (VEY-192): every kind wears the SQL Server's card of VEY-88, in every look ---- */
+
+.thing-hero {
+  --hero-glow: var(--accent);
+  position: relative;
+  /* A page that lays its parts out as a flexible column must not squeeze the card: its overflow is hidden. */
+  flex: none;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 22px;
+  padding: 14px 20px 14px 14px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background:
+    radial-gradient(260px 160px at 70px 60%, color-mix(in srgb, var(--hero-glow) 14%, transparent), transparent 70%),
+    var(--panel);
+}
+
+/* The glow behind the picture takes the state's colour, as the picture's seams do. */
+.thing-hero.warn {
+  --hero-glow: var(--warning-fg);
+}
+
+.thing-hero.bad {
+  --hero-glow: var(--error-fg);
+}
+
+.thing-hero-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.thing-hero h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.3px;
+  overflow-wrap: anywhere;
+}
+
+.thing-hero-text > p {
+  margin: 6px 0 0;
+}
+
+.thing-hero-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 9px;
+  border-radius: 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.thing-hero-state.ok {
+  background: var(--ok-bg);
+  color: var(--ok-fg);
+}
+
+.thing-hero-state.warn {
+  background: var(--warning-bg);
+  color: var(--warning-fg);
+}
+
+.thing-hero-state.bad {
+  background: var(--error-bg);
+  color: var(--error-fg);
+}
+
+.thing-hero-state.run {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+}
+
+.thing-hero-state.off {
+  background: var(--chip);
+  color: var(--muted);
+}
+
+a.thing-hero-state:hover {
+  text-decoration: underline;
+}
+
+.thing-hero-facts {
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+  gap: 7px 28px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.thing-hero-facts li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.thing-hero-facts svg {
+  flex: none;
+  color: var(--accent);
+}
+
+.thing-hero-facts a {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* The pin and the kind's actions share the card's right column (ADR 0058). */
+.thing-hero-actions {
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.thing-hero-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 13px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--fg);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.thing-hero-action:hover {
+  border-color: var(--accent);
+}
+
+.thing-hero-action.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-weight: 600;
+}
+
+.thing-hero-action:focus-visible,
+.thing-hero-state:focus-visible,
+.thing-hero-facts a:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Beside the picture and the actions a tablet has room for one column of facts. */
+@media (max-width: 1023px) {
+  .thing-hero-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* On a phone the actions take their own row under the card, and the picture shrinks. */
+@media (max-width: 719px) {
+  .thing-hero {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: 12px;
+  }
+
+  .thing-hero > svg {
+    width: 64px;
+    height: 86px;
+  }
+
+  .thing-hero h1 {
+    font-size: 20px;
+  }
+
+  .thing-hero-actions {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+}

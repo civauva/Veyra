@@ -66,7 +66,7 @@ beforeEach(() => {
 
 describe("Services", () => {
   it("ServicesScreen_Header_ShowsTheServersFiguresAndChanges", async () => {
-    renderAt("/resources/services", <ServicesScreen />);
+    renderAt("/services", <ServicesScreen />);
 
     const figures = await screen.findByRole("region", { name: "Figures" });
     expect(await within(figures).findByText("1.24M")).toBeVisible();
@@ -79,20 +79,29 @@ describe("Services", () => {
     vi.mocked(api.resourceServices).mockResolvedValue(
       servicesPage([service("CustomerSync", "Warning"), service("Import.Worker", "Ok", true)]),
     );
-    renderAt("/resources/services", <ServicesScreen />);
+    renderAt("/services", <ServicesScreen />);
 
     expect(await screen.findByText("Import.Worker")).toBeVisible();
     const rows = screen.getAllByRole("row");
     expect(rows[1]).toHaveTextContent("CustomerSync");
     expect(rows[2]).toHaveTextContent("Silent");
+    expect(screen.getByRole("link", { name: "CustomerSync" })).toHaveAttribute("href", "/services/CustomerSync");
+  });
+
+  it("ServicesScreen_RequestsLine_OpensTheServiceKeepingTheRange", async () => {
+    renderAt("/services?range=6h", <ServicesScreen />);
+
+    const line = await screen.findByRole("link", { name: /^Requests of CustomerSync: latest 5\/min/ });
+    expect(line).toHaveAttribute("data-mark", "spark");
+    expect(line).toHaveAttribute("href", "/services/CustomerSync?range=6h");
     expect(screen.getByRole("link", { name: "CustomerSync" })).toHaveAttribute(
       "href",
-      "/metrics/services/CustomerSync",
+      "/services/CustomerSync?range=6h",
     );
   });
 
   it("ServicesScreen_Filter_AsksTheServerWithIt", async () => {
-    renderAt("/resources/services", <ServicesScreen />);
+    renderAt("/services", <ServicesScreen />);
     await screen.findByText("CustomerSync");
 
     await userEvent.selectOptions(screen.getByRole("combobox", { name: /Health/ }), "warning");
@@ -110,7 +119,7 @@ describe("Services", () => {
           : servicesPage([service("CustomerSync", "Warning")], "page-2"),
       ),
     );
-    renderAt("/resources/services", <ServicesScreen />);
+    renderAt("/services", <ServicesScreen />);
 
     await userEvent.click(await screen.findByRole("button", { name: "Load more" }));
 
@@ -152,7 +161,7 @@ describe("Hosts and databases", () => {
       total: 2,
       next: null,
     });
-    renderAt("/resources/hosts", <HostsScreen />);
+    renderAt("/hosts", <HostsScreen />);
 
     expect(await screen.findByText("branch-01")).toBeVisible();
     expect(screen.getByText("Silent", { selector: ".rs-pill" })).toBeVisible();
@@ -191,12 +200,12 @@ describe("Hosts and databases", () => {
       total: 1,
       next: null,
     });
-    renderAt("/resources/databases", <DatabasesScreen />);
+    renderAt("/databases", <DatabasesScreen />);
 
     expect(await screen.findByText("Reporting on SQL-PROD-01")).toBeVisible();
     expect(screen.getByRole("link", { name: "SQL-PROD-01" })).toHaveAttribute(
       "href",
-      "/metrics/databases/microsoft.sql_server/SQL-PROD-01",
+      "/databases/microsoft.sql_server/SQL-PROD-01",
     );
     expect(screen.getByText(/1 late/)).toHaveClass("rs-bad");
   });

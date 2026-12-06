@@ -20,6 +20,25 @@ describe("the text of a log query (ADR 0024)", () => {
     expect(termText("text", "timed out")).toBe('"timed out"');
   });
 
+  it("termText_WordThatReadsAsAnotherTerm_IsQuoted", () => {
+    // Unquoted, these would be an attribute, a level, a joint the server refuses, or a broken quote.
+    expect(termText("text", "status:500")).toBe('"status:500"');
+    expect(termText("text", "level>=error")).toBe('"level>=error"');
+    expect(termText("text", "a<=b")).toBe('"a<=b"');
+    expect(termText("text", "(retry)")).toBe('"(retry)"');
+    expect(termText("text", "AND")).toBe('"AND"');
+    expect(termText("text", "OR")).toBe('"OR"');
+    expect(termText("text", "NOT")).toBe('"NOT"');
+    expect(termText("text", 'a"b')).toBe('"a\\"b"');
+    expect(termText("text", "C:\\temp")).toBe('"C:\\\\temp"');
+  });
+
+  it("termText_PlainWord_StaysAsItIs", () => {
+    expect(termText("text", "timeout")).toBe("timeout");
+    expect(termText("text", "or")).toBe("or");
+    expect(termText("text", "https//x")).toBe("https//x");
+  });
+
   it("addTerm_EmptyQuery_IsTheTerm", () => {
     expect(addTerm("  ", "host:web-01")).toBe("host:web-01");
   });

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Veyra.Agents.Agents;
 using Veyra.Agents.Enrollment;
+using Veyra.Agents.Install;
 using Veyra.Core.Security;
 
 namespace Veyra.Agents.Api;
@@ -186,6 +187,8 @@ public sealed class AgentsController : ControllerBase
             Iis = view.Agent.Watch.Iis,
             Docker = view.Agent.Watch.Docker,
             HostEnvironment = view.Agent.Watch.Environment,
+            ExpectedVersion = AgentRelease.Version,
+            VersionState = AgentVersions.Of(report.Version, AgentRelease.Version),
         };
     }
 }

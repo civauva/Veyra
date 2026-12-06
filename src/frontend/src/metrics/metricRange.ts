@@ -1,5 +1,6 @@
 import { rangeParams } from "../api/client";
 import type { MetricPreset, MetricRange } from "../api/types";
+import { presetLengthMs, presetWindow } from "../time/presets";
 import { zoneParts } from "../time/zone";
 
 /*
@@ -145,7 +146,40 @@ export function parentCrumbs(
   }
 
   return [
-    { label: "Metrics", to: `/metrics?${rangeSearch(range)}` },
-    { label, to: `/metrics?${rangeSearch(range)}#${anchor}` },
+    { label: "Metrics", to: `/explore/metrics?${rangeSearch(range)}` },
+    { label, to: `/explore/metrics?${rangeSearch(range)}#${anchor}` },
   ];
+}
+
+/**
+ * How long a range is.
+ *
+ * @param range - A preset, or a window written `from~to`.
+ * @returns The length in milliseconds.
+ */
+export function rangeLengthMs(range: MetricRange): number {
+  const split = range.indexOf("~");
+
+  if (split < 0) {
+    return presetLengthMs[range as MetricPreset] ?? presetLengthMs["24h"];
+  }
+
+  return Math.max(0, Date.parse(range.slice(split + 1)) - Date.parse(range.slice(0, split)));
+}
+
+/**
+ * The instants a range spans: a preset ends now.
+ *
+ * @param range - The range.
+ * @param now - The time now, in milliseconds.
+ * @returns Its start and end, as ISO instants.
+ */
+export function rangeWindow(range: MetricRange, now: number): { from: string; to: string } {
+  const split = range.indexOf("~");
+
+  if (split >= 0) {
+    return { from: range.slice(0, split), to: range.slice(split + 1) };
+  }
+
+  return presetWindow(isPreset(range) ? range : "24h", now);
 }

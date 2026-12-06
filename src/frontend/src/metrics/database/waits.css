@@ -1,0 +1,257 @@
+/*
+ * A SQL Server's Waits area (ADR 0058, sketch a4 of VEY-181): Simple's card of words, figures, and a short list, then
+ * Advanced's heat map and statements under a divider. The instruments draw themselves; this places them.
+ */
+
+.wt {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.wt-card {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: min(14px, var(--radius-tile, 14px));
+  background: var(--panel);
+}
+
+.wt-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wt-head h2 {
+  margin: 0;
+  color: var(--fg);
+  font-size: 16px;
+}
+
+/* Sentences keep a readable line length; the instruments use the whole width (ADR 0058, full page). */
+.wt-sentence {
+  max-width: 110ch;
+  margin: 0;
+  color: var(--fg);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.wt-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wt-figure {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.wt-figure:hover {
+  border-color: var(--accent);
+}
+
+/* The name's row sits above the link over the tile, so its question mark stays a button of its own. */
+.wt-figure-name {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+}
+
+.wt-figure .wt-figure-where {
+  color: var(--accent);
+  font-size: 12px;
+}
+
+.wt-figure-open {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.wt-figure-open:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.wt-figure small,
+.wt-figure span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.wt-figure b {
+  color: var(--fg);
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.wt-figure.warn b {
+  color: var(--warning-fg);
+}
+
+.wt-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wt-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(90px, auto);
+  gap: 12px;
+  align-items: baseline;
+  padding: 6px 2px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.wt-list-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.wt-list-name a {
+  color: var(--fg);
+}
+
+.wt-list-name a:hover {
+  color: var(--accent);
+}
+
+.wt-list b {
+  text-align: end;
+}
+
+.wt-list small {
+  color: var(--muted);
+  font-size: 12px;
+  text-align: end;
+}
+
+.wt-advanced {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.wt-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.wt-divider::before,
+.wt-divider::after {
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+  content: "";
+}
+
+.wt-divider span {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+}
+
+.wt-toggle {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.wt-toggle button {
+  padding: 3px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.wt-toggle button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.wt-toggle button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.wt-map {
+  min-width: 0;
+}
+
+.wt-statement {
+  display: grid;
+  min-width: 0;
+}
+
+.wt-statement code {
+  overflow: hidden;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wt-muted {
+  color: var(--faint);
+}
+
+.wt-plans {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.wt-plans.many a {
+  color: var(--error-fg);
+  font-weight: 700;
+}
+
+.wt-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--metric-violet) 14%, transparent);
+  color: var(--metric-violet);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.wt-badge.warning {
+  background: color-mix(in srgb, var(--warning-fg) 16%, transparent);
+  color: var(--warning-fg);
+}

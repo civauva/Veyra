@@ -10,15 +10,15 @@ import { answerApi } from "./api";
 test.describe("Drill-in (VEY-83)", () => {
   test("opens a database server's tabs from the Databases figures and cells", async ({ page }) => {
     await answerApi(page, { look: "console" });
-    await page.goto("/resources/databases?range=7d");
+    await page.goto("/databases?range=7d");
     const figures = page.getByRole("region", { name: "Figures" });
 
     await figures.getByRole("link", { name: "Backups late" }).click();
-    await expect(page).toHaveURL(/\/metrics\/databases\/[^/]+\/[^/?]+\?tab=backups&range=7d$/);
+    await expect(page).toHaveURL(/\/databases\/[^/]+\/[^/?]+\/backups\?range=7d$/);
 
     await page.goto("/resources/databases");
     await figures.locator(".rs-figure", { hasText: "Blocking now" }).locator(".rs-figure-value").click({ force: true });
-    await expect(page).toHaveURL(/\?tab=blocking$/);
+    await expect(page).toHaveURL(/\/blocking$/);
   });
 
   test("opens the Overview at its databases, scrolled to and pulsing", async ({ page }) => {
@@ -35,7 +35,7 @@ test.describe("Drill-in (VEY-83)", () => {
 
   test("leads a late backup to what it means and how to fix it", async ({ page }) => {
     await answerApi(page, { look: "console" });
-    await page.goto("/metrics/databases/microsoft.sql_server/sql-prod-01?tab=backups");
+    await page.goto("/databases/microsoft.sql_server/sql-prod-01?tab=backups");
     const freshness = page.getByRole("region", { name: "Backup freshness" });
 
     await freshness

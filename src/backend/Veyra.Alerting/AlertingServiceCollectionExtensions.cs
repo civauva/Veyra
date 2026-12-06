@@ -12,6 +12,7 @@ using Veyra.Alerting.ErrorRates;
 using Veyra.Alerting.Ignores;
 using Veyra.Alerting.Incidents;
 using Veyra.Alerting.Issues;
+using Veyra.Alerting.Jobs;
 using Veyra.Alerting.MetricRules;
 using Veyra.Alerting.Notifications;
 using Veyra.Alerting.NPlusOne;
@@ -88,6 +89,7 @@ public static class AlertingServiceCollectionExtensions
         services.AddSingleton<NPlusOneFindingStore>();
         services.AddSingleton<NPlusOneEvaluator>();
         services.AddSingleton<IssueAlertEvaluator>();
+        services.AddSingleton<JobFailedEvaluator>();
         services.AddSingleton<AlertRuleRun>();
         services.AddSingleton<AlertDetailsBuilder>();
         services.AddHostedService<AlertEvaluation>();

@@ -12,9 +12,11 @@ async function scrollsSideways(page: Page): Promise<boolean> {
 test.describe("Simple view", () => {
   test("shows a host's fundamentals and switches to every panel", async ({ page }) => {
     await answerApi(page, { look: "forecast", view: "simple" });
-    await page.goto("/metrics/hosts/web-01");
-
+    await page.goto("/hosts/web-01");
     await expect(page.getByRole("region", { name: "Now" })).toBeVisible();
+
+    // CPU, memory, disks, and network are the host's Resources (ADR 0058).
+    await page.getByRole("navigation", { name: "Areas" }).getByRole("link", { name: "Resources" }).click();
     await expect(page.getByRole("region", { name: "Disks" })).toBeVisible();
     await expect(page.getByRole("region", { name: "Network" })).toBeHidden();
     expect(await scrollsSideways(page)).toBe(false);
@@ -22,30 +24,30 @@ test.describe("Simple view", () => {
     await page.getByRole("group", { name: "View" }).getByRole("button", { name: "Advanced" }).click();
 
     await expect(page.getByRole("region", { name: "Network" })).toBeVisible();
-    await expect(page.getByRole("region", { name: "Now" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Disks" })).toBeVisible();
   });
 
   test("lists a host's programs by memory, five in Simple and every one in Advanced (VEY-107)", async ({ page }) => {
     await answerApi(page, { look: "forecast", view: "simple" });
-    await page.goto("/metrics/hosts/web-01");
+    await page.goto("/hosts/web-01/programs");
 
     const programs = page.getByRole("region", { name: "Programs by memory" });
-    await expect(programs.getByRole("row", { name: /chrome \(31\)/ })).toContainText("+1.9 GB");
-    // Five programs, whether the table keeps its head row or, on a phone, lays rows out as cards.
-    await expect(programs.getByRole("row").filter({ has: page.getByRole("rowheader") })).toHaveCount(5);
+    // Five programs as bars, the server's short list, each with its CPU and how much it grew.
+    await expect(programs).toContainText("+1.9 GB in the range");
+    await expect(programs.locator("[data-mark=bar]")).toHaveCount(5);
     expect(await scrollsSideways(page)).toBe(false);
 
     await page.getByRole("group", { name: "View" }).getByRole("button", { name: "Advanced" }).click();
 
     await expect(programs.getByText("Everything else (14 programs)")).toBeVisible();
-    await programs.getByRole("button", { name: "chrome" }).click();
+    await programs.getByRole("link", { name: /^chrome \(31\)/ }).click();
     await expect(programs.getByRole("img", { name: /chrome: CPU/ })).toBeVisible();
     expect(await scrollsSideways(page)).toBe(false);
   });
 
   test("keeps the Log Explorer to its fundamentals", async ({ page }, testInfo) => {
     await answerApi(page, { look: "forecast", view: "simple" });
-    await page.goto("/logs");
+    await page.goto("/explore/logs");
 
     if (testInfo.project.name === "phone") {
       await page.getByRole("button", { name: /^Filters/ }).click();
@@ -79,4 +81,22 @@ test.describe("Simple view", () => {
     await expect(page.getByRole("region", { name: "Timeline" })).toBeHidden();
     expect(await scrollsSideways(page)).toBe(false);
   });
+});
+
+/** Every kind's header (VEY-192): the same card everywhere, never squeezed by the page around it. */
+test.describe("A thing's header", () => {
+  for (const look of ["console", "forecast"] as const) {
+    test(`shows the host's card whole, with its pill, facts, and actions, in ${look}`, async ({ page }) => {
+      await answerApi(page, { look, view: "simple" });
+      await page.goto("/hosts/web-01");
+
+      const hero = page.locator(".thing-hero");
+      await expect(page.getByRole("heading", { level: 1, name: "web-01" })).toBeVisible();
+      await expect(hero.getByRole("list", { name: "Facts" })).toContainText("Ubuntu");
+      await expect(hero.getByRole("group", { name: "Actions" }).getByRole("link", { name: "Open logs" })).toBeVisible();
+      // A page that lays its parts out as a flexible column once squeezed the card to a sliver.
+      expect((await hero.boundingBox())?.height ?? 0).toBeGreaterThan(90);
+      expect(await scrollsSideways(page)).toBe(false);
+    });
+  }
 });

@@ -26,6 +26,24 @@ describe("groupAttributes", () => {
     expect(groups.map((group) => group.open)).toEqual([true, true, true, false, false, false]);
   });
 
+  it("groupAttributes_ErrorType_IsAnErrorNotAnException", () => {
+    // OpenTelemetry sets error.type to the status code of any failed call, such as 400; only exception.* is an
+    // exception (VEY-177).
+    const groups = groupAttributes({
+      "error.type": "400",
+      "exception.type": "System.TimeoutException",
+      "http.response.status_code": "400",
+    });
+
+    expect(groups.map((group) => group.label)).toEqual(["Request", "Exception", "Error"]);
+    expect(groups.find((group) => group.label === "Exception")?.entries.map((entry) => entry.key)).toEqual([
+      "exception.type",
+    ]);
+    expect(groups.find((group) => group.label === "Error")?.entries.map((entry) => [entry.label, entry.value])).toEqual(
+      [["type", "400"]],
+    );
+  });
+
   it("groupAttributes_LongValue_GetsALineOfItsOwn", () => {
     const [request] = groupAttributes({
       "http.route": "api/v1/Logistik/DeploymentWeek/DeploymentCalendarExportAll",

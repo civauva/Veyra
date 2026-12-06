@@ -9,6 +9,7 @@ import type { AlertListItem, AlertSummary } from "../api/types";
 import { App } from "../app/App";
 import { stormSnapshot } from "../home/testSnapshots";
 import { SessionProvider } from "../session/SessionProvider";
+import { expectNoDeadMarks } from "../ui/instruments";
 
 vi.mock("../api/client", async (importOriginal) => {
   const original = await importOriginal<typeof client>();
@@ -261,10 +262,98 @@ describe("AlertsScreen", () => {
     expect(screen.queryByRole("region", { name: /Weather log/ })).not.toBeInTheDocument();
   });
 
+  it("opens a day's alerts from its cell, asks the server for that day, and clears it with the chip (ADR 0058)", async () => {
+    const user = userEvent.setup();
+    renderAt("/alerts?state=open");
+
+    const log = await screen.findByRole("region", { name: "Weather log · last 30 days" });
+    const today = within(log).getByRole("link", { name: /^2026-11-10: 2 alerts, worst warning/ });
+    expect(today).toHaveAttribute("href", "/alerts?state=open&day=2026-11-10");
+    expect(within(log).getAllByRole("link")).toHaveLength(2);
+    expectNoDeadMarks(log);
+
+    await user.click(today);
+
+    await waitFor(() =>
+      expect(api.alerts).toHaveBeenLastCalledWith(
+        expect.objectContaining({ state: "open", day: "2026-11-10" }),
+        null,
+        expect.anything(),
+      ),
+    );
+    expect(within(log).getAllByRole("listitem")[29]).toHaveAttribute("aria-current", "date");
+
+    await user.click(screen.getByRole("button", { name: "Clear the pick Tue, Nov 10 · 2 opened that day" }));
+    await waitFor(() =>
+      expect(api.alerts).toHaveBeenLastCalledWith(
+        { days: 30, state: "open", rules: [], text: "", environment: null },
+        null,
+        expect.anything(),
+      ),
+    );
+  });
+
+  it("lists the alerts a count stands for, and leads each rule to its page", async () => {
+    const user = userEvent.setup();
+    renderAt("/alerts");
+
+    await user.click(await screen.findByRole("button", { name: "Open" }));
+    await waitFor(() =>
+      expect(api.alerts).toHaveBeenLastCalledWith(expect.objectContaining({ state: "open" }), null, expect.anything()),
+    );
+
+    const rules = screen.getByRole("complementary", { name: "Built-in rules" });
+    expect(within(rules).getByRole("link", { name: "Disk filling" })).toHaveAttribute(
+      "href",
+      "/alerts/rules/disk-filling",
+    );
+  });
+
+  it("asks the server for the newest five in the Simple view", async () => {
+    localStorage.setItem("veyra.view", "simple");
+    renderAt("/alerts");
+
+    await waitFor(() =>
+      expect(api.alerts).toHaveBeenCalledWith(expect.objectContaining({ limit: 5 }), null, expect.anything()),
+    );
+  });
+
   it("shows a rule filter that is in use, even in the Simple view", async () => {
     localStorage.setItem("veyra.view", "simple");
     renderAt("/alerts?rule=disk-space");
 
     expect(await screen.findByRole("group", { name: "Rules" })).toBeVisible();
+  });
+
+  it("clears the picked day when a figure is chosen, so the list is what the figure counts", async () => {
+    const user = userEvent.setup();
+    renderAt("/alerts?day=2026-11-10");
+    await waitFor(() =>
+      expect(api.alerts).toHaveBeenLastCalledWith(
+        expect.objectContaining({ day: "2026-11-10" }),
+        null,
+        expect.anything(),
+      ),
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Open" }));
+
+    await waitFor(() => expect(vi.mocked(api.alerts).mock.lastCall?.[0]).toMatchObject({ state: "open" }));
+    expect(vi.mocked(api.alerts).mock.lastCall?.[0]).not.toHaveProperty("day");
+    expect(screen.queryByRole("button", { name: /^Clear the pick/ })).not.toBeInTheDocument();
+  });
+
+  it("pages no further in the Simple view and offers the Advanced view for the rest", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("veyra.view", "simple");
+    vi.mocked(api.alerts).mockResolvedValue({ items: [errors, disk], next: "page-2" });
+    renderAt("/alerts");
+
+    const more = await screen.findByRole("button", { name: "All of them in the Advanced view" });
+    expect(screen.queryByRole("button", { name: "Show older alerts" })).not.toBeInTheDocument();
+
+    await user.click(more);
+
+    expect(await screen.findByRole("button", { name: "Show older alerts" })).toBeVisible();
   });
 });

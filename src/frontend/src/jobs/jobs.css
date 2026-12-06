@@ -67,6 +67,12 @@
   font-weight: 600;
 }
 
+.jobs-durations {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
 .jobs-list {
   display: grid;
   gap: 8px;

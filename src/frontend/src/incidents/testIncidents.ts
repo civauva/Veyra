@@ -1,4 +1,13 @@
-import type { AlertListItem, IncidentContext, IncidentDetails, IncidentItem } from "../api/types";
+import type {
+  AlertBlock,
+  HomeAlert,
+  AlertListItem,
+  IncidentContext,
+  IncidentDetails,
+  IncidentItem,
+  IncidentSummary,
+  IncidentThing,
+} from "../api/types";
 
 /*
  * An incident as the server answers it (ADR 0026), shaped after reference screenshot 7: a worker's error rate, its
@@ -222,3 +231,347 @@ export const incidentContext: IncidentContext = {
     },
   ],
 };
+
+/** INC-42's row and strip: the worker writes to pg-01, so pg-01 is the likely cause (ADR 0058). */
+export const incidentSummary: IncidentSummary = {
+  id: "inc-42",
+  key: "INC-42",
+  title: openIncident.title,
+  state: "open",
+  health: "Warning",
+  environment: "production",
+  openedAt: opened,
+  resolvedAt: null,
+  acknowledgedAt: null,
+  acknowledgedBy: null,
+  warnings: 1,
+  cautions: 1,
+  causeReason: "depended-on",
+  things: [
+    {
+      id: "database::postgresql pg-01",
+      kind: "database",
+      name: "postgresql pg-01",
+      label: "pg-01",
+      area: "now",
+      health: "Caution",
+      alerts: 1,
+      alertId: "alert-2",
+      rule: "db-connections",
+      severity: "Caution",
+      value: 0.94,
+      threshold: 0.9,
+      openedAt: "2026-11-26T14:33:40.000Z",
+      cause: true,
+      via: null,
+      dependedOnBy: 1,
+      opens: true,
+    },
+    {
+      id: "service:production:CustomerSync",
+      kind: "service",
+      name: "CustomerSync",
+      label: "CustomerSync",
+      area: "routes",
+      health: "Warning",
+      alerts: 1,
+      alertId: "alert-1",
+      rule: "error-rate",
+      severity: "Warning",
+      value: 0.084,
+      threshold: 0.05,
+      openedAt: opened,
+      cause: false,
+      via: "calls",
+      dependedOnBy: 0,
+      opens: true,
+    },
+  ],
+};
+
+/*
+ * Walkthrough 5 of VEY-181: sql-01 blocks, and orders-api and billing-api, which read from it, slow down. Three alerts
+ * of one incident, INC-51, Slow checkout.
+ */
+
+const checkoutOpened = "2026-11-07T07:12:00.000Z";
+
+const sql01: AlertBlock = {
+  kind: "database",
+  name: "microsoft.sql_server sql-01",
+  part: null,
+  id: "database:production/microsoft.sql_server sql-01",
+};
+const ordersApi: AlertBlock = { kind: "service", name: "orders-api", part: null, id: "service:production/orders-api" };
+const billingApi: AlertBlock = {
+  kind: "service",
+  name: "billing-api",
+  part: null,
+  id: "service:production/billing-api",
+};
+
+/** INC-51 as the list and the incident's read answer it. */
+export const checkoutIncident: IncidentItem = {
+  ...openIncident,
+  id: "inc-51",
+  number: 51,
+  key: "INC-51",
+  title: "orders-api answers slowly: p95 2.8 s",
+  openedAt: checkoutOpened,
+  alertCount: 3,
+  blocks: [ordersApi, sql01, billingApi],
+};
+
+/** One thing of INC-51. */
+function checkoutThing(
+  thing: Partial<IncidentThing> & Pick<IncidentThing, "id" | "kind" | "name" | "label">,
+): IncidentThing {
+  return {
+    area: "now",
+    health: "Warning",
+    alerts: 1,
+    alertId: `alert-${thing.label}`,
+    rule: "latency-p95",
+    severity: "Warning",
+    value: 2.8,
+    threshold: 1,
+    openedAt: checkoutOpened,
+    cause: false,
+    via: "calls",
+    dependedOnBy: 0,
+    opens: true,
+    ...thing,
+  };
+}
+
+/** INC-51's row and strip: sql-01 first, as both services call it. */
+export const checkoutSummary: IncidentSummary = {
+  id: "inc-51",
+  key: "INC-51",
+  title: checkoutIncident.title,
+  state: "open",
+  health: "Warning",
+  environment: "production",
+  openedAt: checkoutOpened,
+  resolvedAt: null,
+  acknowledgedAt: null,
+  acknowledgedBy: null,
+  warnings: 2,
+  cautions: 1,
+  causeReason: "depended-on",
+  things: [
+    checkoutThing({
+      id: "database::microsoft.sql_server sql-01",
+      kind: "database",
+      name: sql01.name,
+      label: "sql-01",
+      area: "blocking",
+      rule: "db-blocking",
+      value: 14,
+      threshold: 5,
+      openedAt: "2026-11-07T07:13:00.000Z",
+      cause: true,
+      via: null,
+      dependedOnBy: 2,
+    }),
+    checkoutThing({
+      id: "service:production:orders-api",
+      kind: "service",
+      name: "orders-api",
+      label: "orders-api",
+      area: "routes",
+    }),
+    checkoutThing({
+      id: "service:production:billing-api",
+      kind: "service",
+      name: "billing-api",
+      label: "billing-api",
+      area: "routes",
+      health: "Caution",
+      severity: "Caution",
+      value: 1.9,
+      openedAt: "2026-11-07T07:14:00.000Z",
+    }),
+  ],
+};
+
+/** An alert of INC-51. */
+function checkoutAlert(
+  id: string,
+  block: AlertBlock,
+  rule: AlertListItem["rule"],
+  value: number,
+  at: string,
+): AlertListItem {
+  return {
+    ...(alerts[0] as AlertListItem),
+    id,
+    rule,
+    block,
+    value,
+    peak: value,
+    threshold: rule === "db-blocking" ? 5 : 1,
+    openedAt: at,
+    updatedAt: at,
+    area: rule === "db-blocking" ? "blocking" : null,
+    incidentId: "inc-51",
+    incidentKey: "INC-51",
+  };
+}
+
+/** INC-51 with its alerts and timeline. */
+export const checkoutDetails: IncidentDetails = {
+  incident: checkoutIncident,
+  alerts: [
+    checkoutAlert("alert-orders-api", ordersApi, "latency-p95", 2.8, checkoutOpened),
+    checkoutAlert("alert-sql-01", sql01, "db-blocking", 14, "2026-11-07T07:13:00.000Z"),
+    {
+      ...checkoutAlert("alert-billing-api", billingApi, "latency-p95", 1.9, "2026-11-07T07:14:00.000Z"),
+      severity: "Caution",
+    },
+  ],
+  figures: {
+    firstDetectedAt: checkoutOpened,
+    durationSeconds: 18 * 60,
+    affectedBlocks: 3,
+    leading: { alertId: "alert-orders-api", rule: "latency-p95", value: 2.8, threshold: 1, peak: 2.9, peakAt: null },
+  },
+  timeline: [
+    {
+      at: checkoutOpened,
+      kind: "opened",
+      alertId: "alert-orders-api",
+      rule: "latency-p95",
+      block: ordersApi,
+      severity: "Warning",
+      value: 2.8,
+      actor: null,
+      deliveries: [],
+    },
+    {
+      at: "2026-11-07T07:13:00.000Z",
+      kind: "opened",
+      alertId: "alert-sql-01",
+      rule: "db-blocking",
+      block: sql01,
+      severity: "Warning",
+      value: 14,
+      actor: null,
+      deliveries: [],
+    },
+    {
+      at: "2026-11-07T07:14:00.000Z",
+      kind: "opened",
+      alertId: "alert-billing-api",
+      rule: "latency-p95",
+      block: billingApi,
+      severity: "Caution",
+      value: 1.9,
+      actor: null,
+      deliveries: [],
+    },
+  ],
+  runbooks: [{ rule: "db-blocking", url: "https://wiki.example.com/runbooks/blocking" }],
+};
+
+/** A line rising at 07:12, from a quiet level to a high one. */
+function rising(label: string, low: number, high: number): IncidentContext["charts"][number]["lines"][number] {
+  return {
+    label,
+    latest: high,
+    points: Array.from({ length: 12 }, (_, index) => ({
+      at: new Date(Date.parse("2026-11-07T06:42:00.000Z") + index * 300_000).toISOString(),
+      value: index < 6 ? low : high,
+    })),
+  };
+}
+
+/** What surrounds INC-51: a chart of each thing. */
+export const checkoutContext: IncidentContext = {
+  ...incidentContext,
+  from: "2026-11-07T06:42:00.000Z",
+  to: "2026-11-07T07:42:00.000Z",
+  timeline: [],
+  charts: [
+    { title: "Blocked sessions", block: sql01, unit: "count", lines: [rising("blocked", 0, 14)] },
+    { title: "Latency p95", block: ordersApi, unit: "ms", lines: [rising("p95", 400, 2800)] },
+    { title: "Latency p95", block: billingApi, unit: "ms", lines: [rising("p95", 380, 1900)] },
+  ],
+  components: [
+    { block: sql01, health: "warning", inIncident: true, relation: "affected" },
+    { block: ordersApi, health: "warning", inIncident: true, relation: "affected" },
+    { block: billingApi, health: "caution", inIncident: true, relation: "affected" },
+  ],
+};
+
+/** One open alert of the Overview's Needs attention, as the home snapshot answers it. */
+function homeAlert(n: number, alert: Partial<HomeAlert> & Pick<HomeAlert, "id" | "kind" | "name" | "rule">): HomeAlert {
+  return {
+    n,
+    block: `${alert.kind}:production/${alert.name}`,
+    service: alert.kind === "service" ? alert.name : null,
+    part: null,
+    environment: "production",
+    severity: "Warning",
+    value: 2.8,
+    peak: 2.8,
+    threshold: 1,
+    windowSeconds: 300,
+    since: checkoutOpened,
+    resolvedAt: null,
+    incidentId: null,
+    thing: null,
+    ...alert,
+  };
+}
+
+/**
+ * The Overview's open alerts during INC-51 (ADR 0058): its three alerts, which become one line, and a lone error rate on
+ * payments-gateway, which opens its service.
+ */
+export const checkoutHomeAlerts: HomeAlert[] = [
+  homeAlert(1, {
+    id: "alert-sql-01",
+    kind: "database",
+    name: sql01.name,
+    service: null,
+    rule: "db-blocking",
+    value: 14,
+    peak: 14,
+    threshold: 5,
+    since: "2026-11-07T07:13:00.000Z",
+    incidentId: "inc-51",
+    thing: "database::microsoft.sql_server sql-01",
+  }),
+  homeAlert(2, {
+    id: "alert-orders-api",
+    kind: "service",
+    name: "orders-api",
+    rule: "latency-p95",
+    incidentId: "inc-51",
+    thing: "service:production:orders-api",
+  }),
+  homeAlert(3, {
+    id: "alert-payments",
+    kind: "service",
+    name: "payments-gateway",
+    rule: "error-rate",
+    value: 0.216,
+    peak: 0.24,
+    threshold: 0.05,
+    since: "2026-11-07T06:58:00.000Z",
+    thing: "service:production:payments-gateway",
+  }),
+  homeAlert(4, {
+    id: "alert-billing-api",
+    kind: "service",
+    name: "billing-api",
+    rule: "latency-p95",
+    severity: "Caution",
+    value: 1.9,
+    peak: 1.9,
+    since: "2026-11-07T07:14:00.000Z",
+    incidentId: "inc-51",
+    thing: "service:production:billing-api",
+  }),
+];

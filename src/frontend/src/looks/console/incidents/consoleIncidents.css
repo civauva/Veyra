@@ -34,57 +34,114 @@
 
 /* ---- Execution path ---- */
 
+/*
+ * The steps run down a rail, one row each, so a path of any length reads at any width (VEY-178): the step's name on
+ * one line, cut with an ellipsis, its time beside it, what a failed step threw on at most two lines, then its service.
+ * A long path scrolls inside the card, as the timeline does.
+ */
 .in-path {
-  display: flex;
-  gap: 10px;
+  display: grid;
+  gap: 2px;
+  max-height: 420px;
   margin: 0;
   padding: 0;
+  overflow-y: auto;
   list-style: none;
 }
 
 .in-path li {
   position: relative;
-  flex: 1;
-  min-width: 0;
   display: grid;
-  gap: 4px;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
+  grid-template-areas:
+    "name took"
+    "detail detail"
+    "service service";
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  padding: 7px 10px 7px 30px;
+  border-radius: 8px;
   font-size: 12px;
-  text-align: center;
 }
 
-.in-path li + li::before {
-  content: "→";
+/* The rail between the steps, and a dot on it for each: hollow when it ended well, filled red when it failed. */
+.in-path li::before {
+  content: "";
   position: absolute;
-  top: 50%;
-  left: -10px;
-  color: var(--faint);
-  transform: translate(-50%, -50%);
+  top: 0;
+  bottom: 0;
+  left: 13px;
+  width: 2px;
+  background: var(--line);
+}
+
+.in-path li:first-child::before {
+  top: 14px;
+}
+
+.in-path li:last-child::before {
+  bottom: calc(100% - 14px);
+}
+
+.in-path li::after {
+  content: "";
+  position: absolute;
+  top: 9px;
+  left: 9px;
+  width: 10px;
+  height: 10px;
+  box-sizing: border-box;
+  border: 2px solid var(--faint);
+  border-radius: 50%;
+  background: var(--panel);
 }
 
 .in-path b {
+  grid-area: name;
   overflow: hidden;
   font-size: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.in-path small {
-  color: var(--faint);
+.in-path-took {
+  grid-area: took;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
-.in-path .ok b {
-  color: var(--ok-fg);
+.in-path-detail {
+  display: -webkit-box;
+  grid-area: detail;
+  overflow: hidden;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.in-path small {
+  grid-area: service;
+  overflow: hidden;
+  color: var(--faint);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.in-path .ok::after {
+  border-color: var(--ok-fg);
 }
 
 .in-path .bad {
-  border-color: color-mix(in srgb, var(--error-fg) 50%, transparent);
   background: var(--error-bg);
 }
 
-.in-path .bad b {
+.in-path .bad::after {
+  border-color: var(--error-fg);
+  background: var(--error-fg);
+}
+
+.in-path .bad b,
+.in-path .bad .in-path-detail {
   color: var(--error-fg);
 }
 
@@ -194,12 +251,22 @@
   .in-figures {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
 
-  .in-path {
-    flex-direction: column;
-  }
+/* ---- Every alert of the incident, on Timeline in Advanced ---- */
 
-  .in-path li + li::before {
-    display: none;
-  }
+.in-alerts {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 10px 14px 14px;
+  list-style: none;
+}
+
+.in-alerts li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 13px;
 }

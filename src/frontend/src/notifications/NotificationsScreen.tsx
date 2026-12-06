@@ -84,8 +84,8 @@ export function NotificationsScreen() {
           <h2>Channels</h2>
           <HelpTip label="Channels">
             Each card is one channel. Sends shows which alerts it is told of: warnings, cautions, and resolutions. The
-            bars are the last 14 days of messages, sent and failed; a failed message is tried again for about 25
-            minutes, and the card says why it failed.
+            bars are the last 14 days of messages, sent and failed, and a day lists the alerts of that day; a failed
+            message is tried again for about 25 minutes, and the card says why it failed.
           </HelpTip>
         </div>
       )}

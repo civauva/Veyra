@@ -1,4 +1,5 @@
 import type { AlertBlock, JobListItem, JobRun, JobRunStatus, JobSource, JobStep } from "../api/types";
+import { exploreWith } from "../explore/exploreAddress";
 
 /*
  * The words and links every look's job screens share (ADR 0027). They only word what the server sent; the server
@@ -159,7 +160,7 @@ export function blockWords(block: AlertBlock): string {
  */
 export function blockPath(block: AlertBlock): string | null {
   if (block.kind === "service") {
-    return `/metrics/services/${encodeURIComponent(block.name)}`;
+    return `/services/${encodeURIComponent(block.name)}`;
   }
 
   if (block.kind === "database") {
@@ -172,7 +173,7 @@ export function blockPath(block: AlertBlock): string | null {
     const engine = block.name.slice(0, split);
     const server = block.name.slice(split + 1);
 
-    return `/metrics/databases/${encodeURIComponent(engine)}/${encodeURIComponent(server)}?tab=jobs`;
+    return `/databases/${encodeURIComponent(engine)}/${encodeURIComponent(server)}/jobs`;
   }
 
   return null;
@@ -207,7 +208,7 @@ export function runLogsPath(job: JobListItem, run: JobRun, now: Date = new Date(
 }
 
 /**
- * The Log explorer over a window for the service a traced job runs in, with the service as its query: a name with
+ * Explore's logs over a window for the service a traced job runs in, with the service as its query: a name with
  * spaces or other signs is quoted, as the query language reads it.
  *
  * @param job - The job.
@@ -223,5 +224,5 @@ export function logsPath(job: JobListItem, from: string, to: string): string | n
   const name = job.block.name;
   const service = /^[\w.-]+$/.test(name) ? name : `"${name.replace(/"/g, '\\"')}"`;
 
-  return `/logs?${new URLSearchParams({ q: `service:${service}`, from, to }).toString()}`;
+  return exploreWith("logs", { q: `service:${service}`, from, to });
 }

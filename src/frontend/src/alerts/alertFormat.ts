@@ -101,6 +101,11 @@ export function headline(alert: AlertDetails): string {
       return `${serverName(alert.block.name)}: ${alert.block.part ?? "the database"} has a new full backup`;
     case "db-agent-job":
       return `${serverName(alert.block.name)}: SQL Agent job ${alert.block.part ?? ""} succeeded again`;
+    case "job-failed":
+      // A failed job's alert closes with its failure kept when the job had no run in 30 days (ADR 0059).
+      return alert.value >= 1
+        ? `${alert.block.name}: job ${alert.block.part ?? ""} had no run in 30 days`
+        : `${alert.block.name}: job ${alert.block.part ?? ""} succeeded again`;
     case "agent-loss":
       return `The Veyra agent on ${alert.block.name} has lost nothing for 10 minutes`;
     case "uptime-down":
@@ -302,6 +307,17 @@ export function alertStory(alert: AlertDetails): string {
       const failed = `The last run of SQL Agent job ${alert.block.part ?? ""}${where} failed.`;
 
       return cleared ? `${failed} The next run succeeded ${cleared}.` : `${failed} The next successful run clears it.`;
+    }
+    case "job-failed": {
+      const failed = `The latest finished run of job ${alert.block.part ?? ""}${where} failed.`;
+
+      if (!cleared) {
+        return `${failed} A later run that succeeds clears it.`;
+      }
+
+      return alert.value >= 1
+        ? `${failed} The job had no run in 30 days, so the alert closed ${cleared}.`
+        : `${failed} A later run succeeded ${cleared}.`;
     }
     case "db-connections":
     case "db-wraparound": {

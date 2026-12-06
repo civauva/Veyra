@@ -32,14 +32,17 @@ using Veyra.Query.Metrics;
 using Veyra.Query.Overview;
 using Veyra.Query.Queries;
 using Veyra.Query.Resources;
+using Veyra.Query.Routes;
 using Veyra.Query.Search;
 using Veyra.Query.Server;
 using Veyra.Query.ServerOverview;
 using Veyra.Query.Settings;
 using Veyra.Query.Storage;
 using Veyra.Query.Streams;
+using Veyra.Query.Things;
 using Veyra.Query.Topology;
 using Veyra.Query.Topology.Catalog;
+using Veyra.Query.Waits;
 
 namespace Veyra.Query;
 
@@ -75,10 +78,13 @@ public static class QueryServiceCollectionExtensions
             provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton<MetricViewBuilder>();
         services.AddSingleton<DatabaseViewBuilder>();
+        services.AddSingleton<RouteViewBuilder>();
+        services.AddSingleton<RouteRequestBuilder>();
         services.AddSingleton<DatabaseServerScope>();
         services.AddSingleton<LiveViewBuilder>();
         services.AddSingleton<QueriesViewBuilder>();
         services.AddSingleton<BlockingViewBuilder>();
+        services.AddSingleton<WaitsViewBuilder>();
         services.AddSingleton<StorageViewBuilder>();
         services.AddSingleton<IndexViewBuilder>();
         services.AddSingleton<ServerViewBuilder>();
@@ -106,6 +112,12 @@ public static class QueryServiceCollectionExtensions
         services.AddSingleton<ISystemBlocks>(provider => provider.GetRequiredService<CatalogSystemBlocks>());
         services.AddSingleton<IBlockRelations>(provider => provider.GetRequiredService<BlockRelations>());
         services.AddSingleton<IncidentContextBuilder>();
+        services.AddSingleton(provider => new IncidentSummaryBuilder(
+            provider.GetRequiredService<IIncidentReader>(),
+            provider.GetRequiredService<BlockRelations>(),
+            provider.GetRequiredService<ICallCounts>(),
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetService<IUptimeHealth>()));
         services.AddSingleton<AlertContextBuilder>();
 
         // The live streams (ADR 0022). Ingestion's writers hand the hub what they store; it replaces Ingestion's
@@ -166,12 +178,25 @@ public static class QueryServiceCollectionExtensions
             provider.GetRequiredService<DatabaseViewBuilder>(),
             provider.GetRequiredService<TimeProvider>(),
             provider.GetRequiredService<ICallerAccess>()));
+        services.AddTransient(provider => new ServiceRoutesController(
+            provider.GetRequiredService<RouteViewBuilder>(),
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ICallerAccess>()));
+        services.AddTransient(provider => new RouteRequestsController(
+            provider.GetRequiredService<RouteRequestBuilder>(),
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ICallerAccess>()));
         services.AddTransient(provider => new DatabaseLiveController(
             provider.GetRequiredService<LiveViewBuilder>(),
             provider.GetRequiredService<ICallerAccess>()));
         services.AddTransient(provider =>
             new DatabaseQueriesController(
                 provider.GetRequiredService<QueriesViewBuilder>(),
+                provider.GetRequiredService<TimeProvider>(),
+                provider.GetRequiredService<ICallerAccess>()));
+        services.AddTransient(provider =>
+            new DatabaseWaitsController(
+                provider.GetRequiredService<WaitsViewBuilder>(),
                 provider.GetRequiredService<TimeProvider>(),
                 provider.GetRequiredService<ICallerAccess>()));
         services.AddTransient(provider =>
@@ -221,6 +246,7 @@ public static class QueryServiceCollectionExtensions
         services.AddTransient(provider =>
             new IncidentContextController(
                 provider.GetRequiredService<IncidentContextBuilder>(),
+                provider.GetRequiredService<IncidentSummaryBuilder>(),
                 provider.GetRequiredService<ICallerAccess>()));
         services.AddTransient(provider =>
             new AlertContextController(
@@ -231,6 +257,19 @@ public static class QueryServiceCollectionExtensions
                 provider.GetRequiredService<JobsBuilder>(),
                 provider.GetRequiredService<TimeProvider>(),
                 provider.GetRequiredService<ICallerAccess>()));
+
+        // The menu and a thing's page (ADR 0058) read the lists' own sources; checks only when Uptime is hosted.
+        services.AddSingleton(provider => new ThingReader(
+            provider.GetRequiredService<IAlertStates>(),
+            provider.GetRequiredService<IMetricSearch>(),
+            provider.GetRequiredService<JobsBuilder>(),
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<IOptionsMonitor<QueryOptions>>(),
+            provider.GetService<IUptimeHealth>()));
+        services.AddTransient(provider => new ThingsController(
+            provider.GetRequiredService<ThingReader>(),
+            provider.GetRequiredService<ICallerAccess>(),
+            provider.GetRequiredService<IOptionsMonitor<QueryOptions>>()));
 
         services.AddTransient(provider => new SearchController(
             provider.GetRequiredService<SearchBuilder>(),

@@ -308,6 +308,236 @@ public class TracesEndpointTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task GetTraces_ExploreQuery_FiltersByTheTermsLogsAndTracesShare()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        var now = DateTimeOffset.UtcNow;
+        await WriteAsync(
+            factory,
+            Root(1, now.AddMinutes(-4), 100) with
+            {
+                Name = "POST /orders",
+                Attributes = new Dictionary<string, string> { ["customer.id"] = "88412" },
+            },
+            Root(2, now.AddMinutes(-3), 100) with { Name = "POST /orders", HostName = "web-1" },
+            Root(3, now.AddMinutes(-2), 100) with
+            {
+                Attributes = new Dictionary<string, string> { ["customer.id"] = "88412" },
+            });
+
+        async Task<string[]> NamesAsync(string q) =>
+            [.. (await admin.GetFromJsonAsync<TraceListDto>($"/api/v1/traces?q={Uri.EscapeDataString(q)}"))!
+                .Items.Select(item => item.TraceId)];
+
+        // Explore's query (ADR 0058): an attribute, words of the name, a host, and a trace, ANDed with each other.
+        Assert.Equal([Id(3), Id(1)], await NamesAsync("customer.id:88412"));
+        Assert.Equal([Id(1)], await NamesAsync("customer.id:88412 \"POST /orders\""));
+        Assert.Equal([Id(2)], await NamesAsync("host:web-1"));
+        Assert.Equal([Id(2)], await NamesAsync($"trace:{Id(2).ToUpperInvariant()}"));
+        Assert.Empty(await NamesAsync("service:orders service:payments trace:" + Id(1) + " trace:" + Id(2)));
+
+        var count = await admin.GetFromJsonAsync<JsonElement>(
+            $"/api/v1/traces/count?q={Uri.EscapeDataString("customer.id:88412")}");
+
+        Assert.Equal(2, count.GetProperty("count").GetInt64());
+        Assert.False(count.GetProperty("more").GetBoolean());
+    }
+
+    [Fact]
+    public async Task GetTraces_ChildSpanAttribute_FindsItsTraceAndTheRootTermsStillMeanTheRequest()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        var now = DateTimeOffset.UtcNow;
+        var route = new Dictionary<string, string> { ["http.route"] = "/orders/{id}" };
+        await WriteAsync(
+            factory,
+            Root(1, now.AddMinutes(-4), 100) with { Attributes = route },
+            Child(1, 11, now.AddMinutes(-4)) with
+            {
+                Attributes = new Dictionary<string, string>
+                {
+                    ["db.query.summary"] = "SELECT orders",
+                    ["server.address"] = "db-01",
+                    ["http.route"] = "/stock",
+                },
+            },
+            Root(2, now.AddMinutes(-3), 100) with { Attributes = route },
+            Child(2, 12, now.AddMinutes(-3)) with
+            {
+                Attributes = new Dictionary<string, string> { ["db.query.summary"] = "SELECT stock" },
+            },
+            Root(3, now.AddMinutes(-2), 100) with { ServiceName = "orders" },
+            Child(3, 13, now.AddMinutes(-2)) with
+            {
+                ServiceName = "orders",
+                Attributes = new Dictionary<string, string> { ["db.query.summary"] = "SELECT orders" },
+            });
+
+        async Task<string[]> IdsAsync(string q) =>
+            [.. (await admin.GetFromJsonAsync<TraceListDto>($"/api/v1/traces?q={Uri.EscapeDataString(q)}"))!
+                .Items.Select(item => item.TraceId)];
+
+        async Task<long> CountAsync(string q) =>
+            (await admin.GetFromJsonAsync<JsonElement>($"/api/v1/traces/count?q={Uri.EscapeDataString(q)}"))
+                .GetProperty("count")
+                .GetInt64();
+
+        // A route page's lead (ADR 0058): the statement and the host are on a child span; the service and the route
+        // still mean the request, its root.
+        const string lead =
+            "service:payments http.route:/orders/{id} db.query.summary:\"SELECT orders\" server.address:db-01";
+        Assert.Equal([Id(1)], await IdsAsync(lead));
+        Assert.Equal(1, await CountAsync(lead));
+        Assert.Equal([Id(3), Id(1)], await IdsAsync("db.query.summary:\"SELECT orders\""));
+        Assert.Equal(2, await CountAsync("db.query.summary:\"SELECT orders\""));
+
+        // A child's own route does not make its trace a request of that route.
+        Assert.Empty(await IdsAsync("http.route:/stock"));
+        Assert.Equal([Id(2), Id(1)], await IdsAsync("http.route:/orders/{id}"));
+    }
+
+    [Fact]
+    public async Task GetTraces_ChildSpanAttributeOverManyTraces_IsReadQuickly()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        var now = DateTimeOffset.UtcNow;
+        var spans = new List<Span>();
+
+        for (var trace = 1; trace <= 2_000; trace++)
+        {
+            var start = now.AddMinutes(-50).AddSeconds(trace);
+            spans.Add(Root(trace, start, 100));
+            spans.Add(Child(trace, 10_000 + trace, start) with
+            {
+                Attributes = new Dictionary<string, string>
+                {
+                    ["db.query.summary"] = trace % 100 == 0 ? "SELECT orders" : "SELECT stock",
+                },
+            });
+        }
+
+        await WriteAsync(factory, [.. spans]);
+        var q = Uri.EscapeDataString("db.query.summary:\"SELECT orders\"");
+        var times = new List<double>();
+
+        foreach (var url in new[] { $"/api/v1/traces?q={q}", $"/api/v1/traces/count?q={q}" })
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            using var response = await admin.GetAsync(new Uri(url, UriKind.Relative));
+            response.EnsureSuccessStatusCode();
+            times.Add(watch.Elapsed.TotalMilliseconds);
+        }
+
+        // Explore's budget for a tab's read (ADR 0014, ADR 0058).
+        Assert.All(times, time => Assert.True(time < 2_000, $"A trace read took {time:F0} ms."));
+        Assert.Equal(20, (await admin.GetFromJsonAsync<JsonElement>($"/api/v1/traces/count?q={q}"))
+            .GetProperty("count")
+            .GetInt64());
+    }
+
+    [Fact]
+    public async Task GetTraces_CommonChildSpanAttributeOverTheLongestWindow_IsReadQuicklyAmongTheNewest()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        var now = DateTimeOffset.UtcNow;
+        const int traces = 24_000;
+
+        // A month of traces, nine in ten with eight database calls that each carry the value: millions of spans would
+        // carry it on a busy installation, so the read must never gather them all.
+        for (var first = 1; first <= traces; first += 4_000)
+        {
+            var spans = new List<Span>();
+
+            for (var trace = first; trace < first + 4_000; trace++)
+            {
+                var start = now.AddDays(-30).AddSeconds(trace * 100);
+                spans.Add(Root(trace, start, 100));
+
+                for (var call = 1; call <= 8; call++)
+                {
+                    spans.Add(Child(trace, (trace * 10) + call + 100_000_000, start) with
+                    {
+                        Attributes = new Dictionary<string, string>
+                        {
+                            ["db.system"] = trace % 10 == 0 ? "mssql" : "postgresql",
+                        },
+                    });
+                }
+            }
+
+            await WriteAsync(factory, [.. spans]);
+        }
+
+        var range = $"from={Uri.EscapeDataString(now.AddDays(-31).ToString("O"))}"
+            + $"&to={Uri.EscapeDataString(now.ToString("O"))}";
+        var q = Uri.EscapeDataString("db.system:postgresql");
+        var times = new List<double>();
+        JsonElement list = default;
+        JsonElement count = default;
+
+        foreach (var path in new[] { "/api/v1/traces", "/api/v1/traces/count" })
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var body = await admin.GetFromJsonAsync<JsonElement>($"{path}?{range}&q={q}");
+            times.Add(watch.Elapsed.TotalMilliseconds);
+
+            if (path.EndsWith("count", StringComparison.Ordinal))
+            {
+                count = body;
+            }
+            else
+            {
+                list = body;
+            }
+        }
+
+        // Explore's budget for a tab's read (ADR 0014, ADR 0058); the traces are looked for among the newest, and the
+        // answer says so.
+        Assert.All(times, time => Assert.True(time < 2_000, $"A trace read took {time:F0} ms."));
+        Assert.Equal(TraceQuery.NewestRead, list.GetProperty("newestRead").GetInt32());
+        Assert.Equal(50, list.GetProperty("items").GetArrayLength());
+        Assert.Equal(TraceQuery.NewestRead * 9 / 10, count.GetProperty("count").GetInt64());
+        Assert.True(count.GetProperty("more").GetBoolean());
+        Assert.Equal(TraceQuery.NewestRead, count.GetProperty("bound").GetInt32());
+    }
+
+    [Theory]
+    [InlineData("/api/v1/traces", "level:error", "Traces have no level")]
+    [InlineData("/api/v1/traces/summary", "span:00f067aa0ba902b7", "span:")]
+    [InlineData("/api/v1/traces/count", "stack:PspClient.cs", "stack:")]
+    [InlineData("/api/v1/traces/durations", "trace:abc", "32 hexadecimal")]
+    public async Task GetTraces_TermTracesCannotUse_IsAProblemThatSaysWhy(string path, string q, string reason)
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+
+        using var response = await admin.GetAsync(new Uri($"{path}?q={Uri.EscapeDataString(q)}", UriKind.Relative));
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains(reason, problem.GetProperty("title").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task GetRoutes_Query_IsAProblemThatSaysTheRoutesTakeNone()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+
+        using var response = await admin.GetAsync(
+            new Uri($"/api/v1/traces/routes?service=orders&q={Uri.EscapeDataString("host:web-1")}", UriKind.Relative));
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+
+        // The routes read applies only the service and the environment; a query it would ignore is refused.
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("no query", problem.GetProperty("title").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task GetSummary_InvalidWindow_IsAProblem()
     {
         await using var factory = await VeyraApiFactory.CreateAsync(postgres);
@@ -504,6 +734,8 @@ public class TracesEndpointTests(PostgresFixture postgres)
             Name = "SELECT",
             Kind = SpanKind.Client,
         };
+
+    private static string Id(int number) => number.ToString("x32", CultureInfo.InvariantCulture);
 
     private static Span Root(int number, DateTimeOffset start, int milliseconds) => new(
         number.ToString("x32", CultureInfo.InvariantCulture),

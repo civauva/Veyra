@@ -20,6 +20,8 @@ namespace Veyra.Alerting.Alerts;
 /// Warnings first, then cautions, each the oldest first, instead of the newest first (VEY-68).
 /// </param>
 /// <param name="Blocks">Only alerts about these blocks (ADR 0047); <see langword="null"/> for every one.</param>
+/// <param name="OpenedFrom">Only alerts opened at or after this moment, for one day of the period (ADR 0058).</param>
+/// <param name="OpenedBefore">Only alerts opened before this moment, for one day of the period (ADR 0058).</param>
 internal sealed record AlertListQuery(
     DateTimeOffset From,
     DateTimeOffset To,
@@ -34,4 +36,6 @@ internal sealed record AlertListQuery(
     string? Name = null,
     string? Part = null,
     bool WorstFirst = false,
-    VisibleBlocks? Blocks = null);
+    VisibleBlocks? Blocks = null,
+    DateTimeOffset? OpenedFrom = null,
+    DateTimeOffset? OpenedBefore = null);

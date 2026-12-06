@@ -710,88 +710,10 @@
   margin: 0;
 }
 
-/* Sign-ins per day: good ones rise above the line, failed ones hang below it. */
+/* Sign-ins per day, on the shared time chart. */
 .signin-days {
   clear: both;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.days {
-  display: grid;
-  grid-template-columns: repeat(14, 1fr);
-  gap: 3px;
-  height: 64px;
-}
-
-.days div {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-}
-
-.days div::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 50%;
-  height: 1px;
-  background: var(--line);
-}
-
-.days .up,
-.days .down {
-  height: 50%;
-  display: flex;
-}
-
-.days .up {
-  align-items: flex-end;
-}
-
-.days .down {
-  align-items: flex-start;
-}
-
-.days b {
-  display: block;
-  width: 100%;
-}
-
-.days .up b {
-  border-radius: 3px 3px 0 0;
-  background: var(--ok-fg);
-}
-
-.days .down b {
-  border-radius: 0 0 3px 3px;
-  background: var(--histogram-error);
-}
-
-.days-legend {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  color: var(--faint);
-  font-size: 11.5px;
-}
-
-.days-legend i {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  margin: 0 4px 0 8px;
-  border-radius: 2px;
-}
-
-.days-legend i.good {
-  background: var(--ok-fg);
-}
-
-.days-legend i.bad {
-  background: var(--histogram-error);
+  min-width: 0;
 }
 
 .signin-list,

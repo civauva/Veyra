@@ -49,7 +49,7 @@ export function HomeWall({ snapshot }: HomeWallProps) {
               </h2>
               <HelpTip label="Last 30 days">
                 One cell per day with the worst alert that opened that day and how many opened, as on the Alerts screen.
-                Days start at midnight in your time zone.
+                Days start at midnight in your time zone. A day with alerts opens them, listed on the Alerts screen.
               </HelpTip>
             </div>
             {summary && (

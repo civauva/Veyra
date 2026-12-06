@@ -1,25 +1,27 @@
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
+import { Link, useSearchParams } from "react-router";
 
 import { useShell } from "../app/shellContext";
-import { BlockArt } from "../ui/BlockArt";
-import { Link, useParams, useSearchParams } from "react-router";
+import { OwnPageOnly, PageRoot, usePageParams } from "../ui/embedded";
 
 import { api } from "../api/client";
 import type { ChartLine, MetricRange, ServiceMetrics } from "../api/types";
 import { ScreenBar } from "../ui/ScreenBar";
 import { useViewMode } from "../ui/ViewToggle";
 import { HiddenPanels, PanelsToggle, useEmptyPanels } from "../session/EmptyPanels";
+import { exploreWith } from "../explore/exploreAddress";
 import { defaultFilters, filtersToUrl } from "../logs/logFilters";
+import { carryTime } from "../time/carryTime";
 import { BlockPage } from "./BlockPage";
 import { BlockStatus } from "./BlockStatus";
 import { LineChart } from "./LineChart";
-import { formatAmount, formatRate, formatSeconds, formatShare } from "./metricFormat";
+import { TimeChart, type LeadOf, type TimeMoment, type TimeSeries } from "../ui/instruments";
+import { formatAgo, formatAmount, formatRate, formatSeconds, formatShare } from "./metricFormat";
 import { parentCrumbs, rangeOf, rangeWords, withRange } from "./metricRange";
 import { RangePicker } from "./RangePicker";
 import { ServiceLogs } from "./ServiceLogs";
 import { WebVitalsPanel } from "./WebVitalsPanel";
 import { FigureName, PanelName } from "./TileName";
-import { useOpenAlerts } from "./database/useOpenAlerts";
 import { useMetricData } from "./useMetricData";
 import { NPlusOneNote, RouteCallsPanel } from "./RouteCallsPanel";
 import { NPlusOneFindingsPanel } from "./NPlusOneFindingsPanel";
@@ -29,62 +31,90 @@ import { useNPlusOneFindings, type NPlusOneFindingsState } from "../traces/useNP
 import "./metrics.css";
 import { IgnoredHere } from "../alerts/IgnoredHere";
 import { WatchingChecks } from "../uptime/WatchingChecks";
+import { keepView, openArea } from "../things/ThingParts";
+import type { HeroAction, HeroFact } from "../things/ThingHero";
+import { termText } from "../logs/queryText";
+import { routesPick } from "./routeAddress";
+import { RoutesInstruments, ShortRoutes } from "./RoutesArea";
+import { serviceAreas, ServiceHead, useServiceThing } from "./ServiceHead";
+import "./routes.css";
 
 /**
- * One service over the chosen range. Simple shows how it is, requests, p95 latency, server errors, and its slowest
- * routes; Advanced adds request durations by percentile, requests by status class, every route, and CPU, memory, and
- * runtime where the SDK sends them (VEY-37), and its dependencies: who calls it, what it calls, and what breaks if it
- * fails (VEY-125). Both views list the uptime checks that watch it (VEY-150).
+ * A service's page (ADR 0058): its row, with its name, state, the line saying what needs the person, and its pin;
+ * the strip of its areas; and the open area under it, over the chosen range.
+ *
+ * - **Now**: how it is. Simple shows requests, p95 latency, server errors, and its slowest routes; Advanced adds request
+ *   durations by percentile and requests by status class (VEY-37), and how its pages feel to visitors (ADR 0042). A
+ *   figure opens the area it sums up; a moment of a chart opens the routes in it.
+ * - **Routes**: the busiest routes, each opening its own page; Advanced adds every request's time as a heat map and
+ *   every route in a table the server sorts (sketch a1), what each request called from its traces (VEY-99), and its
+ *   N+1 findings (ADR 0039).
+ * - **Runtime**, Advanced: CPU, memory, and the runtime, where the SDK sends them.
+ * - **Dependencies**, Advanced: who calls it, what it calls, and what breaks if it fails (VEY-125).
+ * - **Logs**: its logs in the range.
+ * - **Checks**: the uptime checks that watch it (VEY-150).
  */
 export function ServiceScreen() {
   const { trailParents } = useShell();
-  const { service = "" } = useParams();
+  // Inside an incident (ADR 0058), the incident names the service's environment.
+  const { service = "", area: asked, environment: given } = usePageParams();
+  const area = openArea(serviceAreas, asked);
   const [params, setParams] = useSearchParams();
   const range = rangeOf(params);
-  const environment = params.get("environment");
-  const { data, notFound, error } = useMetricData(`service-${service}-${environment ?? ""}-${range}`, (signal) =>
-    api.serviceMetrics(service, environment, range, signal),
-  );
+  const environment = given ?? params.get("environment");
   const [mode] = useViewMode();
+  // Simple is sent its short list of routes; the server keeps it, so the page never hides rows (ADR 0058).
+  const simple = mode !== "advanced";
+  const { data, notFound, error } = useMetricData(
+    `service-${service}-${environment ?? ""}-${range}-${simple ? "simple" : "advanced"}`,
+    (signal) => api.serviceMetrics(service, environment, range, signal, simple),
+  );
   // Panels with nothing in the range are hidden unless the person shows them all (ADR 0054).
   const { panels } = useEmptyPanels();
   const page = useRef<HTMLElement>(null);
+  // A service that sends no request metrics is read over the range itself, so its traces still say where its requests
+  // spend their time (ADR 0058).
+  const traced: MetricRange | null = data ? `${data.from}~${data.to}` : notFound ? range : null;
   // From the service's traces, over the window its metrics answered (VEY-99).
-  const calls = useRouteCalls(service, environment, data ? { from: data.from, to: data.to } : null);
+  const calls = useRouteCalls(service, environment, traced);
   // What the reads every five minutes kept, since when and whether it is gone (ADR 0039).
-  const findings = useNPlusOneFindings(service, environment, data ? { from: data.from, to: data.to } : null);
-  // Read once for the banner and the rail beside the screen, so the two never disagree (VEY-63).
-  const { alerts } = useOpenAlerts("service", service);
+  const findings = useNPlusOneFindings(service, environment, traced);
+  const thing = useServiceThing(service, environment);
+  const { alerts, base } = thing;
 
   return (
-    <main ref={page} className="metrics" data-panels={panels}>
+    <PageRoot ref={page} className="metrics" data-view={mode} data-panels={panels}>
       <ScreenBar
-        trail={[...parentCrumbs(trailParents?.service, range, "Services", "metrics-services"), { label: service }]}
+        trail={[
+          ...parentCrumbs(trailParents?.service, range, "Services", "metrics-services"),
+          // The open area ends the trail, and the service's name leads back to its Now.
+          ...(area.id === "now"
+            ? [{ label: service }]
+            : [{ label: service, to: keepView(base, params) }, { label: area.label }]),
+        ]}
         view
       >
         <RangePicker value={range} onChange={(next) => setParams(withRange(params, next), { replace: true })} />
         <PanelsToggle />
       </ScreenBar>
       <BlockPage kind="service" name={service} alerts={alerts}>
-        <div className="metrics-detail-head">
-          <BlockArt
-            kind="service"
-            tone={
-              !alerts || alerts.length === 0 ? "ok" : alerts.some((one) => one.severity === "Warning") ? "bad" : "warn"
-            }
-            size="medium"
+        <OwnPageOnly>
+          <ServiceHead
+            service={service}
+            environment={environment}
+            thing={thing}
+            open={area.id}
+            facts={data ? serviceFacts(data) : []}
+            actions={serviceActions(service, params)}
           />
-          <div>
-            <h1>{service}</h1>
-            {data && <Tags service={data} />}
-          </div>
-        </div>
-        {(data || notFound) && <BlockStatus kind="service" name={service} alerts={alerts} />}
-        {/* The uptime checks that test the service from outside, as its visitors reach it (VEY-150). */}
-        <WatchingChecks watches={{ kind: "service", name: service }} environment={environment} />
-        {mode === "advanced" && <IgnoredHere kind="service" name={service} />}
+        </OwnPageOnly>
+
+        {area.id === "now" && (data || notFound) && <BlockStatus kind="service" name={service} alerts={alerts} />}
+        {area.id === "now" && mode === "advanced" && <IgnoredHere kind="service" name={service} />}
         {/* A browser app measures how its pages feel to visitors (ADR 0042); a server sends none of these. */}
-        <WebVitalsPanel service={service} environment={environment} range={range} advanced={mode === "advanced"} />
+        {area.id === "now" && (
+          <WebVitalsPanel service={service} environment={environment} range={range} advanced={mode === "advanced"} />
+        )}
 
         {error && (
           <p className="metrics-error" role="alert">
@@ -92,45 +122,114 @@ export function ServiceScreen() {
           </p>
         )}
         {/* A service that sends only logs is told from them, rather than shown empty (VEY-112). */}
-        {notFound && <ServiceLogs service={service} environment={environment} range={range} />}
-        {data &&
+        {((area.id === "now" && notFound) || area.id === "logs") && (
+          <ServiceLogs service={service} environment={environment} range={range} />
+        )}
+        {area.id === "now" &&
+          data &&
           (mode === "advanced" ? (
-            <ServicePanels service={data} range={range} calls={calls} findings={findings} />
+            <ServicePanels service={data} range={range} calls={calls} findings={findings} part="now" advanced />
           ) : (
             <>
               <NPlusOneNote calls={calls.data} findings={findings.data?.findings} />
               <ServiceBasics service={data} />
             </>
           ))}
-        {mode === "advanced" && <DependenciesPanel service={service} environment={environment} />}
+        {(area.id === "routes" || area.id === "runtime") && data && (
+          <ServicePanels
+            service={data}
+            range={range}
+            calls={calls}
+            findings={findings}
+            part={area.id === "routes" ? "routes" : "runtime"}
+            advanced={!simple}
+            environment={environment}
+          />
+        )}
+        {area.id === "routes" && !data && notFound && (
+          <TracedRoutes service={service} calls={calls} findings={findings} advanced={!simple} />
+        )}
+        {area.id === "dependencies" && (
+          <DependenciesPanel id={`service:${environment ?? ""}:${service}`} name={service} environment={environment} />
+        )}
+        {/* The uptime checks that test the service from outside, as its visitors reach it (VEY-150). */}
+        {area.id === "checks" && (
+          <WatchingChecks watches={{ kind: "service", name: service }} environment={environment} />
+        )}
       </BlockPage>
       <HiddenPanels root={page} />
-    </main>
+    </PageRoot>
   );
 }
 
-function Tags({ service }: { service: ServiceMetrics }) {
-  const { card } = service;
-  const logs = filtersToUrl({ ...defaultFilters, services: [card.name] });
-  const instances =
-    service.instanceNames.length === 0
-      ? null
-      : service.instanceNames.length <= 3
-        ? `${service.instanceNames.length} ${service.instanceNames.length === 1 ? "instance" : "instances"}: ${service.instanceNames.join(", ")}`
-        : `${service.instanceNames.length} instances`;
+/** Props for {@link TracedRoutes}. */
+interface TracedRoutesProps {
+  /** The service. */
+  service: string;
+  /** What its traced requests called, route by route. */
+  calls: RouteCallsState;
+  /** Its stored N+1 findings. */
+  findings: NPlusOneFindingsState;
+  /** Whether the Advanced view shows them. */
+  advanced: boolean;
+}
 
+/**
+ * The Routes area of a service that sends traces but no request metrics: a sentence says so, Simple says whether its
+ * requests repeat queries, and Advanced lists, route by route, what its traced requests called, with the N+1 findings.
+ */
+function TracedRoutes({ service, calls, findings, advanced }: TracedRoutesProps) {
   return (
-    <ul className="metric-tags">
-      {[card.environment, card.runtime, instances]
-        .filter((tag): tag is string => Boolean(tag))
-        .map((tag) => (
-          <li key={tag}>{tag}</li>
-        ))}
-      <li>
-        <Link to={`/logs?${logs}`}>Open logs</Link>
-      </li>
-    </ul>
+    <>
+      <p className="metrics-empty">
+        {service} sends no request metrics, so its routes come from its traces: what each route&apos;s requests called
+        and how long it took.{advanced ? "" : " Advanced lists them."}
+      </p>
+      {advanced ? (
+        <div className="routes-area">
+          <RouteCallsPanel service={service} calls={calls.data} error={calls.error} />
+          <NPlusOneFindingsPanel service={service} findings={findings.data} error={findings.error} />
+        </div>
+      ) : (
+        <NPlusOneNote calls={calls.data} findings={findings.data?.findings} />
+      )}
+    </>
   );
+}
+
+/**
+ * The service's facts for its header (VEY-192): its runtime, environment, instances, and last point; the instances'
+ * names are for Advanced.
+ */
+function serviceFacts(service: ServiceMetrics): HeroFact[] {
+  const { card, instanceNames } = service;
+  const count = instanceNames.length;
+
+  return [
+    { icon: "code", text: card.runtime },
+    { icon: "globe", text: card.environment },
+    { icon: "layers", text: count === 0 ? null : `${count} ${count === 1 ? "instance" : "instances"}` },
+    { icon: "clock", text: `Last point ${formatAgo(card.lastSeen, new Date())}` },
+    { icon: "server", text: count === 0 ? null : instanceNames.join(", "), advanced: true },
+  ];
+}
+
+/**
+ * The service's actions after the pin: its logs and its traces over the range the page shows, in Explore (ADR 0058).
+ */
+function serviceActions(service: string, params: URLSearchParams): HeroAction[] {
+  return [
+    {
+      label: "Open logs",
+      icon: "logs",
+      to: carryTime(exploreWith("logs", filtersToUrl({ ...defaultFilters, services: [service] })), params),
+    },
+    {
+      label: "Open traces",
+      icon: "traces",
+      to: carryTime(exploreWith("traces", { q: termText("service", service) }), params),
+    },
+  ];
 }
 
 /** The name of the requests figure, with its explanation. */
@@ -163,11 +262,30 @@ function ServerErrorsName() {
   );
 }
 
+/** Props for {@link FigureValue}. */
+interface FigureValueProps {
+  /** The figure's value, as shown. */
+  children: ReactNode;
+  /** Where it leads. */
+  to: string;
+}
+
+/** A figure's value as a link to what it sums up (ADR 0058: a figure opens its instrument or area). */
+function FigureValue({ children, to }: FigureValueProps) {
+  return (
+    <Link className="service-figure-link" to={to}>
+      {children}
+    </Link>
+  );
+}
+
 /** The Simple view: three figures and the five slowest routes. */
 function ServiceBasics({ service }: { service: ServiceMetrics }) {
+  const [params] = useSearchParams();
   const { card } = service;
   // The server picks them from every route, not only the busiest it lists (VEY-68).
   const slowest = service.slowestRoutes;
+  const routes = keepView(`/services/${encodeURIComponent(card.name)}/routes`, params);
 
   return (
     <>
@@ -175,17 +293,21 @@ function ServiceBasics({ service }: { service: ServiceMetrics }) {
         <div>
           <RequestsName />
           <dd>
-            {formatRate(card.requestsPerSecond)} <small>per second</small>
+            <FigureValue to={`${routes}${routes.includes("?") ? "&" : "?"}sort=requests.desc`}>
+              {formatRate(card.requestsPerSecond)} <small>per second</small>
+            </FigureValue>
           </dd>
         </div>
         <div>
           <LatencyName />
-          <dd>{formatSeconds(card.p95Seconds)}</dd>
+          <dd>
+            <FigureValue to={routes}>{formatSeconds(card.p95Seconds)}</FigureValue>
+          </dd>
         </div>
         <div>
           <ServerErrorsName />
           <dd className={card.serverErrorRatio !== null && card.serverErrorRatio >= 0.01 ? "bad" : undefined}>
-            {formatShare(card.serverErrorRatio)}
+            <FigureValue to={routes}>{formatShare(card.serverErrorRatio)}</FigureValue>
           </dd>
         </div>
       </dl>
@@ -194,7 +316,8 @@ function ServiceBasics({ service }: { service: ServiceMetrics }) {
           <div className="metric-panel-head">
             <PanelName id="service-slowest" name="Slowest routes">
               Of the ten busiest routes over the last 5 minutes, the five whose 95th percentile of duration was highest,
-              with their requests per second and share of 5xx answers. Start with these when the service feels slow.
+              with their requests per second and share of 5xx answers. Start with these when the service feels slow. A
+              route opens its own page.
             </PanelName>
             <span>p95, last 5 minutes</span>
           </div>
@@ -203,39 +326,7 @@ function ServiceBasics({ service }: { service: ServiceMetrics }) {
               No requests in the last 5 minutes.
             </p>
           ) : (
-            <table className="route-table">
-              <thead>
-                <tr>
-                  <th scope="col">Route</th>
-                  <th scope="col">Requests</th>
-                  <th scope="col" className="number">
-                    p95
-                  </th>
-                  <th scope="col" className="number">
-                    5xx
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {slowest.map((route) => (
-                  <tr key={`${route.method ?? ""} ${route.route}`}>
-                    <th scope="row">
-                      <code>
-                        {route.method ? `${route.method} ` : ""}
-                        {route.route}
-                      </code>
-                    </th>
-                    <td data-label="Requests">{formatRate(route.requestsPerSecond)} /s</td>
-                    <td data-label="p95" className="number">
-                      {formatSeconds(route.p95Seconds)}
-                    </td>
-                    <td data-label="5xx" className="number">
-                      {formatShare(route.serverErrorRatio)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <ShortRoutes service={card.name} routes={slowest} label="Slowest routes" />
           )}
         </section>
         <p className="metric-more">
@@ -256,10 +347,29 @@ interface ServicePanelsProps {
   calls: RouteCallsState;
   /** Its stored N+1 findings (ADR 0039). */
   findings: NPlusOneFindingsState;
+  /** Which area's panels: Now's figures and charts, the routes, or CPU, memory, and the runtime. */
+  part: "now" | "routes" | "runtime";
+  /**
+   * Whether the Advanced view shows them. Simple's routes are the short list and a sentence on N+1 queries; the
+   * instruments, the calls route by route, and the findings are Advanced (ADR 0058).
+   */
+  advanced: boolean;
+  /** The environment, for the Routes area's reads; null for every one. */
+  environment?: string | null;
 }
 
-/** The Advanced view: every figure and panel. */
-function ServicePanels({ service, range, calls, findings }: ServicePanelsProps) {
+/** The series of a metric read's lines that the chart draws, in the order given. */
+function seriesOf(lines: ChartLine[], picks: [string, string, string?, Partial<TimeSeries>?][]): TimeSeries[] {
+  return picks.flatMap(([label, color, name, more]) => {
+    const line = lines.find((one) => one.label === label);
+
+    return line ? [{ name: name ?? label, color, points: line.points, latest: line.latest, ...more }] : [];
+  });
+}
+
+/** The panels of one of the service's areas. */
+function ServicePanels({ service, range, calls, findings, part, advanced, environment = null }: ServicePanelsProps) {
+  const [params] = useSearchParams();
   const { card } = service;
   const find = (lines: ChartLine[], label: string) => lines.find((line) => line.label === label);
   const pick = (lines: ChartLine[], picks: [string, string, string?][]) =>
@@ -268,165 +378,157 @@ function ServicePanels({ service, range, calls, findings }: ServicePanelsProps) 
 
       return line ? [{ line, color, name: name ?? label }] : [];
     });
-  const mostRequests = Math.max(1e-9, ...service.routes.map((route) => route.requestsPerSecond));
   const hasRuntime = service.runtime.some((line) => line.latest !== null);
   const hasResources = service.resources.some((line) => line.latest !== null);
+  const base = `/services/${encodeURIComponent(card.name)}`;
+  const routes = keepView(`${base}/routes`, params);
+  const runtime = keepView(`${base}/runtime`, params);
+  // A moment of the Now charts opens the routes in it: the Routes area with the moment as its pick (ADR 0058).
+  const moment: LeadOf<TimeMoment> = (one) => ({
+    href: `${routes}${routes.includes("?") ? "&" : "?"}pick=${encodeURIComponent(
+      routesPick.write({ from: one.at, to: one.until, rows: [] }),
+    )}`,
+    says: "Click to list the routes in this step",
+  });
 
   return (
     <>
-      <dl className="metrics-strip">
-        <div>
-          <RequestsName />
-          <dd>
-            {formatRate(card.requestsPerSecond)} <small>per second</small>
-          </dd>
-        </div>
-        <div>
-          <LatencyName />
-          <dd>
-            {formatSeconds(card.p95Seconds)}{" "}
-            <small>p50 {formatSeconds(find(service.latency, "p50")?.latest ?? null)}</small>
-          </dd>
-        </div>
-        <div>
-          <ServerErrorsName />
-          <dd className={card.serverErrorRatio !== null && card.serverErrorRatio >= 0.01 ? "bad" : undefined}>
-            {formatShare(card.serverErrorRatio)}
-          </dd>
-        </div>
-        <div>
-          <FigureName name="CPU">
-            CPU the service&apos;s processes use over the last 5 minutes, of the CPUs they may use, from the SDK&apos;s
-            process or runtime metrics.
-          </FigureName>
-          <dd>{formatShare(card.cpuRatio)}</dd>
-        </div>
-        <div>
-          <FigureName name="Memory">
-            Memory the service&apos;s processes use now, added up over its instances, from the SDK&apos;s process or
-            runtime metrics. Memory that only grows can be a leak.
-          </FigureName>
-          <dd>{formatAmount(card.memoryBytes)}</dd>
-        </div>
-      </dl>
+      {part === "now" && (
+        <dl className="metrics-strip">
+          <div>
+            <RequestsName />
+            <dd>
+              <FigureValue to={`${routes}${routes.includes("?") ? "&" : "?"}sort=requests.desc`}>
+                {formatRate(card.requestsPerSecond)} <small>per second</small>
+              </FigureValue>
+            </dd>
+          </div>
+          <div>
+            <LatencyName />
+            <dd>
+              <FigureValue to={routes}>{formatSeconds(card.p95Seconds)}</FigureValue>{" "}
+              <small>p50 {formatSeconds(find(service.latency, "p50")?.latest ?? null)}</small>
+            </dd>
+          </div>
+          <div>
+            <ServerErrorsName />
+            <dd className={card.serverErrorRatio !== null && card.serverErrorRatio >= 0.01 ? "bad" : undefined}>
+              <FigureValue to={`${routes}${routes.includes("?") ? "&" : "?"}sort=errors.desc`}>
+                {formatShare(card.serverErrorRatio)}
+              </FigureValue>
+            </dd>
+          </div>
+          <div>
+            <FigureName name="CPU">
+              CPU the service&apos;s processes use over the last 5 minutes, of the CPUs they may use, from the
+              SDK&apos;s process or runtime metrics.
+            </FigureName>
+            <dd>
+              <FigureValue to={runtime}>{formatShare(card.cpuRatio)}</FigureValue>
+            </dd>
+          </div>
+          <div>
+            <FigureName name="Memory">
+              Memory the service&apos;s processes use now, added up over its instances, from the SDK&apos;s process or
+              runtime metrics. Memory that only grows can be a leak.
+            </FigureName>
+            <dd>
+              <FigureValue to={runtime}>{formatAmount(card.memoryBytes)}</FigureValue>
+            </dd>
+          </div>
+        </dl>
+      )}
 
       <div className="metric-panels">
-        <section data-panel className="metric-panel" aria-labelledby="service-latency">
-          <div className="metric-panel-head">
-            <PanelName id="service-latency" name="Latency">
-              How long requests took {rangeWords(range, "over")}: p50 is the typical request, p95 and p99 the slow ones.
-              A p99 far above p95 means a few requests are much slower than the rest.
-            </PanelName>
-            <span>from http.server.request.duration</span>
-          </div>
-          <LineChart
-            title="Request duration"
-            marksPanel
-            format={formatSeconds}
-            series={[
-              ...pick(service.latency, [["p95", "var(--metric-violet)"]]).map((one) => ({ ...one, filled: true })),
-              ...pick(service.latency, [["p50", "var(--accent)"]]),
-              ...pick(service.latency, [["p99", "var(--error-fg)"]]).map((one) => ({ ...one, dashed: true })),
-            ]}
-          />
-        </section>
+        {part === "now" && (
+          <section data-panel className="metric-panel" aria-labelledby="service-latency">
+            <div className="metric-panel-head">
+              <PanelName id="service-latency" name="Latency">
+                How long requests took {rangeWords(range, "over")}: p50 is the typical request, p95 and p99 the slow
+                ones. A p99 far above p95 means a few requests are much slower than the rest. A moment opens the routes
+                that answered in it.
+              </PanelName>
+              <span>from http.server.request.duration</span>
+            </div>
+            <TimeChart
+              title="Request duration"
+              marksPanel
+              format={formatSeconds}
+              moment={moment}
+              series={seriesOf(service.latency, [
+                ["p95", "var(--metric-violet)", "p95", { filled: true }],
+                ["p50", "var(--accent)"],
+                ["p99", "var(--error-fg)", "p99", { dashed: true }],
+              ])}
+            />
+          </section>
+        )}
 
-        <section data-panel className="metric-panel" aria-labelledby="service-requests">
-          <div className="metric-panel-head">
-            <PanelName id="service-requests" name="Requests" label="the Requests chart">
-              Requests per second {rangeWords(range, "over")}, by the class of their status: 2xx and 3xx answered well,
-              4xx were refused, such as a page not found, and 5xx failed on the server. A rise in 5xx needs a look.
-            </PanelName>
-            <span>per second</span>
-          </div>
-          <LineChart
-            title="Requests per second"
-            marksPanel
-            format={formatRate}
-            series={[
-              ...pick(service.requests, [["ok", "var(--ok-fg)", "2xx and 3xx"]]).map((one) => ({
-                ...one,
-                filled: true,
-              })),
-              ...pick(service.requests, [
+        {part === "now" && (
+          <section data-panel className="metric-panel" aria-labelledby="service-requests">
+            <div className="metric-panel-head">
+              <PanelName id="service-requests" name="Requests" label="the Requests chart">
+                Requests per second {rangeWords(range, "over")}, by the class of their status: 2xx and 3xx answered
+                well, 4xx were refused, such as a page not found, and 5xx failed on the server. A rise in 5xx needs a
+                look. A moment opens the routes that answered in it.
+              </PanelName>
+              <span>per second</span>
+            </div>
+            <TimeChart
+              title="Requests per second"
+              marksPanel
+              format={formatRate}
+              moment={moment}
+              series={seriesOf(service.requests, [
+                ["ok", "var(--ok-fg)", "2xx and 3xx", { filled: true }],
                 ["4xx", "var(--warning-fg)"],
                 ["5xx", "var(--error-fg)"],
-              ]),
-            ]}
-          />
-        </section>
+              ])}
+            />
+          </section>
+        )}
 
-        <section data-panel className="metric-panel wide" aria-labelledby="service-routes">
-          <div className="metric-panel-head">
-            <PanelName id="service-routes" name="Routes">
-              The ten busiest routes over the last 5 minutes, with requests per second, the 95th percentile of their
-              duration, and the share answered with a 5xx status, which turns red from 1%.
-            </PanelName>
-            <span>busiest first, last 5 minutes</span>
-          </div>
-          {service.routes.length === 0 ? (
-            <p className="metrics-empty" data-panel-empty>
-              No requests in the last 5 minutes.
+        {part === "routes" && (
+          <section data-panel className="metric-panel wide" aria-labelledby="service-routes">
+            <div className="metric-panel-head">
+              <PanelName id="service-routes" name="Routes">
+                The busiest routes over the last 5 minutes, ten in Advanced and five in Simple, with requests per
+                second, the 95th percentile of their duration, and the share answered with a 5xx status, which turns red
+                from 1%. A route opens its own page.
+              </PanelName>
+              <span>busiest first, last 5 minutes</span>
+            </div>
+            {service.routes.length === 0 ? (
+              <p className="metrics-empty" data-panel-empty>
+                No requests in the last 5 minutes.
+              </p>
+            ) : (
+              <ShortRoutes service={card.name} routes={service.routes} label="Busiest routes" />
+            )}
+          </section>
+        )}
+
+        {part === "routes" && !advanced && <NPlusOneNote calls={calls.data} findings={findings.data?.findings} />}
+
+        {part === "routes" && advanced && (
+          <div className="routes-area">
+            <p className="route-advanced">
+              <span>Advanced</span> Simple ends above. Everything below is the same data, deeper.
             </p>
-          ) : (
-            <table className="route-table">
-              <thead>
-                <tr>
-                  <th scope="col">Route</th>
-                  <th scope="col">Requests</th>
-                  <th scope="col" className="number">
-                    p95
-                  </th>
-                  <th scope="col" className="number">
-                    5xx
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {service.routes.map((route) => (
-                  <tr key={`${route.method ?? ""} ${route.route}`}>
-                    <th scope="row">
-                      <code>
-                        {route.method ? `${route.method} ` : ""}
-                        {route.route}
-                      </code>
-                    </th>
-                    <td data-label="Requests">
-                      <span
-                        className="route-bar"
-                        style={{ width: `${(route.requestsPerSecond / mostRequests) * 120}px` }}
-                        aria-hidden="true"
-                      />
-                      {formatRate(route.requestsPerSecond)} /s
-                    </td>
-                    <td data-label="p95" className="number">
-                      {formatSeconds(route.p95Seconds)}
-                    </td>
-                    <td
-                      data-label="5xx"
-                      className={
-                        route.serverErrorRatio !== null && route.serverErrorRatio >= 0.01 ? "number bad" : "number"
-                      }
-                    >
-                      {formatShare(route.serverErrorRatio)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </section>
+            <RoutesInstruments service={card.name} environment={environment} range={range} />
+            <RouteCallsPanel service={service.card.name} calls={calls.data} error={calls.error} />
+            <NPlusOneFindingsPanel service={service.card.name} findings={findings.data} error={findings.error} />
+          </div>
+        )}
 
-        <RouteCallsPanel
-          service={service.card.name}
-          calls={calls.data}
-          error={calls.error}
-          window={{ from: service.from, to: service.to }}
-        />
+        {part === "runtime" && !hasResources && !hasRuntime && (
+          <p className="metrics-empty">
+            {service.card.name} sends no CPU, memory, or runtime metrics. The SDK&apos;s process and runtime
+            instrumentation sends them.
+          </p>
+        )}
 
-        <NPlusOneFindingsPanel service={service.card.name} findings={findings.data} error={findings.error} />
-
-        {hasResources && (
+        {part === "runtime" && hasResources && (
           <section data-panel className="metric-panel" aria-labelledby="service-resources">
             <div className="metric-panel-head">
               <PanelName id="service-resources" name="CPU and memory">
@@ -452,7 +554,7 @@ function ServicePanels({ service, range, calls, findings }: ServicePanelsProps) 
           </section>
         )}
 
-        {hasRuntime && (
+        {part === "runtime" && hasRuntime && (
           <section data-panel className="metric-panel" aria-labelledby="service-runtime">
             <div className="metric-panel-head">
               <PanelName id="service-runtime" name={card.runtime ?? "Runtime"} label="Runtime">

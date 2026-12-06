@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router";
 import { rulePath } from "../alerts/rulePath";
 import { containerPath } from "../alerts/ruleWords";
 import { api } from "../api/client";
-import type { HostRow } from "../api/types";
+import type { HostRow, ResourceQuery } from "../api/types";
 import { useShell } from "../app/shellContext";
 import { useIsAdmin } from "../session/useIsAdmin";
 import { formatRatio } from "../home/homeFormat";
@@ -11,6 +11,7 @@ import { seenWords } from "./resourceFormat";
 import { HealthPill, ResourceScreen, Share, type ResourceColumn, type ResourceFilter } from "./ResourceScreen";
 import { listQuery } from "./listQuery";
 import { useResourcePages } from "./useResourcePages";
+import { explorePath } from "../explore/exploreAddress";
 
 const filters: ResourceFilter[] = [
   {
@@ -84,7 +85,7 @@ function columnsAt(now: number): ResourceColumn<HostRow>[] {
               {row.runs.slice(0, 2).map((service, index) => (
                 <span key={service}>
                   {index > 0 && ", "}
-                  <Link className="rs-cell-link" to={`/metrics/services/${encodeURIComponent(service)}`}>
+                  <Link className="rs-cell-link" to={`/services/${encodeURIComponent(service)}`}>
                     {service}
                   </Link>
                 </span>
@@ -101,7 +102,7 @@ function columnsAt(now: number): ResourceColumn<HostRow>[] {
 
 /** A host's screen. */
 function hostPath(name: string): string {
-  return `/metrics/hosts/${encodeURIComponent(name)}`;
+  return `/hosts/${encodeURIComponent(name)}`;
 }
 
 /** What a filling disk means and how to fix it, with its open alert (VEY-83). */
@@ -109,17 +110,54 @@ function fillingRule(disk: { host: string; mount: string }): string {
   return rulePath("disk-filling", { kind: "host", name: disk.host, part: disk.mount });
 }
 
+/** Props for {@link HostsScreen}. */
+interface HostsScreenProps {
+  /** Only hosts or only containers, as the menu lists them; both, with a filter between them, when left out. */
+  kind?: "host" | "container";
+}
+
+/** What a list of one kind is called and says of itself. */
+const kindWords = {
+  host: { title: "Hosts", intro: "Every machine Veyra knows, online or not, with what runs on it." },
+  container: { title: "Containers", intro: "Every container Veyra knows, online or not, and the host it runs on." },
+};
+
 /**
- * Resources → Hosts & containers (ADR 0022): every machine and container Veyra knows, online or not, with CPU,
- * memory, the fullest disk, and what runs on it. A host that goes silent stays listed, so a dead machine is never
- * missing. Figures and order come from the server.
+ * A list's request for one kind only, when the screen lists one.
+ *
+ * @param request - The request the filters make.
+ * @param kind - The kind, or undefined for both.
+ * @param cursor - Where the page starts.
+ * @returns The request.
  */
-export function HostsScreen() {
+function oneKind(request: Omit<ResourceQuery, "cursor">, kind: HostsScreenProps["kind"], cursor: string | null) {
+  return { ...request, filters: kind ? { ...request.filters, kind } : request.filters, cursor };
+}
+
+/** The hosts alone, as the menu's Hosts entry lists them (ADR 0058). */
+export function HostsOnlyScreen() {
+  return <HostsScreen kind="host" />;
+}
+
+/** The containers alone, as the menu's Containers entry lists them (ADR 0058). */
+export function ContainersScreen() {
+  return <HostsScreen kind="container" />;
+}
+
+/**
+ * The hosts and containers (ADR 0022), or one kind of them as the menu lists them (ADR 0058): every machine and
+ * container Veyra knows, online or not, with CPU, memory, the fullest disk, and what runs on it. A host that goes
+ * silent stays listed, so a dead machine is never missing. Figures and order come from the server.
+ *
+ * @param props.kind - Only hosts or only containers; both when left out.
+ */
+export function HostsScreen({ kind }: HostsScreenProps = {}) {
   const [params] = useSearchParams();
   const { status, time } = useShell();
   const query = listQuery(params, time, status.environment, ["kind", "health", "state", "sort", "search"]);
-  const list = useResourcePages(query.key, (cursor, signal) =>
-    api.resourceHosts({ ...query.request(), cursor }, signal),
+  // The menu lists hosts and containers apart (ADR 0058), so a list of one kind asks only for it.
+  const list = useResourcePages(`${kind ?? ""}|${query.key}`, (cursor, signal) =>
+    api.resourceHosts(oneKind(query.request(), kind, cursor), signal),
   );
   const admin = useIsAdmin();
   const header = list.header;
@@ -128,7 +166,7 @@ export function HostsScreen() {
 
   return (
     <ResourceScreen
-      title="Hosts & containers"
+      title={kind ? kindWords[kind].title : "Hosts & containers"}
       actions={
         // Agents watch hosts and their containers; Admins set them up on Settings → Agents (VEY-83).
         admin ? (
@@ -137,13 +175,15 @@ export function HostsScreen() {
           </Link>
         ) : undefined
       }
-      intro="Every machine and container Veyra knows, online or not, with what runs on it."
+      intro={
+        kind ? kindWords[kind].intro : "Every machine and container Veyra knows, online or not, with what runs on it."
+      }
       state={
         header && (silent > 0 || header.disksFilling > 0)
           ? {
               words: `${silent} silent · ${header.disksFilling} disk filling`,
               tone: header.disksFilling > 0 ? "bad" : "warn",
-              to: header.disksFillingFirst ? fillingRule(header.disksFillingFirst) : "/resources/hosts?state=silent",
+              to: header.disksFillingFirst ? fillingRule(header.disksFillingFirst) : "/hosts?state=silent",
             }
           : null
       }
@@ -160,7 +200,7 @@ export function HostsScreen() {
                 detail: silent > 0 ? `${silent} silent` : "all reporting",
                 tone: silent > 0 ? "warn" : undefined,
                 help: "Hosts and containers that reported in the last 5 minutes, of every one Veyra has seen while its metrics are kept.",
-                to: silent > 0 ? "/resources/hosts?state=silent" : undefined,
+                to: silent > 0 ? "/hosts?state=silent" : undefined,
               },
               {
                 advanced: true,
@@ -168,7 +208,7 @@ export function HostsScreen() {
                 value: header.containers,
                 detail: "among them",
                 help: "Containers, as their runtime reports them through the agent's Docker receiver.",
-                to: "/resources/hosts?kind=container",
+                to: "/containers",
               },
               {
                 label: "CPU, average",
@@ -202,7 +242,7 @@ export function HostsScreen() {
             ]
           : []
       }
-      filters={filters}
+      filters={kind ? filters.filter((filter) => filter.name !== "kind") : filters}
       find="Find a host or container"
       listName="Hosts & containers"
       listHelp="Every host and container, worst first: warnings, cautions, silent ones, then the rest. Open one for its charts and disks."
@@ -214,7 +254,7 @@ export function HostsScreen() {
           ? hostPath(row.name)
           : row.parent
             ? containerPath({ kind: "container", name: row.name, part: row.parent })
-            : `/metrics?search=${encodeURIComponent(row.name)}`
+            : `${explorePath("metrics")}?search=${encodeURIComponent(row.name)}`
       }
       total={list.total}
       note="Known hosts stay listed when they go silent, so a dead machine is never missing."

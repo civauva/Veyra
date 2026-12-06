@@ -65,7 +65,7 @@ Status: agreed. A choice that is hard to reverse has an ADR in
 - **Metric charts.** The Metrics screens draw their line charts, rings, and sparklines as SVG in a few small
   components. A chart library would add more weight than the few chart kinds need.
 - **Tooling.** ESLint and Prettier for linting and formatting. Vitest and Testing Library for unit and component
-  tests. Playwright for end-to-end tests, run at desktop, tablet, and phone viewports against the built app, with
+  tests. Playwright for end-to-end tests, run at desktop (1440 × 900), wide desktop (2560 × 1440), tablet, and phone viewports against the built app, with
   the REST API answered by the tests.
 - **Log Explorer.** React Router keeps the filters in the URL. TanStack Virtual renders only the rows in view, so
   thousands of loaded records stay fast. The histogram is plain HTML and CSS, so there is still no chart library.

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { focusOf, shopNodes, shopTopology } from "./testTopology";
-import { hopsFrom, layoutFocus, layoutMap, serviceDepths } from "./topologyLayout";
+import { edgeLabel, textWidth } from "./topologyFormat";
+import { focusCardHeight, hopsFrom, layoutFocus, layoutMap, serviceDepths } from "./topologyLayout";
 
 describe("topologyLayout", () => {
   it("serviceDepths_CallsBetweenServices_PutEachAfterItsCaller", () => {
@@ -21,6 +22,109 @@ describe("topologyLayout", () => {
     const depths = serviceDepths([a, b], [loop("a", "b"), loop("b", "a")]);
 
     expect(Math.max(...depths.values())).toBeLessThan(2);
+  });
+
+  it.each(["host", "system", "environment"] as const)(
+    "layoutMap_%s_ABlockWithASize_IsDrawnAtIt_AndTheOthersMakeRoom",
+    (groupBy) => {
+      const sized = {
+        ...shopTopology,
+        nodes: shopTopology.nodes.map((node) =>
+          node.id === shopNodes.orders.id ? { ...node, size: { width: 300, height: 140 } } : node,
+        ),
+      };
+      const layout = layoutMap(sized, groupBy);
+      const orders = layout.nodes.find((placed) => placed.node.id === shopNodes.orders.id);
+      const overlaps = layout.nodes.filter(
+        (one) =>
+          one !== orders &&
+          orders !== undefined &&
+          one.x < orders.x + orders.width &&
+          orders.x < one.x + one.width &&
+          one.y < orders.y + orders.height &&
+          orders.y < one.y + one.height,
+      );
+
+      // A larger card is drawn larger (VEY-169), and no card is drawn over it.
+      expect(orders).toMatchObject({ width: 300, height: 140 });
+      expect(overlaps.map((one) => one.node.name)).toEqual([]);
+      expect(Math.max(...layout.nodes.map((one) => one.x + one.width))).toBeLessThanOrEqual(layout.width);
+      expect(Math.max(...layout.nodes.map((one) => one.y + one.height))).toBeLessThanOrEqual(layout.height);
+    },
+  );
+
+  it.each(["host", "system", "environment"] as const)(
+    "layoutMap_%s_EveryBlockPinnedCloseTogether_IsAsLargeAsTheBlocksNotTheLayoutTheyLeft",
+    (groupBy) => {
+      // Every block pinned in a row near the top, as someone tidies the map by hand.
+      const pinned = {
+        ...shopTopology,
+        nodes: shopTopology.nodes.map((node, index) => ({ ...node, pinned: { x: 40 + index * 150, y: 90 } })),
+      };
+      const layout = layoutMap(pinned, groupBy);
+      const lowest = Math.max(
+        ...layout.nodes.map((one) => one.y + one.height),
+        ...layout.frames.map((one) => one.y + one.height),
+      );
+
+      // The map ends below its lowest block or frame, so Fit fits the blocks, not the empty room under them (VEY-169).
+      expect(layout.height).toBeLessThanOrEqual(lowest + 24);
+      expect(lowest).toBeLessThan(260);
+    },
+  );
+
+  it.each(["host", "system", "environment"] as const)(
+    "layoutMap_%s_EveryArrow_EndsStraightIntoItsBlockAfterAGentleBend",
+    (groupBy) => {
+      const layout = layoutMap(shopTopology, groupBy);
+
+      for (const placed of layout.edges) {
+        // The path's last two points: where the bend ends, and the arrow's tip on the block's side.
+        const numbers = placed.path.match(/-?\d+(\.\d+)?/g)?.map(Number) ?? [];
+        const [bx = 0, by = 0, tx = 0, ty = 0] = numbers.slice(-4);
+        const run = Math.hypot(tx - bx, ty - by);
+
+        // A straight run under the arrowhead, so it meets the block head on rather than on a kink (VEY-169).
+        expect(placed.path).toMatch(/L-?[\d.]+ -?[\d.]+$/);
+        expect(run).toBeGreaterThanOrEqual(8);
+        expect(bx === tx || by === ty).toBe(true);
+      }
+    },
+  );
+
+  it.each(["host", "system", "environment"] as const)("layoutMap_%s_NoTwoEdgeLabelsCoverEachOther", (groupBy) => {
+    const layout = layoutMap(shopTopology, groupBy);
+    const boxes = layout.edges
+      .filter((placed) => edgeLabel(placed.edge))
+      .map((placed) => {
+        const width = textWidth(edgeLabel(placed.edge) ?? "", 11) + 16;
+
+        return { name: placed.edge.id, x: placed.label.x - width / 2, y: placed.label.y - 11, width, height: 22 };
+      });
+    const covered = boxes.filter((one, index) =>
+      boxes.some(
+        (other, at) =>
+          at !== index &&
+          one.x < other.x + other.width &&
+          other.x < one.x + one.width &&
+          one.y < other.y + other.height &&
+          other.y < one.y + one.height,
+      ),
+    );
+
+    // Two edges sharing a lane keep their labels apart, so neither hides the other (VEY-169).
+    expect(covered.map((one) => one.name)).toEqual([]);
+  });
+
+  it("routeEdges_LongEdgeDroppingFar_BendsOverMoreThanItsOldStub", () => {
+    const layout = layoutMap(shopTopology, "host");
+    const lane = layout.edges.find((placed) => placed.lane !== undefined && /C/.test(placed.path));
+    const numbers = lane?.path.match(/-?\d+(\.\d+)?/g)?.map(Number) ?? [];
+    const [c2x = 0, , ex = 0] = numbers.slice(-6);
+
+    // The bend into the block starts well before it, not 26 units out.
+    expect(lane).toBeDefined();
+    expect(ex - c2x).toBeGreaterThanOrEqual(23);
   });
 
   it("layoutMap_ByHost_ColumnsFromTheServerAndFramesPerHost", () => {
@@ -94,6 +198,19 @@ describe("topologyLayout", () => {
     expect(hops.get(shopNodes.stripe.id)).toBe(2);
     expect(hops.get(shopNodes.app01.id)).toBe(0);
     expect(hops.get(shopNodes.sql01.id)).toBe(2);
+  });
+
+  it("layoutFocus_Host_PutsTheBlocksOnItInTheMiddleAndNamesItInTheBand", () => {
+    const id = "host:app-01";
+    const layout = layoutFocus(focusOf(shopTopology, id), id, "app-01");
+    const middle = layout.nodes.filter((placed) => layout.hops.get(placed.node.id) === 0).map((one) => one.node.id);
+
+    expect(middle).toEqual([shopNodes.storefront.id, shopNodes.orders.id, shopNodes.app01.id]);
+    expect(layout.heads.find((head) => head.key === "0")?.text).toBe("Runs here · 2");
+    expect(layout.heads.find((head) => head.key === "-1")?.text).toBe("Calls them · 2");
+    expect(layout.heads.find((head) => head.key === "1")?.text).toBe("They call · 4");
+    expect(layout.bandLines.join(" ")).toBe("⚠ Would break if app-01 fails");
+    expect(layout.nodes.every((placed) => placed.height < focusCardHeight)).toBe(true);
   });
 
   it("layoutFocus_Callers_SitInTheBand", () => {

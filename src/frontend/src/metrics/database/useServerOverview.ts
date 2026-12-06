@@ -46,3 +46,26 @@ export function useServerBackups(
     { choices: String(system) },
   );
 }
+
+/**
+ * A SQL Server's backups of one window inside the range, such as a day picked on the grid of days, read from the server
+ * for that window alone (ADR 0058: the server filters, the browser never does), or nothing while no window is picked.
+ *
+ * @param engine - The engine.
+ * @param server - The server.
+ * @param window - The window, written `from~to`, or null for none.
+ * @param system - Whether the server's own databases count too.
+ * @returns The window's backups, or null without a window.
+ */
+export function useServerBackupsOf(
+  engine: string,
+  server: string,
+  window: MetricRange | null,
+  system: boolean,
+): MetricDataState<ServerBackups | null> {
+  return useMetricData<ServerBackups | null>(
+    `server-backups-of-${engine}-${server}-${window ?? "none"}`,
+    (signal) => (window ? api.databaseBackups(engine, server, window, system, signal) : Promise.resolve(null)),
+    { choices: String(system), paused: window === null },
+  );
+}

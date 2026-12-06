@@ -1,45 +1,64 @@
 import type { SessionInfo, SignInAttempt, SignInDays as SignInDayCounts } from "../api/types";
+import { localDay, localDayName } from "../time/zone";
+import { TimeChart } from "../ui/instruments";
 import { formatSince, formatWhen, outcomeText } from "./userFormat";
 
 /** Props for {@link SignInDays}. */
 interface SignInDaysProps {
   /** Every attempt of the last 14 days, counted per day on the server on the viewer's calendar (VEY-68). */
   counts: SignInDayCounts;
+  /**
+   * Shows a day's attempts, as the list below brought into view at that day's first. Left out, the days only show
+   * their counts.
+   */
+  onDay?: (day: string) => void;
 }
 
 /**
- * Sign-in attempts of the last 14 days, one column per day: successful ones rise above the line, failed ones hang
- * below it, so a burst of wrong passwords stands out at once.
+ * Sign-in attempts of the last 14 days, one bar per day on the shared time chart (ADR 0058): those that got in, and
+ * those refused on top in red, so a burst of wrong passwords stands out at once. A day with attempts shows them in
+ * the list below; a day without stands for nothing more.
  */
-export function SignInDays({ counts }: SignInDaysProps) {
-  // The tallest column sets the scale, so the chart fits any number of attempts.
-  const most = Math.max(1, ...counts.days.map((day) => Math.max(day.signedIn, day.failed)));
+export function SignInDays({ counts, onDay }: SignInDaysProps) {
+  const now = new Date();
+  // Each day sits at its noon, so the axis names the day on any calendar near the server's.
+  const at = (day: string) => `${day}T12:00:00.000Z`;
+  const byAt = new Map(counts.days.map((day) => [at(day.day), day]));
 
   return (
     <div className="signin-days">
-      <div
-        className="days"
-        role="img"
-        aria-label={`Last 14 days: ${counts.signedIn} signed in, ${counts.failed} failed`}
-      >
-        {counts.days.map((day) => (
-          <div key={day.day}>
-            <span className="up">
-              <b style={{ height: `${(day.signedIn / most) * 100}%` }} />
-            </span>
-            <span className="down">
-              <b style={{ height: `${(day.failed / most) * 100}%` }} />
-            </span>
-          </div>
-        ))}
-      </div>
-      <div className="days-legend">
-        <span>14 days ago</span>
-        <span>
-          <i className="good" /> signed in <i className="bad" /> failed
-        </span>
-        <span>Today</span>
-      </div>
+      <TimeChart
+        title={`Last 14 days: ${counts.signedIn} signed in, ${counts.failed} failed`}
+        kind="bars"
+        format={(value) => String(value)}
+        height={96}
+        series={[
+          {
+            name: "Signed in",
+            color: "color-mix(in srgb, var(--ok-fg) 60%, transparent)",
+            latest: counts.signedIn,
+            points: counts.days.map((day) => ({ at: at(day.day), value: day.signedIn })),
+          },
+          {
+            name: "Failed",
+            color: "var(--error-fg)",
+            latest: counts.failed,
+            points: counts.days.map((day) => ({ at: at(day.day), value: day.failed })),
+          },
+        ]}
+        momentWords={(moment) => {
+          const day = byAt.get(moment.at);
+
+          return day ? `${localDayName(day.day, now)}: ${day.signedIn} signed in, ${day.failed} failed` : moment.at;
+        }}
+        moment={(moment) => {
+          const day = byAt.get(moment.at);
+
+          return onDay && day && day.signedIn + day.failed > 0
+            ? { onOpen: () => onDay(day.day), says: "Click to show its attempts in the list below" }
+            : null;
+        }}
+      />
     </div>
   );
 }
@@ -66,7 +85,7 @@ export function SignInList({ signIns, now, label }: SignInListProps) {
         const { text, tone } = outcomeText(attempt.outcome);
 
         return (
-          <li key={`${attempt.at}-${index}`} className={tone}>
+          <li key={`${attempt.at}-${index}`} className={tone} data-day={localDay(attempt.at)} tabIndex={-1}>
             <span className="dot" aria-hidden="true" />
             <div>
               <b>{text}</b>

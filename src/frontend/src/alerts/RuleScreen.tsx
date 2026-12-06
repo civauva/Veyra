@@ -10,6 +10,8 @@ import { FixSteps } from "../ui/FixSteps";
 import { HelpTip } from "../ui/HelpTip";
 import { ScreenBar } from "../ui/ScreenBar";
 import { useHashPulse } from "../ui/useHashPulse";
+import { carryTime } from "../time/carryTime";
+import { thingOf } from "./alertLeads";
 import { IgnoredRows } from "./IgnoredRows";
 import { ruleGuidance } from "./ruleGuidance";
 import { alertFixPath } from "./rulePath";
@@ -24,7 +26,7 @@ const kinds: BlockKind[] = ["service", "host", "database", "container"];
  * A rule and how to fix what it finds (VEY-83): the page a warning leads to when it has no alert of its own to open,
  * such as a late backup in a list. It says what the rule measures and where its thresholds stand, what a finding
  * means and the steps to fix it, named for the subject the address gives, and the subject's open alerts of the rule,
- * each a click from its own page. The address may point at `#fix`, which scrolls to the steps and pulses them. What
+ * each a click from its own page; the subject opens its own page and the count lists the rule's alerts. The address may point at `#fix`, which scrolls to the steps and pulses them. What
  * people ignored of the rule is listed under them, with Stop ignoring (ADR 0031).
  */
 export function RuleScreen() {
@@ -96,7 +98,11 @@ export function RuleScreen() {
       <header className="ru-head">
         <h1>{ruleName(rule)}</h1>
         <p>
-          {subject ? <>About {subjectLabel(subject)}. </> : null}
+          {subject ? (
+            <>
+              About <Link to={carryTime(thingOf(subject), params)}>{subjectLabel(subject)}</Link>.{" "}
+            </>
+          ) : null}
           {thresholds ? ruleMeasures(rule, thresholds.windowSeconds) : null}
         </p>
         {thresholds && (
@@ -115,7 +121,10 @@ export function RuleScreen() {
             </div>
             <div>
               <dt>Alerts in 30 days</dt>
-              <dd>{thresholds.count}</dd>
+              <dd>
+                {/* The count is of 30 days, so the list it opens covers the same 30 days. */}
+                <Link to={`/alerts?rule=${encodeURIComponent(rule)}&range=30d`}>{thresholds.count}</Link>
+              </dd>
             </div>
           </dl>
         )}

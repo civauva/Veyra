@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation, useNavigate } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type * as client from "../api/client";
@@ -8,6 +8,7 @@ import { api, ApiError } from "../api/client";
 import type { AlertListItem, DatabaseMetrics, StorageFinding } from "../api/types";
 import { App } from "../app/App";
 import { SessionProvider } from "../session/SessionProvider";
+import { expectNoDeadMarks } from "../ui/instruments";
 import {
   asServer,
   availabilityView,
@@ -60,6 +61,7 @@ vi.mock("../api/client", async (importOriginal) => {
       databaseServer: vi.fn(),
       databaseAvailability: vi.fn(),
       databaseConfiguration: vi.fn(),
+      topology: vi.fn(),
     },
   };
 });
@@ -73,7 +75,7 @@ const viewer = {
   look: { chosen: null, default: "forecast", mayChoose: true },
 };
 
-const path = "/metrics/databases/microsoft.sql_server/sql-prod-01";
+const path = "/databases/microsoft.sql_server/sql-prod-01";
 
 /** The open backup alert on shop, as the alerts API lists it. */
 const backupAlert: AlertListItem = {
@@ -99,12 +101,32 @@ const backupAlert: AlertListItem = {
   area: "databases",
 };
 
+/** The address the router is at, for a test to read after a tab opens. */
+function Address() {
+  const location = useLocation();
+
+  return <p data-testid="address">{`${location.pathname}${location.search}${location.hash}`}</p>;
+}
+
+/** The browser's Back, for a test to step back through the history. */
+function Back() {
+  const navigate = useNavigate();
+
+  return (
+    <button type="button" onClick={() => void navigate(-1)}>
+      Back in the test
+    </button>
+  );
+}
+
 function renderAt(where: string) {
   return render(
     <MemoryRouter initialEntries={[where]}>
       <SessionProvider>
         <App />
       </SessionProvider>
+      <Address />
+      <Back />
     </MemoryRouter>,
   );
 }
@@ -138,6 +160,7 @@ beforeEach(() => {
   vi.mocked(api.databaseServer).mockResolvedValue(serverView);
   vi.mocked(api.databaseAvailability).mockResolvedValue(availabilityView);
   vi.mocked(api.databaseConfiguration).mockResolvedValue(configurationView);
+  vi.mocked(api.topology).mockReturnValue(new Promise(() => {}));
 });
 
 /** The SQL Server's screen as the server answers it: its own databases left out unless System is on (VEY-66). */
@@ -199,7 +222,8 @@ describe("DatabaseScreen", () => {
     const tabs = await screen.findByRole("navigation", { name: "Server views" });
     expect(within(tabs).getByRole("button", { name: "Overview" })).toHaveAttribute("aria-current", "page");
     expect(within(tabs).getByRole("button", { name: "Live" })).toBeVisible();
-    expect(within(tabs).queryByRole("button", { name: "Waits" })).not.toBeInTheDocument();
+    // The Waits area says in words what the server waited for, so Simple has it too (sketch a4 of VEY-181).
+    expect(within(tabs).getByRole("button", { name: "Waits" })).toBeVisible();
     expect(api.databaseLive).not.toHaveBeenCalled();
   });
 
@@ -208,10 +232,10 @@ describe("DatabaseScreen", () => {
     renderAt(`${path}?tab=queries`);
 
     const trail = await screen.findByRole("navigation", { name: "Where you are" });
-    expect(within(trail).getByRole("link", { name: "Metrics" })).toHaveAttribute("href", "/metrics?range=24h");
+    expect(within(trail).getByRole("link", { name: "Metrics" })).toHaveAttribute("href", "/explore/metrics?range=24h");
     expect(within(trail).getByRole("link", { name: "Database servers" })).toHaveAttribute(
       "href",
-      "/metrics?range=24h#metrics-databases",
+      "/explore/metrics?range=24h#metrics-databases",
     );
     expect(within(trail).getByRole("button", { name: /^sql-prod-01/ })).toBeVisible();
     expect(screen.queryByRole("link", { name: "← Metrics" })).not.toBeInTheDocument();
@@ -247,6 +271,26 @@ describe("DatabaseScreen", () => {
     expect(within(databases).queryByText("Growth / day")).not.toBeInTheDocument();
   });
 
+  it("shows the server's dependencies on the Overview in the Advanced view only (VEY-125)", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    renderAt(path);
+
+    expect(await screen.findByRole("region", { name: "Dependencies" })).toBeVisible();
+    await waitFor(() => expect(api.topology).toHaveBeenCalled());
+    const [params] = vi.mocked(api.topology).mock.calls[0] ?? [];
+    expect(params?.get("focus")).toBe("database:production:microsoft.sql_server sql-prod-01");
+    expect(params?.get("environment")).toBe("production");
+  });
+
+  it("leaves the dependencies out of the Simple view (VEY-125)", async () => {
+    renderAt(path);
+
+    // The tags name the environment once the server's figures are in.
+    expect(await screen.findByText("production")).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Dependencies" })).toBeNull();
+    expect(api.topology).not.toHaveBeenCalled();
+  });
+
   it("adds the Waits tab with page life, waits, and sessions in the Advanced view", async () => {
     localStorage.setItem("veyra.view", "advanced");
     renderAt(`${path}?tab=waits`);
@@ -270,9 +314,11 @@ describe("DatabaseScreen", () => {
     vi.mocked(api.alerts).mockResolvedValue({ items: [backupAlert], next: null });
     renderAt(path);
 
-    const status = await screen.findByRole("status");
+    // The status that holds the alert's link, not the busy box shown while the screen opens.
+    const status = (await screen.findByRole("link", { name: "Alert details" })).closest<HTMLElement>("[role=status]");
+    expect(status).not.toBeNull();
     expect(status).toHaveTextContent("SQL Server sql-prod-01: shop has no full backup for 1 d 7 h.");
-    expect(within(status).getByRole("link", { name: "Alert details" })).toHaveAttribute(
+    expect(within(status as HTMLElement).getByRole("link", { name: "Alert details" })).toHaveAttribute(
       "href",
       `/alerts/${backupAlert.id}`,
     );
@@ -435,7 +481,7 @@ describe("DatabaseScreen help", () => {
     const items = within(panel).getAllByRole("listitem");
     expect(items[0]).toHaveTextContent("D: fills in 41 days");
     expect(items[1]).toHaveTextContent("shop has no full backup");
-    expect(within(items[1] as HTMLElement).getByRole("button", { name: /shop/ })).toBeVisible();
+    expect(within(items[1] as HTMLElement).getByRole("link", { name: /shop/ })).toBeVisible();
   });
 
   it("asks the server for the five worst index findings in the Simple view", async () => {
@@ -533,7 +579,7 @@ describe("DatabaseScreen help", () => {
     const user = userEvent.setup();
     localStorage.setItem("veyra.view", "advanced");
     vi.mocked(api.databaseMetrics).mockResolvedValue(postgresMetrics);
-    renderAt("/metrics/databases/postgresql/pg-main");
+    renderAt("/databases/postgresql/pg-main");
 
     await expectHelp(
       [
@@ -583,11 +629,12 @@ describe("DatabaseScreen overview", () => {
       "Databases",
       "Live",
       "Queries",
+      "Waits",
       "Jobs",
       "Events",
       "Server",
     ]);
-    const [blocking, databases, , , jobs] = cards as HTMLElement[];
+    const [blocking, databases, , , , jobs] = cards as HTMLElement[];
     expect(within(blocking as HTMLElement).getByRole("button", { name: /^Blocking, storm: / })).toBeVisible();
     expect(blocking).toHaveTextContent("1 alert");
     expect(
@@ -599,17 +646,53 @@ describe("DatabaseScreen overview", () => {
     expect(screen.getByRole("button", { name: "What the Blocking card means" })).toBeVisible();
     expect(api.alertAreas).toHaveBeenCalledWith(
       "microsoft.sql_server sql-prod-01",
-      ["live", "queries", "blocking", "databases", "jobs", "events", "server"],
+      ["live", "queries", "waits", "blocking", "databases", "jobs", "events", "server"],
       expect.anything(),
     );
   });
 
-  it("adds the Waits area in the Advanced view", async () => {
-    localStorage.setItem("veyra.view", "advanced");
+  it("shows the Waits area in words in the Simple view too", async () => {
     renderAt(path);
 
     const areas = await screen.findByRole("list", { name: "Areas" });
     expect(within(areas).getByRole("button", { name: /^Waits, fine: mostly CPU/ })).toBeVisible();
+  });
+
+  it("moves an address that names its tab as ?tab= to the area's own, keeping the query", async () => {
+    renderAt(`${path}?tab=waits&range=7d`);
+
+    await waitFor(() => expect(screen.getByTestId("address")).toHaveTextContent(`${path}/waits?range=7d`));
+    const tabs = screen.getByRole("navigation", { name: "Server views" });
+    expect(within(tabs).getByRole("button", { name: "Waits" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("opens each tab at its own address, and Back returns through the tabs", async () => {
+    const user = userEvent.setup();
+    renderAt(`${path}?range=7d`);
+
+    const tabs = await screen.findByRole("navigation", { name: "Server views" });
+    await user.click(within(tabs).getByRole("button", { name: "Queries" }));
+    expect(screen.getByTestId("address")).toHaveTextContent(`${path}/queries?range=7d`);
+    await user.click(within(tabs).getByRole("button", { name: "Databases" }));
+    // The Databases tab is the Storage area, where both looks keep each database's details.
+    expect(screen.getByTestId("address")).toHaveTextContent(`${path}/storage?range=7d`);
+
+    await user.click(screen.getByRole("button", { name: "Back in the test" }));
+
+    expect(screen.getByTestId("address")).toHaveTextContent(`${path}/queries?range=7d`);
+    expect(within(tabs).getByRole("button", { name: "Queries" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("leads each wait type of the Advanced view to Waits with that type picked", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    renderAt(`${path}/waits?range=7d`);
+
+    const types = await screen.findByRole("region", { name: "Wait types" });
+    const link = within(types).getByRole("link", { name: /^LCK_M_U/ });
+    const url = new URL(link.getAttribute("href") ?? "", "http://veyra");
+    expect(url.pathname).toBe(`${path}/waits`);
+    expect(url.searchParams.get("range")).toBe("7d");
+    expect(url.searchParams.get("cells")).toMatch(/~LCK_M_U$/);
   });
 
   it("opens an area's tab from its card", async () => {
@@ -755,15 +838,24 @@ describe("DatabaseScreen drill-down", () => {
     renderAt(`${path}?tab=waits`);
 
     const now = await screen.findByRole("region", { name: "Now" });
-    // No session is blocked in the fixture, so its tile stays plain.
-    expect(within(now).queryByRole("button", { name: /^Blocked:/ })).not.toBeInTheDocument();
-    await user.click(within(now).getByRole("button", { name: "Deadlocks: 2. See them on Blocking" }));
+    // A figure opens the area it sums up, even with nothing blocked now: the area keeps the range's history.
+    expect(within(now).getByRole("link", { name: "Blocked: 0. See them on Blocking" })).toHaveAttribute(
+      "href",
+      `${path}/blocking`,
+    );
+    // Page life has no chart or area behind it.
+    expect(within(now).queryByRole("link", { name: /^Page life:/ })).not.toBeInTheDocument();
+    // Connections sums up the sessions chart below, which it scrolls to and pulses.
+    await user.click(within(now).getByRole("button", { name: /^Connections: .*. See them over the range$/ }));
+    expect(screen.getByRole("region", { name: "Sessions" })).toHaveClass("pulse-once");
+
+    await user.click(within(now).getByRole("link", { name: "Deadlocks: 2. See them on Blocking" }));
 
     const tabs = screen.getByRole("navigation", { name: "Server views" });
     expect(within(tabs).getByRole("button", { name: "Blocking" })).toHaveAttribute("aria-current", "page");
 
     await user.click(within(tabs).getByRole("button", { name: "Waits" }));
-    await user.click(await screen.findByRole("button", { name: "Longest query: 2:14. See it live" }));
+    await user.click(await screen.findByRole("link", { name: "Longest query: 2:14. See it live" }));
 
     expect(within(tabs).getByRole("button", { name: "Live" })).toHaveAttribute("aria-current", "page");
   });
@@ -774,9 +866,55 @@ describe("DatabaseScreen drill-down", () => {
     renderAt(`${path}?tab=databases`);
 
     const needs = await screen.findByRole("region", { name: "Needs doing" });
-    await user.click(within(needs).getByRole("button", { name: "See shop in the list" }));
+    await user.click(within(needs).getByRole("link", { name: "See shop in the list" }));
 
     const databases = screen.getByRole("region", { name: "Databases" });
-    expect(within(databases).getByRole("row", { name: /^shop / })).toHaveFocus();
+    const row = within(databases).getByRole("row", { name: /^shop / });
+    expect(row.querySelector("#database-row-shop")).toHaveClass("pulse-once");
+  });
+
+  it("draws the Databases tab with instruments whose every mark leads somewhere", async () => {
+    vi.mocked(api.databaseStorage).mockResolvedValue(storageView);
+    vi.mocked(api.databaseIndexes).mockResolvedValue(indexesView);
+    const { container } = renderAt(`${path}?tab=databases`);
+
+    const databases = await screen.findByRole("region", { name: "Databases" });
+    // In the Simple view a database's row is where its findings lead, and it leads nowhere further.
+    expect(within(databases).queryByRole("link")).not.toBeInTheDocument();
+    await screen.findByRole("region", { name: "Volumes" });
+    expectNoDeadMarks(container);
+  });
+
+  it("opens a database's details from its row in the Advanced view", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("veyra.view", "advanced");
+    vi.mocked(api.databaseStorage).mockResolvedValue(storageView);
+    vi.mocked(api.databaseIndexes).mockResolvedValue(indexesView);
+    const { container } = renderAt(`${path}?tab=databases&range=7d`);
+
+    const databases = await screen.findByRole("region", { name: "Databases" });
+    await screen.findByRole("region", { name: "Each database" });
+    const shop = within(databases).getByRole("link", { name: "shop" });
+    expect(shop).toHaveAttribute("href", `${path}/storage?range=7d#database-detail-shop`);
+    expectNoDeadMarks(container);
+
+    await user.click(shop);
+
+    const detail = document.getElementById("database-detail-shop") as HTMLDetailsElement;
+    expect(detail.open).toBe(true);
+    expect(detail).toHaveFocus();
+  });
+
+  it("opens a database's details from Console's address of the Storage area", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    vi.mocked(api.databaseStorage).mockResolvedValue(storageView);
+    renderAt(`${path}/storage#database-detail-reporting`);
+
+    await screen.findByRole("region", { name: "Each database" });
+    const tabs = screen.getByRole("navigation", { name: "Server views" });
+    expect(within(tabs).getByRole("button", { name: "Databases" })).toHaveAttribute("aria-current", "page");
+    const detail = document.getElementById("database-detail-reporting") as HTMLDetailsElement;
+    expect(detail.open).toBe(true);
+    expect(detail).toHaveClass("pulse-once");
   });
 });

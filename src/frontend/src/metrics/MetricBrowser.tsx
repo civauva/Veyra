@@ -1,5 +1,8 @@
+import { useLocation, useSearchParams } from "react-router";
+
 import type { MetricChart, MetricRange } from "../api/types";
 import { LineChart } from "./LineChart";
+import { metricChartLeads } from "./metricLeads";
 import { formatAmount, formatRate, formatSeconds } from "./metricFormat";
 import { rangeWords } from "./metricRange";
 import { PanelName } from "./TileName";
@@ -40,7 +43,7 @@ export function MetricBrowser({ range }: MetricBrowserProps) {
             type="search"
             value={search}
             placeholder="Find a metric, for example http.server"
-            onChange={(event) => update({ q: event.target.value })}
+            onChange={(event) => update({ find: event.target.value })}
           />
         </label>
         <ul aria-label="Metric names">
@@ -118,6 +121,9 @@ interface ChartViewProps {
 
 function ChartView({ chart, description, onShow, onSplit }: ChartViewProps) {
   const format = unitFormat(chart.unit, chart.show);
+  const [params] = useSearchParams();
+  const { pathname } = useLocation();
+  const leads = metricChartLeads(pathname, params, chart);
 
   return (
     <>
@@ -170,7 +176,12 @@ function ChartView({ chart, description, onShow, onSplit }: ChartViewProps) {
         title={`${chart.name} ${chart.show}`}
         height={300}
         format={format}
-        series={chart.lines.map((line, index) => ({ line, color: lineColors[index % lineColors.length] ?? "" }))}
+        series={chart.lines.map((line, index) => ({
+          line,
+          color: lineColors[index % lineColors.length] ?? "",
+          lead: leads.line(line.label),
+        }))}
+        moment={leads.moment}
       />
       {chart.kind === "Histogram" && chart.show !== "rate" && (
         <p className="metric-description">

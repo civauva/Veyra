@@ -4,7 +4,7 @@ namespace Veyra.Query.Overview;
 
 /// <summary>
 /// The parts of the Overview a board's tiles need (ADR 0046), so a board without host trends reads no host trends.
-/// Needs attention, Applications, and Infrastructure read their own lists and need no part of this read.
+/// Needs attention reads the shell's snapshot and needs no part of this read.
 /// </summary>
 /// <param name="Figures">The figures, which need every list, the jobs, and the alert history.</param>
 /// <param name="Activity">The request activity, from the services.</param>
@@ -13,6 +13,8 @@ namespace Veyra.Query.Overview;
 /// <param name="Pipelines">The latest run of each job.</param>
 /// <param name="Collectors">The agents, for an Admin.</param>
 /// <param name="Databases">The databases of every server.</param>
+/// <param name="Applications">The first rows of the Services list, from the services (VEY-173).</param>
+/// <param name="Infrastructure">The first rows of the Hosts and containers list, from the hosts (VEY-173).</param>
 internal sealed record OverviewParts(
     bool Figures,
     bool Activity,
@@ -20,16 +22,18 @@ internal sealed record OverviewParts(
     bool HostTrends,
     bool Pipelines,
     bool Collectors,
-    bool Databases)
+    bool Databases,
+    bool Applications,
+    bool Infrastructure)
 {
     /// <summary>Every part, for a caller that names no tiles, as before tiles.</summary>
-    public static OverviewParts All { get; } = new(true, true, true, true, true, true, true);
+    public static OverviewParts All { get; } = new(true, true, true, true, true, true, true, true, true);
 
     /// <summary>Whether the services list must be read.</summary>
-    public bool Services => Figures || Activity;
+    public bool Services => Figures || Activity || Applications;
 
     /// <summary>Whether the hosts list must be read.</summary>
-    public bool Hosts => Figures || HostTrends;
+    public bool Hosts => Figures || HostTrends || Infrastructure;
 
     /// <summary>Whether the databases list must be read.</summary>
     public bool DatabaseList => Figures || Databases;
@@ -73,7 +77,9 @@ internal sealed record OverviewParts(
             Has(OverviewTileCatalog.HostTrends),
             Has(OverviewTileCatalog.Pipelines),
             Has(OverviewTileCatalog.Collectors),
-            Has(OverviewTileCatalog.Databases));
+            Has(OverviewTileCatalog.Databases),
+            Has(OverviewTileCatalog.Applications),
+            Has(OverviewTileCatalog.Infrastructure));
 
         return null;
     }

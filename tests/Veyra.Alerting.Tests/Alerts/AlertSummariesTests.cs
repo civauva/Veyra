@@ -42,6 +42,7 @@ public class AlertSummariesTests
                 (AlertRules.UptimeDown, 0),
                 (AlertRules.CertificateExpiry, 0),
                 (AlertRules.NewIssue, 0),
+                (AlertRules.JobFailed, 0),
                 (AlertRules.DatabaseBlocking, 0),
                 (AlertRules.DatabaseDeadlocks, 0),
                 (AlertRules.DatabaseLongQuery, 0),

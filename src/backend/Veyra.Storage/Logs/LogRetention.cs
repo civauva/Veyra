@@ -37,6 +37,12 @@ internal sealed partial class LogRetention(
 
     private const double _bytesPerGigabyte = 1024d * 1024 * 1024;
 
+    // How long a measurement of the partitions is given again (VEY-176). The Overview's snapshot, the data flow, and
+    // the digest ask on every read, each costing several statements on a small server, and sizes move slowly.
+    private static readonly TimeSpan _measuredFor = TimeSpan.FromMinutes(1);
+
+    private readonly RecentAnswer<Measurement> _recentMeasurement = new(clock, _measuredFor);
+
     /// <summary>Applies retention and the size budget as of now.</summary>
     /// <param name="cancellationToken">Cancels the run.</param>
     /// <returns>What was removed.</returns>
@@ -87,12 +93,28 @@ internal sealed partial class LogRetention(
             }
         }
 
+        // Removed days are gone from the usage at once, not when the shared measurement runs out.
+        if (dropped.Count > 0 || deleted > 0)
+        {
+            _recentMeasurement.Forget();
+        }
+
         return new RetentionResult(dropped, deleted);
     }
 
     /// <inheritdoc />
-    public Task<LogStorageUsage> GetUsageAsync(CancellationToken cancellationToken) =>
-        GetUsageAsync(clock.GetUtcNow(), cancellationToken);
+    /// <remarks>
+    /// The partitions are measured once a minute and the measurement shared by every caller; the budget and the
+    /// retention come from the settings each time, so a saved setting shows at once.
+    /// </remarks>
+    public async Task<LogStorageUsage> GetUsageAsync(CancellationToken cancellationToken)
+    {
+        var measurement = await _recentMeasurement.GetAsync(
+            shared => MeasureAsync(clock.GetUtcNow(), shared),
+            cancellationToken);
+
+        return Usage(measurement);
+    }
 
     /// <summary>Measures log storage as of the given time.</summary>
     /// <remarks>
@@ -103,9 +125,21 @@ internal sealed partial class LogRetention(
     /// <param name="now">The time that decides which day is today.</param>
     /// <param name="cancellationToken">Cancels the measurement.</param>
     /// <returns>The size, the budget, and the recent daily growth.</returns>
-    public async Task<LogStorageUsage> GetUsageAsync(DateTimeOffset now, CancellationToken cancellationToken)
+    public async Task<LogStorageUsage> GetUsageAsync(DateTimeOffset now, CancellationToken cancellationToken) =>
+        Usage(await MeasureAsync(now, cancellationToken));
+
+    /// <summary>The usage of a measurement, with the budget and the retention the settings hold now.</summary>
+    private LogStorageUsage Usage(Measurement measurement)
     {
         var settings = options.CurrentValue;
+        long? budget = settings.MaxLogStorageGigabytes is { } gigabytes ? (long)(gigabytes * _bytesPerGigabyte) : null;
+
+        return new LogStorageUsage(measurement.UsedBytes, budget, settings.LogRetentionDays, measurement.DailyBytes);
+    }
+
+    /// <summary>Measures the space logs take and their recent daily growth, from the partitions.</summary>
+    private async Task<Measurement> MeasureAsync(DateTimeOffset now, CancellationToken cancellationToken)
+    {
         var today = DateOnly.FromDateTime(now.UtcDateTime);
         var partitions = await ListPartitionsAsync(cancellationToken);
         var used = partitions.Sum(p => p.Bytes) + await DefaultPartitionBytesAsync(cancellationToken);
@@ -118,9 +152,8 @@ internal sealed partial class LogRetention(
         }
 
         long? daily = fullDays.Count == 0 ? null : fullDays.Sum(p => p.Bytes) / fullDays.Count;
-        long? budget = settings.MaxLogStorageGigabytes is { } gigabytes ? (long)(gigabytes * _bytesPerGigabyte) : null;
 
-        return new LogStorageUsage(used, budget, settings.LogRetentionDays, daily);
+        return new Measurement(used, daily);
     }
 
     private async Task<bool> IsEmptyAsync(string partition, CancellationToken cancellationToken)
@@ -231,4 +264,9 @@ internal sealed partial class LogRetention(
     private partial void LogDroppedForSize(string partition, double budget);
 
     private sealed record Partition(string Name, DateOnly Day, long Bytes);
+
+    /// <summary>What a measurement of the partitions found, without the settings.</summary>
+    /// <param name="UsedBytes">The space logs take, their counts and default partitions included.</param>
+    /// <param name="DailyBytes">The average of the last full days, or null before the first.</param>
+    private sealed record Measurement(long UsedBytes, long? DailyBytes);
 }

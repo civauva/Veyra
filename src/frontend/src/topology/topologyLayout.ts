@@ -14,7 +14,7 @@ const pitchY = 118;
 /** The margin around the map. */
 export const margin = 24;
 /** The top of the first card, under the column headings and a frame's heading. */
-const firstTop = 84;
+export const firstTop = 84;
 /** The baseline of the column headings. */
 const headY = 34;
 /** A frame's heading above its first card, and its padding around the cards. */
@@ -22,6 +22,41 @@ const frameHead = 26;
 const framePad = 8;
 /** The room between one system's frame and the next band's heading. */
 const bandGap = 40;
+/** The room between one column of cards and the next, for an edge's label. */
+const gapX = pitchX - card.width;
+/** The straight run under an edge's arrowhead, so the arrow meets its block head on (VEY-169). */
+const tip = 10;
+/** The room between one card and the next in a column, for a frame's heading and a lane for long edges. */
+const gapY = pitchY - card.height;
+
+/**
+ * The size of a block's card: the size someone gave it (VEY-169), or the card's own.
+ *
+ * @param node - The block.
+ * @returns Its card's width and height.
+ */
+export function cardOf(node: TopologyNode): { width: number; height: number } {
+  return node.size ?? card;
+}
+
+/**
+ * Where each column starts, left to right, so a column as wide as its widest card leaves the room for labels before
+ * the next.
+ *
+ * @param widths - Each column's widest card.
+ * @returns Each column's left edge.
+ */
+function columnLefts(widths: number[]): number[] {
+  const lefts: number[] = [];
+  let x = margin;
+
+  for (const width of widths) {
+    lefts.push(x);
+    x += width + gapX;
+  }
+
+  return lefts;
+}
 
 /** A rectangle in the SVG's units. */
 export interface Box {
@@ -81,8 +116,10 @@ export interface PlacedEdge {
   path: string;
   /** Where its label goes. */
   label: EdgeLabelPlace;
-  /** For an edge that runs in the lane between two rows: where the lane's straight part starts and ends. */
+  /** For an edge that runs in the lane between two rows: where along the lane its label may sit. */
   lane?: { from: number; to: number };
+  /** For any other edge: where else along its line its label may sit, nearest its middle first. */
+  along?: EdgeLabelPlace[];
 }
 
 /** A column heading, such as "Services · 5". */
@@ -247,6 +284,8 @@ export function layoutMap(map: Topology, groupBy: GroupBy): MapLayout {
   const nodes: PlacedNode[] = [];
   const frames: PlacedFrame[] = [];
   let bottom: number;
+  // Where each column starts; a wider card makes its column wider (VEY-169).
+  let lefts: number[];
 
   if (groupBy === "system") {
     // The blocks with a line on the map by system, where runs-on lines are not drawn.
@@ -256,75 +295,84 @@ export function layoutMap(map: Topology, groupBy: GroupBy): MapLayout {
         .filter((edge) => edge.kind !== "runs-on" && ids.has(edge.from) && ids.has(edge.to))
         .flatMap((edge) => [edge.from, edge.to]),
     );
-    bottom = placeBySystem(map, shown, levelOf, levels, lined, nodes, frames);
+    ({ bottom, lefts } = placeBySystem(map, shown, levelOf, levels, lined, nodes, frames));
   } else {
-    byLevel.forEach((column, level) => {
-      // A frame's blocks stay together, where its first block falls in the server's order.
+    // A frame's blocks stay together, where its first block falls in the server's order.
+    const columns = byLevel.map((column) => {
+      const keyOf = (node: TopologyNode) => frameOf(node, groupBy, hostOf)?.key ?? `node:${node.id}`;
       const firstRow = new Map<string, number>();
 
       for (const node of column) {
-        const key = frameOf(node, groupBy, hostOf)?.key ?? `node:${node.id}`;
-        firstRow.set(key, Math.min(firstRow.get(key) ?? Infinity, node.row));
+        firstRow.set(keyOf(node), Math.min(firstRow.get(keyOf(node)) ?? Infinity, node.row));
       }
 
-      const keyOf = (node: TopologyNode) => frameOf(node, groupBy, hostOf)?.key ?? `node:${node.id}`;
-      const ordered = [...column].sort(
+      return [...column].sort(
         (a, b) =>
           (firstRow.get(keyOf(a)) ?? 0) - (firstRow.get(keyOf(b)) ?? 0) ||
           keyOf(a).localeCompare(keyOf(b)) ||
           a.row - b.row,
       );
-      const x = margin + level * pitchX;
+    });
+    // A column is as wide as its widest card, and a card as tall as its own (VEY-169).
+    lefts = columnLefts(columns.map((column) => Math.max(card.width, ...column.map((node) => cardOf(node).width))));
+    bottom = firstTop + card.height;
+
+    columns.forEach((ordered, level) => {
+      const x = lefts[level] ?? margin;
+      const placed: PlacedNode[] = [];
+      let y = firstTop;
 
       ordered.forEach((node, slot) => {
-        nodes.push({ node, level, slot, x, y: firstTop + slot * pitchY, width: card.width, height: card.height });
+        const size = cardOf(node);
+        placed.push({ node, level, slot, x, y, width: size.width, height: size.height });
+        y += size.height + gapY;
       });
 
-      // One frame for each run of blocks with the same host or environment.
-      let start = 0;
+      nodes.push(...placed);
+      bottom = Math.max(bottom, ...placed.map((one) => one.y + one.height));
 
-      while (start < ordered.length) {
-        const first = ordered[start] as TopologyNode;
-        const frame = frameOf(first, groupBy, hostOf);
-        let end = start;
+      // One frame for each run of blocks with the same host or environment.
+      let first = 0;
+
+      while (first < ordered.length) {
+        const frame = frameOf(ordered[first] as TopologyNode, groupBy, hostOf);
+        let last = first;
 
         while (
-          end + 1 < ordered.length &&
-          frameOf(ordered[end + 1] as TopologyNode, groupBy, hostOf)?.key === frame?.key
+          last + 1 < ordered.length &&
+          frameOf(ordered[last + 1] as TopologyNode, groupBy, hostOf)?.key === frame?.key
         ) {
-          end += 1;
+          last += 1;
         }
 
         if (frame) {
-          const top = firstTop + start * pitchY - frameHead - framePad;
-          const bottom = firstTop + end * pitchY + card.height + framePad;
+          const members = placed.slice(first, last + 1);
+          const top = (members[0]?.y ?? firstTop) - frameHead - framePad;
+          const lowest = Math.max(...members.map((one) => one.y + one.height)) + framePad;
           frames.push({
             ...frame,
             key: `${frame.key}#${level}`,
             hostId: framed.get(frame.label) ?? null,
             systemId: null,
             criticality: null,
-            members: ordered.slice(start, end + 1).map((one) => one.id),
+            members: members.map((one) => one.node.id),
             x: x - framePad,
             y: top,
-            width: card.width + framePad * 2,
-            height: bottom - top,
+            width: Math.max(...members.map((one) => one.width)) + framePad * 2,
+            height: lowest - top,
           });
         }
 
-        start = end + 1;
+        first = last + 1;
       }
     });
-
-    const tallest = Math.max(1, ...byLevel.map((column) => column.length));
-    bottom = firstTop + tallest * pitchY - (pitchY - card.height);
   }
 
   const heads: ColumnHead[] = [];
   const count = (column: TopologyNode["column"]) => shown.filter((node) => node.column === column).length;
 
   if (hasEntry) {
-    heads.push({ key: "entry", text: "Entry", count: count("entry"), x: margin, y: headY });
+    heads.push({ key: "entry", text: "Entry", count: count("entry"), x: lefts[0] ?? margin, y: headY });
   }
 
   if (serviceLevels.length > 0) {
@@ -332,7 +380,7 @@ export function layoutMap(map: Topology, groupBy: GroupBy): MapLayout {
       key: "services",
       text: "Services",
       count: count("services"),
-      x: margin + (hasEntry ? pitchX : 0),
+      x: lefts[hasEntry ? 1 : 0] ?? margin,
       y: headY,
     });
   }
@@ -342,7 +390,7 @@ export function layoutMap(map: Topology, groupBy: GroupBy): MapLayout {
       key: "data",
       text: "Data & outside",
       count: count("data"),
-      x: margin + (levels - 1) * pitchX,
+      x: lefts[levels - 1] ?? margin,
       y: headY,
     });
   }
@@ -354,7 +402,7 @@ export function layoutMap(map: Topology, groupBy: GroupBy): MapLayout {
     nodes,
     map.edges.filter((edge) => !(groupBy !== "environment" && edge.kind === "runs-on")),
   );
-  spreadLabels(edges);
+  spreadLabels(edges, nodes);
   const right = Math.max(
     0,
     ...nodes.map((one) => one.x + one.width),
@@ -362,14 +410,15 @@ export function layoutMap(map: Topology, groupBy: GroupBy): MapLayout {
     // A label bowing out to the right of the last column stays inside the map.
     ...edges.map((one) => one.label.x + labelWidth(one) / 2),
   );
-  const lowest = Math.max(
-    bottom,
-    ...nodes.map((one) => one.y + one.height),
-    ...frames.map((one) => one.y + one.height),
-  );
+  // The map ends below what is drawn, not below where the layout would have put blocks someone pinned elsewhere, so
+  // Fit fits the blocks rather than the room they left (VEY-169).
+  const lowest =
+    nodes.length + frames.length === 0
+      ? bottom
+      : Math.max(...nodes.map((one) => one.y + one.height), ...frames.map((one) => one.y + one.height));
 
   return {
-    width: Math.max(margin * 2 + Math.max(1, levels) * pitchX - (pitchX - card.width), right + margin),
+    width: Math.max(margin * 2 + card.width, right + margin),
     height: lowest + margin,
     nodes,
     frames,
@@ -386,24 +435,43 @@ function labelWidth(placed: PlacedEdge): number {
 }
 
 /**
- * Moves the labels of edges in a lane along the lane when they would cover another edge's label: two edges centred
- * between the same two columns, one in a lane and one between neighbours, otherwise put their labels on each other.
- * The labels of other edges stay where they are, and each lane label stays as near its lane's middle as it can.
+ * Moves edge labels along their lines when they would cover a block or another edge's label: two edges centred
+ * between the same two columns, one in a lane and one between neighbours, otherwise put their labels on each other,
+ * and on a map someone arranged a line can pass right behind a card (VEY-169). Each label stays at its line's middle
+ * when that is free; a lane label stays as near its lane's middle as it can, and steps just off the lane only when the
+ * lane has no room left.
  *
  * @param edges - The routed edges; their labels are moved in place.
+ * @param nodes - The blocks, whose cards the labels keep clear of.
  */
-export function spreadLabels(edges: PlacedEdge[]): void {
-  const taken: Box[] = [];
-  const boxAt = (placed: PlacedEdge, x: number): Box => {
+export function spreadLabels(edges: PlacedEdge[], nodes: PlacedNode[] = []): void {
+  const cards: Box[] = nodes.map((one) => ({ x: one.x, y: one.y, width: one.width, height: one.height }));
+  const taken: Box[] = [...cards];
+  const boxAt = (placed: PlacedEdge, x: number, y = placed.label.y): Box => {
     const width = labelWidth(placed);
 
-    return { x: x - width / 2 - 4, y: placed.label.y - 13, width: width + 8, height: 26 };
+    return { x: x - width / 2 - 4, y: y - 13, width: width + 8, height: 26 };
   };
   const overlaps = (a: Box, b: Box) =>
     a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
   for (const placed of edges.filter((one) => !one.lane && labelWidth(one) > 0)) {
-    taken.push(boxAt(placed, placed.label.x));
+    const line = [placed.label, ...(placed.along ?? [])];
+    // On its line where that is free; where the line runs between cards with no room, just beside it.
+    const spot =
+      [
+        ...line,
+        ...[
+          [0, 24],
+          [0, -24],
+          [40, 0],
+          [-40, 0],
+          [0, 48],
+          [0, -48],
+        ].flatMap(([dx = 0, dy = 0]) => line.map((one) => ({ x: one.x + dx, y: one.y + dy }))),
+      ].find((one) => !taken.some((box) => overlaps(box, boxAt(placed, one.x, one.y)))) ?? placed.label;
+    placed.label = spot;
+    taken.push(boxAt(placed, spot.x, spot.y));
   }
 
   for (const placed of edges.filter((one) => one.lane && labelWidth(one) > 0)) {
@@ -417,9 +485,16 @@ export function spreadLabels(edges: PlacedEdge[]): void {
     }
 
     places.sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle));
-    const x = places.find((one) => !taken.some((box) => overlaps(box, boxAt(placed, one)))) ?? middle;
-    placed.label = { x, y: placed.label.y };
-    taken.push(boxAt(placed, x));
+    // On the lane where there is room; where its labels do not fit side by side, just above or below it, so none is
+    // hidden under another (VEY-169).
+    const spot = [0, 24, -24, 48, -48]
+      .flatMap((dy) => places.map((x) => ({ x, y: placed.label.y + dy })))
+      .find((one) => !taken.some((box) => overlaps(box, boxAt(placed, one.x, one.y)))) ?? {
+      x: middle,
+      y: placed.label.y,
+    };
+    placed.label = spot;
+    taken.push(boxAt(placed, spot.x, spot.y));
   }
 }
 
@@ -427,9 +502,10 @@ export function spreadLabels(edges: PlacedEdge[]): void {
  * Lays the blocks out in bands, one for each system in the map's order and then one for the blocks in no system, left
  * loose without a frame. Each band keeps the columns, so a system reads as a row of the map with a frame across it, as
  * the approved edit mode draws it. A system with no block yet keeps a frame of one row, so it can still be selected.
- * Blocks with a line on the map keep their columns; those without one fill the free cells of their band.
+ * Blocks with a line on the map keep their columns; those without one fill the free cells of their band. A column is
+ * as wide as its widest card in any band, and a row as tall as its tallest (VEY-169).
  *
- * @returns The bottom of the last band's cards.
+ * @returns The bottom of the last band's cards, and where each column starts.
  */
 function placeBySystem(
   map: Topology,
@@ -439,24 +515,18 @@ function placeBySystem(
   lined: Set<string>,
   nodes: PlacedNode[],
   frames: PlacedFrame[],
-): number {
+): { bottom: number; lefts: number[] } {
   const systems = map.groups.filter((group) => group.kind === "system");
   const ids = new Set(systems.map((group) => group.id));
   const bands = [
     ...systems.map((system) => ({ system, members: shown.filter((node) => node.system === system.id) })),
     { system: null, members: shown.filter((node) => node.system === null || !ids.has(node.system)) },
-  ];
-  const width = Math.max(1, levels) * pitchX - (pitchX - card.width) + framePad * 2;
-  let top = firstTop;
-  let firstSlot = 0;
-  let bottom = firstTop;
+  ].filter((band) => band.system !== null || band.members.length > 0);
+  const columns = Math.max(1, levels);
 
-  for (const band of bands) {
-    if (band.system === null && band.members.length === 0) {
-      continue;
-    }
-
-    const byLevel = Array.from({ length: Math.max(1, levels) }, () => [] as TopologyNode[]);
+  // First each band's cells, a column and a row for each block.
+  const placed = bands.map((band) => {
+    const byLevel = Array.from({ length: columns }, () => [] as TopologyNode[]);
 
     for (const node of band.members.filter((one) => lined.has(one.id))) {
       byLevel[levelOf(node)]?.push(node);
@@ -475,7 +545,7 @@ function placeBySystem(
       let best: { level: number; row: number } | null = null;
 
       for (let row = 0; best === null; row += 1) {
-        for (let level = 0; level < byLevel.length; level += 1) {
+        for (let level = 0; level < columns; level += 1) {
           if (!taken.has(`${level}:${row}`) && (best === null || Math.abs(level - own) < Math.abs(best.level - own))) {
             best = { level, row };
           }
@@ -486,21 +556,51 @@ function placeBySystem(
       cells.push({ node, ...best });
     }
 
-    const rows = Math.max(1, ...cells.map((cell) => cell.row + 1));
+    return { band, cells, rows: Math.max(1, ...cells.map((cell) => cell.row + 1)) };
+  });
+
+  // Then the columns, as wide as their widest card in any band.
+  const widths = Array.from({ length: columns }, (_, level) =>
+    Math.max(
+      card.width,
+      ...placed.flatMap(({ cells }) =>
+        cells.filter((cell) => cell.level === level).map((cell) => cardOf(cell.node).width),
+      ),
+    ),
+  );
+  const lefts = columnLefts(widths);
+  const width = (lefts[columns - 1] ?? margin) + (widths[columns - 1] ?? card.width) - margin + framePad * 2;
+  let top = firstTop;
+  let firstSlot = 0;
+  let bottom = firstTop;
+
+  for (const { band, cells, rows } of placed) {
+    // Each row as tall as its tallest card.
+    const heights = Array.from({ length: rows }, (_, row) =>
+      Math.max(card.height, ...cells.filter((cell) => cell.row === row).map((cell) => cardOf(cell.node).height)),
+    );
+    const tops: number[] = [];
+    let y = top;
+
+    for (const height of heights) {
+      tops.push(y);
+      y += height + gapY;
+    }
 
     for (const { node, level, row } of cells) {
+      const size = cardOf(node);
       nodes.push({
         node,
         level,
         slot: firstSlot + row,
-        x: margin + level * pitchX,
-        y: top + row * pitchY,
-        width: card.width,
-        height: card.height,
+        x: lefts[level] ?? margin,
+        y: tops[row] ?? top,
+        width: size.width,
+        height: size.height,
       });
     }
 
-    bottom = top + (rows - 1) * pitchY + card.height;
+    bottom = y - gapY;
 
     if (band.system) {
       const count = band.members.length;
@@ -526,7 +626,7 @@ function placeBySystem(
     firstSlot += rows + 1;
   }
 
-  return bottom;
+  return { bottom, lefts };
 }
 
 /**
@@ -570,9 +670,10 @@ function pinBlocks(nodes: PlacedNode[], frames: PlacedFrame[]): void {
           ]
         : [];
     });
-    // A system keeps its band across the map; a host's or environment's frame follows its blocks.
+    // A system keeps its band across the map while some of its blocks are where the layout put them; once all of them
+    // are pinned, as after Arrange, it follows them, as a host's or environment's frame does (VEY-169).
     const kept =
-      frame.systemId !== null
+      frame.systemId !== null && !frame.members.every((id) => pinned.has(id))
         ? [{ left: frame.x, top: frame.y, right: frame.x + frame.width, bottom: frame.y + frame.height }]
         : [];
     const all = [...kept, ...boxes];
@@ -666,47 +767,95 @@ export function routeEdges(placed: PlacedNode[], all: TopologyEdge[]): PlacedEdg
     const side = sides.get(edge.id) as { from: Side; to: Side };
     const [x1, y1] = point(from, side.from, edge.id);
     const [x2, y2] = point(to, side.to, edge.id);
+    // Every edge bends before the block and runs straight under its arrowhead, so the arrow meets the block head on
+    // rather than on a kink (VEY-169). This is where the bend ends.
+    const ex = side.to === "left" ? x2 - tip : side.to === "right" ? x2 + tip : x2;
+    const ey = side.to === "top" ? y2 - tip : side.to === "bottom" ? y2 + tip : y2;
+    const end = `${ex} ${ey}L${x2} ${y2}`;
 
     if (side.from === "top" || side.from === "bottom") {
+      const middle = (y1 + ey) / 2;
+
       return {
         edge,
-        path: `M${x1} ${y1}C${x1} ${(y1 + y2) / 2} ${x2} ${(y1 + y2) / 2} ${x2} ${y2}`,
+        path: `M${x1} ${y1}C${x1} ${middle} ${x2} ${middle} ${end}`,
         label: { x: (x1 + x2) / 2, y: (y1 + y2) / 2 },
+        along: alongCurve([x1, y1], [x1, middle], [x2, middle], [ex, ey]),
       };
     }
 
     if (side.from === "right" && side.to === "right") {
-      const bow = x1 + 40;
+      const bow = Math.max(x1, ex) + 40;
 
       return {
         edge,
-        path: `M${x1} ${y1}C${bow} ${y1} ${bow} ${y2} ${x2} ${y2}`,
+        path: `M${x1} ${y1}C${bow} ${y1} ${bow} ${y2} ${end}`,
         label: { x: x1 + 30, y: (y1 + y2) / 2 },
+        along: alongCurve([x1, y1], [bow, y1], [bow, y2], [ex, ey]),
       };
     }
 
     if (Math.abs(from.level - to.level) > 1 && side.from === "right") {
-      // The lane below the block's row when the other end is lower or level, above it when higher.
+      // The lane below the block's row when the other end is lower or level, above it when higher. The bend into the
+      // other block is as long as the drop asks, up to the room between columns, so a long drop ends in a gentle S
+      // rather than a hook under the arrow.
       const lane = to.slot >= from.slot ? from.y + from.height + 16 : from.y - 41;
-      const a = x1 + 46;
-      const b = x2 - 46;
+      // Leaving, the old short bend keeps the lane long enough for the labels of the edges that share it.
+      const out = 46;
+      const into = bendLength(ey - lane);
+      const a = x1 + out;
+      const b = ex - into;
 
       return {
         edge,
-        path: `M${x1} ${y1}C${x1 + 26} ${y1} ${x1 + 20} ${lane} ${a} ${lane}L${b} ${lane}C${x2 - 20} ${lane} ${x2 - 26} ${y2} ${x2} ${y2}`,
+        path: `M${x1} ${y1}C${x1 + out / 2} ${y1} ${x1 + out / 2} ${lane} ${a} ${lane}L${b} ${lane}C${b + into / 2} ${lane} ${b + into / 2} ${ey} ${end}`,
         label: { x: (a + b) / 2, y: lane },
-        lane: { from: a, to: b },
+        // A label may sit anywhere the line runs near the lane: its straight part and the first half of each bend.
+        lane: { from: x1 + out / 2, to: b + into / 2 },
       };
     }
 
-    const middle = (x1 + x2) / 2;
+    const middle = (x1 + ex) / 2;
 
     return {
       edge,
-      path: `M${x1} ${y1}C${middle} ${y1} ${middle} ${y2} ${x2} ${y2}`,
+      path: `M${x1} ${y1}C${middle} ${y1} ${middle} ${ey} ${end}`,
       label: { x: middle, y: (y1 + y2) / 2 },
+      along: alongCurve([x1, y1], [middle, y1], [middle, ey], [ex, ey]),
     };
   });
+}
+
+/**
+ * Places on a curve where an edge's label may sit instead of its middle, nearest the middle first and never in the
+ * curve's first or last fifth, where the label would sit on a block.
+ *
+ * @returns The places, in map units.
+ */
+function alongCurve(
+  start: [number, number],
+  first: [number, number],
+  second: [number, number],
+  end: [number, number],
+): EdgeLabelPlace[] {
+  const at = (t: number, axis: 0 | 1) =>
+    (1 - t) ** 3 * start[axis] +
+    3 * (1 - t) ** 2 * t * first[axis] +
+    3 * (1 - t) * t ** 2 * second[axis] +
+    t ** 3 * end[axis];
+
+  return [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8].map((t) => ({ x: at(t, 0), y: at(t, 1) }));
+}
+
+/**
+ * How far along an edge bends to drop or climb from one height to another: longer for a longer drop, from the old
+ * stub of 46 units up to the room between two columns.
+ *
+ * @param drop - How far it drops, or climbs.
+ * @returns The bend's length across.
+ */
+function bendLength(drop: number): number {
+  return Math.min(gapX - 12, Math.max(46, Math.abs(drop) * 0.8));
 }
 
 /** The height of the focused block's card, which also shows its three figures. */
@@ -741,14 +890,15 @@ export interface FocusLayout {
  * the focused block's own host under it.
  *
  * @param map - The focused answer.
- * @param id - The focused block's ID.
+ * @param id - The focused block's ID, or the IDs of the blocks a focused host stands for (VEY-125).
  * @returns Each block's hop.
  */
-export function hopsFrom(map: Topology, id: string): Map<string, Hop> {
-  const hops = new Map<string, Hop>([[id, 0]]);
+export function hopsFrom(map: Topology, id: string | readonly string[]): Map<string, Hop> {
+  const middle = typeof id === "string" ? [id] : [...id];
+  const hops = new Map<string, Hop>(middle.map((one) => [one, 0]));
   const follows = map.edges.filter((edge) => edge.kind !== "runs-on");
   const walk = (direction: 1 | -1) => {
-    let wave = [id];
+    let wave = middle;
 
     for (const hop of [direction, direction * 2] as Hop[]) {
       wave = wave
@@ -769,7 +919,7 @@ export function hopsFrom(map: Topology, id: string): Map<string, Hop> {
     const from = hops.get(edge.from);
 
     if (from !== undefined && !hops.has(edge.to)) {
-      hops.set(edge.to, edge.from === id ? 0 : (Math.min(2, Math.max(from, 0) + 1) as Hop));
+      hops.set(edge.to, middle.includes(edge.from) ? 0 : (Math.min(2, Math.max(from, 0) + 1) as Hop));
     }
   }
 
@@ -785,17 +935,21 @@ export function hopsFrom(map: Topology, id: string): Map<string, Hop> {
 /**
  * Lays out a block's own graph from its focused answer (ADR 0043): five columns, two hops up, its callers, the block,
  * what it calls, and two hops down, each in the server's order; the block's host under it; and a band behind the
- * callers, which would break if it fails.
+ * callers, which would break if it fails. A focused host (VEY-125) puts the blocks that run on it in the middle, each
+ * in an ordinary card, and the band and headings speak of them.
  *
  * @param map - The focused answer.
- * @param id - The focused block's ID.
+ * @param id - The focused block's ID, or the host's (`host:<name>`).
+ * @param name - What to call it in the band; the focused block's own name when left out.
  * @returns Where everything goes.
  */
-export function layoutFocus(map: Topology, id: string): FocusLayout {
+export function layoutFocus(map: Topology, id: string, name?: string): FocusLayout {
   const columnPitch = 216;
   const rowPitch = 94;
   const top = 64;
-  const hops = hopsFrom(map, id);
+  const members = map.focus?.node === id ? map.focus.members : [id];
+  const many = members.length !== 1 || members[0] !== id;
+  const hops = hopsFrom(map, members);
   const used = ([-2, -1, 0, 1, 2] as Hop[]).filter((hop) => [...hops.values()].includes(hop));
   const nodes: PlacedNode[] = [];
   let bottom = top + focusCardHeight;
@@ -834,11 +988,12 @@ export function layoutFocus(map: Topology, id: string): FocusLayout {
 
   const count = (hop: Hop) => [...hops.values()].filter((one) => one === hop).length;
   const focused = map.nodes.find((node) => node.id === id);
+  const called = name ?? focused?.name ?? "it";
   const words: Record<Hop, string> = {
     [-2]: "2 hops up",
-    [-1]: `Calls it · ${count(-1)}`,
-    0: focused?.kind === "service" ? "This service" : "This block",
-    1: `It calls · ${count(1)}`,
+    [-1]: `${many ? "Calls them" : "Calls it"} · ${count(-1)}`,
+    0: many ? `Runs here · ${members.length}` : focused?.kind === "service" ? "This service" : "This block",
+    1: `${many ? "They call" : "It calls"} · ${count(1)}`,
     2: "2 hops down",
   };
   const heads = used.map((hop, level) => ({
@@ -856,10 +1011,9 @@ export function layoutFocus(map: Topology, id: string): FocusLayout {
     const left = Math.min(...callers.map((one) => one.x)) - 12;
     const right = Math.max(...callers.map((one) => one.x + one.width)) + 12;
     const lowest = Math.max(...callers.map((one) => one.y + one.height));
-    const words = `⚠ Would break if ${focused?.name ?? "it"} fails`;
+    const words = `⚠ Would break if ${called} fails`;
     // A band of one column has room for the words on two lines only.
-    bandLines =
-      textWidth(words, 11.5) + 28 <= right - left ? [words] : ["⚠ Would break if", `${focused?.name ?? "it"} fails`];
+    bandLines = textWidth(words, 11.5) + 28 <= right - left ? [words] : ["⚠ Would break if", `${called} fails`];
     band = { x: left, y: top - 22, width: right - left, height: lowest + 24 + bandLines.length * 16 - (top - 22) };
     bottom = Math.max(bottom, band.y + band.height);
   }

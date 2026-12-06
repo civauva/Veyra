@@ -86,9 +86,7 @@ test.describe("Console Overview (VEY-73)", () => {
 
     await expect
       .poll(() =>
-        asked.some(
-          (url) => url.includes("/api/v1/resources/services?") && Number(new URL(url).searchParams.get("limit")) > 8,
-        ),
+        asked.some((url) => url.includes("/api/v1/overview?") && Number(new URL(url).searchParams.get("services")) > 8),
       )
       .toBe(true);
     await expect
@@ -101,7 +99,7 @@ test.describe("Console Overview (VEY-73)", () => {
 
     const band = await page.evaluate(() => {
       const screen = document.querySelector(".ov");
-      const last = screen?.querySelector(":scope > .ov-board");
+      const last = screen?.querySelector(":scope > .ov-stage > .ov-board");
 
       if (!screen || !last) {
         return Number.POSITIVE_INFINITY;
@@ -121,11 +119,20 @@ test.describe("Console Overview (VEY-73)", () => {
     await expect(figures).toContainText("1.24M");
 
     await figures.locator(".ov-figure", { hasText: "Error rate" }).locator(".ov-figure-value").click({ force: true });
-    await expect(page).toHaveURL(/\/traces\?show=failed&range=7d$/);
+    // The error rate rose, so the red figure opens the service with the most errors, not a list (ADR 0058).
+    await expect(page).toHaveURL(/\/services\/payments-gateway\?environment=production&range=7d$/);
 
     await page.goto("/?range=7d");
+    // A click on the chart opens its moment: the hosts over that step (ADR 0058). The title opens the whole range.
     await page.getByRole("region", { name: "Host resource trends" }).locator("svg").first().click({ force: true });
-    await expect(page).toHaveURL(/\/resources\/hosts\?range=7d$/);
+    await expect(page).toHaveURL(/\/hosts\?from=[^&]+&to=[^&]+$/);
+
+    await page.goto("/?range=7d");
+    await page
+      .getByRole("region", { name: "Host resource trends" })
+      .getByRole("link", { name: "Host resource trends" })
+      .click();
+    await expect(page).toHaveURL(/\/hosts\?range=7d$/);
 
     await page.goto("/?range=7d");
     const applications = page.getByRole("region", { name: "Applications" });
@@ -134,7 +141,7 @@ test.describe("Console Overview (VEY-73)", () => {
       .locator("td")
       .last()
       .click({ force: true });
-    await expect(page).toHaveURL(/\/metrics\/services\/payments-gateway/);
+    await expect(page).toHaveURL(/\/services\/payments-gateway/);
   });
 
   test("opens an alert at how to fix it, scrolled into view and pulsing (VEY-83)", async ({ page }) => {
@@ -166,11 +173,11 @@ test.describe("Console Overview (VEY-73)", () => {
     await expect(tip).toContainText("Requests");
     await expect(tip).toContainText("Server errors");
 
-    await page.getByRole("region", { name: "Telemetry ingestion" }).locator(".bars-plot").hover();
+    await page.getByRole("region", { name: "Telemetry ingestion" }).getByRole("application").hover();
     await expect(page.getByRole("region", { name: "Telemetry ingestion" }).getByRole("status")).toContainText("Logs");
 
     await plot.click();
-    await expect(page).toHaveURL(/\/traces/);
+    await expect(page).toHaveURL(/\/explore\/traces/);
   });
 
   test("keeps Veyra's plumbing to the Advanced view, chosen from the lens (VEY-83)", async ({ page }) => {

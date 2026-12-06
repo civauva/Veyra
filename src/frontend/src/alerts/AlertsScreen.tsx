@@ -19,21 +19,31 @@ import "../home/home.css";
 import "./alert.css";
 import "./alerts.css";
 import { useViewMode } from "../ui/ViewToggle";
-import { periods, readQuery, stateCount, summarySentence, writeQuery } from "./alertQuery";
+import { dayWords, periods, readQuery, stateCount, summarySentence, writeQuery } from "./alertQuery";
+import { rulePath } from "./rulePath";
+import { PickChip } from "../ui/instruments";
+
+/** How many alerts Simple lists (ADR 0058: Simple is short); the server sends no more. */
+const simpleRows = 5;
 
 /**
  * The Alerts screen: every alert of the last 30 or 90 days, newest first. A weather log shows the worst alert of each
- * day; filters narrow the list by state, rule, and service or host; the built-in rules and their thresholds stand
- * beside it. Rows lead to each alert's details. Filters live in the address, so a filtered list can be shared; the
- * environment is the one chosen in the top bar.
+ * day, and a day lists the alerts that opened on it, with a chip that clears it (ADR 0058); filters narrow the list by
+ * state, rule, and service or host; the built-in rules and their thresholds stand beside it. Rows lead to each
+ * alert's details, and figures to the alerts they count. Filters and the day live in the address, so a filtered list
+ * can be shared; the environment is the one chosen in the top bar. The server filters; Simple lists the newest five.
  */
 export function AlertsScreen() {
-  const [mode] = useViewMode();
+  const [mode, setMode] = useViewMode();
   const advanced = mode === "advanced";
   const [params, setParams] = useSearchParams();
   const { status } = useShell();
   // The environment comes from the top bar (VEY-23), the other filters from the address.
-  const query = { ...readQuery(params), environment: status.environment };
+  const query: AlertQuery = {
+    ...readQuery(params),
+    environment: status.environment,
+    ...(advanced ? {} : { limit: simpleRows }),
+  };
   const history = useAlertHistory(query);
   const [text, setText] = useState(query.text);
 
@@ -52,6 +62,17 @@ export function AlertsScreen() {
     setParams(writeQuery({ ...query, ...next }), { replace: true });
   }
 
+  /** The address of a day's slice: this screen as it is, with the day picked. */
+  function dayHref(day: string): string {
+    const next = new URLSearchParams(params);
+
+    next.set("day", day);
+
+    return `/alerts?${next.toString()}`;
+  }
+
+  const picked = history.summary?.days.find((day) => day.date === query.day) ?? null;
+
   function toggleRule(rule: AlertRule) {
     change({ rules: query.rules.includes(rule) ? query.rules.filter((one) => one !== rule) : [...query.rules, rule] });
   }
@@ -60,19 +81,35 @@ export function AlertsScreen() {
     <main className="home alert-screen alerts-screen">
       <ScreenBar trail={[{ label: "Alerts" }]} view />
       <div className="alert-page">
-        <AlertsHero summary={history.summary} days={query.days} />
+        <AlertsHero
+          summary={history.summary}
+          days={query.days}
+          onState={(state) => change({ state, day: undefined })}
+        />
         {history.error && (
           <p className="home-stale" role="alert">
             Could not refresh: {history.error}
           </p>
         )}
         {advanced && history.summary && (
-          <WeatherLog summary={history.summary} days={query.days} onDays={(days) => change({ days })} />
+          <WeatherLog
+            summary={history.summary}
+            days={query.days}
+            onDays={(days) => change({ days })}
+            dayHref={dayHref}
+            selected={query.day ?? null}
+          />
         )}
 
         <div className={advanced ? "alerts-split" : "alerts-split alone"}>
           <section className="glass alerts-list" aria-label="Alert list">
             <div className="alerts-filters">
+              {query.day && (
+                <PickChip
+                  label={dayWords(query.day, picked ? picked.count : null)}
+                  onClear={() => change({ day: undefined })}
+                />
+              )}
               <div className="seg" role="group" aria-label="State">
                 {(["open", "resolved", "all"] as const).map((state) => (
                   <button
@@ -116,9 +153,26 @@ export function AlertsScreen() {
               )}
             </div>
 
-            <AlertRows items={history.items} now={history.summary ? new Date(history.summary.to) : null} />
+            <AlertRows
+              items={history.items}
+              now={history.summary ? new Date(history.summary.to) : null}
+              empty={
+                query.day
+                  ? "No alert of these filters opened on this day."
+                  : "No alert matches these filters in this period."
+              }
+            />
 
-            {history.hasMore && (
+            {/* Simple keeps to the newest few; the rest, page by page, are in Advanced. */}
+            {history.hasMore && !advanced && (
+              <p className="alerts-more-line">
+                The newest {simpleRows}.{" "}
+                <button type="button" className="link-button" onClick={() => setMode("advanced")}>
+                  All of them in the Advanced view
+                </button>
+              </p>
+            )}
+            {history.hasMore && advanced && (
               <button
                 type="button"
                 className="step-button alerts-more"
@@ -138,7 +192,15 @@ export function AlertsScreen() {
 }
 
 /** The weather of the open alerts, the title, a sentence, and three counts. */
-function AlertsHero({ summary, days }: { summary: AlertSummary | null; days: number }) {
+function AlertsHero({
+  summary,
+  days,
+  onState,
+}: {
+  summary: AlertSummary | null;
+  days: number;
+  onState(state: AlertQuery["state"]): void;
+}) {
   const scene = summary ? sceneOf(summary) : "clear";
   const cautions = summary ? summary.open - summary.openWarnings : 0;
 
@@ -152,7 +214,7 @@ function AlertsHero({ summary, days }: { summary: AlertSummary | null; days: num
       {summary && (
         <dl className="alerts-stats">
           <div className="glass fact">
-            <StatName name="Open">
+            <StatName name="Open" onOpen={() => onState("open")}>
               Alerts open now, and how many of them are warnings and how many cautions. Each resolves by itself once its
               measure clears.
             </StatName>
@@ -162,7 +224,7 @@ function AlertsHero({ summary, days }: { summary: AlertSummary | null; days: num
             </dd>
           </div>
           <div className="glass fact">
-            <StatName name={`${days} days`}>
+            <StatName name={`${days} days`} onOpen={() => onState("all")}>
               Every alert that was open at some time in the last {days} days, and how many of them reached warning.
             </StatName>
             <dd className="fact-value">{summary.total}</dd>
@@ -171,7 +233,7 @@ function AlertsHero({ summary, days }: { summary: AlertSummary | null; days: num
             </dd>
           </div>
           <div className="glass fact">
-            <StatName name="Median">
+            <StatName name="Median" onOpen={() => onState("resolved")}>
               How long alerts took from opening to resolving: half of those that resolved in the last {days} days
               cleared faster than this, half took longer.
             </StatName>
@@ -188,13 +250,16 @@ function AlertsHero({ summary, days }: { summary: AlertSummary | null; days: num
 
 /**
  * The name of one of the hero's counts, with the question mark that explains it (VEY-60), as on the alert's facts.
+ * The name lists the alerts the count stands for (ADR 0058).
  *
- * @param props - The name, and what the count means.
+ * @param props - The name, what the count means, and how to list its alerts.
  */
-function StatName({ name, children }: { name: string; children: ReactNode }) {
+function StatName({ name, children, onOpen }: { name: string; children: ReactNode; onOpen(): void }) {
   return (
     <dt className="fact-name">
-      <span className="cap">{name}</span>
+      <button type="button" className="cap fact-open" onClick={onOpen}>
+        {name}
+      </button>
       <HelpTip label={name}>{children}</HelpTip>
     </dt>
   );
@@ -212,10 +277,14 @@ interface WeatherLogProps {
    * @param days - The new period.
    */
   onDays(days: number): void;
+  /** The address of a day's slice. */
+  dayHref(day: string): string;
+  /** The day picked, or null. */
+  selected: string | null;
 }
 
-/** The day cells of the period, and the period to show. */
-function WeatherLog({ summary, days, onDays }: WeatherLogProps) {
+/** The day cells of the period, each opening its day's alerts, and the period to show. */
+function WeatherLog({ summary, days, onDays, dayHref, selected }: WeatherLogProps) {
   const headingId = useId();
 
   return (
@@ -227,7 +296,8 @@ function WeatherLog({ summary, days, onDays }: WeatherLogProps) {
           </h2>
           <HelpTip label="Weather log">
             One cell per day with the worst alert that opened that day and how many opened. Alerts opened before the
-            period count on its first day. Days start at midnight in your time zone.
+            period count on its first day. Days start at midnight in your time zone. A day lists its alerts below; the
+            chip clears it.
           </HelpTip>
         </div>
         <div className="weather-log-tools">
@@ -245,19 +315,24 @@ function WeatherLog({ summary, days, onDays }: WeatherLogProps) {
           </div>
         </div>
       </div>
-      <WeatherDays days={summary.days} className={summary.days.length > 31 ? "long" : undefined} />
+      <WeatherDays
+        days={summary.days}
+        className={summary.days.length > 31 ? "long" : undefined}
+        dayHref={dayHref}
+        selected={selected}
+      />
     </section>
   );
 }
 
 /** The alerts grouped by the day they opened, or a sentence when there are none. */
-function AlertRows({ items, now }: { items: AlertListItem[] | null; now: Date | null }) {
+function AlertRows({ items, now, empty }: { items: AlertListItem[] | null; now: Date | null; empty: string }) {
   if (items === null) {
     return <p className="fine alerts-empty">Loading the alerts…</p>;
   }
 
   if (items.length === 0) {
-    return <p className="fine alerts-empty">No alert matches these filters in this period.</p>;
+    return <p className="fine alerts-empty">{empty}</p>;
   }
 
   const groups: { day: string; items: AlertListItem[] }[] = [];
@@ -370,7 +445,9 @@ function BuiltInRules({ summary }: { summary: AlertSummary }) {
             <span className="rule-icon" aria-hidden="true">
               <RuleIcon rule={rule.rule} size={18} />
             </span>
-            <b>{ruleName(rule.rule)}</b>
+            <b>
+              <Link to={rulePath(rule.rule)}>{ruleName(rule.rule)}</Link>
+            </b>
             <span className="rule-count">
               {rule.count}
               <small>{summary.days.length} days</small>

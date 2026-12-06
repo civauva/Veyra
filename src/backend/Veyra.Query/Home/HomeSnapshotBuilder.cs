@@ -3,6 +3,8 @@ using Veyra.Core.Alerts;
 using Veyra.Core.Metrics;
 using Veyra.Core.Security;
 using Veyra.Core.Telemetry;
+using Veyra.Core.Uptime;
+using Veyra.Query.Things;
 
 namespace Veyra.Query.Home;
 
@@ -25,13 +27,22 @@ namespace Veyra.Query.Home;
 /// <param name="storage">The size of log storage, from the Storage module.</param>
 /// <param name="metrics">Request durations and disk usage, from the Storage module.</param>
 /// <param name="clock">The clock that decides what now is.</param>
+/// <param name="incidents">
+/// The incidents, so the Overview can show the alerts of one incident as one line (ADR 0058); null where the Alerting
+/// module is not part of the host.
+/// </param>
+/// <param name="uptime">
+/// The uptime checks, which name a check alert's thing by the check's ID; null where the Uptime module is not hosted.
+/// </param>
 internal sealed class HomeSnapshotBuilder(
     ILogRates rates,
     ILogSearch search,
     IAlertStates alerts,
     ILogStorageUsage storage,
     IMetricSearch metrics,
-    TimeProvider clock)
+    TimeProvider clock,
+    IIncidentReader? incidents = null,
+    IUptimeHealth? uptime = null)
 {
     /// <summary>The group every service is in until groupings exist.</summary>
     public const string ServicesGroup = "Services";
@@ -100,6 +111,18 @@ internal sealed class HomeSnapshotBuilder(
         var disks = await _metrics.DisksAsync(environment, access.Visible, access.Blocks, now, cancellationToken);
 
         var open = known.Where(alert => alert.ResolvedAt is null).ToList();
+
+        // Which incident each open alert is in, and the checks only when a check has an alert, to name its thing.
+        var members = incidents is null || open.Count == 0
+            ? new Dictionary<Guid, Guid>()
+            : await incidents.ListOpenMembersAsync(cancellationToken);
+        var checks = uptime is not null && known.Any(alert => alert.Subject.Kind == AlertBlockKind.Check)
+            ? await uptime.ListAsync(cancellationToken)
+            : [];
+
+        HomeAlertResponse ToResponse(AlertState alert, int? number) =>
+            Response(alert, number, members.TryGetValue(alert.Id, out var incident) ? incident : null, checks);
+
         var numbered = open
             .Where(alert => scope.Includes(alert.Environment))
             .OrderByDescending(alert => alert.Severity)
@@ -279,7 +302,11 @@ internal sealed class HomeSnapshotBuilder(
         _ => ServicesGroup,
     };
 
-    private static HomeAlertResponse ToResponse(AlertState alert, int? number) => new(
+    private static HomeAlertResponse Response(
+        AlertState alert,
+        int? number,
+        Guid? incident,
+        IReadOnlyList<CheckHealth> checks) => new(
         number,
         alert.Id,
         alert.Subject.BlockId(alert.Environment),
@@ -295,7 +322,9 @@ internal sealed class HomeSnapshotBuilder(
         alert.Threshold,
         (int)alert.Window.TotalSeconds,
         alert.OpenedAt,
-        alert.ResolvedAt);
+        alert.ResolvedAt,
+        incident,
+        ThingOfAlert.IdOf(alert, checks)?.ToString());
 
     private static double? Ratio(long total, long errors) => total == 0 ? null : (double)errors / total;
 

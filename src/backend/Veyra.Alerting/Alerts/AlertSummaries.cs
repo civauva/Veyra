@@ -93,6 +93,7 @@ internal static class AlertSummaries
         AlertRules.CertificateExpiry => settings.CertificateExpiry.Enabled,
         AlertRules.NPlusOne => settings.NPlusOne.Enabled,
         AlertRules.NewIssue => settings.NewIssue.Enabled,
+        AlertRules.JobFailed => settings.JobFailed.Enabled,
         AlertRules.DatabaseConnections => settings.DatabaseConnections.Enabled,
         AlertRules.DatabaseWraparound => settings.DatabaseWraparound.Enabled,
         _ when RuleCatalog.Find(rule) is { } catalog => RuleCatalog.Enabled(catalog, settings),

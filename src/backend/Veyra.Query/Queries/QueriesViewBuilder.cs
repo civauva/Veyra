@@ -313,6 +313,112 @@ internal sealed class QueriesViewBuilder(IMetricSearch search, IDatabaseActivity
     }
 
     /// <summary>
+    /// Some statements of a server over a window, each with its row and the tuning advisor's advice (ADR 0044), for
+    /// the statements that waited in a pick on the waits by hour (ADR 0058).
+    /// </summary>
+    /// <param name="block">The server's block.</param>
+    /// <param name="window">The window the statements' figures cover.</param>
+    /// <param name="hashes">The statements' query hashes.</param>
+    /// <param name="cancellationToken">Cancels the reads.</param>
+    /// <returns>Per query hash, the statement that ran; a statement that did not run in the window is left out.</returns>
+    public Task<IReadOnlyDictionary<string, AdvisedStatement>> AdviseAsync(
+        TelemetryBlock block,
+        MetricWindow window,
+        IReadOnlyCollection<string> hashes,
+        CancellationToken cancellationToken) =>
+        AdviseAsync(block, window, null, hashes, cancellationToken);
+
+    /// <summary>
+    /// Some statements of a server over a window, each with its row and advice, from totals already read for the same
+    /// window, so a read that ranked by runs first does not read them again.
+    /// </summary>
+    /// <param name="block">The server's block.</param>
+    /// <param name="window">The window the statements' figures cover.</param>
+    /// <param name="read">The window's statement totals, or null to read them.</param>
+    /// <param name="hashes">The statements' query hashes.</param>
+    /// <param name="cancellationToken">Cancels the reads.</param>
+    /// <returns>Per query hash, the statement that ran; a statement that did not run in the window is left out.</returns>
+    public async Task<IReadOnlyDictionary<string, AdvisedStatement>> AdviseAsync(
+        TelemetryBlock block,
+        MetricWindow window,
+        StatementSeriesTotals? read,
+        IReadOnlyCollection<string> hashes,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(hashes);
+
+        if (hashes.Count == 0)
+        {
+            return new Dictionary<string, AdvisedStatement>(StringComparer.Ordinal);
+        }
+
+        var (series, totals) = read ?? await StatementTotalsAsync(block, window, cancellationToken);
+        var statements = StatementsOf(series, totals, hashes);
+        var newest = statements
+            .Select(statement => statement.Plans.MaxBy(plan => plan.LastSeen)?.Hash)
+            .OfType<string>()
+            .ToList();
+        var plansReading = PlansAsync(block, window, newest, cancellationToken);
+        var indexesReading = IndexesAsync(block, cancellationToken);
+
+        await Task.WhenAll(plansReading, indexesReading);
+
+        var plans = await plansReading;
+        var known = await indexesReading;
+        var serverSeconds = ServerSeconds(series, totals);
+
+        return statements.ToDictionary(
+            statement => statement.Hash,
+            statement =>
+            {
+                var row = Row(statement, plans);
+                var plan = statement.Plans.MaxBy(one => one.LastSeen)?.Hash;
+
+                return new AdvisedStatement(
+                    statement,
+                    row,
+                    StatementAdvisor.Advise(
+                        statement,
+                        row.Findings,
+                        PlanFactsReader.Read(plan is null ? null : plans.GetValueOrDefault(plan)),
+                        serverSeconds,
+                        known));
+            },
+            StringComparer.Ordinal);
+    }
+
+    /// <summary>The server's statement series over a window with their totals, for the reads that share them.</summary>
+    /// <param name="block">The server's block.</param>
+    /// <param name="window">The window.</param>
+    /// <param name="cancellationToken">Cancels the reads.</param>
+    /// <returns>The series and their totals.</returns>
+    public async Task<StatementSeriesTotals> StatementTotalsAsync(
+        TelemetryBlock block,
+        MetricWindow window,
+        CancellationToken cancellationToken)
+    {
+        var (series, totals) = await TotalsAsync(block, window, cancellationToken);
+
+        return new StatementSeriesTotals(series, totals);
+    }
+
+    /// <summary>
+    /// The runs of some statements over the window of the totals, as <see cref="AdviseAsync(TelemetryBlock, MetricWindow, StatementSeriesTotals?, IReadOnlyCollection{string}, CancellationToken)"/>
+    /// counts them, so an order by runs ranks every statement that waited before any is cut.
+    /// </summary>
+    /// <param name="read">The window's statement totals.</param>
+    /// <param name="hashes">The statements' query hashes.</param>
+    /// <returns>Per query hash, its runs; a statement that did not run in the window is left out.</returns>
+    public static IReadOnlyDictionary<string, long> Runs(StatementSeriesTotals read, IReadOnlyCollection<string> hashes)
+    {
+        ArgumentNullException.ThrowIfNull(read);
+        ArgumentNullException.ThrowIfNull(hashes);
+
+        return StatementsOf(read.Series, read.Totals, hashes)
+            .ToDictionary(statement => statement.Hash, statement => statement.Runs, StringComparer.Ordinal);
+    }
+
+    /// <summary>
     /// Builds the server's tuning list (ADR 0044): the advice of its busiest statements over the range, merged and
     /// ranked by the time of the statements each fix helps.
     /// </summary>
@@ -532,6 +638,24 @@ internal sealed class QueriesViewBuilder(IMetricSearch search, IDatabaseActivity
             SystemObjects.IsSystemStatement(statement.Database, statement.Text));
     }
 
+    // Some statements of the totals; one run in two databases is one statement for the waits, as the live view names it
+    // by its hash.
+    private static List<Statement> StatementsOf(
+        IReadOnlyList<MetricSeries> series,
+        IReadOnlyDictionary<long, double> totals,
+        IReadOnlyCollection<string> hashes)
+    {
+        // A set, so a ranking of every statement that waited stays linear in the series.
+        var wanted = new HashSet<string>(hashes, StringComparer.Ordinal);
+        var mine = series
+            .Where(one => MetricNames.Attribute(one, "query_hash") is { } hash && wanted.Contains(hash))
+            .ToList();
+
+        return [.. Statements(mine, totals)
+            .GroupBy(statement => statement.Hash, StringComparer.Ordinal)
+            .Select(group => group.First())];
+    }
+
     private async Task<(IReadOnlyList<MetricSeries> Series, Dictionary<long, double> Totals)> TotalsAsync(
         TelemetryBlock block,
         MetricWindow window,
@@ -561,7 +685,7 @@ internal sealed class QueriesViewBuilder(IMetricSearch search, IDatabaseActivity
     }
 
     // The server's statement time over the range, without the agent's own reads: what a statement's share is of.
-    private static double ServerSeconds(IReadOnlyList<MetricSeries> series, Dictionary<long, double> totals) =>
+    private static double ServerSeconds(IReadOnlyList<MetricSeries> series, IReadOnlyDictionary<long, double> totals) =>
         series
             .Where(one => one.Name == SqlServerNames.StatementElapsed && MetricNames.Attribute(one, "agent") != "true")
             .Sum(one => totals.GetValueOrDefault(one.Id));

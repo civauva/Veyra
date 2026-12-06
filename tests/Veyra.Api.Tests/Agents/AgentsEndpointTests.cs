@@ -29,6 +29,8 @@ public sealed class AgentsEndpointTests(PostgresFixture postgres) : IDisposable
         Assert.Equal("Built in", agent.GetProperty("name").GetString());
         Assert.Equal("BuiltIn", agent.GetProperty("placement").GetString());
         Assert.Equal("NotConnected", agent.GetProperty("state").GetString());
+        // Before it says its version, there is nothing to compare (VEY-127).
+        Assert.Equal(JsonValueKind.Null, agent.GetProperty("versionState").ValueKind);
         Assert.True(File.Exists(Path.Combine(_directory, BuiltInAgentSetup.FileName)));
     }
 
@@ -171,6 +173,9 @@ public sealed class AgentsEndpointTests(PostgresFixture postgres) : IDisposable
         var listed = Assert.Single((await admin.GetFromJsonAsync<JsonElement[]>("/api/v1/agents"))!);
         Assert.Equal("Online", listed.GetProperty("state").GetString());
         Assert.Equal("0.140.1", listed.GetProperty("version").GetString());
+        // The agent says a newer version than Veyra pins, so its card says so with both (VEY-127).
+        Assert.Equal("0.140.0", listed.GetProperty("expectedVersion").GetString());
+        Assert.Equal("Newer", listed.GetProperty("versionState").GetString());
         Assert.Equal(1, listed.GetProperty("servers").GetInt32());
         var server = Assert.Single((await admin.GetFromJsonAsync<JsonElement[]>("/api/v1/sql-servers"))!);
         Assert.Equal("WaitingForData", server.GetProperty("state").GetString());

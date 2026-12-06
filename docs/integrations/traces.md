@@ -63,7 +63,8 @@ exporter in front, routing by trace ID.
 ## In Veyra
 
 - **Traces** in the sidebar lists traces from their root spans, with a chart of every trace's duration. Drag across
-  the chart to pick traces by time and duration; click a dot or a row to open a trace.
+  the chart to pick traces by time and duration: the list below keeps to the box, and **Use as range** makes its time
+  the range. Click a dot or a row to open a trace.
 - A trace opens on a waterfall with the critical path, the span that caused the failure beside it, and the trace's
   log records. A span whose parent has not arrived is marked, because a trace is never sure to be complete.
 - A log record with a trace ID opens its trace from the Log Explorer, and the trace view links back to its records.

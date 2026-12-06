@@ -10,6 +10,7 @@ import { App } from "../app/App";
 import { SessionProvider } from "../session/SessionProvider";
 import { sessionWith, settingsViewerAccess } from "../users/testAccess";
 import { listingOf, settingsPage } from "./testSettings";
+import { clearSnapshot } from "../home/testSnapshots";
 
 vi.mock("../api/client", async (importOriginal) => {
   const original = await importOriginal<typeof client>();
@@ -68,6 +69,8 @@ const builtIn: Agent = {
   iis: false,
   docker: false,
   hostEnvironment: "production",
+  expectedVersion: "0.140.1",
+  versionState: "Current",
 };
 
 const receiving: SqlServer = {
@@ -109,6 +112,8 @@ function renderAt(path: string) {
 }
 
 beforeEach(() => {
+  // The shell settles its environment from the home snapshot before a screen reads (VEY-171), as a server answers it.
+  vi.mocked(api.home).mockResolvedValue(clearSnapshot);
   localStorage.clear();
   vi.mocked(api.currentSession).mockResolvedValue(admin);
   vi.mocked(api.settings).mockResolvedValue(settingsPage);
@@ -154,10 +159,7 @@ describe("PostgreSQL on Database monitoring", () => {
     const main = await screen.findByRole("article", { name: "pg-main" });
     expect(within(main).getByText("Receiving")).toBeVisible();
     expect(within(main).getByText(/PostgreSQL · pg-main.corp.local:5432/)).toBeVisible();
-    expect(within(main).getByRole("link", { name: "Open" })).toHaveAttribute(
-      "href",
-      "/metrics/databases/postgresql/pg-main",
-    );
+    expect(within(main).getByRole("link", { name: "Open" })).toHaveAttribute("href", "/databases/postgresql/pg-main");
 
     const replica = screen.getByRole("article", { name: "pg-replica" });
     expect(within(replica).getByText(/pg_hba.conf does not let the agent in/)).toBeVisible();
@@ -272,7 +274,7 @@ describe("Database monitoring", () => {
     expect(within(prod).getByText(/read by the built-in agent/)).toBeVisible();
     expect(within(prod).getByRole("link", { name: "Open" })).toHaveAttribute(
       "href",
-      "/metrics/databases/microsoft.sql_server/sql-prod-01",
+      "/databases/microsoft.sql_server/sql-prod-01",
     );
 
     const report = screen.getByRole("article", { name: "sql-report-02" });
@@ -498,6 +500,19 @@ describe("Agents", () => {
     expect(screen.getByRole("tooltip")).toHaveTextContent(/polls Veyra/);
   });
 
+  it("says the built-in agent's version should match Veyra's and how to make it (VEY-127)", async () => {
+    vi.mocked(api.agents).mockResolvedValue([
+      { ...builtIn, version: "0.139.0", expectedVersion: "0.140.1", versionState: "Outdated" },
+    ]);
+    renderAt("/settings?section=Agents");
+
+    const agent = await screen.findByRole("article", { name: "Built-in agent" });
+    expect(within(agent).getByText("Outdated")).toBeVisible();
+    expect(within(agent).getByText(/0.139.0, Veyra expects 0.140.1/)).toBeVisible();
+    expect(within(agent).getByText(/moves with Veyra's containers/)).toBeVisible();
+    expect(within(agent).queryByRole("button", { name: "New code" })).toBeNull();
+  });
+
   it("says what to check when the built-in agent never connected", async () => {
     vi.mocked(api.agents).mockResolvedValue([{ ...builtIn, state: "NotConnected", lastSeenAt: null, version: null }]);
     renderAt("/settings?section=Agents");
@@ -595,6 +610,56 @@ describe("Agents in other networks", () => {
       `curl -fsSL ${window.location.origin}/v1/agents/install.sh | sudo sh -s -- --code K7QM-4TWX-9PRA`,
     );
     expect(api.addAgent).toHaveBeenCalledWith("Company network");
+  });
+
+  it("marks an outdated agent with both versions and offers to install it again (VEY-127)", async () => {
+    const user = userEvent.setup();
+    const outdated: Agent = {
+      ...remote,
+      state: "Online",
+      installed: true,
+      version: "0.139.0",
+      expectedVersion: "0.140.1",
+      versionState: "Outdated",
+      lastSeenAt: new Date().toISOString(),
+    };
+    vi.mocked(api.agents).mockResolvedValue([builtIn, outdated]);
+    vi.mocked(api.newAgentCode).mockResolvedValue({ code: "K7QM-4TWX-9PRA", expiresAt: "2026-11-13T19:23:00Z" });
+    renderAt("/settings?section=Agents");
+
+    const agent = await screen.findByRole("article", { name: "Company network" });
+    expect(within(agent).getByText("Outdated")).toBeVisible();
+    expect(within(agent).getByText(/0.139.0, Veyra expects 0.140.1/)).toBeVisible();
+    expect(within(agent).getByText(/settings and database servers stay; its key changes/)).toBeVisible();
+    await user.click(within(agent).getByRole("button", { name: "What Outdated means" }));
+    expect(screen.getByRole("tooltip")).toHaveTextContent(/installed with an older Veyra/);
+
+    await user.click(within(agent).getByRole("button", { name: "New code" }));
+
+    expect(await screen.findByRole("region", { name: "Install Company network" })).toBeVisible();
+    // The built-in agent matches, so it says nothing about its version.
+    const builtInCard = screen.getByRole("article", { name: "Built-in agent" });
+    expect(within(builtInCard).queryByText("Outdated")).toBeNull();
+  });
+
+  it("marks an agent newer than Veyra expects (VEY-127)", async () => {
+    vi.mocked(api.agents).mockResolvedValue([
+      {
+        ...remote,
+        state: "Online",
+        installed: true,
+        version: "0.142.0",
+        expectedVersion: "0.140.1",
+        versionState: "Newer",
+        lastSeenAt: new Date().toISOString(),
+      },
+    ]);
+    renderAt("/settings?section=Agents");
+
+    const agent = await screen.findByRole("article", { name: "Company network" });
+    expect(within(agent).getByText("Newer")).toBeVisible();
+    expect(within(agent).getByText(/0.142.0, Veyra expects 0.140.1/)).toBeVisible();
+    expect(within(agent).getByText(/after Veyra was rolled back/)).toBeVisible();
   });
 
   it("says when the new agent has connected", async () => {

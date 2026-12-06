@@ -3,6 +3,7 @@ using System.Text;
 using Npgsql;
 using NpgsqlTypes;
 using Veyra.Alerting.Alerts;
+using Veyra.Alerting.Notifications;
 using Veyra.Core.Alerts;
 
 namespace Veyra.Alerting.Incidents;
@@ -278,7 +279,37 @@ internal sealed class IncidentStore(NpgsqlDataSource dataSource, AlertStore aler
             incident.Environment,
             incident.OpenedAt,
             incident.ResolvedAt,
-            [.. members.Select(member => member.Entry.Alert)]);
+            [.. members.Select(member => member.Entry.Alert)],
+            incident.Title,
+            incident.AcknowledgedAt,
+            incident.AcknowledgedByName,
+            members.ToDictionary(
+                member => member.Entry.Alert.Id,
+                member => NotificationMessages.Headline(member.Entry.Alert)));
+    }
+
+    /// <inheritdoc />
+    async Task<IReadOnlyDictionary<Guid, Guid>> IIncidentReader.ListOpenMembersAsync(
+        CancellationToken cancellationToken)
+    {
+        // The partial index of the incidents that are not resolved finds them; their alerts come by the members index.
+        await using var command = dataSource.CreateCommand(
+            """
+            SELECT member.alert_id, member.incident_id
+            FROM alerting.incident AS incident
+            JOIN alerting.incident_alert AS member ON member.incident_id = incident.id
+            WHERE incident.state <> 'resolved'
+            """);
+
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var members = new Dictionary<Guid, Guid>();
+
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            members[reader.GetGuid(0)] = reader.GetGuid(1);
+        }
+
+        return members;
     }
 
     /// <summary>

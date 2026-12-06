@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { answerApi } from "./api";
+import { onDesktop } from "./sizes";
 
 /** Whether the page is wider than the window, the usual sign of a layout that breaks on small screens. */
 async function scrollsSideways(page: Page): Promise<boolean> {
@@ -10,7 +11,7 @@ async function scrollsSideways(page: Page): Promise<boolean> {
 test.describe("Log Explorer", () => {
   test("shows records and opens one without breaking the layout", async ({ page }, testInfo) => {
     await answerApi(page, { look: "forecast" });
-    await page.goto("/logs");
+    await page.goto("/explore/logs");
 
     const row = page.getByRole("button", { name: /Payment declined by PSP: upstream timeout after 1800 ms \(#0\)/ });
     await expect(row).toBeVisible();
@@ -37,7 +38,7 @@ test.describe("Log Explorer", () => {
 
   test("filters by severity from the panel or, on phones, the filter sheet", async ({ page }, testInfo) => {
     const searches = await answerApi(page, { look: "forecast" });
-    await page.goto("/logs");
+    await page.goto("/explore/logs");
     await expect(page.getByRole("button", { name: /Order 88001/ })).toBeVisible();
 
     if (testInfo.project.name === "phone") {
@@ -58,7 +59,7 @@ test.describe("Log Explorer", () => {
 
   test("loads the next page when scrolled to the end", async ({ page }) => {
     const searches = await answerApi(page, { look: "forecast" });
-    await page.goto("/logs");
+    await page.goto("/explore/logs");
     await expect(page.getByText(/Showing 100 of/)).toBeVisible();
 
     // Under load the first scroll can come before the list watches its end, so a person would scroll again; so does
@@ -71,9 +72,9 @@ test.describe("Log Explorer", () => {
   });
 
   test("moves the selection with the arrow keys", async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== "desktop", "Keyboard selection is checked where the list stays in view.");
+    test.skip(!onDesktop(testInfo), "Keyboard selection is checked where the list stays in view.");
     await answerApi(page, { look: "forecast" });
-    await page.goto("/logs");
+    await page.goto("/explore/logs");
 
     await page.getByRole("button", { name: /\(#0\)/ }).click();
     await page.keyboard.press("ArrowDown");
@@ -85,7 +86,7 @@ test.describe("Log Explorer", () => {
   test("works in the dark theme", async ({ page }) => {
     await page.emulateMedia({ colorScheme: "dark" });
     await answerApi(page, { look: "forecast" });
-    await page.goto("/logs");
+    await page.goto("/explore/logs");
 
     const background = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
 

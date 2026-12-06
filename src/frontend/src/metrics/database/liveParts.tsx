@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 
 import type { ChartLine, FindingAction, WaitTerm } from "../../api/types";
+import { exploreWith } from "../../explore/exploreAddress";
 import { usePopover } from "../../ui/usePopover";
 import { Sparkline } from "../Sparkline";
 import { TileName } from "./helpNames";
@@ -133,7 +134,7 @@ export function FindingActions({ actions, sampledAt, onSession }: FindingActions
             }
 
             return (
-              <Link key={action.kind} className="live-link" to={`/logs?${params.toString()}`}>
+              <Link key={action.kind} className="live-link" to={exploreWith("logs", params)}>
                 {action.label} ›
               </Link>
             );

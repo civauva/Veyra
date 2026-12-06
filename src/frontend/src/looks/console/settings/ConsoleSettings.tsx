@@ -1,6 +1,7 @@
 import { useId, useRef } from "react";
 import { Link, useNavigate } from "react-router";
 
+import { LookPreview } from "../../../account/LookPreview";
 import { lookOptions, useLookChoice, type LookOption } from "../../../account/useLookChoice";
 import type { Setting } from "../../../api/types";
 import { AgentsPanel } from "../../../settings/AgentsPanel";
@@ -473,9 +474,7 @@ function LookCard({ look, name, checked, fallback, disabled, onPick }: LookCardP
 
   return (
     <label className={checked ? "st-look on" : "st-look"}>
-      <span className={`st-shot st-shot-${id}`} aria-hidden="true">
-        {id === "console" ? <ConsoleShot /> : <ForecastShot />}
-      </span>
+      <LookPreview look={id} />
       <span className="st-look-name">
         <input type="radio" name={name} value={id} checked={checked} disabled={disabled} onChange={onPick} />
         <b>{look.name}</b>
@@ -483,51 +482,6 @@ function LookCard({ look, name, checked, fallback, disabled, onPick }: LookCardP
       </span>
       <span className="st-look-words">{look.words}</span>
     </label>
-  );
-}
-
-/** A small picture of Console: the menu, a strip of figures, panels, and tables. */
-function ConsoleShot() {
-  return (
-    <span className="st-console">
-      <span className="st-console-menu">
-        {Array.from({ length: 8 }, (_, index) => (
-          <i key={index} />
-        ))}
-      </span>
-      <span className="st-console-page">
-        <span className="st-console-figures">
-          {Array.from({ length: 6 }, (_, index) => (
-            <i key={index} className={index === 4 ? "bad" : undefined} />
-          ))}
-        </span>
-        <span className="st-console-panels">
-          <i />
-          <i />
-          <i />
-        </span>
-        <span className="st-console-tables">
-          <i />
-          <i />
-          <i />
-        </span>
-      </span>
-    </span>
-  );
-}
-
-/** A small picture of Forecast: the condition and the hours ahead. */
-function ForecastShot() {
-  return (
-    <span className="st-forecast">
-      <small>Production · now</small>
-      <b>Mostly clear</b>
-      <span className="st-forecast-hours">
-        {Array.from({ length: 8 }, (_, index) => (
-          <i key={index} className={index === 5 ? "bad" : undefined} style={{ height: `${10 + (index % 3) * 6}px` }} />
-        ))}
-      </span>
-    </span>
   );
 }
 

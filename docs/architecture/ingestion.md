@@ -170,6 +170,9 @@ Veyra answers success once records are queued, before they are written. That kee
 - **Retention.** Every hour, daily partitions older than `LogRetentionDays` (14) are dropped, and old rows are deleted
   from the default partition. With `MaxLogStorageGigabytes` set, the oldest days are also dropped while log storage
   is over that budget, never today.
+- **Log storage.** The space logs take, which the Overview, the data flow, and the digest show, is measured from the
+  daily partitions once a minute and shared by every caller (VEY-176); the budget and the retention come from the
+  settings each time. Retention removing days measures anew.
 - **Blocks (ADR 0018).** A log record's `service_name` holds the name of its block and `block_kind` its kind (1
   service, 2 host, 3 database, 4 container), so a database server's events are found through the same name and time
   index as a service's records. The per-minute and per-hour counts keep the kind too: error rates and the home count
@@ -238,7 +241,12 @@ Veyra answers success once records are queued, before they are written. That kee
   `metric_series_block` index: per environment, and per host for a container, with the hosts its series name, its
   instances, its newest resource attributes, and when it was last seen. Retention deletes series it no longer keeps
   points for, so this is everything Veyra knows. The Resources lists read it, so a host that stopped stays listed as
-  silent until its metrics age out.
+  silent until its metrics age out. A window ending now is answered from one read shared for 10 seconds (VEY-172):
+  callers that ask while it runs wait for it, so the burst of lists, the map, and incidents an Overview reads at once
+  costs one read instead of one each, which on a one-processor server queued and took ten times as long. A new series,
+  and retention deleting series, drop the shared read, so a block that starts sending is listed at once. A window that
+  ended more than a minute ago is read as it was then, once for every kind with that end and shared the same way
+  (VEY-174), as an Overview over a chosen range asks for several kinds at once. Only the last such end is kept.
 - **Upgrading.** Records and points written before counts and rollups existed are listed in
   `storage.log_count_backfill` and `storage.metric_rollup_backfill`. A background job counts and rolls them up a day
   at a time, newest first; until a day is done, it is read from its records and points, so nothing is wrong meanwhile,

@@ -22,6 +22,13 @@ internal sealed record MetricSpan(string? Range, DateTimeOffset? From = null, Da
     /// <summary>The name of a period given by <c>from</c> or <c>to</c>.</summary>
     public const string CustomRange = "custom";
 
+    /// <summary>
+    /// The most steps a chart wants over the period, about one per pixel it has (ADR 0058); null for the screen's
+    /// default. <see cref="MetricWindow.Of"/> clamps it to <see cref="MetricWindow.MinSteps"/> and
+    /// <see cref="MetricWindow.MaxSteps"/>, and the step stays one of ADR 0015's.
+    /// </summary>
+    public int? Steps { get; init; }
+
     /// <summary>The problem a refused period answers with.</summary>
     public static readonly string Refusal =
         $"The time window must be positive and at most {MaxLength.TotalDays} days.";

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -150,6 +150,29 @@ describe("App", () => {
 
     expect(await screen.findByRole("heading", { name: "Clear skies" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("App_EnvironmentNotKnownYet_OpensTheScreenOnceForTheDefault (VEY-171)", async () => {
+    localStorage.clear();
+    vi.mocked(api.currentSession).mockResolvedValue(admin);
+    vi.mocked(api.listKeys).mockResolvedValue([]);
+    let answer: (snapshot: typeof clearSnapshot) => void = () => {};
+    vi.mocked(api.home).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+
+    renderAt("/explore/logs");
+
+    // Until the first snapshot says which environment is the default, the shell is there and the screen inside it
+    // waits and reads nothing.
+    expect(await screen.findByRole("link", { name: "Home" })).toBeInTheDocument();
+    expect(screen.getByText("Opening Veyra…")).toBeInTheDocument();
+    expect(api.searchLogs).not.toHaveBeenCalled();
+
+    await act(async () => answer(clearSnapshot));
+
+    await waitFor(() => expect(api.searchLogs).toHaveBeenCalled());
+    for (const [query] of vi.mocked(api.searchLogs).mock.calls) {
+      expect(String(query)).toContain("environment=production");
+    }
   });
 
   it("sends unknown paths to the home", async () => {

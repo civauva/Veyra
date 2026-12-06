@@ -32,6 +32,28 @@ async function zoomOf(page: Page, scope: string) {
   return Number.parseInt(words ?? "", 10);
 }
 
+/**
+ * Expects the map tile's drawing to be fitted to the room the tile gives it: its width or the most height its canvas
+ * may take, whichever runs out first, never above 100%, and not to a room the tile had before it settled.
+ */
+async function fitsItsRoom(page: Page) {
+  const tile = page.locator('[data-tile="topology"]');
+  const canvas = tile.getByRole("group", { name: "Dependency map canvas" });
+  await expect(canvas.locator(".topo-card").first()).toBeVisible();
+
+  const expected = () =>
+    canvas.evaluate((view) => {
+      const svg = view.querySelector("svg");
+      const [, , width = 1, height = 1] = (svg?.getAttribute("viewBox") ?? "").split(" ").map(Number);
+      const most = Number.parseFloat(getComputedStyle(view).maxHeight);
+      const room = Number.isFinite(most) ? most : Infinity;
+
+      return Math.round(100 * Math.min(1, view.clientWidth / width, room / height));
+    });
+
+  await expect.poll(async () => (await zoomOf(page, '[data-tile="topology"]')) - (await expected())).toBe(0);
+}
+
 test.describe("The map and the flow, fitted and zoomed (VEY-138)", () => {
   test("draws a small map at its own size in a tile no taller than it", async ({ page }, info) => {
     await openOverview(page, true);
@@ -111,6 +133,12 @@ test.describe("The map and the flow, fitted and zoomed (VEY-138)", () => {
     await tile.getByRole("button", { name: "Actual size" }).click();
     await tile.getByRole("button", { name: "Zoom in" }).click();
     await tile.getByRole("button", { name: "Zoom in" }).click();
+
+    if (info.project.name === "wide") {
+      // A wide window shows this map whole even at the largest zoom, so there is nothing to drag.
+      return;
+    }
+
     expect(await canvas.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
     const before = await canvas.evaluate((element) => element.scrollLeft);
     await page.mouse.move((box?.x ?? 0) + 300, (box?.y ?? 0) + 150);
@@ -162,6 +190,61 @@ test.describe("The map and the flow, fitted and zoomed (VEY-138)", () => {
       await expect(out).toBeEnabled();
       await out.click();
       expect(await zoomOf(page, scope)).toBeLessThan(fitted);
+    }
+  });
+
+  test("fits the map to the whole room of a tile with a height, as the tile settles (VEY-169)", async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name === "phone", "A phone's tiles take their content's height (ADR 0050).");
+    await page.addInitScript(() => localStorage.setItem("veyra.view", "advanced"));
+    await answerApi(page, { look: "console" });
+
+    const map = applyCatalog(shopSeen, shopCatalog);
+    const first = map.nodes[0] as (typeof map.nodes)[number];
+    const many = Array.from({ length: 30 }, (_, i) => ({
+      ...first,
+      id: `service:production:extra-${i}`,
+      name: `extra-${i}`,
+      column: "services" as const,
+      system: null,
+      row: 100 + i,
+    }));
+
+    await page.route("**/api/v1/topology?**", (route) =>
+      route.fulfill({ json: { ...map, nodes: [...map.nodes, ...many] } }),
+    );
+    await page.goto("/");
+
+    for (const [size, height] of [
+      ["full", "page"],
+      ["fullTall", null],
+      ["wide", "twoThirds"],
+      ["large", "half"],
+      ["full", "page"],
+    ] as const) {
+      await page.evaluate(
+        async (tiles) => {
+          await fetch("/api/v1/overview/layout", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ tiles }),
+          });
+        },
+        [
+          { tile: "figures", size: "full" },
+          { tile: "topology", size, height },
+          { tile: "needs", size: "small" },
+        ],
+      );
+      await page.reload();
+      await fitsItsRoom(page);
+    }
+
+    // The page grows once a notice above it goes, and the tile with it: the map is fitted to the larger room.
+    for (const page_ of ["420px", "980px"]) {
+      await page.locator(".ov-board").evaluate((board, height) => board.style.setProperty("--ov-page", height), page_);
+      await fitsItsRoom(page);
     }
   });
 

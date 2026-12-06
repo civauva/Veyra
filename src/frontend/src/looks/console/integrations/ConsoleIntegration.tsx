@@ -16,8 +16,8 @@ import {
   uptimeWords,
 } from "../../../integrations/integrationWords";
 import { useIntegration, useModuleCatalog, type IntegrationView } from "../../../integrations/useIntegrations";
-import { LineChart } from "../../../metrics/LineChart";
 import { useServerOverview } from "../../../metrics/database/useServerOverview";
+import { seriesOf } from "../../../metrics/hostLinks";
 import { formatClockTime } from "../../../metrics/metricFormat";
 import { rangeOf, rangeWords } from "../../../metrics/metricRange";
 import { MiniLine } from "../../../resources/MiniLine";
@@ -25,12 +25,15 @@ import { ReadOnlyNotice } from "../../../session/ReadOnlyNotice";
 import { useAdminOnly } from "../../../session/useAdminOnly";
 import { sqlServerScript } from "../../../settings/loginScripts";
 import { serverStateWords } from "../../../settings/monitoringFormat";
+import { carryTime } from "../../../time/carryTime";
 import { HelpTip } from "../../../ui/HelpTip";
+import { Mark, TimeChart, type TimeMoment } from "../../../ui/instruments";
 import { ScreenBar } from "../../../ui/ScreenBar";
 import { BlockArt } from "../../../ui/BlockArt";
 import { lineOver } from "../database/sqlParts";
 import { ConsoleIcon, type ConsoleIconName } from "../ConsoleIcon";
 import { BigState, ModuleRows, PlanValuesSwitch, ScriptBlock } from "./integrationParts";
+import { BusyBox } from "../../../ui/BusyBox";
 import "./consoleIntegrations.css";
 
 /** The package page's tabs. */
@@ -61,6 +64,21 @@ const moduleIcons: Record<string, ConsoleIconName> = {
 };
 
 /**
+ * The area of Console's SQL Server page that shows what each module reads, so its tile opens it; the server's Now
+ * when none does. Index advice is on Queries, with the tuning advice; configuration is on Server.
+ */
+const moduleAreas: Record<string, string> = {
+  activity: "live",
+  queries: "queries",
+  storage: "storage",
+  backups: "backups",
+  jobs: "jobs",
+  events: "events",
+  configuration: "server",
+  indexes: "queries",
+};
+
+/**
  * Console's package page of a SQL Server integration (VEY-78, reference screenshot 4, ADR 0028): the template and its
  * version, the Collector and its health, configuration validation with Validate now, the metrics each module
  * collected, the checks with the time SQL Server spends on each, the server's key health, the package's facts, Update,
@@ -85,9 +103,11 @@ export function ConsoleIntegration() {
     return (
       <main className="cn-screen ig">
         <ScreenBar trail={trail("…")} />
-        <p className="cn-empty">
-          {view.error ? `Could not read the integration: ${view.error}` : "Reading the integration…"}
-        </p>
+        {view.error ? (
+          <p className="cn-empty">Could not read the integration: {view.error}</p>
+        ) : (
+          <BusyBox message="Reading the integration…" />
+        )}
       </main>
     );
   }
@@ -322,24 +342,41 @@ function Overview({ view, details, onRemove }: TabProps & { onRemove(): void }) 
             <h2 id="ig-collected">Collected metrics</h2>
             <HelpTip label="Collected metrics">
               The metric series each switched-on module wrote in the time range, and its points over the range. A flat
-              or empty line means the module reads nothing: check its permission or the agent.
+              or empty line means the module reads nothing: check its permission or the agent. A tile opens the part of
+              the server's page that shows what its module reads.
             </HelpTip>
             <span className="cn-meta">{rangeWords(range)}</span>
           </header>
           <div className="ig-tiles">
-            {shownModules.map((module) => (
-              <div key={module.id} className="ig-tile">
-                <ConsoleIcon name={moduleIcons[module.id] ?? "layers"} size={17} />
-                <div>
-                  <b>{module.name}</b>
-                  <small>
-                    {module.series} {module.series === 1 ? "metric" : "metrics"} · every{" "}
-                    {intervalWords(module.intervalSeconds)}
-                  </small>
-                </div>
-                <MiniLine values={module.line} tone={module.series > 0 ? "ok" : "bad"} className="ig-tile-line" />
-              </div>
-            ))}
+            {shownModules.map((module) => {
+              const facts = `${module.series} ${module.series === 1 ? "metric" : "metrics"} · every ${intervalWords(module.intervalSeconds)}`;
+              const area = moduleAreas[module.id];
+
+              return (
+                <Mark
+                  key={module.id}
+                  kind="tile"
+                  className="ig-tile"
+                  label={`${module.name}: ${facts}`}
+                  lead={{
+                    href: carryTime(`${serverPathOf(integration.name)}${area ? `/${area}` : ""}`, params),
+                    says: "Click to open what it reads on the server",
+                  }}
+                >
+                  <ConsoleIcon name={moduleIcons[module.id] ?? "layers"} size={17} />
+                  <div>
+                    <b>{module.name}</b>
+                    <small>{facts}</small>
+                  </div>
+                  <MiniLine
+                    values={module.line}
+                    tone={module.series > 0 ? "ok" : "bad"}
+                    className="ig-tile-line"
+                    title={`Series points of ${module.name}`}
+                  />
+                </Mark>
+              );
+            })}
           </div>
         </section>
         <section className="cn-card" aria-labelledby="ig-checks">
@@ -473,12 +510,29 @@ function Overview({ view, details, onRemove }: TabProps & { onRemove(): void }) 
   );
 }
 
-/** The server's key health over the top bar's range: CPU, waits, and size, from its overview read (ADR 0025). */
+/**
+ * The server's page in Veyra.
+ *
+ * @param name - The server's name, which is the integration's.
+ * @returns Its path.
+ */
+function serverPathOf(name: string): string {
+  return `/databases/${engine}/${encodeURIComponent(name)}`;
+}
+
+/**
+ * The server's key health over the top bar's range: CPU, waits, and size, from its overview read (ADR 0025). A moment
+ * of any of them opens the server's page over that moment.
+ */
 function Health({ name }: { name: string }) {
   const [params] = useSearchParams();
   const range = rangeOf(params);
   const { data, notFound, error } = useServerOverview(engine, name, range, false);
-  const serverPath = `/metrics/databases/${engine}/${encodeURIComponent(name)}`;
+  const serverPath = serverPathOf(name);
+  const moment = (step: TimeMoment) => ({
+    href: `${serverPath}?${new URLSearchParams({ from: step.at, to: step.until }).toString()}`,
+    says: "Click to open the server then",
+  });
 
   return (
     <section className="cn-card" aria-labelledby="ig-health">
@@ -488,7 +542,7 @@ function Health({ name }: { name: string }) {
         <HelpTip label="Key SQL Server health">
           What the Core and Storage modules read, over the range: SQL Server&apos;s share of the CPU, the time sessions
           spent waiting each second with idle waits left out, and the size of every database together. The server&apos;s
-          screen has the rest.
+          screen has the rest; a moment of a chart opens it then.
         </HelpTip>
         <Link className="cn-meta ig-meta-link" to={serverPath}>
           Open the server →
@@ -497,51 +551,46 @@ function Health({ name }: { name: string }) {
       {data ? (
         <div className="ig-health">
           <div>
-            <LineChart
+            <TimeChart
               title="CPU"
               format={(value) => `${Math.round(value * 100)}%`}
               max={1}
               height={130}
               series={[
-                {
-                  line: lineOver("CPU", data.performance.cpu, data.from, data.to, data.performance.starts),
+                seriesOf(lineOver("CPU", data.performance.cpu, data.from, data.to, data.performance.starts), {
                   color: "var(--accent)",
                   filled: true,
-                },
+                }),
               ]}
+              moment={moment}
             />
           </div>
           <div>
-            <LineChart
+            <TimeChart
               title="Waits"
               format={(value) => `${Math.round(value).toLocaleString("en")} ms/s`}
               height={130}
               series={[
-                {
-                  line: lineOver(
-                    "Waits",
-                    data.performance.waitMsPerSecond,
-                    data.from,
-                    data.to,
-                    data.performance.starts,
-                  ),
-                  color: "var(--warning-fg)",
-                },
+                seriesOf(
+                  lineOver("Waits", data.performance.waitMsPerSecond, data.from, data.to, data.performance.starts),
+                  { color: "var(--warning-fg)" },
+                ),
               ]}
+              moment={moment}
             />
           </div>
           <div>
-            <LineChart
+            <TimeChart
               title="Size"
               format={(value) => formatBytes(value)}
               height={130}
               series={[
-                {
-                  line: lineOver("Size", data.figures.size.line, data.from, data.to),
+                seriesOf(lineOver("Size", data.figures.size.line, data.from, data.to), {
                   color: "var(--info-fg)",
                   filled: true,
-                },
+                }),
               ]}
+              moment={moment}
             />
           </div>
         </div>

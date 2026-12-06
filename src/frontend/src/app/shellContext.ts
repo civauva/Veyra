@@ -19,6 +19,11 @@ export interface ShellStatus {
   /** The chosen environment, or null for all of them. */
   environment: string | null;
   /**
+   * Whether the environment is known (VEY-171): chosen, worked out on an earlier visit, or worked out from the first
+   * snapshot. Screens wait for it, so they never read one environment and then another.
+   */
+  settled: boolean;
+  /**
    * Chooses another environment for every screen.
    *
    * @param environment - The environment, or null for all.
@@ -28,7 +33,8 @@ export interface ShellStatus {
 
 /**
  * The time every screen follows (ADR 0022): the range in the address, how often screens ask again, and whether Live
- * is on. The look's top bar changes them; screens only read them.
+ * is on. The look's top bar changes them; screens read them, and may narrow the range to a part of it, as a chart's
+ * bar does.
  */
 export interface ShellTime {
   /** The range the address names, or the last 24 hours. */
@@ -39,6 +45,14 @@ export interface ShellTime {
   live: boolean;
   /** The window the range covers at this moment, as ISO instants; a preset is worked out against now. */
   window(): { from: string; to: string };
+  /**
+   * Narrows every screen to a window of its own, such as the slice of a chart's bar (VEY-180). It goes into the
+   * address as a new step, so Back widens it again, and Live stops, as the window ends in the past. Missing where a
+   * shell offers no time of its own.
+   *
+   * @param window - The window, as ISO instants.
+   */
+  narrow?(window: { from: string; to: string }): void;
 }
 
 /** What the shell offers the screen inside it. */
@@ -83,7 +97,7 @@ export interface ShellContext {
 
 /** What a screen sees outside the shell, as in a component test: every environment, and no scene to paint. */
 const outside: ShellContext = {
-  status: { snapshot: null, error: null, environment: null, choose: () => undefined },
+  status: { snapshot: null, error: null, environment: null, settled: true, choose: () => undefined },
   setScene: () => undefined,
   bar: null,
 };

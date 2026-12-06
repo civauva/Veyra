@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
+import { arrangeStyles, type ArrangeStyle } from "./topologyArrange";
 import { TopologyIcon, type TopologyIconName } from "./TopologyParts";
 
 /** What a click on the map does in edit mode: select blocks and edges, or connect two blocks. */
@@ -21,6 +22,11 @@ export interface TopologyEditBarProps {
   onPin: () => void;
   /** Hides the selected blocks. */
   onHide: () => void;
+  /**
+   * Lays the whole map out again in a style, as one change (VEY-169); without it there is no Arrange, as in the city,
+   * whose blocks stand on lots rather than where they are pinned.
+   */
+  onArrange?: (style: ArrangeStyle) => void;
   /** Whether there is a change to undo. */
   canUndo: boolean;
   /** Whether there is an undone change to redo. */
@@ -107,6 +113,7 @@ export function TopologyEditBar(props: TopologyEditBarProps) {
               onClick={props.onHide}
               hint="Hide the selected blocks from the map"
             />
+            {props.onArrange && <ArrangeMenu onArrange={props.onArrange} />}
           </div>
           <span className="topo-edit-sep" aria-hidden="true" />
           <div className="topo-edit-history">
@@ -179,6 +186,93 @@ export function TopologyEditBar(props: TopologyEditBarProps) {
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+/**
+ * Arrange and its menu: the map laid out again automatically, as a waterfall, as a star around the selected block, or
+ * as a grid (VEY-169). The arrows move between its choices. It closes on a choice, on Escape, which gives the focus
+ * back to Arrange, and on a click elsewhere.
+ *
+ * @param props - What a choice does.
+ * @returns The button and, while open, its menu.
+ */
+function ArrangeMenu({ onArrange }: { onArrange: (style: ArrangeStyle) => void }) {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const holder = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) {
+      return undefined;
+    }
+
+    const onDown = (event: PointerEvent) => {
+      if (!holder.current?.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+
+    document.addEventListener("pointerdown", onDown);
+
+    return () => document.removeEventListener("pointerdown", onDown);
+  }, [open]);
+
+  return (
+    <div
+      className="topo-arrange"
+      ref={holder}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && open) {
+          event.preventDefault();
+          event.stopPropagation();
+          setOpen(false);
+          button.current?.focus();
+        }
+
+        // The arrows go from one choice to the next, round the menu.
+        if ((event.key === "ArrowDown" || event.key === "ArrowUp") && open) {
+          const items = [...(holder.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
+          const at = items.indexOf(document.activeElement as HTMLElement);
+          const next = (at + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+          event.preventDefault();
+          items[next]?.focus();
+        }
+      }}
+    >
+      <button
+        ref={button}
+        type="button"
+        className="topo-edit-tool"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title="Lay the map out again"
+        onClick={() => setOpen((now) => !now)}
+      >
+        <TopologyIcon name="arrange" />
+        Arrange
+      </button>
+      {open && (
+        <div className="topo-arrange-menu" role="menu" aria-label="Arrange the map">
+          {arrangeStyles.map((one, index) => (
+            <button
+              key={one.style}
+              type="button"
+              role="menuitem"
+              // The first choice takes the focus, so the keyboard goes on from the menu.
+              autoFocus={index === 0}
+              onClick={() => {
+                setOpen(false);
+                onArrange(one.style);
+              }}
+            >
+              <strong>{one.label}</strong>
+              <small>{one.help}</small>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

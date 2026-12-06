@@ -4,10 +4,12 @@ using Veyra.Core.Jobs;
 using Veyra.Core.Metrics;
 using Veyra.Core.Security;
 using Veyra.Core.Telemetry;
+using Veyra.Core.Uptime;
 using Veyra.Query.Jobs;
 using Veyra.Query.Metrics;
 using Veyra.Query.Overview.Api;
 using Veyra.Query.Resources;
+using Veyra.Query.Resources.Api;
 using Veyra.Query.Server;
 using Veyra.Query.Systems;
 
@@ -39,6 +41,9 @@ namespace Veyra.Query.Overview;
 /// <param name="search">The stored metrics, for the jobs that run now.</param>
 /// <param name="agents">Veyra's agents, for the collector health.</param>
 /// <param name="clock">The clock that decides what now is.</param>
+/// <param name="uptime">
+/// The uptime checks, which name a check alert's thing; null when the Uptime module is not part of the host.
+/// </param>
 internal sealed class OverviewBuilder(
     ServiceListBuilder services,
     HostListBuilder hosts,
@@ -49,7 +54,8 @@ internal sealed class OverviewBuilder(
     IJobRuns jobs,
     IMetricSearch search,
     IAgentStatuses agents,
-    TimeProvider clock)
+    TimeProvider clock,
+    IUptimeHealth? uptime = null)
 {
     private readonly RunningJobs _running = new(search);
 
@@ -96,8 +102,9 @@ internal sealed class OverviewBuilder(
         // Only the reads the board's tiles need start (ADR 0046), each within the person's scope (ADR 0047); the
         // others stay null.
         var readingServices = parts.Services ? services.ReadAsync(query, null, cancellationToken) : null;
+        // Infrastructure lists containers too; the figures and host trends count only the hosts either way.
         var readingHosts = parts.Hosts
-            ? hosts.ReadAsync(query, HostListBuilder.HostKind, null, cancellationToken)
+            ? hosts.ReadAsync(query, parts.Infrastructure ? null : HostListBuilder.HostKind, null, cancellationToken)
             : null;
         var readingDatabases = parts.DatabaseList
             ? databases.ReadAsync(query, null, system: false, cancellationToken)
@@ -143,7 +150,8 @@ internal sealed class OverviewBuilder(
                     databaseList!,
                     jobEntries!,
                     readingAlerts!,
-                    readingSpells!)
+                    readingSpells!,
+                    cancellationToken)
                 : null,
             parts.Activity ? Activity(window, serviceList!) : null,
             readingCounts is null ? null : Ingestion(window, await readingCounts),
@@ -157,10 +165,28 @@ internal sealed class OverviewBuilder(
                     agent.LastSeenAt,
                     agent.Version,
                     null))],
-            parts.Databases ? OverviewDatabases.List(databaseList!.Servers, rows.Databases) : null);
+            parts.Databases ? OverviewDatabases.List(databaseList!.Servers, rows.Databases) : null,
+            parts.Applications ? Applications(serviceList!, rows.Services) : null,
+            parts.Infrastructure ? Infrastructure(hostList!, rows.Hosts) : null);
     }
 
-    private static async Task<OverviewFiguresResponse> FiguresAsync(
+    // The Services list's first page, as the list answers it, so the tile shows what the list shows (VEY-173).
+    private static ServiceListResponse Applications(ServiceListing listing, int rows)
+    {
+        var page = ResourcePage.Of(listing.Items, null, rows)!;
+
+        return new ServiceListResponse(listing.Header, page.Items, page.Total, page.Next);
+    }
+
+    // The Hosts and containers list's first page, as the list answers it (VEY-173).
+    private static HostListResponse Infrastructure(HostListing listing, int rows)
+    {
+        var page = ResourcePage.Of(listing.Items, null, rows)!;
+
+        return new HostListResponse(listing.Header, page.Items, page.Total, page.Next);
+    }
+
+    private async Task<OverviewFiguresResponse> FiguresAsync(
         MetricWindow window,
         string? chosen,
         ReadScope scope,
@@ -169,23 +195,40 @@ internal sealed class OverviewBuilder(
         DatabaseListing databaseList,
         List<JobEntry> jobEntries,
         Task<IReadOnlyList<AlertState>> readingAlerts,
-        Task<IReadOnlyList<AlertSpell>> readingSpells)
+        Task<IReadOnlyList<AlertSpell>> readingSpells,
+        CancellationToken cancellationToken)
     {
         var open = (await readingAlerts)
             .Where(alert => alert.ResolvedAt is null && (chosen is null || alert.Environment == chosen))
             .Where(alert => scope.SeesBlock(alert.Subject.Kind, alert.Environment, alert.Subject.Name))
             .ToList();
 
+        var checks = uptime is not null && open.Any(alert => alert.Subject.Kind == AlertBlockKind.Check)
+            ? await uptime.ListAsync(cancellationToken)
+            : [];
+
+        // A red or amber figure opens the worst thing behind it (ADR 0058), worked out from the whole lists, so it is
+        // the same whichever tiles the board has and however many rows they show.
         return new OverviewFiguresResponse(
             Services(serviceList),
-            new HostsFigureResponse(hostList.Header.Online, hostList.Header.Known),
+            new HostsFigureResponse(
+                hostList.Header.Online,
+                hostList.Header.Known,
+                OverviewTargets.SilentHost(hostList.Items)?.ToString()),
             new DatabasesFigureResponse(databaseList.Header.Servers, databaseList.Header.Databases),
             new RequestsFigureResponse(serviceList.Header.Requests, serviceList.Header.RequestsChange),
-            new ErrorRatioFigureResponse(serviceList.Header.ErrorRatio, serviceList.Header.ErrorRatioChange),
+            new ErrorRatioFigureResponse(
+                serviceList.Header.ErrorRatio,
+                serviceList.Header.ErrorRatioChange,
+                OverviewTargets.MostErrors(serviceList.Items)?.ToString()),
             new OpenAlertsFigureResponse(
                 open.Count(alert => alert.Severity == AlertSeverity.Warning),
-                open.Count(alert => alert.Severity == AlertSeverity.Caution)),
-            OverviewJobs.Figure([.. jobEntries.Select(entry => entry.Summary).OfType<JobSummary>()]),
+                open.Count(alert => alert.Severity == AlertSeverity.Caution),
+                OverviewTargets.WorstAlert(open, checks)?.ToString()),
+            OverviewJobs.Figure([.. jobEntries.Select(entry => entry.Summary).OfType<JobSummary>()]) with
+            {
+                Thing = OverviewTargets.FailedJob(jobEntries)?.ToString(),
+            },
             OverviewAvailability.Figure(
                 [
                     .. (await readingSpells).Where(spell =>
@@ -201,7 +244,8 @@ internal sealed class OverviewBuilder(
         list.Header.Total,
         list.Header.Warning,
         list.Header.Caution,
-        list.Header.Silent);
+        list.Header.Silent,
+        OverviewTargets.WorstService(list.Items)?.ToString());
 
     private static OverviewSeriesResponse<ActivityPointResponse> Activity(MetricWindow window, ServiceListing list) =>
         new(

@@ -23,7 +23,7 @@ test.describe("Trace list headings (VEY-165)", () => {
     page,
   }, testInfo) => {
     await answerApi(page);
-    await page.goto("/traces");
+    await page.goto("/explore/traces");
 
     const table = page.getByRole("table", { name: "Traces" });
     const duration = table.getByRole("columnheader", { name: "Duration" });
@@ -47,13 +47,16 @@ test.describe("Trace list headings (VEY-165)", () => {
     await expect(duration).toHaveAttribute("aria-sort", "ascending");
     expect(await headingHeight(page)).toBeCloseTo(before, 0);
 
-    // The funnel opens the column's filter on the page, inside the window.
+    // The funnel opens the column's filter on the page, inside the window: under the funnel, or above it when the
+    // headings stand low on the screen, under Explore's query bar and tabs.
     await table.getByRole("button", { name: "Filter duration" }).click();
     const panel = page.getByRole("dialog", { name: "Filter duration" });
     await expect(panel).toBeVisible();
-    const place = (await panel.boundingBox()) ?? { x: -1, width: 0 };
+    const place = (await panel.boundingBox()) ?? { x: -1, y: -1, width: 0, height: 0 };
     expect(place.x).toBeGreaterThanOrEqual(0);
     expect(place.x + place.width).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
+    expect(place.y).toBeGreaterThanOrEqual(0);
+    expect(place.y + place.height).toBeLessThanOrEqual(page.viewportSize()?.height ?? 0);
     await page.screenshot({ path: testInfo.outputPath("duration-filter.png") });
 
     const filtered = page.waitForRequest(
@@ -77,7 +80,7 @@ test.describe("Trace list headings (VEY-165)", () => {
 
   test("the status funnel narrows the list to what is OK, and Clear goes back", async ({ page }) => {
     await answerApi(page);
-    await page.goto("/traces");
+    await page.goto("/explore/traces");
 
     const table = page.getByRole("table", { name: "Traces" });
     await table.getByRole("button", { name: "Filter status" }).click();
@@ -99,7 +102,7 @@ test.describe("Trace list headings (VEY-165)", () => {
 
   test("the keyboard sorts, opens a funnel, filters, and closes the panel with Escape", async ({ page }) => {
     await answerApi(page);
-    await page.goto("/traces");
+    await page.goto("/explore/traces");
 
     const table = page.getByRole("table", { name: "Traces" });
     const sort = table.getByRole("button", { name: "Sort by duration" });

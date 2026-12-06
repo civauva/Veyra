@@ -7,6 +7,7 @@ import type {
   OverviewTile,
   OverviewTileKind,
 } from "../api/types";
+import { hostsList, servicesList } from "../resources/testResources";
 import { veyraBoard } from "./boardModel";
 
 /** Twenty-four hourly steps ending at 07:00 UTC on 9 November 2026, as the server answers them. */
@@ -20,13 +21,20 @@ export const overview: Overview = {
   from: "2026-11-08T08:00:00.000Z",
   to: "2026-11-09T08:00:00.000Z",
   figures: {
-    services: { healthy: 4, total: 6, warning: 1, caution: 0, silent: 1 },
-    hosts: { online: 6, known: 7 },
+    services: {
+      healthy: 4,
+      total: 6,
+      warning: 1,
+      caution: 0,
+      silent: 1,
+      thing: "service:production:payments-gateway",
+    },
+    hosts: { online: 6, known: 7, thing: "host::branch-01" },
     databases: { servers: 4, databases: 26 },
     requests: { count: 1_240_000, change: 0.12 },
-    errorRatio: { value: 0.0038, change: 0.0012 },
-    openAlerts: { warning: 1, caution: 1 },
-    jobs: { succeededRatio: 0.972, runs: 180, failed: 5 },
+    errorRatio: { value: 0.0038, change: 0.0012, thing: "service:production:payments-gateway" },
+    openAlerts: { warning: 1, caution: 1, thing: "service:production:checkout" },
+    jobs: { succeededRatio: 0.972, runs: 180, failed: 5, thing: "job::job-customersync" },
     availability: { ratio: 0.9995, change: 0.0001, days: 30 },
   },
   activity: {
@@ -130,6 +138,8 @@ export const overview: Overview = {
     ],
     total: 26,
   },
+  applications: servicesList,
+  infrastructure: hostsList,
 };
 
 /** The heights every tile but the figures may have, as a share of the page (ADR 0050). */

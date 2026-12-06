@@ -445,6 +445,40 @@ internal sealed class SpanStore(NpgsqlDataSource dataSource, IOptionsMonitor<Sto
         return command;
     }
 
+    /// <inheritdoc />
+    /// <remarks>One statement over the root-span indexes alone; the plan tests explain it.</remarks>
+    public async Task<TraceCount> CountAsync(TraceQuery query, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+
+        await using var connection = await OpenRootsAsync(query, cancellationToken);
+        await using var built = CreateCountCommand(query);
+        await using var command = On(connection, built);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        await reader.ReadAsync(cancellationToken);
+        var traces = reader.GetInt32(0);
+
+        // Said only when the window held more traces than were read, so the count is among the newest.
+        int? newestRead = query.ReadsNewest && reader.GetInt32(1) >= NewestLimit ? reader.GetInt32(1) : null;
+
+        return new TraceCount(traces, newestRead);
+    }
+
+    /// <summary>Builds the statement that counts the roots of a window. The plan tests explain it.</summary>
+    /// <param name="query">The window and the filters.</param>
+    /// <returns>The command, without a connection, which the caller disposes.</returns>
+    internal NpgsqlCommand CreateCountCommand(TraceQuery query)
+    {
+        var command = dataSource.CreateCommand();
+        var (with, source, filters) = Source(command, query);
+        command.CommandText =
+            $"{with}SELECT count(*)::int"
+            + (query.ReadsNewest ? ", (SELECT count(*)::int FROM newest) " : " ")
+            + $"FROM {source} WHERE {filters}";
+
+        return command;
+    }
+
     // The median and the 95th percentile of the newest roots the chart reads, by nearest rank as the chart has them.
     private async Task<(TimeSpan? P50, TimeSpan? P95)> PercentilesAsync(
         NpgsqlConnection connection,
@@ -587,7 +621,7 @@ internal sealed class SpanStore(NpgsqlDataSource dataSource, IOptionsMonitor<Sto
 
     /// <summary>
     /// Where a read of root spans takes its rows from: the root spans of the window, or, when it orders or filters by
-    /// span count (ADR 0057), the newest of them with their counts.
+    /// span count (ADR 0057) or by an attribute any span may carry (ADR 0058), the newest of them with their counts.
     /// </summary>
     /// <param name="command">The command the parameters are added to.</param>
     /// <param name="query">The window and the filters.</param>
@@ -624,6 +658,11 @@ internal sealed class SpanStore(NpgsqlDataSource dataSource, IOptionsMonitor<Sto
         if (query.MaxSpans is { } max)
         {
             counts += Condition(command, "spans <= {0}", max);
+        }
+
+        if (query.SpanAttributes is { Count: > 0 } attributes)
+        {
+            counts += AnySpan(command, query, attributes);
         }
 
         return (with, "counted", counts);
@@ -849,6 +888,25 @@ internal sealed class SpanStore(NpgsqlDataSource dataSource, IOptionsMonitor<Sto
             sql.Append(Condition(command, "name ILIKE '%' || {0} || '%'", EscapeLike(query.Name.Trim())));
         }
 
+        // Explore's words (ADR 0058): each one must be in the name, so they narrow as the words of logs do.
+        foreach (var word in query.Words ?? [])
+        {
+            if (!string.IsNullOrWhiteSpace(word))
+            {
+                sql.Append(Condition(command, "name ILIKE '%' || {0} || '%'", EscapeLike(word.Trim())));
+            }
+        }
+
+        if (query.Hosts is { Count: > 0 } hosts)
+        {
+            sql.Append(Condition(command, "host_name = ANY({0})", hosts.ToArray()));
+        }
+
+        if (query.TraceId is { Length: 32 } traceId && traceId.All(char.IsAsciiHexDigit))
+        {
+            sql.Append(Condition(command, "trace_id = {0}", Convert.FromHexString(traceId)));
+        }
+
         if (query.Attributes is { Count: > 0 } attributes)
         {
             command.Parameters.AddWithValue(NpgsqlDbType.Jsonb, JsonSerializer.Serialize(attributes));
@@ -856,6 +914,75 @@ internal sealed class SpanStore(NpgsqlDataSource dataSource, IOptionsMonitor<Sto
         }
 
         return sql.ToString();
+    }
+
+    /// <summary>
+    /// Keeps the newest roots whose trace has, for each attribute, a span that carries it (ADR 0058). Each root's trace
+    /// is probed through the trace ID index, on the days its spans can have started, and the probe stops at the first
+    /// span that carries the value: at most one probe per root read, so a value millions of spans carry costs no more
+    /// than a rare one. Only the spans of the environments and blocks the person sees count (ADR 0047), so a value on
+    /// a span they cannot see says nothing about the traces they can. The plan tests explain it.
+    /// </summary>
+    /// <param name="command">The command the parameters are added to.</param>
+    /// <param name="query">The window, the scope, and the attributes.</param>
+    /// <param name="attributes">The attributes, each of which any span of the trace may carry.</param>
+    /// <returns>The conditions on the newest roots, each starting with <c>AND</c>.</returns>
+    private static string AnySpan(
+        NpgsqlCommand command,
+        TraceQuery query,
+        IReadOnlyList<KeyValuePair<string, string>> attributes)
+    {
+        // The window's days and the margin around them bound the partitions when the statement is planned; each
+        // root's own start and duration bound them again when it is probed.
+        var spans = new StringBuilder(" AND carrying.start_time >= ");
+        spans.Append(Parameter(command, query.From - _traceMargin));
+        spans.Append(" AND carrying.start_time < ");
+        spans.Append(Parameter(command, query.To + _traceMargin));
+        spans.Append(
+            " AND carrying.start_time >= counted.start_time - interval '30 minutes'"
+                + " AND carrying.start_time <= counted.start_time + counted.duration_us * interval '1 microsecond'"
+                + " + interval '30 minutes'");
+
+        if (query.Environments is { } environments)
+        {
+            spans.Append(Condition(command, "carrying.environment = ANY({0})", environments.ToArray()));
+        }
+
+        BlockConditions.Append(
+            spans,
+            command,
+            query.Blocks,
+            "1",
+            "carrying.service_name",
+            host: "carrying.host_name",
+            environment: "carrying.environment");
+
+        var sql = new StringBuilder();
+
+        foreach (var attribute in attributes)
+        {
+            var key = Parameter(command, attribute.Key);
+            var value = Parameter(command, attribute.Value);
+
+            // The value is read with ->>, which the attribute index cannot answer, so only the trace ID index can drive
+            // the probe: with the index of the attributes beside it, PostgreSQL may read all the spans that carry a
+            // common value for each root. OFFSET 0 keeps the probe a probe: without it PostgreSQL may turn it into a
+            // join with every span that carries the value. Attribute values are strings, so ->> matches as @> would.
+            sql.Append(
+                CultureInfo.InvariantCulture,
+                $" AND EXISTS (SELECT 1 FROM storage.span AS carrying WHERE carrying.trace_id = counted.trace_id "
+                    + $"AND carrying.attributes ->> {key} = {value}{spans} OFFSET 0)");
+        }
+
+        return sql.ToString();
+    }
+
+    // Adds a value as the command's next parameter and returns its placeholder, such as $7.
+    private static string Parameter(NpgsqlCommand command, object value)
+    {
+        command.Parameters.AddWithValue(value);
+
+        return string.Create(CultureInfo.InvariantCulture, $"${command.Parameters.Count}");
     }
 
     /// <summary>Adds each listed trace's span count, failures, cause, and services, in one round trip.</summary>

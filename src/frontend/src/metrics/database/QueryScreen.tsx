@@ -1,18 +1,20 @@
 import { useShell } from "../../app/shellContext";
-import { useState } from "react";
-import { useParams, useSearchParams } from "react-router";
+import { useRef } from "react";
+import { Link, useParams, useSearchParams } from "react-router";
 
 import { api } from "../../api/client";
-import type { ChartLine, DatabaseQuery, MetricRange, QueryPlan } from "../../api/types";
+import type { DatabaseQuery, MetricRange, PlanOperator, QueryPlan } from "../../api/types";
+import { DataTable, TimeChart, type TableColumn, type TimeSeries } from "../../ui/instruments";
 import { ScreenBar } from "../../ui/ScreenBar";
+import { useHashPulse } from "../../ui/useHashPulse";
 import { useViewMode } from "../../ui/ViewToggle";
-import { LineChart } from "../LineChart";
 import { formatSeconds } from "../metricFormat";
-import { parentCrumbs, rangeOf, rangeSearch, rangeWords, withRange } from "../metricRange";
+import { parentCrumbs, rangeOf, rangeWords, withRange } from "../metricRange";
 import { RangePicker } from "../RangePicker";
 import { useMetricData } from "../useMetricData";
 import { PanelHead, TileName } from "./helpNames";
 import { AdviceItem } from "./AdviceItem";
+import { areaHref, statementHref } from "./leads";
 import { programName, shortCount } from "./liveFormat";
 import "../metrics.css";
 import "./live.css";
@@ -22,11 +24,15 @@ import { useSensitiveShown } from "../../session/useSensitiveShown";
 /** The colours of a statement's plans, the latest first. */
 const planColors = ["var(--warning-fg)", "var(--accent)", "var(--ok-fg)", "var(--metric-violet)", "var(--faint)"];
 
+/** The tallest the page's charts grow on a tall window (ADR 0058, full page). */
+const tallestChart = 320;
+
 /**
- * One statement of a SQL Server (ADR 0020, area 4), opened from the Queries tab. The Simple view says what is wrong in
- * words, how to fix it, and who runs it; the Advanced view adds every figure per run, its plans side by side with their
- * operators and warnings, and the plan to download for SQL Server Management Studio. Its bar leads back to the server's
- * Queries tab and the Metrics overview (VEY-62).
+ * One statement of a SQL Server (ADR 0020, area 4), opened from the Queries tab or wherever a statement is named. The
+ * Simple view says what is wrong in words, how to fix it, and who runs it; the Advanced view adds every figure per run,
+ * its plans with their operators and warnings, and the plan to download for SQL Server Management Studio. The plan
+ * shown is in the address as `plan`, so a link opens the page on a plan and Back returns to the one before (ADR 0058).
+ * Its bar leads back to the server's Queries tab and the Metrics overview (VEY-62).
  */
 export function QueryScreen() {
   const { trailParents } = useShell();
@@ -38,8 +44,8 @@ export function QueryScreen() {
   const { data, notFound, error } = useMetricData(`query-${engine}-${server}-${hash}-${range}`, (signal) =>
     api.databaseQuery(engine, server, hash, range, signal),
   );
-  const serverPage = `/metrics/databases/${encodeURIComponent(engine)}/${encodeURIComponent(server)}`;
-  const back = `${serverPage}?tab=queries&${rangeSearch(range)}`;
+  // The trail leads back to the server's Queries, over the same range.
+  const back = areaHref(engine, server, "queries", params);
 
   return (
     <main className="metrics">
@@ -69,7 +75,17 @@ export function QueryScreen() {
         </p>
       )}
       {notFound && <p className="metrics-empty">The statement did not run {rangeWords(range, "within")}.</p>}
-      {data && <Body query={data} range={range} advanced={advanced} engine={engine} server={server} />}
+      {data && (
+        <Body
+          query={data}
+          range={range}
+          advanced={advanced}
+          engine={engine}
+          server={server}
+          planHash={params.get("plan")}
+          current={params}
+        />
+      )}
     </main>
   );
 }
@@ -86,12 +102,23 @@ interface BodyProps {
   engine: string;
   /** The server. */
   server: string;
+  /** The plan the address names, or null for the newest. */
+  planHash: string | null;
+  /** The address's query parameters, whose range the page's links keep. */
+  current: URLSearchParams;
 }
 
 /** The statement's page below its title. */
-function Body({ query, range, advanced, engine, server }: BodyProps) {
-  const [chosen, setChosen] = useState<string | null>(null);
-  const plan = query.plans.find((one) => one.hash === chosen) ?? query.plans[0];
+function Body({ query, range, advanced, engine, server, planHash, current }: BodyProps) {
+  // The address names the plan shown; one it does not know, or none, shows the newest.
+  const plan = query.plans.find((one) => one.hash === planHash) ?? query.plans[0];
+  const plansPart = useRef<HTMLElement>(null);
+
+  // A moment of the chart opens its plan at #plans: the part scrolls into view and pulses.
+  useHashPulse("plans", plansPart, advanced && plan !== undefined);
+
+  const planHref = (hash: string) => statementHref(engine, server, query.queryHash, current, hash);
+  const series = timeSeries(query, advanced);
   // The tuning advisor's advice holds the plan's findings too, the worst first (ADR 0044).
   const worst = query.advice[0];
   const totalCallers = query.callerSamples;
@@ -192,14 +219,17 @@ function Body({ query, range, advanced, engine, server }: BodyProps) {
         >
           <span>{advanced ? "a line per plan" : "the colour changes where SQL Server changed its way"}</span>
         </PanelHead>
-        <LineChart
+        <TimeChart
           title="Time per run"
           format={(value) => formatSeconds(value)}
-          series={query.plans.slice(0, planColors.length).map((one, index) => ({
-            line: planLine(query, one.hash),
-            color: planColors[index] ?? "var(--accent)",
-            name: advanced ? `Plan ${one.hash}` : index === 0 ? "Now" : "Before",
-          }))}
+          series={series}
+          tallest={tallestChart}
+          moment={(moment) => {
+            // In Advanced a moment opens the plan that ran most then; Simple shows no plans, so there it shows values.
+            const ran = query.points[moment.index]?.plan;
+
+            return advanced && ran ? { href: `${planHref(ran)}#plans`, says: `Click to open plan ${ran}` } : null;
+          }}
         />
       </section>
 
@@ -227,13 +257,19 @@ function Body({ query, range, advanced, engine, server }: BodyProps) {
       )}
 
       {advanced && plan && (
-        <section className="metric-panel" aria-labelledby="query-plans">
+        <section
+          id="plans"
+          ref={plansPart}
+          className="metric-panel db-drill-target"
+          aria-labelledby="query-plans"
+          tabIndex={-1}
+        >
           <PanelHead
             id="query-plans"
             name="Plans"
             help={
-              "Each plan SQL Server used, with its operators in plan order and each one's share " +
-              "of the estimated cost. Captured every 15 minutes for the 10 busiest statements. " +
+              "Each plan SQL Server used, with its operators in plan order, indented under the operator they feed, " +
+              "and each one's share of the estimated cost. Captured every 15 minutes for the 10 busiest statements. " +
               "Start with the costliest operator, above all a scan of a large table; the " +
               ".sqlplan opens in SQL Server Management Studio."
             }
@@ -248,19 +284,18 @@ function Body({ query, range, advanced, engine, server }: BodyProps) {
               </a>
             )}
           </PanelHead>
-          <div className="live-filters" role="group" aria-label="Plans">
+          <nav className="live-filters" aria-label="Plans">
             {query.plans.map((one) => (
-              <button
+              <Link
                 key={one.hash}
-                type="button"
                 className={`live-chip ${one.hash === plan.hash ? "on" : ""}`}
-                aria-pressed={one.hash === plan.hash}
-                onClick={() => setChosen(one.hash)}
+                aria-current={one.hash === plan.hash ? "true" : undefined}
+                to={planHref(one.hash)}
               >
                 {one.hash} · {formatSeconds(one.perRunSeconds)} a run · {shortCount(Math.round(one.readsPerRun))} reads
-              </button>
+              </Link>
             ))}
-          </div>
+          </nav>
           <Operators plan={plan} />
         </section>
       )}
@@ -278,20 +313,20 @@ function Body({ query, range, advanced, engine, server }: BodyProps) {
           >
             <span>kept by SQL Server over restarts</span>
           </PanelHead>
-          <LineChart
+          <TimeChart
             title="Time per run, Query Store"
             format={(value) => formatSeconds(value)}
+            tallest={tallestChart}
             series={[
               {
-                line: {
-                  label: "Time per run",
-                  latest: query.history.at(-1)?.perRunSeconds ?? null,
-                  points: query.history.map((interval) => ({ at: interval.start, value: interval.perRunSeconds })),
-                },
-                color: "var(--accent)",
                 name: "Time per run",
+                color: "var(--accent)",
+                latest: query.history.at(-1)?.perRunSeconds ?? null,
+                points: query.history.map((interval) => ({ at: interval.start, value: interval.perRunSeconds })),
               },
             ]}
+            // Query Store keeps intervals, not runs or plans by moment, so a moment stands for nothing more.
+            moment={() => null}
           />
           {advanced && query.waits.length > 0 && (
             <ul className="live-plain">
@@ -375,40 +410,87 @@ function Stat({ label, help, value }: StatProps) {
   );
 }
 
+/**
+ * The plan's operators' columns. Plan order is the plan's tree, each operator indented under the one it feeds, so the
+ * table keeps the server's order and draws the depth in the operator's cell; the share is a number, the costliest
+ * marked, as a bar ranked largest first would lose the tree.
+ */
+const operatorColumns: TableColumn<PlanOperator>[] = [
+  {
+    key: "operator",
+    title: "Operator",
+    sortable: false,
+    main: true,
+    cell: (operator) => (
+      <span className="query-operator" style={{ paddingInlineStart: `${operator.depth * 14}px` }}>
+        <b>{operator.physical}</b>
+        {operator.warned && <span className="live-pill wait">warning</span>}
+      </span>
+    ),
+  },
+  { key: "target", title: "Table and index", sortable: false, priority: 2, cell: (operator) => operator.target ?? "–" },
+  {
+    key: "rows",
+    title: "Rows expected",
+    sortable: false,
+    align: "end",
+    priority: 3,
+    cell: (operator) => shortCount(operator.estimatedRows),
+  },
+  {
+    key: "cost",
+    title: "Cost",
+    sortable: false,
+    align: "end",
+    cell: (operator) => (
+      <span className={operator.costShare > 0.3 ? "query-cost-hot" : undefined}>
+        {Math.round(operator.costShare * 100)}%
+      </span>
+    ),
+  },
+];
+
 /** A plan's operators in plan order, each with its share of the cost. */
 function Operators({ plan }: { plan: QueryPlan }) {
   if (!plan.captured) {
     return <p className="metrics-empty">Veyra has not captured this plan yet: it reads plans every 15 minutes.</p>;
   }
 
+  // An operator has no ID; its place in plan order, found once, keys its row.
+  const places = new Map(plan.operators.map((operator, index) => [operator, index]));
+
   return (
-    <ol className="query-operators">
-      {plan.operators.map((operator, index) => (
-        <li key={index} style={{ paddingLeft: `${operator.depth * 14}px` }}>
-          <span>
-            <b>{operator.physical}</b>
-            {operator.target && <small className="faint"> {operator.target}</small>}
-            {operator.warned && <span className="live-pill wait">warning</span>}
-          </span>
-          <span className="query-cost" aria-label={`${Math.round(operator.costShare * 100)}% of the cost`}>
-            <i
-              style={{ width: `${Math.round(operator.costShare * 100)}%` }}
-              className={operator.costShare > 0.3 ? "hot" : undefined}
-            />
-          </span>
-          <span className="number">{Math.round(operator.costShare * 100)}%</span>
-        </li>
-      ))}
-    </ol>
+    <DataTable
+      label="Operators in plan order"
+      columns={operatorColumns}
+      rows={plan.operators}
+      rowKey={(operator) => String(places.get(operator))}
+      // An operator has no page of its own; its row shows its values.
+      row={() => null}
+      sort={null}
+    />
   );
 }
 
-/** The time per run of one plan as a chart line: its value only where it ran most. */
-function planLine(query: DatabaseQuery, hash: string): ChartLine {
-  const points = query.points.map((point) => ({
-    at: point.start,
-    value: point.plan === hash ? point.perRunSeconds : null,
-  }));
+/**
+ * The time per run as the chart's series: one per plan, its value only where it ran most, the newest plan first.
+ *
+ * @param query - The statement.
+ * @param advanced - Whether to name the plans by hash; Simple names them "Now" and "Before".
+ * @returns The series.
+ */
+function timeSeries(query: DatabaseQuery, advanced: boolean): TimeSeries[] {
+  return query.plans.slice(0, planColors.length).map((one, index) => {
+    const points = query.points.map((point) => ({
+      at: point.start,
+      value: point.plan === one.hash ? point.perRunSeconds : null,
+    }));
 
-  return { label: hash, latest: points.findLast((point) => point.value !== null)?.value ?? null, points };
+    return {
+      name: advanced ? `Plan ${one.hash}` : index === 0 ? "Now" : "Before",
+      color: planColors[index] ?? "var(--accent)",
+      points,
+      latest: points.findLast((point) => point.value !== null)?.value ?? null,
+    };
+  });
 }

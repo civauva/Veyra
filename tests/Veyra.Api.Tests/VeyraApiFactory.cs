@@ -1,8 +1,10 @@
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Veyra.Access.Setup;
+using Veyra.Query.Search;
 using Veyra.Testing;
 
 namespace Veyra.Api.Tests;
@@ -17,6 +19,8 @@ internal sealed class VeyraApiFactory(string connectionString, (string Key, stri
     public const string AdminEmail = "root@example.com";
 
     public const string AdminPassword = "correct horse battery";
+
+    private static readonly TimeSpan _searchBudget = TimeSpan.FromMinutes(1);
 
     /// <summary>Creates a factory with a fresh, empty database and, optionally, settings of its own.</summary>
     public static async Task<VeyraApiFactory> CreateAsync(
@@ -73,6 +77,11 @@ internal sealed class VeyraApiFactory(string connectionString, (string Key, stri
         // Tests run the alert rules themselves, when their records are in place. The background run at startup
         // finds nothing; a later one must not race a test's own run.
         builder.UseSetting("Veyra:Alerting:EvaluationInterval", "01:00:00");
+
+        // A search group that runs out of its 150 ms answers with what it has, marked partial (ADR 0022). Tests check
+        // what a search finds, not how fast a busy test machine answers a cold application, so their groups never run
+        // out. How the search behaves when they do, and how fast its reads are, have tests of their own.
+        builder.ConfigureTestServices(services => services.AddSingleton(new SearchBudget(_searchBudget)));
 
         foreach (var (key, value) in settings)
         {

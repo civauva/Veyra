@@ -41,7 +41,9 @@ const definitions: GroupDefinition[] = [
   { id: "database", label: "Database", prefixes: ["db."], open: true },
   { id: "messaging", label: "Messaging", prefixes: ["messaging."], open: true },
   { id: "client", label: "Client", prefixes: ["user_agent.", "client.", "enduser.", "session."], open: true },
-  { id: "exception", label: "Exception", prefixes: ["exception.", "error."], open: true },
+  { id: "exception", label: "Exception", prefixes: ["exception."], open: true },
+  // error.type is what failed, such as a call's status code 400, which is not an exception (VEY-177).
+  { id: "error", label: "Error", prefixes: ["error."], open: true },
   {
     id: "network",
     label: "Server and network",

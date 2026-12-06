@@ -109,11 +109,11 @@ describe("TopologyMap", () => {
     );
     expect(within(side).getByRole("link", { name: "Open orders-api" })).toHaveAttribute(
       "href",
-      "/metrics/services/orders-api?environment=production&range=1h",
+      "/services/orders-api?environment=production&range=1h",
     );
     expect(within(side).getByRole("link", { name: "Traces" })).toHaveAttribute(
       "href",
-      "/traces?service=orders-api&environment=production&range=1h",
+      "/explore/traces?q=service%3Aorders-api+environment%3Aproduction&range=1h",
     );
   });
 

@@ -7,7 +7,15 @@ import type * as client from "../api/client";
 import { api, ApiError } from "../api/client";
 import { App } from "../app/App";
 import { SessionProvider } from "../session/SessionProvider";
-import { checkoutErrors, checkoutId, checkoutTrace, durations, pspLog, tracesPage } from "./testTraces";
+import {
+  checkoutErrors,
+  checkoutId,
+  checkoutTrace,
+  checkoutWithRepeat,
+  durations,
+  pspLog,
+  tracesPage,
+} from "./testTraces";
 
 vi.mock("../api/client", async (importOriginal) => {
   const original = await importOriginal<typeof client>();
@@ -108,6 +116,43 @@ describe("TracesScreen", () => {
     expect(params?.get("failed")).toBe("true");
   });
 
+  it("shows the query a link carried, which narrows the list, and clears it", async () => {
+    const user = userEvent.setup();
+    renderAt("/explore/traces?q=host%3Aweb-1");
+
+    const query = await screen.findByRole("group", { name: "Query" });
+
+    expect(query).toHaveTextContent("host:web-1");
+    expect(vi.mocked(api.listTraces).mock.calls.at(-1)?.[0].get("q")).toBe("host:web-1");
+
+    await user.click(within(query).getByRole("button", { name: "Clear the query" }));
+
+    await waitFor(() => expect(vi.mocked(api.listTraces).mock.calls.at(-1)?.[0].has("q")).toBe(false));
+    expect(screen.queryByRole("group", { name: "Query" })).not.toBeInTheDocument();
+  });
+
+  it("narrows the list to a box drawn on the chart, without changing the range, and clears it", async () => {
+    const user = userEvent.setup();
+    const from = new Date(Date.now() - 20 * 60_000).toISOString();
+    const to = new Date(Date.now() - 10 * 60_000).toISOString();
+    renderAt(`/explore/traces?range=1h&box=${from}~${to}~200~900`);
+
+    expect(await screen.findByRole("button", { name: "Use as range" })).toBeVisible();
+    const list = vi.mocked(api.listTraces).mock.calls.at(-1)?.[0];
+    expect([list?.get("from"), list?.get("to"), list?.get("minDurationMs"), list?.get("maxDurationMs")]).toEqual([
+      from,
+      to,
+      "200",
+      "900",
+    ]);
+    const chart = vi.mocked(api.traceDurations).mock.calls.at(-1)?.[0];
+    expect(Date.parse(chart?.get("to") ?? "") - Date.parse(chart?.get("from") ?? "")).toBe(60 * 60_000);
+
+    await user.click(screen.getByRole("button", { name: /^Clear the pick/ }));
+
+    await waitFor(() => expect(vi.mocked(api.listTraces).mock.calls.at(-1)?.[0].has("minDurationMs")).toBe(false));
+  });
+
   it("opens a pasted trace ID instead of searching for it", async () => {
     const user = userEvent.setup();
     renderAt("/traces");
@@ -141,7 +186,7 @@ describe("TraceScreen", () => {
 
     expect(await screen.findByRole("heading", { level: 1, name: /POST \/api\/checkout/ })).toBeVisible();
     const trail = screen.getByRole("navigation", { name: "Where you are" });
-    expect(within(trail).getByRole("link", { name: "Traces" })).toHaveAttribute("href", "/traces");
+    expect(within(trail).getByRole("link", { name: "Traces" })).toHaveAttribute("href", "/explore/traces");
     expect(within(trail).getByText("POST /api/checkout")).toHaveAttribute("aria-current", "page");
     expect(within(trail.parentElement as HTMLElement).getByRole("group", { name: "View" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "‹ Traces" })).not.toBeInTheDocument();
@@ -188,7 +233,8 @@ describe("TraceScreen", () => {
   it("says when part of the trace has not arrived", async () => {
     renderAt(`/traces/${checkoutId}`);
 
-    expect(await screen.findByRole("status")).toHaveTextContent("1 span of inventory point to a parent");
+    // The status that says so, not the busy box shown while the screen opens.
+    expect(await screen.findByText(/1 span of inventory point to a parent/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /reserve stock/ })).toHaveTextContent("parent not received");
   });
 
@@ -237,7 +283,7 @@ describe("TraceScreen", () => {
 
     expect(await screen.findByRole("heading", { name: "Trace not found" })).toBeVisible();
     const trail = screen.getByRole("navigation", { name: "Where you are" });
-    expect(within(trail).getByRole("link", { name: "Traces" })).toHaveAttribute("href", "/traces");
+    expect(within(trail).getByRole("link", { name: "Traces" })).toHaveAttribute("href", "/explore/traces");
   });
 
   it("keeps the list's filters to time, what to show, and services in the Simple view", async () => {
@@ -288,6 +334,46 @@ describe("TraceScreen", () => {
     expect(within(panel).getByRole("region", { name: /Logs of this span/ })).toBeInTheDocument();
     await user.click(within(panel).getByRole("button", { name: "What Logs of this span means" }));
     expect(screen.getByRole("tooltip")).toHaveTextContent(/span ID/);
+  });
+
+  it("opens the span the address names, and keeps the span picked and the zoom in the address", async () => {
+    const user = userEvent.setup();
+    renderAt(`/traces/${checkoutId}?range=1h&span=0000000000000002&zoom=0.25~0.5`);
+
+    expect(await screen.findByRole("complementary", { name: "POST /payments" })).toBeVisible();
+    expect(screen.getByText(/^Zoomed to 460 ms/)).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: /^SELECT payments\.customer/ }));
+    expect(screen.getByRole("complementary", { name: "SELECT payments.customer" })).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Close the span" }));
+    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+  });
+
+  it("opens Explore's logs from an attribute's value, and the span's service and host from their names", async () => {
+    renderAt(`/traces/${checkoutId}?range=6h`);
+
+    const panel = await screen.findByRole("complementary", { name: "POST /authorize" });
+    const value = within(panel).getByRole("link", { name: "504" });
+    const query = new URLSearchParams((value.getAttribute("href") ?? "").split("?")[1]);
+
+    expect(value.getAttribute("href")).toMatch(/^\/explore\/logs\?/);
+    expect(query.get("q")).toBe("http.response.status_code:504");
+    expect(query.get("range")).toBe("6h");
+    expect(within(panel).getByRole("link", { name: "psp-client" })).toHaveAttribute(
+      "href",
+      "/services/psp-client?range=6h&environment=production",
+    );
+    expect(within(panel).getByRole("link", { name: "web-02" })).toHaveAttribute("href", "/hosts/web-02?range=6h");
+  });
+
+  it("marks a folded row of database statements as an N+1", async () => {
+    vi.mocked(api.trace).mockResolvedValue(checkoutWithRepeat);
+    renderAt(`/traces/${checkoutId}`);
+
+    const waterfall = await screen.findByRole("list", { name: "Spans" });
+
+    expect(within(waterfall).getByText(/N\+1/)).toBeVisible();
   });
 
   it("keeps a trace to its spans and logs in the Simple view, with its attributes in Advanced", async () => {

@@ -4,6 +4,7 @@ import { overview } from "../src/overview/testOverview";
 import { serverOverview } from "../src/metrics/database/testServerOverview";
 import { serviceMetrics } from "../src/metrics/testMetrics";
 import { answerApi } from "./api";
+import { onDesktop } from "./sizes";
 
 /** Whether the page scrolls sideways. */
 async function sideways(page: Page) {
@@ -62,9 +63,9 @@ test.describe("Hide empty panels (VEY-160, ADR 0054)", () => {
     await page.route("**/api/v1/metrics/services/*", (route) =>
       route.fulfill({ json: { ...serviceMetrics, latency: [], requests: [] } }),
     );
-    await page.goto("/metrics/services/payments-gateway?environment=production");
+    await page.goto("/services/payments-gateway?environment=production");
 
-    await expect(page.getByRole("region", { name: "Routes" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "payments-gateway" })).toBeVisible();
     await expect(page.getByRole("region", { name: "Latency", exact: true })).toBeHidden();
     await expect(page.getByRole("region", { name: "Requests", exact: true })).toBeHidden();
     const line = page.getByRole("status").filter({ hasText: /empty panels? hidden/ });
@@ -84,7 +85,7 @@ test.describe("Hide empty panels (VEY-160, ADR 0054)", () => {
     await page.route("**/api/v1/metrics/databases/*/*/overview*", (route) =>
       route.fulfill({ json: { ...serverOverview, waits: { ...serverOverview.waits, types: [] } } }),
     );
-    await page.goto("/metrics/databases/microsoft.sql_server/sql-prod-01");
+    await page.goto("/databases/microsoft.sql_server/sql-prod-01");
 
     await expect(page.getByRole("region", { name: /Backups/ })).toBeVisible();
     await expect(page.getByRole("region", { name: /Waits/ })).toBeHidden();
@@ -93,7 +94,7 @@ test.describe("Hide empty panels (VEY-160, ADR 0054)", () => {
     const row = page.getByRole("region", { name: /Storage/ }).locator("xpath=..");
     const rowBox = await row.boundingBox();
     const storage = await page.getByRole("region", { name: /Storage/ }).boundingBox();
-    if (testInfo.project.name === "desktop") {
+    if (onDesktop(testInfo)) {
       expect((storage?.x ?? 0) + (storage?.width ?? 0)).toBeGreaterThan((rowBox?.x ?? 0) + (rowBox?.width ?? 0) - 2);
     }
     expect(await sideways(page)).toBe(false);

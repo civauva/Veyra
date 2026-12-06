@@ -111,37 +111,34 @@ internal sealed class HostListBuilder(
         // Only what the person sees: their environments' alerts, blocks, and series (ADR 0047).
         var health = new ResourceHealth([.. (await reading).Where(alert =>
             query.SeesBlock(alert.Subject.Kind, alert.Environment, alert.Subject.Name))]);
-        var blocks = (await listing)
-            .Where(block => query.SeesBlock(block.Block.Kind, block.Environment, block.Block.Name))
-            .ToList();
+        var blocks = Seen(await listing, query);
         var hostSeries = (await findingHosts)
             .Where(series => series.Block?.Kind == AlertBlockKind.Host && series.HostName is not null)
             .ToList();
         var containerSeries = (await findingContainers).Where(ContainerView.IsContainer).ToList();
 
-        var readingHosts = _reader.ReadAsync(hostSeries, window, cancellationToken);
+        // Hosts and containers share the window, so one read serves both (VEY-173): on a small server every read the
+        // Overview starts at once queues for the processor.
+        var readingWindow = _reader.ReadAsync([.. hostSeries, .. containerSeries], window, cancellationToken);
         var readingDisks = _reader.ReadAsync(
             hostSeries.Where(series => series.Name == MetricNames.Filesystem).ToList(),
             MetricWindow.Day(window.End),
             cancellationToken);
-        var readingContainers = _reader.ReadAsync(containerSeries, window, cancellationToken);
 
-        await Task.WhenAll(readingHosts, readingDisks, readingContainers);
+        await Task.WhenAll(readingWindow, readingDisks);
 
-        var hostData = await readingHosts;
+        var windowData = await readingWindow;
+        var hostData = windowData.Where(series => series.Block?.Kind == AlertBlockKind.Host);
+        var containerData = windowData.Where(ContainerView.IsContainer);
         var diskData = await readingDisks;
-        var cards = ContainerView.Cards(await readingContainers, await readingContainers)
+        var cards = ContainerView.Cards(containerData, containerData)
             .ToDictionary(card => (card.Name, card.Host));
 
         var items = new List<Item>();
 
         if (hosts)
         {
-            items.AddRange(blocks
-                .Where(block => block.Block.Kind == AlertBlockKind.Host)
-                .GroupBy(block => block.Block.Name, StringComparer.Ordinal)
-                .Where(group => group.Any(block => query.Holds(block.Environment, everywhereWithout: true)))
-                .Where(group => query.Matches(group.Key))
+            items.AddRange(Hosts(blocks, query)
                 .Select(group =>
                 {
                     var newest = group.MaxBy(block => block.LastSeen)!;
@@ -176,11 +173,7 @@ internal sealed class HostListBuilder(
 
         if (containers)
         {
-            items.AddRange(blocks
-                .Where(block => block.Block.Kind == AlertBlockKind.Container)
-                .GroupBy(block => (block.Block.Name, block.Host))
-                .Where(group => group.Any(block => query.Holds(block.Environment, everywhereWithout: true)))
-                .Where(group => query.Matches(group.Key.Name))
+            items.AddRange(Containers(blocks, query)
                 .Select(group =>
                 {
                     var newest = group.MaxBy(block => block.LastSeen)!;
@@ -225,6 +218,45 @@ internal sealed class HostListBuilder(
             Across(trends.Select(trend => trend.Memory), values => values.Average()),
             Across(trends.Select(trend => trend.Disk), values => values.Max()));
     }
+
+    /// <summary>The blocks of the inventory the person sees (ADR 0047), of every kind, for what runs on a host.</summary>
+    /// <param name="blocks">The inventory.</param>
+    /// <param name="query">The filters, for the person's scope.</param>
+    /// <returns>The blocks seen.</returns>
+    internal static List<MetricBlockSeen> Seen(IEnumerable<MetricBlockSeen> blocks, ResourceListQuery query) =>
+        [.. blocks.Where(block => query.SeesBlock(block.Block.Kind, block.Environment, block.Block.Name))];
+
+    /// <summary>
+    /// The hosts the list holds before its health chips and state: one per name, of the chosen environment or of
+    /// none, that hold the search. The menu counts them with it (ADR 0058), so its count is the header's.
+    /// </summary>
+    /// <param name="seen">The blocks the person sees, from <see cref="Seen"/>.</param>
+    /// <param name="query">The filters.</param>
+    /// <returns>Each host's blocks, by its name.</returns>
+    internal static IEnumerable<IGrouping<string, MetricBlockSeen>> Hosts(
+        IEnumerable<MetricBlockSeen> seen,
+        ResourceListQuery query) =>
+        seen
+            .Where(block => block.Block.Kind == AlertBlockKind.Host)
+            .GroupBy(block => block.Block.Name, StringComparer.Ordinal)
+            .Where(group => group.Any(block => query.Holds(block.Environment, everywhereWithout: true)))
+            .Where(group => query.Matches(group.Key));
+
+    /// <summary>
+    /// The containers the list holds before its health chips and state: one per name and host, as
+    /// <see cref="Hosts"/> keeps hosts.
+    /// </summary>
+    /// <param name="seen">The blocks the person sees, from <see cref="Seen"/>.</param>
+    /// <param name="query">The filters.</param>
+    /// <returns>Each container's blocks, by its name and host.</returns>
+    internal static IEnumerable<IGrouping<(string Name, string? Host), MetricBlockSeen>> Containers(
+        IEnumerable<MetricBlockSeen> seen,
+        ResourceListQuery query) =>
+        seen
+            .Where(block => block.Block.Kind == AlertBlockKind.Container)
+            .GroupBy(block => (block.Block.Name, block.Host))
+            .Where(group => group.Any(block => query.Holds(block.Environment, everywhereWithout: true)))
+            .Where(group => query.Matches(group.Key.Name));
 
     // One value per bucket across hosts: the hosts that measured the bucket, put together.
     private static Dictionary<DateTimeOffset, double> Across(

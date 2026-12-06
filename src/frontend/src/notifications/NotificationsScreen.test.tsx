@@ -9,6 +9,8 @@ import { App } from "../app/App";
 import { SessionProvider } from "../session/SessionProvider";
 import { previewSession, sessionWith, settingsViewerAccess } from "../users/testAccess";
 import { channels, emailServer, onCall, opsAlerts } from "./testChannels";
+import { clearSnapshot } from "../home/testSnapshots";
+import { expectNoDeadMarks } from "../ui/instruments";
 
 vi.mock("../api/client", async (importOriginal) => {
   const original = await importOriginal<typeof client>();
@@ -50,6 +52,8 @@ function renderScreen() {
 }
 
 beforeEach(() => {
+  // The shell settles its environment from the home snapshot before a screen reads (VEY-171), as a server answers it.
+  vi.mocked(api.home).mockResolvedValue(clearSnapshot);
   vi.mocked(api.currentSession).mockResolvedValue(admin);
   vi.mocked(api.listChannels).mockResolvedValue({ emailServer, channels });
 });
@@ -74,6 +78,18 @@ describe("NotificationsScreen", () => {
     expect(within(ops).getByRole("switch", { name: "#ops-alerts switched on" })).toBeChecked();
 
     expect(within(screen.getByRole("article", { name: "Weekend team" })).getByText(/Switched off/)).toBeVisible();
+  });
+
+  it("draws each channel's 14 days on a chart whose days list that day's alerts", async () => {
+    const { container } = renderScreen();
+
+    const bot = await screen.findByRole("article", { name: "Incident bot" });
+    expect(within(bot).getByRole("application", { name: /^14 days · 2 sent, 3 failed, per day/ })).toBeVisible();
+    const days = within(bot).getAllByRole("link", { name: /Click to list the alerts of that day$/ });
+    expect(days).toHaveLength(14);
+    expect(days[13]).toHaveAttribute("href", "/alerts?day=2026-11-10");
+    expect(days[13]).toHaveAccessibleName(/: 0 sent, 3 failed. Click/);
+    expectNoDeadMarks(container);
   });
 
   it("explains the channel cards with one question mark", async () => {

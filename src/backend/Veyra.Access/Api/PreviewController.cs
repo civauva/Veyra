@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
+using Veyra.Access.Pins;
 using Veyra.Access.Sessions;
 using Veyra.Access.Teams;
 using Veyra.Access.Users;
@@ -30,24 +31,29 @@ public sealed class PreviewController : ControllerBase
 
     private readonly TimeProvider _clock;
 
+    private readonly PinStore _pins;
+
     /// <summary>Creates the controller. The Access module builds it, so its services can stay internal.</summary>
     /// <param name="users">The people.</param>
     /// <param name="access">Each person's computed access.</param>
     /// <param name="audit">The audit trail.</param>
     /// <param name="options">The access settings, for the session answer.</param>
     /// <param name="clock">The time of a preview.</param>
+    /// <param name="pins">The people's pins, for the session answer.</param>
     internal PreviewController(
         UserStore users,
         AccessCache access,
         IAuditWriter audit,
         IOptionsMonitor<AccessOptions> options,
-        TimeProvider clock)
+        TimeProvider clock,
+        PinStore pins)
     {
         _users = users;
         _access = access;
         _audit = audit;
         _options = options;
         _clock = clock;
+        _pins = pins;
     }
 
     /// <summary>Starts viewing as a person. Admins only; a preview cannot start inside another.</summary>
@@ -82,7 +88,8 @@ public sealed class PreviewController : ControllerBase
         return Ok(AccessResponses.Session(
             person,
             _options.CurrentValue,
-            await _access.ForAsync(person, cancellationToken)) with
+            await _access.ForAsync(person, cancellationToken),
+            await _pins.ListAsync(person.Id, cancellationToken)) with
         {
             PreviewBy = new PreviewByResponse(admin.Id, admin.DisplayName),
         });

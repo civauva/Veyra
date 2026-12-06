@@ -16,6 +16,13 @@ import { usePopover } from "../../../ui/usePopover";
 /** The widest a column's filter panel gets; narrower on a phone. */
 const panelWidth = 248;
 
+/** The room under the funnel below which the panel opens above it instead, when there is more room there. */
+const roomWanted = 240;
+
+/** The gap between the funnel and the panel, and between the panel and the window's edge. */
+const gap = 6;
+const edge = 8;
+
 /** Props for {@link TraceColumnHeader}. */
 export interface TraceColumnHeaderProps {
   /** The column. */
@@ -76,21 +83,25 @@ function ColumnFilter({ column, label, filters, services, onChange }: ColumnFilt
   const on = filtered(column, filters);
   const name = `Filter ${label.toLowerCase()}`;
 
-  // The list scrolls sideways inside its card, which would cut a panel off, so the panel is placed on the page under
-  // its funnel, and follows it while anything scrolls or the window changes size.
+  // The list scrolls sideways inside its card, which would cut a panel off, so the panel is placed on the page by its
+  // funnel, and follows it while anything scrolls or the window changes size. It opens under the funnel, or above it
+  // when the window has no room below; it never runs off the window, and scrolls inside itself when it is taller.
   const placeUnder = useCallback(() => {
     if (!buttonRef.current) {
       return;
     }
 
     const box = buttonRef.current.getBoundingClientRect();
-    const width = Math.min(panelWidth, window.innerWidth - 16);
+    const width = Math.min(panelWidth, window.innerWidth - 2 * edge);
+    const left = Math.max(edge, Math.min(box.right - width, window.innerWidth - width - edge));
+    const below = window.innerHeight - box.bottom - gap - edge;
+    const above = box.top - gap - edge;
 
-    setPlace({
-      top: box.bottom + 6,
-      left: Math.max(8, Math.min(box.right - width, window.innerWidth - width - 8)),
-      width,
-    });
+    setPlace(
+      below < roomWanted && above > below
+        ? { bottom: window.innerHeight - box.top + gap, left, width, maxHeight: above, overflowY: "auto" }
+        : { top: box.bottom + gap, left, width, maxHeight: Math.max(below, 0), overflowY: "auto" },
+    );
   }, [buttonRef]);
 
   function press() {

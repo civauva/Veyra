@@ -25,7 +25,9 @@ test.describe("Shell", () => {
     }
   });
 
-  test("shows icons on laptops and tablets and a drawer on phones", async ({ page }, testInfo) => {
+  test("shows icons on laptops and tablets, labels on wide screens, and a drawer on phones", async ({
+    page,
+  }, testInfo) => {
     await answerApi(page, { look: "forecast" });
     await page.goto("/");
     await expect(page.getByRole("region", { name: "Needs you" })).toBeVisible();
@@ -37,6 +39,9 @@ test.describe("Shell", () => {
       await expect(main.getByRole("link", { name: "Logs" })).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(main).toBeHidden();
+    } else if (testInfo.project.name === "wide") {
+      // A large screen has room for the labels from the start.
+      expect(await sidebarWidth(page)).toBe(232);
     } else {
       expect(await sidebarWidth(page)).toBe(64);
       await page.getByRole("button", { name: "Expand the sidebar" }).click();
@@ -66,7 +71,7 @@ test.describe("Shell", () => {
 
   test("leads home from the logo", async ({ page }) => {
     await answerApi(page, { look: "forecast" });
-    await page.goto("/logs");
+    await page.goto("/explore/logs");
 
     await page.getByRole("link", { name: "Veyra home" }).click();
 
@@ -116,7 +121,7 @@ test.describe("Shell", () => {
 
   test("keeps the weather to a band on work screens and in full on the home", async ({ page }) => {
     await answerApi(page, { look: "forecast" });
-    await page.goto("/logs");
+    await page.goto("/explore/logs");
     await expect(page.locator(".shell")).toHaveClass(/scene-storm/);
 
     await expect(page.locator(".shell")).toHaveClass(/calm/);
@@ -294,7 +299,7 @@ test.describe("Home on large screens", () => {
     page,
   }, testInfo) => {
     await answerApi(page, { look: "forecast" });
-    await page.goto("/logs");
+    await page.goto("/explore/logs");
 
     // A phone keeps the menu, and the version at its foot, in a drawer.
     if (testInfo.project.name === "phone") {

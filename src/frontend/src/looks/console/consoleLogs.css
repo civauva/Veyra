@@ -1,6 +1,7 @@
 /*
  * Console's Log explorer (VEY-74, reference screenshot 6): the query bar and its chips, the volume and the levels,
- * the events, and the inspector. Colours come from the tokens, so light and dark both apply.
+ * the lines, and what a line opened in Advanced carries (ADR 0058). Colours come from the tokens, so light and dark
+ * both apply.
  */
 
 /* ---- The head ---- */
@@ -283,25 +284,12 @@ span.cn-chip {
   align-items: stretch;
 }
 
-/* The events and the inspector (VEY-115): the inspector takes two fifths, so attributes, stack traces, and JSON have
-   room to be read. */
-.cn-columns.cn-logs-events {
-  grid-template-columns: minmax(0, 1fr) minmax(400px, 40%);
-}
-
-/* The screen is the inspector's measure: beside the events the inspector is as tall as the screen shows. */
 .cn-logs {
-  container-type: size;
+  min-width: 0;
 }
 
 .cn-logs-bars {
   padding: 8px 12px 6px;
-}
-
-.cn-logs-bars svg {
-  display: block;
-  width: 100%;
-  height: 160px;
 }
 
 .cn-levels {
@@ -407,102 +395,26 @@ span.cn-chip {
   cursor: pointer;
 }
 
-.cn-events > footer {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  color: var(--faint);
-  font-size: 11.5px;
-}
+/* ---- A line opened in Advanced ---- */
 
-/* ---- The inspector ---- */
-
-.cn-inspector {
-  align-self: start;
-}
-
-/* Beside the events, the inspector stays in view while they scroll, and its tabs scroll inside it. */
-.cn-logs-events .cn-inspector {
-  position: sticky;
-  top: 0;
-  height: calc(100cqh - 16px);
-  display: flex;
-  flex-direction: column;
-}
-
-.cn-logs-events .cn-inspector > * {
-  flex-shrink: 0;
-}
-
-.cn-logs-events .cn-inspector > .cn-inspector-panel {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-/* JSON fills the panel instead of keeping to the height of a code block. */
-.cn-inspector-panel.fill {
-  display: flex;
-  flex-direction: column;
-}
-
-.cn-inspector-panel.fill > .cn-code {
-  flex: 1 1 auto;
-  max-height: none;
-  min-height: 0;
-}
-
-/* The panel scrolls, so a message or a trace inside it does not scroll on its own as well (VEY-117). */
-.cn-inspector-panel:not(.fill) .cn-code {
-  max-height: none;
-}
-
-/* The large view (VEY-117): the event across the screen, the events hidden until it goes back beside them. */
-.cn-columns.cn-logs-events.large {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.cn-logs-events.large > .cn-events {
-  display: none;
-}
-
-.cn-inspector-size {
-  width: 24px;
-  height: 22px;
-  margin-left: 4px;
-  padding: 0;
-  border: 1px solid var(--cn-line-2);
-  border-radius: 5px;
-  background: var(--panel-2);
-  color: var(--fg);
-  font-size: 13px;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.cn-inspector-size[aria-pressed="true"] {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-/* Details: one column beside the events; in the large view the message, exception, and trace on the left, the
-   attributes and correlation on the right. */
+/* Its details: on a wide screen the exception and the stack trace on the left, the attributes and the correlation on
+   the right; one column on a phone. */
 .cn-details-main + .cn-details-side {
   margin-top: 16px;
 }
 
-.cn-inspector.large .cn-details {
+.ex-line-more .cn-details {
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   gap: 0 28px;
   align-items: start;
 }
 
-.cn-inspector.large .cn-details-main + .cn-details-side {
+.ex-line-more .cn-details-main + .cn-details-side {
   margin-top: 0;
 }
 
-.cn-inspector.large .cn-details-side:only-child {
+.ex-line-more .cn-details-side:only-child {
   grid-column: 1 / -1;
 }
 
@@ -518,11 +430,11 @@ span.cn-chip {
   margin-top: 0;
 }
 
-.cn-inspector .cn-attr-group .cn-kv {
+.ex-line-more .cn-attr-group .cn-kv {
   gap: 0;
 }
 
-.cn-inspector .cn-attr-group .cn-kv > div {
+.ex-line-more .cn-attr-group .cn-kv > div {
   padding: 5px 0;
   border-top: 1px solid var(--line);
 }
@@ -700,62 +612,6 @@ button.cn-stack-where[aria-expanded="true"] {
   color: var(--fg);
 }
 
-.cn-step {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin-left: auto;
-  color: var(--muted);
-  font-size: 11.5px;
-}
-
-.cn-step button {
-  width: 22px;
-  height: 20px;
-  border: 1px solid var(--cn-line-2);
-  border-radius: 5px;
-  background: var(--panel-2);
-  color: var(--fg);
-  font-size: 9px;
-  cursor: pointer;
-}
-
-.cn-step button:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-.cn-inspector-body {
-  padding: 12px 14px;
-}
-
-.cn-inspector-when {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  color: var(--muted);
-}
-
-/* A long message, such as a SQL command, keeps to three lines here; Details shows it whole. */
-.cn-inspector-message {
-  display: -webkit-box;
-  margin: 8px 0 2px;
-  overflow: hidden;
-  font-size: 14px;
-  font-weight: 650;
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
-}
-
-.cn-inspector-where {
-  margin: 0;
-  color: var(--muted);
-  font-size: 12px;
-}
-
 .cn-tabs {
   display: flex;
   gap: 2px;
@@ -837,14 +693,14 @@ button.cn-stack-where[aria-expanded="true"] {
   text-align: right;
 }
 
-/* In the inspector a value starts beside its name and keeps its lines, so a long one reads as text, not as a ragged
+/* In an opened line a value starts beside its name and keeps its lines, so a long one reads as text, not as a ragged
    right-aligned column (VEY-115). */
-.cn-inspector .cn-kv > div {
+.ex-line-more .cn-kv > div {
   display: grid;
   grid-template-columns: minmax(84px, min(32%, 200px)) minmax(0, 1fr);
 }
 
-.cn-inspector .cn-kv dd {
+.ex-line-more .cn-kv dd {
   text-align: left;
   white-space: pre-wrap;
 }
@@ -867,7 +723,7 @@ button.cn-stack-where[aria-expanded="true"] {
 }
 
 .cn-correlation a,
-.cn-inspector a:not(.cn-button) {
+.ex-line-more a:not(.cn-button) {
   color: var(--accent);
 }
 
@@ -928,19 +784,8 @@ button.cn-stack-where[aria-expanded="true"] {
 
 /* Tablets: the side panels go under the main ones. Phones: the note under the chips goes. */
 @media (max-width: 1179px) {
-  .cn-columns.cn-logs-columns,
-  .cn-columns.cn-logs-events {
+  .cn-columns.cn-logs-columns {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  /* Under the events the inspector is as tall as its content; JSON still gets most of the screen. */
-  .cn-logs-events .cn-inspector {
-    position: static;
-    height: auto;
-  }
-
-  .cn-inspector-panel.fill > .cn-code {
-    max-height: 70vh;
   }
 }
 
@@ -949,12 +794,12 @@ button.cn-stack-where[aria-expanded="true"] {
     display: none;
   }
 
-  /* A phone has room for one column, even in the large view. */
-  .cn-inspector.large .cn-details {
+  /* A phone has room for one column. */
+  .ex-line-more .cn-details {
     display: block;
   }
 
-  .cn-inspector.large .cn-details-main + .cn-details-side {
+  .ex-line-more .cn-details-main + .cn-details-side {
     margin-top: 16px;
   }
 

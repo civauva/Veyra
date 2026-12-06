@@ -1,45 +1,33 @@
 import type { NavGroup } from "../../app/look";
-import type { RouteId } from "../../app/routes";
 
 /**
- * The Console look's menu (VEY-69 mockups): what to watch, what runs, what to act on, and what to manage.
+ * The Console look's menu (ADR 0058): the Overview; one Inventory heading with an entry per kind of thing; the
+ * person's pins; Explore; and Settings. The lists of problems are filed under the Overview, the three signals under
+ * Explore, and the admin screens under Settings, each shown as tabs on its screens.
  */
 export const consoleNav: NavGroup[] = [
+  { title: null, entries: [{ route: "home", label: "Overview", section: ["incidents", "alerts", "issues"] }] },
   {
-    title: "Observe",
-    entries: [{ route: "home", label: "Overview" }, { route: "logs" }, { route: "traces" }, { route: "metrics" }],
-  },
-  {
-    title: "Resources",
+    title: "Inventory",
+    all: "inventory",
     entries: [
       { route: "services" },
-      { route: "hosts" },
       { route: "databases" },
-      { route: "jobs" },
-      { route: "uptime" },
+      { route: "hosts" },
+      { route: "containers" },
+      { route: "jobs", label: "Jobs" },
+      { route: "uptime", label: "Checks" },
     ],
   },
-  { title: "Respond", entries: [{ route: "incidents" }, { route: "issues" }, { route: "alerts" }] },
+  { title: "Pinned", entries: [], pinned: true },
   {
-    title: "Manage",
+    title: null,
     entries: [
-      { route: "integrations" },
-      { route: "keys" },
-      { route: "users" },
-      { route: "audit" },
-      { route: "notifications" },
-      { route: "settings" },
+      { route: "logs", label: "Explore", section: ["logs", "traces", "metrics"], ownTabs: true },
+      {
+        route: "settings",
+        section: ["settings", "integrations", "keys", "users", "notifications", "audit"],
+      },
     ],
   },
-];
-
-/**
- * The menu entry a detail screen belongs to in Console, by the start of its address. Console files a server's, a
- * host's, and a service's screens under Resources, though their addresses start with `/metrics`, so the menu marks
- * the entry the person came from.
- */
-export const consoleOwners: { prefix: string; route: RouteId }[] = [
-  { prefix: "/metrics/databases/", route: "databases" },
-  { prefix: "/metrics/hosts/", route: "hosts" },
-  { prefix: "/metrics/services/", route: "services" },
 ];

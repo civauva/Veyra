@@ -67,11 +67,97 @@
   text-decoration: underline;
 }
 
+/* Where the person came from (ADR 0058) stands apart from the trail: a rule, not a "›", follows it. */
+.screen-trail .came-from {
+  flex: 0 1 auto;
+  max-width: 32ch;
+}
+
+.screen-trail .came-from a {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.screen-trail .came-from + li::before {
+  content: "";
+  align-self: stretch;
+  width: 1px;
+  margin: 2px 4px 2px 0;
+  background: var(--line);
+}
+
 .screen-trail [aria-current="page"] {
   overflow: hidden;
   color: var(--fg);
   font-weight: 650;
   text-overflow: ellipsis;
+}
+
+/* The "…" in place of the middle steps is a phone's (ADR 0058); wider screens show the steps themselves. */
+.screen-trail .trail-fold {
+  display: none;
+}
+
+.trail-fold-wrap {
+  position: relative;
+  display: flex;
+}
+
+.trail-fold-wrap > button {
+  min-width: 32px;
+  min-height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--chip);
+  color: var(--fg);
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.trail-fold-wrap > button[aria-expanded="true"] {
+  border-color: var(--accent);
+}
+
+.trail-fold-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  min-width: 180px;
+  max-width: calc(100vw - 24px);
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--popover);
+  box-shadow: var(--shadow-panel);
+}
+
+/* The folded steps read from the top down, as the trail does from left to right. */
+.screen-trail .trail-fold-menu ol {
+  display: grid;
+  gap: 2px;
+}
+
+.screen-trail .trail-fold-menu li::before {
+  content: none;
+}
+
+.trail-fold-menu a {
+  display: block;
+  flex: 1;
+  overflow: hidden;
+  padding: 8px 10px;
+  border-radius: 8px;
+  color: var(--fg);
+  text-overflow: ellipsis;
+}
+
+.screen-trail .trail-fold-menu a:hover,
+.screen-trail .trail-fold-menu a:focus-visible {
+  background: var(--selected);
+  text-decoration: none;
 }
 
 .screen-tools {
@@ -83,7 +169,8 @@
 }
 
 /*
- * Phones: the trail keeps its last two steps, the way back and the screen, on a row of its own; the controls take the
+ * Phones: the trail keeps its last two steps, or the way back and the screen, on a row of its own, and folds the steps
+ * before them into "…"; the controls take the
  * row under it, the view toggle still at its right end. A small control that asks to (`beside-trail`, such as the
  * System switch) stays on the trail's row instead, so the row under it keeps room for the range and the toggle.
  * Console's lens, an eye alone on a phone, is one of them.
@@ -128,11 +215,29 @@
     margin-left: auto;
   }
 
-  .screen-trail li:not(:nth-last-child(-n + 2)) {
+  .screen-trail li.folds {
     display: none;
   }
 
-  .screen-trail li:nth-last-child(2)::before {
+  .screen-trail .trail-fold {
+    display: flex;
+  }
+
+  /* The "…" starts the trail, or follows the way back with the rule that sets it apart. */
+  .screen-trail .trail-fold::before {
     display: none;
+  }
+
+  .screen-trail .came-from ~ .trail-fold::before {
+    content: "";
+    display: block;
+    align-self: stretch;
+    width: 1px;
+    margin: 2px 4px 2px 0;
+    background: var(--line);
+  }
+
+  .screen-trail .came-from {
+    max-width: 45%;
   }
 }

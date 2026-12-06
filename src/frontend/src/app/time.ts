@@ -1,3 +1,4 @@
+import { presetWindow } from "../time/presets";
 import { offsetMinutes, zoneParts } from "../time/zone";
 
 /**
@@ -31,16 +32,6 @@ export interface TimeWindow {
 
 /** The range when the address names none: the last 24 hours, as the reference design opens. */
 export const defaultTime: TimeChoice = { preset: "24h", from: null, to: null };
-
-/** Each preset's length in milliseconds. */
-const lengths: Record<TimePreset, number> = {
-  "15m": 15 * 60_000,
-  "1h": 3_600_000,
-  "6h": 6 * 3_600_000,
-  "24h": 24 * 3_600_000,
-  "7d": 7 * 24 * 3_600_000,
-  "30d": 30 * 24 * 3_600_000,
-};
 
 /** Each preset in words, for menus and labels. */
 export const presetNames: Record<TimePreset, string> = {
@@ -93,9 +84,7 @@ export function windowOf(time: TimeChoice, now: number): TimeWindow {
     return { from: time.from, to: time.to };
   }
 
-  const length = lengths[time.preset ?? "24h"];
-
-  return { from: new Date(now - length).toISOString(), to: new Date(now).toISOString() };
+  return presetWindow(time.preset ?? "24h", now);
 }
 
 /**
@@ -115,6 +104,27 @@ export function timeSearch(time: TimeChoice): string {
   }
 
   return params.toString();
+}
+
+/**
+ * The address narrowed to a window of its own, as a chart's bar asks (VEY-180): the preset and any moment looked around
+ * go, everything else stays.
+ *
+ * @param params - The address's query parameters.
+ * @param window - The window, as ISO instants.
+ * @returns The new parameters.
+ */
+export function narrowedSearch(params: URLSearchParams, window: TimeWindow): URLSearchParams {
+  const next = new URLSearchParams(params);
+
+  for (const key of ["range", "from", "to", "around"]) {
+    next.delete(key);
+  }
+
+  next.set("from", window.from);
+  next.set("to", window.to);
+
+  return next;
 }
 
 /** Two digits, as a wall time writes them. */

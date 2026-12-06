@@ -26,8 +26,8 @@ supersedes the old one and update both status lines.
 | [0018](0018-databases-and-containers.md) | Databases, containers, and Windows hosts | Accepted; its query events superseded by 0020 |
 | [0019](0019-veyra-agent.md) | The Veyra agent: monitoring targets set up from the GUI | Accepted |
 | [0020](0020-full-sql-server-monitoring.md) | Full SQL Server monitoring: scope, live view, drill-down, activity store | Accepted |
-| [0021](0021-looks.md) | Looks: one app, several ways to show it | Accepted; City a variant of Console by 0053 |
-| [0022](0022-shared-time-live-and-search.md) | One time range, live updates, search across signals, and resource lists | Accepted |
+| [0021](0021-looks.md) | Looks: one app, several ways to show it | Accepted; City a variant of Console by 0053; Console's menu superseded by 0058 |
+| [0022](0022-shared-time-live-and-search.md) | One time range, live updates, search across signals, and resource lists | Accepted; its Resources menu superseded by 0058 |
 | [0023](0023-overview-figures.md) | The Overview's figures: ingest counts, availability, jobs, and databases across servers | Accepted |
 | [0024](0024-log-queries-saved-views-export.md) | Log queries, saved views, levels, host, and export | Accepted |
 | [0025](0025-sql-server-overview-and-backup-history.md) | A SQL Server's overview, backup history, and coverage | Accepted |
@@ -58,11 +58,13 @@ supersedes the old one and update both status lines.
 | [0050](0050-overview-tile-heights.md) | Overview tile heights: a share of the visible page, per tile | Accepted |
 | [0051](0051-what-a-check-watches.md) | What a check watches: a service or a host, and one meaning for "service" | Accepted |
 | [0052](0052-one-model-for-map-and-city.md) | One model for the map and the city | Accepted |
-| [0053](0053-city-a-variant-of-console.md) | City, a variant of Console | Accepted |
+| [0053](0053-city-a-variant-of-console.md) | City, a variant of Console | Accepted; its drop-down menus superseded by 0058 |
 | [0054](0054-hide-empty-panels.md) | Hide empty panels, or show them all | Accepted |
 | [0055](0055-a-block-the-same-as-another.md) | A block the same as another | Accepted |
 | [0056](0056-large-traces.md) | Large traces: repeated spans fold on the server, N+1s say how to fix them | Accepted |
 | [0057](0057-trace-list-sorts-by-every-column.md) | The trace list sorts and filters by every column | Accepted |
+| [0058](0058-navigation-by-things-and-areas.md) | Navigation by things and areas, with a short Simple and a deeper Advanced | Accepted |
+| [0059](0059-failed-job-alerts.md) | A failed job raises an alert on the job | Accepted |
 
 ## Template
 

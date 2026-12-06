@@ -58,7 +58,7 @@ const filters: ResourceFilter[] = [
  * @returns The path.
  */
 function serverTab(engine: string, server: string, tab: string): string {
-  return `/metrics/databases/${encodeURIComponent(engine)}/${encodeURIComponent(server)}?tab=${tab}`;
+  return `/databases/${encodeURIComponent(engine)}/${encodeURIComponent(server)}/${tab}`;
 }
 
 /** Bytes, or a dash when not known. */
@@ -175,7 +175,7 @@ export function DatabasesScreen() {
                 detail: header.silent > 0 ? `${header.silent} silent` : "all reporting",
                 tone: header.silent > 0 ? "warn" : undefined,
                 help: "Database servers Veyra watches through its agents, and how many sent nothing lately.",
-                to: header.silent > 0 ? "/resources/databases?health=silent" : undefined,
+                to: header.silent > 0 ? "/databases?health=silent" : undefined,
               },
               {
                 advanced: true,
@@ -222,7 +222,7 @@ export function DatabasesScreen() {
       columns={columns}
       items={list.items}
       keyOf={(row) => `${row.engine}/${row.server}`}
-      linkOf={(row) => `/metrics/databases/${encodeURIComponent(row.engine)}/${encodeURIComponent(row.server)}`}
+      linkOf={(row) => `/databases/${encodeURIComponent(row.engine)}/${encodeURIComponent(row.server)}`}
       total={list.total}
       note="Open a server for its live sessions, queries, waits, blocking, storage, and jobs."
       more={list.more}

@@ -1,0 +1,194 @@
+using Veyra.Core.Alerts;
+using Veyra.Core.Things;
+
+namespace Veyra.Core.Tests.Things;
+
+/// <summary>The areas of a thing's page per kind, and the area each rule's alerts light (ADR 0058).</summary>
+public sealed class ThingAreasTests
+{
+    private const string _sqlServer = "microsoft.sql_server";
+
+    [Fact]
+    public void Of_Service_ListsItsAreasInOrder()
+    {
+        Assert.Equal(
+            ["now", "routes", "runtime", "dependencies", "logs", "checks"],
+            ThingAreas.Of(ThingKinds.Service));
+    }
+
+    [Fact]
+    public void Of_Host_ListsItsAreasInOrder()
+    {
+        Assert.Equal(
+            ["now", "resources", "programs", "containers", "dependencies", "checks"],
+            ThingAreas.Of(ThingKinds.Host));
+    }
+
+    [Fact]
+    public void Of_SqlServer_ListsTheServersAreasInOrder()
+    {
+        Assert.Equal(
+            ["now", "live", "queries", "waits", "blocking", "backups", "storage", "jobs", "events", "server"],
+            ThingAreas.Of(ThingKinds.Database, _sqlServer));
+    }
+
+    [Theory]
+    [InlineData("postgresql")]
+    [InlineData("postgres")]
+    [InlineData("PostgreSQL")]
+    public void Of_PostgresServer_HasOnlyNow(string engine)
+    {
+        Assert.Equal(["now"], ThingAreas.Of(ThingKinds.Database, engine));
+    }
+
+    [Fact]
+    public void Of_Container_HasOnlyNow()
+    {
+        Assert.Equal(["now"], ThingAreas.Of(ThingKinds.Container));
+    }
+
+    [Fact]
+    public void Of_Job_HasNowAndRuns()
+    {
+        Assert.Equal(["now", "runs"], ThingAreas.Of(ThingKinds.Job));
+    }
+
+    [Fact]
+    public void Of_Check_HasNowOutagesAndRuns()
+    {
+        Assert.Equal(["now", "outages", "runs"], ThingAreas.Of(ThingKinds.Check));
+    }
+
+    [Fact]
+    public void Of_UnknownKind_Throws()
+    {
+        Assert.Throws<ArgumentException>(() => ThingAreas.Of("printer"));
+    }
+
+    [Theory]
+    [InlineData(ThingKinds.Service, "error-rate", "routes")]
+    [InlineData(ThingKinds.Service, "latency-p95", "routes")]
+    [InlineData(ThingKinds.Service, "n-plus-one", "routes")]
+    [InlineData(ThingKinds.Service, "new-issue", "now")]
+    [InlineData(ThingKinds.Service, "disk-space", "now")]
+    [InlineData(ThingKinds.Host, "disk-space", "resources")]
+    [InlineData(ThingKinds.Host, "disk-filling", "resources")]
+    [InlineData(ThingKinds.Host, "agent-loss", "now")]
+    [InlineData(ThingKinds.Host, "error-rate", "now")]
+    [InlineData(ThingKinds.Container, "container-restarts", "now")]
+    [InlineData(ThingKinds.Check, "uptime-down", "now")]
+    [InlineData(ThingKinds.Check, "certificate-expiry", "now")]
+    [InlineData(ThingKinds.Service, "job-failed", "now")]
+    [InlineData(ThingKinds.Job, "job-failed", "runs")]
+    [InlineData(ThingKinds.Job, "db-agent-job", "runs")]
+    [InlineData(ThingKinds.Job, "db-job-overrun", "runs")]
+    [InlineData(ThingKinds.Job, "db-job-late", "runs")]
+    [InlineData(ThingKinds.Job, "error-rate", "now")]
+    public void AreaOf_RuleOfAKind_IsItsArea(string kind, string rule, string area)
+    {
+        Assert.Equal(area, ThingAreas.AreaOf(kind, null, rule));
+    }
+
+    [Theory]
+    [InlineData("db-tempdb-session", "live")]
+    [InlineData("db-plan-regression", "queries")]
+    [InlineData("db-long-query", "queries")]
+    [InlineData("db-blocking", "blocking")]
+    [InlineData("db-deadlocks", "blocking")]
+    [InlineData("db-head-blocker", "blocking")]
+    [InlineData("db-open-transaction", "blocking")]
+    [InlineData("db-backup-age", "backups")]
+    [InlineData("db-log-backup-age", "backups")]
+    [InlineData("db-log-chain", "backups")]
+    [InlineData("db-volume-space", "storage")]
+    [InlineData("db-log-full", "storage")]
+    [InlineData("db-vlf-count", "storage")]
+    [InlineData("db-wraparound", "storage")]
+    [InlineData("db-agent-job", "jobs")]
+    [InlineData("db-agent-stopped", "jobs")]
+    [InlineData("db-job-overrun", "jobs")]
+    [InlineData("db-job-late", "jobs")]
+    [InlineData("db-severe-error", "events")]
+    [InlineData("db-memory-error", "events")]
+    [InlineData("db-login-failures", "events")]
+    [InlineData("db-memory-dump", "events")]
+    [InlineData("db-offline", "server")]
+    [InlineData("db-checkdb-age", "server")]
+    [InlineData("db-connections", "server")]
+    [InlineData("agent-loss", "server")]
+    public void AreaOf_SqlServerRule_IsItsArea(string rule, string area)
+    {
+        Assert.Equal(area, ThingAreas.AreaOf(ThingKinds.Database, _sqlServer, rule));
+    }
+
+    [Theory]
+    [InlineData("db-blocking")]
+    [InlineData("db-wraparound")]
+    [InlineData("db-connections")]
+    public void AreaOf_PostgresRule_IsNow(string rule)
+    {
+        Assert.Equal("now", ThingAreas.AreaOf(ThingKinds.Database, "postgresql", rule));
+    }
+
+    [Fact]
+    public void Rank_NoAlerts_EveryAreaOkInTheKindsOrder()
+    {
+        var ranked = ThingAreas.Rank(ThingKinds.Host, null, []);
+
+        Assert.Equal(
+            ["now", "resources", "programs", "containers", "dependencies", "checks"],
+            ranked.Select(area => area.Area));
+        Assert.All(ranked, area => Assert.Equal(("Ok", 0), (area.Health, area.Alerts)));
+    }
+
+    [Fact]
+    public void Rank_Alerts_NowFirstWithTheWorstThenWorstFirstTiesInOrder()
+    {
+        var ranked = ThingAreas.Rank(
+            ThingKinds.Database,
+            _sqlServer,
+            [
+                new ThingAlert("db-log-full", AlertSeverity.Caution),
+                new ThingAlert("db-blocking", AlertSeverity.Caution),
+                new ThingAlert("db-backup-age", AlertSeverity.Warning),
+                new ThingAlert("db-head-blocker", AlertSeverity.Caution),
+            ]);
+
+        Assert.Equal(
+            [
+                new ThingAreaState("now", "Warning", 4),
+                new ThingAreaState("backups", "Warning", 1),
+                new ThingAreaState("blocking", "Caution", 2),
+                new ThingAreaState("storage", "Caution", 1),
+                new ThingAreaState("live", "Ok", 0),
+                new ThingAreaState("queries", "Ok", 0),
+                new ThingAreaState("waits", "Ok", 0),
+                new ThingAreaState("jobs", "Ok", 0),
+                new ThingAreaState("events", "Ok", 0),
+                new ThingAreaState("server", "Ok", 0),
+            ],
+            ranked);
+    }
+
+    [Fact]
+    public void Rank_FailedJob_LightsNowAndRuns()
+    {
+        var ranked = ThingAreas.Rank(ThingKinds.Job, null, [new ThingAlert("job-failed", AlertSeverity.Caution)]);
+
+        Assert.Equal(
+            [new ThingAreaState("now", "Caution", 1), new ThingAreaState("runs", "Caution", 1)],
+            ranked);
+    }
+
+    [Fact]
+    public void Rank_OnlyAnAlertOfNow_LightsNowAlone()
+    {
+        var ranked = ThingAreas.Rank(
+            ThingKinds.Service,
+            null,
+            [new ThingAlert("new-issue", AlertSeverity.Caution)]);
+
+        Assert.Equal(new ThingAreaState("now", "Caution", 1), ranked[0]);
+        Assert.All(ranked.Skip(1), area => Assert.Equal("Ok", area.Health));
+    }
+}

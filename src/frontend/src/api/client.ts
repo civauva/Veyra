@@ -1,4 +1,10 @@
 import type {
+  ExploreCount,
+  ExploreParse,
+  ThingCounts,
+  ThingListItem,
+  ThingSummary,
+  ThingState,
   AuditCheck,
   AuditPage,
   AuditRecord,
@@ -77,6 +83,7 @@ import type {
   IncidentContext,
   IncidentDetails,
   IncidentItem,
+  IncidentSummary,
   IncidentPage,
   IntegrationDetails,
   IntegrationItem,
@@ -448,6 +455,18 @@ export const api = {
   parseLogQuery: (query: string, signal?: AbortSignal) =>
     request<LogQueryParse>(`/api/v1/logs/parse?${new URLSearchParams({ q: query }).toString()}`, { signal }),
 
+  /** Explore's query parsed once for every signal, with what each cannot use and why (ADR 0058). */
+  parseExplore: (query: string, signal?: AbortSignal) =>
+    request<ExploreParse>(`/api/v1/explore/parse?${new URLSearchParams({ q: query }).toString()}`, { signal }),
+
+  /** How many records match, for Explore's Logs tab: the total of the histogram (ADR 0058). */
+  countLogs: (params: URLSearchParams, signal?: AbortSignal) =>
+    request<ExploreCount>(`/api/v1/logs/count?${params.toString()}`, { signal }),
+
+  /** How many traces match, for Explore's Traces tab: the figures' count, within its bound (ADR 0058). */
+  countTraces: (params: URLSearchParams, signal?: AbortSignal) =>
+    request<ExploreCount>(`/api/v1/traces/count?${params.toString()}`, { signal }),
+
   /**
    * The address that exports every record the filters match, not only the loaded page (ADR 0024). The browser follows
    * it as a download, so the server streams the file and nothing is held in memory here.
@@ -675,13 +694,28 @@ export const api = {
       params.set("environment", choices.environment);
     }
 
+    // Explore's service: and host: terms keep the cards to exactly that service and host (ADR 0058).
+    if (choices.service) {
+      params.set("service", choices.service);
+    }
+
+    if (choices.host) {
+      params.set("host", choices.host);
+    }
+
     return request<MetricsOverview>(`/api/v1/metrics/overview?${params.toString()}`, { signal });
   },
 
-  /** One host's metrics; 404 when it sent none within the range. */
-  hostMetrics: (host: string, range: MetricRange, signal?: AbortSignal) =>
+  /**
+   * One host's metrics; 404 when it sent none within the range. The Simple view asks with `simple`, so the server
+   * keeps the programs to the five biggest (ADR 0058).
+   */
+  hostMetrics: (host: string, range: MetricRange, signal?: AbortSignal, simple = false) =>
     request<HostMetrics>(
-      `/api/v1/metrics/hosts/${encodeURIComponent(host)}?${new URLSearchParams(rangeParams(range)).toString()}`,
+      `/api/v1/metrics/hosts/${encodeURIComponent(host)}?${new URLSearchParams({
+        ...rangeParams(range),
+        ...(simple ? { simple: "true" } : {}),
+      }).toString()}`,
       { signal },
     ),
 
@@ -813,12 +847,22 @@ export const api = {
   /** The catalog rules with the words their alerts use (ADR 0020). */
   alertCatalog: (signal?: AbortSignal) => request<CatalogRule[]>("/api/v1/alerts/catalog", { signal }),
 
-  /** One service's metrics; 404 when it sent none within the range. */
-  serviceMetrics: (service: string, environment: string | null, range: MetricRange, signal?: AbortSignal) => {
+  /** One service's metrics; 404 when it sent none within the range. Simple is sent the five busiest routes. */
+  serviceMetrics: (
+    service: string,
+    environment: string | null,
+    range: MetricRange,
+    signal?: AbortSignal,
+    simple = false,
+  ) => {
     const params = new URLSearchParams(rangeParams(range));
 
     if (environment) {
       params.set("environment", environment);
+    }
+
+    if (simple) {
+      params.set("simple", "true");
     }
 
     return request<ServiceMetrics>(`/api/v1/metrics/services/${encodeURIComponent(service)}?${params.toString()}`, {
@@ -886,11 +930,16 @@ export const api = {
   dataFlow: (signal?: AbortSignal) => request<DataFlow>("/api/v1/data-flow", { signal }),
 
   /** The metric names seen within the range. */
-  metricNames: (search: string, range: MetricRange, signal?: AbortSignal) => {
+  metricNames: (search: string, range: MetricRange, environment: string | null, signal?: AbortSignal) => {
     const params = new URLSearchParams(rangeParams(range));
 
     if (search.trim()) {
       params.set("search", search.trim());
+    }
+
+    // Explore's env: term keeps the names to those that environment sent (ADR 0058).
+    if (environment) {
+      params.set("environment", environment);
     }
 
     return request<MetricNameInfo[]>(`/api/v1/metrics/names?${params.toString()}`, { signal });
@@ -904,6 +953,8 @@ export const api = {
       split: string | null;
       service: string | null;
       host: string | null;
+      /** The environment Explore's `env:` term keeps the chart to; none for every one (ADR 0058). */
+      environment?: string | null;
       range: MetricRange;
     },
     signal?: AbortSignal,
@@ -925,6 +976,10 @@ export const api = {
 
     if (query.host) {
       params.set("host", query.host);
+    }
+
+    if (query.environment) {
+      params.set("environment", query.environment);
     }
 
     return request<MetricChart>(`/api/v1/metrics/chart?${params.toString()}`, { signal });
@@ -958,6 +1013,10 @@ export const api = {
   /** What surrounds an incident: execution path, exception, signals, charts, logs, and components (ADR 0026). */
   incidentContext: (id: string, signal?: AbortSignal) =>
     request<IncidentContext>(`/api/v1/incidents/${encodeURIComponent(id)}/context`, { signal }),
+
+  /** An incident's row and strip, the likely cause first (ADR 0058). */
+  incidentSummary: (id: string, signal?: AbortSignal) =>
+    request<IncidentSummary>(`/api/v1/incidents/${encodeURIComponent(id)}/summary`, { signal }),
 
   /** Acknowledges an incident; Editors and Admins only. */
   acknowledgeIncident: (id: string) =>
@@ -1112,7 +1171,7 @@ export const api = {
     }
 
     // A block's own screen asks for exactly its alerts, so the server keeps them before the page's limit (VEY-68).
-    for (const key of ["kind", "block", "part", "order"] as const) {
+    for (const key of ["kind", "block", "part", "order", "day"] as const) {
       const value = query[key];
 
       if (value) {
@@ -1229,14 +1288,14 @@ export const api = {
 
   /**
    * The Overview: the whole environment in one answer, every figure worked out on the server (ADR 0023), with as many
-   * databases and pipelines as fit in their tiles (VEY-81); the server's own numbers when left out. A board names its
-   * tiles, and only their parts are read (ADR 0046).
+   * databases, pipelines, services, and hosts as fit in their tiles (VEY-81, VEY-173); the server's own numbers when
+   * left out. A board names its tiles, and only their parts are read (ADR 0046).
    */
   overview: (
     window: { from: string; to: string },
     environment: string | null,
     signal?: AbortSignal,
-    rows?: { databases: number; pipelines: number },
+    rows?: { databases: number; pipelines: number; services: number; hosts: number },
     tiles?: OverviewTileId[],
   ) => {
     const params = new URLSearchParams(window);
@@ -1248,6 +1307,8 @@ export const api = {
     if (rows) {
       params.set("databases", String(rows.databases));
       params.set("pipelines", String(rows.pipelines));
+      params.set("services", String(rows.services));
+      params.set("hosts", String(rows.hosts));
     }
 
     if (tiles) {
@@ -1270,6 +1331,75 @@ export const api = {
   /** Sets the default board for everyone without their own; Admins only. */
   saveOverviewDefault: (tiles: OverviewTile[]) =>
     request<OverviewLayout>("/api/v1/overview/layout/default", { method: "PUT", body: { tiles } }),
+
+  /** How many things of each kind the person sees, for the menu's Inventory (ADR 0058); null for a kind they may not view. */
+  thingCounts: (environment: string | null, signal?: AbortSignal) =>
+    request<ThingCounts>(
+      `/api/v1/things/counts${environment ? `?environment=${encodeURIComponent(environment)}` : ""}`,
+      {
+        signal,
+      },
+    ),
+
+  /**
+   * One page of Inventory's list of every thing, worst first (ADR 0058); its header is each kind's count under the
+   * other filters. The list has no time range: it holds what each kind's list holds.
+   */
+  thingList: async (query: ResourceQuery, signal?: AbortSignal): Promise<ResourcePage<ThingCounts, ThingListItem>> => {
+    const params = new URLSearchParams();
+
+    if (query.environment) {
+      params.set("environment", query.environment);
+    }
+
+    for (const name of ["kind", "health", "search"]) {
+      const value = query.filters[name];
+
+      if (value) {
+        params.set(name, value);
+      }
+    }
+
+    if (query.cursor) {
+      params.set("cursor", query.cursor);
+    }
+
+    const page = await request<{ counts: ThingCounts; total: number; items: ThingListItem[]; next: string | null }>(
+      `/api/v1/things?${params.toString()}`,
+      { signal },
+    );
+
+    return { header: page.counts, items: page.items, total: page.total, next: page.next };
+  },
+
+  /** A thing's state and its areas, for its page (ADR 0058). */
+  thingSummary: (kind: string, name: string, environment: string | null, signal?: AbortSignal) => {
+    const params = new URLSearchParams({ name });
+
+    if (environment) {
+      params.set("environment", environment);
+    }
+
+    return request<ThingSummary>(`/api/v1/things/${encodeURIComponent(kind)}/summary?${params.toString()}`, { signal });
+  },
+
+  /** The states of the things a person pinned, for their dots in the menu (ADR 0058); at most 20 ids. */
+  thingStates: (ids: string[], signal?: AbortSignal) => {
+    const params = new URLSearchParams();
+
+    for (const id of ids) {
+      params.append("id", id);
+    }
+
+    return request<ThingState[]>(`/api/v1/things/states?${params.toString()}`, { signal });
+  },
+
+  /** Pins a thing to the person's menu (ADR 0058); the server refuses an eleventh. */
+  pinThing: (id: string) => request<undefined>(`/api/v1/account/pins/${encodeURIComponent(id)}`, { method: "PUT" }),
+
+  /** Takes a thing off the person's menu (ADR 0058). */
+  unpinThing: (id: string) =>
+    request<undefined>(`/api/v1/account/pins/${encodeURIComponent(id)}`, { method: "DELETE" }),
 
   /** One page of the Services list, filtered, counted, and ranked on the server (ADR 0022). */
   resourceServices: (query: ResourceQuery, signal?: AbortSignal) =>
@@ -1562,4 +1692,522 @@ export const api = {
 
     return request<CodeView>(`/api/v1/code?${params}`, { signal });
   },
+};
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The reads of ADR 0058's Advanced instruments (VEY-186): a service's latency map, routes, and route; a route's
+// requests, their dots, and where their time goes; a SQL Server's waits by hour and the statements that waited.
+// ---------------------------------------------------------------------------------------------------------------------
+
+// Imported here so the block stays together and the list at the top is left as it is.
+import type { Advice, ChartLine, PlanWarning } from "./types";
+
+/** One step of a latency heat map: how many requests fell in each duration bucket. */
+export interface LatencyColumn {
+  /** The start of the step. */
+  at: string;
+  /** The requests per duration bucket, one per bound and one past the last. */
+  counts: number[];
+  /** The requests in the step. */
+  requests: number;
+  /** The step's 95th percentile in milliseconds; null without requests. */
+  p95Ms: number | null;
+}
+
+/** A service's or route's latency heat map: steps across, duration buckets up. */
+export interface LatencyMap {
+  /** The range's name, or `custom`. */
+  range: string;
+  /** The width of a step in seconds. */
+  bucketSeconds: number;
+  /** The upper bounds of the duration buckets in milliseconds; the last bucket has none. */
+  boundsMs: number[];
+  /** One column per step, oldest first. */
+  columns: LatencyColumn[];
+  /** The requests over the window. */
+  requests: number;
+  /** The most requests in one cell, for the colour scale. */
+  maxCount: number;
+  /** The start of the window. */
+  from: string;
+  /** The end of the window. */
+  to: string;
+}
+
+/** A route of a service over a window, as the routes table lists it. */
+export interface RouteRow {
+  /** The HTTP method, or null when the SDK sends none. */
+  method: string | null;
+  /** The route template, or `(none)`. */
+  route: string;
+  /** The requests over the window, or the pick. */
+  requests: number;
+  /** The requests per minute. */
+  requestsPerMinute: number;
+  /** The share of requests answered with a 5xx status; null without requests. */
+  errorRatio: number | null;
+  /** The median in milliseconds. */
+  p50Ms: number | null;
+  /** The 95th percentile in milliseconds. */
+  p95Ms: number | null;
+  /** The 99th percentile in milliseconds. */
+  p99Ms: number | null;
+  /** The time spent answering it in seconds, estimated from the histogram. */
+  totalSeconds: number;
+  /** Its share of the service's time. */
+  shareOfTime: number | null;
+  /** The requests per minute in the period before, of equal length. */
+  usualRequestsPerMinute: number | null;
+  /** The 95th percentile in the period before. */
+  usualP95Ms: number | null;
+  /** The 95th percentile per step over the whole window, for the sparkline. */
+  p95: ChartLine;
+}
+
+/** Every route of a service, sorted on the server. */
+export interface RouteTable {
+  /** The range's name, or `custom`. */
+  range: string;
+  /** The width of a sparkline step in seconds. */
+  bucketSeconds: number;
+  /** The order, such as `-p95`. */
+  sort: string;
+  /** How many routes the service has; at most 500 are listed, 5 in Simple. */
+  total: number;
+  /** The routes. */
+  routes: RouteRow[];
+  /** The start of the window. */
+  from: string;
+  /** The end of the window. */
+  to: string;
+  /** The start of the pick the figures cover; the window's start without one. */
+  pickFrom: string;
+  /** The end of the pick. */
+  pickTo: string;
+}
+
+/** One route's figures and charts. */
+export interface RouteFigures {
+  /** Its row, as the routes table lists it. */
+  row: RouteRow;
+  /** The 5xx share in the period before. */
+  usualErrorRatio: number | null;
+  /** p50, p95, and p99 per step, in milliseconds. */
+  latency: ChartLine[];
+  /** Requests per minute per step: ok, 4xx, and 5xx. */
+  requests: ChartLine[];
+  /** The range's name, or `custom`. */
+  range: string;
+  /** The width of a step in seconds. */
+  bucketSeconds: number;
+  /** The start of the window. */
+  from: string;
+  /** The end of the window. */
+  to: string;
+}
+
+/** The call a request waited on longest. */
+export interface RequestWait {
+  /** `service`, `host`, or `database`. */
+  kind: string;
+  /** What it called. */
+  target: string;
+  /** The service called, when it is one. */
+  service: string | null;
+  /** How many calls. */
+  calls: number;
+  /** Their time in milliseconds. */
+  ms: number;
+}
+
+/** One request of a route, from its server span. */
+export interface RouteRequest {
+  /** Its trace. */
+  traceId: string;
+  /** Its server span. */
+  spanId: string;
+  /** When it started. */
+  start: string;
+  /** How long it took in milliseconds. */
+  durationMs: number;
+  /** Whether it failed. */
+  failed: boolean;
+  /** Its HTTP status. */
+  statusCode: number | null;
+  /** The instance that answered it. */
+  instance: string | null;
+  /** Its environment. */
+  environment: string | null;
+  /** The spans of its trace. */
+  spans: number | null;
+  /** What it waited on longest. */
+  waitingOn: RequestWait | null;
+}
+
+/** A route's requests, slowest or newest first. */
+export interface RouteRequests {
+  /** The requests read. */
+  read: number;
+  /** The most read: the newest within the window. */
+  maxRead: number;
+  /** `slowest` or `newest`. */
+  order: string;
+  /** The requests. */
+  requests: RouteRequest[];
+}
+
+/** One dot of a route's request chart. */
+export interface RequestPoint {
+  /** Its trace, opened when the dot is. */
+  traceId: string;
+  /** Its server span. */
+  spanId: string;
+  /** When it started. */
+  start: string;
+  /** How long it took in milliseconds. */
+  durationMs: number;
+  /** Whether it failed. */
+  failed: boolean;
+}
+
+/** A route's requests as dots: every failed and slow one, and a sample of the rest, chosen on the server. */
+export interface RequestPoints {
+  /** The dots. */
+  points: RequestPoint[];
+  /** The requests read. */
+  read: number;
+  /** The most read. */
+  maxRead: number;
+  /** The 95th percentile of those read, the line slow dots are above. */
+  p95Ms: number | null;
+  /** The failed requests read. */
+  failed: number;
+  /** The slow requests read. */
+  slow: number;
+}
+
+/** One part of where a route's time goes. */
+export interface TimePart {
+  /** `service`, `host`, `database`, `own`, or `others`. */
+  kind: string;
+  /** What it called. */
+  target: string;
+  /** The service called, when it is one. */
+  service: string | null;
+  /** Calls per request. */
+  callsPerRequest: number;
+  /** Milliseconds per request. */
+  msPerRequest: number;
+  /** Milliseconds per request in the period before. */
+  usualMsPerRequest: number | null;
+  /** The most calls one request made. */
+  mostPerRequest: number;
+  /** Whether requests call it many times alike: an N+1. */
+  nPlusOne: boolean;
+  /** How many targets the part adds up; more than one for `others`. */
+  targets: number;
+  /** For a statement: whether it is named by its `db.query.summary` rather than its text. */
+  summarized?: boolean;
+}
+
+/** Where a route's time goes, against the period before. */
+export interface RouteTime {
+  /** The requests read. */
+  requests: number;
+  /** The requests read in the period before. */
+  usualRequests: number;
+  /** The most read per period. */
+  maxRequests: number;
+  /** The average request in milliseconds. */
+  averageMs: number | null;
+  /** The average in the period before. */
+  usualAverageMs: number | null;
+  /** The parts, the largest first. */
+  parts: TimePart[];
+}
+
+/** One row of the waits heat map: a wait type or category. */
+export interface WaitRow {
+  /** The type or category. */
+  key: string;
+  /** Its category. */
+  category: string;
+  /** What it means, in plain words. */
+  simple: string;
+  /** The wait types it adds up. */
+  types: string[];
+  /** The seconds waited over the window. */
+  seconds: number;
+  /** The average seconds per step with data. */
+  averageSeconds: number | null;
+  /** The seconds waited per step; null where the server sent nothing. */
+  cells: (number | null)[];
+  /** Whether only idle waits of the server's own tasks make it up. */
+  system: boolean;
+}
+
+/** A SQL Server's waits per step, a row per wait type or category, the most waited first. */
+export interface WaitsByHour {
+  /** The range's name, or `custom`. */
+  range: string;
+  /** The width of a step in seconds. */
+  bucketSeconds: number;
+  /** `type` or `category`. */
+  group: string;
+  /** The start of every step, oldest first. */
+  starts: string[];
+  /** The rows. */
+  rows: WaitRow[];
+  /** How many rows there are before the limit. */
+  total: number;
+  /** The most seconds in one cell, for the colour scale. */
+  maxSeconds: number;
+  /** The start of the window. */
+  from: string;
+  /** The end of the window. */
+  to: string;
+}
+
+/** The session a waiting statement was blocked by most often. */
+export interface WaitBlocker {
+  /** Its session. */
+  sessionId: number;
+  /** Its program. */
+  program: string;
+  /** Its host. */
+  host: string;
+  /** Its statement's query hash. */
+  queryHash: string;
+  /** Its statement, in words. */
+  name: string;
+  /** Its statement's text, or "hidden for your teams". */
+  text: string;
+  /** The reads it was seen blocking in. */
+  samples: number;
+}
+
+/** A statement that waited in the pick. */
+export interface WaitedStatement {
+  /** Its query hash, which opens it on the Queries tab. */
+  queryHash: string;
+  /** Its database. */
+  database: string;
+  /** What it does, in words. */
+  name: string;
+  /** Its text, or "hidden for your teams". */
+  text: string;
+  /** The seconds it waited, estimated from reads every 30 seconds. */
+  waitedSeconds: number;
+  /** The reads it was seen waiting in. */
+  samples: number;
+  /** The sessions seen waiting on it. */
+  sessions: number;
+  /** Its runs over the pick, when the server reported them. */
+  runs: number | null;
+  /** The average wait per run in milliseconds. */
+  averageWaitMs: number | null;
+  /** The longest wait seen in milliseconds. */
+  longestWaitMs: number;
+  /** The wait types it waited on, the most seen first. */
+  waitTypes: string[];
+  /** Its plan hashes, each opening its plan. */
+  plans: string[];
+  /** The session that blocked it most often. */
+  blockedBy: WaitBlocker | null;
+  /** What its plans show. */
+  findings: PlanWarning[];
+  /** The tuning advisor's advice. */
+  advice: Advice[];
+}
+
+/** The statements that waited in a pick of the waits heat map. */
+export interface WaitedStatements {
+  /** The start of the pick. */
+  from: string;
+  /** The end of the pick. */
+  to: string;
+  /** The wait types picked; empty for every type. */
+  types: string[];
+  /** The waiting session reads read. */
+  read: number;
+  /** The most read, the newest first. */
+  maxRead: number;
+  /** The order, such as `-waited`. */
+  sort: string;
+  /** The statements. */
+  statements: WaitedStatement[];
+}
+
+/** Which requests of a route: the service, and optionally its route, method, environment, window, and filters. */
+export interface RouteRequestQuery {
+  /** The service. */
+  service: string;
+  /** The route template. */
+  route?: string;
+  /** The HTTP method. */
+  method?: string;
+  /** The environment. */
+  environment?: string;
+  /** The start of the window, ISO 8601; the last hour by default. */
+  from?: string;
+  /** The end of the window. */
+  to?: string;
+  /** Only failed requests. */
+  failed?: boolean;
+  /** Only requests at least this long, in milliseconds. */
+  minDurationMs?: number;
+  /** Only requests at most this long. */
+  maxDurationMs?: number;
+}
+
+/**
+ * A query string of the values given; those left empty are left out, so the server applies its defaults. Arrays
+ * repeat the parameter.
+ */
+function instrumentQuery(values: Record<string, string | number | boolean | string[] | undefined | null>): string {
+  const params = new URLSearchParams();
+
+  for (const [name, value] of Object.entries(values)) {
+    if (Array.isArray(value)) {
+      value.forEach((one) => params.append(name, one));
+    } else if (value !== undefined && value !== null && value !== "" && value !== false) {
+      params.set(name, String(value));
+    }
+  }
+
+  const search = params.toString();
+
+  return search ? `?${search}` : "";
+}
+
+/** The address of one of a service's route instruments. */
+function servicePath(service: string, path: string, query: string): string {
+  return `/api/v1/metrics/services/${encodeURIComponent(service)}${path}${query}`;
+}
+
+/** The query parameters of a route's requests. */
+function requestParams(query: RouteRequestQuery): Record<string, string | number | boolean | undefined> {
+  return {
+    service: query.service,
+    route: query.route,
+    method: query.method,
+    environment: query.environment,
+    from: query.from,
+    to: query.to,
+    failed: query.failed,
+    minDurationMs: query.minDurationMs,
+    maxDurationMs: query.maxDurationMs,
+  };
+}
+
+/** The reads of ADR 0058's Advanced instruments, as documented in docs/api/rest.md. */
+export const instrumentsApi = {
+  /**
+   * A service's latency heat map, or one route's: requests per step and duration bucket. `steps` asks for about one
+   * step per pixel; the server keeps it to 12–1,000 and to ADR 0015's steps.
+   */
+  latencyMap: (
+    service: string,
+    range: MetricRange,
+    options: { environment?: string; route?: string; method?: string; steps?: number } = {},
+    signal?: AbortSignal,
+  ) =>
+    request<LatencyMap>(servicePath(service, "/latency-map", instrumentQuery({ ...rangeParams(range), ...options })), {
+      signal,
+    }),
+
+  /**
+   * Every route of a service with its figures and sparkline, sorted on the server by `route`, `requests`, `errors`,
+   * `p50`, `p95`, `p99`, or `share` (a minus in front for descending). A pick narrows the figures to part of the range.
+   */
+  serviceRoutes: (
+    service: string,
+    range: MetricRange,
+    options: {
+      environment?: string;
+      steps?: number;
+      sort?: string;
+      pickFrom?: string;
+      pickTo?: string;
+      /** The shortest duration of picked heat map cells, in milliseconds. */
+      pickLowMs?: number;
+      /** The longest duration of picked heat map cells, in milliseconds; none for no upper bound. */
+      pickHighMs?: number;
+      simple?: boolean;
+    } = {},
+    signal?: AbortSignal,
+  ) =>
+    request<RouteTable>(servicePath(service, "/routes", instrumentQuery({ ...rangeParams(range), ...options })), {
+      signal,
+    }),
+
+  /** One route's figures and charts, against the period before. */
+  serviceRoute: (
+    service: string,
+    route: string,
+    range: MetricRange,
+    options: { environment?: string; method?: string; steps?: number } = {},
+    signal?: AbortSignal,
+  ) =>
+    request<RouteFigures>(
+      servicePath(service, "/route", instrumentQuery({ route, ...rangeParams(range), ...options })),
+      { signal },
+    ),
+
+  /** A route's requests, `slowest` (default) or `newest` first, with what each waited on longest. */
+  routeRequests: (query: RouteRequestQuery & { order?: "slowest" | "newest"; limit?: number }, signal?: AbortSignal) =>
+    request<RouteRequests>(
+      `/api/v1/traces/requests${instrumentQuery({ ...requestParams(query), order: query.order, limit: query.limit })}`,
+      { signal },
+    ),
+
+  /** A route's requests as dots for its chart: every failed and slow one, and a sample of the rest. */
+  routeRequestPoints: (query: RouteRequestQuery, signal?: AbortSignal) =>
+    request<RequestPoints>(`/api/v1/traces/requests/points${instrumentQuery(requestParams(query))}`, { signal }),
+
+  /** Where a route's time goes per request, against the period before. */
+  routeTime: (
+    query: Omit<RouteRequestQuery, "failed" | "minDurationMs" | "maxDurationMs">,
+    signal?: AbortSignal,
+    parts?: "all",
+  ) =>
+    request<RouteTime>(`/api/v1/traces/requests/time${instrumentQuery({ ...requestParams(query), parts })}`, {
+      signal,
+    }),
+
+  /** A SQL Server's waits per step by wait `type` (default) or `category`; a week of hours by default. */
+  waitsByHour: (
+    engine: string,
+    server: string,
+    range: MetricRange | undefined,
+    options: { steps?: number; group?: "type" | "category"; system?: boolean; limit?: number } = {},
+    signal?: AbortSignal,
+  ) =>
+    request<WaitsByHour>(
+      databasePath(engine, server, "/waits", {
+        ...(range ? rangeParams(range) : {}),
+        steps: options.steps?.toString(),
+        group: options.group,
+        system: options.system ? "true" : undefined,
+        limit: options.limit?.toString(),
+      }),
+      { signal },
+    ),
+
+  /**
+   * The statements that waited in a pick of the waits heat map, sorted on the server by `waited`, `runs`, `average`,
+   * `longest`, `sessions`, or `plans` (a minus in front for descending).
+   */
+  waitedStatements: (
+    engine: string,
+    server: string,
+    pick: { from: string; to: string; types?: string[]; sort?: string; limit?: number },
+    signal?: AbortSignal,
+  ) =>
+    request<WaitedStatements>(
+      `/api/v1/metrics/databases/${encodeURIComponent(engine)}/${encodeURIComponent(server)}/waits/statements${instrumentQuery(
+        { from: pick.from, to: pick.to, type: pick.types, sort: pick.sort, limit: pick.limit },
+      )}`,
+      { signal },
+    ),
 };

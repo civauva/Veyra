@@ -238,6 +238,9 @@ public class NPlusOneEvaluatorTests(PostgresFixture postgres)
         public Task<TraceFigures> FiguresAsync(TraceQuery query, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
+        public Task<TraceCount> CountAsync(TraceQuery query, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         public Task<IReadOnlyList<Span>> GetTraceAsync(
             string traceId,
             DateTimeOffset? around,

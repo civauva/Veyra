@@ -1,0 +1,90 @@
+import { useShell } from "../app/shellContext";
+import type { AlertListItem, ThingSummary } from "../api/types";
+import { alertState } from "../things/heroState";
+import { ThingHero, type HeroAction, type HeroFact } from "../things/ThingHero";
+import { AreaStrip, ThingLine, type AreaChoice } from "../things/ThingParts";
+import { useThingSummary } from "../things/useThingSummary";
+import { useOpenAlerts } from "./database/useOpenAlerts";
+
+/** A service's areas (ADR 0058), in their own order; the strip puts the worst first. */
+export const serviceAreas: AreaChoice[] = [
+  { id: "now", label: "Now" },
+  { id: "routes", label: "Routes" },
+  { id: "runtime", label: "Runtime", advanced: true },
+  { id: "dependencies", label: "Dependencies", advanced: true },
+  { id: "logs", label: "Logs" },
+  { id: "checks", label: "Checks" },
+];
+
+/** What {@link useServiceThing} gives a service's pages. */
+export interface ServiceThing {
+  /** Its open alerts, for the row, the banner, and the rail; null until read. */
+  alerts: AlertListItem[] | null;
+  /** Its summary, for the line and the strip; null until read. */
+  summary: ThingSummary | null;
+  /** Where its page is, which is its Now. */
+  base: string;
+  /** Where one of its areas is. */
+  pathOf: (area: string) => string;
+}
+
+/**
+ * What a service's page and its items' pages share: its open alerts, its summary, and where its areas are.
+ *
+ * @param service - The service.
+ * @param environment - Its environment, or null.
+ * @returns The alerts, the summary, and the paths.
+ */
+export function useServiceThing(service: string, environment: string | null): ServiceThing {
+  const { status } = useShell();
+  // Read once for the banner and the rail beside the screen, so the two never disagree (VEY-63).
+  const { alerts } = useOpenAlerts("service", service);
+  // The strip's states follow the open alerts, which the shell's live snapshot counts.
+  const summary = useThingSummary("service", service, environment, status.snapshot?.counts);
+  const base = `/services/${encodeURIComponent(service)}`;
+
+  return { alerts, summary, base, pathOf: (id: string) => (id === "now" ? base : `${base}/${id}`) };
+}
+
+/** Props for {@link ServiceHead}. */
+export interface ServiceHeadProps {
+  /** The service. */
+  service: string;
+  /** Its environment, or null; the pin names it. */
+  environment: string | null;
+  /** What the page read about the service. */
+  thing: ServiceThing;
+  /** The area marked on the strip: the open one, or the one an item belongs to. */
+  open: string;
+  /** Its facts under the line, when the page read them. */
+  facts?: HeroFact[];
+  /** Its own actions after the pin, such as opening its logs. */
+  actions?: HeroAction[];
+}
+
+/**
+ * A service's header and strip of areas (ADR 0058, VEY-192): the header every kind wears, with its picture, name and
+ * state, line, facts, pin, and actions, then its areas with the open one marked. A service's page and the pages of its
+ * items, such as a route, draw the same head, so drilling in never loses the service.
+ *
+ * @param props - The service, what was read about it, and the area to mark.
+ */
+export function ServiceHead({ service, environment, thing, open, facts = [], actions = [] }: ServiceHeadProps) {
+  const { status } = useShell();
+  const { alerts, summary, pathOf } = thing;
+
+  return (
+    <>
+      <ThingHero
+        kind="service"
+        name={service}
+        state={alertState(alerts, service)}
+        pin={`service:${environment ?? status.environment ?? ""}:${service}`}
+        line={summary && <ThingLine summary={summary} pathOf={pathOf} />}
+        facts={facts}
+        actions={actions}
+      />
+      <AreaStrip areas={serviceAreas} open={open} summary={summary} pathOf={pathOf} />
+    </>
+  );
+}

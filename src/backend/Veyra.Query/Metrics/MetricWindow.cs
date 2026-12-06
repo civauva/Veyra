@@ -23,6 +23,15 @@ internal sealed record MetricWindow(string Range, DateTimeOffset Start, DateTime
     /// <summary>The most points a line of a host, service, database, or browser chart has.</summary>
     public const int DetailPoints = 180;
 
+    /// <summary>The fewest steps a chart may ask for: fewer would draw nothing worth reading.</summary>
+    public const int MinSteps = 12;
+
+    /// <summary>
+    /// The most steps a chart may ask for: one per pixel of a wide screen. With ADR 0015's steps, a window reaches it
+    /// only as 31 days of hours, so a read never grows past what its rollup level holds.
+    /// </summary>
+    public const int MaxSteps = 1_000;
+
     /// <summary>The longest window whose buckets are minutes; longer windows have buckets of whole hours.</summary>
     public static readonly TimeSpan MinutesUpTo = TimeSpan.FromHours(6);
 
@@ -95,8 +104,8 @@ internal sealed record MetricWindow(string Range, DateTimeOffset Start, DateTime
     }
 
     /// <summary>
-    /// The window of a screen's charts: its buckets are the shortest step that gives it no more than
-    /// <see cref="DetailPoints"/> points.
+    /// The window of a screen's charts: its buckets are the shortest step that gives it no more than the steps the
+    /// span asks for, clamped to <see cref="MinSteps"/> and <see cref="MaxSteps"/>, or <see cref="DetailPoints"/>.
     /// </summary>
     /// <param name="span">
     /// The period; a period that <see cref="MetricSpan.Resolve"/> refuses means the default range. Controllers refuse
@@ -104,7 +113,12 @@ internal sealed record MetricWindow(string Range, DateTimeOffset Start, DateTime
     /// </param>
     /// <param name="now">The current time.</param>
     /// <returns>The window.</returns>
-    public static MetricWindow Of(MetricSpan span, DateTimeOffset now) => Over(span, now, DetailPoints);
+    public static MetricWindow Of(MetricSpan span, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(span);
+
+        return Over(span, now, span.Steps is { } steps ? Math.Clamp(steps, MinSteps, MaxSteps) : DetailPoints);
+    }
 
     /// <summary>
     /// The window of the small lines of overview cards and resource lists: its buckets are the shortest step that

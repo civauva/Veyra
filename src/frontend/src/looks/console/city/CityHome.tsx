@@ -22,10 +22,13 @@ import { TopologyEditSide, type EditDialog, type EditSelection } from "../../../
 import { useGroupBy } from "../../../topology/useGroupBy";
 import { useTopologyEdit } from "../../../topology/useTopologyEdit";
 import { HelpTip } from "../../../ui/HelpTip";
+import { incidentPath } from "../../../incidents/incidentShape";
+import { alertTarget } from "../../../overview/needsLines";
 import { ScreenBar } from "../../../ui/ScreenBar";
 import { ZoomCanvas } from "../../../ui/ZoomCanvas";
 import { useViewMode } from "../../../ui/ViewToggle";
 import { HiddenPanels, PanelsToggle, useEmptyPanels } from "../../../session/EmptyPanels";
+import { BusyBox } from "../../../ui/BusyBox";
 import { useConsoleForm } from "../useConsoleForm";
 import "./cityHome.css";
 
@@ -226,13 +229,13 @@ export function CityHome() {
                 />
               )}
             </ZoomCanvas>
+          ) : !city && !error ? (
+            <BusyBox message="Reading the city…" />
           ) : (
-            <p className="ch-empty" aria-busy={!city && !error}>
+            <p className="ch-empty">
               {error
                 ? `The city cannot be read: ${error}`
-                : city
-                  ? "Nothing stands in the city yet: send traces or metrics, and every service, database, and host gets its building."
-                  : "Reading the city…"}
+                : "Nothing stands in the city yet: send traces or metrics, and every service, database, and host gets its building."}
             </p>
           )}
           <Legend />
@@ -290,7 +293,10 @@ interface NeedsProps {
   onChoose(alert: HomeAlert): void;
 }
 
-/** Needs you: the open alerts, each with its number on its building; the chosen one says what it means. */
+/**
+ * Needs you: the open alerts, each with its number on its building; the chosen one says what it means, and opens the
+ * thing it is about and its incident when it shares one with other alerts (ADR 0058).
+ */
 function Needs({ alerts, chosen, onChoose }: NeedsProps) {
   const [params] = useSearchParams();
   const now = new Date();
@@ -332,7 +338,10 @@ function Needs({ alerts, chosen, onChoose }: NeedsProps) {
                     <p>{ruleSentence(alert.rule, alert.severity, alert.threshold, alert.windowSeconds)}</p>
                     <p className="ch-needs-links">
                       <Link to={carryTime(alertFixPath(alert.id), params)}>What it means and how to fix it →</Link>
-                      <Link to={carryTime(`/alerts/${alert.id}`, params)}>Open the alert</Link>
+                      {alert.incidentId && alerts.filter((one) => one.incidentId === alert.incidentId).length > 1 && (
+                        <Link to={carryTime(incidentPath(alert.incidentId), params)}>Open its incident →</Link>
+                      )}
+                      <Link to={carryTime(alertTarget(alert), params)}>Open {subjectLabel(alert)} →</Link>
                     </p>
                   </div>
                 )}

@@ -4,6 +4,7 @@ using Veyra.Alerting.Digest;
 using Veyra.Alerting.ErrorRates;
 using Veyra.Alerting.Incidents;
 using Veyra.Alerting.Issues;
+using Veyra.Alerting.Jobs;
 using Veyra.Alerting.MetricRules;
 using Veyra.Alerting.Notifications;
 using Veyra.Alerting.NPlusOne;
@@ -95,6 +96,11 @@ public sealed class AlertingOptions
     /// The built-in rule for new and regressed issues, bound from <c>Veyra:Alerting:NewIssue</c> (ADR 0036).
     /// </summary>
     public NewIssueOptions NewIssue { get; set; } = new();
+
+    /// <summary>
+    /// The built-in rule for a traced job whose run failed, bound from <c>Veyra:Alerting:JobFailed</c> (ADR 0059).
+    /// </summary>
+    public JobFailedOptions JobFailed { get; set; } = new();
 
     /// <summary>
     /// The catalog rules' settings, by each rule's section, such as <c>HeadBlocker</c> (ADR 0020). A rule left out

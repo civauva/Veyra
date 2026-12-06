@@ -24,6 +24,7 @@ export function signedInValue(session: Session): SessionValue {
     setTimeZone: unused,
     setLook: unused,
     setShowEmptyPanels: unused,
+    setPinned: unused,
     viewAs: unused,
     endViewAs: unused,
   };

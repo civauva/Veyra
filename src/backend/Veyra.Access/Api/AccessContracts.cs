@@ -47,6 +47,12 @@ public sealed record SessionResponse(
     /// <summary>Whether dashboards show the panels that have nothing in the range; hidden by default (ADR 0054).</summary>
     public bool ShowEmptyPanels { get; init; }
 
+    /// <summary>
+    /// The things the user pinned to the menu, by their IDs (<c>kind:environment:name</c>), in the order pinned, at
+    /// most 10 (ADR 0058).
+    /// </summary>
+    public IReadOnlyList<string> Pins { get; init; } = [];
+
     /// <summary>During View as: the Admin who previews; the rest of the answer is the person previewed.</summary>
     public PreviewByResponse? PreviewBy { get; init; }
 }

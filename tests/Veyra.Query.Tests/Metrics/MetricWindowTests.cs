@@ -54,6 +54,41 @@ public class MetricWindowTests
         Assert.Equal(60, window.Starts.Count);
     }
 
+    [Theory]
+    [InlineData("1h", 30, 300)]
+    [InlineData("6h", 360, 60)]
+    [InlineData("6h", 72, 300)]
+    [InlineData("24h", 1000, 3600)]
+    [InlineData("7d", 30, 21600)]
+    public void Of_StepsAsked_TakesTheShortestStepWithinThem(string range, int steps, int bucketSeconds)
+    {
+        var window = MetricWindow.Of(new MetricSpan(range) { Steps = steps }, _now);
+
+        Assert.Equal(TimeSpan.FromSeconds(bucketSeconds), window.Bucket);
+        Assert.True(window.Starts.Count <= steps);
+    }
+
+    [Theory]
+    [InlineData(1, MetricWindow.MinSteps)]
+    [InlineData(-5, MetricWindow.MinSteps)]
+    [InlineData(100_000, MetricWindow.MaxSteps)]
+    public void Of_StepsOutsideTheBounds_AreClamped(int steps, int clamped)
+    {
+        var asked = MetricWindow.Of(new MetricSpan("6h") { Steps = steps }, _now);
+        var bounded = MetricWindow.Of(new MetricSpan("6h") { Steps = clamped }, _now);
+
+        Assert.Equal(bounded.Bucket, asked.Bucket);
+    }
+
+    [Fact]
+    public void Of_NoSteps_KeepsTheDetailDefault()
+    {
+        var window = MetricWindow.Of(new MetricSpan("6h"), _now);
+
+        Assert.Equal(TimeSpan.FromMinutes(5), window.Bucket);
+        Assert.Equal(72, window.Starts.Count);
+    }
+
     [Fact]
     public void Resolve_OnlyTo_TakesTheRangeBeforeIt()
     {

@@ -55,11 +55,16 @@ describe("RuleScreen", () => {
     renderAt("/alerts/rules/error-rate?kind=service&name=payments-gateway");
 
     expect(await screen.findByRole("heading", { level: 1, name: "Error rate" })).toBeVisible();
-    expect(screen.getByText(/About payments-gateway/)).toBeVisible();
+    expect(screen.getByRole("link", { name: "payments-gateway" })).toHaveAttribute(
+      "href",
+      "/services/payments-gateway",
+    );
     expect(screen.getByRole("heading", { name: "What it means" })).toBeVisible();
     const fix = screen.getByRole("region", { name: /How to fix/ });
     expect(within(fix).getAllByRole("listitem").length).toBeGreaterThan(0);
     expect(await screen.findByText("5%")).toBeVisible();
+    // The count is of 30 days, so its alerts open over the same 30 days, whatever range was chosen before.
+    expect(screen.getByRole("link", { name: "14" })).toHaveAttribute("href", "/alerts?rule=error-rate&range=30d");
     expect(await screen.findByRole("link", { name: /Change the thresholds/ })).toHaveAttribute(
       "href",
       "/settings?section=Rules",
@@ -79,6 +84,26 @@ describe("RuleScreen", () => {
     const open = await screen.findByRole("region", { name: "Open alerts of payments-gateway" });
     // Each open alert opens at its own fix.
     expect(within(open).getByRole("link").getAttribute("href")).toMatch(/^\/alerts\/[^/]+#fix$/);
+  });
+
+  it("RuleScreen_FailedJob_ExplainsTheRuleForThatJobAndAsksForItsOpenAlerts", async () => {
+    renderAt("/alerts/rules/job-failed?kind=service&name=CustomerSync&part=Nightly%20sync");
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Failed job" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "CustomerSync · Nightly sync" })).toBeVisible();
+    expect(screen.getByText(/Nightly sync of CustomerSync failed/)).toBeVisible();
+    await waitFor(() =>
+      expect(api.alerts).toHaveBeenCalledWith(
+        expect.objectContaining({
+          rules: ["job-failed"],
+          kind: "service",
+          block: "CustomerSync",
+          part: "Nightly sync",
+        }),
+        null,
+        expect.anything(),
+      ),
+    );
   });
 
   it("RuleScreen_UnknownRule_SaysSo", async () => {

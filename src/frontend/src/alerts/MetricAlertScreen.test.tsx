@@ -7,6 +7,7 @@ import type * as client from "../api/client";
 import { api } from "../api/client";
 import { App } from "../app/App";
 import { SessionProvider } from "../session/SessionProvider";
+import { expectNoDeadMarks } from "../ui/instruments";
 import { openDiskFilling, resolvedLatency } from "./testAlerts";
 
 vi.mock("../api/client", async (importOriginal) => {
@@ -69,17 +70,17 @@ describe("AlertScreen for a disk alert", () => {
     const facts = await screen.findByText("Full in");
     expect(facts.closest(".fact")).toHaveTextContent("9 days");
     expect(screen.getByText("In use").closest(".fact")).toHaveTextContent("86%");
-    expect(screen.getByRole("img", { name: /full on Nov 19 at the pace of the last day/ })).toBeInTheDocument();
+    expect(screen.getByText("full Nov 19")).toBeInTheDocument();
     const disks = screen.getByRole("region", { name: "Disks of web-01" });
-    expect(
-      within(disks)
-        .getAllByRole("listitem")
-        .map((item) => item.textContent),
-    ).toEqual(["/86% · full in 9 days", "/var/log34% · steady", "/boot22% · steady"]);
-    expect(screen.getByRole("link", { name: "Open web-01's metrics" })).toHaveAttribute(
-      "href",
-      "/metrics/hosts/web-01",
-    );
+    const bars = within(disks).getAllByRole("listitem");
+    expect(bars.map((item) => item.getAttribute("aria-label"))).toEqual([
+      expect.stringMatching(/^\/ · this alert.*86%/),
+      expect.stringMatching(/^\/var\/log.*34%/),
+      expect.stringMatching(/^\/boot.*22%/),
+    ]);
+    expect(within(disks).getAllByRole("link")[0]).toHaveAttribute("href", "/hosts/web-01/resources");
+    expectNoDeadMarks(disks);
+    expect(screen.getByRole("link", { name: "Open web-01's metrics" })).toHaveAttribute("href", "/hosts/web-01");
     expect(screen.queryByRole("region", { name: /Most frequent errors/ })).not.toBeInTheDocument();
   });
 
@@ -114,12 +115,29 @@ describe("AlertScreen for a latency alert", () => {
         .getAllByRole("row")
         .slice(1)
         .map((row) => row.textContent),
-    ).toEqual(["POST /cart/checkout41 /s4.1 s0.8%", "GET /cart96 /s1.6 s0.1%", "/products/{id}210 /s380 ms0%"]);
+    ).toEqual(["POST /cart/checkout414.1 s0.8%", "GET /cart961.6 s0.1%", "/products/{id}210380 ms0%"]);
+    expect(within(routes).getByRole("link", { name: /^POST \/cart\/checkout/ })).toHaveAttribute(
+      "href",
+      "/services/checkout-web/routes/POST%20%2Fcart%2Fcheckout",
+    );
+    expectNoDeadMarks(routes.closest("[data-instrument]") as HTMLElement);
     expect(screen.getByRole("link", { name: "Open checkout-web's metrics" })).toHaveAttribute(
       "href",
-      "/metrics/services/checkout-web",
+      "/services/checkout-web",
     );
-    expect(screen.getByRole("img", { name: /Request durations of checkout-web/ })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /^Request duration: p95/ })).toBeInTheDocument();
+  });
+
+  it("opens a route's own page keeping the range in the address", async () => {
+    vi.mocked(api.alert).mockResolvedValue(resolvedLatency);
+
+    renderAt(`/alerts/${resolvedLatency.id}?range=7d`);
+
+    const routes = await screen.findByRole("table");
+    expect(within(routes).getByRole("link", { name: /^POST \/cart\/checkout/ })).toHaveAttribute(
+      "href",
+      "/services/checkout-web/routes/POST%20%2Fcart%2Fcheckout?range=7d",
+    );
   });
 
   it("explains the request durations and the slowest routes behind their question marks", async () => {

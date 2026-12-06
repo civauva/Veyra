@@ -1,6 +1,6 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type * as client from "../api/client";
@@ -12,6 +12,7 @@ import { busyFlow } from "../dataflow/testDataFlow";
 import { availabilityWords, OverviewScreen } from "./OverviewScreen";
 import { overview, overviewLayout } from "./testOverview";
 import { SignedIn } from "../test/signedIn";
+import { expectNoDeadMarks } from "../ui/instruments";
 import { adminAccess, sessionWith, supportAccess } from "../users/testAccess";
 
 vi.mock("../api/client", async (importOriginal) => {
@@ -47,8 +48,6 @@ function renderOverview(path = "/", session: Session = sessionWith("Admin", admi
 beforeEach(() => {
   vi.mocked(api.overview).mockResolvedValue(overview);
   vi.mocked(api.overviewLayout).mockResolvedValue(overviewLayout());
-  vi.mocked(api.resourceServices).mockResolvedValue(servicesList);
-  vi.mocked(api.resourceHosts).mockResolvedValue(hostsList);
   vi.mocked(api.topology).mockImplementation((params) => {
     const focus = params.get("focus");
 
@@ -57,6 +56,23 @@ beforeEach(() => {
   vi.mocked(api.dataFlow).mockResolvedValue(busyFlow);
   localStorage.clear();
 });
+
+/** Says where the router is, for a mark that opens another screen. */
+function Where() {
+  const location = useLocation();
+
+  return <output aria-label="Address">{`${location.pathname}${location.search}`}</output>;
+}
+
+/** The query of an address. */
+function queryOf(href: string | null): URLSearchParams {
+  return new URLSearchParams((href ?? "").slice((href ?? "").indexOf("?") + 1));
+}
+
+/** The trail at the top of the screen. */
+function trail(): HTMLElement {
+  return screen.getByRole("navigation", { name: "Where you are" });
+}
 
 describe("OverviewScreen", () => {
   it("OverviewScreen_Figures_ShowTheServersFiguresAndChanges", async () => {
@@ -74,11 +90,14 @@ describe("OverviewScreen", () => {
 
     const applications = await screen.findByRole("region", { name: "Applications" });
     expect((await within(applications).findAllByRole("row"))[1]).toHaveTextContent("payments-gateway");
+    const infrastructure = screen.getByRole("region", { name: "Infrastructure" });
+    expect(within(infrastructure).getAllByRole("row")[1]).toHaveTextContent(hostsList.items[0]?.name ?? "");
     const databases = screen.getByRole("region", { name: "SQL Server databases" });
     expect(within(databases).getAllByRole("row")[1]).toHaveTextContent("ReportingBackup late");
+    // A database opens its server's page (ADR 0058): a late backup at Backups, any other at Storage.
     expect(within(databases).getByRole("link", { name: "Reporting" })).toHaveAttribute(
       "href",
-      "/metrics/databases/microsoft.sql_server/SQL-PROD-01?tab=databases",
+      "/databases/microsoft.sql_server/SQL-PROD-01/backups",
     );
   });
 
@@ -97,7 +116,7 @@ describe("OverviewScreen", () => {
     );
     expect(within(pipelines).getByRole("link", { name: "OrderExport" })).toHaveAttribute(
       "href",
-      "/metrics/databases/microsoft.sql_server/SQL-PROD-01?tab=jobs",
+      "/databases/microsoft.sql_server/SQL-PROD-01/jobs",
     );
     const collectors = screen.getByRole("region", { name: "Collector health" });
     expect(within(collectors).getAllByRole("row")[1]).toHaveTextContent("Built-in");
@@ -115,21 +134,22 @@ describe("OverviewScreen", () => {
     expect(within(collectors).getByText("Offline")).toHaveClass("ov-pill", "bad");
   });
 
-  it("OverviewScreen_Figures_OpenTheirDetails", async () => {
+  it("OverviewScreen_Figures_OpenTheWorstThingWhenRedOrTheirListWhenFine", async () => {
     renderOverview();
 
     const figures = await screen.findByRole("region", { name: "Figures" });
     await within(figures).findByText("1.24M");
     const opens = (name: string) => within(figures).getByRole("link", { name }).getAttribute("href");
 
-    expect(opens("Services healthy")).toBe("/resources/services");
-    expect(opens("Hosts online")).toBe("/resources/hosts");
-    expect(opens("Database instances")).toBe("/resources/databases");
-    expect(opens("Request volume")).toBe("/traces");
-    expect(opens("Error rate")).toBe("/traces?show=failed");
-    expect(opens("Open alerts")).toBe("/alerts");
-    // Five runs failed in the fixture, so the tile opens the failing jobs.
-    expect(opens("Jobs succeeded")).toBe("/jobs?status=failing");
+    // A red or amber figure opens the worst thing the server names behind it, never a list (ADR 0058).
+    expect(opens("Services healthy")).toBe("/services/payments-gateway?environment=production");
+    expect(opens("Hosts online")).toBe("/hosts/branch-01");
+    expect(opens("Database instances")).toBe("/databases");
+    expect(opens("Request volume")).toBe("/explore/traces");
+    expect(opens("Error rate")).toBe("/services/payments-gateway?environment=production");
+    expect(opens("Open alerts")).toBe("/services/checkout?environment=production");
+    // Five runs failed in the fixture, so the tile opens the job that failed.
+    expect(opens("Jobs succeeded")).toBe("/jobs/job-customersync");
     expect(opens("Availability")).toBe("/alerts");
   });
 
@@ -145,14 +165,66 @@ describe("OverviewScreen", () => {
         .getAttribute("href");
 
     expect(opens("Needs attention")).toBe("/alerts");
-    expect(opens("Request activity")).toBe("/traces");
-    expect(opens("Telemetry ingestion")).toBe("/logs");
-    expect(opens("Applications")).toBe("/resources/services");
-    expect(opens("Infrastructure")).toBe("/resources/hosts");
-    expect(opens("SQL Server databases")).toBe("/resources/databases");
+    expect(opens("Request activity")).toBe("/explore/traces");
+    expect(opens("Telemetry ingestion")).toBe("/explore/logs");
+    expect(opens("Applications")).toBe("/services");
+    expect(opens("Infrastructure")).toBe("/hosts");
+    expect(opens("SQL Server databases")).toBe("/databases");
     expect(opens("Pipeline executions")).toBe("/jobs");
-    expect(opens("Host resource trends")).toBe("/resources/hosts");
+    expect(opens("Host resource trends")).toBe("/hosts");
     expect(opens("Collector health")).toBe("/settings?section=Agents");
+  });
+
+  it("OverviewScreen_Charts_EveryMomentAndBarLeadsToItsSlice", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    const points = overview.ingestion?.points ?? [];
+    render(
+      <MemoryRouter initialEntries={["/?range=24h"]}>
+        <SignedIn session={sessionWith("Admin", adminAccess)}>
+          <OverviewScreen />
+          <Where />
+        </SignedIn>
+      </MemoryRouter>,
+    );
+    await screen.findByText("1.24M");
+
+    // Each bar of the ingestion is a link to the logs of its step; each signal in the legend opens its own tab.
+    const ingestion = screen.getByRole("region", { name: "Telemetry ingestion" });
+    const bars = within(ingestion).getAllByRole("link", { name: /Click to read the logs of this step$/ });
+    expect(bars).toHaveLength(points.length);
+    expect(bars[0]?.getAttribute("href")?.startsWith("/explore/logs?")).toBe(true);
+    expect(queryOf(bars[0]?.getAttribute("href") ?? null).get("from")).toBe(points[0]?.at);
+    expect(queryOf(bars[0]?.getAttribute("href") ?? null).get("to")).toBe(points[1]?.at);
+    expect(within(ingestion).getByRole("link", { name: /^Spans/ })).toHaveAttribute(
+      "href",
+      "/explore/traces?range=24h",
+    );
+    expect(within(ingestion).getByRole("link", { name: /^Metric points/ })).toHaveAttribute(
+      "href",
+      "/explore/metrics?range=24h",
+    );
+    expectNoDeadMarks(ingestion);
+
+    // A moment of the hosts' trends lists the hosts of that step; the keyboard reads it and Enter opens it.
+    const hosts = screen.getByRole("region", { name: "Host resource trends" });
+    expectNoDeadMarks(hosts);
+    within(hosts).getByRole("application").focus();
+    await userEvent.setup().keyboard("{Home}");
+    expect(within(hosts).getByRole("status")).toHaveTextContent("Click to list the hosts of this step");
+
+    // A moment of the request activity lists the requests of that step.
+    const activity = screen.getByRole("region", { name: "Request activity" });
+    expectNoDeadMarks(activity);
+    within(activity).getByRole("application").focus();
+    await userEvent.setup().keyboard("{Home}{Enter}");
+    const address = screen.getByRole("status", { name: "Address" }).textContent ?? "";
+    expect(address.startsWith("/explore/traces?")).toBe(true);
+    expect(queryOf(address).get("from")).toBe(overview.activity?.points[0]?.at);
+    expect(queryOf(address).get("range")).toBeNull();
+
+    // A click on a chart opens its moment, not the panel's screen over the whole range.
+    await userEvent.setup().click(within(hosts).getByRole("application"));
+    expect(screen.getByRole("status", { name: "Address" }).textContent).toMatch(/^\/hosts\?from=/);
   });
 
   it("OverviewScreen_Collectors_EachRowOpensTheAgents", async () => {
@@ -283,11 +355,25 @@ describe("OverviewScreen", () => {
     expect(await screen.findByText("Editing")).toBeInTheDocument();
     expect(screen.getByText("Only Admins can edit · Save applies it for everyone")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Close" })).toBeDisabled();
+    // Leaving through the trail would lose the changes, so while editing Overview is only a word.
+    expect(within(trail()).queryByRole("link", { name: "Overview" })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Cancel" }));
 
     expect(screen.queryByText("Editing")).not.toBeInTheDocument();
   });
+
+  it.each(["topology", "dataFlow"])(
+    "OverviewScreen_Expanded_%s_OverviewInTheTrailGoesBackInTheSameRange",
+    async (tile) => {
+      localStorage.setItem("veyra.view", "advanced");
+      renderOverview(`/?expand=${tile}&range=1h`);
+
+      // The trail's Overview is a link to the board, as Close is (VEY-169).
+      const link = await within(trail()).findByRole("link", { name: "Overview" });
+      expect(link).toHaveAttribute("href", "/?range=1h");
+    },
+  );
 
   it("OverviewScreen_ExpandedDataFlow_ShowsTheFlowWithItsTools", async () => {
     localStorage.setItem("veyra.view", "advanced");
@@ -340,7 +426,22 @@ describe("OverviewScreen and teams (ADR 0047)", () => {
     expect(await screen.findByRole("region", { name: "Figures" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Applications" })).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Infrastructure" })).not.toBeInTheDocument();
+    expect(vi.mocked(api.overview).mock.calls.at(-1)?.[4]).not.toContain("applications");
+  });
+
+  it("OverviewScreen_ListTiles_TakeTheirRowsFromTheOverviewsOneRead", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    renderOverview();
+
+    const applications = await screen.findByRole("region", { name: "Applications" });
+    expect((await within(applications).findAllByRole("row"))[1]).toHaveTextContent("payments-gateway");
+
+    // One read answers the board (ADR 0023, VEY-173): the lists are not read again, and the rows that fit are asked.
     expect(api.resourceServices).not.toHaveBeenCalled();
+    expect(api.resourceHosts).not.toHaveBeenCalled();
+    const [, , , rows, tiles] = vi.mocked(api.overview).mock.calls.at(-1) ?? [];
+    expect(tiles).toEqual(expect.arrayContaining(["applications", "infrastructure"]));
+    expect(rows).toMatchObject({ services: expect.any(Number), hosts: expect.any(Number) });
   });
 });
 
@@ -361,6 +462,59 @@ describe("OverviewScreen tiles (ADR 0046)", () => {
       "infrastructure",
       "databases",
     ]);
+  });
+
+  it("OverviewScreen_FirstLoad_NeverDrawsVeyrasBoardBeforeThePersons (VEY-171)", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    let answer: (layout: ReturnType<typeof overviewLayout>) => void = () => {};
+    vi.mocked(api.overviewLayout).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const { container } = renderOverview();
+
+    // Until the person's board is known, no board is drawn and nothing is read for one.
+    expect(screen.getByRole("status")).toHaveTextContent("Opening the overview…");
+    expect(container.querySelector(".ov-board")).toBeNull();
+    expect(api.overview).not.toHaveBeenCalled();
+
+    await act(async () => answer(overviewLayout([{ tile: "pipelines", size: "small" }], "own")));
+
+    expect(await screen.findByRole("region", { name: "Pipeline executions" })).toBeInTheDocument();
+    expect(vi.mocked(api.overview).mock.calls.map((call) => call[4])).toEqual([["pipelines"]]);
+  });
+
+  it("OverviewScreen_LaterLoad_DrawsTheRememberedBoardAtOnce (VEY-171)", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    const own = overviewLayout([{ tile: "pipelines", size: "small" }], "own");
+    vi.mocked(api.overviewLayout).mockResolvedValue(own);
+    const first = renderOverview();
+    expect(await screen.findByRole("region", { name: "Pipeline executions" })).toBeInTheDocument();
+    first.unmount();
+    vi.mocked(api.overview).mockClear();
+    vi.mocked(api.overviewLayout).mockReturnValue(new Promise(() => {}));
+
+    renderOverview();
+
+    // The board kept from the last visit reads at once, without waiting for the server's copy.
+    expect(await screen.findByRole("region", { name: "Pipeline executions" })).toBeInTheDocument();
+    expect(vi.mocked(api.overview).mock.calls.map((call) => call[4])).toEqual([["pipelines"]]);
+  });
+
+  it("OverviewScreen_FirstReads_ShowTheBoardOnlyOnceTheyAnswer (VEY-171)", async () => {
+    let answer: (value: typeof overview) => void = () => {};
+    vi.mocked(api.overview).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const { container } = renderOverview();
+
+    // The board is laid out out of sight, so nothing moves when its parts arrive one by one.
+    await vi.waitFor(() => expect(container.querySelector(".ov-board")).not.toBeNull());
+    const board = container.querySelector(".ov-board");
+    expect(board).toHaveAttribute("data-waiting", "true");
+    expect(board).toHaveAttribute("aria-hidden", "true");
+    expect(screen.getByRole("status")).toHaveTextContent("Reading the overview…");
+
+    await act(async () => answer(overview));
+
+    await vi.waitFor(() => expect(board).not.toHaveAttribute("data-waiting"));
+    expect(board).not.toHaveAttribute("aria-hidden");
+    expect(screen.queryByText("Reading the overview…")).toBeNull();
   });
 
   it("OverviewScreen_Advanced_ShowsThePersonsOwnBoardAtItsSizes", async () => {
@@ -508,9 +662,9 @@ describe("OverviewScreen tiles (ADR 0046)", () => {
       pipelines: [],
       collectors: [],
       databases: { items: [], total: 0 },
+      applications: { ...servicesList, items: [], total: 0 },
+      infrastructure: { ...hostsList, items: [], total: 0 },
     });
-    vi.mocked(api.resourceServices).mockResolvedValue({ ...servicesList, items: [], total: 0 });
-    vi.mocked(api.resourceHosts).mockResolvedValue({ ...hostsList, items: [], total: 0 });
     const { container } = renderOverview();
 
     await screen.findByText("1.24M");

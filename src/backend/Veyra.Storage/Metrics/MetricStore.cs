@@ -59,6 +59,24 @@ internal sealed partial class MetricStore(
 
     private static readonly TimeSpan _hour = TimeSpan.FromHours(1);
 
+    // How long the list of blocks is shared between reads (VEY-172): the Overview, the resource lists, and the map ask
+    // it within the same second, so it is read once for them all. A new series drops it, so a new block shows at once.
+    private static readonly TimeSpan _blocksKeptFor = TimeSpan.FromSeconds(10);
+
+    // How far before now a window may end and still be answered from the shared list: a browser's clock runs a little
+    // apart from the server's, so "now" arrives a moment early. Blocks first seen after the window are left out.
+    private static readonly TimeSpan _blocksNowSlack = TimeSpan.FromMinutes(1);
+
+    private static readonly AlertBlockKind[] _everyKind = Enum.GetValues<AlertBlockKind>();
+
+    private readonly RecentAnswer<IReadOnlyList<MetricBlockSeen>> _recentBlocks = new(clock, _blocksKeptFor);
+
+    private readonly Lock _pastBlocksGate = new();
+
+    // The blocks of the last window of the past asked for, shared the same way (VEY-174): an Overview over a chosen
+    // range asks for several kinds with the same end. One slot is enough, as a screen asks for one range at a time.
+    private PastBlocks? _pastBlocks;
+
     // The point rate covers this much time.
     private static readonly TimeSpan _rateWindow = TimeSpan.FromMinutes(5);
 
@@ -393,6 +411,57 @@ internal sealed partial class MetricStore(
             return [];
         }
 
+        // A window of the past is read as it was then, once for every kind with that end (VEY-174); a window ending now
+        // shares one read of every block (VEY-172).
+        if (firstSeenBefore < clock.GetUtcNow() - _blocksNowSlack)
+        {
+            var then = await PastBlocksEndingAt(firstSeenBefore).GetAsync(
+                shared => ReadBlocksAsync(_everyKind, firstSeenBefore, shared),
+                cancellationToken);
+
+            return [.. then.Where(block => kinds.Contains(block.Block.Kind))];
+        }
+
+        var every = await _recentBlocks.GetAsync(
+            shared => ReadBlocksAsync(_everyKind, firstSeenBefore: null, shared),
+            cancellationToken);
+
+        return [.. every.Where(block => kinds.Contains(block.Block.Kind) && block.FirstSeen < firstSeenBefore)];
+    }
+
+    /// <summary>
+    /// The shared answer for a window of the past that ends at <paramref name="end"/>: the one kept, when it is for the
+    /// same end, or a new one in its place.
+    /// </summary>
+    /// <param name="end">The end of the window.</param>
+    /// <returns>The shared answer.</returns>
+    private RecentAnswer<IReadOnlyList<MetricBlockSeen>> PastBlocksEndingAt(DateTimeOffset end)
+    {
+        lock (_pastBlocksGate)
+        {
+            if (_pastBlocks is null || _pastBlocks.End != end)
+            {
+                _pastBlocks = new PastBlocks(
+                    end,
+                    new RecentAnswer<IReadOnlyList<MetricBlockSeen>>(clock, _blocksKeptFor));
+            }
+
+            return _pastBlocks.Answer;
+        }
+    }
+
+    /// <summary>
+    /// Reads the blocks of some kinds from the series.
+    /// </summary>
+    /// <param name="kinds">The kinds of block.</param>
+    /// <param name="firstSeenBefore">Only series first seen before this time; null for every series.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>One entry per block, and per host for a container.</returns>
+    private async Task<IReadOnlyList<MetricBlockSeen>> ReadBlocksAsync(
+        IReadOnlyList<AlertBlockKind> kinds,
+        DateTimeOffset? firstSeenBefore,
+        CancellationToken cancellationToken)
+    {
         await using var command = CreateBlocksCommand(kinds, firstSeenBefore);
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         command.Connection = connection;
@@ -426,11 +495,11 @@ internal sealed partial class MetricStore(
     /// are those of the block's most recently seen series, such as its operating system or image.
     /// </remarks>
     /// <param name="kinds">The kinds of block.</param>
-    /// <param name="firstSeenBefore">Only blocks whose first series arrived before this time.</param>
+    /// <param name="firstSeenBefore">Only series first seen before this time; null for every series.</param>
     /// <returns>The command, without a connection, which the caller disposes.</returns>
     internal static NpgsqlCommand CreateBlocksCommand(
         IReadOnlyList<AlertBlockKind> kinds,
-        DateTimeOffset firstSeenBefore)
+        DateTimeOffset? firstSeenBefore)
     {
         ArgumentNullException.ThrowIfNull(kinds);
 
@@ -443,12 +512,12 @@ internal sealed partial class MetricStore(
                    (array_agg(resource_attributes::text ORDER BY last_seen DESC, id DESC))[1],
                    min(first_seen), max(last_seen)
             FROM storage.metric_series
-            WHERE block_kind = ANY($1) AND first_seen < $2
+            WHERE block_kind = ANY($1) AND ($2::timestamptz IS NULL OR first_seen < $2)
             GROUP BY 1, 2, 3, 4
             ORDER BY 1, 2, 3, 4
             """);
         command.Parameters.AddWithValue(kinds.Select(kind => (short)kind).ToArray());
-        command.Parameters.AddWithValue(firstSeenBefore);
+        command.Parameters.AddWithValue(NpgsqlDbType.TimestampTz, (object?)firstSeenBefore ?? DBNull.Value);
 
         return command;
     }
@@ -487,11 +556,17 @@ internal sealed partial class MetricStore(
 
     /// <summary>
     /// Forgets every cached series ID and the cached count. Retention calls it after deleting series, so the next
-    /// point of such a series creates it again instead of pointing at a deleted ID.
+    /// point of such a series creates it again instead of pointing at a deleted ID, and the blocks are listed anew.
     /// </summary>
     public void ClearSeriesCache()
     {
         _known.Clear();
+        _recentBlocks.Forget();
+
+        lock (_pastBlocksGate)
+        {
+            _pastBlocks = null;
+        }
 
         lock (_limitLock)
         {
@@ -548,6 +623,9 @@ internal sealed partial class MetricStore(
 
             var id = await InsertSeriesAsync(connection, points[index], hashes[index], now, cancellationToken);
             _known[key] = new CachedSeries(id, now);
+
+            // A new series may be a new block, which the lists show at once rather than when the shared read runs out.
+            _recentBlocks.Forget();
         }
     }
 
@@ -733,6 +811,11 @@ internal sealed partial class MetricStore(
     private partial void LogDroppedAtLimit(int count, int limit, string names);
 
     private sealed record CachedSeries(long Id, DateTimeOffset LastSeen);
+
+    /// <summary>The shared list of blocks for a window of the past, and the end of that window.</summary>
+    /// <param name="End">The end of the window.</param>
+    /// <param name="Answer">The shared answer.</param>
+    private sealed record PastBlocks(DateTimeOffset End, RecentAnswer<IReadOnlyList<MetricBlockSeen>> Answer);
 
     /// <summary>
     /// One segment's rows: per series and bucket the number of points, the number and sum of their values, the bucket's

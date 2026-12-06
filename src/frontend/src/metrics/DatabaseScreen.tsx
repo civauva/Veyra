@@ -1,22 +1,23 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 
 import { useShell } from "../app/shellContext";
-import { useParams, useSearchParams } from "react-router";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
+
+import { OwnPageOnly, PageRoot, usePageParams } from "../ui/embedded";
 
 import { api } from "../api/client";
-import type { AlertListItem, BlockHealth, ChartLine, DatabaseMetrics, DatabasePart, HiddenRows } from "../api/types";
+import type { AlertListItem, BlockHealth, DatabaseMetrics, DatabasePart, HiddenRows } from "../api/types";
 import { engineName } from "../alerts/ruleWords";
 import { ScreenBar } from "../ui/ScreenBar";
+import { DataTable, TimeChart, type Lead, type TableColumn } from "../ui/instruments";
+import { pulseOnce } from "../ui/useHashPulse";
 import { useViewMode } from "../ui/ViewToggle";
 import { HiddenPanels, PanelsToggle, useEmptyPanels } from "../session/EmptyPanels";
 import { BlockPage } from "./BlockPage";
 import { BlockStatus } from "./BlockStatus";
-import { LineChart } from "./LineChart";
-import { DatabaseIcon } from "./MetricCards";
 import { formatAgo, formatAmount, formatRate, formatSeconds, formatSpan } from "./metricFormat";
 import { parentCrumbs, rangeOf, rangeWords, withRange } from "./metricRange";
 import { RangePicker } from "./RangePicker";
-import { Sparkline } from "./Sparkline";
 import { useMetricData } from "./useMetricData";
 import { LiveTab } from "./database/LiveTab";
 import { QueriesTab } from "./database/QueriesTab";
@@ -31,9 +32,13 @@ import { usePermissions } from "./database/usePermissions";
 import { platformNote, tabsLeftOut } from "./database/platforms";
 import { isPostgres } from "./database/postgres";
 import { PostgresDatabases, PostgresOverview } from "./database/PostgresTabs";
-import { PanelHead, TileName } from "./database/helpNames";
+import { PanelHead } from "./database/helpNames";
 import type { AreaId } from "./database/areas";
-import { databaseRowId } from "./database/drill";
+import { databaseDetailId, databaseRowId } from "./database/drill";
+import { FigureTile } from "./database/FigureTile";
+import { HashTarget, partHref } from "./database/HashTarget";
+import { areaHref, areaOfTab, liveAtHref, movedTabAddress, serverPath } from "./database/leads";
+import { seriesOf } from "./database/series";
 import { OverviewTab } from "./database/OverviewTab";
 import { ServerSwitcher } from "./database/ServerSwitcher";
 import { tabsOf, usesRange } from "./database/tabs";
@@ -41,23 +46,17 @@ import { useAreaStates } from "./database/useAreaStates";
 import { useOpenAlerts } from "./database/useOpenAlerts";
 import { ServerAlerts, SystemHidden, SystemTag, SystemToggle, useSystemShown } from "./database/SystemFilter";
 import { useWatchMachine } from "./database/useWatchMachine";
+import { WaitsArea } from "./database/WaitsArea";
 import { WatchMachine } from "./database/WatchMachine";
+import { DependenciesPanel } from "../topology/DependenciesPanel";
+import { alertState } from "../things/heroState";
+import { ThingHero, type HeroFact } from "../things/ThingHero";
 import "./database/live.css";
 import "./database/screen.css";
 import "./metrics.css";
 
 /** A backup older than this many hours reads as late, as the backup-age rule's default caution. */
 const lateBackupHours = 26;
-
-/** The wait categories' colours, in the order the server reports them, largest first. */
-const waitColors = [
-  "var(--accent)",
-  "var(--error-fg)",
-  "var(--ok-fg)",
-  "var(--metric-violet)",
-  "var(--warning-fg)",
-  "var(--faint)",
-];
 
 /**
  * One database server over the chosen range (ADR 0018). It opens on its Overview, each area as weather from the
@@ -69,7 +68,7 @@ const waitColors = [
  */
 export function DatabaseScreen() {
   const { trailParents } = useShell();
-  const { engine = "", server = "" } = useParams();
+  const { engine = "", server = "", area } = usePageParams();
   const [params, setParams] = useSearchParams();
   const range = rangeOf(params);
   const [mode, setMode] = useViewMode();
@@ -82,12 +81,21 @@ export function DatabaseScreen() {
   const machine = useWatchMachine(postgres ? "" : server);
   const permissions = usePermissions(engine, server, postgres);
   const leftOut = tabsLeftOut(permissions?.platform);
-  const tabs = tabsOf(engine, advanced).filter((one) => postgres || !leftOut?.tabs.includes(one.id));
+  const tabs = tabsOf(engine).filter((one) => postgres || !leftOut?.tabs.includes(one.id));
   const first = tabs[0]?.id ?? "overview";
-  const tab = tabs.find((one) => one.id === params.get("tab"))?.id ?? first;
+  // A tab is the address's area (ADR 0058), as in Console. Storage, Console's name for the area that holds each
+  // database's details, is the Databases tab here, so its links open here too. Links older than areas name a tab as
+  // `?tab=`, read until the address moves to the area's own.
+  const asked = params.get("tab") ?? (area === "storage" ? "databases" : area);
+  const navigate = useNavigate();
+  const { hash } = useLocation();
+  const moved = movedTabAddress(engine, server, area, params, hash, (one) => tabs.some((known) => known.id === one));
+  const tab = tabs.find((one) => one.id === asked)?.id ?? first;
   const note = platformNote(permissions?.platform, tab);
   const [systemShown] = useSystemShown();
-  // The server leaves out its own databases, jobs, statements, and tables unless System is on (VEY-66).
+  // The server leaves out its own databases, jobs, statements, and tables unless System is on (VEY-66). One read feeds
+  // the tiles and every chart, so it keeps the server's 180 steps: that is the most a chart asks for at any desktop
+  // width (ADR 0058, stepBounds), and measuring a chart before the read would cost a second read.
   const { data, notFound, error } = useMetricData(
     `database-${engine}-${server}-${range}`,
     (signal) => api.databaseMetrics(engine, server, range, systemShown, signal),
@@ -103,6 +111,28 @@ export function DatabaseScreen() {
     postgres || tab !== "overview",
   );
 
+  useEffect(() => {
+    if (moved) {
+      void navigate(moved, { replace: true });
+    }
+  }, [moved, navigate]);
+
+  /**
+   * Opens a tab at its own address, keeping the query, so Back returns through the tabs and a shared link opens the
+   * same one.
+   */
+  function open(next: string) {
+    const kept = new URLSearchParams(params);
+
+    kept.delete("tab");
+
+    const query = kept.toString();
+
+    void navigate(
+      `${serverPath(engine, server, next === first ? undefined : areaOfTab(next))}${query ? `?${query}` : ""}`,
+    );
+  }
+
   function go(next: Record<string, string | null>) {
     setParams(
       (current) => {
@@ -116,7 +146,7 @@ export function DatabaseScreen() {
   }
 
   return (
-    <main ref={page} className="metrics" data-panels={panels}>
+    <PageRoot ref={page} className="metrics" data-panels={panels}>
       <ScreenBar
         trail={[
           ...parentCrumbs(trailParents?.database, range, "Database servers", "metrics-databases"),
@@ -128,7 +158,6 @@ export function DatabaseScreen() {
                 health={health}
                 tab={tab}
                 range={range}
-                advanced={advanced}
                 card={data?.card ?? null}
               />
             ),
@@ -147,30 +176,29 @@ export function DatabaseScreen() {
       </ScreenBar>
       <ServerAlerts.Provider value={alerts}>
         <BlockPage kind="database" name={`${engine} ${server}`} alerts={alerts}>
-          <div className="metrics-detail-head">
-            <span className="metric-icon large database">
-              <DatabaseIcon size={26} />
-            </span>
-            <div>
-              <div className="db-title">
-                <h1>{server}</h1>
-                <ServerWeather alerts={alerts} />
-              </div>
-              <Tags engine={engine} database={data} />
-            </div>
-          </div>
-          <nav className="database-tabs" aria-label="Server views">
-            {tabs.map((one) => (
-              <button
-                key={one.id}
-                type="button"
-                aria-current={one.id === tab ? "page" : undefined}
-                onClick={() => go({ tab: one.id === first ? null : one.id })}
-              >
-                {one.label}
-              </button>
-            ))}
-          </nav>
+          <OwnPageOnly>
+            {/* The header every kind wears (VEY-192). */}
+            <ThingHero
+              kind="database"
+              name={server}
+              state={alertState(alerts, server)}
+              pin={`database::${engine} ${server}`}
+              facts={serverFacts(engine, data)}
+              actions={[{ label: "Monitoring settings", icon: "settings", to: "/settings?section=Databases" }]}
+            />
+            <nav className="database-tabs" aria-label="Server views">
+              {tabs.map((one) => (
+                <button
+                  key={one.id}
+                  type="button"
+                  aria-current={one.id === tab ? "page" : undefined}
+                  onClick={() => open(one.id)}
+                >
+                  {one.label}
+                </button>
+              ))}
+            </nav>
+          </OwnPageOnly>
           {data && (
             <BlockStatus
               kind="database"
@@ -190,7 +218,7 @@ export function DatabaseScreen() {
           <WatchMachine state={machine} />
           <PermissionNotice permissions={permissions} tab={tab} server={server} />
           {!postgres && tab === "overview" && (
-            <OverviewTab database={data} states={areaStates} range={range} onOpen={(area) => go({ tab: area })} />
+            <OverviewTab database={data} states={areaStates} range={range} onOpen={open} />
           )}
           {tab === "live" && (
             <LiveTab
@@ -203,15 +231,7 @@ export function DatabaseScreen() {
             />
           )}
           {tab === "queries" && <QueriesTab engine={engine} server={server} range={range} advanced={advanced} />}
-          {tab === "blocking" && (
-            <BlockingTab
-              engine={engine}
-              server={server}
-              range={range}
-              advanced={advanced}
-              onMoment={(at) => go({ tab: "live", at })}
-            />
-          )}
+          {tab === "blocking" && <BlockingTab engine={engine} server={server} range={range} advanced={advanced} />}
           {tab === "jobs" && <JobsTab engine={engine} server={server} advanced={advanced} blind={blind} />}
           {tab === "events" && <EventsTab engine={engine} server={server} range={range} advanced={advanced} />}
           {tab === "server" && (
@@ -223,30 +243,47 @@ export function DatabaseScreen() {
             </p>
           )}
           {data && postgres && tab === "overview" && (
-            <PostgresOverview database={data} advanced={advanced} onDatabases={() => go({ tab: "databases" })} />
+            <PostgresOverview engine={engine} server={server} database={data} advanced={advanced} />
           )}
-          {data && postgres && tab === "databases" && <PostgresDatabases database={data} advanced={advanced} />}
-          {data && tab === "waits" && (
-            <Numbers database={data} advanced={advanced} onTab={(next) => go({ tab: next, at: null })} />
+          {data && postgres && tab === "databases" && (
+            <PostgresDatabases engine={engine} server={server} database={data} advanced={advanced} />
           )}
-          {data && !postgres && (tab === "waits" || tab === "databases") && (
+          {/* Simple's Waits is the area's card in words; the figures, the sessions, and each wait type are Advanced. */}
+          {data && advanced && tab === "waits" && (
+            <Numbers engine={engine} server={server} database={data} advanced={advanced} />
+          )}
+          {!postgres && tab === "waits" && (
+            <WaitsArea engine={engine} server={server} range={range} advanced={advanced} />
+          )}
+          {data && !postgres && ((advanced && tab === "waits") || tab === "databases") && (
             <div className="metric-panels">
-              {tab === "waits" && <Waits database={data} />}
-              {tab === "waits" && <Activity database={data} />}
-              {tab === "waits" && <WaitTypes engine={engine} server={server} range={range} advanced={advanced} />}
+              {advanced && tab === "waits" && <Activity engine={engine} server={server} database={data} />}
+              {advanced && tab === "waits" && (
+                <WaitTypes engine={engine} server={server} range={range} advanced={advanced} />
+              )}
               {tab === "databases" && (
                 <Databases databases={data.databases} hidden={data.hiddenDatabases} advanced={advanced} />
               )}
-              {tab === "databases" && <StorageTab engine={engine} server={server} advanced={advanced} blind={blind} />}
+              {tab === "databases" && (
+                <StorageTab engine={engine} server={server} advanced={advanced} blind={blind} listed />
+              )}
               {tab === "databases" && (
                 <IndexesSection engine={engine} server={server} advanced={advanced} blind={blind} />
               )}
             </div>
           )}
+          {/* Who calls the server and what breaks if it fails, from traces (VEY-125). */}
+          {data && advanced && tab === "overview" && (
+            <DependenciesPanel
+              id={`database:${data.card.environment ?? ""}:${engine} ${server}`}
+              name={server}
+              environment={data.card.environment}
+            />
+          )}
         </BlockPage>
       </ServerAlerts.Provider>
       <HiddenPanels root={page} />
-    </main>
+    </PageRoot>
   );
 }
 
@@ -265,31 +302,14 @@ function healthFrom(alerts: AlertListItem[] | null): BlockHealth | null {
   return alerts[0]?.severity ?? "Ok";
 }
 
-/** The server's weather beside its name: a storm or showers and how many alerts are open; nothing when fine. */
-function ServerWeather({ alerts }: { alerts: AlertListItem[] | null }) {
-  const health = healthFrom(alerts);
-
-  if (alerts === null || alerts.length === 0 || health === null) {
-    return null;
-  }
-
-  return (
-    <span className={`db-weather ${health.toLowerCase()}`}>
-      {health === "Warning" ? "storm" : "showers"}: {alerts.length} {alerts.length === 1 ? "alert" : "alerts"} open
-    </span>
-  );
-}
-
-/** Props for {@link Tags}. */
-interface TagsProps {
-  /** The engine from the address. */
-  engine: string;
-  /** The screen's data, once loaded. */
-  database: DatabaseMetrics | null;
-}
-
-/** The engine, the environment, the machine, and how fresh the data is. */
-function Tags({ engine, database }: TagsProps) {
+/**
+ * The server's facts for its header (VEY-192): the engine, the machine, how long it has run, and its environment; how
+ * fresh the data is, for Advanced.
+ *
+ * @param engine - The engine from the address.
+ * @param database - The screen's data, once loaded.
+ */
+function serverFacts(engine: string, database: DatabaseMetrics | null): HeroFact[] {
   const card = database?.card;
   const machine = [
     card?.cpus ? `${card.cpus} CPUs` : null,
@@ -297,50 +317,61 @@ function Tags({ engine, database }: TagsProps) {
   ]
     .filter(Boolean)
     .join(" · ");
-  const tags = [
-    engineName(engine),
-    card?.environment,
-    machine || null,
-    card?.uptimeSeconds ? `up ${formatSpan(card.uptimeSeconds)}` : null,
-    card ? `last point ${formatAgo(card.lastSeen, new Date())}` : null,
-  ].filter((tag): tag is string => Boolean(tag));
 
-  return (
-    <ul className="metric-tags">
-      {tags.map((tag) => (
-        <li key={tag}>{tag}</li>
-      ))}
-    </ul>
-  );
+  return [
+    { icon: "database", text: engineName(engine) },
+    { icon: "cpu", text: machine || null },
+    { icon: "clock", text: card?.uptimeSeconds ? `Up ${formatSpan(card.uptimeSeconds)}` : null },
+    { icon: "globe", text: card?.environment },
+    { icon: "clock", text: card ? `Last point ${formatAgo(card.lastSeen, new Date())}` : null, advanced: true },
+  ];
 }
 
 /** Props for {@link Numbers}. */
 interface NumbersProps {
+  /** The engine. */
+  engine: string;
   /** The server. */
+  server: string;
+  /** The server's figures. */
   database: DatabaseMetrics;
   /** Whether the Advanced view is on. */
   advanced: boolean;
-  /**
-   * Opens another tab, where a figure leads (VEY-62).
-   *
-   * @param tab - The tab, by its name in the address.
-   */
-  onTab: (tab: string) => void;
 }
 
 /**
- * The numbers that say whether the server is fine, each with its line over the range. Blocked sessions and deadlocks
- * lead to the Blocking tab and the longest query to the Live tab, when there is something to see (VEY-62).
+ * Scrolls to the panel a heading names and pulses it (VEY-83), as a figure leads to the chart it sums up. The panel is
+ * found from its heading, since the heading's ID is the one the panel has.
+ *
+ * @param heading - The ID of the panel's heading.
  */
-function Numbers({ database, advanced, onTab }: NumbersProps) {
+function showPanel(heading: string): void {
+  const panel = document.getElementById(heading)?.closest("section");
+
+  if (!panel) {
+    return;
+  }
+
+  const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+
+  // jsdom has no scrolling, so the call is skipped there.
+  panel.scrollIntoView?.({ block: "center", behavior: still ? "auto" : "smooth" });
+  pulseOnce(panel);
+}
+
+/**
+ * The numbers that say whether the server is fine, each with its line over the range. Each leads to what it sums up
+ * (ADR 0058): blocked sessions and deadlocks to the Blocking area, the longest query and the workload to Live,
+ * connections to the sessions chart below, keeping the range. Page life has nothing behind it.
+ */
+function Numbers({ engine, server, database, advanced }: NumbersProps) {
+  const [params] = useSearchParams();
   const { card } = database;
-  const blocked = card.blocked !== null && card.blocked > 0;
-  const deadlocks = card.deadlocks !== null && card.deadlocks > 0;
-  const running = card.longestQuerySeconds !== null && card.longestQuerySeconds > 0;
+  const area = (id: string, says: string): Lead => ({ href: areaHref(engine, server, id, params), says });
 
   return (
     <section className="database-tiles" aria-label="Now">
-      <Tile
+      <FigureTile
         label="Batch requests"
         help={
           "SQL Server's Batch Requests/sec counter: batches of statements received a " +
@@ -351,8 +382,9 @@ function Numbers({ database, advanced, onTab }: NumbersProps) {
         value={formatRate(card.batchRequests)}
         unit="/s"
         line={database.requests}
+        lead={area("live", "See it live")}
       />
-      <Tile
+      <FigureTile
         label="Connections"
         help={
           "SQL Server's User Connections counter, read every 15 seconds. A steady number is " +
@@ -361,8 +393,9 @@ function Numbers({ database, advanced, onTab }: NumbersProps) {
         }
         value={whole(card.connections)}
         line={database.connections}
+        lead={{ onOpen: () => showPanel("database-activity"), says: "See them over the range" }}
       />
-      <Tile
+      <FigureTile
         label="Blocked"
         help={
           "SQL Server's Processes blocked counter: sessions waiting for a lock another " +
@@ -373,11 +406,10 @@ function Numbers({ database, advanced, onTab }: NumbersProps) {
         value={whole(card.blocked)}
         unit="sessions"
         line={database.blocked}
-        tone={blocked ? "warn" : undefined}
-        onOpen={blocked ? () => onTab("blocking") : undefined}
-        where="See it on Blocking"
+        warn={card.blocked !== null && card.blocked > 0}
+        lead={area("blocking", "See them on Blocking")}
       />
-      <Tile
+      <FigureTile
         label="Deadlocks"
         help={
           "Deadlocks in the last 15 minutes, from SQL Server's Number of Deadlocks/sec " +
@@ -387,12 +419,11 @@ function Numbers({ database, advanced, onTab }: NumbersProps) {
         value={whole(card.deadlocks)}
         unit="in 15 min"
         line={database.deadlocks}
-        tone={deadlocks ? "warn" : undefined}
-        onOpen={deadlocks ? () => onTab("blocking") : undefined}
-        where="See them on Blocking"
+        warn={card.deadlocks !== null && card.deadlocks > 0}
+        lead={area("blocking", "See them on Blocking")}
       />
       {advanced && (
-        <Tile
+        <FigureTile
           label="Page life"
           help={
             "Page life expectancy: how many seconds a data page stays in memory, from SQL " +
@@ -402,9 +433,10 @@ function Numbers({ database, advanced, onTab }: NumbersProps) {
           value={whole(card.pageLifeSeconds)}
           unit="s"
           line={database.pageLife}
+          lead={null}
         />
       )}
-      <Tile
+      <FigureTile
         label="Longest query"
         help={
           "The longest running query in any database now, from sys.dm_exec_requests, read " +
@@ -414,108 +446,17 @@ function Numbers({ database, advanced, onTab }: NumbersProps) {
         value={card.longestQuerySeconds === null ? "–" : formatClock(card.longestQuerySeconds)}
         unit={card.longestQuerySeconds !== null && card.longestQuerySeconds >= 60 ? "min" : "s"}
         line={database.longestQuery}
-        tone={card.longestQuerySeconds !== null && card.longestQuerySeconds >= 300 ? "warn" : undefined}
-        onOpen={running ? () => onTab("live") : undefined}
-        where="See it live"
+        warn={card.longestQuerySeconds !== null && card.longestQuerySeconds >= 300}
+        lead={area("live", "See it live")}
       />
     </section>
   );
 }
 
-/** Props for {@link Tile}. */
-interface TileProps {
-  /** What the number is. */
-  label: string;
-  /** What the number means, behind the question mark beside its name (VEY-60). */
-  help: string;
-  /** The number now, formatted. */
-  value: string;
-  /** The unit after it. */
-  unit?: string;
-  /** The number over the range. */
-  line: ChartLine;
-  /** `warn` when the number needs a look. */
-  tone?: "warn";
-  /** Opens where the number leads; without it, the tile is not a button. */
-  onOpen?: () => void;
-  /** Where it leads, in a few words, shown under the line. */
-  where?: string;
-}
-
-/**
- * One number with its line under it, and a question mark that explains it. A tile that leads somewhere lays a button
- * over itself, under its name's row, since a button cannot hold the question mark's, and says where (VEY-62).
- */
-function Tile({ label, help, value, unit, line, tone, onOpen, where }: TileProps) {
-  const className = ["database-tile", tone, onOpen ? "opens" : null].filter(Boolean).join(" ");
-
-  return (
-    <div className={className}>
-      <TileName name={label} help={help} />
-      <b>
-        {value}
-        {unit && <small> {unit}</small>}
-      </b>
-      <Sparkline line={line} color={tone ? "var(--warning-fg)" : "var(--accent)"} />
-      {onOpen && where && (
-        <span className="db-tile-where" aria-hidden="true">
-          {where} ›
-        </span>
-      )}
-      {onOpen && (
-        <button
-          type="button"
-          className="live-tile-open"
-          onClick={onOpen}
-          aria-label={`${label}: ${value}. ${where ?? "Open"}`}
-        >
-          <span className="live-tile-go" aria-hidden="true">
-            ›
-          </span>
-        </button>
-      )}
-    </div>
-  );
-}
-
-/** What sessions waited on, per category, over the range. Advanced only. */
-function Waits({ database }: { database: DatabaseMetrics }) {
-  return (
-    <section data-panel className="metric-panel" aria-labelledby="database-waits">
-      <PanelHead
-        id="database-waits"
-        name="Waits"
-        help={
-          "How many seconds sessions spent waiting each second, by category, from " +
-          "sys.dm_os_wait_stats, read every 15 seconds. Some waiting is normal; watch the " +
-          "category that grows. Lock means blocking, Disk I/O slow storage or too many " +
-          "reads, CPU a busy processor."
-        }
-      >
-        <span>seconds waited per second, by category</span>
-      </PanelHead>
-      {database.waits.length === 0 ? (
-        <p className="metrics-empty" data-panel-empty>
-          No waits within the range.
-        </p>
-      ) : (
-        <LineChart
-          title="Waits"
-          format={(value) => formatRate(value)}
-          series={database.waits.map((line, index) => ({
-            line,
-            color: waitColors[index % waitColors.length] ?? "var(--accent)",
-            name: line.label,
-            filled: index === 0,
-          }))}
-        />
-      )}
-    </section>
-  );
-}
-
 /** Connections, blocked sessions, and the longest query over the range. Advanced only. */
-function Activity({ database }: { database: DatabaseMetrics }) {
+function Activity({ engine, server, database }: { engine: string; server: string; database: DatabaseMetrics }) {
+  const [params] = useSearchParams();
+
   return (
     <section data-panel className="metric-panel" aria-labelledby="database-activity">
       <PanelHead
@@ -530,14 +471,19 @@ function Activity({ database }: { database: DatabaseMetrics }) {
       >
         <span>connections and blocked sessions</span>
       </PanelHead>
-      <LineChart
+      <TimeChart
         title="Sessions"
         marksPanel
+        tallest={320}
         format={(value) => whole(value)}
         series={[
-          { line: database.connections, color: "var(--accent)", name: "Connections", filled: true },
-          { line: database.blocked, color: "var(--warning-fg)", name: "Blocked" },
+          seriesOf(database.connections, "var(--accent)", { name: "Connections", filled: true }),
+          seriesOf(database.blocked, "var(--warning-fg)", { name: "Blocked" }),
         ]}
+        moment={(moment) => ({
+          href: liveAtHref(engine, server, moment.at, params),
+          says: "Click to see the sessions at that moment",
+        })}
       />
     </section>
   );
@@ -553,9 +499,57 @@ interface DatabasesProps {
   advanced: boolean;
 }
 
-/** Each database with its size and last full backup; Advanced adds growth, I/O latency, and its longest query. */
+/**
+ * Each database with its size and last full backup; Advanced adds growth, I/O latency, and its longest query. In the
+ * Advanced view a database's row opens its details below, keeping the address; in the Simple view the row is where a
+ * finding leads, and leads nowhere further (ADR 0058).
+ */
 function Databases({ databases, hidden, advanced }: DatabasesProps) {
+  const location = useLocation();
   const listed = databases;
+  const columns: TableColumn<DatabasePart>[] = [
+    {
+      key: "name",
+      title: "Name",
+      cell: (database) => (
+        <HashTarget id={databaseRowId(database.name)}>
+          {database.name}
+          {database.system && <SystemTag />}
+        </HashTarget>
+      ),
+    },
+    {
+      key: "size",
+      title: "Size",
+      cell: (database) => (database.sizeBytes === null ? "–" : formatAmount(database.sizeBytes)),
+      align: "end",
+    },
+    ...(advanced
+      ? [
+          {
+            key: "growth",
+            title: "Growth / day",
+            cell: (database: DatabasePart) =>
+              database.growthBytesPerDay === null ? "–" : `+${formatAmount(database.growthBytesPerDay)}`,
+            align: "end" as const,
+            priority: 2 as const,
+          },
+        ]
+      : []),
+    { key: "backup", title: "Last full backup", cell: (database) => <Backup database={database} /> },
+    ...(advanced
+      ? [
+          {
+            key: "latency",
+            title: "I/O latency",
+            cell: (database: DatabasePart) =>
+              database.ioLatencySeconds === null ? "–" : formatSeconds(database.ioLatencySeconds),
+            align: "end" as const,
+            priority: 3 as const,
+          },
+        ]
+      : []),
+  ];
 
   return (
     <section data-panel className="metric-panel" aria-labelledby="database-databases">
@@ -577,53 +571,21 @@ function Databases({ databases, hidden, advanced }: DatabasesProps) {
           The server reports no databases.
         </p>
       ) : (
-        <table className="route-table">
-          <thead>
-            <tr>
-              <th scope="col">Name</th>
-              <th scope="col" className="number">
-                Size
-              </th>
-              {advanced && (
-                <th scope="col" className="number">
-                  Growth / day
-                </th>
-              )}
-              <th scope="col">Last full backup</th>
-              {advanced && (
-                <th scope="col" className="number">
-                  I/O latency
-                </th>
-              )}
-            </tr>
-          </thead>
-          <tbody>
-            {listed.map((database) => (
-              <tr key={database.name} id={databaseRowId(database.name)} className="db-drill-target" tabIndex={-1}>
-                <th scope="row">
-                  {database.name}
-                  {database.system && <SystemTag />}
-                </th>
-                <td data-label="Size" className="number">
-                  {database.sizeBytes === null ? "–" : formatAmount(database.sizeBytes)}
-                </td>
-                {advanced && (
-                  <td data-label="Growth / day" className="number">
-                    {database.growthBytesPerDay === null ? "–" : `+${formatAmount(database.growthBytesPerDay)}`}
-                  </td>
-                )}
-                <td data-label="Last full backup">
-                  <Backup database={database} />
-                </td>
-                {advanced && (
-                  <td data-label="I/O latency" className="number">
-                    {database.ioLatencySeconds === null ? "–" : formatSeconds(database.ioLatencySeconds)}
-                  </td>
-                )}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <DataTable
+          label="Databases"
+          columns={columns}
+          rows={listed}
+          rowKey={(database) => database.name}
+          row={(database) =>
+            advanced
+              ? {
+                  href: partHref(location, databaseDetailId(database.name)),
+                  says: "Click to see its files, log, backups, and checks",
+                }
+              : null
+          }
+          sort={null}
+        />
       )}
       <SystemHidden hidden={hidden} noun="database" />
     </section>

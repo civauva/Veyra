@@ -7,6 +7,8 @@ import { carryTime } from "../time/carryTime";
 import { HelpTip } from "../ui/HelpTip";
 import { alertWords, edgeLabel, formatMs, formatRate, formatShare, shareTone } from "./topologyFormat";
 import { iconOf, TopologyIcon } from "./TopologyParts";
+import { exploreQuery } from "../explore/exploreAddress";
+import { termText } from "../logs/queryText";
 
 /** Props for {@link TopologySide}. */
 export interface TopologySideProps {
@@ -132,7 +134,12 @@ export function TopologySide({ map, node, focus, highlight, onHighlight, onSelec
               <Link
                 className="button topo-traces"
                 to={carryTime(
-                  `/traces?${new URLSearchParams({ service: node.name, ...(node.environment ? { environment: node.environment } : {}) })}`,
+                  exploreQuery(
+                    "traces",
+                    [termText("service", node.name), node.environment ? termText("environment", node.environment) : ""]
+                      .filter(Boolean)
+                      .join(" "),
+                  ),
                   params,
                 )}
               >

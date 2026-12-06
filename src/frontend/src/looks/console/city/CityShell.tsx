@@ -16,12 +16,14 @@ import { useCity } from "../../../city/useCity";
 import { useSession } from "../../../session/useSession";
 import { BrandMark } from "../../../ui/BrandMark";
 import { partOfVeyraWords } from "../../../ui/hidden";
+import { fromMenu } from "../../../ui/wayBack";
 import { ConsoleAccount } from "../ConsoleAccount";
 import { ConsoleEnvironment } from "../ConsoleEnvironment";
 import { ConsoleHelp, ShortcutsDialog } from "../ConsoleHelp";
 import { ConsoleIcon } from "../ConsoleIcon";
 import { typing } from "../ConsoleMenu";
 import { ConsoleSearch } from "../ConsoleSearch";
+import { SectionTabs } from "../SectionTabs";
 import { ConsoleSidebar } from "../ConsoleSidebar";
 import { ConsoleRefresh, ConsoleTime } from "../ConsoleTime";
 import { rateWords } from "../Shell";
@@ -39,14 +41,14 @@ interface CityShellProps {
 
 /** Where City files the screens of a host, a service, and a database server: under its resources, as Console does. */
 const trailParents: ShellContext["trailParents"] = {
-  host: { label: "Hosts & containers", to: "/resources/hosts" },
-  service: { label: "Services", to: "/resources/services" },
-  database: { label: "Databases", to: "/resources/databases" },
+  host: { label: "Hosts", to: "/hosts" },
+  service: { label: "Services", to: "/services" },
+  database: { label: "Databases", to: "/databases" },
 };
 
 /**
  * The City frame (VEY-153, ADR 0053): Console's variant with one top bar. On wide desktops the bar holds the brand, the
- * city, and Observe, Resources, Respond, and Manage as drop-down menus, then Console's controls: the environment, the
+ * city, and the menu's parts as drop-down menus (ADR 0058), then Console's controls: the environment, the
  * search, the time range, refresh, Live, Simple and Advanced, the open alerts, help, and the person. On smaller
  * screens a menu button opens Console's sidebar as a drawer. Under the bar, on every screen but the city itself, the
  * skyline band shows the city from the street and leads back to it.
@@ -151,13 +153,14 @@ export function CityShell({ session }: CityShellProps) {
               <ConsoleIcon name="menu" size={18} />
             </button>
           )}
-          <Link to="/" className="ct-brand">
+          <Link to="/" state={fromMenu} className="ct-brand">
             <BrandMark height={26} />
             <span className="visually-hidden">Veyra: the city</span>
           </Link>
           {wide && (
             <CityMenuBar
               session={session}
+              environment={status.environment}
               counts={counts}
               answering={status.error === null}
               version={about.version}
@@ -189,6 +192,7 @@ export function CityShell({ session }: CityShellProps) {
           {form !== "drawer" && <div ref={setViewSlot} className="cn-view-slot" />}
           <NavLink
             to="/alerts"
+            state={fromMenu}
             className="cn-icon cn-bell"
             aria-describedby={counts ? "ct-bell-description" : undefined}
           >
@@ -215,6 +219,7 @@ export function CityShell({ session }: CityShellProps) {
           />
         </header>
         {!home && <Skyline city={city.data} />}
+        <SectionTabs session={session} nav={cityNav} />
         <div ref={setBar} className="screen-bar" />
         {/* As in every look: the UTC switch starts the screen over in the other zone, as on a reload. */}
         <Outlet key={times.utc ? "utc" : "local"} context={context} />

@@ -110,6 +110,7 @@ internal static class NotificationMessages
                         ? "Job:"
                         : RuleCatalog.Find(alert.Rule)?.PartLabel ?? "Database:"),
                 "container" => ("Container:", "Host:"),
+                _ when alert.Rule == AlertRules.JobFailed => ("Service:", "Job:"),
                 _ => ("Service:", "Part:"),
             };
             var blockName = alert.Block.Kind == "database" ? Server(alert.Block.Name) : alert.Block.Name;
@@ -173,6 +174,7 @@ internal static class NotificationMessages
         AlertRules.CertificateExpiry => Days(value),
         AlertRules.NPlusOne => Count(value, "call") + " in one request",
         AlertRules.NewIssue => value >= 2 ? "came back" : "new",
+        AlertRules.JobFailed => value >= 1 ? "failed" : "succeeded",
         _ when RuleCatalog.Find(rule) is { } catalog => CatalogWords.Value(catalog, value),
         _ => Percent(value),
     };
@@ -246,6 +248,7 @@ internal static class NotificationMessages
         AlertRules.NewIssue => alert.Severity == AlertSeverity.Warning
             ? $"{alert.Subject.Name}: issue {alert.Subject.Part} came back after it was resolved"
             : $"{alert.Subject.Name}: a new issue, {alert.Subject.Part}",
+        AlertRules.JobFailed => $"{alert.Subject.Name}: job {alert.Subject.Part} failed",
         _ when RuleCatalog.Find(alert.Rule) is { } catalog => CatalogWords.Fill(
             catalog.Headline,
             Server(alert.Subject.Name),
@@ -285,6 +288,9 @@ internal static class NotificationMessages
         AlertRules.CertificateExpiry => $"The certificate of {alert.Subject.Name} is renewed, or no longer checked",
         AlertRules.NPlusOne => $"{alert.Subject.Name} no longer repeats the query: {alert.Subject.Part}",
         AlertRules.NewIssue => $"{alert.Subject.Name}: issue {alert.Subject.Part} is resolved, ignored, or a day old",
+        AlertRules.JobFailed => value >= 1
+            ? $"{alert.Subject.Name}: job {alert.Subject.Part} had no run in 30 days"
+            : $"{alert.Subject.Name}: job {alert.Subject.Part} succeeded again",
         _ when RuleCatalog.Find(alert.Rule) is { } catalog => CatalogWords.Fill(
             catalog.Recovery,
             Server(alert.Subject.Name),
@@ -330,7 +336,7 @@ internal static class NotificationMessages
             case AlertRules.DatabaseBackupAge:
                 Line(body, "Last backup:", $"{Measure(alert.Rule, alert.Value)} ago ({from})");
                 break;
-            case AlertRules.DatabaseAgentJob:
+            case AlertRules.DatabaseAgentJob or AlertRules.JobFailed:
                 Line(body, "Last run:", Measure(alert.Rule, alert.Value));
                 break;
             case AlertRules.DatabaseConnections:
@@ -377,7 +383,7 @@ internal static class NotificationMessages
         AlertRules.ContainerRestarts => "restarts",
         AlertRules.DatabaseBlocking => "sessions",
         AlertRules.DatabaseDeadlocks => "deadlocks",
-        AlertRules.DatabaseAgentJob => "failed",
+        AlertRules.DatabaseAgentJob or AlertRules.JobFailed => "failed",
         AlertRules.AgentLoss => "times",
         AlertRules.UptimeDown => "seconds",
         AlertRules.CertificateExpiry => "days",

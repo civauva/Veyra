@@ -14,7 +14,7 @@ function check(state: TopologyNode["check"]): TopologyNode {
     kind: "check",
     name: "Shop",
     label: "HTTP(S) check",
-    href: "/uptime/0195a000-0000-7000-8000-000000000001",
+    href: "/checks/0195a000-0000-7000-8000-000000000001",
     check: state,
   };
 }

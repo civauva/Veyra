@@ -25,6 +25,7 @@ const builtIn: [AlertRule, AlertDetails["block"]["kind"], string, string | null]
   ["db-connections", "database", "postgresql pg-01", null],
   ["db-wraparound", "database", "postgresql pg-01", "orders"],
   ["agent-loss", "host", "web-01", null],
+  ["job-failed", "service", "CustomerSync", "Nightly sync"],
 ];
 
 describe("ruleGuidance", () => {
@@ -53,6 +54,7 @@ describe("ruleGuidance", () => {
       "db-connections",
       "db-wraparound",
       "agent-loss",
+      "job-failed",
     ];
 
     expect(all.filter((rule) => !named.has(rule))).toEqual([]);
@@ -66,6 +68,18 @@ describe("ruleGuidance", () => {
     expect(guidance?.meaning).toMatch(/gaps/);
     expect(guidance?.steps.map((step) => step.text).join(" ")).toMatch(/memory/);
     expect(guidance?.steps.some((step) => step.script?.includes("Restart-Service veyra-agent"))).toBe(true);
+  });
+
+  it("tells what a failed job means and leads to its failed run, its trace, and its logs", () => {
+    const guidance = ruleGuidance(alertOf("job-failed", "service", "CustomerSync", "Nightly sync"));
+    const steps = guidance?.steps.map((step) => step.text).join(" ") ?? "";
+
+    expect(guidance?.meaning).toContain("Nightly sync");
+    expect(guidance?.meaning).toContain("CustomerSync");
+    expect(steps).toMatch(/Runs/);
+    expect(steps).toMatch(/trace/);
+    expect(steps).toMatch(/succeeds/);
+    expect(steps).toMatch(/no run in 30 days/);
   });
 
   it("gives the steps of the server's own engine", () => {

@@ -65,7 +65,41 @@ export function readQuery(params: URLSearchParams): Omit<AlertQuery, "environmen
     state: state === "open" || state === "resolved" ? state : "all",
     rules: params.getAll("rule").filter((rule): rule is AlertRule => (ruleOrder as string[]).includes(rule)),
     text: params.get("q") ?? "",
+    ...dayOf(params.get("day")),
   };
+}
+
+/** A picked day from the address, kept only when it is a calendar day. */
+function dayOf(value: string | null): { day?: string } {
+  if (value === null || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return {};
+  }
+
+  // A day such as 2026-13-40 matches the pattern but is not on the calendar.
+  const date = new Date(`${value}T00:00:00Z`);
+
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value) ? { day: value } : {};
+}
+
+/**
+ * A picked day in words, for its chip: the day, and how many alerts opened on it when that is known. The count is of
+ * every alert that opened that day, as its cell or bar counts them; the list below may be narrowed further, so the
+ * words say what was counted rather than how many rows follow.
+ *
+ * @param day - The calendar day, as `2026-11-10`.
+ * @param count - How many alerts opened on it, or null when not known.
+ * @returns For example `Tue, Nov 10 · 3 opened that day`.
+ */
+export function dayWords(day: string, count: number | null): string {
+  // A calendar day of the person's zone, read as UTC only to take its parts apart.
+  const words = new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+
+  return count === null ? words : `${words} · ${count} opened that day`;
 }
 
 /** The filters as address parameters, leaving out the defaults. */
@@ -86,6 +120,10 @@ export function writeQuery(query: Omit<AlertQuery, "environment">): URLSearchPar
 
   if (query.text) {
     params.set("q", query.text);
+  }
+
+  if (query.day) {
+    params.set("day", query.day);
   }
 
   return params;

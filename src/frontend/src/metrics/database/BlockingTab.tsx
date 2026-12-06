@@ -1,11 +1,13 @@
 import { api } from "../../api/client";
-import type { Deadlock, MetricRange } from "../../api/types";
+import type { BlockingEpisode, Deadlock, MetricRange } from "../../api/types";
 import { formatClockTime } from "../metricFormat";
-import { rangeWords } from "../metricRange";
+import { rangeSearch, rangeWords } from "../metricRange";
 import { useMetricData } from "../useMetricData";
 import { PanelHead } from "./helpNames";
+import { liveAtHref } from "./leads";
 import { clock, programName } from "./liveFormat";
 import { SensitiveText } from "../../ui/HiddenValue";
+import { DataTable, type TableColumn } from "../../ui/instruments";
 
 /** Props for {@link BlockingTab}. */
 export interface BlockingTabProps {
@@ -17,16 +19,76 @@ export interface BlockingTabProps {
   range: MetricRange;
   /** Whether the Advanced view is on. */
   advanced: boolean;
-  /** Opens the Live tab at a moment. */
-  onMoment: (at: string) => void;
 }
 
+/** The episodes' columns in the Simple view: when, and what happened in a sentence, which opens Live then. */
+const episodeColumns: TableColumn<BlockingEpisode>[] = [
+  { key: "start", title: "Began", sortable: false, cell: (episode) => formatClockTime(episode.start) },
+  { key: "summary", title: "What happened", sortable: false, main: true, cell: (episode) => episode.summary },
+];
+
+/** The Advanced view adds the head blocker, its statement, and how many waited how long. */
+const episodeDetailColumns: TableColumn<BlockingEpisode>[] = [
+  ...episodeColumns,
+  {
+    key: "head",
+    title: "Head blocker",
+    sortable: false,
+    priority: 2,
+    cell: (episode) => (
+      <>
+        Session {episode.head} ({episode.sleeping ? "sleeping, open transaction" : "running"})
+        <small className="live-line faint">
+          {programName(episode.program)}
+          {episode.host ? ` · ${episode.host}` : ""}
+        </small>
+      </>
+    ),
+  },
+  {
+    key: "waiting",
+    title: "Waiting at most",
+    sortable: false,
+    align: "end",
+    priority: 3,
+    cell: (episode) => episode.mostWaiting,
+  },
+  {
+    key: "longest",
+    title: "Longest wait",
+    sortable: false,
+    align: "end",
+    priority: 2,
+    cell: (episode) => (
+      <span className={`live-time ${episode.longestWaitSeconds >= 60 ? "bad" : "warn"}`}>
+        {clock(episode.longestWaitSeconds)}
+      </span>
+    ),
+  },
+  {
+    key: "statement",
+    title: "Its statement",
+    sortable: false,
+    priority: 3,
+    // The episode keeps the head blocker's text, not its query hash, so the statement cannot open its page yet.
+    cell: (episode) => (
+      <>
+        {episode.headName}
+        <small className="live-text-plain">
+          <SensitiveText value={episode.headText} />
+        </small>
+      </>
+    ),
+  },
+];
+
 /**
- * A SQL Server's Blocking tab (ADR 0020, area 5): the blocking episodes and deadlocks over the range. The Simple view
- * tells each as a sentence; the Advanced view adds the head blocker's statement and each deadlock's sessions and
- * locked resources. An episode opens the Live tab at the moment it began.
+ * A SQL Server's Blocking tab (ADR 0020, area 5): the blocking episodes and deadlocks over the range, each in the shared
+ * table (ADR 0058). The Simple view tells each as a sentence; the Advanced view adds the head blocker's statement and
+ * each deadlock's sessions, statements, and locked resources. An episode opens the Live tab at the moment it began, a
+ * deadlock at the moment it happened, keeping the range.
  */
-export function BlockingTab({ engine, server, range, advanced, onMoment }: BlockingTabProps) {
+export function BlockingTab({ engine, server, range, advanced }: BlockingTabProps) {
   const { data, error } = useMetricData(`blocking-${engine}-${server}-${range}`, (signal) =>
     api.databaseBlocking(engine, server, range, signal),
   );
@@ -40,6 +102,10 @@ export function BlockingTab({ engine, server, range, advanced, onMoment }: Block
       <p className="metrics-empty">Reading blocking…</p>
     );
   }
+
+  // The tab is given its range; Live opens with the same one.
+  const current = new URLSearchParams(rangeSearch(range));
+  const liveAt = (at: string) => liveAtHref(engine, server, at, current);
 
   return (
     <div className="metric-panels">
@@ -56,37 +122,15 @@ export function BlockingTab({ engine, server, range, advanced, onMoment }: Block
         >
           <span>{rangeWords(range, "over")}</span>
         </PanelHead>
-        {data.episodes.length === 0 ? (
-          <p className="metrics-empty">Nothing waited for anything {rangeWords(range, "over")}.</p>
-        ) : (
-          <ul className="live-findings">
-            {data.episodes.map((episode) => (
-              <li
-                key={`${episode.start}-${episode.head}`}
-                className={`live-finding ${episode.longestWaitSeconds >= 60 ? "warning" : "caution"}`}
-              >
-                <i aria-hidden="true" />
-                <div>
-                  <b>
-                    {formatClockTime(episode.start)} · {episode.summary}
-                  </b>
-                  {advanced && (
-                    <p>
-                      Session {episode.head} ({episode.sleeping ? "sleeping, open transaction" : "running"}) ·{" "}
-                      {episode.mostWaiting} waiting at most · longest {clock(episode.longestWaitSeconds)} ·{" "}
-                      <SensitiveText value={episode.headText}>
-                        <code className="live-text">{episode.headText}</code>
-                      </SensitiveText>
-                    </p>
-                  )}
-                  <button type="button" className="link-button" onClick={() => onMoment(episode.start)}>
-                    See it in the Live tab ›
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
+        <DataTable
+          label="Blocking episodes"
+          columns={advanced ? episodeDetailColumns : episodeColumns}
+          rows={data.episodes}
+          rowKey={(episode) => `${episode.start}-${episode.head}`}
+          row={(episode) => ({ href: liveAt(episode.start), says: "Click to see the sessions at that moment" })}
+          sort={null}
+          empty={`Nothing waited for anything ${rangeWords(range, "over")}.`}
+        />
       </section>
 
       <section id="blocking-deadlocks-part" className="metric-panel" aria-labelledby="blocking-deadlocks" tabIndex={-1}>
@@ -97,68 +141,92 @@ export function BlockingTab({ engine, server, range, advanced, onMoment }: Block
             "Deadlocks recorded by SQL Server's built-in system_health session, read every " +
             "minute. Two sessions each waited for the other, so SQL Server ended one, the " +
             "victim, whose application got error 1205. The same pair again and again usually " +
-            "needs an index or the same order of access in both."
+            "needs an index or the same order of access in both. Each opens the Live tab at its moment."
           }
         >
           <span>from SQL Server&apos;s system_health session</span>
         </PanelHead>
-        {data.deadlocks.length === 0 ? (
-          <p className="metrics-empty">No deadlock {rangeWords(range, "over")}.</p>
-        ) : (
-          <ul className="live-findings">
-            {data.deadlocks.map((deadlock) => (
-              <DeadlockItem key={deadlock.key} deadlock={deadlock} advanced={advanced} />
-            ))}
-          </ul>
-        )}
+        <DataTable
+          label="Deadlocks"
+          columns={deadlockColumns(advanced)}
+          rows={data.deadlocks}
+          rowKey={(deadlock) => deadlock.key}
+          row={(deadlock) => ({ href: liveAt(deadlock.at), says: "Click to see the sessions at that moment" })}
+          sort={null}
+          empty={`No deadlock ${rangeWords(range, "over")}.`}
+        />
       </section>
     </div>
   );
 }
 
-/** One deadlock: its sentence, and in the Advanced view its sessions and resources side by side. */
-function DeadlockItem({ deadlock, advanced }: { deadlock: Deadlock; advanced: boolean }) {
-  return (
-    <li className="live-finding warning">
-      <i aria-hidden="true" />
-      <div>
-        <b>
-          {formatClockTime(deadlock.at)} · {deadlock.summary}
-        </b>
-        <div className="deadlock-graph">
+/**
+ * The deadlocks' columns: when, what happened, and its sessions, the victim marked; the Advanced view adds each
+ * session's login, database, lock, and statement, and the locked resources.
+ *
+ * @param advanced - Whether the Advanced view is on.
+ * @returns The columns.
+ */
+function deadlockColumns(advanced: boolean): TableColumn<Deadlock>[] {
+  const columns: TableColumn<Deadlock>[] = [
+    { key: "at", title: "When", sortable: false, cell: (deadlock) => formatClockTime(deadlock.at) },
+    { key: "summary", title: "What happened", sortable: false, main: true, cell: (deadlock) => deadlock.summary },
+    {
+      key: "sessions",
+      title: "Sessions",
+      sortable: false,
+      priority: 2,
+      cell: (deadlock) => (
+        <ul className="deadlock-sessions">
           {deadlock.processes.map((process) => (
-            <div key={process.id} className={`live-link-card ${process.victim ? "head" : ""}`}>
+            <li key={process.id} className={process.victim ? "victim" : undefined}>
               <b>
                 {programName(process.program)}
                 {process.victim ? " · ended by SQL Server" : ""}
               </b>
-              <small>
+              <small className="live-line faint">
                 {process.host} · session {process.session}
-                {advanced ? ` · ${process.login} · ${process.database}` : ""}
+                {advanced ? ` · ${process.login} · ${process.database} · waited for ${process.waits}` : ""}
               </small>
-              <span>{process.name}</span>
-              {advanced && <small className="mono">waited for {process.waits}</small>}
+              <span className="live-line">{process.name}</span>
+              {/* A deadlock keeps each statement's text, not its query hash, so it cannot open its page yet. */}
               {advanced && (
-                <SensitiveText value={process.text}>
-                  <code className="live-text">{process.text}</code>
-                </SensitiveText>
+                <small className="live-text-plain">
+                  <SensitiveText value={process.text} />
+                </small>
               )}
-            </div>
+            </li>
           ))}
-        </div>
-        {advanced && deadlock.resources.length > 0 && (
-          <ul className="deadlock-resources">
-            {deadlock.resources.map((resource, index) => (
-              <li key={index}>
-                <b>
-                  {resource.kind} {resource.target}
-                </b>{" "}
+        </ul>
+      ),
+    },
+  ];
+
+  if (!advanced) {
+    return columns;
+  }
+
+  return [
+    ...columns,
+    {
+      key: "resources",
+      title: "Locked",
+      sortable: false,
+      priority: 3,
+      cell: (deadlock) => (
+        <ul className="deadlock-sessions">
+          {deadlock.resources.map((resource, index) => (
+            <li key={index}>
+              <b>
+                {resource.kind} {resource.target}
+              </b>
+              <small className="live-line faint">
                 held by {resource.holders.join(", ") || "–"}; wanted by {resource.waiters.join(", ") || "–"}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </li>
-  );
+              </small>
+            </li>
+          ))}
+        </ul>
+      ),
+    },
+  ];
 }

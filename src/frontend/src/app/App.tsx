@@ -4,10 +4,14 @@ import { Navigate, Route, Routes } from "react-router";
 import { SetupScreen } from "../auth/SetupScreen";
 import { SignInScreen } from "../auth/SignInScreen";
 import { useSession } from "../session/useSession";
-import { mayOpen, navFor, screenOf } from "./look";
+import { mayOpen, navFor, screenOf, titleIn } from "./look";
 import { currentLook } from "./looks";
 import { PreviewBanner } from "./PreviewBanner";
+import { useShell } from "./shellContext";
 import { routes } from "./routes";
+import { BusyBox } from "../ui/BusyBox";
+import { useFollowWay, useNameWay } from "../ui/wayBack";
+import { Moved, movedRoutes } from "./moved";
 
 /**
  * The root of the Veyra UI. Which screens exist depends on the session: first-run setup, sign-in, or the app itself.
@@ -20,7 +24,7 @@ export function App() {
 
   switch (state.status) {
     case "loading":
-      return <p className="app-loading">Loading…</p>;
+      return <BusyBox message="Opening Veyra…" />;
 
     case "error":
       return (
@@ -49,18 +53,25 @@ export function App() {
       return (
         <>
           {state.session.previewBy && <PreviewBanner session={state.session} />}
+          <FollowWay />
           <Routes key={who}>
             <Route element={<look.Shell session={state.session} />}>
               {/* Routes whose area the person may not open are left out, so their paths fall through (ADR 0047). */}
               {open.map((route) => {
                 const Screen = screenOf(look, route);
 
+                const name = titleIn(look, route);
+
                 return route.path === "/" ? (
-                  <Route key={route.id} index element={<Opened screen={Screen} />} />
+                  <Route key={route.id} index element={<Opened screen={Screen} name={name} />} />
                 ) : (
-                  <Route key={route.id} path={route.path} element={<Opened screen={Screen} />} />
+                  <Route key={route.id} path={route.path} element={<Opened screen={Screen} name={name} />} />
                 );
               })}
+              {/* Addresses ADR 0058 moved still arrive, from bookmarks and older links. */}
+              {movedRoutes.map((moved) => (
+                <Route key={moved.from} path={moved.from} element={<Moved to={moved.to} />} />
+              ))}
               <Route path="*" element={landing ? <Navigate to={landing} replace /> : <NothingOpen />} />
             </Route>
           </Routes>
@@ -83,14 +94,35 @@ function NothingOpen() {
 }
 
 /**
+ * Follows the browser's history for the way back (ADR 0058). It sits beside the screens, so redirects are followed too,
+ * and steps before a screen names where the person is.
+ */
+function FollowWay() {
+  useFollowWay();
+
+  return null;
+}
+
+/**
  * A screen inside the look's shell. Screens other than the home load their code when first opened (VEY-119); until it
- * arrives, the shell stays and the screen's place says it is opening.
+ * arrives, the shell stays and the screen's place says it is opening. Until the environment is known, the screen waits,
+ * so it reads once, for the right environment (VEY-171).
  *
  * @param props.screen - The screen to show.
+ * @param props.name - The menu's name for it, for the next screen's way back when its own trail gives none.
  */
-function Opened({ screen: Screen }: { screen: ComponentType }) {
+function Opened({ screen: Screen, name }: { screen: ComponentType; name: string }) {
+  const { status } = useShell();
+
+  useNameWay(name, true);
+
+  // A screen reads for the environment it shows, so it waits until that is known and reads once (VEY-171).
+  if (!status.settled) {
+    return <BusyBox message="Opening Veyra…" />;
+  }
+
   return (
-    <Suspense fallback={<p className="app-loading">Opening…</p>}>
+    <Suspense fallback={<BusyBox message="Opening the screen…" />}>
       <Screen />
     </Suspense>
   );

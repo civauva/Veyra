@@ -1,7 +1,10 @@
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 
 import type { LogEntry, TraceSpan } from "../api/types";
+import { exploreWith } from "../explore/exploreAddress";
+import { termText } from "../logs/queryText";
+import { carryTime } from "../time/carryTime";
 import { HelpTip } from "../ui/HelpTip";
 import { formatTime } from "../logs/format";
 import { SeverityBadge } from "../logs/SeverityBadge";
@@ -25,17 +28,38 @@ interface SpanPanelProps {
   traceDurationMs: number;
   /** The log records of this span; null while they load. */
   logs: LogEntry[] | null;
+  /** The page of the service that sent the span. */
+  serviceLink: string;
+  /** The page of the host it ran on, or null when the span names none. */
+  hostLink: string | null;
+  /** The page of the route a server span answered, listing the requests like it, or null. */
+  routeLink: string | null;
+  /** Where an attribute's value leads: the logs that carry it (ADR 0058), or null for a value the person's teams hide. */
+  lead: (key: string, value: string) => string | null;
   /** Closes the panel. */
   onClose: () => void;
 }
 
 /**
  * The selected span: its service, kind, and status, what share of the trace it took, its exception with the stack,
- * its attributes, its events, its log records, and links to similar traces and the service's metrics. On phones it
- * opens as a sheet from the bottom.
+ * its attributes, its events, its log records, and links to similar traces, the requests like it, and the service's
+ * page. Its service and host open their pages, and an attribute's value opens the logs that carry it (ADR 0058). On
+ * phones it opens as a sheet from the bottom.
  */
-export function SpanPanel({ span, traceId, traceStart, traceDurationMs, logs, onClose }: SpanPanelProps) {
+export function SpanPanel({
+  span,
+  traceId,
+  traceStart,
+  traceDurationMs,
+  logs,
+  serviceLink,
+  hostLink,
+  routeLink,
+  lead,
+  onClose,
+}: SpanPanelProps) {
   const [mode] = useViewMode();
+  const [params] = useSearchParams();
   const [allAttributes, setAllAttributes] = useState(false);
   const [fullStack, setFullStack] = useState(false);
   const exception = span.events.find((event) => event.name === "exception");
@@ -50,10 +74,10 @@ export function SpanPanel({ span, traceId, traceStart, traceDurationMs, logs, on
   return (
     <aside className="span-panel" aria-labelledby="span-panel-name">
       <div className="span-panel-top">
-        <span className="trace-service-tag">
+        <Link className="trace-service-tag" to={serviceLink}>
           <i style={{ background: serviceColor(span.service) }} aria-hidden="true" />
           {span.service}
-        </span>
+        </Link>
         {span.kind !== "Unspecified" && <span className="trace-tag">{span.kind.toLowerCase()}</span>}
         {span.status === "Error" && <span className="trace-tag failed">failed</span>}
         <button type="button" className="detail-close" aria-label="Close the span" onClick={onClose}>
@@ -63,20 +87,27 @@ export function SpanPanel({ span, traceId, traceStart, traceDurationMs, logs, on
       <h2 id="span-panel-name">{span.name}</h2>
       <p className="span-panel-meta">
         {formatDuration(span.durationMs)} · {share}% of the trace · started {formatDuration(offset)} in
-        {span.host && ` · ${span.host}`}
+        {span.host && (
+          <>
+            {" · "}
+            {hostLink ? <Link to={hostLink}>{span.host}</Link> : span.host}
+          </>
+        )}
       </p>
 
       <div className="span-actions">
         <Link
           className="button small"
-          to={`/traces?service=${encodeURIComponent(span.service)}&name=${encodeURIComponent(span.name)}`}
+          to={carryTime(exploreWith("traces", { q: termText("service", span.service), name: span.name }), params)}
         >
           Traces like this one
         </Link>
-        <Link
-          className="button small"
-          to={`/metrics/services/${encodeURIComponent(span.service)}${span.environment ? `?environment=${encodeURIComponent(span.environment)}` : ""}`}
-        >
+        {routeLink && (
+          <Link className="button small" to={routeLink}>
+            Requests like it
+          </Link>
+        )}
+        <Link className="button small" to={serviceLink}>
           {span.service} metrics
         </Link>
         <button type="button" className="button small" onClick={() => void navigator.clipboard?.writeText(span.spanId)}>
@@ -126,12 +157,24 @@ export function SpanPanel({ span, traceId, traceStart, traceDurationMs, logs, on
           !span.attributesHidden && <p className="filter-note">This span has no attributes.</p>
         ) : (
           <dl className="span-attributes">
-            {shown.map(([key, value]) => (
-              <div key={key}>
-                <dt>{key}</dt>
-                <dd className="mono">{value}</dd>
-              </div>
-            ))}
+            {shown.map(([key, value]) => {
+              const href = lead(key, value);
+
+              return (
+                <div key={key}>
+                  <dt>{key}</dt>
+                  <dd className="mono">
+                    {href ? (
+                      <Link className="span-attribute-link" to={href} title={`Find the logs with this ${key}`}>
+                        {value}
+                      </Link>
+                    ) : (
+                      value
+                    )}
+                  </dd>
+                </div>
+              );
+            })}
           </dl>
         )}
         {attributes.length > collapsedAttributeCount && (
@@ -178,15 +221,15 @@ export function SpanPanel({ span, traceId, traceStart, traceDurationMs, logs, on
               Logs of this span{logs !== null && ` · ${logs.length}`}
             </h3>
             <HelpTip label="Logs of this span">
-              The trace&apos;s log records that carry this span ID: the ones written while this step ran. Open in Log
-              Explorer shows every record of the trace.
+              The trace&apos;s log records that carry this span ID: the ones written while this step ran. Open in
+              Explore shows every record of the trace.
             </HelpTip>
           </div>
           <Link
             className="link-button"
-            to={`/logs?traceId=${traceId}&around=${encodeURIComponent(new Date(traceStart).toISOString())}`}
+            to={exploreWith("logs", { traceId, around: new Date(traceStart).toISOString() })}
           >
-            Open in Log Explorer
+            Open in Explore
           </Link>
         </div>
         {logs === null && <p className="filter-note">Loading…</p>}

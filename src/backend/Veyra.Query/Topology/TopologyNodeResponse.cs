@@ -28,6 +28,7 @@ namespace Veyra.Query.Topology;
 /// <param name="StandsFor">
 /// The names of the blocks someone said are the same as this one (ADR 0055), whose calls it shows; empty for none.
 /// </param>
+/// <param name="Size">The size someone gave its card (VEY-169), or <see langword="null"/> for the card's own size.</param>
 public sealed record TopologyNodeResponse(
     string Id,
     string Kind,
@@ -48,4 +49,5 @@ public sealed record TopologyNodeResponse(
     Catalog.TopologyPoint? Pinned = null,
     bool Declared = false,
     string? Check = null,
-    IReadOnlyList<string>? StandsFor = null);
+    IReadOnlyList<string>? StandsFor = null,
+    Catalog.TopologySize? Size = null);

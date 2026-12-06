@@ -1,5 +1,9 @@
+import { useSearchParams } from "react-router";
+
 import type { AlertSummary } from "../api/types";
 import { WeatherIcon } from "../home/WeatherIcon";
+import { carryTime } from "../time/carryTime";
+import { DayGrid, type GridDay } from "../ui/instruments";
 import "./weatherDays.css";
 
 /** Props for {@link WeatherDays}. */
@@ -8,50 +12,82 @@ interface WeatherDaysProps {
   days: AlertSummary["days"];
   /** An extra class for the list, to change how many cells a row holds. */
   className?: string;
+  /**
+   * The address of a day's slice: the Alerts screen listing the alerts that opened that day (ADR 0058). Left out, as
+   * from the home wall, the Alerts screen's list of that day, keeping the range in the address.
+   */
+  dayHref?: (date: string) => string;
+  /** The day picked, as `2026-11-10`, whose alerts the list below shows; marked. */
+  selected?: string | null;
 }
 
 /**
- * One cell per day with the weather of its worst alert and how many opened, today last. Shared by the weather log of
- * the Alerts screen and the month on the home wall (VEY-24), so both read the same.
+ * One cell per day with the weather of its worst alert and how many opened, today last, on the shared day grid
+ * (ADR 0058). Shared by the weather log of the Alerts screen and the month on the home wall (VEY-24), so both read the
+ * same. A day with alerts opens its slice: the Alerts screen listing the alerts that opened that day. A day without
+ * alerts stands for nothing more.
  */
-export function WeatherDays({ days, className }: WeatherDaysProps) {
+export function WeatherDays({ days, className, dayHref, selected = null }: WeatherDaysProps) {
+  const [params] = useSearchParams();
+  const hrefOf = dayHref ?? ((date: string) => carryTime(`/alerts?day=${date}`, params));
   const last = days.length - 1;
+  const grid: GridDay[] = days.map((day) => ({
+    date: day.date,
+    state: stateOf(day.worst),
+    count: day.count,
+    words: wordsOf(day),
+  }));
 
   return (
-    <ol className={className ? `log-days ${className}` : "log-days"}>
-      {days.map((day, index) => {
-        // A calendar day of the person's zone, as the summary gives it; read as UTC only to take its parts apart.
-        const date = new Date(`${day.date}T00:00:00Z`);
-        const label =
-          index === last
-            ? "Now"
-            : date.getUTCDate() === 1
-              ? date.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" })
-              : String(date.getUTCDate());
-        const tone = day.worst === "Warning" ? "w" : day.worst === "Caution" ? "c" : "";
-        const kind = day.worst === "Warning" ? "storm" : day.worst === "Caution" ? "shower" : "sun";
-        const words =
-          day.count === 0
-            ? "no alerts"
-            : `${day.count} ${day.count === 1 ? "alert" : "alerts"}, worst ${day.worst === "Warning" ? "warning" : "caution"}`;
-
-        return (
-          <li
-            key={day.date}
-            className={`log-day ${tone}${index === last ? " today" : ""}`}
-            aria-label={`${day.date}: ${words}`}
-            title={`${day.date}: ${words}`}
-          >
-            <span className="log-date" aria-hidden="true">
-              {label}
-            </span>
-            <WeatherIcon kind={kind} size={20} />
-            <span className="log-count" aria-hidden="true">
-              {day.count || ""}
-            </span>
-          </li>
-        );
-      })}
-    </ol>
+    <DayGrid
+      title="Alerts per day"
+      days={grid}
+      day={(day) => (day.count > 0 ? { href: hrefOf(day.date), says: "Click to list that day's alerts" } : null)}
+      selected={selected}
+      className={className ? `log-days ${className}` : "log-days"}
+      label={(day, index) => labelOf(day.date, index === last)}
+      art={(day) => <WeatherIcon kind={weatherOf(day.state)} size={20} />}
+    />
   );
+}
+
+/** A day's worst alert as a state: a warning is the storm, a caution the shower. */
+function stateOf(worst: AlertSummary["days"][number]["worst"]): GridDay["state"] {
+  if (worst === "Warning") {
+    return "critical";
+  }
+
+  return worst === "Caution" ? "warning" : "none";
+}
+
+/** The weather a day's state draws. */
+function weatherOf(state: GridDay["state"]): "storm" | "shower" | "sun" {
+  if (state === "critical") {
+    return "storm";
+  }
+
+  return state === "warning" ? "shower" : "sun";
+}
+
+/** A day in words, as "2 alerts, worst warning". */
+function wordsOf(day: AlertSummary["days"][number]): string {
+  if (day.count === 0) {
+    return "no alerts";
+  }
+
+  return `${day.count} ${day.count === 1 ? "alert" : "alerts"}, worst ${day.worst === "Warning" ? "warning" : "caution"}`;
+}
+
+/** The small label of a day: "Now" for today, the month on its first day, otherwise the day of the month. */
+function labelOf(date: string, today: boolean): string {
+  if (today) {
+    return "Now";
+  }
+
+  // A calendar day of the person's zone, as the summary gives it; read as UTC only to take its parts apart.
+  const day = new Date(`${date}T00:00:00Z`);
+
+  return day.getUTCDate() === 1
+    ? day.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" })
+    : String(day.getUTCDate());
 }

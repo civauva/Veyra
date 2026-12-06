@@ -39,7 +39,7 @@ function WatchingChecksPanel({ watches, environment }: WatchingChecksProps) {
   const [params] = useSearchParams();
   const { list, error } = useWatchingChecks(watches, environment);
   const mayEdit = useMayEdit("uptime");
-  const add = `/uptime?${new URLSearchParams({ add: `${watches.kind}:${watches.name}` }).toString()}`;
+  const add = `/checks?${new URLSearchParams({ add: `${watches.kind}:${watches.name}` }).toString()}`;
 
   return (
     <section className="up-list" aria-label="Uptime checks">

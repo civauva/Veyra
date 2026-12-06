@@ -7,6 +7,7 @@ import type * as client from "../api/client";
 import { api, ApiError } from "../api/client";
 import type { AlertListItem } from "../api/types";
 import { App } from "../app/App";
+import { expectNoDeadMarks } from "../ui/instruments";
 import { SessionProvider } from "../session/SessionProvider";
 import { focusOf, shopTopology } from "../topology/testTopology";
 import {
@@ -26,6 +27,12 @@ vi.mock("../api/client", async (importOriginal) => {
     ...original,
     api: {
       alertIgnores: vi.fn(),
+      // A thing's page reads its summary for the strip; these tests look at its areas, so it reads none.
+      thingSummary: vi.fn(() => new Promise(() => undefined)),
+      thingCounts: vi.fn(() =>
+        Promise.resolve({ services: 0, databases: 0, hosts: 0, containers: 0, jobs: 0, checks: 0 }),
+      ),
+      thingStates: vi.fn(() => Promise.resolve([])),
       setupStatus: vi.fn(),
       currentSession: vi.fn(),
       signOut: vi.fn(),
@@ -61,6 +68,18 @@ function renderAt(path: string) {
       </SessionProvider>
     </MemoryRouter>,
   );
+}
+
+/**
+ * Opens an area of a thing's page from its strip (ADR 0058).
+ *
+ * @param user - The user events.
+ * @param name - The area's name.
+ */
+async function openArea(user: ReturnType<typeof userEvent.setup>, name: string) {
+  const strip = await screen.findByRole("navigation", { name: "Areas" });
+
+  await user.click(within(strip).getByRole("link", { name: new RegExp(`^${name}`) }));
 }
 
 /** An open disk alert on web-01, as the alerts API lists it. */
@@ -103,7 +122,7 @@ beforeEach(() => {
 describe("MetricsScreen", () => {
   it("shows the usage and a card per host and service", async () => {
     localStorage.setItem("veyra.view", "advanced");
-    renderAt("/metrics");
+    renderAt("/explore/metrics");
 
     const hosts = await screen.findByRole("region", { name: "Hosts" });
     expect(within(hosts).getAllByRole("article")).toHaveLength(3);
@@ -127,7 +146,7 @@ describe("MetricsScreen", () => {
       summary: { ...overview.summary, hosts: 12, fillingDisks: 2, restarting: 4 },
     });
 
-    renderAt("/metrics");
+    renderAt("/explore/metrics");
 
     const hostsFigure = (await screen.findByText("Hosts", { selector: "dt span" })).closest("dt")?.nextSibling;
     expect(hostsFigure).toHaveTextContent("12 2 disks filling");
@@ -144,7 +163,7 @@ describe("MetricsScreen", () => {
           : overview,
       ),
     );
-    renderAt("/metrics?range=7d");
+    renderAt("/explore/metrics?range=7d");
 
     await user.type(await screen.findByRole("searchbox", { name: "Find a host or service" }), "web-0");
 
@@ -160,33 +179,35 @@ describe("MetricsScreen", () => {
 
   it("leads from a host card to the host's page", async () => {
     const user = userEvent.setup();
-    renderAt("/metrics");
+    renderAt("/explore/metrics");
 
     await user.click(await screen.findByRole("link", { name: /^web-01/ }));
 
     expect(await screen.findByRole("heading", { level: 1, name: "web-01" })).toBeVisible();
-    expect(api.hostMetrics).toHaveBeenCalledWith("web-01", "24h", expect.any(AbortSignal));
-    // The host's screen loads its code when first opened (VEY-119), so its panels may come a moment after the heading.
+    expect(api.hostMetrics).toHaveBeenCalledWith("web-01", "24h", expect.any(AbortSignal), true);
+    expect(await screen.findByRole("status")).toHaveTextContent("web-01 is fine. No alert is open.");
+
+    // Its disks, CPU, and memory are its Resources (ADR 0058).
+    await openArea(user, "Resources");
     const disks = await screen.findByRole("region", { name: "Disks" });
     expect(within(disks).getAllByRole("listitem")).toHaveLength(3);
-    expect(within(disks).getByRole("meter", { name: "/ in use" })).toHaveAttribute("aria-valuenow", "81");
-    expect(within(disks).getByText("full in about 23 days")).toBeVisible();
+    expect(within(disks).getByRole("link", { name: /^\/: 81%/ })).toBeInTheDocument();
+    expect(disks).toHaveTextContent("full in about 23 days");
     expect(screen.getByRole("img", { name: /^CPU and memory: CPU 4\d%/ })).toBeInTheDocument();
-    expect(await screen.findByRole("status")).toHaveTextContent("web-01 is fine. No alert is open.");
     expect(screen.queryByRole("region", { name: "Network" })).not.toBeInTheDocument();
     expect(screen.getByText(/in the Advanced view/)).toBeVisible();
   });
 
   it("puts the way back, the range, and the view toggle in the bar above a host", async () => {
     const user = userEvent.setup();
-    renderAt("/metrics/hosts/web-01?range=7d");
+    renderAt("/hosts/web-01?range=7d");
 
     expect(await screen.findByRole("heading", { level: 1, name: "web-01" })).toBeVisible();
     const trail = screen.getByRole("navigation", { name: "Where you are" });
-    expect(within(trail).getByRole("link", { name: "Metrics" })).toHaveAttribute("href", "/metrics?range=7d");
+    expect(within(trail).getByRole("link", { name: "Metrics" })).toHaveAttribute("href", "/explore/metrics?range=7d");
     expect(within(trail).getByRole("link", { name: "Hosts" })).toHaveAttribute(
       "href",
-      "/metrics?range=7d#metrics-hosts",
+      "/explore/metrics?range=7d#metrics-hosts",
     );
     expect(within(trail).getByText("web-01")).toHaveAttribute("aria-current", "page");
     expect(screen.queryByRole("link", { name: "← Metrics" })).not.toBeInTheDocument();
@@ -194,7 +215,7 @@ describe("MetricsScreen", () => {
     const bar = trail.parentElement as HTMLElement;
     expect(within(bar).getByRole("group", { name: "View" })).toBeInTheDocument();
     await user.click(within(bar).getByRole("button", { name: "7d" }));
-    expect(api.hostMetrics).toHaveBeenLastCalledWith("web-01", "7d", expect.any(AbortSignal));
+    expect(api.hostMetrics).toHaveBeenLastCalledWith("web-01", "7d", expect.any(AbortSignal), true);
   });
 
   it("scrolls to the group a trail leads back to", async () => {
@@ -215,7 +236,7 @@ describe("MetricsScreen", () => {
   });
 
   it("puts the range and the view toggle in the bar above the overview", async () => {
-    renderAt("/metrics");
+    renderAt("/explore/metrics");
 
     const trail = await screen.findByRole("navigation", { name: "Where you are" });
     expect(within(trail).getByText("Metrics")).toHaveAttribute("aria-current", "page");
@@ -226,13 +247,26 @@ describe("MetricsScreen", () => {
 
   it("shows every host panel in the Advanced view, with the fundamentals", async () => {
     localStorage.setItem("veyra.view", "advanced");
-    renderAt("/metrics/hosts/web-01");
+    renderAt("/hosts/web-01/resources");
 
     expect(await screen.findByRole("region", { name: "Network" })).toBeVisible();
     expect(screen.getByRole("img", { name: /^CPU in use: total 4\d%/ })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Disks" })).toBeVisible();
-    expect(screen.getByRole("region", { name: "Now" })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Now" })).not.toBeInTheDocument();
+  });
+
+  it("opens a host on its Now, with the rings and its state, and its areas in the address", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    renderAt("/hosts/web-01?range=7d");
+
+    expect(await screen.findByRole("region", { name: "Now" })).toBeVisible();
     expect(await screen.findByRole("status")).toHaveTextContent("web-01 is fine.");
+    const strip = screen.getByRole("navigation", { name: "Areas" });
+    expect(within(strip).getByRole("link", { name: "Now" })).toHaveAttribute("aria-current", "page");
+    expect(within(strip).getByRole("link", { name: "Containers" })).toHaveAttribute(
+      "href",
+      "/hosts/web-01/containers?range=7d",
+    );
   });
 
   it("lists the host's recent errors from its own logs, with a way to all of them", async () => {
@@ -255,13 +289,13 @@ describe("MetricsScreen", () => {
       ],
       nextCursor: null,
     });
-    renderAt("/metrics/hosts/web-01");
+    renderAt("/hosts/web-01");
 
     const issues = await screen.findByRole("region", { name: "Recent errors" });
     expect(issues).toHaveTextContent("The Veyra agent service terminated unexpectedly.");
     expect(within(issues).getByRole("link", { name: /All of the last day/ })).toHaveAttribute(
       "href",
-      expect.stringContaining("service=web-01"),
+      expect.stringContaining("q=service%3Aweb-01+AND+level%3E%3Derror"),
     );
     const [params] = vi.mocked(api.searchLogs).mock.lastCall ?? [new URLSearchParams()];
     expect([params.get("service"), params.get("severity")]).toEqual(["web-01", "Error"]);
@@ -270,18 +304,20 @@ describe("MetricsScreen", () => {
   it("says what the open alert of a host is, with a way to it", async () => {
     vi.mocked(api.alerts).mockResolvedValue({ items: [diskAlert], next: null });
 
-    renderAt("/metrics/hosts/web-01");
+    renderAt("/hosts/web-01");
 
-    const status = await screen.findByRole("status");
+    // The status that holds the alert's link, not the busy box shown while the screen opens.
+    const status = (await screen.findByRole("link", { name: "Alert details" })).closest<HTMLElement>("[role=status]");
+    expect(status).not.toBeNull();
     expect(status).toHaveTextContent(/Disk \/ on web-01/);
-    expect(within(status).getByRole("link", { name: "Alert details" })).toHaveAttribute(
+    expect(within(status as HTMLElement).getByRole("link", { name: "Alert details" })).toHaveAttribute(
       "href",
       `/alerts/${diskAlert.id}`,
     );
   });
 
-  it("lists the containers with a count, each leading to its row on its host", async () => {
-    renderAt("/metrics");
+  it("lists the containers with a count, each leading to its page", async () => {
+    renderAt("/explore/metrics");
 
     const containers = await screen.findByRole("region", { name: "Containers" });
     expect(within(containers).getAllByRole("article")).toHaveLength(3);
@@ -290,10 +326,7 @@ describe("MetricsScreen", () => {
     expect(worker).toHaveTextContent("CPU148%");
     expect(worker).toHaveTextContent("Memory93%");
     expect(worker).toHaveTextContent("Restarts3");
-    expect(within(worker).getByRole("link")).toHaveAttribute(
-      "href",
-      "/metrics/hosts/web-01?range=24h#container-shop-worker",
-    );
+    expect(within(worker).getByRole("link")).toHaveAttribute("href", "/containers/web-01/shop-worker?range=24h");
     expect(within(containers).getByRole("article", { name: "redis" })).not.toHaveClass("hot");
     expect(screen.getByText("Containers", { selector: "dt span" }).closest("dt")?.nextSibling).toHaveTextContent(
       "3 1 restarting",
@@ -301,7 +334,7 @@ describe("MetricsScreen", () => {
   });
 
   it("shows the containers of a host with memory of their limit, restarts, uptime, and logs", async () => {
-    renderAt("/metrics/hosts/web-01");
+    renderAt("/hosts/web-01/containers");
 
     const containers = await screen.findByRole("region", { name: "Containers" });
     const rows = within(containers).getAllByRole("row");
@@ -320,7 +353,7 @@ describe("MetricsScreen", () => {
     expect(worker).toHaveTextContent("4 min");
     expect(within(worker).getByRole("link", { name: "Logs of shop-worker" })).toHaveAttribute(
       "href",
-      "/logs?service=shop-worker",
+      "/explore/logs?q=service%3Ashop-worker",
     );
     expect(within(containers).getByRole("row", { name: /shop-api/ })).toHaveTextContent("3 d 4 h");
   });
@@ -332,7 +365,7 @@ describe("MetricsScreen", () => {
     Element.prototype.scrollIntoView = scrolled;
 
     try {
-      renderAt("/metrics/hosts/web-01#container-shop-worker");
+      renderAt("/hosts/web-01/containers#container-shop-worker");
       const worker = await screen.findByRole("row", { name: /shop-worker/ });
       scrolled.mockClear();
 
@@ -361,7 +394,7 @@ describe("MetricsScreen", () => {
       next: null,
     });
 
-    renderAt("/metrics/hosts/web-01");
+    renderAt("/hosts/web-01/containers");
 
     const containers = await screen.findByRole("region", { name: "Containers" });
     const alert = await within(containers).findByRole("link", { name: /uses 93% of its memory limit/ });
@@ -370,7 +403,7 @@ describe("MetricsScreen", () => {
   });
 
   it("shows a service's three figures and slowest routes in the Simple view", async () => {
-    renderAt("/metrics/services/payments-gateway?environment=production");
+    renderAt("/services/payments-gateway?environment=production");
 
     const slowest = await screen.findByRole("region", { name: "Slowest routes" });
     // The server's slowest routes, in its order, including one too quiet to be among the busiest (VEY-68).
@@ -381,27 +414,79 @@ describe("MetricsScreen", () => {
     expect(screen.getByText("Latency p95")).toBeVisible();
     expect(screen.queryByText("Memory")).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Latency" })).not.toBeInTheDocument();
+
+    // Simple's Routes lists the busiest first and takes no order, so the 5xx figure asks for none.
+    const figures = Array.from(document.querySelectorAll(".metrics-strip .service-figure-link"));
+    expect(figures.map((figure) => figure.getAttribute("href"))).toEqual([
+      "/services/payments-gateway/routes?environment=production&sort=requests.desc",
+      "/services/payments-gateway/routes?environment=production",
+      "/services/payments-gateway/routes?environment=production",
+    ]);
+  });
+
+  it("keeps Simple's routes to the server's short list, without the calls and the findings (ADR 0058)", async () => {
+    renderAt("/services/payments-gateway/routes?environment=production");
+
+    expect(await screen.findByRole("region", { name: "Routes" })).toBeVisible();
+    expect(api.serviceMetrics).toHaveBeenCalledWith(
+      "payments-gateway",
+      "production",
+      "24h",
+      expect.any(AbortSignal),
+      true,
+    );
+    expect(screen.queryByRole("region", { name: "Where requests spend their time" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "N+1 findings" })).not.toBeInTheDocument();
   });
 
   it("shows a service with its routes and a link into its logs", async () => {
+    const user = userEvent.setup();
     localStorage.setItem("veyra.view", "advanced");
-    renderAt("/metrics/services/payments-gateway?environment=production");
+    renderAt("/services/payments-gateway?environment=production");
 
     expect(await screen.findByRole("heading", { level: 1, name: "payments-gateway" })).toBeVisible();
-    expect(api.serviceMetrics).toHaveBeenCalledWith("payments-gateway", "production", "24h", expect.any(AbortSignal));
+    expect(api.serviceMetrics).toHaveBeenCalledWith(
+      "payments-gateway",
+      "production",
+      "24h",
+      expect.any(AbortSignal),
+      false,
+    );
     const trail = screen.getByRole("navigation", { name: "Where you are" });
-    expect(within(trail).getByRole("link", { name: "Metrics" })).toHaveAttribute("href", "/metrics?range=24h");
+    expect(within(trail).getByRole("link", { name: "Metrics" })).toHaveAttribute("href", "/explore/metrics?range=24h");
     expect(within(trail).getByText("payments-gateway")).toHaveAttribute("aria-current", "page");
     expect(within(trail.parentElement as HTMLElement).getByRole("group", { name: "Time range" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open logs" })).toHaveAttribute(
+      "href",
+      "/explore/logs?q=service%3Apayments-gateway",
+    );
+
+    // Its routes are an area of their own (ADR 0058); the trail leads back to the service's Now.
+    await openArea(user, "Routes");
     const routes = await screen.findByRole("region", { name: "Routes" });
+    const routesTrail = screen.getByRole("navigation", { name: "Where you are" });
+    expect(within(routesTrail).getByRole("link", { name: "payments-gateway" })).toHaveAttribute(
+      "href",
+      "/services/payments-gateway?environment=production",
+    );
+    expect(within(routesTrail).getByText("Routes")).toHaveAttribute("aria-current", "page");
     const rows = within(routes).getAllByRole("row");
     expect(rows[1]).toHaveTextContent("POST /checkout/confirm58 /s520 ms4.2%");
-    expect(screen.getByRole("link", { name: "Open logs" })).toHaveAttribute("href", "/logs?service=payments-gateway");
+  });
+
+  it("opens a service's logs in Explore over the range the page shows", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    renderAt("/services/payments-gateway?environment=production&range=6h");
+
+    expect(await screen.findByRole("link", { name: "Open logs" })).toHaveAttribute(
+      "href",
+      "/explore/logs?q=service%3Apayments-gateway&range=6h",
+    );
   });
 
   it("offers the six ranges of the shared time and none pressed for a window of the address", async () => {
     const window = new URLSearchParams({ from: "2026-11-25T09:00:00.000Z", to: "2026-11-26T09:00:00.000Z" });
-    renderAt(`/metrics?${window.toString()}`);
+    renderAt(`/explore/metrics?${window.toString()}`);
 
     expect(await screen.findByText(/lines are from 25 Nov 09:00 to 26 Nov 09:00./)).toBeVisible();
     expect(api.metricsOverview).toHaveBeenCalledWith(
@@ -415,52 +500,72 @@ describe("MetricsScreen", () => {
     expect(presets.filter((button) => button.getAttribute("aria-pressed") === "true")).toHaveLength(0);
     expect(await screen.findByRole("link", { name: /^web-01/ })).toHaveAttribute(
       "href",
-      `/metrics/hosts/web-01?${window.toString()}`,
+      `/hosts/web-01?${window.toString()}`,
     );
   });
 
   it("carries a window of the address into a host's trail, and a preset picked replaces it", async () => {
     const user = userEvent.setup();
     const window = new URLSearchParams({ from: "2026-11-25T09:00:00.000Z", to: "2026-11-26T09:00:00.000Z" });
-    renderAt(`/metrics/hosts/web-01?${window.toString()}`);
+    renderAt(`/hosts/web-01?${window.toString()}`);
 
     expect(await screen.findByRole("heading", { level: 1, name: "web-01" })).toBeVisible();
     const trail = screen.getByRole("navigation", { name: "Where you are" });
     expect(within(trail).getByRole("link", { name: "Metrics" })).toHaveAttribute(
       "href",
-      `/metrics?${window.toString()}`,
+      `/explore/metrics?${window.toString()}`,
     );
 
     await user.click(screen.getByRole("button", { name: "30d" }));
 
-    expect(api.hostMetrics).toHaveBeenLastCalledWith("web-01", "30d", expect.any(AbortSignal));
-    expect(within(trail).getByRole("link", { name: "Metrics" })).toHaveAttribute("href", "/metrics?range=30d");
+    expect(api.hostMetrics).toHaveBeenLastCalledWith("web-01", "30d", expect.any(AbortSignal), true);
+    expect(within(trail).getByRole("link", { name: "Metrics" })).toHaveAttribute("href", "/explore/metrics?range=30d");
     expect(screen.getByRole("button", { name: "30d" })).toHaveAttribute("aria-pressed", "true");
 
     await user.click(screen.getByRole("button", { name: "24h" }));
 
-    expect(api.hostMetrics).toHaveBeenLastCalledWith("web-01", "24h", expect.any(AbortSignal));
+    expect(api.hostMetrics).toHaveBeenLastCalledWith("web-01", "24h", expect.any(AbortSignal), true);
     expect(screen.getByRole("button", { name: "24h" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("says so when a host sent nothing in the range", async () => {
     vi.mocked(api.hostMetrics).mockRejectedValue(new ApiError(404, "Not Found"));
 
-    renderAt("/metrics/hosts/old-box?range=1h");
+    renderAt("/hosts/old-box?range=1h");
 
     expect(await screen.findByText("old-box sent no host metrics within the last hour.")).toBeVisible();
   });
 
   it("browses metric names and charts the chosen one split by an attribute", async () => {
     const user = userEvent.setup();
-    renderAt("/metrics?tab=all");
+    renderAt("/explore/metrics?tab=all");
 
     const list = await screen.findByRole("list", { name: "Metric names" });
     await user.click(await within(list).findByRole("button", { name: /http.server.request.duration/ }));
 
     expect(await screen.findByRole("img", { name: /http.server.request.duration p95: checkout-web/ })).toBeVisible();
+
+    // Every mark leads somewhere: a moment zooms to its step, and a service's legend entry keeps the chart to it.
+    const chart = screen.getByRole("application", { name: /^http.server.request.duration p95: use the arrow/ });
+    expectNoDeadMarks(chart.parentElement as HTMLElement);
+    chart.focus();
+    await user.keyboard("{Home}");
+    expect(within(chart).getByRole("status")).toHaveTextContent("Click to zoom to this step");
+    expect(screen.getByRole("link", { name: /^checkout-web .*Click to show only it$/ })).toHaveAttribute(
+      "href",
+      expect.stringContaining("service=checkout-web"),
+    );
+
     expect(api.metricChart).toHaveBeenLastCalledWith(
-      { name: "http.server.request.duration", show: null, split: null, service: null, host: null, range: "24h" },
+      {
+        name: "http.server.request.duration",
+        show: null,
+        split: null,
+        service: null,
+        host: null,
+        environment: null,
+        range: "24h",
+      },
       expect.any(AbortSignal),
     );
 
@@ -473,6 +578,7 @@ describe("MetricsScreen", () => {
         split: "http.route",
         service: null,
         host: null,
+        environment: null,
         range: "24h",
       },
       expect.any(AbortSignal),
@@ -480,7 +586,7 @@ describe("MetricsScreen", () => {
   });
 
   it("keeps the overview to the cards in the Simple view", async () => {
-    renderAt("/metrics");
+    renderAt("/explore/metrics");
 
     expect(await screen.findByRole("region", { name: "Hosts" })).toBeVisible();
     expect(screen.queryByText("1,284")).not.toBeInTheDocument();
@@ -491,7 +597,7 @@ describe("MetricsScreen", () => {
     const user = userEvent.setup();
     vi.mocked(api.metricsOverview).mockResolvedValue(overviewWithDatabase);
     localStorage.setItem("veyra.view", "advanced");
-    renderAt("/metrics");
+    renderAt("/explore/metrics");
 
     await screen.findByRole("region", { name: "Hosts" });
 
@@ -537,11 +643,11 @@ describe("MetricsScreen", () => {
       ],
       nextCursor: null,
     });
-    renderAt("/metrics/hosts/web-01");
+    renderAt("/hosts/web-01");
 
     await screen.findByRole("region", { name: "Recent errors" });
 
-    for (const name of ["Now", "Recent errors", "CPU and memory", "Disks", "Containers"]) {
+    for (const name of ["Now", "Recent errors"]) {
       expect(screen.getByRole("button", { name: `What ${name} means` })).toBeVisible();
     }
 
@@ -549,16 +655,25 @@ describe("MetricsScreen", () => {
 
     expect(screen.getByRole("tooltip")).toHaveTextContent(/last 5 minutes/);
 
-    await user.click(screen.getByRole("button", { name: "Advanced" }));
+    await openArea(user, "Resources");
+    for (const name of ["CPU and memory", "Disks"]) {
+      expect(await screen.findByRole("button", { name: `What ${name} means` })).toBeVisible();
+    }
 
-    for (const name of ["Now", "CPU", "Memory", "Disks", "Network", "Disk I/O", "Containers"]) {
-      expect(screen.getByRole("button", { name: `What ${name} means` })).toBeVisible();
+    await openArea(user, "Containers");
+    expect(await screen.findByRole("button", { name: "What Containers means" })).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Advanced" }));
+    await openArea(user, "Resources");
+
+    for (const name of ["CPU", "Memory", "Disks", "Network", "Disk I/O"]) {
+      expect(await screen.findByRole("button", { name: `What ${name} means` })).toBeVisible();
     }
   });
 
   it("explains every figure and panel of a service in both views", async () => {
     const user = userEvent.setup();
-    renderAt("/metrics/services/payments-gateway?environment=production");
+    renderAt("/services/payments-gateway?environment=production");
 
     await screen.findByRole("region", { name: "Slowest routes" });
 
@@ -568,34 +683,35 @@ describe("MetricsScreen", () => {
 
     await user.click(screen.getByRole("button", { name: "Advanced" }));
 
-    for (const name of [
-      "Requests",
-      "Latency p95",
-      "5xx answers",
-      "CPU",
-      "Memory",
-      "Latency",
-      "the Requests chart",
-      "Routes",
-      "CPU and memory",
-      "Runtime",
-    ]) {
-      expect(screen.getByRole("button", { name: `What ${name} means` })).toBeVisible();
+    for (const name of ["Requests", "Latency p95", "5xx answers", "CPU", "Memory", "Latency", "the Requests chart"]) {
+      expect(await screen.findByRole("button", { name: `What ${name} means` })).toBeVisible();
     }
 
-    await user.click(screen.getByRole("button", { name: "What 5xx answers means" }));
+    await openArea(user, "Routes");
+    expect(await screen.findByRole("button", { name: "What Routes means" })).toBeVisible();
+
+    await openArea(user, "Runtime");
+    for (const name of ["CPU and memory", "Runtime"]) {
+      expect(await screen.findByRole("button", { name: `What ${name} means` })).toBeVisible();
+    }
+
+    await openArea(user, "Now");
+
+    await user.click(await screen.findByRole("button", { name: "What 5xx answers means" }));
 
     expect(screen.getByRole("tooltip")).toHaveTextContent(/5xx/);
   });
 
   it("shows a service's dependencies in the Advanced view only", async () => {
     const user = userEvent.setup();
-    renderAt("/metrics/services/orders-api?environment=production");
+    renderAt("/services/orders-api?environment=production");
 
     await screen.findByRole("region", { name: "Slowest routes" });
-    expect(screen.queryByRole("region", { name: "Dependencies" })).not.toBeInTheDocument();
+    const strip = screen.getByRole("navigation", { name: "Areas" });
+    expect(within(strip).getByRole("link", { name: "Dependencies" }).closest("li")).toHaveClass("advanced-only");
 
     await user.click(screen.getByRole("button", { name: "Advanced" }));
+    await openArea(user, "Dependencies");
 
     const dependencies = await screen.findByRole("region", { name: "Dependencies" });
     expect(await within(dependencies).findByRole("group", { name: "Dependencies of orders-api" })).toBeVisible();
@@ -604,7 +720,7 @@ describe("MetricsScreen", () => {
 
   it("explains what the chart of the chosen metric shows", async () => {
     const user = userEvent.setup();
-    renderAt("/metrics?tab=all&metric=http.server.request.duration");
+    renderAt("/explore/metrics?tab=all&metric=http.server.request.duration");
 
     await user.click(await screen.findByRole("button", { name: "What http.server.request.duration means" }));
 
@@ -615,7 +731,7 @@ describe("MetricsScreen", () => {
     const none = overviewOf({ hosts: [], services: [], databases: [], containers: [] });
     vi.mocked(api.metricsOverview).mockResolvedValue({ ...none, summary: { ...none.summary, anySent: false } });
 
-    renderAt("/metrics");
+    renderAt("/explore/metrics");
 
     expect(await screen.findByText("No metrics yet")).toBeVisible();
   });
@@ -625,7 +741,7 @@ describe("MetricsScreen", () => {
       overviewOf({ hosts: [], services: [], databases: [], containers: [] }),
     );
 
-    renderAt("/metrics?search=nobody");
+    renderAt("/explore/metrics?search=nobody");
 
     expect(await screen.findByText("No host or service matches “nobody”.")).toBeVisible();
     expect(screen.queryByText("No metrics yet")).not.toBeInTheDocument();
@@ -639,12 +755,12 @@ describe("MetricsScreen", () => {
       routes: [],
       slowestRoutes: [],
     });
-    renderAt("/metrics/services/payments-gateway?environment=production");
+    renderAt("/services/payments-gateway/routes?environment=production");
 
     const empty = async (name: string) =>
       (await screen.findByRole("region", { name })).closest("[data-panel]")?.querySelector("[data-panel-empty]");
 
-    for (const name of ["Latency", "Requests", "Routes", "Where requests spend their time", "N+1 findings"]) {
+    for (const name of ["Routes", "Where requests spend their time", "N+1 findings"]) {
       await waitFor(async () => expect(await empty(name), name).toBeTruthy());
     }
     expect(screen.getByRole("main")).toHaveAttribute("data-panels", "hide");
@@ -654,13 +770,16 @@ describe("MetricsScreen", () => {
 
   it("keeps a service's panels with data unmarked (VEY-160)", async () => {
     localStorage.setItem("veyra.view", "advanced");
-    renderAt("/metrics/services/payments-gateway?environment=production");
+    renderAt("/services/payments-gateway?environment=production");
 
     const latency = await screen.findByRole("region", { name: "Latency" });
 
     expect(latency.closest("[data-panel]")?.querySelector("[data-panel-empty]")).toBeNull();
+    await openArea(userEvent.setup(), "Routes");
     expect(
-      screen.getByRole("region", { name: "Routes" }).closest("[data-panel]")?.querySelector("[data-panel-empty]"),
+      (await screen.findByRole("region", { name: "Routes" }))
+        .closest("[data-panel]")
+        ?.querySelector("[data-panel-empty]"),
     ).toBeNull();
   });
 
@@ -676,7 +795,7 @@ describe("MetricsScreen", () => {
       load: [],
       containers: [],
     });
-    renderAt("/metrics/hosts/web-01");
+    renderAt("/hosts/web-01/resources");
 
     const empty = async (name: string) =>
       (await screen.findByRole("region", { name })).closest("[data-panel]")?.querySelector("[data-panel-empty]");

@@ -39,6 +39,8 @@ flowchart LR
    - `VEYRA_DOMAIN`: your host name, for example `veyra.example.com`.
    - `POSTGRES_SHARED_BUFFERS`: about a quarter of the server's memory, for example `2GB` on an 8 GB server. The
      default, `128MB`, suits a small server; a larger cache answers word and attribute counts about twice as fast.
+   - `POSTGRES_WORK_MEM`: memory one sort of a query may use before it spills to disk. The default, `16MB`, lets a
+     chart of a few hundred series sort in memory.
 
    `deploy/.env` holds secrets. Git ignores it. Keep it readable only by you: `chmod 600 deploy/.env`.
 
@@ -152,7 +154,7 @@ without a restart ([ADR 0017](../adr/0017-settings-in-the-admin-ui.md)).
   that saved Forecast keeps it, and so does a person who picked it. With choosing off, everyone sees the default
   look; the look each person picked stays saved for when choosing is on again.
 - **Inventory.** Under Advanced, **Hosts are silent after** (5 minutes) and **Services are silent after** (2 hours)
-  decide when the Resources lists mark something silent: it stays listed, and counts as not online, while its metrics
+  decide when the Inventory's lists mark something silent: it stays listed, and counts as not online, while its metrics
   are kept ([ADR 0022](../adr/0022-shared-time-live-and-search.md)). The hosts' setting also covers containers and
   database servers. Make the services' longer than the gap between runs of a batch job.
 - **First values.** `deploy/.env` gives the first values. A value saved on the screen wins; **Reset** goes back to
@@ -285,6 +287,7 @@ The variables marked *first value* can be changed later on the Settings screen, 
 | --- | --- | --- |
 | `POSTGRES_PASSWORD` | postgres, veyra | Password of the `veyra` database user. Letters and digits only. |
 | `POSTGRES_SHARED_BUFFERS` | postgres | PostgreSQL's page cache. Default `128MB`; a quarter of the memory is faster. |
+| `POSTGRES_WORK_MEM` | postgres | Memory one sort may use before it spills to disk. Default `16MB`. |
 | `VEYRA_DOMAIN` | caddy | Public host name. Caddy obtains its certificate. |
 | `VEYRA_HTTP_PORT` | veyra | Port on `127.0.0.1` for local access without Caddy. Default `8080`. |
 | `VEYRA_OTLP_GRPC_PORT` | veyra | Port on `127.0.0.1` for OTLP/gRPC from this machine. Default `4317`. |

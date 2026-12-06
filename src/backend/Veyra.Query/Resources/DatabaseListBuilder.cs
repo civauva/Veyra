@@ -118,7 +118,6 @@ internal sealed class DatabaseListBuilder(
         var now = clock.GetUtcNow();
         var window = MetricWindow.Card(query.Span, now);
         var silentSince = now - options.CurrentValue.SilentAfterHosts;
-        var chosenEngine = string.IsNullOrWhiteSpace(engine) ? null : engine.Trim();
 
         var listing = search.ListBlocksAsync(_kinds, window.End, cancellationToken);
         var finding = search.FindSeriesAsync(
@@ -159,13 +158,7 @@ internal sealed class DatabaseListBuilder(
             group => group.Key,
             group => group.MaxBy(read => read.SampledAt)!);
 
-        var items = (await listing)
-            .Where(block => query.SeesBlock(block.Block.Kind, block.Environment, block.Block.Name))
-            .GroupBy(block => block.Block)
-            .Where(group => group.Any(block => query.Holds(block.Environment, everywhereWithout: true)))
-            .Where(group => query.Matches(group.Key.Server ?? group.Key.Name))
-            .Where(group => chosenEngine is null
-                || string.Equals(group.Key.Engine, chosenEngine, StringComparison.OrdinalIgnoreCase))
+        var items = Servers(await listing, query, engine)
             .Select(group => Server(
                 group.Key,
                 group.Max(block => block.LastSeen),
@@ -187,6 +180,32 @@ internal sealed class DatabaseListBuilder(
             item => item.Response.Silent);
 
         return new DatabaseListing(sorted, Header(items));
+    }
+
+    /// <summary>
+    /// The database servers the list holds before its health chips: one per server, that the person sees, of the
+    /// chosen environment or of none, that hold the search and are of the engine. The menu counts them with it
+    /// (ADR 0058), so its count is the list's total.
+    /// </summary>
+    /// <param name="blocks">The inventory; blocks of other kinds are left out.</param>
+    /// <param name="query">The filters.</param>
+    /// <param name="engine">Only servers of this engine, such as <c>microsoft.sql_server</c>; null for all.</param>
+    /// <returns>Each server's blocks, by the server.</returns>
+    internal static IEnumerable<IGrouping<TelemetryBlock, MetricBlockSeen>> Servers(
+        IEnumerable<MetricBlockSeen> blocks,
+        ResourceListQuery query,
+        string? engine)
+    {
+        var chosenEngine = string.IsNullOrWhiteSpace(engine) ? null : engine.Trim();
+
+        return blocks
+            .Where(block => block.Block.Kind == AlertBlockKind.Database)
+            .Where(block => query.SeesBlock(block.Block.Kind, block.Environment, block.Block.Name))
+            .GroupBy(block => block.Block)
+            .Where(group => group.Any(block => query.Holds(block.Environment, everywhereWithout: true)))
+            .Where(group => query.Matches(group.Key.Server ?? group.Key.Name))
+            .Where(group => chosenEngine is null
+                || string.Equals(group.Key.Engine, chosenEngine, StringComparison.OrdinalIgnoreCase));
     }
 
     // Each database's state, such as ONLINE, from its newest series of the storage read.

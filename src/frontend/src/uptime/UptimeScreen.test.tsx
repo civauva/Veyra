@@ -26,6 +26,8 @@ vi.mock("../api/client", async (importOriginal) => {
       updateCheck: vi.fn(),
       deleteCheck: vi.fn(),
       homeEnvironments: vi.fn(),
+      // The strip is a guide; without a summary the page still offers every area.
+      thingSummary: vi.fn(() => Promise.reject(new Error("No summary in this test."))),
     },
   };
 });
@@ -41,8 +43,8 @@ function renderAt(path: string, session: Session = sessionWith("Editor", editorA
     <SignedIn session={session}>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
-          <Route path="/uptime" element={<UptimeScreen />} />
-          <Route path="/uptime/:id" element={<CheckScreen />} />
+          <Route path="/checks" element={<UptimeScreen />} />
+          <Route path="/checks/:id/:area?" element={<CheckScreen />} />
         </Routes>
       </MemoryRouter>
     </SignedIn>,
@@ -60,10 +62,10 @@ beforeEach(() => {
 
 describe("UptimeScreen", () => {
   it("UptimeScreen_Checks_ListDownFirstWithTheirStateUptimeAndResponse", async () => {
-    renderAt("/uptime");
+    renderAt("/checks");
 
     const list = await screen.findByRole("region", { name: "Checks" });
-    const rows = within(list).getAllByRole("listitem");
+    const rows = within(list).getAllByRole("row").slice(1);
 
     expect(rows).toHaveLength(5);
     expect(rows[0]).toHaveTextContent("Down");
@@ -80,7 +82,7 @@ describe("UptimeScreen", () => {
 
   it("UptimeScreen_DownFigure_AsksTheServerForTheDownChecks", async () => {
     const user = userEvent.setup();
-    renderAt("/uptime");
+    renderAt("/checks");
 
     await user.click(await screen.findByRole("button", { name: "Show the checks that are down" }));
 
@@ -90,7 +92,7 @@ describe("UptimeScreen", () => {
   });
 
   it("UptimeScreen_Reader_CannotAddButAnEditorAddsACheck", async () => {
-    renderAt("/uptime", sessionWith("Viewer", readerAccess));
+    renderAt("/checks", sessionWith("Viewer", readerAccess));
     await screen.findByRole("region", { name: "Checks" });
 
     expect(screen.queryByRole("button", { name: "Add a check" })).not.toBeInTheDocument();
@@ -99,7 +101,7 @@ describe("UptimeScreen", () => {
   it("CheckEditor_NewTcpCheck_IsSentWithItsSettings", async () => {
     const user = userEvent.setup();
     vi.mocked(api.createCheck).mockResolvedValue({ ...shopCheck, kind: "tcp" });
-    renderAt("/uptime");
+    renderAt("/checks");
 
     await user.click(await screen.findByRole("button", { name: "Add a check" }));
     const panel = screen.getByRole("dialog", { name: "Add a check" });
@@ -129,7 +131,7 @@ describe("UptimeScreen", () => {
         errors: { target: ["Give a host and a port, such as db-01:5432."] },
       }),
     );
-    renderAt("/uptime");
+    renderAt("/checks");
 
     await user.click(await screen.findByRole("button", { name: "Add a check" }));
     const panel = screen.getByRole("dialog", { name: "Add a check" });
@@ -146,7 +148,7 @@ describe("UptimeScreen", () => {
 
   it("CheckEditor_WindowsService_AsksForTheServiceAndNoInterval", async () => {
     const user = userEvent.setup();
-    renderAt("/uptime");
+    renderAt("/checks");
 
     await user.click(await screen.findByRole("button", { name: "Add a check" }));
     const panel = screen.getByRole("dialog", { name: "Add a check" });
@@ -161,7 +163,7 @@ describe("UptimeScreen", () => {
   it("CheckEditor_WatchesAService_IsSentWithTheCheck", async () => {
     const user = userEvent.setup();
     vi.mocked(api.createCheck).mockResolvedValue(shopCheck);
-    renderAt("/uptime");
+    renderAt("/checks");
 
     await user.click(await screen.findByRole("button", { name: "Add a check" }));
     const panel = screen.getByRole("dialog", { name: "Add a check" });
@@ -180,7 +182,7 @@ describe("UptimeScreen", () => {
   });
 
   it("UptimeScreen_AddFromAServicesPage_OpensTheEditorWatchingIt", async () => {
-    renderAt("/uptime?add=service:shop-web");
+    renderAt("/checks?add=service:shop-web");
 
     const panel = await screen.findByRole("dialog", { name: "Add a check" });
     const watches = within(panel).getByRole("group", { name: "Watches" });
@@ -190,17 +192,17 @@ describe("UptimeScreen", () => {
   });
 
   it("UptimeScreen_Row_SaysWhatTheCheckWatches", async () => {
-    renderAt("/uptime");
+    renderAt("/checks");
 
     const list = await screen.findByRole("region", { name: "Checks" });
 
-    expect(within(list).getAllByRole("listitem")[0]).toHaveTextContent("watches shop-web");
+    expect(within(list).getAllByRole("row")[1]).toHaveTextContent("watches shop-web");
   });
 });
 
 describe("CheckScreen", () => {
   it("CheckScreen_DownCheck_SaysWhatItFoundAndHowToFixIt", async () => {
-    renderAt(`/uptime/${shopCheck.id}`);
+    renderAt(`/checks/${shopCheck.id}`);
 
     const needs = await screen.findByRole("region", { name: "What needs you" });
 
@@ -214,7 +216,7 @@ describe("CheckScreen", () => {
   });
 
   it("CheckScreen_SimpleView_NeverAsksForTheAdvancedParts", async () => {
-    renderAt(`/uptime/${shopCheck.id}`);
+    renderAt(`/checks/${shopCheck.id}`);
 
     await screen.findByRole("region", { name: "Figures" });
 
@@ -222,20 +224,36 @@ describe("CheckScreen", () => {
     expect(api.uptimeResults).not.toHaveBeenCalled();
   });
 
-  it("CheckScreen_AdvancedView_ListsOutagesAndRecentRuns", async () => {
+  it("CheckScreen_AdvancedView_ListsOutagesAndRecentRunsInTheirAreas", async () => {
+    const user = userEvent.setup();
     localStorage.setItem("veyra.view", "advanced");
-    renderAt(`/uptime/${shopCheck.id}`);
+    renderAt(`/checks/${shopCheck.id}`);
 
+    const areas = await screen.findByRole("navigation", { name: "Areas" });
+    await user.click(within(areas).getByRole("link", { name: "Outages" }));
     const outages = await screen.findByRole("region", { name: "Outages" });
-
     expect(await within(outages).findByText("still down")).toBeVisible();
-    expect(await within(screen.getByRole("region", { name: "Recent runs" })).findAllByText("Failed")).toHaveLength(2);
+    expect(api.uptimeResults).not.toHaveBeenCalled();
+
+    await user.click(within(screen.getByRole("navigation", { name: "Areas" })).getByRole("link", { name: "Runs" }));
+    expect(
+      await within(await screen.findByRole("region", { name: "Recent runs" })).findAllByText("Failed"),
+    ).toHaveLength(2);
+  });
+
+  it("CheckScreen_Now_HasItsPinAndTheStripOfItsAreas", async () => {
+    renderAt(`/checks/${shopCheck.id}`);
+
+    expect(await screen.findByRole("button", { name: "Pin" })).toHaveAttribute("aria-pressed", "false");
+    const areas = screen.getByRole("navigation", { name: "Areas" });
+    expect(within(areas).getByRole("link", { name: "Now" })).toHaveAttribute("aria-current", "page");
+    expect(within(areas).getByRole("link", { name: "Outages" }).closest("li")).toHaveClass("advanced-only");
   });
 
   it("CheckScreen_Pause_SendsTheCheckSwitchedOff", async () => {
     const user = userEvent.setup();
     vi.mocked(api.updateCheck).mockResolvedValue({ ...shopCheck, enabled: false, state: "paused" });
-    renderAt(`/uptime/${shopCheck.id}`);
+    renderAt(`/checks/${shopCheck.id}`);
 
     await user.click(await screen.findByRole("button", { name: "Pause" }));
 
@@ -246,10 +264,10 @@ describe("CheckScreen", () => {
   });
 
   it("CheckScreen_WatchesAService_LinksToItsPage", async () => {
-    renderAt(`/uptime/${shopCheck.id}`);
+    renderAt(`/checks/${shopCheck.id}`);
 
     const link = await screen.findByRole("link", { name: "shop-web" });
 
-    expect(link).toHaveAttribute("href", expect.stringContaining("/metrics/services/shop-web?environment=production"));
+    expect(link).toHaveAttribute("href", expect.stringContaining("/services/shop-web?environment=production"));
   });
 });

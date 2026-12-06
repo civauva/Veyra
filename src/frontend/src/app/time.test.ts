@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { instantOfWall, timeFrom, timeSearch, wallOf, windowOf } from "./time";
+import { instantOfWall, narrowedSearch, timeFrom, timeSearch, wallOf, windowOf } from "./time";
 
 const now = Date.parse("2026-11-26T09:00:00Z");
 
@@ -60,5 +60,21 @@ describe("wall times in a zone", () => {
 
   it("instantOfWall_Nonsense_IsNull", () => {
     expect(instantOfWall("", "UTC")).toBeNull();
+  });
+});
+
+describe("narrowedSearch", () => {
+  it("narrowedSearch_ABarsSlice_ReplacesTheRangeAndAnyMomentButKeepsTheRest", () => {
+    // A chart's bar narrows every screen to its slice (VEY-180): the preset and a moment looked around go, the query
+    // stays.
+    const next = narrowedSearch(new URLSearchParams("range=24h&q=level%3Aerror&around=2026-11-09T07%3A00%3A00Z"), {
+      from: "2026-11-09T07:32:00.000Z",
+      to: "2026-11-09T07:34:00.000Z",
+    });
+
+    expect(next.get("range")).toBeNull();
+    expect(next.get("around")).toBeNull();
+    expect(next.get("q")).toBe("level:error");
+    expect(timeFrom(next)).toEqual({ preset: null, from: "2026-11-09T07:32:00.000Z", to: "2026-11-09T07:34:00.000Z" });
   });
 });

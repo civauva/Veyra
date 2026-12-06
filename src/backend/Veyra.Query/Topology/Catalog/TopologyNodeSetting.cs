@@ -14,6 +14,7 @@ namespace Veyra.Query.Topology.Catalog;
 /// The map ID of the block it really is (ADR 0055), such as the server an agent reads for the address an application
 /// reaches it by; <see langword="null"/> when it is itself. Its calls count for that block, and it is drawn no more.
 /// </param>
+/// <param name="Size">The size of its card on the map (VEY-169), or <see langword="null"/> for the card's own size.</param>
 public sealed record TopologyNodeSetting(
     string Id,
     string? System,
@@ -21,4 +22,5 @@ public sealed record TopologyNodeSetting(
     TopologyPoint? Pinned,
     bool Hidden,
     bool CityPinned = false,
-    string? SameAs = null);
+    string? SameAs = null,
+    TopologySize? Size = null);

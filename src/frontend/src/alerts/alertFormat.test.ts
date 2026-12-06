@@ -131,3 +131,50 @@ describe("alertScene", () => {
     expect(alertScene(resolvedCaution)).toBe("clear");
   });
 });
+
+describe("a failed job (ADR 0059)", () => {
+  const failed = {
+    ...openWarning,
+    rule: "job-failed" as const,
+    severity: "Caution" as const,
+    worst: "Caution" as const,
+    block: {
+      kind: "service" as const,
+      name: "CustomerSync",
+      part: "Nightly sync",
+      id: "service:production/CustomerSync",
+    },
+    value: 1,
+    peak: 1,
+    threshold: 1,
+    cautionThreshold: 1,
+    warningThreshold: 1,
+    clearThreshold: 1,
+    windowSeconds: 86_400,
+  };
+
+  it("tells which run failed and what clears it", () => {
+    expect(headline(failed)).toBe("CustomerSync: job Nightly sync failed");
+    expect(alertStory(failed)).toBe(
+      "The latest finished run of job Nightly sync in the production environment failed. A later run that succeeds clears it.",
+    );
+  });
+
+  it("says the job succeeded again once resolved", () => {
+    const resolved = { ...failed, value: 0, resolvedAt: "2026-11-10T07:30:00Z" };
+
+    expect(headline(resolved)).toBe("CustomerSync: job Nightly sync succeeded again");
+    expect(alertStory(resolved)).toMatch(
+      /^The latest finished run of job Nightly sync .*failed\. A later run succeeded at /,
+    );
+  });
+
+  it("says the job had no run in 30 days when it closed with its failure", () => {
+    const gone = { ...failed, value: 1, resolvedAt: "2026-12-10T07:30:00Z" };
+
+    expect(headline(gone)).toBe("CustomerSync: job Nightly sync had no run in 30 days");
+    expect(alertStory(gone)).toMatch(
+      /^The latest finished run of job Nightly sync .*failed\. The job had no run in 30 days, so the alert closed (at|on) /,
+    );
+  });
+});

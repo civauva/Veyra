@@ -10,6 +10,7 @@ import type { ThemeName } from "../../app/useTheme";
 import type { Times } from "../../app/useTimes";
 import { BrandMark } from "../../ui/BrandMark";
 import { NavIcon, type NavIconName } from "../../ui/NavIcon";
+import { fromMenu } from "../../ui/wayBack";
 import { AccountMenu } from "./AccountMenu";
 import { forecastNav } from "./nav";
 import { EnvironmentSwitcher } from "./EnvironmentSwitcher";
@@ -153,7 +154,12 @@ export function Brand({ compact = false }: { compact?: boolean }) {
   const blend = useBlendedNavigation();
 
   return (
-    <Link to="/" className={compact ? "sb-brand compact" : "sb-brand"} onClick={(event) => blend(event, "/")}>
+    <Link
+      to="/"
+      state={fromMenu}
+      className={compact ? "sb-brand compact" : "sb-brand"}
+      onClick={(event) => blend(event, "/", fromMenu)}
+    >
       {!compact && <BrandMark className="sb-lockup" height={26} />}
       <BrandMark className={compact ? undefined : "sb-mark"} variant="mark" height={22} />
       <span className="visually-hidden">Veyra home</span>
@@ -211,10 +217,11 @@ function Item({ to, end = false, label, icon, description, children }: ItemProps
     <li>
       <NavLink
         to={target}
+        state={fromMenu}
         end={end}
         className={`sb-item sb-${icon}`}
         aria-describedby={describedBy}
-        onClick={(event) => blend(event, target)}
+        onClick={(event) => blend(event, target, fromMenu)}
       >
         <NavIcon name={icon} className="sb-item-icon" />
         <span className="sb-label">{label}</span>

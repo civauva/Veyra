@@ -124,7 +124,7 @@ describe("The sidebar", () => {
   });
 
   it("marks the current screen with its own colour", async () => {
-    renderAt("/metrics");
+    renderAt("/explore/metrics");
 
     const metrics = await screen.findByRole("link", { name: "Metrics" });
     expect(metrics).toHaveAttribute("aria-current", "page");

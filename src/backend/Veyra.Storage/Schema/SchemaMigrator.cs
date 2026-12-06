@@ -121,7 +121,10 @@ internal sealed partial class SchemaMigrator(
 
     private static async Task ExecuteAsync(NpgsqlConnection connection, string sql, CancellationToken cancellationToken)
     {
-        await using var command = new NpgsqlCommand(sql, connection);
+        // A script may build an index on a large table, which takes minutes, far beyond the default 30 seconds. A
+        // timeout would roll back every pending script and stop Veyra at every start the same way, so a script runs as
+        // long as it takes, and waiting for another instance's lock does too. Stopping Veyra still cancels it.
+        await using var command = new NpgsqlCommand(sql, connection) { CommandTimeout = 0 };
 
         await command.ExecuteNonQueryAsync(cancellationToken);
     }

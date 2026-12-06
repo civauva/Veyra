@@ -8,6 +8,237 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+### Changed
+
+- Every kind of thing's page now opens with the header the SQL Server page had: its picture lit in its state, its
+  name with one state pill that opens its alerts, the line saying what needs you, its facts with icons, and the pin
+  and its own actions on the right. Services, hosts, containers, PostgreSQL servers, jobs, and uptime checks all
+  wear it, in every look; an uptime check gets its own picture, a shield.
+
+### Fixed
+
+- A page opened from the main menu no longer starts its trail with a way back to the page before, such as
+  **← Databases** on the Overview; only pages reached by drilling in lead back.
+
+## [0.6.0] - 2026-12-03
+
+Veyra is now navigated by the things it watches: an Inventory, a page for each thing with its areas, charts
+that all open what is behind them, Explore across logs, traces, and metrics, and incidents shaped like the things
+they are about.
+
+### Added
+
+- **Inventory** lists every thing Veyra watches, every kind together, worst first, each with what needs you, which
+  opens the right area of its page. Simple keeps to what needs you; Advanced lists every thing, with a tile per kind
+  to narrow the list.
+- Console and City have a new menu: **Overview**, **Inventory** with each kind and how many there are, **Pinned**,
+  **Explore**, and **Settings**. Incidents, Alerts, and Issues are tabs of the Overview; Traces and Metrics are tabs of
+  Explore; the admin screens are tabs of Settings. See `docs/guides/navigation.md`.
+- A service, a host, and a database server each have one page: a row with its state, a line saying what needs you,
+  and **☆ Pin**; a strip of areas, Now first and the rest worst first; and the open area under it, in the address.
+- **Pin** up to 10 things to the menu, each with a dot for its state.
+- On **Alerts**, a day of the weather log or a bar of the alerts per day lists that day's alerts; a chip names the
+  day and how many opened on it, and clears it; the day stays in the address.
+- An alert's chart marks when it opened, changed, peaked, and resolved, shades the time it was open, and draws the
+  rule's levels. A moment or a mark opens the errors, records, or traces of that minute in **Explore**, or the host's
+  resources for a disk. A frequent error, a route, a disk, and a line of the logs around it open what they stand for.
+- A container, a job, and an uptime check have the same page: a row with **☆ Pin**, a strip of areas, and the open
+  area. A container has a page of its own, named with its host; a job's runs and a check's outages and runs are areas
+  of their own.
+- A page opened from another starts its trail with **← where you came from**, which goes back to it as you left it.
+- Simple keeps each area of a thing's page short: a few figures, one chart, and a short list from the server.
+  Histories, breakdowns, and configuration are in Advanced.
+- The API reads the Advanced instruments of ADR 0058: a service's latency heat map, its routes sorted on the server
+  by any column with sparklines, a route's figures, its requests as dots and as a list with what each waited on,
+  where its time goes against the period before, and a SQL Server's waits by hour with the statements that waited in
+  a pick. See `docs/api/rest.md`.
+- Charts can ask for their own number of steps, about one per pixel, with `steps` (12 to 1,000).
+- **Containers** has its own place in the menu.
+- **Explore** puts logs, traces, and metrics under one query bar, each a tab with how many match. Switching tabs
+  keeps the query and the range. See `docs/guides/explore.md`.
+- A tab that cannot use a term of the query, such as `level:` on traces, is greyed and says why, with **Remove it**,
+  instead of reading without the term.
+- On Explore's Logs tab, Simple says how many lines match, shows the volume, and lists the five newest. A line opens
+  where it stands, with what matters about it, its request, its service and the service's state, and the lines
+  around it. Advanced lists every line in the same place; an opened line adds its exception, stack trace, every
+  attribute, and its trace's records, in place of the inspector beside the list.
+- Traces read the query too: words match the request's name, and `host:`, `trace:`, and attributes keep to them.
+  On Explore, Simple lists the five worst requests; Advanced adds the headings' filters and every page.
+- Metrics on Explore keep to the query's service, host, and environment exactly, in the cards, the metric names,
+  and the chart.
+- A trace count that stopped at the newest 20,000 requests shows how many of them matched with a plus, and says so.
+- On Explore's Traces, an attribute finds a request when any of its spans carries it, so a route page's statements and
+  hosts lead to the requests that called them, among the newest 20,000 of the range, and only through the spans you
+  may see. `http.route:` still means the request's own route.
+- On **Logs**, clicking a bar of the volume chart shows only that slice of time, on every screen, as the top bar's
+  range. **Back** widens it again. From the keyboard, Tab to the chart, read the bars with the arrows, and press
+  **Enter**.
+- A host's and a database server's screens show their **Dependencies** in the Advanced view, as a service's does. A
+  host's puts what runs on it in the middle, with who calls it, what it calls, and what breaks if the host fails.
+- An agent's card on **Settings → Agents** says **Outdated** when it runs an older version than this Veyra installs,
+  with both versions and **New code** to install it again; an agent newer than Veyra expects says so too.
+- While a screen or a panel is reading, Veyra shows **Please wait** with the Veyra mark, a signal travelling along it,
+  what is starting, and the seconds it has taken. A quick read shows nothing; with reduced motion the mark stands
+  still. A connection test through an agent shows the same mark.
+- **Arrange** in the map's editor lays the whole map out again, as one change you can undo:
+  - **Automatic** goes back to the layout's own columns.
+  - **Waterfall**, **Star** around the selected block, and **Grid** pin every block where they put it.
+- In the map's editor, a block's card can be made larger: drag its corner, or hold Alt with the arrow keys. The size
+  is saved for everyone.
+- With several blocks selected in the map's editor, dragging one of them, or pressing an arrow key, moves them all.
+- On a phone, the trail folds its middle steps into **…**, which opens them.
+- An incident's page has the shape of a thing's: a row with its title, how long it is open, its effect, who
+  acknowledged it, **Acknowledge**, and the runbook; a strip of **Now**, the things in it with the likely cause
+  first, and **Timeline**; and the open part under it, in the address.
+- An incident's **Now** says in one sentence what spreads where and what ends it, with one chart of its things
+  together and how it spreads. The likely cause is what the most others depend on, or else what opened first.
+- A thing in an incident's strip opens the area its alert is about, as the thing's own page draws it, with the
+  thing's page one click further.
+- On the Overview, the alerts of one incident are one line of **Needs attention**, with the things in it. The line
+  opens the incident, and each thing opens under its strip.
+- A service's **Routes** area in Advanced maps every request's time as a heat map and lists every route in a table
+  the server sorts, with each route's 95th percentile over the range and its share of the service's time. Dragging
+  across the map lists the routes of that window only, and picked cells count only the requests of their durations,
+  without changing the range.
+- Every route has its own page, such as `/services/orders-api/routes/POST%20%2Forders`: one sentence and four figures
+  on how it does against the period before, and in Advanced each request as a dot, where its time goes, and its
+  slowest, failed, or newest requests, each opening its trace on its span. Every part of where its time goes leads
+  on: a service to its route, a host to its page or its requests, a statement to the requests that ran it, and
+  **Everything else** to the parts it adds up. **All its traces →** opens the route in Explore.
+- A service that sends traces but no request metrics shows what its routes called in its **Routes** area.
+- A trace keeps the span shown and the waterfall's zoom in the address. A value of a span's attribute opens Explore's
+  logs with `key:value`; the span's service and host open their pages, and **Requests like it** opens its route.
+- A SQL Server has a **Waits** area. Simple says in one sentence what the server waited for most against its usual
+  and how to fix it, with four figures. Advanced adds the waits by hour in SQL Server's own names; picking cells ranks
+  the statements that waited in them, with their blocker, plans, and advice, each opening its statement.
+- A database server's backups show a grid of days; a day lists that day's backups, read from the server for that day.
+  logs with `key:value`, unless your teams hide it; the span's service and host open their pages, and **Requests like
+  it** opens its route.
+
+### Changed
+
+- On the Overview, every red or amber line and figure opens the thing it is about instead of a list: an alert its
+  thing, a figure the worst thing behind it, a database its server's **Backups** or **Storage**, and a container its
+  own page. The server names each figure's thing from its whole list, so the City's figures open it too, and
+  **Hosts online** opens a silent host, never a container.
+- A person who sees only some of an incident's blocks no longer sees the title of an alert on a block hidden from
+  them: the incident's title, severity, and times come from the alerts they see.
+- A resolved incident's strip opens its things over the incident's own time when the address names no range, and a
+  service in an incident or on the Overview opens in its own environment.
+- Services, hosts, databases, and checks moved to `/services`, `/hosts`, `/databases`, and `/checks`; older
+  addresses lead to the new ones.
+- Monitoring screens use the whole window, with no fixed maximum width; on a wide window, the cards on Metrics flow
+  into more columns. Account, users, and notification channels keep a readable width.
+- Charts, the traces' duration chart, the alerts' grid of days, and a trace's waterfall are drawn by one shared set of
+  instruments. Every chart shows its values under the pointer, on a phone with a tap, and from the keyboard with the
+  arrows; a value says what a click opens. See `docs/guides/instruments.md`.
+- The thing an alert is about, and its rule, open their pages wherever they are named; a rule page's count of alerts
+  opens them over the same 30 days. In the Simple view, **Alerts** lists the newest five and offers the Advanced view
+  for the rest.
+- Every chart and table of a database server is drawn by the instruments, and every mark leads on, keeping the range:
+  a statement to its page, a plan to that plan, a moment to Live then, a database to its details, a wait type to
+  Waits. The chosen plan, session, blocking chain, job, and run are in the address, so Back returns to them. The
+  waits card moved from Blocking to Waits. See `docs/integrations/sqlserver.md`.
+- A database server's tabs in the Forecast look are their own addresses, as in Console, so Back returns through them;
+  Waits is a tab in the Simple view too. Waits' figures lead where their cause is, and its statements keep an order of
+  their own.
+- A trace's waterfall has a strip on top that zooms it: drag across it, or use the arrows on its window, and
+  **Reset zoom** shows the whole trace again. The critical path is drawn bold.
+- Logs, Traces, and Metrics moved to `/explore/logs`, `/explore/traces`, and `/explore/metrics`; older addresses and
+  saved links lead to the new ones, with the Log explorer's filters written into the query.
+- A host's page opens what its figures stand for. Its rings open the area they sum up, and a disk opens its rule. A
+  moment of CPU and memory lists the programs then; one of network or disk I/O reads the host's logs then. A
+  program's bar, or its line's name in the legend, opens its own memory and CPU; a link to a program the range did
+  not read says so and offers to clear the pick. Simple lists the five biggest programs.
+- A host's containers are a table whose rows open the container, with its open alert and its logs. A moment of a
+  container's CPU reads its logs then.
+- **Checks** is a table whose rows open the check. On a check in Advanced, a moment of the response chart lists the
+  runs then, and an outage lists the runs around it. Simple leaves out the outages and the runs.
+- A job's runs are dots on Now, red when a run failed and amber when it was slow; a dot opens its run. Console's runs
+  table picks a run in the address, so **Back** returns to the one before, and picking one keeps the page where it is.
+  Two runs that start in the same millisecond each open their own.
+- On a SQL Server's integration page, a module's tile opens what it reads on the server, and a moment of the
+  server's health opens the server then.
+- On a wall, an hour of the last 24 opens its logs in Explore. Its bar keeps its weather tint, with the errors in red on
+  top, and says its records and error share.
+- The small lines in lists and cards show their value under the pointer. A service's requests line opens the
+  service, keeping the time range.
+- On a phone, the first tap on a chart's mark shows its values and a second opens it, on Android too. A swipe up or
+  down over a chart that picks scrolls the page; a drag across still picks.
+- A chart's readout stays inside the chart on a narrow screen, and a small line's value hides when the keyboard leaves
+  it.
+- A change marked on a chart, such as an alert opening, opens its own lead by a click or Enter, not the moment under it.
+- On a SQL Server, a waits figure that opens the statements that read the most, or use the most CPU, lists them in that
+  order in Simple too, and the list says its order. The waits heat map reads once when it opens.
+- A service's 5xx figure in Simple opens its routes without asking for an order Simple does not show.
+- A hand-edited pick in the address, such as one with a broken character, is no pick instead of an error.
+- The last charts drawn on their own moved onto the shared instruments, and every mark leads on: a bar of the logs'
+  volume, in Explore and in Forecast's Log Explorer, is a link to its slice with the query kept; a dot of the traces'
+  durations is a link to its request; a moment of a metric's chart zooms to that step, and a service or host in its
+  legend keeps the chart to it; on the Overview, a moment of **Request activity**, **Telemetry ingestion**, or **Host
+  resource trends** opens the requests, the logs, or the hosts of that step. See `docs/guides/instruments.md`.
+- Every link to logs or traces opens its tab in **Explore** at once, instead of going through the old `/logs` and
+  `/traces` addresses, which still lead there: an alert's, a service's, a container's, a job's, a span's, a database's,
+  and the Overview's and Home's. **Open logs** on a service keeps the page's range.
+- An issue's errors over the range are a chart on its page, and a part opens its errors in **Explore**; in a list they
+  are a small line that opens the issue. A channel's 14 days are a chart whose day lists that day's alerts, and a
+  person's sign-in days are a chart whose day shows its attempts in the list below.
+- A pick on a service's routes, a box on a route's requests, and a pick on a server's waits follow one rule: one that
+  shares no time with the range shown, as after a narrower range, is dropped and leaves the address.
+- A box dragged across the trace list's duration chart is now a pick, as on the other charts: the list below keeps to
+  it on the server, a chip clears it, and **Use as range** makes its time the range. It no longer changes the range
+  for every screen opened next.
+- Links into Explore's Logs, from the Overview, a host's issues, a service, an alert, or an incident, write their
+  service and level as terms of the query, and a link to traces names its service as a `service:` term. A word of the
+  message that would read as a term, a joint, or a broken quote is quoted.
+
+### Fixed
+
+- A traced job whose latest run failed now raises an alert. The new **Failed jobs** rule (`job-failed`) opens a
+  caution on the job, which its page's Now and the Inventory show, and lights its **Runs**; a later run that succeeds
+  clears it. A job with no run in 30 days has its alert closed. The alert opens the job's Runs, and an incident with
+  it shows the failed run's steps. The rule is switched on Settings → Alert rules, where **After failures in a row**
+  can require more than one failure before it alerts. Its alerts can be ignored per job. A SQL Agent job's failure
+  lights its job's Runs too.
+- The Inventory's count of jobs now includes the jobs it lists because of an open alert, such as a nightly job that
+  failed more than 6 hours ago, so the count and the list agree.
+- Database migrations no longer time out after 30 seconds. A script that builds an index on a large table, such as
+  the failed-runs index of this release, runs as long as it takes instead of failing and stopping Veyra at every
+  start.
+- Large metric reads sort in memory. PostgreSQL gets 16 MB of work memory (`POSTGRES_WORK_MEM`) instead of 4 MB,
+  so a short incident's latency chart over a few hundred series no longer sorts on disk.
+- A long incident opens quickly. Its charts past six hours have a point per hour, as the screens do, instead of
+  one every 15 minutes, which read every 5-minute figure of the incident and took about a second.
+- An incident's **Execution path** lists its steps down a rail, one row each, however many there are. A long path
+  used to squeeze every step into a narrow column, so names and exceptions ran into each other.
+- **Settings → Your look** shows each look in its own picture, as Account does; City had Forecast's.
+- The dependency map tile fits its whole box again. It used to draw small when the tile grew to its chosen height
+  after the page loaded, and it kept the old layout's height after blocks were pinned elsewhere.
+- **Overview** in the expanded map's trail is a link back to the board, and it keeps the time range.
+- Arrows curve into the block they enter, instead of meeting it at a kink under the arrowhead.
+- Edge labels no longer hide under one another or behind a card.
+- A span's `error.type`, such as the status code 400 of a failed call, shows under **Error** instead of
+  **Exception**, as it is not an exception.
+- The **Overview** opens in one go instead of stuttering: it reads once, for the environment it shows, draws your own
+  board from the start, and shows the board when its parts have arrived, so nothing jumps while the page opens.
+- The **Overview** opens faster on a small server: the lists of hosts, services, and databases it reads at once share
+  one read of what Veyra knows, instead of each reading it and queuing for the processor.
+- The space logs take is measured once a minute and shared, instead of several statements on every Overview load,
+  data flow read, and digest.
+- A SQL Server's **Integrations** page opens in a moment instead of many seconds over long ranges: its module
+  figures are read from the 5-minute and hourly summaries, in buckets that start on their boundaries.
+- The Overview over a range that ended in the past opens as quickly as one ending now: the blocks of that range are
+  read once for the whole page, instead of once for each list.
+- **Applications** and **Infrastructure** on the Overview take their rows from the Overview's one read, so the
+  services and hosts lists are no longer built a second time while the page opens.
+- A link into Logs with the older filters, such as `service` and `severity`, reads the lines once instead of twice,
+  so the list no longer flashes as it opens.
+- Live no longer reads the Logs tab again over a range of one's own, such as a bar's slice, and the lines loaded with
+  **Load older** stay while Live brings new ones.
+- An issue's **Show all** keeps the range, and the traces of a span, a line, a 5xx figure, and an incident's line keep
+  it too.
+- A database server's page inside an incident shows its server's figures and links, instead of an empty server.
+
 ## [0.5.21] - 2026-12-02
 
 ### Added

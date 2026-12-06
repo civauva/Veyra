@@ -40,7 +40,7 @@ test.describe("Settings", () => {
       const card = page.getByRole("article", { name: "Shop web app" });
       await expect(card).toContainText("shop-web · production · key vbk_AbCdEfGh…");
       await expect(card).toContainText("3 refused by site");
-      await expect(card.getByRole("link", { name: "shop-web" })).toHaveAttribute("href", "/metrics/services/shop-web");
+      await expect(card.getByRole("link", { name: "shop-web" })).toHaveAttribute("href", "/services/shop-web");
       await expect(page.getByRole("button", { name: "+ Add browser app" })).toBeVisible();
       expect(await scrollsSideways(page)).toBe(false);
 

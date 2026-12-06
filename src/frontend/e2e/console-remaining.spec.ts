@@ -22,14 +22,15 @@ test.describe("Console traces, a trace, metrics, an alert, and settings (ADR 002
         new URL(request.url()).pathname === "/api/v1/traces" &&
         new URL(request.url()).searchParams.get("order") === "worst",
     );
-    await page.goto("/traces");
+    await page.goto("/explore/traces");
     await worst;
 
     const figures = page.getByRole("region", { name: "Figures" });
     await expect(figures).toContainText("18,402");
     await expect(figures).toContainText("↑ 6% vs the period before");
     await expect(figures).toContainText("p95 214 ms over the range");
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("3 failed · 920 slow");
+    // Explore's sentence says how many failed (ADR 0058).
+    await expect(page.getByText(/3 failed; they are listed first\./)).toBeVisible();
 
     const filtered = page.waitForRequest(
       (request) =>
@@ -68,7 +69,7 @@ test.describe("Console traces, a trace, metrics, an alert, and settings (ADR 002
 
   test("charts a metric for one service and host, with each line's figures from the server", async ({ page }) => {
     await answerApi(page);
-    await page.goto("/metrics?tab=all&metric=http.server.request.duration&show=p95&split=service.name");
+    await page.goto("/explore/metrics?tab=all&metric=http.server.request.duration&show=p95&split=service.name");
 
     const series = page.getByRole("table", { name: "Series" });
     await expect(series.getByRole("row", { name: /checkout-web/ })).toContainText("742 ms");

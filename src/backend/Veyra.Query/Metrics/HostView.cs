@@ -20,6 +20,9 @@ internal static class HostView
     // An OS name longer than this is a kernel description, too long for a card.
     private const int _maxOsLength = 32;
 
+    // The programs the Simple view lists (ADR 0058).
+    private const int _simplePrograms = 5;
+
     /// <summary>The numbers of a host's overview card.</summary>
     /// <param name="host">The host name.</param>
     /// <param name="window">The host's series over the chosen window.</param>
@@ -102,6 +105,33 @@ internal static class HostView
         {
             From = lines.From,
             To = lines.End,
+        };
+    }
+
+    /// <summary>
+    /// A host's metrics as the Simple view is sent them (ADR 0058): its programs kept to a short list, the biggest first,
+    /// so the page lists them without hiding any. The programs left out are counted with the others.
+    /// </summary>
+    /// <param name="view">The host's metrics.</param>
+    /// <returns>The metrics with at most five programs.</returns>
+    public static HostMetricsResponse Simple(HostMetricsResponse view)
+    {
+        ArgumentNullException.ThrowIfNull(view);
+
+        if (view.Programs is not { } programs || programs.Programs.Count <= _simplePrograms)
+        {
+            return view;
+        }
+
+        var left = programs.Programs.Skip(_simplePrograms).ToList();
+        var leftMemory = left.Sum(program => program.MemoryBytes ?? 0);
+
+        return view with
+        {
+            Programs = new HostProgramsResponse(
+                [.. programs.Programs.Take(_simplePrograms)],
+                programs.OthersCount + left.Count,
+                (programs.OthersMemoryBytes ?? 0) + leftMemory),
         };
     }
 

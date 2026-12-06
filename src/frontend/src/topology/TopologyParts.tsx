@@ -146,6 +146,7 @@ const icons = {
   minus: <path d="M3 8h10" />,
   plus: <path d="M8 3v10M3 8h10" />,
   fit: <path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" />,
+  arrange: <path d="M1.5 2.5h4v3h-4zM10.5 2.5h4v3h-4zM6 11h4v3H6zM3.5 5.5v2.5h9V5.5M8 8v3" />,
 } satisfies Record<string, ReactNode>;
 
 /** The name of one of the map's pictures. */
@@ -619,6 +620,8 @@ export interface NodeCardProps {
   onDragStart?: (id: string, event: PointerEvent<SVGGElement>) => void;
   /** Whether it is being dragged. */
   dragging?: boolean;
+  /** Starts resizing it from its corner, in edit mode while it is selected (VEY-169); without it there is no corner. */
+  onResizeStart?: (id: string, event: PointerEvent<SVGRectElement>) => void;
   /** Whether it is the new block the open dialog would add, which no edge named before. */
   fresh?: boolean;
   /** The number of its worst open alert, as Needs you and the bell count them (ADR 0052), or null. */
@@ -646,6 +649,7 @@ export function NodeCard({
   onSelect,
   onDragStart,
   dragging = false,
+  onResizeStart,
   fresh = false,
   number = null,
   children,
@@ -714,6 +718,23 @@ export function NodeCard({
             {number.n}
           </text>
         </g>
+      )}
+      {onResizeStart && (
+        // The corner a pointer drags to resize the card; the keyboard resizes it with Alt and the arrows.
+        <rect
+          className="topo-resize"
+          data-resize={node.id}
+          x={x + width - 7}
+          y={y + height - 7}
+          width={14}
+          height={14}
+          rx={3}
+          aria-hidden="true"
+          onPointerDown={(event) => {
+            event.stopPropagation();
+            onResizeStart(node.id, event);
+          }}
+        />
       )}
       {shownBadge && (
         <g className={`topo-badge ${shownBadge.tone}`}>

@@ -36,6 +36,22 @@ public sealed class FrontendHostingTests : IDisposable
         Assert.Contains("<title>Veyra</title>", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("/services/orders-api/routes/GET%20%2Fv1.0%2Forders")]
+    [InlineData("/services/orders-api/routes/GET%20%2Fexport.csv")]
+    [InlineData("/services/orders.api/routes/POST%20%2Forders")]
+    public async Task RoutePage_RouteWithADot_ReturnsIndexHtml(string path)
+    {
+        // A route's page is one encoded segment that may hold a dot (ADR 0058); a reload or a shared link must open
+        // the app, not look for a file.
+        using var client = _factory.CreateClient();
+
+        using var response = await client.GetAsync(new Uri(path, UriKind.Relative));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("<title>Veyra</title>", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task StaticFile_Anonymous_IsServed()
     {

@@ -66,6 +66,13 @@ describe("ignoreChoices", () => {
     ]);
   });
 
+  it("ignoreChoices_FailedJob_IgnoresTheJobOrEveryJobOfTheService", () => {
+    expect(ignoreChoices({ rule: "job-failed", kind: "service", name: "CustomerSync", part: "Nightly sync" })).toEqual([
+      { part: "Nightly sync", title: "Ignore this line", detail: "Failed job of Nightly sync on CustomerSync" },
+      { part: null, title: "Ignore failed job on CustomerSync", detail: "Every job of this service" },
+    ]);
+  });
+
   it("ignoreChoices_RuleNameWithAnAcronym_KeepsItsCapitals", () => {
     expect(
       ignoreChoices({ rule: "db-agent-job", kind: "database", name: "microsoft.sql_server s1", part: null })[0]?.title,

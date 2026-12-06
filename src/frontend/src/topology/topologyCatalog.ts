@@ -9,6 +9,7 @@ import type {
   TopologyNode,
   TopologyNodeKind,
   TopologyNodeSetting,
+  TopologySize,
 } from "../api/types";
 
 /*
@@ -80,7 +81,8 @@ function isEmpty(setting: TopologyNodeSetting): boolean {
     setting.pinned === null &&
     !setting.hidden &&
     !setting.cityPinned &&
-    !setting.sameAs
+    !setting.sameAs &&
+    !setting.size
   );
 }
 
@@ -130,6 +132,56 @@ export function setNodes(
   change: Partial<Omit<TopologyNodeSetting, "id">>,
 ): TopologyCatalog {
   return ids.reduce((now, id) => setNode(now, id, change), catalog);
+}
+
+/**
+ * Pins several blocks, each at its own place, as moving a selection does (VEY-169): one change, so one Undo takes back
+ * the whole move.
+ *
+ * @param catalog - The catalog.
+ * @param places - Where each block goes, in map units, or null to unpin it, by its node ID.
+ * @returns The changed catalog.
+ */
+export function pinAll(
+  catalog: TopologyCatalog,
+  places: Map<string, { x: number; y: number } | null>,
+): TopologyCatalog {
+  return [...places].reduce((now, [id, pinned]) => setNode(now, id, { pinned }), catalog);
+}
+
+/** The least and most a block's card may be, in map units, as the server checks them (VEY-169). */
+export const cardLimits = { least: { width: 128, height: 62 }, most: { width: 480, height: 240 } } as const;
+
+/**
+ * A card's size kept within its limits, whole units.
+ *
+ * @param size - The size asked for.
+ * @returns The size within the limits.
+ */
+export function keptSize(size: TopologySize): TopologySize {
+  const within = (value: number, least: number, most: number) => Math.round(Math.min(most, Math.max(least, value)));
+
+  return {
+    width: within(size.width, cardLimits.least.width, cardLimits.most.width),
+    height: within(size.height, cardLimits.least.height, cardLimits.most.height),
+  };
+}
+
+/**
+ * Sizes several blocks' cards, each to its own size, as resizing a selection does (VEY-169). A card back at its own
+ * size keeps no size, so the catalog says nothing it need not.
+ *
+ * @param catalog - The catalog.
+ * @param sizes - Each block's size, by its node ID.
+ * @returns The changed catalog.
+ */
+export function sizeAll(catalog: TopologyCatalog, sizes: Map<string, TopologySize>): TopologyCatalog {
+  return [...sizes].reduce((now, [id, size]) => {
+    const kept = keptSize(size);
+    const own = kept.width === cardLimits.least.width && kept.height === cardLimits.least.height;
+
+    return setNode(now, id, { size: own ? null : kept });
+  }, catalog);
 }
 
 /**
@@ -418,6 +470,7 @@ export function applyCatalog(map: Topology, catalog: TopologyCatalog): Topology 
         system: system !== null && systems.has(system) ? system : null,
         criticality: setting?.criticality ?? null,
         pinned: setting?.pinned ?? null,
+        size: setting?.size ?? null,
       };
     });
   const shown = new Set(nodes.map((node) => node.id));

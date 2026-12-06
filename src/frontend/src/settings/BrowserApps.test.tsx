@@ -68,7 +68,7 @@ describe("BrowserApps", () => {
     expect(card).toHaveTextContent("shop-web · production · key vbk_AbCdEfGh… · https://shop.example.com");
     expect(card).toHaveTextContent("600 records a minute per visitor · 20,000 for the app");
     expect(card).toHaveTextContent("Last hour: 1,250 taken");
-    expect(within(card).getByRole("link", { name: "shop-web" })).toHaveAttribute("href", "/metrics/services/shop-web");
+    expect(within(card).getByRole("link", { name: "shop-web" })).toHaveAttribute("href", "/services/shop-web");
   });
 
   it("says what was refused, by site and by limit, when anything was", async () => {

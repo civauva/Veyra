@@ -405,6 +405,35 @@ public class HomeSnapshotBuilderTests
             home.Storage);
     }
 
+    [Fact]
+    public async Task BuildAsync_AlertsOfAnOpenIncident_CarryTheIncidentAndEveryAlertItsThing()
+    {
+        var orders = Alert("orders", AlertSeverity.Warning, _now.AddMinutes(-10));
+        var billing = Alert("billing", AlertSeverity.Caution, _now.AddMinutes(-8));
+        var alone = Alert("stock", AlertSeverity.Caution, _now.AddMinutes(-5)) with { Environment = null };
+        var incident = Guid.CreateVersion7();
+        _alerts.Alerts.AddRange([orders, billing, alone]);
+        var incidents = new FakeIncidentMembers(new Dictionary<Guid, Guid> { [orders.Id] = incident, [billing.Id] = incident });
+
+        var home = await new HomeSnapshotBuilder(
+                _rates,
+                _search,
+                _alerts,
+                _storage,
+                _metrics,
+                new FakeTimeProvider(_now),
+                incidents)
+            .BuildAsync(null, ReadScope.Everything, CancellationToken.None);
+
+        Assert.Equal(
+            [
+                ((Guid?)incident, "service:production:orders"),
+                (incident, "service:production:billing"),
+                (null, "service::stock"),
+            ],
+            home.Alerts.Select(alert => (alert.IncidentId, alert.Thing)));
+    }
+
     private HomeSnapshotBuilder Builder() =>
         new(_rates, _search, _alerts, _storage, _metrics, new FakeTimeProvider(_now));
 
@@ -423,4 +452,14 @@ public class HomeSnapshotBuilderTests
         OpenedAt: openedAt,
         UpdatedAt: _now,
         ResolvedAt: null);
+
+    // The incidents' members, as the Alerting module reads them.
+    private sealed class FakeIncidentMembers(IReadOnlyDictionary<Guid, Guid> members) : IIncidentReader
+    {
+        public Task<IncidentState?> GetAsync(Guid id, CancellationToken cancellationToken) =>
+            Task.FromResult<IncidentState?>(null);
+
+        public Task<IReadOnlyDictionary<Guid, Guid>> ListOpenMembersAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(members);
+    }
 }

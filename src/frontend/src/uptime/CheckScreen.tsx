@@ -1,17 +1,21 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 
 import { api } from "../api/client";
-import type { ChartLine, UptimeCheck, UptimeCheckDetail } from "../api/types";
-import { useTimeInBar } from "../app/shellContext";
+import type { CheckOutage, CheckResult, UptimeCheck, UptimeCheckDetail } from "../api/types";
+import { useShell, useTimeInBar } from "../app/shellContext";
+import { OwnPageOnly, PageRoot, usePageParams } from "../ui/embedded";
+import { ThingHero, type HeroTone } from "../things/ThingHero";
+import { AreaStrip, keepView, openArea, ThingLine, type AreaChoice } from "../things/ThingParts";
+import { useThingSummary } from "../things/useThingSummary";
 import { rulePath } from "../alerts/rulePath";
 import { formatClockTime } from "../metrics/metricFormat";
-import { LineChart } from "../metrics/LineChart";
 import { rangeOf, withRange } from "../metrics/metricRange";
 import { RangePicker } from "../metrics/RangePicker";
 import { useMayEdit } from "../session/useMayEdit";
 import { carryTime } from "../time/carryTime";
 import { HelpTip } from "../ui/HelpTip";
+import { DataTable, TimeChart, type TableColumn, type TimeSeries } from "../ui/instruments";
 import { ScreenBar } from "../ui/ScreenBar";
 import { useViewMode } from "../ui/ViewToggle";
 import { CheckEditor } from "./CheckEditor";
@@ -27,6 +31,7 @@ import {
   targetWords,
   uptimeWords,
   watchesPath,
+  type CheckTone,
 } from "./uptimeWords";
 import { useCheckOutages, useCheckResults, useUptimeCheck } from "./useUptime";
 import "./uptime.css";
@@ -57,29 +62,88 @@ const fixes: Record<UptimeCheck["kind"], string[]> = {
   ],
 };
 
-/** The response time as a chart line: the average of each step's runs that answered. */
-function responseLine(details: UptimeCheckDetail): ChartLine {
+/** The response time as a time chart's series: the average of each step's runs that answered. */
+function responseSeries(details: UptimeCheckDetail): TimeSeries {
   const points = details.responseTimes.map((step) => ({ at: step.at, value: step.ms }));
   const latest = [...points].reverse().find((point) => point.value !== null)?.value ?? null;
 
-  return { label: "response", latest, points };
+  return { name: "Response", color: "var(--accent)", points, latest, filled: true };
 }
 
+/** The columns of the outages: the times are the server's, newest first. */
+const outageColumns: TableColumn<CheckOutage>[] = [
+  {
+    key: "started",
+    title: "Went down",
+    sortable: false,
+    main: true,
+    cell: (outage) => formatClockTime(outage.startedAt),
+  },
+  {
+    key: "ended",
+    title: "Back up",
+    sortable: false,
+    cell: (outage) => (outage.endedAt ? formatClockTime(outage.endedAt) : "still down"),
+  },
+  { key: "for", title: "For", sortable: false, cell: (outage) => spanWords(outage.seconds * 1000) },
+  { key: "why", title: "Why", sortable: false, priority: 2, cell: (outage) => outage.detail ?? "—" },
+];
+
+/** The columns of the runs, newest first; a run has no page of its own, so its row opens nothing. */
+const runColumns: TableColumn<CheckResult>[] = [
+  { key: "at", title: "When", sortable: false, main: true, cell: (result) => formatClockTime(result.at) },
+  { key: "result", title: "Result", sortable: false, cell: (result) => (result.ok ? "Up" : "Failed") },
+  { key: "took", title: "Took", sortable: false, cell: (result) => msWords(result.ms) },
+  { key: "said", title: "Said", sortable: false, priority: 2, cell: (result) => result.detail ?? "—" },
+];
+
+/** The header's pill colour for a check's tone (VEY-192): down a warning, waiting the accent, paused grey. */
+const heroTones: Record<CheckTone, HeroTone> = { bad: "bad", wait: "run", good: "ok", quiet: "off" };
+
+/** Words such as `up for 3 days` as a sentence: `Up for 3 days.` */
+function sentence(words: string): string {
+  return `${words.charAt(0).toUpperCase()}${words.slice(1)}.`;
+}
+
+/** A check's areas (ADR 0058), in their own order; its history is Advanced. */
+const checkAreas: AreaChoice[] = [
+  { id: "now", label: "Now" },
+  { id: "outages", label: "Outages", advanced: true },
+  { id: "runs", label: "Runs", advanced: true },
+];
+
 /**
- * One uptime check (ADR 0049): its state and since when, its uptime and response time over the time range, and, when
- * it is down, what it found and how to fix it. The Advanced view adds its outages, its recent runs, and its settings.
- * Editors change, pause, resume, or delete it from here.
+ * One uptime check (ADR 0049) as a thing's page (ADR 0058): its row, with its state, the line saying what needs the
+ * person, and its pin; the strip of its areas; and the open area. Editors change, pause, resume, or delete it from here.
+ *
+ * - **Now**: its state and since when, its uptime and response time over the time range, and, when it is down, what it
+ *   found and how to fix it. The Advanced view adds its settings.
+ * - **Outages**, Advanced: the times it was down in the range.
+ * - **Runs**, Advanced: its recent runs, or its Windows service's events.
  */
 export function CheckScreen() {
-  const { id = "" } = useParams();
+  const { id = "", area: asked } = usePageParams();
+  const area = openArea(checkAreas, asked);
+  const { status } = useShell();
   const navigate = useNavigate();
-  const [viewMode] = useViewMode();
+  const [viewMode, setViewMode] = useViewMode();
+  // The histories are Advanced (ADR 0058): Simple neither leads into them nor reads them.
+  const advanced = viewMode === "advanced";
   const [params, setParams] = useSearchParams();
   const timeInBar = useTimeInBar();
   const { details, notFound, error, reload } = useUptimeCheck(id);
-  const advanced = viewMode === "advanced";
-  const outages = useCheckOutages(id, advanced);
-  const results = useCheckResults(id, advanced);
+  // Each history is read only while its area is open, and only in the Advanced view.
+  const outages = useCheckOutages(id, advanced && area.id === "outages");
+  // A moment of the response chart or an outage opens the runs before a time of its own (ADR 0058).
+  const beforeAsked = params.get("before");
+  const before = beforeAsked !== null && !Number.isNaN(Date.parse(beforeAsked)) ? beforeAsked : null;
+  const results = useCheckResults(id, advanced && area.id === "runs", before);
+  const summary = useThingSummary("check", id, details?.check.environment ?? null, status.snapshot?.counts);
+  const base = `/checks/${encodeURIComponent(id)}`;
+  const pathOf = (each: string) => (each === "now" ? base : `${base}/${each}`);
+  /** A check's runs before an instant, or the newest, keeping the range. */
+  const runsBefore = (instant: string | null) =>
+    keepView(instant ? `${base}/runs?${new URLSearchParams({ before: instant }).toString()}` : `${base}/runs`, params);
   const mayEdit = useMayEdit("uptime");
   const [editing, setEditing] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -99,10 +163,10 @@ export function CheckScreen() {
 
   if (notFound) {
     return (
-      <main className="upt" data-view={viewMode}>
-        <ScreenBar trail={[{ label: "Uptime checks", to: carryTime("/uptime", params) }, { label: "Not found" }]} />
+      <PageRoot className="upt" data-view={viewMode}>
+        <ScreenBar trail={[{ label: "Uptime checks", to: carryTime("/checks", params) }, { label: "Not found" }]} />
         <p className="up-empty">Veyra knows no such check, or your teams do not see it.</p>
-      </main>
+      </PageRoot>
     );
   }
 
@@ -135,9 +199,15 @@ export function CheckScreen() {
   }
 
   return (
-    <main className="upt" data-view={viewMode}>
+    <PageRoot className="upt" data-view={viewMode}>
       <ScreenBar
-        trail={[{ label: "Uptime checks", to: carryTime("/uptime", params) }, { label: check?.name ?? "Check" }]}
+        trail={[
+          { label: "Uptime checks", to: carryTime("/checks", params) },
+          // The open area ends the trail, and the check's name leads back to its Now.
+          ...(area.id === "now"
+            ? [{ label: check?.name ?? "Check" }]
+            : [{ label: check?.name ?? "Check", to: keepView(base, params) }, { label: area.label }]),
+        ]}
         view
       >
         {range}
@@ -153,36 +223,53 @@ export function CheckScreen() {
         <p className="up-empty">Reading the check…</p>
       ) : (
         <>
-          <header className={`up-title ${tone}`}>
-            <span className={`up-pill big ${tone}`}>{stateLabels[check.state]}</span>
-            <div>
-              <h1>{check.name}</h1>
-              <p>
-                {kindLabels[check.kind]} · <span className="up-mono">{targetWords(check)}</span> ·{" "}
-                {sinceWords(check, now)}
-              </p>
-              {check.watches && (
-                <p>
-                  Watches the {check.watches.kind}{" "}
-                  <Link to={carryTime(watchesPath(check.watches, check.environment), params)}>
-                    {check.watches.name}
-                  </Link>
-                </p>
-              )}
-            </div>
-            {mayEdit && (
-              <div className="up-title-actions">
-                <button type="button" className="button" onClick={() => void setRunning(!check.enabled)}>
-                  {check.enabled ? "Pause" : "Resume"}
-                </button>
-                <button type="button" className="button primary" onClick={() => setEditing(true)}>
-                  Change
-                </button>
-              </div>
-            )}
-          </header>
+          <OwnPageOnly>
+            {/* The header every kind wears (VEY-192): the shield lit by the check's state. */}
+            <ThingHero
+              kind="check"
+              name={check.name}
+              state={{ tone: heroTones[tone], words: stateLabels[check.state] }}
+              pin={`check:${check.environment}:${id}`}
+              line={
+                <>
+                  <p>{sentence(sinceWords(check, now))}</p>
+                  {summary && <ThingLine summary={summary} pathOf={pathOf} failing={check.state === "down"} />}
+                </>
+              }
+              facts={[
+                { icon: "globe", text: kindLabels[check.kind] },
+                { icon: "link", text: <span className="up-mono">{targetWords(check)}</span> },
+                {
+                  icon: "eye",
+                  text: check.watches && (
+                    <>
+                      Watches the {check.watches.kind}{" "}
+                      <Link to={carryTime(watchesPath(check.watches, check.environment), params)}>
+                        {check.watches.name}
+                      </Link>
+                    </>
+                  ),
+                },
+                { icon: "clock", text: `Runs ${intervalWords(check)}` },
+                { icon: "lock", text: certificate && `Certificate expires ${certificate.text}`, advanced: true },
+              ]}
+              actions={
+                mayEdit
+                  ? [
+                      {
+                        label: check.enabled ? "Pause" : "Resume",
+                        icon: check.enabled ? "pause" : "play",
+                        onClick: () => void setRunning(!check.enabled),
+                      },
+                      { label: "Change", icon: "edit", onClick: () => setEditing(true), primary: true },
+                    ]
+                  : []
+              }
+            />
+            <AreaStrip areas={checkAreas} open={area.id} summary={summary} pathOf={pathOf} />
+          </OwnPageOnly>
 
-          {check.state === "down" && (
+          {area.id === "now" && check.state === "down" && (
             <section className="up-needs" aria-label="What needs you" id="fix">
               <h2>What needs you</h2>
               <p>
@@ -200,212 +287,242 @@ export function CheckScreen() {
             </section>
           )}
 
-          <section className="up-figures" aria-label="Figures">
-            <article className={`up-figure ${tone}`}>
-              <header>
-                <h2>State</h2>
-                <HelpTip label="State">
-                  Up when the last run answered as expected; down after as many failures in a row as the check allows,
-                  or when its Windows service stopped.
-                </HelpTip>
-              </header>
-              <p className="up-figure-value">{stateLabels[check.state]}</p>
-              <small>{sinceWords(check, now)}</small>
-            </article>
-            <article className="up-figure">
-              <header>
-                <h2>Uptime</h2>
-                <HelpTip label="Uptime">
-                  The share of the time range the check was not down, counted from when it was added.
-                </HelpTip>
-              </header>
-              <p className="up-figure-value">{uptimeWords(check.uptime)}</p>
-              <small>{details.outages === 1 ? "1 outage" : `${details.outages} outages`} in the range</small>
-            </article>
-            <article className="up-figure">
-              <header>
-                <h2>Response</h2>
-                <HelpTip label="Response">
-                  How long the target took to answer on the last run that answered: the connection, the secure
-                  handshake, and the answer, as a first visitor would wait.
-                </HelpTip>
-              </header>
-              <p className="up-figure-value">{msWords(check.lastMs)}</p>
-              <small>{intervalWords(check)}</small>
-            </article>
-            {certificate ? (
-              <article className={`up-figure ${certificate.tone}`}>
+          {area.id === "now" && (
+            <section className="up-figures" aria-label="Figures">
+              <article className={`up-figure ${tone}`}>
                 <header>
-                  <h2>Certificate</h2>
-                  <HelpTip label="Certificate">
-                    When the server&apos;s certificate expires. The Certificate expiry rule raises a caution 14 days
-                    before and a warning 3 days before.
+                  <h2>State</h2>
+                  <HelpTip label="State">
+                    Up when the last run answered as expected; down after as many failures in a row as the check allows,
+                    or when its Windows service stopped.
                   </HelpTip>
                 </header>
-                <p className="up-figure-value">{certificate.text}</p>
-                <small>
-                  {check.certificateExpiresAt ? new Date(check.certificateExpiresAt).toLocaleDateString() : ""}
-                </small>
+                <p className="up-figure-value">{stateLabels[check.state]}</p>
+                <small>{sinceWords(check, now)}</small>
               </article>
-            ) : (
               <article className="up-figure">
                 <header>
-                  <h2>Last run</h2>
-                  <HelpTip label="Last run">When the check last ran, or when the service last sent an event.</HelpTip>
+                  <h2>Uptime</h2>
+                  <HelpTip label="Uptime">
+                    The share of the time range the check was not down, counted from when it was added.
+                  </HelpTip>
                 </header>
-                <p className="up-figure-value">{check.lastRunAt ? formatClockTime(check.lastRunAt) : "—"}</p>
-                <small>{check.lastDetail ?? "nothing to add"}</small>
+                {advanced ? (
+                  <Link
+                    className="up-figure-value up-figure-link"
+                    to={keepView(pathOf("outages"), params)}
+                    aria-label={`Uptime ${uptimeWords(check.uptime)}: open the outages`}
+                  >
+                    {uptimeWords(check.uptime)}
+                  </Link>
+                ) : (
+                  <p className="up-figure-value">{uptimeWords(check.uptime)}</p>
+                )}
+                <small>{details.outages === 1 ? "1 outage" : `${details.outages} outages`} in the range</small>
               </article>
-            )}
-          </section>
+              <article className="up-figure">
+                <header>
+                  <h2>Response</h2>
+                  <HelpTip label="Response">
+                    How long the target took to answer on the last run that answered: the connection, the secure
+                    handshake, and the answer, as a first visitor would wait.
+                  </HelpTip>
+                </header>
+                <p className="up-figure-value">{msWords(check.lastMs)}</p>
+                <small>{intervalWords(check)}</small>
+              </article>
+              {certificate ? (
+                <article className={`up-figure ${certificate.tone}`}>
+                  <header>
+                    <h2>Certificate</h2>
+                    <HelpTip label="Certificate">
+                      When the server&apos;s certificate expires. The Certificate expiry rule raises a caution 14 days
+                      before and a warning 3 days before.
+                    </HelpTip>
+                  </header>
+                  <p className="up-figure-value">{certificate.text}</p>
+                  <small>
+                    {check.certificateExpiresAt ? new Date(check.certificateExpiresAt).toLocaleDateString() : ""}
+                  </small>
+                </article>
+              ) : (
+                <article className="up-figure">
+                  <header>
+                    <h2>Last run</h2>
+                    <HelpTip label="Last run">When the check last ran, or when the service last sent an event.</HelpTip>
+                  </header>
+                  {check.lastRunAt && advanced ? (
+                    <Link
+                      className="up-figure-value up-figure-link"
+                      to={runsBefore(null)}
+                      aria-label={`Last run ${formatClockTime(check.lastRunAt)}: open the runs`}
+                    >
+                      {formatClockTime(check.lastRunAt)}
+                    </Link>
+                  ) : (
+                    <p className="up-figure-value">{check.lastRunAt ? formatClockTime(check.lastRunAt) : "—"}</p>
+                  )}
+                  <small>{check.lastDetail ?? "nothing to add"}</small>
+                </article>
+              )}
+            </section>
+          )}
 
-          {check.kind !== "windows-service" && (
+          {area.id === "now" && check.kind !== "windows-service" && (
             <section className="up-card" aria-label="Response time">
               <header>
                 <h2>Response time</h2>
                 <HelpTip label="Response time">
                   The average time the target took to answer in each step of the range. A gap is a step whose runs all
-                  failed, or one without runs. Point at the chart, or use the arrow keys, to read a step.
+                  failed, or one without runs. Point at the chart, or use the arrow keys, to read a step; a step lists
+                  its runs.
                 </HelpTip>
               </header>
-              <LineChart
+              <TimeChart
                 title={`Response time of ${check.name}`}
-                series={[{ line: responseLine(details), color: "var(--accent)", name: "Response", filled: true }]}
+                series={[responseSeries(details)]}
                 format={(value) => msWords(value)}
+                tallest={320}
+                moment={
+                  advanced
+                    ? (moment) => ({ href: runsBefore(moment.until), says: "Click to list the runs then" })
+                    : undefined
+                }
               />
             </section>
           )}
 
-          <section className="up-card advanced-only" aria-label="Outages">
-            <header>
-              <h2>Outages</h2>
-              <HelpTip label="Outages">
-                The times the check was down in the range, newest first, with what the run that made it down found.
-              </HelpTip>
-            </header>
-            {outages === null ? (
-              <p className="up-empty">Reading the outages…</p>
-            ) : outages.length === 0 ? (
-              <p className="up-empty">No outage in the range.</p>
-            ) : (
-              <div className="up-table-scroll">
-                <table className="up-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Went down</th>
-                      <th scope="col">Back up</th>
-                      <th scope="col">For</th>
-                      <th scope="col">Why</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {outages.map((outage) => (
-                      <tr key={outage.startedAt} className={outage.endedAt ? "" : "bad"}>
-                        <td>{formatClockTime(outage.startedAt)}</td>
-                        <td>{outage.endedAt ? formatClockTime(outage.endedAt) : "still down"}</td>
-                        <td>{spanWords(outage.seconds * 1000)}</td>
-                        <td>{outage.detail ?? "—"}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
+          {(area.id === "outages" || area.id === "runs") && !advanced && (
+            <section className="up-card" aria-label={area.label}>
+              <p className="up-empty">
+                {area.label} are part of the Advanced view.{" "}
+                <button type="button" className="button small" onClick={() => setViewMode("advanced")}>
+                  Show the Advanced view
+                </button>
+              </p>
+            </section>
+          )}
 
-          <section className="up-card advanced-only" aria-label="Recent runs">
-            <header>
-              <h2>{check.kind === "windows-service" ? "Service events" : "Recent runs"}</h2>
-              <HelpTip label="Recent runs">
-                Each run of the check, or each change the service&apos;s agent sent, newest first. Results are kept 30
-                days, a setting.
-              </HelpTip>
-            </header>
-            {results.results === null ? (
-              <p className="up-empty">Reading the runs…</p>
-            ) : results.results.length === 0 ? (
-              <p className="up-empty">No run yet.</p>
-            ) : (
-              <>
-                <div className="up-table-scroll">
-                  <table className="up-table">
-                    <thead>
-                      <tr>
-                        <th scope="col">When</th>
-                        <th scope="col">Result</th>
-                        <th scope="col">Took</th>
-                        <th scope="col">Said</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {results.results.map((result) => (
-                        <tr key={result.at} className={result.ok ? "" : "bad"}>
-                          <td>{formatClockTime(result.at)}</td>
-                          <td>{result.ok ? "Up" : "Failed"}</td>
-                          <td>{msWords(result.ms)}</td>
-                          <td>{result.detail ?? "—"}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                {results.more && (
-                  <button type="button" className="button small" onClick={results.loadMore}>
-                    Older runs
-                  </button>
+          {area.id === "outages" && advanced && (
+            <section className="up-card" aria-label="Outages">
+              <header>
+                <h2>Outages</h2>
+                <HelpTip label="Outages">
+                  The times the check was down in the range, newest first, with what the run that made it down found.
+                </HelpTip>
+              </header>
+              {outages === null ? (
+                <p className="up-empty">Reading the outages…</p>
+              ) : outages.length === 0 ? (
+                <p className="up-empty">No outage in the range.</p>
+              ) : (
+                <DataTable
+                  label="Outages"
+                  columns={outageColumns}
+                  rows={outages}
+                  rowKey={(outage) => outage.startedAt}
+                  row={(outage) => ({
+                    href: runsBefore(
+                      outage.endedAt ? new Date(Date.parse(outage.endedAt) + 60_000).toISOString() : null,
+                    ),
+                    says: "Click to list the runs around it",
+                  })}
+                  rowClass={(outage) => (outage.endedAt ? undefined : "bad")}
+                  sort={null}
+                />
+              )}
+            </section>
+          )}
+
+          {area.id === "runs" && advanced && (
+            <section className="up-card" aria-label="Recent runs">
+              <header>
+                <h2>{check.kind === "windows-service" ? "Service events" : "Recent runs"}</h2>
+                <HelpTip label="Recent runs">
+                  Each run of the check, or each change the service&apos;s agent sent, newest first. Results are kept 30
+                  days, a setting.
+                </HelpTip>
+              </header>
+              {results.results === null ? (
+                <p className="up-empty">Reading the runs…</p>
+              ) : results.results.length === 0 ? (
+                <p className="up-empty">{before ? `No run before ${formatClockTime(before)}.` : "No run yet."}</p>
+              ) : (
+                <>
+                  {before && (
+                    <p className="up-before">
+                      Runs before {formatClockTime(before)} · <Link to={runsBefore(null)}>Show the newest runs</Link>
+                    </p>
+                  )}
+                  <DataTable
+                    label="Recent runs"
+                    columns={runColumns}
+                    rows={results.results}
+                    rowKey={(result) => result.at}
+                    row={() => null}
+                    rowClass={(result) => (result.ok ? undefined : "bad")}
+                    sort={null}
+                  />
+                  {results.more && (
+                    <button type="button" className="button small" onClick={results.loadMore}>
+                      Older runs
+                    </button>
+                  )}
+                </>
+              )}
+            </section>
+          )}
+
+          {area.id === "now" && (
+            <section className="up-card advanced-only" aria-label="Settings">
+              <header>
+                <h2>Settings</h2>
+                <HelpTip label="Settings">
+                  What the check checks, what counts as up, and who added and changed it.
+                </HelpTip>
+              </header>
+              <dl className="up-facts">
+                <dt>Environment</dt>
+                <dd>{check.environment}</dd>
+                <dt>Runs</dt>
+                <dd>{intervalWords(check)}</dd>
+                {check.kind !== "windows-service" && (
+                  <>
+                    <dt>Timeout</dt>
+                    <dd>{check.timeoutSeconds} s</dd>
+                    <dt>Down after</dt>
+                    <dd>{check.failuresToDown === 1 ? "1 failure" : `${check.failuresToDown} failures in a row`}</dd>
+                  </>
                 )}
-              </>
-            )}
-          </section>
-
-          <section className="up-card advanced-only" aria-label="Settings">
-            <header>
-              <h2>Settings</h2>
-              <HelpTip label="Settings">
-                What the check checks, what counts as up, and who added and changed it.
-              </HelpTip>
-            </header>
-            <dl className="up-facts">
-              <dt>Environment</dt>
-              <dd>{check.environment}</dd>
-              <dt>Runs</dt>
-              <dd>{intervalWords(check)}</dd>
-              {check.kind !== "windows-service" && (
-                <>
-                  <dt>Timeout</dt>
-                  <dd>{check.timeoutSeconds} s</dd>
-                  <dt>Down after</dt>
-                  <dd>{check.failuresToDown === 1 ? "1 failure" : `${check.failuresToDown} failures in a row`}</dd>
-                </>
-              )}
-              {check.expectStatus && (
-                <>
-                  <dt>Up for statuses</dt>
-                  <dd className="up-mono">{check.expectStatus}</dd>
-                </>
-              )}
-              {check.keyword && (
-                <>
-                  <dt>Page must hold</dt>
-                  <dd>{check.keyword}</dd>
-                </>
-              )}
-              {check.expectAddress && (
-                <>
-                  <dt>Resolves to</dt>
-                  <dd className="up-mono">{check.expectAddress}</dd>
-                </>
-              )}
-              <dt>Added</dt>
-              <dd>
-                {new Date(check.createdAt).toLocaleDateString()} by {check.createdBy}
-              </dd>
-              <dt>Changed</dt>
-              <dd>
-                {new Date(check.updatedAt).toLocaleDateString()} by {check.updatedBy}
-              </dd>
-            </dl>
-          </section>
+                {check.expectStatus && (
+                  <>
+                    <dt>Up for statuses</dt>
+                    <dd className="up-mono">{check.expectStatus}</dd>
+                  </>
+                )}
+                {check.keyword && (
+                  <>
+                    <dt>Page must hold</dt>
+                    <dd>{check.keyword}</dd>
+                  </>
+                )}
+                {check.expectAddress && (
+                  <>
+                    <dt>Resolves to</dt>
+                    <dd className="up-mono">{check.expectAddress}</dd>
+                  </>
+                )}
+                <dt>Added</dt>
+                <dd>
+                  {new Date(check.createdAt).toLocaleDateString()} by {check.createdBy}
+                </dd>
+                <dt>Changed</dt>
+                <dd>
+                  {new Date(check.updatedAt).toLocaleDateString()} by {check.updatedBy}
+                </dd>
+              </dl>
+            </section>
+          )}
         </>
       )}
 
@@ -417,9 +534,9 @@ export function CheckScreen() {
             setEditing(false);
             reload();
           }}
-          onDeleted={() => navigate(carryTime("/uptime", params))}
+          onDeleted={() => navigate(carryTime("/checks", params))}
         />
       )}
-    </main>
+    </PageRoot>
   );
 }

@@ -1,26 +1,19 @@
 import { Link } from "react-router";
 
 import { api, rangeParams } from "../api/client";
-import type { LogSummary, MetricPreset, MetricRange, Severity } from "../api/types";
+import type { LogSummary, MetricRange, Severity } from "../api/types";
+import { exploreWith } from "../explore/exploreAddress";
 import { formatCount } from "../logs/format";
 import { levelName } from "../logs/levelWords";
 import { defaultFilters, filtersToUrl, type LogFilters } from "../logs/logFilters";
+import { termText } from "../logs/queryText";
+import { presetWindow } from "../time/presets";
+import { DataTable, TimeChart, type TableColumn } from "../ui/instruments";
 import { useViewMode } from "../ui/ViewToggle";
-import { LineChart } from "./LineChart";
 import { formatShare } from "./metricFormat";
 import { isPreset, rangeWords } from "./metricRange";
 import { FigureName, PanelName } from "./TileName";
 import { useMetricData } from "./useMetricData";
-
-/** Each preset's length in minutes, to count a window back from now. */
-const presetMinutes: Record<MetricPreset, number> = {
-  "15m": 15,
-  "1h": 60,
-  "6h": 360,
-  "24h": 1440,
-  "7d": 10_080,
-  "30d": 43_200,
-};
 
 /** The levels the Advanced view counts, worst first. */
 const levels: readonly Severity[] = ["Fatal", "Error", "Warning", "Information", "Debug", "Trace", "Unspecified"];
@@ -38,7 +31,8 @@ export interface ServiceLogsProps {
 /**
  * A service that sends logs but no HTTP or runtime metrics, told from its logs (VEY-112): how many records it wrote
  * over the range, how many of them were errors and what share, and one chart of both, with the ways into its logs.
- * The Advanced view adds its records per level. The server counts everything (VEY-68); the screen only shows it.
+ * The Advanced view adds its records per level. The server counts everything (VEY-68); the screen only shows it. A
+ * moment of the chart opens the logs of that step, and a level its records (ADR 0058).
  */
 export function ServiceLogs({ service, environment, range }: ServiceLogsProps) {
   const [mode] = useViewMode();
@@ -105,16 +99,27 @@ export function ServiceLogs({ service, environment, range }: ServiceLogsProps) {
               {bucketWords(data.bucketSeconds)}. Errors that climb while records stay level are the ones to look at.
             </PanelName>
             <span className="metric-links">
-              <Link to={`/logs?${logsLink(service, range, null)}`}>Open its logs</Link>
-              <Link to={`/logs?${logsLink(service, range, "Error")}`}>Its errors</Link>
+              <Link to={logsLink(service, range, null)}>Open its logs</Link>
+              <Link to={logsLink(service, range, "Error")}>Its errors</Link>
             </span>
           </div>
-          <LineChart
+          <TimeChart
             title="Records and errors"
             format={formatCount}
+            moment={(moment) => ({
+              href: exploreWith(
+                "logs",
+                filtersToUrl({
+                  ...defaultFilters,
+                  services: [service],
+                  window: { from: moment.at, to: moment.until },
+                }),
+              ),
+              says: "Click to open the logs of this step",
+            })}
             series={[
-              { line: line(data, "records", (bucket) => bucket.total), color: "var(--accent)", filled: true },
-              { line: line(data, "errors", (bucket) => bucket.errors), color: "var(--error-fg)" },
+              { ...line(data, "records", (bucket) => bucket.total), color: "var(--accent)", filled: true },
+              { ...line(data, "errors", (bucket) => bucket.errors), color: "var(--error-fg)" },
             ]}
           />
         </section>
@@ -125,28 +130,17 @@ export function ServiceLogs({ service, environment, range }: ServiceLogsProps) {
                 How many of its records {rangeWords(range, "over")} were written at each level, worst first.
               </PanelName>
             </div>
-            <table className="route-table">
-              <thead>
-                <tr>
-                  <th scope="col">Level</th>
-                  <th scope="col" className="number">
-                    Records
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {levels
-                  .filter((level) => (data.levels?.[level] ?? 0) > 0)
-                  .map((level) => (
-                    <tr key={level}>
-                      <th scope="row">{levelName[level]}</th>
-                      <td data-label="Records" className="number">
-                        {formatCount(data.levels?.[level] ?? 0)}
-                      </td>
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
+            <DataTable
+              label="Records per level"
+              columns={levelColumns(data)}
+              rows={levels.filter((level) => (data.levels?.[level] ?? 0) > 0)}
+              rowKey={(level) => level}
+              row={(level) => ({
+                href: logsLink(service, range, null, termText("level", level.toLowerCase())),
+                says: `Click to open its ${levelName[level].toLowerCase()} records`,
+              })}
+              sort={null}
+            />
           </section>
         )}
       </div>
@@ -169,9 +163,7 @@ export function summaryParams(
   range: MetricRange,
   now: number,
 ): URLSearchParams {
-  const window = isPreset(range)
-    ? { from: new Date(now - presetMinutes[range] * 60_000).toISOString(), to: new Date(now).toISOString() }
-    : rangeParams(range);
+  const window = isPreset(range) ? presetWindow(range, now) : rangeParams(range);
   const params = new URLSearchParams(window);
 
   params.append("service", service);
@@ -183,24 +175,38 @@ export function summaryParams(
   return params;
 }
 
-/** The address of the service's logs over the range, or of its errors only. */
-function logsLink(service: string, range: MetricRange, minimumSeverity: Severity | null): string {
+/** The columns of the records per level, in the server's order of levels, worst first. */
+function levelColumns(data: LogSummary): TableColumn<Severity>[] {
+  return [
+    { key: "level", title: "Level", main: true, cell: (level) => levelName[level] },
+    {
+      key: "records",
+      title: "Records",
+      align: "end",
+      cell: (level) => formatCount(data.levels?.[level] ?? 0),
+    },
+  ];
+}
+
+/** The address of the service's logs over the range, of its errors only, or of a query such as one level. */
+function logsLink(service: string, range: MetricRange, minimumSeverity: Severity | null, query = ""): string {
   const custom = rangeParams(range);
   const filters: LogFilters = {
     ...defaultFilters,
     services: [service],
     minimumSeverity,
+    query,
     ...(isPreset(range) ? { range } : { window: { from: custom.from ?? "", to: custom.to ?? "" } }),
   };
 
-  return filtersToUrl(filters);
+  return exploreWith("logs", filtersToUrl(filters));
 }
 
-/** One line of the chart from the summary's buckets. */
-function line(summary: LogSummary, label: string, value: (bucket: LogSummary["buckets"][number]) => number) {
+/** One series of the chart from the summary's buckets. */
+function line(summary: LogSummary, name: string, value: (bucket: LogSummary["buckets"][number]) => number) {
   const points = summary.buckets.map((bucket) => ({ at: bucket.start, value: value(bucket) }));
 
-  return { label, latest: points.at(-1)?.value ?? null, points };
+  return { name, latest: points.at(-1)?.value ?? null, points };
 }
 
 /** A bucket's width in words: `minute`, `5 minutes`, `hour`. */

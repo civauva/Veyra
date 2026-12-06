@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 
 import { api } from "../api/client";
 import type { Role, Team, UserDetail } from "../api/types";
 import { HelpTip } from "../ui/HelpTip";
+import { pulseOnce } from "../ui/useHashPulse";
 import { AccessIcon } from "./AccessIcon";
 import { TeamChip } from "./AccessParts";
 import { firstName, teamsOf } from "./accessWords";
@@ -63,6 +64,7 @@ export function PersonPanel({
   const [resetting, setResetting] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [changingTeams, setChangingTeams] = useState(false);
+  const signIns = useRef<HTMLDivElement>(null);
 
   // The parent keys the panel by person, so opening someone else starts from an empty panel.
   const load = useCallback(
@@ -324,12 +326,12 @@ export function PersonPanel({
           <>
             <div className="person-sec">
               <SectionName name="Last 14 days">
-                Sign-in attempts per day: those that got in rise above the line, failed ones hang below it. A burst of
-                failures stands out at once.
+                Sign-in attempts per day: those that got in, and failed ones on top in red, so a burst of failures
+                stands out at once. A day shows its attempts in the list below.
               </SectionName>
-              <SignInDays counts={detail.signInDays} />
+              <SignInDays counts={detail.signInDays} onDay={(day) => showDay(signIns.current, day)} />
             </div>
-            <div className="person-sec">
+            <div className="person-sec" ref={signIns}>
               <SectionName name="Latest sign-ins">
                 Each attempt, newest first, with how it ended, the address it came from, and the browser. An address not
                 seen before is marked, as a sign-in from somewhere new is worth a look.
@@ -506,6 +508,25 @@ function FactName({ name, children }: NamedHelpProps) {
       <HelpTip label={name}>{children}</HelpTip>
     </dt>
   );
+}
+
+/**
+ * Brings a day's attempts into view in the list of sign-ins, at that day's first, and pulses it once (ADR 0058), as a
+ * day of the chart above opens them. A day the short list does not reach brings the list itself into view.
+ *
+ * @param section - The section of the list.
+ * @param day - The day, as `YYYY-MM-DD` on the viewer's calendar.
+ */
+function showDay(section: HTMLElement | null, day: string): void {
+  const target = section?.querySelector<HTMLElement>(`li[data-day="${day}"]`) ?? section;
+
+  if (!target) {
+    return;
+  }
+
+  target.scrollIntoView?.({ block: "nearest" });
+  target.focus({ preventScroll: true });
+  pulseOnce(target);
 }
 
 function messageOf(failure: unknown): string {

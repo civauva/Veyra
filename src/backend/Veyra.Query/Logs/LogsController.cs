@@ -298,6 +298,74 @@ public sealed class LogsController : ControllerBase
     }
 
     /// <summary>
+    /// Counts the matching records, for the Logs tab of Explore (ADR 0058): the total of the histogram the list
+    /// shows, read the same way.
+    /// </summary>
+    /// <remarks>Takes the filters of the search. Every record is counted, so the count has no bound.</remarks>
+    /// <param name="from">Start of the time window, inclusive, in ISO 8601.</param>
+    /// <param name="to">End of the time window, exclusive, in ISO 8601. Defaults to now.</param>
+    /// <param name="severity">The lowest severity to include.</param>
+    /// <param name="service">Only these services. Repeat the parameter for several.</param>
+    /// <param name="text">Words that must all appear in the message.</param>
+    /// <param name="traceId">Only records of this trace.</param>
+    /// <param name="spanId">Only records of this span.</param>
+    /// <param name="environment">Only these environments.</param>
+    /// <param name="attribute">Only records with this attribute value, written <c>key:value</c>.</param>
+    /// <param name="host">Only these hosts.</param>
+    /// <param name="level">Only exactly these levels.</param>
+    /// <param name="simple">
+    /// <c>true</c> for the Simple view, which leaves out the Veyra agent's own lines unless the search names the agent
+    /// (ADR 0032).
+    /// </param>
+    /// <param name="q">Explore's query, ANDed with the other filters (ADR 0024, ADR 0058).</param>
+    /// <param name="cancellationToken">Cancels the counting when the client goes away.</param>
+    /// <returns>The count.</returns>
+    /// <response code="200">The count.</response>
+    /// <response code="400">A parameter is out of range, or the query does not parse.</response>
+    [HttpGet("count")]
+    [ProducesResponseType<Explore.Api.ExploreCountResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> CountAsync(
+        [FromQuery] DateTimeOffset? from,
+        [FromQuery] DateTimeOffset? to,
+        [FromQuery] LogSeverity? severity,
+        [FromQuery] string[]? service,
+        [FromQuery] string? text,
+        [FromQuery] string? traceId,
+        [FromQuery] string? spanId,
+        [FromQuery] string[]? environment,
+        [FromQuery] string[]? attribute,
+        [FromQuery] string[]? host,
+        [FromQuery] LogSeverity[]? level,
+        [FromQuery] string? q,
+        [FromQuery] bool simple,
+        CancellationToken cancellationToken)
+    {
+        var filters = new LogFilterParameters(
+            severity,
+            service,
+            text,
+            traceId,
+            spanId,
+            environment,
+            attribute,
+            host,
+            level,
+            q,
+            simple);
+
+        if (TryBuildQuery(from, to, filters, out var query) is { } error)
+        {
+            return error;
+        }
+
+        // The same read as the histogram's, so the tab and the list never disagree.
+        var summary = await _search.SummarizeAsync(query!, BucketSizeFor(query!.To - query.From), cancellationToken);
+
+        return Ok(new Explore.Api.ExploreCountResponse(summary.Buckets.Sum(bucket => bucket.Total), false, null));
+    }
+
+    /// <summary>
     /// Splits the query of the log bar into its terms, each with its place in the text, so the chips can show and edit
     /// it without parsing it themselves (ADR 0024).
     /// </summary>
