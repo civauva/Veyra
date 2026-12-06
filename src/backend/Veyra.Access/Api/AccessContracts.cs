@@ -48,6 +48,12 @@ public sealed record SessionResponse(
     public bool ShowEmptyPanels { get; init; }
 
     /// <summary>
+    /// Whether a list opened from the menu that holds only one item opens that item's page instead; off by default
+    /// (VEY-202).
+    /// </summary>
+    public bool OpenOnlyItem { get; init; }
+
+    /// <summary>
     /// The things the user pinned to the menu, by their IDs (<c>kind:environment:name</c>), in the order pinned, at
     /// most 10 (ADR 0058).
     /// </summary>

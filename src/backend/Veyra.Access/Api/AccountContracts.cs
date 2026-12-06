@@ -166,3 +166,7 @@ public sealed record LookRequest(string? Look);
 /// <summary>Whether dashboards show the panels that have nothing in the range (ADR 0054).</summary>
 /// <param name="ShowEmpty">True to show every panel, false to hide the empty ones.</param>
 public sealed record EmptyPanelsRequest(bool ShowEmpty);
+
+/// <summary>Whether a list opened from the menu that holds only one item opens that item's page instead (VEY-202).</summary>
+/// <param name="Open">True to open the only item, false to list it.</param>
+public sealed record OnlyItemRequest(bool Open);

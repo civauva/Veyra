@@ -61,6 +61,16 @@ internal sealed partial class UserService(
         store.SetShowEmptyPanelsAsync(id, showEmpty, cancellationToken);
 
     /// <summary>
+    /// Sets whether a list opened from the menu that holds only one item opens that item's page instead (VEY-202).
+    /// </summary>
+    /// <param name="id">The user's ID.</param>
+    /// <param name="open">True to open the only item.</param>
+    /// <param name="cancellationToken">Cancels the update.</param>
+    /// <returns>True when the user exists.</returns>
+    public Task<bool> SetOpenOnlyItemAsync(Guid id, bool open, CancellationToken cancellationToken) =>
+        store.SetOpenOnlyItemAsync(id, open, cancellationToken);
+
+    /// <summary>
     /// Sets the look of the app a person picked (ADR 0021), unless an Admin set one look for everyone.
     /// </summary>
     /// <param name="id">The person's ID.</param>

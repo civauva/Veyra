@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type * as client from "../api/client";
@@ -10,6 +10,8 @@ import type { DatabaseServerRow, HostRow, ResourcePage, ServiceRow, ServicesHead
 import { DatabasesScreen } from "./DatabasesScreen";
 import { HostsScreen } from "./HostsScreen";
 import { ServicesScreen } from "./ServicesScreen";
+import { SignedIn } from "../test/signedIn";
+import { fromMenu } from "../ui/wayBack";
 
 vi.mock("../api/client", async (importOriginal) => {
   const original = await importOriginal<typeof client>();
@@ -126,6 +128,69 @@ describe("Services", () => {
     expect(await screen.findByText("Orders.API")).toBeVisible();
     expect(screen.getByText("CustomerSync")).toBeVisible();
     await waitFor(() => expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument());
+  });
+});
+
+describe("The only item (VEY-202)", () => {
+  /** Where the router is. */
+  function Address() {
+    const location = useLocation();
+
+    return <output data-testid="address">{`${location.pathname}${location.search}`}</output>;
+  }
+
+  /**
+   * The services list opened from the menu by a person who chose to open the only item, or not.
+   *
+   * @param chosen - Whether they chose it.
+   */
+  function openFromMenu(chosen: boolean) {
+    return render(
+      <SignedIn
+        session={{
+          id: "1",
+          email: "ana@example.com",
+          displayName: "Ana",
+          role: "Viewer",
+          timeZone: null,
+          look: { chosen: null, default: "console", mayChoose: true },
+          openOnlyItem: chosen,
+        }}
+      >
+        <MemoryRouter initialEntries={[{ pathname: "/services", search: "?range=6h", state: fromMenu }]}>
+          <Routes>
+            <Route path="/services" element={<ServicesScreen />} />
+            <Route path="*" element={<Address />} />
+          </Routes>
+        </MemoryRouter>
+      </SignedIn>,
+    );
+  }
+
+  it("ServicesScreen_OneServiceFromTheMenu_OpensItKeepingTheRange", async () => {
+    vi.mocked(api.resourceServices).mockResolvedValue({ ...servicesPage([service("CustomerSync", "Ok")]), total: 1 });
+    openFromMenu(true);
+
+    expect(await screen.findByTestId("address")).toHaveTextContent("/services/CustomerSync?range=6h");
+  });
+
+  it("ServicesScreen_OneServiceNotChosen_ListsIt", async () => {
+    vi.mocked(api.resourceServices).mockResolvedValue({ ...servicesPage([service("CustomerSync", "Ok")]), total: 1 });
+    openFromMenu(false);
+
+    expect(await screen.findByRole("link", { name: "CustomerSync" })).toBeVisible();
+    expect(screen.queryByTestId("address")).not.toBeInTheDocument();
+  });
+
+  it("ServicesScreen_TwoServices_ListsThem", async () => {
+    vi.mocked(api.resourceServices).mockResolvedValue({
+      ...servicesPage([service("CustomerSync", "Ok"), service("Import.Worker", "Ok")]),
+      total: 2,
+    });
+    openFromMenu(true);
+
+    expect(await screen.findByRole("link", { name: "Import.Worker" })).toBeVisible();
+    expect(screen.queryByTestId("address")).not.toBeInTheDocument();
   });
 });
 

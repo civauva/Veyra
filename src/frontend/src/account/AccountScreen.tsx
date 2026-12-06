@@ -10,6 +10,7 @@ import { Avatar } from "../users/Avatar";
 import { closeOnEscape } from "../users/ResetPasswordDialog";
 import { SessionList, SignInList } from "../users/SignInViews";
 import { formatSince, formatWhen } from "../users/userFormat";
+import { ListsPanel } from "./ListsPanel";
 import { LookPanel } from "./LookPanel";
 import { TimesPanel } from "./TimesPanel";
 import "../twofactor/twofactor.css";
@@ -110,6 +111,8 @@ export function AccountScreen() {
           <TimesPanel />
 
           <LookPanel />
+
+          <ListsPanel />
 
           <section className="account-panel" aria-labelledby="account-sessions">
             <div className="account-panel-head">

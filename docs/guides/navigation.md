@@ -18,6 +18,12 @@ The menu has five parts:
 Every entry and tab keeps the time range. A thing's page marks its kind in the menu, or its pin when it is pinned.
 In City, the parts are the drop-down menus of the top bar.
 
+**Open the only item directly**, under **Account → Lists**, opens a list's only item instead of the list: with one
+database server you may see, **Databases** in the menu opens that server's page. It covers Services, Hosts,
+Containers, Databases, Jobs, and Checks, and only lists opened from the menu; a list reached by **Back**, a trail, a
+link, or narrowed by a filter stays a list. **Back** from the item returns to where you were before. It is off until
+you switch it on, and your account keeps it for every browser.
+
 ## Inventory
 
 **All** under Inventory opens every thing Veyra watches, every kind together, worst first: warnings, cautions,

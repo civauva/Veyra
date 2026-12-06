@@ -11,6 +11,7 @@ import { adminAccess, sessionWith } from "../users/testAccess";
 import { CheckScreen } from "./CheckScreen";
 import { shopCheck, shopDetail, shopOutages, shopResults, uptimeList } from "./testUptime";
 import { UptimeScreen } from "./UptimeScreen";
+import { fromMenu } from "../ui/wayBack";
 
 vi.mock("../api/client", async (importOriginal) => {
   const original = await importOriginal<typeof client>();
@@ -269,5 +270,23 @@ describe("CheckScreen", () => {
     const link = await screen.findByRole("link", { name: "shop-web" });
 
     expect(link).toHaveAttribute("href", expect.stringContaining("/services/shop-web?environment=production"));
+  });
+});
+
+describe("The only check (VEY-202)", () => {
+  it("UptimeScreen_OneCheckFromTheMenu_OpensIt", async () => {
+    vi.mocked(api.uptimeChecks).mockResolvedValue({ checks: [shopCheck], up: 0, down: 1, waiting: 0, paused: 0 });
+    render(
+      <SignedIn session={{ ...sessionWith("Editor", editorAccess), openOnlyItem: true }}>
+        <MemoryRouter initialEntries={[{ pathname: "/checks", state: fromMenu }]}>
+          <Routes>
+            <Route path="/checks" element={<UptimeScreen />} />
+            <Route path="/checks/:id/:area?" element={<CheckScreen />} />
+          </Routes>
+        </MemoryRouter>
+      </SignedIn>,
+    );
+
+    expect(await screen.findByRole("heading", { level: 1, name: shopCheck.name })).toBeVisible();
   });
 });

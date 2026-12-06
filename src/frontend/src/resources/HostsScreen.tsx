@@ -166,6 +166,7 @@ export function HostsScreen({ kind }: HostsScreenProps = {}) {
 
   return (
     <ResourceScreen
+      openOnlyItem
       title={kind ? kindWords[kind].title : "Hosts & containers"}
       actions={
         // Agents watch hosts and their containers; Admins set them up on Settings → Agents (VEY-83).

@@ -46,6 +46,13 @@ export interface SessionValue {
    */
   setShowEmptyPanels(showEmpty: boolean): Promise<void>;
   /**
+   * Opens the only item of a list opened from the menu directly, or lists it (VEY-202). The session changes at once;
+   * the account keeps the choice, except during View as, when it lasts for the preview.
+   *
+   * @param open - True to open the only item, false to list it.
+   */
+  setOpenOnlyItem(open: boolean): Promise<void>;
+  /**
    * Pins a thing to the person's menu, or takes it off (ADR 0058). The menu changes at once and goes back if the
    * server refuses, as it does an eleventh pin; the ApiError is thrown for the page to say why. During View as the pins
    * last for the preview.

@@ -22,6 +22,8 @@ namespace Veyra.Access.Users;
 /// <param name="Auditor">Whether they may read the audit trail besides the Admins (ADR 0041).</param>
 /// <param name="ShowEmptyPanels">Whether dashboards show the panels that have nothing in the range; they are hidden
 /// by default (ADR 0054).</param>
+/// <param name="OpenOnlyItem">Whether a list opened from the menu that holds only one item opens that item's page
+/// instead (VEY-202); off by default.</param>
 internal sealed record AccessUser(
     Guid Id,
     string Email,
@@ -37,7 +39,8 @@ internal sealed record AccessUser(
     string? TimeZone = null,
     string? Look = null,
     bool Auditor = false,
-    bool ShowEmptyPanels = false)
+    bool ShowEmptyPanels = false,
+    bool OpenOnlyItem = false)
 {
     /// <summary>The longest team name an Admin can set.</summary>
     public const int MaxTeamLength = 100;

@@ -147,6 +147,7 @@ export function DatabasesScreen() {
 
   return (
     <ResourceScreen
+      openOnlyItem
       title="Databases"
       intro="Every database server Veyra watches, with its databases, size, backups, and blocking."
       state={

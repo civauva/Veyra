@@ -8,6 +8,11 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+### Added
+
+- **Open the only item directly**, under Account → Lists: when a list opened from the menu holds only one item, such
+  as your only database server, its page opens in the list's place. Off until you switch it on.
+
 ### Changed
 
 - A thing's open alerts are no longer a column beside its page: the header and the area strip run the full width,

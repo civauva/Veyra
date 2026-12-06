@@ -114,6 +114,25 @@ public sealed class AccountController : ControllerBase
     }
 
     /// <summary>
+    /// Sets whether a list opened from the menu that holds only one item, such as the only database server, opens that
+    /// item's page instead (VEY-202). One choice for every list, so it follows the person to any browser.
+    /// </summary>
+    /// <param name="request">The choice.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>No content.</returns>
+    /// <response code="204">The choice is kept.</response>
+    [HttpPut("only-item")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> SetOnlyItemAsync(OnlyItemRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        return await _users.SetOpenOnlyItemAsync(User.UserId(), request.Open, cancellationToken)
+            ? NoContent()
+            : Unauthorized();
+    }
+
+    /// <summary>
     /// Pins a thing to the person's menu (ADR 0058), after the things pinned before. Pinning a thing pinned already
     /// keeps it where it is. The session answers the pins as <c>pins</c>.
     /// </summary>

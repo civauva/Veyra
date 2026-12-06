@@ -126,6 +126,7 @@ export function ServicesScreen() {
 
   return (
     <ResourceScreen
+      openOnlyItem
       title="Services"
       actions={
         // A service sends its telemetry with an ingestion key; Admins make one on Ingestion keys (VEY-83).

@@ -478,3 +478,27 @@
   margin: 0;
   color: var(--error-fg);
 }
+
+/* A choice with its switch on the right (VEY-202): the name and what it does on the left, the switch beside them. */
+.account-choice {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.account-choice-name {
+  font-weight: 600;
+}
+
+.account-choice-note {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.account-choice .switch {
+  flex: none;
+  margin-top: 2px;
+}

@@ -127,6 +127,7 @@ see everything.
 | `PUT /api/v1/account/time-zone` | Viewer | Keeps the time zone your screens show times in, or clears it |
 | `PUT /api/v1/account/look` | Viewer | Keeps the look of the app you picked, or clears it |
 | `PUT /api/v1/account/panels` | Viewer | Hides the empty panels on your dashboards, or shows them all |
+| `PUT /api/v1/account/only-item` | Viewer | Opens the only item of a list opened from the menu, or lists it |
 | `PUT /api/v1/account/pins/{thing}` | Viewer | Pins a thing to your menu, after your other pins; at most 10 |
 | `DELETE /api/v1/account/pins/{thing}` | Viewer | Unpins a thing from your menu |
 | `GET /api/v1/about` | Viewer | The running version and the build of the app it serves (ADR 0030) |
@@ -2195,6 +2196,21 @@ ADR 0054). It is one choice for every dashboard, kept on the account. `GET /api/
 
 ```json
 { "showEmpty": true }
+```
+
+- `204` when kept. During View as (ADR 0047) the preview refuses it with `403`, and the app keeps the choice for the
+  preview only.
+
+## The only item: `PUT /api/v1/account/only-item`
+
+Whether a list opened from the menu that holds only one item, such as the only database server, opens that item's
+page instead (VEY-202). It is one choice for Services, Hosts, Containers, Databases, Jobs, and Checks, kept on the
+account. `GET /api/v1/session` answers it as `openOnlyItem`; it is `false`, so every list is listed, until the
+person switches it on. The list still counts on the server what the person may see; the app opens the item only when
+that count is one.
+
+```json
+{ "open": true }
 ```
 
 - `204` when kept. During View as (ADR 0047) the preview refuses it with `403`, and the app keeps the choice for the

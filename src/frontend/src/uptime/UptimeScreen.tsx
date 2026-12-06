@@ -6,6 +6,7 @@ import { useTimeInBar } from "../app/shellContext";
 import { rangeOf, withRange } from "../metrics/metricRange";
 import { RangePicker } from "../metrics/RangePicker";
 import { useMayEdit } from "../session/useMayEdit";
+import { useOpenOnlyItem } from "../session/useOpenOnlyItem";
 import { carryTime } from "../time/carryTime";
 import { HelpTip } from "../ui/HelpTip";
 import { DataTable, type TableColumn } from "../ui/instruments";
@@ -58,6 +59,10 @@ export function UptimeScreen() {
   const asked = parseWatches(params.get("add"));
   const [adding, setAdding] = useState(mayEdit && asked !== null);
   const filtered = choices.q !== "" || choices.state !== null;
+  // The counts cover every state, so one check is one only when the list holds all there are (VEY-202).
+  const all = list ? list.up + list.down + list.waiting + list.paused : 0;
+  const [only] = list !== null && !filtered && !adding && all === 1 && list.checks.length === 1 ? list.checks : [];
+  useOpenOnlyItem(only ? carryTime(checkPath(only.id), params) : null);
 
   /** Closes the editor, and forgets the address's ask to add one so a reload does not open it again. */
   function closeEditor() {

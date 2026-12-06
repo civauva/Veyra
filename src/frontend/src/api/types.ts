@@ -124,6 +124,11 @@ export interface Session {
    * out, as by servers older than the choice.
    */
   showEmptyPanels?: boolean;
+  /**
+   * Whether a list opened from the menu that holds only one item opens that item's page instead (VEY-202); off when
+   * false or left out, as by servers older than the choice.
+   */
+  openOnlyItem?: boolean;
   /** The things the person pinned to the menu, as ids `kind:environment:name`, in the order pinned (ADR 0058). */
   pins?: string[];
   /** What the person may see and do (ADR 0047); left out by servers older than teams, when the role decides. */

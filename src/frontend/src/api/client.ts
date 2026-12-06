@@ -1421,6 +1421,8 @@ export const api = {
   setLook: (look: LookId | null) => request<undefined>("/api/v1/account/look", { method: "PUT", body: { look } }),
   setEmptyPanels: (showEmpty: boolean) =>
     request<undefined>("/api/v1/account/panels", { method: "PUT", body: { showEmpty } }),
+  /** Keeps whether a list of one item opened from the menu opens that item instead (VEY-202). */
+  setOnlyItem: (open: boolean) => request<undefined>("/api/v1/account/only-item", { method: "PUT", body: { open } }),
 
   /** The people a search and a chip keep, with every figure the Users screen shows (VEY-67). */
   listUsers: (choices: UserListChoices, signal?: AbortSignal) => {

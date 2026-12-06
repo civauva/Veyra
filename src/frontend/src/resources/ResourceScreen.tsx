@@ -6,6 +6,7 @@ import { carryTime } from "../time/carryTime";
 import { HelpTip } from "../ui/HelpTip";
 import { useViewMode } from "../ui/ViewToggle";
 import { ScreenBar } from "../ui/ScreenBar";
+import { useOpenOnlyItem } from "../session/useOpenOnlyItem";
 import "./resources.css";
 
 /** A figure of the header strip. */
@@ -94,6 +95,11 @@ export interface ResourceScreenProps<TItem> {
   onMore(): void;
   /** Controls beside the name, such as Add a server. */
   actions?: ReactNode;
+  /**
+   * Whether a list of one item opened from the menu opens that item instead, when the person chose it (VEY-202). The
+   * Inventory, a list of every kind, leaves it out.
+   */
+  openOnlyItem?: boolean;
 }
 
 /**
@@ -106,6 +112,10 @@ export interface ResourceScreenProps<TItem> {
 export function ResourceScreen<TItem>(props: ResourceScreenProps<TItem>) {
   const [params, setParams] = useSearchParams();
   const [mode] = useViewMode();
+  // The server counts what the person may see; one item is one only when the whole list is read and holds it.
+  const only =
+    props.openOnlyItem && !props.loading && props.error === null && props.total === 1 ? props.items[0] : undefined;
+  useOpenOnlyItem(only === undefined || props.items.length !== 1 ? null : props.linkOf(only));
 
   function choose(name: string, value: string, first: string) {
     const next = new URLSearchParams(params);

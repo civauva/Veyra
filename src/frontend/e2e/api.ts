@@ -855,6 +855,8 @@ export async function answerApi(
     look?: LookId;
     /** Whether the person shows every panel, the empty ones too; hidden when left out, as for a new person (ADR 0054). */
     showEmptyPanels?: boolean;
+    /** Whether a list of one item opened from the menu opens it; off when left out, as for a new person (VEY-202). */
+    openOnlyItem?: boolean;
     as?: "limited" | "hidden" | "settings-viewer";
     /** The builds the server answers, one a read and then the last for good, for the notice of a newer one (VEY-82). */
     builds?: { version: string; build: string }[];
@@ -870,6 +872,8 @@ export async function answerApi(
   const look = { chosen: (options.look ?? null) as string | null, default: "console", mayChoose: true };
   // Hide empty panels or show them all, as the test changes it (ADR 0054).
   const panels = { showEmpty: options.showEmptyPanels ?? false };
+  // Open the only item of a list, as the test changes it (VEY-202).
+  const onlyItem = { open: options.openOnlyItem ?? false };
   // The things the person pinned to the menu, as the test pins them (ADR 0058).
   const pins: string[] = [];
   // The integrations as the test changes them (ADR 0028): each probe answers pending on its first read and succeeds on
@@ -962,7 +966,9 @@ export async function answerApi(
         }
 
         return signedIn
-          ? route.fulfill({ json: { ...me, look, showEmptyPanels: panels.showEmpty, pins } })
+          ? route.fulfill({
+              json: { ...me, look, showEmptyPanels: panels.showEmpty, openOnlyItem: onlyItem.open, pins },
+            })
           : route.fulfill({ status: 401, json: { title: "Sign in" } });
       case "/api/v1/setup":
         return route.fulfill({ json: { required: false } });
@@ -1118,6 +1124,10 @@ export async function answerApi(
         });
       case "/api/v1/account/panels":
         panels.showEmpty = (request.postDataJSON() as { showEmpty: boolean }).showEmpty;
+
+        return route.fulfill({ status: 204 });
+      case "/api/v1/account/only-item":
+        onlyItem.open = (request.postDataJSON() as { open: boolean }).open;
 
         return route.fulfill({ status: 204 });
       case "/api/v1/account/look":

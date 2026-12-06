@@ -3,6 +3,8 @@ import { Link, useSearchParams } from "react-router";
 import { formatClockTime } from "../metrics/metricFormat";
 import { rangeOf, withRange } from "../metrics/metricRange";
 import { RangePicker } from "../metrics/RangePicker";
+import { useOpenOnlyItem } from "../session/useOpenOnlyItem";
+import { carryTime } from "../time/carryTime";
 import { ScreenBar } from "../ui/ScreenBar";
 import { blockWords, durationWords, jobPath, sourceWords, statusWords, successWords } from "./jobWords";
 import { sourceChoices, statusChoices, useJobChoices } from "./useJobChoices";
@@ -17,6 +19,9 @@ export function JobsScreen() {
   const [params, setParams] = useSearchParams();
   const controls = useJobChoices();
   const { list, error } = useJobs(controls.choices);
+  // One job of every source and status, in the person's environments, opens itself from the menu (VEY-202).
+  const [only] = list !== null && list.figures.jobs === 1 && list.items.length === 1 ? list.items : [];
+  useOpenOnlyItem(only ? carryTime(jobPath(only.id), params) : null);
 
   return (
     <main className="jobs">

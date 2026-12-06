@@ -15,7 +15,7 @@ internal sealed class UserStore(NpgsqlDataSource dataSource)
     /// </summary>
     internal const string Columns =
         "u.id, u.email, u.display_name, u.role, u.disabled, u.password_hash, u.failed_sign_ins, u.locked_until, "
-        + "u.created_at, u.last_sign_in_at, u.team, u.time_zone, u.look, u.auditor, u.show_empty_panels";
+        + "u.created_at, u.last_sign_in_at, u.team, u.time_zone, u.look, u.auditor, u.show_empty_panels, u.open_only_item";
 
     /// <summary>How many columns <see cref="Columns"/> has.</summary>
     internal const int ColumnCount = 14;
@@ -256,6 +256,23 @@ internal sealed class UserStore(NpgsqlDataSource dataSource)
         return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
     }
 
+    /// <summary>
+    /// Sets whether a list opened from the menu that holds only one item opens that item's page instead (VEY-202).
+    /// </summary>
+    /// <param name="id">The user's ID.</param>
+    /// <param name="open">True to open the only item, false to list it.</param>
+    /// <param name="cancellationToken">Cancels the update.</param>
+    /// <returns>True when the user exists.</returns>
+    public async Task<bool> SetOpenOnlyItemAsync(Guid id, bool open, CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand(
+            "UPDATE access.user_account SET open_only_item = $2 WHERE id = $1");
+        command.Parameters.AddWithValue(id);
+        command.Parameters.AddWithValue(open);
+
+        return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
+    }
+
     /// <summary>Sets the look of the app a person picked, or clears it so the default look is used.</summary>
     /// <param name="id">The user's ID.</param>
     /// <param name="look">One of the <see cref="Looks"/>, already checked, or <see langword="null"/>.</param>
@@ -420,5 +437,6 @@ internal sealed class UserStore(NpgsqlDataSource dataSource)
         TimeZone: reader.IsDBNull(first + 11) ? null : reader.GetString(first + 11),
         Look: reader.IsDBNull(first + 12) ? null : reader.GetString(first + 12),
         Auditor: reader.GetBoolean(first + 13),
-        ShowEmptyPanels: reader.GetBoolean(first + 14));
+        ShowEmptyPanels: reader.GetBoolean(first + 14),
+        OpenOnlyItem: reader.GetBoolean(first + 15));
 }

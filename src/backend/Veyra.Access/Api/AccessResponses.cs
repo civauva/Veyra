@@ -36,6 +36,7 @@ internal static class AccessResponses
         {
             MayReadAudit = access.May(AccessArea.AuditTrail, AreaLevel.View),
             ShowEmptyPanels = user.ShowEmptyPanels,
+            OpenOnlyItem = user.OpenOnlyItem,
             Pins = pins,
             Access = TeamResponses.Access(access),
         };

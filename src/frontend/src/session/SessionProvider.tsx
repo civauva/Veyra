@@ -103,6 +103,21 @@ export function SessionProvider({ children }: SessionProviderProps) {
     [preview],
   );
 
+  const setOpenOnlyItem = useCallback(
+    async (open: boolean) => {
+      setState((current) =>
+        current.status === "signedIn"
+          ? { status: "signedIn", session: { ...current.session, openOnlyItem: open } }
+          : current,
+      );
+
+      if (!preview) {
+        await api.setOnlyItem(open);
+      }
+    },
+    [preview],
+  );
+
   const setPinned = useCallback(
     async (id: string, pinned: boolean) => {
       const change = (session: Session, pin: boolean): Session => {
@@ -158,6 +173,7 @@ export function SessionProvider({ children }: SessionProviderProps) {
       setTimeZone,
       setLook,
       setShowEmptyPanels,
+      setOpenOnlyItem,
       setPinned,
       viewAs,
       endViewAs,
@@ -171,6 +187,7 @@ export function SessionProvider({ children }: SessionProviderProps) {
       setTimeZone,
       setLook,
       setShowEmptyPanels,
+      setOpenOnlyItem,
       setPinned,
       viewAs,
       endViewAs,
