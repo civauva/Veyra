@@ -1005,3 +1005,86 @@ a.ov-thing:focus-visible {
   border-color: var(--error-fg);
   color: var(--error-fg);
 }
+
+/* ---- A figure split by state (VEY-201) ---- */
+
+/* The bar says how the count splits; the chips name each state, so "4 / 6" is never left to guess. */
+.ov-split {
+  display: flex;
+  gap: 2px;
+  height: 6px;
+  margin: 6px 0 5px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--track, color-mix(in srgb, var(--muted) 18%, transparent));
+}
+
+.ov-split i {
+  flex-basis: 0;
+  min-width: 4px;
+}
+
+.ov-split .ok {
+  background: var(--ok-fg);
+}
+
+.ov-split .warn {
+  background: var(--warning-fg);
+}
+
+.ov-split .bad {
+  background: var(--error-fg);
+}
+
+.ov-split .quiet {
+  background: color-mix(in srgb, var(--muted) 55%, transparent);
+}
+
+.ov-split-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+.ov-split-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ov-split-chip i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentcolor;
+}
+
+.ov-split-chip.bad {
+  color: var(--error-fg);
+}
+
+.ov-split-chip.warn {
+  color: var(--warning-fg);
+}
+
+.ov-split-chip.quiet {
+  color: var(--text);
+}
+
+.ov-split-chip.quiet i {
+  background: var(--muted);
+}
+
+.ov-split-chip.zero {
+  color: var(--faint);
+}
+
+.ov-split-worst {
+  display: block;
+  margin-top: 3px;
+  overflow: hidden;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

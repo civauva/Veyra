@@ -5,30 +5,48 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import type { AlertListItem } from "../api/types";
 import { BlockPage } from "./BlockPage";
-import { BlockStatus } from "./BlockStatus";
 import { sqlProdBackupAlert, sqlProdHeadBlockerAlert } from "./database/testDatabase";
 
 /** The block name of the test server. */
 const server = "microsoft.sql_server sql-prod-01";
 
+/** A service's alerts: one about its routes, one about its runtime, which belongs to Now. */
+const routeAlert: AlertListItem = {
+  ...sqlProdBackupAlert,
+  id: "route-alert",
+  rule: "latency-p95",
+  block: { kind: "service", name: "orders", part: null, id: "service:production/orders" },
+  severity: "Warning",
+  area: null,
+  pageArea: "routes",
+};
+const nowAlert: AlertListItem = {
+  ...routeAlert,
+  id: "now-alert",
+  rule: "error-rate",
+  severity: "Caution",
+  pageArea: "now",
+};
+
 /**
- * Renders a server screen's content as the screen does: the banner in the column, the rail beside it.
+ * Renders a page's content as the screens do: the header first, then what needs you, then the content.
  *
- * @param alerts - The server's open alerts.
+ * @param alerts - The open alerts.
+ * @param area - The open area.
  */
-function renderPage(alerts: AlertListItem[] | null) {
+function renderService(alerts: AlertListItem[] | null, area = "now", label = "Now") {
   return render(
     <MemoryRouter>
-      <BlockPage kind="database" name={server} alerts={alerts}>
-        <BlockStatus kind="database" name={server} alerts={alerts} />
+      <BlockPage kind="service" name="orders" alerts={alerts} area={area} areaLabel={label} head={<h1>orders</h1>}>
+        <p>content</p>
       </BlockPage>
     </MemoryRouter>,
   );
 }
 
-/** The rail, found by its name. */
-function rail() {
-  return screen.getByRole("complementary", { name: "Open alerts" });
+/** The panel, found by its heading. */
+function panel() {
+  return screen.getByRole("region", { name: /needs? you/ });
 }
 
 beforeEach(() => {
@@ -36,82 +54,92 @@ beforeEach(() => {
 });
 
 describe("BlockPage", () => {
-  it("lists the open alerts in the order the server sends them, each leading to its details", () => {
-    // The server sends them the worst first (VEY-68); the rail keeps its order.
-    renderPage([sqlProdHeadBlockerAlert, sqlProdBackupAlert]);
+  it("BlockPage_Now_ListsEveryOpenAlertUnderTheHeaderBeforeTheContent", () => {
+    renderService([routeAlert, nowAlert]);
 
-    expect(within(rail()).getByRole("heading", { name: /Open alerts/ })).toHaveTextContent("2");
+    expect(within(panel()).getByRole("heading", { level: 2 })).toHaveTextContent("2 need you");
+    const fixes = within(panel()).getAllByRole("link", { name: /What it means and how to fix it/ });
+    expect(fixes.map((link) => link.getAttribute("href"))).toEqual(["/alerts/route-alert", "/alerts/now-alert"]);
 
-    const links = within(within(rail()).getByRole("list")).getAllByRole("link");
-    expect(links).toHaveLength(2);
-    expect(links[0]).toHaveAttribute("href", `/alerts/${sqlProdHeadBlockerAlert.id}`);
-    expect(links[1]).toHaveAttribute("href", `/alerts/${sqlProdBackupAlert.id}`);
-
-    // The screen already names the server, so the rows leave it out, and say the area the alert belongs to.
-    expect(links[1]).not.toHaveTextContent("sql-prod-01:");
-    expect(links[1]).toHaveTextContent("shop");
-    expect(links[1]).toHaveTextContent(/Databases · open /);
-    expect(links[0]).toHaveTextContent(/Blocking · open /);
-  });
-
-  it("shows six alerts and leads to the rest on the Alerts screen", () => {
-    const many = Array.from({ length: 8 }, (_, index) => ({ ...sqlProdBackupAlert, id: `alert-${index}` }));
-    renderPage(many);
-
-    expect(within(within(rail()).getByRole("list")).getAllByRole("link")).toHaveLength(6);
-    expect(within(rail()).getByRole("link", { name: "2 more" })).toHaveAttribute(
-      "href",
-      `/alerts?state=open&q=${encodeURIComponent(server)}`,
-    );
-    expect(within(rail()).getByRole("link", { name: "All alerts" })).toHaveAttribute(
-      "href",
-      `/alerts?state=open&q=${encodeURIComponent(server)}`,
-    );
-  });
-
-  it("is not drawn without open alerts, or while they are unknown", () => {
-    const { rerender } = renderPage([]);
+    // The header runs above it at the full width, and the content follows it.
+    const [head, needs, content] = [screen.getByRole("heading", { level: 1 }), panel(), screen.getByText("content")];
+    expect(head.compareDocumentPosition(needs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(needs.compareDocumentPosition(content) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+  });
+
+  it("BlockPage_Area_ListsOnlyTheAlertsItsCountCovers", () => {
+    renderService([routeAlert, nowAlert], "routes", "Routes");
+
+    expect(within(panel()).getByRole("heading", { level: 2 })).toHaveTextContent("1 needs you in Routes");
+    expect(within(panel()).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(panel()).getByRole("listitem")).toHaveTextContent("Warning");
+  });
+
+  it("BlockPage_AreaWithoutAlerts_DrawsNoPanel", () => {
+    renderService([nowAlert], "routes", "Routes");
+
+    expect(screen.queryByRole("region", { name: /needs? you/ })).not.toBeInTheDocument();
+    expect(screen.getByText("content")).toBeInTheDocument();
+  });
+
+  it("BlockPage_NoAlertsOrUnknown_DrawsNoPanel", () => {
+    const { rerender } = renderService([]);
+    expect(screen.queryByRole("region", { name: /needs? you/ })).not.toBeInTheDocument();
 
     rerender(
       <MemoryRouter>
-        <BlockPage kind="database" name={server} alerts={null}>
+        <BlockPage kind="service" name="orders" alerts={null}>
           <p>content</p>
         </BlockPage>
       </MemoryRouter>,
     );
-    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: /needs? you/ })).not.toBeInTheDocument();
     expect(screen.getByText("content")).toBeInTheDocument();
   });
 
-  it("hides with the banner, until an alert opens that was not open then", async () => {
-    const user = userEvent.setup();
-    const { rerender } = renderPage([sqlProdBackupAlert]);
-    expect(screen.getByRole("status")).toBeInTheDocument();
+  it("BlockPage_ManyAlerts_ShowsSixAndLeadsToTheRest", () => {
+    const many = Array.from({ length: 8 }, (_, index) => ({ ...routeAlert, id: `alert-${index}` }));
+    renderService(many);
 
-    await user.click(within(rail()).getByRole("button", { name: "Hide the open alerts" }));
+    expect(within(panel()).getAllByRole("listitem")).toHaveLength(6);
+    expect(within(panel()).getByRole("link", { name: "2 more" })).toHaveAttribute(
+      "href",
+      `/alerts?state=open&q=orders`,
+    );
+  });
 
-    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
-
-    rerender(
+  it("BlockPage_Database_SaysTheServerAreaOfEachAlert", () => {
+    render(
       <MemoryRouter>
-        <BlockPage kind="database" name={server} alerts={[sqlProdBackupAlert, sqlProdHeadBlockerAlert]}>
-          <BlockStatus kind="database" name={server} alerts={[sqlProdBackupAlert, sqlProdHeadBlockerAlert]} />
+        <BlockPage kind="database" name={server} alerts={[sqlProdHeadBlockerAlert, sqlProdBackupAlert]}>
+          <p>content</p>
         </BlockPage>
       </MemoryRouter>,
     );
 
-    expect(rail()).toBeInTheDocument();
-    expect(screen.getByRole("status")).toBeInTheDocument();
+    const items = within(panel()).getAllByRole("listitem");
+    expect(items[0]).toHaveTextContent(/Blocking · open /);
+    expect(items[1]).toHaveTextContent(/Databases · open /);
+    // The page already names the server, so the rows leave it out.
+    expect(items[1]).not.toHaveTextContent("sql-prod-01:");
   });
 
-  it("hides when the banner is dismissed", async () => {
+  it("BlockPage_Hidden_StaysHiddenUntilANewAlertOpens", async () => {
     const user = userEvent.setup();
-    renderPage([sqlProdBackupAlert]);
+    const { rerender } = renderService([routeAlert]);
 
-    await user.click(screen.getByRole("button", { name: "Dismiss" }));
+    await user.click(within(panel()).getByRole("button", { name: "Hide what needs you" }));
+    expect(screen.queryByRole("region", { name: /needs? you/ })).not.toBeInTheDocument();
 
-    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+    rerender(
+      <MemoryRouter>
+        <BlockPage kind="service" name="orders" alerts={[routeAlert, nowAlert]}>
+          <p>content</p>
+        </BlockPage>
+      </MemoryRouter>,
+    );
+
+    expect(panel()).toBeInTheDocument();
   });
 });

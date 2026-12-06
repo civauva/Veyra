@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Veyra.Core.Alerts;
 using Veyra.Core.Metrics;
 using Veyra.Core.Security;
 using Veyra.Query.Metrics.Api;
@@ -26,21 +27,26 @@ public sealed class MetricsController : ControllerBase
 
     private readonly ICallerAccess _access;
 
+    private readonly IAlertStates _alerts;
+
     /// <summary>Creates the controller. The Query module builds it, so its builders can stay internal.</summary>
     /// <param name="views">Builds the views.</param>
     /// <param name="databases">Builds the database servers' screens.</param>
     /// <param name="clock">The clock that decides what now is, for a period that ends now.</param>
     /// <param name="access">The person's access, whose environments every answer keeps to (ADR 0047).</param>
+    /// <param name="alerts">The alerts, whose open request alerts put their routes first (VEY-201).</param>
     internal MetricsController(
         MetricViewBuilder views,
         DatabaseViewBuilder databases,
         TimeProvider clock,
-        ICallerAccess access)
+        ICallerAccess access,
+        IAlertStates alerts)
     {
         _views = views;
         _databases = databases;
         _clock = clock;
         _access = access;
+        _alerts = alerts;
     }
 
     /// <summary>
@@ -211,11 +217,20 @@ public sealed class MetricsController : ControllerBase
             return refused;
         }
 
+        var asked = string.IsNullOrEmpty(environment) ? null : environment;
+        // The service's open request alerts: the routes behind them come first, marked with why (VEY-201).
+        var open = (await _alerts.ListAsync(_clock.GetUtcNow(), cancellationToken))
+            .Where(alert => alert.ResolvedAt is null
+                && alert.Subject.Kind == AlertBlockKind.Service
+                && alert.Subject.Name == service
+                && (asked is null || alert.Environment == asked))
+            .Select(alert => (alert.Rule, alert.Threshold));
         var view = await _views.ServiceAsync(
             service,
-            string.IsNullOrEmpty(environment) ? null : environment,
+            asked,
             span,
             _access.Current.Scope,
+            RouteLimits.Of(open),
             cancellationToken);
 
         if (view is null)

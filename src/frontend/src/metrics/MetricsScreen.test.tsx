@@ -86,6 +86,7 @@ async function openArea(user: ReturnType<typeof userEvent.setup>, name: string) 
 const diskAlert: AlertListItem = {
   id: "0193a2b4-0000-7000-8000-000000000042",
   rule: "disk-filling",
+  pageArea: "resources",
   environment: "production",
   block: { kind: "host", name: "web-01", part: "/", id: "host:production/web-01" },
   severity: "Caution",
@@ -185,7 +186,9 @@ describe("MetricsScreen", () => {
 
     expect(await screen.findByRole("heading", { level: 1, name: "web-01" })).toBeVisible();
     expect(api.hostMetrics).toHaveBeenCalledWith("web-01", "24h", expect.any(AbortSignal), true);
-    expect(await screen.findByRole("status")).toHaveTextContent("web-01 is fine. No alert is open.");
+    // Healthy, the header says so; nothing needs you, so no panel lists alerts (VEY-201).
+    expect(await screen.findByText("Healthy")).toBeVisible();
+    expect(screen.queryByRole("region", { name: /needs? you/ })).not.toBeInTheDocument();
 
     // Its disks, CPU, and memory are its Resources (ADR 0058).
     await openArea(user, "Resources");
@@ -260,7 +263,7 @@ describe("MetricsScreen", () => {
     renderAt("/hosts/web-01?range=7d");
 
     expect(await screen.findByRole("region", { name: "Now" })).toBeVisible();
-    expect(await screen.findByRole("status")).toHaveTextContent("web-01 is fine.");
+    expect(await screen.findByText("Healthy")).toBeVisible();
     const strip = screen.getByRole("navigation", { name: "Areas" });
     expect(within(strip).getByRole("link", { name: "Now" })).toHaveAttribute("aria-current", "page");
     expect(within(strip).getByRole("link", { name: "Containers" })).toHaveAttribute(
@@ -306,11 +309,10 @@ describe("MetricsScreen", () => {
 
     renderAt("/hosts/web-01");
 
-    // The status that holds the alert's link, not the busy box shown while the screen opens.
-    const status = (await screen.findByRole("link", { name: "Alert details" })).closest<HTMLElement>("[role=status]");
-    expect(status).not.toBeNull();
-    expect(status).toHaveTextContent(/Disk \/ on web-01/);
-    expect(within(status as HTMLElement).getByRole("link", { name: "Alert details" })).toHaveAttribute(
+    // What needs you lists it under the header, with the way to what it means and how to fix it (VEY-201).
+    const needs = await screen.findByRole("region", { name: "1 needs you" });
+    expect(needs).toHaveTextContent(/Disk \//);
+    expect(within(needs).getByRole("link", { name: /What it means and how to fix it/ })).toHaveAttribute(
       "href",
       `/alerts/${diskAlert.id}`,
     );
@@ -415,8 +417,13 @@ describe("MetricsScreen", () => {
     expect(screen.queryByText("Memory")).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Latency" })).not.toBeInTheDocument();
 
+    // The figures are the database page's cards (VEY-201): each a whole-card link with its line over the range.
+    const now = screen.getByRole("region", { name: "Key figures" });
+    expect(now.querySelectorAll(".database-tile .sparkline")).toHaveLength(3);
+    expect(within(now).getByRole("link", { name: /^5xx answers: 2.1%./ })).toBeInTheDocument();
+
     // Simple's Routes lists the busiest first and takes no order, so the 5xx figure asks for none.
-    const figures = Array.from(document.querySelectorAll(".metrics-strip .service-figure-link"));
+    const figures = within(now).getAllByRole("link");
     expect(figures.map((figure) => figure.getAttribute("href"))).toEqual([
       "/services/payments-gateway/routes?environment=production&sort=requests.desc",
       "/services/payments-gateway/routes?environment=production",

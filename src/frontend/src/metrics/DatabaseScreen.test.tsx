@@ -81,6 +81,7 @@ const path = "/databases/microsoft.sql_server/sql-prod-01";
 const backupAlert: AlertListItem = {
   id: "0193a2b4-0000-7000-8000-000000000077",
   rule: "db-backup-age",
+  pageArea: "backups",
   environment: "production",
   block: {
     kind: "database",
@@ -314,11 +315,11 @@ describe("DatabaseScreen", () => {
     vi.mocked(api.alerts).mockResolvedValue({ items: [backupAlert], next: null });
     renderAt(path);
 
-    // The status that holds the alert's link, not the busy box shown while the screen opens.
-    const status = (await screen.findByRole("link", { name: "Alert details" })).closest<HTMLElement>("[role=status]");
-    expect(status).not.toBeNull();
-    expect(status).toHaveTextContent("SQL Server sql-prod-01: shop has no full backup for 1 d 7 h.");
-    expect(within(status as HTMLElement).getByRole("link", { name: "Alert details" })).toHaveAttribute(
+    // What needs you lists it under the header, with its area and the way to fix it (VEY-201).
+    const needs = await screen.findByRole("region", { name: "1 needs you" });
+    expect(needs).toHaveTextContent(/shop has no full backup for 1 d 7 h/);
+    expect(needs).toHaveTextContent(/Databases · open /);
+    expect(within(needs).getByRole("link", { name: /What it means and how to fix it/ })).toHaveAttribute(
       "href",
       `/alerts/${backupAlert.id}`,
     );

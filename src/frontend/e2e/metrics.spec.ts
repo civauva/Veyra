@@ -164,7 +164,10 @@ test.describe("Metrics", () => {
 
       await expect(page.getByRole("heading", { level: 1, name: "vpower2-api" })).toBeVisible();
       await expect(page.getByText(/sends logs, but no HTTP or runtime metrics/)).toBeVisible();
-      await expect(page.getByRole("term").filter({ hasText: "Log records" })).toBeVisible();
+      // Its figures are cards like every service's (VEY-201); the errors card opens its errors.
+      const figures = page.getByRole("region", { name: "Key figures" });
+      await expect(figures.getByRole("link", { name: /^Log records: / })).toBeVisible();
+      await expect(figures.getByRole("link", { name: /^Errors: .*Open its errors/ })).toBeVisible();
       const chart = page.getByRole("region", { name: "Records and errors" });
       await expect(chart.getByRole("img")).toBeVisible();
       await expect(chart.getByRole("link", { name: "Its errors" })).toBeVisible();

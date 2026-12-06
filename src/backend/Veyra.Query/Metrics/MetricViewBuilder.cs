@@ -366,11 +366,30 @@ internal sealed class MetricViewBuilder(IMetricSearch search, TimeProvider clock
     /// <param name="scope">The environments the person sees (ADR 0047); only their series are read.</param>
     /// <param name="cancellationToken">Cancels the reads.</param>
     /// <returns>The view, or null when the service sent none of these metrics within the window.</returns>
+    public Task<ServiceMetricsResponse?> ServiceAsync(
+        string service,
+        string? environment,
+        MetricSpan span,
+        ReadScope scope,
+        CancellationToken cancellationToken) =>
+        ServiceAsync(service, environment, span, scope, RouteLimits.None, cancellationToken);
+
+    /// <summary>Builds one service's view, its routes behind open alerts first (VEY-201).</summary>
+    /// <param name="service">The service name.</param>
+    /// <param name="environment">
+    /// The environment; null for the service in every environment, or for one that names none.
+    /// </param>
+    /// <param name="span">The window: a named range ending now, or a from–to period (ADR 0022).</param>
+    /// <param name="scope">The environments the person sees (ADR 0047); only their series are read.</param>
+    /// <param name="limits">The thresholds of the service's open latency and error alerts.</param>
+    /// <param name="cancellationToken">Cancels the reads.</param>
+    /// <returns>The view, or null when the service sent none of these metrics within the window.</returns>
     public async Task<ServiceMetricsResponse?> ServiceAsync(
         string service,
         string? environment,
         MetricSpan span,
         ReadScope scope,
+        RouteLimits limits,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(scope);
@@ -400,7 +419,8 @@ internal sealed class MetricViewBuilder(IMetricSearch search, TimeProvider clock
             service,
             environment,
             await _reader.ReadAsync(series, window, cancellationToken),
-            await _reader.ReadAsync(series, MetricWindow.Recent(now), cancellationToken));
+            await _reader.ReadAsync(series, MetricWindow.Recent(now), cancellationToken),
+            limits);
     }
 
     /// <summary>

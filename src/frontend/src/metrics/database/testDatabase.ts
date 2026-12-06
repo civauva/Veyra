@@ -752,6 +752,7 @@ export const permissionsMissingJobSteps: PermissionsView = {
 export const sqlProdBackupAlert: AlertListItem = {
   id: "0193a2b4-0000-7000-8000-000000000077",
   rule: "db-backup-age",
+  pageArea: "backups",
   environment: "production",
   block: {
     kind: "database",

@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 
 import { api, rangeParams } from "../api/client";
-import type { LogSummary, MetricRange, Severity } from "../api/types";
+import type { ChartLine, LogSummary, MetricRange, Severity } from "../api/types";
 import { exploreWith } from "../explore/exploreAddress";
 import { formatCount } from "../logs/format";
 import { levelName } from "../logs/levelWords";
@@ -12,7 +12,8 @@ import { DataTable, TimeChart, type TableColumn } from "../ui/instruments";
 import { useViewMode } from "../ui/ViewToggle";
 import { formatShare } from "./metricFormat";
 import { isPreset, rangeWords } from "./metricRange";
-import { FigureName, PanelName } from "./TileName";
+import { FigureTile } from "./database/FigureTile";
+import { PanelName } from "./TileName";
 import { useMetricData } from "./useMetricData";
 
 /** The levels the Advanced view counts, worst first. */
@@ -69,28 +70,33 @@ export function ServiceLogs({ service, environment, range }: ServiceLogsProps) {
         {service} sends logs, but no HTTP or runtime metrics {rangeWords(range, "within")}, so its figures come from its
         logs. Requests, latency, CPU, and memory show here once its OpenTelemetry SDK sends metrics too.
       </p>
-      <dl className="metrics-strip">
-        <div>
-          <FigureName name="Log records">
-            The log records the service wrote {rangeWords(range, "over")}, at every level.
-          </FigureName>
-          <dd>{formatCount(data.total)}</dd>
-        </div>
-        <div>
-          <FigureName name="Errors">
-            Its records at Error or worse {rangeWords(range, "over")}. The error-rate rule alerts when their share over
-            its window rises past its levels.
-          </FigureName>
-          <dd className={data.errors > 0 ? "bad" : undefined}>{formatCount(data.errors)}</dd>
-        </div>
-        <div>
-          <FigureName name="Error share">
-            Of its records {rangeWords(range, "over")}, the share at Error or worse. A share that rises means something
-            in the service, or something it depends on, is failing.
-          </FigureName>
-          <dd>{formatShare(data.errors / data.total)}</dd>
-        </div>
-      </dl>
+      <section className="database-tiles" aria-label="Key figures">
+        <FigureTile
+          label="Log records"
+          help={`The log records the service wrote ${rangeWords(range, "over")}, at every level.`}
+          value={formatCount(data.total)}
+          line={chartLine(data, "records", (bucket) => bucket.total)}
+          format={formatCount}
+          lead={{ href: logsLink(service, range, null), says: "Open its logs" }}
+        />
+        <FigureTile
+          label="Errors"
+          help={`Its records at Error or worse ${rangeWords(range, "over")}. The error-rate rule alerts when their share over its window rises past its levels.`}
+          value={formatCount(data.errors)}
+          line={chartLine(data, "errors", (bucket) => bucket.errors)}
+          format={formatCount}
+          bad={data.errors > 0}
+          lead={{ href: logsLink(service, range, "Error"), says: "Open its errors" }}
+        />
+        <FigureTile
+          label="Error share"
+          help={`Of its records ${rangeWords(range, "over")}, the share at Error or worse. A share that rises means something in the service, or something it depends on, is failing.`}
+          value={formatShare(data.errors / data.total)}
+          line={chartLine(data, "error share", (bucket) => (bucket.total > 0 ? bucket.errors / bucket.total : 0))}
+          format={formatShare}
+          lead={{ href: logsLink(service, range, "Error"), says: "Open its errors" }}
+        />
+      </section>
       <div className="metric-panels">
         <section className="metric-panel wide" aria-labelledby="service-logs">
           <div className="metric-panel-head">
@@ -186,6 +192,17 @@ function levelColumns(data: LogSummary): TableColumn<Severity>[] {
       cell: (level) => formatCount(data.levels?.[level] ?? 0),
     },
   ];
+}
+
+/** One of the summary's lines as a figure draws it under its value (VEY-201). */
+function chartLine(
+  summary: LogSummary,
+  label: string,
+  value: (bucket: LogSummary["buckets"][number]) => number,
+): ChartLine {
+  const { name, ...rest } = line(summary, label, value);
+
+  return { label: name, ...rest };
 }
 
 /** The address of the service's logs over the range, of its errors only, or of a query such as one level. */

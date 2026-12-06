@@ -92,9 +92,14 @@ describe("RouteScreen", () => {
       await screen.findByText(/POST \/orders answers in 1\.20 s at the 95th percentile, three times/),
     ).toBeVisible();
     expect(screen.getByText(/waits about 700 ms longer on payments-api · POST \/charges/)).toBeVisible();
-    const figures = screen.getByText("Waiting on payments-api").closest("dl");
-    expect(figures?.querySelectorAll(":scope > div")).toHaveLength(4);
+    // The route's figures are cards as every thing's are (VEY-201), each against its usual.
+    const figures = screen.getByRole("region", { name: "Key figures" });
+    expect(figures.querySelectorAll(".database-tile")).toHaveLength(4);
+    expect(within(figures).getByText("Waiting on payments-api")).toBeVisible();
     expect(figures).toHaveTextContent("82%");
+    expect(figures).toHaveTextContent("usual");
+    // Simple has not the instruments they open, so they lead nowhere.
+    expect(within(figures).queryAllByRole("link")).toHaveLength(0);
     expect(screen.queryByRole("region", { name: "Each request" })).not.toBeInTheDocument();
     expect(instrumentsApi.serviceRoute).toHaveBeenCalledWith(
       "checkout",

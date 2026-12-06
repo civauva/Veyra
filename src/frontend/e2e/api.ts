@@ -534,6 +534,7 @@ function inventoryThing(
 const failedJobAlert: AlertListItem = {
   id: "0193a2b4-0000-7000-8000-000000000301",
   rule: "job-failed",
+  pageArea: "now",
   environment: "production",
   block: { kind: "service", name: "CustomerSync", part: "CustomerSync", id: "service:production/CustomerSync" },
   severity: "Caution",

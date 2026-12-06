@@ -1,5 +1,5 @@
-import { useRef, type ReactNode } from "react";
-import { Link, useSearchParams } from "react-router";
+import { useRef } from "react";
+import { useSearchParams } from "react-router";
 
 import { useShell } from "../app/shellContext";
 import { OwnPageOnly, PageRoot, usePageParams } from "../ui/embedded";
@@ -13,7 +13,6 @@ import { exploreWith } from "../explore/exploreAddress";
 import { defaultFilters, filtersToUrl } from "../logs/logFilters";
 import { carryTime } from "../time/carryTime";
 import { BlockPage } from "./BlockPage";
-import { BlockStatus } from "./BlockStatus";
 import { LineChart } from "./LineChart";
 import { TimeChart, type LeadOf, type TimeMoment, type TimeSeries } from "../ui/instruments";
 import { formatAgo, formatAmount, formatRate, formatSeconds, formatShare } from "./metricFormat";
@@ -21,7 +20,8 @@ import { parentCrumbs, rangeOf, rangeWords, withRange } from "./metricRange";
 import { RangePicker } from "./RangePicker";
 import { ServiceLogs } from "./ServiceLogs";
 import { WebVitalsPanel } from "./WebVitalsPanel";
-import { FigureName, PanelName } from "./TileName";
+import { PanelName } from "./TileName";
+import { FigureTile } from "./database/FigureTile";
 import { useMetricData } from "./useMetricData";
 import { NPlusOneNote, RouteCallsPanel } from "./RouteCallsPanel";
 import { NPlusOneFindingsPanel } from "./NPlusOneFindingsPanel";
@@ -97,19 +97,25 @@ export function ServiceScreen() {
         <RangePicker value={range} onChange={(next) => setParams(withRange(params, next), { replace: true })} />
         <PanelsToggle />
       </ScreenBar>
-      <BlockPage kind="service" name={service} alerts={alerts}>
-        <OwnPageOnly>
-          <ServiceHead
-            service={service}
-            environment={environment}
-            thing={thing}
-            open={area.id}
-            facts={data ? serviceFacts(data) : []}
-            actions={serviceActions(service, params)}
-          />
-        </OwnPageOnly>
-
-        {area.id === "now" && (data || notFound) && <BlockStatus kind="service" name={service} alerts={alerts} />}
+      <BlockPage
+        kind="service"
+        name={service}
+        alerts={alerts}
+        area={area.id}
+        areaLabel={area.label}
+        head={
+          <OwnPageOnly>
+            <ServiceHead
+              service={service}
+              environment={environment}
+              thing={thing}
+              open={area.id}
+              facts={data ? serviceFacts(data) : []}
+              actions={serviceActions(service, params)}
+            />
+          </OwnPageOnly>
+        }
+      >
         {area.id === "now" && mode === "advanced" && <IgnoredHere kind="service" name={service} />}
         {/* A browser app measures how its pages feel to visitors (ADR 0042); a server sends none of these. */}
         {area.id === "now" && (
@@ -232,85 +238,133 @@ function serviceActions(service: string, params: URLSearchParams): HeroAction[] 
   ];
 }
 
-/** The name of the requests figure, with its explanation. */
-function RequestsName() {
-  return (
-    <FigureName name="Requests">
-      HTTP requests the service answered per second over the last 5 minutes, over every instance, from the SDK&apos;s
-      http.server.request.duration.
-    </FigureName>
-  );
+/**
+ * A line added up point by point from a read's lines, such as every request whatever its status.
+ *
+ * @param lines - The lines, on the same steps.
+ * @param label - The new line's name.
+ * @returns The sum; a step is null where every line is.
+ */
+function sumOf(lines: ChartLine[], label: string): ChartLine {
+  const first = lines[0];
+  const points = (first?.points ?? []).map((point, index) => {
+    const values = lines.map((line) => line.points[index]?.value ?? null).filter((value) => value !== null);
+
+    return { at: point.at, value: values.length === 0 ? null : values.reduce((sum, value) => sum + value, 0) };
+  });
+
+  return { label, latest: [...points].reverse().find((point) => point.value !== null)?.value ?? null, points };
 }
 
-/** The name of the p95 latency figure, with its explanation. */
-function LatencyName() {
-  return (
-    <FigureName name="Latency p95">
-      95 of every 100 requests over the last 5 minutes took this long or less, so it shows how the slow end of normal
-      feels.
-    </FigureName>
-  );
+/**
+ * The share of 5xx answers point by point, from the requests by status class.
+ *
+ * @param requests - The requests per second by status class.
+ * @returns The share, from 0 to 1; a step is null without requests.
+ */
+function errorShareOf(requests: ChartLine[]): ChartLine {
+  const all = sumOf(requests, "all");
+  const errors = requests.find((line) => line.label === "5xx");
+  const points = all.points.map((point, index) => {
+    const failed = errors?.points[index]?.value ?? 0;
+
+    return { at: point.at, value: point.value ? failed / point.value : null };
+  });
+
+  return {
+    label: "5xx share",
+    latest: [...points].reverse().find((point) => point.value !== null)?.value ?? null,
+    points,
+  };
 }
 
-/** The name of the server errors figure, with its explanation. */
-function ServerErrorsName() {
-  return (
-    <FigureName name="5xx answers">
-      The share of requests over the last 5 minutes answered with a 5xx status, an error on the server. It turns red
-      from 1%.
-    </FigureName>
-  );
+/** A line with nothing on it, for a figure whose line the read did not send. */
+const noLine: ChartLine = { label: "", latest: null, points: [] };
+
+/** Props for {@link ServiceFigures}. */
+interface ServiceFiguresProps {
+  /** The service's metrics. */
+  service: ServiceMetrics;
+  /** Whether the Advanced view shows them: then p50 beside p95, the 5xx figure sorted by errors, CPU and memory. */
+  advanced: boolean;
 }
 
-/** Props for {@link FigureValue}. */
-interface FigureValueProps {
-  /** The figure's value, as shown. */
-  children: ReactNode;
-  /** Where it leads. */
-  to: string;
-}
+/**
+ * The service's key figures as the database page draws its own (VEY-201): a card each with its value, its line over the
+ * range, a red or amber frame when in trouble, and the whole card a link to the area it sums up (ADR 0058).
+ */
+function ServiceFigures({ service, advanced }: ServiceFiguresProps) {
+  const [params] = useSearchParams();
+  const { card } = service;
+  const base = `/services/${encodeURIComponent(card.name)}`;
+  const routes = keepView(`${base}/routes`, params);
+  const runtime = keepView(`${base}/runtime`, params);
+  const sorted = (sort: string) => `${routes}${routes.includes("?") ? "&" : "?"}sort=${sort}`;
+  const find = (lines: ChartLine[], label: string) => lines.find((line) => line.label === label);
+  const errorRatio = card.serverErrorRatio;
+  const share = (value: number) => formatShare(value);
 
-/** A figure's value as a link to what it sums up (ADR 0058: a figure opens its instrument or area). */
-function FigureValue({ children, to }: FigureValueProps) {
   return (
-    <Link className="service-figure-link" to={to}>
-      {children}
-    </Link>
+    <section className="database-tiles" aria-label="Key figures">
+      <FigureTile
+        label="Requests"
+        help="HTTP requests the service answered per second over the last 5 minutes, over every instance, from the SDK's http.server.request.duration. The line covers the range."
+        value={formatRate(card.requestsPerSecond)}
+        unit="per second"
+        line={sumOf(service.requests, "requests per second")}
+        lead={{ href: sorted("requests.desc"), says: "See the busiest routes" }}
+      />
+      <FigureTile
+        label="Latency p95"
+        help="95 of every 100 requests over the last 5 minutes took this long or less, so it shows how the slow end of normal feels. The line covers the range."
+        value={formatSeconds(card.p95Seconds)}
+        note={advanced ? `p50 ${formatSeconds(find(service.latency, "p50")?.latest ?? null)}` : undefined}
+        line={find(service.latency, "p95") ?? noLine}
+        format={formatSeconds}
+        lead={{ href: routes, says: "See the slowest routes" }}
+      />
+      <FigureTile
+        label="5xx answers"
+        help="The share of requests over the last 5 minutes answered with a 5xx status, an error on the server. It turns red from 1%. The line covers the range."
+        value={formatShare(errorRatio)}
+        line={errorShareOf(service.requests)}
+        format={share}
+        bad={errorRatio !== null && errorRatio >= 0.01}
+        lead={{ href: advanced ? sorted("errors.desc") : routes, says: "See the routes" }}
+      />
+      {advanced && (
+        <>
+          <FigureTile
+            label="CPU"
+            help="CPU the service's processes use over the last 5 minutes, of the CPUs they may use, from the SDK's process or runtime metrics."
+            value={formatShare(card.cpuRatio)}
+            line={find(service.resources, "cpu") ?? noLine}
+            format={share}
+            lead={{ href: runtime, says: "See the runtime" }}
+          />
+          <FigureTile
+            label="Memory"
+            help="Memory the service's processes use now, added up over its instances, from the SDK's process or runtime metrics. Memory that only grows can be a leak."
+            value={formatAmount(card.memoryBytes)}
+            line={find(service.resources, "memory") ?? noLine}
+            format={formatAmount}
+            lead={{ href: runtime, says: "See the runtime" }}
+          />
+        </>
+      )}
+    </section>
   );
 }
 
 /** The Simple view: three figures and the five slowest routes. */
 function ServiceBasics({ service }: { service: ServiceMetrics }) {
-  const [params] = useSearchParams();
   const { card } = service;
   // The server picks them from every route, not only the busiest it lists (VEY-68).
   const slowest = service.slowestRoutes;
-  const routes = keepView(`/services/${encodeURIComponent(card.name)}/routes`, params);
 
   return (
     <>
-      <dl className="metrics-strip">
-        <div>
-          <RequestsName />
-          <dd>
-            <FigureValue to={`${routes}${routes.includes("?") ? "&" : "?"}sort=requests.desc`}>
-              {formatRate(card.requestsPerSecond)} <small>per second</small>
-            </FigureValue>
-          </dd>
-        </div>
-        <div>
-          <LatencyName />
-          <dd>
-            <FigureValue to={routes}>{formatSeconds(card.p95Seconds)}</FigureValue>
-          </dd>
-        </div>
-        <div>
-          <ServerErrorsName />
-          <dd className={card.serverErrorRatio !== null && card.serverErrorRatio >= 0.01 ? "bad" : undefined}>
-            <FigureValue to={routes}>{formatShare(card.serverErrorRatio)}</FigureValue>
-          </dd>
-        </div>
-      </dl>
+      <ServiceFigures service={service} advanced={false} />
       <div className="metric-panels">
         <section data-panel className="metric-panel wide" aria-labelledby="service-slowest">
           <div className="metric-panel-head">
@@ -382,7 +436,6 @@ function ServicePanels({ service, range, calls, findings, part, advanced, enviro
   const hasResources = service.resources.some((line) => line.latest !== null);
   const base = `/services/${encodeURIComponent(card.name)}`;
   const routes = keepView(`${base}/routes`, params);
-  const runtime = keepView(`${base}/runtime`, params);
   // A moment of the Now charts opens the routes in it: the Routes area with the moment as its pick (ADR 0058).
   const moment: LeadOf<TimeMoment> = (one) => ({
     href: `${routes}${routes.includes("?") ? "&" : "?"}pick=${encodeURIComponent(
@@ -393,51 +446,7 @@ function ServicePanels({ service, range, calls, findings, part, advanced, enviro
 
   return (
     <>
-      {part === "now" && (
-        <dl className="metrics-strip">
-          <div>
-            <RequestsName />
-            <dd>
-              <FigureValue to={`${routes}${routes.includes("?") ? "&" : "?"}sort=requests.desc`}>
-                {formatRate(card.requestsPerSecond)} <small>per second</small>
-              </FigureValue>
-            </dd>
-          </div>
-          <div>
-            <LatencyName />
-            <dd>
-              <FigureValue to={routes}>{formatSeconds(card.p95Seconds)}</FigureValue>{" "}
-              <small>p50 {formatSeconds(find(service.latency, "p50")?.latest ?? null)}</small>
-            </dd>
-          </div>
-          <div>
-            <ServerErrorsName />
-            <dd className={card.serverErrorRatio !== null && card.serverErrorRatio >= 0.01 ? "bad" : undefined}>
-              <FigureValue to={`${routes}${routes.includes("?") ? "&" : "?"}sort=errors.desc`}>
-                {formatShare(card.serverErrorRatio)}
-              </FigureValue>
-            </dd>
-          </div>
-          <div>
-            <FigureName name="CPU">
-              CPU the service&apos;s processes use over the last 5 minutes, of the CPUs they may use, from the
-              SDK&apos;s process or runtime metrics.
-            </FigureName>
-            <dd>
-              <FigureValue to={runtime}>{formatShare(card.cpuRatio)}</FigureValue>
-            </dd>
-          </div>
-          <div>
-            <FigureName name="Memory">
-              Memory the service&apos;s processes use now, added up over its instances, from the SDK&apos;s process or
-              runtime metrics. Memory that only grows can be a leak.
-            </FigureName>
-            <dd>
-              <FigureValue to={runtime}>{formatAmount(card.memoryBytes)}</FigureValue>
-            </dd>
-          </div>
-        </dl>
-      )}
+      {part === "now" && <ServiceFigures service={service} advanced />}
 
       <div className="metric-panels">
         {part === "now" && (
@@ -494,9 +503,15 @@ function ServicePanels({ service, range, calls, findings, part, advanced, enviro
               <PanelName id="service-routes" name="Routes">
                 The busiest routes over the last 5 minutes, ten in Advanced and five in Simple, with requests per
                 second, the 95th percentile of their duration, and the share answered with a 5xx status, which turns red
-                from 1%. A route opens its own page.
+                from 1%. A route behind an open alert comes first and says why: 5xx when its share of server errors is
+                at the error alert&apos;s threshold or past it, slow when its p95 is at the latency alert&apos;s. A
+                route opens its own page.
               </PanelName>
-              <span>busiest first, last 5 minutes</span>
+              <span>
+                {service.routes.some((route) => route.marks.length > 0)
+                  ? "routes behind an alert first, then the busiest, last 5 minutes"
+                  : "busiest first, last 5 minutes"}
+              </span>
             </div>
             {service.routes.length === 0 ? (
               <p className="metrics-empty" data-panel-empty>

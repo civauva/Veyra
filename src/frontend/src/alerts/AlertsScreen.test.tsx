@@ -63,6 +63,7 @@ const summary: AlertSummary = {
 const disk: AlertListItem = {
   id: "alert-disk",
   rule: "disk-filling",
+  pageArea: "resources",
   environment: "production",
   block: { kind: "host", name: "web-01", part: "/", id: "host:production/web-01" },
   severity: "Caution",

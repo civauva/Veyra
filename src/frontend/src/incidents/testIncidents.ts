@@ -64,6 +64,7 @@ const alerts: AlertListItem[] = [
   {
     id: "alert-1",
     rule: "error-rate",
+    pageArea: "routes",
     environment: "production",
     block: worker,
     severity: "Warning",
@@ -83,6 +84,7 @@ const alerts: AlertListItem[] = [
   {
     id: "alert-2",
     rule: "db-connections",
+    pageArea: "server",
     environment: "production",
     block: database,
     severity: "Caution",

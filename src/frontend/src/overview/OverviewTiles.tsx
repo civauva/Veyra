@@ -68,6 +68,65 @@ function Figure({ label, to, value, detail, help, tone, line, advanced = false }
   );
 }
 
+/** One state in a {@link Split}: its count, its name, and its colour. */
+interface SplitPart {
+  /** How many things are in it. */
+  count: number;
+  /** Its name, such as `warning`. */
+  name: string;
+  /** Its colour: fine, amber, red, or quiet. */
+  tone: "ok" | "warn" | "bad" | "quiet";
+}
+
+/**
+ * What "4 / 6" leaves you to guess (VEY-201): a bar split by state, and a chip naming each state that is not fine with
+ * its count, a zero one faded. The worst thing's name follows; the whole tile already opens it.
+ *
+ * @param props.parts - The states, the fine one first.
+ * @param props.worst - The worst thing's name, or null when nothing is wrong.
+ * @returns The bar, the chips, and the worst.
+ */
+function Split({ parts, worst }: { parts: SplitPart[]; worst: string | null }) {
+  const total = parts.reduce((sum, part) => sum + part.count, 0);
+  const said = parts
+    .filter((part) => part.count > 0)
+    .map((part) => `${part.count} ${part.name}`)
+    .join(", ");
+
+  return (
+    <>
+      <span className="ov-split" role="img" aria-label={said || "none"}>
+        {total > 0 &&
+          parts
+            .filter((part) => part.count > 0)
+            .map((part) => (
+              <i key={part.name} className={part.tone} style={{ flexGrow: part.count }} aria-hidden="true" />
+            ))}
+      </span>
+      <span className="ov-split-chips">
+        {parts.slice(1).map((part) => (
+          <span key={part.name} className={`ov-split-chip ${part.count > 0 ? part.tone : "zero"}`}>
+            <i aria-hidden="true" />
+            {part.count} {part.name}
+          </span>
+        ))}
+      </span>
+      {worst && <span className="ov-split-worst">Worst: {worst}</span>}
+    </>
+  );
+}
+
+/**
+ * The name of a figure's thing, when the figure is red or amber.
+ *
+ * @param thing - The figure's thing, `kind:environment:name`, or null.
+ * @param alarmed - Whether the figure is red or amber.
+ * @returns Its name, or null.
+ */
+function worstName(thing: string | null, alarmed: boolean): string | null {
+  return (alarmed && thing ? readThingId(thing)?.name : null) ?? null;
+}
+
 /**
  * Availability as a percentage with two decimals near the top, where the difference between 99.95 % and 100 % is the
  * whole point of the figure.
@@ -158,34 +217,54 @@ export function Figures({ overview }: { overview: Overview | null }) {
   const activity = overview.activity?.points ?? [];
   const alertsOpen = openAlerts.warning + openAlerts.caution;
   const servicesTone = services.warning > 0 ? "bad" : services.caution > 0 ? "warn" : undefined;
+  const servicesAlarmed = servicesTone !== undefined;
+  const hostsSilent = Math.max(0, hosts.known - hosts.online);
   const errorTone = changeTone(errorRatio.change, true) === "bad" ? "bad" : undefined;
   const alertsTone = openAlerts.warning > 0 ? "bad" : openAlerts.caution > 0 ? "warn" : undefined;
 
   return (
     <section className="ov-figures" aria-label="Figures">
       <Figure
-        label="Services healthy"
-        to={figurePath(services.thing, servicesTone !== undefined, "/services")}
+        label="Services"
+        to={figurePath(services.thing, servicesAlarmed, "/services")}
         value={
           <>
-            {services.healthy} <small>/ {services.total}</small>
+            {services.healthy} <small>of {services.total} healthy</small>
           </>
         }
-        detail={`${services.warning} warning · ${services.caution} caution · ${services.silent} silent`}
+        detail={
+          <Split
+            parts={[
+              { count: services.healthy, name: "healthy", tone: "ok" },
+              { count: services.warning, name: "warning", tone: "bad" },
+              { count: services.caution, name: "caution", tone: "warn" },
+              { count: services.silent, name: "silent", tone: "quiet" },
+            ]}
+            worst={worstName(services.thing, servicesAlarmed)}
+          />
+        }
         tone={servicesTone}
-        help="Services without an open alert, of every service Veyra knows. Silent services sent nothing lately. When one is not healthy, the figure opens the worst."
+        help="Services without an open alert, of every service Veyra knows. The bar splits them by state: warning and caution have an open alert, silent ones sent nothing lately. When one is not healthy, the figure names the worst and opens it."
       />
       <Figure
-        label="Hosts online"
-        to={figurePath(hosts.thing, hosts.known > hosts.online, "/hosts")}
+        label="Hosts"
+        to={figurePath(hosts.thing, hostsSilent > 0, "/hosts")}
         value={
           <>
-            {hosts.online} <small>/ {hosts.known}</small>
+            {hosts.online} <small>of {hosts.known} online</small>
           </>
         }
-        detail={hosts.known > hosts.online ? `${hosts.known - hosts.online} silent` : "all reporting"}
-        tone={hosts.known > hosts.online ? "warn" : undefined}
-        help="Hosts that reported lately, of every host Veyra has seen while its metrics are kept. When one is silent, the figure opens it."
+        detail={
+          <Split
+            parts={[
+              { count: hosts.online, name: "online", tone: "ok" },
+              { count: hostsSilent, name: "silent", tone: "warn" },
+            ]}
+            worst={worstName(hosts.thing, hostsSilent > 0)}
+          />
+        }
+        tone={hostsSilent > 0 ? "warn" : undefined}
+        help="Hosts that reported lately, of every host Veyra has seen while its metrics are kept. Silent ones sent nothing lately. When one is silent, the figure names it and opens it."
       />
       <Figure
         advanced

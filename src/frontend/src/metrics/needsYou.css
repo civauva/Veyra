@@ -1,0 +1,151 @@
+/*
+ * What needs you on a thing's page (VEY-201): the open alerts the open area counts, under the header at the full
+ * width, framed on the left in the worst one's colour. Every colour comes from the theme's tokens.
+ */
+
+.thing-needs-you {
+  --needs-you-edge: var(--warning-fg);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 16px 10px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--needs-you-edge);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+}
+
+.thing-needs-you.warning {
+  --needs-you-edge: var(--error-fg);
+}
+
+.needs-you-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 4px;
+}
+
+.needs-you-head h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.needs-you-all {
+  margin-left: auto;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.needs-you-close {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.needs-you-close:hover {
+  background: var(--chip);
+  color: var(--fg);
+}
+
+.needs-you-close:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.needs-you-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.needs-you-item {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 4px 12px;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+
+.needs-you-item:first-child {
+  border-top: 0;
+}
+
+.needs-you-dot {
+  width: 9px;
+  height: 9px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: var(--warning-fg);
+}
+
+.needs-you-item.warning .needs-you-dot {
+  background: var(--error-fg);
+}
+
+.needs-you-text {
+  min-width: 0;
+}
+
+.needs-you-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+  font-size: 14px;
+}
+
+.needs-you-pill {
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--warning-bg);
+  color: var(--warning-fg);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.needs-you-item.warning .needs-you-pill {
+  background: var(--error-bg);
+  color: var(--error-fg);
+}
+
+.needs-you-meta {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.needs-you-fix {
+  align-self: center;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.needs-you-more {
+  align-self: flex-start;
+  margin-top: 4px;
+  font-size: 13px;
+}
+
+/* On a phone the way to fix it goes under the alert's name. */
+@media (max-width: 600px) {
+  .needs-you-item {
+    grid-template-columns: 10px minmax(0, 1fr);
+  }
+
+  .needs-you-fix {
+    grid-column: 2;
+    white-space: normal;
+  }
+}

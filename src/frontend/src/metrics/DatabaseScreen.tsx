@@ -14,7 +14,6 @@ import { pulseOnce } from "../ui/useHashPulse";
 import { useViewMode } from "../ui/ViewToggle";
 import { HiddenPanels, PanelsToggle, useEmptyPanels } from "../session/EmptyPanels";
 import { BlockPage } from "./BlockPage";
-import { BlockStatus } from "./BlockStatus";
 import { formatAgo, formatAmount, formatRate, formatSeconds, formatSpan } from "./metricFormat";
 import { parentCrumbs, rangeOf, rangeWords, withRange } from "./metricRange";
 import { RangePicker } from "./RangePicker";
@@ -175,39 +174,36 @@ export function DatabaseScreen() {
         <PanelsToggle />
       </ScreenBar>
       <ServerAlerts.Provider value={alerts}>
-        <BlockPage kind="database" name={`${engine} ${server}`} alerts={alerts}>
-          <OwnPageOnly>
-            {/* The header every kind wears (VEY-192). */}
-            <ThingHero
-              kind="database"
-              name={server}
-              state={alertState(alerts, server)}
-              pin={`database::${engine} ${server}`}
-              facts={serverFacts(engine, data)}
-              actions={[{ label: "Monitoring settings", icon: "settings", to: "/settings?section=Databases" }]}
-            />
-            <nav className="database-tabs" aria-label="Server views">
-              {tabs.map((one) => (
-                <button
-                  key={one.id}
-                  type="button"
-                  aria-current={one.id === tab ? "page" : undefined}
-                  onClick={() => open(one.id)}
-                >
-                  {one.label}
-                </button>
-              ))}
-            </nav>
-          </OwnPageOnly>
-          {data && (
-            <BlockStatus
-              kind="database"
-              name={`${engine} ${server}`}
-              label={`${engineName(engine)} ${server}`}
-              alerts={alerts}
-            />
-          )}
-
+        <BlockPage
+          kind="database"
+          name={`${engine} ${server}`}
+          alerts={alerts}
+          head={
+            <OwnPageOnly>
+              {/* The header every kind wears (VEY-192). */}
+              <ThingHero
+                kind="database"
+                name={server}
+                state={alertState(alerts, server)}
+                pin={`database::${engine} ${server}`}
+                facts={serverFacts(engine, data)}
+                actions={[{ label: "Monitoring settings", icon: "settings", to: "/settings?section=Databases" }]}
+              />
+              <nav className="database-tabs" aria-label="Server views">
+                {tabs.map((one) => (
+                  <button
+                    key={one.id}
+                    type="button"
+                    aria-current={one.id === tab ? "page" : undefined}
+                    onClick={() => open(one.id)}
+                  >
+                    {one.label}
+                  </button>
+                ))}
+              </nav>
+            </OwnPageOnly>
+          }
+        >
           {error && (
             <p className="metrics-error" role="alert">
               {data ? `Could not refresh: ${error}.` : `The server could not be loaded: ${error}`}

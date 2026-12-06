@@ -11,4 +11,11 @@ public sealed record RouteResponse(
     string Route,
     double RequestsPerSecond,
     double? P95Seconds,
-    double? ServerErrorRatio);
+    double? ServerErrorRatio)
+{
+    /// <summary>
+    /// Why the route is behind one of the service's open alerts (VEY-201): <c>errors</c> when its 5xx share is at or
+    /// past the error alert's threshold, <c>slow</c> when its p95 is at or past the latency alert's; empty otherwise.
+    /// </summary>
+    public IReadOnlyList<string> Marks { get; init; } = [];
+}

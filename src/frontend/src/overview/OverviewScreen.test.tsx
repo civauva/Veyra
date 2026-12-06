@@ -134,6 +134,28 @@ describe("OverviewScreen", () => {
     expect(within(collectors).getByText("Offline")).toHaveClass("ov-pill", "bad");
   });
 
+  it("OverviewScreen_ServicesAndHosts_SayWhichNumberIsWhich", async () => {
+    renderOverview();
+
+    const figures = await screen.findByRole("region", { name: "Figures" });
+    await within(figures).findByText("1.24M");
+    const tile = (name: string) => within(figures).getByRole("link", { name }).closest<HTMLElement>(".ov-figure");
+
+    // "4 / 6" read as two numbers; the figure says which is which, splits them by state, and names the worst (VEY-201).
+    const services = tile("Services");
+    expect(services).toHaveTextContent("4 of 6 healthy");
+    expect(within(services as HTMLElement).getByRole("img", { name: "4 healthy, 1 warning, 1 silent" })).toBeVisible();
+    expect(services).toHaveTextContent("1 warning");
+    expect(services).toHaveTextContent("0 caution");
+    expect(services).toHaveTextContent("1 silent");
+    expect(services).toHaveTextContent("Worst: payments-gateway");
+
+    const hosts = tile("Hosts");
+    expect(hosts).toHaveTextContent("6 of 7 online");
+    expect(hosts).toHaveTextContent("1 silent");
+    expect(hosts).toHaveTextContent("Worst: branch-01");
+  });
+
   it("OverviewScreen_Figures_OpenTheWorstThingWhenRedOrTheirListWhenFine", async () => {
     renderOverview();
 
@@ -142,8 +164,8 @@ describe("OverviewScreen", () => {
     const opens = (name: string) => within(figures).getByRole("link", { name }).getAttribute("href");
 
     // A red or amber figure opens the worst thing the server names behind it, never a list (ADR 0058).
-    expect(opens("Services healthy")).toBe("/services/payments-gateway?environment=production");
-    expect(opens("Hosts online")).toBe("/hosts/branch-01");
+    expect(opens("Services")).toBe("/services/payments-gateway?environment=production");
+    expect(opens("Hosts")).toBe("/hosts/branch-01");
     expect(opens("Database instances")).toBe("/databases");
     expect(opens("Request volume")).toBe("/explore/traces");
     expect(opens("Error rate")).toBe("/services/payments-gateway?environment=production");
@@ -275,13 +297,7 @@ describe("OverviewScreen", () => {
     renderOverview();
 
     await screen.findByText("1.24M");
-    for (const name of [
-      "Services healthy",
-      "Availability",
-      "Request activity",
-      "Telemetry ingestion",
-      "Collector health",
-    ]) {
+    for (const name of ["Services", "Availability", "Request activity", "Telemetry ingestion", "Collector health"]) {
       expect(screen.getByRole("button", { name: `What ${name} means` })).toBeInTheDocument();
     }
   });

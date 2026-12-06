@@ -12,7 +12,6 @@ import { ScreenBar } from "../ui/ScreenBar";
 import { useViewMode } from "../ui/ViewToggle";
 import { HiddenPanels, PanelsToggle, useEmptyPanels } from "../session/EmptyPanels";
 import { BlockPage } from "./BlockPage";
-import { BlockStatus } from "./BlockStatus";
 import { ContainerPanel } from "./ContainerPanel";
 import { ProgramsPanel } from "./ProgramsPanel";
 import { HostIssues } from "./HostIssues";
@@ -97,28 +96,34 @@ export function HostScreen() {
         <RangePicker value={range} onChange={(next) => setParams(withRange(params, next), { replace: true })} />
         <PanelsToggle />
       </ScreenBar>
-      <BlockPage kind="host" name={host} alerts={alerts}>
-        <OwnPageOnly>
-          <ThingHero
-            kind="host"
-            name={host}
-            state={alertState(alerts, host)}
-            pin={`host::${host}`}
-            line={summary && <ThingLine summary={summary} pathOf={pathOf} />}
-            facts={data ? hostFacts(data) : []}
-            actions={[
-              {
-                label: "Open logs",
-                icon: "logs",
-                to: carryTime(exploreWith("logs", { q: termText("host", host) }), params),
-              },
-              { label: "Monitoring settings", icon: "settings", to: "/settings?section=Agents" },
-            ]}
-          />
-          <AreaStrip areas={hostAreas} open={area.id} summary={summary} pathOf={pathOf} />
-        </OwnPageOnly>
-        {area.id === "now" && data && <BlockStatus kind="host" name={host} alerts={alerts} />}
-
+      <BlockPage
+        kind="host"
+        name={host}
+        alerts={alerts}
+        area={area.id}
+        areaLabel={area.label}
+        head={
+          <OwnPageOnly>
+            <ThingHero
+              kind="host"
+              name={host}
+              state={alertState(alerts, host)}
+              pin={`host::${host}`}
+              line={summary && <ThingLine summary={summary} pathOf={pathOf} />}
+              facts={data ? hostFacts(data) : []}
+              actions={[
+                {
+                  label: "Open logs",
+                  icon: "logs",
+                  to: carryTime(exploreWith("logs", { q: termText("host", host) }), params),
+                },
+                { label: "Monitoring settings", icon: "settings", to: "/settings?section=Agents" },
+              ]}
+            />
+            <AreaStrip areas={hostAreas} open={area.id} summary={summary} pathOf={pathOf} />
+          </OwnPageOnly>
+        }
+      >
         {error && (
           <p className="metrics-error" role="alert">
             {data ? `Could not refresh: ${error}.` : `The host could not be loaded: ${error}`}

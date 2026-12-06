@@ -10,6 +10,15 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ### Changed
 
+- A thing's open alerts are no longer a column beside its page: the header and the area strip run the full width,
+  and **What needs you** opens the area's content with the alerts its count covers, each leading to what it means
+  and how to fix it. **Routes 3** shows those 3, and the routes behind an alert come first, marked **5xx** or
+  **slow**.
+- The Overview's **Services** and **Hosts** say "4 of 6 healthy" and "6 of 7 online", split by state in a bar, with
+  each state's count and the worst one named.
+- A service's and a route's key figures are cards like a database server's, each with its line over the range and
+  the whole card a link.
+
 - Every kind of thing's page now opens with the header the SQL Server page had: its picture lit in its state, its
   name with one state pill that opens its alerts, the line saying what needs you, its facts with icons, and the pin
   and its own actions on the right. Services, hosts, containers, PostgreSQL servers, jobs, and uptime checks all

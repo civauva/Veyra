@@ -72,6 +72,7 @@ export const historySummary: AlertSummary = {
 const base: AlertListItem = {
   id: "0193a2b4-5c6d-7e8f-9a0b-1c2d3e4f5a6b",
   rule: "error-rate",
+  pageArea: "routes",
   environment: "production",
   block: { kind: "service", name: "payments-gateway", part: null, id: "service:production/payments-gateway" },
   severity: "Warning",

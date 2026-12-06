@@ -177,7 +177,8 @@ public static class QueryServiceCollectionExtensions
             provider.GetRequiredService<MetricViewBuilder>(),
             provider.GetRequiredService<DatabaseViewBuilder>(),
             provider.GetRequiredService<TimeProvider>(),
-            provider.GetRequiredService<ICallerAccess>()));
+            provider.GetRequiredService<ICallerAccess>(),
+            provider.GetRequiredService<IAlertStates>()));
         services.AddTransient(provider => new ServiceRoutesController(
             provider.GetRequiredService<RouteViewBuilder>(),
             provider.GetRequiredService<TimeProvider>(),

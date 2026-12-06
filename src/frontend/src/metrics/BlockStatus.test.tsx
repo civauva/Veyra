@@ -18,6 +18,7 @@ vi.mock("../api/client", async (importOriginal) => {
 const diskAlert: AlertListItem = {
   id: "0193a2b4-0000-7000-8000-000000000101",
   rule: "disk-space",
+  pageArea: "resources",
   environment: "production",
   block: { kind: "host", name: "web-01", part: "/", id: "host:production/web-01" },
   severity: "Caution",

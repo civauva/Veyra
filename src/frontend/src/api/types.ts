@@ -1177,6 +1177,11 @@ export interface AlertListItem {
   incidentId?: string | null;
   /** That incident's key, such as "INC-42". */
   incidentKey?: string | null;
+  /**
+   * The area of its thing's page the alert belongs to (ADR 0058), such as `routes` or `backups`, as the page's strip
+   * counts it (VEY-201); `now` for an alert without an area of its own.
+   */
+  pageArea: string;
 }
 
 /** How one area of a database server is, from its open alerts, as `GET /api/v1/alerts/areas` ranks it (VEY-68). */
@@ -1865,7 +1870,16 @@ export interface MetricRoute {
   p95Seconds: number | null;
   /** The share answered with a 5xx status. */
   serverErrorRatio: number | null;
+  /**
+   * Why the route is behind one of the service's open alerts (VEY-201): `errors` when its 5xx share is at or past the
+   * error alert's threshold, `slow` when its p95 is at or past the latency alert's; empty otherwise. The server lists
+   * marked routes first.
+   */
+  marks: RouteMark[];
 }
+
+/** Why a route is behind one of its service's open alerts (VEY-201). */
+export type RouteMark = "errors" | "slow";
 
 /** One service's metrics from `GET /api/v1/metrics/services/{service}`. */
 export interface ServiceMetrics {

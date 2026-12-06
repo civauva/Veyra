@@ -1045,6 +1045,22 @@ div.metrics-empty b {
   color: var(--warning-fg);
 }
 
+/* A figure in trouble (VEY-201): a red frame and a tint, as the Overview's red figures. */
+.database-tile.bad {
+  border-color: color-mix(in srgb, var(--error-fg) 50%, var(--line));
+  background: linear-gradient(180deg, var(--error-bg), var(--panel) 70%);
+}
+
+.database-tile.bad b {
+  color: var(--error-fg);
+}
+
+.database-tile-note {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
 .database-tile b small {
   color: var(--muted);
   font-size: 12px;

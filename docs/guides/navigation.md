@@ -50,7 +50,16 @@ A service, a host, a database server, a container, a job, and an uptime check ea
    | Uptime check | Kind, target, what it watches, how often it runs; Advanced: certificate | Pause or Resume, Change (Editors) |
 2. **The strip of areas**: **Now** first, then the rest, worst first. An area with open alerts shows its colour and
    how many.
-3. **The open area**, under the strip.
+3. **The open area**, under the strip. It starts with **What needs you** when the area has open alerts: each with its
+   severity, how long it has been open, and **What it means and how to fix it**. Now lists every open alert of the
+   thing; another area lists exactly the alerts its count on the strip covers, so **Routes 3** shows those 3. The
+   header and the strip run the full width of the window; no column beside them holds the alerts. **×** hides the
+   panel until an alert opens that was not open then.
+
+A service's, a database server's, and a route's key figures are cards: the value, its line over the range, a red or
+amber frame when it is in trouble, and the whole card a link to what it sums up. On a service's **Routes**, the routes
+behind an open alert come first and say why: **5xx** when the route's share of server errors is at the error alert's
+threshold or past it, **slow** when its p95 is at the latency alert's.
 
 | Kind | Areas |
 | --- | --- |
@@ -156,7 +165,7 @@ The open part is in the address, such as `/incidents/<id>/timeline` or
 On the Overview, the alerts of one open incident are one line of **Needs attention**: its title, how many things it
 holds and its likely cause, and the things, each opening under the incident's strip. The line opens the incident.
 Every other red or amber line and figure opens the thing it is about, never a list: an alert its thing's page,
-**Services healthy** the worst service, **Hosts online** the first silent host, **Error rate** the service with the
+**Services** the worst service, **Hosts** the first silent host, **Error rate** the service with the
 most errors, **Open alerts** the worst alert's thing, and **Jobs succeeded** the latest job that failed. The server
 names each figure's thing from the whole list the figure counts, so the Overview, the City, and every board open the
 same thing whichever tiles they show. A service opens in its own environment. A database
@@ -168,6 +177,9 @@ The Overview's charts lead on from every moment, over that step alone: a moment 
 requests then in Explore, a bar of **Telemetry ingestion** reads the logs that arrived then, and a moment of **Host
 resource trends** lists the hosts then. In the ingestion's legend, **Logs**, **Spans**, and **Metric points** open their
 tab of Explore over the range. A tile's title still opens its screen over the whole range.
+
+**Services** and **Hosts** say which number is which, such as **4 of 6 healthy** and **6 of 7 online**, with a bar split
+by state, each state and its count (a state with none is faded), and the name of the worst.
 
 ## The way back
 

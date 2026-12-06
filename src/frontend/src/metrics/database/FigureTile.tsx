@@ -4,6 +4,8 @@ import type { ChartLine } from "../../api/types";
 import { isLeadTo, type Lead } from "../../ui/instruments";
 import { Sparkline } from "../Sparkline";
 import { TileName } from "./helpNames";
+import "./live.css";
+import "./screen.css";
 
 /** Props for {@link FigureTile}. */
 export interface FigureTileProps {
@@ -15,10 +17,16 @@ export interface FigureTileProps {
   value: string;
   /** The unit after it. */
   unit?: string;
-  /** The number over the range, drawn small under it. */
-  line: ChartLine;
+  /** The number over the range, drawn small under it; left out for a figure that has none, such as a route's. */
+  line?: ChartLine;
   /** Whether the number needs a look, drawn amber. */
   warn?: boolean;
+  /** Whether the number is bad, drawn red; it wins over `warn`. */
+  bad?: boolean;
+  /** A fact beside the number, such as the typical value beside the slow one. */
+  note?: string;
+  /** Formats the line's values under the pointer; up to two decimals when left out. */
+  format?: (value: number) => string;
   /**
    * Where the figure leads (ADR 0058: a figure opens the instrument or area it sums up): an area's address, or an
    * action that scrolls to a chart on the screen and pulses it, with what it opens in a few words, as "See them on
@@ -28,12 +36,25 @@ export interface FigureTileProps {
 }
 
 /**
- * One figure of a database server with its line under it, and a question mark that explains it. A tile that leads
+ * One figure of a thing with its line under it, and a question mark that explains it: a database server's, and since
+ * VEY-201 a service's and a route's too, so every thing's key figures look alike. A tile that leads
  * somewhere lays a link or a button over itself, under its name's row, since neither can hold the question mark's, and
  * says where it leads (VEY-62).
  */
-export function FigureTile({ label, help, value, unit, line, warn = false, lead }: FigureTileProps) {
-  const className = ["database-tile", warn ? "warn" : null, lead ? "opens" : null].filter(Boolean).join(" ");
+export function FigureTile({
+  label,
+  help,
+  value,
+  unit,
+  line,
+  warn = false,
+  bad = false,
+  note,
+  format,
+  lead,
+}: FigureTileProps) {
+  const tone = bad ? "bad" : warn ? "warn" : null;
+  const className = ["database-tile", tone, lead ? "opens" : null].filter(Boolean).join(" ");
   const name = `${label}: ${value}. ${lead?.says ?? ""}`;
   const arrow = (
     <span className="live-tile-go" aria-hidden="true">
@@ -48,7 +69,14 @@ export function FigureTile({ label, help, value, unit, line, warn = false, lead 
         {value}
         {unit && <small> {unit}</small>}
       </b>
-      <Sparkline line={line} color={warn ? "var(--warning-fg)" : "var(--accent)"} />
+      {note && <small className="database-tile-note">{note}</small>}
+      {line && (
+        <Sparkline
+          line={line}
+          color={bad ? "var(--error-fg)" : warn ? "var(--warning-fg)" : "var(--accent)"}
+          format={format}
+        />
+      )}
       {lead && (
         <span className="db-tile-where" aria-hidden="true">
           {lead.says} ›

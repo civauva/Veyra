@@ -50,12 +50,17 @@ internal static class ServiceView
     /// <param name="environment">The environment, if any.</param>
     /// <param name="window">The service's series over the chosen window.</param>
     /// <param name="recent">The same series over the last five minutes.</param>
+    /// <param name="limits">
+    /// The thresholds of its open latency and error alerts, whose routes the list shows first (VEY-201); none when left
+    /// out.
+    /// </param>
     /// <returns>The detail.</returns>
     public static ServiceMetricsResponse Detail(
         string service,
         string? environment,
         SeriesData window,
-        SeriesData recent)
+        SeriesData recent,
+        RouteLimits? limits = null)
     {
         ArgumentNullException.ThrowIfNull(window);
 
@@ -82,7 +87,7 @@ internal static class ServiceView
                 lines.Line("4xx", RequestsWhere(code => code is >= 400 and < 500)),
                 lines.Line("5xx", RequestsWhere(code => code >= 500)),
             ],
-            Routes(recent),
+            Routes(recent, limits ?? RouteLimits.None),
             [
                 lines.Line("cpu", Cpu(window)),
                 lines.Line("memory", Memory(window)),
@@ -159,8 +164,31 @@ internal static class ServiceView
     /// <summary>The busiest routes of a service over a window, with their request rates and latencies.</summary>
     /// <param name="recent">The service's request durations over the window.</param>
     /// <returns>Up to ten routes, busiest first.</returns>
-    public static List<RouteResponse> Routes(SeriesData recent) =>
-        [.. AllRoutes(recent).OrderByDescending(route => route.RequestsPerSecond).Take(_maxRoutes)];
+    public static List<RouteResponse> Routes(SeriesData recent) => Routes(recent, RouteLimits.None);
+
+    /// <summary>
+    /// The routes of a service over a window (VEY-201): those behind its open request alerts first, marked with why,
+    /// errors before slowness and then the slowest; then the busiest, so the list shows what an alert is about even
+    /// when the route is not among the busiest.
+    /// </summary>
+    /// <param name="recent">The service's request durations over the window.</param>
+    /// <param name="limits">The thresholds of its open latency and error alerts.</param>
+    /// <returns>Up to ten routes.</returns>
+    public static List<RouteResponse> Routes(SeriesData recent, RouteLimits limits)
+    {
+        ArgumentNullException.ThrowIfNull(limits);
+
+        return
+        [
+            .. AllRoutes(recent)
+                .Select(route => route with { Marks = limits.MarksOf(route.P95Seconds, route.ServerErrorRatio) })
+                .OrderByDescending(route => route.Marks.Count > 0)
+                .ThenByDescending(route => route.Marks.Contains(RouteLimits.Errors))
+                .ThenByDescending(route => route.Marks.Count > 0 ? route.P95Seconds ?? 0 : 0)
+                .ThenByDescending(route => route.RequestsPerSecond)
+                .Take(_maxRoutes),
+        ];
+    }
 
     /// <summary>
     /// The slowest routes of a service over a window, by their 95th percentile, from every route and not only the

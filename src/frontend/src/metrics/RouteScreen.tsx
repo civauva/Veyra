@@ -45,7 +45,7 @@ import { formatPerMinute, grownPart, partDetail, partName, routeSentence, waitin
 import { ServiceHead, useServiceThing } from "./ServiceHead";
 import { exploreTraces, hostLead, statementLead } from "./callLeads";
 import { useWatchedHosts } from "./useWatchedHosts";
-import { FigureName } from "./TileName";
+import { FigureTile } from "./database/FigureTile";
 import { useMetricData } from "./useMetricData";
 import "./metrics.css";
 import "./routes.css";
@@ -125,8 +125,14 @@ export function RouteScreen() {
       >
         <RangePicker value={range} onChange={(next) => setParams(withRange(params, next), { replace: true })} />
       </ScreenBar>
-      <BlockPage kind="service" name={service} alerts={thing.alerts}>
-        <ServiceHead service={service} environment={environment} thing={thing} open="routes" />
+      <BlockPage
+        kind="service"
+        name={service}
+        alerts={thing.alerts}
+        area="routes"
+        areaLabel="Routes"
+        head={<ServiceHead service={service} environment={environment} thing={thing} open="routes" />}
+      >
         <section className="route-page" aria-labelledby="route-title">
           <header className="route-page-head">
             <Link className="route-back" to={routes}>
@@ -194,53 +200,43 @@ function RouteFiguresStrip({ figures, time, advanced }: RouteFiguresStripProps) 
 
     return `?${next.toString()}#${anchor}`;
   };
-  const value = (text: string, href: string) => (advanced ? <Link to={href}>{text}</Link> : text);
+  // Simple has not the instruments the figures sum up, so there they lead nowhere (ADR 0058).
+  const lead = (href: string, says: string) => (advanced ? { href, says } : null);
+  const slow = row.p95Ms !== null && row.usualP95Ms !== null && row.p95Ms >= row.usualP95Ms * 1.5;
 
   return (
-    <dl className="metrics-strip route-figures">
-      <div>
-        <FigureName name="Calls">
-          Requests per minute the route answered over the range, against the period of equal length before.
-        </FigureName>
-        <dd>
-          {value(`${formatPerMinute(row.requestsPerMinute)}/min`, to("requests", "newest"))}{" "}
-          <small>usual {formatPerMinute(row.usualRequestsPerMinute)}</small>
-        </dd>
-      </div>
-      <div>
-        <FigureName name="Errors">
-          The share of its requests answered with a 5xx status, an error on the server. It turns red from 1%.
-        </FigureName>
-        <dd className={row.errorRatio !== null && row.errorRatio >= 0.01 ? "bad" : undefined}>
-          {value(formatShare(row.errorRatio), to("requests", "failed"))}{" "}
-          <small>usual {formatShare(usualErrorRatio)}</small>
-        </dd>
-      </div>
-      <div>
-        <FigureName name="p95">
-          95 of every 100 of its requests took this long or less, against the period before. It turns amber at half as
-          slow again.
-        </FigureName>
-        <dd
-          className={
-            row.p95Ms !== null && row.usualP95Ms !== null && row.p95Ms >= row.usualP95Ms * 1.5 ? "warn" : undefined
-          }
-        >
-          {value(row.p95Ms === null ? "—" : formatMs(row.p95Ms), to("each-request"))}{" "}
-          <small>usual {row.usualP95Ms === null ? "—" : formatMs(row.usualP95Ms)}</small>
-        </dd>
-      </div>
-      <div>
-        <FigureName name={waiting?.label ?? "Waiting on calls"}>
-          The share of an average request&apos;s time spent waiting on what it calls most, from its newest traces,
-          against the period before.
-        </FigureName>
-        <dd>
-          {value(waiting ? formatShare(waiting.share) : "—", to("time"))}{" "}
-          <small>usual {waiting ? formatShare(waiting.usual) : "—"}</small>
-        </dd>
-      </div>
-    </dl>
+    <section className="database-tiles route-figures" aria-label="Key figures">
+      <FigureTile
+        label="Calls"
+        help="Requests per minute the route answered over the range, against the period of equal length before."
+        value={`${formatPerMinute(row.requestsPerMinute)}/min`}
+        note={`usual ${formatPerMinute(row.usualRequestsPerMinute)}`}
+        lead={lead(to("requests", "newest"), "See its requests")}
+      />
+      <FigureTile
+        label="Errors"
+        help="The share of its requests answered with a 5xx status, an error on the server. It turns red from 1%."
+        value={formatShare(row.errorRatio)}
+        note={`usual ${formatShare(usualErrorRatio)}`}
+        bad={row.errorRatio !== null && row.errorRatio >= 0.01}
+        lead={lead(to("requests", "failed"), "See the failed ones")}
+      />
+      <FigureTile
+        label="p95"
+        help="95 of every 100 of its requests took this long or less, against the period before. It turns amber at half as slow again."
+        value={row.p95Ms === null ? "—" : formatMs(row.p95Ms)}
+        note={`usual ${row.usualP95Ms === null ? "—" : formatMs(row.usualP95Ms)}`}
+        warn={slow}
+        lead={lead(to("each-request"), "See each request")}
+      />
+      <FigureTile
+        label={waiting?.label ?? "Waiting on calls"}
+        help="The share of an average request's time spent waiting on what it calls most, from its newest traces, against the period before."
+        value={waiting ? formatShare(waiting.share) : "—"}
+        note={`usual ${waiting ? formatShare(waiting.usual) : "—"}`}
+        lead={lead(to("time"), "See where its time goes")}
+      />
+    </section>
   );
 }
 

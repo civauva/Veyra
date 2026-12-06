@@ -179,6 +179,72 @@ public class MetricViewBuilderTests
     }
 
     [Fact]
+    public async Task ServiceAsync_LatencyAlertOpen_ListsItsSlowRoutesFirstAndMarksThem()
+    {
+        // Ten busy, quick routes would fill the busiest ten; the slow one is behind the open latency alert (VEY-201).
+        for (var route = 0; route < 10; route++)
+        {
+            var quick = _store.Add(Durations("orders", 200, _now, route: $"/quick-{route}"));
+            Grow(_store, quick, _baseline, 6, [100, 0, 0]);
+        }
+
+        Grow(_store, _store.Add(Durations("orders", 200, _now, route: "/report")), _baseline, 6, [0, 0, 5]);
+
+        var view = (await Builder().ServiceAsync(
+            "orders",
+            "production",
+            "1h",
+            ReadScope.Everything,
+            new RouteLimits(P95Seconds: 1, ErrorRatio: null),
+            CancellationToken.None))!;
+
+        Assert.Equal("/report", view.Routes[0].Route);
+        Assert.Equal(["slow"], view.Routes[0].Marks);
+        Assert.Equal(10, view.Routes.Count);
+        Assert.All(view.Routes.Skip(1), route => Assert.Empty(route.Marks));
+    }
+
+    [Fact]
+    public async Task ServiceAsync_ErrorAlertOpen_MarksTheRoutesAtItsThresholdFirst()
+    {
+        var orders = _store.Add(Durations("orders", 200, _now));
+        var pay = _store.Add(Durations("orders", 500, _now, route: "/pay"));
+        Grow(_store, orders, _baseline, 6, [120, 0, 0]);
+        Grow(_store, pay, _baseline, 6, [0, 60, 0]);
+
+        var view = (await Builder().ServiceAsync(
+            "orders",
+            "production",
+            "1h",
+            ReadScope.Everything,
+            new RouteLimits(P95Seconds: null, ErrorRatio: 0.05),
+            CancellationToken.None))!;
+
+        Assert.Equal(["/pay", "/orders"], view.Routes.Select(route => route.Route));
+        Assert.Equal(["errors"], view.Routes[0].Marks);
+        Assert.Empty(view.Routes[1].Marks);
+    }
+
+    [Fact]
+    public async Task ServiceAsync_NoAlertOpen_ListsTheBusiestUnmarked()
+    {
+        var orders = _store.Add(Durations("orders", 200, _now));
+        var pay = _store.Add(Durations("orders", 500, _now, route: "/pay"));
+        Grow(_store, orders, _baseline, 6, [120, 0, 0]);
+        Grow(_store, pay, _baseline, 6, [0, 60, 0]);
+
+        var view = (await Builder().ServiceAsync(
+            "orders",
+            "production",
+            "1h",
+            ReadScope.Everything,
+            CancellationToken.None))!;
+
+        Assert.Equal(["/orders", "/pay"], view.Routes.Select(route => route.Route));
+        Assert.All(view.Routes, route => Assert.Empty(route.Marks));
+    }
+
+    [Fact]
     public async Task ServiceAsync_GeneratedInstanceId_IsShortened()
     {
         // The .NET SDK makes up a GUID per process when the instance ID is not configured.

@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { useSearchParams } from "react-router";
 
 import { instrumentsApi, type LatencyMap, type RouteRow } from "../api/client";
-import type { MetricRange, MetricRoute } from "../api/types";
+import type { MetricRange, MetricRoute, RouteMark } from "../api/types";
 import { keepView } from "../things/ThingParts";
 import { BusyBox } from "../ui/BusyBox";
 import {
@@ -48,16 +48,34 @@ export interface ShortRoutesProps {
   label: string;
 }
 
+/** What a route's mark says in its row: why it is behind one of the service's open alerts (VEY-201). */
+const markWords: Record<RouteMark, string> = { errors: "5xx", slow: "slow" };
+
 /**
  * The short list of routes of a service's Simple part (ADR 0058), the server's own five or ten, each opening the
- * route's own page in the same range.
+ * route's own page in the same range. A route behind one of the service's open alerts comes first, as the server
+ * sends it, and says why: its 5xx share or its slowness (VEY-201).
  *
  * @param props - The service, its routes, and the list's name.
  */
 export function ShortRoutes({ service, routes, label }: ShortRoutesProps) {
   const [params] = useSearchParams();
   const columns: TableColumn<MetricRoute>[] = [
-    { key: "route", title: "Route", main: true, cell: (route) => <code>{routeKey(route)}</code> },
+    {
+      key: "route",
+      title: "Route",
+      main: true,
+      cell: (route) => (
+        <>
+          <code>{routeKey(route)}</code>
+          {route.marks.map((mark) => (
+            <span key={mark} className={`route-mark ${mark}`}>
+              {markWords[mark]}
+            </span>
+          ))}
+        </>
+      ),
+    },
     { key: "requests", title: "Requests", align: "end", cell: (route) => `${formatRate(route.requestsPerSecond)} /s` },
     {
       key: "p95",
@@ -86,6 +104,7 @@ export function ShortRoutes({ service, routes, label }: ShortRoutesProps) {
         rows={routes}
         rowKey={routeKey}
         sort={null}
+        rowClass={(route) => (route.marks.length > 0 ? "route-marked" : undefined)}
         row={(route) => ({
           href: keepView(routePagePath(service, route), params),
           says: "Click to open the route",

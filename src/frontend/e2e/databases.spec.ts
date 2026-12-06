@@ -272,9 +272,7 @@ test.describe("Database servers", () => {
     expect(await scrollsSideways(page)).toBe(false);
   });
 
-  test("leads from the overview to an area, closes the banner, and moves to another server", async ({
-    page,
-  }, testInfo) => {
+  test("leads from the overview to an area, hides what needs you, and moves to another server", async ({ page }) => {
     await answerApi(page, { look: "forecast", view: "simple" });
     await page.route("**/api/v1/metrics/overview**", (route) => route.fulfill({ json: overviewWithPostgres }));
     await page.route(
@@ -310,21 +308,15 @@ test.describe("Database servers", () => {
     await expect(areas.getByRole("button", { name: /^Blocking, storm: / })).toBeVisible();
     expect(await scrollsSideways(page)).toBe(false);
 
-    // The banner closes, and stays closed when the screen opens again.
-    const banner = page.getByRole("status").filter({ hasText: "Alert details" });
-
-    if (testInfo.project.name === "wide") {
-      // A wide window lists the alerts in the rail beside the screen instead, so there is no banner to close.
-      await expect(page.getByRole("complementary", { name: "Open alerts" })).toBeVisible();
-      await expect(banner).toBeHidden();
-    } else {
-      await expect(banner).toBeVisible();
-      await banner.getByRole("button", { name: "Dismiss" }).click();
-      await expect(banner).toBeHidden();
-      await page.reload();
-      await expect(areas).toBeVisible();
-      await expect(banner).toBeHidden();
-    }
+    // What needs you lists the alerts under the header at every width (VEY-201); hidden, it stays hidden.
+    const needs = page.getByRole("region", { name: /needs? you/ });
+    await expect(needs).toBeVisible();
+    await expect(page.getByRole("complementary", { name: "Open alerts" })).toHaveCount(0);
+    await needs.getByRole("button", { name: "Hide what needs you" }).click();
+    await expect(needs).toBeHidden();
+    await page.reload();
+    await expect(areas).toBeVisible();
+    await expect(needs).toBeHidden();
 
     // A card opens its tab.
     await areas.getByRole("button", { name: /^Databases, showers: / }).click();
@@ -361,9 +353,7 @@ test.describe("Database servers", () => {
     await expect(notice).toBeHidden();
   });
 
-  test("lists the open alerts beside the screen on a wide window, and in the banner below 1800 px", async ({
-    page,
-  }, testInfo) => {
+  test("lists what needs you under a header that runs the full width of a wide window", async ({ page }, testInfo) => {
     test.skip(
       testInfo.project.name !== "desktop",
       "It sets its own window, 2000 px wide and short, so once is enough.",
@@ -376,39 +366,29 @@ test.describe("Database servers", () => {
       (route) => route.fulfill({ json: { items: [sqlProdHeadBlockerAlert, sqlProdBackupAlert], next: null } }),
     );
     await page.goto("/databases/microsoft.sql_server/sql-prod-01?tab=waits");
-    await expect(page.getByRole("heading", { level: 1, name: "sql-prod-01" })).toBeVisible();
+    const title = page.getByRole("heading", { level: 1, name: "sql-prod-01" });
+    await expect(title).toBeVisible();
 
-    // The rail lists the alerts, the worst first, and the banner gives way to it.
-    const rail = page.getByRole("complementary", { name: "Open alerts" });
-    const rows = rail.getByRole("list").getByRole("link");
-    await expect(rows).toHaveCount(2);
-    await expect(rows.first()).toContainText("Blocking · open");
-    const banner = page.getByRole("status").filter({ hasText: "Alert details" });
-    await expect(banner).toBeHidden();
+    // No rail squeezes the header (VEY-201): the alerts are the first thing in the content, the worst first.
+    await expect(page.getByRole("complementary", { name: "Open alerts" })).toHaveCount(0);
+    const needs = page.getByRole("region", { name: /needs? you/ });
+    const items = needs.getByRole("listitem");
+    await expect(items).toHaveCount(2);
+    await expect(items.first()).toContainText("Blocking · open");
     expect(await scrollsSideways(page)).toBe(false);
 
-    // It sits to the right of the content and stays in view while the screen scrolls.
-    const tiles = await page.getByRole("navigation", { name: "Server views" }).boundingBox();
-    const before = await rail.boundingBox();
-    expect(before?.x ?? 0).toBeGreaterThan((tiles?.x ?? 0) + (tiles?.width ?? 0));
-    const scrolled = await page.locator(".metrics").evaluate((screen) => {
-      screen.scrollTo(0, screen.scrollHeight);
+    const head = await title.boundingBox();
+    const panel = await needs.boundingBox();
+    expect(panel?.y ?? 0).toBeGreaterThan(head?.y ?? 0);
+    // It spans the content's width, as the header does, instead of a column beside it.
+    expect(panel?.width ?? 0).toBeGreaterThan(1400);
 
-      return screen.scrollTop;
-    });
-    expect(scrolled).toBeGreaterThan(200);
-    await expect.poll(async () => (await rail.boundingBox())?.y ?? -1).toBeGreaterThanOrEqual(0);
-
-    // A row opens the alert's details.
-    await rows.first().click();
+    // Each leads to what it means and how to fix it.
+    await needs
+      .getByRole("link", { name: /What it means and how to fix it/ })
+      .first()
+      .click();
     await expect(page).toHaveURL(new RegExp(`/alerts/${sqlProdHeadBlockerAlert.id}$`));
-
-    // Below 1800 px the banner tells the same alerts, and the rail is not shown.
-    await page.goBack();
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await expect(banner).toBeVisible();
-    await expect(rail).toBeHidden();
-    expect(await scrollsSideways(page)).toBe(false);
   });
 
   test("asks the server for exactly the server's alerts, the worst first, and for its areas", async ({ page }) => {

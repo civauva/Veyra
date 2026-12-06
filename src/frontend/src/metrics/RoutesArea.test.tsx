@@ -214,7 +214,9 @@ describe("ShortRoutes", () => {
         <ShortRoutes
           service="checkout"
           label="Slowest routes"
-          routes={[{ method: null, route: "/health", requestsPerSecond: 1, p95Seconds: 0.004, serverErrorRatio: 0 }]}
+          routes={[
+            { method: null, route: "/health", requestsPerSecond: 1, p95Seconds: 0.004, serverErrorRatio: 0, marks: [] },
+          ]}
         />
       </MemoryRouter>,
     );
@@ -224,5 +226,42 @@ describe("ShortRoutes", () => {
       "/services/checkout/routes/%2Fhealth?range=6h",
     );
     expectNoDeadMarks(document.body);
+  });
+
+  it("ShortRoutes_RouteBehindAnAlert_SaysWhyInItsRow", () => {
+    render(
+      <MemoryRouter initialEntries={["/services/checkout"]}>
+        <ShortRoutes
+          service="checkout"
+          label="Busiest routes"
+          routes={[
+            {
+              method: "POST",
+              route: "/pay",
+              requestsPerSecond: 0.1,
+              p95Seconds: 9.8,
+              serverErrorRatio: 0.06,
+              marks: ["errors", "slow"],
+            },
+            {
+              method: "GET",
+              route: "/health",
+              requestsPerSecond: 1,
+              p95Seconds: 0.004,
+              serverErrorRatio: 0,
+              marks: [],
+            },
+          ]}
+        />
+      </MemoryRouter>,
+    );
+
+    // The server lists the routes behind an open alert first and says why (VEY-201); the table only draws it.
+    const [pay, health] = screen.getAllByRole("row").slice(1);
+    expect(pay).toHaveClass("route-marked");
+    expect(pay).toHaveTextContent("5xx");
+    expect(pay).toHaveTextContent("slow");
+    expect(health).not.toHaveClass("route-marked");
+    expect(health).not.toHaveTextContent("slow");
   });
 });

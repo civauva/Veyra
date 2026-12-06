@@ -1212,11 +1212,15 @@ name none (VEY-111). Both answer `404` when nothing arrived in the range.
   Simple view of the host's page, `programs` holds only the five biggest and the others count the rest, so the page
   lists them without hiding any (ADR 0058).
 - **Service.** `latency` (p50, p95, p99 in seconds), `requests` (ok, 4xx, 5xx per second), `routes` (the busiest
-  ten in the last five minutes, with `requestsPerSecond`, `p95Seconds`, and `serverErrorRatio`), `resources` (cpu
+  ten in the last five minutes, with `requestsPerSecond`, `p95Seconds`, `serverErrorRatio`, and `marks`), `resources` (cpu
   share, memory bytes), `runtime` (garbage collections per minute, thread pool queue, threads), and
   `instanceNames`. `slowestRoutes` holds up to five routes, the slowest first by `p95Seconds`, picked from every
   route and not only the busiest ten, for the Simple view (VEY-68). With `simple=true`, the Simple view of the
   service's page, `routes` holds only the busiest five, so the page lists them without hiding any (ADR 0058).
+  While the service has an open `error-rate` or `latency-p95` alert, `routes` lists the routes behind it first
+  (VEY-201), each with `marks` saying why: `errors` when its `serverErrorRatio` is at the error alert's threshold
+  or past it, `slow` when its `p95Seconds` is at the latency alert's; then the busiest. `marks` is empty
+  otherwise.
 - **A service that sends only logs** answers `404` here. Its screen then tells it from its logs instead, with
   `GET /api/v1/logs/summary` for that service and range: its records, errors, and their share, one chart of both,
   and in the Advanced view its records per level (VEY-112).
@@ -2081,7 +2085,7 @@ opened, a page at a time (ADR 0012).
               "severity": "Caution", "worst": "Caution", "value": 9.2, "peak": 9.2,
               "peakAt": "2026-11-10T07:30:00Z", "threshold": 14, "windowSeconds": 86400,
               "openedAt": "2026-11-10T03:20:00Z", "updatedAt": "2026-11-10T07:34:00Z", "resolvedAt": null,
-              "area": null, "incidentId": "0193a2b4-…", "incidentKey": "INC-42" }],
+              "area": null, "pageArea": "resources", "incidentId": "0193a2b4-…", "incidentKey": "INC-42" }],
   "next": "MTc2Mjc0NDgwMDAwMDAwMDA6MDE5M2EyYjQ…"
 }
 ```
@@ -2096,6 +2100,9 @@ opened, a page at a time (ADR 0012).
 - `severity` is the severity now, or the last one of a resolved alert; `worst` the highest it ever had.
 - `area` is, for a database server's alert, the area of its screen it belongs to, such as `blocking` (VEY-68);
   `null` for other blocks.
+- `pageArea` is the area of its thing's page the alert belongs to, the one whose count on the page's strip covers
+  it, such as `routes` for a service's `latency-p95` or `resources` for a host's `disk-space`; `now` for an
+  alert no other area covers (VEY-201). A page lists under **What needs you** the alerts of the area it opens.
 - `block` and `part` are kept in the read, before the page's limit, so a block's own screen gets exactly its alerts
   however many others hold its name. The cursor of a `worst` page continues in that order.
 - `next` is `null` on the last page. An unknown rule, state, or kind, a limit or a number of days out of range, and a
