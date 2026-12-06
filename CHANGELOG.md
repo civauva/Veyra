@@ -8,6 +8,10 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-06
+
+Every thing's page now shows what needs you at the top of each area, and the figures say plainly what they count.
+
 ### Added
 
 - **Open the only item directly**, under Account → Lists: when a list opened from the menu holds only one item, such
@@ -23,7 +27,6 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
   each state's count and the worst one named.
 - A service's and a route's key figures are cards like a database server's, each with its line over the range and
   the whole card a link.
-
 - Every kind of thing's page now opens with the header the SQL Server page had: its picture lit in its state, its
   name with one state pill that opens its alerts, the line saying what needs you, its facts with icons, and the pin
   and its own actions on the right. Services, hosts, containers, PostgreSQL servers, jobs, and uptime checks all
