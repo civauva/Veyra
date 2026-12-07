@@ -167,7 +167,7 @@ public sealed class ThingsController : ControllerBase
 
         var id = new ThingId(kind, environment?.Trim() ?? "", name.Trim());
 
-        return await _reader.SummaryAsync(id, _access.Current.Scope, cancellationToken) is { } summary
+        return await _reader.SummaryAsync(id, _access.Current, cancellationToken) is { } summary
             ? Ok(summary)
             : NoSuchThing();
     }

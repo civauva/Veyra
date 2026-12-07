@@ -21,6 +21,8 @@ vi.mock("../../api/client", async (importOriginal) => {
       signOut: vi.fn(),
       metricsOverview: vi.fn(),
       databaseMetrics: vi.fn(),
+      // The Advice tab shows only when the server has advice (ADR 0067); these tests read no summary.
+      thingSummary: vi.fn(() => Promise.reject(new Error("No summary in this test."))),
       metricNames: vi.fn(),
       alerts: vi.fn(),
       databaseLive: vi.fn(),

@@ -50,6 +50,8 @@ vi.mock("../api/client", async (importOriginal) => {
       alertAreas: vi.fn(),
       // The tabs' own reads; each test that needs one gives it an answer.
       databaseLive: vi.fn(),
+      // The Advice tab shows only when the server has advice (ADR 0067); these tests read no summary.
+      thingSummary: vi.fn(() => Promise.reject(new Error("No summary in this test."))),
       databaseStorage: vi.fn(),
       databaseIndexes: vi.fn(),
       databasePermissions: vi.fn(),

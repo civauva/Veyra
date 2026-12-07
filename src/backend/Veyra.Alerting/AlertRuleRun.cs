@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using Veyra.Alerting.Advice;
 using Veyra.Alerting.AgentLoss;
 using Veyra.Alerting.Alerts;
 using Veyra.Alerting.ErrorRates;
@@ -26,6 +27,10 @@ namespace Veyra.Alerting;
 /// <param name="newIssues">The rule for new and regressed issues (ADR 0036); none in tests of the other rules.</param>
 /// <param name="uptime">The rules over uptime checks (ADR 0049); none without the Uptime module.</param>
 /// <param name="jobFailed">The rule for traced jobs whose run failed (ADR 0059); none in tests of the other rules.</param>
+/// <param name="findings">
+/// The stored findings of the Advice list (ADR 0067), whose gone ones are dropped after 90 days; none in tests of the
+/// rules.
+/// </param>
 internal sealed class AlertRuleRun(
     AlertStore store,
     ErrorRateEvaluator errorRates,
@@ -37,7 +42,8 @@ internal sealed class AlertRuleRun(
     NPlusOneEvaluator? nPlusOne = null,
     IssueAlertEvaluator? newIssues = null,
     UptimeEvaluator? uptime = null,
-    JobFailedEvaluator? jobFailed = null)
+    JobFailedEvaluator? jobFailed = null,
+    FindingStore? findings = null)
 {
     /// <summary>Runs every rule once.</summary>
     /// <remarks>
@@ -51,6 +57,11 @@ internal sealed class AlertRuleRun(
         var history = TimeSpan.FromDays(options.CurrentValue.HistoryDays);
 
         await store.DeleteResolvedBeforeAsync(clock.GetUtcNow() - history, cancellationToken);
+
+        if (findings is not null)
+        {
+            await findings.DeleteGoneBeforeAsync(clock.GetUtcNow() - FindingStore.Kept, cancellationToken);
+        }
 
         if (ignores is not null)
         {

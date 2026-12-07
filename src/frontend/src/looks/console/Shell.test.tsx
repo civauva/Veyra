@@ -200,7 +200,7 @@ describe("The Console shell", () => {
       within(tabs)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Overview", "Incidents", "Alerts", "Issues"]);
+    ).toEqual(["Overview", "Incidents", "Alerts", "Issues", "Advice"]);
     expect(within(tabs).getByRole("link", { name: "Alerts" })).toHaveAttribute("aria-current", "page");
   });
 

@@ -273,3 +273,41 @@ describe("follows and my notifications (ADR 0065)", () => {
     expect(initOf(fetchMock, 0)?.body).toBe(JSON.stringify(choices));
   });
 });
+
+describe("the Advice list (ADR 0067)", () => {
+  it("sends every filter, each source once, the sort, the cursor, and the limit as request parameters", async () => {
+    const answer = { rows: [], things: [], total: 0, nextCursor: null };
+    const fetchMock = mockFetch(json(answer));
+
+    const list = await api.advice({
+      sources: ["Tuning", "SqlServer"],
+      kind: "database",
+      environment: "production",
+      thing: "database::microsoft.sql_server sql-01",
+      sort: "newest",
+      cursor: "c-2",
+      limit: 3,
+    });
+
+    expect(list).toEqual(answer);
+
+    const url = new URL(String(fetchMock.mock.calls[0]?.[0]), "http://veyra.test");
+
+    expect(url.pathname).toBe("/api/v1/advice");
+    expect(url.searchParams.getAll("source")).toEqual(["Tuning", "SqlServer"]);
+    expect(url.searchParams.get("kind")).toBe("database");
+    expect(url.searchParams.get("environment")).toBe("production");
+    expect(url.searchParams.get("thing")).toBe("database::microsoft.sql_server sql-01");
+    expect(url.searchParams.get("sort")).toBe("newest");
+    expect(url.searchParams.get("cursor")).toBe("c-2");
+    expect(url.searchParams.get("limit")).toBe("3");
+  });
+
+  it("leaves out what is not chosen, so the server uses its defaults", async () => {
+    const fetchMock = mockFetch(json({ rows: [], things: [], total: 0, nextCursor: null }));
+
+    await api.advice({ sources: [], kind: null, environment: null, thing: null, sort: "impact" });
+
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe("/api/v1/advice");
+  });
+});

@@ -4552,6 +4552,101 @@ export interface ThingSummary {
   areas: ThingAreaState[];
 }
 
+/**
+ * Where a row of the Advice list comes from (ADR 0067): an open Advice-level alert, an N+1 finding of a route, a SQL
+ * Server finding (configuration, security, storage, indexes, waits, live), or the tuning advisor's advice.
+ */
+export type AdviceSource = "Alert" | "NPlusOne" | "SqlServer" | "Tuning";
+
+/** The kinds of thing advice can be about, as the Advice list's `kind` filter names them (ADR 0067). */
+export type AdviceKind = "service" | "host" | "database" | "container" | "check" | "job";
+
+/** The Advice list's orders: severity, then impact, then newest (the default); or newest first. */
+export type AdviceSort = "impact" | "newest";
+
+/** One recommendation of the Advice list (ADR 0067): what, why, how to fix it, and since when. */
+export interface AdviceRow {
+  /** Its id, unique across sources, such as `Tuning:3f2a…`. */
+  id: string;
+  /** Where it comes from. */
+  source: AdviceSource;
+  /** The thing it is about, by its id as pins name it, such as `database::microsoft.sql_server sql-01`. */
+  thing: string;
+  /** The thing's kind. */
+  kind: AdviceKind;
+  /** The thing's environment; empty for none. */
+  environment: string;
+  /** The thing's name; for a database server, its engine and server. */
+  name: string;
+  /** The part it is about: a database, an alert's part, or a route such as `GET /orders/{id}`; null for none. */
+  part: string | null;
+  /** What it recommends, in one line. */
+  title: string;
+  /** Why it matters. */
+  why: string;
+  /** How to fix it. */
+  fix: string;
+  /** A script that fixes it, for someone to review before running it; null when there is none. */
+  script: string | null;
+  /**
+   * How much it matters: Warning for a SQL Server finding or tuning advice the source calls critical or a warning,
+   * Advice otherwise. Advice is never sent and never counts against health (ADR 0061).
+   */
+  severity: "Warning" | "Advice";
+  /** The share it may save, from 0 to 1, such as a tuning fix's share of statement time; null when unknown. */
+  impact: number | null;
+  /** When it was first seen. */
+  since: string;
+  /** When it came back after it had gone, keeping its first sighting; null when it never went. */
+  cameBackAt: string | null;
+  /** Where it opens in the app, without a time range: the alert, the route, the server's area, or the statement. */
+  link: string;
+}
+
+/** A thing with advice, and how many rows it has under the list's filters other than the thing (ADR 0067). */
+export interface AdviceThing {
+  /** Its id, as pins name it. */
+  thing: string;
+  /** Its kind. */
+  kind: AdviceKind;
+  /** Its environment; empty for none. */
+  environment: string;
+  /** Its name. */
+  name: string;
+  /** How many rows it has. */
+  count: number;
+}
+
+/** One page of the Advice list (`GET /api/v1/advice`, ADR 0067). */
+export interface AdviceList {
+  /** The rows of the page, in the order asked for. */
+  rows: AdviceRow[];
+  /** Every thing with rows under the filters other than `thing`, the most rows first, then by name. */
+  things: AdviceThing[];
+  /** How many rows match every filter. */
+  total: number;
+  /** The cursor of the next page; null on the last. */
+  nextCursor: string | null;
+}
+
+/** What the Advice list is asked for (ADR 0067); every filter is a request parameter. */
+export interface AdviceQuery {
+  /** The sources to list; empty for every one. */
+  sources: AdviceSource[];
+  /** The kind of thing; null for every kind. */
+  kind: AdviceKind | null;
+  /** The environment; null for every one. */
+  environment: string | null;
+  /** One thing's id; null for every thing. */
+  thing: string | null;
+  /** The order. */
+  sort: AdviceSort;
+  /** The cursor of the page after the first; left out for the first. */
+  cursor?: string | null;
+  /** How many rows a page holds, 1 to 200; the server's 50 when left out. */
+  limit?: number;
+}
+
 /** One thing of an incident's strip (ADR 0058), with the area of its page its alert is about. */
 export interface IncidentThing {
   /** The thing's id, `kind:environment:name`, as its page names it; null for a check that no longer exists. */

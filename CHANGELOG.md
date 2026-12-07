@@ -8,6 +8,12 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+### Added
+
+- **Advice.** One list of what could be better, beside Incidents, Alerts, and Issues: advice-level alerts, N+1
+  queries, SQL Server findings, and tuning advice, each saying why it matters, how to fix it, and since when, sorted
+  by impact. Each thing's page has an Advice area with its own.
+
 ### Changed
 
 - **Fewer alert messages.** A channel can hear one message per incident instead of one per alert: alerts that join it

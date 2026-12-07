@@ -96,6 +96,8 @@ import { channels, emailServer } from "../src/notifications/testChannels";
 import type { ChannelInput, Follow, MyNotifications, NotificationChannel } from "../src/api/types";
 import { overview as overviewAnswer, overviewLayout } from "../src/overview/testOverview";
 import { cartIssue, pspIssue, pspIssueDetails } from "../src/issues/testIssues";
+import { diskAdvice, indexAdvice, memoryFinding, nPlusOneAdvice } from "../src/advice/testAdvice";
+import type { AdviceRow } from "../src/api/types";
 import { deadlockInsight, deadlockLine } from "../src/logs/testLines";
 import { databasesList, hostsList, servicesList } from "../src/resources/testResources";
 import { builtInAgent, postgresServers, sqlServers } from "../src/settings/testMonitoring";
@@ -539,6 +541,71 @@ const routeCalls: RouteCalls = {
     },
   ],
 };
+
+/** The Advice list (ADR 0067) on the things the other tests open: sql-prod-01, orders-api, and web-01. */
+const sqlProd = { thing: "database::microsoft.sql_server sql-prod-01", name: "microsoft.sql_server sql-prod-01" };
+const adviceRows: AdviceRow[] = [
+  { ...memoryFinding, ...sqlProd, link: "/databases/microsoft.sql_server/sql-prod-01/server" },
+  { ...indexAdvice, ...sqlProd, link: "/databases/microsoft.sql_server/sql-prod-01/queries/0xABC" },
+  nPlusOneAdvice,
+  { ...indexAdvice, ...sqlProd, id: "Tuning:key-lookup", title: "Plan uses a key lookup per row", impact: 0.12 },
+  diskAdvice,
+];
+
+/**
+ * The Advice list as the server answers it (ADR 0067): filtered by source, kind, environment, and thing; ordered by
+ * level, impact, and newest, or newest first; cut to the limit, with the offset as the cursor; and the things counted
+ * under every filter but the thing.
+ */
+function adviceAnswer(params: URLSearchParams) {
+  const sources = params.getAll("source");
+  const kind = params.get("kind");
+  const environment = params.get("environment");
+  const thing = params.get("thing");
+  const rank = (row: AdviceRow) => (row.severity === "Warning" ? 1 : 0);
+  const filtered = adviceRows
+    .filter((row) => sources.length === 0 || sources.includes(row.source))
+    .filter((row) => !kind || row.kind === kind)
+    .filter((row) => !environment || row.environment === environment);
+  const ordered = [...filtered.filter((row) => !thing || row.thing === thing)].sort((a, b) =>
+    params.get("sort") === "newest"
+      ? Date.parse(b.since) - Date.parse(a.since)
+      : rank(b) - rank(a) || (b.impact ?? -1) - (a.impact ?? -1) || Date.parse(b.since) - Date.parse(a.since),
+  );
+  const offset = Number(params.get("cursor") ?? "0");
+  const limit = Number(params.get("limit") ?? "50");
+  const counts = new Map<string, { row: AdviceRow; count: number }>();
+
+  for (const row of filtered) {
+    counts.set(row.thing, { row, count: (counts.get(row.thing)?.count ?? 0) + 1 });
+  }
+
+  return {
+    rows: ordered.slice(offset, offset + limit),
+    things: [...counts.values()]
+      .sort((a, b) => b.count - a.count || a.row.name.localeCompare(b.row.name))
+      .map(({ row, count }) => ({
+        thing: row.thing,
+        kind: row.kind,
+        environment: row.environment,
+        name: row.name,
+        count,
+      })),
+    total: ordered.length,
+    nextCursor: offset + limit < ordered.length ? String(offset + limit) : null,
+  };
+}
+
+/**
+ * A thing's Advice area in its summary (ADR 0067), when it has advice.
+ *
+ * @param id - The thing's id, as pins name it.
+ */
+function adviceAreaOf(id: string) {
+  const count = adviceRows.filter((row) => row.thing === id).length;
+
+  return count > 0 ? [{ area: "advice", health: "Advice", alerts: count }] : [];
+}
 
 const summary: LogSummary = {
   bucketSeconds: 120,
@@ -1614,6 +1681,8 @@ export async function answerApi(
         return route.fulfill({ json: { items: historyItems, next: null } });
       case "/api/v1/alerts/summary":
         return route.fulfill({ json: historySummary });
+      case "/api/v1/advice":
+        return route.fulfill({ json: adviceAnswer(url.searchParams) });
       case "/api/v1/alerts/areas":
         // The server ranks the areas (VEY-68); without alerts each is fine, in the order asked.
         return route.fulfill({
@@ -2066,6 +2135,7 @@ export async function answerApi(
               areas: [
                 { area: "now", health: critical ? "Critical" : "Ok", alerts: critical ? 1 : 0 },
                 ...(critical && kind === "service" ? [{ area: "routes", health: "Critical", alerts: 1 }] : []),
+                ...adviceAreaOf(`${kind}:${url.searchParams.get("environment") ?? ""}:${name}`),
               ],
             },
           });

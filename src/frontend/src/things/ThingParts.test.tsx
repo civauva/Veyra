@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "../api/client";
 import type { Session, ThingSummary } from "../api/types";
 import { SignedIn } from "../test/signedIn";
-import { AreaStrip, PinButton, ThingLine, type AreaChoice } from "./ThingParts";
+import { AreaStrip, openArea, PinButton, ThingLine, type AreaChoice } from "./ThingParts";
 
 const person: Session = {
   id: "1",
@@ -75,6 +75,52 @@ describe("AreaStrip", () => {
     const routes = screen.getByRole("link", { name: /Routes/ });
     expect(routes).toHaveAccessibleDescription("advice, 1 open alert");
     expect(routes.querySelector(".thing-dot")).toHaveClass("advice");
+  });
+
+  it("AreaStrip_SummaryListsAdvice_AddsTheAdviceAreaWithABlueDotAndItsCount", () => {
+    // ADR 0067: a thing's page has an Advice area only when it has advice, counted in the strip.
+    const advised: ThingSummary = {
+      ...summary,
+      areas: [...summary.areas, { area: "advice", health: "Advice", alerts: 5 }],
+    };
+
+    render(
+      <MemoryRouter initialEntries={["/services/Orders.API?range=7d"]}>
+        <AreaStrip areas={areas} open="now" summary={advised} pathOf={pathOf} />
+      </MemoryRouter>,
+    );
+
+    const advice = screen.getByRole("link", { name: /Advice/ });
+    expect(advice).toHaveTextContent("Advice5");
+    expect(advice).toHaveAttribute("href", "/services/Orders.API/advice?range=7d");
+    expect(advice).toHaveAccessibleDescription("5 recommendations");
+    expect(advice.querySelector(".thing-dot")).toHaveClass("advice");
+    expect(advice.querySelector(".thing-count")).toHaveClass("advice");
+  });
+
+  it("AreaStrip_NoAdvice_LeavesTheAdviceAreaOut", () => {
+    render(
+      <MemoryRouter>
+        <AreaStrip areas={areas} open="now" summary={summary} pathOf={pathOf} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.queryByRole("link", { name: /Advice/ })).toBeNull();
+  });
+
+  it("AreaStrip_AdviceOpenBeforeTheSummary_KeepsTheAdviceAreaMarked", () => {
+    render(
+      <MemoryRouter>
+        <AreaStrip areas={areas} open="advice" summary={null} pathOf={pathOf} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole("link", { name: "Advice" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("openArea_Advice_OpensOnEveryKindsPage", () => {
+    expect(openArea(areas, "advice")).toEqual({ id: "advice", label: "Advice" });
+    expect(openArea(areas, "nowhere").id).toBe("now");
   });
 
   it("AreaStrip_BeforeTheSummary_ListsTheAreasInTheirOwnOrder", () => {

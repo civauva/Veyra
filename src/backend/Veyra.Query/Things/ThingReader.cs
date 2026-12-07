@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using Veyra.Core.Advice;
 using Veyra.Core.Alerts;
 using Veyra.Core.Jobs;
 using Veyra.Core.Metrics;
@@ -30,13 +31,18 @@ namespace Veyra.Query.Things;
 /// <param name="clock">The clock that decides what now is.</param>
 /// <param name="options">The Query settings, for when a thing is silent.</param>
 /// <param name="uptime">The uptime checks; null when the Uptime module is not part of the host.</param>
+/// <param name="advice">
+/// Counts a thing's rows of the Advice list (ADR 0067) for its strip; null when the Alerting module is not part of the
+/// host.
+/// </param>
 internal sealed class ThingReader(
     IAlertStates alerts,
     IMetricSearch search,
     JobsBuilder jobs,
     TimeProvider clock,
     IOptionsMonitor<QueryOptions> options,
-    IUptimeHealth? uptime = null)
+    IUptimeHealth? uptime = null,
+    IAdviceCounts? advice = null)
 {
     /// <summary>The most things one request for states may name: the menu's pins, with room to spare.</summary>
     public const int MaxStates = 20;
@@ -62,19 +68,23 @@ internal sealed class ThingReader(
         };
     }
 
-    /// <summary>Reads a thing's row and strip of areas.</summary>
+    /// <summary>
+    /// Reads a thing's row and strip of areas, with its Advice area (ADR 0067) when it has rows of the Advice list the
+    /// person may see.
+    /// </summary>
     /// <param name="id">The thing. A job's or check's environment may be empty, since its name holds it.</param>
-    /// <param name="scope">What the person sees.</param>
+    /// <param name="access">The person's access: what they see, and the areas of the Advice list's sources.</param>
     /// <param name="cancellationToken">Cancels the reads.</param>
     /// <returns>The summary, or null when the thing is not one the person sees, or no such job or check exists.</returns>
     public async Task<ThingSummaryResponse?> SummaryAsync(
         ThingId id,
-        ReadScope scope,
+        CallerAccess access,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(id);
-        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(access);
 
+        var scope = access.Scope;
         var checks = id.Kind == ThingKinds.Check ? await ChecksAsync(cancellationToken) : [];
 
         if (Resolve(id, checks) is not { } target || !Sees(target, scope))
@@ -82,11 +92,17 @@ internal sealed class ThingReader(
             return null;
         }
 
+        // The thing's advice is counted beside its alerts; both name it as its page does, its environment filled in.
+        var counting = advice is null
+            ? Task.FromResult(0)
+            : advice.CountAsync(target.Id, access, cancellationToken);
         var open = ThingAlerts.Of(target, await alerts.ListAsync(clock.GetUtcNow(), cancellationToken), scope);
-        var areas = ThingAreas.Rank(
-            id.Kind,
-            target.Engine,
-            [.. open.Select(alert => new ThingAlert(alert.Rule, alert.Severity))]);
+        var areas = ThingAreas.WithAdvice(
+            ThingAreas.Rank(
+                id.Kind,
+                target.Engine,
+                [.. open.Select(alert => new ThingAlert(alert.Rule, alert.Severity))]),
+            await counting);
 
         return new ThingSummaryResponse(
             id.Kind,

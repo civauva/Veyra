@@ -7,6 +7,7 @@ import { useShell, useTimeInBar } from "../app/shellContext";
 import { OwnPageOnly, PageRoot, usePageParams } from "../ui/embedded";
 import { ThingHero, type HeroTone } from "../things/ThingHero";
 import { AreaStrip, keepView, openArea, ThingLine, type AreaChoice } from "../things/ThingParts";
+import { ThingAdvice } from "../advice/ThingAdvice";
 import { useThingSummary } from "../things/useThingSummary";
 import { rulePath } from "../alerts/rulePath";
 import { formatClockTime } from "../metrics/metricFormat";
@@ -472,6 +473,9 @@ export function CheckScreen() {
               )}
             </section>
           )}
+
+          {/* What could be better on the check, such as a certificate that expires soon (ADR 0067). */}
+          {area.id === "advice" && <ThingAdvice thing={`check:${check.environment}:${id}`} name={check.name} />}
 
           {area.id === "now" && (
             <section className="up-card advanced-only" aria-label="Settings">

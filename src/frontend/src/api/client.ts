@@ -1,4 +1,6 @@
 import type {
+  AdviceList,
+  AdviceQuery,
   ExploreCount,
   ExploreParse,
   ThingCounts,
@@ -1456,6 +1458,37 @@ export const api = {
     }
 
     return request<ThingState[]>(`/api/v1/things/states?${params.toString()}`, { signal });
+  },
+
+  /**
+   * A page of the Advice list (ADR 0067): advice-level alerts, N+1 findings, SQL Server findings, and tuning advice,
+   * filtered, ordered, and cut by the server. What is not chosen is left out, so the server's defaults apply.
+   */
+  advice: (query: AdviceQuery, signal?: AbortSignal) => {
+    const params = new URLSearchParams();
+
+    for (const source of query.sources) {
+      params.append("source", source);
+    }
+
+    const optional: [string, string | number | null | undefined][] = [
+      ["kind", query.kind],
+      ["environment", query.environment],
+      ["thing", query.thing],
+      ["sort", query.sort === "impact" ? null : query.sort],
+      ["cursor", query.cursor],
+      ["limit", query.limit],
+    ];
+
+    for (const [name, value] of optional) {
+      if (value !== null && value !== undefined && value !== "") {
+        params.set(name, String(value));
+      }
+    }
+
+    const search = params.toString();
+
+    return request<AdviceList>(`/api/v1/advice${search ? `?${search}` : ""}`, { signal });
   },
 
   /** Pins a thing to the person's menu (ADR 0058); the server refuses an eleventh. */

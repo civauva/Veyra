@@ -36,7 +36,8 @@ import "./consoleDatabase.css";
 import { IgnoredHere } from "../../../alerts/IgnoredHere";
 import { DependenciesPanel } from "../../../topology/DependenciesPanel";
 import { useShell } from "../../../app/shellContext";
-import { AreaStrip, keepView, ThingLine } from "../../../things/ThingParts";
+import { adviceArea, AreaStrip, keepView, ThingLine } from "../../../things/ThingParts";
+import { ThingAdvice } from "../../../advice/ThingAdvice";
 import { alertState } from "../../../things/heroState";
 import { ThingHero, type HeroFact } from "../../../things/ThingHero";
 import { useThingSummary } from "../../../things/useThingSummary";
@@ -58,8 +59,8 @@ const tabs = [
   { id: "server", label: "Server" },
 ] as const;
 
-/** One of {@link tabs}. */
-type TabId = (typeof tabs)[number]["id"];
+/** One of {@link tabs}, or the Advice area, which the strip shows only when the server has advice (ADR 0067). */
+type TabId = (typeof tabs)[number]["id"] | "advice";
 
 /**
  * Console's SQL Server page (VEY-75, reference screenshots 1, 3, and 8; ADR 0058): the machine in the row, with the
@@ -95,7 +96,7 @@ function SqlServerScreen() {
   const shown = tabs.filter((one) => !leftOut?.tabs.includes(one.id));
   // The address names the area; links older than areas name it as their tab.
   const asked = area ?? params.get("tab");
-  const tab: TabId = shown.find((one) => one.id === asked)?.id ?? "overview";
+  const tab: TabId = asked === adviceArea.id ? "advice" : (shown.find((one) => one.id === asked)?.id ?? "overview");
   const base = `/databases/${encodeURIComponent(engine)}/${encodeURIComponent(server)}`;
   const pathOf = (id: string) => (id === "now" || id === "overview" ? base : `${base}/${id}`);
   // The strip's states follow the open alerts, which the shell's live snapshot counts.
@@ -139,7 +140,9 @@ function SqlServerScreen() {
                 label: server,
                 to: keepView(base, params),
               },
-          ...(tab === "overview" ? [] : [{ label: tabs.find((one) => one.id === tab)?.label ?? tab }]),
+          ...(tab === "overview"
+            ? []
+            : [{ label: tab === "advice" ? adviceArea.label : (tabs.find((one) => one.id === tab)?.label ?? tab) }]),
         ]}
         view
       >
@@ -216,6 +219,8 @@ function SqlServerScreen() {
       {tab === "server" && (
         <ServerTab engine={engine} server={server} range={range} advanced={advanced} blind={blind} />
       )}
+      {/* The server's findings and tuning advice, and its advice alerts, from the Advice list (ADR 0067). */}
+      {tab === "advice" && <ThingAdvice thing={`database::${engine} ${server}`} name={server} />}
       <HiddenPanels root={page} />
     </PageRoot>
   );

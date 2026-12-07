@@ -6,7 +6,10 @@ import type { NavGroup } from "../../app/look";
  * Explore, and the admin screens under Settings, each shown as tabs on its screens.
  */
 export const consoleNav: NavGroup[] = [
-  { title: null, entries: [{ route: "home", label: "Overview", section: ["incidents", "alerts", "issues"] }] },
+  {
+    title: null,
+    entries: [{ route: "home", label: "Overview", section: ["incidents", "alerts", "issues", "advice"] }],
+  },
   {
     title: "Inventory",
     all: "inventory",

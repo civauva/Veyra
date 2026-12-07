@@ -36,6 +36,7 @@ import { exploreWith } from "../explore/exploreAddress";
 import { termText } from "../logs/queryText";
 import { carryTime } from "../time/carryTime";
 import { useThingSummary } from "../things/useThingSummary";
+import { ThingAdvice } from "../advice/ThingAdvice";
 
 /** A host's areas (ADR 0058), in their own order; the strip puts the worst first. */
 const hostAreas: AreaChoice[] = [
@@ -168,6 +169,8 @@ export function HostScreen() {
             <p className="metrics-empty">No containers run on {host}.</p>
           ))}
         {area.id === "dependencies" && <DependenciesPanel id={`host:${host}`} name={host} environment={null} />}
+        {/* What could be better on the host, from the Advice list (ADR 0067). */}
+        {area.id === "advice" && <ThingAdvice thing={`host::${host}`} name={host} />}
         {/* The uptime checks that watch the host, such as its Windows services and pings (VEY-150). */}
         {area.id === "checks" && <WatchingChecks watches={{ kind: "host", name: host }} environment={null} />}
       </BlockPage>

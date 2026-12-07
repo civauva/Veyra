@@ -220,4 +220,36 @@ public sealed class ThingAreasTests
     {
         Assert.Equal("Advice", ThingAreas.HealthOf([AlertSeverity.Advice]));
     }
+
+    [Fact]
+    public void WithAdvice_NoRows_LeavesTheStripAsItIs()
+    {
+        var ranked = ThingAreas.Rank(ThingKinds.Service, null, []);
+
+        Assert.Same(ranked, ThingAreas.WithAdvice(ranked, 0));
+    }
+
+    [Fact]
+    public void WithAdvice_Rows_ComeAfterWorseAreasAndBeforeTheOkOnes()
+    {
+        var ranked = ThingAreas.Rank(
+            ThingKinds.Service,
+            null,
+            [new ThingAlert("error-rate", AlertSeverity.Warning), new ThingAlert("logs-rule", AlertSeverity.Advice)]);
+
+        var strip = ThingAreas.WithAdvice(ranked, 3);
+
+        Assert.Equal(
+            ["now", "routes", "advice", "runtime", "dependencies", "logs", "checks"],
+            strip.Select(area => area.Area));
+        Assert.Equal(new ThingAreaState("advice", "Advice", 3), strip[2]);
+    }
+
+    [Fact]
+    public void WithAdvice_ThingWithoutAlerts_PutsAdviceRightAfterNow()
+    {
+        var strip = ThingAreas.WithAdvice(ThingAreas.Rank(ThingKinds.Job, null, []), 1);
+
+        Assert.Equal(["now", "advice", "runs"], strip.Select(area => area.Area));
+    }
 }

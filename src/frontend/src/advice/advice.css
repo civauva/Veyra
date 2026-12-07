@@ -1,0 +1,534 @@
+/*
+ * The Advice list (ADR 0067), shared by every look: the screen beside Incidents, Alerts, and Issues, and a thing's
+ * Advice area. Advice is blue, as a recommendation that needs nobody now (ADR 0061); a row its source calls a warning is
+ * amber. Colours come from the tokens, so light and dark both apply; the screen uses the whole window.
+ */
+
+.adv {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  min-width: 0;
+  padding: 16px clamp(12px, 3vw, 28px) 40px;
+}
+
+/* ---- Head ---- */
+
+.adv-head {
+  position: relative;
+  padding: 18px 20px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background:
+    radial-gradient(120% 160% at 100% 0%, var(--advice-bg), transparent 60%),
+    linear-gradient(90deg, var(--advice-bg), transparent 45%), var(--panel);
+}
+
+/* A row of faint rings on the right: the list is calm, so the head is drawn as a clear sky with a soft light. */
+.adv-head::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: clamp(16px, 4vw, 56px);
+  width: 120px;
+  height: 120px;
+  transform: translateY(-50%);
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    transparent 38%,
+    var(--advice-bg) 39%,
+    transparent 41%,
+    transparent 58%,
+    var(--advice-bg) 59%,
+    transparent 61%,
+    transparent 78%,
+    var(--advice-bg) 79%,
+    transparent 81%
+  );
+  pointer-events: none;
+}
+
+.adv-head h1 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: var(--size-heading);
+}
+
+.adv-lead {
+  position: relative;
+  z-index: 1;
+  max-width: 80ch;
+  margin: 6px 0 0;
+  color: var(--muted);
+}
+
+.adv-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.adv-pill.advice {
+  background: var(--advice-bg);
+  color: var(--advice-fg);
+}
+
+.adv-pill.warn {
+  background: var(--warning-bg);
+  color: var(--warning-fg);
+}
+
+.adv-error {
+  margin: 0;
+  color: var(--error-fg);
+}
+
+.adv-empty {
+  margin: 0;
+  padding: 18px 16px;
+  color: var(--muted);
+}
+
+/* ---- Filters ---- */
+
+.adv-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.adv-seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.adv-seg button {
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--panel);
+  color: var(--fg);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.adv-seg button[aria-pressed="true"] {
+  border-color: var(--advice-fg);
+  background: var(--advice-bg);
+  color: var(--advice-fg);
+  font-weight: 650;
+}
+
+.adv-seg button:focus-visible,
+.adv-filter select:focus-visible,
+.adv-thing-count:focus-visible,
+.adv-title:focus-visible,
+.adv-thing:focus-visible,
+.adv-to-screen:focus-visible,
+.adv-to-thing:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.adv-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.adv-filter select {
+  min-width: 0;
+  max-width: 220px;
+  border-radius: var(--radius-pill);
+}
+
+/* ---- Cards ---- */
+
+.adv-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 300px);
+  align-items: start;
+  gap: var(--gap-panel);
+}
+
+/* On a wide screen the list keeps growing and the counts get room to breathe. */
+@media (min-width: 2000px) {
+  .adv-columns {
+    grid-template-columns: minmax(0, 1fr) minmax(320px, 400px);
+  }
+}
+
+.adv-card {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+}
+
+.adv-card > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.adv-card h2 {
+  margin: 0;
+  font-size: var(--size-panel-title);
+  font-weight: 650;
+}
+
+.adv-card > footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 14px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.adv-to-thing,
+.adv-to-screen {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.adv-to-thing {
+  margin-left: auto;
+  font-size: 12.5px;
+}
+
+.adv-to-screen {
+  margin-left: auto;
+}
+
+/* ---- Rows ---- */
+
+.adv-rows {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 12px;
+  list-style: none;
+}
+
+.adv-row {
+  --tone: var(--advice-fg);
+  --tone-bg: var(--advice-bg);
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  padding: 12px 14px 12px 18px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-tile);
+  background: var(--panel);
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.adv-row.warn {
+  --tone: var(--warning-fg);
+  --tone-bg: var(--warning-bg);
+}
+
+/* The rail on the left says the level at a glance: blue advice, amber what needs care. */
+.adv-row::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  background: var(--tone);
+}
+
+.adv-row:hover,
+.adv-row:focus-within {
+  border-color: var(--tone);
+  box-shadow: 0 0 0 3px var(--tone-bg);
+}
+
+.adv-dot {
+  width: 10px;
+  height: 10px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: var(--tone);
+  box-shadow: 0 0 0 4px var(--tone-bg);
+}
+
+.adv-row-body {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.adv-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.adv-title {
+  color: var(--fg);
+  font-weight: 650;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.adv-title:hover {
+  text-decoration: underline;
+}
+
+.adv-since {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.adv-back {
+  color: var(--tone);
+  font-weight: 600;
+}
+
+.adv-where {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.adv-where > * + *::before {
+  content: "·";
+  margin-right: 8px;
+  color: var(--faint);
+}
+
+.adv-thing {
+  color: var(--fg);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.adv-thing:hover {
+  text-decoration: underline;
+}
+
+.adv-part {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+
+.adv-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.adv-help {
+  display: inline-flex;
+}
+
+/* How much a fix may save, as a short meter beside its share. */
+.adv-impact {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--tone);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.adv-meter {
+  position: relative;
+  width: 48px;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--tone-bg);
+}
+
+.adv-meter::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--share, 0%);
+  border-radius: 3px;
+  background: var(--tone);
+}
+
+.adv-why,
+.adv-fix {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.adv-why {
+  color: var(--fg);
+}
+
+.adv-fix {
+  color: var(--muted);
+}
+
+.adv-fix b {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.adv-script {
+  margin-top: 4px;
+  cursor: auto;
+}
+
+.adv-open {
+  align-self: end;
+  color: var(--accent);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* ---- Per thing ---- */
+
+.adv-thing-list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 8px;
+  list-style: none;
+}
+
+.adv-thing-count {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "kind name count"
+    "kind env count";
+  align-items: center;
+  column-gap: 10px;
+  padding: 7px 10px;
+  border-radius: var(--radius-control);
+  color: var(--fg);
+  text-decoration: none;
+}
+
+.adv-thing-count:hover {
+  background: var(--panel-2);
+}
+
+.adv-thing-count.on {
+  background: var(--advice-bg);
+  box-shadow: inset 3px 0 0 var(--advice-fg);
+}
+
+.adv-thing-kind {
+  grid-area: kind;
+  min-width: 64px;
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.adv-thing-name {
+  grid-area: name;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adv-thing-env {
+  grid-area: env;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.adv-thing-count b {
+  grid-area: count;
+  min-width: 28px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--advice-bg);
+  color: var(--advice-fg);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* ---- A thing's Advice area ---- */
+
+.adv-area {
+  margin-top: 4px;
+}
+
+.adv-area-lead {
+  margin: 0;
+  padding: 10px 16px 0;
+  color: var(--muted);
+}
+
+/* ---- Tablets and phones ---- */
+
+@media (max-width: 1023px) {
+  .adv-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* The counts per thing come first, so a phone sees where the advice is before scrolling the list. */
+  .adv-things {
+    order: -1;
+  }
+}
+
+@media (max-width: 719px) {
+  .adv-head::after {
+    display: none;
+  }
+
+  .adv-row {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .adv-open {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .adv-since {
+    margin-left: 0;
+  }
+
+  .adv-filter select {
+    max-width: 160px;
+  }
+}

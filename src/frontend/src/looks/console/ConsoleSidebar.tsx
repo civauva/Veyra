@@ -60,6 +60,7 @@ export const consoleIcons: Partial<Record<RouteId, ConsoleIconName>> = {
   containers: "container",
   incidents: "incidents",
   issues: "issues",
+  advice: "bulb",
   alerts: "alerts",
   integrations: "integrations",
   keys: "keys",

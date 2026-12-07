@@ -31,6 +31,12 @@ public static class ThingAreas
     /// <summary>The health of an area without open alerts.</summary>
     public const string Ok = "Ok";
 
+    /// <summary>
+    /// The area that lists a thing's rows of the Advice list (ADR 0067). It is in a thing's strip only while the thing
+    /// has some, with <see cref="Advice"/> as its health and their number as its count.
+    /// </summary>
+    public const string AdviceArea = "advice";
+
     // The area of a database server that a rule without an area of its own belongs to.
     private const string _server = "server";
 
@@ -178,6 +184,38 @@ public static class ThingAreas
             .OrderBy(state => Order(state.Health));
 
         return [now, .. rest];
+    }
+
+    /// <summary>
+    /// A ranked strip with the thing's Advice area (ADR 0067) in its place: after Now and every area worse than advice,
+    /// before the areas that are ok. Without rows the strip stays as it is, so a thing with no advice has no such area.
+    /// </summary>
+    /// <param name="areas">The strip as <see cref="Rank"/> gives it, Now first.</param>
+    /// <param name="advice">How many rows of the Advice list the thing has.</param>
+    /// <returns>The strip.</returns>
+    public static IReadOnlyList<ThingAreaState> WithAdvice(IReadOnlyList<ThingAreaState> areas, int advice)
+    {
+        ArgumentNullException.ThrowIfNull(areas);
+
+        if (advice <= 0)
+        {
+            return areas;
+        }
+
+        var area = new ThingAreaState(AdviceArea, Advice, advice);
+        var at = areas.Count;
+
+        for (var index = 1; index < areas.Count; index++)
+        {
+            if (Order(areas[index].Health) > Order(Advice))
+            {
+                at = index;
+
+                break;
+            }
+        }
+
+        return [.. areas.Take(at), area, .. areas.Skip(at)];
     }
 
     /// <summary>The health of a thing from its open alerts: the worst of them that counts against health.</summary>

@@ -27,6 +27,17 @@
   border-bottom-color: var(--accent);
 }
 
+/* The Advice tab's count (ADR 0067): blue, as advice is a recommendation that needs nobody now. */
+.database-tab-count {
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--advice-bg);
+  color: var(--advice-fg);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
 .live-screen {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

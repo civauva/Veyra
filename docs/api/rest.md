@@ -174,6 +174,7 @@ see everything.
 | `GET /api/v1/topology/catalog` | Viewer | The hand-made part of the topology: systems, blocks' settings, declared edges |
 | `PUT /api/v1/topology/catalog` | Admin | Replaces the hand-made part of the topology at once, from the version it read |
 | `GET /api/v1/data-flow` | Viewer | How telemetry moves through Veyra now: senders, queues, stores, readers, work |
+| `GET /api/v1/advice` | Viewer | Advice from alerts, N+1, SQL Server findings, and tuning, overall or for a thing |
 | `GET /api/v1/findings/n-plus-one` | Viewer | One service's stored N+1 findings: since when, still found, gone, or back |
 | `GET /api/v1/traces/summary` | Viewer | The figures of the window: traces, failed, slow, median, p95, services, period before |
 | `GET /api/v1/traces/count` | Viewer | How many traces match, for Explore's Traces tab |
@@ -1006,6 +1007,44 @@ when left out), the window (`from`, `to`; the last 24 hours by default, at most 
 
 The log records of a trace come from `GET /api/v1/logs?traceId=…`, and those of one span from
 `GET /api/v1/logs?traceId=…&spanId=…`.
+
+## Advice: `GET /api/v1/advice`
+
+One list of advice (ADR 0067): open Advice-level alerts, N+1 findings still found, and the stored SQL Server findings
+and tuning advice. Rows the person may not see are left out: alert rows need Alerts, N+1 rows Traces, and SQL Server
+and tuning rows Databases, each within the person's scope (ADR 0047).
+
+Takes, all optional: `source` (repeatable: `Alert`, `NPlusOne`, `SqlServer`, `Tuning`), `kind` (`service`,
+`host`, `database`, `container`, `check`, `job`), `environment`, `thing` (a thing's ID, as pins use it),
+`sort` (`impact`, the default, or `newest`), `cursor`, and `limit` (1 to 200, 50 by default). Anything else
+answers `400`; an environment outside the person's scope answers `404`, and a read over its budget `503`. A person
+who may view none of the sources gets an empty list.
+
+```json
+{
+  "rows": [{ "id": "Tuning:3f2a…", "source": "Tuning", "thing": "database::microsoft.sql_server sql-01",
+             "kind": "database", "environment": "", "name": "microsoft.sql_server sql-01", "part": "ShopDb",
+             "title": "An index on Orders (CustomerId, CreatedAt)", "why": "…", "fix": "…", "script": "CREATE INDEX …",
+             "severity": "Advice", "impact": 0.38, "since": "2026-12-03T06:10:00Z", "cameBackAt": null,
+             "link": "/databases/microsoft.sql_server/sql-01/queries/0xABC" }],
+  "things": [{ "thing": "database::microsoft.sql_server sql-01", "kind": "database", "environment": "",
+               "name": "microsoft.sql_server sql-01", "count": 5 }],
+  "total": 14,
+  "nextCursor": null
+}
+```
+
+- `severity` is `Warning` or `Advice`: a SQL Server finding or tuning advice its source calls critical or warning
+  is a Warning; the rest, and every alert and N+1 row, is Advice.
+- `impact` is a share from 0 to 1, or null; `impact` sorting puts Warnings first, then the largest share, then
+  rows without one, newest first within each.
+- `part` is the database, the alert's part, or the route; `link` is the app's path to the source, without a time
+  range.
+- `things` counts the rows per thing under every filter but `thing`; `total` counts the rows under all of them.
+- `environment` is `""` for hosts, database servers, and containers; `name` is what a person calls the thing.
+  `since` is when it was first seen, or when the alert opened.
+- A thing's summary (`GET /api/v1/things/{kind}/summary`) lists `{ "area": "advice", "health": "Advice",
+  "alerts": 5 }`, the count of its rows, when it has any.
 
 ## The topology: `GET /api/v1/topology`
 

@@ -50,6 +50,9 @@ import { WatchMachine } from "./database/WatchMachine";
 import { DependenciesPanel } from "../topology/DependenciesPanel";
 import { alertState } from "../things/heroState";
 import { ThingHero, type HeroFact } from "../things/ThingHero";
+import { adviceArea } from "../things/ThingParts";
+import { useThingSummary } from "../things/useThingSummary";
+import { ThingAdvice } from "../advice/ThingAdvice";
 import "./database/live.css";
 import "./database/screen.css";
 import "./metrics.css";
@@ -66,7 +69,7 @@ const lateBackupHours = 26;
  * overview, from its alerts, and from any other server through the switcher in the screen's bar.
  */
 export function DatabaseScreen() {
-  const { trailParents } = useShell();
+  const { trailParents, status } = useShell();
   const { engine = "", server = "", area } = usePageParams();
   const [params, setParams] = useSearchParams();
   const range = rangeOf(params);
@@ -80,12 +83,18 @@ export function DatabaseScreen() {
   const machine = useWatchMachine(postgres ? "" : server);
   const permissions = usePermissions(engine, server, postgres);
   const leftOut = tabsLeftOut(permissions?.platform);
-  const tabs = tabsOf(engine).filter((one) => postgres || !leftOut?.tabs.includes(one.id));
-  const first = tabs[0]?.id ?? "overview";
   // A tab is the address's area (ADR 0058), as in Console. Storage, Console's name for the area that holds each
   // database's details, is the Databases tab here, so its links open here too. Links older than areas name a tab as
   // `?tab=`, read until the address moves to the area's own.
   const asked = params.get("tab") ?? (area === "storage" ? "databases" : area);
+  // The Advice tab shows when the server has advice, or while it is open (ADR 0067).
+  const summary = useThingSummary("database", `${engine} ${server}`, null, status.snapshot?.counts);
+  const adviceCount = summary?.areas.find((one) => one.area === adviceArea.id)?.alerts ?? 0;
+  const tabs = [
+    ...tabsOf(engine).filter((one) => postgres || !leftOut?.tabs.includes(one.id)),
+    ...(adviceCount > 0 || asked === adviceArea.id ? [adviceArea] : []),
+  ];
+  const first = tabs[0]?.id ?? "overview";
   const navigate = useNavigate();
   const { hash } = useLocation();
   const moved = movedTabAddress(engine, server, area, params, hash, (one) => tabs.some((known) => known.id === one));
@@ -106,7 +115,7 @@ export function DatabaseScreen() {
   const health = healthFrom(alerts);
   const areaStates = useAreaStates(
     `${engine} ${server}`,
-    tabs.filter((one) => one.id !== "overview").map((one) => one.id as AreaId),
+    tabs.filter((one) => one.id !== "overview" && one.id !== adviceArea.id).map((one) => one.id as AreaId),
     postgres || tab !== "overview",
   );
 
@@ -198,6 +207,14 @@ export function DatabaseScreen() {
                     onClick={() => open(one.id)}
                   >
                     {one.label}
+                    {one.id === adviceArea.id && adviceCount > 0 && (
+                      <>
+                        <span className="database-tab-count" aria-hidden="true">
+                          {adviceCount}
+                        </span>
+                        <span className="visually-hidden">{`, ${adviceCount} recommendations`}</span>
+                      </>
+                    )}
                   </button>
                 ))}
               </nav>
@@ -268,6 +285,8 @@ export function DatabaseScreen() {
               )}
             </div>
           )}
+          {/* What could be better on the server, from the Advice list (ADR 0067). */}
+          {tab === adviceArea.id && <ThingAdvice thing={`database::${engine} ${server}`} name={server} />}
           {/* Who calls the server and what breaks if it fails, from traces (VEY-125). */}
           {data && advanced && tab === "overview" && (
             <DependenciesPanel

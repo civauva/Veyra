@@ -131,7 +131,7 @@ export function RouteScreen() {
         alerts={thing.alerts}
         area="routes"
         areaLabel="Routes"
-        head={<ServiceHead service={service} environment={environment} thing={thing} open="routes" />}
+        head={<ServiceHead service={service} thing={thing} open="routes" />}
       >
         <section className="route-page" aria-labelledby="route-title">
           <header className="route-page-head">

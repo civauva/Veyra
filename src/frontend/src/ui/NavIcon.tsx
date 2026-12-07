@@ -11,6 +11,7 @@ export type NavIconName =
   | "uptime"
   | "incidents"
   | "issues"
+  | "advice"
   | "alerts"
   | "integrations"
   | "keys"
@@ -55,6 +56,7 @@ const paths: Record<NavIconName, string> = {
   issues:
     "M8.5 10a3.5 3.5 0 0 1 7 0v5a3.5 3.5 0 0 1-7 0zM10 6.5 9 5M14 6.5 15 5" +
     "M8.5 12H5M19 12h-3.5M8.5 16H5.5M18.5 16h-3M12 10v8",
+  advice: "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z",
   alerts: "M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 1.5H5zM10 20.5h4",
   integrations: "M9 3.5v4.5M15 3.5v4.5M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0zM12 17v3.5",
   keys: "M11.6 12H20M17 12v3M20 12v2.5M8 15.6a3.6 3.6 0 1 0 0-7.2 3.6 3.6 0 0 0 0 7.2z",

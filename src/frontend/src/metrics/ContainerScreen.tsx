@@ -8,6 +8,7 @@ import { useShell } from "../app/shellContext";
 import { alertState } from "../things/heroState";
 import { ThingHero } from "../things/ThingHero";
 import { AreaStrip, keepView, openArea, ThingLine, type AreaChoice } from "../things/ThingParts";
+import { ThingAdvice } from "../advice/ThingAdvice";
 import { useThingSummary } from "../things/useThingSummary";
 import { carryTime } from "../time/carryTime";
 import { OwnPageOnly, PageRoot, usePageParams } from "../ui/embedded";
@@ -50,11 +51,20 @@ export function ContainerScreen() {
   const alerts = useContainerAlerts(host).filter((alert) => alert.block.name === name);
   const summary = useThingSummary("container", `${host}/${name}`, null, status.snapshot?.counts);
   const base = `/containers/${encodeURIComponent(host)}/${encodeURIComponent(name)}`;
-  const pathOf = () => base;
+  const pathOf = (id: string) => (id === "now" ? base : `${base}/${id}`);
 
   return (
     <PageRoot className="metrics" data-view={mode}>
-      <ScreenBar trail={[{ label: "Containers", to: carryTime("/containers", params) }, { label: name }]} view>
+      <ScreenBar
+        trail={[
+          { label: "Containers", to: carryTime("/containers", params) },
+          // The open area ends the trail, and the container's name leads back to its Now.
+          ...(area.id === "now"
+            ? [{ label: name }]
+            : [{ label: name, to: keepView(base, params) }, { label: area.label }]),
+        ]}
+        view
+      >
         <RangePicker value={range} onChange={(next) => setParams(withRange(params, next), { replace: true })} />
       </ScreenBar>
       <OwnPageOnly>
@@ -92,13 +102,15 @@ export function ContainerScreen() {
           {data ? `Could not refresh: ${error}.` : `The container could not be loaded: ${error}`}
         </p>
       )}
-      {(notFound || (data && !container)) && (
+      {area.id === "now" && (notFound || (data && !container)) && (
         <p className="metrics-empty">
           {name} sent no metrics from {host} {rangeWords(range, "within")}.
         </p>
       )}
-      {alerts.length > 0 && <ContainerNeeds alerts={alerts} />}
-      {container && <ContainerNow container={container} range={range} />}
+      {area.id === "now" && alerts.length > 0 && <ContainerNeeds alerts={alerts} />}
+      {area.id === "now" && container && <ContainerNow container={container} range={range} />}
+      {/* What could be better on the container, from the Advice list (ADR 0067). */}
+      {area.id === "advice" && <ThingAdvice thing={`container::${host}/${name}`} name={name} />}
     </PageRoot>
   );
 }

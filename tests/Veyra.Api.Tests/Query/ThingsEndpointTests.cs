@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Veyra.Alerting.Alerts;
+using Veyra.Core.Advice;
 using Veyra.Core.Alerts;
 using Veyra.Core.Jobs;
 using Veyra.Core.Metrics;
@@ -67,6 +68,38 @@ public class ThingsEndpointTests(PostgresFixture postgres)
                 "waits:Ok:0", "blocking:Ok:0", "jobs:Ok:0", "events:Ok:0", "server:Ok:0",
             ],
             Areas(summary));
+    }
+
+    [Fact]
+    public async Task Summary_SqlServerWithFindings_ShowsItsAdviceAfterTheWorseAreas()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        await SeedAsync(factory);
+        await factory.Services.GetRequiredService<IFindingWriter>().ReplaceAsync(
+            new FindingSet(
+                FindingSources.SqlServer,
+                "production",
+                AlertBlockKind.Database,
+                _sqlServer,
+                DateTimeOffset.UtcNow,
+                [
+                    new FoundFinding("cpu", null, "CPU", "Why.", "Fix.", null, AlertSeverity.Warning, null, "/x"),
+                    new FoundFinding("tempdb", null, "tempdb", "Why.", "Fix.", null, AlertSeverity.Advice, null, "/x"),
+                ]),
+            CancellationToken.None);
+
+        var summary = await GetAsync(
+            admin,
+            $"/api/v1/things/database/summary?name={Uri.EscapeDataString(_sqlServer)}&environment=production");
+
+        Assert.Equal(
+            [
+                "now:Critical:2", "backups:Critical:1", "storage:Warning:1", "advice:Advice:2", "live:Ok:0",
+                "queries:Ok:0", "waits:Ok:0", "blocking:Ok:0", "jobs:Ok:0", "events:Ok:0", "server:Ok:0",
+            ],
+            Areas(summary));
+        Assert.Equal("Critical", summary.GetProperty("health").GetString());
     }
 
     [Fact]

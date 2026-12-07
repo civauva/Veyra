@@ -24,6 +24,8 @@ export interface ServiceThing {
   summary: ThingSummary | null;
   /** Where its page is, which is its Now. */
   base: string;
+  /** Its id, `service:environment:name`, as its pin and the Advice list name it (ADR 0067). */
+  id: string;
   /** Where one of its areas is. */
   pathOf: (area: string) => string;
 }
@@ -42,17 +44,16 @@ export function useServiceThing(service: string, environment: string | null): Se
   // The strip's states follow the open alerts, which the shell's live snapshot counts.
   const summary = useThingSummary("service", service, environment, status.snapshot?.counts);
   const base = `/services/${encodeURIComponent(service)}`;
+  const id = `service:${environment ?? status.environment ?? ""}:${service}`;
 
-  return { alerts, summary, base, pathOf: (id: string) => (id === "now" ? base : `${base}/${id}`) };
+  return { alerts, summary, base, id, pathOf: (area: string) => (area === "now" ? base : `${base}/${area}`) };
 }
 
 /** Props for {@link ServiceHead}. */
 export interface ServiceHeadProps {
   /** The service. */
   service: string;
-  /** Its environment, or null; the pin names it. */
-  environment: string | null;
-  /** What the page read about the service. */
+  /** What the page read about the service, with its id, which names its environment. */
   thing: ServiceThing;
   /** The area marked on the strip: the open one, or the one an item belongs to. */
   open: string;
@@ -69,8 +70,7 @@ export interface ServiceHeadProps {
  *
  * @param props - The service, what was read about it, and the area to mark.
  */
-export function ServiceHead({ service, environment, thing, open, facts = [], actions = [] }: ServiceHeadProps) {
-  const { status } = useShell();
+export function ServiceHead({ service, thing, open, facts = [], actions = [] }: ServiceHeadProps) {
   const { alerts, summary, pathOf } = thing;
 
   return (
@@ -79,7 +79,7 @@ export function ServiceHead({ service, environment, thing, open, facts = [], act
         kind="service"
         name={service}
         state={alertState(alerts, service)}
-        pin={`service:${environment ?? status.environment ?? ""}:${service}`}
+        pin={thing.id}
         line={summary && <ThingLine summary={summary} pathOf={pathOf} />}
         facts={facts}
         actions={actions}

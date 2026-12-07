@@ -30,6 +30,7 @@ export type RouteId =
   | "incidents"
   | "issues"
   | "issue"
+  | "advice"
   | "incident"
   | "alerts"
   | "alert"
@@ -356,6 +357,20 @@ export const routes: AppRoute[] = [
     screen: lazyScreen(
       () => import("../issues/IssueScreen"),
       (module) => module.IssueScreen,
+    ),
+  },
+  // What could be better, and where: advice alerts, N+1, SQL Server findings, and tuning advice (VEY-208, ADR 0067).
+  // The Overview's area opens it; the server leaves out the rows of the areas the person may not see.
+  {
+    id: "advice",
+    path: "/advice",
+    title: "Advice",
+    icon: "advice",
+    place: "menu",
+    area: "overview",
+    screen: lazyScreen(
+      () => import("../advice/AdviceScreen"),
+      (module) => module.AdviceScreen,
     ),
   },
   {

@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Npgsql;
+using Veyra.Alerting.Advice;
 using Veyra.Alerting.AgentLoss;
 using Veyra.Alerting.Alerts;
 using Veyra.Alerting.Api;
@@ -20,6 +21,7 @@ using Veyra.Alerting.Routing;
 using Veyra.Alerting.Settings;
 using Veyra.Alerting.Uptime;
 using Veyra.Core;
+using Veyra.Core.Advice;
 using Veyra.Core.Alerts;
 using Veyra.Core.Maintenance;
 using Veyra.Core.Schema;
@@ -112,6 +114,15 @@ public static class AlertingServiceCollectionExtensions
         services.AddSingleton<UptimeEvaluator>();
         services.AddSingleton<NPlusOneFindingStore>();
         services.AddSingleton<NPlusOneEvaluator>();
+
+        // The Advice list (ADR 0067): the findings the Query module's sweep hands over, and the one read over the
+        // three tables of its sources, which also counts a thing's rows for its strip.
+        services.AddSingleton<FindingStore>();
+        services.AddSingleton<IFindingWriter>(provider => provider.GetRequiredService<FindingStore>());
+        services.AddSingleton(provider => new AdviceReader(
+            provider.GetRequiredService<NpgsqlDataSource>(),
+            provider.GetService<IUptimeHealth>()));
+        services.AddSingleton<IAdviceCounts>(provider => provider.GetRequiredService<AdviceReader>());
         services.AddSingleton<IssueAlertEvaluator>();
         services.AddSingleton<JobFailedEvaluator>();
         services.AddSingleton<AlertRuleRun>();
@@ -201,6 +212,9 @@ public static class AlertingServiceCollectionExtensions
             provider.GetRequiredService<NPlusOneFindingStore>(),
             provider.GetRequiredService<IOptionsMonitor<AlertingOptions>>(),
             provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ICallerAccess>()));
+        services.AddTransient(provider => new AdviceController(
+            provider.GetRequiredService<AdviceReader>(),
             provider.GetRequiredService<ICallerAccess>()));
         services.AddTransient(provider => new AlertIgnoresController(
             provider.GetRequiredService<AlertIgnores>(),

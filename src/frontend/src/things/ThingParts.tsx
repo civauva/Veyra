@@ -17,11 +17,17 @@ export interface AreaChoice {
 }
 
 /**
+ * The Advice area (ADR 0067): every kind's page offers it, and its strip shows it when the thing has advice, so a link
+ * to it opens even before the thing's summary says so.
+ */
+export const adviceArea: AreaChoice = { id: "advice", label: "Advice" };
+
+/**
  * The area an address opens.
  *
  * @param areas - The areas the kind's page offers, Now first.
  * @param asked - The area the address names; none for Now.
- * @returns That area, or Now when the address names none the page offers.
+ * @returns That area, the Advice area, which every kind's page offers, or Now when the address names none of them.
  */
 export function openArea(areas: AreaChoice[], asked: string | undefined): AreaChoice {
   const now = areas[0];
@@ -30,7 +36,23 @@ export function openArea(areas: AreaChoice[], asked: string | undefined): AreaCh
     throw new Error("A kind's page offers at least its Now.");
   }
 
-  return areas.find((area) => area.id === asked) ?? now;
+  return areas.find((area) => area.id === asked) ?? (asked === adviceArea.id ? adviceArea : now);
+}
+
+/**
+ * The areas a thing's strip shows: the kind's own, and Advice when the thing has any or the Advice area is open
+ * (ADR 0067).
+ *
+ * @param areas - The kind's areas.
+ * @param summary - The thing's summary, which lists `advice` when it has advice; null until read.
+ * @param open - The open area's id.
+ * @returns The areas, with Advice last when it shows.
+ */
+function withAdvice(areas: AreaChoice[], summary: ThingSummary | null, open: string): AreaChoice[] {
+  const listed = summary?.areas.some((state) => state.area === adviceArea.id && state.alerts > 0) ?? false;
+  const offered = areas.some((area) => area.id === adviceArea.id);
+
+  return !offered && (listed || open === adviceArea.id) ? [...areas, adviceArea] : areas;
 }
 
 /**
@@ -68,9 +90,24 @@ interface AreaStripProps {
 }
 
 /**
+ * What an area's count says to a screen reader: its open alerts, or for the Advice area its recommendations.
+ *
+ * @param area - The area's id.
+ * @param word - Its state in a word, such as `critical`.
+ * @param count - Its count.
+ * @returns For example `critical, 3 open alerts` or `5 recommendations`.
+ */
+function countWords(area: string, word: string, count: number): string {
+  return area === adviceArea.id
+    ? `${count} ${count === 1 ? "recommendation" : "recommendations"}`
+    : `${word}, ${count} open ${count === 1 ? "alert" : "alerts"}`;
+}
+
+/**
  * The strip of a thing's areas (ADR 0058): Now first, then the rest worst first as the server ranks them, each with
  * its state and how many open alerts belong to it, said in words for screen readers too. The open area is marked;
- * areas only Advanced shows carry `advanced-only`. Every link keeps the range and the environment.
+ * areas only Advanced shows carry `advanced-only`. Every link keeps the range and the environment. The Advice area
+ * (ADR 0067) shows when the summary lists it, or while it is open, with a blue dot and how many recommendations it holds.
  *
  * @param props - The areas, the open one, the summary, and where each area is.
  */
@@ -79,7 +116,7 @@ export function AreaStrip({ areas, open, summary, pathOf }: AreaStripProps) {
   const describedBy = useId();
   const states = new Map(summary?.areas.map((state) => [state.area, state]) ?? []);
   const rank = new Map(summary?.areas.map((state, index) => [state.area, index]) ?? []);
-  const ordered = [...areas].sort(
+  const ordered = [...withAdvice(areas, summary, open)].sort(
     (a, b) =>
       Number(b.id === "now") - Number(a.id === "now") ||
       (rank.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (rank.get(b.id) ?? Number.MAX_SAFE_INTEGER) ||
@@ -91,7 +128,8 @@ export function AreaStrip({ areas, open, summary, pathOf }: AreaStripProps) {
       <ul>
         {ordered.map((area) => {
           const state = states.get(area.id);
-          const words = state ? healthWords[state.health] : null;
+          // Advice is a recommendation, blue whatever the server calls its health (ADR 0061).
+          const words = state ? (area.id === adviceArea.id ? healthWords.Advice : healthWords[state.health]) : null;
           const marked = area.id === open;
           const description = `${describedBy}-${area.id}`;
 
@@ -115,7 +153,7 @@ export function AreaStrip({ areas, open, summary, pathOf }: AreaStripProps) {
               </Link>
               {state && state.alerts > 0 && (
                 <span id={description} className="visually-hidden">
-                  {`${words?.word ?? ""}, ${state.alerts} open ${state.alerts === 1 ? "alert" : "alerts"}`}
+                  {countWords(area.id, words?.word ?? "", state.alerts)}
                 </span>
               )}
             </li>

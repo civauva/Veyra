@@ -17,6 +17,7 @@ import { AreaStrip, keepView, openArea } from "../things/ThingParts";
 import { JobHero } from "./JobHero";
 import { useThingSummary } from "../things/useThingSummary";
 import { jobAreas } from "./jobAreas";
+import { ThingAdvice } from "../advice/ThingAdvice";
 import { JobAlerts } from "./JobAlerts";
 import { RunDots } from "./RunDots";
 
@@ -139,6 +140,8 @@ export function JobScreen() {
             ))}
           </ul>
         ))}
+      {/* What could be better on the job, from the Advice list (ADR 0067). */}
+      {area.id === "advice" && <ThingAdvice thing={`job:${job.environment ?? ""}:${id}`} name={job.name} />}
     </main>
   );
 }

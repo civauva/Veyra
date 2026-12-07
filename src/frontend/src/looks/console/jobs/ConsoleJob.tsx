@@ -21,6 +21,7 @@ import { JobHero } from "../../../jobs/JobHero";
 import { useThingSummary } from "../../../things/useThingSummary";
 import { jobAreas } from "../../../jobs/jobAreas";
 import { JobAlerts } from "../../../jobs/JobAlerts";
+import { ThingAdvice } from "../../../advice/ThingAdvice";
 import { RunDots } from "../../../jobs/RunDots";
 import { DataTable, type TableColumn } from "../../../ui/instruments";
 import { useHashPulse } from "../../../ui/useHashPulse";
@@ -167,6 +168,9 @@ export function ConsoleJob() {
           <RunPanel job={job} run={chosen} />
         </div>
       )}
+
+      {/* What could be better on the job, from the Advice list (ADR 0067). */}
+      {area.id === "advice" && <ThingAdvice thing={`job:${job.environment ?? ""}:${id}`} name={job.name} />}
     </main>
   );
 }

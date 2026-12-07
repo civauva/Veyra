@@ -4,8 +4,10 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Veyra.Core;
+using Veyra.Core.Advice;
 using Veyra.Core.Agents;
 using Veyra.Core.Alerts;
 using Veyra.Core.Audit;
@@ -19,6 +21,7 @@ using Veyra.Core.Settings;
 using Veyra.Core.Telemetry;
 using Veyra.Core.Topology;
 using Veyra.Core.Uptime;
+using Veyra.Query.Advice;
 using Veyra.Query.Backups;
 using Veyra.Query.Blocking;
 using Veyra.Query.City;
@@ -97,6 +100,17 @@ public static class QueryServiceCollectionExtensions
         services.AddSingleton<PermissionsViewBuilder>();
         services.AddSingleton<BackupsViewBuilder>();
         services.AddSingleton<ServerOverviewBuilder>();
+
+        // The advice sweep (ADR 0067): every 15 minutes it reads the SQL Servers' findings and tuning advice with the
+        // builders above and hands them to the Alerting module, which stores them for the Advice list.
+        services.AddSingleton<IServerAdviceReader, ServerAdviceReader>();
+        services.AddSingleton(provider => new AdviceSweepRun(
+            provider.GetRequiredService<IMetricSearch>(),
+            provider.GetRequiredService<IServerAdviceReader>(),
+            provider.GetRequiredService<IFindingWriter>(),
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ILogger<AdviceSweepRun>>()));
+        services.AddHostedService<AdviceSweep>();
         services.AddSingleton<ServiceListBuilder>();
         services.AddSingleton<HostListBuilder>();
         services.AddSingleton<DatabaseListBuilder>();
@@ -272,7 +286,8 @@ public static class QueryServiceCollectionExtensions
             provider.GetRequiredService<JobsBuilder>(),
             provider.GetRequiredService<TimeProvider>(),
             provider.GetRequiredService<IOptionsMonitor<QueryOptions>>(),
-            provider.GetService<IUptimeHealth>()));
+            provider.GetService<IUptimeHealth>(),
+            provider.GetService<IAdviceCounts>()));
         services.AddTransient(provider => new ThingsController(
             provider.GetRequiredService<ThingReader>(),
             provider.GetRequiredService<ICallerAccess>(),

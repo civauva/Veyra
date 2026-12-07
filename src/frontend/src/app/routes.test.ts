@@ -104,7 +104,7 @@ describe.each(lookList.map((look) => [look.id, look] as const))("the %s look", (
   it("navFor_PersonWithFewAreas_ListsOnlyTheirAreas", () => {
     const shown = shownRoutes(navFor(look, sessionWith("Viewer", supportAccess)));
 
-    expect([...shown].sort()).toEqual(["alerts", "home", "incidents", "issues", "logs"]);
+    expect([...shown].sort()).toEqual(["advice", "alerts", "home", "incidents", "issues", "logs"]);
   });
 
   it("navFor_PersonInNoTeam_HasNoMenu", () => {
@@ -154,7 +154,7 @@ describe("the Console look's menu", () => {
         .map((item) => [item.label, item.section.map((route) => route.id)]),
     );
 
-    expect(sections.Overview).toEqual(["incidents", "alerts", "issues"]);
+    expect(sections.Overview).toEqual(["incidents", "alerts", "issues", "advice"]);
     expect(sections.Explore).toEqual(["logs", "traces", "metrics"]);
     expect(sections.Settings).toEqual(["settings", "integrations", "keys", "users", "notifications", "audit"]);
   });
@@ -192,6 +192,7 @@ describe("the Forecast look's menu", () => {
           "Incidents /incidents",
           "Issues /issues",
           "Alerts /alerts",
+          "Advice /advice",
         ],
       },
       {

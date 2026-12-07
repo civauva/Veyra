@@ -32,6 +32,7 @@ import "./metrics.css";
 import { IgnoredHere } from "../alerts/IgnoredHere";
 import { WatchingChecks } from "../uptime/WatchingChecks";
 import { keepView, openArea } from "../things/ThingParts";
+import { ThingAdvice } from "../advice/ThingAdvice";
 import type { HeroAction, HeroFact } from "../things/ThingHero";
 import { termText } from "../logs/queryText";
 import { routesPick } from "./routeAddress";
@@ -107,7 +108,6 @@ export function ServiceScreen() {
           <OwnPageOnly>
             <ServiceHead
               service={service}
-              environment={environment}
               thing={thing}
               open={area.id}
               facts={data ? serviceFacts(data) : []}
@@ -158,6 +158,8 @@ export function ServiceScreen() {
         {area.id === "dependencies" && (
           <DependenciesPanel id={`service:${environment ?? ""}:${service}`} name={service} environment={environment} />
         )}
+        {/* What could be better on the service, from the Advice list (ADR 0067). */}
+        {area.id === "advice" && <ThingAdvice thing={thing.id} name={service} />}
         {/* The uptime checks that test the service from outside, as its visitors reach it (VEY-150). */}
         {area.id === "checks" && (
           <WatchingChecks watches={{ kind: "service", name: service }} environment={environment} />

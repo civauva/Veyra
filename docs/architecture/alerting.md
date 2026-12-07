@@ -335,6 +335,30 @@ Editors resolve, ignore, and reopen issues. A resolved issue seen again opens as
 back in; an ignored one stays ignored. Errors per hour are kept 30 days, and an issue not seen for 90 days is deleted.
 "Clear all telemetry" deletes the issues.
 
+## Advice
+
+Advice is never sent (ADR 0061), so it has one place to be read (ADR 0067): the **Advice** screen, beside Incidents,
+Alerts, and Issues, and an **Advice** area on each thing's page that has any, counted in its area strip. It gathers:
+
+| Source | Where it comes from | Impact |
+| --- | --- | --- |
+| Alert | open alerts at the Advice level | none |
+| N+1 | the N+1 findings of ADR 0039, while found | none |
+| SQL Server | a server's findings: server, configuration, security, storage, indexes | none |
+| Tuning | a server's tuning advice of ADR 0044 over the last 24 hours | its share of the server's statement time |
+
+SQL Server findings and tuning advice are worked out when a server's page is read; to list them, an **advice sweep**
+works them out every 15 minutes, at most 20 servers a run, never-read and longest unread first, and keeps them in
+`alerting.finding` with when each was first and last seen, when it went, and when it came back. A finding is kept
+90 days after it went. A finding's key leaves out the figures in its title, so a figure that moves keeps the same
+finding. Live findings are momentary and stay on the Live area. So a finding shows on the list up to 15 minutes after
+its page shows it.
+
+The list is one read on the server, filtered by the person's areas and scope (ADR 0047): Alerts for alert rows,
+Traces for N+1, Databases for SQL Server and tuning. It sorts by severity (a finding's warning before advice), then
+impact, then newest. Simple shows how many there are, on which things, and the top three; Advanced shows every row
+with its fix and script.
+
 ## Notifications
 
 Administrators add channels on the Notifications screen. A channel is a **webhook** (an HTTP POST of JSON) or an

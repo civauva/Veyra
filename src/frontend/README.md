@@ -16,6 +16,7 @@ that `Veyra.Api` serves from the same container; the app talks to the backend on
 | `/traces/:traceId?at=…`              | Viewer                                       | One trace: waterfall with the critical path, the selected span, the trace's logs                                 |
 | `/alerts`                            | Viewer                                       | Alerts: 30 or 90 days of history, a weather log, filters, and the built-in rules                                 |
 | `/alerts/:id`                        | Viewer                                       | One alert: its rule's chart, timeline with notifications, errors, disks, or routes                               |
+| `/advice`                            | Viewer                                       | Advice: advice alerts, N+1, SQL Server findings, and tuning advice, per thing; filters in the address            |
 | `/metrics`                           | Viewer                                       | Metrics overview: a card per host and service, and the metric browser                                            |
 | `/metrics/hosts/:host`               | Viewer                                       | One host: CPU, memory, disks with when they fill, network, disk I/O, load                                        |
 | `/metrics/databases/:engine/:server` | Viewer                                       | One database server: blocking, deadlocks, waits, databases, jobs, queries now                                    |
