@@ -54,8 +54,7 @@ export function HomeWall({ snapshot }: HomeWallProps) {
             </div>
             {summary && (
               <span className="lg-count">
-                {summary.total} {summary.total === 1 ? "alert" : "alerts"} · {summary.warnings}{" "}
-                {summary.warnings === 1 ? "warning" : "warnings"}
+                {summary.total} {summary.total === 1 ? "alert" : "alerts"} · {summary.criticals} critical
               </span>
             )}
           </div>

@@ -3,11 +3,11 @@ import { describe, expect, it } from "vitest";
 import type { AlertDetails, AlertRule } from "../api/types";
 import { catalogRuleIds, setRuleCatalog } from "./ruleCatalog";
 import { ruleGuidance } from "./ruleGuidance";
-import { integrityRule, openIntegrity, openWarning } from "./testAlerts";
+import { integrityRule, openIntegrity, openCritical } from "./testAlerts";
 
 /** An alert of a rule about a block, with the rest from a known alert. */
 function alertOf(rule: AlertRule, kind: AlertDetails["block"]["kind"], name: string, part: string | null) {
-  return { ...openWarning, rule, block: { kind, name, part, id: `${kind}:production/${name}` } };
+  return { ...openCritical, rule, block: { kind, name, part, id: `${kind}:production/${name}` } };
 }
 
 const builtIn: [AlertRule, AlertDetails["block"]["kind"], string, string | null][] = [

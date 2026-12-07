@@ -18,7 +18,7 @@ vi.mock("../api/client", async (importOriginal) => {
 /** The shop with Shop burning twice and the way of orders-api's alert, as the server answers a path (ADR 0052). */
 const burning: Topology = {
   ...shopTopology,
-  groups: shopTopology.groups.map((group) => (group.id === "sys-1" ? { ...group, warnings: 2, cautions: 1 } : group)),
+  groups: shopTopology.groups.map((group) => (group.id === "sys-1" ? { ...group, criticals: 2, warnings: 1 } : group)),
 };
 
 /** An open alert as the home snapshot lists it. */
@@ -32,8 +32,8 @@ function alert(n: number, block: string, severity: HomeAlert["severity"]): HomeA
 function renderInShell() {
   const snapshot = {
     alerts: [
-      alert(1, "service:production/orders-api", "Warning"),
-      alert(2, "service:production/catalog-api", "Caution"),
+      alert(1, "service:production/orders-api", "Critical"),
+      alert(2, "service:production/catalog-api", "Warning"),
     ],
   } as unknown as HomeSnapshot;
   const shell = {
@@ -70,7 +70,7 @@ describe("TopologyMap parity with the city (ADR 0052)", () => {
     await screen.findByRole("button", { name: /^orders-api,/ });
     const numbers = [...container.querySelectorAll(".topo-number")].map((one) => one.textContent);
     expect(numbers).toEqual(expect.arrayContaining(["1", "2"]));
-    expect(container.querySelector(".topo-number.warning")?.textContent).toBe("1");
+    expect(container.querySelector(".topo-number.critical")?.textContent).toBe("1");
   });
 
   it("TopologyMap_FirstAlert_DrawsItsWayInRed", async () => {
@@ -90,6 +90,6 @@ describe("TopologyMap parity with the city (ADR 0052)", () => {
     await screen.findByRole("button", { name: /^orders-api,/ });
     const health = container.querySelector(".topo-frame-health");
     expect(health?.textContent).toBe(" · 2 on fire · 1 glowing");
-    expect(health).toHaveClass("warning");
+    expect(health).toHaveClass("critical");
   });
 });

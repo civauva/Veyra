@@ -19,14 +19,14 @@ public class IssueAlertsTests(PostgresFixture postgres)
     private readonly FakeExceptionRecords _records = new();
 
     [Fact]
-    public void Judge_NewRegressedOrOld_IsACautionAWarningOrNothing()
+    public void Judge_NewRegressedOrOld_IsAWarningOrNothing()
     {
         var issue = Issue(firstSeen: _noon.AddHours(-1));
+        var regressed = issue with { FirstSeen = _noon.AddDays(-9), RegressedAt = _noon.AddHours(-2) };
 
-        Assert.Equal(AlertSeverity.Caution, IssueRule.Judge(issue, _noon));
-        Assert.Equal(
-            AlertSeverity.Warning,
-            IssueRule.Judge(issue with { FirstSeen = _noon.AddDays(-9), RegressedAt = _noon.AddHours(-2) }, _noon));
+        Assert.Equal(AlertSeverity.Warning, IssueRule.Judge(issue, _noon));
+        Assert.Equal(AlertSeverity.Warning, IssueRule.Judge(regressed, _noon));
+        Assert.Equal((1, 2), (IssueRule.Measure(issue, _noon), IssueRule.Measure(regressed, _noon)));
         Assert.Null(IssueRule.Judge(issue with { FirstSeen = _noon.AddDays(-2) }, _noon));
         Assert.Null(IssueRule.Judge(issue with { State = IssueState.Resolved }, _noon));
         Assert.Null(IssueRule.Judge(issue with { State = IssueState.Ignored }, _noon));
@@ -47,7 +47,7 @@ public class IssueAlertsTests(PostgresFixture postgres)
         await Evaluator(database).EvaluateAsync(default);
 
         Assert.Equal(
-            (AlertSeverity.Caution, AlertBlockKind.Service, "payments-gateway", $"#{issue.Issue.Id} TimeoutException"),
+            (AlertSeverity.Warning, AlertBlockKind.Service, "payments-gateway", $"#{issue.Issue.Id} TimeoutException"),
             (open.Severity, open.Subject.Kind, open.Subject.Name, open.Subject.Part));
         Assert.Empty(await OpenAsync(database));
     }

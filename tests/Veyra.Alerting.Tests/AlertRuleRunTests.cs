@@ -85,7 +85,7 @@ public class AlertRuleRunTests(PostgresFixture postgres)
             AlertRules.ErrorRate,
             "production",
             AlertSubject.Service(service),
-            AlertSeverity.Caution,
+            AlertSeverity.Warning,
             0.02,
             0.02,
             0.01,

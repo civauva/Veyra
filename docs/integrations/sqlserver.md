@@ -596,44 +596,44 @@ units gets the same screen and rules.
 
 Each rule has a switch and its levels on the **Settings** screen, under Alert rules.
 
-| Rule | Caution | Warning | Clears |
-| --- | --- | --- | --- |
-| Blocking: sessions blocked for 5 minutes | 1 | 5 | none for 5 minutes |
-| Deadlocks in the last 15 minutes | 1 | 5 | none for 30 minutes |
-| Long query: the longest running query, per database | 5 min | 30 min | below caution for 5 minutes |
-| Backup age: time since the last full backup, per database | 26 h | 50 h | a new backup |
-| SQL Agent job: the last run failed, per job | failed | | the next run succeeds |
-| Head blocker: the longest any request has waited behind another session | 1 min | 5 min | nothing waits |
-| Open transaction: a session holding a transaction open without running anything | 10 min | 30 min | below caution |
-| Session filling tempdb: the largest share of tempdb one session holds | 25 % | 50 % | below caution |
-| Plan regression: times slower on the newest plan than the best, last hour | 3× | 10× | below caution |
-| Database not online, per database | | not online | online |
-| Log filling: share of the log in use, per database | 80 % | 95 % | below caution |
-| Virtual log files, per database | 1,000 | 10,000 | below caution |
-| Database volume space: share in use, per volume | 85 % | 95 % | below caution |
-| Log backup age, per database in full or bulk-logged recovery | 1 h | 4 h | a new log backup |
-| Broken log chain, per database | | a gap | a new full backup |
-| Integrity check age: since the last good CHECKDB, per database | 8 days | 15 days | a good check |
-| Damaged pages, per database | | 1 | repaired |
-| SQL Server CPU | 80 % | 95 % | below caution |
-| CPU taken by other processes | 25 % | 50 % | below caution |
-| Worker threads in use | 80 % | 95 % | below caution |
-| Memory grants waiting | 1 | 5 | none |
-| Machine low on memory, for 5 minutes in a row | | low | memory again |
-| Memory dump in the last day | | 1 | none for a day |
-| SQL Server Agent stopped | | stopped | running |
-| Restart in the last 15 minutes | | restarted | 15 minutes up |
-| Version out of support | | out of support | upgraded |
-| Job running long: times its usual duration, per job, after 5 minutes | 2× | 4× | it finishes |
-| Job did not run: 15 minutes after its scheduled time, per job | | late | it runs |
-| Severe error: severity 20 and above, or 823/824, in 15 minutes, but not a client's broken connection | | 1 | none for 15 minutes |
-| Memory error in 15 minutes | | 1 | none for 15 minutes |
-| Failed logins and permission checks in 15 minutes, but not the Veyra agent's own logins | 10 | 50 | below caution |
-| Replica not healthy, per replica | | not healthy | healthy |
-| Replica falling behind: log to send or redo, per database | 100 MB | 1 GB | below caution |
-| Database not synchronizing, per database | | not synchronizing | synchronizing |
-| Failover, per availability group | | in 15 minutes | 15 steady minutes |
-| Log shipping behind its threshold, per database | | behind | caught up |
+| Rule | Advice | Warning | Critical | Clears |
+| --- | --- | --- | --- | --- |
+| Blocking: sessions blocked for 5 minutes | | 1 | 5 | none for 5 minutes |
+| Deadlocks in the last 15 minutes | | 1 | | none for 30 minutes |
+| Long query: the longest running query, per database | 5 min | 30 min | | below advice for 5 minutes |
+| Backup age: time since the last full backup, per database | | 26 h | 50 h | a new backup |
+| SQL Agent job: the last run failed, per job | | failed | | the next run succeeds |
+| Head blocker: the longest any request has waited behind another session | | 1 min | 5 min | nothing waits |
+| Open transaction: a session holding a transaction open without running anything | | 10 min | 30 min | below warning |
+| Session filling tempdb: the largest share of tempdb one session holds | | 25 % | 50 % | below warning |
+| Plan regression: times slower on the newest plan than the best, last hour | | 3× | 10× | below warning |
+| Database not online, per database | | | not online | online |
+| Log filling: share of the log in use, per database | | 80 % | 95 % | below warning |
+| Virtual log files, per database | | 1,000 | 10,000 | below warning |
+| Database volume space: share in use, per volume | | 85 % | 95 % | below warning |
+| Log backup age, per database in full or bulk-logged recovery | | 1 h | 4 h | a new log backup |
+| Broken log chain, per database | | | a gap | a new full backup |
+| Integrity check age: since the last good CHECKDB, per database | | 8 days | 15 days | a good check |
+| Damaged pages, per database | | | 1 | repaired |
+| SQL Server CPU | | 80 % | 95 % | below warning |
+| CPU taken by other processes | | 25 % | 50 % | below warning |
+| Worker threads in use | | 80 % | 95 % | below warning |
+| Memory grants waiting | | 1 | 5 | none |
+| Machine low on memory, for 5 minutes in a row | | | low | memory again |
+| Memory dump in the last day | | | 1 | none for a day |
+| SQL Server Agent stopped | | | stopped | running |
+| Restart in the last 15 minutes | | | restarted | 15 minutes up |
+| Version out of support | | | out of support | upgraded |
+| Job running long: times its usual duration, per job, after 5 minutes | | 2× | 4× | it finishes |
+| Job did not run: 15 minutes after its scheduled time, per job | | | late | it runs |
+| Severe error: severity 20 and above, or 823/824, in 15 minutes, but not a client's broken connection | | | 1 | none for 15 minutes |
+| Memory error in 15 minutes | | | 1 | none for 15 minutes |
+| Failed logins and permission checks in 15 minutes, but not the Veyra agent's own logins | | 10 | 50 | below warning |
+| Replica not healthy, per replica | | | not healthy | healthy |
+| Replica falling behind: log to send or redo, per database | | 100 MB | 1 GB | below warning |
+| Database not synchronizing, per database | | | not synchronizing | synchronizing |
+| Failover, per availability group | | | in 15 minutes | 15 steady minutes |
+| Log shipping behind its threshold, per database | | | behind | caught up |
 
 A client's connection that closed or broke while it logged in or sent a request (errors 4014, 17830, 17832, 17835,
 and 17836) is severity 20 too, but says nothing of the server: usually the client gave up or timed out. The severe

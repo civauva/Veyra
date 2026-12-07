@@ -43,8 +43,12 @@
   background: var(--panel);
 }
 
-.incidents-list li.warning {
+.incidents-list li.critical {
   border-left-color: var(--error-fg);
+}
+
+.incidents-list li.advice {
+  border-left-color: var(--advice-fg);
 }
 
 .incidents-list a {

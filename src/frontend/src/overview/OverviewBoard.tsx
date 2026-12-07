@@ -402,7 +402,7 @@ function ApplicationsTile({ page, bodyRef }: ApplicationsTileProps) {
       title="Applications"
       to="/services"
       settled={page !== null}
-      help="Services worst first: warnings, cautions, silent ones, then the rest, with their requests, p95, and errors."
+      help="Services worst first: critical, warning, silent ones, then the rest, with their requests, p95, and errors."
       meta={page ? `${page.total} services` : undefined}
       foot={<Link to="/services">All services →</Link>}
       flush

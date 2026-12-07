@@ -70,7 +70,7 @@ public class BlockScopeEndpointTests(PostgresFixture postgres)
         Assert.Equal(_checkout, Distinct(home, "blocks", "name"));
 
         var overview = await GetAsync(member, "/api/v1/overview");
-        Assert.Equal(1, overview.GetProperty("figures").GetProperty("openAlerts").GetProperty("warning").GetInt32());
+        Assert.Equal(1, overview.GetProperty("figures").GetProperty("openAlerts").GetProperty("critical").GetInt32());
         Assert.Equal(JsonValueKind.Null, overview.GetProperty("ingestion").ValueKind);
     }
 
@@ -134,7 +134,7 @@ public class BlockScopeEndpointTests(PostgresFixture postgres)
         Assert.Equal(
             2,
             (await GetAsync(admin, "/api/v1/overview")).GetProperty("figures").GetProperty("openAlerts")
-                .GetProperty("warning").GetInt32());
+                .GetProperty("critical").GetInt32());
 
         using var flow = await admin.GetAsync(new Uri("/api/v1/data-flow", UriKind.Relative));
         Assert.Equal(HttpStatusCode.OK, flow.StatusCode);
@@ -224,7 +224,7 @@ public class BlockScopeEndpointTests(PostgresFixture postgres)
                 AlertRules.ErrorRate,
                 "production",
                 AlertSubject.Service("ledger"),
-                AlertSeverity.Warning,
+                AlertSeverity.Critical,
                 0.75,
                 0.75,
                 0.05,
@@ -239,7 +239,7 @@ public class BlockScopeEndpointTests(PostgresFixture postgres)
                 AlertRules.DiskSpace,
                 "production",
                 AlertSubject.Host("web-01", "/"),
-                AlertSeverity.Caution,
+                AlertSeverity.Warning,
                 0.91,
                 0.91,
                 0.9,
@@ -264,8 +264,8 @@ public class BlockScopeEndpointTests(PostgresFixture postgres)
             Assert.Equal(diskOpened, seen.GetProperty("openedAt").GetDateTimeOffset(), TimeSpan.FromMilliseconds(1));
         }
 
-        Assert.Equal("Caution", listed.GetProperty("severity").GetString());
-        Assert.Equal("Caution", summary.GetProperty("health").GetString());
+        Assert.Equal("Warning", listed.GetProperty("severity").GetString());
+        Assert.Equal("Warning", summary.GetProperty("health").GetString());
     }
 
     [Fact]
@@ -374,7 +374,7 @@ public class BlockScopeEndpointTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.NotFound, stagingBilling.StatusCode);
     }
 
-    // The same two services, hosts, and logs in staging, without traces, and a warning on each service.
+    // The same two services, hosts, and logs in staging, without traces, and a critical alert on each service.
     private static async Task SeedStagingAsync(VeyraApiFactory factory)
     {
         var now = DateTimeOffset.UtcNow;
@@ -399,7 +399,7 @@ public class BlockScopeEndpointTests(PostgresFixture postgres)
                     AlertRules.ErrorRate,
                     "staging",
                     AlertSubject.Service(service),
-                    AlertSeverity.Warning,
+                    AlertSeverity.Critical,
                     0.75,
                     0.75,
                     0.05,
@@ -591,7 +591,7 @@ public class BlockScopeEndpointTests(PostgresFixture postgres)
     }
 
     // Two services in production, each on its own host, each with logs, errors, a trace, a job, request metrics, an
-    // open warning, and a SQL Server; and a log of a third service sent from the first host.
+    // open critical, and a SQL Server; and a log of a third service sent from the first host.
     private static async Task SeedAsync(VeyraApiFactory factory)
     {
         var now = DateTimeOffset.UtcNow;
@@ -621,7 +621,7 @@ public class BlockScopeEndpointTests(PostgresFixture postgres)
                     AlertRules.ErrorRate,
                     "production",
                     AlertSubject.Service(service),
-                    AlertSeverity.Warning,
+                    AlertSeverity.Critical,
                     0.75,
                     0.75,
                     0.05,

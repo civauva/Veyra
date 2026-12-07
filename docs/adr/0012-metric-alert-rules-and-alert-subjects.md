@@ -1,7 +1,7 @@
 # 0012. Metric alert rules, alerts on hosts, and alert history
 
 Date: 2026-11-10
-Status: Accepted
+Status: Accepted; its two levels, Caution and Warning, superseded by [0061](0061-alert-levels.md)
 
 ## Context
 

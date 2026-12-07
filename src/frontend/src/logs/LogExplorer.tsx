@@ -14,6 +14,8 @@ import { defaultFilters, filtersFromUrl, filtersToUrl, type LogFilters } from ".
 import { LogList } from "./LogList";
 import { severityLabels } from "./SeverityBadge";
 import { useLogSearch } from "./useLogSearch";
+import { narrowHref } from "./queryRefusal";
+import { QueryRefused } from "./QueryRefused";
 import "./logs.css";
 import { useViewMode } from "../ui/ViewToggle";
 
@@ -137,10 +139,20 @@ export function LogExplorer() {
           sliceHref={(window) => `${pathname}?${filtersToUrl({ ...filters, window, around: null })}`}
         />
 
-        {search.error && (
-          <p className="explorer-error" role="alert">
-            {search.error}
-          </p>
+        {search.refusal ? (
+          <div className="explorer-error-wrap">
+            <QueryRefused
+              refusal={search.refusal}
+              narrowHref={narrowHref(search.refusal.rangeSeconds, search.to, pathname, searchParams)}
+              buttonClass="button"
+            />
+          </div>
+        ) : (
+          search.error && (
+            <p className="explorer-error" role="alert">
+              {search.error}
+            </p>
+          )
         )}
 
         {!search.loading && !search.error && search.items.length === 0 ? (

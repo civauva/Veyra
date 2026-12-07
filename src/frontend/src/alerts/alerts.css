@@ -1,7 +1,7 @@
 /*
  * The Alerts screen (VEY-21 mockups): a hero with counts, a month of weather, the list of alerts, and the built-in
  * rules. It lives in a weather scene from home/home.css, so colours come from the scene variables and work in both
- * themes. Red is warning, amber is caution.
+ * themes. Red is critical, amber is warning, blue is advice (ADR 0061).
  */
 
 /* ---- Hero ---- */
@@ -84,12 +84,16 @@
   display: none;
 }
 
-.legend-day-warning::before {
+.legend-day-critical::before {
   background: color-mix(in srgb, var(--fc-red) 60%, transparent);
 }
 
-.legend-day-caution::before {
+.legend-day-warning::before {
   background: color-mix(in srgb, var(--fc-amber) 55%, transparent);
+}
+
+.legend-day-advice::before {
+  background: color-mix(in srgb, var(--advice-fg) 50%, transparent);
 }
 
 /* ---- List and filters ---- */
@@ -251,14 +255,19 @@
   border-color: currentColor;
 }
 
-.alert-line.open.w {
+.alert-line.open.critical {
   border-color: color-mix(in srgb, var(--fc-red) 55%, transparent);
   background: color-mix(in srgb, var(--fc-red) 15%, transparent);
 }
 
-.alert-line.open.c {
+.alert-line.open.warning {
   border-color: color-mix(in srgb, var(--fc-amber) 55%, transparent);
   background: color-mix(in srgb, var(--fc-amber) 13%, transparent);
+}
+
+.alert-line.open.advice {
+  border-color: color-mix(in srgb, var(--advice-fg) 50%, transparent);
+  background: var(--advice-bg);
 }
 
 .alert-line-what b {
@@ -331,11 +340,11 @@
   border-radius: 4px;
 }
 
-.alert-line-span i.w {
+.alert-line-span i.critical {
   background: var(--fc-red);
 }
 
-.alert-line-span i.c {
+.alert-line-span i.warning {
   background: var(--fc-amber);
 }
 
@@ -343,8 +352,16 @@
   box-shadow: 0 0 10px color-mix(in srgb, var(--fc-red) 70%, transparent);
 }
 
-.alert-line-span i.c.live {
+.alert-line-span i.warning.live {
   box-shadow: 0 0 10px color-mix(in srgb, var(--fc-amber) 70%, transparent);
+}
+
+.alert-line-span i.advice {
+  background: var(--advice-fg);
+}
+
+.alert-line-span i.advice.live {
+  box-shadow: 0 0 10px color-mix(in srgb, var(--advice-fg) 70%, transparent);
 }
 
 .alert-line-go {
@@ -439,12 +456,17 @@
   opacity: 0.85;
 }
 
-.built-in-rule .caution {
-  color: var(--fc-amber);
+.built-in-rule .advice {
+  color: var(--advice-fg);
   font-weight: 600;
 }
 
 .built-in-rule .warning {
+  color: var(--fc-amber);
+  font-weight: 600;
+}
+
+.built-in-rule .critical {
   color: var(--fc-red-strong);
   font-weight: 600;
 }
@@ -556,4 +578,27 @@
   border-radius: 4px;
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* ---- The level filter's dots (ADR 0061): red critical, amber warning, blue advice ---- */
+
+.level-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  vertical-align: 0;
+}
+
+.level-dot.critical {
+  background: var(--fc-red);
+}
+
+.level-dot.warning {
+  background: var(--fc-amber);
+}
+
+.level-dot.advice {
+  background: var(--advice-fg);
 }

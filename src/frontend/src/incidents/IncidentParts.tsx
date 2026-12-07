@@ -26,8 +26,8 @@ import "./incidents.css";
 
 /** A health's dot tone and its words for screen readers. */
 const healthTone: Record<BlockHealth, { tone: string; word: string }> = {
-  Warning: { tone: "bad", word: "warning" },
-  Caution: { tone: "warn", word: "caution" },
+  Critical: { tone: "bad", word: "critical" },
+  Warning: { tone: "warn", word: "warning" },
   Ok: { tone: "ok", word: "resolved" },
   Unknown: { tone: "", word: "no state" },
 };
@@ -106,7 +106,7 @@ export function IncidentRow({
   onAcknowledge,
 }: IncidentRowProps) {
   const ongoing = incident.state !== "resolved";
-  const tone = !ongoing ? "ok" : incident.severity === "Warning" ? "bad" : "warn";
+  const tone = !ongoing ? "ok" : incident.severity === "Critical" ? "bad" : "warn";
   const open = formatDuration(openSeconds * 1000);
   const cause = summary?.things[0];
 
@@ -255,14 +255,14 @@ export function IncidentNow({ summary, context }: IncidentNowProps) {
   const [params] = useSearchParams();
   const cause = summary.things[0];
   const lines = togetherLines(summary, context);
-  const tone = summary.state === "resolved" ? "ok" : summary.health === "Warning" ? "bad" : "warn";
+  const tone = summary.state === "resolved" ? "ok" : summary.health === "Critical" ? "bad" : "warn";
   const titleId = useId();
 
   return (
     <section className={`inc-now ${tone}`} aria-labelledby={titleId}>
       <header className="inc-now-head">
         <span className={`inc-chip ${tone}`}>
-          {summary.state === "resolved" ? "Resolved" : summary.health === "Warning" ? "Critical" : "Caution"}
+          {summary.state === "resolved" ? "Resolved" : summary.health === "Critical" ? "Critical" : "Warning"}
         </span>
         <h2 id={titleId}>{cause ? `${cause.label} is the likely cause` : "What happens"}</h2>
         <HelpTip label="the likely cause">

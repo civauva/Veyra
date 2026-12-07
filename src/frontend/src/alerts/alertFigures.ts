@@ -1,8 +1,9 @@
-import type { AlertBlock, AlertDetails } from "../api/types";
+import type { AlertBlock, AlertDetails, AlertSeverity } from "../api/types";
 import { formatBytes, severityWord } from "../home/homeFormat";
 import { formatClock } from "../logs/format";
 import { shortDate } from "../time/zone";
-import { atMoment, formatDuration } from "./alertFormat";
+import { atMoment, formatDuration, otherThresholds } from "./alertFormat";
+import { levelTone } from "./alertLevels";
 import { flagWords, isCatalogRule, isFlagRule, type CatalogRuleId } from "./ruleCatalog";
 import {
   containerName,
@@ -32,7 +33,7 @@ export interface AlertFigure {
   detail: string;
   /** What it shows, for its question mark. */
   help: string;
-  /** The frame of the measure while the alert is open: red for a warning, amber for a caution. */
+  /** The frame of the measure while the alert is open: red when critical, amber at warning, none for advice. */
   tone?: "warn" | "bad";
   /** Whether only the Advanced view shows it; Simple keeps the state and how long (VEY-88). */
   advanced?: boolean;
@@ -47,13 +48,15 @@ export interface AlertFigure {
  */
 export function alertFigures(alert: AlertDetails): AlertFigure[] {
   const open = alert.resolvedAt === null;
-  const tone = open ? (alert.severity === "Warning" ? "bad" : "warn") : undefined;
-  const other = alert.severity === "Warning" ? alert.cautionThreshold : alert.warningThreshold;
+  const tone = open ? measureTone(alert.severity) : undefined;
+  const others = otherThresholds(alert).map(
+    ({ severity, threshold }) => `${severityWord(severity)} ${formatThreshold(alert.rule, threshold)}`,
+  );
   const threshold: AlertFigure = {
     advanced: true,
     label: "Threshold",
     value: formatMeasure(alert.rule, alert.threshold),
-    detail: `${severityWord(alert.severity)} · ${alert.severity === "Warning" ? "caution" : "warning"} ${formatThreshold(alert.rule, other)}`,
+    detail: [severityWord(alert.severity), ...others].join(" · "),
     help: `${ruleSentence(alert.rule, alert.severity, alert.threshold, alert.windowSeconds)} Admins change the levels on the Settings screen.`,
   };
 
@@ -130,14 +133,31 @@ export function alertFigures(alert: AlertDetails): AlertFigure[] {
  * An alert's state in a pill.
  *
  * @param alert - The alert.
- * @returns The words, and the tone: red for a warning, amber for a caution, grey once resolved or ignored.
+ * @returns The words, and the tone: red when critical, amber at warning, blue for advice, grey once resolved or ignored.
  */
-export function alertState(alert: AlertDetails): { words: string; tone: "bad" | "warn" | "off" } {
+export function alertState(alert: AlertDetails): { words: string; tone: "bad" | "warn" | "advice" | "off" } {
   if (alert.resolvedAt !== null) {
     return { words: alert.events.at(-1)?.kind === "Ignored" ? "Ignored" : "Resolved", tone: "off" };
   }
 
-  return { words: `${alert.severity} · open`, tone: alert.severity === "Warning" ? "bad" : "warn" };
+  return { words: `${alert.severity} · open`, tone: levelTone(alert.severity) };
+}
+
+/**
+ * The frame of an open alert's measure: Advice is a recommendation and leaves it unframed (ADR 0061).
+ *
+ * @param severity - The alert's level.
+ * @returns Red when critical, amber at warning, none for advice.
+ */
+function measureTone(severity: AlertSeverity): "bad" | "warn" | undefined {
+  switch (severity) {
+    case "Critical":
+      return "bad";
+    case "Warning":
+      return "warn";
+    case "Advice":
+      return undefined;
+  }
 }
 
 /**

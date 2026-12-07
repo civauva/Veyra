@@ -7,8 +7,8 @@ namespace Veyra.Query.Settings;
 
 /// <summary>
 /// The Query module's settings on the Settings screen: how many rows one request may ask for, when the resource
-/// lists call something silent, how many live streams an instance serves, and how long a log export may run (ADR
-/// 0017, ADR 0022, ADR 0024).
+/// lists call something silent, how many live streams an instance serves, how long a log export may run, and how many
+/// records a log query may check one by one (ADR 0017, ADR 0022, ADR 0024, ADR 0060).
 /// </summary>
 /// <param name="rules">The rules <see cref="QueryOptions"/> must meet.</param>
 internal sealed class QuerySettings(IEnumerable<IValidateOptions<QueryOptions>> rules)
@@ -92,6 +92,22 @@ internal sealed class QuerySettings(IEnumerable<IValidateOptions<QueryOptions>> 
         {
             Unit = "records",
             Minimum = 1,
+            Maximum = 10_000_000,
+            Advanced = true,
+        },
+        new(
+            $"{VeyraOptionNames.Query}:{nameof(QueryOptions.MaxCheckedRecords)}",
+            SettingSection.Advanced,
+            "Log queries",
+            "Records a query may check at most",
+            "A log query's NOT, !=, comparisons, and wildcards are tested on each record its other terms find. A query "
+            + "that would test more records than this is refused with a hint, such as a shorter range or a property "
+            + "to index, instead of running slowly. 150,000 records take about a quarter of a second.",
+            SettingKind.WholeNumber,
+            _defaults.MaxCheckedRecords.ToString(CultureInfo.InvariantCulture))
+        {
+            Unit = "records",
+            Minimum = 1_000,
             Maximum = 10_000_000,
             Advanced = true,
         },

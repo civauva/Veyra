@@ -3,7 +3,7 @@ using Veyra.Query.Home;
 namespace Veyra.Query.Resources;
 
 /// <summary>
-/// The health chips of a resource list (ADR 0022): <c>ok</c>, <c>caution</c>, <c>warning</c>, <c>unknown</c>, and
+/// The health chips of a resource list (ADR 0022): <c>ok</c>, <c>warning</c>, <c>critical</c>, <c>unknown</c>, and
 /// <c>silent</c>. An item is kept when it matches any chip chosen; without chips, every item is.
 /// </summary>
 internal sealed class ResourceHealthFilter

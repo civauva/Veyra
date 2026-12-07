@@ -124,11 +124,11 @@ public class HomeSnapshotBuilderTests
     }
 
     [Fact]
-    public async Task BuildAsync_AnyWarning_IsStormOverServicesWithWarningsNumberedFirst()
+    public async Task BuildAsync_AnyCritical_IsStormOverServicesWithCriticalsNumberedFirst()
     {
         _rates.ByWindow[_fiveMinutes] = [Rate("billing-worker"), Rate("payments-gateway"), Rate("orders")];
-        _alerts.Alerts.Add(Alert("billing-worker", AlertSeverity.Caution, _now.AddHours(-2)));
-        _alerts.Alerts.Add(Alert("payments-gateway", AlertSeverity.Warning, _now.AddMinutes(-36)));
+        _alerts.Alerts.Add(Alert("billing-worker", AlertSeverity.Warning, _now.AddHours(-2)));
+        _alerts.Alerts.Add(Alert("payments-gateway", AlertSeverity.Critical, _now.AddMinutes(-36)));
 
         var home = await Builder().BuildAsync(null, ReadScope.Everything, CancellationToken.None);
 
@@ -142,10 +142,10 @@ public class HomeSnapshotBuilderTests
     }
 
     [Fact]
-    public async Task BuildAsync_CautionsOnly_IsShowers()
+    public async Task BuildAsync_WarningsOnly_IsShowers()
     {
         _rates.ByWindow[_fiveMinutes] = [Rate("orders")];
-        _alerts.Alerts.Add(Alert("orders", AlertSeverity.Caution, _now.AddMinutes(-10)));
+        _alerts.Alerts.Add(Alert("orders", AlertSeverity.Warning, _now.AddMinutes(-10)));
 
         var home = await Builder().BuildAsync(null, ReadScope.Everything, CancellationToken.None);
 
@@ -155,8 +155,8 @@ public class HomeSnapshotBuilderTests
     [Fact]
     public async Task BuildAsync_SameSeverity_OlderAlertComesFirst()
     {
-        _alerts.Alerts.Add(Alert("newer", AlertSeverity.Warning, _now.AddMinutes(-5)));
-        _alerts.Alerts.Add(Alert("older", AlertSeverity.Warning, _now.AddMinutes(-50)));
+        _alerts.Alerts.Add(Alert("newer", AlertSeverity.Critical, _now.AddMinutes(-5)));
+        _alerts.Alerts.Add(Alert("older", AlertSeverity.Critical, _now.AddMinutes(-50)));
 
         var home = await Builder().BuildAsync(null, ReadScope.Everything, CancellationToken.None);
 
@@ -168,7 +168,7 @@ public class HomeSnapshotBuilderTests
     {
         // Half of the records are errors, but no rule has raised an alert yet, so the block is not lit (ADR 0007).
         _rates.ByWindow[_fiveMinutes] = [new ServiceLogRate("production", "orders", 100, 50), Rate("payments")];
-        var alert = Alert("payments", AlertSeverity.Warning, _now.AddMinutes(-3));
+        var alert = Alert("payments", AlertSeverity.Critical, _now.AddMinutes(-3));
         _alerts.Alerts.Add(alert);
 
         var home = await Builder().BuildAsync(null, ReadScope.Everything, CancellationToken.None);
@@ -179,7 +179,7 @@ public class HomeSnapshotBuilderTests
         Assert.Equal(0.5, orders.ErrorRatio);
         Assert.Equal(100, orders.Records);
         Assert.Equal(50, orders.Errors);
-        Assert.Equal(BlockHealth.Warning, payments.Health);
+        Assert.Equal(BlockHealth.Critical, payments.Health);
         Assert.Equal([alert.Id], payments.AlertIds);
         Assert.Equal("service", payments.Kind);
         Assert.Equal("service:production/payments", payments.Id);
@@ -189,7 +189,7 @@ public class HomeSnapshotBuilderTests
     public async Task BuildAsync_HostAlerts_LightOneHostBlockAfterTheServices()
     {
         _rates.ByWindow[_fiveMinutes] = [Rate("web-01")];
-        var root = Alert("web-01", AlertSeverity.Caution, _now.AddHours(-4)) with
+        var root = Alert("web-01", AlertSeverity.Warning, _now.AddHours(-4)) with
         {
             Rule = "disk-filling",
             Subject = AlertSubject.Host("web-01", "/"),
@@ -203,10 +203,10 @@ public class HomeSnapshotBuilderTests
         Assert.Equal([("service", "web-01"), ("host", "web-01")], home.Blocks.Select(block => (block.Kind, block.Name)));
         var host = home.Blocks[1];
         Assert.Equal("host:production/web-01", host.Id);
-        Assert.Equal(BlockHealth.Caution, host.Health);
+        Assert.Equal(BlockHealth.Warning, host.Health);
         Assert.Equal(new[] { root.Id, logs.Id }.Order(), host.AlertIds.Order());
         Assert.Equal(BlockHealth.Ok, home.Blocks[0].Health);
-        Assert.Equal(1, home.Counts.Caution);
+        Assert.Equal(1, home.Counts.Warning);
 
         var alert = home.Alerts[0];
         Assert.Equal(("host", "web-01", "/", (string?)null), (alert.Kind, alert.Name, alert.Part, alert.Service));
@@ -215,10 +215,10 @@ public class HomeSnapshotBuilderTests
     }
 
     [Fact]
-    public async Task BuildAsync_ServiceWarningAndHostCaution_IsAStormOverServices()
+    public async Task BuildAsync_ServiceCriticalAndHostWarning_IsAStormOverServices()
     {
-        _alerts.Alerts.Add(Alert("payments", AlertSeverity.Warning, _now.AddMinutes(-36)));
-        _alerts.Alerts.Add(Alert("web-01", AlertSeverity.Caution, _now.AddHours(-4)) with
+        _alerts.Alerts.Add(Alert("payments", AlertSeverity.Critical, _now.AddMinutes(-36)));
+        _alerts.Alerts.Add(Alert("web-01", AlertSeverity.Warning, _now.AddHours(-4)) with
         {
             Rule = "disk-filling",
             Subject = AlertSubject.Host("web-01", "/"),
@@ -235,7 +235,7 @@ public class HomeSnapshotBuilderTests
     public async Task BuildAsync_Blocks_IncludeServicesQuietNowAndSilentServicesWithAlerts()
     {
         _rates.ByWindow[_oneHour] = [Rate("quiet-now")];
-        _alerts.Alerts.Add(Alert("silent", AlertSeverity.Caution, _now.AddHours(-3)));
+        _alerts.Alerts.Add(Alert("silent", AlertSeverity.Warning, _now.AddHours(-3)));
 
         var home = await Builder().BuildAsync(null, ReadScope.Everything, CancellationToken.None);
 
@@ -263,8 +263,8 @@ public class HomeSnapshotBuilderTests
             new ServiceLogRate("staging", "orders", 100, 1),
             new ServiceLogRate(null, "legacy", 100, 0),
         ];
-        _alerts.Alerts.Add(Alert("orders", AlertSeverity.Warning, _now.AddMinutes(-3)));
-        _alerts.Alerts.Add(Alert("orders", AlertSeverity.Caution, _now.AddMinutes(-3)) with { Environment = "staging" });
+        _alerts.Alerts.Add(Alert("orders", AlertSeverity.Critical, _now.AddMinutes(-3)));
+        _alerts.Alerts.Add(Alert("orders", AlertSeverity.Warning, _now.AddMinutes(-3)) with { Environment = "staging" });
 
         var home = await Builder().BuildAsync("staging", ReadScope.Everything, CancellationToken.None);
 
@@ -285,8 +285,8 @@ public class HomeSnapshotBuilderTests
     [Fact]
     public async Task BuildAsync_Resolved_ListsTheLastDayNewestFirstAndNotAsOpen()
     {
-        _alerts.Alerts.Add(Alert("early", AlertSeverity.Warning, _now.AddHours(-6)) with { ResolvedAt = _now.AddHours(-5) });
-        _alerts.Alerts.Add(Alert("late", AlertSeverity.Caution, _now.AddHours(-2)) with { ResolvedAt = _now.AddHours(-1) });
+        _alerts.Alerts.Add(Alert("early", AlertSeverity.Critical, _now.AddHours(-6)) with { ResolvedAt = _now.AddHours(-5) });
+        _alerts.Alerts.Add(Alert("late", AlertSeverity.Warning, _now.AddHours(-2)) with { ResolvedAt = _now.AddHours(-1) });
 
         var home = await Builder().BuildAsync(null, ReadScope.Everything, CancellationToken.None);
 
@@ -408,9 +408,9 @@ public class HomeSnapshotBuilderTests
     [Fact]
     public async Task BuildAsync_AlertsOfAnOpenIncident_CarryTheIncidentAndEveryAlertItsThing()
     {
-        var orders = Alert("orders", AlertSeverity.Warning, _now.AddMinutes(-10));
-        var billing = Alert("billing", AlertSeverity.Caution, _now.AddMinutes(-8));
-        var alone = Alert("stock", AlertSeverity.Caution, _now.AddMinutes(-5)) with { Environment = null };
+        var orders = Alert("orders", AlertSeverity.Critical, _now.AddMinutes(-10));
+        var billing = Alert("billing", AlertSeverity.Warning, _now.AddMinutes(-8));
+        var alone = Alert("stock", AlertSeverity.Warning, _now.AddMinutes(-5)) with { Environment = null };
         var incident = Guid.CreateVersion7();
         _alerts.Alerts.AddRange([orders, billing, alone]);
         var incidents = new FakeIncidentMembers(new Dictionary<Guid, Guid> { [orders.Id] = incident, [billing.Id] = incident });
@@ -447,7 +447,7 @@ public class HomeSnapshotBuilderTests
         Severity: severity,
         Value: 0.1,
         Peak: 0.2,
-        Threshold: severity == AlertSeverity.Warning ? 0.05 : 0.01,
+        Threshold: severity == AlertSeverity.Critical ? 0.05 : 0.01,
         Window: TimeSpan.FromMinutes(5),
         OpenedAt: openedAt,
         UpdatedAt: _now,

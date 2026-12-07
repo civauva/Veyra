@@ -2,6 +2,7 @@ import { useSearchParams } from "react-router";
 
 import type { AlertSummary } from "../api/types";
 import { WeatherIcon } from "../home/WeatherIcon";
+import { severityWord } from "../home/homeFormat";
 import { carryTime } from "../time/carryTime";
 import { DayGrid, type GridDay } from "../ui/instruments";
 import "./weatherDays.css";
@@ -51,22 +52,32 @@ export function WeatherDays({ days, className, dayHref, selected = null }: Weath
   );
 }
 
-/** A day's worst alert as a state: a warning is the storm, a caution the shower. */
+/** A day's worst alert as a state: critical is the storm, a warning the shower, advice a cloud (ADR 0061). */
 function stateOf(worst: AlertSummary["days"][number]["worst"]): GridDay["state"] {
-  if (worst === "Warning") {
-    return "critical";
+  switch (worst) {
+    case "Critical":
+      return "critical";
+    case "Warning":
+      return "warning";
+    case "Advice":
+      return "advice";
+    case null:
+      return "none";
   }
-
-  return worst === "Caution" ? "warning" : "none";
 }
 
 /** The weather a day's state draws. */
-function weatherOf(state: GridDay["state"]): "storm" | "shower" | "sun" {
-  if (state === "critical") {
-    return "storm";
+function weatherOf(state: GridDay["state"]): "storm" | "shower" | "cloud" | "sun" {
+  switch (state) {
+    case "critical":
+      return "storm";
+    case "warning":
+      return "shower";
+    case "advice":
+      return "cloud";
+    default:
+      return "sun";
   }
-
-  return state === "warning" ? "shower" : "sun";
 }
 
 /** A day in words, as "2 alerts, worst warning". */
@@ -75,7 +86,7 @@ function wordsOf(day: AlertSummary["days"][number]): string {
     return "no alerts";
   }
 
-  return `${day.count} ${day.count === 1 ? "alert" : "alerts"}, worst ${day.worst === "Warning" ? "warning" : "caution"}`;
+  return `${day.count} ${day.count === 1 ? "alert" : "alerts"}${day.worst ? `, worst ${severityWord(day.worst)}` : ""}`;
 }
 
 /** The small label of a day: "Now" for today, the month on its first day, otherwise the day of the month. */

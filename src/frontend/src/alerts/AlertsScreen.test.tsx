@@ -39,23 +39,57 @@ const viewer = {
 const days = Array.from({ length: 30 }, (_, index) => ({
   date: new Date(Date.parse("2026-10-12T00:00:00Z") + index * 86_400_000).toISOString().slice(0, 10),
   count: index === 29 ? 2 : index === 4 ? 1 : 0,
-  worst: index === 29 ? ("Warning" as const) : index === 4 ? ("Caution" as const) : null,
+  worst: index === 29 ? ("Critical" as const) : index === 4 ? ("Warning" as const) : null,
 }));
 
 const summary: AlertSummary = {
   from: "2026-10-12T00:00:00Z",
   to: "2026-11-10T07:34:00Z",
   open: 2,
+  openCriticals: 1,
   openWarnings: 1,
+  openAdvice: 0,
   total: 3,
-  warnings: 1,
+  criticals: 1,
   resolved: 1,
   medianSeconds: 18 * 60,
   rules: [
-    { rule: "error-rate", count: 2, enabled: true, cautionThreshold: 0.01, warningThreshold: 0.05, windowSeconds: 300 },
-    { rule: "latency-p95", count: 0, enabled: true, cautionThreshold: 1, warningThreshold: 3, windowSeconds: 300 },
-    { rule: "disk-space", count: 0, enabled: false, cautionThreshold: 0.9, warningThreshold: 0.95, windowSeconds: 300 },
-    { rule: "disk-filling", count: 1, enabled: true, cautionThreshold: 14, warningThreshold: 3, windowSeconds: 86_400 },
+    {
+      rule: "error-rate",
+      count: 2,
+      enabled: true,
+      adviceThreshold: null,
+      warningThreshold: 0.01,
+      criticalThreshold: 0.05,
+      windowSeconds: 300,
+    },
+    {
+      rule: "latency-p95",
+      count: 0,
+      enabled: true,
+      adviceThreshold: null,
+      warningThreshold: 1,
+      criticalThreshold: 3,
+      windowSeconds: 300,
+    },
+    {
+      rule: "disk-space",
+      count: 0,
+      enabled: false,
+      adviceThreshold: null,
+      warningThreshold: 0.9,
+      criticalThreshold: 0.95,
+      windowSeconds: 300,
+    },
+    {
+      rule: "disk-filling",
+      count: 1,
+      enabled: true,
+      adviceThreshold: 14,
+      warningThreshold: 3,
+      criticalThreshold: 1,
+      windowSeconds: 86_400,
+    },
   ],
   days,
 };
@@ -66,8 +100,8 @@ const disk: AlertListItem = {
   pageArea: "resources",
   environment: "production",
   block: { kind: "host", name: "web-01", part: "/", id: "host:production/web-01" },
-  severity: "Caution",
-  worst: "Caution",
+  severity: "Warning",
+  worst: "Warning",
   value: 9.2,
   peak: 9.2,
   peakAt: "2026-11-10T07:30:00Z",
@@ -84,8 +118,8 @@ const errors: AlertListItem = {
   id: "alert-errors",
   rule: "error-rate",
   block: { kind: "service", name: "payments-gateway", part: null, id: "service:production/payments-gateway" },
-  severity: "Warning",
-  worst: "Warning",
+  severity: "Critical",
+  worst: "Critical",
   value: 0.216,
   peak: 0.241,
   peakAt: "2026-11-10T07:12:00Z",
@@ -98,8 +132,8 @@ const old: AlertListItem = {
   ...errors,
   id: "alert-old",
   block: { kind: "service", name: "billing-worker", part: null, id: "service:production/billing-worker" },
-  severity: "Caution",
-  worst: "Caution",
+  severity: "Warning",
+  worst: "Warning",
   value: 0.002,
   peak: 0.013,
   peakAt: "2026-10-16T05:40:00Z",
@@ -135,7 +169,7 @@ describe("AlertsScreen", () => {
     expect(
       await screen.findByText("2 alerts are open. 3 alerts in the last 30 days; the median cleared in 18 min."),
     ).toBeVisible();
-    expect(within(screen.getByRole("main")).getByText("1 warning, 1 caution")).toBeVisible();
+    expect(within(screen.getByRole("main")).getByText("1 critical, 1 warning, 0 advice")).toBeVisible();
     await waitFor(() => expect(container.querySelector(".shell")).toHaveClass("scene-storm"));
   });
 
@@ -172,9 +206,9 @@ describe("AlertsScreen", () => {
     const log = await screen.findByRole("region", { name: "Weather log · last 30 days" });
     const cells = within(log).getAllByRole("listitem");
     expect(cells).toHaveLength(30);
-    expect(cells[29]).toHaveAccessibleName("2026-11-10: 2 alerts, worst warning");
+    expect(cells[29]).toHaveAccessibleName("2026-11-10: 2 alerts, worst critical");
     expect(cells[29]).toHaveTextContent("Now");
-    expect(cells[4]).toHaveAccessibleName("2026-10-16: 1 alert, worst caution");
+    expect(cells[4]).toHaveAccessibleName("2026-10-16: 1 alert, worst warning");
     expect(cells[0]).toHaveAccessibleName("2026-10-12: no alerts");
   });
 
@@ -209,6 +243,38 @@ describe("AlertsScreen", () => {
     expect(screen.getByRole("button", { name: /^Open\s*\d/ })).toHaveAttribute("aria-pressed", "true");
   });
 
+  it("AlertsScreen_LevelFilter_AsksTheServerForOneLevelIncludingAdvice", async () => {
+    const user = userEvent.setup();
+    renderAt("/alerts");
+    await screen.findByRole("region", { name: "Today" });
+
+    const levels = screen.getByRole("group", { name: "Level" });
+    expect(
+      within(levels)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["Every level", "Critical", "Warning", "Advice"]);
+    expect(within(levels).getByRole("button", { name: "Advice" })).toHaveAttribute(
+      "title",
+      "Advice: a recommendation. It is never sent and never counts against health.",
+    );
+
+    await user.click(within(levels).getByRole("button", { name: "Advice" }));
+
+    await waitFor(() =>
+      expect(api.alerts).toHaveBeenLastCalledWith(
+        expect.objectContaining({ severity: "Advice" }),
+        null,
+        expect.anything(),
+      ),
+    );
+    expect(within(levels).getByRole("button", { name: "Advice" })).toHaveAttribute("aria-pressed", "true");
+
+    await user.click(within(levels).getByRole("button", { name: "Every level" }));
+
+    await waitFor(() => expect(vi.mocked(api.alerts).mock.calls.at(-1)?.[0]).not.toHaveProperty("severity"));
+  });
+
   it("loads older alerts on request", async () => {
     const user = userEvent.setup();
     vi.mocked(api.alerts).mockResolvedValueOnce({ items: [errors, disk], next: "page-2" });
@@ -228,8 +294,10 @@ describe("AlertsScreen", () => {
     renderAt("/alerts");
 
     const rules = await screen.findByRole("complementary", { name: "Built-in rules" });
-    expect(rules).toHaveTextContent("Full at the pace of the last day: caution within 14 days, warning within 3 days.");
-    expect(rules).toHaveTextContent("p95 of a service's requests over 5 minutes: caution 1 s, warning 3 s.");
+    expect(rules).toHaveTextContent(
+      "Full at the pace of the last day: advice within 14 days, warning within 3 days, critical within 1 day.",
+    );
+    expect(rules).toHaveTextContent("p95 of a service's requests over 5 minutes: warning 1 s, critical 3 s.");
     expect(rules).toHaveTextContent("Switched off for this installation.");
     expect(within(rules).queryByRole("link", { name: "Change them in Settings" })).not.toBeInTheDocument();
   });
@@ -268,7 +336,7 @@ describe("AlertsScreen", () => {
     renderAt("/alerts?state=open");
 
     const log = await screen.findByRole("region", { name: "Weather log · last 30 days" });
-    const today = within(log).getByRole("link", { name: /^2026-11-10: 2 alerts, worst warning/ });
+    const today = within(log).getByRole("link", { name: /^2026-11-10: 2 alerts, worst critical/ });
     expect(today).toHaveAttribute("href", "/alerts?state=open&day=2026-11-10");
     expect(within(log).getAllByRole("link")).toHaveLength(2);
     expectNoDeadMarks(log);

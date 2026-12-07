@@ -91,7 +91,7 @@ internal static class CityLayout
         var kind = Groupings.Contains(group) ? group : Groupings[0];
         var groups = model.Groups
             .Where(one => one.Kind == kind)
-            .Where(one => kind != "host" || one.NodeIds.Count > 0 || one.State is "warning" or "caution")
+            .Where(one => kind != "host" || one.NodeIds.Count > 0 || one.State is "critical" or "warning")
             .Select(one => (one.Id, one.Kind, one.Name, one.State, one.Criticality))
             .ToList();
 
@@ -113,7 +113,7 @@ internal static class CityLayout
             for (var at = 0; at < row.Length; at++)
             {
                 var one = row[at];
-                var (warnings, cautions, calm) = Counts(lotOf.Values.Where(lot => lot.District == one.Id), nodes);
+                var (criticals, warnings, calm) = Counts(lotOf.Values.Where(lot => lot.District == one.Id), nodes);
                 plots.Add(new CityDistrictResponse(
                     one.Id,
                     one.Kind,
@@ -123,8 +123,8 @@ internal static class CityLayout
                     PlotWidth,
                     depths[at],
                     street,
+                    criticals,
                     warnings,
-                    cautions,
                     calm,
                     one.State,
                     one.Criticality));
@@ -140,7 +140,7 @@ internal static class CityLayout
         // The outside: one lot after another beyond the city limits.
         var outsideLots = lotOf.Values.Where(lot => lot.District == "outside").ToList();
         var outsideDepth = Math.Max(3, (outsideLots.Count == 0 ? 0 : outsideLots.Max(lot => lot.Lot) + 1) * 3d);
-        var (outWarnings, outCautions, outCalm) = Counts(outsideLots, nodes);
+        var (outCriticals, outWarnings, outCalm) = Counts(outsideLots, nodes);
         plots.Add(new CityDistrictResponse(
             "outside",
             "outside",
@@ -150,8 +150,8 @@ internal static class CityLayout
             3,
             outsideDepth,
             null,
+            outCriticals,
             outWarnings,
-            outCautions,
             outCalm,
             null,
             null));
@@ -208,8 +208,8 @@ internal static class CityLayout
             limitX + 4,
             Math.Max(depth, outsideDepth),
             PathRoute(model.Path, standing, districts, nodes, users, limitX),
+            plots.Sum(plot => plot.Criticals),
             plots.Sum(plot => plot.Warnings),
-            plots.Sum(plot => plot.Cautions),
             plots.Sum(plot => plot.Calm));
     }
 
@@ -230,7 +230,7 @@ internal static class CityLayout
         return 1 + ((most / LotsWide) + 1) * 2d;
     }
 
-    private static (int Warnings, int Cautions, int Calm) Counts(
+    private static (int Criticals, int Warnings, int Calm) Counts(
         IEnumerable<CityLot> lots,
         Dictionary<string, TopologyNodeResponse> nodes)
     {
@@ -239,7 +239,7 @@ internal static class CityLayout
             .Where(state => state is not null)
             .ToList();
 
-        return (states.Count(state => state == "warning"), states.Count(state => state == "caution"),
+        return (states.Count(state => state == "critical"), states.Count(state => state == "warning"),
             states.Count(state => state == "ok"));
     }
 

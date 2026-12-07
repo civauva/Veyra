@@ -9,8 +9,8 @@ interface SubjectTitleProps {
   parts: HeadlineParts;
   /** Whether it is over: then the chip says Resolved in the ok colour with a tick. */
   resolved: boolean;
-  /** While it is open: its words, such as "Warning · open", and its colour. */
-  open: { words: string; tone: "bad" | "warn" };
+  /** While it is open: its words, such as "Critical · open", and its colour: red, amber, or blue for advice. */
+  open: { words: string; tone: "bad" | "warn" | "advice" };
   /** The page of the thing it is about (ADR 0058); its name then opens it. Left out, the name is plain text. */
   to?: string;
 }

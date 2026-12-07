@@ -5,7 +5,7 @@ namespace Veyra.Alerting.MetricRules;
 /// <summary>Decides the severity of a database's long-query alert. Pure logic, tested without a database.</summary>
 internal static class DatabaseLongQueryRule
 {
-    /// <summary>The window an alert must stay below caution before it clears.</summary>
+    /// <summary>The window an alert must stay below the advice level before it clears.</summary>
     public static readonly TimeSpan Window = TimeSpan.FromMinutes(5);
 
     /// <summary>Returns the severity the database's alert should have now.</summary>
@@ -22,10 +22,16 @@ internal static class DatabaseLongQueryRule
     {
         ArgumentNullException.ThrowIfNull(options);
 
-        var caution = options.CautionMinutes * 60;
-        var raised = Thresholds.Rising(seconds, null, caution, options.WarningMinutes * 60, threshold => threshold);
+        var advice = options.AdviceMinutes * 60;
+        var raised = Thresholds.Rising(
+            seconds,
+            null,
+            advice,
+            options.WarningMinutes * 60,
+            null,
+            threshold => threshold);
 
-        return Thresholds.HeldWhile(raised, current, recentMax >= caution);
+        return Thresholds.HeldWhile(raised, current, recentMax >= advice);
     }
 
     /// <summary>Returns the seconds at which a severity is raised.</summary>
@@ -33,5 +39,5 @@ internal static class DatabaseLongQueryRule
     /// <param name="options">The thresholds.</param>
     /// <returns>The threshold.</returns>
     public static double ThresholdFor(AlertSeverity severity, DatabaseLongQueryOptions options) =>
-        (severity == AlertSeverity.Warning ? options.WarningMinutes : options.CautionMinutes) * 60;
+        (severity == AlertSeverity.Advice ? options.AdviceMinutes : options.WarningMinutes) * 60;
 }

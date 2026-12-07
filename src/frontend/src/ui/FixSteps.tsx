@@ -6,15 +6,17 @@ import "./fixSteps.css";
 interface FixStepsProps {
   /** The steps, in order. */
   steps: FixStep[];
+  /** Whether the steps sit close, with small markers and no rules between them, as in an opened log line. */
+  compact?: boolean;
 }
 
 /**
  * The steps that fix what a rule found (VEY-86), the same in every look: each a numbered marker beside its sentence,
  * and its script under the sentence, ready to copy, so a script never runs into the next step or the card's edge.
  */
-export function FixSteps({ steps }: FixStepsProps) {
+export function FixSteps({ steps, compact = false }: FixStepsProps) {
   return (
-    <ol className="fix-steps">
+    <ol className={compact ? "fix-steps compact" : "fix-steps"}>
       {steps.map((step, index) => (
         <li key={`${index}-${step.text}`}>
           <span className="fix-step-n" aria-hidden="true">

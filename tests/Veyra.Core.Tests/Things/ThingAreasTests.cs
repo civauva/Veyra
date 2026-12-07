@@ -148,18 +148,18 @@ public sealed class ThingAreasTests
             ThingKinds.Database,
             _sqlServer,
             [
-                new ThingAlert("db-log-full", AlertSeverity.Caution),
-                new ThingAlert("db-blocking", AlertSeverity.Caution),
-                new ThingAlert("db-backup-age", AlertSeverity.Warning),
-                new ThingAlert("db-head-blocker", AlertSeverity.Caution),
+                new ThingAlert("db-log-full", AlertSeverity.Warning),
+                new ThingAlert("db-blocking", AlertSeverity.Warning),
+                new ThingAlert("db-backup-age", AlertSeverity.Critical),
+                new ThingAlert("db-head-blocker", AlertSeverity.Warning),
             ]);
 
         Assert.Equal(
             [
-                new ThingAreaState("now", "Warning", 4),
-                new ThingAreaState("backups", "Warning", 1),
-                new ThingAreaState("blocking", "Caution", 2),
-                new ThingAreaState("storage", "Caution", 1),
+                new ThingAreaState("now", "Critical", 4),
+                new ThingAreaState("backups", "Critical", 1),
+                new ThingAreaState("blocking", "Warning", 2),
+                new ThingAreaState("storage", "Warning", 1),
                 new ThingAreaState("live", "Ok", 0),
                 new ThingAreaState("queries", "Ok", 0),
                 new ThingAreaState("waits", "Ok", 0),
@@ -173,10 +173,10 @@ public sealed class ThingAreasTests
     [Fact]
     public void Rank_FailedJob_LightsNowAndRuns()
     {
-        var ranked = ThingAreas.Rank(ThingKinds.Job, null, [new ThingAlert("job-failed", AlertSeverity.Caution)]);
+        var ranked = ThingAreas.Rank(ThingKinds.Job, null, [new ThingAlert("job-failed", AlertSeverity.Warning)]);
 
         Assert.Equal(
-            [new ThingAreaState("now", "Caution", 1), new ThingAreaState("runs", "Caution", 1)],
+            [new ThingAreaState("now", "Warning", 1), new ThingAreaState("runs", "Warning", 1)],
             ranked);
     }
 
@@ -186,9 +186,38 @@ public sealed class ThingAreasTests
         var ranked = ThingAreas.Rank(
             ThingKinds.Service,
             null,
-            [new ThingAlert("new-issue", AlertSeverity.Caution)]);
+            [new ThingAlert("new-issue", AlertSeverity.Warning)]);
 
-        Assert.Equal(new ThingAreaState("now", "Caution", 1), ranked[0]);
+        Assert.Equal(new ThingAreaState("now", "Warning", 1), ranked[0]);
         Assert.All(ranked.Skip(1), area => Assert.Equal("Ok", area.Health));
+    }
+
+    [Fact]
+    public void Rank_AdviceBelowAWarning_RanksTheAdviceAreaAfterTheWarningOne()
+    {
+        var ranked = ThingAreas.Rank(
+            ThingKinds.Service,
+            null,
+            [new ThingAlert("n-plus-one", AlertSeverity.Advice), new ThingAlert("agent-loss", AlertSeverity.Warning)]);
+
+        Assert.Equal(
+            [new ThingAreaState("now", "Warning", 2), new ThingAreaState("routes", "Advice", 1)],
+            ranked.Take(2));
+    }
+
+    [Theory]
+    [InlineData(new[] { AlertSeverity.Advice }, "Ok")]
+    [InlineData(new[] { AlertSeverity.Advice, AlertSeverity.Warning }, "Warning")]
+    [InlineData(new[] { AlertSeverity.Warning, AlertSeverity.Critical }, "Critical")]
+    [InlineData(new AlertSeverity[0], "Ok")]
+    public void HealthOfThing_OpenAlerts_IgnoresAdvice(AlertSeverity[] severities, string expected)
+    {
+        Assert.Equal(expected, ThingAreas.HealthOfThing(severities));
+    }
+
+    [Fact]
+    public void HealthOf_OnlyAdvice_IsAdvice()
+    {
+        Assert.Equal("Advice", ThingAreas.HealthOf([AlertSeverity.Advice]));
     }
 }

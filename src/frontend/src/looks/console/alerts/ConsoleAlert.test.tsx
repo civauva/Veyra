@@ -5,8 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   openDiskFilling,
   openMemoryLow,
-  openWarning,
-  openWarningContext,
+  openCritical,
+  openCriticalContext,
   resolvedLatency,
 } from "../../../alerts/testAlerts";
 import type * as client from "../../../api/client";
@@ -32,7 +32,7 @@ vi.mock("../../../api/client", async (importOriginal) => {
  * @param id - The alert in the address.
  * @returns The rendered screen.
  */
-function renderInShell(choice: TimeChoice, id = openWarning.id) {
+function renderInShell(choice: TimeChoice, id = openCritical.id) {
   const shell = {
     status: { snapshot: null, error: null, environment: null, settled: true, choose: () => undefined },
     setScene: () => undefined,
@@ -64,7 +64,7 @@ function signedIn(role: Role): SessionValue {
   } as unknown as SessionValue;
 }
 
-function renderAs(role: Role, id = openWarning.id) {
+function renderAs(role: Role, id = openCritical.id) {
   return render(
     <SessionContext value={signedIn(role)}>
       <MemoryRouter initialEntries={[`/alerts/${id}`]}>
@@ -79,15 +79,15 @@ function renderAs(role: Role, id = openWarning.id) {
 beforeEach(() => {
   setDisplayZone("UTC");
   localStorage.setItem("veyra.view", "advanced");
-  vi.mocked(api.alert).mockResolvedValue({ ...openWarning, incidentId: "inc-42", incidentKey: "INC-42" });
-  vi.mocked(api.alertContext).mockResolvedValue(openWarningContext);
+  vi.mocked(api.alert).mockResolvedValue({ ...openCritical, incidentId: "inc-42", incidentKey: "INC-42" });
+  vi.mocked(api.alertContext).mockResolvedValue(openCriticalContext);
 });
 
 describe("ConsoleAlert", () => {
   it("ConsoleAlert_Open_ShowsTheHeadFactsAndWaysOnward", async () => {
     renderAs("Admin");
 
-    expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Warning · open");
+    expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Critical · open");
     expect(screen.getByText(/^Rule:/)).toHaveTextContent("Rule: Error rate");
     expect(screen.getAllByRole("link", { name: "Error rate" })[0]).toHaveAttribute("href", "/alerts/rules/error-rate");
     expect(screen.getByRole("link", { name: "Open payments-gateway" })).toHaveAttribute(
@@ -127,7 +127,7 @@ describe("ConsoleAlert", () => {
 
     await screen.findByRole("heading", { level: 1 });
     expect(api.alert).toHaveBeenCalledWith(
-      openWarning.id,
+      openCritical.id,
       { from: "2026-11-10T06:00:00Z", to: "2026-11-10T08:00:00Z" },
       expect.anything(),
     );
@@ -141,7 +141,7 @@ describe("ConsoleAlert", () => {
     expect(within(chart).getByText(/outside the chosen range/)).toBeVisible();
     expect(within(chart).getByRole("link", { name: "Show the alert's time" })).toHaveAttribute(
       "href",
-      `/alerts/${openWarning.id}?${new URLSearchParams({
+      `/alerts/${openCritical.id}?${new URLSearchParams({
         from: "2026-11-10T06:28:00.000Z",
         to: "2026-11-10T07:44:00.000Z",
       }).toString()}`,
@@ -152,7 +152,7 @@ describe("ConsoleAlert", () => {
     renderAs("Viewer");
 
     await screen.findByRole("heading", { level: 1 });
-    expect(api.alert).toHaveBeenCalledWith(openWarning.id, null, expect.anything());
+    expect(api.alert).toHaveBeenCalledWith(openCritical.id, null, expect.anything());
   });
 
   it("ConsoleAlert_Viewer_HasNoRuleSettings", async () => {
@@ -172,14 +172,14 @@ describe("ConsoleAlert", () => {
       "href",
       `/explore/logs?${new URLSearchParams({
         q: "service:payments-gateway AND level>=warning",
-        from: openWarningContext.from,
-        to: openWarningContext.to,
+        from: openCriticalContext.from,
+        to: openCriticalContext.to,
       }).toString()}`,
     );
 
     const affected = screen.getByRole("region", { name: "Affected" });
-    expect(within(affected).getByRole("row", { name: /payments-gateway/ })).toHaveTextContent("Warning");
-    expect(within(affected).getByRole("row", { name: /orders-db/ })).toHaveTextContent("Caution");
+    expect(within(affected).getByRole("row", { name: /payments-gateway/ })).toHaveTextContent("Critical");
+    expect(within(affected).getByRole("row", { name: /orders-db/ })).toHaveTextContent("Warning");
     expect(within(affected).getByRole("row", { name: /web-02/ })).toHaveTextContent("Healthy");
     expect(
       within(affected)
@@ -193,7 +193,7 @@ describe("ConsoleAlert", () => {
     ).toMatch(/^\/explore\/logs\?q=/);
     expectNoDeadMarks(logs);
     expectNoDeadMarks(affected);
-    expect(api.alertContext).toHaveBeenCalledWith(openWarning.id, expect.anything());
+    expect(api.alertContext).toHaveBeenCalledWith(openCritical.id, expect.anything());
   });
 
   it("ConsoleAlert_Open_ExplainsWhatItMeansHowToFixAndTheRule", async () => {
@@ -203,7 +203,7 @@ describe("ConsoleAlert", () => {
     expect(screen.getByRole("region", { name: "How to fix" })).toBeVisible();
 
     const rule = screen.getByRole("region", { name: "Rule" });
-    expect(within(rule).getByText("Caution when")).toBeVisible();
+    expect(within(rule).getByText("Warning when")).toBeVisible();
     expect(within(rule).getByText("#ops-alerts, On-call, Incident bot")).toBeVisible();
   });
 
@@ -231,7 +231,7 @@ describe("ConsoleAlert", () => {
 
   it("ConsoleAlert_AgentLoss_ShowsWhatTheAgentWroteAndHowToFixIt", async () => {
     vi.mocked(api.alert).mockResolvedValue({
-      ...openWarning,
+      ...openCritical,
       rule: "agent-loss",
       block: { kind: "host", name: "web-01", part: null, id: "host:production/web-01" },
       service: null,
@@ -244,8 +244,8 @@ describe("ConsoleAlert", () => {
         {
           message: "Exporting failed. Dropping data.",
           count: 3,
-          first: openWarning.openedAt,
-          last: openWarning.updatedAt,
+          first: openCritical.openedAt,
+          last: openCritical.updatedAt,
         },
       ],
     });

@@ -248,12 +248,12 @@
   background: var(--ok-fg);
 }
 
-.topo-key-dots .caution,
+.topo-key-dots .warning,
 .topo-strip-dot.warn {
   background: var(--warning-fg);
 }
 
-.topo-key-dots .warning,
+.topo-key-dots .critical,
 .topo-strip-dot.bad {
   background: var(--error-fg);
 }
@@ -395,8 +395,12 @@
   fill: var(--error-fg);
 }
 
-.topo-number.caution circle {
+.topo-number.warning circle {
   fill: var(--warning-fg);
+}
+
+.topo-number.advice circle {
+  fill: var(--advice-fg);
 }
 
 .topo-number text {
@@ -410,11 +414,11 @@
   font-weight: 600;
 }
 
-.topo-frame-health.warning {
+.topo-frame-health.critical {
   fill: var(--error-fg);
 }
 
-.topo-frame-health.caution {
+.topo-frame-health.warning {
   fill: var(--warning-fg);
 }
 
@@ -604,13 +608,13 @@
   fill: var(--ok-fg);
 }
 
-.topo-dot.caution,
-.topo-halo.caution {
+.topo-dot.warning,
+.topo-halo.warning {
   fill: var(--warning-fg);
 }
 
-.topo-dot.warning,
-.topo-halo.warning {
+.topo-dot.critical,
+.topo-halo.critical {
   fill: var(--error-fg);
 }
 
@@ -797,6 +801,13 @@
   border-color: var(--topo-bad-line);
   border-left-color: var(--error-fg);
   background: var(--topo-bad-tint);
+}
+
+/* Only advice open: a recommendation, in blue (ADR 0061). */
+.topo-alert.advice {
+  border-color: color-mix(in srgb, var(--advice-fg) 35%, transparent);
+  border-left-color: var(--advice-fg);
+  background: var(--advice-bg);
 }
 
 .topo-alert b {

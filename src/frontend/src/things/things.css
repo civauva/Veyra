@@ -57,6 +57,11 @@
   background: var(--warning-fg);
 }
 
+/* Only advice open in the area: a recommendation, in blue (ADR 0061). */
+.thing-dot.advice {
+  background: var(--advice-fg);
+}
+
 .thing-dot.ok {
   background: var(--ok-fg);
 }
@@ -81,6 +86,11 @@
 .thing-count.warn {
   background: var(--warning-fg);
   color: #1c1300;
+}
+
+.thing-count.advice {
+  background: var(--advice-fg);
+  color: var(--bg);
 }
 
 .thing-line {

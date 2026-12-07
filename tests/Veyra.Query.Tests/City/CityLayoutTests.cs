@@ -11,8 +11,8 @@ public class CityLayoutTests
     private static readonly TopologyNodeResponse[] _nodes =
     [
         Node("service:production:web-shop", "entry", "sys-1", calls: 100),
-        Node("service:production:orders-api", "services", "sys-1", calls: 1000, state: "warning"),
-        Node("service:production:billing", "services", "sys-2", calls: 1, state: "caution"),
+        Node("service:production:orders-api", "services", "sys-1", calls: 1000, state: "critical"),
+        Node("service:production:billing", "services", "sys-2", calls: 1, state: "warning"),
         Node("database:production:pg-01", "data", null, calls: null, kind: "database"),
         Node("external::psp.example.com", "data", null, calls: 10, kind: "external"),
     ];
@@ -37,7 +37,7 @@ public class CityLayoutTests
         Assert.All(
             city.Buildings.Where(building => building.District != "outside"),
             building => Assert.True(building.X + 2 <= city.LimitX));
-        Assert.Equal((1, 1, 3), (city.Warnings, city.Cautions, city.Calm));
+        Assert.Equal((1, 1, 3), (city.Criticals, city.Warnings, city.Calm));
     }
 
     [Fact]
@@ -146,12 +146,12 @@ public class CityLayoutTests
     [Fact]
     public void Build_ByHost_AHostWithAnAlertButNoBlockIsADistrictWithItsState()
     {
-        TopologyGroupResponse[] hosts = [new("host:web-09", "host", "web-09", [], State: "warning", Alerts: 1)];
+        TopologyGroupResponse[] hosts = [new("host:web-09", "host", "web-09", [], State: "critical", Alerts: 1)];
 
         var city = Build(Model(groups: hosts), "host");
 
         var web09 = Assert.Single(city.Districts, district => district.Id == "host:web-09");
-        Assert.Equal(("warning", 3d), (web09.State, web09.Depth));
+        Assert.Equal(("critical", 3d), (web09.State, web09.Depth));
         Assert.Equal("No host", city.Districts.Single(district => district.Id == "none").Name);
     }
 

@@ -178,6 +178,45 @@ not one link, as a column of a list, give it a `lead` to the row's item, and the
 
 `Sparkline` (`metrics/Sparkline.tsx`) and `MiniLine` (`resources/MiniLine.tsx`) are thin wrappers over it.
 
+### CountSpark
+
+Counts over equal steps drawn small, as `Spark` draws a line: thin bars standing on a line, or dots on a line sized
+by their counts, without axes, for a part with little room such as an opened log line (ADR 0062). An empty step is a
+stub or a small dot, so a quiet stretch reads as quiet. One step can be drawn in its own colour, as the line's own hour,
+and one marked as a beginning, a diamond with its label above, as the release since which lines came. It is one Tab
+stop: the arrows move between the steps from the newest, the readout says each step's time and count, and Enter or a
+click opens it.
+
+| Prop | What it is |
+| --- | --- |
+| `title` | What the counts are; names the surface and the readout's line. |
+| `steps` | `CountStep[]`: `at` and `value`, oldest first, in equal steps. |
+| `stepMs` | How long a step is: hours read as `14:00–15:00`, days as `11/26`. |
+| `format` | Formats a count, as `5 lines`. |
+| `shape` | `bars` (the default) or `dots`. |
+| `marked`, `markColor` | The step drawn in its own colour, and that colour (the error colour). |
+| `change` | `{ index, label }`: a step marked as a beginning. |
+| `ends` | The words under the first and the last step. |
+| `step` | `LeadOf<CountStep>`: usually the lines of that step. |
+| `height` | The bars' height (54) or the dots' room (28). |
+
+### SpanStrip
+
+A request drawn small, as a short `Waterfall`: a few spans as bars where they ran, the request's own grey and the
+failed ones red, and the records written during it as dots on a line under them, the one it is drawn for ringed. It is
+as wide as its box, so its words keep their size. It is one Tab stop: the arrows move through the spans and then the
+records, the readout says what each is and how long it took or when it fell, and Enter or a click opens it.
+
+| Prop | What it is |
+| --- | --- |
+| `title` | What it shows; names the surface. |
+| `start`, `durationMs` | When the request started and how long it took. |
+| `spans` | `StripSpan[]`: `id`, `name`, `start`, `durationMs`, `failed`; the request's own first. |
+| `records` | `StripRecord[]`: `id`, `at`, `tone` (`info`, `warning`, `error`, `other`), `label`, `own`. |
+| `ownName` | The words before the ringed record's offset, as "this line". |
+| `span`, `record` | Where a span and a record lead; null for the ringed record. |
+| `format` | Formats durations; `formatMs` when left out. |
+
 ### DotChart
 
 One dot per request, run, or statement: time against duration on a logarithmic scale. Dragging a box picks a time span

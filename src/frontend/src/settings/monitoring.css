@@ -604,6 +604,51 @@
   flex: 0 1 90px;
 }
 
+/* Settings → Logs: the property, its kind, and the button on one row, wrapping on a phone (ADR 0060). */
+.log-property-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px 12px;
+}
+
+.log-property-add > .button {
+  margin-top: 19px;
+}
+
+.log-property-add > .monitor-why {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+/* Settings → Logs: the properties waiting for room and the forbidden ones, a row each, wrapping on a phone
+   (ADR 0063). */
+.log-property-list {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.log-property-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+
+.log-property-list code {
+  font-family: var(--mono);
+  font-weight: 600;
+}
+
+.log-property-list .button {
+  margin-left: auto;
+}
+
 .monitor-field input,
 .monitor-field select {
   width: 100%;

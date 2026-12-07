@@ -176,16 +176,21 @@
   border-color: color-mix(in srgb, var(--scene-fg) 32%, transparent);
 }
 
-.lg-tile.w,
-.lg-alert.w {
+.lg-tile.critical,
+.lg-alert.critical {
   background: color-mix(in srgb, var(--fc-red) 16%, transparent);
   border-color: color-mix(in srgb, var(--fc-red) 45%, transparent);
 }
 
-.lg-tile.c,
-.lg-alert.c {
+.lg-tile.warning,
+.lg-alert.warning {
   background: color-mix(in srgb, var(--fc-amber) 13%, transparent);
   border-color: color-mix(in srgb, var(--fc-amber) 42%, transparent);
+}
+
+.lg-alert.advice {
+  background: var(--advice-bg);
+  border-color: color-mix(in srgb, var(--advice-fg) 40%, transparent);
 }
 
 .lg-tile-what,
@@ -246,11 +251,11 @@
   margin-top: 5px;
 }
 
-.lg-tile.c .lg-disk-bar i {
+.lg-tile.warning .lg-disk-bar i {
   background: var(--fc-amber);
 }
 
-.lg-tile.w .lg-disk-bar i {
+.lg-tile.critical .lg-disk-bar i {
   background: var(--fc-red);
 }
 

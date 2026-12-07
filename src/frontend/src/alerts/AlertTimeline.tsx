@@ -1,6 +1,7 @@
 import type { AlertDelivery, AlertDetails, AlertEvent, AlertRule } from "../api/types";
 import { HelpTip } from "../ui/HelpTip";
 import { formatClock, formatCount } from "../logs/format";
+import { severityWord } from "../home/homeFormat";
 import { deliveryNote, deliveryTag, eventTitle } from "./alertFormat";
 import { formatMeasure, notFillingDays } from "./ruleWords";
 import { isCatalogRule } from "./ruleCatalog";
@@ -29,8 +30,8 @@ export function AlertTimeline({ alert }: AlertTimelineProps) {
           Timeline
         </h2>
         <HelpTip label="Timeline">
-          Every change of the alert, oldest first: when it opened, rose to warning, eased to caution, and resolved.
-          Under each change are the messages sent to channels, and whether they went through.
+          Every change of the alert, oldest first: when it opened, rose or eased between advice, warning, and critical,
+          and resolved. Under each change are the messages sent to channels, and whether they went through.
         </HelpTip>
       </div>
       <ol className="timeline">
@@ -58,12 +59,7 @@ export function AlertTimeline({ alert }: AlertTimelineProps) {
 }
 
 function EventRow({ event, rule, day }: { event: AlertEvent; rule: AlertRule; day: string }) {
-  const tone =
-    event.kind === "Resolved" || event.kind === "Ignored"
-      ? "resolved"
-      : event.severity === "Warning"
-        ? "warning"
-        : "caution";
+  const tone = event.kind === "Resolved" || event.kind === "Ignored" ? "resolved" : severityWord(event.severity);
 
   return (
     <li className={`timeline-row event ${tone}`}>

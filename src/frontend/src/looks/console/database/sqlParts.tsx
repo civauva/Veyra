@@ -23,7 +23,7 @@ export interface SqlFigureProps {
   detail?: ReactNode;
   /** The value over the range. */
   line?: (number | null)[];
-  /** A warning or caution frame. */
+  /** An amber (warning) or red (critical) frame. */
   tone?: "warn" | "bad";
   /** What it shows, for its question mark. */
   help: string;

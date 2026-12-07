@@ -30,7 +30,10 @@ public sealed record SettingsRevertRequest(long Version, bool Confirmed = false)
 
 /// <summary>Saved settings in a file, as exported and imported.</summary>
 /// <param name="Format">Always <c>veyra-settings</c>.</param>
-/// <param name="FormatVersion">The version of the file format; 1.</param>
+/// <param name="FormatVersion">
+/// The version of the file format: 2 since alert levels (ADR 0061). A file of version 1 names the alert rules' levels
+/// as they were before, and importing it maps them.
+/// </param>
 /// <param name="ExportedAt">When the file was exported.</param>
 /// <param name="Values">The saved values by key. Secrets are never in the file.</param>
 public sealed record SettingsFile(

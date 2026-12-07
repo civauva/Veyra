@@ -34,6 +34,11 @@ export interface ConsoleLogsProps {
   /** The query's terms as the server parsed them, for the chips. */
   terms: LogQueryTerm[];
   /**
+   * Whether every term is ANDed plainly (ADR 0060). The chips show and edit only such a query: one with OR, NOT, or
+   * comparisons is edited in the bar, where its shape shows. True when left out.
+   */
+  plain?: boolean;
+  /**
    * Runs another query.
    *
    * @param next - The query.
@@ -49,7 +54,7 @@ export interface ConsoleLogsProps {
  *
  * @param props - The search, the filters, the terms, and how to run another query.
  */
-export function ConsoleLogs({ search, filters, terms, run }: ConsoleLogsProps) {
+export function ConsoleLogs({ search, filters, terms, plain = true, run }: ConsoleLogsProps) {
   const { status } = useShell();
   const sensitive = useSensitiveShown();
   const query = filters.query;
@@ -63,15 +68,22 @@ export function ConsoleLogs({ search, filters, terms, run }: ConsoleLogsProps) {
 
   return (
     <div className="cn-logs">
-      <Chips
-        terms={terms}
-        summary={search.summary}
-        environment={status.environment}
-        mayFilterAttributes={sensitive.requestDetails}
-        onSet={setTerm}
-        onAdd={(term) => run(addTerm(query, term))}
-        onRemove={(term) => run(removeTerm(query, term))}
-      />
+      {plain ? (
+        <Chips
+          terms={terms}
+          summary={search.summary}
+          environment={status.environment}
+          mayFilterAttributes={sensitive.requestDetails}
+          onSet={setTerm}
+          onAdd={(term) => run(addTerm(query, term))}
+          onRemove={(term) => run(removeTerm(query, term))}
+        />
+      ) : (
+        <p className="cn-chips-off">
+          The query uses OR, NOT, comparisons, lists, or wildcards, so it is edited in the bar above, where its shape
+          shows. The chips show a query whose terms are only joined with AND.
+        </p>
+      )}
 
       <ByLevel summary={search.summary} onPick={(level) => setTerm("level", termText("level", levelWord[level]))} />
     </div>

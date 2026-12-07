@@ -13,6 +13,7 @@ import {
   notFillingDays,
   serverName,
 } from "./ruleWords";
+import { levelThresholds } from "./alertLevels";
 import { isCatalogRule } from "./ruleCatalog";
 
 /** An error-rate alert, which always has its error-rate series. */
@@ -29,8 +30,8 @@ export function isErrorRate(alert: AlertDetails): alert is ErrorRateAlert {
 }
 
 /*
- * Words of the alert details screen. Times are in the person's zone, like everywhere in Veyra. The same severity words as the home:
- * warning (red) and caution (amber).
+ * Words of the alert details screen. Times are in the person's zone, like everywhere in Veyra. The same level words as the home:
+ * critical (red), warning (amber), and advice (blue) (ADR 0061).
  */
 
 /**
@@ -128,7 +129,7 @@ export function headline(alert: AlertDetails): string {
  *
  * @param alert - The alert.
  * @param now - The current time, for the age of an open alert.
- * @returns For example `Open for 36 min · warning`: how long it has been open, so that it is not read as the measure.
+ * @returns For example `Open for 36 min · critical`: how long it has been open, so that it is not read as the measure.
  */
 export function stateLine(alert: AlertDetails, now: Date): string {
   const opened = new Date(alert.openedAt).getTime();
@@ -197,7 +198,7 @@ export function alertStory(alert: AlertDetails): string {
           : "";
 
       return (
-        `${pace}Caution within ${formatDays(alert.cautionThreshold)}, warning within ${formatDays(alert.warningThreshold)}. ` +
+        `${pace}${levelsWithin(alert)} ` +
         `It clears once the forecast is beyond ${formatDays(alert.clearThreshold)} or the disk stops growing.`
       );
     }
@@ -209,8 +210,8 @@ export function alertStory(alert: AlertDetails): string {
         return `${rose} It cleared ${cleared}, below ${below}.`;
       }
 
-      return alert.severity === "Warning"
-        ? `${rose} It eases to caution below ${below} and clears below ${formatDiskShare(alert.clearThreshold)} in use.`
+      return easesTo(alert)
+        ? `${rose} It eases to ${easesWord(alert)} below ${below} and clears below ${formatDiskShare(alert.clearThreshold)} in use.`
         : `${rose} It clears below ${below} in use.`;
     }
     case "latency-p95": {
@@ -244,8 +245,8 @@ export function alertStory(alert: AlertDetails): string {
         return `${rose} It cleared ${cleared}, below ${below}.`;
       }
 
-      return alert.severity === "Warning"
-        ? `${rose} It eases to caution below ${below} and clears below ${formatDiskShare(alert.clearThreshold)}.`
+      return easesTo(alert)
+        ? `${rose} It eases to ${easesWord(alert)} below ${below} and clears below ${formatDiskShare(alert.clearThreshold)}.`
         : `${rose} It clears below ${below}.`;
     }
     case "db-blocking": {
@@ -331,15 +332,16 @@ export function alertStory(alert: AlertDetails): string {
         return `${rose} It cleared ${cleared}, below ${below}.`;
       }
 
-      return alert.severity === "Warning"
-        ? `${rose} It eases to caution below ${below} and clears below ${formatDiskShare(alert.clearThreshold)}.`
+      return easesTo(alert)
+        ? `${rose} It eases to ${easesWord(alert)} below ${below} and clears below ${formatDiskShare(alert.clearThreshold)}.`
         : `${rose} It clears below ${below}.`;
     }
   }
 }
 
 /**
- * How an open alert ends: a caution clears below its clear threshold; a warning first eases to caution.
+ * How an open alert ends: at the rule's lowest level it clears below its clear threshold; above it, it first eases to
+ * the level below.
  *
  * @param alert - The open alert.
  * @param format - Writes a value in the rule's unit.
@@ -349,14 +351,14 @@ export function alertStory(alert: AlertDetails): string {
 function staysBelow(alert: AlertDetails, format: (value: number) => string, minutes: number): string {
   const span = `for ${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
 
-  return alert.severity === "Warning"
-    ? `It eases to caution below ${format(clearsBelow(alert))} and clears when it stays below ${format(alert.clearThreshold)} ${span}.`
+  return easesTo(alert)
+    ? `It eases to ${easesWord(alert)} below ${format(clearsBelow(alert))} and clears when it stays below ${format(alert.clearThreshold)} ${span}.`
     : `It clears when it stays below ${format(clearsBelow(alert))} ${span}.`;
 }
 
 /**
- * Where the alert's current severity ends: the rule's caution clears at its clear threshold, and a warning at the
- * same distance from its own threshold.
+ * Where the alert's current level ends: the rule's lowest level clears at its clear threshold, and a higher level eases
+ * at the same distance from its own threshold.
  *
  * @param alert - The alert.
  * @returns The value, in the rule's unit.
@@ -370,28 +372,87 @@ export function clearsBelow(alert: AlertDetails): number {
     alert.rule === "db-connections" ||
     alert.rule === "db-wraparound"
   ) {
-    return alert.threshold - (alert.cautionThreshold - alert.clearThreshold);
+    return alert.threshold - (lowestThreshold(alert) - alert.clearThreshold);
   }
 
-  return alert.threshold * (alert.clearThreshold / alert.cautionThreshold);
+  return alert.threshold * (alert.clearThreshold / lowestThreshold(alert));
 }
 
 /**
- * The threshold of a severity, as the rule is set now.
+ * The threshold of a level, as the rule is set now.
  *
  * @param alert - The alert, with the rule's thresholds.
- * @param severity - Warning or caution.
- * @returns The ratio.
+ * @param severity - Critical, warning, or advice.
+ * @returns The value, in the rule's unit.
  */
 export function thresholdOf(alert: AlertDetails, severity: AlertSeverity): number {
-  return severity === "Warning" ? alert.warningThreshold : alert.cautionThreshold;
+  return levelThresholds(alert).find((level) => level.severity === severity)?.threshold ?? alert.threshold;
+}
+
+/**
+ * The rule's other levels than the alert's own, the lowest first, each with its threshold as the rule is set now.
+ *
+ * @param alert - The alert, with the rule's thresholds.
+ * @returns For a critical latency alert, warning at 1 s; for a warning of a filling disk, advice and critical.
+ */
+export function otherThresholds(alert: AlertDetails): { severity: AlertSeverity; threshold: number }[] {
+  return levelThresholds(alert).filter((level) => level.severity !== alert.severity);
+}
+
+/**
+ * The rule's lowest threshold: where its first level starts, advice for a rule that has it, otherwise warning.
+ *
+ * @param alert - The alert, with the rule's thresholds.
+ * @returns The value, in the rule's unit.
+ */
+function lowestThreshold(alert: AlertDetails): number {
+  return levelThresholds(alert)[0]?.threshold ?? alert.threshold;
+}
+
+/**
+ * The level an open alert eases to before it clears: the next lower level the rule has.
+ *
+ * @param alert - The alert.
+ * @returns The level, or null when the alert is at the rule's lowest level and clears instead.
+ */
+export function easesTo(alert: AlertDetails): AlertSeverity | null {
+  const levels = levelThresholds(alert);
+  const at = levels.findIndex((level) => level.severity === alert.severity);
+
+  return at > 0 ? (levels[at - 1]?.severity ?? null) : null;
+}
+
+/**
+ * The word of the level an open alert eases to.
+ *
+ * @param alert - An alert that eases before it clears.
+ * @returns For example `warning`.
+ */
+function easesWord(alert: AlertDetails): string {
+  const lower = easesTo(alert);
+
+  return lower ? severityWord(lower) : "";
+}
+
+/**
+ * The thresholds of a days-left rule, the lowest level first, as one sentence.
+ *
+ * @param alert - The alert, with the rule's thresholds.
+ * @returns For example `Advice within 14 days, warning within 3 days, critical within 1 day.`
+ */
+function levelsWithin(alert: AlertDetails): string {
+  const sentence = levelThresholds(alert)
+    .map(({ severity, threshold }) => `${severityWord(severity)} within ${formatDays(threshold)}`)
+    .join(", ");
+
+  return `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}.`;
 }
 
 /**
  * The title of a timeline entry.
  *
  * @param event - The change.
- * @returns For example `Opened as caution` or `Rose to warning`.
+ * @returns For example `Opened as warning` or `Rose to critical`.
  */
 export function eventTitle(event: AlertEvent): string {
   switch (event.kind) {
@@ -459,5 +520,13 @@ export function alertScene(alert: AlertDetails): ShellScene {
     return "clear";
   }
 
-  return alert.severity === "Warning" ? "storm" : "showers";
+  // Advice is a recommendation and does not count against health (ADR 0061), so its sky stays clear.
+  switch (alert.severity) {
+    case "Critical":
+      return "storm";
+    case "Warning":
+      return "showers";
+    case "Advice":
+      return "clear";
+  }
 }

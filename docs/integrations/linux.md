@@ -75,8 +75,9 @@ Every 30 seconds:
   the **Metrics** page is named after `host.name`.
 - **Disks.** Pseudo file systems (`tmpfs`, `overlay`, `proc`, and so on) and mounts under `/dev`, `/proc`, `/sys`,
   `/run`, `/snap`, and `/var/lib/docker` are left out. Veyra estimates when a disk fills up from the last day of
-  usage, and the Forecast home's outlook warns about any that fill up within 30 days. The built-in disk rules raise
-  a caution when a disk is 90 % full or full within 14 days, and a warning at 95 % or within 3 days
+  usage, and the Forecast home's outlook warns about any that fill up within 30 days. The built-in disk rules give
+  advice when a disk fills within 14 days, a warning at 90 % full or within 3 days, and a critical alert at 95 % or
+  within a day
   ([alerting.md](../architecture/alerting.md)).
 - **Programs.** Each program's processes are added up under its executable name, and programs under 30 MiB are left
   out, so no process ID or command line leaves the host. In a container the Collector reads the host's processes

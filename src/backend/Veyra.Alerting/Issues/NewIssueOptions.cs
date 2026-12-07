@@ -5,8 +5,8 @@ namespace Veyra.Alerting.Issues;
 /// (VEY-98, ADR 0036).
 /// </summary>
 /// <remarks>
-/// The rule raises a caution on a service with an issue first seen in the last day, and a warning when a resolved issue
-/// came back. The alert closes when the issue is resolved or ignored, or after the day.
+/// The rule raises a warning on a service with an issue first seen in the last day, and when a
+/// resolved issue came back. The alert closes when the issue is resolved or ignored, or after the day.
 /// </remarks>
 public sealed class NewIssueOptions
 {

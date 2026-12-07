@@ -117,7 +117,7 @@ internal static class DataFlowBuilder
             new DataFlowConsumersResponse(
                 liveStreams,
                 open.Count,
-                open.Count(alert => alert.Severity == AlertSeverity.Warning),
+                open.Count(alert => alert.Severity == AlertSeverity.Critical),
                 (byId.GetValueOrDefault("alert-evaluation")?.Every ?? _work[0].Every).TotalSeconds,
                 delivery?.GetValueOrDefault("pending") ?? 0,
                 delivery?.GetValueOrDefault("retrying") ?? 0),

@@ -4,7 +4,7 @@ import type { HomeAlert } from "../api/types";
 import { badgesOf, cityBounds, floorHeight, nodeOfAlert, project, tileHeight, tileWidth } from "./iso";
 import { shopCity } from "./testCity";
 
-function alert(n: number | null, block: string, severity: HomeAlert["severity"] = "Warning"): HomeAlert {
+function alert(n: number | null, block: string, severity: HomeAlert["severity"] = "Critical"): HomeAlert {
   return { n, block, severity } as HomeAlert;
 }
 
@@ -25,15 +25,15 @@ describe("iso", () => {
 
   it("badgesOf_OpenAlerts_NumberTheirBuildingsWithTheWorstFirst", () => {
     const badges = badgesOf([
-      alert(2, "service:production/orders-api", "Caution"),
-      alert(1, "service:production/orders-api", "Warning"),
-      alert(3, "host:production/web-02", "Warning"),
-      alert(null, "service:production/storefront-api", "Warning"),
+      alert(2, "service:production/orders-api", "Warning"),
+      alert(1, "service:production/orders-api", "Critical"),
+      alert(3, "host:production/web-02", "Critical"),
+      alert(null, "service:production/storefront-api", "Critical"),
     ]);
 
-    expect(badges.get("service:production:orders-api")).toEqual({ n: 1, warning: true });
+    expect(badges.get("service:production:orders-api")).toEqual({ n: 1, severity: "Critical" });
     expect(badges.has("service:production:storefront-api")).toBe(false);
-    expect(badges.get("host:web-02")).toEqual({ n: 3, warning: true });
+    expect(badges.get("host:web-02")).toEqual({ n: 3, severity: "Critical" });
   });
 
   it("cityBounds_City_HoldsEveryPlotTheUsersAndTheTallestBuilding", () => {

@@ -1,3 +1,4 @@
+import type { AlertSeverity } from "../api/types";
 import type { HeroState } from "./ThingHero";
 
 /**
@@ -8,7 +9,10 @@ import type { HeroState } from "./ThingHero";
  * @param name - What the alerts are searched by, such as the thing's name.
  * @returns The pill, or null until the alerts are read.
  */
-export function alertState(alerts: readonly { severity: string }[] | null | undefined, name: string): HeroState | null {
+export function alertState(
+  alerts: readonly { severity: AlertSeverity }[] | null | undefined,
+  name: string,
+): HeroState | null {
   if (!alerts) {
     return null;
   }
@@ -17,11 +21,18 @@ export function alertState(alerts: readonly { severity: string }[] | null | unde
     return { tone: "ok", words: "Healthy" };
   }
 
+  const to = `/alerts?${new URLSearchParams({ state: "open", q: name }).toString()}`;
+  const critical = alerts.some((alert) => alert.severity === "Critical");
   const warning = alerts.some((alert) => alert.severity === "Warning");
 
+  // Advice is a recommendation and never makes a thing look worse (ADR 0061): only advice open keeps it healthy.
+  if (!critical && !warning) {
+    return { tone: "ok", words: `Healthy · ${alerts.length} advice`, to };
+  }
+
   return {
-    tone: warning ? "bad" : "warn",
-    words: `${warning ? "Warning" : "Caution"} · ${alerts.length} open`,
-    to: `/alerts?${new URLSearchParams({ state: "open", q: name }).toString()}`,
+    tone: critical ? "bad" : "warn",
+    words: `${critical ? "Critical" : "Warning"} · ${alerts.length} open`,
+    to,
   };
 }

@@ -287,16 +287,16 @@ function healthOf(card: DatabaseCard | null, blocks: HomeBlock[] | undefined): B
     connectionsTone(connectionsRatio(card.connections, card.maxConnections)) !== "ok" ||
     wraparoundTone(card.wraparoundRatio) !== "ok";
 
-  return hot ? "Caution" : "Ok";
+  return hot ? "Warning" : "Ok";
 }
 
 /** A health's colour and word. */
 function weatherOf(health: BlockHealth): { tone: string; word: string } {
   switch (health) {
+    case "Critical":
+      return { tone: "critical", word: "storm" };
     case "Warning":
-      return { tone: "warning", word: "storm" };
-    case "Caution":
-      return { tone: "caution", word: "showers" };
+      return { tone: "warning", word: "showers" };
     case "Ok":
       return { tone: "ok", word: "fine" };
     case "Unknown":

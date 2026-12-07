@@ -4,6 +4,7 @@ using System.Text.Json;
 using Npgsql;
 using NpgsqlTypes;
 using Veyra.Core.Alerts;
+using Veyra.Core.LogQueries;
 using Veyra.Core.Telemetry;
 using Veyra.Storage.Ingest;
 
@@ -13,7 +14,10 @@ namespace Veyra.Storage.Logs;
 /// Writes log records to <c>storage.log_record</c> and their counts, searches the records, and counts them.
 /// </summary>
 /// <param name="dataSource">The PostgreSQL connection pool.</param>
-internal sealed class LogStore(NpgsqlDataSource dataSource)
+/// <param name="properties">
+/// The indexed properties (ADR 0060, section 4), so a query's terms on them use their indexes; none without it.
+/// </param>
+internal sealed class LogStore(NpgsqlDataSource dataSource, ILogIndexedProperties? properties = null)
     : ILogWriter, ILogSearch, ILogRates, IBlockEvents, IExceptionRecords
 {
     private const string _copyCommand =
@@ -73,6 +77,7 @@ internal sealed class LogStore(NpgsqlDataSource dataSource)
         await writer.CompleteAsync(cancellationToken);
         await writer.CloseAsync(cancellationToken);
         await LogCounts.AddAsync(connection, records, cancellationToken);
+        await LogPropertyCatalog.AddAsync(connection, records, cancellationToken);
         await IngestCounts.AddAsync(
             connection,
             IngestSignal.Logs,
@@ -96,21 +101,49 @@ internal sealed class LogStore(NpgsqlDataSource dataSource)
     {
         ArgumentNullException.ThrowIfNull(query);
 
+        query = Planned(query, properties);
+
+        if (query.Condition is { } split && LogConditionSql.Branches(split) is { } branches)
+        {
+            return await SearchBranchesAsync(query, branches, cancellationToken);
+        }
+
         // One extra row tells whether another page exists, without a second query.
         var wanted = query.Limit + 1;
         var items = new List<StoredLogRecord>();
+        var words = await LogConditionWords.SplitAsync(dataSource, query, cancellationToken);
 
-        if (string.IsNullOrWhiteSpace(query.Text))
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+
+        if (query.Condition is not null)
         {
-            await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-            await using var command = CreateSearchCommand(query, query.From, query.To, wanted);
-            command.Connection = connection;
-            await ReadAsync(command, items, cancellationToken);
+            await LogTimeouts.LimitAsync(connection, transaction: null, cancellationToken);
         }
-        else if ((await LogWords.SplitAsync(dataSource, query.Text, cancellationToken)).Count > 0)
-        {
-            await SearchWordsAsync(query, wanted, items, cancellationToken);
-        }
+
+        await LogTimeouts.GuardAsync(
+            async () =>
+            {
+                // Words, and a condition's words and attributes, are found hour by hour, newest first (ADR 0016,
+                // ADR 0060); the walk has no oldest-first order.
+                var walksHours = !query.OldestFirst
+                    && query.Condition is { } condition
+                    && LogConditionSql.WalksHours(condition);
+
+                if (string.IsNullOrWhiteSpace(query.Text) && !walksHours)
+                {
+                    await using var command = CreateSearchCommand(query, query.From, query.To, wanted, words);
+                    command.Connection = connection;
+                    await ReadAsync(command, items, cancellationToken);
+                }
+                else if (string.IsNullOrWhiteSpace(query.Text)
+                    || (await LogWords.SplitAsync(dataSource, query.Text, cancellationToken)).Count > 0)
+                {
+                    await SearchWordsAsync(connection, query, wanted, items, words, cancellationToken);
+                }
+
+                return items;
+            },
+            cancellationToken);
 
         if (items.Count <= query.Limit)
         {
@@ -118,6 +151,51 @@ internal sealed class LogStore(NpgsqlDataSource dataSource)
         }
 
         items.RemoveRange(query.Limit, items.Count - query.Limit);
+        var last = items[^1];
+
+        return new LogPage(items, new LogCursor(last.Record.Timestamp, last.Id));
+    }
+
+    /// <summary>
+    /// Searches each branch of an <c>OR</c> on its own, each the fastest way for it, and merges their pages by time
+    /// (<see cref="LogConditionSql.Branches"/>).
+    /// </summary>
+    /// <remarks>
+    /// The page of the whole query is the first records of the branches' pages together, as long as each branch gives
+    /// one record more than the page: a branch that gives fewer has no more, so nothing after the merged page is left
+    /// out. A record that matches two branches is kept once.
+    /// </remarks>
+    private async Task<LogPage> SearchBranchesAsync(
+        LogQuery query,
+        IReadOnlyList<LogQueryNode> branches,
+        CancellationToken cancellationToken)
+    {
+        var found = new Dictionary<long, StoredLogRecord>();
+
+        foreach (var branch in branches)
+        {
+            var page = await SearchAsync(
+                query with { Condition = branch, Limit = query.Limit + 1 },
+                cancellationToken);
+
+            foreach (var item in page.Items)
+            {
+                found.TryAdd(item.Id, item);
+            }
+        }
+
+        var items = (query.OldestFirst
+                ? found.Values.OrderBy(item => item.Record.Timestamp).ThenBy(item => item.Id)
+                : found.Values.OrderByDescending(item => item.Record.Timestamp).ThenByDescending(item => item.Id))
+            .Take(query.Limit + 1)
+            .ToList();
+
+        if (items.Count <= query.Limit)
+        {
+            return new LogPage(items, null);
+        }
+
+        items.RemoveAt(query.Limit);
         var last = items[^1];
 
         return new LogPage(items, new LogCursor(last.Record.Timestamp, last.Id));
@@ -132,26 +210,31 @@ internal sealed class LogStore(NpgsqlDataSource dataSource)
     /// words costs one index lookup. The statement stops at the hour that fills the page. The hours come in the order
     /// of the array, newest first, and each hour's rows are sorted, so the first rows are the newest.
     /// </remarks>
-    /// <param name="query">The filters and the cursor; its text holds at least one word.</param>
+    /// <param name="query">
+    /// The filters and the cursor; its text holds at least one word, or its condition walks the hours
+    /// (<see cref="LogConditionSql.WalksHours"/>).
+    /// </param>
     /// <param name="from">The start of the part, inclusive.</param>
     /// <param name="to">The end of the part, exclusive.</param>
     /// <param name="rows">The most rows to return.</param>
+    /// <param name="words">The words of the query's condition, when it has text terms.</param>
     /// <returns>The command, which the caller disposes.</returns>
     internal static NpgsqlCommand CreateWordSearchCommand(
         LogQuery query,
         DateTimeOffset from,
         DateTimeOffset to,
-        int rows)
+        int rows,
+        LogConditionWords? words = null)
     {
         ArgumentNullException.ThrowIfNull(query);
+
+        const string hour = "to_timestamp(hour.h * 3600)";
 
         var command = new NpgsqlCommand();
         command.Parameters.AddWithValue(LogWords.HoursNewestFirst(from, to));
         command.Parameters.AddWithValue(from);
         command.Parameters.AddWithValue(to);
-        command.Parameters.AddWithValue(query.Text!);
 
-        // storage.log_terms of the search text in an hour gives exactly the keys its words have in that hour.
         var sql = new StringBuilder(
             $"""
             SELECT record.*
@@ -159,12 +242,26 @@ internal sealed class LogStore(NpgsqlDataSource dataSource)
             CROSS JOIN LATERAL (
                 SELECT {_selectColumns}
                 FROM storage.log_record
-                WHERE timestamp >= greatest(to_timestamp(hour.h * 3600), $2)
+                WHERE timestamp >= greatest({hour}, $2)
                   AND timestamp < least(to_timestamp((hour.h + 1) * 3600), $3)
-                  AND storage.log_terms(body, timestamp) @> storage.log_terms($4, to_timestamp(hour.h * 3600))
             """);
 
-        AppendFilters(sql, command, query with { Text = null }, includeServices: true);
+        // storage.log_terms of the search text in an hour gives exactly the keys its words have in that hour. Without
+        // text, the walk serves a condition's words and attributes (ADR 0060).
+        if (!string.IsNullOrWhiteSpace(query.Text))
+        {
+            command.Parameters.AddWithValue(query.Text);
+            sql.Append(
+                CultureInfo.InvariantCulture,
+                $" AND storage.log_terms(body, timestamp) @> storage.log_terms($4, {hour})");
+        }
+
+        AppendFilters(
+            sql,
+            command,
+            query with { Text = null },
+            includeServices: true,
+            conditionWords: words is null ? null : words.Within(from, to) with { Hour = hour });
         AppendCursor(sql, command, query);
 
         command.Parameters.AddWithValue(rows);
@@ -185,8 +282,14 @@ internal sealed class LogStore(NpgsqlDataSource dataSource)
     /// <param name="from">The start of the part, inclusive.</param>
     /// <param name="to">The end of the part, exclusive.</param>
     /// <param name="rows">The most rows to return.</param>
+    /// <param name="words">The words of the query's condition, when it has text terms.</param>
     /// <returns>The command, which the caller disposes.</returns>
-    private static NpgsqlCommand CreateSearchCommand(LogQuery query, DateTimeOffset from, DateTimeOffset to, int rows)
+    internal static NpgsqlCommand CreateSearchCommand(
+        LogQuery query,
+        DateTimeOffset from,
+        DateTimeOffset to,
+        int rows,
+        LogConditionWords? words = null)
     {
         var command = new NpgsqlCommand();
         var sql = new StringBuilder(
@@ -195,7 +298,7 @@ internal sealed class LogStore(NpgsqlDataSource dataSource)
         command.Parameters.AddWithValue(from);
         command.Parameters.AddWithValue(to);
 
-        AppendFilters(sql, command, query, includeServices: true);
+        AppendFilters(sql, command, query, includeServices: true, conditionWords: words?.Within(from, to));
         AppendCursor(sql, command, query);
 
         command.Parameters.AddWithValue(rows);
@@ -237,17 +340,17 @@ internal sealed class LogStore(NpgsqlDataSource dataSource)
 
     /// <summary>Searches a window for words, part by part, newest part first, until the page is full.</summary>
     private async Task SearchWordsAsync(
+        NpgsqlConnection connection,
         LogQuery query,
         int wanted,
         List<StoredLogRecord> items,
+        LogConditionWords? words,
         CancellationToken cancellationToken)
     {
         // Nothing after the cursor is wanted, so the walk starts at its hour. A record at the cursor's instant with a
         // lower ID still comes after it, and timestamps have whole microseconds, so one tick later is enough.
         var end = query.After is { } after && after.Timestamp < query.To ? after.Timestamp.AddTicks(1) : query.To;
         var unindexed = await LogWords.UnindexedDaysAsync(dataSource, query.From, end, cancellationToken);
-
-        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
 
         foreach (var part in LogWords.SplitWindow(query.From, end, unindexed))
         {
@@ -260,7 +363,7 @@ internal sealed class LogStore(NpgsqlDataSource dataSource)
 
             if (!part.Indexed)
             {
-                await using var old = CreateSearchCommand(query, part.From, part.To, rows);
+                await using var old = CreateSearchCommand(query, part.From, part.To, rows, words);
                 old.Connection = connection;
                 await ReadAsync(old, items, cancellationToken);
                 continue;
@@ -278,7 +381,7 @@ internal sealed class LogStore(NpgsqlDataSource dataSource)
                 await setting.ExecuteNonQueryAsync(cancellationToken);
             }
 
-            await using var walk = CreateWordSearchCommand(query, part.From, part.To, rows);
+            await using var walk = CreateWordSearchCommand(query, part.From, part.To, rows, words);
             walk.Connection = connection;
             walk.Transaction = transaction;
             await ReadAsync(walk, items, cancellationToken);
@@ -300,6 +403,8 @@ internal sealed class LogStore(NpgsqlDataSource dataSource)
     public async Task<LogSummary> SummarizeAsync(LogQuery query, TimeSpan bucketSize, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
+
+        query = Planned(query, properties);
 
         var rows = await LogCounts.CountAsync(dataSource, query, bucketSize, cancellationToken);
         var starts = LogCountPlan.BucketStarts(query.From, query.To, bucketSize);
@@ -346,7 +451,18 @@ internal sealed class LogStore(NpgsqlDataSource dataSource)
         ArgumentNullException.ThrowIfNull(query);
         ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
 
-        await using var command = dataSource.CreateCommand();
+        query = Planned(query, properties);
+
+        var conditionWords = await LogConditionWords.SplitAsync(dataSource, query, cancellationToken);
+
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+
+        if (query.Condition is not null)
+        {
+            await LogTimeouts.LimitAsync(connection, transaction: null, cancellationToken);
+        }
+
+        await using var command = connection.CreateCommand();
         command.Parameters.AddWithValue(query.From);
         command.Parameters.AddWithValue(query.To);
 
@@ -356,7 +472,12 @@ internal sealed class LogStore(NpgsqlDataSource dataSource)
             FROM storage.log_record
             WHERE timestamp >= $1 AND timestamp < $2
             """);
-        AppendFilters(sql, command, query, includeServices: true);
+        AppendFilters(
+            sql,
+            command,
+            query,
+            includeServices: true,
+            conditionWords: conditionWords);
 
         command.Parameters.AddWithValue(limit);
         sql.Append(
@@ -364,20 +485,25 @@ internal sealed class LogStore(NpgsqlDataSource dataSource)
             $" GROUP BY body ORDER BY count(*) DESC, body LIMIT ${command.Parameters.Count}");
         command.CommandText = sql.ToString();
 
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        return await LogTimeouts.GuardAsync<IReadOnlyList<LogMessageGroup>>(
+            async () =>
+            {
+                await using var reader = await command.ExecuteReaderAsync(cancellationToken);
 
-        var groups = new List<LogMessageGroup>();
+                var groups = new List<LogMessageGroup>();
 
-        while (await reader.ReadAsync(cancellationToken))
-        {
-            groups.Add(new LogMessageGroup(
-                reader.GetString(0),
-                reader.GetInt64(1),
-                reader.GetFieldValue<DateTimeOffset>(2),
-                reader.GetFieldValue<DateTimeOffset>(3)));
-        }
+                while (await reader.ReadAsync(cancellationToken))
+                {
+                    groups.Add(new LogMessageGroup(
+                        reader.GetString(0),
+                        reader.GetInt64(1),
+                        reader.GetFieldValue<DateTimeOffset>(2),
+                        reader.GetFieldValue<DateTimeOffset>(3)));
+                }
 
-        return groups;
+                return groups;
+            },
+            cancellationToken);
     }
 
     /// <inheritdoc />
@@ -516,6 +642,18 @@ internal sealed class LogStore(NpgsqlDataSource dataSource)
     }
 
     /// <summary>
+    /// Fills in the properties indexed on every day of the query's window, so its terms on them use their indexes
+    /// (ADR 0060, section 4). A query without a condition, or one that names them already, is kept as it is.
+    /// </summary>
+    /// <param name="query">The query.</param>
+    /// <param name="properties">The indexed properties, if storage keeps any.</param>
+    /// <returns>The query with its indexed properties.</returns>
+    internal static LogQuery Planned(LogQuery query, ILogIndexedProperties? properties) =>
+        query.Condition is null || query.IndexedProperties is not null || properties is null
+            ? query
+            : query with { IndexedProperties = properties.ReadyFor(query.From, query.To) };
+
+    /// <summary>
     /// Appends the optional filters of a query as parameterised conditions. Shared by search and counting, so both
     /// always agree on what matches.
     /// </summary>
@@ -527,12 +665,17 @@ internal sealed class LogStore(NpgsqlDataSource dataSource)
     /// The words of the text and the part of the window, to match them through the index of words by hour (ADR 0016);
     /// <see langword="null"/> matches the text the old way, for days whose index is not built yet.
     /// </param>
+    /// <param name="conditionWords">
+    /// The words of the condition's text terms and the part of the window, from
+    /// <see cref="LogConditionWords.SplitAsync"/>, so they are looked up by hour too.
+    /// </param>
     internal static void AppendFilters(
         StringBuilder sql,
         NpgsqlCommand command,
         LogQuery query,
         bool includeServices,
-        (IReadOnlyList<string> Words, DateTimeOffset From, DateTimeOffset To)? byHour = null)
+        (IReadOnlyList<string> Words, DateTimeOffset From, DateTimeOffset To)? byHour = null,
+        LogConditionWords? conditionWords = null)
     {
         if (query.MinimumSeverity is { } severity)
         {
@@ -628,6 +771,12 @@ internal sealed class LogStore(NpgsqlDataSource dataSource)
         if (!string.IsNullOrWhiteSpace(query.SpanId))
         {
             sql.Append(Condition(command, "span_id = {0}", query.SpanId.ToLowerInvariant()));
+        }
+
+        // OR, NOT, comparisons, and wildcards (ADR 0060), after the plain filters that bound the records they test.
+        if (query.Condition is { } condition)
+        {
+            LogConditionSql.Append(sql, command, condition, conditionWords, query.IndexedProperties);
         }
     }
 

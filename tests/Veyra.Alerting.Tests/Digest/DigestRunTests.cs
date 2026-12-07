@@ -195,7 +195,7 @@ public class DigestRunTests(PostgresFixture postgres)
             AlertRules.ErrorRate,
             "production",
             AlertSubject.Service($"orders-{Guid.NewGuid():N}"),
-            AlertSeverity.Warning,
+            AlertSeverity.Critical,
             0.2,
             0.2,
             0.05,

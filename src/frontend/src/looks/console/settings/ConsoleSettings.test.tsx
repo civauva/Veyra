@@ -185,8 +185,8 @@ describe("ConsoleSettings", () => {
 
       const rule = await screen.findByRole("region", { name: "Error rate" });
       expect(screen.getByRole("note")).toHaveTextContent("Only Admins change these settings.");
-      expect(within(rule).getByRole("textbox", { name: "Error rate, Caution from" })).toHaveValue("1");
-      expect(within(rule).getByRole("textbox", { name: "Error rate, Caution from" })).toBeDisabled();
+      expect(within(rule).getByRole("textbox", { name: "Error rate, Warning from" })).toHaveValue("1");
+      expect(within(rule).getByRole("textbox", { name: "Error rate, Warning from" })).toBeDisabled();
       expect(within(rule).getByRole("switch", { name: "Error rate, On" })).toBeDisabled();
       // The question mark still explains the card.
       expect(within(rule).getByRole("button", { name: /Error rate/ })).toBeEnabled();
@@ -207,14 +207,14 @@ describe("ConsoleSettings", () => {
     it("ConsoleSettings_Preview_SaysNothingCanBeChanged", async () => {
       renderAs(previewSession(), "/settings?section=Rules");
 
-      expect(await screen.findByRole("textbox", { name: "Error rate, Caution from" })).toBeDisabled();
+      expect(await screen.findByRole("textbox", { name: "Error rate, Warning from" })).toBeDisabled();
       expect(screen.getByRole("note")).toHaveTextContent("Read-only preview — nothing can be changed.");
     });
 
     it("ConsoleSettings_Admin_KeepsEveryControlAndNoNotice", async () => {
       renderAs(sessionWith("Admin", adminAccess), "/settings?section=Rules");
 
-      expect(await screen.findByRole("textbox", { name: "Error rate, Caution from" })).toBeEnabled();
+      expect(await screen.findByRole("textbox", { name: "Error rate, Warning from" })).toBeEnabled();
       expect(screen.getByRole("switch", { name: "Error rate, On" })).toBeEnabled();
       expect(screen.getByRole("button", { name: "Export" })).toBeVisible();
       expect(screen.queryByRole("note")).not.toBeInTheDocument();

@@ -1,3 +1,4 @@
+using Veyra.Core.LogQueries;
 using Veyra.Core.Telemetry;
 
 namespace Veyra.Query.Logs;
@@ -12,7 +13,45 @@ namespace Veyra.Query.Logs;
 /// </remarks>
 internal static class LogQueryFilters
 {
-    /// <summary>Adds a query's terms to the filters of a request.</summary>
+    /// <summary>
+    /// Adds a parsed query to the filters of a request (ADR 0060). Its plain terms, ANDed at the top, become the
+    /// filters they always were, so their plans and counts stay as they are; the rest, such as <c>OR</c>, <c>NOT</c>,
+    /// comparisons, and wildcards, becomes the query's <see cref="LogQuery.Condition"/>.
+    /// </summary>
+    /// <param name="query">The filters from the request's parameters.</param>
+    /// <param name="parse">The parsed <c>q</c>, without an error.</param>
+    /// <returns>The query with both; the same instance for an empty <c>q</c>.</returns>
+    public static LogQuery Apply(LogQuery query, LogQueryParse parse)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        ArgumentNullException.ThrowIfNull(parse);
+
+        if (parse.Root is not { } root)
+        {
+            return query;
+        }
+
+        IReadOnlyList<LogQueryNode> parts = root is LogQueryAnd and ? and.Operands : [root];
+        var plain = parts.OfType<LogQueryTerm>().Where(term => term.IsPlain).ToList();
+        var rest = parts.Where(part => part is not LogQueryTerm { IsPlain: true }).ToList();
+        var filtered = Apply(query, plain);
+
+        if (rest.Count == 0)
+        {
+            return filtered;
+        }
+
+        var condition = rest.Count == 1 ? rest[0] : new LogQueryAnd(rest, rest[0].Start, rest[^1].End);
+
+        return filtered with
+        {
+            Condition = filtered.Condition is { } given
+                ? new LogQueryAnd([given, condition], given.Start, condition.End)
+                : condition,
+        };
+    }
+
+    /// <summary>Adds a query's plain terms to the filters of a request.</summary>
     /// <param name="query">The filters from the request's parameters.</param>
     /// <param name="terms">The parsed terms of its <c>q</c>.</param>
     /// <returns>The query with both; the same instance without terms.</returns>
@@ -62,7 +101,7 @@ internal static class LogQueryFilters
     }
 
     /// <summary>Whether a query's filters exclude each other, so no record can match.</summary>
-    /// <param name="query">The query from <see cref="Apply"/>.</param>
+    /// <param name="query">The query from <see cref="Apply(LogQuery, LogQueryParse)"/>.</param>
     /// <returns><see langword="true"/> when it matches nothing.</returns>
     public static bool MatchesNothing(LogQuery query)
     {
@@ -134,7 +173,8 @@ internal static class LogQueryFilters
 
         foreach (var term in wanted)
         {
-            if (attributes.TryGetValue(term.Key!, out var value) && !string.Equals(value, term.Value, StringComparison.Ordinal))
+            if (attributes.TryGetValue(term.Key!, out var value)
+                && !string.Equals(value, term.Value, StringComparison.Ordinal))
             {
                 nothing = true;
             }

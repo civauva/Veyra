@@ -1,3 +1,4 @@
+using Veyra.Core.LogQueries;
 using Veyra.Core.Security;
 
 namespace Veyra.Core.Telemetry;
@@ -39,6 +40,14 @@ namespace Veyra.Core.Telemetry;
 /// Only records of these blocks, by their own block or the host they came from: the blocks a person sees (ADR 0047).
 /// Every block when <see langword="null"/>.
 /// </param>
+/// <param name="Condition">
+/// What the query's <c>q</c> asks beyond plain filters, ANDed with them: <c>OR</c>, <c>NOT</c>, comparisons, wildcards,
+/// lists, and <c>has:</c> (ADR 0060). Storage compiles it to SQL, and Live to a test in memory.
+/// </param>
+/// <param name="IndexedProperties">
+/// The properties indexed on every day of the window (ADR 0060, section 4), so their terms in
+/// <paramref name="Condition"/> are written to use their indexes. Storage fills it in when it is left out.
+/// </param>
 public sealed record LogQuery(
     DateTimeOffset From,
     DateTimeOffset To,
@@ -57,4 +66,6 @@ public sealed record LogQuery(
     IReadOnlyList<string>? Phrases = null,
     IReadOnlyList<string>? ExcludedServices = null,
     IReadOnlyList<string>? Stack = null,
-    VisibleBlocks? Blocks = null);
+    VisibleBlocks? Blocks = null,
+    LogQueryNode? Condition = null,
+    IReadOnlyDictionary<string, LogPropertyKind>? IndexedProperties = null);

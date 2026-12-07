@@ -26,7 +26,7 @@ public class DigestTextTests
         Assert.Equal(
             "Weekly digest, 23 Nov to 30 Nov 2026: 3 alerts raised, 2 new issues, 1 job failing",
             digest.Subject);
-        Assert.Contains("production: 2 alerts raised (1 warning), 1 resolved.", digest.Body, StringComparison.Ordinal);
+        Assert.Contains("production: 2 alerts raised (1 critical), 1 resolved.", digest.Body, StringComparison.Ordinal);
         Assert.Contains("staging: 1 alert raised, 2 resolved.", digest.Body, StringComparison.Ordinal);
         Assert.Contains(
             "- orders logs 6.2% errors (production), open since Tue 24 Nov 10:00, 6 days: "
@@ -196,7 +196,7 @@ public class DigestTextTests
         Rule: AlertRules.ErrorRate,
         Environment: "production",
         Subject: new AlertSubject(AlertBlockKind.Service, "orders"),
-        Severity: AlertSeverity.Warning,
+        Severity: AlertSeverity.Critical,
         Value: 0.062,
         Peak: 0.08,
         Threshold: 0.05,

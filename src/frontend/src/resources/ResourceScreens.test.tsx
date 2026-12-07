@@ -41,8 +41,8 @@ function service(name: string, health: ServiceRow["health"], silent = false): Se
 const servicesHeader: ServicesHeader = {
   total: 12,
   healthy: 10,
+  critical: 1,
   warning: 1,
-  caution: 1,
   silent: 1,
   requests: 1_240_000,
   requestsChange: 0.12,
@@ -63,7 +63,7 @@ function renderAt(path: string, element: ReactNode) {
 }
 
 beforeEach(() => {
-  vi.mocked(api.resourceServices).mockResolvedValue(servicesPage([service("CustomerSync", "Warning")], "page-2"));
+  vi.mocked(api.resourceServices).mockResolvedValue(servicesPage([service("CustomerSync", "Critical")], "page-2"));
 });
 
 describe("Services", () => {
@@ -74,12 +74,12 @@ describe("Services", () => {
     expect(await within(figures).findByText("1.24M")).toBeVisible();
     expect(within(figures).getByText("↑ 12% vs the period before")).toBeVisible();
     expect(within(figures).getByText("↑ 0.12 pp vs the period before")).toBeVisible();
-    expect(screen.getByText("1 warning · 1 caution")).toBeVisible();
+    expect(screen.getByText("1 critical · 1 warning")).toBeVisible();
   });
 
   it("ServicesScreen_Rows_KeepTheServersOrderAndLeadToTheService", async () => {
     vi.mocked(api.resourceServices).mockResolvedValue(
-      servicesPage([service("CustomerSync", "Warning"), service("Import.Worker", "Ok", true)]),
+      servicesPage([service("CustomerSync", "Critical"), service("Import.Worker", "Ok", true)]),
     );
     renderAt("/services", <ServicesScreen />);
 
@@ -118,7 +118,7 @@ describe("Services", () => {
       Promise.resolve(
         query.cursor === "page-2"
           ? servicesPage([service("Orders.API", "Ok")])
-          : servicesPage([service("CustomerSync", "Warning")], "page-2"),
+          : servicesPage([service("CustomerSync", "Critical")], "page-2"),
       ),
     );
     renderAt("/services", <ServicesScreen />);
@@ -239,7 +239,7 @@ describe("Hosts and databases", () => {
       engine: "microsoft.sql_server",
       server: "SQL-PROD-01",
       version: "SQL Server 2022 CU14",
-      health: "Caution",
+      health: "Warning",
       silent: false,
       databases: 13,
       sizeBytes: 382_000_000_000,

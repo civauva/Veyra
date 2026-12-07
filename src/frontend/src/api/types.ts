@@ -310,6 +310,64 @@ export interface LogEntry {
   attributesHidden?: boolean;
 }
 
+/** How many lines like an opened one came in one hour or day (ADR 0062). */
+export interface LineCount {
+  /** The start of the hour or day, in ISO 8601 UTC. */
+  at: string;
+  /** How many came. */
+  count: number;
+}
+
+/** The deadlock a deadlock victim's line lost, on the SQL Server that recorded it (ADR 0062). */
+export interface LineDeadlock {
+  /** The server's engine, as its route names it. */
+  engine: string;
+  /** The server's name. */
+  server: string;
+  /** The deadlock. */
+  deadlock: Deadlock;
+}
+
+/** What a known error in a line means and how to fix it, from Veyra's catalogue (ADR 0062). */
+export interface LineDiagnosis {
+  /** The catalogue entry, such as `sqlserver-deadlock-victim`. */
+  id: string;
+  /** What happened, in one sentence. */
+  headline: string;
+  /** Why it happened. */
+  meaning: string;
+  /** The steps that fix it, in order. */
+  fix: string[];
+  /** The SQL Server session the message names, or null. */
+  session: number | null;
+  /** The deadlock it lost, or null when none was found or the person may not see the server. */
+  deadlock: LineDeadlock | null;
+}
+
+/** How often the service wrote lines like an opened one: lines with the same fixed parts (ADR 0062). */
+export interface LineHistory {
+  /** The query that finds them in Explore. */
+  query: string;
+  /** The 24 hours up to the line's own, oldest first. */
+  hours: LineCount[];
+  /** The last 14 days, oldest first. */
+  days: LineCount[];
+  /** When the first of them came in those days, or null. */
+  firstSeen: string | null;
+  /** The service's version on that first line, from `service.version`, or null. */
+  firstVersion: string | null;
+  /** The service's version on this line, or null. */
+  version: string | null;
+}
+
+/** What Veyra knows about an opened line beyond what it carries (ADR 0062); a part it could not read is null. */
+export interface LineInsight {
+  /** What its error means and how to fix it. */
+  diagnosis: LineDiagnosis | null;
+  /** How often lines like it came. */
+  history: LineHistory | null;
+}
+
 /** One page of log records. */
 export interface LogsPage {
   /** The records, newest first. */
@@ -362,9 +420,12 @@ export type LogQueryField =
 export interface LogQueryTerm {
   /** What the term filters on; `text` for a word or a quoted phrase of the message. */
   field: LogQueryField;
-  /** `:` for "is", `>=` for "this level or worse"; null for a word or phrase of the message. */
-  op: ":" | ">=" | null;
-  /** The value, without quotes. */
+  /**
+   * `:` for "is", `!=` for "is not", `>`, `>=`, `<`, `<=` for comparisons (`level>=` is "this level or worse"),
+   * `in` for a list, `has` for "carries the attribute"; null for a word or phrase of the message (ADR 0060).
+   */
+  op: LogQueryOp | null;
+  /** The value, without quotes; for `in`, the values joined by commas. */
   value: string;
   /** The attribute's name, for an attribute term; null for the others. */
   key?: string | null;
@@ -372,12 +433,67 @@ export interface LogQueryTerm {
   start: number;
   /** Where it ends, exclusive. */
   end: number;
+  /** The values of an `in [...]` list; missing or null for other terms. */
+  values?: string[] | null;
+  /** Whether an unquoted `*` in the value matches anything (ADR 0060). */
+  wildcard?: boolean;
+  /** Whether the term stands under a `NOT` or `-`, so the lines must not match it. */
+  negated?: boolean;
+  /** Whether an `OR` stands over the term, so it is one of several alternatives. */
+  alternative?: boolean;
+}
+
+/** The operators of a log query's term (ADR 0060). */
+export type LogQueryOp = ":" | "!=" | ">" | ">=" | "<" | "<=" | "in" | "has";
+
+/** A part of a log query's tree (ADR 0060): an `and`, an `or`, a `not`, or a term, and where it stands. */
+export interface LogQueryNode {
+  /** What the part is. */
+  kind: "and" | "or" | "not" | "term";
+  /** Where it starts in the text, brackets included. */
+  start: number;
+  /** Where it ends, exclusive. */
+  end: number;
+  /** The parts below an `and`, an `or`, or a `not`; null for a term. */
+  operands: LogQueryNode[] | null;
+  /** For a term, its index in `terms`; null otherwise. */
+  term: number | null;
 }
 
 /** The terms of a parsed log query. */
 export interface LogQueryParse {
   /** The terms in the order written. */
   terms: LogQueryTerm[];
+  /** The tree of `AND`, `OR`, and `NOT` over the terms; null for an empty query. */
+  tree?: LogQueryNode | null;
+  /** Whether every term is ANDed plainly with `:` or `level>=` and no wildcard, so the chips alone can show it. */
+  plain?: boolean;
+}
+
+/** A name or a value the query bar may complete, from `GET /api/v1/logs/suggestions` (ADR 0060). */
+export interface LogSuggestion {
+  /** The property's name, or one of its values. */
+  text: string;
+  /** How many lines carried the name in the range read; null for a value. */
+  records: number | null;
+}
+
+/** What the query bar may complete. */
+export interface LogSuggestions {
+  /** At most 20: names most lines first, values most recently seen first. */
+  items: LogSuggestion[];
+}
+
+/**
+ * Why the server refused a log query instead of running it slowly (`422`, ADR 0060), and how to ask instead.
+ */
+export interface LogQueryRefusal {
+  /** What the query would do, ready to show. */
+  title: string;
+  /** How to ask instead, each ready to show; may be empty, as when a query ran past its time. */
+  hints: string[];
+  /** The longest range ending where the query's ends that would fit, in seconds; null when none would. */
+  rangeSeconds: number | null;
 }
 
 /** The signals Explore shows under one query, one tab each (ADR 0058). */
@@ -407,6 +523,10 @@ export interface ExploreParse {
   terms: LogQueryTerm[];
   /** How each signal reads them. */
   signals: Record<ExploreSignal, ExploreSignalUse>;
+  /** The tree of `AND`, `OR`, and `NOT` over the terms (ADR 0060); null for an empty query. */
+  tree?: LogQueryNode | null;
+  /** Whether every term is ANDed plainly, so the chips alone can show the query. */
+  plain?: boolean;
 }
 
 /** How many records a tab of Explore holds for its query: the total its own list reads (ADR 0058). */
@@ -481,8 +601,11 @@ export interface CreatedIngestionKey {
   secret: string;
 }
 
-/** How serious an open alert is. Red is warning, amber is caution, on every screen (ADR 0007). */
-export type AlertSeverity = "Caution" | "Warning";
+/**
+ * How serious an alert is (ADR 0061): Critical (red) means act now, Warning (amber) needs care within a day, Advice
+ * (blue) is a recommendation that is never sent and never counts against health.
+ */
+export type AlertSeverity = "Advice" | "Warning" | "Critical";
 
 /**
  * The built-in alert rules (ADR 0012, ADR 0018) and the unit of their measurements: `error-rate` a ratio of records
@@ -578,10 +701,10 @@ export interface CatalogRule {
   lowerIsWorse: boolean;
   /** Whether it runs. */
   enabled: boolean;
-  /** The caution level in its unit, or null for none. */
-  caution: number | null;
-  /** The warning level in its unit. */
-  warning: number;
+  /** The warning level in its unit, or null for none. */
+  warning: number | null;
+  /** The critical level in its unit. */
+  critical: number;
   /** What its alert means and why it matters, with `{server}` and `{part}` to fill in (VEY-60). */
   meaning: string;
   /** What to do to resolve its alert, in order. */
@@ -618,11 +741,17 @@ export interface AlertBlock {
   id: string;
 }
 
-/** The weather of an environment: clear without alerts, showers with cautions only, storm with any warning. */
+/** The weather of an environment: clear without alerts, showers with warnings only, storm with any critical. */
 export type ConditionKind = "Clear" | "Showers" | "Storm";
 
-/** The state of one block, set only by alerts. */
-export type BlockHealth = "Ok" | "Caution" | "Warning" | "Unknown";
+/** The state of one block, set only by alerts. Advice counts against nothing, so a block with only advice is Ok. */
+export type BlockHealth = "Ok" | "Warning" | "Critical" | "Unknown";
+
+/**
+ * The state of one area of a thing's page from the open alerts that belong to it (ADR 0058, ADR 0061): its dot is red
+ * when critical, amber at warning, and blue when only advice is open.
+ */
+export type AreaHealth = "Ok" | "Advice" | "Warning" | "Critical";
 
 /** One environment pill. */
 export interface HomeEnvironment {
@@ -742,8 +871,8 @@ export interface HomeSnapshot {
   /** The weather, where it is, and the error ratio behind it. */
   condition: { kind: ConditionKind; over: string | null; errorRatio: number | null };
   /** Blocks per state, for the master lights. */
-  counts: { warning: number; caution: number; ok: number; unknown: number };
-  /** Open alerts, numbered: warnings first, then oldest first. */
+  counts: { critical: number; warning: number; ok: number; unknown: number };
+  /** Open alerts, numbered: criticals first, then oldest first. */
   alerts: HomeAlert[];
   /** Alerts resolved in the last 24 hours, newest first. */
   resolved: HomeAlert[];
@@ -783,10 +912,10 @@ export interface HomeSnapshot {
 
 /** How many blocks are at each health. */
 export interface HealthCounts {
-  /** With an open warning. */
+  /** With an open critical alert. */
+  critical: number;
+  /** With an open warning and no critical alert. */
   warning: number;
-  /** With an open caution and no warning. */
-  caution: number;
   /** Without an open alert. */
   ok: number;
   /** Whose health is not known. */
@@ -797,7 +926,7 @@ export interface HealthCounts {
 export interface HomeEstate {
   /** The services, by name. */
   services: HomeBlock[];
-  /** The same services, warnings first, then cautions, then the rest, for a home with room for only some. */
+  /** The same services, criticals first, then warnings, then the rest, for a home with room for only some. */
   servicesWorstFirst: HomeBlock[];
   /** How many services are at each health. */
   serviceCounts: HealthCounts;
@@ -811,8 +940,8 @@ export interface HomeEstate {
   databaseCounts: HealthCounts;
   /** The disks that fill within 30 days and have no open alert. */
   diskOutlook: HomeDiskOutlook;
-  /** How many of the open alerts the home tells are warnings, and how many cautions. */
-  alertCounts: { warnings: number; cautions: number };
+  /** How many of the open alerts the home tells are critical, and how many warnings. */
+  alertCounts: { criticals: number; warnings: number };
 }
 
 /** One host tile of the home. */
@@ -1050,11 +1179,13 @@ export interface AlertDetails {
   peakAt: string | null;
   /** The threshold of the current severity. */
   threshold: number;
-  /** The rule's caution threshold. */
-  cautionThreshold: number;
-  /** The rule's warning threshold. */
-  warningThreshold: number;
-  /** Where a caution of the rule ends. */
+  /** The rule's advice threshold; null for a rule without advice (ADR 0061). */
+  adviceThreshold: number | null;
+  /** The rule's warning threshold; null for a rule without warnings. */
+  warningThreshold: number | null;
+  /** The rule's critical threshold; null for a rule without critical alerts. */
+  criticalThreshold: number | null;
+  /** Where a warning of the rule ends. */
   clearThreshold: number;
   /** Whether a lower measurement is worse, as for days until full. */
   lowerIsWorse: boolean;
@@ -1193,9 +1324,9 @@ export interface AlertListItem {
 export interface AlertAreaState {
   /** The area, by its tab's name in the address. */
   area: string;
-  /** Warning, Caution, or Ok, from its worst open alert. */
-  health: BlockHealth;
-  /** Its open alerts, the warnings first. */
+  /** Critical, Warning, Advice, or Ok, from its worst open alert. */
+  health: AreaHealth;
+  /** Its open alerts, the critical ones first. */
   alerts: AlertListItem[];
 }
 
@@ -1215,12 +1346,16 @@ export interface AlertSummary {
   to: string;
   /** Alerts open now. */
   open: number;
+  /** Open alerts at critical. */
+  openCriticals: number;
   /** Open alerts at warning. */
   openWarnings: number;
+  /** Open alerts at advice, which count against nothing (ADR 0061). */
+  openAdvice: number;
   /** Every alert open at some time in the period. */
   total: number;
-  /** Those that were at warning at some time. */
-  warnings: number;
+  /** Those that were critical at some time. */
+  criticals: number;
   /** Those that resolved. */
   resolved: number;
   /** The median time from open to resolved, in seconds; null when none resolved. */
@@ -1230,8 +1365,9 @@ export interface AlertSummary {
     rule: AlertRule;
     count: number;
     enabled: boolean;
-    cautionThreshold: number;
-    warningThreshold: number;
+    adviceThreshold: number | null;
+    warningThreshold: number | null;
+    criticalThreshold: number | null;
     windowSeconds: number;
   }[];
   /** One entry per day in the zone the request named, oldest first. */
@@ -1246,6 +1382,8 @@ export interface AlertQuery {
   state: "open" | "resolved" | "all";
   /** Only these rules; empty for all. */
   rules: AlertRule[];
+  /** Only alerts whose worst level was this one (ADR 0061); left out for every level. */
+  severity?: AlertSeverity;
   /** Only alerts whose service, host, or disk holds this text. */
   text: string;
   /** Only alerts of this environment, the one chosen in the top bar; null for all. */
@@ -1256,7 +1394,7 @@ export interface AlertQuery {
   block?: string;
   /** Only alerts about exactly this part, such as a disk or a container's host (VEY-68). */
   part?: string;
-  /** `worst` lists warnings first, each the oldest first; the newest first otherwise (VEY-68). */
+  /** `worst` lists critical alerts first, each the oldest first; the newest first otherwise (VEY-68). */
   order?: "newest" | "worst";
   /** The most alerts on the page, up to 200; 50 when left out. */
   limit?: number;
@@ -1287,10 +1425,10 @@ export interface NotificationChannel {
   kind: ChannelKind;
   /** Whether it receives anything. */
   enabled: boolean;
-  /** Whether it hears of warnings. */
+  /** Whether it hears of critical alerts. */
+  sendCritical: boolean;
+  /** Whether it hears of warnings. Advice is never sent. */
   sendWarning: boolean;
-  /** Whether it hears of cautions. */
-  sendCaution: boolean;
   /** Whether it hears that alerts it was told about resolved. */
   sendResolved: boolean;
   /** The start of the webhook URL; the URL itself is never sent back. */
@@ -1337,10 +1475,10 @@ export interface ChannelInput {
   kind: ChannelKind;
   /** Whether it receives anything. */
   enabled: boolean;
-  /** Whether it hears of warnings. */
+  /** Whether it hears of critical alerts. */
+  sendCritical: boolean;
+  /** Whether it hears of warnings. Advice is never sent. */
   sendWarning: boolean;
-  /** Whether it hears of cautions. */
-  sendCaution: boolean;
   /** Whether it hears of resolutions. */
   sendResolved: boolean;
   /** The webhook URL; null keeps the stored one when changing a webhook. */
@@ -4254,8 +4392,8 @@ export interface ThingState {
 export interface ThingAreaState {
   /** The area, such as `now`, `routes`, or `backups`. */
   area: string;
-  /** Its health from the thing's open alerts that belong to it. */
-  health: BlockHealth;
+  /** Its health from the thing's open alerts that belong to it; Advice when only advice is open. */
+  health: AreaHealth;
   /** How many open alerts belong to it. */
   alerts: number;
 }
@@ -4270,10 +4408,10 @@ export interface ThingSummary {
   environment: string | null;
   /** Its health. */
   health: BlockHealth;
+  /** Its open critical alerts. */
+  criticals: number;
   /** Its open warnings. */
   warnings: number;
-  /** Its open cautions. */
-  cautions: number;
   /** Its areas, Now first, then worst first. */
   areas: ThingAreaState[];
 }
@@ -4341,10 +4479,10 @@ export interface IncidentSummary {
   acknowledgedAt: string | null;
   /** Who acknowledged it; null when nobody has. */
   acknowledgedBy: string | null;
+  /** Its open critical alerts. */
+  criticals: number;
   /** Its open warnings. */
   warnings: number;
-  /** Its open cautions. */
-  cautions: number;
   /**
    * Why the first thing is the likely cause: the most other things depend on it, or none depends on another and its
    * alert opened first.
@@ -4372,10 +4510,10 @@ export interface ThingListItem {
   health: BlockHealth;
   /** Whether nothing arrived from it for longer than the setting allows. */
   silent: boolean;
+  /** Its open critical alerts. */
+  criticals: number;
   /** Its open warnings. */
   warnings: number;
-  /** Its open cautions. */
-  cautions: number;
   /** The rule of its worst open alert, or null without one. */
   rule: string | null;
   /** The area of its page that alert lights, or null without one. */
@@ -4416,10 +4554,10 @@ export interface ServicesHeader {
   total: number;
   /** Those without an open alert. */
   healthy: number;
-  /** Those with an open warning. */
+  /** Those with an open critical alert. */
+  critical: number;
+  /** Those with an open warning and no critical alert. */
   warning: number;
-  /** Those with an open caution and no warning. */
-  caution: number;
   /** Those that sent nothing for the silence setting. */
   silent: number;
   /** Requests in the window, or null for services without HTTP metrics. */
@@ -4584,7 +4722,7 @@ export interface FigureThing {
 /** The header figures of the Overview (ADR 0023). */
 export interface OverviewFigures {
   /** Services by health; silent ones sent nothing lately. Its thing is the worst service. */
-  services: FigureThing & { healthy: number; total: number; warning: number; caution: number; silent: number };
+  services: FigureThing & { healthy: number; total: number; critical: number; warning: number; silent: number };
   /** Hosts that reported lately, of every host Veyra knows. Its thing is the first silent host. */
   hosts: FigureThing & { online: number; known: number };
   /** Database servers Veyra watches and their databases, system ones left out. */
@@ -4594,10 +4732,10 @@ export interface OverviewFigures {
   /** The share of requests answered with a server error; null without HTTP metrics. Its thing has the most errors. */
   errorRatio: FigureChange & FigureThing & { value: number | null };
   /** Open alerts by severity. Its thing is the worst open alert's. */
-  openAlerts: FigureThing & { warning: number; caution: number };
+  openAlerts: FigureThing & { critical: number; warning: number };
   /** Job runs in the window: the share that succeeded, null without runs. Its thing is the latest failed job. */
   jobs: FigureThing & { succeededRatio: number | null; runs: number; failed: number };
-  /** The share of the last days without an open warning on any service; null without services. */
+  /** The share of the last days without an open critical alert on any service; null without services. */
   availability: FigureChange & { ratio: number | null; days: number };
 }
 
@@ -4983,7 +5121,7 @@ export interface ServerBackups {
     diffAgeSeconds: number | null;
     logAgeSeconds: number | null;
     recoveryModel: string | null;
-    state: "ok" | "caution" | "warning" | "ignored";
+    state: "ok" | "warning" | "critical" | "ignored";
     policy: string;
   }[];
 }
@@ -5163,7 +5301,7 @@ export interface IncidentContext {
   /** The affected blocks and those related to them. */
   components: {
     block: AlertBlock;
-    health: "ok" | "caution" | "warning" | "silent";
+    health: "ok" | "warning" | "critical" | "silent";
     inIncident: boolean;
     relation: "affected" | "host" | "runs-on-host";
   }[];
@@ -5622,7 +5760,7 @@ export interface TopologySize {
 export type TopologyColumn = "entry" | "services" | "data";
 
 /** How a node of the topology map stands, from its worst open alert. */
-export type TopologyState = "ok" | "caution" | "warning";
+export type TopologyState = "ok" | "warning" | "critical";
 
 /** One block on the topology map (ADR 0043). */
 export interface TopologyNode {
@@ -5642,7 +5780,7 @@ export interface TopologyNode {
   row: number;
   /** A short kind word shown above the name: "Service", "PostgreSQL", "SQL Server", "HTTP host", "Host", "Container". */
   label: string;
-  /** Its worst open alert: ok, caution, or warning. */
+  /** Its worst open alert: ok, warning, or critical. */
   state: TopologyState;
   /** How many alerts are open on it. */
   alerts: number;
@@ -5720,10 +5858,10 @@ export interface TopologyGroup {
   nodeIds: string[];
   /** A system's criticality, or null; a host has none. */
   criticality?: TopologyCriticality | null;
-  /** How many of its nodes have a warning open (ADR 0052). */
+  /** How many of its nodes have a critical alert open (ADR 0052). */
+  criticals?: number;
+  /** How many have a warning open, and no critical alert. */
   warnings?: number;
-  /** How many have a caution open, and no warning. */
-  cautions?: number;
   /** How many have no alert open. */
   calm?: number;
   /** A host's own worst open alert; null for a system or an environment. */
@@ -5819,10 +5957,10 @@ export interface CityDistrict {
   depth: number;
   /** The street in front of its row, in tiles; null for the outside. */
   street: number | null;
-  /** Its blocks with a warning open. */
+  /** Its blocks with a critical alert open. */
+  criticals: number;
+  /** Its blocks with a warning open, and no critical alert. */
   warnings: number;
-  /** Its blocks with a caution open, and no warning. */
-  cautions: number;
   /** Its blocks with no alert open. */
   calm: number;
   /** A host's own worst open alert, by host; otherwise null. */
@@ -5904,10 +6042,10 @@ export interface City {
   depth: number;
   /** The way of the model's path from the users, or null. */
   pathRoute: CityPoint[] | null;
-  /** Its blocks with a warning open: on fire. */
+  /** Its blocks with a critical alert open: on fire. */
+  criticals: number;
+  /** Its blocks with a warning open, and no critical alert: glowing. */
   warnings: number;
-  /** Its blocks with a caution open, and no warning: glowing. */
-  cautions: number;
   /** Its blocks with no alert open: calm. */
   calm: number;
 }
@@ -6102,8 +6240,8 @@ export interface DataFlowConsumers {
   liveStreams: number;
   /** Open alerts. */
   openAlerts: number;
-  /** How many of the open alerts are warnings. */
-  openWarnings: number;
+  /** How many of the open alerts are critical. */
+  openCriticals: number;
   /** How often the alert rules are evaluated, in seconds. */
   evaluationSeconds: number;
   /** Notifications waiting to be sent. */
@@ -6349,4 +6487,78 @@ export interface UptimeQuery {
   q: string;
   /** Only checks that watch this service or host; left out for any. */
   watches?: CheckWatches;
+}
+
+/** How an indexed log property's values are kept in its index (ADR 0060, section 4). */
+export type LogPropertyKind = "Text" | "Number";
+
+/**
+ * An indexed log property (ADR 0063): chosen by Veyra from the queries people run, or pinned by an Admin, with why,
+ * how much queries use it, and what its indexes cost so far.
+ */
+export interface LogIndexedProperty {
+  /** The attribute's key, such as `Elapsed`. */
+  name: string;
+  /** Text serves equality, lists, prefixes, and comparisons with text; Number serves comparisons with a number. */
+  kind: LogPropertyKind;
+  /** Whether an Admin pinned it, so it is always indexed; otherwise Veyra chose it. */
+  pinned: boolean;
+  /** Why Veyra chose it, such as "Searched on 5 of the last 7 days, in 412 queries."; null when pinned. */
+  reason: string | null;
+  /** When it was chosen or pinned. */
+  addedAt: string;
+  /** Who pinned it; `Veyra` when chosen automatically. */
+  addedBy: string;
+  /** The days of logs whose partition has its index. */
+  daysIndexed: number;
+  /** The days of logs kept; the rest are still being indexed, newest first. */
+  days: number;
+  /** The room its indexes take on disk. */
+  bytes: number;
+  /** The days of the last week on which queries used it. */
+  daysUsed: number;
+  /** The queries of the last week that used it. */
+  queries: number;
+}
+
+/** A property queries asked for that is not indexed (ADR 0063). */
+export interface LogPropertyCandidate {
+  /** The attribute's key. */
+  name: string;
+  /** The kind used most. */
+  kind: LogPropertyKind;
+  /** The days of the last week on which queries used it. */
+  daysUsed: number;
+  /** The queries of the last week that used it. */
+  queries: number;
+  /** The most refusals on one day of the last week. */
+  mostRefusals: number;
+  /** The records those queries checked one by one, or would have. */
+  checkedRecords: number;
+  /** Whether it qualifies, so only the budget keeps it out. */
+  qualifies: boolean;
+}
+
+/** A property an Admin forbade indexing (ADR 0063). */
+export interface LogPropertyForbidden {
+  /** The attribute's key. */
+  name: string;
+  /** When it was forbidden. */
+  at: string;
+  /** Who forbade it. */
+  by: string;
+}
+
+/** The choice of indexed log properties, as Settings → Logs shows it (ADR 0063). */
+export interface LogIndexedProperties {
+  /** The indexed properties: pinned first, then the most used. */
+  items: LogIndexedProperty[];
+  /** Properties asked for and not indexed, best first: those that qualify, then the rest. */
+  candidates: LogPropertyCandidate[];
+  /** The properties an Admin forbade. */
+  forbidden: LogPropertyForbidden[];
+  /** How many may be indexed, pinned ones first; 0 when only pinned ones are. */
+  budget: number;
+  /** The most the budget may be. */
+  most: number;
 }

@@ -54,7 +54,7 @@ describe("StorageTab", () => {
     // Without the list of databases on the screen, the Simple view has nowhere to lead a database.
     expect(within(needs).queryByRole("link", { name: /shop/ })).not.toBeInTheDocument();
 
-    // D: is 85% used, the volume rule's caution, so it leads to what that means and how to fix it; L: leads nowhere.
+    // D: is 85% used, the volume rule's warning, so it leads to what that means and how to fix it; L: leads nowhere.
     const volumes = screen.getByRole("region", { name: "Volumes" });
     const full = within(volumes).getByRole("link", { name: /^D:: 85%\. Click to see what it means and how to fix it/ });
     expect(full).toHaveAttribute(

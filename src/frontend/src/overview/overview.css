@@ -72,6 +72,12 @@
   color: var(--error-fg);
 }
 
+/* Advice, the blue level (ADR 0061). */
+.ov-pill.advice {
+  background: var(--advice-bg);
+  color: var(--advice-fg);
+}
+
 .ov-pill.info {
   background: color-mix(in srgb, var(--info-fg) 14%, transparent);
   color: var(--info-fg);
@@ -582,6 +588,11 @@
 .ov-needs > .bad .ov-n {
   background: var(--error-bg);
   color: var(--error-fg);
+}
+
+.ov-needs > .advice .ov-n {
+  background: var(--advice-bg);
+  color: var(--advice-fg);
 }
 
 .ov-needs-what {

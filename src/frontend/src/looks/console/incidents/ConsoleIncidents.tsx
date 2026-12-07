@@ -33,7 +33,7 @@ export function ConsoleIncidents() {
   const items = list.items ?? [];
   const open = items.filter((one) => one.state !== "resolved");
   const acknowledged = open.filter((one) => one.state === "acknowledged");
-  const warnings = open.filter((one) => one.severity === "Warning").length;
+  const criticals = open.filter((one) => one.severity === "Critical").length;
   const resolved = items.filter((one) => one.resolvedAt !== null);
   const medianResolve = median(
     resolved.map((one) => (Date.parse(one.resolvedAt ?? one.openedAt) - Date.parse(one.openedAt)) / 1000),
@@ -47,7 +47,7 @@ export function ConsoleIncidents() {
           <h1>
             Incidents
             {open.length > 0 && (
-              <span className={warnings > 0 ? "cn-pill bad" : "cn-pill warn"}>{open.length} open</span>
+              <span className={criticals > 0 ? "cn-pill bad" : "cn-pill warn"}>{open.length} open</span>
             )}
           </h1>
           <p>Related alerts grouped into one thing to work on. The server groups them by the blocks they hit.</p>
@@ -59,9 +59,9 @@ export function ConsoleIncidents() {
           <SqlFigure
             label="Open"
             value={open.length}
-            detail={`${warnings} warning · ${open.length - warnings} caution`}
-            tone={warnings > 0 ? "bad" : open.length > 0 ? "warn" : undefined}
-            help="Incidents with an alert still open, by their worst severity."
+            detail={`${criticals} critical · ${open.length - criticals} warning`}
+            tone={criticals > 0 ? "bad" : open.length > 0 ? "warn" : undefined}
+            help="Incidents with an alert still open, by their worst level: critical or warning. Advice joins no incident."
             onOpen={() => setState("open")}
           />
           <SqlFigure
@@ -180,7 +180,7 @@ function Row({ incident }: { incident: IncidentItem }) {
           className={
             incident.state === "resolved"
               ? "cn-pill off"
-              : incident.severity === "Warning"
+              : incident.severity === "Critical"
                 ? "cn-pill bad"
                 : "cn-pill warn"
           }

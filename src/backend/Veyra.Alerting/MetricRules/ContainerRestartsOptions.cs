@@ -12,9 +12,9 @@ public sealed class ContainerRestartsOptions
     /// <summary>Whether the rule runs. On by default.</summary>
     public bool Enabled { get; set; } = true;
 
-    /// <summary>Restarts in 15 minutes that raise a caution. Defaults to 2.</summary>
-    public int CautionRestarts { get; set; } = 2;
+    /// <summary>Restarts in 15 minutes that raise a warning. Defaults to 2.</summary>
+    public int WarningRestarts { get; set; } = 2;
 
-    /// <summary>Restarts in 15 minutes that raise a warning. Defaults to 5.</summary>
-    public int WarningRestarts { get; set; } = 5;
+    /// <summary>Restarts in 15 minutes that raise a critical alert. Defaults to 5.</summary>
+    public int CriticalRestarts { get; set; } = 5;
 }

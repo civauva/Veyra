@@ -32,6 +32,7 @@ const notCharts: Record<string, string> = {
   "session/ReadOnlyNotice.tsx": "the icon of the read-only notice",
   "settings/BrowserApps.tsx": "the icon of a browser app",
   "settings/CodeSources.tsx": "the icon of a code source",
+  "settings/LogProperties.tsx": "the icon of an indexed log property",
   "things/FactIcon.tsx": "the icons of a thing's facts and actions in its header",
   "ui/HiddenValue.tsx": "the icon of a hidden value",
   "ui/NavIcon.tsx": "the menu's icons",
@@ -51,6 +52,8 @@ const notCharts: Record<string, string> = {
   "topology/TopologyParts.tsx": "the topology map's blocks and connections (ADR 0043)",
   "topology/DependenciesPanel.tsx": "a service's dependencies, drawn as the topology map (ADR 0043)",
   "ui/ZoomCanvas.tsx": "the zoom canvas the maps are drawn on (ADR 0048)",
+  // One event drawn as what took part in it, not values.
+  "looks/console/explore/DeadlockGraph.tsx": "a deadlock's sessions and the tables they held and waited for (ADR 0062)",
   // Single figures drawn as a ring, which say one value in words beside them.
   "metrics/Ring.tsx": "one share as a ring, with its value in words",
   "users/Posture.tsx": "the security posture's one score as a ring",

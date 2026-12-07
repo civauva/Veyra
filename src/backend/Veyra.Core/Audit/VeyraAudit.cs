@@ -56,4 +56,16 @@ public static class VeyraAudit
 
     /// <summary>An Editor deleted an uptime check.</summary>
     public const string CheckDeleted = "veyra.uptime.check.deleted";
+
+    /// <summary>An Admin pinned a log property, so it is always indexed (ADR 0063, section 4).</summary>
+    public const string PropertyPinned = "veyra.logs.property.pinned";
+
+    /// <summary>An Admin unpinned a log property; Veyra keeps it only while queries ask for it.</summary>
+    public const string PropertyUnpinned = "veyra.logs.property.unpinned";
+
+    /// <summary>An Admin forbade indexing a log property; its indexes are dropped in the background.</summary>
+    public const string PropertyForbidden = "veyra.logs.property.forbidden";
+
+    /// <summary>An Admin allowed a forbidden log property to be indexed again.</summary>
+    public const string PropertyAllowed = "veyra.logs.property.allowed";
 }

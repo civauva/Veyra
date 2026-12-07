@@ -33,7 +33,7 @@ public class ServiceListBuilderTests
         _store.Add(Runtime("catalog", "production", _now));
         _store.Add(Runtime("search", "staging", _now));
 
-        _alerts.Alerts.Add(Alert(AlertSubject.Service("orders"), AlertSeverity.Caution));
+        _alerts.Alerts.Add(Alert(AlertSubject.Service("orders"), AlertSeverity.Warning));
     }
 
     [Fact]
@@ -53,7 +53,7 @@ public class ServiceListBuilderTests
         var list = (await Builder().ListAsync(Query(), null, default))!;
 
         var header = list.Header;
-        Assert.Equal((3, 2, 0, 1, 1), (header.Total, header.Healthy, header.Warning, header.Caution, header.Silent));
+        Assert.Equal((3, 2, 0, 1, 1), (header.Total, header.Healthy, header.Critical, header.Warning, header.Silent));
         Assert.Equal(1260, header.Requests);
         Assert.Equal((1260.0 / 660) - 1, header.RequestsChange!.Value, 6);
         Assert.Equal(60.0 / 1260, header.ErrorRatio!.Value, 6);
@@ -63,13 +63,13 @@ public class ServiceListBuilderTests
     }
 
     [Fact]
-    public async Task ListAsync_WorstFirst_CautionThenSilentThenHealthy()
+    public async Task ListAsync_WorstFirst_WarningThenSilentThenHealthy()
     {
         var list = (await Builder().ListAsync(Query(), null, default))!;
 
         Assert.Equal(["orders", "billing", "catalog"], list.Items.Select(item => item.Name));
         var orders = list.Items[0];
-        Assert.Equal((BlockHealth.Caution, false), (orders.Health, orders.Silent));
+        Assert.Equal((BlockHealth.Warning, false), (orders.Health, orders.Silent));
         Assert.Equal(21, orders.RequestsPerMinute!.Value, 6);
         Assert.Equal(60.0 / 1260, orders.ErrorRatio!.Value, 6);
         Assert.Equal(["web-01"], orders.Hosts);

@@ -31,7 +31,7 @@ internal static class JobFailedRule
     /// <param name="failuresInARow">How many newest runs must have failed before an alert opens; at least one.</param>
     /// <param name="open">Whether the job's alert is open.</param>
     /// <returns>
-    /// A caution while the newest run failed: from the given number of failures in a row, or from one while the alert
+    /// A warning while the newest run failed: from the given number of failures in a row, or from one while the alert
     /// is open. A close once a run succeeds, or once a job with an open alert had no run in 30 days. Nothing to apply
     /// when no run finished in the window, which leaves an open alert as it is.
     /// </returns>
@@ -54,6 +54,6 @@ internal static class JobFailedRule
         var needed = Math.Max(1, failuresInARow);
         var inARow = latest.TakeWhile(status => status == JobRunStatus.Failed).Count();
 
-        return new JobFailedVerdict(open || inARow >= needed ? AlertSeverity.Caution : null, 1);
+        return new JobFailedVerdict(open || inARow >= needed ? AlertSeverity.Warning : null, 1);
     }
 }

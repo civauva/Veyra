@@ -90,7 +90,7 @@ public class AlertingEndpointTests(PostgresFixture postgres)
 
         var alert = await viewer.GetFromJsonAsync<AlertDetails>($"/api/v1/alerts/{home!.Alerts.Single().Id}");
 
-        Assert.Equal(("payments-gateway", "Warning"), (alert!.Service, alert.Severity));
+        Assert.Equal(("payments-gateway", "Critical"), (alert!.Service, alert.Severity));
         var opened = Assert.Single(alert.Events);
         Assert.Equal("Opened", opened.Kind);
         var delivery = Assert.Single(opened.Deliveries);
@@ -267,8 +267,8 @@ public class AlertingEndpointTests(PostgresFixture postgres)
         string Name,
         string Kind,
         bool Enabled,
+        bool SendCritical,
         bool SendWarning,
-        bool SendCaution,
         bool SendResolved,
         string? WebhookUrl,
         string[]? EmailRecipients);

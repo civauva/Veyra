@@ -19,7 +19,7 @@ public class AlertCursorTests
         var cursor = new AlertCursor(
             new DateTimeOffset(2026, 11, 10, 7, 34, 12, TimeSpan.Zero),
             Guid.CreateVersion7(),
-            Veyra.Core.Alerts.AlertSeverity.Warning);
+            Veyra.Core.Alerts.AlertSeverity.Critical);
 
         Assert.True(AlertCursor.TryDecode(cursor.Encode(), out var decoded));
         Assert.Equal(cursor, decoded);

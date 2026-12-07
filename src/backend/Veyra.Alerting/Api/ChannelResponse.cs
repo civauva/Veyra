@@ -9,8 +9,8 @@ namespace Veyra.Alerting.Api;
 /// <param name="Name">Its name.</param>
 /// <param name="Kind">Webhook or email.</param>
 /// <param name="Enabled">Whether it receives anything.</param>
+/// <param name="SendCritical">Whether it hears of critical alerts.</param>
 /// <param name="SendWarning">Whether it hears of warnings.</param>
-/// <param name="SendCaution">Whether it hears of cautions.</param>
 /// <param name="SendResolved">Whether it hears that alerts it was told about resolved.</param>
 /// <param name="WebhookUrlHint">The start of the webhook URL.</param>
 /// <param name="EmailRecipients">The email addresses.</param>
@@ -23,8 +23,8 @@ public sealed record ChannelResponse(
     string Name,
     ChannelKind Kind,
     bool Enabled,
+    bool SendCritical,
     bool SendWarning,
-    bool SendCaution,
     bool SendResolved,
     string? WebhookUrlHint,
     IReadOnlyList<string>? EmailRecipients,

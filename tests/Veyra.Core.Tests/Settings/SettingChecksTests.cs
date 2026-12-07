@@ -9,19 +9,19 @@ public sealed class SettingChecksTests
     [Fact]
     public void Check_CandidateBreaksARule_ReturnsTheProblemForItsKey()
     {
-        var candidate = Configuration(("Veyra:Test:CautionDays", "3"), ("Veyra:Test:WarningDays", "14"));
+        var candidate = Configuration(("Veyra:Test:WarningDays", "3"), ("Veyra:Test:CriticalDays", "14"));
 
         var problems = SettingChecks.Check("Veyra:Test", candidate, [new TestValidator()]);
 
         Assert.Equal(
-            [new SettingProblem("Veyra:Test:WarningDays", "Veyra:Test:WarningDays must not be above CautionDays.")],
+            [new SettingProblem("Veyra:Test:CriticalDays", "Veyra:Test:CriticalDays must not be above WarningDays.")],
             problems);
     }
 
     [Fact]
     public void Check_EveryRuleHolds_ReturnsNothing()
     {
-        var candidate = Configuration(("Veyra:Test:CautionDays", "14"), ("Veyra:Test:WarningDays", "3"));
+        var candidate = Configuration(("Veyra:Test:WarningDays", "14"), ("Veyra:Test:CriticalDays", "3"));
 
         Assert.Empty(SettingChecks.Check("Veyra:Test", candidate, [new TestValidator()]));
     }
@@ -35,17 +35,17 @@ public sealed class SettingChecksTests
     [Fact]
     public void Check_ValueOfTheWrongType_ReturnsAProblemForItsKey()
     {
-        var candidate = Configuration(("Veyra:Test:CautionDays", "soon"));
+        var candidate = Configuration(("Veyra:Test:WarningDays", "soon"));
 
         var problem = Assert.Single(SettingChecks.Check("Veyra:Test", candidate, [new TestValidator()]));
 
-        Assert.Equal("Veyra:Test:CautionDays", problem.Key);
+        Assert.Equal("Veyra:Test:WarningDays", problem.Key);
     }
 
     [Fact]
     public void Check_MessageNamesNoKey_ReturnsTheProblemWithoutOne()
     {
-        var candidate = Configuration(("Veyra:Test:CautionDays", "0"));
+        var candidate = Configuration(("Veyra:Test:WarningDays", "0"));
 
         var problem = Assert.Single(SettingChecks.Check("Veyra:Test", candidate, [new TestValidator()]));
 
@@ -67,27 +67,27 @@ public sealed class SettingChecksTests
             .AddInMemoryCollection(values.Select(value => KeyValuePair.Create(value.Key, (string?)value.Value)))
             .Build();
 
-    /// <summary>Options shaped like a rule: a caution level and a warning level that must come sooner.</summary>
+    /// <summary>Options shaped like a rule: a warning level and a critical level that must come sooner.</summary>
     public sealed class TestOptions
     {
-        /// <summary>Caution when full within this many days.</summary>
-        public int CautionDays { get; set; } = 14;
-
         /// <summary>Warning when full within this many days.</summary>
-        public int WarningDays { get; set; } = 3;
+        public int WarningDays { get; set; } = 14;
+
+        /// <summary>Critical when full within this many days.</summary>
+        public int CriticalDays { get; set; } = 3;
     }
 
     private sealed class TestValidator : IValidateOptions<TestOptions>
     {
         public ValidateOptionsResult Validate(string? name, TestOptions options)
         {
-            if (options.CautionDays <= 0)
+            if (options.WarningDays <= 0)
             {
                 return ValidateOptionsResult.Fail("Days must be positive.");
             }
 
-            return options.WarningDays > options.CautionDays
-                ? ValidateOptionsResult.Fail("Veyra:Test:WarningDays must not be above CautionDays.")
+            return options.CriticalDays > options.WarningDays
+                ? ValidateOptionsResult.Fail("Veyra:Test:CriticalDays must not be above WarningDays.")
                 : ValidateOptionsResult.Success;
         }
     }

@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Veyra.Core.LogQueries;
 using Veyra.Core.Security;
 using Veyra.Core.Telemetry;
 
@@ -61,7 +62,7 @@ internal static class LogRequests
             Hosts: filters.Host is { Length: > 0 } hosts ? hosts : null,
             Levels: filters.Level is { Length: > 0 } levels ? levels : null);
 
-        query = LogQueryFilters.Apply(given, parse.Terms);
+        query = LogQueryFilters.Apply(given, parse);
 
         if (Sensitive(query, access) is { } refused)
         {
@@ -102,18 +103,28 @@ internal static class LogRequests
         ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(access);
 
-        if (!access.ShowLogBodies && (!string.IsNullOrWhiteSpace(query.Text) || query.Phrases is { Count: > 0 }))
+        // Terms under OR or NOT probe hidden values as well as plain ones do (ADR 0060).
+        var conditions = query.Condition?.Terms().ToList() ?? [];
+
+        if (!access.ShowLogBodies
+            && (!string.IsNullOrWhiteSpace(query.Text)
+                || query.Phrases is { Count: > 0 }
+                || conditions.Any(term => term.Field == LogQueryField.Text)))
         {
             return new LogFilterProblem(SensitiveData.BodiesProblem);
         }
 
-        if (!access.ShowRequestDetails && query.Stack is { Count: > 0 })
+        if (!access.ShowRequestDetails
+            && (query.Stack is { Count: > 0 } || conditions.Any(term => term.Field == LogQueryField.Stack)))
         {
             return new LogFilterProblem(SensitiveData.DetailsProblem);
         }
 
+        var keys = (query.Attributes?.Keys ?? [])
+            .Concat(conditions.Where(term => term.Field == LogQueryField.Attribute).Select(term => term.Key!));
+
         return SensitiveData.FilterProblem(
-            query.Attributes?.Keys ?? [],
+            keys,
             access.ShowSqlText,
             access.ShowRequestDetails) is { } title
             ? new LogFilterProblem(title)

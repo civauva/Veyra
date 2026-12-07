@@ -40,14 +40,17 @@ internal static class NPlusOneRule
         return part.Length <= MaxPart ? part : string.Concat(part.AsSpan(0, MaxPart - 1), "…");
     }
 
-    /// <summary>The severity of a route's statement: a caution when one request ran it often enough.</summary>
+    /// <summary>
+    /// The level of a route's statement: advice when one request ran it often enough. Only advice (ADR 0061): an N+1
+    /// slows a route down, it does not take it down, so it is a recommendation, never sent.
+    /// </summary>
     /// <param name="call">The statement's calls on the route.</param>
     /// <param name="calls">The calls in one request that count as an N+1.</param>
-    /// <returns>A caution, or <see langword="null"/> for an HTTP call or fewer calls.</returns>
+    /// <returns>Advice, or <see langword="null"/> for an HTTP call or fewer calls.</returns>
     public static AlertSeverity? Judge(RouteCall call, int calls)
     {
         ArgumentNullException.ThrowIfNull(call);
 
-        return call.Kind == RouteCallKind.Database && call.MostPerRequest >= calls ? AlertSeverity.Caution : null;
+        return call.Kind == RouteCallKind.Database && call.MostPerRequest >= calls ? AlertSeverity.Advice : null;
     }
 }

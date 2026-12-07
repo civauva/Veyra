@@ -193,7 +193,7 @@
   gap: 4px;
 }
 
-/* Red is warning and amber caution on every screen (ADR 0007). */
+/* Red is critical and amber warning on every screen (ADR 0061). */
 .sb-badge {
   display: inline-grid;
   place-items: center;
@@ -207,12 +207,12 @@
   font-variant-numeric: tabular-nums;
 }
 
-.sb-badge.warning {
+.sb-badge.critical {
   background: var(--fc-red, #e5372b);
   color: #ffffff;
 }
 
-.sb-badge.caution {
+.sb-badge.warning {
   background: var(--fc-amber, #e69a00);
   color: #2a1d00;
 }
@@ -625,7 +625,7 @@
   padding: 8px;
 }
 
-/* One badge on the icon: the warnings when there are any, otherwise the cautions. */
+/* One badge on the icon: the critical alerts when there are any, otherwise the warnings. */
 .sb-mini .sb-counts {
   position: absolute;
   top: 0;

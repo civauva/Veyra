@@ -1,7 +1,7 @@
 # 0024. Log queries, saved views, levels, host, and export
 
 Date: 2026-11-26
-Status: Accepted
+Status: Accepted; its refusal of `OR` and `NOT` superseded by [0060](0060-log-queries-to-replace-seq.md)
 
 ## Context
 

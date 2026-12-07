@@ -3,6 +3,7 @@ import { Link } from "react-router";
 
 import type { IncidentState } from "../api/types";
 import { useShell } from "../app/shellContext";
+import { severityWord } from "../home/homeFormat";
 import { formatClock } from "../logs/format";
 import { ScreenBar } from "../ui/ScreenBar";
 import { blocksWords, stateWords } from "./incidentWords";
@@ -50,7 +51,7 @@ export function IncidentsScreen() {
       ) : (
         <ul className="incidents-list">
           {list.items.map((incident) => (
-            <li key={incident.id} className={incident.severity === "Warning" ? "warning" : "caution"}>
+            <li key={incident.id} className={severityWord(incident.severity)}>
               <Link to={`/incidents/${encodeURIComponent(incident.id)}`}>
                 <span className="mono">{incident.key}</span> {incident.title}
               </Link>

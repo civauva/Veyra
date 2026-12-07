@@ -32,14 +32,14 @@ describe("ThingHero", () => {
       <ThingHero
         kind="service"
         name="payments-gateway"
-        state={{ tone: "warn", words: "Caution · 1 open", to: "/alerts?state=open&q=payments-gateway" }}
+        state={{ tone: "warn", words: "Warning · 1 open", to: "/alerts?state=open&q=payments-gateway" }}
         pin="service:production:payments-gateway"
         facts={[]}
       />,
     );
 
     expect(screen.getByRole("heading", { level: 1, name: "payments-gateway" })).toBeInTheDocument();
-    const pill = screen.getByRole("link", { name: "Caution · 1 open" });
+    const pill = screen.getByRole("link", { name: "Warning · 1 open" });
     expect(pill).toHaveAttribute("href", "/alerts?state=open&q=payments-gateway");
     expect(pill).toHaveClass("thing-hero-state", "warn");
   });
@@ -141,11 +141,19 @@ describe("alertState", () => {
   it("alertState_Alerts_IsNullUntilReadHealthyWithNoneAndTheWorstWithTheCountOtherwise", () => {
     expect(alertState(null, "web-01")).toBeNull();
     expect(alertState([], "web-01")).toEqual({ tone: "ok", words: "Healthy" });
-    expect(alertState([{ severity: "Caution" }], "web-01")).toEqual({
+    expect(alertState([{ severity: "Warning" }], "web-01")).toEqual({
       tone: "warn",
-      words: "Caution · 1 open",
+      words: "Warning · 1 open",
       to: "/alerts?state=open&q=web-01",
     });
-    expect(alertState([{ severity: "Caution" }, { severity: "Warning" }], "web-01")?.words).toBe("Warning · 2 open");
+    expect(alertState([{ severity: "Warning" }, { severity: "Critical" }], "web-01")?.words).toBe("Critical · 2 open");
+  });
+
+  it("alertState_OnlyAdvice_StaysHealthyAndLeadsToTheAdvice", () => {
+    expect(alertState([{ severity: "Advice" }, { severity: "Advice" }], "web-01")).toEqual({
+      tone: "ok",
+      words: "Healthy · 2 advice",
+      to: "/alerts?state=open&q=web-01",
+    });
   });
 });

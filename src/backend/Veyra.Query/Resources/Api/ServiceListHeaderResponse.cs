@@ -6,8 +6,8 @@ namespace Veyra.Query.Resources.Api;
 /// </summary>
 /// <param name="Total">How many services.</param>
 /// <param name="Healthy">How many have no open alert, silent ones included.</param>
-/// <param name="Warning">How many have a warning open.</param>
-/// <param name="Caution">How many have a caution open and no warning.</param>
+/// <param name="Critical">How many have a critical alert open.</param>
+/// <param name="Warning">How many have a warning open and no critical.</param>
 /// <param name="Silent">How many sent no metrics for longer than <c>Veyra:Query:SilentAfterServices</c>.</param>
 /// <param name="Requests">
 /// HTTP requests served over the window, from <c>http.server.request.duration</c>; null when no service sends it.
@@ -26,8 +26,8 @@ namespace Veyra.Query.Resources.Api;
 public sealed record ServiceListHeaderResponse(
     int Total,
     int Healthy,
+    int Critical,
     int Warning,
-    int Caution,
     int Silent,
     long? Requests,
     double? RequestsChange,

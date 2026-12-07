@@ -10,6 +10,6 @@ internal static class DatabaseAgentJobRule
 
     /// <summary>Returns the severity the job's alert should have now.</summary>
     /// <param name="failed">Whether the job's last run failed.</param>
-    /// <returns>A caution while the last run failed; <see langword="null"/> once a run succeeds.</returns>
-    public static AlertSeverity? Evaluate(bool failed) => failed ? AlertSeverity.Caution : null;
+    /// <returns>A warning while the last run failed; <see langword="null"/> once a run succeeds.</returns>
+    public static AlertSeverity? Evaluate(bool failed) => failed ? AlertSeverity.Warning : null;
 }

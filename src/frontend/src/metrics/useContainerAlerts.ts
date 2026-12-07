@@ -4,7 +4,7 @@ import { api } from "../api/client";
 import type { AlertListItem } from "../api/types";
 
 /**
- * The open container alerts of a host, the warnings first. Without them, the rows are drawn without marks rather than
+ * The open container alerts of a host, the critical first. Without them, the rows are drawn without marks rather than
  * claiming all is well.
  *
  * @param host - The host the containers run on.
@@ -18,7 +18,7 @@ export function useContainerAlerts(host: string): AlertListItem[] {
 
     api
       .alerts(
-        // The server keeps this host's container alerts, the warnings first (VEY-68).
+        // The server keeps this host's container alerts, the critical first (VEY-68).
         {
           days: 1,
           state: "open",

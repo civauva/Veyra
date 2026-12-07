@@ -3,7 +3,7 @@ namespace Veyra.Alerting.Notifications;
 /// <summary>The alert part of a notification, as receivers see it.</summary>
 /// <param name="Id">The alert's ID.</param>
 /// <param name="Rule">The rule that raised it, for example <c>error-rate</c> or <c>disk-filling</c>.</param>
-/// <param name="Severity"><c>warning</c> or <c>caution</c>.</param>
+/// <param name="Severity"><c>critical</c> or <c>warning</c>.</param>
 /// <param name="Service">
 /// The service it is about, for service alerts; <see langword="null"/> for host alerts. Kept beside
 /// <paramref name="Block"/> so receivers written for the first version keep working (ADR 0012).

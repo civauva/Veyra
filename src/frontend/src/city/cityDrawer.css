@@ -54,12 +54,12 @@
   font-weight: 600;
 }
 
-.cd-state.warning {
+.cd-state.critical {
   background: var(--error-bg);
   color: var(--error-fg);
 }
 
-.cd-state.caution {
+.cd-state.warning {
   background: var(--warning-bg);
   color: var(--warning-fg);
 }

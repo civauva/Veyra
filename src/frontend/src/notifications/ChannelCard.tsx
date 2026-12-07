@@ -98,13 +98,13 @@ export function ChannelCard({ channel, emailServer, onEdit, onChanged }: Channel
 
       <p className="send-line">
         <span>Sends</span>
+        <span className={channel.sendCritical ? "pill on critical" : "pill critical"}>
+          <i aria-hidden="true" />
+          Critical
+        </span>
         <span className={channel.sendWarning ? "pill on warning" : "pill warning"}>
           <i aria-hidden="true" />
           Warning
-        </span>
-        <span className={channel.sendCaution ? "pill on caution" : "pill caution"}>
-          <i aria-hidden="true" />
-          Caution
         </span>
         <span className={channel.sendResolved ? "pill on resolved" : "pill resolved"}>
           <i aria-hidden="true" />
@@ -118,8 +118,8 @@ export function ChannelCard({ channel, emailServer, onEdit, onChanged }: Channel
         )}
         <span className="visually-hidden">
           {[
+            channel.sendCritical ? "critical alerts" : null,
             channel.sendWarning ? "warnings" : null,
-            channel.sendCaution ? "cautions" : null,
             channel.sendResolved ? "resolutions" : null,
             channel.sendDigest ? "the weekly digest" : null,
           ]

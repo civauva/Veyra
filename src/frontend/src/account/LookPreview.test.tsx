@@ -19,7 +19,7 @@ describe("LookPreview", () => {
 
     expect(container.querySelector(".lp-side")).toBeInTheDocument();
     expect(container.querySelectorAll(".lp-tile")).toHaveLength(6);
-    expect(container.querySelector(".lp-tile.warning")).toBeInTheDocument();
+    expect(container.querySelector(".lp-tile.critical")).toBeInTheDocument();
   });
 
   it("LookPreview_Forecast_DrawsTheStormAndTheHoursWithNowMarked", () => {

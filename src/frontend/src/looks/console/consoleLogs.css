@@ -16,8 +16,7 @@
 }
 
 .cn-head-actions .cn-button,
-.cn-chips .cn-chip,
-.cn-inspector-actions .cn-button {
+.cn-chips .cn-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -124,6 +123,13 @@
 }
 
 /* ---- The chips ---- */
+
+/* In the place of the chips when the query has OR, NOT, or comparisons (ADR 0060): it is edited in the bar. */
+.cn-chips-off {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
 
 .cn-chips {
   display: flex;
@@ -397,48 +403,6 @@ span.cn-chip {
 
 /* ---- A line opened in Advanced ---- */
 
-/* Its details: on a wide screen the exception and the stack trace on the left, the attributes and the correlation on
-   the right; one column on a phone. */
-.cn-details-main + .cn-details-side {
-  margin-top: 16px;
-}
-
-.ex-line-more .cn-details {
-  display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  gap: 0 28px;
-  align-items: start;
-}
-
-.ex-line-more .cn-details-main + .cn-details-side {
-  margin-top: 0;
-}
-
-.ex-line-more .cn-details-side:only-child {
-  grid-column: 1 / -1;
-}
-
-/* Attribute groups: a small heading over each, the rows ruled so a long value reads as one. */
-.cn-attr-group h5 {
-  margin: 12px 0 2px;
-  color: var(--muted);
-  font-size: 11.5px;
-  font-weight: 600;
-}
-
-.cn-attr-group:first-of-type h5 {
-  margin-top: 0;
-}
-
-.ex-line-more .cn-attr-group .cn-kv {
-  gap: 0;
-}
-
-.ex-line-more .cn-attr-group .cn-kv > div {
-  padding: 5px 0;
-  border-top: 1px solid var(--line);
-}
-
 /* The stack trace as frames: the service's own in full colour, the framework's muted and folded. */
 .cn-stack {
   margin: 0;
@@ -693,93 +657,13 @@ button.cn-stack-where[aria-expanded="true"] {
   text-align: right;
 }
 
-/* In an opened line a value starts beside its name and keeps its lines, so a long one reads as text, not as a ragged
-   right-aligned column (VEY-115). */
-.ex-line-more .cn-kv > div {
-  display: grid;
-  grid-template-columns: minmax(84px, min(32%, 200px)) minmax(0, 1fr);
-}
-
-.ex-line-more .cn-kv dd {
-  text-align: left;
-  white-space: pre-wrap;
-}
-
-.cn-correlation {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px 14px;
-  margin: 0;
-  font-size: 12px;
-}
-
-.cn-correlation dt {
-  color: var(--faint);
-  font-size: 10.5px;
-}
-
-.cn-correlation dd {
-  margin: 0;
-}
-
-.cn-correlation a,
 .ex-line-more a:not(.cn-button) {
   color: var(--accent);
-}
-
-.cn-inspector-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 14px;
 }
 
 .cn-empty-line {
   margin: 0;
   color: var(--muted);
-}
-
-.cn-related {
-  display: grid;
-  gap: 6px;
-  margin: 0 0 12px;
-  padding: 0;
-  list-style: none;
-  font-size: 12px;
-}
-
-.cn-related-row {
-  width: 100%;
-  display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr);
-  gap: 8px;
-  align-items: baseline;
-  padding: 4px 6px;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.cn-related-row:hover {
-  background: var(--chip);
-}
-
-.cn-related-row[aria-current="true"] {
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
-}
-
-.cn-related-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.cn-related-text b {
-  font-weight: 600;
 }
 
 /* Tablets: the side panels go under the main ones. Phones: the note under the chips goes. */
@@ -792,15 +676,6 @@ button.cn-stack-where[aria-expanded="true"] {
 @media (max-width: 719px) {
   .cn-chips-note {
     display: none;
-  }
-
-  /* A phone has room for one column. */
-  .ex-line-more .cn-details {
-    display: block;
-  }
-
-  .ex-line-more .cn-details-main + .cn-details-side {
-    margin-top: 16px;
   }
 
   .cn-head-actions {

@@ -1116,7 +1116,7 @@ export function MapDrawing({
  * A frame's group health in words (ADR 0052): how many of its blocks burn and glow, and a host's own fire or glow;
  * null when all is calm. The frame's key names its group: a system, a host, or an environment.
  */
-function frameHealth(frame: PlacedFrame, map: Topology): { words: string; warning: boolean } | null {
+function frameHealth(frame: PlacedFrame, map: Topology): { words: string; critical: boolean } | null {
   const [kind = "", rest = ""] = frame.key.split("#")[0]?.split(/:(.*)/) ?? [];
   const id =
     kind === "system" ? rest : kind === "host" ? `host:${rest}` : kind === "env" ? `environment:${rest}` : null;
@@ -1127,14 +1127,14 @@ function frameHealth(frame: PlacedFrame, map: Topology): { words: string; warnin
   }
 
   const words = [
-    group.warnings ? `${group.warnings} on fire` : null,
-    group.cautions ? `${group.cautions} glowing` : null,
-    group.state === "warning" ? "host on fire" : group.state === "caution" ? "host glowing" : null,
+    group.criticals ? `${group.criticals} on fire` : null,
+    group.warnings ? `${group.warnings} glowing` : null,
+    group.state === "critical" ? "host on fire" : group.state === "warning" ? "host glowing" : null,
   ].filter(Boolean);
 
   return words.length === 0
     ? null
-    : { words: words.join(" · "), warning: (group.warnings ?? 0) > 0 || group.state === "warning" };
+    : { words: words.join(" · "), critical: (group.criticals ?? 0) > 0 || group.state === "critical" };
 }
 
 /** The dashed line from the block a connection starts at to the pointer. */
@@ -1168,8 +1168,8 @@ function Legend({ map, groupBy, editing }: LegendProps) {
       <li>
         <span className="topo-key-dots" aria-hidden="true">
           <i className="ok" />
-          <i className="caution" />
           <i className="warning" />
+          <i className="critical" />
         </span>
         health
       </li>

@@ -28,8 +28,8 @@ export const pinIcons: Record<ThingKind, ConsoleIconName> = {
 
 /** The dot and the word of each health, for a pin's state. */
 export const healthMarks: Record<BlockHealth, { dot: string; word: string }> = {
-  Warning: { dot: "cn-dot bad", word: "warning" },
-  Caution: { dot: "cn-dot warn", word: "caution" },
+  Critical: { dot: "cn-dot bad", word: "critical" },
+  Warning: { dot: "cn-dot warn", word: "warning" },
   Ok: { dot: "cn-dot ok", word: "healthy" },
   Unknown: { dot: "cn-dot", word: "no state" },
 };

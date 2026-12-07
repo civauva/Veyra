@@ -82,8 +82,8 @@ export function cityOf(model: Topology, group: CityGroup = "system", path: strin
         width: plotWidth,
         depth: depths[at] ?? 3,
         street: y + rowDepth + 1,
+        criticals: nodes.filter((node) => node.state === "critical").length,
         warnings: nodes.filter((node) => node.state === "warning").length,
-        cautions: nodes.filter((node) => node.state === "caution").length,
         calm: nodes.filter((node) => node.state === "ok").length,
         state: null,
         criticality: null,
@@ -105,8 +105,8 @@ export function cityOf(model: Topology, group: CityGroup = "system", path: strin
     width: 3,
     depth: Math.max(3, outside.length * 3),
     street: null,
+    criticals: outside.filter((node) => node.state === "critical").length,
     warnings: outside.filter((node) => node.state === "warning").length,
-    cautions: outside.filter((node) => node.state === "caution").length,
     calm: outside.filter((node) => node.state === "ok").length,
     state: null,
     criticality: null,
@@ -189,11 +189,11 @@ export function cityOf(model: Topology, group: CityGroup = "system", path: strin
   const stops = (path ?? []).map((id) => standing.get(id)).filter((one): one is CityBuilding => one !== undefined);
   const counted = districts.reduce(
     (sum, district) => ({
+      criticals: sum.criticals + district.criticals,
       warnings: sum.warnings + district.warnings,
-      cautions: sum.cautions + district.cautions,
       calm: sum.calm + district.calm,
     }),
-    { warnings: 0, cautions: 0, calm: 0 },
+    { criticals: 0, warnings: 0, calm: 0 },
   );
 
   return {

@@ -22,16 +22,16 @@ internal static class ResourceRanking
         || string.Equals(sort, Name, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// How bad an item is, the worst lowest: a warning, a caution, silent, unknown, then healthy. A silent item with an
-    /// open alert ranks by its alert, since the alert says more.
+    /// How bad an item is, the worst lowest: a critical alert, a warning, silent, unknown, then healthy. A silent item
+    /// with an open alert ranks by its alert, since the alert says more.
     /// </summary>
     /// <param name="health">The item's health from its open alerts.</param>
     /// <param name="silent">Whether nothing arrived from it for longer than the setting allows.</param>
     /// <returns>0 for the worst, 4 for the healthiest.</returns>
     public static int Rank(BlockHealth health, bool silent) => health switch
     {
-        BlockHealth.Warning => 0,
-        BlockHealth.Caution => 1,
+        BlockHealth.Critical => 0,
+        BlockHealth.Warning => 1,
         _ when silent => 2,
         BlockHealth.Unknown => 3,
         _ => 4,

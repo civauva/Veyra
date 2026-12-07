@@ -243,8 +243,8 @@ internal static class IncidentThings
     // Worst first.
     private static int Order(string health) => health switch
     {
-        ThingAreas.Warning => 0,
-        ThingAreas.Caution => 1,
+        ThingAreas.Critical => 0,
+        ThingAreas.Warning => 1,
         _ => 2,
     };
 
@@ -257,7 +257,7 @@ internal static class IncidentThings
 
         public AlertSeverity Worst => Alerts.Max(alert => alert.Severity);
 
-        public string Health => ThingAreas.HealthOf(Open.Select(alert => alert.Severity));
+        public string Health => ThingAreas.HealthOfThing(Open.Select(alert => alert.Severity));
 
         // The worst open alert and of those the first; once all resolved, the worst of them.
         public AlertState Leading => (Open.Count > 0 ? Open : Alerts)

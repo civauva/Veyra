@@ -28,12 +28,12 @@ const summary: ThingSummary = {
   kind: "service",
   name: "Orders.API",
   environment: "production",
-  health: "Warning",
-  warnings: 2,
-  cautions: 1,
+  health: "Critical",
+  criticals: 2,
+  warnings: 1,
   areas: [
     { area: "now", health: "Ok", alerts: 0 },
-    { area: "routes", health: "Warning", alerts: 3 },
+    { area: "routes", health: "Critical", alerts: 3 },
     { area: "logs", health: "Ok", alerts: 0 },
     { area: "runtime", health: "Ok", alerts: 0 },
   ],
@@ -52,9 +52,29 @@ describe("AreaStrip", () => {
     const links = screen.getAllByRole("link");
     expect(links.map((link) => link.textContent)).toEqual(["Now", "Routes3", "Logs", "Runtime"]);
     expect(screen.getByRole("link", { name: /Routes/ })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("link", { name: /Routes/ })).toHaveAccessibleDescription("warning, 3 open alerts");
+    expect(screen.getByRole("link", { name: /Routes/ })).toHaveAccessibleDescription("critical, 3 open alerts");
     expect(screen.getByRole("link", { name: "Logs" })).toHaveAttribute("href", "/services/Orders.API/logs?range=24h");
     expect(screen.getByRole("link", { name: "Runtime" }).closest("li")).toHaveClass("advanced-only");
+  });
+
+  it("AreaStrip_AdviceOnAnArea_DrawsABlueDotAndSaysAdvice", () => {
+    const advised: ThingSummary = {
+      ...summary,
+      health: "Ok",
+      criticals: 0,
+      warnings: 0,
+      areas: [{ area: "routes", health: "Advice", alerts: 1 }],
+    };
+
+    render(
+      <MemoryRouter>
+        <AreaStrip areas={areas} open="now" summary={advised} pathOf={pathOf} />
+      </MemoryRouter>,
+    );
+
+    const routes = screen.getByRole("link", { name: /Routes/ });
+    expect(routes).toHaveAccessibleDescription("advice, 1 open alert");
+    expect(routes.querySelector(".thing-dot")).toHaveClass("advice");
   });
 
   it("AreaStrip_BeforeTheSummary_ListsTheAreasInTheirOwnOrder", () => {
@@ -76,7 +96,7 @@ describe("ThingLine", () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByRole("link", { name: "2 warnings and 1 caution need you" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "2 critical and 1 warning need you" })).toHaveAttribute(
       "href",
       "/services/Orders.API/routes",
     );
@@ -85,7 +105,7 @@ describe("ThingLine", () => {
   it("ThingLine_NothingOpen_SaysSo", () => {
     render(
       <MemoryRouter>
-        <ThingLine summary={{ ...summary, health: "Ok", warnings: 0, cautions: 0, areas: [] }} pathOf={pathOf} />
+        <ThingLine summary={{ ...summary, health: "Ok", criticals: 0, warnings: 0, areas: [] }} pathOf={pathOf} />
       </MemoryRouter>,
     );
 
@@ -96,7 +116,7 @@ describe("ThingLine", () => {
     render(
       <MemoryRouter>
         <ThingLine
-          summary={{ ...summary, health: "Ok", warnings: 0, cautions: 0, areas: [] }}
+          summary={{ ...summary, health: "Ok", criticals: 0, warnings: 0, areas: [] }}
           pathOf={pathOf}
           failing
         />

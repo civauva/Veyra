@@ -1,7 +1,7 @@
 # 0015. Query speed: budgets, pre-counted logs, and metric rollups
 
 Date: 2026-11-11
-Status: Accepted
+Status: Accepted; budgets added by [0060](0060-log-queries-to-replace-seq.md)
 
 ## Context
 

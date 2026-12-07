@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 using Veyra.Core;
+using Veyra.Core.LogQueries;
 using Veyra.Core.Settings;
 using Veyra.Storage.Activity;
 using Veyra.Storage.Jobs;
@@ -27,7 +28,11 @@ internal sealed class StorageSettings(
     // Each kind of data: its name in sentences, the tables of a day, and its retention and budget settings.
     private static readonly Signal[] _signals =
     [
-        new("logs", ["log_record", "log_count_minute", "log_count_hour"], "LogRetentionDays", "MaxLogStorageGigabytes"),
+        new(
+            "logs",
+            ["log_record", "log_count_minute", "log_count_hour", "log_property_hour"],
+            "LogRetentionDays",
+            "MaxLogStorageGigabytes"),
         new("metrics", MetricPartitions.Tables, "MetricRetentionDays", null),
         new("traces", [SpanStore.Table, TraceSpans.Table], "TraceRetentionDays", "MaxTraceStorageGigabytes"),
         new("live sessions", [ActivityTables.Sessions], "DatabaseSessionRetentionDays", null),
@@ -42,6 +47,23 @@ internal sealed class StorageSettings(
     [
         Keep("Logs", "LogRetentionDays", _defaults.LogRetentionDays, "VEYRA_LOG_RETENTION_DAYS", "logs"),
         Budget("Logs", "MaxLogStorageGigabytes", "VEYRA_MAX_LOG_STORAGE_GB", "logs"),
+        new SettingDefinition(
+            _prefix + "IndexedLogProperties",
+            SettingSection.Data,
+            "Logs",
+            "Indexed properties at most",
+            "Veyra indexes the log properties that queries compare or match by a prefix, so those queries stay fast "
+            + "over any range. Properties an Admin pins count first. Each one slows every write a little; 0 indexes "
+            + "only pinned properties.",
+            SettingKind.WholeNumber,
+            Text(_defaults.IndexedLogProperties))
+        {
+            Unit = "properties",
+            Minimum = 0,
+            Maximum = LogPropertyNames.Most,
+            EnvironmentVariable = "VEYRA_INDEXED_LOG_PROPERTIES",
+            Advanced = true,
+        },
         Keep("Metrics", "MetricRetentionDays", _defaults.MetricRetentionDays, "VEYRA_METRIC_RETENTION_DAYS", "metrics"),
         new SettingDefinition(
             _prefix + "MaxMetricSeries",

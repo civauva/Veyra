@@ -19,16 +19,16 @@ public sealed class IncidentThingsTests
     public void Of_ContainerOnAFillingHost_TheHostIsTheCauseAndTheContainerRunsOnIt()
     {
         var incident = Incident(
-            Alert("container-memory", AlertSubject.Container("shop-api", "web-01"), 0, AlertSeverity.Warning),
-            Alert("disk-space", AlertSubject.Host("web-01", "/"), 5, AlertSeverity.Caution));
+            Alert("container-memory", AlertSubject.Container("shop-api", "web-01"), 0, AlertSeverity.Critical),
+            Alert("disk-space", AlertSubject.Host("web-01", "/"), 5, AlertSeverity.Warning));
 
         var things = IncidentThings.Of(incident, [], [], [], _ => true);
 
         Assert.Equal(IncidentThings.DependedOn, things.Reason);
         Assert.Equal(
             [
-                ("host::web-01", true, "resources", "Caution", (string?)null),
-                ("container::web-01/shop-api", false, "now", "Warning", "runs-on"),
+                ("host::web-01", true, "resources", "Warning", (string?)null),
+                ("container::web-01/shop-api", false, "now", "Critical", "runs-on"),
             ],
             things.Items.Select(thing => (thing.Id, thing.Cause, thing.Area, thing.Health, thing.Via)));
     }
@@ -37,7 +37,7 @@ public sealed class IncidentThingsTests
     public void Of_ContainerWithoutItsHost_HasNoPageToOpen()
     {
         var incident = Incident(
-            Alert("container-memory", AlertSubject.Container("shop-api", null), 0, AlertSeverity.Warning));
+            Alert("container-memory", AlertSubject.Container("shop-api", null), 0, AlertSeverity.Critical));
 
         var thing = Assert.Single(IncidentThings.Of(incident, [], [], [], _ => true).Items);
 
@@ -48,8 +48,8 @@ public sealed class IncidentThingsTests
     public void Of_ServiceCalledOverHttpByItsHostName_DependsAsTheMapJoinsIt()
     {
         var incident = Incident(
-            Alert("latency-p95", AlertSubject.Service("web"), 0, AlertSeverity.Warning),
-            Alert("error-rate", AlertSubject.Service("orders"), 1, AlertSeverity.Warning));
+            Alert("latency-p95", AlertSubject.Service("web"), 0, AlertSeverity.Critical),
+            Alert("error-rate", AlertSubject.Service("orders"), 1, AlertSeverity.Critical));
 
         var things = IncidentThings.Of(
             incident,
@@ -67,9 +67,9 @@ public sealed class IncidentThingsTests
     public void Of_TwoServicesCallingADatabaseServer_TheServerIsTheCause()
     {
         var incident = Incident(
-            Alert("latency-p95", AlertSubject.Service("orders-api"), 0, AlertSeverity.Warning),
-            Alert("db-blocking", AlertSubject.Database(_sqlServer), 2, AlertSeverity.Warning),
-            Alert("latency-p95", AlertSubject.Service("billing-api"), 3, AlertSeverity.Caution));
+            Alert("latency-p95", AlertSubject.Service("orders-api"), 0, AlertSeverity.Critical),
+            Alert("db-blocking", AlertSubject.Database(_sqlServer), 2, AlertSeverity.Critical),
+            Alert("latency-p95", AlertSubject.Service("billing-api"), 3, AlertSeverity.Warning));
         CallCount[] calls =
         [
             Call("orders-api", CallTargetKind.Database, "mssql sql-01.corp.local"),
@@ -92,9 +92,9 @@ public sealed class IncidentThingsTests
     public void Of_ACallChain_TheEndOfTheChainIsTheCause()
     {
         var incident = Incident(
-            Alert("error-rate", AlertSubject.Service("web"), 0, AlertSeverity.Warning),
-            Alert("error-rate", AlertSubject.Service("orders"), 1, AlertSeverity.Warning),
-            Alert("error-rate", AlertSubject.Service("stock"), 2, AlertSeverity.Caution));
+            Alert("error-rate", AlertSubject.Service("web"), 0, AlertSeverity.Critical),
+            Alert("error-rate", AlertSubject.Service("orders"), 1, AlertSeverity.Critical),
+            Alert("error-rate", AlertSubject.Service("stock"), 2, AlertSeverity.Warning));
         CallCount[] calls =
         [
             Call("web", CallTargetKind.Service, "orders"),
@@ -112,8 +112,8 @@ public sealed class IncidentThingsTests
     public void Of_NothingDependsOnAnother_TheFirstAlertsThingIsTheCause()
     {
         var incident = Incident(
-            Alert("error-rate", AlertSubject.Service("billing"), 4, AlertSeverity.Warning),
-            Alert("disk-space", AlertSubject.Host("web-01", "/"), 0, AlertSeverity.Caution));
+            Alert("error-rate", AlertSubject.Service("billing"), 4, AlertSeverity.Critical),
+            Alert("disk-space", AlertSubject.Host("web-01", "/"), 0, AlertSeverity.Warning));
 
         var things = IncidentThings.Of(incident, [], [], [], _ => true);
 
@@ -126,8 +126,8 @@ public sealed class IncidentThingsTests
     public void Of_AServiceRunningOnTheHost_DependsOnItThroughTheLinks()
     {
         var incident = Incident(
-            Alert("error-rate", AlertSubject.Service("orders"), 0, AlertSeverity.Warning),
-            Alert("disk-space", AlertSubject.Host("web-01", "/"), 1, AlertSeverity.Warning));
+            Alert("error-rate", AlertSubject.Service("orders"), 0, AlertSeverity.Critical),
+            Alert("disk-space", AlertSubject.Host("web-01", "/"), 1, AlertSeverity.Critical));
         BlockLink[] links = [new(AlertBlockKind.Service, "orders", "production", "web-01")];
 
         var things = IncidentThings.Of(incident, links, [], [], _ => true);
@@ -138,19 +138,19 @@ public sealed class IncidentThingsTests
     [Fact]
     public void Of_SeveralAlertsOnOneThing_CountsTheOpenOnesAndLeadsWithTheWorst()
     {
-        var resolved = Alert("db-log-full", AlertSubject.Database(_sqlServer, "Orders"), 0, AlertSeverity.Warning) with
+        var resolved = Alert("db-log-full", AlertSubject.Database(_sqlServer, "Orders"), 0, AlertSeverity.Critical) with
         {
             ResolvedAt = _noon.AddMinutes(3),
         };
         var incident = Incident(
             resolved,
-            Alert("db-backup-age", AlertSubject.Database(_sqlServer, "Orders"), 1, AlertSeverity.Caution),
-            Alert("db-blocking", AlertSubject.Database(_sqlServer), 2, AlertSeverity.Warning));
+            Alert("db-backup-age", AlertSubject.Database(_sqlServer, "Orders"), 1, AlertSeverity.Warning),
+            Alert("db-blocking", AlertSubject.Database(_sqlServer), 2, AlertSeverity.Critical));
 
         var thing = Assert.Single(IncidentThings.Of(incident, [], [], [], _ => true).Items);
 
         Assert.Equal(
-            ("Warning", 2, "db-blocking", "blocking", "sql-01"),
+            ("Critical", 2, "db-blocking", "blocking", "sql-01"),
             (thing.Health, thing.Alerts, thing.Rule, thing.Area, thing.Label));
     }
 
@@ -158,7 +158,7 @@ public sealed class IncidentThingsTests
     public void Of_AllAlertsOfAThingResolved_IsOkWithItsWorstAlertLeading()
     {
         var incident = Incident(
-            Alert("error-rate", AlertSubject.Service("orders"), 0, AlertSeverity.Warning) with
+            Alert("error-rate", AlertSubject.Service("orders"), 0, AlertSeverity.Critical) with
             {
                 ResolvedAt = _noon.AddMinutes(9),
             });
@@ -182,8 +182,8 @@ public sealed class IncidentThingsTests
             null,
             null);
         var incident = Incident(
-            Alert("check-down", AlertSubject.Check("Shop home"), 0, AlertSeverity.Warning),
-            Alert("check-down", AlertSubject.Check("Gone"), 1, AlertSeverity.Warning));
+            Alert("check-down", AlertSubject.Check("Shop home"), 0, AlertSeverity.Critical),
+            Alert("check-down", AlertSubject.Check("Gone"), 1, AlertSeverity.Critical));
 
         var things = IncidentThings.Of(incident, [], [], [check], kind => kind != "check").Items;
 

@@ -198,8 +198,10 @@ internal sealed class OverviewBuilder(
         Task<IReadOnlyList<AlertSpell>> readingSpells,
         CancellationToken cancellationToken)
     {
+        // Advice never counts against health (ADR 0061): the figure counts, and opens, what needs someone.
         var open = (await readingAlerts)
-            .Where(alert => alert.ResolvedAt is null && (chosen is null || alert.Environment == chosen))
+            .Where(alert => alert.ResolvedAt is null && alert.Severity >= AlertSeverity.Warning)
+            .Where(alert => chosen is null || alert.Environment == chosen)
             .Where(alert => scope.SeesBlock(alert.Subject.Kind, alert.Environment, alert.Subject.Name))
             .ToList();
 
@@ -222,8 +224,8 @@ internal sealed class OverviewBuilder(
                 serviceList.Header.ErrorRatioChange,
                 OverviewTargets.MostErrors(serviceList.Items)?.ToString()),
             new OpenAlertsFigureResponse(
+                open.Count(alert => alert.Severity == AlertSeverity.Critical),
                 open.Count(alert => alert.Severity == AlertSeverity.Warning),
-                open.Count(alert => alert.Severity == AlertSeverity.Caution),
                 OverviewTargets.WorstAlert(open, checks)?.ToString()),
             OverviewJobs.Figure([.. jobEntries.Select(entry => entry.Summary).OfType<JobSummary>()]) with
             {
@@ -242,8 +244,8 @@ internal sealed class OverviewBuilder(
     private static ServicesFigureResponse Services(ServiceListing list) => new(
         list.Header.Healthy,
         list.Header.Total,
+        list.Header.Critical,
         list.Header.Warning,
-        list.Header.Caution,
         list.Header.Silent,
         OverviewTargets.WorstService(list.Items)?.ToString());
 

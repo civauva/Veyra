@@ -179,9 +179,9 @@ function dryCount(counts: HealthCounts, total: number): string {
 }
 
 function tone(health: BlockHealth): string {
-  return health === "Warning" ? "w" : health === "Caution" ? "c" : "";
+  return health === "Critical" ? "critical" : health === "Warning" ? "warning" : "";
 }
 
 function weatherOf(health: BlockHealth): WeatherKind {
-  return health === "Warning" ? "storm" : health === "Caution" ? "shower" : "sun";
+  return health === "Critical" ? "storm" : health === "Warning" ? "shower" : "sun";
 }

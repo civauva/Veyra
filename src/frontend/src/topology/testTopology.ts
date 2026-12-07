@@ -77,7 +77,7 @@ const gateway = block("service", "api-gateway", "entry", 1, {
   callsPerSecond: 38,
   errorRatio: 0.039,
   p95Ms: 1900,
-  state: "caution",
+  state: "warning",
   alerts: 1,
 });
 const billing = block("service", "billing-worker", "entry", 2, {
@@ -97,7 +97,7 @@ const orders = block("service", "orders-api", "services", 1, {
   callsPerSecond: 84,
   errorRatio: 0.042,
   p95Ms: 1840,
-  state: "warning",
+  state: "critical",
   alerts: 1,
 });
 const catalog = block("service", "catalog-api", "services", 2, {
@@ -111,7 +111,7 @@ const payments = block("service", "payments-api", "services", 3, {
   callsPerSecond: 12,
   errorRatio: 0.021,
   p95Ms: 1800,
-  state: "caution",
+  state: "warning",
   alerts: 1,
 });
 const catalogDb = block("database", "catalog-db", "data", 0, {
@@ -134,7 +134,7 @@ const ordersDb = block("database", "orders-db", "data", 2, {
   callsPerSecond: 143,
   errorRatio: 0.061,
   p95Ms: 1200,
-  state: "warning",
+  state: "critical",
   alerts: 1,
 });
 const agent = block("agent", "agent-sql-01", "data", 3, { label: "Veyra agent", host: "sql-01" });

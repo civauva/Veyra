@@ -129,10 +129,10 @@ internal static class DigestText
 
         foreach (var count in alerts)
         {
-            var warnings = count.Warnings > 0 ? $" ({Count(count.Warnings, "warning")})" : string.Empty;
+            var criticals = count.Criticals > 0 ? $" ({Count(count.Criticals, "critical")})" : string.Empty;
 
             body.Append(_words, $"{count.Environment ?? "No environment"}: {Count(count.Raised, "alert")} raised")
-                .Append(_words, $"{warnings}, {count.Resolved:N0} resolved.\n");
+                .Append(_words, $"{criticals}, {count.Resolved:N0} resolved.\n");
         }
 
         if (open.Count > 0)

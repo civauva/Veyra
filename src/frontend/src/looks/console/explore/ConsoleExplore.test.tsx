@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type * as client from "../../../api/client";
 import { api } from "../../../api/client";
-import type { ExploreParse, LogEntry } from "../../../api/types";
+import type { ExploreParse, LineInsight, LogEntry } from "../../../api/types";
 import type { ShellContext } from "../../../app/shellContext";
 import { windowOf, type TimeChoice } from "../../../app/time";
 import { durations, tracesPage } from "../../../traces/testTraces";
@@ -19,9 +19,12 @@ vi.mock("../../../api/client", async (importOriginal) => {
     ...original,
     api: {
       parseExplore: vi.fn(),
+      logSuggestions: vi.fn(),
       countLogs: vi.fn(),
       countTraces: vi.fn(),
       searchLogs: vi.fn(),
+      logLine: vi.fn(),
+      trace: vi.fn(),
       summarizeLogs: vi.fn(),
       savedViews: vi.fn(),
       thingSummary: vi.fn(),
@@ -47,6 +50,90 @@ const line: LogEntry = {
   spanId: "00f067aa0ba902b7",
   attributes: { "customer.id": "88412", "http.route": "/pay" },
   resourceAttributes: {},
+};
+
+/** A deadlock victim's line, as a SQL Server client writes it in German, with a name in code and an ID. */
+const victimLine: LogEntry = {
+  ...line,
+  id: 9,
+  body:
+    "Controlling board data failed (Uid: 6804be4d-91bd-449e-9075-66430fe5db2a). Error: " +
+    "ControllingBoardImportJobStep FAILED: SqlException: Die Transaktion (Prozess-ID 55) wurde als Deadlockopfer " +
+    "ausgewählt.",
+  attributes: {
+    "exception.type": "Microsoft.Data.SqlClient.SqlException",
+    "code.function": "VPower2.Jobs.ControllingBoardImportJobStep.RunAsync",
+    "board.uid": "6804be4d-91bd-449e-9075-66430fe5db2a",
+  },
+};
+
+/** What the server knows of it: the deadlock it lost, and 14 like it in the day, the first after 2.3.1. */
+const victimInsight: LineInsight = {
+  diagnosis: {
+    id: "sqlserver-deadlock-victim",
+    headline: "SQL Server chose this request as a deadlock victim.",
+    meaning: "Session 55 and another session each held a lock the other needed.",
+    fix: ["Retry the transaction.", "Take the tables in the same order.", "Read the deadlock's graph."],
+    session: 55,
+    deadlock: {
+      engine: "microsoft.sql_server",
+      server: "VPOWER-SQL",
+      deadlock: {
+        key: "d1",
+        at: "2026-12-03T09:58:01Z",
+        summary: "VPower2.Worker and vpower2-api wanted each other's locks on VPower.dbo.Board · PK_Board.",
+        processes: [
+          {
+            id: "p55",
+            session: 55,
+            program: "vpower2-api",
+            host: "app-01",
+            login: "vpower",
+            database: "VPower",
+            victim: true,
+            waits: "U on KEY: 7:1",
+            name: "Update of BoardImport",
+            text: "UPDATE BoardImport SET State = 2",
+          },
+          {
+            id: "p72",
+            session: 72,
+            program: "VPower2.Worker",
+            host: "app-02",
+            login: "vpower",
+            database: "VPower",
+            victim: false,
+            waits: "X on KEY: 7:2",
+            name: "Update of Board",
+            text: "UPDATE Board SET Total = 1",
+          },
+        ],
+        resources: [
+          { kind: "key", target: "VPower.dbo.Board · PK_Board", holders: ["p55 (X)"], waiters: ["p72 (U)"] },
+          {
+            kind: "key",
+            target: "VPower.dbo.BoardImport · PK_BoardImport",
+            holders: ["p72 (X)"],
+            waiters: ["p55 (U)"],
+          },
+        ],
+      },
+    },
+  },
+  history: {
+    query: 'service:payments env:production "Controlling board data failed (Uid:"',
+    hours: Array.from({ length: 24 }, (_, index) => ({
+      at: new Date(Date.parse("2026-12-03T09:00:00Z") - (23 - index) * 3_600_000).toISOString(),
+      count: index === 23 ? 3 : index >= 18 ? 2 : index === 5 ? 1 : 0,
+    })),
+    days: Array.from({ length: 14 }, (_, index) => ({
+      at: new Date(Date.parse("2026-12-03T00:00:00Z") - (13 - index) * 86_400_000).toISOString(),
+      count: index >= 10 ? 5 : 0,
+    })),
+    firstSeen: "2026-11-30T09:12:00Z",
+    firstVersion: "2.3.1",
+    version: "2.3.1",
+  },
 };
 
 /** Every signal reads the query. */
@@ -127,6 +214,8 @@ beforeEach(() => {
   vi.mocked(api.countLogs).mockResolvedValue({ count: 212, more: false, bound: null });
   vi.mocked(api.countTraces).mockResolvedValue({ count: 20_000, more: true, bound: 20_000 });
   vi.mocked(api.searchLogs).mockResolvedValue({ items: [line], nextCursor: null });
+  vi.mocked(api.logLine).mockResolvedValue({ diagnosis: null, history: null });
+  vi.mocked(api.trace).mockRejectedValue(new Error("No trace in these tests."));
   vi.mocked(api.summarizeLogs).mockResolvedValue({
     bucketSeconds: 3600,
     buckets: [],
@@ -139,9 +228,9 @@ beforeEach(() => {
     kind: "service",
     name: "payments",
     environment: "production",
-    health: "Warning",
-    warnings: 1,
-    cautions: 0,
+    health: "Critical",
+    criticals: 1,
+    warnings: 0,
     areas: [],
   });
   vi.mocked(api.listTraces).mockResolvedValue(tracesPage);
@@ -388,6 +477,140 @@ describe("ConsoleExplore", () => {
     expect(await within(opened).findByText("Retrying the card")).toBeInTheDocument();
   });
 
+  it("ConsoleExplore_LineOpened_HeadsWithItsLevelFullTimeAndWhereItRan", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.searchLogs).mockResolvedValue({ items: [{ ...line, hostName: "web-02" }], nextCursor: null });
+    renderAt("/explore/logs?q=service%3Apayments");
+
+    await user.click(await screen.findByRole("button", { name: /09:58/ }));
+
+    const opened = within(screen.getByRole("group", { name: "Line" }));
+
+    expect(opened.getByText("Error")).toHaveClass("ex-line-level");
+    expect(opened.getByText(/^2026-12-03 /).closest("time")).toHaveAttribute("dateTime", line.timestamp);
+    expect(opened.getByText("web-02")).toBeVisible();
+    expect(opened.getByText("production")).toBeVisible();
+  });
+
+  it("ConsoleExplore_LineOpenedInAdvanced_SaysEachThingOnceWithItsTraceBeside", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("veyra.view", "advanced");
+    const repeating: LogEntry = {
+      ...line,
+      attributes: {
+        ...line.attributes,
+        "message_template.text": line.body,
+        TraceId: line.traceId ?? "",
+        ParentId: "ef70be3d84a0bf25",
+      },
+    };
+    const before: LogEntry = { ...line, id: 8, timestamp: "2026-12-03T09:57:59.972Z", body: "Retrying the card" };
+    vi.mocked(api.searchLogs).mockImplementation((params) =>
+      Promise.resolve({ items: params.get("traceId") ? [before, repeating] : [repeating], nextCursor: null }),
+    );
+    vi.mocked(api.parseExplore).mockResolvedValue({
+      ...usable,
+      terms: [{ field: "attribute", op: ":", value: "88412", key: "customer.id", start: 0, end: 17 }],
+    });
+    renderAt("/explore/logs?q=customer.id%3A88412");
+
+    await user.click(await screen.findByRole("button", { name: /09:58/ }));
+
+    const opened = within(screen.getByRole("group", { name: "Line" }));
+    const trace = within(opened.getByRole("region", { name: "Trace" }));
+
+    // The message once; an attribute that only repeats it is named under it.
+    expect(opened.getAllByText(line.body)).toHaveLength(1);
+    expect(opened.getByText(/^Also carried as/)).toHaveTextContent("message_template.text");
+    // The attributes once, in the table, the one the query asked about marked.
+    expect(opened.getAllByText("88412")).toHaveLength(1);
+    expect(opened.getByText("88412").closest(".asked")).toHaveTextContent("In the query");
+    // The trace's IDs on its card, with the keys that repeat them, and not among the attributes.
+    expect(trace.getByText("ef70be3d84a0bf25")).toBeInTheDocument();
+    expect(trace.getByText("TraceId")).toBeInTheDocument();
+    expect(opened.queryByText("Trace ID")).not.toBeInTheDocument();
+    // Its records as a timeline from the first, this line marked rather than said again.
+    expect(await trace.findByRole("button", { current: true })).toHaveTextContent(/\+28 ms.*This line/);
+    expect(trace.getByRole("button", { name: /Retrying the card/ })).toHaveTextContent("+0 ms");
+  });
+
+  it("ConsoleExplore_DeadlockVictimOpened_SaysWhatHappenedAndTheFirstStepsInSimple", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.searchLogs).mockResolvedValue({ items: [victimLine], nextCursor: null });
+    vi.mocked(api.logLine).mockResolvedValue(victimInsight);
+    renderAt("/explore/logs?q=service%3Apayments");
+
+    await user.click(await screen.findByRole("button", { name: /09:58/ }));
+
+    const opened = within(screen.getByRole("group", { name: "Line" }));
+
+    // The band: what happened, the step and the exception that said it, and how often it came since when.
+    expect(
+      await opened.findByRole("heading", { name: "SQL Server chose this request as a deadlock victim." }),
+    ).toBeVisible();
+    expect(opened.getByText("ControllingBoardImportJobStep · SqlException · error 1205")).toBeVisible();
+    expect(opened.getByText("14× in 24 h")).toBeVisible();
+    expect(opened.getByText("since 2.3.1")).toBeVisible();
+    // The message once, its lead in bold, its text the message.
+    expect(opened.getByText("Controlling board data failed").tagName).toBe("STRONG");
+    expect(opened.getByText("Controlling board data failed").closest("p")).toHaveTextContent(
+      victimLine.body.slice(0, 120),
+    );
+    // Simple: why in one sentence, the first two steps, and no picture.
+    expect(opened.getByText(/Session 55 and another session/)).toBeVisible();
+    const fix = within(opened.getByRole("region", { name: "How to fix it" }));
+    expect(fix.getAllByRole("listitem")).toHaveLength(2);
+    expect(opened.queryByRole("img")).not.toBeInTheDocument();
+    expect(opened.queryByRole("region", { name: "Seen before" })).not.toBeInTheDocument();
+  });
+
+  it("ConsoleExplore_DeadlockVictimOpenedInAdvanced_DrawsTheDeadlockAndTheLinesLikeIt", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("veyra.view", "advanced");
+    vi.mocked(api.searchLogs).mockResolvedValue({ items: [victimLine], nextCursor: null });
+    vi.mocked(api.logLine).mockResolvedValue(victimInsight);
+    renderAt("/explore/logs?q=service%3Apayments");
+
+    await user.click(await screen.findByRole("button", { name: /09:58/ }));
+
+    const opened = within(screen.getByRole("group", { name: "Line" }));
+
+    // The deadlock as a picture, opening on its server's Blocking area.
+    expect(await opened.findByRole("img", { name: victimInsight.diagnosis?.deadlock?.deadlock.summary })).toBeVisible();
+    expect(opened.getByText("Session 55")).toBeInTheDocument();
+    expect(opened.getByRole("link", { name: "Open the deadlock →" }).getAttribute("href")).toMatch(
+      /^\/databases\/microsoft\.sql_server\/VPOWER-SQL\/blocking.*#blocking-deadlocks-part$/,
+    );
+    expect(within(opened.getByRole("region", { name: "How to fix it" })).getAllByRole("listitem")).toHaveLength(3);
+    // The lines like it: a bar per hour, its own last, and the day they began with the version.
+    const seen = within(opened.getByRole("region", { name: "Seen before" }));
+    const hours = [...seen.getByRole("group", { name: "Lines like it by hour" }).querySelectorAll("[data-mark=bar]")];
+    expect(hours).toHaveLength(24);
+    expect(hours.at(-1)).toHaveClass("marked");
+    expect(hours.at(-1)?.getAttribute("aria-label")).toMatch(/: 3 lines\. Click to open those lines$/);
+    expect(hours.at(-1)?.getAttribute("href")).toContain("/explore/logs?");
+    const began = seen.getByRole("group", { name: "Lines like it by day" }).querySelector("[data-mark=dot].change");
+    expect(began?.getAttribute("aria-label")).toMatch(/, 2\.3\.1\. Click to open those lines$/);
+    expectNoDeadMarks(opened.getByRole("region", { name: "Seen before" }));
+    // The attributes drawn as what they are: a name in code by its parts, an ID short with its copy button.
+    expect(opened.getByText("RunAsync").closest(".ex-crumb")).toHaveClass("last");
+    expect(opened.getByRole("button", { name: "Copy board.uid" })).toBeVisible();
+  });
+
+  it("ConsoleExplore_LongMessageInSimple_StartsFoldedAndOpensWhole", async () => {
+    const user = userEvent.setup();
+    const long: LogEntry = { ...line, body: `Card declined. ${"The provider said no. ".repeat(12)}` };
+    vi.mocked(api.searchLogs).mockResolvedValue({ items: [long], nextCursor: null });
+    renderAt("/explore/logs?q=service%3Apayments");
+
+    await user.click(await screen.findByRole("button", { name: /09:58/ }));
+
+    const message = screen.getByRole("group", { name: "Line" }).querySelector(".ex-line-message");
+    expect(message).not.toHaveTextContent(long.body.trim());
+    await user.click(within(message as HTMLElement).getByRole("button", { name: "show the whole message" }));
+    expect(message).toHaveTextContent(long.body.trim());
+  });
+
   it("ConsoleExplore_QueryDoesNotParse_SaysWhereAndReadsNothing", async () => {
     vi.mocked(api.parseExplore).mockRejectedValue(
       new (await import("../../../api/client")).ApiError(400, "Expected a value.", {
@@ -399,6 +622,139 @@ describe("ConsoleExplore", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("At 9: Expected a value.");
     expect(api.searchLogs).not.toHaveBeenCalled();
+  });
+
+  it("ConsoleExplore_TypingAProperty_OffersItsNamesThenItsValuesFromTheCatalog", async () => {
+    vi.mocked(api.logSuggestions).mockImplementation((params: URLSearchParams) =>
+      Promise.resolve({
+        items: params.has("property")
+          ? [{ text: "acme co", records: null }]
+          : [
+              { text: "Tenant", records: 48_210 },
+              { text: "TraceLevel", records: 112 },
+            ],
+      }),
+    );
+    const user = userEvent.setup();
+    renderAt("/explore/logs");
+    const box = await screen.findByRole("combobox", { name: "Query" });
+
+    await user.type(box, "Te");
+    const names = await screen.findByRole("listbox", { name: "Properties" });
+
+    expect(within(names).getByRole("option", { name: /^Tenant/ })).toHaveTextContent("48,210 lines");
+    const asked = vi.mocked(api.logSuggestions).mock.lastCall?.[0];
+    expect(asked?.get("prefix")).toBe("Te");
+    expect(asked?.get("from")).not.toBeNull();
+
+    await user.keyboard("{ArrowDown}{Enter}");
+    expect(box).toHaveValue("Tenant:");
+
+    const values = await screen.findByRole("listbox", { name: "Values of Tenant" });
+    await user.click(within(values).getByRole("option", { name: "acme co" }));
+
+    expect(box).toHaveValue('Tenant:"acme co" ');
+    expect(vi.mocked(api.logSuggestions).mock.lastCall?.[0].get("property")).toBe("Tenant");
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  });
+
+  it("ConsoleExplore_QueryBar_ColoursTheTermsWhereTheServerLocatedThem", async () => {
+    vi.mocked(api.parseExplore).mockResolvedValue({
+      ...usable,
+      terms: [
+        { field: "attribute", op: ">", value: "2000", key: "Elapsed", start: 0, end: 12 },
+        { field: "attribute", op: ":", value: "acme", key: "Tenant", start: 17, end: 28, negated: true },
+      ],
+      plain: false,
+    });
+    renderAt("/explore/logs?q=Elapsed%3E2000+AND+-Tenant%3Aacme");
+
+    const colours = await screen.findByTestId("query-colours");
+    await waitFor(() => expect(colours.querySelector(".ex-q-name")).toHaveTextContent("Elapsed"));
+
+    expect(colours).toHaveTextContent("Elapsed>2000 AND -Tenant:acme");
+    expect(colours.querySelector(".ex-q-op")).toHaveTextContent(">");
+    expect(colours.querySelector(".ex-q-value")).toHaveTextContent("2000");
+    expect(colours.querySelector(".ex-q-joint")).toHaveTextContent("AND");
+    expect(colours.querySelector(".ex-q-name.neg")).toHaveTextContent("Tenant");
+  });
+
+  it("ConsoleExplore_TypingAfterTheQuery_KeepsItsColoursUntilTheNewTextIsRead", async () => {
+    const user = userEvent.setup();
+    renderAt("/explore/logs?q=service%3Apayments");
+    const box = await screen.findByRole("combobox", { name: "Query" });
+    const colours = screen.getByTestId("query-colours");
+    await waitFor(() => expect(colours.querySelector(".ex-q-name")).toHaveTextContent("service"));
+    vi.mocked(api.parseExplore).mockReturnValue(new Promise(() => undefined));
+
+    await user.type(box, " time");
+
+    expect(colours).toHaveTextContent("service:payments time");
+    expect(colours.querySelector(".ex-q-value")).toHaveTextContent("payments");
+  });
+
+  it("ConsoleExplore_QueryWithNotInAdvanced_IsEditedInTheBarNotTheChips", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    vi.mocked(api.parseExplore).mockResolvedValue({
+      ...usable,
+      terms: [{ field: "service", op: ":", value: "orders", key: null, start: 4, end: 18, negated: true }],
+      plain: false,
+    });
+    renderAt("/explore/logs?q=NOT+service%3Aorders");
+
+    expect(await screen.findByText(/so it is edited in the bar above/)).toBeVisible();
+    expect(screen.queryByRole("group", { name: "Filters" })).not.toBeInTheDocument();
+  });
+
+  it("ConsoleExplore_TypedQueryDoesNotParse_UnderlinesWhereBeforeItRuns", async () => {
+    const user = userEvent.setup();
+    renderAt("/explore/logs");
+    const box = await screen.findByRole("combobox", { name: "Query" });
+    vi.mocked(api.parseExplore).mockRejectedValue(
+      new (await import("../../../api/client")).ApiError(400, "Expected a value.", {
+        detail: "Expected a value after service:.",
+        position: 8,
+      }),
+    );
+
+    await user.type(box, "service:");
+
+    expect(await screen.findByText(/At 9: Expected a value after service:\./)).toBeVisible();
+    expect(box).toHaveAccessibleDescription(/At 9: Expected a value after service:\./);
+    expect(screen.getByTestId("query-colours").querySelector(".ex-q.bad")?.textContent).toBe(" ");
+    // Nothing runs until the person runs it.
+    expect(screen.getByRole("status", { name: "Address" })).not.toHaveTextContent("q=");
+  });
+
+  it("ConsoleExplore_QueryRefused_SaysHowToAskAndNarrowsTheRange", async () => {
+    const refusal = new (await import("../../../api/client")).ApiError(422, "Too many", {
+      title: "This query would check 1,440,000 records one by one; the most is 150,000.",
+      hints: [
+        "Narrow the range to the last 2 hours.",
+        "Ask an Admin to index the property Elapsed on Settings → Logs.",
+      ],
+      rangeSeconds: 7200,
+    });
+    vi.mocked(api.searchLogs).mockRejectedValue(refusal);
+    vi.mocked(api.summarizeLogs).mockRejectedValue(refusal);
+    const user = userEvent.setup();
+    renderAt("/explore/logs?q=Elapsed%3E2000&range=7d");
+
+    const refused = await screen.findByRole("alert", { name: "The query was refused" });
+
+    expect(refused).toHaveTextContent("This query would check 1,440,000 records one by one");
+    expect(within(refused).getByText("Ask an Admin to index the property Elapsed on Settings → Logs.")).toBeVisible();
+    expect(screen.getByText("The query was refused, so nothing was read.")).toBeVisible();
+
+    await user.click(within(refused).getByRole("link", { name: "Narrow to the last 2 hours" }));
+
+    const address = screen.getByRole("status", { name: "Address" });
+    expect(address).toHaveTextContent("q=Elapsed%3E2000");
+    expect(address).not.toHaveTextContent("range=7d");
+    const params = new URLSearchParams(address.textContent?.split("?")[1] ?? "");
+    expect(Date.parse(params.get("to") ?? "") - Date.parse(params.get("from") ?? "")).toBe(7_200_000);
   });
 });
 
@@ -440,7 +796,7 @@ describe("Explore's coverage of the old Log explorer's drill-ins (ADR 0058)", ()
     ["the inspector's exception", "Exception", "System.TimeoutException"],
     ["the inspector's stack trace", "Stack trace", "Pay.cs"],
     ["the inspector's attributes", "Attributes", "customer.id"],
-    ["the inspector's correlation", "Correlation", "web-02"],
+    ["the inspector's correlation", "Trace", "web-02"],
   ])("Coverage_OldLogDrillIn_HasItsPlace: %s", async (_name, heading, shows) => {
     const opened = await openLine();
 

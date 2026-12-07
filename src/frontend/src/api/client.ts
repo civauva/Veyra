@@ -26,6 +26,9 @@ import type {
   IssueState,
   CodeSource,
   CodeSourceInput,
+  LogIndexedProperties,
+  LogIndexedProperty,
+  LogPropertyKind,
   CodeView,
   About,
   Release,
@@ -77,7 +80,9 @@ import type {
   HomeSnapshot,
   IngestionKey,
   LogsPage,
+  LineInsight,
   LogQueryParse,
+  LogSuggestions,
   LogSummary,
   SavedView,
   IncidentContext,
@@ -451,6 +456,10 @@ export const api = {
   searchLogs: (params: URLSearchParams, signal?: AbortSignal) =>
     request<LogsPage>(`/api/v1/logs?${params.toString()}`, { signal }),
 
+  /** What Veyra knows about an opened line: what its error means, and how often lines like it came (ADR 0062). */
+  logLine: (at: string, id: number, signal?: AbortSignal) =>
+    request<LineInsight>(`/api/v1/logs/line?${new URLSearchParams({ at, id: String(id) }).toString()}`, { signal }),
+
   /** The terms of a log query as the server parses them, with where each one sits in the text (ADR 0024). */
   parseLogQuery: (query: string, signal?: AbortSignal) =>
     request<LogQueryParse>(`/api/v1/logs/parse?${new URLSearchParams({ q: query }).toString()}`, { signal }),
@@ -458,6 +467,13 @@ export const api = {
   /** Explore's query parsed once for every signal, with what each cannot use and why (ADR 0058). */
   parseExplore: (query: string, signal?: AbortSignal) =>
     request<ExploreParse>(`/api/v1/explore/parse?${new URLSearchParams({ q: query }).toString()}`, { signal }),
+
+  /**
+   * Names of log properties, or one property's recent values, that the query bar may complete (ADR 0060). They come
+   * from the property catalog, kept to the person's scope; `property` asks for its values.
+   */
+  logSuggestions: (params: URLSearchParams, signal?: AbortSignal) =>
+    request<LogSuggestions>(`/api/v1/logs/suggestions?${params.toString()}`, { signal }),
 
   /** How many records match, for Explore's Logs tab: the total of the histogram (ADR 0058). */
   countLogs: (params: URLSearchParams, signal?: AbortSignal) =>
@@ -1171,7 +1187,7 @@ export const api = {
     }
 
     // A block's own screen asks for exactly its alerts, so the server keeps them before the page's limit (VEY-68).
-    for (const key of ["kind", "block", "part", "order", "day"] as const) {
+    for (const key of ["severity", "kind", "block", "part", "order", "day"] as const) {
       const value = query[key];
 
       if (value) {
@@ -1654,6 +1670,25 @@ export const api = {
   /** Removes a code source. */
   deleteCodeSource: (id: string) =>
     request<undefined>(`/api/v1/code-sources/${encodeURIComponent(id)}`, { method: "DELETE" }),
+
+  /** The choice of indexed log properties: what is indexed and why, what waits, and what is forbidden (ADR 0063). */
+  logProperties: (signal?: AbortSignal) => request<LogIndexedProperties>("/api/v1/log-properties", { signal }),
+
+  /** Pins a log property, so it is always indexed; Admins only. Its indexes are built in the background. */
+  pinLogProperty: (name: string, kind: LogPropertyKind) =>
+    request<LogIndexedProperty>("/api/v1/log-properties", { method: "POST", body: { name, kind } }),
+
+  /** Unpins a log property; Admins only. Veyra keeps it only while queries ask for it. */
+  unpinLogProperty: (name: string) =>
+    request<undefined>(`/api/v1/log-properties?name=${encodeURIComponent(name)}`, { method: "DELETE" }),
+
+  /** Forbids indexing a log property, pinned or not; Admins only. */
+  forbidLogProperty: (name: string) =>
+    request<undefined>("/api/v1/log-properties/forbidden", { method: "POST", body: { name } }),
+
+  /** Allows a forbidden log property to be indexed again; Admins only. */
+  allowLogProperty: (name: string) =>
+    request<undefined>(`/api/v1/log-properties/forbidden?name=${encodeURIComponent(name)}`, { method: "DELETE" }),
 
   /** Every browser app, by service and environment, without keys (ADR 0038); Admins only. */
   browserApps: (signal?: AbortSignal) => request<BrowserApp[]>("/api/v1/browser-apps", { signal }),

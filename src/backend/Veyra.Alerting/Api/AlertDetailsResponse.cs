@@ -19,9 +19,16 @@ namespace Veyra.Alerting.Api;
 /// <param name="Peak">The worst measurement: the highest, or for days until full the lowest.</param>
 /// <param name="PeakAt">When the peak was measured; unknown for alerts opened before Veyra recorded it.</param>
 /// <param name="Threshold">The threshold of the current severity.</param>
-/// <param name="CautionThreshold">The rule's caution threshold as configured now.</param>
-/// <param name="WarningThreshold">The rule's warning threshold as configured now.</param>
-/// <param name="ClearThreshold">Where a caution of the rule ends, as configured now.</param>
+/// <param name="AdviceThreshold">
+/// The rule's advice threshold as configured now; <see langword="null"/> when it raises no advice (ADR 0061).
+/// </param>
+/// <param name="WarningThreshold">
+/// The rule's warning threshold as configured now; <see langword="null"/> when it raises no warning.
+/// </param>
+/// <param name="CriticalThreshold">
+/// The rule's critical threshold as configured now; <see langword="null"/> when it raises no critical alert.
+/// </param>
+/// <param name="ClearThreshold">Where an alert at the rule's lowest level ends, as configured now.</param>
 /// <param name="LowerIsWorse">Whether a lower measurement is worse, as for days until full.</param>
 /// <param name="WindowSeconds">The rule's measuring window.</param>
 /// <param name="MinimumRecords">
@@ -66,8 +73,9 @@ public sealed record AlertDetailsResponse(
     double Peak,
     DateTimeOffset? PeakAt,
     double Threshold,
-    double CautionThreshold,
-    double WarningThreshold,
+    double? AdviceThreshold,
+    double? WarningThreshold,
+    double? CriticalThreshold,
     double ClearThreshold,
     bool LowerIsWorse,
     int WindowSeconds,

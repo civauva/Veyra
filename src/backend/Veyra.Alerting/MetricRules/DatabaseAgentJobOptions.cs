@@ -5,7 +5,7 @@ namespace Veyra.Alerting.MetricRules;
 /// (ADR 0018).
 /// </summary>
 /// <remarks>
-/// The rule raises a caution per job whose last run failed, and clears when the next run succeeds.
+/// The rule raises a warning per job whose last run failed, and clears when the next run succeeds.
 /// </remarks>
 public sealed class DatabaseAgentJobOptions
 {

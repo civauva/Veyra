@@ -9,7 +9,7 @@ The menu has five parts:
 
 | Part | What it holds |
 | --- | --- |
-| **Overview** | The home, with the open warnings and cautions counted beside it. Its tabs lead to **Incidents**, **Alerts**, and **Issues**. |
+| **Overview** | The home, with the open critical alerts and warnings counted beside it. Its tabs lead to **Incidents**, **Alerts**, and **Issues**. |
 | **Inventory** | **Services**, **Databases**, **Hosts**, **Containers**, **Jobs**, and **Checks**, each with how many there are. **All** opens the Inventory page: every thing, worst first. |
 | **Pinned** | Up to 10 things you pinned, in the order you pinned them, each with a dot for its state. |
 | **Explore** | One query bar over **Logs**, **Traces**, and **Metrics**, each a tab with its count. See [Explore](explore.md). |
@@ -26,7 +26,7 @@ you switch it on, and your account keeps it for every browser.
 
 ## Inventory
 
-**All** under Inventory opens every thing Veyra watches, every kind together, worst first: warnings, cautions,
+**All** under Inventory opens every thing Veyra watches, every kind together, worst first: critical, warning,
 things that went silent, then the rest, by name. Each row says what needs you, such as **Error rate and 1 more**, and
 those words open the area of the thing's page it lights. The row itself opens the thing's page.
 
@@ -77,7 +77,7 @@ threshold or past it, **slow** when its p95 is at the latency alert's.
 | Check | Now, Outages (Advanced), Runs (Advanced) |
 
 A job whose latest run failed has an open alert (ADR 0059). Its Now starts with that alert, and its **Runs** shows the
-alert's colour. The Inventory lists the job as a caution, and its line opens the job's Runs.
+alert's colour. The Inventory lists the job as a warning, and its line opens the job's Runs.
 
 The open area is in the address, such as `/services/Orders.API/routes` or
 `/databases/microsoft.sql_server/sql-01/backups`, so a link, a bookmark, and **Back** open it again. A container's

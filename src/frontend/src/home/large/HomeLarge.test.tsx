@@ -156,7 +156,7 @@ describe("Home on large screens", () => {
     const month = await screen.findByRole("region", { name: "Last 30 days" });
     const days = await within(month).findAllByRole("listitem");
     expect(days).toHaveLength(30);
-    expect(days[29]).toHaveAccessibleName("2026-11-10: 3 alerts, worst warning");
+    expect(days[29]).toHaveAccessibleName("2026-11-10: 3 alerts, worst critical");
 
     const latest = screen.getByRole("region", { name: "Latest alerts" });
     expect(within(latest).getByRole("link", { name: /payments-gateway logs 21\.6% errors/ })).toHaveAttribute(

@@ -272,16 +272,18 @@ function Arranging({ draft, onChange, onDone, alerts, layouts }: ArrangingProps)
   );
 }
 
-/** The state beside the name: open warnings and cautions. */
+/** The state beside the name: open critical alerts, warnings, and advice. */
 function AlertsPill({ alerts }: { alerts: HomeAlert[] }) {
+  const criticals = alerts.filter((alert) => alert.severity === "Critical").length;
   const warnings = alerts.filter((alert) => alert.severity === "Warning").length;
-  const cautions = alerts.length - warnings;
+  const advice = alerts.length - criticals - warnings;
   const words = [
+    criticals > 0 ? `${criticals} critical` : "",
     warnings > 0 ? `${warnings} ${warnings === 1 ? "warning" : "warnings"}` : "",
-    cautions > 0 ? `${cautions} ${cautions === 1 ? "caution" : "cautions"}` : "",
+    advice > 0 ? `${advice} advice` : "",
   ]
     .filter(Boolean)
     .join(" · ");
 
-  return <span className={warnings > 0 ? "ov-pill bad" : "ov-pill warn"}>{words}</span>;
+  return <span className={`ov-pill ${criticals > 0 ? "bad" : warnings > 0 ? "warn" : "advice"}`}>{words}</span>;
 }

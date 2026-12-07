@@ -75,11 +75,11 @@ describe("rule lines", () => {
   });
 
   it("says each rule in a sentence", () => {
-    expect(ruleSentence("disk-filling", "Caution", 14, 86400)).toBe(
-      "Built-in rule: caution when a disk is full within 14 days at the pace of the last day.",
+    expect(ruleSentence("disk-filling", "Warning", 14, 86400)).toBe(
+      "Built-in rule: warning when a disk is full within 14 days at the pace of the last day.",
     );
-    expect(ruleSentence("latency-p95", "Warning", 3, 300)).toBe(
-      "Built-in rule: warning when the p95 of requests is 3 s or more over 5 minutes.",
+    expect(ruleSentence("latency-p95", "Critical", 3, 300)).toBe(
+      "Built-in rule: critical when the p95 of requests is 3 s or more over 5 minutes.",
     );
   });
 
@@ -144,11 +144,11 @@ describe("PostgreSQL rules", () => {
     expect(formatMeasure("db-wraparound", 0.5)).toBe("50%");
     expect(ruleSummary("db-connections", 0.9, 300)).toBe("Connections · above 90% of the maximum");
     expect(ruleSummary("db-wraparound", 0.5, 300)).toBe("Wraparound · transaction ID age above 50% of the limit");
-    expect(ruleSentence("db-connections", "Caution", 0.8, 300)).toBe(
-      "Built-in rule: caution when 80% or more of the server's maximum connections are in use.",
+    expect(ruleSentence("db-connections", "Warning", 0.8, 300)).toBe(
+      "Built-in rule: warning when 80% or more of the server's maximum connections are in use.",
     );
-    expect(ruleSentence("db-wraparound", "Warning", 0.75, 300)).toBe(
-      "Built-in rule: warning when a database's oldest transaction ID is 75% or more of the way to wraparound. " +
+    expect(ruleSentence("db-wraparound", "Critical", 0.75, 300)).toBe(
+      "Built-in rule: critical when a database's oldest transaction ID is 75% or more of the way to wraparound. " +
         "A vacuum that freezes old rows clears it.",
     );
     expect(ruleOrder).toContain("db-connections");
@@ -198,11 +198,11 @@ describe("container rules", () => {
     expect(formatMeasure("container-memory", 0.9)).toBe("90%");
     expect(ruleSummary("container-restarts", 2, 900)).toBe("Container restarts · 2 restarts or more in 15 min");
     expect(ruleSummary("container-memory", 0.95, 300)).toBe("Container memory · above 95% of its limit");
-    expect(ruleSentence("container-restarts", "Caution", 2, 900)).toBe(
-      "Built-in rule: caution at 2 restarts or more in 15 minutes. It clears after 15 minutes without one.",
+    expect(ruleSentence("container-restarts", "Warning", 2, 900)).toBe(
+      "Built-in rule: warning at 2 restarts or more in 15 minutes. It clears after 15 minutes without one.",
     );
-    expect(ruleSentence("container-memory", "Warning", 0.95, 300)).toBe(
-      "Built-in rule: warning when a container uses 95% or more of its memory limit.",
+    expect(ruleSentence("container-memory", "Critical", 0.95, 300)).toBe(
+      "Built-in rule: critical when a container uses 95% or more of its memory limit.",
     );
     expect(containerPath(container)).toBe("/containers/web-01/shop-api");
     expect(containerPath({ ...container, part: null })).toBe("/containers?search=shop-api");
@@ -223,8 +223,8 @@ describe("the failed-job rule (ADR 0059)", () => {
 
   it("says what it measures and when it clears", () => {
     expect(ruleSummary("job-failed", 1, 86_400)).toBe("Failed job · the latest finished run failed");
-    expect(ruleSentence("job-failed", "Caution", 1, 86_400)).toBe(
-      "Built-in rule: caution when the latest finished run of a traced job failed. A later run that succeeds clears it.",
+    expect(ruleSentence("job-failed", "Warning", 1, 86_400)).toBe(
+      "Built-in rule: warning when the latest finished run of a traced job failed. A later run that succeeds clears it.",
     );
     expect(ruleMeasures("job-failed", 86_400)).toBe("The latest finished run of a traced job");
     expect(formatThreshold("job-failed", 1)).toBe("failed");

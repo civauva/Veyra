@@ -30,17 +30,21 @@ internal static class DatabaseDeadlocksRule
         var raised = Thresholds.Rising(
             quarter,
             null,
-            options.CautionDeadlocks,
+            null,
             options.WarningDeadlocks,
+            null,
             threshold => threshold);
 
         return Thresholds.HeldWhile(raised, current, halfHour >= 1);
     }
 
-    /// <summary>Returns the deadlocks at which a severity is raised.</summary>
-    /// <param name="severity">The severity.</param>
+    /// <summary>Returns the deadlocks at which the rule raises its only level, a warning.</summary>
     /// <param name="options">The thresholds.</param>
     /// <returns>The threshold.</returns>
-    public static double ThresholdFor(AlertSeverity severity, DatabaseDeadlocksOptions options) =>
-        severity == AlertSeverity.Warning ? options.WarningDeadlocks : options.CautionDeadlocks;
+    public static double ThresholdFor(DatabaseDeadlocksOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        return options.WarningDeadlocks;
+    }
 }

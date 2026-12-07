@@ -11,13 +11,13 @@ public class ContainerRuleTests
     [Theory]
     [InlineData(0, null, null)]
     [InlineData(1, null, null)]
-    [InlineData(2, null, AlertSeverity.Caution)]
-    [InlineData(5, null, AlertSeverity.Warning)]
-    [InlineData(1, AlertSeverity.Warning, AlertSeverity.Warning)]
-    [InlineData(3, AlertSeverity.Warning, AlertSeverity.Warning)]
-    [InlineData(6, AlertSeverity.Caution, AlertSeverity.Warning)]
-    [InlineData(0, AlertSeverity.Caution, null)]
+    [InlineData(2, null, AlertSeverity.Warning)]
+    [InlineData(5, null, AlertSeverity.Critical)]
+    [InlineData(1, AlertSeverity.Critical, AlertSeverity.Critical)]
+    [InlineData(3, AlertSeverity.Critical, AlertSeverity.Critical)]
+    [InlineData(6, AlertSeverity.Warning, AlertSeverity.Critical)]
     [InlineData(0, AlertSeverity.Warning, null)]
+    [InlineData(0, AlertSeverity.Critical, null)]
     public void Restarts_FifteenMinutesRaiseAndFifteenMinutesWithoutOneClear(
         double restarts,
         AlertSeverity? current,
@@ -28,12 +28,12 @@ public class ContainerRuleTests
 
     [Theory]
     [InlineData(0.50, null, null)]
-    [InlineData(0.90, null, AlertSeverity.Caution)]
-    [InlineData(0.96, null, AlertSeverity.Warning)]
-    [InlineData(0.86, AlertSeverity.Caution, AlertSeverity.Caution)]
-    [InlineData(0.84, AlertSeverity.Caution, null)]
-    [InlineData(0.91, AlertSeverity.Warning, AlertSeverity.Warning)]
-    [InlineData(0.89, AlertSeverity.Warning, AlertSeverity.Caution)]
+    [InlineData(0.90, null, AlertSeverity.Warning)]
+    [InlineData(0.96, null, AlertSeverity.Critical)]
+    [InlineData(0.86, AlertSeverity.Warning, AlertSeverity.Warning)]
+    [InlineData(0.84, AlertSeverity.Warning, null)]
+    [InlineData(0.91, AlertSeverity.Critical, AlertSeverity.Critical)]
+    [InlineData(0.89, AlertSeverity.Critical, AlertSeverity.Warning)]
     public void Memory_RaisesAtItsLevelsAndClearsFivePointsBelow(
         double ratio,
         AlertSeverity? current,
@@ -48,9 +48,9 @@ public class ContainerRuleTests
         Assert.Equal(
             (2d, 5d, 0.90, 0.95),
             (
-                ContainerRestartsRule.ThresholdFor(AlertSeverity.Caution, _restarts),
                 ContainerRestartsRule.ThresholdFor(AlertSeverity.Warning, _restarts),
-                ContainerMemoryRule.ThresholdFor(AlertSeverity.Caution, _memory),
-                ContainerMemoryRule.ThresholdFor(AlertSeverity.Warning, _memory)));
+                ContainerRestartsRule.ThresholdFor(AlertSeverity.Critical, _restarts),
+                ContainerMemoryRule.ThresholdFor(AlertSeverity.Warning, _memory),
+                ContainerMemoryRule.ThresholdFor(AlertSeverity.Critical, _memory)));
     }
 }

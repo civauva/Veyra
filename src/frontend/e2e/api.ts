@@ -4,8 +4,8 @@ import { historyItems, historySummary } from "../src/alerts/testAlertHistory";
 import {
   integrityRule,
   openDiskFilling,
-  openWarning,
-  openWarningContext,
+  openCritical,
+  openCriticalContext,
   resolvedLatency,
 } from "../src/alerts/testAlerts";
 import type { LookId } from "../src/api/looks";
@@ -22,6 +22,7 @@ import type {
   HomeSnapshot,
   IngestionKey,
   CodeSource,
+  LogIndexedProperties,
   CodeView,
   LogEntry,
   RouteCalls,
@@ -32,6 +33,7 @@ import type {
   TeamRequest,
   ThingListItem,
   TopologyCatalog,
+  Trace,
 } from "../src/api/types";
 import { busyFlow } from "../src/dataflow/testDataFlow";
 import { environmentChoicesOf, stormSnapshot } from "../src/home/testSnapshots";
@@ -90,6 +92,7 @@ import {
 import { channels, emailServer } from "../src/notifications/testChannels";
 import { overview as overviewAnswer, overviewLayout } from "../src/overview/testOverview";
 import { cartIssue, pspIssue, pspIssueDetails } from "../src/issues/testIssues";
+import { deadlockInsight, deadlockLine } from "../src/logs/testLines";
 import { databasesList, hostsList, servicesList } from "../src/resources/testResources";
 import { builtInAgent, postgresServers, sqlServers } from "../src/settings/testMonitoring";
 import { listingOf, settingsHistory, settingsPage } from "../src/settings/testSettings";
@@ -267,6 +270,52 @@ const ledgerLog: LogEntry = {
 };
 
 /** The code sources Settings lists (ADR 0034). */
+/** The choice of indexed log properties (ADR 0063): one chosen and built, one pinned and building, with what waits. */
+const logProperties: LogIndexedProperties = {
+  budget: 5,
+  most: 10,
+  items: [
+    {
+      name: "Tenant",
+      kind: "Text",
+      pinned: true,
+      reason: null,
+      addedAt: "2026-12-06T08:00:00Z",
+      addedBy: "ada@example.com",
+      daysIndexed: 3,
+      days: 16,
+      bytes: 41_000_000,
+      daysUsed: 6,
+      queries: 120,
+    },
+    {
+      name: "Elapsed",
+      kind: "Number",
+      pinned: false,
+      reason: "Searched on 6 of the last 7 days, in 412 queries.",
+      addedAt: "2026-11-30T09:00:00Z",
+      addedBy: "Veyra",
+      daysIndexed: 16,
+      days: 16,
+      bytes: 184_000_000,
+      daysUsed: 6,
+      queries: 412,
+    },
+  ],
+  candidates: [
+    {
+      name: "CustomerId",
+      kind: "Text",
+      daysUsed: 1,
+      queries: 2,
+      mostRefusals: 0,
+      checkedRecords: 90_000,
+      qualifies: false,
+    },
+  ],
+  forbidden: [{ name: "user.email", at: "2026-12-04T10:00:00Z", by: "ada@example.com" }],
+};
+
 const codeSources: CodeSource[] = [
   {
     id: "c1",
@@ -521,8 +570,8 @@ function inventoryThing(
     environment: null,
     health: "Ok",
     silent: false,
+    criticals: 0,
     warnings: 0,
-    cautions: 0,
     rule: null,
     area: null,
     lastSeen: "2026-11-09T11:58:00.000Z",
@@ -530,15 +579,15 @@ function inventoryThing(
   };
 }
 
-/** The caution the failed-job rule keeps open on CustomerSync, whose latest run failed (ADR 0059). */
+/** The warning the failed-job rule keeps open on CustomerSync, whose latest run failed (ADR 0059). */
 const failedJobAlert: AlertListItem = {
   id: "0193a2b4-0000-7000-8000-000000000301",
   rule: "job-failed",
   pageArea: "now",
   environment: "production",
   block: { kind: "service", name: "CustomerSync", part: "CustomerSync", id: "service:production/CustomerSync" },
-  severity: "Caution",
-  worst: "Caution",
+  severity: "Warning",
+  worst: "Warning",
   value: 1,
   peak: 1,
   peakAt: null,
@@ -558,8 +607,8 @@ const inventoryThings: ThingListItem[] = [
     name: "payments-gateway",
     label: "payments-gateway",
     environment: "production",
-    health: "Warning",
-    warnings: 1,
+    health: "Critical",
+    criticals: 1,
     rule: "error-rate",
     area: "routes",
   }),
@@ -569,12 +618,12 @@ const inventoryThings: ThingListItem[] = [
     name: "microsoft.sql_server sql-prod-01",
     label: "sql-prod-01",
     detail: "microsoft.sql_server",
-    health: "Caution",
-    cautions: 2,
+    health: "Warning",
+    warnings: 2,
     rule: "db-backup-age",
     area: "backups",
   }),
-  // CustomerSync's latest run failed, so the failed-job rule raised a caution on its runs (ADR 0059).
+  // CustomerSync's latest run failed, so the failed-job rule raised a warning on its runs (ADR 0059).
   inventoryThing({
     id: "job:production:job-customersync",
     kind: "job",
@@ -582,8 +631,8 @@ const inventoryThings: ThingListItem[] = [
     label: "CustomerSync",
     detail: "CustomerSync",
     environment: "production",
-    health: "Caution",
-    cautions: 1,
+    health: "Warning",
+    warnings: 1,
     rule: "job-failed",
     area: "runs",
   }),
@@ -652,6 +701,19 @@ const queryLevels = new Set(["trace", "debug", "info", "warning", "error", "fata
  * the terms the tests write, with the place of each, and refuses an unknown level with its position.
  */
 function parseQuery(query: string): { status: number; json: unknown } {
+  const compared = /^([A-Za-z_][\w.]*)(>)([^=\s]\S*)$/.exec(query);
+
+  // A comparison on a property, as ADR 0060 writes it: the only one the tests use.
+  if (compared?.[1] !== undefined && compared[3] !== undefined) {
+    return {
+      status: 200,
+      json: {
+        terms: [{ field: "attribute", op: ">", value: compared[3], key: compared[1], start: 0, end: query.length }],
+        plain: false,
+      },
+    };
+  }
+
   const terms: unknown[] = [];
   const pattern = /([A-Za-z_][\w.]*)(:|>=)("[^"]*"|\S+)|"([^"]*)"|(\S+)/g;
 
@@ -726,7 +788,10 @@ function parseExplore(query: string): { status: number; json: unknown } {
     return parsed;
   }
 
-  const terms = (parsed.json as { terms: { field: string; key?: string; start: number; end: number }[] }).terms;
+  const { terms, plain } = parsed.json as {
+    terms: { field: string; key?: string; start: number; end: number }[];
+    plain?: boolean;
+  };
   const readFor = (signal: "traces" | "metrics") => {
     const refusals = terms.flatMap((term) => {
       const reason = refusalOf(signal, term);
@@ -742,6 +807,7 @@ function parseExplore(query: string): { status: number; json: unknown } {
     json: {
       terms,
       signals: { logs: { usable: true, refusals: [] }, traces: readFor("traces"), metrics: readFor("metrics") },
+      plain: plain ?? true,
     },
   };
 }
@@ -832,7 +898,7 @@ function limited<T extends { items: unknown[] }>(page: T, url: URL): T {
  * @param page - The page to answer for.
  * @param options - What to answer that differs from the defaults.
  * @param options.home - The home snapshot; the storm from the VEY-17 mockups when left out.
- * @param options.alert - The alert every `/api/v1/alerts/{id}` answers with; the open warning of VEY-18 when left out.
+ * @param options.alert - The alert every `/api/v1/alerts/{id}` answers with; the open critical of VEY-18 when left out.
  * @param options.signIn - `code` to start signed out, with a password step that asks for a code (VEY-20).
  * @param options.view - The Simple or Advanced view the browser starts in (VEY-37). Advanced when left out, so a test
  *   sees every part of a screen; a choice the page makes later is kept across reloads.
@@ -857,6 +923,8 @@ export async function answerApi(
     showEmptyPanels?: boolean;
     /** Whether a list of one item opened from the menu opens it; off when left out, as for a new person (VEY-202). */
     openOnlyItem?: boolean;
+    /** Whether the newest line is a deadlock victim's, which the server explains (ADR 0062). */
+    deadlock?: boolean;
     as?: "limited" | "hidden" | "settings-viewer";
     /** The builds the server answers, one a read and then the last for good, for the notice of a newer one (VEY-82). */
     builds?: { version: string; build: string }[];
@@ -1004,7 +1072,7 @@ export async function answerApi(
           json: {
             query: url.searchParams.get("q") ?? "",
             services: {
-              items: [{ kind: "service", name: "payments-gateway", health: "Warning", detail: "4.1% errors" }],
+              items: [{ kind: "service", name: "payments-gateway", health: "Critical", detail: "4.1% errors" }],
               partial: false,
             },
             hosts: { items: [{ kind: "host", name: "web-01", health: "Ok", detail: "CPU 18%" }], partial: false },
@@ -1173,10 +1241,33 @@ export async function answerApi(
         return route.fulfill({
           json: url.searchParams.getAll("id").map((id) => ({
             id,
-            health: id.includes("payments") ? "Warning" : id.includes("customersync") ? "Caution" : "Ok",
+            health: id.includes("payments") ? "Critical" : id.includes("customersync") ? "Warning" : "Ok",
           })),
         });
+      case "/api/v1/logs/suggestions": {
+        // The property catalog (ADR 0060): names most lines first, a property's values the newest first.
+        const prefix = (url.searchParams.get("prefix") ?? "").toLowerCase();
+        const property = url.searchParams.get("property");
+        const items =
+          property === null
+            ? [
+                { text: "Tenant", records: 48_210 },
+                { text: "TraceLevel", records: 112 },
+              ]
+            : property === "Tenant"
+              ? [
+                  { text: "acme", records: null },
+                  { text: "initech", records: null },
+                ]
+              : [];
+
+        return route.fulfill({ json: { items: items.filter((item) => item.text.toLowerCase().startsWith(prefix)) } });
+      }
       case "/api/v1/logs/summary":
+        if (refusedRead(url)) {
+          return route.fulfill(refusedQuery);
+        }
+
         // The records that passed a stack frame (ADR 0034): a handful, counted by the server.
         if ((url.searchParams.get("q") ?? "").includes("stack:")) {
           return route.fulfill({ json: { ...summary, total: 12, errors: 12 } });
@@ -1196,13 +1287,27 @@ export async function answerApi(
       }
       case "/api/v1/code-sources":
         return route.fulfill({ json: { items: codeSources } });
+      case "/api/v1/log-properties":
+        return route.fulfill({ json: logProperties });
       case "/api/v1/browser-apps":
         return route.fulfill({ json: browserApps });
+      case "/api/v1/logs/line":
+        // What the server knows of an opened line (ADR 0062): the deadlock victim's, and nothing more of the others.
+        return route.fulfill({
+          json:
+            url.searchParams.get("id") === String(deadlockLine.id)
+              ? deadlockInsight
+              : { diagnosis: null, history: null },
+        });
       case "/api/v1/logs/parse":
         return route.fulfill(parseQuery(url.searchParams.get("q") ?? ""));
       case "/api/v1/explore/parse":
         return route.fulfill(parseExplore(url.searchParams.get("q") ?? ""));
       case "/api/v1/logs/count":
+        if (refusedRead(url)) {
+          return route.fulfill(refusedQuery);
+        }
+
         // The tab's count is the total the histogram counts (ADR 0058).
         return route.fulfill({ json: { count: summary.total, more: false, bound: null } });
       case "/api/v1/traces/count":
@@ -1220,10 +1325,17 @@ export async function answerApi(
       case "/api/v1/logs": {
         searches.push(request);
 
+        if (refusedRead(url)) {
+          return route.fulfill(refusedQuery);
+        }
+
         if (url.searchParams.get("traceId") === checkoutTrace.traceId) {
           // The server keeps the chosen span's records when asked by spanId (VEY-67).
           const spanId = url.searchParams.get("spanId");
-          const items = spanId === null || spanId === pspLog.spanId ? [pspLog] : [];
+          const traced = options.deadlock
+            ? [{ ...pspLog, timestamp: intoDeadlockRequest(290) }, deadlockLine]
+            : [pspLog];
+          const items = spanId === null ? traced : spanId === pspLog.spanId ? [pspLog] : [];
 
           return route.fulfill({ json: { items, nextCursor: null } });
         }
@@ -1235,7 +1347,8 @@ export async function answerApi(
         }
 
         const start = url.searchParams.get("cursor") === "page-2" ? 100 : 0;
-        const page = records.slice(start, start + 100);
+        const listed = options.deadlock ? [deadlockLine, ...records] : records;
+        const page = listed.slice(start, start + 100);
         const items = me === hiddenSession ? page.map(hiddenFor) : page;
 
         return route.fulfill({ json: { items, nextCursor: start === 0 ? "page-2" : null } });
@@ -1305,6 +1418,11 @@ export async function answerApi(
         return route.fulfill({ json: traceSummary });
       case `/api/v1/traces/${checkoutTrace.traceId}`:
         // The checkout carries an N+1 (VEY-99).
+        if (options.deadlock && url.searchParams.get("at") === deadlockLine.timestamp) {
+          // The deadlock victim's line was written near the end of its request (ADR 0062).
+          return route.fulfill({ json: shiftTrace(checkoutErrors) });
+        }
+
         return route.fulfill({
           json: url.searchParams.get("errorsOnly") === "true" ? checkoutErrors : checkoutWithRepeat,
         });
@@ -1712,7 +1830,7 @@ export async function answerApi(
         }
 
         if (url.pathname.startsWith("/api/v1/alerts/") && url.pathname.endsWith("/context")) {
-          return route.fulfill({ json: openWarningContext });
+          return route.fulfill({ json: openCriticalContext });
         }
 
         if (url.pathname.endsWith("/context")) {
@@ -1728,7 +1846,7 @@ export async function answerApi(
         }
 
         if (url.pathname.startsWith("/api/v1/alerts/")) {
-          return route.fulfill({ json: options.alert ?? openWarning });
+          return route.fulfill({ json: options.alert ?? openCritical });
         }
 
         if (url.pathname === "/api/v1/integrations/modules/sqlserver") {
@@ -1799,25 +1917,25 @@ export async function answerApi(
           return route.fulfill({ status: 204 });
         }
 
-        // A thing's summary: its health from the name, and every area healthy but Routes for a warning (ADR 0058).
+        // A thing's summary: its health from the name, and every area healthy but Routes for a critical (ADR 0058).
         if (url.pathname.startsWith("/api/v1/things/") && url.pathname.endsWith("/summary")) {
           const kind = url.pathname.split("/")[4] ?? "";
           const name = url.searchParams.get("name") ?? "";
-          const warning = name.includes("payments");
+          const critical = name.includes("payments");
 
-          // CustomerSync's failed run lights its Now and its Runs as a caution (ADR 0059).
+          // CustomerSync's failed run lights its Now and its Runs as a warning (ADR 0059).
           if (kind === "job" && name === "job-customersync") {
             return route.fulfill({
               json: {
                 kind,
                 name,
                 environment: "production",
-                health: "Caution",
-                warnings: 0,
-                cautions: 1,
+                health: "Warning",
+                criticals: 0,
+                warnings: 1,
                 areas: [
-                  { area: "now", health: "Caution", alerts: 1 },
-                  { area: "runs", health: "Caution", alerts: 1 },
+                  { area: "now", health: "Warning", alerts: 1 },
+                  { area: "runs", health: "Warning", alerts: 1 },
                 ],
               },
             });
@@ -1828,12 +1946,12 @@ export async function answerApi(
               kind,
               name,
               environment: url.searchParams.get("environment"),
-              health: warning ? "Warning" : "Ok",
-              warnings: warning ? 1 : 0,
-              cautions: 0,
+              health: critical ? "Critical" : "Ok",
+              criticals: critical ? 1 : 0,
+              warnings: 0,
               areas: [
-                { area: "now", health: warning ? "Warning" : "Ok", alerts: warning ? 1 : 0 },
-                ...(warning && kind === "service" ? [{ area: "routes", health: "Warning", alerts: 1 }] : []),
+                { area: "now", health: critical ? "Critical" : "Ok", alerts: critical ? 1 : 0 },
+                ...(critical && kind === "service" ? [{ area: "routes", health: "Critical", alerts: 1 }] : []),
               ],
             },
           });
@@ -2187,4 +2305,52 @@ export async function answerInstruments(page: Page): Promise<void> {
 
     return route.fallback();
   });
+}
+
+/** The refusal of a comparison over more than two hours (ADR 0060), as the server answers it. */
+const refusedQuery = {
+  status: 422,
+  json: {
+    title: "This query would check 1,440,000 records one by one; the most is 150,000.",
+    status: 422,
+    hints: ["Narrow the range to the last 2 hours.", "Ask an Admin to index the property Elapsed on Settings → Logs."],
+    checkedRecords: 1_440_000,
+    limit: 150_000,
+    rangeSeconds: 7200,
+  },
+};
+
+/**
+ * Whether a read of logs is one the server refuses: a comparison on Elapsed over more than two hours.
+ *
+ * @param url - The read's address.
+ * @returns True when it is refused.
+ */
+function refusedRead(url: URL): boolean {
+  const from = Date.parse(url.searchParams.get("from") ?? "");
+  const to = Date.parse(url.searchParams.get("to") ?? "");
+
+  return (url.searchParams.get("q") ?? "").startsWith("Elapsed>") && !(to - from <= 7_200_000);
+}
+
+/** How far the checkout trace moves so that the deadlock victim's line falls 50 ms before its end (ADR 0062). */
+const deadlockShift = Date.parse(deadlockLine.timestamp) - 1_790 - Date.parse(checkoutErrors.summary.start);
+
+/** A moment of the checkout trace, moved to the deadlock victim's request. */
+function aroundDeadlock(at: string): string {
+  return new Date(Date.parse(at) + deadlockShift).toISOString();
+}
+
+/** A moment a number of milliseconds into the deadlock victim's request. */
+function intoDeadlockRequest(milliseconds: number): string {
+  return aroundDeadlock(new Date(Date.parse(checkoutErrors.summary.start) + milliseconds).toISOString());
+}
+
+/** The checkout trace moved to the deadlock victim's request. */
+function shiftTrace(trace: Trace): Trace {
+  return {
+    ...trace,
+    summary: { ...trace.summary, start: aroundDeadlock(trace.summary.start) },
+    spans: trace.spans.map((span) => ({ ...span, start: aroundDeadlock(span.start) })),
+  };
 }

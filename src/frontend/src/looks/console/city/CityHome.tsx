@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router";
 
 import { alertFixPath } from "../../../alerts/rulePath";
 import { formatMeasure, ruleSentence, ruleSummary, subjectLabel } from "../../../alerts/ruleWords";
-import type { City, CityDistrict, HomeAlert } from "../../../api/types";
+import type { AlertSeverity, City, CityDistrict, HomeAlert } from "../../../api/types";
 import { useShell } from "../../../app/shellContext";
 import { CityDrawer } from "../../../city/CityDrawer";
 import { CityMap, rateWords, type CityTip } from "../../../city/CityMap";
@@ -126,13 +126,14 @@ export function CityHome() {
             <b>{status.environment ?? "Every environment"}</b> · the city
           </p>
           <h1>
-            <Count value={city?.warnings} words="on fire" tone="fire" />
-            <Count value={city?.cautions} words="glowing" tone="glow" />
+            <Count value={city?.criticals} words="on fire" tone="fire" />
+            <Count value={city?.warnings} words="glowing" tone="glow" />
             <Count value={city?.calm} words="calm" tone="calm" />
             <HelpTip label="The city">
               Every system is a building in its district: its shape is its kind, its height its calls, and its lit
-              windows how busy it is. A warning burns and a caution glows. The calls between districts run along the
-              streets, and the red line is the way of the chosen alert from the users to its cause.
+              windows how busy it is. A critical alert burns and a warning glows; advice leaves it calm. The calls
+              between districts run along the streets, and the red line is the way of the chosen alert from the users to
+              its cause.
             </HelpTip>
           </h1>
         </div>
@@ -300,16 +301,23 @@ interface NeedsProps {
 function Needs({ alerts, chosen, onChoose }: NeedsProps) {
   const [params] = useSearchParams();
   const now = new Date();
+  const criticals = alerts.filter((alert) => alert.severity === "Critical").length;
   const warnings = alerts.filter((alert) => alert.severity === "Warning").length;
+  const advice = alerts.length - criticals - warnings;
 
   return (
     <section className="ch-panel ch-needs" aria-labelledby="ch-needs-title">
       <div className="ch-panel-head">
         <h2 id="ch-needs-title">Needs you</h2>
-        {warnings > 0 && <span className="ch-pill fire">{warnings} warnings</span>}
-        {alerts.length > warnings && <span className="ch-pill glow">{alerts.length - warnings} cautions</span>}
+        {criticals > 0 && <span className="ch-pill fire">{criticals} critical</span>}
+        {warnings > 0 && (
+          <span className="ch-pill glow">
+            {warnings} {warnings === 1 ? "warning" : "warnings"}
+          </span>
+        )}
+        {advice > 0 && <span className="ch-pill advice">{advice} advice</span>}
         <HelpTip label="Needs you">
-          The open alerts, warnings first, numbered as the bell counts them; each number stands on its building in the
+          The open alerts, critical first, numbered as the bell counts them; each number stands on its building in the
           city. Choose one to draw its way from the users to its cause in red.
         </HelpTip>
       </div>
@@ -321,7 +329,7 @@ function Needs({ alerts, chosen, onChoose }: NeedsProps) {
             const on = alert.id === chosen?.id;
 
             return (
-              <li key={alert.id} className={`${alert.severity === "Warning" ? "fire" : "glow"}${on ? " on" : ""}`}>
+              <li key={alert.id} className={`${needsTone(alert.severity)}${on ? " on" : ""}`}>
                 <span className="ch-n" aria-hidden="true">
                   {alert.n}
                 </span>
@@ -381,15 +389,27 @@ function Districts({ city }: { city: City }) {
   );
 }
 
+/** How an open alert stands in Needs you: on fire when critical, glowing at warning, blue for advice (ADR 0061). */
+function needsTone(severity: AlertSeverity): "fire" | "glow" | "advice" {
+  switch (severity) {
+    case "Critical":
+      return "fire";
+    case "Warning":
+      return "glow";
+    case "Advice":
+      return "advice";
+  }
+}
+
 /** One district: its bar of fire, glow, and calm, and how many are calm. */
 function DistrictRow({ district }: { district: CityDistrict }) {
-  const total = district.warnings + district.cautions + district.calm;
+  const total = district.criticals + district.warnings + district.calm;
   const share = (count: number) => `${total === 0 ? 0 : (count / total) * 100}%`;
   const words =
     [
-      district.warnings > 0 ? `${district.warnings} on fire` : null,
-      district.cautions > 0 ? `${district.cautions} glowing` : null,
-      district.state === "warning" ? "the host on fire" : district.state === "caution" ? "the host glowing" : null,
+      district.criticals > 0 ? `${district.criticals} on fire` : null,
+      district.warnings > 0 ? `${district.warnings} glowing` : null,
+      district.state === "critical" ? "the host on fire" : district.state === "warning" ? "the host glowing" : null,
     ]
       .filter(Boolean)
       .join(" · ") || "all calm";
@@ -398,8 +418,8 @@ function DistrictRow({ district }: { district: CityDistrict }) {
     <li className="ch-district">
       <span className="ch-district-name">{district.name}</span>
       <span className="ch-bar" aria-hidden="true">
-        <i className="fire" style={{ width: share(district.warnings) }} />
-        <i className="glow" style={{ width: share(district.cautions) }} />
+        <i className="fire" style={{ width: share(district.criticals) }} />
+        <i className="glow" style={{ width: share(district.warnings) }} />
         <i className="calm" style={{ width: share(district.calm) }} />
       </span>
       <span className="ch-district-count">
@@ -421,10 +441,10 @@ function Legend() {
         <i className="lit" /> Lit windows: how busy
       </li>
       <li>
-        <i className="fire" /> On fire: a warning
+        <i className="fire" /> On fire: a critical alert
       </li>
       <li>
-        <i className="glow" /> Glowing: a caution
+        <i className="glow" /> Glowing: a warning
       </li>
       <li>
         <i className="street" /> Streets: calls between districts

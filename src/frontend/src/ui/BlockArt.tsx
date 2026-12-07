@@ -6,7 +6,7 @@ import "./blockArt.css";
 export type BlockArtKind =
   "database" | "host" | "container" | "service" | "job" | "check" | "trace" | "incident" | "alert" | "integration";
 
-/** How the thing stands, which colours its lit seams: fine, a caution, or a warning. */
+/** How the thing stands, which colours its lit seams: fine, a warning, or critical. */
 export type BlockArtTone = "ok" | "warn" | "bad";
 
 /** Props for {@link BlockArt}. */
@@ -227,7 +227,7 @@ const drawings: Record<BlockArtKind, (paint: Paint) => ReactNode> = {
 /**
  * A drawing of what a screen is about (VEY-88): a database server, a host, a container, a service, a job, an uptime
  * check, a trace, an incident, an alert, or an integration, each a solid shape with lit seams and a glow beneath, as the
- * reference design draws the SQL Server. The seams take its state: the accent when it is fine, amber for a caution, red for a warning.
+ * reference design draws the SQL Server. The seams take its state: the accent when it is fine, amber for a warning, red when critical.
  * The shapes take the theme's colours: light slate and white in the light theme, dark slate in the dark one.
  * Decorative: the screen's name and state pill say the same in words.
  */

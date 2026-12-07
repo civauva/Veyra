@@ -13,7 +13,7 @@ interface ErrorRateChartProps {
 
 /**
  * The error rate of the alert's service around the alert, as the rule measured it, on the shared time chart
- * (ADR 0058): the ratio over its window at every point, the caution and warning levels as dashed lines, the time it
+ * (ADR 0058): the ratio over its window at every point, the warning and critical levels as dashed lines, the time it
  * was open shaded, and its changes and peak marked. Below it, the records of each step, errors first. A moment of
  * the rate opens the errors of the window it was measured over, ending there; a bar opens every record of its step;
  * a change opens the errors of its minute, all in Explore.

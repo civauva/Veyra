@@ -294,6 +294,38 @@ public class SensitiveDataEndpointTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.OK, plan.StatusCode);
     }
 
+    [Fact]
+    public async Task Suggestions_PersonWhoseTeamsHideRequestDetails_NameOnlyIdentityKeys()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        var now = DateTimeOffset.UtcNow;
+        var record = new LogRecord(
+            now.AddMinutes(-1),
+            now.AddMinutes(-1),
+            LogSeverity.Information,
+            "Information",
+            "work done",
+            "payments",
+            "production",
+            null,
+            null,
+            new Dictionary<string, string> { ["host.name"] = "web-1", ["card.last4"] = _detail },
+            new Dictionary<string, string>());
+        await factory.Services.GetRequiredService<ILogWriter>().WriteAsync([record], CancellationToken.None);
+        var hidden = await TeamAsync(admin, "Hidden", sql: true, bodies: true, details: false);
+        using var member = await PersonAsync(factory, admin, "sanja@example.com", hidden);
+
+        var names = await TextAsync(member, "/api/v1/logs/suggestions");
+        var values = await TextAsync(member, "/api/v1/logs/suggestions?property=card.last4");
+        var seen = await TextAsync(admin, "/api/v1/logs/suggestions?property=card.last4");
+
+        Assert.Contains("host.name", names, StringComparison.Ordinal);
+        Assert.DoesNotContain("card.last4", names, StringComparison.Ordinal);
+        Assert.DoesNotContain(_detail, values, StringComparison.Ordinal);
+        Assert.Contains(_detail, seen, StringComparison.Ordinal);
+    }
+
     // A team with every monitoring area, every environment and block, and the three switches as given.
     private static async Task<string> TeamAsync(HttpClient admin, string name, bool sql, bool bodies, bool details)
     {
@@ -392,7 +424,7 @@ public class SensitiveDataEndpointTests(PostgresFixture postgres)
                 AlertRules.ErrorRate,
                 "production",
                 AlertSubject.Service("checkout"),
-                AlertSeverity.Warning,
+                AlertSeverity.Critical,
                 0.75,
                 0.75,
                 0.05,

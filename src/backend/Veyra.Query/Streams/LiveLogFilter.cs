@@ -1,4 +1,5 @@
 using Veyra.Core.Alerts;
+using Veyra.Core.LogQueries;
 using Veyra.Core.Security;
 using Veyra.Core.Telemetry;
 
@@ -22,6 +23,7 @@ internal sealed class LiveLogFilter
     private readonly IReadOnlyList<string> _phrases;
     private readonly HashSet<string>? _excluded;
     private readonly VisibleBlocks? _blocks;
+    private readonly LogQueryMatcher? _condition;
 
     private LiveLogFilter(
         LogSeverity? severity,
@@ -35,7 +37,8 @@ internal sealed class LiveLogFilter
         HashSet<LogSeverity>? levels = null,
         IReadOnlyList<string>? phrases = null,
         HashSet<string>? excluded = null,
-        VisibleBlocks? blocks = null)
+        VisibleBlocks? blocks = null,
+        LogQueryMatcher? condition = null)
     {
         _severity = severity;
         _services = services;
@@ -49,6 +52,7 @@ internal sealed class LiveLogFilter
         _phrases = phrases ?? [];
         _excluded = excluded;
         _blocks = blocks;
+        _condition = condition;
     }
 
     /// <summary>Takes every record.</summary>
@@ -57,7 +61,7 @@ internal sealed class LiveLogFilter
     /// <summary>
     /// Whether matching needs the words of a record's message, so they are split once per record for every listener.
     /// </summary>
-    public bool NeedsWords => _words is not null;
+    public bool NeedsWords => _words is not null || _condition?.NeedsWords == true;
 
     /// <summary>Takes the filters of a log search; its window, page, and order do not apply to new records.</summary>
     /// <param name="query">The search, as the logs API parses it.</param>
@@ -72,7 +76,7 @@ internal sealed class LiveLogFilter
             query.Environments is { } environments
                 ? environments.ToHashSet(StringComparer.Ordinal)
                 : null,
-            string.IsNullOrWhiteSpace(query.Text) ? null : [.. LiveWords.Of(query.Text)],
+            string.IsNullOrWhiteSpace(query.Text) ? null : [.. MessageWords.Of(query.Text)],
             string.IsNullOrWhiteSpace(query.TraceId) ? null : query.TraceId.Trim().ToLowerInvariant(),
             string.IsNullOrWhiteSpace(query.SpanId) ? null : query.SpanId.Trim().ToLowerInvariant(),
             query.Attributes is { Count: > 0 } attributes ? attributes : null,
@@ -80,14 +84,15 @@ internal sealed class LiveLogFilter
             query.Levels?.ToHashSet(),
             query.Phrases,
             query.ExcludedServices is { Count: > 0 } excluded ? excluded.ToHashSet(StringComparer.Ordinal) : null,
-            query.Blocks);
+            query.Blocks,
+            query.Condition is { } condition ? LogQueryMatcher.Compile(condition) : null);
     }
 
     /// <summary>Whether a record passes every filter.</summary>
     /// <param name="record">The record.</param>
     /// <param name="words">
-    /// The words of its message, from <see cref="LiveWords.Of"/>; needed only when <see cref="NeedsWords"/>, and split
-    /// here when not given.
+    /// The words of its message, from <see cref="MessageWords.Of"/>; needed only when <see cref="NeedsWords"/>,
+    /// and split here when not given.
     /// </param>
     /// <returns><see langword="true"/> when the listener wants it.</returns>
     public bool Matches(LogRecord record, IReadOnlySet<string>? words = null)
@@ -156,12 +161,16 @@ internal sealed class LiveLogFilter
         // A text without words matches nothing, as plainto_tsquery makes the stored search do.
         if (_words is not null)
         {
-            var body = words ?? LiveWords.Of(record.Body);
+            words ??= MessageWords.Of(record.Body);
 
-            return _words.Count > 0 && _words.All(body.Contains);
+            if (_words.Count == 0 || !_words.All(words.Contains))
+            {
+                return false;
+            }
         }
 
-        return true;
+        // OR, NOT, comparisons, and wildcards (ADR 0060), with the words already split.
+        return _condition is null || _condition.Matches(record, words);
     }
 
     private bool HasAttributes(IReadOnlyDictionary<string, string> attributes)

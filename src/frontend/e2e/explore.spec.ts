@@ -1,6 +1,11 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import { answerApi } from "./api";
+
+/** Whether the page scrolls sideways, which no screen may at any size. */
+async function scrollsSideways(page: Page): Promise<boolean> {
+  return page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+}
 
 test.describe("Explore (ADR 0058)", () => {
   test("says in Simple how many lines match, lists five, and opens one where it stands", async ({ page }) => {
@@ -38,7 +43,7 @@ test.describe("Explore (ADR 0058)", () => {
     await tabs.getByRole("link", { name: /^Traces/ }).click();
 
     await expect(page).toHaveURL(/\/explore\/traces\?q=service%3Apayments-gateway&range=7d$/);
-    await expect(page.getByRole("textbox", { name: "Query" })).toHaveValue("service:payments-gateway");
+    await expect(page.getByRole("combobox", { name: "Query" })).toHaveValue("service:payments-gateway");
     await expect(page.getByRole("table", { name: "Traces" })).toBeVisible();
     await expect(page.getByText(/requests? match the query in the last 7 days\./)).toBeVisible();
   });
@@ -102,12 +107,50 @@ test.describe("Explore (ADR 0058)", () => {
 
     await page.goto("/logs?service=payments-gateway&severity=Error");
     await expect(page).toHaveURL(/\/explore\/logs\?q=service%3Apayments-gateway\+AND\+level%3E%3Derror$/);
-    await expect(page.getByRole("textbox", { name: "Query" })).toHaveValue("service:payments-gateway AND level>=error");
+    await expect(page.getByRole("combobox", { name: "Query" })).toHaveValue(
+      "service:payments-gateway AND level>=error",
+    );
 
     await page.goto("/traces?show=failed");
     await expect(page).toHaveURL(/\/explore\/traces\?show=failed$/);
 
     await page.goto("/metrics?tab=all&q=http");
     await expect(page).toHaveURL(/\/explore\/metrics\?tab=all&find=http$/);
+  });
+
+  test("offers names and values, colours the terms, and narrows a refused query, at every size (ADR 0060)", async ({
+    page,
+  }) => {
+    for (const scheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await answerApi(page, { look: "console" });
+      await page.goto("/explore/logs?range=24h");
+
+      const box = page.getByRole("combobox", { name: "Query" });
+      await box.fill("");
+      await box.pressSequentially("Te");
+      const names = page.getByRole("listbox", { name: "Properties" });
+      await expect(names.getByRole("option", { name: /^Tenant/ })).toContainText("48,210 lines");
+      await box.press("ArrowDown");
+      await box.press("Enter");
+      await expect(box).toHaveValue("Tenant:");
+
+      await page.getByRole("listbox", { name: "Values of Tenant" }).getByRole("option", { name: "initech" }).click();
+      await expect(box).toHaveValue("Tenant:initech ");
+      await expect(page.getByTestId("query-colours").locator(".ex-q-value")).toHaveText("initech");
+      expect(await scrollsSideways(page)).toBe(false);
+
+      await box.fill("Elapsed>2000");
+      await box.press("Enter");
+      const refused = page.getByRole("alert", { name: "The query was refused" });
+      await expect(refused).toContainText("1,440,000 records");
+      await expect(refused).toContainText("Ask an Admin to index the property Elapsed");
+      expect(await scrollsSideways(page)).toBe(false);
+
+      await refused.getByRole("link", { name: "Narrow to the last 2 hours" }).click();
+      await expect(page).toHaveURL(/from=.*&to=/);
+      await expect(refused).toHaveCount(0);
+      await expect(page.getByText(/lines? match the query/)).toBeVisible();
+    }
   });
 });

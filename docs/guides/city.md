@@ -33,8 +33,8 @@ The city is drawn from the same model as the dependency map
 | Beyond the city limits | Blocks outside the estate, such as a payment provider |
 | Height | Calls per second |
 | Lit windows | How busy it is, against the busiest block |
-| Fire | A warning is open on it |
-| Glow | A caution is open on it |
+| Fire | A critical alert is open on it |
+| Glow | A warning is open on it |
 | Moving lights on a street | Calls between two districts, red where they fail |
 | A numbered badge | The alert's number in Needs you |
 | The red line | The way of the chosen alert, from the users to its cause |
@@ -66,7 +66,7 @@ last seen.
 
 ## Needs you
 
-- The open alerts are listed warnings first, numbered as the bell counts them.
+- The open alerts are listed critical first, numbered as the bell counts them.
 - The first is chosen when the city opens. Choose another to draw its way.
 - The chosen alert says what its rule means, and links to how to fix it and to the alert itself.
 

@@ -14,15 +14,15 @@ public sealed class DatabaseWraparoundOptions
     /// <summary>Whether the rule runs. On by default.</summary>
     public bool Enabled { get; set; } = true;
 
-    /// <summary>The share of the limit, from 0 to 1, that raises a caution. Defaults to 0.50, 50 %.</summary>
-    public double CautionRatio { get; set; } = 0.50;
+    /// <summary>The share of the limit, from 0 to 1, that raises a warning. Defaults to 0.50, 50 %.</summary>
+    public double WarningRatio { get; set; } = 0.50;
 
-    /// <summary>The share of the limit, from 0 to 1, that raises a warning. Defaults to 0.75, 75 %.</summary>
-    public double WarningRatio { get; set; } = 0.75;
+    /// <summary>The share of the limit, from 0 to 1, that raises a critical alert. Defaults to 0.75, 75 %.</summary>
+    public double CriticalRatio { get; set; } = 0.75;
 
     /// <summary>
-    /// The share of the limit, from 0 to 1, below which a caution ends. A warning ends as far below its own level.
-    /// Defaults to 0.45, 45 %.
+    /// The share of the limit, from 0 to 1, below which a warning ends. A critical alert ends as far below its own
+    /// level. Defaults to 0.45, 45 %.
     /// </summary>
     public double ClearRatio { get; set; } = 0.45;
 }

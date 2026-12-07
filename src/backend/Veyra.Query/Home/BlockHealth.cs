@@ -5,14 +5,14 @@ namespace Veyra.Query.Home;
 /// </summary>
 public enum BlockHealth
 {
-    /// <summary>No alert is open for the block.</summary>
+    /// <summary>No alert is open for the block, or only advice, which never counts against health.</summary>
     Ok,
 
-    /// <summary>A caution is open: something needs attention, users are not affected yet.</summary>
-    Caution,
-
-    /// <summary>A warning is open: users are affected now.</summary>
+    /// <summary>A warning is open: it needs care, and nobody is harmed if it waits a day (ADR 0061).</summary>
     Warning,
+
+    /// <summary>A critical alert is open: users are hurt or data is at risk now.</summary>
+    Critical,
 
     /// <summary>No data arrived within the expected interval. Not set yet in this version.</summary>
     Unknown,

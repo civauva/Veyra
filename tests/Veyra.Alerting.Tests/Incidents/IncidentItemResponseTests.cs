@@ -17,7 +17,7 @@ public sealed class IncidentItemResponseTests
             42,
             "production",
             "disk / on web-01 is 92% full",
-            AlertSeverity.Caution,
+            AlertSeverity.Warning,
             IncidentStatus.Open,
             _noon,
             null,
@@ -50,7 +50,7 @@ public sealed class IncidentItemResponseTests
             43,
             "production",
             "ledger logs 75% errors",
-            AlertSeverity.Warning,
+            AlertSeverity.Critical,
             IncidentStatus.Open,
             _noon,
             null,
@@ -70,7 +70,7 @@ public sealed class IncidentItemResponseTests
         var item = IncidentItemResponse.Of(incident, [seen], 2);
 
         Assert.Equal("disk / on web-01 is 92% full", item.Title);
-        Assert.Equal(AlertSeverity.Caution, item.Severity);
+        Assert.Equal(AlertSeverity.Warning, item.Severity);
         Assert.Equal(_noon.AddMinutes(1), item.OpenedAt);
         Assert.Equal(("resolved", _noon.AddMinutes(9)), (item.State, item.ResolvedAt));
     }
@@ -83,7 +83,7 @@ public sealed class IncidentItemResponseTests
             44,
             "production",
             "the title it was given",
-            AlertSeverity.Caution,
+            AlertSeverity.Warning,
             IncidentStatus.Open,
             _noon,
             null,
@@ -103,7 +103,7 @@ public sealed class IncidentItemResponseTests
             AlertRules.DiskSpace,
             "production",
             subject,
-            AlertSeverity.Caution,
+            AlertSeverity.Warning,
             0.92,
             0.92,
             0.9,
@@ -111,6 +111,6 @@ public sealed class IncidentItemResponseTests
             _noon,
             _noon,
             null),
-        AlertSeverity.Caution,
+        AlertSeverity.Warning,
         null);
 }

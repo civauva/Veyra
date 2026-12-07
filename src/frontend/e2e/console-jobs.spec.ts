@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { openWarning } from "../src/alerts/testAlerts";
+import { openCritical } from "../src/alerts/testAlerts";
 import { answerApi } from "./api";
 
 /** Whether the page, or any screen's own scrolling area, is wider than the window. */
@@ -236,7 +236,7 @@ test.describe("Jobs in the Forecast look (ADR 0027)", () => {
 
 test.describe("A failed job's alert (ADR 0059)", () => {
   for (const theme of ["light", "dark"] as const) {
-    test(`shows the caution on the job's Now and lights its Runs, ${theme}`, async ({ page }, testInfo) => {
+    test(`shows the warning on the job's Now and lights its Runs, ${theme}`, async ({ page }, testInfo) => {
       await page.emulateMedia({ colorScheme: theme });
       await answerApi(page, { look: "console" });
       const asked = page.waitForRequest((request) => {
@@ -252,8 +252,8 @@ test.describe("A failed job's alert (ADR 0059)", () => {
       await page.goto("/jobs/job-customersync");
       await asked;
 
-      // The row says a caution needs the person, and the alert itself is the first thing on Now.
-      await expect(page.getByRole("link", { name: "1 caution needs you" })).toBeVisible();
+      // The row says a warning needs the person, and the alert itself is the first thing on Now.
+      await expect(page.getByRole("link", { name: "1 warning needs you" })).toBeVisible();
       const status = page.getByRole("status").filter({ hasText: "job CustomerSync failed" });
       await expect(status).toContainText("CustomerSync: job CustomerSync failed.");
       await expect(status.getByRole("link", { name: "Alert details" })).toHaveAttribute(
@@ -294,16 +294,16 @@ test.describe("A failed job's alert (ADR 0059)", () => {
     await answerApi(page, {
       look: "console",
       alert: {
-        ...openWarning,
+        ...openCritical,
         rule: "job-failed",
-        severity: "Caution",
-        worst: "Caution",
+        severity: "Warning",
+        worst: "Warning",
         block: { kind: "service", name: "CustomerSync", part: "CustomerSync", id: "service:production/CustomerSync" },
         value: 1,
         peak: 1,
         threshold: 1,
-        cautionThreshold: 1,
         warningThreshold: 1,
+        criticalThreshold: null,
         clearThreshold: 1,
         windowSeconds: 86_400,
         jobId: "job-customersync",

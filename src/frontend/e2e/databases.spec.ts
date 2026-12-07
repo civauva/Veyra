@@ -288,8 +288,8 @@ test.describe("Database servers", () => {
 
         return route.fulfill({
           json: [
-            { area: "blocking", health: "Warning", alerts: [sqlProdHeadBlockerAlert] },
-            { area: "databases", health: "Caution", alerts: [sqlProdBackupAlert] },
+            { area: "blocking", health: "Critical", alerts: [sqlProdHeadBlockerAlert] },
+            { area: "databases", health: "Warning", alerts: [sqlProdBackupAlert] },
             ...asked
               .filter((area) => area !== "blocking" && area !== "databases")
               .map((area) => ({ area, health: "Ok", alerts: [] })),

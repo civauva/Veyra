@@ -178,7 +178,7 @@ function Entry({ item, counts }: { item: NavItem; counts: AlertCounts | null }) 
   if (route.id === "alerts") {
     return (
       <Item to={route.path} label={label} icon={route.icon} description={counts?.words}>
-        {counts && <AlertBadges warning={counts.warning} caution={counts.caution} />}
+        {counts && <AlertBadges critical={counts.critical} warning={counts.warning} />}
       </Item>
     );
   }
@@ -238,22 +238,22 @@ function Item({ to, end = false, label, icon, description, children }: ItemProps
 
 /** Props for {@link AlertBadges}. */
 interface AlertBadgesProps {
+  /** Open critical alerts. */
+  critical: number;
   /** Open warnings. */
   warning: number;
-  /** Open cautions. */
-  caution: number;
 }
 
-/** Red and amber counts, as the master lights were: red is warning and amber caution on every screen (ADR 0007). */
-export function AlertBadges({ warning, caution }: AlertBadgesProps) {
-  if (warning === 0 && caution === 0) {
+/** Red and amber counts, as the master lights were: red is critical and amber warning on every screen (ADR 0061). */
+export function AlertBadges({ critical, warning }: AlertBadgesProps) {
+  if (critical === 0 && warning === 0) {
     return null;
   }
 
   return (
     <span className="sb-counts" aria-hidden="true">
+      {critical > 0 && <em className="sb-badge critical">{critical}</em>}
       {warning > 0 && <em className="sb-badge warning">{warning}</em>}
-      {caution > 0 && <em className="sb-badge caution">{caution}</em>}
     </span>
   );
 }

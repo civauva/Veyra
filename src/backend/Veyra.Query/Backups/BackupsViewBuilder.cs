@@ -252,7 +252,7 @@ internal sealed class BackupsViewBuilder(
     /// <summary>
     /// Each database's backup ages, judged by the backup rules as the alerts judge them: the full backup rule unless
     /// the database is not backed up on purpose, and the log backup rule outside simple recovery. A database that
-    /// never had a full backup is a warning, as on the server's Overview. The worst first. Pure.
+    /// never had a full backup is critical, as on the server's Overview. The worst first. Pure.
     /// </summary>
     /// <param name="recent">The backup ages and states of the last half hour.</param>
     /// <param name="thresholds">The backup rules' thresholds.</param>
@@ -305,19 +305,19 @@ internal sealed class BackupsViewBuilder(
 
         if (judgesFull)
         {
-            parts.Add($"full backup within {Duration(thresholds.FullCautionSeconds)}, "
-                + $"warning after {Duration(thresholds.FullWarningSeconds)}");
+            parts.Add($"full backup within {Duration(thresholds.FullWarningSeconds)}, "
+                + $"critical after {Duration(thresholds.FullCriticalSeconds)}");
             state = Worse(state, full is { } age
-                ? Level(age, thresholds.FullCautionSeconds, thresholds.FullWarningSeconds)
-                : "warning");
+                ? Level(age, thresholds.FullWarningSeconds, thresholds.FullCriticalSeconds)
+                : "critical");
         }
 
         if (judgesLog)
         {
-            parts.Add(thresholds.LogCautionSeconds is { } caution
-                ? $"log backup within {Duration(caution)}, warning after {Duration(thresholds.LogWarningSeconds)}"
-                : $"log backup warning after {Duration(thresholds.LogWarningSeconds)}");
-            state = Worse(state, Level(log!.Value, thresholds.LogCautionSeconds, thresholds.LogWarningSeconds));
+            parts.Add(thresholds.LogWarningSeconds is { } warning
+                ? $"log backup within {Duration(warning)}, critical after {Duration(thresholds.LogCriticalSeconds)}"
+                : $"log backup critical after {Duration(thresholds.LogCriticalSeconds)}");
+            state = Worse(state, Level(log!.Value, thresholds.LogWarningSeconds, thresholds.LogCriticalSeconds));
         }
 
         var policy = parts.Count > 0
@@ -338,15 +338,15 @@ internal sealed class BackupsViewBuilder(
             char.ToUpperInvariant(policy[0]) + policy[1..]);
     }
 
-    private static string Level(double age, double? caution, double warning) =>
-        age >= warning ? "warning" : caution is { } level && age >= level ? "caution" : "ok";
+    private static string Level(double age, double? warning, double critical) =>
+        age >= critical ? "critical" : warning is { } level && age >= level ? "warning" : "ok";
 
     private static string Worse(string current, string next) => Rank(next) < Rank(current) ? next : current;
 
     private static int Rank(string state) => state switch
     {
-        "warning" => 0,
-        "caution" => 1,
+        "critical" => 0,
+        "warning" => 1,
         "ok" => 2,
         _ => 3,
     };

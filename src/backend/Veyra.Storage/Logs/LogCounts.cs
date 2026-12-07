@@ -72,16 +72,9 @@ internal static class LogCounts
         TimeSpan? bucketSize,
         CancellationToken cancellationToken)
     {
-        var countable = string.IsNullOrWhiteSpace(query.Text)
-            && string.IsNullOrWhiteSpace(query.TraceId)
-            && string.IsNullOrWhiteSpace(query.SpanId)
-            && query.Attributes is not { Count: > 0 }
-            && query.Hosts is not { Count: > 0 }
-            // The counts keep no host: a person who sees a host sees the records sent from it, counted one by one.
-            && (query.Blocks is null || query.Blocks.Names(AlertBlockKind.Host).Count == 0)
-            && query.Phrases is not { Count: > 0 }
-            && query.Stack is not { Count: > 0 };
+        var countable = IsCountable(query);
         var uncounted = countable ? await UncountedDaysAsync(dataSource, query, cancellationToken) : [];
+        var conditionWords = await LogConditionWords.SplitAsync(dataSource, query, cancellationToken);
         IReadOnlyList<string>? words = null;
         IReadOnlyCollection<DateOnly> unindexed = [];
 
@@ -94,7 +87,8 @@ internal static class LogCounts
         // A word or an attribute is counted from every record of the window: often all pages of a day's partition.
         var scansRecords = !string.IsNullOrWhiteSpace(query.Text)
             || query.Attributes is { Count: > 0 }
-            || query.Stack is { Count: > 0 };
+            || query.Stack is { Count: > 0 }
+            || (query.Condition is { } condition && LogConditionSql.ReadsContent(condition));
 
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
@@ -104,28 +98,65 @@ internal static class LogCounts
             await WidenScanAsync(connection, transaction, cancellationToken);
         }
 
-        await using var command = CreateCommand(query, bucketSize, countable, uncounted, words, unindexed);
+        if (query.Condition is not null)
+        {
+            await LogTimeouts.LimitAsync(connection, transaction, cancellationToken);
+        }
+
+        await using var command = CreateCommand(
+            query,
+            bucketSize,
+            countable,
+            uncounted,
+            words,
+            unindexed,
+            conditionWords);
         command.Connection = connection;
         command.Transaction = transaction;
 
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        return await LogTimeouts.GuardAsync<IReadOnlyList<LogCountRow>>(
+            async () =>
+            {
+                await using var reader = await command.ExecuteReaderAsync(cancellationToken);
 
-        var rows = new List<LogCountRow>();
+                var rows = new List<LogCountRow>();
 
-        while (await reader.ReadAsync(cancellationToken))
-        {
-            rows.Add(new LogCountRow(
-                reader.IsDBNull(0) ? null : reader.GetFieldValue<DateTimeOffset>(0),
-                reader.IsDBNull(1) ? null : reader.GetString(1),
-                reader.GetString(2),
-                reader.GetInt64(4),
-                reader.GetInt64(5),
-                (AlertBlockKind)reader.GetInt16(3),
-                (LogSeverity)reader.GetInt16(6)));
-        }
+                while (await reader.ReadAsync(cancellationToken))
+                {
+                    rows.Add(new LogCountRow(
+                        reader.IsDBNull(0) ? null : reader.GetFieldValue<DateTimeOffset>(0),
+                        reader.IsDBNull(1) ? null : reader.GetString(1),
+                        reader.GetString(2),
+                        reader.GetInt64(4),
+                        reader.GetInt64(5),
+                        (AlertBlockKind)reader.GetInt16(3),
+                        (LogSeverity)reader.GetInt16(6)));
+                }
 
-        return rows;
+                return rows;
+            },
+            cancellationToken);
     }
+
+    /// <summary>
+    /// Whether the counts hold every filter of a query, so its whole hours and minutes are read from them.
+    /// </summary>
+    /// <param name="query">The query.</param>
+    /// <returns>
+    /// <see langword="true"/> when only time, service, environment, level, and blocks of services filter it.
+    /// </returns>
+    internal static bool IsCountable(LogQuery query) =>
+        string.IsNullOrWhiteSpace(query.Text)
+        && string.IsNullOrWhiteSpace(query.TraceId)
+        && string.IsNullOrWhiteSpace(query.SpanId)
+        && query.Attributes is not { Count: > 0 }
+        && query.Hosts is not { Count: > 0 }
+        // The counts keep no host: a person who sees a host sees the records sent from it, counted one by one.
+        && (query.Blocks is null || query.Blocks.Names(AlertBlockKind.Host).Count == 0)
+        && query.Phrases is not { Count: > 0 }
+        && query.Stack is not { Count: > 0 }
+        // A condition on service, environment, and level reads the counts' columns of the same names (ADR 0060).
+        && (query.Condition is null || LogConditionSql.IsCountable(query.Condition));
 
     /// <summary>
     /// Gives the counting statement of the open transaction more memory and parallel workers, until the transaction
@@ -160,6 +191,7 @@ internal static class LogCounts
     /// The words of the query's text, from <see cref="LogWords.SplitAsync"/>, when it has text.
     /// </param>
     /// <param name="unindexed">The days of the window whose words are not indexed by hour yet (ADR 0016).</param>
+    /// <param name="conditionWords">The words of the query's condition, when it has text terms (ADR 0060).</param>
     /// <returns>The command, which the caller disposes.</returns>
     internal static NpgsqlCommand CreateCommand(
         LogQuery query,
@@ -167,7 +199,8 @@ internal static class LogCounts
         bool countable,
         IReadOnlyCollection<DateOnly> uncounted,
         IReadOnlyList<string>? lexemes = null,
-        IReadOnlyCollection<DateOnly>? unindexed = null)
+        IReadOnlyCollection<DateOnly>? unindexed = null,
+        LogConditionWords? conditionWords = null)
     {
         var segments = LogCountPlan.Split(query.From, query.To, bucketSize, countable, uncounted);
 
@@ -193,7 +226,14 @@ internal static class LogCounts
                 sql.Append(" UNION ALL ");
             }
 
-            AppendSegment(sql, command, query, segment, bucketSize is not null, lexemes);
+            AppendSegment(
+                sql,
+                command,
+                query,
+                segment,
+                bucketSize is not null,
+                lexemes,
+                conditionWords?.Within(segment.From, segment.To));
         }
 
         command.CommandText = sql.ToString();
@@ -208,7 +248,8 @@ internal static class LogCounts
         LogQuery query,
         LogCountSegment segment,
         bool bucketed,
-        IReadOnlyList<string>? lexemes)
+        IReadOnlyList<string>? lexemes,
+        LogConditionWords? conditionWords)
     {
         var (table, time, total, errors) = segment.Source switch
         {
@@ -242,11 +283,11 @@ internal static class LogCounts
         {
             var byHour = lexemes is null ? ((IReadOnlyList<string>, DateTimeOffset, DateTimeOffset)?)null
                 : (lexemes, segment.From, segment.To);
-            LogStore.AppendFilters(sql, command, query, includeServices: false, byHour);
+            LogStore.AppendFilters(sql, command, query, includeServices: false, byHour, conditionWords);
         }
         else if (segment.Source == LogCountSource.UnindexedRecords)
         {
-            LogStore.AppendFilters(sql, command, query, includeServices: false);
+            LogStore.AppendFilters(sql, command, query, includeServices: false, conditionWords: conditionWords);
         }
         else
         {
@@ -272,6 +313,12 @@ internal static class LogCounts
 
             // The blocks a person sees (ADR 0047), by the block the counts keep.
             BlockConditions.Append(sql, command, query.Blocks, "block_kind", "service_name");
+
+            // Only a condition on what the counts keep reaches here, so its columns are theirs.
+            if (query.Condition is { } condition)
+            {
+                LogConditionSql.Append(sql, command, condition, words: null);
+            }
         }
 
         // By severity too, so the chart can stack each level (ADR 0024); a day has at most seven of them.

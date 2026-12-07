@@ -9,7 +9,7 @@ import { isErrorRate, type ErrorRateAlert } from "./alertFormat";
 import { DiskChart } from "./DiskChart";
 import { ErrorRateChart } from "./ErrorRateChart";
 import { LatencyChart } from "./LatencyChart";
-import { openDiskFilling, openWarning, resolvedLatency } from "./testAlerts";
+import { openDiskFilling, openCritical, resolvedLatency } from "./testAlerts";
 
 beforeEach(() => {
   setDisplayZone("UTC");
@@ -17,11 +17,11 @@ beforeEach(() => {
 
 /** The error-rate alert of the tests, with its series. */
 function errorRate(): ErrorRateAlert {
-  if (!isErrorRate(openWarning)) {
-    throw new Error("openWarning is an error-rate alert");
+  if (!isErrorRate(openCritical)) {
+    throw new Error("openCritical is an error-rate alert");
   }
 
-  return openWarning;
+  return openCritical;
 }
 
 /** The address the router is at, for a test to read after Enter opens a moment. */
@@ -105,7 +105,7 @@ describe("alert charts on the shared time chart (ADR 0058)", () => {
     const status = screen.getByRole("status");
     expect(status).toHaveTextContent("07:34");
     expect(status).toHaveTextContent("error rate");
-    expect(status).toHaveTextContent("warning");
+    expect(status).toHaveTextContent("critical");
     expect(status).toHaveTextContent("Click for its errors in Explore");
 
     fireEvent.keyDown(chart, { key: "Home" });
@@ -143,8 +143,8 @@ describe("alert charts on the shared time chart (ADR 0058)", () => {
       </MemoryRouter>,
     );
 
-    // It rose to warning three minutes after it opened: one mark says both, so their labels do not cover each other.
-    const opened = explored(screen.getByRole("link", { name: /^opened · warning at 06:58/ }).getAttribute("href"));
+    // It rose to critical three minutes after it opened: one mark says both, so their labels do not cover each other.
+    const opened = explored(screen.getByRole("link", { name: /^opened · critical at 06:58/ }).getAttribute("href"));
     expect(opened.q).toBe("service:payments-gateway env:production level>=error");
     expect(opened.from).toBe("2026-11-10T06:57:00.000Z");
     expect(screen.getByRole("link", { name: /^peak .* at 07:12/ })).toBeInTheDocument();
@@ -161,7 +161,7 @@ describe("alert charts on the shared time chart (ADR 0058)", () => {
         <Where />
       </MemoryRouter>,
     );
-    const label = screen.getByRole("link", { name: /^opened · warning at 06:58/ });
+    const label = screen.getByRole("link", { name: /^opened · critical at 06:58/ });
     const own = label.getAttribute("href");
 
     // A click on the label opens the errors of its minute, not the moment of the chart under it.
@@ -209,7 +209,7 @@ describe("alert charts on the shared time chart (ADR 0058)", () => {
     const tip = screen.getByRole("status");
     expect(tip).toHaveTextContent("p95");
     expect(tip).toHaveTextContent("p50");
-    expect(tip).toHaveTextContent("caution");
+    expect(tip).toHaveTextContent("warning");
 
     const resolved = explored(screen.getByRole("link", { name: /^resolved at 22:05/ }).getAttribute("href"));
     expect(resolved.path).toBe("/explore/traces");

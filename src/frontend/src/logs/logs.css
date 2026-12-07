@@ -304,6 +304,10 @@
   color: var(--error-fg);
 }
 
+.explorer-error-wrap {
+  margin: 12px 16px 0;
+}
+
 .explorer-empty {
   flex: 1;
   margin: 0;
@@ -696,4 +700,36 @@
     border: 0;
     box-shadow: none;
   }
+}
+
+/* A log query the server refused instead of running it slowly (ADR 0060): its reason, its hints, and a way to narrow
+   the range. Both looks show it inside their lists. */
+.query-refused {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding: 12px 14px;
+  border: 1px solid var(--warning-fg);
+  border-radius: min(8px, var(--radius-control));
+  background: var(--warning-bg);
+  color: var(--fg);
+}
+
+.query-refused-title {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 0;
+}
+
+.query-refused-hints {
+  margin: 0;
+  padding-left: 20px;
+}
+
+/* The narrowing button is a link, as it leads to another range; it looks like the look's button. */
+.query-refused a {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
 }

@@ -9,22 +9,22 @@ public sealed class IncidentStateTests
     [Fact]
     public void SeenBy_SomeAlertsHidden_TakesTitleAndTimesFromTheWorstAlertSeen()
     {
-        var hidden = Alert(AlertSubject.Service("ledger"), AlertSeverity.Warning, _noon, null);
-        var caution = Alert(AlertSubject.Host("web-01", "/"), AlertSeverity.Caution, _noon.AddMinutes(1), null);
-        var later = Alert(AlertSubject.Host("web-01", "/var"), AlertSeverity.Caution, _noon.AddMinutes(2), null);
-        var incident = Incident([hidden, caution, later], resolvedAt: null) with
+        var hidden = Alert(AlertSubject.Service("ledger"), AlertSeverity.Critical, _noon, null);
+        var warning = Alert(AlertSubject.Host("web-01", "/"), AlertSeverity.Warning, _noon.AddMinutes(1), null);
+        var later = Alert(AlertSubject.Host("web-01", "/var"), AlertSeverity.Warning, _noon.AddMinutes(2), null);
+        var incident = Incident([hidden, warning, later], resolvedAt: null) with
         {
             Headlines = new Dictionary<Guid, string>
             {
                 [hidden.Id] = "ledger logs 75% errors",
-                [caution.Id] = "disk / on web-01 is 91% full",
+                [warning.Id] = "disk / on web-01 is 91% full",
                 [later.Id] = "disk /var on web-01 is 92% full",
             },
         };
 
         var seen = incident.SeenBy(alert => alert.Subject.Kind == AlertBlockKind.Host);
 
-        Assert.Equal([caution, later], seen.Alerts);
+        Assert.Equal([warning, later], seen.Alerts);
         Assert.Equal("disk / on web-01 is 91% full", seen.Title);
         Assert.Equal((_noon.AddMinutes(1), (DateTimeOffset?)null, "open"), (seen.OpenedAt, seen.ResolvedAt, seen.State));
     }
@@ -32,8 +32,8 @@ public sealed class IncidentStateTests
     [Fact]
     public void SeenBy_EveryAlertSeenHasResolved_IsResolvedForThemWhenTheLastResolved()
     {
-        var hidden = Alert(AlertSubject.Service("ledger"), AlertSeverity.Warning, _noon, null);
-        var seenAlert = Alert(AlertSubject.Host("web-01", "/"), AlertSeverity.Caution, _noon, _noon.AddMinutes(7));
+        var hidden = Alert(AlertSubject.Service("ledger"), AlertSeverity.Critical, _noon, null);
+        var seenAlert = Alert(AlertSubject.Host("web-01", "/"), AlertSeverity.Warning, _noon, _noon.AddMinutes(7));
 
         var seen = Incident([hidden, seenAlert], resolvedAt: null)
             .SeenBy(alert => alert.Subject.Kind == AlertBlockKind.Host);
@@ -44,7 +44,7 @@ public sealed class IncidentStateTests
     [Fact]
     public void SeenBy_EveryAlertSeen_KeepsTheIncidentAsItIs()
     {
-        var one = Alert(AlertSubject.Service("ledger"), AlertSeverity.Warning, _noon, null);
+        var one = Alert(AlertSubject.Service("ledger"), AlertSeverity.Critical, _noon, null);
 
         var seen = Incident([one], resolvedAt: null).SeenBy(_ => true);
 

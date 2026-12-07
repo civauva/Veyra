@@ -39,7 +39,7 @@ public class AlertDetailsBuilderTests(PostgresFixture postgres)
         var alert = await OpenAsync(database);
         await new AlertStore(database).UpdateAsync(
             alert.Id,
-            AlertSeverity.Warning,
+            AlertSeverity.Critical,
             0.241,
             0.05,
             _opened.AddMinutes(14),
@@ -51,7 +51,7 @@ public class AlertDetailsBuilderTests(PostgresFixture postgres)
         Assert.Equal((0.241, _opened.AddMinutes(14)), (details.Peak, details.PeakAt));
         Assert.Equal(
             (0.01, 0.05, 300, 20),
-            (details.CautionThreshold, details.WarningThreshold, details.WindowSeconds, details.MinimumRecords));
+            (details.WarningThreshold, details.CriticalThreshold, details.WindowSeconds, details.MinimumRecords));
         Assert.Null(details.ResolvedAt);
         Assert.Equal([AlertEventKind.Opened, AlertEventKind.Escalated], details.Events.Select(e => e.Kind));
         var delivery = Assert.Single(details.Events[0].Deliveries);
@@ -307,7 +307,9 @@ public class AlertDetailsBuilderTests(PostgresFixture postgres)
         Assert.Equal(new AlertBlockResponse("host", "web-01", "/", "host:production/web-01"), details.Block);
         Assert.Null(details.Service);
         Assert.True(details.LowerIsWorse);
-        Assert.Equal((14, 3, 21), (details.CautionThreshold, details.WarningThreshold, details.ClearThreshold));
+        Assert.Equal(
+            (14, 3, 1, 21),
+            (details.AdviceThreshold, details.WarningThreshold, details.CriticalThreshold, details.ClearThreshold));
         Assert.Null(details.MinimumRecords);
         Assert.Null(details.Series);
         Assert.Empty(details.TopErrors);
@@ -351,7 +353,7 @@ public class AlertDetailsBuilderTests(PostgresFixture postgres)
 
         Assert.Equal("checkout-web", details.Service);
         Assert.False(details.LowerIsWorse);
-        Assert.Equal((1, 3, 0.8), (details.CautionThreshold, details.WarningThreshold, details.ClearThreshold));
+        Assert.Equal((1, 3, 0.8), (details.WarningThreshold, details.CriticalThreshold, details.ClearThreshold));
         Assert.Equal(20, details.MinimumRequests);
         Assert.Null(details.Disk);
         Assert.Null(details.Series);
@@ -420,7 +422,7 @@ public class AlertDetailsBuilderTests(PostgresFixture postgres)
             "error-rate",
             "production",
             AlertSubject.Service("payments-gateway"),
-            AlertSeverity.Caution,
+            AlertSeverity.Warning,
             0.018,
             0.018,
             0.01,

@@ -45,7 +45,7 @@ public class HostListBuilderTests
             "disk-space",
             null,
             AlertSubject.Host("web-01", "/"),
-            AlertSeverity.Caution,
+            AlertSeverity.Warning,
             0.89,
             0.89,
             0.85,
@@ -68,13 +68,13 @@ public class HostListBuilderTests
     }
 
     [Fact]
-    public async Task ListAsync_WorstFirst_CautionThenSilentThenHealthyWithTheirFigures()
+    public async Task ListAsync_WorstFirst_WarningThenSilentThenHealthyWithTheirFigures()
     {
         var list = (await Builder().ListAsync(Query(), null, null, default))!;
 
         Assert.Equal(["web-01", "sql-01", "shop-api"], list.Items.Select(item => item.Name));
         var web = list.Items[0];
-        Assert.Equal(("host", BlockHealth.Caution, false, "Ubuntu 24.04"), (web.Kind, web.Health, web.Silent, web.Os));
+        Assert.Equal(("host", BlockHealth.Warning, false, "Ubuntu 24.04"), (web.Kind, web.Health, web.Silent, web.Os));
         Assert.Equal(0.3, web.CpuRatio!.Value, 6);
         Assert.Equal(0.75, web.MemoryRatio!.Value, 6);
         Assert.Equal(0.89, web.FullestDiskRatio!.Value, 6);

@@ -1,5 +1,7 @@
-import type { AlertDetails, AlertEvent } from "../api/types";
+import type { AlertDetails, AlertEvent, AlertSeverity } from "../api/types";
 import type { Lead, TimeChange, TimePick, TimePoint, TimeSeries } from "../ui/instruments";
+import { severityWord } from "../home/homeFormat";
+import { levelThresholds } from "./alertLevels";
 
 /*
  * What the three alert charts share on the shared time chart (ADR 0058): the alert's changes and its peak as marked
@@ -32,13 +34,13 @@ function changeWord(event: AlertEvent): string {
     case "Ignored":
       return "ignored";
     default:
-      return event.severity === "Warning" ? "warning" : "caution";
+      return severityWord(event.severity);
   }
 }
 
 /**
- * The alert's changes and its peak, as changes marked on its chart: when it opened, rose to warning, resolved, or was
- * ignored, and its peak with its value. Easing back to caution is left out, as the chart's line shows it. Each leads
+ * The alert's changes and its peak, as changes marked on its chart: when it opened, rose to a higher level, resolved, or
+ * was ignored, and its peak with its value. Easing back to a lower level is left out, as the chart's line shows it. Each leads
  * to what was happening at that moment, as the logs of that minute.
  *
  * @param alert - The alert.
@@ -118,17 +120,28 @@ export function openShade(alert: AlertDetails, window: ChartWindow): (TimePick &
 }
 
 /**
- * The rule's caution and warning levels as dashed lines along the chart's moments, so the readout says them too.
+ * The rule's levels as dashed lines along the chart's moments, so the readout says them too: critical red, warning
+ * amber, and advice blue for a rule that has it (ADR 0061).
  *
  * @param alert - The alert, with its levels.
  * @param moments - The chart's moments.
- * @returns The warning line, then the caution line.
+ * @returns The critical line, then the warning line, then the advice line.
  */
 export function thresholdSeries(alert: AlertDetails, moments: string[]): TimeSeries[] {
   const flat = (value: number): TimePoint[] => moments.map((at) => ({ at, value }));
 
-  return [
-    { name: "warning", color: "var(--error-fg)", dashed: true, points: flat(alert.warningThreshold) },
-    { name: "caution", color: "var(--warning-fg)", dashed: true, points: flat(alert.cautionThreshold) },
-  ];
+  const colors: Record<AlertSeverity, string> = {
+    Critical: "var(--error-fg)",
+    Warning: "var(--warning-fg)",
+    Advice: "var(--advice-fg)",
+  };
+
+  return levelThresholds(alert)
+    .reverse()
+    .map(({ severity, threshold }) => ({
+      name: severityWord(severity),
+      color: colors[severity],
+      dashed: true,
+      points: flat(threshold),
+    }));
 }

@@ -38,7 +38,7 @@
   stroke-width: 0.8;
 }
 
-.look-preview .lp-tile.warning {
+.look-preview .lp-tile.critical {
   fill: var(--lp-red-soft);
   stroke: var(--lp-red);
 }
@@ -190,7 +190,7 @@
   fill: var(--lp-ink);
 }
 
-/* ---- City's districts, street, and buildings: calm, glowing with a caution, on fire with a warning ---- */
+/* ---- City's districts, street, and buildings: calm, glowing with a warning, on fire with a critical alert ---- */
 
 .look-preview .lp-plate {
   fill: var(--lp-plate);

@@ -32,6 +32,37 @@ public class DeliveryStoreTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task InsertAsync_Advice_QueuesNothing()
+    {
+        await using var database = await AlertingDatabase.CreateAsync(postgres);
+        await new ChannelStore(database).InsertAsync(Channels.Webhook("ops"), CancellationToken.None);
+
+        var alert = await OpenAsync(database, severity: AlertSeverity.Advice);
+
+        Assert.Empty(await new DeliveryStore(database).ListForAlertAsync(alert.Id, default));
+    }
+
+    [Fact]
+    public async Task ClaimDueAsync_EscalatedFromAdvice_IsTheFirstNotice()
+    {
+        await using var database = await AlertingDatabase.CreateAsync(postgres);
+        await new ChannelStore(database).InsertAsync(Channels.Webhook("ops"), CancellationToken.None);
+        var alert = await OpenAsync(database, severity: AlertSeverity.Advice);
+        var alerts = new AlertStore(database);
+        await alerts.UpdateAsync(alert.Id, AlertSeverity.Warning, 0.02, 0.01, _noon.AddMinutes(1), default);
+        await alerts.UpdateAsync(alert.Id, AlertSeverity.Critical, 0.2, 0.05, _noon.AddMinutes(2), default);
+
+        var claimed = await new DeliveryStore(database)
+            .ClaimDueAsync(_noon.AddMinutes(3), 10, _noon.AddMinutes(8), default);
+
+        Assert.Equal(
+            [(AlertSeverity.Warning, true), (AlertSeverity.Critical, false)],
+            claimed
+                .OrderBy(delivery => delivery.Event.Id)
+                .Select(delivery => (delivery.Event.Severity, delivery.FirstNotice)));
+    }
+
+    [Fact]
     public async Task ClaimDueAsync_NotDueYet_ClaimsNothing()
     {
         await using var database = await AlertingDatabase.CreateAsync(postgres);
@@ -139,14 +170,17 @@ public class DeliveryStoreTests(PostgresFixture postgres)
         Assert.NotEqual(first.Id, second.Id);
     }
 
-    private static async Task<AlertState> OpenAsync(NpgsqlDataSource database, string service = "orders")
+    private static async Task<AlertState> OpenAsync(
+        NpgsqlDataSource database,
+        string service = "orders",
+        AlertSeverity severity = AlertSeverity.Critical)
     {
         var alert = new AlertState(
             Id: Guid.CreateVersion7(),
             Rule: "error-rate",
             Environment: "production",
             Subject: AlertSubject.Service(service),
-            Severity: AlertSeverity.Warning,
+            Severity: severity,
             Value: 0.2,
             Peak: 0.2,
             Threshold: 0.05,

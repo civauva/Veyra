@@ -50,13 +50,13 @@ test.describe("Drill-in (VEY-83)", () => {
     await expect(fix.getByRole("listitem").first()).toBeVisible();
   });
 
-  test("opens a host's warning alerts from its health pill", async ({ page }) => {
+  test("opens a host's critical alerts from its health pill", async ({ page }) => {
     await answerApi(page, { look: "console" });
     await page.goto("/resources/hosts");
     const list = page.getByRole("region", { name: "Hosts & containers" });
 
     await list
-      .getByRole("link", { name: /^(Warning|Caution)$/ })
+      .getByRole("link", { name: /^(Critical|Warning)$/ })
       .first()
       .click();
 

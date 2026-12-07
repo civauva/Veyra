@@ -89,8 +89,8 @@ const backupAlert: AlertListItem = {
     part: "shop",
     id: "database:production/microsoft.sql_server sql-prod-01",
   },
-  severity: "Caution",
-  worst: "Caution",
+  severity: "Warning",
+  worst: "Warning",
   value: 31 * 3600,
   peak: 31 * 3600,
   peakAt: null,
@@ -614,8 +614,8 @@ describe("DatabaseScreen overview", () => {
     // The server ranks the areas from the open alerts, the worst first (VEY-68); the screen keeps its order.
     vi.mocked(api.alertAreas).mockImplementation((_block, areas) =>
       Promise.resolve([
-        { area: "blocking", health: "Warning" as const, alerts: [sqlProdHeadBlockerAlert] },
-        { area: "databases", health: "Caution" as const, alerts: [backupAlert] },
+        { area: "blocking", health: "Critical" as const, alerts: [sqlProdHeadBlockerAlert] },
+        { area: "databases", health: "Warning" as const, alerts: [backupAlert] },
         ...areas
           .filter((area) => area !== "blocking" && area !== "databases")
           .map((area) => ({ area, health: "Ok" as const, alerts: [] })),

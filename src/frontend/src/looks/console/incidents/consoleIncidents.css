@@ -185,6 +185,11 @@
   background: var(--warning-fg);
 }
 
+/* Advice, a recommendation (ADR 0061). */
+.in-timeline i.advice {
+  background: var(--advice-fg);
+}
+
 .in-timeline i.ok {
   background: var(--ok-fg);
 }

@@ -28,8 +28,8 @@ const filters: ResourceFilter[] = [
     label: "Health",
     options: [
       { value: "", label: "Any" },
+      { value: "critical", label: "Critical" },
       { value: "warning", label: "Warning" },
-      { value: "caution", label: "Caution" },
       { value: "ok", label: "Healthy" },
     ],
   },
@@ -246,7 +246,7 @@ export function HostsScreen({ kind }: HostsScreenProps = {}) {
       filters={kind ? filters.filter((filter) => filter.name !== "kind") : filters}
       find="Find a host or container"
       listName="Hosts & containers"
-      listHelp="Every host and container, worst first: warnings, cautions, silent ones, then the rest. Open one for its charts and disks."
+      listHelp="Every host and container, worst first: critical, warning, silent ones, then the rest. Open one for its charts and disks."
       columns={columnsAt(now)}
       items={list.items}
       keyOf={(row) => `${row.kind}/${row.name}`}

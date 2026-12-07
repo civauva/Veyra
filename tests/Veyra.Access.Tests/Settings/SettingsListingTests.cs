@@ -83,7 +83,7 @@ public class SettingsListingTests
     {
         var listing = SettingsListing.Build(_all, null, null, advanced: false);
 
-        Assert.Equal(["Data", "Email", "Databases", "Agents", "Code", "Browser"], listing.Sections);
+        Assert.Equal(["Data", "Email", "Logs", "Databases", "Agents", "Code", "Browser"], listing.Sections);
     }
 
     [Fact]
@@ -91,7 +91,9 @@ public class SettingsListingTests
     {
         var listing = SettingsListing.Build(_all, null, null, advanced: true);
 
-        Assert.Equal(["Data", "Email", "Ingestion", "Databases", "Agents", "Code", "Browser", "System"], listing.Sections);
+        Assert.Equal(
+            ["Data", "Email", "Ingestion", "Logs", "Databases", "Agents", "Code", "Browser", "System"],
+            listing.Sections);
     }
 
     private static SettingDefinition Define(

@@ -20,8 +20,8 @@ const filters: ResourceFilter[] = [
     label: "Health",
     options: [
       { value: "", label: "Any" },
+      { value: "critical", label: "Critical" },
       { value: "warning", label: "Warning" },
-      { value: "caution", label: "Caution" },
       { value: "ok", label: "Healthy" },
       { value: "silent", label: "Silent" },
     ],
@@ -64,7 +64,7 @@ function columnsOf(params: URLSearchParams): ResourceColumn<ServiceRow>[] {
       numeric: true,
       cell: (row) => (
         <Link
-          className={row.health === "Warning" ? "rs-bad rs-cell-link" : "rs-cell-link"}
+          className={row.health === "Critical" ? "rs-bad rs-cell-link" : "rs-cell-link"}
           to={carryTime(exploreWith("traces", { service: row.name, show: "failed" }), params)}
           aria-label={`Failed traces of ${row.name}: ${formatRatio(row.errorRatio)} errors`}
         >
@@ -99,7 +99,7 @@ function columnsOf(params: URLSearchParams): ResourceColumn<ServiceRow>[] {
       cell: (row) => (
         <MiniLine
           values={row.requests}
-          tone={row.health === "Warning" ? "bad" : "ok"}
+          tone={row.health === "Critical" ? "bad" : "ok"}
           title={`Requests of ${row.name}`}
           format={(value) => `${shortCount(value)}/min`}
           lead={{ href: servicePath(row, params), says: "Click to open the service" }}
@@ -122,7 +122,7 @@ export function ServicesScreen() {
   );
   const admin = useIsAdmin();
   const header = list.header;
-  const troubled = header ? header.warning + header.caution : 0;
+  const troubled = header ? header.critical + header.warning : 0;
 
   return (
     <ResourceScreen
@@ -140,8 +140,8 @@ export function ServicesScreen() {
       state={
         header && troubled > 0
           ? {
-              words: `${header.warning} warning · ${header.caution} caution`,
-              tone: header.warning > 0 ? "bad" : "warn",
+              words: `${header.critical} critical · ${header.warning} warning`,
+              tone: header.critical > 0 ? "bad" : "warn",
               to: `/alerts?${new URLSearchParams({ state: "open" }).toString()}`,
             }
           : null
@@ -156,14 +156,14 @@ export function ServicesScreen() {
                     {header.healthy} <small>/ {header.total}</small>
                   </>
                 ),
-                detail: `${header.warning} warning · ${header.caution} caution · ${header.silent} silent`,
-                tone: header.warning > 0 ? "bad" : troubled > 0 ? "warn" : undefined,
+                detail: `${header.critical} critical · ${header.warning} warning · ${header.silent} silent`,
+                tone: header.critical > 0 ? "bad" : troubled > 0 ? "warn" : undefined,
                 help: "Services without an open alert, of every service the filters keep. Silent services sent nothing for 2 hours.",
                 to:
-                  header.warning > 0
-                    ? "/services?health=warning"
-                    : header.caution > 0
-                      ? "/services?health=caution"
+                  header.critical > 0
+                    ? "/services?health=critical"
+                    : header.warning > 0
+                      ? "/services?health=warning"
                       : header.silent > 0
                         ? "/services?health=silent"
                         : undefined,
@@ -215,7 +215,7 @@ export function ServicesScreen() {
       filters={filters}
       find="Find a service"
       listName="Services"
-      listHelp="Every service, worst first: warnings, cautions, silent ones, then the rest. Open one for its requests, errors, and traces."
+      listHelp="Every service, worst first: critical, warning, silent ones, then the rest. Open one for its requests, errors, and traces."
       columns={columnsOf(params)}
       items={list.items}
       keyOf={(row) => `${row.environment ?? ""}/${row.name}`}

@@ -11,7 +11,9 @@ import { HelpTip } from "../ui/HelpTip";
 import { ScreenBar } from "../ui/ScreenBar";
 import { useHashPulse } from "../ui/useHashPulse";
 import { carryTime } from "../time/carryTime";
+import { severityWord } from "../home/homeFormat";
 import { thingOf } from "./alertLeads";
+import { levelMeaning, levelThresholds, levelTone } from "./alertLevels";
 import { IgnoredRows } from "./IgnoredRows";
 import { ruleGuidance } from "./ruleGuidance";
 import { alertFixPath } from "./rulePath";
@@ -107,18 +109,17 @@ export function RuleScreen() {
         </p>
         {thresholds && (
           <dl className="ru-thresholds">
-            <div>
-              <dt>Caution at</dt>
-              <dd className="ru-caution">
-                {thresholds.enabled ? formatThreshold(rule, thresholds.cautionThreshold) : "off"}
-              </dd>
-            </div>
-            <div>
-              <dt>Warning at</dt>
-              <dd className="ru-warning">
-                {thresholds.enabled ? formatThreshold(rule, thresholds.warningThreshold) : "off"}
-              </dd>
-            </div>
+            {levelThresholds(thresholds).map(({ severity, threshold }) => (
+              <div key={severity}>
+                <dt>
+                  {severity} at
+                  <HelpTip label={`${severity} at`}>{levelMeaning(severity)}</HelpTip>
+                </dt>
+                <dd className={`ru-${severityWord(severity)}`}>
+                  {thresholds.enabled ? formatThreshold(rule, threshold) : "off"}
+                </dd>
+              </div>
+            ))}
             <div>
               <dt>Alerts in 30 days</dt>
               <dd>
@@ -162,9 +163,9 @@ export function RuleScreen() {
         ) : (
           <ul className="ru-alerts">
             {open.map((alert) => (
-              <li key={alert.id} className={alert.severity === "Warning" ? "bad" : "warn"}>
+              <li key={alert.id} className={levelTone(alert.severity)}>
                 <Link to={alertFixPath(alert.id)}>{titleOnScreen(alert)}</Link>
-                <span>{alert.severity === "Warning" ? "warning" : "caution"}</span>
+                <span>{severityWord(alert.severity)}</span>
               </li>
             ))}
           </ul>

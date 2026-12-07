@@ -39,14 +39,14 @@ internal static class ErrorRateRule
 
         var ratio = (double)errors / total;
 
+        if (Holds(ratio, AlertSeverity.Critical, current, options))
+        {
+            return AlertSeverity.Critical;
+        }
+
         if (Holds(ratio, AlertSeverity.Warning, current, options))
         {
             return AlertSeverity.Warning;
-        }
-
-        if (Holds(ratio, AlertSeverity.Caution, current, options))
-        {
-            return AlertSeverity.Caution;
         }
 
         return null;
@@ -57,7 +57,7 @@ internal static class ErrorRateRule
     /// <param name="options">The thresholds.</param>
     /// <returns>The threshold.</returns>
     public static double ThresholdFor(AlertSeverity severity, ErrorRateOptions options) =>
-        severity == AlertSeverity.Warning ? options.WarningRatio : options.CautionRatio;
+        severity == AlertSeverity.Critical ? options.CriticalRatio : options.WarningRatio;
 
     // Reached outright, or already held at this level or above and not yet below half the threshold.
     private static bool Holds(double ratio, AlertSeverity level, AlertSeverity? current, ErrorRateOptions options)

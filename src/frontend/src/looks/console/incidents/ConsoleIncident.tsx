@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams, useSearchParams, type NavigateFunction, t
 import { screenOf } from "../../../app/look";
 import { routeById } from "../../../app/routes";
 import { blockLink } from "../../../alerts/alertFigures";
+import { levelTone } from "../../../alerts/alertLevels";
 import { alertFixPath } from "../../../alerts/rulePath";
 import { ruleGuidance } from "../../../alerts/ruleGuidance";
 import { alertTitle, formatMeasure, formatThreshold, ruleName } from "../../../alerts/ruleWords";
@@ -186,7 +187,7 @@ function NowPart({
             label={ruleName(figures.leading.rule)}
             value={formatMeasure(figures.leading.rule, figures.leading.value)}
             detail={`threshold ${formatThreshold(figures.leading.rule, figures.leading.threshold)} · peak ${formatMeasure(figures.leading.rule, figures.leading.peak)}`}
-            tone={incident.severity === "Warning" && ongoing ? "bad" : ongoing ? "warn" : undefined}
+            tone={incident.severity === "Critical" && ongoing ? "bad" : ongoing ? "warn" : undefined}
             help="The measure of the incident's leading alert now, against the threshold it crossed, and its worst value. Open it for what it means and how to fix it."
             onOpen={() => void navigate(alertFixPath(figures.leading.alertId))}
           />
@@ -286,7 +287,7 @@ function ThingPart({ thing, summary }: { thing: IncidentThing; summary: Incident
   const ref = thing.id ? readThingId(thing.id) : null;
   const Page = ref && thing.opens ? thingPages[thing.kind] : undefined;
   const page = ref ? thingAddress(ref, thing.area === "now" ? undefined : thing.area) : null;
-  const tone = thing.health === "Warning" ? "bad" : thing.health === "Caution" ? "warn" : "ok";
+  const tone = thing.health === "Critical" ? "bad" : thing.health === "Warning" ? "warn" : "ok";
   const area = areaLabel(thing.area);
 
   return (
@@ -373,9 +374,7 @@ function EveryAlert({ details }: { details: IncidentDetails }) {
             <Link to={alertFixPath(alert.id)}>
               {alertTitle(alert.rule, alert.block, alert.value, alert.resolvedAt !== null)}
             </Link>
-            <span
-              className={`cn-pill ${alert.resolvedAt !== null ? "ok" : alert.severity === "Warning" ? "bad" : "warn"}`}
-            >
+            <span className={`cn-pill ${alert.resolvedAt !== null ? "ok" : levelTone(alert.severity)}`}>
               {alert.resolvedAt !== null ? "Resolved" : alert.severity}
             </span>
           </li>
@@ -462,9 +461,9 @@ function Timeline({ details, context }: { details: IncidentDetails; context: Inc
         tone:
           moment.kind === "resolved" || moment.kind === "acknowledged"
             ? "ok"
-            : moment.severity === "Warning"
+            : moment.severity === "Critical"
               ? "bad"
-              : moment.kind === "unacknowledged"
+              : moment.kind === "unacknowledged" || moment.severity === "Advice"
                 ? "info"
                 : "warn",
         tag: moment.kind === "acknowledged" ? "Ack" : (moment.severity ?? "Info"),
@@ -702,9 +701,9 @@ function Investigation({ details, context }: { details: IncidentDetails; context
                 <dd>
                   <span
                     className={
-                      component.inIncident && component.health === "warning"
+                      component.inIncident && component.health === "critical"
                         ? "cn-pill bad"
-                        : component.inIncident || component.health === "caution"
+                        : component.inIncident || component.health === "warning"
                           ? "cn-pill warn"
                           : component.health === "silent"
                             ? "cn-pill off"
@@ -712,14 +711,14 @@ function Investigation({ details, context }: { details: IncidentDetails; context
                     }
                   >
                     {component.inIncident
-                      ? component.health === "warning"
+                      ? component.health === "critical"
                         ? "Failing"
                         : "Investigate"
                       : component.health === "silent"
                         ? "Silent"
                         : component.health === "ok"
                           ? "Online"
-                          : "Caution"}
+                          : "Warning"}
                   </span>
                 </dd>
               </div>

@@ -1197,3 +1197,129 @@ a.ins-wf-pick {
   z-index: 5;
   white-space: nowrap;
 }
+
+/* ---- CountSpark: counts over equal steps drawn small, as thin bars or dots on a line ---- */
+
+.ins-count {
+  position: relative;
+  min-width: 0;
+}
+
+.ins-count .ins-plot {
+  border-radius: 4px;
+}
+
+.ins-count-line {
+  stroke: color-mix(in srgb, var(--fg) 22%, transparent);
+  stroke-width: 1;
+}
+
+.ins-count-step rect:not(.ins-hit),
+.ins-count-step circle {
+  fill: var(--muted);
+}
+
+.ins-count-step.none rect:not(.ins-hit) {
+  fill: var(--line);
+}
+
+.ins-count-step.none circle {
+  fill: color-mix(in srgb, var(--fg) 30%, transparent);
+}
+
+.ins-count-step.marked rect:not(.ins-hit),
+.ins-count-step.marked circle {
+  fill: var(--ins-mark);
+}
+
+.ins-count-step.change path {
+  fill: var(--accent);
+}
+
+.ins-count-step.active rect:not(.ins-hit),
+.ins-count-step.active circle,
+.ins-count-step.active path {
+  fill: var(--accent);
+}
+
+.ins-count-change {
+  fill: var(--accent);
+  font-size: 11px;
+}
+
+.ins-count-ends {
+  display: flex;
+  justify-content: space-between;
+  margin: 3px 0 0;
+  color: var(--faint);
+  font-size: 11px;
+}
+
+/* ---- SpanStrip: a request drawn small, its spans as bars and its records as dots ---- */
+
+.ins-strip {
+  position: relative;
+  min-width: 0;
+}
+
+.ins-strip-span rect {
+  fill: var(--chip);
+}
+
+.ins-strip-span text {
+  fill: var(--muted);
+  font-size: 11px;
+}
+
+.ins-strip-span.failed rect {
+  fill: color-mix(in srgb, var(--error-fg) 16%, var(--panel));
+}
+
+.ins-strip-span.failed text {
+  fill: var(--error-fg);
+}
+
+.ins-strip-span.active rect {
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+
+.ins-strip-line {
+  stroke: var(--line);
+}
+
+.ins-strip-record circle {
+  fill: var(--faint);
+}
+
+.ins-strip-record.info circle {
+  fill: var(--info-fg);
+}
+
+.ins-strip-record.warning circle {
+  fill: var(--warning-fg);
+}
+
+.ins-strip-record.error circle {
+  fill: var(--error-fg);
+}
+
+.ins-strip-record circle.ins-strip-ring {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.ins-strip-record.active circle:not(.ins-strip-ring) {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.ins-strip-record text {
+  fill: var(--faint);
+  font-size: 11px;
+}
+
+.ins-strip-record.own text {
+  fill: var(--accent);
+}

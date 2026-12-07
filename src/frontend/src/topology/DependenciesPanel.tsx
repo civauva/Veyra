@@ -328,7 +328,7 @@ function DependencyList({ map, hops, members, many }: DependencyListProps) {
                     <span className="topo-deps-row-name">
                       {node.name}
                       <i
-                        className={`topo-strip-dot ${node.state === "ok" ? "ok" : node.state === "warning" ? "bad" : "warn"}`}
+                        className={`topo-strip-dot ${node.state === "ok" ? "ok" : node.state === "critical" ? "bad" : "warn"}`}
                       />
                     </span>
                     <span className={`topo-deps-row-figures ${tone}`}>{figures}</span>

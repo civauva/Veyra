@@ -1,7 +1,9 @@
 import type { Setting, SettingsHistory, SettingsListing, SettingsListingChoices, SettingsPage } from "../api/types";
 
 /** A setting with sensible fields; tests override what they need. */
-function setting(fields: Partial<Setting> & Pick<Setting, "key" | "section" | "group" | "label" | "kind">): Setting {
+export function setting(
+  fields: Partial<Setting> & Pick<Setting, "key" | "section" | "group" | "label" | "kind">,
+): Setting {
   return {
     help: `What ${fields.label.toLowerCase()} does.`,
     unit: null,
@@ -67,18 +69,6 @@ export const settingsPage: SettingsPage = {
       default: "true",
     }),
     setting({
-      key: "Veyra:Alerting:ErrorRate:CautionRatio",
-      section: "Rules",
-      group: "Error rate",
-      label: "Caution from",
-      kind: "Ratio",
-      unit: "%",
-      minimum: 0,
-      maximum: 100,
-      value: "0.01",
-      default: "0.01",
-    }),
-    setting({
       key: "Veyra:Alerting:ErrorRate:WarningRatio",
       section: "Rules",
       group: "Error rate",
@@ -87,14 +77,26 @@ export const settingsPage: SettingsPage = {
       unit: "%",
       minimum: 0,
       maximum: 100,
+      value: "0.01",
+      default: "0.01",
+    }),
+    setting({
+      key: "Veyra:Alerting:ErrorRate:CriticalRatio",
+      section: "Rules",
+      group: "Error rate",
+      label: "Critical from",
+      kind: "Ratio",
+      unit: "%",
+      minimum: 0,
+      maximum: 100,
       value: "0.05",
       default: "0.05",
     }),
     setting({
-      key: "Veyra:Alerting:Latency:WarningSeconds",
+      key: "Veyra:Alerting:Latency:CriticalSeconds",
       section: "Rules",
       group: "Latency",
-      label: "Warning from",
+      label: "Critical from",
       kind: "Number",
       unit: "s",
       minimum: 0,
@@ -254,8 +256,8 @@ export const settingsHistory: SettingsHistory = {
     },
     {
       id: 12,
-      key: "Veyra:Alerting:Latency:WarningSeconds",
-      label: "Warning from",
+      key: "Veyra:Alerting:Latency:CriticalSeconds",
+      label: "Critical from",
       group: "Latency",
       section: "Rules",
       oldValue: "3",
@@ -333,6 +335,6 @@ export function listingOf(page: SettingsPage, choices: SettingsListingChoices): 
 
   return {
     keys: shown.map((setting) => setting.key),
-    sections: [...withSettings, "Databases", "Agents", "Code", "Browser", ...(advanced ? ["System"] : [])],
+    sections: [...withSettings, "Logs", "Databases", "Agents", "Code", "Browser", ...(advanced ? ["System"] : [])],
   };
 }

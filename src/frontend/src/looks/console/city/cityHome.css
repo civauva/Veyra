@@ -321,6 +321,11 @@
   color: var(--warning-fg);
 }
 
+.ch-pill.advice {
+  background: var(--advice-bg);
+  color: var(--advice-fg);
+}
+
 .ch-empty-line {
   margin: 0;
   color: var(--muted);
@@ -353,6 +358,10 @@
   background: var(--warning-bg);
 }
 
+.ch-needs-list li.advice.on {
+  background: var(--advice-bg);
+}
+
 .ch-n {
   width: 20px;
   height: 20px;
@@ -367,8 +376,13 @@
 }
 
 .ch-needs-list li.glow .ch-n {
-  background: var(--city-badge-caution, #f5b942);
+  background: var(--city-badge-warning, #f5b942);
   color: #1a1200;
+}
+
+.ch-needs-list li.advice .ch-n {
+  background: var(--advice-fg);
+  color: var(--bg);
 }
 
 .ch-needs-what {
@@ -413,6 +427,10 @@
   color: var(--warning-fg);
 }
 
+.ch-needs-list li.advice .ch-needs-value b {
+  color: var(--advice-fg);
+}
+
 .ch-needs-why {
   grid-column: 2 / -1;
   margin-top: 6px;
@@ -424,6 +442,10 @@
 
 .ch-needs-list li.glow .ch-needs-why {
   border-left-color: var(--warning-fg);
+}
+
+.ch-needs-list li.advice .ch-needs-why {
+  border-left-color: var(--advice-fg);
 }
 
 .ch-needs-why p {

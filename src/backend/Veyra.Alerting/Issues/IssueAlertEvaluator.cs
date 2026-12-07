@@ -38,25 +38,20 @@ internal sealed class IssueAlertEvaluator(
                 issue.Environment.Length == 0 ? null : issue.Environment,
                 issue.Service,
                 IssueRule.Part(issue)),
-            issue => IssueRule.Judge(issue, now));
+            issue => issue);
         var open = (await store.ListOpenAsync(AlertRules.NewIssue, cancellationToken))
             .ToDictionary(alert => new Key(alert.Environment, alert.Subject.Name, alert.Subject.Part ?? string.Empty));
 
         // An open alert whose issue is no longer new is judged too, so it closes.
         foreach (var key in judged.Keys.Union(open.Keys))
         {
-            var severity = judged.GetValueOrDefault(key);
+            var issue = judged.GetValueOrDefault(key);
             var verdict = new RuleVerdict(
                 AlertRules.NewIssue,
                 key.Environment,
                 new AlertSubject(AlertBlockKind.Service, key.Service, key.Part),
-                severity,
-                severity switch
-                {
-                    AlertSeverity.Warning => 2,
-                    AlertSeverity.Caution => 1,
-                    _ => 0,
-                },
+                issue is null ? null : IssueRule.Judge(issue, now),
+                issue is null ? 0 : IssueRule.Measure(issue, now),
                 1,
                 IssueRule.Window);
 

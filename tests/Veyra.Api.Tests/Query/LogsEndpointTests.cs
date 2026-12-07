@@ -1,7 +1,9 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Veyra.Core.LogQueries;
 using Veyra.Core.Telemetry;
 using Veyra.Testing;
 
@@ -187,6 +189,91 @@ public class LogsEndpointTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task GetLogs_OrNotAndComparisons_FindAndCountWhatTheyMean()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        var now = DateTimeOffset.UtcNow;
+        await WriteAsync(
+            factory,
+            Record(now.AddMinutes(-4), "card declined", LogSeverity.Error),
+            Record(now.AddMinutes(-3), "request timeout"),
+            Record(now.AddMinutes(-2), "card declined") with
+            {
+                Attributes = new Dictionary<string, string> { ["Elapsed"] = "2500" },
+            },
+            Record(now.AddMinutes(-1), "all fine"));
+        var q = Uri.EscapeDataString("(declined OR timeout) NOT level:error OR Elapsed>2000");
+
+        var page = await admin.GetFromJsonAsync<LogsPage>($"/api/v1/logs?q={q}");
+        var count = await admin.GetFromJsonAsync<JsonElement>($"/api/v1/logs/count?q={q}");
+
+        Assert.Equal(["card declined", "request timeout"], page!.Items.Select(item => item.Body));
+        Assert.Equal(2, count.GetProperty("count").GetInt64());
+    }
+
+    [Fact]
+    public async Task GetLogs_QueryCheckingTooManyRecords_IsRefusedWithHints()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(
+            postgres,
+            ("Veyra:Query:MaxCheckedRecords", "1000"));
+        using var admin = await factory.CreateAdminClientAsync();
+        var now = DateTimeOffset.UtcNow;
+        await WriteAsync(
+            factory,
+            [.. Enumerable.Range(0, 1_500).Select(index => Record(now.AddSeconds(-1 - index), $"line {index}"))]);
+        var q = Uri.EscapeDataString("NOT declined");
+
+        foreach (var path in new[] { "/api/v1/logs", "/api/v1/logs/summary", "/api/v1/logs/count" })
+        {
+            using var response = await admin.GetAsync(new Uri($"{path}?q={q}", UriKind.Relative));
+            var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+            Assert.Equal(1_500, problem.GetProperty("checkedRecords").GetInt64());
+            Assert.Equal(1_000, problem.GetProperty("limit").GetInt32());
+            Assert.Contains(
+                "Add a service, such as service:orders.",
+                problem.GetProperty("hints").EnumerateArray().Select(hint => hint.GetString()));
+        }
+
+        // Narrowed by a plain term the counts keep, it fits.
+        Assert.Equal(
+            HttpStatusCode.OK,
+            (await admin.GetAsync(new Uri($"/api/v1/logs?q={q}&level=Error", UriKind.Relative))).StatusCode);
+    }
+
+    [Fact]
+    public async Task GetLogs_ComparisonOnAProperty_IsReportedAndItsHintSaysWhenVeyraIndexesIt()
+    {
+        var uses = new RecordedUses();
+        await using var factory = await VeyraApiFactory.CreateAsync(
+            postgres,
+            services => services.AddSingleton<ILogPropertyUses>(uses),
+            ("Veyra:Query:MaxCheckedRecords", "1000"));
+        using var admin = await factory.CreateAdminClientAsync();
+        var now = DateTimeOffset.UtcNow;
+        await WriteAsync(
+            factory,
+            [.. Enumerable.Range(0, 1_500).Select(index => Record(now.AddSeconds(-1 - index), $"line {index}"))]);
+
+        using var response = await admin.GetAsync(
+            new Uri($"/api/v1/logs?q={Uri.EscapeDataString("Elapsed>5")}", UriKind.Relative));
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Contains(
+            "Veyra indexes Elapsed once queries ask for it on 2 days of a week, or 3 are refused in one day.",
+            problem.GetProperty("hints").EnumerateArray().Select(hint => hint.GetString()));
+        var recorded = Assert.Single(uses.Recorded);
+        Assert.Equal(
+            (LogQueryField.Attribute, "Elapsed", 1_500L, true),
+            (((LogQueryTerm)recorded.Condition).Field, ((LogQueryTerm)recorded.Condition).Key, recorded.CheckedRecords,
+                recorded.Refused));
+    }
+
+    [Fact]
     public async Task GetCount_Query_CountsWhatTheHistogramCounts()
     {
         await using var factory = await VeyraApiFactory.CreateAsync(postgres);
@@ -231,7 +318,7 @@ public class LogsEndpointTests(PostgresFixture postgres)
     [InlineData("/api/v1/logs", "service:", 8, "a value")]
     [InlineData("/api/v1/logs/summary", "time:1h", 0, "a term without time")]
     [InlineData("/api/v1/logs/export", "\"open", 5, "a closing quote")]
-    [InlineData("/api/v1/logs/stream", "a OR b", 2, "AND")]
+    [InlineData("/api/v1/logs/stream", "(a OR b", 7, "a closing bracket")]
     [InlineData("/api/v1/logs/parse", "level>=loud", 7, "a level")]
     public async Task GetLogs_BrokenQuery_IsAProblemWithItsPlace(string path, string q, int position, string expected)
     {
@@ -360,6 +447,35 @@ public class LogsEndpointTests(PostgresFixture postgres)
         Assert.Equal(2, exact.Length);
     }
 
+    [Fact]
+    public async Task GetSuggestions_NamesThenValues_ComeFromWhatWasWritten()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        var now = DateTimeOffset.UtcNow;
+        await WriteAsync(
+            factory,
+            Record(now.AddMinutes(-2), "a") with
+            {
+                Attributes = new Dictionary<string, string> { ["Tenant"] = "acme" },
+            },
+            Record(now.AddMinutes(-1), "b") with
+            {
+                Attributes = new Dictionary<string, string> { ["Tenant"] = "globex" },
+            });
+
+        var names = await admin.GetFromJsonAsync<JsonElement>(
+            new Uri("/api/v1/logs/suggestions?prefix=te", UriKind.Relative));
+        var values = await admin.GetFromJsonAsync<JsonElement>(
+            new Uri("/api/v1/logs/suggestions?property=Tenant&prefix=G", UriKind.Relative));
+
+        var name = Assert.Single(names.GetProperty("items").EnumerateArray());
+        Assert.Equal(("Tenant", 2L), (name.GetProperty("text").GetString(), name.GetProperty("records").GetInt64()));
+        Assert.Equal(
+            ["globex"],
+            values.GetProperty("items").EnumerateArray().Select(value => value.GetProperty("text").GetString()));
+    }
+
     private static string Escape(DateTimeOffset time) => Uri.EscapeDataString(time.ToString("O"));
 
     private static Task WriteAsync(VeyraApiFactory factory, params Core.Telemetry.LogRecord[] records) =>
@@ -401,4 +517,15 @@ public class LogsEndpointTests(PostgresFixture postgres)
         string Body,
         string ServiceName,
         string? HostName = null);
+
+    /// <summary>
+    /// Keeps what the planner reports of each measured query (ADR 0063), in place of storage's counter.
+    /// </summary>
+    private sealed class RecordedUses : ILogPropertyUses
+    {
+        public ConcurrentQueue<(LogQueryNode Condition, long CheckedRecords, bool Refused)> Recorded { get; } = new();
+
+        public void Record(LogQueryNode condition, long checkedRecords, bool refused) =>
+            Recorded.Enqueue((condition, checkedRecords, refused));
+    }
 }

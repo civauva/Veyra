@@ -2,6 +2,8 @@
  * The shared instruments of ADR 0058: every chart, grid, and table a screen draws comes from here, so all of them look
  * alike, take the keyboard and the pointer alike, and lead somewhere from every mark. See docs/guides/instruments.md.
  */
+export { CountSpark } from "./CountSpark";
+export type { CountChange, CountSparkProps, CountStep } from "./CountSpark";
 export { DataTable, readSort, useSortParam, writeSort } from "./DataTable";
 export type { DataTableProps, SortParam, TableColumn, TableSort } from "./DataTable";
 export { DayGrid } from "./DayGrid";
@@ -40,6 +42,8 @@ export {
 export type { BoxSize, Steps } from "./size";
 export { Spark } from "./Spark";
 export type { SparkPoint, SparkProps } from "./Spark";
+export { SpanStrip } from "./SpanStrip";
+export type { SpanStripProps, StripRecord, StripSpan } from "./SpanStrip";
 export { TimeChart } from "./TimeChart";
 export type { TimeChange, TimeChartProps, TimeMoment, TimePoint, TimeSeries } from "./TimeChart";
 export { useMarkCursor } from "./useMarkCursor";

@@ -58,7 +58,12 @@ internal sealed class UptimeEvaluator(
                 {
                     var days = UptimeAlertRules.DaysLeft(check, now);
                     var severity = UptimeAlertRules.Certificate(days, levels);
-                    var threshold = severity == AlertSeverity.Warning ? levels.WarningDays : levels.CautionDays;
+                    var threshold = severity switch
+                    {
+                        AlertSeverity.Critical => levels.CriticalDays,
+                        AlertSeverity.Warning => levels.WarningDays,
+                        _ => levels.AdviceDays,
+                    };
 
                     return (severity, days, threshold);
                 },

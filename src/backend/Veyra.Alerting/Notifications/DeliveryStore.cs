@@ -46,9 +46,12 @@ internal sealed class DeliveryStore(NpgsqlDataSource dataSource)
                    e.id, e.alert_id, e.kind, e.severity, e.value, e.at,
                    a.rule, a.environment, a.block_name, a.severity, a.value, a.peak, a.threshold, a.window_seconds,
                    a.opened_at, a.updated_at, a.resolved_at,
-                   c.id, c.name, c.kind, c.enabled, c.send_warning, c.send_caution, c.send_resolved,
+                   c.id, c.name, c.kind, c.enabled, c.send_critical, c.send_warning, c.send_resolved,
                    c.webhook_url_protected, c.webhook_url_hint, c.email_recipients, c.created_at, c.updated_at,
-                   a.block_kind, a.part, i.id, i.number
+                   a.block_kind, a.part, i.id, i.number,
+                   NOT EXISTS (
+                       SELECT 1 FROM alerting.alert_event earlier
+                       WHERE earlier.alert_id = e.alert_id AND earlier.id < e.id AND earlier.severity >= 2)
             FROM claimed
             JOIN alerting.alert_event e ON e.id = claimed.event_id
             JOIN alerting.alert a ON a.id = e.alert_id
@@ -92,8 +95,8 @@ internal sealed class DeliveryStore(NpgsqlDataSource dataSource)
                 Name: reader.GetString(20),
                 Kind: (ChannelKind)reader.GetInt16(21),
                 Enabled: reader.GetBoolean(22),
-                SendWarning: reader.GetBoolean(23),
-                SendCaution: reader.GetBoolean(24),
+                SendCritical: reader.GetBoolean(23),
+                SendWarning: reader.GetBoolean(24),
                 SendResolved: reader.GetBoolean(25),
                 WebhookUrlProtected: reader.IsDBNull(26) ? null : reader.GetString(26),
                 WebhookUrlHint: reader.IsDBNull(27) ? null : reader.GetString(27),
@@ -108,7 +111,8 @@ internal sealed class DeliveryStore(NpgsqlDataSource dataSource)
                 alert,
                 channel,
                 reader.IsDBNull(33) ? null : reader.GetGuid(33),
-                reader.IsDBNull(34) ? null : reader.GetInt64(34)));
+                reader.IsDBNull(34) ? null : reader.GetInt64(34),
+                reader.GetBoolean(35)));
         }
 
         return claimed;

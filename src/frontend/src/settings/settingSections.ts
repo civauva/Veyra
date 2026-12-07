@@ -2,14 +2,14 @@ import type { AgentsSummary, SettingSection, SettingsPage } from "../api/types";
 import { describeValue } from "./settingsFormat";
 
 /**
- * Where the screen is: one of the sections; Databases or Agents, which manage what Veyra watches (ADR 0019); Code,
- * the repositories that explain stack traces (ADR 0034); Browser, the web apps that send from the browser (ADR 0038);
- * or System, which shows what is set where Veyra is installed.
+ * Where the screen is: one of the sections; Logs, the indexed log properties (ADR 0060); Databases or Agents, which
+ * manage what Veyra watches (ADR 0019); Code, the repositories that explain stack traces (ADR 0034); Browser, the web
+ * apps that send from the browser (ADR 0038); or System, which shows what is set where Veyra is installed.
  */
-export type SectionId = SettingSection | "Databases" | "Agents" | "Code" | "Browser" | "Topology" | "System";
+export type SectionId = SettingSection | "Logs" | "Databases" | "Agents" | "Code" | "Browser" | "Topology" | "System";
 
 /** The sections that hold no settings but pages of their own, shown in either view. */
-export const pageSections: SectionId[] = ["Databases", "Agents", "Code", "Browser", "Topology"];
+export const pageSections: SectionId[] = ["Logs", "Databases", "Agents", "Code", "Browser", "Topology"];
 
 /** What the Database monitoring and Agents sections summarise: the server's counts of servers and agents. */
 export type Watched = AgentsSummary;
@@ -34,6 +34,12 @@ const data: SectionInfo = {
 /** The sections in screen order, with their titles and a sentence that says what they hold. */
 export const sections: SectionInfo[] = [
   data,
+  {
+    id: "Logs",
+    title: "Logs",
+    intro:
+      "The log properties indexed for fast queries: equality, prefixes, and comparisons on them stay fast over any range.",
+  },
   {
     id: "Appearance",
     title: "Look and feel",
@@ -168,6 +174,8 @@ export function sectionSummary(id: SectionId, page: SettingsPage, watched: Watch
 
       return watched.agents === 0 ? "No agent yet" : `${watched.agentsOnline} of ${watched.agents} online`;
     }
+    case "Logs":
+      return "Indexed properties";
     case "Code":
       return "Repositories behind stack traces";
     case "Browser":

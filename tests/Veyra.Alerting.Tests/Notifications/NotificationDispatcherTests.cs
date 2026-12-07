@@ -140,7 +140,7 @@ public sealed class NotificationDispatcherTests(PostgresFixture postgres) : IDis
             "error-rate",
             "production",
             AlertSubject.Service(service),
-            AlertSeverity.Warning,
+            AlertSeverity.Critical,
             0.2,
             0.2,
             0.05,

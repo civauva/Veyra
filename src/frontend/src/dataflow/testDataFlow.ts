@@ -116,7 +116,7 @@ export const busyFlow: DataFlow = {
   consumers: {
     liveStreams: 7,
     openAlerts: 3,
-    openWarnings: 1,
+    openCriticals: 1,
     evaluationSeconds: 30,
     pendingNotifications: 2,
     retryingNotifications: 1,

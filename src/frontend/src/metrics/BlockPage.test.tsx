@@ -16,7 +16,7 @@ const routeAlert: AlertListItem = {
   id: "route-alert",
   rule: "latency-p95",
   block: { kind: "service", name: "orders", part: null, id: "service:production/orders" },
-  severity: "Warning",
+  severity: "Critical",
   area: null,
   pageArea: "routes",
 };
@@ -24,7 +24,7 @@ const nowAlert: AlertListItem = {
   ...routeAlert,
   id: "now-alert",
   rule: "error-rate",
-  severity: "Caution",
+  severity: "Warning",
   pageArea: "now",
 };
 
@@ -73,7 +73,7 @@ describe("BlockPage", () => {
 
     expect(within(panel()).getByRole("heading", { level: 2 })).toHaveTextContent("1 needs you in Routes");
     expect(within(panel()).getAllByRole("listitem")).toHaveLength(1);
-    expect(within(panel()).getByRole("listitem")).toHaveTextContent("Warning");
+    expect(within(panel()).getByRole("listitem")).toHaveTextContent("Critical");
   });
 
   it("BlockPage_AreaWithoutAlerts_DrawsNoPanel", () => {

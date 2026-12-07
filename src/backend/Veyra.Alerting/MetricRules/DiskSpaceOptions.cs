@@ -12,11 +12,11 @@ public sealed class DiskSpaceOptions
     /// <summary>Whether the rule runs. On by default.</summary>
     public bool Enabled { get; set; } = true;
 
-    /// <summary>The share in use, from 0 to 1, that raises a caution. Defaults to 0.90, which is 90 %.</summary>
-    public double CautionRatio { get; set; } = 0.90;
+    /// <summary>The share in use, from 0 to 1, that raises a warning. Defaults to 0.90, which is 90 %.</summary>
+    public double WarningRatio { get; set; } = 0.90;
 
-    /// <summary>The share in use, from 0 to 1, that raises a warning. Defaults to 0.95, which is 95 %.</summary>
-    public double WarningRatio { get; set; } = 0.95;
+    /// <summary>The share in use, from 0 to 1, that raises a critical alert. Defaults to 0.95, which is 95 %.</summary>
+    public double CriticalRatio { get; set; } = 0.95;
 
     /// <summary>
     /// How far below its threshold the share must fall before a held severity ends. Defaults to 0.05, five points.

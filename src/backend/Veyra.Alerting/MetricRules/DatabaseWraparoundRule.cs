@@ -20,14 +20,14 @@ internal static class DatabaseWraparoundRule
     {
         ArgumentNullException.ThrowIfNull(options);
 
-        // A caution ends below the clear level; a warning eases to caution as far below its own level.
-        var margin = options.CautionRatio - options.ClearRatio;
+        // A warning ends below the clear level; a critical alert eases to warning as far below its own level.
+        var margin = options.WarningRatio - options.ClearRatio;
 
         return Thresholds.Rising(
             ratio,
             current,
-            options.CautionRatio,
             options.WarningRatio,
+            options.CriticalRatio,
             threshold => threshold - margin);
     }
 
@@ -36,5 +36,5 @@ internal static class DatabaseWraparoundRule
     /// <param name="options">The thresholds.</param>
     /// <returns>The threshold.</returns>
     public static double ThresholdFor(AlertSeverity severity, DatabaseWraparoundOptions options) =>
-        severity == AlertSeverity.Warning ? options.WarningRatio : options.CautionRatio;
+        severity == AlertSeverity.Critical ? options.CriticalRatio : options.WarningRatio;
 }

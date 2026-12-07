@@ -12,8 +12,8 @@ namespace Veyra.Query.City;
 /// <param name="Width">The plot's width, in tiles.</param>
 /// <param name="Depth">The plot's depth, in tiles: a row of lots more for every three blocks.</param>
 /// <param name="Street">The street in front of its row, in tiles; <see langword="null"/> for the outside.</param>
-/// <param name="Warnings">How many of its blocks have a warning open.</param>
-/// <param name="Cautions">How many have a caution open, and no warning.</param>
+/// <param name="Criticals">How many of its blocks have a critical alert open.</param>
+/// <param name="Warnings">How many have a warning open, and no critical.</param>
 /// <param name="Calm">How many have no alert open.</param>
 /// <param name="State">A host's own worst open alert, by host; otherwise <see langword="null"/>.</param>
 /// <param name="Criticality">A system's criticality, or <see langword="null"/>.</param>
@@ -26,8 +26,8 @@ public sealed record CityDistrictResponse(
     double Width,
     double Depth,
     double? Street,
+    int Criticals,
     int Warnings,
-    int Cautions,
     int Calm,
     string? State,
     string? Criticality);

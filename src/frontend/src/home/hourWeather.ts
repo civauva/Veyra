@@ -2,10 +2,10 @@ import type { HistogramBucket } from "../api/types";
 import type { WeatherKind } from "./WeatherIcon";
 import { zoneParts } from "../time/zone";
 
-/** The error ratio from which a past hour is drawn as a storm: the warning threshold of the built-in rule. */
+/** The error ratio from which a past hour is drawn as a storm: the critical threshold of the built-in rule. */
 export const stormRatio = 0.05;
 
-/** The error ratio from which a past hour is drawn as showers: the caution threshold of the built-in rule. */
+/** The error ratio from which a past hour is drawn as showers: the warning threshold of the built-in rule. */
 export const showerRatio = 0.01;
 
 /**

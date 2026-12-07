@@ -59,13 +59,14 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
         "id, rule, environment, block_name, severity, value, peak, threshold, window_seconds, opened_at, "
         + "updated_at, resolved_at, block_kind, part";
 
-    // Channels that want an alert of the given severity ($3): warnings, or cautions.
+    // Channels that want an alert of the given level ($3): critical, or warning. Advice is never sent (ADR 0061),
+    // so no channel wants it.
     private const string _queueBySeverity =
         """
         INSERT INTO alerting.delivery (event_id, channel_id, next_attempt_at)
         SELECT $1, id, $2
         FROM alerting.channel
-        WHERE enabled AND CASE WHEN $3 = 2 THEN send_warning ELSE send_caution END
+        WHERE enabled AND CASE $3 WHEN 3 THEN send_critical WHEN 2 THEN send_warning ELSE false END
         """;
 
     // Channels that heard of the alert ($3) before, and want to know that it resolved.
@@ -85,7 +86,7 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
 
     /// <summary>
     /// Stores a newly opened alert, its opened event, the notifications about it, and its place in an incident
-    /// (ADR 0026).
+    /// (ADR 0026). An alert that opens at advice is never notified and joins no incident (ADR 0061).
     /// </summary>
     /// <param name="alert">The alert, with no resolution time.</param>
     /// <param name="cancellationToken">Cancels the insert.</param>
@@ -95,8 +96,10 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
     {
         ArgumentNullException.ThrowIfNull(alert);
 
+        var notifiable = alert.Severity >= AlertSeverity.Warning;
+
         // Read before the transaction, so a slow read of the series never holds the alert tables.
-        var links = await _grouping.LinksAsync(cancellationToken);
+        var links = notifiable ? await _grouping.LinksAsync(cancellationToken) : [];
 
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
@@ -135,20 +138,24 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
             alert.Value,
             alert.OpenedAt,
             cancellationToken);
-        await QueueAsync(
-            transaction,
-            _queueBySeverity,
-            eventId,
-            alert.OpenedAt,
-            (short)alert.Severity,
-            cancellationToken);
-        await IncidentStore.JoinAsync(
-            transaction,
-            alert,
-            NotificationMessages.Headline(alert),
-            links,
-            _grouping.Window,
-            cancellationToken);
+
+        if (notifiable)
+        {
+            await QueueAsync(
+                transaction,
+                _queueBySeverity,
+                eventId,
+                alert.OpenedAt,
+                (short)alert.Severity,
+                cancellationToken);
+            await IncidentStore.JoinAsync(
+                transaction,
+                alert,
+                NotificationMessages.Headline(alert),
+                links,
+                _grouping.Window,
+                cancellationToken);
+        }
 
         await transaction.CommitAsync(cancellationToken);
     }
@@ -156,7 +163,8 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
     /// <summary>
     /// Records a new measurement on an open alert. The peak only ever gets worse: higher, or lower for rules where
     /// less is worse (<see cref="AlertRules.LowerIsWorse"/>). A change of severity is recorded as an event; a rise to
-    /// warning also queues notifications.
+    /// warning or critical also queues notifications. An alert that climbs from advice joins its incident then, as an
+    /// alert that opens at warning does (ADR 0061).
     /// </summary>
     /// <param name="id">The alert's ID.</param>
     /// <param name="severity">The severity it has now.</param>
@@ -228,10 +236,19 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
             var eventId = await AddEventAsync(transaction, id, kind, severity, value, updatedAt, cancellationToken);
 
             // Easing is history only: a message that things got a little better is noise in the middle of an alert.
-            if (kind == AlertEventKind.Escalated)
+            // Advice is never notified and joins no incident.
+            if (kind == AlertEventKind.Escalated && severity >= AlertSeverity.Warning)
             {
                 await QueueAsync(transaction, _queueBySeverity, eventId, updatedAt, (short)severity, cancellationToken);
-                await IncidentStore.RaiseAsync(transaction, id, severity, updatedAt, cancellationToken);
+
+                if (await IsGroupedAsync(transaction, id, cancellationToken))
+                {
+                    await IncidentStore.RaiseAsync(transaction, id, severity, updatedAt, cancellationToken);
+                }
+                else
+                {
+                    await JoinFromAdviceAsync(transaction, id, updatedAt, cancellationToken);
+                }
             }
         }
 
@@ -530,7 +547,7 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
         {
             if (query.WorstFirst)
             {
-                var level = Parameter((short)(after.Severity ?? AlertSeverity.Warning));
+                var level = Parameter((short)(after.Severity ?? AlertSeverity.Critical));
                 sql.Append(
                     CultureInfo.InvariantCulture,
                     $" AND (severity < {level} OR (severity = {level}"
@@ -700,7 +717,7 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
 
     /// <summary>
     /// Counts each environment's alerts over a week, for the weekly digest (ADR 0037): those opened in it, how many of
-    /// them reached warning, and those resolved in it, wherever they opened.
+    /// them reached critical, and those resolved in it, wherever they opened.
     /// </summary>
     /// <param name="from">The week's start, inclusive.</param>
     /// <param name="to">The week's end, exclusive.</param>
@@ -715,7 +732,7 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
             """
             SELECT environment,
                    count(*) FILTER (WHERE opened_at >= $1)::int,
-                   count(*) FILTER (WHERE opened_at >= $1 AND worst_severity = 2)::int,
+                   count(*) FILTER (WHERE opened_at >= $1 AND worst_severity = 3)::int,
                    count(*) FILTER (WHERE resolved_at >= $1 AND resolved_at < $2)::int
             FROM alerting.alert
             WHERE opened_at < $2 AND (opened_at >= $1 OR (resolved_at >= $1 AND resolved_at < $2))
@@ -856,6 +873,61 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
         }
 
         return events;
+    }
+
+    // Whether the alert is in an incident: it is unless it has only ever been advice.
+    private static async Task<bool> IsGroupedAsync(
+        NpgsqlTransaction transaction,
+        Guid alertId,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            "SELECT EXISTS (SELECT 1 FROM alerting.incident_alert WHERE alert_id = $1)",
+            transaction.Connection,
+            transaction);
+        command.Parameters.AddWithValue(alertId);
+
+        return await command.ExecuteScalarAsync(cancellationToken) is true;
+    }
+
+    // An alert that was advice until now is grouped as if it opened now: the time it climbed is when it began to need
+    // someone, so that is when related alerts are looked for, and when it joins.
+    private async Task JoinFromAdviceAsync(
+        NpgsqlTransaction transaction,
+        Guid alertId,
+        DateTimeOffset at,
+        CancellationToken cancellationToken)
+    {
+        AlertState alert;
+
+        await using (var command = new NpgsqlCommand(
+            $"SELECT {_columns} FROM alerting.alert WHERE id = $1",
+            transaction.Connection,
+            transaction))
+        {
+            command.Parameters.AddWithValue(alertId);
+
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+
+            if (!await reader.ReadAsync(cancellationToken))
+            {
+                return;
+            }
+
+            alert = Read(reader);
+        }
+
+        // Rare: only a climb from advice reads the links inside the transaction, and it holds this alert's row alone.
+        var links = await _grouping.LinksAsync(cancellationToken);
+        var grouped = alert with { OpenedAt = at };
+
+        await IncidentStore.JoinAsync(
+            transaction,
+            grouped,
+            NotificationMessages.Headline(grouped),
+            links,
+            _grouping.Window,
+            cancellationToken);
     }
 
     private static async Task<long> AddEventAsync(

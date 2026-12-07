@@ -64,8 +64,8 @@ public class AlertHistoryStoreTests(PostgresFixture postgres)
         var alert = Disk("web-01", "/");
         await store.InsertAsync(alert, CancellationToken.None);
 
-        await store.UpdateAsync(alert.Id, AlertSeverity.Warning, 2.5, 3, _noon.AddHours(1), CancellationToken.None);
-        await store.UpdateAsync(alert.Id, AlertSeverity.Caution, 6, 14, _noon.AddHours(2), CancellationToken.None);
+        await store.UpdateAsync(alert.Id, AlertSeverity.Critical, 2.5, 3, _noon.AddHours(1), CancellationToken.None);
+        await store.UpdateAsync(alert.Id, AlertSeverity.Warning, 6, 14, _noon.AddHours(2), CancellationToken.None);
 
         var stored = (await store.GetAsync(alert.Id, CancellationToken.None))!;
         Assert.Equal(6, stored.Value);
@@ -80,15 +80,15 @@ public class AlertHistoryStoreTests(PostgresFixture postgres)
         var store = new AlertStore(database);
         var alert = Service("orders");
         await store.InsertAsync(alert, CancellationToken.None);
-        await store.UpdateAsync(alert.Id, AlertSeverity.Warning, 0.2, 0.05, _noon.AddMinutes(1), CancellationToken.None);
-        await store.UpdateAsync(alert.Id, AlertSeverity.Caution, 0.03, 0.01, _noon.AddMinutes(2), CancellationToken.None);
+        await store.UpdateAsync(alert.Id, AlertSeverity.Critical, 0.2, 0.05, _noon.AddMinutes(1), CancellationToken.None);
+        await store.UpdateAsync(alert.Id, AlertSeverity.Warning, 0.03, 0.01, _noon.AddMinutes(2), CancellationToken.None);
         await store.ResolveAsync(alert.Id, 0.001, _noon.AddMinutes(3), CancellationToken.None);
 
         var page = await store.ListPageAsync(Query(), CancellationToken.None);
 
         var entry = Assert.Single(page.Items);
-        Assert.Equal(AlertSeverity.Caution, entry.Alert.Severity);
-        Assert.Equal(AlertSeverity.Warning, entry.Worst);
+        Assert.Equal(AlertSeverity.Warning, entry.Alert.Severity);
+        Assert.Equal(AlertSeverity.Critical, entry.Worst);
         Assert.Equal(_noon.AddMinutes(1), entry.PeakAt);
     }
 
@@ -120,7 +120,7 @@ public class AlertHistoryStoreTests(PostgresFixture postgres)
         var resolved = Service("orders-api");
         await store.InsertAsync(resolved, CancellationToken.None);
         await store.ResolveAsync(resolved.Id, 0, _noon.AddMinutes(10), CancellationToken.None);
-        await store.InsertAsync(Service("payments") with { Severity = AlertSeverity.Warning }, CancellationToken.None);
+        await store.InsertAsync(Service("payments") with { Severity = AlertSeverity.Critical }, CancellationToken.None);
         await store.InsertAsync(Disk("web-01", "/var/log"), CancellationToken.None);
         await store.InsertAsync(Disk("db-01", "/") with { Environment = "staging" }, CancellationToken.None);
 
@@ -133,7 +133,7 @@ public class AlertHistoryStoreTests(PostgresFixture postgres)
         Assert.Equal(["orders-api"], await NamesAsync(Query() with { Open = false }));
         Assert.Equal(["db-01", "payments", "web-01"], await NamesAsync(Query() with { Open = true }));
         Assert.Equal(["db-01", "web-01"], await NamesAsync(Query() with { Rules = [AlertRules.DiskFilling] }));
-        Assert.Equal(["payments"], await NamesAsync(Query() with { Severity = AlertSeverity.Warning }));
+        Assert.Equal(["payments"], await NamesAsync(Query() with { Severity = AlertSeverity.Critical }));
         Assert.Equal(["db-01"], await NamesAsync(Query() with { Environments = ["staging"] }));
         Assert.Equal(["db-01", "web-01"], await NamesAsync(Query() with { Kind = AlertBlockKind.Host }));
         Assert.Equal(["web-01"], await NamesAsync(Query() with { Block = "VAR/" }));
@@ -187,7 +187,7 @@ public class AlertHistoryStoreTests(PostgresFixture postgres)
         var store = new AlertStore(database);
         var alert = Disk("web-01", "/");
         await store.InsertAsync(alert, CancellationToken.None);
-        await store.UpdateAsync(alert.Id, AlertSeverity.Warning, 2, 3, _noon.AddHours(1), CancellationToken.None);
+        await store.UpdateAsync(alert.Id, AlertSeverity.Critical, 2, 3, _noon.AddHours(1), CancellationToken.None);
         await store.ResolveAsync(alert.Id, 365, _noon.AddHours(2), CancellationToken.None);
         await store.InsertAsync(Service("orders") with { Environment = "staging" }, CancellationToken.None);
 
@@ -200,7 +200,7 @@ public class AlertHistoryStoreTests(PostgresFixture postgres)
 
         var span = Assert.Single(spans);
         Assert.Equal(
-            new AlertSpan(AlertRules.DiskFilling, AlertSeverity.Warning, AlertSeverity.Warning, _noon, _noon.AddHours(2)),
+            new AlertSpan(AlertRules.DiskFilling, AlertSeverity.Critical, AlertSeverity.Critical, _noon, _noon.AddHours(2)),
             span);
     }
 
@@ -237,17 +237,17 @@ public class AlertHistoryStoreTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task ListPageAsync_WorstFirst_PagesWarningsFirstThenTheOldest()
+    public async Task ListPageAsync_WorstFirst_PagesCriticalsFirstThenTheOldest()
     {
         await using var database = await AlertingDatabase.CreateAsync(postgres);
         var store = new AlertStore(database);
-        await store.InsertAsync(Service("caution-old") with { OpenedAt = _noon }, CancellationToken.None);
-        await store.InsertAsync(Service("caution-new") with { OpenedAt = _noon.AddMinutes(5) }, CancellationToken.None);
+        await store.InsertAsync(Service("warning-old") with { OpenedAt = _noon }, CancellationToken.None);
+        await store.InsertAsync(Service("warning-new") with { OpenedAt = _noon.AddMinutes(5) }, CancellationToken.None);
         await store.InsertAsync(
-            Service("warning-new") with { OpenedAt = _noon.AddMinutes(9), Severity = AlertSeverity.Warning },
+            Service("critical-new") with { OpenedAt = _noon.AddMinutes(9), Severity = AlertSeverity.Critical },
             CancellationToken.None);
         await store.InsertAsync(
-            Service("warning-old") with { OpenedAt = _noon.AddMinutes(1), Severity = AlertSeverity.Warning },
+            Service("critical-old") with { OpenedAt = _noon.AddMinutes(1), Severity = AlertSeverity.Critical },
             CancellationToken.None);
 
         var query = Query() with { Limit = 3, WorstFirst = true };
@@ -255,9 +255,9 @@ public class AlertHistoryStoreTests(PostgresFixture postgres)
         var second = await store.ListPageAsync(query with { After = first.Next }, CancellationToken.None);
 
         Assert.Equal(
-            ["warning-old", "warning-new", "caution-old"],
+            ["critical-old", "critical-new", "warning-old"],
             first.Items.Select(entry => entry.Alert.Subject.Name));
-        Assert.Equal(["caution-new"], second.Items.Select(entry => entry.Alert.Subject.Name));
+        Assert.Equal(["warning-new"], second.Items.Select(entry => entry.Alert.Subject.Name));
         Assert.Null(second.Next);
     }
 
@@ -268,8 +268,8 @@ public class AlertHistoryStoreTests(PostgresFixture postgres)
         var store = new AlertStore(database);
         var alert = Service("orders");
         await store.InsertAsync(alert, CancellationToken.None);
-        await store.UpdateAsync(alert.Id, AlertSeverity.Warning, 0.2, 0.05, _noon.AddMinutes(10), default);
-        await store.UpdateAsync(alert.Id, AlertSeverity.Caution, 0.03, 0.01, _noon.AddMinutes(30), default);
+        await store.UpdateAsync(alert.Id, AlertSeverity.Critical, 0.2, 0.05, _noon.AddMinutes(10), default);
+        await store.UpdateAsync(alert.Id, AlertSeverity.Warning, 0.03, 0.01, _noon.AddMinutes(30), default);
         await store.ResolveAsync(alert.Id, 0.001, _noon.AddMinutes(45), default);
         var open = Disk("web-01", "/");
         await store.InsertAsync(open with { OpenedAt = _noon.AddHours(1) }, CancellationToken.None);
@@ -278,10 +278,10 @@ public class AlertHistoryStoreTests(PostgresFixture postgres)
 
         Assert.Equal(
             [
-                (AlertSubject.Service("orders"), AlertSeverity.Caution, _noon, (DateTimeOffset?)_noon.AddMinutes(10)),
-                (AlertSubject.Service("orders"), AlertSeverity.Warning, _noon.AddMinutes(10), _noon.AddMinutes(30)),
-                (AlertSubject.Service("orders"), AlertSeverity.Caution, _noon.AddMinutes(30), _noon.AddMinutes(45)),
-                (AlertSubject.Host("web-01", "/"), AlertSeverity.Caution, _noon.AddHours(1), null),
+                (AlertSubject.Service("orders"), AlertSeverity.Warning, _noon, (DateTimeOffset?)_noon.AddMinutes(10)),
+                (AlertSubject.Service("orders"), AlertSeverity.Critical, _noon.AddMinutes(10), _noon.AddMinutes(30)),
+                (AlertSubject.Service("orders"), AlertSeverity.Warning, _noon.AddMinutes(30), _noon.AddMinutes(45)),
+                (AlertSubject.Host("web-01", "/"), AlertSeverity.Warning, _noon.AddHours(1), null),
             ],
             spells.OrderBy(spell => spell.From).Select(spell => (spell.Subject, spell.Severity, spell.From, spell.To)));
         Assert.All(spells, spell => Assert.Equal("production", spell.Environment));
@@ -309,7 +309,7 @@ public class AlertHistoryStoreTests(PostgresFixture postgres)
         Rule: AlertRules.ErrorRate,
         Environment: "production",
         Subject: AlertSubject.Service(name),
-        Severity: AlertSeverity.Caution,
+        Severity: AlertSeverity.Warning,
         Value: 0.02,
         Peak: 0.02,
         Threshold: 0.01,
@@ -323,7 +323,7 @@ public class AlertHistoryStoreTests(PostgresFixture postgres)
         Rule: AlertRules.DiskFilling,
         Environment: "production",
         Subject: AlertSubject.Host(host, mountpoint),
-        Severity: AlertSeverity.Caution,
+        Severity: AlertSeverity.Warning,
         Value: 9,
         Peak: 9,
         Threshold: 14,

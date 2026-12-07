@@ -313,7 +313,9 @@ internal static class TopologyLayout
         // Blocks someone said are the same as another (ADR 0055): their calls and lines join that block.
         JoinSameBlocks(nodes, edges, catalog, sees, Declared);
 
-        foreach (var alert in alerts.Where(alert => alert.ResolvedAt is null))
+        // Advice never counts against health (ADR 0061), so it neither colours a node nor counts on it.
+        foreach (var alert in alerts.Where(alert =>
+            alert.ResolvedAt is null && alert.Severity >= AlertSeverity.Warning))
         {
             var match = nodes.Values.FirstOrDefault(node =>
                 node.Kind == KindOf(alert.Subject.Kind)
@@ -451,7 +453,7 @@ internal static class TopologyLayout
     private static List<TopologyGroupResponse> Groups(
         List<TopologyNodeResponse> nodes,
         TopologyCatalog catalog,
-        Dictionary<string, (bool Warning, int Count)> hostAlerts,
+        Dictionary<string, (bool Critical, int Count)> hostAlerts,
         bool everyBlock)
     {
         static TopologyGroupResponse Group(
@@ -460,16 +462,16 @@ internal static class TopologyLayout
             string name,
             List<TopologyNodeResponse> members,
             string? criticality = null,
-            (bool Warning, int Count)? own = null) => new(
+            (bool Critical, int Count)? own = null) => new(
             id,
             kind,
             name,
             [.. members.Select(node => node.Id)],
             criticality,
+            members.Count(node => node.State == "critical"),
             members.Count(node => node.State == "warning"),
-            members.Count(node => node.State == "caution"),
             members.Count(node => node.State == "ok"),
-            own is { } alerts ? (alerts.Warning ? "warning" : "caution") : kind == "host" ? "ok" : null,
+            own is { } alerts ? (alerts.Critical ? "critical" : "warning") : kind == "host" ? "ok" : null,
             own?.Count ?? 0);
 
         var hosts = nodes
@@ -506,14 +508,16 @@ internal static class TopologyLayout
         ];
     }
 
-    // Each host's own open alerts (ADR 0012), by name: whether one is a warning, and how many.
-    private static Dictionary<string, (bool Warning, int Count)> HostAlerts(IReadOnlyList<AlertState> alerts) =>
+    // Each host's own open alerts (ADR 0012), by name: whether one is critical, and how many.
+    private static Dictionary<string, (bool Critical, int Count)> HostAlerts(IReadOnlyList<AlertState> alerts) =>
         alerts
-            .Where(alert => alert.ResolvedAt is null && alert.Subject.Kind == AlertBlockKind.Host)
+            .Where(alert => alert.ResolvedAt is null
+                && alert.Severity >= AlertSeverity.Warning
+                && alert.Subject.Kind == AlertBlockKind.Host)
             .GroupBy(alert => alert.Subject.Name, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(
                 group => group.Key,
-                group => (group.Any(alert => alert.Severity == AlertSeverity.Warning), group.Count()),
+                group => (group.Any(alert => alert.Severity == AlertSeverity.Critical), group.Count()),
                 StringComparer.OrdinalIgnoreCase);
 
     // The path of an alert on a node (ADR 0052): the shortest chain from an entry block to it, against the direction of
@@ -773,7 +777,7 @@ internal static class TopologyLayout
         private long _errors;
         private double? _p95;
         private int _alerts;
-        private bool _warning;
+        private bool _critical;
 
         public string Id { get; } = id;
 
@@ -791,7 +795,7 @@ internal static class TopologyLayout
 
         public bool IsDeclared { get; init; }
 
-        // An uptime check's state; down shows as a warning even before its alert opens.
+        // An uptime check's state; down shows as a critical alert even before its alert opens.
         public UptimeState? Check { get; init; }
 
         public void Add(long calls, long errors, double? p95)
@@ -806,7 +810,7 @@ internal static class TopologyLayout
         {
             Add(other._calls, other._errors, other._p95);
             _alerts += other._alerts;
-            _warning |= other._warning;
+            _critical |= other._critical;
             _standsFor.Add(other.Kind == "database" ? other.Name.Split(' ', 2)[^1] : other.Name);
             _standsFor.AddRange(other._standsFor);
         }
@@ -814,7 +818,7 @@ internal static class TopologyLayout
         public void Alert(AlertSeverity severity)
         {
             _alerts++;
-            _warning |= severity == AlertSeverity.Warning;
+            _critical |= severity == AlertSeverity.Critical;
         }
 
         public TopologyNodeResponse Response(
@@ -830,7 +834,7 @@ internal static class TopologyLayout
             column,
             row,
             Label,
-            Check == UptimeState.Down || _warning ? "warning" : _alerts == 0 ? "ok" : "caution",
+            Check == UptimeState.Down || _critical ? "critical" : _alerts == 0 ? "ok" : "warning",
             _alerts,
             _calls == 0 ? null : _calls / seconds,
             _calls == 0 ? null : (double)_errors / _calls,

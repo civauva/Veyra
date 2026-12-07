@@ -35,6 +35,12 @@ public sealed class StorageOptions
     public int MaxMetricSeries { get; set; } = 50_000;
 
     /// <summary>
+    /// How many log properties may be indexed (ADR 0063): Veyra chooses them from the queries people run, after those
+    /// an Admin pinned. Each costs every write, so the default is 5; at most 10; 0 indexes only pinned properties.
+    /// </summary>
+    public int IndexedLogProperties { get; set; } = 5;
+
+    /// <summary>
     /// How many days of traces to keep. Spans are the largest of the three signals, so the default is a week
     /// (ADR 0014).
     /// </summary>

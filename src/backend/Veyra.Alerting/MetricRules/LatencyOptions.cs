@@ -12,11 +12,11 @@ public sealed class LatencyOptions
     /// <summary>Whether the rule runs. On by default.</summary>
     public bool Enabled { get; set; } = true;
 
-    /// <summary>The 95th percentile, in seconds, that raises a caution. Defaults to 1.</summary>
-    public double CautionSeconds { get; set; } = 1;
+    /// <summary>The 95th percentile, in seconds, that raises a warning. Defaults to 1.</summary>
+    public double WarningSeconds { get; set; } = 1;
 
-    /// <summary>The 95th percentile, in seconds, that raises a warning. Defaults to 3.</summary>
-    public double WarningSeconds { get; set; } = 3;
+    /// <summary>The 95th percentile, in seconds, that raises a critical alert. Defaults to 3.</summary>
+    public double CriticalSeconds { get; set; } = 3;
 
     /// <summary>
     /// The share of its threshold the percentile must fall below before a held severity ends. Defaults to 0.8.

@@ -47,8 +47,9 @@ internal static class AgentLossRule
     /// <summary>Returns the severity the host's alert should have now.</summary>
     /// <param name="losses">The agent's lines in the window that lost telemetry.</param>
     /// <returns>
-    /// A warning while any telemetry was lost in the window, as what is lost is gone for good; <see langword="null"/>
-    /// once a whole window passed without a loss.
+    /// A warning while any telemetry was lost in the window: what is lost is gone for good, but Veyra and the
+    /// systems it watches go on, so it needs care rather than someone woken (ADR 0061); <see langword="null"/> once a
+    /// whole window passed without a loss.
     /// </returns>
     public static AlertSeverity? Evaluate(int losses) => losses > 0 ? AlertSeverity.Warning : null;
 }

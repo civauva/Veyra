@@ -1,3 +1,4 @@
+using Veyra.Core.LogQueries;
 using Veyra.Core.Security;
 using Veyra.Query.Explore;
 using Veyra.Query.Logs;
@@ -112,6 +113,24 @@ public class ExploreTermsTests
         Assert.Equal(
             SensitiveData.DetailsProblem,
             Assert.Single(Refusals("customer.id:88412", ExploreSignal.Traces, access)).Reason);
+    }
+
+    [Theory]
+    [InlineData("service:orders OR service:billing", 0)]
+    [InlineData("NOT service:orders", 4)]
+    [InlineData("service:ord*", 0)]
+    [InlineData("service in [orders, billing]", 0)]
+    [InlineData("service!=orders", 0)]
+    public void Refusals_MoreThanPlainAnd_AreForLogsOnly(string text, int start)
+    {
+        Assert.Empty(Refusals(text, ExploreSignal.Logs));
+
+        var traces = Refusals(text, ExploreSignal.Traces);
+        var metrics = Refusals(text, ExploreSignal.Metrics);
+
+        Assert.Contains("for log lines", traces[0].Reason, StringComparison.Ordinal);
+        Assert.Contains("for log lines", metrics[0].Reason, StringComparison.Ordinal);
+        Assert.Equal(start, traces[0].Start);
     }
 
     private static IReadOnlyList<ExploreRefusal> Refusals(

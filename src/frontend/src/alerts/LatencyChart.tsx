@@ -15,7 +15,7 @@ interface LatencyChartProps {
 
 /**
  * The 95th percentile and the median of the service's request durations around the alert, per step, on the shared
- * time chart (ADR 0058), with the caution and warning levels as dashed lines, the time it was open shaded, its changes
+ * time chart (ADR 0058), with the warning and critical levels as dashed lines, the time it was open shaded, its changes
  * and its peak marked, and the requests of each step below. A moment, a bar, and a change open the service's traces
  * of that step in Explore, slowest first, where the slow requests are.
  */

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { setDisplayZone } from "../time/zone";
 import { alertFigures, alertState, blockLink, jobLink } from "./alertFigures";
-import { openDiskFilling, openWarning, resolvedLatency } from "./testAlerts";
+import { openDiskFilling, openCritical, resolvedLatency } from "./testAlerts";
 
 beforeEach(() => setDisplayZone("UTC"));
 
@@ -22,7 +22,7 @@ describe("alertFigures", () => {
   it("alertFigures_YesOrNoRuleResolved_TellsTheStateWhenItBeganAndWhenItWasBack", () => {
     // SQL Server Agent stopped for a minute: the rule measures 1 while stopped and 0 once running (VEY-86).
     const figures = alertFigures({
-      ...openWarning,
+      ...openCritical,
       rule: "db-agent-stopped",
       value: 0,
       peak: 1,
@@ -43,7 +43,7 @@ describe("alertFigures", () => {
 
   it("alertFigures_YesOrNoRuleOpen_SaysItIsNotBackYet", () => {
     const figures = alertFigures({
-      ...openWarning,
+      ...openCritical,
       rule: "db-agent-stopped",
       value: 1,
       peak: 1,
@@ -59,7 +59,7 @@ describe("alertFigures", () => {
   });
 
   it("alertFigures_ErrorRateAlert_TellsNowPeakThresholdAndOpenFor", () => {
-    const figures = alertFigures(openWarning);
+    const figures = alertFigures(openCritical);
 
     expect(figures.map((figure) => figure.label)).toEqual(["Now", "Peak", "Threshold", "Open for"]);
     expect(figures[0]).toMatchObject({ value: "21.6%", tone: "bad" });
@@ -76,7 +76,7 @@ describe("alertFigures", () => {
   });
 
   it("alertFigures_EveryFigure_ExplainsItself", () => {
-    for (const alert of [openDiskFilling, openWarning, resolvedLatency]) {
+    for (const alert of [openDiskFilling, openCritical, resolvedLatency]) {
       expect(alertFigures(alert).every((figure) => figure.help.length > 20)).toBe(true);
     }
   });
@@ -84,15 +84,15 @@ describe("alertFigures", () => {
 
 describe("alertState", () => {
   it("alertState_OpenAndResolved_AreWordedWithTheirTone", () => {
-    expect(alertState(openWarning)).toEqual({ words: "Warning · open", tone: "bad" });
-    expect(alertState(openDiskFilling)).toEqual({ words: "Caution · open", tone: "warn" });
+    expect(alertState(openCritical)).toEqual({ words: "Critical · open", tone: "bad" });
+    expect(alertState(openDiskFilling)).toEqual({ words: "Warning · open", tone: "warn" });
     expect(alertState(resolvedLatency)).toEqual({ words: "Resolved", tone: "off" });
   });
 });
 
 describe("blockLink", () => {
   it("blockLink_EachKind_LeadsToItsScreen", () => {
-    expect(blockLink(openWarning.block)).toEqual({
+    expect(blockLink(openCritical.block)).toEqual({
       to: "/services/payments-gateway",
       label: "Open payments-gateway",
     });
@@ -140,6 +140,6 @@ describe("jobLink", () => {
   });
 
   it("jobLink_OtherRule_IsNone", () => {
-    expect(jobLink(openWarning)).toBeNull();
+    expect(jobLink(openCritical)).toBeNull();
   });
 });

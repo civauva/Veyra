@@ -1,6 +1,7 @@
 using System.Threading.Channels;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using Veyra.Core.LogQueries;
 using Veyra.Core.Telemetry;
 
 namespace Veyra.Query.Streams;
@@ -174,7 +175,7 @@ internal sealed class LiveTelemetryHub : BackgroundService, ILiveTelemetry
             var item = new LiveLogRecord(Interlocked.Increment(ref _sequence), record);
 
             // Split once per record, however many listeners search for words.
-            var words = needsWords ? LiveWords.Of(record.Body) : null;
+            var words = needsWords ? MessageWords.Of(record.Body) : null;
 
             foreach (var listener in listeners)
             {
@@ -198,7 +199,7 @@ internal sealed class LiveTelemetryHub : BackgroundService, ILiveTelemetry
 
         foreach (var record in batch)
         {
-            var words = needsWords ? LiveWords.Of(record.Body) : null;
+            var words = needsWords ? MessageWords.Of(record.Body) : null;
 
             for (var index = 0; index < listeners.Length; index++)
             {

@@ -1,6 +1,6 @@
 /*
  * The Notifications screen (VEY-18 mockups): the regular app look, not a weather scene. Colours come from
- * styles/tokens.css, so both themes work. Red is warning, amber is caution, green is resolved or delivered.
+ * styles/tokens.css, so both themes work. Red is critical, amber is warning, green is resolved or delivered.
  */
 
 .notifications {
@@ -225,11 +225,11 @@
   opacity: 0.5;
 }
 
-.pill.warning i {
+.pill.critical i {
   background: var(--histogram-error);
 }
 
-.pill.caution i {
+.pill.warning i {
   background: var(--warning-fg);
 }
 
@@ -249,13 +249,13 @@
   opacity: 1;
 }
 
-.pill.on.warning {
+.pill.on.critical {
   border-color: color-mix(in srgb, var(--error-fg) 40%, transparent);
   background: var(--error-bg);
   color: var(--error-fg);
 }
 
-.pill.on.caution {
+.pill.on.warning {
   border-color: color-mix(in srgb, var(--warning-fg) 40%, transparent);
   background: var(--warning-bg);
   color: var(--warning-fg);

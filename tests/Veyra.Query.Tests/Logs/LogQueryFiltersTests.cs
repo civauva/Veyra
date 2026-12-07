@@ -1,3 +1,4 @@
+using Veyra.Core.LogQueries;
 using Veyra.Core.Telemetry;
 using Veyra.Query.Logs;
 
@@ -133,6 +134,34 @@ public class LogQueryFiltersTests
         Assert.Equal("4bf92f3577b34da6a3ce929d0e0e4736", query.TraceId);
     }
 
+    [Fact]
+    public void Apply_PlainTermsAtTheTop_StayFiltersAndTheRestIsTheCondition()
+    {
+        var query = Apply(Given(), "service:orders (deadlock OR timeout) -host:web-1 Elapsed>2000");
+
+        Assert.Equal(["orders"], query.Services);
+        var condition = Assert.IsType<LogQueryAnd>(query.Condition);
+        Assert.Equal(3, condition.Operands.Count);
+        Assert.IsType<LogQueryOr>(condition.Operands[0]);
+        Assert.IsType<LogQueryNot>(condition.Operands[1]);
+        Assert.Equal(">", Assert.IsType<LogQueryTerm>(condition.Operands[2]).Op);
+    }
+
+    [Fact]
+    public void Apply_OneTermThatIsNotPlain_IsTheWholeCondition()
+    {
+        var query = Apply(Given(), "service:ord*");
+
+        Assert.Null(query.Services);
+        Assert.True(Assert.IsType<LogQueryTerm>(query.Condition).Wildcard);
+    }
+
+    [Fact]
+    public void Apply_PlainQuery_HasNoCondition()
+    {
+        Assert.Null(Apply(Given(), "service:orders level>=warn deadlock").Condition);
+    }
+
     private static LogQuery Given() => new(_now.AddHours(-1), _now, null, null, null, null, 100, null);
 
     private static LogQuery Apply(LogQuery given, string text)
@@ -141,6 +170,6 @@ public class LogQueryFiltersTests
 
         Assert.Null(parse.Error);
 
-        return LogQueryFilters.Apply(given, parse.Terms);
+        return LogQueryFilters.Apply(given, parse);
     }
 }

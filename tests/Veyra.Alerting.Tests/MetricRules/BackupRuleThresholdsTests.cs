@@ -26,24 +26,24 @@ public class BackupRuleThresholdsTests
         {
             DatabaseBackupAge = new DatabaseBackupAgeOptions
             {
-                CautionHours = 30,
-                WarningHours = 72,
+                WarningHours = 30,
+                CriticalHours = 72,
                 IgnoredDatabases = "scratch, Staging ,",
             },
         };
-        settings.Catalog["LogBackupAge"] = new CatalogRuleOptions { Enabled = false, Caution = 30, Warning = 120 };
+        settings.Catalog["LogBackupAge"] = new CatalogRuleOptions { Enabled = false, Warning = 30, Critical = 120 };
 
         var thresholds = BackupRuleThresholds.Of(settings);
 
         Assert.Equal((true, 30d * 3600, 72d * 3600), (
             thresholds.FullJudged,
-            thresholds.FullCautionSeconds,
-            thresholds.FullWarningSeconds));
+            thresholds.FullWarningSeconds,
+            thresholds.FullCriticalSeconds));
         Assert.Equal(["scratch", "Staging"], thresholds.IgnoredDatabases);
         Assert.True(thresholds.Ignores("STAGING"));
         Assert.Equal((false, 1800d, 7200d), (
             thresholds.LogJudged,
-            thresholds.LogCautionSeconds,
-            thresholds.LogWarningSeconds));
+            thresholds.LogWarningSeconds,
+            thresholds.LogCriticalSeconds));
     }
 }

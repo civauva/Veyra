@@ -10,12 +10,12 @@ public class PostgresRuleTests
 
     [Theory]
     [InlineData(0.50, null, null)]
-    [InlineData(0.80, null, AlertSeverity.Caution)]
-    [InlineData(0.92, null, AlertSeverity.Warning)]
-    [InlineData(0.76, AlertSeverity.Caution, AlertSeverity.Caution)]
-    [InlineData(0.74, AlertSeverity.Caution, null)]
-    [InlineData(0.86, AlertSeverity.Warning, AlertSeverity.Warning)]
-    [InlineData(0.84, AlertSeverity.Warning, AlertSeverity.Caution)]
+    [InlineData(0.80, null, AlertSeverity.Warning)]
+    [InlineData(0.92, null, AlertSeverity.Critical)]
+    [InlineData(0.76, AlertSeverity.Warning, AlertSeverity.Warning)]
+    [InlineData(0.74, AlertSeverity.Warning, null)]
+    [InlineData(0.86, AlertSeverity.Critical, AlertSeverity.Critical)]
+    [InlineData(0.84, AlertSeverity.Critical, AlertSeverity.Warning)]
     public void Connections_RaisesAtItsLevelsAndClearsFivePointsBelow(
         double ratio,
         AlertSeverity? current,
@@ -26,13 +26,13 @@ public class PostgresRuleTests
 
     [Theory]
     [InlineData(0.30, null, null)]
-    [InlineData(0.50, null, AlertSeverity.Caution)]
-    [InlineData(0.75, null, AlertSeverity.Warning)]
-    [InlineData(0.46, AlertSeverity.Caution, AlertSeverity.Caution)]
-    [InlineData(0.44, AlertSeverity.Caution, null)]
-    [InlineData(0.71, AlertSeverity.Warning, AlertSeverity.Warning)]
-    [InlineData(0.60, AlertSeverity.Warning, AlertSeverity.Caution)]
-    [InlineData(0.02, AlertSeverity.Warning, null)]
+    [InlineData(0.50, null, AlertSeverity.Warning)]
+    [InlineData(0.75, null, AlertSeverity.Critical)]
+    [InlineData(0.46, AlertSeverity.Warning, AlertSeverity.Warning)]
+    [InlineData(0.44, AlertSeverity.Warning, null)]
+    [InlineData(0.71, AlertSeverity.Critical, AlertSeverity.Critical)]
+    [InlineData(0.60, AlertSeverity.Critical, AlertSeverity.Warning)]
+    [InlineData(0.02, AlertSeverity.Critical, null)]
     public void Wraparound_RaisesAtItsLevelsAndClearsBelowItsClearLevel(
         double ratio,
         AlertSeverity? current,
@@ -47,9 +47,9 @@ public class PostgresRuleTests
         Assert.Equal(
             (0.80, 0.90, 0.50, 0.75),
             (
-                DatabaseConnectionsRule.ThresholdFor(AlertSeverity.Caution, _connections),
                 DatabaseConnectionsRule.ThresholdFor(AlertSeverity.Warning, _connections),
-                DatabaseWraparoundRule.ThresholdFor(AlertSeverity.Caution, _wraparound),
-                DatabaseWraparoundRule.ThresholdFor(AlertSeverity.Warning, _wraparound)));
+                DatabaseConnectionsRule.ThresholdFor(AlertSeverity.Critical, _connections),
+                DatabaseWraparoundRule.ThresholdFor(AlertSeverity.Warning, _wraparound),
+                DatabaseWraparoundRule.ThresholdFor(AlertSeverity.Critical, _wraparound)));
     }
 }

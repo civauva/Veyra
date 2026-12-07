@@ -47,11 +47,15 @@
   font-variant-numeric: tabular-nums;
 }
 
-.ru-caution {
-  color: var(--warning-fg);
+.ru-advice {
+  color: var(--advice-fg);
 }
 
 .ru-warning {
+  color: var(--warning-fg);
+}
+
+.ru-critical {
   color: var(--error-fg);
 }
 
@@ -120,6 +124,10 @@
 
 .ru-alerts .warn span {
   color: var(--warning-fg);
+}
+
+.ru-alerts .advice span {
+  color: var(--advice-fg);
 }
 
 .ru-quiet,

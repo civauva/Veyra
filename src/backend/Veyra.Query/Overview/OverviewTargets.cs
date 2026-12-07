@@ -17,15 +17,17 @@ namespace Veyra.Query.Overview;
 /// </summary>
 internal static class OverviewTargets
 {
-    /// <summary>The worst service: the first, in the list's order, with a warning open; else with a caution.</summary>
+    /// <summary>
+    /// The worst service: the first, in the list's order, with a critical alert open; else with a warning.
+    /// </summary>
     /// <param name="services">The whole Services list, in its order.</param>
     /// <returns>The service with its environment, or null when every service is healthy.</returns>
     public static ThingId? WorstService(IReadOnlyList<ServiceItemResponse> services)
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        var worst = services.FirstOrDefault(service => service.Health == BlockHealth.Warning)
-            ?? services.FirstOrDefault(service => service.Health == BlockHealth.Caution);
+        var worst = services.FirstOrDefault(service => service.Health == BlockHealth.Critical)
+            ?? services.FirstOrDefault(service => service.Health == BlockHealth.Warning);
 
         return worst is null ? null : ServiceOf(worst);
     }
@@ -83,8 +85,8 @@ internal static class OverviewTargets
     }
 
     /// <summary>
-    /// The thing of the worst open alert, ordered as the bell numbers them: warnings first, then the first to open. An
-    /// alert whose thing has no page is passed over.
+    /// The thing of the worst open alert, ordered as the bell numbers them: critical alerts first, then the first to
+    /// open. An alert whose thing has no page is passed over.
     /// </summary>
     /// <param name="open">The alerts open now that the person sees.</param>
     /// <param name="checks">The uptime checks, which name a check by its ID.</param>

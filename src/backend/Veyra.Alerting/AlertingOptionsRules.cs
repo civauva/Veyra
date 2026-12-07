@@ -28,42 +28,48 @@ public sealed class AlertingOptionsRules : OptionsRules<AlertingOptions>
         var errorRate = options.ErrorRate;
         yield return (errorRate.Window > TimeSpan.Zero, _prefix + "ErrorRate:Window must be positive.");
         yield return (errorRate.MinimumRecords >= 1, _prefix + "ErrorRate:MinimumRecords must be at least 1.");
-        yield return (errorRate.CautionRatio > 0, _prefix + "ErrorRate:CautionRatio must be above 0 %.");
+        yield return (errorRate.WarningRatio > 0, _prefix + "ErrorRate:WarningRatio must be above 0 %.");
         yield return (
-            errorRate.WarningRatio >= errorRate.CautionRatio,
-            _prefix + "ErrorRate:WarningRatio must not be below the caution level.");
-        yield return (errorRate.WarningRatio <= 1, _prefix + "ErrorRate:WarningRatio must not be above 100 %.");
+            errorRate.CriticalRatio >= errorRate.WarningRatio,
+            _prefix + "ErrorRate:CriticalRatio must not be below the warning level.");
+        yield return (errorRate.CriticalRatio <= 1, _prefix + "ErrorRate:CriticalRatio must not be above 100 %.");
 
         var diskSpace = options.DiskSpace;
-        yield return (diskSpace.CautionRatio > 0, _prefix + "DiskSpace:CautionRatio must be above 0 %.");
+        yield return (diskSpace.WarningRatio > 0, _prefix + "DiskSpace:WarningRatio must be above 0 %.");
         yield return (
-            diskSpace.WarningRatio >= diskSpace.CautionRatio,
-            _prefix + "DiskSpace:WarningRatio must not be below the caution level.");
-        yield return (diskSpace.WarningRatio <= 1, _prefix + "DiskSpace:WarningRatio must not be above 100 %.");
+            diskSpace.CriticalRatio >= diskSpace.WarningRatio,
+            _prefix + "DiskSpace:CriticalRatio must not be below the warning level.");
+        yield return (diskSpace.CriticalRatio <= 1, _prefix + "DiskSpace:CriticalRatio must not be above 100 %.");
         yield return (
-            diskSpace.ClearMargin >= 0 && diskSpace.ClearMargin < diskSpace.CautionRatio,
-            _prefix + "DiskSpace:ClearMargin must be at least 0 and below the caution level.");
+            diskSpace.ClearMargin >= 0 && diskSpace.ClearMargin < diskSpace.WarningRatio,
+            _prefix + "DiskSpace:ClearMargin must be at least 0 and below the warning level.");
 
         var diskFilling = options.DiskFilling;
-        yield return (diskFilling.WarningDays > 0, _prefix + "DiskFilling:WarningDays must be above 0.");
+        yield return (diskFilling.CriticalDays > 0, _prefix + "DiskFilling:CriticalDays must be above 0.");
         yield return (
-            diskFilling.WarningDays <= diskFilling.CautionDays,
-            _prefix + "DiskFilling:WarningDays must not be more than the caution level.");
+            diskFilling.CriticalDays <= diskFilling.WarningDays,
+            _prefix + "DiskFilling:CriticalDays must not be more than the warning level.");
+        yield return (
+            diskFilling.WarningDays <= diskFilling.AdviceDays,
+            _prefix + "DiskFilling:WarningDays must not be more than the advice level.");
         yield return (diskFilling.ClearFactor >= 1, _prefix + "DiskFilling:ClearFactor must be 1 or more.");
 
         var certificate = options.CertificateExpiry;
         yield return (
-            certificate.WarningDays is >= 0 and <= 90,
-            _prefix + "CertificateExpiry:WarningDays must be between 0 and 90.");
+            certificate.CriticalDays is >= 0 and <= 90,
+            _prefix + "CertificateExpiry:CriticalDays must be between 0 and 90.");
         yield return (
-            certificate.CautionDays >= certificate.WarningDays && certificate.CautionDays <= 90,
-            _prefix + "CertificateExpiry:CautionDays must be at least the warning level and at most 90.");
+            certificate.WarningDays >= certificate.CriticalDays && certificate.WarningDays <= 90,
+            _prefix + "CertificateExpiry:WarningDays must be at least the critical level and at most 90.");
+        yield return (
+            certificate.AdviceDays >= certificate.WarningDays && certificate.AdviceDays <= 90,
+            _prefix + "CertificateExpiry:AdviceDays must be at least the warning level and at most 90.");
 
         var latency = options.Latency;
-        yield return (latency.CautionSeconds > 0, _prefix + "Latency:CautionSeconds must be above 0.");
+        yield return (latency.WarningSeconds > 0, _prefix + "Latency:WarningSeconds must be above 0.");
         yield return (
-            latency.WarningSeconds >= latency.CautionSeconds,
-            _prefix + "Latency:WarningSeconds must not be below the caution level.");
+            latency.CriticalSeconds >= latency.WarningSeconds,
+            _prefix + "Latency:CriticalSeconds must not be below the warning level.");
         yield return (
             latency.ClearFactor is > 0 and <= 1,
             _prefix + "Latency:ClearFactor must be above 0 and at most 100 %.");
@@ -71,93 +77,90 @@ public sealed class AlertingOptionsRules : OptionsRules<AlertingOptions>
 
         var restarts = options.ContainerRestarts;
         yield return (
-            restarts.CautionRestarts >= 1,
-            _prefix + "ContainerRestarts:CautionRestarts must be at least 1.");
+            restarts.WarningRestarts >= 1,
+            _prefix + "ContainerRestarts:WarningRestarts must be at least 1.");
         yield return (
-            restarts.WarningRestarts >= restarts.CautionRestarts,
-            _prefix + "ContainerRestarts:WarningRestarts must not be below the caution level.");
+            restarts.CriticalRestarts >= restarts.WarningRestarts,
+            _prefix + "ContainerRestarts:CriticalRestarts must not be below the warning level.");
 
         var memory = options.ContainerMemory;
-        yield return (memory.CautionRatio > 0, _prefix + "ContainerMemory:CautionRatio must be above 0 %.");
+        yield return (memory.WarningRatio > 0, _prefix + "ContainerMemory:WarningRatio must be above 0 %.");
         yield return (
-            memory.WarningRatio >= memory.CautionRatio,
-            _prefix + "ContainerMemory:WarningRatio must not be below the caution level.");
-        yield return (memory.WarningRatio <= 1, _prefix + "ContainerMemory:WarningRatio must not be above 100 %.");
+            memory.CriticalRatio >= memory.WarningRatio,
+            _prefix + "ContainerMemory:CriticalRatio must not be below the warning level.");
+        yield return (memory.CriticalRatio <= 1, _prefix + "ContainerMemory:CriticalRatio must not be above 100 %.");
         yield return (
-            memory.ClearMargin >= 0 && memory.ClearMargin < memory.CautionRatio,
-            _prefix + "ContainerMemory:ClearMargin must be at least 0 and below the caution level.");
+            memory.ClearMargin >= 0 && memory.ClearMargin < memory.WarningRatio,
+            _prefix + "ContainerMemory:ClearMargin must be at least 0 and below the warning level.");
 
         var blocking = options.DatabaseBlocking;
         yield return (
-            blocking.CautionSessions >= 1,
-            _prefix + "DatabaseBlocking:CautionSessions must be at least 1.");
+            blocking.WarningSessions >= 1,
+            _prefix + "DatabaseBlocking:WarningSessions must be at least 1.");
         yield return (
-            blocking.WarningSessions >= blocking.CautionSessions,
-            _prefix + "DatabaseBlocking:WarningSessions must not be below the caution level.");
+            blocking.CriticalSessions >= blocking.WarningSessions,
+            _prefix + "DatabaseBlocking:CriticalSessions must not be below the warning level.");
 
         var deadlocks = options.DatabaseDeadlocks;
         yield return (
-            deadlocks.CautionDeadlocks >= 1,
-            _prefix + "DatabaseDeadlocks:CautionDeadlocks must be at least 1.");
-        yield return (
-            deadlocks.WarningDeadlocks >= deadlocks.CautionDeadlocks,
-            _prefix + "DatabaseDeadlocks:WarningDeadlocks must not be below the caution level.");
+            deadlocks.WarningDeadlocks >= 1,
+            _prefix + "DatabaseDeadlocks:WarningDeadlocks must be at least 1.");
 
         var longQuery = options.DatabaseLongQuery;
         yield return (
-            longQuery.CautionMinutes > 0,
-            _prefix + "DatabaseLongQuery:CautionMinutes must be above 0.");
+            longQuery.AdviceMinutes > 0,
+            _prefix + "DatabaseLongQuery:AdviceMinutes must be above 0.");
         yield return (
-            longQuery.WarningMinutes >= longQuery.CautionMinutes,
-            _prefix + "DatabaseLongQuery:WarningMinutes must not be below the caution level.");
+            longQuery.WarningMinutes >= longQuery.AdviceMinutes,
+            _prefix + "DatabaseLongQuery:WarningMinutes must not be below the advice level.");
 
         var backupAge = options.DatabaseBackupAge;
         yield return (
-            backupAge.CautionHours > 0,
-            _prefix + "DatabaseBackupAge:CautionHours must be above 0.");
+            backupAge.WarningHours > 0,
+            _prefix + "DatabaseBackupAge:WarningHours must be above 0.");
         yield return (
-            backupAge.WarningHours >= backupAge.CautionHours,
-            _prefix + "DatabaseBackupAge:WarningHours must not be below the caution level.");
+            backupAge.CriticalHours >= backupAge.WarningHours,
+            _prefix + "DatabaseBackupAge:CriticalHours must not be below the warning level.");
 
         var connections = options.DatabaseConnections;
         yield return (
-            connections.CautionRatio > 0,
-            _prefix + "DatabaseConnections:CautionRatio must be above 0 %.");
+            connections.WarningRatio > 0,
+            _prefix + "DatabaseConnections:WarningRatio must be above 0 %.");
         yield return (
-            connections.WarningRatio >= connections.CautionRatio,
-            _prefix + "DatabaseConnections:WarningRatio must not be below the caution level.");
+            connections.CriticalRatio >= connections.WarningRatio,
+            _prefix + "DatabaseConnections:CriticalRatio must not be below the warning level.");
         yield return (
-            connections.WarningRatio <= 1,
-            _prefix + "DatabaseConnections:WarningRatio must not be above 100 %.");
+            connections.CriticalRatio <= 1,
+            _prefix + "DatabaseConnections:CriticalRatio must not be above 100 %.");
         yield return (
-            connections.ClearMargin >= 0 && connections.ClearMargin < connections.CautionRatio,
-            _prefix + "DatabaseConnections:ClearMargin must be at least 0 and below the caution level.");
+            connections.ClearMargin >= 0 && connections.ClearMargin < connections.WarningRatio,
+            _prefix + "DatabaseConnections:ClearMargin must be at least 0 and below the warning level.");
 
         var wraparound = options.DatabaseWraparound;
         yield return (
-            wraparound.CautionRatio > 0,
-            _prefix + "DatabaseWraparound:CautionRatio must be above 0 %.");
+            wraparound.WarningRatio > 0,
+            _prefix + "DatabaseWraparound:WarningRatio must be above 0 %.");
         yield return (
-            wraparound.WarningRatio >= wraparound.CautionRatio,
-            _prefix + "DatabaseWraparound:WarningRatio must not be below the caution level.");
+            wraparound.CriticalRatio >= wraparound.WarningRatio,
+            _prefix + "DatabaseWraparound:CriticalRatio must not be below the warning level.");
         yield return (
-            wraparound.WarningRatio <= 1,
-            _prefix + "DatabaseWraparound:WarningRatio must not be above 100 %.");
+            wraparound.CriticalRatio <= 1,
+            _prefix + "DatabaseWraparound:CriticalRatio must not be above 100 %.");
         yield return (
-            wraparound.ClearRatio >= 0 && wraparound.ClearRatio <= wraparound.CautionRatio,
-            _prefix + "DatabaseWraparound:ClearRatio must be at least 0 and not above the caution level.");
+            wraparound.ClearRatio >= 0 && wraparound.ClearRatio <= wraparound.WarningRatio,
+            _prefix + "DatabaseWraparound:ClearRatio must be at least 0 and not above the warning level.");
 
         foreach (var rule in RuleCatalog.All)
         {
-            var (caution, warning) = RuleCatalog.Levels(rule, options);
+            var (warning, critical) = RuleCatalog.Levels(rule, options);
             var key = $"{_prefix}{RuleCatalog.Section}:{rule.Setting}";
 
-            yield return (warning >= 0 && caution is null or >= 0, key + " levels must not be below 0.");
+            yield return (critical >= 0 && warning is null or >= 0, key + " levels must not be below 0.");
             yield return (
-                caution is null || (rule.LowerIsWorse ? warning <= caution : warning >= caution),
+                warning is null || (rule.LowerIsWorse ? critical <= warning : critical >= warning),
                 key + (rule.LowerIsWorse
-                    ? ":Warning must not be above the caution level."
-                    : ":Warning must not be below the caution level."));
+                    ? ":Critical must not be above the warning level."
+                    : ":Critical must not be below the warning level."));
         }
 
         yield return (

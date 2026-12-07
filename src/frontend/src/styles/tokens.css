@@ -33,6 +33,9 @@
   --warning-bg: rgba(199, 128, 0, 0.12);
   --warning-fg: #8a5a00;
   --info-fg: #2f6fd6;
+  /* Advice, the blue alert level (ADR 0061): a recommendation, never sent. */
+  --advice-fg: #2f6fd6;
+  --advice-bg: rgba(47, 111, 214, 0.1);
   --debug-fg: #5f6a8a;
   --ok-bg: rgba(31, 157, 99, 0.12);
   --ok-fg: #176b45;
@@ -42,7 +45,7 @@
   --metric-teal: #0f8f8a;
   --metric-pink: #c2417a;
   /* The sidebar (VEY-26): a solid panel for menus and the drawer, and one colour per screen, as r, g, b, kept clear of
-     the warning red and caution amber. */
+     the critical red, warning amber, and advice blue. */
   --popover: #ffffff;
   --nav-home: 61, 99, 214;
   --nav-logs: 14, 132, 158;
@@ -116,6 +119,8 @@
     --warning-bg: rgba(255, 182, 39, 0.16);
     --warning-fg: #ffc555;
     --info-fg: #9fc2ff;
+    --advice-fg: #9fc2ff;
+    --advice-bg: rgba(127, 178, 255, 0.16);
     --debug-fg: #9aa3bd;
     --ok-bg: rgba(91, 214, 154, 0.14);
     --ok-fg: #8ee8b9;
@@ -162,6 +167,8 @@
   --warning-bg: rgba(255, 182, 39, 0.16);
   --warning-fg: #ffc555;
   --info-fg: #9fc2ff;
+  --advice-fg: #9fc2ff;
+  --advice-bg: rgba(127, 178, 255, 0.16);
   --debug-fg: #9aa3bd;
   --ok-bg: rgba(91, 214, 154, 0.14);
   --ok-fg: #8ee8b9;

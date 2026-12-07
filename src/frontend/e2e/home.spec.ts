@@ -28,7 +28,7 @@ test.describe("Forecast home", () => {
     await expect(title).toBeVisible();
     await expect(pane).toBeVisible();
     await expect(page.getByRole("link", { name: "Alerts", exact: true })).toHaveAccessibleDescription(
-      "1 warning, 1 caution",
+      "1 critical, 1 warning",
     );
     expect(await scrollsSideways(page)).toBe(false);
 

@@ -140,14 +140,21 @@ see everything.
 | `GET /api/v1/logs/summary` | Viewer | Counts records over time, per level, and per service |
 | `GET /api/v1/logs/parse` | Viewer | The terms of a log query and their places in the text |
 | `GET /api/v1/logs/count` | Viewer | How many records match, the total of the histogram, for Explore's Logs tab |
+| `GET /api/v1/logs/line` | Viewer | What an opened line's error means, the deadlock it lost, and how often lines like it came |
 | `GET /api/v1/explore/parse` | Viewer | Explore's query: its terms, and for each signal the terms it cannot use and why |
 | `GET /api/v1/logs/export` | Viewer | Every matching record as an NDJSON or CSV file |
 | `GET /api/v1/logs/stream` | Viewer | New log records as they are written, as server-sent events |
+| `GET /api/v1/logs/suggestions` | Viewer | Property names, or one property's recent values, for the query bar |
 | `GET /api/v1/code` | Viewer | The lines around a stack frame, read from the service's repository |
 | `GET /api/v1/code-sources` | Viewer | The repositories behind services' stack traces, without tokens |
 | `POST /api/v1/code-sources` | Admin | Adds a code source |
 | `PUT /api/v1/code-sources/{id}` | Admin | Changes a code source; a token left out stays |
 | `DELETE /api/v1/code-sources/{id}` | Admin | Removes a code source |
+| `GET /api/v1/log-properties` | Viewer | The indexed properties, pinned and chosen by Veyra, each with why, the days indexed, the room taken, and recent use; `candidates` next in line; `forbidden`; `budget`; `most` (10) |
+| `POST /api/v1/log-properties` | Admin | Pins a property: `{"name": "Elapsed", "kind": "Number"}`; one chosen by Veyra becomes pinned; `409` when pinned already or 10 are |
+| `DELETE /api/v1/log-properties?name=` | Admin | Unpins a property; its indexes are dropped, and Veyra builds them again only once queries ask for it |
+| `POST /api/v1/log-properties/forbidden` | Admin | Forbids a property: `{"name": "user.email"}`; its indexes are dropped and never built again; `409` when forbidden already |
+| `DELETE /api/v1/log-properties/forbidden?name=` | Admin | Allows a forbidden property again |
 | `GET /api/v1/live` | Viewer | Events per second and a refresh tick, as server-sent events |
 | `GET /api/v1/search` | Viewer | Services, hosts, databases, operations, and log records that match a text |
 | `GET /api/v1/traces` | Viewer | Lists traces by their root spans, newest or worst first, a page at a time |
@@ -345,8 +352,11 @@ parameters. It is the same for `GET /api/v1/logs`, `/logs/summary`, `/logs/count
 `/logs/stream`. Traces read it too, for the terms they can use: see `GET /api/v1/traces` and
 `GET /api/v1/explore/parse`.
 
-- **Terms.** Terms are joined by `AND`, or by a space, which means the same. `AND` is upper case; `and` is a word.
-  There is no `OR` or `NOT` yet: either is an error, so no query quietly means something else.
+- **Terms.** Terms are joined by `AND`, or by a space, which means the same, and by `OR` (ADR 0060). `AND` binds
+  closer than `OR`, so `a b OR c` is `(a AND b) OR c`. Brackets group: `service:orders (timeout OR deadlock)`.
+  `NOT term`, or `-term`, leaves out what the term matches; a record without the field passes the `NOT`. `AND`,
+  `OR`, and `NOT` are upper case; in lower case they are words. At most 2,000 characters, 64 terms, and 8 levels of
+  brackets.
 - **Words.** A bare word, or a "quoted phrase", is matched against the message, ignoring case; a record needs every
   one. A phrase with a space in it must appear as written; its words also count as words, so the word index finds it.
 - **Fields.** `field:value`, or `level>=value`. Field names are any case. A value with spaces is quoted:
@@ -367,6 +377,57 @@ parameters. It is the same for `GET /api/v1/logs`, `/logs/summary`, `/logs/count
 
 Levels are `trace`, `debug`, `info` or `information`, `warn` or `warning`, `err` or `error`, `fatal` or `critical`,
 and `unspecified`, in any case.
+
+**Operators** (ADR 0060). `=` means `:`.
+
+| Written | Meaning | On |
+| --- | --- | --- |
+| `field!=value` | not this value; a record without the field passes | every field but words |
+| `field>v`, `>=`, `<`, `<=` | compared: a level by how bad it is; a number as a number; other text by its characters | `level` and attributes |
+| `field:pay*` | a wildcard: `*` is any run of characters, as many as wanted; a quoted `*` is a star | `service`, `env`, `host`, attributes, and words |
+| `field in [a, b]` | any of the values | every field but words and `stack` |
+| `has:key` | the record has the attribute, whatever its value | attributes |
+
+A number is digits with an optional sign, point, and exponent of at most two digits, such as `2000`, `-1.5`, or
+`1e3`; at most 32 characters. An attribute whose value is not a number never passes a comparison with one. A
+wildcard word matches any one word of the message: `time*` finds `timeout`. Wildcards are not taken on `trace`,
+`span`, and `stack`.
+
+**Fast or refused.** Words, fields, attribute values, `in`, and `has:` are found through indexes or the counts. `NOT`,
+`!=`, wildcards, and comparisons on attributes are tested on each record the other terms found. Before a query runs,
+the server bounds how many records those are, exactly from the counts where it can and otherwise from PostgreSQL's
+estimate. A query over `Veyra:Query:MaxCheckedRecords` (150,000 by default; Settings, Advanced, Log queries) is
+answered `422` with hints instead of running slowly:
+
+```json
+{
+  "title": "This query would check 1,440,000 records one by one; the most is 150,000.",
+  "status": 422,
+  "hints": [
+    "Narrow the range to the last 2 hours.",
+    "Add a service, such as service:orders.",
+    "Ask an Admin to index the property Elapsed on Settings → Logs."
+  ],
+  "checkedRecords": 1440000,
+  "limit": 150000,
+  "rangeSeconds": 7200
+}
+```
+
+`rangeSeconds` is the longest range, ending where the query's ends, that would fit, or `null`. A query with `OR`,
+`NOT`, or the operators above also stops after 2 seconds, answered `422`; that only happens when the estimate was
+wrong, and the server logs it.
+
+**Indexed properties.** Veyra indexes the log attributes that queries compare or match by a prefix, up to the budget
+`Storage:IndexedLogProperties` (5 by default, at most 10), each as text or as a number (ADR 0063). It chooses once an
+hour from the queries people ran: a property qualifies when queries asked for it on 2 of the last 7 days, or 3 were
+refused in one day. An Admin may pin a property, which counts first, or forbid one on Settings → Logs
+(`/api/v1/log-properties`). Each day of logs then gets an index on the property and the time, built in the background
+newest day first. On a range whose every day has the index, a text property serves equality, `in`, prefixes such as
+`Tenant:ac*`, and comparisons with text, and a number property serves comparisons with a number, such as
+`Elapsed>2000`; such terms are then found through the index and not tested record by record. A wildcard that starts
+with `*`, `!=`, and `NOT` are still tested on each record. A refused query's hint says where each of its properties
+stands: being indexed, indexed as the other kind, next in line, forbidden, or when Veyra would index it.
 
 **ANDed with the parameters.** A field given both ways keeps only the values both allow: `service=orders` with
 `q=service:payments` matches nothing, `level>=` and `severity` keep the worse of the two, and words are added to
@@ -412,10 +473,66 @@ That is `service:"Orders API" AND level>=warn http.route:/pay "timed out"`.
 
 - `field` is `text` for a word or phrase, else `service`, `environment`, `host`, `level`, `trace`, `span`, or
   `attribute`. `env:` answers `environment`.
-- `op` is `:` or `>=`; `null` for a word or phrase. `key` is the attribute's key, `null` for other terms.
+- `op` is `:`, `!=`, `>`, `>=`, `<`, `<=`, `in`, or `has`; `null` for a word or phrase. `key` is the attribute's
+  key, `null` for other terms.
 - `value` is without its quotes and escapes. `start` and `end` are UTF-16 offsets in `q`, `end` exclusive, so
-  `q.slice(start, end)` is the term as written, quotes included. `AND` is not a term.
+  `q.slice(start, end)` is the term as written, quotes included. `AND`, `OR`, `NOT`, and brackets are not terms.
+- `values` holds the values of an `in [...]` list; `wildcard` is `true` when the value has a `*` that matches;
+  `negated` is `true` under a `NOT` or `-`; `alternative` is `true` inside an `OR`.
+- `tree` is the query's shape (ADR 0060): nodes of `kind` `and`, `or`, `not`, or `term`, each with `start` and
+  `end`; `operands` for the first three, and `term`, the index of the term in `terms`, for a term. `plain` is `true`
+  when every term is joined by `AND` without the operators above, as traces and metrics need.
 - An empty `q` has no terms. One that does not parse is `400`, as above.
+
+## Suggestions for the query: `GET /api/v1/logs/suggestions`
+
+What the query bar may complete (ADR 0060): without `property`, the names of the properties the records carried, most
+records first; with `property`, that property's recent values, the most recently seen first. `prefix` keeps those that
+start with it, ignoring case; `from`, `to`, `service`, and `environment` are those of `GET /api/v1/logs`. At most 20
+are answered, from the property catalog, never from the records, so it answers within 30 ms. It reads the newest 24
+hours of the range, kept to the person's environments and blocks (ADR 0047), and leaves out a property their teams
+hide, with its values.
+
+```json
+{ "items": [{ "text": "Tenant", "records": 48210 }, { "text": "TraceLevel", "records": 112 }] }
+```
+
+A value has `"records": null`: only names are counted.
+
+## An opened line: `GET /api/v1/logs/line`
+
+Takes the line's `at` (its timestamp, as a page gave it) and `id`, and answers what Veyra knows about it beyond what
+it carries (ADR 0062). A line the person may not see is `404`. Each part is `null` when Veyra could not read it, and
+both are `null` for a person whose teams hide message bodies:
+
+```json
+{
+  "diagnosis": {
+    "id": "sqlserver-deadlock-victim",
+    "headline": "SQL Server chose this request as a deadlock victim.",
+    "meaning": "Session 55 and another session each held a lock the other needed. …",
+    "fix": ["Retry the transaction when it fails with error 1205; …", "…"],
+    "session": 55,
+    "deadlock": { "engine": "microsoft.sql_server", "server": "VPOWER-SQL", "deadlock": { "key": "…", "…": "…" } }
+  },
+  "history": {
+    "query": "service:vpower2-api env:production \"Controlling board data failed (Uid:\"",
+    "hours": [{ "at": "2026-12-05T16:00:00+00:00", "count": 0 }],
+    "days": [{ "at": "2026-11-23T00:00:00+00:00", "count": 0 }],
+    "firstSeen": "2026-12-04T09:12:31.204+00:00",
+    "firstVersion": "2.3.1",
+    "version": "2.3.1"
+  }
+}
+```
+
+- `diagnosis` comes from Veyra's catalogue of known errors, matched on `exception.type`, `exception.message`, and the
+  message, in English and German. `deadlock` is the deadlock whose victim was `session`, on a SQL Server of the line's
+  environment within ten seconds of it, shaped as the Blocking area's; `null` without the Databases area or that
+  server. Its statements are masked for a person whose teams hide SQL text.
+- `history` counts the service's lines holding the message's fixed parts (`query`): `hours` are the 24 up to the
+  line's own, `days` the last 14, oldest first. `firstSeen` is the first of them in those days, `firstVersion` its
+  `service.version`, and `version` the line's. It is `null` when the message has no fixed part.
 
 ## Explore's query: `GET /api/v1/explore/parse`
 
@@ -586,7 +703,7 @@ applies to the next stream that opens. `400` when an `attribute` is not `key:val
 {
   "query": "pay",
   "services": {
-    "items": [{ "kind": "service", "name": "Payments.API", "health": "Caution", "detail": "742 ms p95" }],
+    "items": [{ "kind": "service", "name": "Payments.API", "health": "Warning", "detail": "742 ms p95" }],
     "partial": false
   },
   "hosts": {
@@ -618,8 +735,8 @@ applies to the next stream that opens. `400` when an `attribute` is not `key:val
   window; databases named by their servers' metrics; operations from the root spans of the window.
 - **Ranking.** Names that are the text come first, then names that start with it, then names that hold it, each by
   name, ignoring case. `%` and `_` are matched literally.
-- **Health** comes from the open alerts (ADR 0007), as on the home: `Ok`, `Caution`, or `Warning`; `null` when the
-  group ran out of time before the alerts were read.
+- **Health** comes from the open alerts (ADR 0007), as on the home: `Ok`, `Warning`, or `Critical`; advice leaves it
+  `Ok`, and it is `null` when the group ran out of time before the alerts were read.
 - **Detail.** A service's request latency at the 95th percentile over the last five minutes, else its log records in
   the window; a host's fullest disk; a container's memory in use of its limit; a server's databases; a database's
   size; an operation's traces and failures in the window. `null` when there is none.
@@ -895,12 +1012,13 @@ hosts the metrics name, and the open alerts. Takes `from` and `to` (the last hou
 - `nodes`: `id` (`kind:environment:name`), `kind` (`service`, `database`, `external`, `host`, `container`, `agent`,
   `check`), `name`, `environment`,
   `host`, `column` (`entry`, `services`, `data`) and `row`, as the server lays the map out, `label` (Service,
-  PostgreSQL, SQL Server, HTTP host, Queue, Veyra agent, Declared), `state` and `alerts` from the open alerts,
+  PostgreSQL, SQL Server, HTTP host, Queue, Veyra agent, Declared), `state` (`ok`, `warning`, `critical`) and
+  `alerts` from the open Warning and Critical alerts (advice counts on neither),
   `callsPerSecond`, `errorRatio`, and `p95Ms` of its incoming calls, `href`, its screen, and from the catalog its
   `system`, `criticality`, `pinned` (`x`, `y`), `size` (`width`, `height`, or `null` for the card's own size), and
   `declared` (only a declared edge names it). An uptime check shown
   on the map (ADR 0049) has `check`, its state (`up`, `down`, `waiting`, `paused`); a down check's `state` is
-  `warning`. `check` is `null` for every other block.
+  `critical`. `check` is `null` for every other block.
 - `edges`: `from` depends on `to`, with `kind` (`calls`, `reads`, `writes`, `runs-on`, `feeds`, and `watches` from an
   uptime check to the service it watches, ADR 0051),
   `callsPerSecond` (`null` without calls), `errorRatio`, `p95Ms`, `health` (`ok`, `degraded` from 1 % errors,
@@ -909,7 +1027,7 @@ hosts the metrics name, and the open alerts. Takes `from` and `to` (the last hou
   edge's `criticality` and `note`.
 - `groups`: one per host (`kind` `host`), one per system (`kind` `system`, with its `criticality`), and one per
   environment (`kind` `environment`, `id` `environment:<name>`), each with the `nodeIds` in it and their health:
-  `warnings`, `cautions`, and `calm`. A host also has its own `state` (`ok`, `caution`, `warning`) and `alerts`
+  `criticals`, `warnings`, and `calm`. A host also has its own `state` (`ok`, `warning`, `critical`) and `alerts`
   from the alerts open on the host itself; a host with an alert but no block on it has a group with no `nodeIds`.
 - `hidden`: the blocks someone hid (`id`, `name`, `label`), left out of `nodes` and `edges`.
 - `mayEdit`: whether the person may edit the topology (Editors and Admins).
@@ -940,7 +1058,7 @@ or `environment`; another value answers `400`.
 - `districts`: the groups of the grouping in their order, then `none` ("No system", "No host", "No environment") when
   a block is in no group, then `outside`. Each has `id`, `kind`, `name`, its plot (`x`, `y`, `width`, `depth`):
   two plots to a row, three lots wide, a row of lots deeper for every three blocks. It also has `street`, the `y` of
-  the street in front of its row (`null` for the outside), `warnings`, `cautions`, `calm`, a host's own `state`, and
+  the street in front of its row (`null` for the outside), `criticals`, `warnings`, `calm`, a host's own `state`, and
   a system's `criticality`. A host with an alert of its own is a district even with no block on it.
 - `buildings`: one per block, `nodeId`, `name`, `kind`, `district`, `lot` (from 0, three to a row), the lot's corner
   (`x`, `y`; a lot is two tiles square), `floors` (2 to 8, from its calls per second on a log scale), `lit` (0.15 to
@@ -992,7 +1110,7 @@ It covers every environment, so a person who does not see every environment is a
 - `writers`: `count` and `maxBatch`.
 - `storage`: `database` and its `usedBytes` (read at most once a minute), and `stores` for logs, metrics, and
   traces with `usedBytes`, `retentionDays`, and `detail`.
-- `consumers`: `liveStreams` open now, `openAlerts` and `openWarnings`, `evaluationSeconds`, and
+- `consumers`: `liveStreams` open now, `openAlerts` and `openCriticals`, `evaluationSeconds`, and
   `pendingNotifications` and `retryingNotifications` in the outbox.
 - `work`: Veyra's background work, each with `id`, `name`, `schedule`, `lastRunAt`, `detail`, and `state`
   (`caution` after a failed run or two intervals overdue, `unknown` before the first run), and
@@ -1014,10 +1132,10 @@ environment is built at most once every 5 seconds and shared by everyone who ask
   "at": "2026-11-07T07:34:12Z",
   "environments": [{ "name": "production", "condition": "Storm", "errorRatio": 0.058 }],
   "condition": { "kind": "Storm", "over": "Services", "errorRatio": 0.058 },
-  "counts": { "warning": 1, "caution": 1, "ok": 6, "unknown": 0 },
+  "counts": { "critical": 1, "warning": 1, "ok": 6, "unknown": 0 },
   "alerts": [{ "n": 1, "id": "…", "block": "service:production/payments-gateway", "service": "payments-gateway",
                "kind": "service", "name": "payments-gateway", "part": null,
-               "environment": "production", "rule": "error-rate", "severity": "Warning", "value": 0.216,
+               "environment": "production", "rule": "error-rate", "severity": "Critical", "value": 0.216,
                "peak": 0.24, "threshold": 0.05, "windowSeconds": 300, "since": "2026-11-07T06:58:00Z",
                "resolvedAt": null }],
   "resolved": [],
@@ -1035,25 +1153,26 @@ environment is built at most once every 5 seconds and shared by everyone who ask
                "retentionDays": 30, "daysUntilBudget": 17, "reachesBudget": true },
   "estate": {
     "services": [{ "id": "service:production/billing-worker", "name": "billing-worker", "…": "…" }],
-    "servicesWorstFirst": [{ "id": "service:production/payments-gateway", "health": "Warning", "…": "…" }],
-    "serviceCounts": { "warning": 1, "caution": 1, "ok": 6, "unknown": 0 },
+    "servicesWorstFirst": [{ "id": "service:production/payments-gateway", "health": "Critical", "…": "…" }],
+    "serviceCounts": { "critical": 1, "warning": 1, "ok": 6, "unknown": 0 },
     "hosts": [{ "name": "web-01", "health": "Ok", "filling": true,
                 "disk": { "host": "web-01", "mountpoint": "/", "ratio": 0.81, "daysUntilFull": 23 } }],
-    "hostCounts": { "warning": 0, "caution": 0, "ok": 2, "unknown": 0 },
+    "hostCounts": { "critical": 0, "warning": 0, "ok": 2, "unknown": 0 },
     "databases": [],
-    "databaseCounts": { "warning": 0, "caution": 0, "ok": 0, "unknown": 0 },
+    "databaseCounts": { "critical": 0, "warning": 0, "ok": 0, "unknown": 0 },
     "diskOutlook": { "filling": [{ "host": "web-01", "mountpoint": "/", "ratio": 0.81, "daysUntilFull": 23 }],
                      "hosts": 2, "allAlerted": false },
-    "alertCounts": { "warnings": 1, "cautions": 1 }
+    "alertCounts": { "criticals": 1, "warnings": 1 }
   }
 }
 ```
 
-- `condition.kind` is `Clear` without open alerts, `Showers` with cautions only, and `Storm` with any warning.
+- `condition.kind` is `Clear` without open alerts, `Showers` with warnings only, and `Storm` with any critical alert.
+  Advice is left out of the whole snapshot: it never counts against health (ADR 0061).
   `over` is the group of alert 1; until groupings exist every service is in `Services` and every host in `Hosts`.
 - `errorRatio`, `metrics`, and each block's `records` and `errors` cover the last five minutes. A ratio is `null`
   when there were no records.
-- `alerts` are the open alerts, numbered from 1: warnings first, then the oldest first. `resolved` holds the alerts
+- `alerts` are the open alerts, numbered from 1: critical first, then the oldest first. `resolved` holds the alerts
   resolved in the last 24 hours, newest first, with `n` set to `null`. `kind`, `name`, and `part` say what an alert
   is about (ADR 0012): a `service`, or a `host` and the mount point of one of its disks. `service` is the service
   name for service alerts and `null` for host alerts. `value`, `peak`, and `threshold` are in the rule's unit; see
@@ -1077,7 +1196,7 @@ environment is built at most once every 5 seconds and shared by everyone who ask
 - `hourly.records` and `hourly.errors` add up the observed hours; `hourly.averageRecords` is the average of the hours
   past, without the one still filling, which scales the expected hours (VEY-68).
 - `estate` is what the dashboards draw of the estate, worked out on the server so the browser only lays it out
-  (VEY-68). `services` are by name and `servicesWorstFirst` the same services, warnings first, then cautions, for a
+  (VEY-68). `services` are by name and `servicesWorstFirst` the same services, critical first, then warning, for a
   home with room for only some. `hosts` are the hosts with a host block or disks, by name; each draws the disk that
   fills soonest within 30 days (`filling`) or else its fullest. `databases` are the database servers with an open
   alert. The counts are per health. `diskOutlook.filling` holds the disks that fill within 30 days and have no open
@@ -1488,9 +1607,9 @@ server sent neither backups nor backup ages. Days are UTC.
 - **`grid`**: the 7 `days` up to the day of `to`, and each of the `databases` with one `cells` entry per day: `full`
   and `differential` (whether one finished) and `log` (how many).
 - **`freshness`**, the worst first: each database's `fullAgeSeconds`, `diffAgeSeconds`, `logAgeSeconds` (`null` in
-  simple recovery), `recoveryModel`, `state`, and `policy`, a sentence such as "Full backup within 26 h, warning after
-  50 h; log backup within 1 h, warning after 4 h". The `state` uses the backup rules' thresholds as saved on Settings,
-  so it agrees with the alerts: `warning` or `caution` when a threshold is passed, or when a database never had a full
+  simple recovery), `recoveryModel`, `state`, and `policy`, a sentence such as "Full backup within 26 h, critical after
+  50 h; log backup within 1 h, critical after 4 h". The `state` uses the backup rules' thresholds as saved on Settings,
+  so it agrees with the alerts: `critical` or `warning` when a threshold is passed, or when a database never had a full
   backup; `ok`; or `ignored` when no rule judges it, such as a database the backup-age rule ignores on purpose.
 
 tempdb is never listed. Without `system=true` the server's own databases are left out of every part.
@@ -1550,14 +1669,15 @@ Every list takes:
 | --- | --- | --- |
 | `environment` | all | One environment. Services must name it; hosts, containers, and database servers that name none belong to every one |
 | `range`, `from`, `to` | `6h` | The window of the figures, as for the metrics endpoints; `400` beyond 31 days |
-| `health` | all | `ok`, `caution`, `warning`, `unknown`, or `silent`; repeat it or separate with commas for several |
+| `health` | all | `ok`, `warning`, `critical`, `unknown`, or `silent`; repeat it or separate with commas for several |
 | `search` | none | Text the name must hold, in any case (for a database server, its server) |
 | `sort` | `worst` | `worst` or `name`; any other value is `400` |
 | `cursor` | none | The `next` of the previous page, with the same filters; one Veyra did not issue is `400` |
 | `limit` | 50 | Items per page, 1 to `Veyra:Query:MaxPageSize` |
 
-- **Health** is `Ok`, `Caution`, `Warning`, or `Unknown`, from the open alerts only (ADR 0007); `silent` is apart.
-- **Worst first** is warning, caution, silent, unknown, healthy, then by name. A silent item with an open alert
+- **Health** is `Ok`, `Warning`, `Critical`, or `Unknown`, from the open alerts only (ADR 0007); advice leaves it
+  `Ok` (ADR 0061), and `silent` is apart.
+- **Worst first** is critical, warning, silent, unknown, healthy, then by name. A silent item with an open alert
   ranks by its alert.
 - **The header** counts every item the filters keep, not only the page. `total` is the same count.
 - **Changes** compare the window with the period of the same length just before it, in the same read: a rate or an
@@ -1570,10 +1690,10 @@ Every list takes:
 Takes `host` too: only services whose resources name that `host.name`.
 
 ```json
-{ "header": { "total": 12, "healthy": 10, "warning": 1, "caution": 1, "silent": 1,
+{ "header": { "total": 12, "healthy": 10, "critical": 1, "warning": 1, "silent": 1,
               "requests": 1240000, "requestsChange": 0.12, "errorRatio": 0.0038, "errorRatioChange": 0.0012,
               "p95Seconds": 0.214, "p95Change": 0.0, "instances": 28, "hosts": 9 },
-  "items": [ { "name": "CustomerSync", "environment": "production", "health": "Warning", "silent": false,
+  "items": [ { "name": "CustomerSync", "environment": "production", "health": "Critical", "silent": false,
                "requestsPerMinute": 680, "p95Seconds": 0.108, "errorRatio": 0.084, "instances": 3,
                "hosts": ["docker-02"], "lastSeenAt": "2026-11-26T11:59:02Z", "requests": [652.5, 680.1] } ],
   "total": 12, "next": null }
@@ -1598,7 +1718,7 @@ Takes `kind` (`host` or `container`) and `state` (`online` or `silent`) too.
               "cpuBusiest": { "name": "payments-5c2", "ratio": 0.71 }, "memoryAverage": 0.58,
               "memoryFullest": { "name": "payments-5c2", "ratio": 0.82 },
               "disksFilling": 1, "disksFillingFirst": { "host": "sql-01", "mount": "D:", "hoursLeft": 38 } },
-  "items": [ { "name": "sql-01", "kind": "host", "os": "Windows", "parent": null, "health": "Warning",
+  "items": [ { "name": "sql-01", "kind": "host", "os": "Windows", "parent": null, "health": "Critical",
                "silent": false, "cpuRatio": 0.24, "memoryRatio": 0.51, "fullestDiskRatio": 0.89,
                "runs": ["SQL-PROD-01"], "runsCount": 1, "lastSeenAt": "2026-11-26T11:59:40Z" } ],
   "total": 18, "next": null }
@@ -1623,7 +1743,7 @@ own databases, such as master or postgres, are counted.
               "lateBackups": 1, "lateBackupFirst": { "server": "SQL-PROD-01", "database": "Reporting" },
               "blockingChains": 3, "blockingServer": "SQL-PROD-01" },
   "items": [ { "engine": "microsoft.sql_server", "server": "SQL-PROD-01", "version": "SQL Server 2022 CU14",
-               "health": "Caution", "silent": false, "databases": 13, "sizeBytes": 6.4e11,
+               "health": "Warning", "silent": false, "databases": 13, "sizeBytes": 6.4e11,
                "growthBytesPerDay": 2.1e9, "lastFullBackupAgeSeconds": 21600, "lateBackups": 1,
                "blockingChains": 3, "cpuRatio": 0.28 } ],
   "total": 6, "next": null }
@@ -1632,7 +1752,7 @@ own databases, such as master or postgres, are counted.
 - `sizeBytes` adds up the databases' files at the end of the window; `growthBytesPerDay` their growth at the pace of
   the last day. The header's `dataBytes` and `growthBytes` (per day) add up the servers'; `null` when none reports.
 - `lastFullBackupAgeSeconds` is the longest any database, tempdb aside, has gone without a full backup;
-  `lateBackups` counts those without one within 26 hours, as the backup-age rule's default caution. PostgreSQL's
+  `lateBackups` counts those without one within 26 hours, as the backup-age rule's default warning. PostgreSQL's
   receiver sends no backups, so both are `null` for it. `lateBackupFirst` is the late database that has gone longest.
 - `blockingChains` counts the head blockers in the server's newest live read (ADR 0020) of the window's last minute;
   `null` without such a read, as for PostgreSQL or a server the agent does not read live.
@@ -1680,10 +1800,10 @@ Inventory's list: every thing the person sees, of every kind together, worst fir
       "label": "SQL-01",
       "detail": "microsoft.sql_server",
       "environment": null,
-      "health": "Warning",
+      "health": "Critical",
       "silent": false,
+      "criticals": 1,
       "warnings": 1,
-      "cautions": 1,
       "rule": "db-backup-age",
       "area": "backups",
       "lastSeen": "2026-12-03T11:59:00+00:00"
@@ -1693,9 +1813,10 @@ Inventory's list: every thing the person sees, of every kind together, worst fir
 }
 ```
 
-- The order is the resource lists': warnings, cautions, silent things, then the rest, by name within each. Health
-  comes from open alerts, matched as on the thing's summary and its pin, so the three agree.
-- `kind` is one of the kinds above; `health` takes `warning`, `caution`, `ok`, and `silent`, as the resource
+- The order is the resource lists': critical, warning, silent things, then the rest, by name within each. Health
+  comes from open alerts, matched as on the thing's summary and its pin, so the three agree: `Critical`, `Warning`,
+  or `Ok`, where advice never counts (ADR 0061). `criticals` and `warnings` count its open alerts at those levels.
+- `kind` is one of the kinds above; `health` takes `critical`, `warning`, `ok`, and `silent`, as the resource
   lists do. `search` matches the name a person knows the thing by, in any case.
 - `counts` counts each kind under the other filters, for the kind chips; `null` for a kind whose area the person may
   not view. Those kinds are never listed.
@@ -1715,21 +1836,23 @@ Takes `name` and `environment`. A job's or check's name holds its environment, s
   "kind": "database",
   "name": "microsoft.sql_server SQL-01",
   "environment": "production",
-  "health": "Warning",
+  "health": "Critical",
+  "criticals": 1,
   "warnings": 1,
-  "cautions": 1,
   "areas": [
-    { "area": "now", "health": "Warning", "alerts": 2 },
-    { "area": "backups", "health": "Warning", "alerts": 1 },
-    { "area": "storage", "health": "Caution", "alerts": 1 },
+    { "area": "now", "health": "Critical", "alerts": 2 },
+    { "area": "backups", "health": "Critical", "alerts": 1 },
+    { "area": "storage", "health": "Warning", "alerts": 1 },
     { "area": "live", "health": "Ok", "alerts": 0 }
   ]
 }
 ```
 
-- `health` is `Warning`, `Caution`, or `Ok`: the worst open alert's.
-- `areas` holds every area of the kind. `now` comes first, with the thing's health and all its alerts; the rest
-  follow worst first, and alike ones keep the kind's order:
+- `health` is `Critical`, `Warning`, or `Ok`: the worst open alert's, where advice never counts (ADR 0061).
+  `criticals` and `warnings` count the open alerts at those levels.
+- `areas` holds every area of the kind. `now` comes first, with the worst of all the thing's open alerts and their
+  number; the rest follow worst first, and alike ones keep the kind's order. An area's `health` is `Critical`,
+  `Warning`, `Advice`, or `Ok`: advice lights its area's dot blue without counting against the thing's health:
 
   | Kind | Areas, in order |
   | --- | --- |
@@ -1763,7 +1886,7 @@ Takes `id`, repeated, 1 to 20 things' IDs; anything else, or an ID that is not a
 
 ```json
 [
-  { "id": "service:production:checkout", "health": "Warning" },
+  { "id": "service:production:checkout", "health": "Critical" },
   { "id": "host::web-01", "health": "Ok" }
 ]
 ```
@@ -1794,13 +1917,13 @@ applications and infrastructure tables are the first pages of those same lists, 
 ```json
 { "from": "2026-11-26T11:00:00Z", "to": "2026-11-26T12:00:00Z",
   "figures": {
-    "services": { "healthy": 10, "total": 12, "warning": 1, "caution": 1, "silent": 1,
+    "services": { "healthy": 10, "total": 12, "critical": 1, "warning": 1, "silent": 1,
                   "thing": "service:production:orders-api" },
     "hosts": { "online": 11, "known": 12, "thing": "host::branch-01" },
     "databases": { "servers": 6, "databases": 35 },
     "requests": { "count": 1240000, "change": 0.12 },
     "errorRatio": { "value": 0.0038, "change": 0.0012, "thing": "service:production:payments-gateway" },
-    "openAlerts": { "warning": 1, "caution": 2, "thing": "database::microsoft.sql_server sql-01" },
+    "openAlerts": { "critical": 1, "warning": 2, "thing": "database::microsoft.sql_server sql-01" },
     "jobs": { "succeededRatio": 0.972, "runs": 180, "failed": 5, "thing": "job::WyJzcWxhZ2VudCIs…" },
     "availability": { "ratio": 0.9995, "change": 0.0001, "days": 30 } },
   "activity": { "stepSeconds": 60, "points": [ { "at": "2026-11-26T11:01:00Z", "requests": 1234, "errors": 12 } ] },
@@ -1830,22 +1953,23 @@ applications and infrastructure tables are the first pages of those same lists, 
 - **Requests and error ratio.** From `http.server.request.duration`, as on the Services list. `count`, `value`, and
   both changes are `null` when no service sends it; a change is also `null` when the period before had none.
   `requests.change` is a share (`0.12` is 12 % more), `errorRatio.change` is in percentage points as a ratio.
-- **Open alerts.** The alerts open now, by severity, in the environment when one is chosen.
+- **Open alerts.** The critical and warning alerts open now, in the environment when one is chosen; advice is left
+  out, as it never counts against health (ADR 0061).
 - **Jobs.** Every finished job run that started in the window, from `storage.job_run` (ADR 0027): SQL Server Agent
   runs (ADR 0020, area 10) and runs recognised in traces alike. `runs` counts the finished runs, `failed` those that
   did not succeed (failed, retried, or cancelled); `succeededRatio` is `null` without runs. With an environment
   chosen, jobs whose sender names no environment count too, as on the resource lists. The jobs SQL Server set up for
   itself are left out, as the Jobs tab leaves them out.
-- **Availability.** The share of the last 30 days, ending at `to`, in which no service had an open warning, read from
-  the alert history: overlapping warnings count their time once; cautions and alerts on hosts, containers, and
-  database servers do not count. It is not an uptime probe. `change` compares it with the 30 days before, in
-  percentage points as a ratio. `ratio` and `change` are `null` when no service is known.
+- **Availability.** The share of the last 30 days, ending at `to`, in which no service had an open critical alert,
+  read from the alert history: overlapping critical alerts count their time once; warnings, advice, and alerts on
+  hosts, containers, and database servers do not count (ADR 0061). It is not an uptime probe. `change` compares it
+  with the 30 days before, in percentage points as a ratio. `ratio` and `change` are `null` when no service is known.
 - **Activity.** `requests` and `errors` (5xx answers) per step across every service with HTTP metrics; both `null`
   in a step no service measured.
 - **Things.** A red or amber figure opens the worst thing behind it, never a list (ADR 0058), so five figures name
-  it in `thing`, as `GET /api/v1/things` names things: `services` the first service with a warning open, else
-  with a caution; `hosts` the first silent host, never a container; `errorRatio` the service that answered the most
-  requests with a server error; `openAlerts` the thing of the worst open alert, warnings first and then the first to
+  it in `thing`, as `GET /api/v1/things` names things: `services` the first service with a critical alert open,
+  else with a warning; `hosts` the first silent host, never a container; `errorRatio` the service that answered the most
+  requests with a server error; `openAlerts` the thing of the worst open alert, critical first and then the first to
   open; and `jobs` the latest job with a failed run, those whose last run failed first. Each is worked out from the
   whole list the figure counts, within the person's scope, whichever tiles the board has; `null` when there is
   none, or when the worst open alert's thing has no page, as a container whose host is not known.
@@ -2068,13 +2192,13 @@ opened, a page at a time (ADR 0012).
 | `timeZone` | UTC | The viewer's IANA zone, such as `Europe/Berlin`, whose midnight starts each day; `400` when unknown |
 | `state` | `all` | `open`, `resolved`, or `all` |
 | `rule` | all | Only these rules; repeat for several: `error-rate`, `latency-p95`, `disk-space`, `disk-filling`, `container-restarts`, `container-memory`, `db-blocking`, `db-deadlocks`, `db-long-query`, `db-backup-age`, `db-agent-job`, `db-connections`, `db-wraparound`, `agent-loss`, `job-failed` |
-| `severity` | all | Only alerts whose worst severity was `Warning`, or `Caution` |
+| `severity` | all | Only alerts whose worst level was `Critical`, `Warning`, or `Advice` (ADR 0061) |
 | `environment` | all | Only alerts of this environment |
 | `kind` | all | Only alerts about a `service`, a `host`, a `database` server, or a `container` |
 | `q` | none | Only alerts whose service, host, or disk holds this text, in any case |
 | `block` | none | Only alerts about the block of exactly this name, as on a block's own screen (VEY-68) |
 | `part` | none | Only alerts about exactly this part: a disk, a database, or a container's host (VEY-68) |
-| `order` | `newest` | `newest` first by the time each opened, or `worst`: warnings first, each the oldest first (VEY-68) |
+| `order` | `newest` | `newest` first by the time each opened, or `worst`: critical first, then warning, then advice, each the oldest first (VEY-68) |
 | `limit` | `50` | The most alerts on the page, 1 to 200 |
 | `cursor` | none | The `next` of the previous page |
 | `day` | none | Only the alerts that opened on this day of `timeZone`, as `2026-11-10`: a day of the summary's `days` (ADR 0058). Alerts opened before the period count on its first day, as there; a day outside the period lists none; `400` when not a date |
@@ -2083,8 +2207,8 @@ opened, a page at a time (ADR 0012).
 {
   "items": [{ "id": "…", "rule": "disk-filling", "environment": "production",
               "block": { "kind": "host", "name": "web-01", "part": "/", "id": "host:production/web-01" },
-              "severity": "Caution", "worst": "Caution", "value": 9.2, "peak": 9.2,
-              "peakAt": "2026-11-10T07:30:00Z", "threshold": 14, "windowSeconds": 86400,
+              "severity": "Warning", "worst": "Warning", "value": 2.4, "peak": 2.4,
+              "peakAt": "2026-11-10T07:30:00Z", "threshold": 3, "windowSeconds": 86400,
               "openedAt": "2026-11-10T03:20:00Z", "updatedAt": "2026-11-10T07:34:00Z", "resolvedAt": null,
               "area": null, "pageArea": "resources", "incidentId": "0193a2b4-…", "incidentKey": "INC-42" }],
   "next": "MTc2Mjc0NDgwMDAwMDAwMDA6MDE5M2EyYjQ…"
@@ -2092,13 +2216,14 @@ opened, a page at a time (ADR 0012).
 ```
 
 - `incidentId` and `incidentKey` name the incident the alert belongs to (ADR 0026), so screens can link it; both are
-  `null` for alerts opened before Veyra kept incidents.
+  `null` for alerts opened before Veyra kept incidents, and for advice, which joins no incident (ADR 0061).
 
 - `value`, `peak`, and `threshold` are in the rule's unit: a ratio from 0 to 1 for `error-rate` and `disk-space`,
   seconds for `latency-p95`, days until full for `disk-filling`, where 365 means not filling, and lines that lost
   telemetry in 10 minutes for `agent-loss` (ADR 0032). `peak` is the worst
   measurement: the highest, or for days until full the fewest.
-- `severity` is the severity now, or the last one of a resolved alert; `worst` the highest it ever had.
+- `severity` is the level now, or the last one of a resolved alert, and `worst` the highest it ever had: `Advice`,
+  `Warning`, or `Critical` (ADR 0061).
 - `area` is, for a database server's alert, the area of its screen it belongs to, such as `blocking` (VEY-68);
   `null` for other blocks.
 - `pageArea` is the area of its thing's page the alert belongs to, the one whose count on the page's strip covers
@@ -2117,19 +2242,21 @@ order of its tabs, repeated, or every one when left out: `live`, `queries`, `wai
 `events`, `server`.
 
 ```json
-[{ "area": "blocking", "health": "Warning", "alerts": [{ "rule": "db-head-blocker", "…": "…" }] },
+[{ "area": "blocking", "health": "Critical", "alerts": [{ "rule": "db-head-blocker", "…": "…" }] },
  { "area": "live", "health": "Ok", "alerts": [] }]
 ```
 
-The worst area comes first; areas alike keep the order asked for. `health` is `Warning`, `Caution`, or `Ok` from the
-area's worst open alert, and `alerts` are its open alerts, the warnings first, each as in the list above. Every open
+The worst area comes first; areas alike keep the order asked for. `health` is `Critical`, `Warning`, `Advice`, or
+`Ok` from the area's worst open alert, and `alerts` are its open alerts, the critical alerts first, each as in the list
+above. Every open
 alert of the server is read, page by page. A missing `block` or an unknown `area` answers `400`.
 
 ## Catalog rules: `GET /api/v1/alerts/catalog`
 
 The catalog rules (ADR 0020) with what screens need to word their alerts: `id`, `name`, `description`, `unit`
 (`seconds`, `ratio`, `count`, `bytes`, `days`, `flag`), `noun`, `headline` and `recovery` with `{server}`, `{part}`,
-and `{value}` to fill in, `partLabel`, `lowerIsWorse`, and the installation's `enabled`, `caution`, and `warning`.
+and `{value}` to fill in, `partLabel`, `lowerIsWorse`, and the installation's `enabled`, `warning` (`null` for a
+rule without a warning level), and `critical`.
 `meaning` says what an alert of the rule means and why it matters, and `steps` what to do, in order: each with its
 `text` and, where there is one, a `script` to run. Both have `{server}` and `{part}` to fill in; in a script, `{part}`
 is filled in so that it is safe inside `N'…'`, and `[{part}]` as a bracketed name.
@@ -2147,18 +2274,22 @@ The Alerts screen's counts and weather log over the same period as the list.
 ```json
 {
   "from": "2026-10-12T00:00:00+00:00", "to": "2026-11-10T07:34:00+00:00",
-  "open": 2, "openWarnings": 1, "total": 23, "warnings": 5, "resolved": 21, "medianSeconds": 1080,
-  "rules": [{ "rule": "error-rate", "count": 14, "enabled": true, "cautionThreshold": 0.01,
-              "warningThreshold": 0.05, "windowSeconds": 300 }],
+  "open": 3, "openCriticals": 1, "openWarnings": 1, "openAdvice": 1, "total": 23, "criticals": 5, "resolved": 20,
+  "medianSeconds": 1080,
+  "rules": [{ "rule": "error-rate", "count": 14, "enabled": true, "adviceThreshold": null,
+              "warningThreshold": 0.01, "criticalThreshold": 0.05, "windowSeconds": 300 }],
   "days": [{ "date": "2026-10-12", "count": 0, "worst": null }]
 }
 ```
 
-- `total` counts every alert open at some time in the period, `warnings` those that were at warning at some time,
+- `open` counts the alerts open now, and `openCriticals`, `openWarnings`, and `openAdvice` those open at each level.
+- `total` counts every alert open at some time in the period, `criticals` those that were at critical at some time,
   and `medianSeconds` is the median time from opening to resolving of those that resolved.
-- `rules` lists every built-in rule, with this installation's thresholds in the rule's unit.
+- `rules` lists every built-in rule, with this installation's thresholds in the rule's unit: `adviceThreshold`,
+  `warningThreshold`, and `criticalThreshold`, each `null` for a level the rule does not raise (ADR 0061).
 - `days` has one entry per day in `timeZone`, oldest first: the alerts that opened that local day and the worst of
-  them. Alerts open before the period count on its first day. `from` is midnight in that zone, as an instant.
+  their levels (`null` for a day without alerts). Alerts open before the period count on its first day. `from` is
+  midnight in that zone, as an instant.
 
 ## Time zone: `PUT /api/v1/account/time-zone`
 
@@ -2314,11 +2445,12 @@ around the alert, as described below, which suits a link from a notification. Wh
   "rule": "error-rate", "environment": "production", "service": "payments-gateway",
   "block": { "kind": "service", "name": "payments-gateway", "part": null,
              "id": "service:production/payments-gateway" },
-  "severity": "Warning", "worst": "Warning", "value": 0.216, "peak": 0.241, "peakAt": "2026-11-10T07:12:00Z",
-  "threshold": 0.05, "cautionThreshold": 0.01, "warningThreshold": 0.05, "clearThreshold": 0.005,
+  "severity": "Critical", "worst": "Critical", "value": 0.216, "peak": 0.241, "peakAt": "2026-11-10T07:12:00Z",
+  "threshold": 0.05, "adviceThreshold": null, "warningThreshold": 0.01, "criticalThreshold": 0.05,
+  "clearThreshold": 0.005,
   "lowerIsWorse": false, "windowSeconds": 300, "minimumRecords": 20, "minimumRequests": null,
   "openedAt": "2026-11-10T06:58:00Z", "updatedAt": "2026-11-10T07:34:00Z", "resolvedAt": null,
-  "events": [{ "kind": "Opened", "severity": "Caution", "value": 0.018, "at": "2026-11-10T06:58:00Z",
+  "events": [{ "kind": "Opened", "severity": "Warning", "value": 0.018, "at": "2026-11-10T06:58:00Z",
                "deliveries": [{ "channelId": "…", "channelName": "#ops-alerts", "channelKind": "Webhook",
                                 "state": "Sent", "attempts": 1, "lastAttemptAt": "2026-11-10T06:58:01Z",
                                 "lastStatus": 204, "lastError": null, "nextAttemptAt": null,
@@ -2348,9 +2480,11 @@ around the alert, as described below, which suits a link from a notification. Wh
   `flagMinutes`, `flagTimes`, and `longestMinutes` of the low-memory signal, `maxServerMemoryMegabytes` (`null` when
   not set or not read) with `maxServerMemoryRead`, and `suggestedMaxMegabytes` with the `script` that sets it (`null`
   when the setting already leaves the machine room).
-- `clearThreshold` is where a caution of the rule ends: half the caution ratio for error rate, five points below it
-  for disk space, 80 % of it for latency, and 1.5 times it for days until full. `lowerIsWorse` is `true` only for
-  `disk-filling`.
+- `threshold` is the threshold of the alert's level now. `adviceThreshold`, `warningThreshold`, and
+  `criticalThreshold` are the rule's thresholds as set now, each `null` for a level the rule does not raise
+  (ADR 0061). `clearThreshold` is where an alert at the rule's lowest level ends: half the warning ratio for error
+  rate, five points below it for disk space, 80 % of it for latency, and 1.5 times the advice days for days until
+  full. `lowerIsWorse` is `true` for `disk-filling` and for the catalog rules where a lower value is worse.
 - `latency` holds `points` per minute (wider for long alerts) from 30 minutes before the alert to 10 minutes after,
   each with `p50Seconds`, `p95Seconds`, and `requests`, and `routes` while the alert was open, slowest first, each
   with `method`, `route`, `requestsPerSecond`, `p95Seconds`, and `serverErrorRatio`.
@@ -2358,9 +2492,9 @@ around the alert, as described below, which suits a link from a notification. Wh
   the host no longer reports it), `points` of its share in use from a week before the alert opened, and every disk of
   the host now in `disks`, fullest first.
 
-- `events` run oldest first. `kind` is `Opened`, `Escalated`, `Eased`, or `Resolved`; `severity` is the one after
-  the change. Each event lists the messages it caused; `state` is `Pending`, `Sent`, or `Failed`, and
-  `nextAttemptAt` is set while a failing message waits for its next try.
+- `events` run oldest first. `kind` is `Opened`, `Escalated`, `Eased`, or `Resolved`; `severity` is the level after
+  the change. Each event lists the messages it caused, none for advice, which is never sent (ADR 0061); `state` is
+  `Pending`, `Sent`, or `Failed`, and `nextAttemptAt` is set while a failing message waits for its next try.
 - `series` runs over `from` and `to`, or else from 30 minutes before the alert opened to 10 minutes after it
   resolved, or to now. Each point's
   `ratio` is the error ratio over the rule's window ending at `at`, as the rule saw it; `null` without records.
@@ -2490,7 +2624,7 @@ alerts; see [`docs/architecture/alerting.md`](../architecture/alerting.md#incide
 {
   "items": [{ "id": "0193a2b4-…", "number": 42, "key": "INC-42",
               "title": "Container shop-api on web-01 uses 95% of its memory limit",
-              "environment": "production", "severity": "Warning", "state": "acknowledged",
+              "environment": "production", "severity": "Critical", "state": "acknowledged",
               "openedAt": "2026-11-26T11:40:00Z", "acknowledgedAt": "2026-11-26T11:44:00Z",
               "acknowledgedBy": "Ana", "resolvedAt": null, "alertCount": 2,
               "blocks": [{ "kind": "host", "name": "web-01", "part": null, "id": "host:production/web-01" },
@@ -2501,7 +2635,7 @@ alerts; see [`docs/architecture/alerting.md`](../architecture/alerting.md#incide
 ```
 
 - `title` is the headline of the incident's first alert, as notifications word it, or of a worse alert that joined
-  later. `severity` is the worst of its alerts.
+  later. `severity` is the worst of its alerts, `Warning` or `Critical`: advice joins no incident (ADR 0061).
 - A person whose teams see only some of an incident's blocks (ADR 0047) gets it as the alerts they see make it:
   `title` the headline of the worst of those alerts, the first to open among equals; `severity`, `openedAt`,
   `resolvedAt`, and `state` from those alerts alone; and only their `blocks`. So the list, the incident, and
@@ -2524,7 +2658,7 @@ all deleted after `Veyra:Alerting:HistoryDays`, answer `404`.
                             "peak": 0.95, "peakAt": "2026-11-26T11:50:00Z" } },
   "timeline": [{ "at": "2026-11-26T11:40:00Z", "kind": "opened", "alertId": "…", "rule": "disk-space",
                  "block": { "kind": "host", "name": "web-01", "part": "/", "id": "host:production/web-01" },
-                 "severity": "Caution", "value": 0.92, "actor": null, "deliveries": [] },
+                 "severity": "Warning", "value": 0.92, "actor": null, "deliveries": [] },
                { "at": "2026-11-26T11:44:00Z", "kind": "acknowledged", "alertId": null, "rule": null,
                  "block": null, "severity": null, "value": null, "actor": "Ana", "deliveries": [] }],
   "runbooks": [{ "rule": "disk-space", "url": "https://wiki.example.com/runbooks/disk" }]
@@ -2532,8 +2666,8 @@ all deleted after `Veyra:Alerting:HistoryDays`, answer `404`.
 ```
 
 - `alerts` run in the order they joined; `durationSeconds` runs to the incident's end, or to now while it is open.
-- `leading` is the alert with the worst severity it ever had, the first to open of those: its latest `value`, the
-  `threshold` of its current severity, and its `peak`, in the rule's unit.
+- `leading` is the alert with the worst level it ever had, the first to open of those: its latest `value`, the
+  `threshold` of its current level, and its `peak`, in the rule's unit.
 - `timeline` runs oldest first. `kind` is `opened`, `escalated`, `eased`, or `resolved` for an alert's event, with its
   notifications in `deliveries` as on the alert details; `acknowledged` or `unacknowledged` for the incident, with who
   did it in `actor`.
@@ -2574,7 +2708,7 @@ blocks. Unknown IDs answer `404`.
             "query": "service:payments-gateway AND env:production AND level>=warning", "total": 214 },
   "components": [{ "block": { "kind": "service", "name": "payments-gateway", "part": null,
                               "id": "service:production/payments-gateway" },
-                   "health": "warning", "inIncident": true, "relation": "affected" }]
+                   "health": "critical", "inIncident": true, "relation": "affected" }]
 }
 ```
 
@@ -2603,7 +2737,8 @@ blocks. Unknown IDs answer `404`.
   without such blocks, `items` is empty, `query` empty, and `total` `null`.
 - `components` lists the affected blocks (`affected`), then the hosts they run on (`host`), then what runs on an
   affected host (`runs-on-host`), each once, as the series' `host.name` says. `health` is the worst open alert of the
-  block now, or `silent` when it stopped sending for longer than the Query settings allow, or `ok`. `inIncident` is
+  block now, `critical` or `warning` (advice does not count), or `silent` when it stopped sending for longer than the
+  Query settings allow, or `ok`. `inIncident` is
   whether the block has an open alert of the incident.
 
 ## An incident's row and strip: `GET /api/v1/incidents/{id}/summary`
@@ -2615,11 +2750,11 @@ of a thing's (ADR 0058). Unknown IDs answer `404`, as does an incident none of w
 ```json
 {
   "id": "0193a2b4-…", "key": "INC-51", "title": "orders-api answers slowly: p95 2.8 s", "state": "open",
-  "health": "Warning", "environment": "production", "openedAt": "2026-11-07T07:12:00Z", "resolvedAt": null,
-  "acknowledgedAt": null, "acknowledgedBy": null, "warnings": 2, "cautions": 1, "causeReason": "depended-on",
+  "health": "Critical", "environment": "production", "openedAt": "2026-11-07T07:12:00Z", "resolvedAt": null,
+  "acknowledgedAt": null, "acknowledgedBy": null, "criticals": 2, "warnings": 1, "causeReason": "depended-on",
   "things": [{ "id": "database::microsoft.sql_server sql-01", "kind": "database",
-               "name": "microsoft.sql_server sql-01", "label": "sql-01", "area": "blocking", "health": "Warning",
-               "alerts": 1, "alertId": "0193a2b5-…", "rule": "db-blocking", "severity": "Warning", "value": 14,
+               "name": "microsoft.sql_server sql-01", "label": "sql-01", "area": "blocking", "health": "Critical",
+               "alerts": 1, "alertId": "0193a2b5-…", "rule": "db-blocking", "severity": "Critical", "value": 14,
                "threshold": 5, "openedAt": "2026-11-07T07:13:00Z", "cause": true, "via": null,
                "dependedOnBy": 2, "opens": true },
              { "id": "service:production:orders-api", "kind": "service", "name": "orders-api",
@@ -2628,8 +2763,9 @@ of a thing's (ADR 0058). Unknown IDs answer `404`, as does an incident none of w
 }
 ```
 
-- `state` is `open`, `acknowledged`, or `resolved`; `health` the worst open alert's, or `Ok` once resolved.
-  `warnings` and `cautions` count the open alerts the person sees.
+- `state` is `open`, `acknowledged`, or `resolved`; `health` the worst open alert's, `Critical` or `Warning`, or `Ok`
+  once resolved. `criticals` and `warnings` count the open alerts the person sees at those levels. Each thing's
+  `health` is `Critical`, `Warning`, or `Ok`, from its open alerts in the incident.
 - `things` holds one entry per block the incident's alerts are about, of those the person sees, the likely cause
   first. A disk's alert belongs to its host; a container's carries its host in its `id`. `label` is how people say
   it: a database server without its engine.
@@ -2661,7 +2797,7 @@ answer `404`; any signed-in role may read it.
             "total": 214 },
   "components": [{ "block": { "kind": "service", "name": "payments-gateway", "part": null,
                               "id": "service:production/payments-gateway" },
-                   "health": "warning", "inIncident": true, "relation": "affected" },
+                   "health": "critical", "inIncident": true, "relation": "affected" },
                  { "block": { "kind": "host", "name": "web-01", "part": null, "id": "host:production/web-01" },
                    "health": "ok", "inIncident": false, "relation": "host" }]
 }
@@ -2731,9 +2867,13 @@ incident is deleted (VEY-59). Users, settings, agents, monitored servers, ingest
 sources, and saved views stay, and ingestion carries on. A confirmation that does not match answers `400` and deletes
 nothing.
 
-`GET /api/v1/settings/export` answers with `{ "format": "veyra-settings", "formatVersion": 1, "exportedAt": …,
+`GET /api/v1/settings/export` answers with `{ "format": "veyra-settings", "formatVersion": 2, "exportedAt": …,
 "values": { … } }`, without secrets. `POST /api/v1/settings/import` takes that file and answers with a review of
-what it would change; the screen then saves it with `PUT` and the file name as `origin`.
+what it would change; the screen then saves it with `PUT` and the file name as `origin`. It also takes a file of
+version 1, exported before alert levels (ADR 0061), and maps its alert rules' settings to today's names: an old
+warning level to the critical one, then an old caution to the warning one; `DiskFilling:CautionDays` and
+`DatabaseLongQuery:CautionMinutes` become the advice levels, the deadlock rule's caution becomes its warning, and its
+old warning, a level that is gone, is left out. Any other format or version is reported as not a Veyra settings file.
 
 ## Notification channels: `/api/v1/notification-channels`
 
@@ -2747,8 +2887,8 @@ A channel, as `POST` and `PUT` take it and as the test endpoint takes it:
   "name": "#ops-alerts",
   "kind": "Webhook",
   "enabled": true,
+  "sendCritical": true,
   "sendWarning": true,
-  "sendCaution": true,
   "sendResolved": true,
   "webhookUrl": "https://hooks.slack.com/services/…",
   "emailRecipients": null,
@@ -2757,7 +2897,8 @@ A channel, as `POST` and `PUT` take it and as the test endpoint takes it:
 ```
 
 - `kind` is `Webhook` or `Email`. A webhook needs `webhookUrl`, HTTPS except to localhost; an email needs 1 to 20
-  bare addresses in `emailRecipients`. At least one of `sendWarning` and `sendCaution` must be true.
+  bare addresses in `emailRecipients`. At least one of `sendCritical` and `sendWarning` must be true. There is no
+  flag for advice: it is never sent (ADR 0061).
 - Names are unique ignoring case; a taken name answers `409`. A broken rule answers `400` with the reason as the
   problem's title.
 - Answers never contain the webhook URL, only `webhookUrlHint`, its start. To change a webhook without retyping its

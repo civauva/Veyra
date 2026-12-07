@@ -5,8 +5,8 @@ namespace Veyra.Alerting.Notifications;
 /// <param name="Name">The name people know it by, unique ignoring case.</param>
 /// <param name="Kind">Webhook or email.</param>
 /// <param name="Enabled">Whether it receives anything. A channel that is off gets nothing, not even later.</param>
-/// <param name="SendWarning">Whether it hears of alerts that open as, or rise to, warning.</param>
-/// <param name="SendCaution">Whether it hears of alerts that open as caution.</param>
+/// <param name="SendCritical">Whether it hears of alerts that open as, or rise to, critical.</param>
+/// <param name="SendWarning">Whether it hears of alerts that open as warning.</param>
 /// <param name="SendResolved">Whether it hears that an alert it was told about has resolved.</param>
 /// <param name="WebhookUrlProtected">The webhook URL, encrypted with Data Protection. Null for email.</param>
 /// <param name="WebhookUrlHint">The start of the webhook URL, safe to show. Null for email.</param>
@@ -19,8 +19,8 @@ internal sealed record NotificationChannel(
     string Name,
     ChannelKind Kind,
     bool Enabled,
+    bool SendCritical,
     bool SendWarning,
-    bool SendCaution,
     bool SendResolved,
     string? WebhookUrlProtected,
     string? WebhookUrlHint,

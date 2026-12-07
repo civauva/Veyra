@@ -27,7 +27,7 @@ public class UptimeEvaluatorTests(PostgresFixture postgres)
             certificate);
 
     [Fact]
-    public async Task EvaluateAsync_CheckDown_OpensAWarningWithHowLongItHasBeenDown()
+    public async Task EvaluateAsync_CheckDown_OpensACriticalWithHowLongItHasBeenDown()
     {
         await using var database = await AlertingDatabase.CreateAsync(postgres);
         _checks.Items.Add(Check("Shop", UptimeState.Down, _noon.AddMinutes(-3)));
@@ -37,7 +37,7 @@ public class UptimeEvaluatorTests(PostgresFixture postgres)
         var alert = Assert.Single(await OpenAsync(database, AlertRules.UptimeDown));
         Assert.Equal(AlertSubject.Check("Shop"), alert.Subject);
         Assert.Equal("production", alert.Environment);
-        Assert.Equal(AlertSeverity.Warning, alert.Severity);
+        Assert.Equal(AlertSeverity.Critical, alert.Severity);
         Assert.Equal(180, alert.Value);
     }
 
@@ -69,10 +69,11 @@ public class UptimeEvaluatorTests(PostgresFixture postgres)
     }
 
     [Theory]
-    [InlineData(20, null)]
-    [InlineData(10, AlertSeverity.Caution)]
-    [InlineData(2, AlertSeverity.Warning)]
-    [InlineData(-1, AlertSeverity.Warning)]
+    [InlineData(31, null)]
+    [InlineData(20, AlertSeverity.Advice)]
+    [InlineData(10, AlertSeverity.Warning)]
+    [InlineData(2, AlertSeverity.Critical)]
+    [InlineData(-1, AlertSeverity.Critical)]
     public async Task EvaluateAsync_CertificateExpiring_RaisesByTheDaysLeft(int days, AlertSeverity? expected)
     {
         await using var database = await AlertingDatabase.CreateAsync(postgres);

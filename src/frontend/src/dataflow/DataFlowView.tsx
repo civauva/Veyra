@@ -643,7 +643,7 @@ function Consumers({ flow, carry, busiest }: { flow: DataFlow; carry: Carry; bus
           href={carry("/alerts")}
           aside={`${consumers.openAlerts} open`}
           tone={consumers.openAlerts > 0 ? "caution" : undefined}
-          line={`every ${consumers.evaluationSeconds} s · ${consumers.openWarnings} ${consumers.openWarnings === 1 ? "warning" : "warnings"}`}
+          line={`every ${consumers.evaluationSeconds} s · ${consumers.openCriticals} critical`}
         />
       </li>
       <li className="df-step" aria-hidden="true" />

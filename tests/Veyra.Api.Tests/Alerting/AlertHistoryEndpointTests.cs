@@ -31,13 +31,13 @@ public class AlertHistoryEndpointTests(PostgresFixture postgres)
         var summary = await admin.GetFromJsonAsync<Summary>("/api/v1/alerts/summary?days=7");
 
         var alert = Assert.Single(list!.Items);
-        Assert.Equal(("error-rate", "Warning", "Warning"), (alert.Rule, alert.Severity, alert.Worst));
+        Assert.Equal(("error-rate", "Critical", "Critical"), (alert.Rule, alert.Severity, alert.Worst));
         Assert.Equal(new Block("service", "payments-gateway", null, "service:production/payments-gateway"), alert.Block);
         Assert.Null(alert.ResolvedAt);
         Assert.Null(list.Next);
-        Assert.Equal((1, 1, 1, 1, 0), (summary!.Open, summary.OpenWarnings, summary.Total, summary.Warnings, summary.Resolved));
+        Assert.Equal((1, 1, 1, 1, 0), (summary!.Open, summary.OpenCriticals, summary.Total, summary.Criticals, summary.Resolved));
         Assert.Equal(7, summary.Days.Count);
-        Assert.Equal((1, "Warning"), (summary.Days[^1].Count, summary.Days[^1].Worst));
+        Assert.Equal((1, "Critical"), (summary.Days[^1].Count, summary.Days[^1].Worst));
         Assert.Equal(1, summary.Rules.Single(rule => rule.Rule == "error-rate").Count);
         Assert.Equal(19 + RuleCatalog.All.Count, summary.Rules.Count);
     }
@@ -128,7 +128,7 @@ public class AlertHistoryEndpointTests(PostgresFixture postgres)
             AlertRules.DiskFilling,
             "production",
             AlertSubject.Host("web-01", "/"),
-            AlertSeverity.Caution,
+            AlertSeverity.Warning,
             9.2,
             9.2,
             14,
@@ -157,7 +157,7 @@ public class AlertHistoryEndpointTests(PostgresFixture postgres)
         Assert.Null(details.Disk.Ratio);
         Assert.Null(details.Series);
         var block = Assert.Single(home!.Blocks, one => one.Kind == "host");
-        Assert.Equal(("host:production/web-01", "Caution"), (block.Id, block.Health));
+        Assert.Equal(("host:production/web-01", "Warning"), (block.Id, block.Health));
         Assert.Equal(("host", "web-01", "/"), (home.Alerts[0].Kind, home.Alerts[0].Name, home.Alerts[0].Part));
     }
 
@@ -172,7 +172,7 @@ public class AlertHistoryEndpointTests(PostgresFixture postgres)
             "db-backup-age",
             "production",
             AlertSubject.Database("microsoft.sql_server sql-prod-01", "shop"),
-            AlertSeverity.Warning,
+            AlertSeverity.Critical,
             30,
             30,
             26,
@@ -189,7 +189,7 @@ public class AlertHistoryEndpointTests(PostgresFixture postgres)
 
         Assert.Equal(2, areas.GetArrayLength());
         Assert.Equal(
-            ("databases", "Warning"),
+            ("databases", "Critical"),
             (areas[0].GetProperty("area").GetString(), areas[0].GetProperty("health").GetString()));
         Assert.Equal(backup.Id, areas[0].GetProperty("alerts")[0].GetProperty("id").GetGuid());
         Assert.Equal("Ok", areas[1].GetProperty("health").GetString());
@@ -253,7 +253,7 @@ public class AlertHistoryEndpointTests(PostgresFixture postgres)
             AlertRules.DiskFilling,
             "production",
             AlertSubject.Host(host, "/"),
-            AlertSeverity.Caution,
+            AlertSeverity.Warning,
             9.2,
             9.2,
             14,
@@ -299,7 +299,7 @@ public class AlertHistoryEndpointTests(PostgresFixture postgres)
         return [.. lists];
     }
 
-    // 40 records in the last minute, a quarter of them errors: a warning for the error-rate rule.
+    // 40 records in the last minute, a quarter of them errors: a critical alert for the error-rate rule.
     private static LogRecord[] Records(string service)
     {
         var now = DateTimeOffset.UtcNow;
@@ -338,9 +338,9 @@ public class AlertHistoryEndpointTests(PostgresFixture postgres)
 
     private sealed record Summary(
         int Open,
-        int OpenWarnings,
+        int OpenCriticals,
         int Total,
-        int Warnings,
+        int Criticals,
         int Resolved,
         List<RuleCount> Rules,
         List<Day> Days);

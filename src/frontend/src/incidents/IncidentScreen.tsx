@@ -1,6 +1,7 @@
 import { Link, useParams } from "react-router";
 
 import { alertTitle } from "../alerts/ruleWords";
+import { severityWord } from "../home/homeFormat";
 import { formatClock } from "../logs/format";
 import { ScreenBar } from "../ui/ScreenBar";
 import { momentWords, stateWords, useMayAcknowledge } from "./incidentWords";
@@ -56,7 +57,7 @@ export function IncidentScreen() {
           <h2>Alerts</h2>
           <ul className="incidents-list">
             {details.alerts.map((alert) => (
-              <li key={alert.id} className={alert.worst === "Warning" ? "warning" : "caution"}>
+              <li key={alert.id} className={severityWord(alert.worst)}>
                 <Link to={`/alerts/${encodeURIComponent(alert.id)}`}>
                   {alertTitle(
                     alert.rule,

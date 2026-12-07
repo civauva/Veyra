@@ -27,8 +27,8 @@ internal static class DatabaseBlockingRule
         var raised = Thresholds.Rising(
             least,
             null,
-            options.CautionSessions,
             options.WarningSessions,
+            options.CriticalSessions,
             threshold => threshold);
 
         return Thresholds.HeldWhile(raised, current, most > 0);
@@ -39,5 +39,5 @@ internal static class DatabaseBlockingRule
     /// <param name="options">The thresholds.</param>
     /// <returns>The threshold.</returns>
     public static double ThresholdFor(AlertSeverity severity, DatabaseBlockingOptions options) =>
-        severity == AlertSeverity.Warning ? options.WarningSessions : options.CautionSessions;
+        severity == AlertSeverity.Critical ? options.CriticalSessions : options.WarningSessions;
 }

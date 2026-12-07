@@ -27,8 +27,8 @@ function block(name: string, health: HomeBlock["health"] = "Ok", alertIds: strin
     health,
     alertIds,
     records: 2400,
-    errors: health === "Warning" ? 518 : 2,
-    errorRatio: health === "Warning" ? 0.216 : 0.001,
+    errors: health === "Critical" ? 518 : 2,
+    errorRatio: health === "Critical" ? 0.216 : 0.001,
   };
 }
 
@@ -76,22 +76,22 @@ const expected = [1.1, 1.4, 1.6, 1.5, null, null].map((load, index) => ({
   load,
 }));
 
-/** The services of the storm, by name: a warning on payments-gateway and a caution on billing-worker. */
+/** The services of the storm, by name: a critical alert on payments-gateway and a warning on billing-worker. */
 const stormBlocks = services.map((name) =>
   name === "payments-gateway"
-    ? block(name, "Warning", ["alert-1"])
+    ? block(name, "Critical", ["alert-1"])
     : name === "billing-worker"
-      ? block(name, "Caution", ["alert-2"])
+      ? block(name, "Warning", ["alert-2"])
       : block(name),
 );
 
-/** A warning on payments-gateway and a caution on billing-worker; 6 of 8 services are dry. */
+/** A critical alert on payments-gateway and a warning on billing-worker; 6 of 8 services are dry. */
 export const stormSnapshot: HomeSnapshot = {
   environment: "production",
   at: "2026-11-07T07:34:12Z",
   environments: [{ name: "production", condition: "Storm", errorRatio: 0.058 }],
   condition: { kind: "Storm", over: "Services", errorRatio: 0.058 },
-  counts: { warning: 1, caution: 1, ok: 6, unknown: 0 },
+  counts: { critical: 1, warning: 1, ok: 6, unknown: 0 },
   alerts: [
     {
       n: 1,
@@ -103,7 +103,7 @@ export const stormSnapshot: HomeSnapshot = {
       part: null,
       environment: "production",
       rule: "error-rate",
-      severity: "Warning",
+      severity: "Critical",
       value: 0.216,
       peak: 0.24,
       threshold: 0.05,
@@ -121,7 +121,7 @@ export const stormSnapshot: HomeSnapshot = {
       part: null,
       environment: "production",
       rule: "error-rate",
-      severity: "Caution",
+      severity: "Warning",
       value: 0.013,
       peak: 0.015,
       threshold: 0.01,
@@ -141,7 +141,7 @@ export const stormSnapshot: HomeSnapshot = {
       part: null,
       environment: "production",
       rule: "error-rate",
-      severity: "Caution",
+      severity: "Warning",
       value: 0.002,
       peak: 0.012,
       threshold: 0.01,
@@ -175,11 +175,11 @@ export const stormSnapshot: HomeSnapshot = {
   estate: {
     services: stormBlocks,
     servicesWorstFirst: [
-      block("payments-gateway", "Warning", ["alert-1"]),
-      block("billing-worker", "Caution", ["alert-2"]),
+      block("payments-gateway", "Critical", ["alert-1"]),
+      block("billing-worker", "Warning", ["alert-2"]),
       ...stormBlocks.filter((one) => one.health === "Ok"),
     ],
-    serviceCounts: { warning: 1, caution: 1, ok: 6, unknown: 0 },
+    serviceCounts: { critical: 1, warning: 1, ok: 6, unknown: 0 },
     hosts: [
       {
         name: "db-01",
@@ -194,15 +194,15 @@ export const stormSnapshot: HomeSnapshot = {
         filling: true,
       },
     ],
-    hostCounts: { warning: 0, caution: 0, ok: 2, unknown: 0 },
+    hostCounts: { critical: 0, warning: 0, ok: 2, unknown: 0 },
     databases: [],
-    databaseCounts: { warning: 0, caution: 0, ok: 0, unknown: 0 },
+    databaseCounts: { critical: 0, warning: 0, ok: 0, unknown: 0 },
     diskOutlook: {
       filling: [{ host: "web-01", mountpoint: "/", ratio: 0.81, daysUntilFull: 23 }],
       hosts: 2,
       allAlerted: false,
     },
-    alertCounts: { warnings: 1, cautions: 1 },
+    alertCounts: { criticals: 1, warnings: 1 },
   },
 };
 
@@ -214,7 +214,7 @@ export const clearSnapshot: HomeSnapshot = {
   ...stormSnapshot,
   environments: [{ name: "production", condition: "Clear", errorRatio: 0.0004 }],
   condition: { kind: "Clear", over: null, errorRatio: 0.0004 },
-  counts: { warning: 0, caution: 0, ok: 8, unknown: 0 },
+  counts: { critical: 0, warning: 0, ok: 8, unknown: 0 },
   alerts: [],
   blocks: clearBlocks,
   metrics: { ...stormSnapshot.metrics, errorRatio: 0.0004 },
@@ -223,7 +223,7 @@ export const clearSnapshot: HomeSnapshot = {
   estate: {
     services: clearBlocks,
     servicesWorstFirst: clearBlocks,
-    serviceCounts: { warning: 0, caution: 0, ok: 8, unknown: 0 },
+    serviceCounts: { critical: 0, warning: 0, ok: 8, unknown: 0 },
     hosts: [
       {
         name: "web-01",
@@ -232,11 +232,11 @@ export const clearSnapshot: HomeSnapshot = {
         filling: false,
       },
     ],
-    hostCounts: { warning: 0, caution: 0, ok: 1, unknown: 0 },
+    hostCounts: { critical: 0, warning: 0, ok: 1, unknown: 0 },
     databases: [],
-    databaseCounts: { warning: 0, caution: 0, ok: 0, unknown: 0 },
+    databaseCounts: { critical: 0, warning: 0, ok: 0, unknown: 0 },
     diskOutlook: { filling: [], hosts: 1, allAlerted: false },
-    alertCounts: { warnings: 0, cautions: 0 },
+    alertCounts: { criticals: 0, warnings: 0 },
   },
 };
 

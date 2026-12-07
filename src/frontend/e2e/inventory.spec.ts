@@ -59,7 +59,7 @@ test.describe("Inventory (ADR 0058)", () => {
     await answerApi(page, { look: "console", view: "simple" });
     await page.goto("/inventory");
 
-    // The header, a warning, two cautions (one a failed job, ADR 0059), and a silent host.
+    // The header, one critical, two warnings (one a failed job, ADR 0059), and a silent host.
     const list = page.getByRole("region", { name: "What needs you" });
     await expect(list.getByRole("row")).toHaveCount(5);
     await expect(page.getByRole("region", { name: "Figures" })).toContainText("17 more are fine");
@@ -67,16 +67,16 @@ test.describe("Inventory (ADR 0058)", () => {
     expect(await scrollsSideways(page)).toBe(false);
   });
 
-  test("lists a job whose latest run failed as a caution, leading to its runs (ADR 0059)", async ({ page }) => {
+  test("lists a job whose latest run failed as a warning, leading to its runs (ADR 0059)", async ({ page }) => {
     await answerApi(page, { look: "console", view: "advanced" });
     await page.goto("/inventory");
 
     const row = page.getByRole("region", { name: "Every thing" }).getByRole("row", { name: /CustomerSync/ });
-    await expect(row).toContainText("Caution");
+    await expect(row).toContainText("Warning");
     await row.getByRole("link", { name: "Failed job" }).click();
 
     await expect(page).toHaveURL(/\/jobs\/job-customersync\/runs/);
-    await expect(page.getByRole("link", { name: "1 caution needs you" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "1 warning needs you" })).toBeVisible();
   });
 
   test("leads straight to a thing opened from outside Veyra, with only its trail", async ({ page }) => {

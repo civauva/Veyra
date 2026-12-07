@@ -89,8 +89,8 @@ const diskAlert: AlertListItem = {
   pageArea: "resources",
   environment: "production",
   block: { kind: "host", name: "web-01", part: "/", id: "host:production/web-01" },
-  severity: "Caution",
-  worst: "Caution",
+  severity: "Warning",
+  worst: "Warning",
   value: 9,
   peak: 9,
   peakAt: null,
@@ -388,7 +388,7 @@ describe("MetricsScreen", () => {
           id: "0193a2b4-0000-7000-8000-000000000077",
           rule: "container-memory",
           block: { kind: "container", name: "shop-worker", part: "web-01", id: "container:production/shop-worker" },
-          severity: "Caution",
+          severity: "Warning",
           value: 0.93,
           threshold: 0.9,
         },
@@ -401,7 +401,7 @@ describe("MetricsScreen", () => {
     const containers = await screen.findByRole("region", { name: "Containers" });
     const alert = await within(containers).findByRole("link", { name: /uses 93% of its memory limit/ });
     expect(alert).toHaveAttribute("href", "/alerts/0193a2b4-0000-7000-8000-000000000077");
-    expect(within(containers).getByRole("row", { name: /shop-worker/ })).toHaveClass("caution");
+    expect(within(containers).getByRole("row", { name: /shop-worker/ })).toHaveClass("warning");
   });
 
   it("shows a service's three figures and slowest routes in the Simple view", async () => {

@@ -7,11 +7,11 @@
 /** The engine of a PostgreSQL server, as `db.system.name` spells it. */
 export const postgresEngine = "postgresql";
 
-/** The connections rule's default levels: caution from 80 % of the maximum, warning from 90 %. */
-const connectionLevels = { caution: 0.8, warning: 0.9 };
+/** The connections rule's default levels: warning from 80 % of the maximum, critical from 90 %. */
+const connectionLevels = { warning: 0.8, critical: 0.9 };
 
-/** The wraparound rule's default levels: caution from 50 % of the limit, warning from 75 %. */
-const wraparoundLevels = { caution: 0.5, warning: 0.75 };
+/** The wraparound rule's default levels: warning from 50 % of the limit, critical from 75 %. */
+const wraparoundLevels = { warning: 0.5, critical: 0.75 };
 
 /**
  * Whether a server is PostgreSQL, whose screen has its own tabs.
@@ -66,10 +66,10 @@ export function formatRows(rows: number | null): string {
 
 const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
 
-function tone(ratio: number | null, levels: { caution: number; warning: number }): "ok" | "warn" | "bad" {
-  if (ratio === null || ratio < levels.caution) {
+function tone(ratio: number | null, levels: { warning: number; critical: number }): "ok" | "warn" | "bad" {
+  if (ratio === null || ratio < levels.warning) {
     return "ok";
   }
 
-  return ratio < levels.warning ? "warn" : "bad";
+  return ratio < levels.critical ? "warn" : "bad";
 }

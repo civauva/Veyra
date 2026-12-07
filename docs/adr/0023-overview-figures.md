@@ -1,7 +1,7 @@
 # 0023. The Overview's figures: ingest counts, availability, jobs, and databases across servers
 
 Date: 2026-11-26
-Status: Accepted
+Status: Accepted; availability counts Critical alerts, as "an open warning" meant before, by [0061](0061-alert-levels.md)
 
 ## Context
 

@@ -47,6 +47,14 @@ describe("the text of a log query (ADR 0024)", () => {
     expect(addTerm("service:orders ", "host:web-01")).toBe("service:orders AND host:web-01");
   });
 
+  it("addTerm_QueryWithOr_BracketsItSoTheTermAppliesToAll", () => {
+    expect(addTerm("service:orders OR service:billing", "level>=error")).toBe(
+      "(service:orders OR service:billing) AND level>=error",
+    );
+    expect(addTerm("(a OR b)", "c")).toBe("((a OR b)) AND c");
+    expect(addTerm("ORDERS timeout", "c")).toBe("ORDERS timeout AND c");
+  });
+
   it("removeTerm_MiddleTerm_TakesItsAndWithIt", () => {
     const text = 'service:orders AND level>=warning AND "timed out"';
 

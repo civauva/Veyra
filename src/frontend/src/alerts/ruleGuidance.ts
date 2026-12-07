@@ -298,7 +298,7 @@ export function ruleGuidance(alert: GuidedAlert): Guidance | null {
               "renewal stopped.",
           ),
           step("Install the new certificate on the server, its proxy, or its load balancer, and reload it."),
-          step("The alert closes once the check reads a certificate that expires beyond the caution days."),
+          step("The alert closes once the check reads a certificate that expires beyond the advice days."),
         ],
       };
     case "agent-loss":

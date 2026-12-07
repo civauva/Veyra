@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { openAgentLoss, openMemoryLow, openWarning, resolvedLatency } from "../src/alerts/testAlerts";
+import { openAgentLoss, openMemoryLow, openCritical, resolvedLatency } from "../src/alerts/testAlerts";
 import { answerApi } from "./api";
 
 test.describe("Console Alerts (VEY-73)", () => {
@@ -51,13 +51,13 @@ test.describe("Console Alerts (VEY-73)", () => {
   });
 
   test("charts the top bar's range and reads the moment under the pointer (VEY-112)", async ({ page }, testInfo) => {
-    await answerApi(page, { look: "console", alert: openWarning });
+    await answerApi(page, { look: "console", alert: openCritical });
     const asked = page.waitForRequest(
       (request) =>
-        request.url().includes(`/api/v1/alerts/${openWarning.id}?`) &&
+        request.url().includes(`/api/v1/alerts/${openCritical.id}?`) &&
         request.url().includes("from=2026-11-10T06%3A00%3A00Z"),
     );
-    await page.goto(`/alerts/${openWarning.id}?from=2026-11-10T06:00:00Z&to=2026-11-10T08:00:00Z`);
+    await page.goto(`/alerts/${openCritical.id}?from=2026-11-10T06:00:00Z&to=2026-11-10T08:00:00Z`);
     await asked;
 
     const chart = page.getByLabel("Error rate: use the arrow keys to read each moment");
@@ -66,11 +66,11 @@ test.describe("Console Alerts (VEY-73)", () => {
     await page.mouse.move((box?.x ?? 0) + (box?.width ?? 0) * 0.6, (box?.y ?? 0) + 100);
     const tip = page.getByRole("status").filter({ hasText: "error rate" });
     await expect(tip).toBeVisible();
-    await expect(tip).toContainText("warning");
+    await expect(tip).toContainText("critical");
     await page.screenshot({ path: testInfo.outputPath("alert-pointer.png") });
 
     // The alert lies outside the last hour: the screen says so and offers the alert's own time.
-    await page.goto(`/alerts/${openWarning.id}?range=1h`);
+    await page.goto(`/alerts/${openCritical.id}?range=1h`);
     const outside = page.getByRole("note").filter({ hasText: "outside the chosen range" });
     await expect(outside).toBeVisible();
     await outside.getByRole("link", { name: "Show the alert's time" }).click();

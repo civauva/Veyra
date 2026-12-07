@@ -37,12 +37,12 @@ export function Skyline({ city }: SkylineProps) {
   }));
   const x = sizes.reduce((sum, width) => sum + width + 4, 0);
   const words = city
-    ? `${city.warnings} on fire · ${city.cautions} glowing · ${city.calm} calm`
+    ? `${city.criticals} on fire · ${city.warnings} glowing · ${city.calm} calm`
     : "The city is being read";
 
   return (
     <Link to={carryTime("/", params)} className="skyline" aria-label={`The city: ${words}. Open the city.`}>
-      <span className={city && city.warnings > 0 ? "skyline-words fire" : "skyline-words"}>{words}</span>
+      <span className={city && city.criticals > 0 ? "skyline-words fire" : "skyline-words"}>{words}</span>
       <svg
         className="skyline-art"
         viewBox={`0 0 ${Math.max(x, 1)} ${height}`}

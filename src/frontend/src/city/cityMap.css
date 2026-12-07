@@ -110,18 +110,18 @@
   outline: none;
 }
 
-.cm-bld.warning {
-  --face-top: var(--city-warn-top, #7d2c3c);
-  --face-left: var(--city-warn-left, #5f1f2e);
-  --face-right: var(--city-warn-right, #4b1825);
-  --light: var(--city-lit-warn, #ff8a8a);
+.cm-bld.critical {
+  --face-top: var(--city-crit-top, #7d2c3c);
+  --face-left: var(--city-crit-left, #5f1f2e);
+  --face-right: var(--city-crit-right, #4b1825);
+  --light: var(--city-lit-crit, #ff8a8a);
 }
 
-.cm-bld.caution {
-  --face-top: var(--city-caut-top, #705624);
-  --face-left: var(--city-caut-left, #57421b);
-  --face-right: var(--city-caut-right, #443314);
-  --light: var(--city-lit-caut, #ffcc5c);
+.cm-bld.warning {
+  --face-top: var(--city-warn-top, #705624);
+  --face-left: var(--city-warn-left, #57421b);
+  --face-right: var(--city-warn-right, #443314);
+  --light: var(--city-lit-warn, #ffcc5c);
 }
 
 .cm-bld.outside.ok {
@@ -196,14 +196,14 @@
   stroke-opacity: 0.5;
 }
 
-.cm-bld.caution .cm-beacon,
-.cm-bld.caution .cm-beacon-ring {
-  fill: var(--city-badge-caution, #f5b942);
-  stroke: var(--city-badge-caution, #f5b942);
-}
-
 .cm-bld.warning .cm-beacon,
 .cm-bld.warning .cm-beacon-ring {
+  fill: var(--city-badge-warning, #f5b942);
+  stroke: var(--city-badge-warning, #f5b942);
+}
+
+.cm-bld.critical .cm-beacon,
+.cm-bld.critical .cm-beacon-ring {
   fill: var(--city-red, #ef4444);
   stroke: var(--city-red, #ef4444);
 }
@@ -215,7 +215,7 @@
 }
 
 .cm-bld.blast :is(.cm-top, .cm-left, .cm-right, .cm-drum) {
-  stroke: var(--city-badge-caution, #f5b942);
+  stroke: var(--city-badge-warning, #f5b942);
   stroke-width: 1.4;
 }
 
@@ -245,8 +245,8 @@
   stop-color: var(--city-glow-fire, rgba(239, 68, 68, 0.5));
 }
 
-.cm-glow-caution {
-  stop-color: var(--city-glow-caution, rgba(245, 185, 66, 0.34));
+.cm-glow-warning {
+  stop-color: var(--city-glow-warning, rgba(245, 185, 66, 0.34));
 }
 
 /* An alert's number on its pole. */
@@ -254,16 +254,16 @@
   stroke-width: 1.4;
 }
 
-.cm-badge.warning line,
-.cm-badge.warning circle {
+.cm-badge.critical line,
+.cm-badge.critical circle {
   stroke: var(--city-red, #ef4444);
   fill: var(--city-red, #ef4444);
 }
 
-.cm-badge.caution line,
-.cm-badge.caution circle {
-  stroke: var(--city-badge-caution, #f5b942);
-  fill: var(--city-badge-caution, #f5b942);
+.cm-badge.warning line,
+.cm-badge.warning circle {
+  stroke: var(--city-badge-warning, #f5b942);
+  fill: var(--city-badge-warning, #f5b942);
 }
 
 .cm-badge .cm-badge-halo {
@@ -278,8 +278,19 @@
   fill: #ffffff;
 }
 
-.cm-badge.caution text {
+.cm-badge.warning text {
   fill: #1a1200;
+}
+
+/* Advice, the blue level (ADR 0061): its number on a blue pole. */
+.cm-badge.advice line,
+.cm-badge.advice circle {
+  stroke: var(--advice-fg);
+  fill: var(--advice-fg);
+}
+
+.cm-badge.advice text {
+  fill: var(--bg);
 }
 
 /* A street's rate (Advanced). */

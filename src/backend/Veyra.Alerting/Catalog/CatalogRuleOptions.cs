@@ -10,14 +10,14 @@ public sealed class CatalogRuleOptions
     public bool? Enabled { get; set; }
 
     /// <summary>
-    /// The caution level, in the Settings screen's unit for the rule; <see langword="null"/> for the default.
-    /// </summary>
-    public double? Caution { get; set; }
-
-    /// <summary>
     /// The warning level, in the Settings screen's unit for the rule; <see langword="null"/> for the default.
     /// </summary>
     public double? Warning { get; set; }
+
+    /// <summary>
+    /// The critical level, in the Settings screen's unit for the rule; <see langword="null"/> for the default.
+    /// </summary>
+    public double? Critical { get; set; }
 
     /// <summary>
     /// How many minutes in a row the level must be reached before an alert opens, for a rule that has a hold;

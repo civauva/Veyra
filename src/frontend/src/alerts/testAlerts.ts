@@ -1,8 +1,8 @@
 import type { AlertContext, AlertDetails, AlertPoint, CatalogRule } from "../api/types";
 
 /*
- * Alerts for tests and the e2e run, matching the VEY-18 mockups: an open warning on payments-gateway with a
- * failing webhook, and a short caution on orders-api that resolved at night.
+ * Alerts for tests and the e2e run, matching the VEY-18 mockups: an open critical alert on payments-gateway with a
+ * failing webhook, and a short warning on orders-api that resolved at night.
  */
 
 const opened = Date.UTC(2026, 10, 10, 6, 58);
@@ -34,21 +34,22 @@ const points: AlertPoint[] = Array.from({ length: 66 }, (_, index) => {
   };
 });
 
-/** An open warning, 36 minutes old, with deliveries in every state. */
-export const openWarning: AlertDetails = {
+/** An open critical alert, 36 minutes old, with deliveries in every state. */
+export const openCritical: AlertDetails = {
   id: "0193a2b4-5c6d-7e8f-9a0b-1c2d3e4f5a6b",
   rule: "error-rate",
   environment: "production",
   block: { kind: "service", name: "payments-gateway", part: null, id: "service:production/payments-gateway" },
   service: "payments-gateway",
-  severity: "Warning",
-  worst: "Warning",
+  severity: "Critical",
+  worst: "Critical",
   value: 0.216,
   peak: 0.241,
   peakAt: "2026-11-10T07:12:00Z",
   threshold: 0.05,
-  cautionThreshold: 0.01,
-  warningThreshold: 0.05,
+  adviceThreshold: null,
+  warningThreshold: 0.01,
+  criticalThreshold: 0.05,
   clearThreshold: 0.005,
   lowerIsWorse: false,
   windowSeconds: 300,
@@ -66,7 +67,7 @@ export const openWarning: AlertDetails = {
   events: [
     {
       kind: "Opened",
-      severity: "Caution",
+      severity: "Warning",
       value: 0.018,
       at: "2026-11-10T06:58:00Z",
       deliveries: [
@@ -86,7 +87,7 @@ export const openWarning: AlertDetails = {
     },
     {
       kind: "Escalated",
-      severity: "Warning",
+      severity: "Critical",
       value: 0.062,
       at: "2026-11-10T07:01:00Z",
       deliveries: [
@@ -171,15 +172,15 @@ export const openWarning: AlertDetails = {
   latency: null,
 };
 
-/** A caution that lasted 14 minutes at night and resolved, on a service without an environment. */
-export const resolvedCaution: AlertDetails = {
-  ...openWarning,
+/** A warning that lasted 14 minutes at night and resolved, on a service without an environment. */
+export const resolvedWarning: AlertDetails = {
+  ...openCritical,
   id: "0193a2b4-0000-7000-8000-000000000002",
   environment: null,
   block: { kind: "service", name: "orders-api", part: null, id: "service:/orders-api" },
   service: "orders-api",
-  severity: "Caution",
-  worst: "Caution",
+  severity: "Warning",
+  worst: "Warning",
   value: 0.004,
   peak: 0.012,
   peakAt: "2026-11-10T03:15:00Z",
@@ -190,8 +191,8 @@ export const resolvedCaution: AlertDetails = {
   // The server lists each channel told once (VEY-68).
   told: [],
   events: [
-    { kind: "Opened", severity: "Caution", value: 0.011, at: "2026-11-10T03:10:00Z", deliveries: [] },
-    { kind: "Resolved", severity: "Caution", value: 0.004, at: "2026-11-10T03:24:00Z", deliveries: [] },
+    { kind: "Opened", severity: "Warning", value: 0.011, at: "2026-11-10T03:10:00Z", deliveries: [] },
+    { kind: "Resolved", severity: "Warning", value: 0.004, at: "2026-11-10T03:24:00Z", deliveries: [] },
   ],
   series: { bucketSeconds: 60, from: "2026-11-10T02:40:00Z", to: "2026-11-10T03:34:00Z", points: [] },
   topErrors: [],
@@ -203,21 +204,22 @@ const diskPoints = Array.from({ length: 7 * 24 + 8 }, (_, hour) => ({
   ratio: hour === 40 ? null : 0.75 + (hour / 24) * 0.015,
 }));
 
-/** An open disk-filling caution on web-01, four hours old, told to one webhook. */
+/** An open disk-filling warning on web-01, four hours old, told to one webhook. */
 export const openDiskFilling: AlertDetails = {
-  ...openWarning,
+  ...openCritical,
   id: "0193a2b4-0000-7000-8000-000000000003",
   rule: "disk-filling",
   block: { kind: "host", name: "web-01", part: "/", id: "host:production/web-01" },
   service: null,
-  severity: "Caution",
-  worst: "Caution",
+  severity: "Warning",
+  worst: "Warning",
   value: 9.2,
   peak: 9.2,
   peakAt: "2026-11-10T07:30:00Z",
   threshold: 14,
-  cautionThreshold: 14,
-  warningThreshold: 3,
+  adviceThreshold: null,
+  warningThreshold: 14,
+  criticalThreshold: 3,
   clearThreshold: 21,
   lowerIsWorse: true,
   windowSeconds: 86_400,
@@ -229,10 +231,10 @@ export const openDiskFilling: AlertDetails = {
   events: [
     {
       kind: "Opened",
-      severity: "Caution",
+      severity: "Warning",
       value: 13,
       at: "2026-11-10T03:20:00Z",
-      deliveries: openWarning.events[0]?.deliveries.slice(0, 1) ?? [],
+      deliveries: openCritical.events[0]?.deliveries.slice(0, 1) ?? [],
     },
   ],
   series: null,
@@ -270,19 +272,20 @@ const latencyPoints = Array.from({ length: 56 }, (_, minute) => {
 
 /** A latency warning of checkout-web that eased and resolved after 25 minutes. */
 export const resolvedLatency: AlertDetails = {
-  ...openWarning,
+  ...openCritical,
   id: "0193a2b4-0000-7000-8000-000000000004",
   rule: "latency-p95",
   block: { kind: "service", name: "checkout-web", part: null, id: "service:production/checkout-web" },
   service: "checkout-web",
-  severity: "Caution",
-  worst: "Warning",
+  severity: "Warning",
+  worst: "Critical",
   value: 0.42,
   peak: 3.4,
   peakAt: "2026-11-09T21:52:00Z",
   threshold: 1,
-  cautionThreshold: 1,
-  warningThreshold: 3,
+  adviceThreshold: null,
+  warningThreshold: 1,
+  criticalThreshold: 3,
   clearThreshold: 0.8,
   minimumRecords: null,
   minimumRequests: 20,
@@ -292,10 +295,10 @@ export const resolvedLatency: AlertDetails = {
   // The server lists each channel told once (VEY-68).
   told: [],
   events: [
-    { kind: "Opened", severity: "Caution", value: 1.3, at: "2026-11-09T21:40:00Z", deliveries: [] },
-    { kind: "Escalated", severity: "Warning", value: 3.1, at: "2026-11-09T21:47:00Z", deliveries: [] },
-    { kind: "Eased", severity: "Caution", value: 2.1, at: "2026-11-09T22:01:00Z", deliveries: [] },
-    { kind: "Resolved", severity: "Caution", value: 0.42, at: "2026-11-09T22:05:00Z", deliveries: [] },
+    { kind: "Opened", severity: "Warning", value: 1.3, at: "2026-11-09T21:40:00Z", deliveries: [] },
+    { kind: "Escalated", severity: "Critical", value: 3.1, at: "2026-11-09T21:47:00Z", deliveries: [] },
+    { kind: "Eased", severity: "Warning", value: 2.1, at: "2026-11-09T22:01:00Z", deliveries: [] },
+    { kind: "Resolved", severity: "Warning", value: 0.42, at: "2026-11-09T22:05:00Z", deliveries: [] },
   ],
   series: null,
   topErrors: [],
@@ -325,8 +328,8 @@ export const integrityRule: CatalogRule = {
   partLabel: "Database",
   lowerIsWorse: false,
   enabled: true,
-  caution: 8 * 86_400,
-  warning: 15 * 86_400,
+  warning: 8 * 86_400,
+  critical: 15 * 86_400,
   meaning: "DBCC CHECKDB has not passed on {part} for a while; corruption would go unnoticed.",
   steps: [
     { text: "Run the check now, outside busy hours.", script: "DBCC CHECKDB (N'{part}') WITH NO_INFOMSGS;" },
@@ -335,11 +338,11 @@ export const integrityRule: CatalogRule = {
 };
 
 /**
- * An open integrity check warning on a database of a developer's PC, as it was first reported in VEY-60: a caution
- * eight days ago, a warning a day ago, measured today. Its rule has no window.
+ * An open critical integrity check alert on a database of a developer's PC, as it was first reported in VEY-60: a
+ * warning eight days ago, critical a day ago, measured today. Its rule has no window.
  */
 export const openIntegrity: AlertDetails = {
-  ...openWarning,
+  ...openCritical,
   id: "0193a2b4-0000-7000-8000-000000000060",
   rule: "db-checkdb-age",
   environment: "local",
@@ -350,14 +353,15 @@ export const openIntegrity: AlertDetails = {
     id: "database:local/microsoft.sql_server PC-DRAZAN-2023",
   },
   service: null,
-  severity: "Warning",
-  worst: "Warning",
+  severity: "Critical",
+  worst: "Critical",
   value: 16 * 86_400 + 9 * 3_600,
   peak: 16 * 86_400 + 9 * 3_600,
   peakAt: "2026-11-25T11:01:00Z",
   threshold: 15 * 86_400,
-  cautionThreshold: 8 * 86_400,
-  warningThreshold: 15 * 86_400,
+  adviceThreshold: null,
+  warningThreshold: 8 * 86_400,
+  criticalThreshold: 15 * 86_400,
   clearThreshold: 8 * 86_400,
   windowSeconds: 0,
   minimumRecords: null,
@@ -367,8 +371,8 @@ export const openIntegrity: AlertDetails = {
   // The server lists each channel told once (VEY-68).
   told: [],
   events: [
-    { kind: "Opened", severity: "Caution", value: 8 * 86_400, at: "2026-11-17T02:05:00Z", deliveries: [] },
-    { kind: "Escalated", severity: "Warning", value: 15 * 86_400, at: "2026-11-24T02:01:00Z", deliveries: [] },
+    { kind: "Opened", severity: "Warning", value: 8 * 86_400, at: "2026-11-17T02:05:00Z", deliveries: [] },
+    { kind: "Escalated", severity: "Critical", value: 15 * 86_400, at: "2026-11-24T02:01:00Z", deliveries: [] },
   ],
   series: null,
   topErrors: [],
@@ -386,14 +390,15 @@ export const openSevereError: AlertDetails = {
   peak: 1,
   peakAt: "2026-11-25T13:12:00Z",
   threshold: 1,
-  cautionThreshold: 1,
+  adviceThreshold: null,
   warningThreshold: 1,
+  criticalThreshold: 1,
   clearThreshold: 1,
   openedAt: "2026-11-25T13:12:00Z",
   updatedAt: "2026-11-25T13:16:00Z",
   // The server lists each channel told once (VEY-68).
   told: [],
-  events: [{ kind: "Opened", severity: "Warning", value: 1, at: "2026-11-25T13:12:00Z", deliveries: [] }],
+  events: [{ kind: "Opened", severity: "Critical", value: 1, at: "2026-11-25T13:12:00Z", deliveries: [] }],
   serverErrors: [
     {
       at: "2026-11-25T13:11:38Z",
@@ -436,12 +441,12 @@ export const openMemoryLow: AlertDetails = {
 };
 
 /**
- * What surrounds the payments-gateway warning (ADR 0029): its service failing, the database it calls in caution, the
+ * What surrounds the payments-gateway critical alert (ADR 0029): its service failing, the database it calls at warning, the
  * host it runs on, and the warnings and errors they logged from an hour before it opened.
  */
 /** The Veyra agent on a host losing telemetry (ADR 0032): what it wrote, on that host's alert. */
 export const openAgentLoss: AlertDetails = {
-  ...openWarning,
+  ...openCritical,
   id: "0193a2b4-5c6d-7e8f-9a0b-1c2d3e4f5a99",
   rule: "agent-loss",
   block: { kind: "host", name: "web-01", part: null, id: "host:production/web-01" },
@@ -449,8 +454,9 @@ export const openAgentLoss: AlertDetails = {
   value: 3,
   peak: 3,
   threshold: 1,
-  cautionThreshold: 1,
+  adviceThreshold: null,
   warningThreshold: 1,
+  criticalThreshold: 1,
   clearThreshold: 1,
   windowSeconds: 600,
   series: null,
@@ -458,19 +464,19 @@ export const openAgentLoss: AlertDetails = {
     {
       message: "Memory usage is above soft limit. Refusing data.",
       count: 2,
-      first: openWarning.openedAt,
-      last: openWarning.updatedAt,
+      first: openCritical.openedAt,
+      last: openCritical.updatedAt,
     },
     {
       message: "Exporting failed. Dropping data.",
       count: 1,
-      first: openWarning.openedAt,
-      last: openWarning.openedAt,
+      first: openCritical.openedAt,
+      last: openCritical.openedAt,
     },
   ],
 };
 
-export const openWarningContext: AlertContext = {
+export const openCriticalContext: AlertContext = {
   from: "2026-11-10T05:58:00Z",
   to: "2026-11-10T07:34:00Z",
   logs: {
@@ -510,10 +516,10 @@ export const openWarningContext: AlertContext = {
     total: 31,
   },
   components: [
-    { block: openWarning.block, health: "warning", inIncident: true, relation: "affected" },
+    { block: openCritical.block, health: "critical", inIncident: true, relation: "affected" },
     {
       block: { kind: "database", name: "postgresql orders-db", part: null, id: "database:production/orders-db" },
-      health: "caution",
+      health: "warning",
       inIncident: false,
       relation: "affected",
     },

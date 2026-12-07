@@ -209,7 +209,8 @@ internal static class IncidentComponents
                 scope.SeesBlock($"{component.Block.Kind}:{environment}:{component.Block.Name}"))];
     }
 
-    // The worst open alert decides, as on the home (ADR 0007); without one, a block that stopped sending is silent.
+    // The worst open alert decides, as on the home (ADR 0007); advice never counts against health (ADR 0061). Without
+    // one, a block that stopped sending is silent.
     private static string Health(
         AlertSubject block,
         IReadOnlyList<AlertState> open,
@@ -219,13 +220,13 @@ internal static class IncidentComponents
         DateTimeOffset now)
     {
         var worst = open
-            .Where(alert => BlockLinks.SameBlock(alert.Subject, block))
+            .Where(alert => BlockLinks.SameBlock(alert.Subject, block) && alert.Severity >= AlertSeverity.Warning)
             .Select(alert => (AlertSeverity?)alert.Severity)
             .Max();
 
         if (worst is { } severity)
         {
-            return severity == AlertSeverity.Warning ? "warning" : "caution";
+            return severity == AlertSeverity.Critical ? "critical" : "warning";
         }
 
         var lastSeen = seen

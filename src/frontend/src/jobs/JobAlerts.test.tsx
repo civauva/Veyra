@@ -14,15 +14,15 @@ vi.mock("../api/client", async (importOriginal) => {
   return { ...original, api: { alerts: vi.fn() } };
 });
 
-/** The caution the failed-job rule raised on CustomerSync (ADR 0059). */
+/** The warning the failed-job rule raised on CustomerSync (ADR 0059). */
 const failedAlert: AlertListItem = {
   id: "0193a2b4-0000-7000-8000-000000000301",
   rule: "job-failed",
   pageArea: "now",
   environment: "production",
   block: { kind: "service", name: "CustomerSync", part: "CustomerSync", id: "service:production/CustomerSync" },
-  severity: "Caution",
-  worst: "Caution",
+  severity: "Warning",
+  worst: "Warning",
   value: 1,
   peak: 1,
   peakAt: null,

@@ -1,6 +1,7 @@
 /*
  * The alert details screen (VEY-18 mockups). It lives inside a weather scene from home/home.css, so every colour
- * comes from the scene variables and works in both themes. Red is warning, amber is caution, green is resolved.
+ * comes from the scene variables and works in both themes. Red is critical, amber is warning, blue is advice, green is
+ * resolved (ADR 0061).
  */
 
 .alert-page {
@@ -83,22 +84,30 @@
   border-radius: 50%;
 }
 
-.state-chip.open.warning {
+.state-chip.open.critical {
   background: color-mix(in srgb, var(--fc-red) 24%, transparent);
 }
 
-.state-chip.open.warning i {
+.state-chip.open.critical i {
   background: var(--fc-red);
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--fc-red) 25%, transparent);
   animation: alert-pulse 1.8s ease-in-out infinite;
 }
 
-.state-chip.open.caution {
+.state-chip.open.warning {
   background: color-mix(in srgb, var(--fc-amber) 26%, transparent);
 }
 
-.state-chip.open.caution i {
+.state-chip.open.warning i {
   background: var(--fc-amber);
+}
+
+.state-chip.open.advice {
+  background: var(--advice-bg);
+}
+
+.state-chip.open.advice i {
+  background: var(--advice-fg);
 }
 
 .state-chip.resolved {
@@ -116,7 +125,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .state-chip.open.warning i {
+  .state-chip.open.critical i {
     animation: none;
   }
 }
@@ -317,12 +326,16 @@
   background: var(--dot);
 }
 
-.timeline-row.warning .timeline-dot {
+.timeline-row.critical .timeline-dot {
   background: var(--fc-red);
 }
 
-.timeline-row.caution .timeline-dot {
+.timeline-row.warning .timeline-dot {
   background: var(--fc-amber);
+}
+
+.timeline-row.advice .timeline-dot {
+  background: var(--advice-fg);
 }
 
 .timeline-row.resolved .timeline-dot {

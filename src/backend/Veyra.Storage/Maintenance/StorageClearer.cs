@@ -18,6 +18,7 @@ internal sealed class StorageClearer(NpgsqlDataSource dataSource, MetricStore me
         TRUNCATE storage.log_record,
                  storage.log_count_minute,
                  storage.log_count_hour,
+                 storage.log_property_hour,
                  storage.metric_point,
                  storage.metric_series,
                  storage.metric_rollup_5m,

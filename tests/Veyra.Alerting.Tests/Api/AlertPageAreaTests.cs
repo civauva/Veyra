@@ -50,7 +50,7 @@ public class AlertPageAreaTests
                 rule,
                 "production",
                 subject,
-                AlertSeverity.Caution,
+                AlertSeverity.Warning,
                 1,
                 1,
                 1,
@@ -58,6 +58,6 @@ public class AlertPageAreaTests
                 _noon,
                 _noon,
                 null),
-            AlertSeverity.Caution,
+            AlertSeverity.Warning,
             null));
 }

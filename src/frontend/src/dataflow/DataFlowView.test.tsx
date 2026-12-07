@@ -183,7 +183,7 @@ describe("DataFlowView", () => {
 
     const consumers = await screen.findByRole("region", { name: "Screens and alerts" });
     expect(consumers).toHaveTextContent("Screens7 live");
-    expect(consumers).toHaveTextContent("Alert evaluation3 openevery 30 s · 1 warning");
+    expect(consumers).toHaveTextContent("Alert evaluation3 openevery 30 s · 1 critical");
     expect(consumers).toHaveTextContent("Incidentsrelated alerts grouped");
     expect(consumers).toHaveTextContent("Notifications?1 retryingoutbox · 2 waiting");
     expect(within(consumers).getByRole("link", { name: "Alert evaluation" })).toHaveAttribute(

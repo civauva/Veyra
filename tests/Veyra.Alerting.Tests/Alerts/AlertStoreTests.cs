@@ -44,8 +44,8 @@ public class AlertStoreTests(PostgresFixture postgres)
         var alert = Alert("orders");
         await store.InsertAsync(alert, CancellationToken.None);
 
-        await store.UpdateAsync(alert.Id, AlertSeverity.Warning, 0.2, 0.05, _noon.AddMinutes(1), CancellationToken.None);
-        await store.UpdateAsync(alert.Id, AlertSeverity.Warning, 0.04, 0.05, _noon.AddMinutes(2), CancellationToken.None);
+        await store.UpdateAsync(alert.Id, AlertSeverity.Critical, 0.2, 0.05, _noon.AddMinutes(1), CancellationToken.None);
+        await store.UpdateAsync(alert.Id, AlertSeverity.Critical, 0.04, 0.05, _noon.AddMinutes(2), CancellationToken.None);
 
         var stored = Assert.Single(await store.ListOpenAsync("error-rate", CancellationToken.None));
         Assert.Equal(0.04, stored.Value);
@@ -111,9 +111,9 @@ public class AlertStoreTests(PostgresFixture postgres)
         await using var database = await AlertingDatabase.CreateAsync(postgres);
         var store = new AlertStore(database);
         var channels = new ChannelStore(database);
-        var cautions = await channels.InsertAsync(Channels.Webhook("cautions"), CancellationToken.None);
-        var warnings = await channels.InsertAsync(
-            Channels.Webhook("warnings only") with { SendCaution = false },
+        var warnings = await channels.InsertAsync(Channels.Webhook("warnings"), CancellationToken.None);
+        var criticals = await channels.InsertAsync(
+            Channels.Webhook("criticals only") with { SendWarning = false },
             CancellationToken.None);
         await channels.InsertAsync(Channels.Webhook("off") with { Enabled = false }, CancellationToken.None);
         var alert = Alert("orders");
@@ -122,36 +122,36 @@ public class AlertStoreTests(PostgresFixture postgres)
 
         var opened = Assert.Single(await store.ListEventsAsync(alert.Id, CancellationToken.None));
         Assert.Equal(AlertEventKind.Opened, opened.Kind);
-        Assert.Equal(AlertSeverity.Caution, opened.Severity);
+        Assert.Equal(AlertSeverity.Warning, opened.Severity);
         Assert.Equal(0.02, opened.Value);
         Assert.Equal(_noon, opened.At);
         var delivery = Assert.Single(await new DeliveryStore(database).ListForAlertAsync(alert.Id, default));
-        Assert.Equal(cautions.Id, delivery.ChannelId);
+        Assert.Equal(warnings.Id, delivery.ChannelId);
         Assert.Equal(opened.Id, delivery.EventId);
         Assert.Equal(DeliveryState.Pending, delivery.State);
         Assert.Equal(_noon, delivery.NextAttemptAt);
-        Assert.NotEqual(warnings.Id, delivery.ChannelId);
+        Assert.NotEqual(criticals.Id, delivery.ChannelId);
     }
 
     [Fact]
-    public async Task UpdateAsync_SeverityRises_RecordsEscalationAndQueuesWarningDeliveries()
+    public async Task UpdateAsync_SeverityRises_RecordsEscalationAndQueuesCriticalDeliveries()
     {
         await using var database = await AlertingDatabase.CreateAsync(postgres);
         var store = new AlertStore(database);
-        var warnings = await new ChannelStore(database).InsertAsync(
-            Channels.Webhook("warnings only") with { SendCaution = false },
+        var criticals = await new ChannelStore(database).InsertAsync(
+            Channels.Webhook("criticals only") with { SendWarning = false },
             CancellationToken.None);
         var alert = Alert("orders");
         await store.InsertAsync(alert, CancellationToken.None);
 
-        await store.UpdateAsync(alert.Id, AlertSeverity.Warning, 0.2, 0.05, _noon.AddMinutes(1), CancellationToken.None);
-        await store.UpdateAsync(alert.Id, AlertSeverity.Warning, 0.3, 0.05, _noon.AddMinutes(2), CancellationToken.None);
+        await store.UpdateAsync(alert.Id, AlertSeverity.Critical, 0.2, 0.05, _noon.AddMinutes(1), CancellationToken.None);
+        await store.UpdateAsync(alert.Id, AlertSeverity.Critical, 0.3, 0.05, _noon.AddMinutes(2), CancellationToken.None);
 
         var events = await store.ListEventsAsync(alert.Id, CancellationToken.None);
         Assert.Equal([AlertEventKind.Opened, AlertEventKind.Escalated], events.Select(e => e.Kind));
         Assert.Equal(0.2, events[1].Value);
         var delivery = Assert.Single(await new DeliveryStore(database).ListForAlertAsync(alert.Id, default));
-        Assert.Equal((warnings.Id, events[1].Id), (delivery.ChannelId, delivery.EventId));
+        Assert.Equal((criticals.Id, events[1].Id), (delivery.ChannelId, delivery.EventId));
     }
 
     [Fact]
@@ -160,12 +160,12 @@ public class AlertStoreTests(PostgresFixture postgres)
         await using var database = await AlertingDatabase.CreateAsync(postgres);
         var store = new AlertStore(database);
         await new ChannelStore(database).InsertAsync(Channels.Webhook("all"), CancellationToken.None);
-        var alert = Alert("orders") with { Severity = AlertSeverity.Warning, Threshold = 0.05, Value = 0.2 };
+        var alert = Alert("orders") with { Severity = AlertSeverity.Critical, Threshold = 0.05, Value = 0.2 };
         await store.InsertAsync(alert, CancellationToken.None);
 
         await store.UpdateAsync(
             alert.Id,
-            AlertSeverity.Caution,
+            AlertSeverity.Warning,
             0.04,
             0.01,
             _noon.AddMinutes(1),
@@ -185,8 +185,8 @@ public class AlertStoreTests(PostgresFixture postgres)
         var alert = Alert("orders");
         await store.InsertAsync(alert, CancellationToken.None);
 
-        await store.UpdateAsync(alert.Id, AlertSeverity.Warning, 0.3, 0.05, _noon.AddMinutes(1), CancellationToken.None);
-        await store.UpdateAsync(alert.Id, AlertSeverity.Warning, 0.2, 0.05, _noon.AddMinutes(2), CancellationToken.None);
+        await store.UpdateAsync(alert.Id, AlertSeverity.Critical, 0.3, 0.05, _noon.AddMinutes(1), CancellationToken.None);
+        await store.UpdateAsync(alert.Id, AlertSeverity.Critical, 0.2, 0.05, _noon.AddMinutes(2), CancellationToken.None);
 
         Assert.Equal(_noon.AddMinutes(1), await store.GetPeakAtAsync(alert.Id, CancellationToken.None));
     }
@@ -208,7 +208,7 @@ public class AlertStoreTests(PostgresFixture postgres)
 
         var events = await store.ListEventsAsync(alert.Id, CancellationToken.None);
         Assert.Equal(AlertEventKind.Resolved, events[^1].Kind);
-        Assert.Equal(AlertSeverity.Caution, events[^1].Severity);
+        Assert.Equal(AlertSeverity.Warning, events[^1].Severity);
         var resolved = (await new DeliveryStore(database).ListForAlertAsync(alert.Id, default))
             .Single(delivery => delivery.EventId == events[^1].Id);
         Assert.Equal(told.Id, resolved.ChannelId);
@@ -244,7 +244,7 @@ public class AlertStoreTests(PostgresFixture postgres)
         Rule: "error-rate",
         Environment: "production",
         Subject: AlertSubject.Service(service),
-        Severity: AlertSeverity.Caution,
+        Severity: AlertSeverity.Warning,
         Value: 0.02,
         Peak: 0.02,
         Threshold: 0.01,

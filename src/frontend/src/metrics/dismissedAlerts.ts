@@ -2,8 +2,11 @@ import { useCallback, useSyncExternalStore } from "react";
 
 import type { AlertListItem, AlertSeverity } from "../api/types";
 
-/** Where the dismissed banners are remembered in this browser. */
-const storageKey = "veyra.banner.dismissed";
+/**
+ * Where the dismissed banners are remembered in this browser. The levels were renamed (ADR 0061), so dismissals saved
+ * under the old key, with the old level names, are ignored rather than read as today's levels.
+ */
+const storageKey = "veyra.banner.dismissed.v2";
 
 /** The alerts open when a block's banner was dismissed: by alert ID, with its severity then. */
 export type DismissedAlerts = Record<string, AlertSeverity>;

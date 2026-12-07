@@ -249,7 +249,7 @@ internal sealed class SettingsService(
             .OrderBy(pair => pair.Key, StringComparer.Ordinal)
             .ToDictionary(pair => pair.Key, pair => pair.Value.Value, StringComparer.Ordinal);
 
-        return new SettingsFile(FileFormat, 1, clock.GetUtcNow(), values);
+        return new SettingsFile(FileFormat, SettingNameAliases.AlertLevelsVersion, clock.GetUtcNow(), values);
     }
 
     /// <summary>Reviews what importing a file would change; nothing is saved.</summary>
@@ -260,7 +260,7 @@ internal sealed class SettingsService(
     {
         ArgumentNullException.ThrowIfNull(file);
 
-        if (file.Format != FileFormat || file.FormatVersion != 1)
+        if (file.Format != FileFormat || file.FormatVersion is < 1 or > SettingNameAliases.AlertLevelsVersion)
         {
             return new SettingsReviewResponse(
                 [new SettingProblemResponse(null, "This is not a Veyra settings file.")],
@@ -269,7 +269,8 @@ internal sealed class SettingsService(
                 false);
         }
 
-        var changes = file.Values
+        // A file from before a rename names settings as they were then.
+        var changes = SettingNameAliases.Upgrade(file.FormatVersion, file.Values)
             .Where(
                 pair => !_definitions.TryGetValue(
                     pair.Key,

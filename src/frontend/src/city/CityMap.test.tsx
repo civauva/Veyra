@@ -67,14 +67,14 @@ describe("CityMap", () => {
   it("CityMap_Badges_StandOnTheirBuildingsAndHosts", () => {
     const { container } = renderCity({
       badges: new Map([
-        ["service:production:orders-api", { n: 1, warning: true }],
-        ["external:production:api.stripe.com", { n: 2, warning: false }],
+        ["service:production:orders-api", { n: 1, severity: "Critical" }],
+        ["external:production:api.stripe.com", { n: 2, severity: "Warning" }],
       ]),
     });
 
     const badges = [...container.querySelectorAll(".cm-badge")];
     expect(badges.map((badge) => badge.textContent)).toEqual(expect.arrayContaining(["1", "2"]));
-    expect(container.querySelector(".cm-badge.warning")?.textContent).toBe("1");
+    expect(container.querySelector(".cm-badge.critical")?.textContent).toBe("1");
   });
 
   it("CityMap_SelectedBuilding_IsPressedAndNamed", () => {

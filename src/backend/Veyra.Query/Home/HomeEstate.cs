@@ -42,8 +42,8 @@ internal static class HomeEstate
             Count(databases.Select(block => block.Health)),
             Outlook(disks, open),
             new AlertCountsResponse(
-                open.Count(alert => alert.Severity == AlertSeverity.Warning),
-                open.Count(alert => alert.Severity == AlertSeverity.Caution)));
+                open.Count(alert => alert.Severity == AlertSeverity.Critical),
+                open.Count(alert => alert.Severity == AlertSeverity.Warning)));
     }
 
     /// <summary>
@@ -88,9 +88,9 @@ internal static class HomeEstate
                     .Where(block => block.Kind == "host" && block.Name == name)
                     .Select(block => block.Health)
                     .ToList();
-                var health = healths.Contains(BlockHealth.Warning)
-                    ? BlockHealth.Warning
-                    : healths.Contains(BlockHealth.Caution) ? BlockHealth.Caution : BlockHealth.Ok;
+                var health = healths.Contains(BlockHealth.Critical)
+                    ? BlockHealth.Critical
+                    : healths.Contains(BlockHealth.Warning) ? BlockHealth.Warning : BlockHealth.Ok;
                 var own = disks.Where(disk => disk.Host == name).ToList();
                 var filling = own
                     .Where(disk => disk.DaysUntilFull <= OutlookDays)
@@ -125,8 +125,8 @@ internal static class HomeEstate
         var all = healths.ToList();
 
         return new HealthCountsResponse(
+            all.Count(health => health == BlockHealth.Critical),
             all.Count(health => health == BlockHealth.Warning),
-            all.Count(health => health == BlockHealth.Caution),
             all.Count(health => health == BlockHealth.Ok),
             all.Count(health => health == BlockHealth.Unknown));
     }
@@ -134,8 +134,8 @@ internal static class HomeEstate
     private static int Rank(BlockHealth health) =>
         health switch
         {
-            BlockHealth.Warning => 0,
-            BlockHealth.Caution => 1,
+            BlockHealth.Critical => 0,
+            BlockHealth.Warning => 1,
             _ => 2,
         };
 }

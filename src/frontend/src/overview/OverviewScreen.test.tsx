@@ -144,9 +144,9 @@ describe("OverviewScreen", () => {
     // "4 / 6" read as two numbers; the figure says which is which, splits them by state, and names the worst (VEY-201).
     const services = tile("Services");
     expect(services).toHaveTextContent("4 of 6 healthy");
-    expect(within(services as HTMLElement).getByRole("img", { name: "4 healthy, 1 warning, 1 silent" })).toBeVisible();
-    expect(services).toHaveTextContent("1 warning");
-    expect(services).toHaveTextContent("0 caution");
+    expect(within(services as HTMLElement).getByRole("img", { name: "4 healthy, 1 critical, 1 silent" })).toBeVisible();
+    expect(services).toHaveTextContent("1 critical");
+    expect(services).toHaveTextContent("0 warning");
     expect(services).toHaveTextContent("1 silent");
     expect(services).toHaveTextContent("Worst: payments-gateway");
 

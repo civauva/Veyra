@@ -50,6 +50,13 @@ const paths = {
   archive: "M3 4h18v5H3zM5 9v11h14V9M10 13h4",
   growth: "M3 17l6-6 4 4 8-8M15 7h6v6",
   forward: "M9 6l6 6-6 6",
+  copy: "M9 9h11v11H9zM5 15H4V4h11v1",
+  code: "M8 8l-4 4 4 4M16 8l4 4-4 4M14 5l-4 14",
+  route:
+    "M6 21a2 2 0 1 1 0-4 2 2 0 0 1 0 4zM18 7a2 2 0 1 1 0-4 2 2 0 0 1 0 4zM8 19h7.5a3.5 3.5 0 0 0 0-7h-7a3.5 3.5 0 0 1 0-7H16",
+  tag: "M3 12V3h9l9 9-9 9zM7.5 7.5h.01",
+  tool: "M7 10h3V7L6.5 3.5a6 6 0 0 1 8 8l6 6a2 2 0 0 1-3 3l-6-6a6 6 0 0 1-8-8z",
+  repeat: "M4 11V9a3 3 0 0 1 3-3h12l-3-3M20 13v2a3 3 0 0 1-3 3H5l3 3",
 } as const;
 
 /** A picture's name. */

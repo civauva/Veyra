@@ -21,7 +21,7 @@ public class JobFailedEvaluatorTests(PostgresFixture postgres)
     private readonly FakeJobOutcomes _jobs = new();
 
     [Fact]
-    public async Task EvaluateAsync_NewestRunFailed_OpensACautionOnTheJob()
+    public async Task EvaluateAsync_NewestRunFailed_OpensAWarningOnTheJob()
     {
         await using var database = await AlertingDatabase.CreateAsync(postgres);
         _jobs.Traced("CustomerSync", "Nightly sync", [JobRunStatus.Failed, JobRunStatus.Succeeded]);
@@ -32,7 +32,7 @@ public class JobFailedEvaluatorTests(PostgresFixture postgres)
         Assert.Equal(AlertRules.JobFailed, alert.Rule);
         Assert.Equal("production", alert.Environment);
         Assert.Equal(_sync, alert.Subject);
-        Assert.Equal(AlertSeverity.Caution, alert.Severity);
+        Assert.Equal(AlertSeverity.Warning, alert.Severity);
         Assert.Equal(1, alert.Value);
         Assert.Equal(1, alert.Threshold);
         Assert.Equal(JobFailedRule.Window, alert.Window);

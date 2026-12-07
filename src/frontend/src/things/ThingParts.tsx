@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
-import type { BlockHealth, ThingSummary } from "../api/types";
+import type { AreaHealth, ThingSummary } from "../api/types";
 import { useSession } from "../session/useSession";
 import { carryTime } from "../time/carryTime";
 import "./things.css";
@@ -47,12 +47,12 @@ export function keepView(path: string, params: URLSearchParams): string {
   return environment ? `${kept}${kept.includes("?") ? "&" : "?"}environment=${encodeURIComponent(environment)}` : kept;
 }
 
-/** How each health is said, and its dot. */
-const healthWords: Record<BlockHealth, { word: string; tone: string }> = {
-  Warning: { word: "warning", tone: "bad" },
-  Caution: { word: "caution", tone: "warn" },
+/** How each health of an area is said, and its dot: red, amber, or blue for advice (ADR 0061). */
+const healthWords: Record<AreaHealth, { word: string; tone: string }> = {
+  Critical: { word: "critical", tone: "bad" },
+  Warning: { word: "warning", tone: "warn" },
+  Advice: { word: "advice", tone: "advice" },
   Ok: { word: "healthy", tone: "ok" },
-  Unknown: { word: "no state", tone: "" },
 };
 
 /** Props for {@link AreaStrip}. */
@@ -158,7 +158,8 @@ function counted(count: number, word: string): string {
  */
 export function ThingLine({ summary, pathOf, failing = false }: ThingLineProps) {
   const [params] = useSearchParams();
-  const open = summary.warnings + summary.cautions;
+  // Advice is a recommendation and needs nobody (ADR 0061); its areas carry a blue dot instead.
+  const open = summary.criticals + summary.warnings;
 
   if (open === 0 && failing) {
     return null;
@@ -169,15 +170,15 @@ export function ThingLine({ summary, pathOf, failing = false }: ThingLineProps) 
   }
 
   const words = [
+    summary.criticals > 0 ? `${summary.criticals} critical` : null,
     summary.warnings > 0 ? counted(summary.warnings, "warning") : null,
-    summary.cautions > 0 ? counted(summary.cautions, "caution") : null,
   ]
     .filter(Boolean)
     .join(" and ");
   const worst = summary.areas.find((area) => area.alerts > 0)?.area ?? "now";
 
   return (
-    <p className={summary.warnings > 0 ? "thing-line bad" : "thing-line warn"}>
+    <p className={summary.criticals > 0 ? "thing-line bad" : "thing-line warn"}>
       <Link to={keepView(pathOf(worst), params)}>{`${words} ${open === 1 ? "needs" : "need"} you`}</Link>
     </p>
   );

@@ -58,7 +58,7 @@ public class EnvironmentScopeEndpointTests(PostgresFixture postgres)
         Assert.Equal(_production, Names(await GetAsync(member, "/api/v1/home/environments"), "environments"));
 
         var overview = await GetAsync(member, "/api/v1/overview");
-        Assert.Equal(1, overview.GetProperty("figures").GetProperty("openAlerts").GetProperty("warning").GetInt32());
+        Assert.Equal(1, overview.GetProperty("figures").GetProperty("openAlerts").GetProperty("critical").GetInt32());
     }
 
     [Fact]
@@ -87,7 +87,7 @@ public class EnvironmentScopeEndpointTests(PostgresFixture postgres)
         Assert.Equal(
             2,
             (await GetAsync(admin, "/api/v1/overview")).GetProperty("figures").GetProperty("openAlerts")
-                .GetProperty("warning").GetInt32());
+                .GetProperty("critical").GetInt32());
 
         using var flow = await admin.GetAsync(new Uri("/api/v1/data-flow", UriKind.Relative));
         using var stagingServer = await admin.GetAsync(
@@ -323,7 +323,7 @@ public class EnvironmentScopeEndpointTests(PostgresFixture postgres)
     }
 
     // The same estate in production and in staging: a service with logs, errors, a trace that calls a database, a job,
-    // request metrics, a host, a SQL Server, and an open warning on the service.
+    // request metrics, a host, a SQL Server, and an open critical on the service.
     private static async Task SeedAsync(VeyraApiFactory factory)
     {
         var now = DateTimeOffset.UtcNow;
@@ -353,7 +353,7 @@ public class EnvironmentScopeEndpointTests(PostgresFixture postgres)
                     AlertRules.ErrorRate,
                     environment,
                     AlertSubject.Service(service),
-                    AlertSeverity.Warning,
+                    AlertSeverity.Critical,
                     0.75,
                     0.75,
                     0.05,

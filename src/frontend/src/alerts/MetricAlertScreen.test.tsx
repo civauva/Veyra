@@ -57,7 +57,7 @@ describe("AlertScreen for a disk alert", () => {
     renderAt(`/alerts/${openDiskFilling.id}`);
 
     expect(await screen.findByRole("heading", { level: 1, name: "Disk / on web-01 is full in 9 days" })).toBeVisible();
-    expect(screen.getByText("Open for 4 h 14 min · caution")).toBeVisible();
+    expect(screen.getByText("Open for 4 h 14 min · warning")).toBeVisible();
     expect(screen.getByText(/grows 1.5 points a day and is 86% used now/)).toBeVisible();
     expect(screen.getByText(/clears once the forecast is beyond 21 days/)).toBeVisible();
   });
@@ -104,7 +104,7 @@ describe("AlertScreen for a latency alert", () => {
     renderAt(`/alerts/${resolvedLatency.id}`);
 
     expect(await screen.findByRole("heading", { level: 1, name: "checkout-web is back to p95 420 ms" })).toBeVisible();
-    expect(screen.getByText("Resolved · was warning · lasted 25 min")).toBeVisible();
+    expect(screen.getByText("Resolved · was critical · lasted 25 min")).toBeVisible();
     expect(
       screen.getByText(/went above 1 s at 21:40 and above 3 s at 21:47\. It cleared at 22:05, below 800 ms/),
     ).toBeVisible();

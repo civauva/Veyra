@@ -484,8 +484,8 @@ internal sealed partial class SearchBuilder(
 
         return worst switch
         {
+            AlertSeverity.Critical => BlockHealth.Critical,
             AlertSeverity.Warning => BlockHealth.Warning,
-            AlertSeverity.Caution => BlockHealth.Caution,
             _ => BlockHealth.Ok,
         };
     }

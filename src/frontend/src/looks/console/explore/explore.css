@@ -79,44 +79,110 @@
   color: var(--muted);
 }
 
+/* A line opened where it stands (VEY-203): one card under its row, edged in its level's colour. Its head says the
+   level, the time, and where it ran, with the ways on to the right; the message follows once, tinted by its level. */
+/* The list measures what it shows, so an opened line fits the visible part when the list scrolls sideways. */
+.ex-lines-scroll {
+  container-type: inline-size;
+}
+
 .ex-line-row > td {
   background: var(--selected);
 }
 
 .ex-line {
+  --ex-level: var(--faint);
+  position: sticky;
+  left: 0;
+  box-sizing: border-box;
+  max-width: calc(100cqi - 24px);
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
-  padding: 0.5rem 0.25rem;
+  margin: 2px 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--fg);
   white-space: normal;
+  cursor: auto;
 }
 
-.ex-line-message {
-  margin: 0;
-  overflow-wrap: anywhere;
+.ex-line.information,
+.ex-timeline li.information {
+  --ex-level: var(--info-fg);
 }
 
-.ex-line-attributes {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
-  gap: 0.4rem 1rem;
-  margin: 0;
+.ex-line.warning,
+.ex-timeline li.warning {
+  --ex-level: var(--warning-fg);
 }
 
-.ex-line-attributes dt {
-  color: var(--muted);
-  font-size: 0.85em;
+.ex-line.error,
+.ex-line.fatal,
+.ex-timeline li.error,
+.ex-timeline li.fatal {
+  --ex-level: var(--error-fg);
 }
 
-.ex-line-attributes dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.ex-line-ways {
+.ex-line > .ex-line-head {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: 8px 14px;
+  align-items: center;
+  padding-block: 8px;
+}
+
+.ex-line-level {
+  font-weight: 700;
+}
+
+.ex-line-time {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ex-line-where {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ex-chip {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--chip);
+  color: inherit;
+  font-size: 12px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+a.ex-chip:hover {
+  background: color-mix(in srgb, var(--accent) 14%, var(--chip));
+}
+
+.ex-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+
+.ex-dot.ok {
+  background: var(--ok-fg);
+}
+
+.ex-dot.caution {
+  background: var(--warning-fg);
+}
+
+.ex-dot.warning {
+  background: var(--error-fg);
 }
 
 .ex-health.ok {
@@ -135,24 +201,869 @@
   color: var(--faint);
 }
 
-/* The ways on read as buttons, as the button beside them does. */
-.ex-line-ways a {
-  text-decoration: none;
+/* The ways on: one even row of buttons, links among them read as buttons too. */
+.ex-line-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
 }
 
-/* A line opened in Advanced (ADR 0058): what it carries and its trace's records, under its ways on. */
+.ex-line-ways .cn-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.ex-line-message {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.9;
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+}
+
+.ex-line > .ex-line-also {
+  margin: -6px 0 0;
+  padding-top: 0;
+  border-top: 0;
+  color: var(--faint);
+  font-size: 11.5px;
+}
+
+/* Simple: the attributes that matter, side by side. */
+.ex-line-attributes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 10px 20px;
+  margin: 0;
+}
+
+.ex-line-attributes dt {
+  color: var(--muted);
+  font-size: 0.85em;
+}
+
+.ex-line-attributes dd {
+  margin: 0;
+  overflow-wrap: break-word;
+}
+
+/* Advanced: the exception and the attributes on the left, the Trace card on the right; one column on a tablet. */
 .ex-line-more {
-  margin-top: 14px;
-  padding-top: 4px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(20rem, 26rem);
+  gap: 20px 28px;
+  align-items: start;
+}
+
+.ex-line-main {
+  min-width: 0;
+}
+
+/* The attributes as a table: a group's name over its rows, each name beside its value, the asked-about marked. */
+.ex-attr-group h5 {
+  margin: 14px 0 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.ex-attrs {
+  margin: 0;
+}
+
+.ex-attrs > div {
+  display: grid;
+  grid-template-columns: minmax(8rem, min(30%, 15rem)) minmax(0, 1fr);
+  gap: 2px 16px;
+  padding: 6px 8px;
   border-top: 1px solid var(--line);
 }
 
-.ex-line-related {
-  margin-top: 8px;
+.ex-attrs > div:hover {
+  background: var(--panel-2);
 }
 
-.ex-line-picked {
-  margin-top: 14px;
-  padding-left: 12px;
+.ex-attrs > div.asked {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.ex-attrs dt {
+  color: var(--muted);
+}
+
+.ex-attrs dd {
+  margin: 0;
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+}
+
+.ex-asked {
+  justify-self: start;
+  margin-top: 2px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+/* The Trace card: the record's IDs, then its trace's records on a rail, a dot in each record's level colour. */
+.ex-line-trace {
+  min-width: 0;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+}
+
+.ex-trace-ids {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+  font-size: 12px;
+}
+
+.ex-trace-ids > div {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  gap: 10px;
+}
+
+.ex-trace-ids dt {
+  display: grid;
+  align-content: start;
+  color: var(--muted);
+}
+
+.ex-trace-ids dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ex-line-trace h5 {
+  margin: 0 0 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+
+.ex-timeline {
+  display: grid;
+  gap: 2px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.ex-timeline li {
+  --ex-level: var(--faint);
+  position: relative;
+  padding-left: 18px;
+}
+
+.ex-timeline li::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 5px;
+  width: 2px;
+  background: var(--line);
+}
+
+.ex-timeline li:first-child::before {
+  top: 50%;
+}
+
+.ex-timeline li:last-child::before {
+  bottom: 50%;
+}
+
+.ex-timeline li::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 4px);
+  left: 2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ex-level);
+}
+
+.ex-timeline-row {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ex-timeline-row:hover {
+  background: var(--chip);
+}
+
+.ex-timeline-row[aria-current="true"] {
+  background: var(--selected);
+}
+
+.ex-timeline-at {
+  color: var(--faint);
+}
+
+.ex-timeline-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ex-timeline-text b {
+  font-weight: 600;
+}
+
+/* The band: what happened on the level's tint, a picture of it, and how often it came (ADR 0062). */
+.ex-line > * {
+  padding: 12px 16px;
+}
+
+.ex-line > * + * {
+  border-top: 1px solid var(--line);
+}
+
+.ex-line-band {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  gap: 6px 12px;
+  align-items: center;
+  padding: 14px 16px;
+  border-radius: 11px 11px 0 0;
+  background: color-mix(in srgb, var(--ex-level) 12%, var(--panel));
+}
+
+.ex-line-picture {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--ex-level);
+}
+
+.ex-line-title {
+  min-width: 0;
+}
+
+.ex-line-caps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 5px;
+  align-items: center;
+  margin: 0;
+  color: var(--ex-level);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.ex-line-caps .ex-line-time {
+  color: inherit;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.ex-line-headline {
+  margin: 1px 0;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.ex-line-sub {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.ex-line-pills {
+  display: grid;
+  gap: 5px;
+  justify-items: end;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ex-pill {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.ex-pill.hot {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.ex-pill.hot svg {
+  color: var(--ex-level);
+}
+
+.ex-chip svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.ex-line-ways .cn-button svg {
+  margin-right: 6px;
+}
+
+.ex-line-ways .ex-line-copy svg {
+  margin-right: 0;
+}
+
+/* A part's caption: a small picture and its name in quiet capitals, as the mockup draws them. */
+.ex-line-part-head {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 0 0 8px;
+  color: var(--faint);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+.ex-line-part-head h4 {
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.ex-line-part-note {
+  white-space: nowrap;
+}
+
+/* The message's parts told apart; its text stays the message, so the drawn marks come from here. */
+.ex-tok.lead,
+.ex-tok.key {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.ex-tok.text,
+.ex-tok.rest {
+  color: var(--muted);
+}
+
+.ex-tok.id,
+.ex-tok.failed,
+.ex-tok.exception,
+.ex-tok.number {
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.ex-tok.id {
+  background: var(--chip);
+  color: var(--muted);
+}
+
+.ex-tok.id::after {
+  content: "…";
+}
+
+.ex-tok.failed {
+  background: color-mix(in srgb, var(--warning-fg) 14%, transparent);
+  color: var(--warning-fg);
+}
+
+.ex-tok.exception {
+  background: color-mix(in srgb, var(--error-fg) 13%, transparent);
+  color: var(--error-fg);
+}
+
+.ex-tok.number {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+}
+
+.ex-tok.sep::after {
+  content: "›";
+  margin: 0 6px;
+  color: var(--faint);
+}
+
+.ex-tok-whole,
+.ex-crumb-dot {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.ex-line-unfold {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--faint);
+  font: inherit;
+  cursor: pointer;
+}
+
+.ex-line-unfold:hover,
+.ex-line-unfold:focus-visible {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+/* What happened beside how to fix it; one column on a tablet. */
+.ex-line-diagnosis {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: 16px 24px;
+  align-items: start;
+}
+
+.ex-line-meaning {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.ex-line-graph {
+  margin: 10px 0 0;
+}
+
+.ex-line-graph figcaption {
+  margin-top: 4px;
+  color: var(--faint);
+  font-size: 11px;
+}
+
+/* The ways on from the fix: the deadlock itself, and what a deadlock is. They wrap on a narrow column. */
+.ex-line-fix-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.ex-line-fix-links > .cn-button {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+/* The deadlock: each session on top in its colour, the table it held under it, the waits crossing between. */
+.ex-deadlock {
+  display: block;
+  width: 100%;
+  max-width: 340px;
+  height: auto;
+  overflow: visible;
+}
+
+.ex-deadlock-session rect {
+  stroke-width: 1;
+}
+
+.ex-deadlock-session.victim rect {
+  fill: color-mix(in srgb, var(--error-fg) 13%, var(--panel));
+  stroke: color-mix(in srgb, var(--error-fg) 55%, transparent);
+}
+
+.ex-deadlock-session.won rect {
+  fill: color-mix(in srgb, var(--warning-fg) 13%, var(--panel));
+  stroke: color-mix(in srgb, var(--warning-fg) 55%, transparent);
+}
+
+.ex-deadlock-session.victim text {
+  fill: var(--error-fg);
+}
+
+.ex-deadlock-session.won text {
+  fill: var(--warning-fg);
+}
+
+.ex-deadlock-name {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ex-deadlock-program {
+  font-size: 11px;
+}
+
+.ex-deadlock-resource rect {
+  fill: var(--chip);
+  stroke: color-mix(in srgb, var(--fg) 22%, transparent);
+  stroke-width: 1;
+}
+
+.ex-deadlock-resource text {
+  fill: var(--fg);
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+
+/* A word over the arrows keeps a halo of the card's colour, so the lines it sits on never cross through it. */
+.ex-deadlock-word {
+  fill: var(--faint);
+  font-size: 11px;
+  paint-order: stroke;
+  stroke: var(--panel);
+  stroke-linejoin: round;
+  stroke-width: 4px;
+}
+
+.ex-deadlock-holds {
+  stroke: var(--muted);
+  stroke-width: 1.5;
+}
+
+.ex-deadlock-waits {
+  stroke-dasharray: 4 3;
+  stroke-width: 1.5;
+}
+
+.ex-deadlock-waits.victim {
+  stroke: var(--error-fg);
+}
+
+.ex-deadlock-waits.won {
+  stroke: var(--warning-fg);
+}
+
+.ex-deadlock-head {
+  fill: var(--muted);
+}
+
+/* Seen before: the count and a thin bar per hour on the left, a dot per day on the right. */
+.ex-seen-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 16px 28px;
+  align-items: end;
+}
+
+.ex-seen-left,
+.ex-seen-right {
+  min-width: 0;
+}
+
+.ex-seen-total {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  align-items: baseline;
+  margin: 0 0 6px;
+}
+
+.ex-seen-total b {
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.ex-seen-total span,
+.ex-seen-first {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ex-seen-first {
+  margin: 0 0 6px;
+}
+
+.ex-seen-first b {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.ex-seen-open {
+  display: inline-block;
+  margin-top: 6px;
+  color: var(--accent);
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.ex-seen-open:hover {
+  text-decoration: underline;
+}
+
+/* An attribute's value drawn as what it is: a name in code or a path by its parts, an ID short with a copy button. */
+.ex-crumbs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  align-items: center;
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+
+.ex-crumb {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+}
+
+.ex-crumb-name {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--chip);
+}
+
+.ex-crumb-sep {
+  color: var(--faint);
+}
+
+.ex-crumb.last .ex-crumb-name {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.ex-crumb-note {
+  margin-left: 4px;
+  color: var(--faint);
+}
+
+.ex-id {
+  display: inline-flex;
+  gap: 2px;
+  align-items: center;
+  padding: 1px 2px 1px 6px;
+  border-radius: 5px;
+  background: var(--chip);
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+
+.ex-id-copy {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--faint);
+  cursor: pointer;
+}
+
+.ex-id-copy:hover,
+.ex-id-copy:focus-visible {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
+
+.ex-line > .ex-line-picked {
+  margin: 0 16px 16px;
+  padding: 12px 0 0 12px;
+  border-top: 0;
   border-left: 2px solid var(--accent);
+}
+
+@media (max-width: 1179px) {
+  .ex-line-more,
+  .ex-line-diagnosis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* A phone: the pills go under the headline, the ways start a row of their own, and the charts stack. */
+@media (max-width: 719px) {
+  .ex-line > * {
+    padding: 10px 12px;
+  }
+
+  .ex-line-band {
+    grid-template-columns: 40px minmax(0, 1fr);
+    gap: 8px 10px;
+    padding: 12px;
+  }
+
+  .ex-line-picture {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+  }
+
+  .ex-line-headline {
+    font-size: 14.5px;
+  }
+
+  .ex-line-pills {
+    display: flex;
+    flex-wrap: wrap;
+    grid-column: 1 / -1;
+  }
+
+  .ex-seen-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ex-line-ways {
+    margin-left: 0;
+  }
+
+  .ex-attrs > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The query box (ADR 0060): the text is drawn twice, by the input, whose own letters are transparent so only its
+   caret and selection show, and behind it in colours, part by part as the server located the terms. Both use the
+   same monospace type and start at the same place, and the colours scroll with the input. */
+.ex-query-input {
+  position: relative;
+}
+
+.ex-query-field {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+}
+
+.ex-query-mirror {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  white-space: pre;
+  line-height: 34px;
+  color: var(--fg);
+  font: 12.5px var(--mono);
+  font-variant-ligatures: none;
+  pointer-events: none;
+}
+
+.ex-query-mirror .ex-q {
+  line-height: 34px;
+}
+
+.cn-query-input .ex-query-field input {
+  position: relative;
+  font-variant-ligatures: none;
+  width: 100%;
+  color: transparent;
+  caret-color: var(--fg);
+}
+
+.ex-query-field input::placeholder {
+  color: var(--faint);
+}
+
+.ex-query-field input::selection {
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+  color: transparent;
+}
+
+.ex-q-name {
+  color: var(--info-fg);
+}
+
+.ex-q-op,
+.ex-q-bracket {
+  color: var(--muted);
+}
+
+.ex-q-value {
+  color: var(--ok-fg);
+}
+
+.ex-q-joint {
+  color: var(--metric-pink);
+}
+
+/* A term under NOT is struck through: the lines must not match it. */
+.ex-q.neg {
+  text-decoration: line-through;
+  text-decoration-color: var(--muted);
+}
+
+/* Where the server stopped reading the query. */
+.ex-q.bad {
+  text-decoration: underline wavy var(--error-fg);
+  text-underline-offset: 4px;
+}
+
+/* The names and values the box offers while a property is typed. */
+.ex-suggestions {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: -1px;
+  right: -1px;
+  z-index: 30;
+  max-height: min(320px, 50vh);
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--cn-line-2);
+  border-radius: 10px;
+  background: var(--popover);
+  box-shadow: var(--cn-shadow);
+}
+
+.ex-suggestion {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  padding: 6px 9px;
+  border-radius: 7px;
+  color: var(--fg);
+  font: 12.5px var(--mono);
+  cursor: pointer;
+}
+
+.ex-suggestion span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ex-suggestion small {
+  margin-left: auto;
+  color: var(--muted);
+  font-family: var(--font);
+  white-space: nowrap;
+}
+
+.ex-suggestion:hover,
+.ex-suggestion[aria-selected="true"] {
+  background: var(--selected);
 }

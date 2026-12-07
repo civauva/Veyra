@@ -62,7 +62,7 @@ public sealed class IncidentGroupingTests
         "error-rate",
         "production",
         subject,
-        AlertSeverity.Warning,
+        AlertSeverity.Critical,
         0.2,
         0.2,
         0.05,
@@ -72,5 +72,5 @@ public sealed class IncidentGroupingTests
         null);
 
     private static IncidentCandidate Candidate(Guid incident, AlertSubject subject, DateTimeOffset openedAt) =>
-        new(incident, AlertSeverity.Caution, subject, openedAt);
+        new(incident, AlertSeverity.Warning, subject, openedAt);
 }

@@ -33,7 +33,7 @@ public class IncidentEndpointTests(PostgresFixture postgres)
         Assert.Equal("INC-1", incident.GetProperty("key").GetString());
         Assert.Equal(1, incident.GetProperty("number").GetInt64());
         Assert.Equal("Container shop-api on web-01 uses 95% of its memory limit", incident.GetProperty("title").GetString());
-        Assert.Equal(("Warning", "open", "production"), (
+        Assert.Equal(("Critical", "open", "production"), (
             incident.GetProperty("severity").GetString(),
             incident.GetProperty("state").GetString(),
             incident.GetProperty("environment").GetString()));
@@ -77,7 +77,7 @@ public class IncidentEndpointTests(PostgresFixture postgres)
         var timeline = details.GetProperty("timeline").EnumerateArray().ToList();
         Assert.Equal(["opened", "opened"], timeline.Select(moment => moment.GetProperty("kind").GetString()));
         Assert.Equal("host", timeline[0].GetProperty("block").GetProperty("kind").GetString());
-        Assert.Equal("Caution", timeline[0].GetProperty("severity").GetString());
+        Assert.Equal("Warning", timeline[0].GetProperty("severity").GetString());
         Assert.Equal(0, timeline[0].GetProperty("deliveries").GetArrayLength());
         var runbook = Assert.Single(details.GetProperty("runbooks").EnumerateArray());
         Assert.Equal(
@@ -247,7 +247,7 @@ public class IncidentEndpointTests(PostgresFixture postgres)
             signal => signal.GetProperty("kind").GetString() == "first-error");
         var component = Assert.Single(context.GetProperty("components").EnumerateArray());
         Assert.Equal(
-            ("service:production/payments-gateway", "warning", true, "affected"),
+            ("service:production/payments-gateway", "critical", true, "affected"),
             (component.GetProperty("block").GetProperty("id").GetString(),
                 component.GetProperty("health").GetString(),
                 component.GetProperty("inIncident").GetBoolean(),
@@ -267,20 +267,20 @@ public class IncidentEndpointTests(PostgresFixture postgres)
         var summary = await admin.GetFromJsonAsync<JsonElement>($"/api/v1/incidents/{id}/summary");
 
         Assert.Equal(
-            ("INC-1", "acknowledged", "Warning", "Root", 1, 1, "depended-on"),
+            ("INC-1", "acknowledged", "Critical", "Root", 1, 1, "depended-on"),
             (
                 summary.GetProperty("key").GetString(),
                 summary.GetProperty("state").GetString(),
                 summary.GetProperty("health").GetString(),
                 summary.GetProperty("acknowledgedBy").GetString(),
+                summary.GetProperty("criticals").GetInt32(),
                 summary.GetProperty("warnings").GetInt32(),
-                summary.GetProperty("cautions").GetInt32(),
                 summary.GetProperty("causeReason").GetString()));
         Assert.Equal("Container shop-api on web-01 uses 95% of its memory limit", summary.GetProperty("title").GetString());
         Assert.Equal(
             [
-                ("host::web-01", true, "resources", "Caution", disk.Id, JsonValueKind.Null, true),
-                ("container::web-01/shop-api", false, "now", "Warning", container.Id, JsonValueKind.String, true),
+                ("host::web-01", true, "resources", "Warning", disk.Id, JsonValueKind.Null, true),
+                ("container::web-01/shop-api", false, "now", "Critical", container.Id, JsonValueKind.String, true),
             ],
             summary.GetProperty("things").EnumerateArray().Select(thing => (
                 thing.GetProperty("id").GetString(),
@@ -318,7 +318,7 @@ public class IncidentEndpointTests(PostgresFixture postgres)
             AlertRules.DiskSpace,
             "production",
             AlertSubject.Host("web-01", "/"),
-            AlertSeverity.Caution,
+            AlertSeverity.Warning,
             0.92,
             0.92,
             0.9,
@@ -331,7 +331,7 @@ public class IncidentEndpointTests(PostgresFixture postgres)
             Id = Guid.CreateVersion7(),
             Rule = AlertRules.ContainerMemory,
             Subject = AlertSubject.Container("shop-api", "web-01"),
-            Severity = AlertSeverity.Warning,
+            Severity = AlertSeverity.Critical,
             Value = 0.95,
             Peak = 0.95,
             OpenedAt = now.AddMinutes(-10),
@@ -368,7 +368,7 @@ public class IncidentEndpointTests(PostgresFixture postgres)
         return await factory.CreateSignedInClientAsync(email, _password);
     }
 
-    // 40 records in the last minute, a quarter of them errors: a warning for the error-rate rule.
+    // 40 records in the last minute, a quarter of them errors: a critical alert for the error-rate rule.
     private static LogRecord[] Records(string service, DateTimeOffset now) =>
         Enumerable.Range(0, 40)
             .Select(index =>

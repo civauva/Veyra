@@ -142,7 +142,7 @@ export function shareTone(share: number | null): "ok" | "warn" | "bad" {
 
 /**
  * Whether a container needs a look: it uses 90 % or more of its memory limit, or restarted twice or more in the range,
- * the caution levels of the container rules (ADR 0018). The rules decide alerts; this only marks the card.
+ * the warning levels of the container rules (ADR 0018). The rules decide alerts; this only marks the card.
  *
  * @param container - The container's memory of its limit and its restarts in the range.
  * @param container.memoryRatio - Memory in use of its limit, from 0 to 1, or null when unknown.

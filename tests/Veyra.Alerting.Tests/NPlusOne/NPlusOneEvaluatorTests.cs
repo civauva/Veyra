@@ -10,7 +10,7 @@ using Veyra.Testing;
 
 namespace Veyra.Alerting.Tests.NPlusOne;
 
-/// <summary>The rule that raises a caution for an N+1 on a route (VEY-99, ADR 0035).</summary>
+/// <summary>The rule that raises a warning for an N+1 on a route (VEY-99, ADR 0035).</summary>
 [Collection(PostgresGroup.Name)]
 public class NPlusOneEvaluatorTests(PostgresFixture postgres)
 {
@@ -23,7 +23,7 @@ public class NPlusOneEvaluatorTests(PostgresFixture postgres)
     private readonly FakeRates _rates = new();
 
     [Fact]
-    public async Task EvaluateAsync_RouteRepeatsAStatement_OpensACautionOnTheService()
+    public async Task EvaluateAsync_RouteRepeatsAStatement_OpensAdviceOnTheService()
     {
         await using var database = await AlertingDatabase.CreateAsync(postgres);
         _rates.Add("production", "shop-api");
@@ -35,7 +35,7 @@ public class NPlusOneEvaluatorTests(PostgresFixture postgres)
         Assert.Equal(
             ("production", new AlertSubject(AlertBlockKind.Service, "shop-api", "GET /orders · SELECT customers")),
             (alert.Environment, alert.Subject));
-        Assert.Equal((AlertSeverity.Caution, 24, 10), (alert.Severity, alert.Value, alert.Threshold));
+        Assert.Equal((AlertSeverity.Advice, 24, 10), (alert.Severity, alert.Value, alert.Threshold));
         var asked = Assert.Single(_traces.Asked);
         Assert.Equal(
             (_noon - NPlusOneRule.Window, _noon, NPlusOneRule.MaxRequests),

@@ -227,7 +227,7 @@ export const serverBackups: ServerBackups = {
       diffAgeSeconds: 5 * 3600,
       logAgeSeconds: 360,
       recoveryModel: "FULL",
-      state: "warning",
+      state: "critical",
       policy: "Full backup within 26 h, warning after 50 h",
     },
     {

@@ -98,8 +98,10 @@ internal sealed class HomeSnapshotBuilder(
         // Only the blocks the person sees (ADR 0047): the services whose logs it counts, and the alerts' subjects.
         var current = Seen(await rates.GetServiceRatesAsync(now - _window, now, cancellationToken), access);
         var recent = Seen(await rates.GetServiceRatesAsync(now - _blockWindow, now, cancellationToken), access);
+        // Advice is left out: the home tells what needs someone, and advice never counts against health (ADR 0061).
         var known = (await alerts.ListAsync(now - _resolvedWindow, cancellationToken))
-            .Where(alert => access.SeesBlock(alert.Subject.Kind, alert.Environment, alert.Subject.Name))
+            .Where(alert => alert.Severity >= AlertSeverity.Warning
+                && access.SeesBlock(alert.Subject.Kind, alert.Environment, alert.Subject.Name))
             .ToList();
         var usage = await storage.GetUsageAsync(cancellationToken);
         var observed = await search.SummarizeAsync(
@@ -149,8 +151,8 @@ internal sealed class HomeSnapshotBuilder(
             Environments(current, recent, open, access),
             new HomeConditionResponse(kind, kind == HomeConditionKind.Clear ? null : GroupOf(numbered[0]), ratio),
             new HealthCountsResponse(
+                blocks.Count(block => block.Health == BlockHealth.Critical),
                 blocks.Count(block => block.Health == BlockHealth.Warning),
-                blocks.Count(block => block.Health == BlockHealth.Caution),
                 blocks.Count(block => block.Health == BlockHealth.Ok),
                 blocks.Count(block => block.Health == BlockHealth.Unknown)),
             numbered,
@@ -236,9 +238,9 @@ internal sealed class HomeSnapshotBuilder(
                     .ToList();
                 var health = lit.Count == 0
                     ? BlockHealth.Ok
-                    : lit.Max(alert => alert.Severity) == AlertSeverity.Warning
-                        ? BlockHealth.Warning
-                        : BlockHealth.Caution;
+                    : lit.Max(alert => alert.Severity) == AlertSeverity.Critical
+                        ? BlockHealth.Critical
+                        : BlockHealth.Warning;
 
                 return new BlockResponse(
                     subject.BlockId(key.Environment),
@@ -288,8 +290,8 @@ internal sealed class HomeSnapshotBuilder(
 
         return worst switch
         {
-            AlertSeverity.Warning => HomeConditionKind.Storm,
-            AlertSeverity.Caution => HomeConditionKind.Showers,
+            AlertSeverity.Critical => HomeConditionKind.Storm,
+            AlertSeverity.Warning => HomeConditionKind.Showers,
             _ => HomeConditionKind.Clear,
         };
     }

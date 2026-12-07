@@ -9,11 +9,11 @@ namespace Veyra.Query.Topology;
 /// <param name="Name">The host, system, or environment.</param>
 /// <param name="NodeIds">The nodes in it.</param>
 /// <param name="Criticality">A system's criticality, or <see langword="null"/>.</param>
-/// <param name="Warnings">How many of its nodes have a warning open.</param>
-/// <param name="Cautions">How many of its nodes have a caution open, and no warning.</param>
+/// <param name="Criticals">How many of its nodes have a critical alert open.</param>
+/// <param name="Warnings">How many of its nodes have a warning open, and no critical.</param>
 /// <param name="Calm">How many of its nodes have no alert open.</param>
 /// <param name="State">
-/// A host's own worst open alert, <c>ok</c>, <c>caution</c>, or <c>warning</c>; <see langword="null"/> for a system or
+/// A host's own worst open alert, <c>ok</c>, <c>warning</c>, or <c>critical</c>; <see langword="null"/> for a system or
 /// an environment.
 /// </param>
 /// <param name="Alerts">How many alerts are open on a host itself.</param>
@@ -23,8 +23,8 @@ public sealed record TopologyGroupResponse(
     string Name,
     IReadOnlyList<string> NodeIds,
     string? Criticality = null,
+    int Criticals = 0,
     int Warnings = 0,
-    int Cautions = 0,
     int Calm = 0,
     string? State = null,
     int Alerts = 0);

@@ -55,12 +55,12 @@
   background: var(--ok-fg);
 }
 
-.db-switch-dot.caution {
+.db-switch-dot.warning {
   background: var(--warning-fg);
   box-shadow: 0 0 8px var(--warning-fg);
 }
 
-.db-switch-dot.warning {
+.db-switch-dot.critical {
   background: var(--error-fg);
   box-shadow: 0 0 8px var(--error-fg);
 }

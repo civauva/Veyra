@@ -305,7 +305,7 @@ interface EntryProps {
 }
 
 /**
- * One entry: its picture and name; for the Overview the open warnings and cautions, also in words for screen readers;
+ * One entry: its picture and name; for the Overview the open critical alerts and warnings, also in words for screen readers;
  * for a kind, how many there are.
  */
 function Entry({ item, current, counts, total, homeIcon }: EntryProps) {
@@ -328,10 +328,10 @@ function Entry({ item, current, counts, total, homeIcon }: EntryProps) {
           className="cn-item-icon"
         />
         <span className="cn-label">{label}</span>
-        {counts && counts.warning + counts.caution > 0 && (
+        {counts && counts.critical + counts.warning > 0 && (
           <span className="cn-counts" aria-hidden="true">
+            {counts.critical > 0 && <em className="cn-count critical">{counts.critical}</em>}
             {counts.warning > 0 && <em className="cn-count warning">{counts.warning}</em>}
-            {counts.caution > 0 && <em className="cn-count caution">{counts.caution}</em>}
           </span>
         )}
         {total !== null && total !== undefined && <span className="cn-total">{total}</span>}

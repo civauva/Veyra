@@ -366,12 +366,16 @@
   background: color-mix(in srgb, var(--green) 55%, transparent);
 }
 
-.threshold-track .caution {
-  background: color-mix(in srgb, var(--amber) 70%, transparent);
+/* The levels of ADR 0061: blue advice, amber warning, red critical. */
+.threshold-track .advice {
+  background: color-mix(in srgb, var(--advice-fg) 60%, transparent);
 }
 
 .threshold-track .warning {
-  flex: 1;
+  background: color-mix(in srgb, var(--amber) 70%, transparent);
+}
+
+.threshold-track .critical {
   background: color-mix(in srgb, var(--red) 70%, transparent);
 }
 
@@ -388,11 +392,15 @@
     0 2px 8px rgba(0, 0, 0, 0.3);
 }
 
-.threshold-handle.caution {
-  background: var(--amber);
+.threshold-handle.advice {
+  background: var(--advice-fg);
 }
 
 .threshold-handle.warning {
+  background: var(--amber);
+}
+
+.threshold-handle.critical {
   background: var(--red);
 }
 
@@ -410,6 +418,14 @@
   margin-left: -9px;
   border: 2px dashed color-mix(in srgb, var(--red) 70%, transparent);
   border-radius: 50%;
+}
+
+.threshold-was.advice {
+  border-color: color-mix(in srgb, var(--advice-fg) 70%, transparent);
+}
+
+.threshold-was.warning {
+  border-color: color-mix(in srgb, var(--amber) 70%, transparent);
 }
 
 .threshold-tick {

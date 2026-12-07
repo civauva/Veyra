@@ -20,6 +20,7 @@ public class QueryServiceCollectionExtensionsTests
 
         Assert.Equal(1_000, options.MaxPageSize);
         Assert.Equal(100_000, options.MaxExportRecords);
+        Assert.Equal(150_000, options.MaxCheckedRecords);
     }
 
     [Fact]
@@ -42,6 +43,18 @@ public class QueryServiceCollectionExtensionsTests
     public void Validate_MaxExportRecords_IsBetweenOneAndTenMillion(int records, bool valid)
     {
         var result = new QueryOptionsRules().Validate(null, new QueryOptions { MaxExportRecords = records });
+
+        Assert.Equal(valid, result.Succeeded);
+    }
+
+    [Theory]
+    [InlineData(999, false)]
+    [InlineData(1_000, true)]
+    [InlineData(10_000_000, true)]
+    [InlineData(10_000_001, false)]
+    public void Validate_MaxCheckedRecords_IsBetweenOneThousandAndTenMillion(int records, bool valid)
+    {
+        var result = new QueryOptionsRules().Validate(null, new QueryOptions { MaxCheckedRecords = records });
 
         Assert.Equal(valid, result.Succeeded);
     }

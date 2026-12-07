@@ -17,7 +17,7 @@ public class ThingListTests
     private static readonly IReadOnlySet<string> _everyKind = new HashSet<string>(ThingKinds.All);
 
     [Fact]
-    public void Page_MixedKinds_WarningsThenCautionsThenSilentThenTheRestByName()
+    public void Page_MixedKinds_CriticalsThenWarningsThenSilentThenTheRestByName()
     {
         ThingCandidate[] things =
         [
@@ -30,8 +30,8 @@ public class ThingListTests
         ];
         AlertState[] alerts =
         [
-            Alert("error-rate", "production", AlertSubject.Service("zeta"), AlertSeverity.Warning),
-            Alert("disk-space", null, AlertSubject.Host("web-02", "/"), AlertSeverity.Caution),
+            Alert("error-rate", "production", AlertSubject.Service("zeta"), AlertSeverity.Critical),
+            Alert("disk-space", null, AlertSubject.Host("web-02", "/"), AlertSeverity.Warning),
         ];
 
         var page = Page(things, alerts, Filter());
@@ -40,7 +40,7 @@ public class ThingListTests
             ["zeta", "web-02", "SQL-01", "alpha", "Shop", "web-01"],
             page.Items.Select(item => item.Label));
         Assert.Equal(
-            ["Warning", "Caution", "Ok", "Ok", "Ok", "Ok"],
+            ["Critical", "Warning", "Ok", "Ok", "Ok", "Ok"],
             page.Items.Select(item => item.Health));
         Assert.True(page.Items[2].Silent);
         Assert.Equal(6, page.Total);
@@ -52,15 +52,15 @@ public class ThingListTests
     {
         AlertState[] alerts =
         [
-            Alert("latency-p95", "production", AlertSubject.Service("checkout"), AlertSeverity.Caution),
-            Alert("error-rate", "production", AlertSubject.Service("checkout"), AlertSeverity.Warning),
-            Alert("error-rate", "staging", AlertSubject.Service("checkout"), AlertSeverity.Warning),
+            Alert("latency-p95", "production", AlertSubject.Service("checkout"), AlertSeverity.Warning),
+            Alert("error-rate", "production", AlertSubject.Service("checkout"), AlertSeverity.Critical),
+            Alert("error-rate", "staging", AlertSubject.Service("checkout"), AlertSeverity.Critical),
         ];
 
         var item = Assert.Single(Page([Service("checkout")], alerts, Filter()).Items);
 
         Assert.Equal("service:production:checkout", item.Id);
-        Assert.Equal((1, 1), (item.Warnings, item.Cautions));
+        Assert.Equal((1, 1), (item.Criticals, item.Warnings));
         Assert.Equal("error-rate", item.Rule);
         Assert.Equal(ThingAreas.AreaOf(ThingKinds.Service, null, "error-rate"), item.Area);
     }
@@ -71,8 +71,8 @@ public class ThingListTests
         ThingCandidate[] things = [Service("checkout"), Service("billing"), Host("web-01"), Host("web-02"), Check("Shop")];
         AlertState[] alerts =
         [
-            Alert("error-rate", "production", AlertSubject.Service("checkout"), AlertSeverity.Warning),
-            Alert("disk-space", null, AlertSubject.Host("web-01", "/"), AlertSeverity.Warning),
+            Alert("error-rate", "production", AlertSubject.Service("checkout"), AlertSeverity.Critical),
+            Alert("disk-space", null, AlertSubject.Host("web-01", "/"), AlertSeverity.Critical),
         ];
         var readable = new HashSet<string> { ThingKinds.Service, ThingKinds.Host };
 
@@ -80,7 +80,7 @@ public class ThingListTests
             things,
             alerts,
             ReadScope.Everything,
-            Filter([ThingKinds.Host], "warning"),
+            Filter([ThingKinds.Host], "critical"),
             readable,
             null,
             50)!;
@@ -107,7 +107,7 @@ public class ThingListTests
     public void Page_AlertTheyDoNotSee_DoesNotLightTheThing()
     {
         var scope = ReadScope.Of(new HashSet<string> { "production" }, null, null);
-        AlertState[] alerts = [Alert("disk-space", "staging", AlertSubject.Host("web-01", "/"), AlertSeverity.Warning)];
+        AlertState[] alerts = [Alert("disk-space", "staging", AlertSubject.Host("web-01", "/"), AlertSeverity.Critical)];
 
         var item = Assert.Single(ThingList.Page([Host("web-01")], alerts, scope, Filter(), _everyKind, null, 50)!.Items);
 

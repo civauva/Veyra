@@ -25,22 +25,22 @@ public class AlertingServiceCollectionExtensionsTests
         {
             ["Veyra:Alerting:ErrorRate:Window"] = "00:10:00",
             ["Veyra:Alerting:ErrorRate:MinimumRecords"] = "50",
-            ["Veyra:Alerting:ErrorRate:CautionRatio"] = "0.02",
-            ["Veyra:Alerting:ErrorRate:WarningRatio"] = "0.1",
+            ["Veyra:Alerting:ErrorRate:WarningRatio"] = "0.02",
+            ["Veyra:Alerting:ErrorRate:CriticalRatio"] = "0.1",
         });
 
         var rule = provider.GetRequiredService<IOptions<AlertingOptions>>().Value.ErrorRate;
 
         Assert.Equal(TimeSpan.FromMinutes(10), rule.Window);
         Assert.Equal(50, rule.MinimumRecords);
-        Assert.Equal(0.02, rule.CautionRatio);
-        Assert.Equal(0.1, rule.WarningRatio);
+        Assert.Equal(0.02, rule.WarningRatio);
+        Assert.Equal(0.1, rule.CriticalRatio);
     }
 
     [Theory]
-    [InlineData("Veyra:Alerting:ErrorRate:CautionRatio", "0.2")]
-    [InlineData("Veyra:Alerting:ErrorRate:WarningRatio", "1.5")]
-    [InlineData("Veyra:Alerting:ErrorRate:CautionRatio", "0")]
+    [InlineData("Veyra:Alerting:ErrorRate:WarningRatio", "0.2")]
+    [InlineData("Veyra:Alerting:ErrorRate:CriticalRatio", "1.5")]
+    [InlineData("Veyra:Alerting:ErrorRate:WarningRatio", "0")]
     [InlineData("Veyra:Alerting:ErrorRate:Window", "00:00:00")]
     [InlineData("Veyra:Alerting:ErrorRate:MinimumRecords", "0")]
     public void AddVeyraAlerting_InvalidErrorRateRule_FailsValidation(string key, string value)

@@ -10,6 +10,7 @@ and fails when one is over its budget. Run it before every release and after any
 | `seed-spans.sh`, `seed-spans.sql` | Fills the trace tables with 7 days at the scale of [ADR 0014](../../docs/adr/0014-trace-storage.md): 500,000 traces of ten spans a day, 35 million spans. |
 | `load.js` | Sends 35 log records a second over OTLP/HTTP while measuring, as a busy installation receives them. |
 | `measure.js` | Asks for each request 20 times after one warm-up and compares the 95th percentile with its budget. |
+| `property-index-cost.sql` | What indexed log properties (ADR 0060) add to storing a line: the time to write 200,000 lines with none, one, and ten indexed. How to run it, and the last figures, are at its top. |
 
 ## Running it
 

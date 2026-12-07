@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
+using Veyra.Core.LogQueries;
 using Veyra.Core.Security;
 using Veyra.Core.Telemetry;
 using Veyra.Query.Sensitive;
@@ -17,6 +18,7 @@ namespace Veyra.Query.Logs;
 [ApiController]
 [Route("api/v1/logs")]
 [Authorize(Policy = AreaPolicies.LogsView)]
+[LogQueryTimeout]
 public sealed class LogsController : ControllerBase
 {
     // The widest time window one request may scan. Wider searches are slow on large installations and rarely useful.
@@ -25,6 +27,9 @@ public sealed class LogsController : ControllerBase
     private static readonly TimeSpan _defaultWindow = TimeSpan.FromHours(1);
 
     private const int _defaultLimit = 100;
+
+    // The most suggestions the query bar shows at once.
+    private const int _suggestions = 20;
 
     // An export reads this many records at a time, so its memory stays that of one page whatever its size.
     private const int _exportPageSize = 1_000;
@@ -53,6 +58,10 @@ public sealed class LogsController : ControllerBase
     private readonly TimeProvider _clock;
     private readonly JsonOptions _json;
     private readonly ICallerAccess _access;
+    private readonly ILogQueryCosts _costs;
+    private readonly ILogIndexedProperties _indexed;
+    private readonly ILogPropertyCatalog _catalog;
+    private readonly ILogPropertyUses _uses;
 
     /// <summary>Creates the controller. MVC calls it for every request.</summary>
     /// <param name="search">The storage module's log search.</param>
@@ -60,12 +69,24 @@ public sealed class LogsController : ControllerBase
     /// <param name="clock">The clock for the default time window and the export's file name.</param>
     /// <param name="json">The API's JSON settings, so an export's records have the shape a page gives them.</param>
     /// <param name="access">The person's access, whose environments every answer keeps to (ADR 0047).</param>
+    /// <param name="costs">
+    /// Measures a query with a condition before it runs, so one too broad is refused (ADR 0060).
+    /// </param>
+    /// <param name="indexed">The properties indexed on a range, whose terms are not checked one by one there.</param>
+    /// <param name="catalog">The names and recent values of the properties, which the query bar suggests.</param>
+    /// <param name="uses">
+    /// Receives what each measured query asks of properties, from which Veyra chooses what to index (ADR 0063).
+    /// </param>
     public LogsController(
         ILogSearch search,
         IOptionsMonitor<QueryOptions> options,
         TimeProvider clock,
         IOptions<JsonOptions> json,
-        ICallerAccess access)
+        ICallerAccess access,
+        ILogQueryCosts costs,
+        ILogIndexedProperties indexed,
+        ILogPropertyCatalog catalog,
+        ILogPropertyUses uses)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(json);
@@ -75,6 +96,10 @@ public sealed class LogsController : ControllerBase
         _clock = clock;
         _json = json.Value;
         _access = access;
+        _costs = costs;
+        _indexed = indexed;
+        _catalog = catalog;
+        _uses = uses;
     }
 
     /// <summary>Returns one page of log records, newest first.</summary>
@@ -115,9 +140,14 @@ public sealed class LogsController : ControllerBase
     /// <response code="400">
     /// A parameter is out of range, the cursor is not one Veyra issued, or the query does not parse.
     /// </response>
+    /// <response code="422">
+    /// The query's NOT, !=, comparisons, or wildcards would check more records than allowed; <c>hints</c> say how
+    /// to narrow it (ADR 0060).
+    /// </response>
     [HttpGet]
     [ProducesResponseType<LogsResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
     public async Task<IActionResult> SearchAsync(
         [FromQuery] DateTimeOffset? from,
         [FromQuery] DateTimeOffset? to,
@@ -194,9 +224,14 @@ public sealed class LogsController : ControllerBase
                 statusCode: StatusCodes.Status400BadRequest);
         }
 
-        var page = await _search.SearchAsync(
-            query! with { Limit = pageSize, After = after, OldestFirst = oldestFirst },
-            cancellationToken);
+        var paged = query! with { Limit = pageSize, After = after, OldestFirst = oldestFirst };
+
+        if (await RefuseAsync(paged, LogQueryUse.Page, cancellationToken) is { } refused)
+        {
+            return refused;
+        }
+
+        var page = await _search.SearchAsync(paged, cancellationToken);
 
         var access = _access.Current;
 
@@ -234,10 +269,15 @@ public sealed class LogsController : ControllerBase
     /// <param name="cancellationToken">Cancels the counting when the client goes away.</param>
     /// <returns>The buckets and the service counts.</returns>
     /// <response code="200">The summary.</response>
+    /// <response code="422">
+    /// The query's NOT, !=, comparisons, or wildcards would check more records than allowed; <c>hints</c> say how
+    /// to narrow it (ADR 0060).
+    /// </response>
     /// <response code="400">A parameter is out of range, or the query does not parse.</response>
     [HttpGet("summary")]
     [ProducesResponseType<LogSummaryResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
     public async Task<IActionResult> SummaryAsync(
         [FromQuery] DateTimeOffset? from,
         [FromQuery] DateTimeOffset? to,
@@ -272,6 +312,11 @@ public sealed class LogsController : ControllerBase
             return error;
         }
 
+        if (await RefuseAsync(query!, LogQueryUse.Count, cancellationToken) is { } refused)
+        {
+            return refused;
+        }
+
         var bucketSize = BucketSizeFor(query!.To - query.From);
         var summary = await _search.SummarizeAsync(query, bucketSize, cancellationToken);
         var levels = summary.LevelsPerBucket;
@@ -298,6 +343,69 @@ public sealed class LogsController : ControllerBase
     }
 
     /// <summary>
+    /// Suggests what the query bar may complete (ADR 0060, section 8): the names of properties the records carried, or
+    /// one property's recent values, read from the property catalog and never from the records.
+    /// </summary>
+    /// <remarks>
+    /// Reads the newest 24 hours of the range, kept to the person's environments and blocks (ADR 0047). A property
+    /// their teams hide is neither suggested nor are its values, since a search on it would be refused.
+    /// </remarks>
+    /// <param name="from">Start of the time window, inclusive, in ISO 8601.</param>
+    /// <param name="to">End of the time window, exclusive, in ISO 8601. Defaults to now.</param>
+    /// <param name="service">Only properties of these services.</param>
+    /// <param name="environment">Only properties of these environments.</param>
+    /// <param name="property">The property whose values to suggest; leave it out for the names.</param>
+    /// <param name="prefix">What the suggestions start with, ignoring case.</param>
+    /// <param name="cancellationToken">Cancels the read when the client goes away.</param>
+    /// <returns>At most 20 names, most records first, or 20 values, the most recently seen first.</returns>
+    /// <response code="200">The suggestions.</response>
+    /// <response code="400">The time window is not valid.</response>
+    [HttpGet("suggestions")]
+    [ProducesResponseType<LogSuggestionsResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> SuggestAsync(
+        [FromQuery] DateTimeOffset? from,
+        [FromQuery] DateTimeOffset? to,
+        [FromQuery] string[]? service,
+        [FromQuery] string[]? environment,
+        [FromQuery] string? property,
+        [FromQuery] string? prefix,
+        CancellationToken cancellationToken)
+    {
+        var filters = new LogFilterParameters(null, service, null, null, null, environment, null, null, null, null);
+
+        if (TryBuildQuery(from, to, filters, out var query) is { } error)
+        {
+            return error;
+        }
+
+        var access = _access.Current;
+        var start = (prefix ?? string.Empty).Trim();
+        start = start.Length > LogPropertyNames.Longest ? start[..LogPropertyNames.Longest] : start;
+
+        bool Shown(string name) =>
+            SensitiveData.FilterProblem([name], access.ShowSqlText, access.ShowRequestDetails) is null;
+
+        if (string.IsNullOrWhiteSpace(property))
+        {
+            // More than shown are read, so names the person's teams hide do not leave the list short.
+            var names = await _catalog.NamesAsync(query!, start, 3 * _suggestions, cancellationToken);
+
+            return Ok(new LogSuggestionsResponse(
+                names.Where(name => Shown(name.Text)).Take(_suggestions).Select(ToSuggestion).ToList()));
+        }
+
+        if (!Shown(property))
+        {
+            return Ok(new LogSuggestionsResponse([]));
+        }
+
+        var values = await _catalog.ValuesAsync(query!, property, start, _suggestions, cancellationToken);
+
+        return Ok(new LogSuggestionsResponse(values.Select(ToSuggestion).ToList()));
+    }
+
+    /// <summary>
     /// Counts the matching records, for the Logs tab of Explore (ADR 0058): the total of the histogram the list
     /// shows, read the same way.
     /// </summary>
@@ -320,11 +428,16 @@ public sealed class LogsController : ControllerBase
     /// <param name="q">Explore's query, ANDed with the other filters (ADR 0024, ADR 0058).</param>
     /// <param name="cancellationToken">Cancels the counting when the client goes away.</param>
     /// <returns>The count.</returns>
+    /// <response code="422">
+    /// The query's NOT, !=, comparisons, or wildcards would check more records than allowed; <c>hints</c> say how
+    /// to narrow it (ADR 0060).
+    /// </response>
     /// <response code="200">The count.</response>
     /// <response code="400">A parameter is out of range, or the query does not parse.</response>
     [HttpGet("count")]
     [ProducesResponseType<Explore.Api.ExploreCountResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
     public async Task<IActionResult> CountAsync(
         [FromQuery] DateTimeOffset? from,
         [FromQuery] DateTimeOffset? to,
@@ -359,6 +472,11 @@ public sealed class LogsController : ControllerBase
             return error;
         }
 
+        if (await RefuseAsync(query!, LogQueryUse.Count, cancellationToken) is { } refused)
+        {
+            return refused;
+        }
+
         // The same read as the histogram's, so the tab and the list never disagree.
         var summary = await _search.SummarizeAsync(query!, BucketSizeFor(query!.To - query.From), cancellationToken);
 
@@ -387,15 +505,7 @@ public sealed class LogsController : ControllerBase
             return LogRequests.Problem(this, new LogFilterProblem(error.Message, error.Position, error.Expected));
         }
 
-        return Ok(new LogQueryParseResponse(parse.Terms
-            .Select(term => new LogQueryTermResponse(
-                term.Field.ToString().ToLowerInvariant(),
-                term.Op,
-                term.Value,
-                term.Start,
-                term.End,
-                term.Key))
-            .ToList()));
+        return Ok(LogQueryResponses.Parse(parse));
     }
 
     /// <summary>
@@ -424,12 +534,17 @@ public sealed class LogsController : ControllerBase
     /// <param name="q">The query of the log bar, ANDed with the other filters.</param>
     /// <param name="format"><c>ndjson</c>, the default, or <c>csv</c>.</param>
     /// <param name="cancellationToken">Stops the export when the client goes away.</param>
+    /// <response code="422">
+    /// The query's NOT, !=, comparisons, or wildcards would check more records than allowed; <c>hints</c> say how
+    /// to narrow it (ADR 0060).
+    /// </response>
     /// <returns>The file, as an attachment.</returns>
     /// <response code="200">The file.</response>
     /// <response code="400">A parameter is out of range, the format is unknown, or the query does not parse.</response>
     [HttpGet("export")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
     public async Task<IActionResult> ExportAsync(
         [FromQuery] DateTimeOffset? from,
         [FromQuery] DateTimeOffset? to,
@@ -469,6 +584,12 @@ public sealed class LogsController : ControllerBase
         if (LogExportWriter.For(format, TextWriter.Null, _json.JsonSerializerOptions) is null)
         {
             return Problem(title: "The format must be ndjson or csv.", statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        // An export reads every match of the window, page by page, so it is measured as a count.
+        if (await RefuseAsync(query!, LogQueryUse.Count, cancellationToken) is { } refused)
+        {
+            return refused;
         }
 
         await using var body = new StreamWriter(Response.Body, new UTF8Encoding(false), leaveOpen: true);
@@ -542,6 +663,9 @@ public sealed class LogsController : ControllerBase
             record.ResourceAttributes);
     }
 
+    private static LogSuggestionResponse ToSuggestion(LogSuggestion suggestion) =>
+        new(suggestion.Text, suggestion.Records);
+
     private static Dictionary<string, long> Names(IReadOnlyDictionary<LogSeverity, long> levels) =>
         levels
             .Where(level => level.Value > 0)
@@ -591,6 +715,50 @@ public sealed class LogsController : ControllerBase
 
             after = page.Next;
         }
+    }
+
+    /// <summary>
+    /// Measures a query with a condition and refuses it with <c>422</c> and hints when its checked terms would step
+    /// over more than <c>Query.MaxCheckedRecords</c> records (ADR 0060), so it never runs slowly.
+    /// </summary>
+    /// <param name="query">The query as it will run.</param>
+    /// <param name="use">Whether it lists a page or counts every match.</param>
+    /// <param name="cancellationToken">Cancels the measuring.</param>
+    /// <returns>The problem response, or <see langword="null"/> when the query may run.</returns>
+    private async Task<ObjectResult?> RefuseAsync(LogQuery query, LogQueryUse use, CancellationToken cancellationToken)
+    {
+        if (query.Condition is null)
+        {
+            return null;
+        }
+
+        // Measured with the properties indexed on the range, so the hints name only those that are not.
+        query = query with { IndexedProperties = _indexed.ReadyFor(query.From, query.To) };
+        var cost = await _costs.MeasureAsync(query, use, cancellationToken);
+        var refusal = LogQueryBudget.Check(
+            query,
+            cost,
+            _options.MaxCheckedRecords,
+            name => _indexed.StandingOf(name, query.From, query.To));
+
+        // Every measured query counts towards what Veyra indexes (ADR 0063), refused or not.
+        _uses.Record(query.Condition, cost.CheckedRecords, refusal is not null);
+
+        if (refusal is null)
+        {
+            return null;
+        }
+
+        var details = ProblemDetailsFactory.CreateProblemDetails(
+            HttpContext,
+            StatusCodes.Status422UnprocessableEntity,
+            refusal.Title);
+        details.Extensions["hints"] = refusal.Hints;
+        details.Extensions["checkedRecords"] = refusal.CheckedRecords;
+        details.Extensions["limit"] = refusal.Limit;
+        details.Extensions["rangeSeconds"] = refusal.Range is { } range ? (long)range.TotalSeconds : null;
+
+        return new ObjectResult(details) { StatusCode = StatusCodes.Status422UnprocessableEntity };
     }
 
     /// <summary>

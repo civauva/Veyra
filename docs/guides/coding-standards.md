@@ -110,7 +110,7 @@ internal sealed partial class LogBatchReceiver(
 /** Props for {@link HealthBadge}. */
 interface HealthBadgeProps {
   /** The block's health, as set by alerting. Never computed in the browser. */
-  health: "ok" | "caution" | "warning" | "unknown";
+  health: "ok" | "warning" | "critical" | "unknown";
 
   /** The alert number from the Needs you pane, when an alert is behind the state. */
   alertNumber?: number;

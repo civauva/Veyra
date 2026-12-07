@@ -32,4 +32,11 @@ public sealed class QueryOptions
     /// that time.
     /// </summary>
     public int MaxExportRecords { get; set; } = 100_000;
+
+    /// <summary>
+    /// The most records a log query's checked terms, such as <c>NOT</c>, <c>!=</c>, comparisons, and wildcards, may
+    /// step over (ADR 0060). Stepping over a record costs about 1.8 µs, so the default is about 270 ms. A query that
+    /// would step over more is refused with a hint on how to narrow it, never run slowly.
+    /// </summary>
+    public int MaxCheckedRecords { get; set; } = 150_000;
 }

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using Veyra.Core.Alerts;
+using Veyra.Core.LogQueries;
 using Veyra.Core.Security;
 using Veyra.Core.Traces;
 using Veyra.Query.Explore;

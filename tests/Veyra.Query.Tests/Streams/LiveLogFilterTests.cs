@@ -1,3 +1,4 @@
+using Veyra.Core.LogQueries;
 using Veyra.Core.Telemetry;
 using Veyra.Query.Streams;
 using static Veyra.Query.Tests.Streams.LiveRecords;
@@ -111,6 +112,29 @@ public class LiveLogFilterTests
         var filter = LiveLogFilter.From(Query() with { Levels = [] });
 
         Assert.False(filter.Matches(Record("x")));
+    }
+
+    [Fact]
+    public void Matches_Condition_IsTestedWithTheOtherFilters()
+    {
+        var condition = LogQueryParser.Parse("deadlock OR level>=error").Root;
+        var filter = LiveLogFilter.From(Query() with { Services = ["orders"], Condition = condition });
+
+        Assert.True(filter.NeedsWords);
+        Assert.True(filter.Matches(Record("a deadlock", service: "orders")));
+        Assert.True(filter.Matches(Record("x", LogSeverity.Error, service: "orders")));
+        Assert.False(filter.Matches(Record("x", service: "orders")));
+        Assert.False(filter.Matches(Record("a deadlock", service: "billing")));
+    }
+
+    [Fact]
+    public void Matches_ConditionAndWords_ShareTheSplitWords()
+    {
+        var condition = LogQueryParser.Parse("NOT timeout").Root;
+        var filter = LiveLogFilter.From(Query() with { Text = "orders", Condition = condition });
+
+        Assert.True(filter.Matches(Record("orders shipped")));
+        Assert.False(filter.Matches(Record("orders timeout")));
     }
 
     private static LogQuery Query() =>

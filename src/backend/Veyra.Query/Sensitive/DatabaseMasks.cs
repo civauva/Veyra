@@ -85,17 +85,31 @@ internal static class DatabaseMasks
                         HeadText = SensitiveData.Text(episode.HeadText, false),
                     }),
                 ],
-                Deadlocks =
+                Deadlocks = [.. blocking.Deadlocks.Select(deadlock => Hide(deadlock, access))],
+            };
+    }
+
+    /// <summary>
+    /// A deadlock as the person may see it, on the Blocking tab or behind its victim's log line (ADR 0062): its
+    /// processes name their statements.
+    /// </summary>
+    /// <param name="deadlock">The deadlock as read.</param>
+    /// <param name="access">The person's access.</param>
+    /// <returns>The deadlock, masked.</returns>
+    public static DeadlockResponse Hide(DeadlockResponse deadlock, CallerAccess access)
+    {
+        ArgumentNullException.ThrowIfNull(deadlock);
+        ArgumentNullException.ThrowIfNull(access);
+
+        return access.ShowSqlText
+            ? deadlock
+            : deadlock with
+            {
+                Processes =
                 [
-                    .. blocking.Deadlocks.Select(deadlock => deadlock with
+                    .. deadlock.Processes.Select(process => process with
                     {
-                        Processes =
-                        [
-                            .. deadlock.Processes.Select(process => process with
-                            {
-                                Text = SensitiveData.Text(process.Text, false),
-                            }),
-                        ],
+                        Text = SensitiveData.Text(process.Text, false),
                     }),
                 ],
             };

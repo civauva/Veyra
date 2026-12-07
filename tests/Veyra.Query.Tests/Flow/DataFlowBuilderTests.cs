@@ -124,15 +124,15 @@ public sealed class DataFlowBuilderTests
     {
         var alerts = new[]
         {
+            Alert(AlertSeverity.Critical, resolved: null),
             Alert(AlertSeverity.Warning, resolved: null),
-            Alert(AlertSeverity.Caution, resolved: null),
-            Alert(AlertSeverity.Warning, resolved: _now.AddMinutes(-1)),
+            Alert(AlertSeverity.Critical, resolved: _now.AddMinutes(-1)),
         };
 
         var consumers = DataFlowBuilder.Build(
             Flow(), new Dictionary<Guid, string>(), [], _logs, _metrics, _sizes, alerts, 7, [], null).Consumers;
 
-        Assert.Equal((2, 1, 7), (consumers.OpenAlerts, consumers.OpenWarnings, consumers.LiveStreams));
+        Assert.Equal((2, 1, 7), (consumers.OpenAlerts, consumers.OpenCriticals, consumers.LiveStreams));
     }
 
     [Fact]

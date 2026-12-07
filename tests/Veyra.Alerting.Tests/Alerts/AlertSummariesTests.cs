@@ -10,30 +10,31 @@ public class AlertSummariesTests
     private static readonly DateTimeOffset _now = new(2026, 11, 3, 7, 34, 0, TimeSpan.Zero);
 
     [Fact]
-    public void Summarise_CountsOpenWarningsResolvedAndTheMedian()
+    public void Summarise_CountsOpenAlertsPerLevelResolvedAndTheMedian()
     {
         var spans = new[]
         {
-            Span(AlertRules.ErrorRate, AlertSeverity.Warning, AlertSeverity.Warning, _now.AddMinutes(-36), null),
-            Span(AlertRules.DiskFilling, AlertSeverity.Caution, AlertSeverity.Caution, _now.AddHours(-4), null),
-            Span(AlertRules.ErrorRate, AlertSeverity.Caution, AlertSeverity.Caution, _from.AddHours(3), 14),
-            Span(AlertRules.LatencyP95, AlertSeverity.Caution, AlertSeverity.Warning, _from.AddHours(21), 25),
-            Span(AlertRules.DiskSpace, AlertSeverity.Caution, AlertSeverity.Caution, _from.AddDays(1), 105),
+            Span(AlertRules.ErrorRate, AlertSeverity.Critical, AlertSeverity.Critical, _now.AddMinutes(-36), null),
+            Span(AlertRules.DiskFilling, AlertSeverity.Warning, AlertSeverity.Warning, _now.AddHours(-4), null),
+            Span(AlertRules.NPlusOne, AlertSeverity.Advice, AlertSeverity.Advice, _now.AddHours(-2), null),
+            Span(AlertRules.ErrorRate, AlertSeverity.Warning, AlertSeverity.Warning, _from.AddHours(3), 14),
+            Span(AlertRules.LatencyP95, AlertSeverity.Warning, AlertSeverity.Critical, _from.AddHours(21), 25),
+            Span(AlertRules.DiskSpace, AlertSeverity.Warning, AlertSeverity.Warning, _from.AddDays(1), 105),
         };
 
         var summary = AlertSummaries.Summarise(spans, _from, _now, new AlertingOptions());
 
-        Assert.Equal(2, summary.Open);
-        Assert.Equal(1, summary.OpenWarnings);
-        Assert.Equal(5, summary.Total);
-        Assert.Equal(2, summary.Warnings);
+        Assert.Equal(3, summary.Open);
+        Assert.Equal((1, 1, 1), (summary.OpenCriticals, summary.OpenWarnings, summary.OpenAdvice));
+        Assert.Equal(6, summary.Total);
+        Assert.Equal(2, summary.Criticals);
         Assert.Equal(3, summary.Resolved);
         Assert.Equal(25 * 60, summary.MedianSeconds);
         Assert.Equal(
             [
                 (AlertRules.ErrorRate, 2),
                 (AlertRules.LatencyP95, 1),
-                (AlertRules.NPlusOne, 0),
+                (AlertRules.NPlusOne, 1),
                 (AlertRules.DiskSpace, 1),
                 (AlertRules.DiskFilling, 1),
                 (AlertRules.ContainerRestarts, 0),
@@ -60,7 +61,8 @@ public class AlertSummariesTests
     {
         var options = new AlertingOptions();
         options.Latency.Enabled = false;
-        options.DiskFilling.CautionDays = 10;
+        options.DiskFilling.WarningDays = 10;
+        options.DiskFilling.AdviceDays = 20;
 
         var summary = AlertSummaries.Summarise([], _from, _now, options);
 
@@ -68,10 +70,15 @@ public class AlertSummariesTests
         var filling = summary.Rules.Single(rule => rule.Rule == AlertRules.DiskFilling);
         Assert.Equal(
             (false, 1.0, 3.0, 300),
-            (latency.Enabled, latency.CautionThreshold, latency.WarningThreshold, latency.WindowSeconds));
+            (latency.Enabled, latency.WarningThreshold, latency.CriticalThreshold, latency.WindowSeconds));
         Assert.Equal(
-            (true, 10.0, 3.0, 86400),
-            (filling.Enabled, filling.CautionThreshold, filling.WarningThreshold, filling.WindowSeconds));
+            (true, (double?)20, (double?)10, (double?)1, 86400),
+            (
+                filling.Enabled,
+                filling.AdviceThreshold,
+                filling.WarningThreshold,
+                filling.CriticalThreshold,
+                filling.WindowSeconds));
     }
 
     [Fact]
@@ -79,18 +86,18 @@ public class AlertSummariesTests
     {
         var spans = new[]
         {
-            Span(AlertRules.ErrorRate, AlertSeverity.Caution, AlertSeverity.Caution, _from.AddHours(3), 14),
-            Span(AlertRules.LatencyP95, AlertSeverity.Caution, AlertSeverity.Warning, _from.AddHours(21), 25),
-            Span(AlertRules.ErrorRate, AlertSeverity.Warning, AlertSeverity.Warning, _now.AddMinutes(-36), null),
+            Span(AlertRules.ErrorRate, AlertSeverity.Warning, AlertSeverity.Warning, _from.AddHours(3), 14),
+            Span(AlertRules.LatencyP95, AlertSeverity.Warning, AlertSeverity.Critical, _from.AddHours(21), 25),
+            Span(AlertRules.ErrorRate, AlertSeverity.Critical, AlertSeverity.Critical, _now.AddMinutes(-36), null),
         };
 
         var summary = AlertSummaries.Summarise(spans, _from, _now, new AlertingOptions());
 
         Assert.Equal(
             [
-                (new DateOnly(2026, 11, 1), 2, (AlertSeverity?)AlertSeverity.Warning),
+                (new DateOnly(2026, 11, 1), 2, (AlertSeverity?)AlertSeverity.Critical),
                 (new DateOnly(2026, 11, 2), 0, null),
-                (new DateOnly(2026, 11, 3), 1, AlertSeverity.Warning),
+                (new DateOnly(2026, 11, 3), 1, AlertSeverity.Critical),
             ],
             summary.Days.Select(day => (day.Date, day.Count, day.Worst)));
     }
@@ -100,7 +107,7 @@ public class AlertSummariesTests
     {
         var spans = new[]
         {
-            Span(AlertRules.DiskSpace, AlertSeverity.Caution, AlertSeverity.Caution, _from.AddDays(-5), null),
+            Span(AlertRules.DiskSpace, AlertSeverity.Warning, AlertSeverity.Warning, _from.AddDays(-5), null),
         };
 
         var summary = AlertSummaries.Summarise(spans, _from, _now, new AlertingOptions());
@@ -119,8 +126,8 @@ public class AlertSummariesTests
             // 23:30 UTC on Nov 1 is 00:30 on Nov 2 in Berlin.
             Span(
                 AlertRules.ErrorRate,
-                AlertSeverity.Caution,
-                AlertSeverity.Caution,
+                AlertSeverity.Warning,
+                AlertSeverity.Warning,
                 new(2026, 11, 1, 23, 30, 0, TimeSpan.Zero),
                 10),
         };

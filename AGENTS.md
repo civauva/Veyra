@@ -36,7 +36,7 @@ Do not re-open these without a new ADR (see section 7).
 | SQL Server | Fourteen areas read by DMV queries in the agent; activity store; findings; Simple and Advanced | `docs/adr/0020` |
 | Looks | Looks arrange shared features; one route registry; import boundaries checked | `docs/adr/0021` |
 | Time and live | One shared range, SSE live streams, search across signals, resource lists | `docs/adr/0022` |
-| Overview | One read for the Overview; ingest counts per minute; availability from open warnings | `docs/adr/0023` |
+| Overview | One read for the Overview; ingest counts per minute; availability from open critical alerts | `docs/adr/0023` |
 | Log queries | Query language parsed on the server; saved views per person; host and levels; server export | `docs/adr/0024` |
 | SQL Server overview | One read per server; backup history per backup; OS and RAM; coverage per area | `docs/adr/0025` |
 | Incidents | Alerts grouped by related blocks; acknowledge by Editors; runbook links; context read in Query | `docs/adr/0026` |
@@ -72,7 +72,11 @@ Do not re-open these without a new ADR (see section 7).
 | Large traces | Ten or more alike spans fold into one row on the server; runs page in; N+1 cards say how to fix it | `docs/adr/0056` |
 | Trace list order | Every column sorts both ways with its own cursor and index; span counts kept per trace; headings filter | `docs/adr/0057` |
 | Navigation | Five menu parts; a thing's row, area strip, one open area; Simple short, Advanced deeper below | `docs/adr/0058` |
-| Failed jobs | A traced job's failed run raises a caution on the job, its Runs; a later success clears it | `docs/adr/0059` |
+| Failed jobs | A traced job's failed run raises a warning on the job, its Runs; a later success clears it | `docs/adr/0059` |
+| Log queries for Seq | One query tree in Core; indexed or refused; alerts matched as lines arrive; event types; keep and drop rules | `docs/adr/0060` |
+| Alert levels | Critical acts now, Warning needs care, Advice is never sent; each rule maps its thresholds | `docs/adr/0061` |
+| Opened lines | A known error says what it means and how to fix it; lines like it by hour and day; its request drawn | `docs/adr/0062` |
+| Automatic indexing | Veyra indexes the log properties queries compare, within a budget; Admins pin or forbid | `docs/adr/0063` |
 | Monitoring scope | Targets, supported versions, and retention | `docs/architecture/monitoring-scope.md` |
 | Tech stack | Libraries and tools beyond the ADRs | `docs/architecture/tech-stack.md` |
 

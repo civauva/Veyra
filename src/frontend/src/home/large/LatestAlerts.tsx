@@ -3,6 +3,8 @@ import { Link } from "react-router";
 import type { AlertListItem } from "../../api/types";
 import { HelpTip } from "../../ui/HelpTip";
 import { formatDuration } from "../../alerts/alertFormat";
+import { levelWeather } from "../../alerts/alertLevels";
+import { severityWord } from "../homeFormat";
 import { alertTitle, formatMeasure, ruleName } from "../../alerts/ruleWords";
 import { formatClock } from "../../logs/format";
 import { WeatherIcon } from "../WeatherIcon";
@@ -59,10 +61,10 @@ export function LatestAlerts({ items, error, now }: LatestAlertsProps) {
             return (
               <li key={item.id}>
                 <Link
-                  className={open ? `lg-alert open ${item.severity === "Warning" ? "w" : "c"}` : "lg-alert"}
+                  className={open ? `lg-alert open ${severityWord(item.severity)}` : "lg-alert"}
                   to={`/alerts/${encodeURIComponent(item.id)}`}
                 >
-                  <WeatherIcon kind={item.worst === "Warning" ? "storm" : "shower"} size={24} />
+                  <WeatherIcon kind={levelWeather(item.worst)} size={24} />
                   <span className="lg-alert-what">
                     <b>{alertTitle(item.rule, item.block, shown, !open)}</b>
                     <small>

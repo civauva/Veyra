@@ -39,9 +39,10 @@ public sealed class ThingsController : ControllerBase
     }
 
     /// <summary>
-    /// One page of every thing the person sees, of every kind together, worst first: warnings, cautions, silent things,
-    /// then the rest, by name within each. Each thing comes with its health, its open alerts, and the area its worst
-    /// alert lights; each kind is counted under the other filters, null for a kind whose area the person may not view.
+    /// One page of every thing the person sees, of every kind together, worst first: critical alerts, warnings, silent
+    /// things, then the rest, by name within each. Each thing comes with its health, its open alerts, and the area its
+    /// worst alert lights; each kind is counted under the other filters, null for a kind whose area the person may
+    /// not view.
     /// </summary>
     /// <param name="environment">The environment; every one the person sees when omitted.</param>
     /// <param name="kind">
@@ -49,8 +50,8 @@ public sealed class ThingsController : ControllerBase
     /// separate with commas for several. Every kind when omitted.
     /// </param>
     /// <param name="health">
-    /// <c>ok</c>, <c>caution</c>, <c>warning</c>, or <c>silent</c>; repeat it or separate with commas for several. Every
-    /// thing when omitted.
+    /// <c>ok</c>, <c>warning</c>, <c>critical</c>, or <c>silent</c>; repeat it or separate with commas for several.
+    /// Every thing when omitted.
     /// </param>
     /// <param name="search">Text the name must hold, in any case.</param>
     /// <param name="cursor">The <c>next</c> of the previous page, with the same filters.</param>
@@ -97,7 +98,7 @@ public sealed class ThingsController : ControllerBase
         if (ResourceHealthFilter.Parse(health) is not { } chips)
         {
             return Problem(
-                title: "The health must be ok, caution, warning, or silent.",
+                title: "The health must be ok, warning, critical, or silent.",
                 statusCode: StatusCodes.Status400BadRequest);
         }
 

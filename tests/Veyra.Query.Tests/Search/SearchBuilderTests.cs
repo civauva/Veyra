@@ -32,7 +32,7 @@ public class SearchBuilderTests
             new FoundBlock(AlertBlockKind.Service, "Payments.API", null, 10),
             new FoundBlock(AlertBlockKind.Service, "pay", null, 0),
         ]);
-        _alerts.Alerts.Add(Alert(AlertSubject.Service("Payments.API"), AlertSeverity.Caution));
+        _alerts.Alerts.Add(Alert(AlertSubject.Service("Payments.API"), AlertSeverity.Warning));
         _health.Latencies.Add(new ServiceLatency("Payments.API", "production", 0.742, 120));
 
         var result = await Builder().SearchAsync(
@@ -46,7 +46,7 @@ public class SearchBuilderTests
         Assert.Equal(["pay", "Payments.API", "old-payments"], result.Services.Items.Select(item => item.Name));
         Assert.All(result.Services.Items, item => Assert.Equal("service", item.Kind));
         Assert.Equal(
-            [BlockHealth.Ok, BlockHealth.Caution, BlockHealth.Ok],
+            [BlockHealth.Ok, BlockHealth.Warning, BlockHealth.Ok],
             result.Services.Items.Select(item => item.Health));
         Assert.Equal([null, "742 ms p95", "4,812 logs"], result.Services.Items.Select(item => item.Detail));
         Assert.False(result.Services.Partial);
@@ -80,7 +80,7 @@ public class SearchBuilderTests
         _health.Disks.Add(new DiskHealth("pay-host", null, "/", 81, 100, 0.81, null));
         _health.Disks.Add(new DiskHealth("pay-host", null, "/data", 10, 100, 0.10, null));
         _health.Containers.Add(new ContainerHealth("payments-5c2", "pay-host", null, 0, 0.64, 64, 100));
-        _alerts.Alerts.Add(Alert(AlertSubject.Host("pay-host", "/"), AlertSeverity.Warning));
+        _alerts.Alerts.Add(Alert(AlertSubject.Host("pay-host", "/"), AlertSeverity.Critical));
 
         var result = await Builder().SearchAsync(
             "pay",
@@ -93,7 +93,7 @@ public class SearchBuilderTests
         var host = result.Hosts.Items[0];
         var container = result.Hosts.Items[1];
         Assert.Equal(
-            ("host", "pay-host", BlockHealth.Warning, "disk 81%"),
+            ("host", "pay-host", BlockHealth.Critical, "disk 81%"),
             (host.Kind, host.Name, host.Health, host.Detail));
         Assert.Equal(("container", "memory 64%"), (container.Kind, container.Detail));
         Assert.Null(host.Engine);

@@ -6,28 +6,28 @@ namespace Veyra.Core.Alerts;
 /// agree (ADR 0025).
 /// </summary>
 /// <param name="FullJudged">Whether the full backup age rule runs.</param>
-/// <param name="FullCautionSeconds">The age of the last full backup that raises a caution, in seconds.</param>
 /// <param name="FullWarningSeconds">The age of the last full backup that raises a warning, in seconds.</param>
+/// <param name="FullCriticalSeconds">The age of the last full backup that raises a critical alert, in seconds.</param>
 /// <param name="IgnoredDatabases">
 /// The databases not backed up on purpose; the full backup rule leaves them alone.
 /// </param>
 /// <param name="LogJudged">Whether the log backup age rule runs.</param>
-/// <param name="LogCautionSeconds">
-/// The age of the last log backup that raises a caution, in seconds; <see langword="null"/> when the rule has none.
+/// <param name="LogWarningSeconds">
+/// The age of the last log backup that raises a warning, in seconds; <see langword="null"/> when the rule has none.
 /// </param>
-/// <param name="LogWarningSeconds">The age of the last log backup that raises a warning, in seconds.</param>
+/// <param name="LogCriticalSeconds">The age of the last log backup that raises a critical alert, in seconds.</param>
 public sealed record BackupThresholds(
     bool FullJudged,
-    double FullCautionSeconds,
     double FullWarningSeconds,
+    double FullCriticalSeconds,
     IReadOnlyList<string> IgnoredDatabases,
     bool LogJudged,
-    double? LogCautionSeconds,
-    double LogWarningSeconds)
+    double? LogWarningSeconds,
+    double LogCriticalSeconds)
 {
     /// <summary>
-    /// The rules' defaults: a full backup within 26 hours, a warning after 50; a log backup within an hour, a warning
-    /// after four.
+    /// The rules' defaults: a full backup within 26 hours, a critical alert after 50; a log backup within an hour, a
+    /// critical alert after four.
     /// </summary>
     public static BackupThresholds Default { get; } = new(true, 26 * 3600, 50 * 3600, [], true, 3600, 4 * 3600);
 

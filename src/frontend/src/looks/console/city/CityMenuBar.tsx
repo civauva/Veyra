@@ -57,7 +57,7 @@ export function CityMenuBar({ session, environment, counts, answering, version, 
   const { counts: things } = useThingCounts(environment);
   const { pins, states } = usePins(session, counts);
   const current = currentEntry(pathname, groups, pins);
-  const open = counts && counts.warning + counts.caution > 0 ? counts : null;
+  const open = counts && counts.critical + counts.warning > 0 ? counts : null;
 
   /** A drop-down's link to a screen, marked when it is open. */
   function entry(key: string, to: string, icon: ReactNode, label: ReactNode, on: boolean, close: () => void) {
@@ -244,21 +244,21 @@ interface AlertBadgesProps {
 }
 
 /**
- * The open warnings and cautions as Console's red and amber counts, beside the City.
+ * The open critical alerts and warnings as Console's red and amber counts, beside the City.
  *
  * @param props - The counts and their words.
  */
 function AlertBadges({ counts, spoken }: AlertBadgesProps) {
   return (
     <span className="cn-counts">
+      {counts.critical > 0 && (
+        <em className="cn-count critical" aria-hidden="true">
+          {counts.critical}
+        </em>
+      )}
       {counts.warning > 0 && (
         <em className="cn-count warning" aria-hidden="true">
           {counts.warning}
-        </em>
-      )}
-      {counts.caution > 0 && (
-        <em className="cn-count caution" aria-hidden="true">
-          {counts.caution}
         </em>
       )}
       <span className="visually-hidden">{spoken}</span>

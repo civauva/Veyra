@@ -8,12 +8,16 @@ using Veyra.Alerting.Uptime;
 
 namespace Veyra.Alerting.Alerts;
 
-/// <summary>The thresholds of one built-in rule as the installation sets them, in the rule's unit.</summary>
-/// <param name="Caution">Where a caution is raised.</param>
-/// <param name="Warning">Where a warning is raised.</param>
-/// <param name="Clear">Where a caution ends again.</param>
+/// <summary>
+/// The thresholds of one built-in rule as the installation sets them, in the rule's unit. A rule has up to three, one
+/// per level (ADR 0061); a level it does not raise has none.
+/// </summary>
+/// <param name="Advice">Where advice is raised; <see langword="null"/> when the rule raises none.</param>
+/// <param name="Warning">Where a warning is raised; <see langword="null"/> when the rule raises none.</param>
+/// <param name="Critical">Where a critical alert is raised; <see langword="null"/> when the rule raises none.</param>
+/// <param name="Clear">Where an alert at the rule's lowest level ends again.</param>
 /// <param name="Window">The window the rule measures over.</param>
-internal sealed record RuleSettings(double Caution, double Warning, double Clear, TimeSpan Window)
+internal sealed record RuleSettings(double? Advice, double? Warning, double? Critical, double Clear, TimeSpan Window)
 {
     /// <summary>Reads the thresholds of a rule from the Alerting settings.</summary>
     /// <param name="rule">The rule's name.</param>
@@ -26,108 +30,127 @@ internal sealed record RuleSettings(double Caution, double Warning, double Clear
         return rule switch
         {
             AlertRules.DiskSpace => new(
-                settings.DiskSpace.CautionRatio,
+                null,
                 settings.DiskSpace.WarningRatio,
-                settings.DiskSpace.CautionRatio - settings.DiskSpace.ClearMargin,
+                settings.DiskSpace.CriticalRatio,
+                settings.DiskSpace.WarningRatio - settings.DiskSpace.ClearMargin,
                 DiskSpaceRule.Window),
             AlertRules.DiskFilling => new(
-                settings.DiskFilling.CautionDays,
+                settings.DiskFilling.AdviceDays,
                 settings.DiskFilling.WarningDays,
-                settings.DiskFilling.CautionDays * settings.DiskFilling.ClearFactor,
+                settings.DiskFilling.CriticalDays,
+                settings.DiskFilling.AdviceDays * settings.DiskFilling.ClearFactor,
                 DiskFillingRule.Window),
             AlertRules.LatencyP95 => new(
-                settings.Latency.CautionSeconds,
+                null,
                 settings.Latency.WarningSeconds,
-                settings.Latency.CautionSeconds * settings.Latency.ClearFactor,
+                settings.Latency.CriticalSeconds,
+                settings.Latency.WarningSeconds * settings.Latency.ClearFactor,
                 LatencyRule.Window),
             AlertRules.ContainerRestarts => new(
-                settings.ContainerRestarts.CautionRestarts,
+                null,
                 settings.ContainerRestarts.WarningRestarts,
+                settings.ContainerRestarts.CriticalRestarts,
                 0,
                 ContainerRestartsRule.Window),
             AlertRules.ContainerMemory => new(
-                settings.ContainerMemory.CautionRatio,
+                null,
                 settings.ContainerMemory.WarningRatio,
-                settings.ContainerMemory.CautionRatio - settings.ContainerMemory.ClearMargin,
+                settings.ContainerMemory.CriticalRatio,
+                settings.ContainerMemory.WarningRatio - settings.ContainerMemory.ClearMargin,
                 ContainerMemoryRule.Window),
             AlertRules.DatabaseBlocking => new(
-                settings.DatabaseBlocking.CautionSessions,
+                null,
                 settings.DatabaseBlocking.WarningSessions,
+                settings.DatabaseBlocking.CriticalSessions,
                 0,
                 DatabaseBlockingRule.Window),
+
+            // A deadlock is a warning only: the server already ended it by choosing a victim.
             AlertRules.DatabaseDeadlocks => new(
-                settings.DatabaseDeadlocks.CautionDeadlocks,
+                null,
                 settings.DatabaseDeadlocks.WarningDeadlocks,
+                null,
                 0,
                 DatabaseDeadlocksRule.Window),
+
+            // A long query is advice first, and a warning when it keeps running; it holds nothing up by itself.
             AlertRules.DatabaseLongQuery => new(
-                settings.DatabaseLongQuery.CautionMinutes * 60,
+                settings.DatabaseLongQuery.AdviceMinutes * 60,
                 settings.DatabaseLongQuery.WarningMinutes * 60,
-                settings.DatabaseLongQuery.CautionMinutes * 60,
+                null,
+                settings.DatabaseLongQuery.AdviceMinutes * 60,
                 DatabaseLongQueryRule.Window),
             AlertRules.DatabaseBackupAge => new(
-                settings.DatabaseBackupAge.CautionHours * 3600,
+                null,
                 settings.DatabaseBackupAge.WarningHours * 3600,
-                settings.DatabaseBackupAge.CautionHours * 3600,
+                settings.DatabaseBackupAge.CriticalHours * 3600,
+                settings.DatabaseBackupAge.WarningHours * 3600,
                 DatabaseBackupAgeRule.Window),
 
-            // A failed run is a caution only; the warning level equals it, so it is never crossed separately.
-            AlertRules.DatabaseAgentJob => new(1, 1, 1, DatabaseAgentJobRule.Window),
+            // A failed run is a warning only; the next run that succeeds clears it.
+            AlertRules.DatabaseAgentJob => new(null, 1, null, 1, DatabaseAgentJobRule.Window),
 
             // One lost line is a warning; the alert closes once a window passes without one.
-            AlertRules.AgentLoss => new(1, 1, 1, AgentLossRule.Window),
+            AlertRules.AgentLoss => new(null, 1, null, 1, AgentLossRule.Window),
 
-            // Down is a warning at once, in seconds down; the alert closes when the check is up.
-            AlertRules.UptimeDown => new(0, 0, 0, UptimeAlertRules.DownWindow),
+            // Down is critical at once, in seconds down; the alert closes when the check is up.
+            AlertRules.UptimeDown => new(null, null, 0, 0, UptimeAlertRules.DownWindow),
 
             // Days left: fewer is worse, as for a disk filling.
             AlertRules.CertificateExpiry => new(
-                settings.CertificateExpiry.CautionDays,
+                settings.CertificateExpiry.AdviceDays,
                 settings.CertificateExpiry.WarningDays,
-                settings.CertificateExpiry.CautionDays,
+                settings.CertificateExpiry.CriticalDays,
+                settings.CertificateExpiry.AdviceDays,
                 UptimeAlertRules.CertificateWindow),
 
-            // Only a caution: an N+1 slows a route down, it does not take it down.
+            // Only advice: an N+1 slows a route down, it does not take it down.
             AlertRules.NPlusOne => new(
                 settings.NPlusOne.Calls,
-                settings.NPlusOne.Calls,
+                null,
+                null,
                 settings.NPlusOne.Calls,
                 NPlusOneRule.Window),
 
-            // A new issue is a caution and a regression a warning; the alert closes with the issue, or after a day.
-            AlertRules.NewIssue => new(1, 2, 1, IssueRule.Window),
+            // A new or regressed issue is a warning; the alert closes with the issue, or after a day.
+            AlertRules.NewIssue => new(null, 1, null, 1, IssueRule.Window),
 
-            // A failed run is a caution only, as for a SQL Agent job; the next run that succeeds clears it.
-            AlertRules.JobFailed => new(1, 1, 1, JobFailedRule.Window),
+            // A failed run is a warning only, as for a SQL Agent job; the next run that succeeds clears it.
+            AlertRules.JobFailed => new(null, 1, null, 1, JobFailedRule.Window),
 
             AlertRules.DatabaseConnections => new(
-                settings.DatabaseConnections.CautionRatio,
+                null,
                 settings.DatabaseConnections.WarningRatio,
-                settings.DatabaseConnections.CautionRatio - settings.DatabaseConnections.ClearMargin,
+                settings.DatabaseConnections.CriticalRatio,
+                settings.DatabaseConnections.WarningRatio - settings.DatabaseConnections.ClearMargin,
                 DatabaseConnectionsRule.Window),
             AlertRules.DatabaseWraparound => new(
-                settings.DatabaseWraparound.CautionRatio,
+                null,
                 settings.DatabaseWraparound.WarningRatio,
+                settings.DatabaseWraparound.CriticalRatio,
                 settings.DatabaseWraparound.ClearRatio,
                 DatabaseWraparoundRule.Window),
             _ when RuleCatalog.Find(rule) is { } catalog => Catalog(catalog, settings),
             _ => new(
-                settings.ErrorRate.CautionRatio,
+                null,
                 settings.ErrorRate.WarningRatio,
-                settings.ErrorRate.CautionRatio / 2,
+                settings.ErrorRate.CriticalRatio,
+                settings.ErrorRate.WarningRatio / 2,
                 settings.ErrorRate.Window),
         };
     }
 
-    // A catalog rule raises and clears at its levels; one without a caution level uses its warning level for both.
+    // A catalog rule raises and clears at its levels; one without a warning level uses its critical level for both.
     private static RuleSettings Catalog(CatalogRule rule, AlertingOptions settings)
     {
-        var (caution, warning) = RuleCatalog.Levels(rule, settings);
+        var (warning, critical) = RuleCatalog.Levels(rule, settings);
 
         return new RuleSettings(
-            caution ?? warning,
+            null,
             warning,
-            caution ?? warning,
+            critical,
+            warning ?? critical,
             TimeSpan.FromMinutes(RuleCatalog.HoldMinutes(rule, settings)));
     }
 }

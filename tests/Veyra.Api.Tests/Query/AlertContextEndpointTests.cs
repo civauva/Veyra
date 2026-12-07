@@ -53,7 +53,7 @@ public class AlertContextEndpointTests(PostgresFixture postgres)
             logs.GetProperty("query").GetString());
         var component = Assert.Single(context.GetProperty("components").EnumerateArray());
         Assert.Equal(
-            ("service:production/payments-gateway", "warning", true, "affected"),
+            ("service:production/payments-gateway", "critical", true, "affected"),
             (component.GetProperty("block").GetProperty("id").GetString(),
                 component.GetProperty("health").GetString(),
                 component.GetProperty("inIncident").GetBoolean(),
@@ -109,7 +109,7 @@ public class AlertContextEndpointTests(PostgresFixture postgres)
         AlertRules.ErrorRate,
         "production",
         AlertSubject.Service(service),
-        AlertSeverity.Warning,
+        AlertSeverity.Critical,
         0.2,
         0.2,
         0.05,

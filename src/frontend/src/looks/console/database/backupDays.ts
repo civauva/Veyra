@@ -81,8 +81,8 @@ function countOf(backups: ServerBackups, day: string, index: number): number {
  */
 export function backupGridDays(backups: ServerBackups): GridDay[] {
   const days = backups.grid.days;
-  const late = backups.freshness.filter((one) => one.state === "warning" || one.state === "caution");
-  const overdue = late.some((one) => one.state === "warning");
+  const late = backups.freshness.filter((one) => one.state === "critical" || one.state === "warning");
+  const overdue = late.some((one) => one.state === "critical");
 
   return days.map((day, index) => {
     const count = countOf(backups, day, index);

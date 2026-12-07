@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api } from "../api/client";
-import type { LogEntry, LogSummary } from "../api/types";
+import type { LogEntry, LogQueryRefusal, LogSummary } from "../api/types";
 import { useViewMode } from "../ui/ViewToggle";
 import { endsNow, filtersFromUrl, filtersToApiParams, filtersToUrl, timeWindow, type LogFilters } from "./logFilters";
+import { refusalOf } from "./queryRefusal";
 
 /** How often "Follow new" asks for new records. */
 export const followIntervalMilliseconds = 5_000;
@@ -24,6 +25,8 @@ interface SearchResult {
   nextCursor: string | null;
   /** Why the search failed; null when it did not. */
   error: string | null;
+  /** Why the server refused the query instead of running it slowly, with hints (ADR 0060); null otherwise. */
+  refusal: LogQueryRefusal | null;
 }
 
 /** The counts of one search, which arrive on their own so the list never waits for them. */
@@ -55,6 +58,11 @@ export interface LogSearch {
   following: boolean;
   /** Why the search failed, or null. */
   error: string | null;
+  /**
+   * Why the server refused the query instead of running it slowly, and how to ask instead (ADR 0060); null when it
+   * ran. The error then says the same in a sentence.
+   */
+  refusal: LogQueryRefusal | null;
   /** The start of the searched window. */
   from: Date;
   /** The end of the searched window. */
@@ -125,13 +133,31 @@ export function useLogSearch(
           setResult((current) =>
             current?.searchKey === searchKey && current.pages > 1 && current.error === null
               ? withOlderPages(current, page.items, requestKey, now)
-              : { requestKey, searchKey, pages: 1, now, items: page.items, nextCursor: page.nextCursor, error: null },
+              : {
+                  requestKey,
+                  searchKey,
+                  pages: 1,
+                  now,
+                  items: page.items,
+                  nextCursor: page.nextCursor,
+                  error: null,
+                  refusal: null,
+                },
           );
         }
       },
       (failure: unknown) => {
         if (!controller.signal.aborted) {
-          setResult({ requestKey, searchKey, pages: 1, now, items: [], nextCursor: null, error: messageOf(failure) });
+          setResult({
+            requestKey,
+            searchKey,
+            pages: 1,
+            now,
+            items: [],
+            nextCursor: null,
+            error: messageOf(failure),
+            refusal: refusalOf(failure),
+          });
         }
       },
     );
@@ -211,6 +237,7 @@ export function useLogSearch(
     hasMore: result?.nextCursor != null,
     following,
     error: result?.error ?? null,
+    refusal: result?.refusal ?? null,
     from: window.from,
     to: window.to,
     loadMore,

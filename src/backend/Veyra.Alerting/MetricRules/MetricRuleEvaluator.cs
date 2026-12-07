@@ -96,8 +96,8 @@ internal sealed class MetricRuleEvaluator(
     /// </summary>
     /// <param name="rule">The rule.</param>
     /// <param name="measure">The subject's measure.</param>
-    /// <param name="caution">The caution level, or <see langword="null"/> when the rule has none.</param>
-    /// <param name="warning">The warning level.</param>
+    /// <param name="warning">The warning level, or <see langword="null"/> when the rule has none.</param>
+    /// <param name="critical">The critical level.</param>
     /// <param name="holdMinutes">
     /// How many minutes in a row the level must be reached before an alert opens; 0 judges the newest reading alone.
     /// </param>
@@ -106,8 +106,8 @@ internal sealed class MetricRuleEvaluator(
     public static RuleVerdict Judge(
         CatalogRule rule,
         DatabaseMeasure measure,
-        double? caution,
-        double warning,
+        double? warning,
+        double critical,
         int holdMinutes = 0,
         AlertSeverity? current = null)
     {
@@ -124,9 +124,9 @@ internal sealed class MetricRuleEvaluator(
 
         bool Held(double level) => judged.Count > 0 && judged.All(value => Reaches(value, level));
 
-        AlertSeverity? severity = Held(warning)
-            ? AlertSeverity.Warning
-            : caution is { } level && Held(level) ? AlertSeverity.Caution : null;
+        AlertSeverity? severity = Held(critical)
+            ? AlertSeverity.Critical
+            : warning is { } level && Held(level) ? AlertSeverity.Warning : null;
 
         return new RuleVerdict(
             rule.Id,
@@ -134,7 +134,7 @@ internal sealed class MetricRuleEvaluator(
             AlertSubject.Database(measure.Server.Name, measure.Part),
             severity,
             measure.Value,
-            severity == AlertSeverity.Caution ? caution!.Value : warning,
+            severity == AlertSeverity.Warning ? warning!.Value : critical,
             TimeSpan.FromMinutes(holdMinutes));
     }
 
@@ -155,7 +155,7 @@ internal sealed class MetricRuleEvaluator(
 
         foreach (var rule in rules)
         {
-            var (caution, warning) = RuleCatalog.Levels(rule, settings);
+            var (warning, critical) = RuleCatalog.Levels(rule, settings);
             var hold = RuleCatalog.HoldMinutes(rule, settings);
 
             await ApplyAsync(
@@ -165,7 +165,7 @@ internal sealed class MetricRuleEvaluator(
                     .Select(measure => (
                         new Key(measure.Environment, AlertSubject.Database(measure.Server.Name, measure.Part)),
                         measure))),
-                (measure, current) => Judge(rule, measure, caution, warning, hold, current?.Severity),
+                (measure, current) => Judge(rule, measure, warning, critical, hold, current?.Severity),
                 now,
                 cancellationToken);
         }
@@ -435,7 +435,7 @@ internal sealed class MetricRuleEvaluator(
             AlertSubject.Database(server.Server.Name),
             next,
             quarter,
-            next is { } severity ? DatabaseDeadlocksRule.ThresholdFor(severity, rule) : 0,
+            next is null ? 0 : DatabaseDeadlocksRule.ThresholdFor(rule),
             DatabaseDeadlocksRule.Window);
     }
 

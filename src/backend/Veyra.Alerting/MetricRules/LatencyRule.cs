@@ -34,8 +34,8 @@ internal static class LatencyRule
         return Thresholds.Rising(
             p95,
             current,
-            options.CautionSeconds,
             options.WarningSeconds,
+            options.CriticalSeconds,
             threshold => threshold * options.ClearFactor);
     }
 
@@ -56,5 +56,5 @@ internal static class LatencyRule
     /// <param name="options">The thresholds.</param>
     /// <returns>The threshold.</returns>
     public static double ThresholdFor(AlertSeverity severity, LatencyOptions options) =>
-        severity == AlertSeverity.Warning ? options.WarningSeconds : options.CautionSeconds;
+        severity == AlertSeverity.Critical ? options.CriticalSeconds : options.WarningSeconds;
 }

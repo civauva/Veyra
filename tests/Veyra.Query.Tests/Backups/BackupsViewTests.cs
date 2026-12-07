@@ -109,9 +109,9 @@ public class BackupsViewTests
 
         Assert.Equal(
             [
-                ("fresh", "warning"),
-                ("shop", "warning"),
-                ("reporting", "caution"),
+                ("fresh", "critical"),
+                ("shop", "critical"),
+                ("reporting", "warning"),
                 ("orders", "ok"),
                 ("scratch", "ignored"),
             ],
@@ -119,9 +119,9 @@ public class BackupsViewTests
         var shop = view.Freshness[1];
         Assert.Equal((10d * 3600, 5d * 3600, "FULL"), (shop.FullAgeSeconds, shop.LogAgeSeconds, shop.RecoveryModel));
         Assert.Equal(
-            "Full backup within 26 h, warning after 50 h; log backup within 1 h, warning after 4 h",
+            "Full backup within 26 h, critical after 50 h; log backup within 1 h, critical after 4 h",
             shop.Policy);
-        Assert.Equal("Full backup within 26 h, warning after 50 h", view.Freshness[2].Policy);
+        Assert.Equal("Full backup within 26 h, critical after 50 h", view.Freshness[2].Policy);
         Assert.Null(view.Freshness[2].LogAgeSeconds);
         Assert.Equal(4d * 3600, view.Freshness[3].DiffAgeSeconds);
         Assert.Null(view.Freshness[0].FullAgeSeconds);

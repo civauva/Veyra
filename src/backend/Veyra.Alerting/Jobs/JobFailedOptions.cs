@@ -5,7 +5,7 @@ namespace Veyra.Alerting.Jobs;
 /// section (ADR 0059).
 /// </summary>
 /// <remarks>
-/// The rule raises a caution on a job whose newest finished runs failed, and clears when a later run succeeds. SQL
+/// The rule raises a warning on a job whose newest finished runs failed, and clears when a later run succeeds. SQL
 /// Server Agent jobs have their own rule, <see cref="MetricRules.DatabaseAgentJobOptions"/>.
 /// </remarks>
 public sealed class JobFailedOptions

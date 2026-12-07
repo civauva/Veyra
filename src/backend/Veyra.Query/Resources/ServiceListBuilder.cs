@@ -187,8 +187,8 @@ internal sealed class ServiceListBuilder(
         return new ServiceListHeaderResponse(
             items.Count,
             items.Count(item => item.Item.Health == Home.BlockHealth.Ok),
+            items.Count(item => item.Item.Health == Home.BlockHealth.Critical),
             items.Count(item => item.Item.Health == Home.BlockHealth.Warning),
-            items.Count(item => item.Item.Health == Home.BlockHealth.Caution),
             items.Count(item => item.Item.Silent),
             current.Count,
             ResourceComparison.Rate(current.Count, previous.Count),

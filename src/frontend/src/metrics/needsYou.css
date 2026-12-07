@@ -15,8 +15,13 @@
   background: var(--panel);
 }
 
-.thing-needs-you.warning {
+.thing-needs-you.critical {
   --needs-you-edge: var(--error-fg);
+}
+
+/* Only advice open: a recommendation, in blue (ADR 0061). */
+.thing-needs-you.advice {
+  --needs-you-edge: var(--advice-fg);
 }
 
 .needs-you-head {
@@ -89,8 +94,12 @@
   background: var(--warning-fg);
 }
 
-.needs-you-item.warning .needs-you-dot {
+.needs-you-item.critical .needs-you-dot {
   background: var(--error-fg);
+}
+
+.needs-you-item.advice .needs-you-dot {
+  background: var(--advice-fg);
 }
 
 .needs-you-text {
@@ -115,9 +124,14 @@
   font-weight: 600;
 }
 
-.needs-you-item.warning .needs-you-pill {
+.needs-you-item.critical .needs-you-pill {
   background: var(--error-bg);
   color: var(--error-fg);
+}
+
+.needs-you-item.advice .needs-you-pill {
+  background: var(--advice-bg);
+  color: var(--advice-fg);
 }
 
 .needs-you-meta {

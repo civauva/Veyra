@@ -9,7 +9,7 @@ namespace Veyra.Query.Metrics;
 /// </summary>
 internal static class DatabaseOverview
 {
-    /// <summary>A full backup older than this reads as late, as the backup-age rule's default caution.</summary>
+    /// <summary>A full backup older than this reads as late, as the backup-age rule's default warning.</summary>
     public static readonly TimeSpan LateBackup = TimeSpan.FromHours(26);
 
     /// <summary>Works out the figures of a server's answer.</summary>

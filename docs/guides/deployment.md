@@ -293,6 +293,7 @@ The variables marked *first value* can be changed later on the Settings screen, 
 | `VEYRA_OTLP_GRPC_PORT` | veyra | Port on `127.0.0.1` for OTLP/gRPC from this machine. Default `4317`. |
 | `VEYRA_OTLP_HTTP_PORT` | veyra | Port on `127.0.0.1` for OTLP/HTTP from this machine. Default `4318`. |
 | `VEYRA_LOG_RETENTION_DAYS` | veyra | *First value.* Days of logs to keep. Default `14`. |
+| `VEYRA_INDEXED_LOG_PROPERTIES` | veyra | *First value.* Log properties Veyra indexes on its own from the queries people run, at most 10; `0` means only pinned ones. Default `5`. |
 | `VEYRA_MAX_LOG_STORAGE_GB` | veyra | *First value.* Size budget for log storage; the oldest days go first. |
 | `VEYRA_METRIC_RETENTION_DAYS` | veyra | *First value.* Days of metric points to keep. Default `30`. |
 | `VEYRA_TRACE_RETENTION_DAYS` | veyra | *First value.* Days of traces to keep. Default `7`. |
@@ -313,6 +314,6 @@ The variables marked *first value* can be changed later on the Settings screen, 
 | `VEYRA_SMTP_FROM` | veyra | *First value.* Sender address, such as `Veyra <veyra@example.com>`. |
 | `Veyra__Storage__ConnectionString` | veyra | Set by the Compose file. Override it for another PostgreSQL server. |
 
-The built-in alert rules work without configuration: the error-rate rule, for example, raises a caution from 1 %
-errors and a warning from 5 %, over five minutes per service. Change them on the Settings screen; what each setting
-means is in [`docs/architecture/alerting.md`](../architecture/alerting.md#configuration).
+The built-in alert rules work without configuration: the error-rate rule, for example, raises a warning from 1 %
+errors and a critical alert from 5 %, over five minutes per service. Change them on the Settings screen; what each
+setting means is in [`docs/architecture/alerting.md`](../architecture/alerting.md#configuration).

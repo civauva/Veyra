@@ -31,14 +31,19 @@
     box-shadow 0.15s ease;
 }
 
-.db-area.warning {
+.db-area.critical {
   border-color: color-mix(in srgb, var(--error-fg) 50%, var(--line));
   background: color-mix(in srgb, var(--error-fg) 9%, var(--panel));
 }
 
-.db-area.caution {
+.db-area.warning {
   border-color: color-mix(in srgb, var(--warning-fg) 50%, var(--line));
   background: color-mix(in srgb, var(--warning-fg) 9%, var(--panel));
+}
+
+/* Only advice open in the area: a recommendation, in blue (ADR 0061). */
+.db-area.advice {
+  border-color: color-mix(in srgb, var(--advice-fg) 45%, var(--line));
 }
 
 .db-area:hover,
@@ -80,12 +85,16 @@
   overflow-wrap: anywhere;
 }
 
-.db-area.warning .db-area-figure {
+.db-area.critical .db-area-figure {
   color: var(--error-fg);
 }
 
-.db-area.caution .db-area-figure {
+.db-area.warning .db-area-figure {
   color: var(--warning-fg);
+}
+
+.db-area.advice .db-area-figure {
+  color: var(--advice-fg);
 }
 
 .db-area p {

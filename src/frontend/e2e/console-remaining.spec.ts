@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { openWarning } from "../src/alerts/testAlerts";
+import { openCritical } from "../src/alerts/testAlerts";
 import { checkoutId } from "../src/traces/testTraces";
 import { answerApi } from "./api";
 
@@ -95,16 +95,16 @@ test.describe("Console traces, a trace, metrics, an alert, and settings (ADR 002
 
   test("shows an alert with the logs around it and the blocks it touches", async ({ page }) => {
     await answerApi(page);
-    await page.goto(`/alerts/${openWarning.id}`);
+    await page.goto(`/alerts/${openCritical.id}`);
 
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("Warning · open");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Critical · open");
     const logs = page.getByRole("region", { name: "Logs around this" });
     await expect(logs).toContainText("Payment declined by PSP: upstream timeout after 1800 ms");
     await expect(logs).toContainText("2 of 31");
 
     const affected = page.getByRole("region", { name: "Affected" });
-    await expect(affected.getByRole("row", { name: /payments-gateway/ })).toContainText("Warning");
-    await expect(affected.getByRole("row", { name: /orders-db/ })).toContainText("Caution");
+    await expect(affected.getByRole("row", { name: /payments-gateway/ })).toContainText("Critical");
+    await expect(affected.getByRole("row", { name: /orders-db/ })).toContainText("Warning");
     await expect(page.getByRole("region", { name: "How to fix" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Rule settings" })).toBeVisible();
     expect(await scrollsSideways(page)).toBe(false);

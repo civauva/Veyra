@@ -37,8 +37,8 @@ export function ChannelEditor({ channel, onSaved, onClose }: ChannelEditorProps)
   const [name, setName] = useState(channel?.name ?? "");
   const [url, setUrl] = useState("");
   const [recipients, setRecipients] = useState((channel?.emailRecipients ?? []).join("\n"));
+  const [sendCritical, setSendCritical] = useState(channel?.sendCritical ?? true);
   const [sendWarning, setSendWarning] = useState(channel?.sendWarning ?? true);
-  const [sendCaution, setSendCaution] = useState(channel?.sendCaution ?? true);
   const [sendResolved, setSendResolved] = useState(channel?.sendResolved ?? true);
   const [sendDigest, setSendDigest] = useState(channel?.sendDigest ?? false);
   const [enabled, setEnabled] = useState(channel?.enabled ?? true);
@@ -74,8 +74,8 @@ export function ChannelEditor({ channel, onSaved, onClose }: ChannelEditorProps)
       name,
       kind,
       enabled,
+      sendCritical,
       sendWarning,
-      sendCaution,
       sendResolved,
       webhookUrl: kind === "Webhook" && url.trim() ? url.trim() : null,
       emailRecipients: kind === "Email" ? parseRecipients(recipients) : null,
@@ -195,6 +195,15 @@ export function ChannelEditor({ channel, onSaved, onClose }: ChannelEditorProps)
           <fieldset className="field">
             <legend>Send</legend>
             <div className="send-pills">
+              <label className={sendCritical ? "pill on critical" : "pill critical"}>
+                <input
+                  type="checkbox"
+                  checked={sendCritical}
+                  onChange={(event) => setSendCritical(event.target.checked)}
+                />
+                <i aria-hidden="true" />
+                Critical
+              </label>
               <label className={sendWarning ? "pill on warning" : "pill warning"}>
                 <input
                   type="checkbox"
@@ -203,15 +212,6 @@ export function ChannelEditor({ channel, onSaved, onClose }: ChannelEditorProps)
                 />
                 <i aria-hidden="true" />
                 Warning
-              </label>
-              <label className={sendCaution ? "pill on caution" : "pill caution"}>
-                <input
-                  type="checkbox"
-                  checked={sendCaution}
-                  onChange={(event) => setSendCaution(event.target.checked)}
-                />
-                <i aria-hidden="true" />
-                Caution
               </label>
               <label className={sendResolved ? "pill on resolved" : "pill resolved"}>
                 <input
@@ -223,7 +223,10 @@ export function ChannelEditor({ channel, onSaved, onClose }: ChannelEditorProps)
                 Resolved
               </label>
             </div>
-            <small>Resolved goes only to channels that were told about the alert.</small>
+            <small>
+              Critical means act now; a warning needs care within a day. Advice is never sent. Resolved goes only to
+              channels that were told about the alert.
+            </small>
           </fieldset>
 
           {kind === "Email" && (

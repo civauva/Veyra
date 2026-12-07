@@ -55,3 +55,25 @@
 .fix-step-body .command-block {
   margin: 0;
 }
+
+/* Close steps (ADR 0062): small markers on a tint, no rules between them, for a card with little room. */
+.fix-steps.compact > li {
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 8px;
+  padding: 0 0 7px;
+  border-top: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.fix-steps.compact .fix-step-n {
+  width: 20px;
+  height: 20px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.fix-steps.compact .fix-step-body p {
+  margin: 1px 0 0;
+}

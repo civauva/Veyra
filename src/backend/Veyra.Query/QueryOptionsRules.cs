@@ -25,5 +25,8 @@ public sealed class QueryOptionsRules : OptionsRules<QueryOptions>
         yield return (
             options.MaxExportRecords is > 0 and <= 10_000_000,
             "Veyra:Query:MaxExportRecords must be between 1 and 10000000.");
+        yield return (
+            options.MaxCheckedRecords is >= 1_000 and <= 10_000_000,
+            "Veyra:Query:MaxCheckedRecords must be between 1000 and 10000000.");
     }
 }

@@ -7,7 +7,7 @@ import { WeatherDays } from "./WeatherDays";
 
 const days = [
   { date: "2026-11-09", count: 0, worst: null },
-  { date: "2026-11-10", count: 2, worst: "Warning" as const },
+  { date: "2026-11-10", count: 2, worst: "Critical" as const },
 ];
 
 describe("WeatherDays", () => {

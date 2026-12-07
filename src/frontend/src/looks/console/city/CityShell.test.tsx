@@ -133,7 +133,7 @@ beforeEach(() => {
     Promise.resolve({
       query,
       services: {
-        items: [{ kind: "service", name: "Payments.API", health: "Caution", detail: "742 ms p95" }],
+        items: [{ kind: "service", name: "Payments.API", health: "Warning", detail: "742 ms p95" }],
         partial: false,
       },
       hosts: { items: [], partial: false },
@@ -209,9 +209,9 @@ describe("The City shell", () => {
 
     const main = await screen.findByRole("navigation", { name: "Main" });
     const city = await within(main).findByRole("link", { name: /^City/ });
-    expect(city).toHaveAccessibleName("City, 1 warning, 1 caution");
+    expect(city).toHaveAccessibleName("City, 1 critical, 1 warning");
+    expect(city.querySelector(".cn-count.critical")).toHaveTextContent("1");
     expect(city.querySelector(".cn-count.warning")).toHaveTextContent("1");
-    expect(city.querySelector(".cn-count.caution")).toHaveTextContent("1");
     expect(within(main).getByRole("button", { name: "Explore" })).not.toHaveTextContent(/d/);
   });
 

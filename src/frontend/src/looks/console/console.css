@@ -29,6 +29,9 @@
   --error-fg: #c43535;
   --error-bg: rgba(210, 60, 60, 0.1);
   --info-fg: #0e7490;
+  /* Advice, the blue alert level (ADR 0061). */
+  --advice-fg: #1d5fd1;
+  --advice-bg: rgba(29, 95, 209, 0.1);
   --bar-bg: #ffffff;
   --popover: #ffffff;
   --cn-line-2: rgba(11, 21, 37, 0.16);
@@ -61,6 +64,8 @@
     --error-fg: #f87171;
     --error-bg: rgba(248, 113, 113, 0.15);
     --info-fg: #60a5fa;
+    --advice-fg: #60a5fa;
+    --advice-bg: rgba(96, 165, 250, 0.15);
     --bar-bg: #0d1829;
     --popover: #172236;
     --cn-line-2: rgba(148, 180, 220, 0.16);
@@ -91,6 +96,8 @@
   --error-fg: #f87171;
   --error-bg: rgba(248, 113, 113, 0.15);
   --info-fg: #60a5fa;
+  --advice-fg: #60a5fa;
+  --advice-bg: rgba(96, 165, 250, 0.15);
   --bar-bg: #0d1829;
   --popover: #172236;
   --cn-line-2: rgba(148, 180, 220, 0.16);
@@ -358,12 +365,12 @@
   font-variant-numeric: tabular-nums;
 }
 
-.cn-count.warning {
+.cn-count.critical {
   background: var(--cn-badge);
   color: #ffffff;
 }
 
-.cn-count.caution {
+.cn-count.warning {
   background: var(--warning-fg);
   color: #1c1300;
 }
@@ -666,12 +673,12 @@
   text-align: center;
 }
 
-.cn-badge.warning {
+.cn-badge.critical {
   background: var(--cn-badge);
   color: #ffffff;
 }
 
-.cn-badge.caution {
+.cn-badge.warning {
   background: var(--warning-fg);
   color: #1c1300;
 }
@@ -1451,6 +1458,12 @@ button.cn-pill {
   color: var(--warning-fg);
 }
 
+/* Advice, the blue alert level: a recommendation, never sent (ADR 0061). */
+.cn-pill.advice {
+  background: var(--advice-bg);
+  color: var(--advice-fg);
+}
+
 .cn-error {
   margin: 0;
   color: var(--error-fg);
@@ -1756,6 +1769,31 @@ button.cn-pill {
 
 .cn-bad {
   color: var(--error-fg);
+}
+
+.cn-advice {
+  color: var(--advice-fg);
+}
+
+/* A level's dot on the level filter (ADR 0061): red critical, amber warning, blue advice. */
+.cn-level-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 5px;
+  border-radius: 50%;
+}
+
+.cn-level-dot.bad {
+  background: var(--error-fg);
+}
+
+.cn-level-dot.warn {
+  background: var(--warning-fg);
+}
+
+.cn-level-dot.advice {
+  background: var(--advice-fg);
 }
 
 .cn-off td {

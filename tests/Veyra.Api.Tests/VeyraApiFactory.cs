@@ -13,7 +13,10 @@ namespace Veyra.Api.Tests;
 /// Hosts the whole Veyra API against its own new PostgreSQL database, so a test sees exactly the startup a real
 /// installation goes through: migrations, then first-run setup.
 /// </summary>
-internal sealed class VeyraApiFactory(string connectionString, (string Key, string Value)[] settings)
+internal sealed class VeyraApiFactory(
+    string connectionString,
+    (string Key, string Value)[] settings,
+    Action<IServiceCollection>? services = null)
     : WebApplicationFactory<Program>
 {
     public const string AdminEmail = "root@example.com";
@@ -27,6 +30,16 @@ internal sealed class VeyraApiFactory(string connectionString, (string Key, stri
         PostgresFixture postgres,
         params (string Key, string Value)[] settings) =>
         new(await postgres.CreateDatabaseConnectionStringAsync(), settings);
+
+    /// <summary>
+    /// Creates a factory with a fresh, empty database and services of the test's own in place of Veyra's, such as one
+    /// that records what the API hands to another module.
+    /// </summary>
+    public static async Task<VeyraApiFactory> CreateAsync(
+        PostgresFixture postgres,
+        Action<IServiceCollection> services,
+        params (string Key, string Value)[] settings) =>
+        new(await postgres.CreateDatabaseConnectionStringAsync(), settings, services);
 
     /// <summary>
     /// Returns a client that talks HTTPS, so the <c>Secure</c> session cookie behaves as in production.
@@ -81,7 +94,12 @@ internal sealed class VeyraApiFactory(string connectionString, (string Key, stri
         // A search group that runs out of its 150 ms answers with what it has, marked partial (ADR 0022). Tests check
         // what a search finds, not how fast a busy test machine answers a cold application, so their groups never run
         // out. How the search behaves when they do, and how fast its reads are, have tests of their own.
-        builder.ConfigureTestServices(services => services.AddSingleton(new SearchBudget(_searchBudget)));
+        builder.ConfigureTestServices(collection => collection.AddSingleton(new SearchBudget(_searchBudget)));
+
+        if (services is not null)
+        {
+            builder.ConfigureTestServices(services);
+        }
 
         foreach (var (key, value) in settings)
         {

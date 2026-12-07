@@ -8,9 +8,9 @@ namespace Veyra.Alerting.Tests.Settings;
 public sealed class AlertingSettingsTests
 {
     [Theory]
-    [InlineData("Veyra:Alerting:ErrorRate:CautionRatio", "0.2", "Veyra:Alerting:ErrorRate:WarningRatio")]
-    [InlineData("Veyra:Alerting:Latency:CautionSeconds", "5", "Veyra:Alerting:Latency:WarningSeconds")]
-    [InlineData("Veyra:Alerting:DiskFilling:WarningDays", "20", "Veyra:Alerting:DiskFilling:WarningDays")]
+    [InlineData("Veyra:Alerting:ErrorRate:WarningRatio", "0.2", "Veyra:Alerting:ErrorRate:CriticalRatio")]
+    [InlineData("Veyra:Alerting:Latency:WarningSeconds", "5", "Veyra:Alerting:Latency:CriticalSeconds")]
+    [InlineData("Veyra:Alerting:DiskFilling:CriticalDays", "20", "Veyra:Alerting:DiskFilling:CriticalDays")]
     [InlineData("Veyra:Alerting:DiskSpace:ClearMargin", "0.95", "Veyra:Alerting:DiskSpace:ClearMargin")]
     [InlineData("Veyra:Alerting:Notifications:Smtp:Host", "smtp.example.com", "Veyra:Alerting:Notifications:Smtp:From")]
     public void Validate_BrokenRule_NamesTheFieldToFix(string key, string value, string field)

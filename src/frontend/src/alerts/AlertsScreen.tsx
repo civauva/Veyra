@@ -1,15 +1,17 @@
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
-import type { AlertListItem, AlertQuery, AlertRule, AlertSummary } from "../api/types";
+import type { AlertListItem, AlertQuery, AlertRule, AlertSeverity, AlertSummary } from "../api/types";
 import { HelpTip } from "../ui/HelpTip";
 import { ScreenBar } from "../ui/ScreenBar";
 import { type ShellScene, useShell } from "../app/shellContext";
 import { WeatherIcon } from "../home/WeatherIcon";
+import { severityWord } from "../home/homeFormat";
 import { isAdmin } from "../session/access";
 import { useSession } from "../session/useSession";
 import { formatClock } from "../logs/format";
 import { formatDuration } from "./alertFormat";
+import { alertLevels, levelMeaning, levelThresholds, levelWeather } from "./alertLevels";
 import { RuleIcon } from "./RuleIcon";
 import { alertTitle, formatMeasure, formatThreshold, ruleMeasures, ruleName, ruleOrder } from "./ruleWords";
 import { useAlertHistory } from "./useAlertHistory";
@@ -123,6 +125,7 @@ export function AlertsScreen() {
                   </button>
                 ))}
               </div>
+              <LevelFilter value={query.severity} onChange={(severity) => change({ severity })} />
               {(advanced || query.rules.length > 0) && (
                 <div className="rule-chips" role="group" aria-label="Rules">
                   {ruleOrder.map((rule) => (
@@ -191,6 +194,38 @@ export function AlertsScreen() {
   );
 }
 
+/**
+ * The level filter of the list (ADR 0061): every level, or only the alerts whose worst level was the one picked.
+ * Advice is a level of its own, so recommendations can be read apart from what needs care.
+ */
+function LevelFilter({
+  value,
+  onChange,
+}: {
+  value: AlertSeverity | undefined;
+  onChange(severity: AlertSeverity | undefined): void;
+}) {
+  return (
+    <div className="seg" role="group" aria-label="Level">
+      <button type="button" aria-pressed={value === undefined} onClick={() => onChange(undefined)}>
+        Every level
+      </button>
+      {alertLevels.map((level) => (
+        <button
+          key={level}
+          type="button"
+          aria-pressed={value === level}
+          title={levelMeaning(level)}
+          onClick={() => onChange(level)}
+        >
+          <i className={`level-dot ${severityWord(level)}`} aria-hidden="true" />
+          {level}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** The weather of the open alerts, the title, a sentence, and three counts. */
 function AlertsHero({
   summary,
@@ -202,7 +237,6 @@ function AlertsHero({
   onState(state: AlertQuery["state"]): void;
 }) {
   const scene = summary ? sceneOf(summary) : "clear";
-  const cautions = summary ? summary.open - summary.openWarnings : 0;
 
   return (
     <section className="alerts-hero" aria-labelledby="alerts-title">
@@ -215,22 +249,22 @@ function AlertsHero({
         <dl className="alerts-stats">
           <div className="glass fact">
             <StatName name="Open" onOpen={() => onState("open")}>
-              Alerts open now, and how many of them are warnings and how many cautions. Each resolves by itself once its
-              measure clears.
+              Alerts open now, by level: critical means act now, warning needs care within a day, and advice is a
+              recommendation that is never sent. Each resolves by itself once its measure clears.
             </StatName>
             <dd className="fact-value">{summary.open}</dd>
             <dd className="fact-note">
-              {summary.open === 0 ? "none now" : `${summary.openWarnings} warning, ${cautions} caution`}
+              {summary.open === 0
+                ? "none now"
+                : `${summary.openCriticals} critical, ${summary.openWarnings} warning, ${summary.openAdvice} advice`}
             </dd>
           </div>
           <div className="glass fact">
             <StatName name={`${days} days`} onOpen={() => onState("all")}>
-              Every alert that was open at some time in the last {days} days, and how many of them reached warning.
+              Every alert that was open at some time in the last {days} days, and how many of them reached critical.
             </StatName>
             <dd className="fact-value">{summary.total}</dd>
-            <dd className="fact-note">
-              {summary.warnings} {summary.warnings === 1 ? "warning" : "warnings"}
-            </dd>
+            <dd className="fact-note">{summary.criticals} critical</dd>
           </div>
           <div className="glass fact">
             <StatName name="Median" onOpen={() => onState("resolved")}>
@@ -302,8 +336,9 @@ function WeatherLog({ summary, days, onDays, dayHref, selected }: WeatherLogProp
         </div>
         <div className="weather-log-tools">
           <ul className="log-legend" aria-hidden="true">
+            <li className="legend-day-critical">critical</li>
             <li className="legend-day-warning">warning</li>
-            <li className="legend-day-caution">caution only</li>
+            <li className="legend-day-advice">advice only</li>
             <li>number of alerts</li>
           </ul>
           <div className="seg" role="group" aria-label="Period">
@@ -369,7 +404,7 @@ function AlertRows({ items, now, empty }: { items: AlertListItem[] | null; now: 
 /** One alert: its weather, what it says, its worst figure, and when it lasted on its day. */
 function AlertRow({ item, now }: { item: AlertListItem; now: Date | null }) {
   const open = item.resolvedAt === null;
-  const tone = item.worst === "Warning" ? "w" : "c";
+  const tone = severityWord(item.worst);
   const end = item.resolvedAt ?? now?.toISOString() ?? item.updatedAt;
   const dayStart = instantOfLocalDay(localDay(item.openedAt));
   const fromShare = Math.max(0, (Date.parse(item.openedAt) - dayStart) / 86_400_000);
@@ -388,7 +423,7 @@ function AlertRow({ item, now }: { item: AlertListItem; now: Date | null }) {
 
   return (
     <Link className={open ? `alert-line open ${tone}` : "alert-line"} to={`/alerts/${encodeURIComponent(item.id)}`}>
-      <WeatherIcon kind={item.worst === "Warning" ? "storm" : "shower"} size={30} />
+      <WeatherIcon kind={levelWeather(item.worst)} size={30} />
       <span className="alert-line-what">
         <b>{alertTitle(item.rule, item.block, shown, !open)}</b>
         <small>
@@ -435,8 +470,8 @@ function BuiltInRules({ summary }: { summary: AlertSummary }) {
           Built-in rules
         </h2>
         <HelpTip label="Built-in rules">
-          The rules Veyra checks every 30 seconds, with their caution and warning thresholds as this installation sets
-          them, and how many alerts each raised in the period.
+          The rules Veyra checks every 30 seconds, with their advice, warning, and critical thresholds as this
+          installation sets them, and how many alerts each raised in the period.
         </HelpTip>
       </div>
       <ul>
@@ -456,8 +491,15 @@ function BuiltInRules({ summary }: { summary: AlertSummary }) {
               {rule.enabled ? (
                 <>
                   {ruleMeasures(rule.rule, rule.windowSeconds)}:{" "}
-                  <span className="caution">caution {formatThreshold(rule.rule, rule.cautionThreshold)}</span>,{" "}
-                  <span className="warning">warning {formatThreshold(rule.rule, rule.warningThreshold)}</span>.
+                  {levelThresholds(rule).map(({ severity, threshold }, index) => (
+                    <span key={severity}>
+                      {index > 0 && ", "}
+                      <span className={severityWord(severity)}>
+                        {severityWord(severity)} {formatThreshold(rule.rule, threshold)}
+                      </span>
+                    </span>
+                  ))}
+                  .
                 </>
               ) : (
                 "Switched off for this installation."
@@ -474,9 +516,9 @@ function BuiltInRules({ summary }: { summary: AlertSummary }) {
   );
 }
 
-/** The scene behind the screen: storm with an open warning, showers with open cautions only, clear without. */
+/** The scene behind the screen: storm with an open critical alert, showers with open warnings, clear otherwise. */
 function sceneOf(summary: AlertSummary): ShellScene {
-  return summary.openWarnings > 0 ? "storm" : summary.open > 0 ? "showers" : "clear";
+  return summary.openCriticals > 0 ? "storm" : summary.openWarnings > 0 ? "showers" : "clear";
 }
 
 /** A day heading: `Today`, `Yesterday`, or `Nov 8`, on the person's calendar (VEY-22). */

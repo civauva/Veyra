@@ -21,9 +21,9 @@ public sealed class ErrorRateOptions
     /// </summary>
     public int MinimumRecords { get; set; } = 20;
 
-    /// <summary>The error ratio, from 0 to 1, that raises a caution. Defaults to 0.01, which is 1 %.</summary>
-    public double CautionRatio { get; set; } = 0.01;
+    /// <summary>The error ratio, from 0 to 1, that raises a warning. Defaults to 0.01, which is 1 %.</summary>
+    public double WarningRatio { get; set; } = 0.01;
 
-    /// <summary>The error ratio, from 0 to 1, that raises a warning. Defaults to 0.05, which is 5 %.</summary>
-    public double WarningRatio { get; set; } = 0.05;
+    /// <summary>The error ratio, from 0 to 1, that raises a critical alert. Defaults to 0.05, which is 5 %.</summary>
+    public double CriticalRatio { get; set; } = 0.05;
 }

@@ -8,14 +8,14 @@ namespace Veyra.Query.Incidents.Api;
 /// <param name="Key">Its key, such as <c>INC-42</c>.</param>
 /// <param name="Title">Its name: the headline of its first alert, or of the worst one that joined later.</param>
 /// <param name="State"><c>open</c>, <c>acknowledged</c>, or <c>resolved</c>.</param>
-/// <param name="Health"><c>Warning</c>, <c>Caution</c>, or <c>Ok</c>: the worst of its open alerts.</param>
+/// <param name="Health"><c>Critical</c>, <c>Warning</c>, or <c>Ok</c>: the worst of its open alerts.</param>
 /// <param name="Environment">The environment of its alerts, or null when they name none.</param>
 /// <param name="OpenedAt">When its first alert opened.</param>
 /// <param name="ResolvedAt">When its last alert resolved; null while any is open.</param>
 /// <param name="AcknowledgedAt">When someone acknowledged it; null when nobody has.</param>
 /// <param name="AcknowledgedBy">Who acknowledged it, by name; null when nobody has.</param>
+/// <param name="Criticals">How many of its alerts are open critical alerts.</param>
 /// <param name="Warnings">How many of its alerts are open warnings.</param>
-/// <param name="Cautions">How many of its alerts are open cautions.</param>
 /// <param name="CauseReason">
 /// Why the first thing is the likely cause: <c>depended-on</c> when the most other things of the incident depend on it,
 /// or <c>first-alert</c> when none depends on another and its alert opened first.
@@ -32,7 +32,7 @@ public sealed record IncidentSummaryResponse(
     DateTimeOffset? ResolvedAt,
     DateTimeOffset? AcknowledgedAt,
     string? AcknowledgedBy,
+    int Criticals,
     int Warnings,
-    int Cautions,
     string CauseReason,
     IReadOnlyList<IncidentThingResponse> Things);

@@ -31,8 +31,8 @@ export const servicesList: ResourcePage<ServicesHeader, ServiceRow> = {
   header: {
     total: 6,
     healthy: 4,
-    warning: 1,
-    caution: 0,
+    critical: 1,
+    warning: 0,
     silent: 1,
     requests: 1_240_000,
     requestsChange: 0.12,
@@ -45,7 +45,7 @@ export const servicesList: ResourcePage<ServicesHeader, ServiceRow> = {
   },
   items: [
     service("payments-gateway", {
-      health: "Warning",
+      health: "Critical",
       errorRatio: 0.041,
       p95Seconds: 0.742,
       requestsPerMinute: 510,
@@ -105,7 +105,7 @@ export const hostsList: ResourcePage<HostsHeader, HostRow> = {
   items: [
     host("sql-01", {
       os: "Windows",
-      health: "Warning",
+      health: "Critical",
       cpuRatio: 0.24,
       memoryRatio: 0.51,
       fullestDiskRatio: 0.89,
@@ -115,7 +115,7 @@ export const hostsList: ResourcePage<HostsHeader, HostRow> = {
       kind: "container",
       os: null,
       parent: "docker-01",
-      health: "Caution",
+      health: "Warning",
       cpuRatio: 0.71,
       memoryRatio: 0.82,
       fullestDiskRatio: null,
@@ -180,7 +180,7 @@ export const databasesList: ResourcePage<DatabasesHeader, DatabaseServerRow> = {
   },
   items: [
     server("SQL-PROD-01", {
-      health: "Caution",
+      health: "Warning",
       databases: 13,
       sizeBytes: 382_000_000_000,
       growthBytesPerDay: 1_800_000_000,

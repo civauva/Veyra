@@ -16,11 +16,17 @@ public static class ThingAreas
     /// <summary>The first area of every thing: what needs you now, or that nothing does.</summary>
     public const string Now = "now";
 
-    /// <summary>The health of an area with an open warning.</summary>
+    /// <summary>The health of an area with an open critical alert.</summary>
+    public const string Critical = "Critical";
+
+    /// <summary>The health of an area with an open warning and no critical alert.</summary>
     public const string Warning = "Warning";
 
-    /// <summary>The health of an area with an open caution and no warning.</summary>
-    public const string Caution = "Caution";
+    /// <summary>
+    /// The health of an area whose only open alerts are advice: a blue dot that points at a recommendation, never
+    /// counted as unhealthy (ADR 0061).
+    /// </summary>
+    public const string Advice = "Advice";
 
     /// <summary>The health of an area without open alerts.</summary>
     public const string Ok = "Ok";
@@ -174,9 +180,22 @@ public static class ThingAreas
         return [now, .. rest];
     }
 
-    /// <summary>The health of some open alerts: the worst of them.</summary>
-    /// <param name="severities">The alerts' severities.</param>
-    /// <returns><see cref="Warning"/>, <see cref="Caution"/>, or <see cref="Ok"/> when there are none.</returns>
+    /// <summary>The health of a thing from its open alerts: the worst of them that counts against health.</summary>
+    /// <remarks>Advice never counts as unhealthy (ADR 0061): a thing with only advice open is ok.</remarks>
+    /// <param name="severities">The alerts' levels.</param>
+    /// <returns><see cref="Critical"/>, <see cref="Warning"/>, or <see cref="Ok"/>.</returns>
+    public static string HealthOfThing(IEnumerable<AlertSeverity> severities)
+    {
+        ArgumentNullException.ThrowIfNull(severities);
+
+        return HealthOf(severities.Where(severity => severity >= AlertSeverity.Warning));
+    }
+
+    /// <summary>The dot of an area from some open alerts: the worst of them, advice included.</summary>
+    /// <param name="severities">The alerts' levels.</param>
+    /// <returns>
+    /// <see cref="Critical"/>, <see cref="Warning"/>, <see cref="Advice"/>, or <see cref="Ok"/> when there are none.
+    /// </returns>
     public static string HealthOf(IEnumerable<AlertSeverity> severities)
     {
         ArgumentNullException.ThrowIfNull(severities);
@@ -185,8 +204,9 @@ public static class ThingAreas
 
         return worst switch
         {
+            AlertSeverity.Critical => Critical,
             AlertSeverity.Warning => Warning,
-            AlertSeverity.Caution => Caution,
+            AlertSeverity.Advice => Advice,
             _ => Ok,
         };
     }
@@ -198,8 +218,9 @@ public static class ThingAreas
     // Worst first.
     private static int Order(string health) => health switch
     {
-        Warning => 0,
-        Caution => 1,
-        _ => 2,
+        Critical => 0,
+        Warning => 1,
+        Advice => 2,
+        _ => 3,
     };
 }

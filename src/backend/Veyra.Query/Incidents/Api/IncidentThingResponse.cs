@@ -14,7 +14,9 @@ namespace Veyra.Query.Incidents.Api;
 /// <param name="Name">The block's name as alerts name it; for a database server, its engine and server.</param>
 /// <param name="Label">The name people say: a database server's server, a container's name, a check's name.</param>
 /// <param name="Area">The area of the thing's page its leading alert is about, such as <c>blocking</c>.</param>
-/// <param name="Health"><c>Warning</c>, <c>Caution</c>, or <c>Ok</c>: the worst of its open alerts in the incident.</param>
+/// <param name="Health">
+/// <c>Critical</c>, <c>Warning</c>, or <c>Ok</c>: the worst of its open alerts in the incident.
+/// </param>
 /// <param name="Alerts">How many of its alerts in the incident are open.</param>
 /// <param name="AlertId">Its leading alert: the worst open one and of those the first, or the worst once all resolved.</param>
 /// <param name="Rule">The leading alert's rule.</param>

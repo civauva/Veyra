@@ -14,7 +14,7 @@ import type { HomeAlert, HomeSnapshot } from "../api/types";
 import { HelpTip } from "../ui/HelpTip";
 import { formatClock } from "../logs/format";
 import { defaultFilters, filtersToUrl } from "../logs/logFilters";
-import { formatAge } from "./homeFormat";
+import { formatAge, severityWord } from "./homeFormat";
 import { exploreWith } from "../explore/exploreAddress";
 
 /** The most alerts listed; the rest are counted, as the shell design asks. */
@@ -37,7 +37,7 @@ interface NeedsYouProps {
 }
 
 /**
- * The Needs you pane: the one place that tells the open alerts (VEY-26), numbered warnings first, about services and
+ * The Needs you pane: the one place that tells the open alerts (VEY-26), numbered critical first, about services and
  * hosts, with the steps of the chosen one. The numbers match the badges the dashboard draws. What resolved is told on
  * the Alerts screen, which the foot leads to; the services and hosts are in the estate.
  */
@@ -55,7 +55,7 @@ export function NeedsYou({ snapshot, selectedId, onSelect, now }: NeedsYouProps)
           Needs you
         </h2>
         <HelpTip label="Needs you">
-          Every open alert, warnings first and then the oldest, each with its latest figure and how long it has been
+          Every open alert, critical first and then the oldest, each with its latest figure and how long it has been
           open. Choose one for the steps that help with it. Resolved alerts are in the alert history.
         </HelpTip>
       </div>
@@ -216,5 +216,5 @@ function AlertSteps({ alert }: { alert: HomeAlert }) {
 }
 
 function tone(alert: HomeAlert): string {
-  return alert.severity === "Warning" ? "warning" : "caution";
+  return severityWord(alert.severity);
 }

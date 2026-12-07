@@ -1,7 +1,7 @@
 # 0009. Alert notifications: channels, a delivery outbox, and the webhook payload
 
 Date: 2026-11-10
-Status: Accepted; keeping the SMTP password out of the database is superseded by [0017](0017-settings-in-the-admin-ui.md)
+Status: Accepted; keeping the SMTP password out of the database is superseded by [0017](0017-settings-in-the-admin-ui.md); "warning, caution, or both" by [0061](0061-alert-levels.md)
 
 ## Context
 

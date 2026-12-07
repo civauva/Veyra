@@ -119,7 +119,7 @@ describe("The sidebar", () => {
     renderAt("/logs");
 
     const alerts = await screen.findByRole("link", { name: "Alerts" });
-    await waitFor(() => expect(alerts).toHaveAccessibleDescription("1 warning, 1 caution"));
+    await waitFor(() => expect(alerts).toHaveAccessibleDescription("1 critical, 1 warning"));
     expect(screen.queryByRole("status", { name: "Master warning" })).not.toBeInTheDocument();
   });
 

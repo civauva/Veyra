@@ -22,8 +22,8 @@ internal static class DatabaseConnectionsRule
         return Thresholds.Rising(
             ratio,
             current,
-            options.CautionRatio,
             options.WarningRatio,
+            options.CriticalRatio,
             threshold => threshold - options.ClearMargin);
     }
 
@@ -32,5 +32,5 @@ internal static class DatabaseConnectionsRule
     /// <param name="options">The thresholds.</param>
     /// <returns>The threshold.</returns>
     public static double ThresholdFor(AlertSeverity severity, DatabaseConnectionsOptions options) =>
-        severity == AlertSeverity.Warning ? options.WarningRatio : options.CautionRatio;
+        severity == AlertSeverity.Critical ? options.CriticalRatio : options.WarningRatio;
 }

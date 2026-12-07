@@ -50,7 +50,7 @@ export function TopologySide({ map, node, focus, highlight, onHighlight, onSelec
           The block you selected on the map, with its figures over the time range, what calls it, and what it calls.
           Select a block with a click, or with Tab and Enter.
         </HelpTip>
-        {alerts && <span className={`topo-chip ${node?.state === "warning" ? "bad" : "warn"}`}>{alerts}</span>}
+        {alerts && <span className={`topo-chip ${node?.state === "critical" ? "bad" : "warn"}`}>{alerts}</span>}
       </header>
 
       {node ? (
@@ -87,7 +87,7 @@ export function TopologySide({ map, node, focus, highlight, onHighlight, onSelec
             </Figure>
             <Figure
               name="Open alerts"
-              tone={node.alerts === 0 ? "ok" : node.state === "warning" ? "bad" : "warn"}
+              tone={node.state === "critical" ? "bad" : node.state === "warning" ? "warn" : "ok"}
               help="Alerts open on this block now. Open them for what they mean and how to fix them."
             >
               {node.alerts}
@@ -96,7 +96,7 @@ export function TopologySide({ map, node, focus, highlight, onHighlight, onSelec
 
           {node.alerts > 0 && (
             <Link
-              className={`topo-alert ${node.state === "warning" ? "bad" : "warn"}`}
+              className={`topo-alert ${node.state === "critical" ? "bad" : node.state === "warning" ? "warn" : "advice"}`}
               to={carryTime(`/alerts?${new URLSearchParams({ state: "open", q: node.name })}`, params)}
             >
               <b>

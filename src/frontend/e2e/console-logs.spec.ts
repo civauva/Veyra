@@ -26,7 +26,7 @@ test.describe("Console Log explorer (VEY-74)", () => {
     await page.goto("/explore/logs");
 
     await expect(page.getByRole("heading", { level: 1, name: "Explore" })).toBeVisible();
-    await expect(page.getByRole("textbox", { name: "Query" })).toBeVisible();
+    await expect(page.getByRole("combobox", { name: "Query" })).toBeVisible();
 
     for (const region of ["Log volume", "Lines", "By level"]) {
       await expect(page.getByRole("region", { name: region, exact: true })).toBeVisible();
@@ -43,7 +43,7 @@ test.describe("Console Log explorer (VEY-74)", () => {
     const line = await openFirstLine(page);
     await expect(line).toContainText("Exception");
     await expect(line).toContainText("System.TimeoutException");
-    await expect(line).toContainText("Correlation");
+    await expect(line.getByRole("region", { name: "Trace" })).toBeVisible();
     await expect(page.getByRole("region", { name: "Lines" })).toContainText("web-02");
     await expect(page.getByRole("region", { name: "By level" })).toContainText("2,610");
 
@@ -76,7 +76,7 @@ test.describe("Console Log explorer (VEY-74)", () => {
     const searches = await answerApi(page, { look: "console" });
     await page.goto("/explore/logs");
 
-    const bar = page.getByRole("textbox", { name: "Query" });
+    const bar = page.getByRole("combobox", { name: "Query" });
     await bar.fill("service:payments-gateway AND host:web-02");
     await page.getByRole("button", { name: /Run/ }).click();
 
@@ -97,7 +97,7 @@ test.describe("Console Log explorer (VEY-74)", () => {
     await page.goto("/explore/logs?q=level%3E%3Dwarnig");
 
     await expect(page.getByRole("alert")).toContainText("At 8:");
-    await expect(page.getByRole("textbox", { name: "Query" })).toHaveAttribute("aria-invalid", "true");
+    await expect(page.getByRole("combobox", { name: "Query" })).toHaveAttribute("aria-invalid", "true");
   });
 
   test("filters by a level from By level, and opens a saved view", async ({ page }) => {
@@ -140,8 +140,8 @@ test.describe("Console Log explorer (VEY-74)", () => {
     await page.goto("/explore/logs");
 
     const line = await openFirstLine(page);
-    const records = line.getByRole("region", { name: /^Its trace's records/ });
-    await expect(records).toContainText("payments-gateway");
+    const records = line.getByRole("region", { name: "Trace" });
+    await expect(records.locator("[aria-current='true']")).toContainText("This line");
     await expect(line.getByRole("button", { name: "Copy JSON" })).toBeVisible();
 
     // Another line opens in its place in the list; the first closes.
@@ -156,7 +156,7 @@ test.describe("Console Log explorer (VEY-74)", () => {
     await page.goto("/explore/logs");
 
     const line = await openFirstLine(page);
-    const records = line.getByRole("region", { name: /^Its trace's records/ });
+    const records = line.getByRole("region", { name: "Trace" }).first();
     await records.getByRole("button", { name: /ledger-api/ }).click();
 
     // The record outside the list opens under the line, with its whole message.
@@ -173,12 +173,12 @@ test.describe("Console Log explorer (VEY-74)", () => {
     await expect(page.getByRole("region", { name: "Lines" }).locator("tr.chosen")).toContainText("(#3)");
   });
 
-  test("gives an opened line the list's width: its stack beside its attributes on a wide screen (VEY-115)", async ({
+  test("gives an opened line the list's width: its trace beside its stack and attributes on a wide screen (VEY-203)", async ({
     page,
   }) => {
     test.skip(
       (page.viewportSize()?.width ?? 0) < 1180,
-      "The stack stands beside the attributes on a wide screen only.",
+      "The Trace card stands beside the stack and the attributes on a wide screen only.",
     );
     await answerApi(page, { look: "console" });
     await page.goto("/explore/logs");
@@ -187,13 +187,75 @@ test.describe("Console Log explorer (VEY-74)", () => {
     const list = await box(page.getByRole("region", { name: "Lines" }));
     expect((await box(line)).width).toBeGreaterThan(0.85 * list.width);
 
-    // The stack trace on the left, the attributes on the right, each value starting at the left of its row.
+    // The stack trace and the attributes on the left, the Trace card on the right, each value starting at the left.
     const stack = await box(line.getByRole("list", { name: "Stack trace" }));
-    const attributes = await box(line.getByRole("heading", { name: "Attributes" }));
-    expect(attributes.x).toBeGreaterThan(stack.x + stack.width / 2);
-    const value = line.locator(".cn-kv").getByRole("definition").first();
+    const trace = await box(line.getByRole("region", { name: "Trace" }));
+    expect(trace.x).toBeGreaterThan(stack.x + stack.width);
+    const value = line.locator(".ex-attrs").getByRole("definition").first();
     expect(await value.evaluate((node) => getComputedStyle(node).textAlign)).not.toBe("right");
   });
+  test("explains a deadlock victim's line in Simple: what happened, the first steps, how often (ADR 0062)", async ({
+    page,
+  }) => {
+    await answerApi(page, { look: "console", view: "simple", deadlock: true });
+    await page.goto("/explore/logs");
+
+    const line = await openFirstLine(page);
+
+    await expect(
+      line.getByRole("heading", { name: "SQL Server chose this request as a deadlock victim." }),
+    ).toBeVisible();
+    await expect(line.getByRole("list", { name: "Seen before" })).toContainText("14× in 24 h");
+    await expect(line.getByRole("list", { name: "Seen before" })).toContainText("since 2.3.1");
+    await expect(line.getByText(/^Session 55 and another session/)).toBeVisible();
+    await expect(line.getByRole("region", { name: "How to fix it" }).getByRole("listitem")).toHaveCount(2);
+    // Short: no picture, no history; the long message folded until asked.
+    await expect(line.getByRole("img")).toHaveCount(0);
+    await expect(line.getByRole("region", { name: "Seen before" })).toHaveCount(0);
+    await line.getByRole("button", { name: "show the whole message" }).click();
+    await expect(line).toContainText("Führen Sie die Transaktion erneut aus.");
+
+    const sideways = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    expect(sideways).toBe(false);
+  });
+
+  test("explains a deadlock victim's line in Advanced: the deadlock, the lines like it, its request (ADR 0062)", async ({
+    page,
+  }) => {
+    await answerApi(page, { look: "console", deadlock: true });
+    await page.goto("/explore/logs");
+
+    const line = await openFirstLine(page);
+
+    // The deadlock it lost as a picture, opening on its server's Blocking area.
+    await expect(line.getByRole("img", { name: /wanted each other's locks/ })).toBeVisible();
+    await expect(line.getByRole("link", { name: "Open the deadlock →" })).toHaveAttribute(
+      "href",
+      /^\/databases\/microsoft\.sql_server\/VPOWER-SQL\/blocking.*#blocking-deadlocks-part$/,
+    );
+    // The lines like it: a bar per hour, the pointer on one saying its count, the day they began with its version.
+    const seen = line.getByRole("region", { name: "Seen before" });
+    const hours = seen.getByRole("group", { name: "Lines like it by hour" }).locator("[data-mark=bar]");
+    await expect(hours).toHaveCount(24);
+    await hours.last().hover();
+    await expect(seen.getByRole("status")).toContainText("5 lines");
+    await expect(seen.locator("[data-mark=dot].change")).toHaveAttribute("aria-label", /, 2\.3\.1\. Click/);
+    // Its request drawn from the trace, a bar opening its span, and its attributes as what they are.
+    const request = line.getByRole("region", { name: "In its request" });
+    await expect(request.locator("[data-mark=span]").first()).toHaveAttribute("href", /^\/traces\//);
+    await expect(request.locator("[data-mark=record].own")).toContainText("this line");
+    await expect(line.getByRole("button", { name: "Copy board.uid" })).toBeVisible();
+
+    const sideways = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    expect(sideways).toBe(false);
+
+    // What a deadlock is: the Deadlocks rule's page for this server, saying what one means and how to stop them.
+    await line.getByRole("link", { name: "What a deadlock is →" }).click();
+    await expect(page).toHaveURL(/\/alerts\/rules\/db-deadlocks\?kind=database&name=microsoft\.sql_server\+VPOWER-SQL/);
+    await expect(page.getByRole("heading", { name: "What it means" })).toBeVisible();
+    await expect(page.getByText(/waited for each other's locks/)).toBeVisible();
+  });
+
   test("shows the stack trace as frames with the framework's folded away (VEY-117)", async ({ page }) => {
     await answerApi(page, { look: "console" });
     await page.goto("/explore/logs");
@@ -224,7 +286,7 @@ test.describe("Console Log explorer (VEY-74)", () => {
     await page.getByRole("button", { name: "Simple view" }).click();
     await page.getByRole("menuitemradio", { name: /^Advanced/ }).click();
 
-    // Advanced adds every attribute under the same opened line, grouped, the trace's ID once.
+    // Advanced adds every attribute under the same opened line, grouped; the trace's ID is on its Trace card, once.
     await expect(line.getByRole("heading", { name: "Request", level: 5 })).toBeVisible();
     const route = line
       .getByRole("region", { name: "Request" })
@@ -232,7 +294,8 @@ test.describe("Console Log explorer (VEY-74)", () => {
       .filter({ hasText: /^Route/ });
     await expect(route).toContainText("http.route");
     await expect(route).toContainText("Route");
-    await expect(line.getByRole("term").filter({ hasText: /^Trace ID/ })).toHaveCount(1);
+    await expect(line.getByRole("term").filter({ hasText: /^Trace ID/ })).toHaveCount(0);
+    await expect(line.getByRole("region", { name: "Trace" }).getByRole("term").first()).toContainText("TraceId");
   });
 
   test("opens a frame's code and how often it failed there, and shows those records (VEY-118)", async ({ page }) => {
@@ -251,7 +314,7 @@ test.describe("Console Log explorer (VEY-74)", () => {
     await expect(stack.getByRole("status")).toContainText("12 records of payments-gateway in this range passed here");
 
     await stack.getByRole("button", { name: "Show them" }).click();
-    await expect(page.getByRole("textbox", { name: "Query" })).toHaveValue(
+    await expect(page.getByRole("combobox", { name: "Query" })).toHaveValue(
       'service:payments-gateway stack:"PspClient.cs:line 88"',
     );
   });

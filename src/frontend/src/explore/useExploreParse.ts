@@ -12,6 +12,8 @@ export interface ExploreQuery {
   signals: Record<ExploreSignal, ExploreSignalUse> | null;
   /** Why the query did not parse; null when it did, or while it is read. */
   problem: QueryProblem | null;
+  /** Whether every term is ANDed plainly (ADR 0060), so the chips can show and edit it; true while it is read. */
+  plain: boolean;
 }
 
 /** Every signal reads an empty query. */
@@ -27,8 +29,13 @@ interface Answer extends ExploreQuery {
   query: string;
 }
 
-/** The problem of a refused parse: the server's detail, and the position it names in the problem's extensions. */
-function problemOf(failure: unknown): QueryProblem {
+/**
+ * The problem of a refused parse: the server's detail, and the position it names in the problem's extensions.
+ *
+ * @param failure - What the parse threw.
+ * @returns What to show, and where the server stopped.
+ */
+export function problemOf(failure: unknown): QueryProblem {
   if (failure instanceof ApiError && typeof failure.body === "object" && failure.body !== null) {
     const body = failure.body as { detail?: unknown; title?: unknown; position?: unknown };
     const message = typeof body.detail === "string" ? body.detail : typeof body.title === "string" ? body.title : null;
@@ -63,12 +70,18 @@ export function useExploreParse(query: string): ExploreQuery {
     api.parseExplore(text, controller.signal).then(
       (parsed: ExploreParse) => {
         if (!controller.signal.aborted) {
-          setAnswer({ query: text, terms: parsed.terms, signals: parsed.signals, problem: null });
+          setAnswer({
+            query: text,
+            terms: parsed.terms,
+            signals: parsed.signals,
+            problem: null,
+            plain: parsed.plain ?? true,
+          });
         }
       },
       (failure: unknown) => {
         if (!controller.signal.aborted) {
-          setAnswer({ query: text, terms: [], signals: null, problem: problemOf(failure) });
+          setAnswer({ query: text, terms: [], signals: null, problem: problemOf(failure), plain: true });
         }
       },
     );
@@ -77,12 +90,12 @@ export function useExploreParse(query: string): ExploreQuery {
   }, [text]);
 
   if (!text) {
-    return { terms: [], signals: everySignal, problem: null };
+    return { terms: [], signals: everySignal, problem: null, plain: true };
   }
 
   if (answer?.query !== text) {
-    return { terms: [], signals: null, problem: null };
+    return { terms: [], signals: null, problem: null, plain: true };
   }
 
-  return { terms: answer.terms, signals: answer.signals, problem: answer.problem };
+  return { terms: answer.terms, signals: answer.signals, problem: answer.problem, plain: answer.plain };
 }

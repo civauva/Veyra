@@ -22,8 +22,8 @@ namespace Veyra.Query.City;
 /// <param name="PathRoute">
 /// The way of the model's path, from the users through each of its blocks; <see langword="null"/> without a path.
 /// </param>
-/// <param name="Warnings">The blocks with a warning open, in every district: on fire.</param>
-/// <param name="Cautions">The blocks with a caution open, and no warning: glowing.</param>
+/// <param name="Criticals">The blocks with a critical alert open, in every district: on fire.</param>
+/// <param name="Warnings">The blocks with a warning open, and no critical: glowing.</param>
 /// <param name="Calm">The blocks with no alert open.</param>
 public sealed record CityResponse(
     TopologyResponse Model,
@@ -36,6 +36,6 @@ public sealed record CityResponse(
     double Width,
     double Depth,
     IReadOnlyList<CityPoint>? PathRoute,
+    int Criticals = 0,
     int Warnings = 0,
-    int Cautions = 0,
     int Calm = 0);

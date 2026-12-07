@@ -21,8 +21,8 @@ internal static class DatabaseBackupAgeRule
         return Thresholds.Rising(
             seconds,
             current,
-            options.CautionHours * 3600,
             options.WarningHours * 3600,
+            options.CriticalHours * 3600,
             threshold => threshold);
     }
 
@@ -44,5 +44,5 @@ internal static class DatabaseBackupAgeRule
     /// <param name="options">The thresholds.</param>
     /// <returns>The threshold.</returns>
     public static double ThresholdFor(AlertSeverity severity, DatabaseBackupAgeOptions options) =>
-        (severity == AlertSeverity.Warning ? options.WarningHours : options.CautionHours) * 3600;
+        (severity == AlertSeverity.Critical ? options.CriticalHours : options.WarningHours) * 3600;
 }

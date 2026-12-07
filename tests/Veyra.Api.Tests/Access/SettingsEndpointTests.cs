@@ -127,11 +127,11 @@ public class SettingsEndpointTests(PostgresFixture postgres)
 
         using var response = await admin.PutAsJsonAsync(
             "/api/v1/settings",
-            new { version, changes = new[] { new { key = "Veyra:Alerting:ErrorRate:CautionRatio", value = "0.2" } } });
+            new { version, changes = new[] { new { key = "Veyra:Alerting:ErrorRate:WarningRatio", value = "0.2" } } });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var review = await response.Content.ReadFromJsonAsync<Review>();
-        Assert.Contains("Veyra:Alerting:ErrorRate:WarningRatio", review!.Problems.Select(problem => problem.Key));
+        Assert.Contains("Veyra:Alerting:ErrorRate:CriticalRatio", review!.Problems.Select(problem => problem.Key));
     }
 
     [Theory]
@@ -278,6 +278,30 @@ public class SettingsEndpointTests(PostgresFixture postgres)
         Assert.Equal(
             ("Veyra:Query:MaxPageSize", "800", "500"),
             (review.Changes.Single().Key, review.Changes.Single().From, review.Changes.Single().To));
+    }
+
+    [Fact]
+    public async Task Import_FileBeforeAlertLevels_ReviewsTheOldLevelsUnderTheNewNames()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        var old = new ExportFile(
+            "veyra-settings",
+            1,
+            new Dictionary<string, string>
+            {
+                ["Veyra:Alerting:ErrorRate:CautionRatio"] = "0.02",
+                ["Veyra:Alerting:ErrorRate:WarningRatio"] = "0.1",
+            });
+
+        using var response = await admin.PostAsJsonAsync("/api/v1/settings/import", old);
+
+        response.EnsureSuccessStatusCode();
+        var review = (await response.Content.ReadFromJsonAsync<Review>())!;
+        Assert.Empty(review.Problems);
+        Assert.Equal(
+            [("Veyra:Alerting:ErrorRate:CriticalRatio", "0.1"), ("Veyra:Alerting:ErrorRate:WarningRatio", "0.02")],
+            review.Changes.Select(change => (change.Key, change.To)).OrderBy(change => change.Key));
     }
 
     private static async Task<Review> ReviewAsync(HttpClient admin, params (string Key, string? Value)[] changes)

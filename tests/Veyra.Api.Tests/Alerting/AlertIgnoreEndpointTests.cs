@@ -121,7 +121,7 @@ public class AlertIgnoreEndpointTests(PostgresFixture postgres)
             AlertRules.DiskSpace,
             "production",
             AlertSubject.Host("web-01", part),
-            AlertSeverity.Caution,
+            AlertSeverity.Warning,
             0.92,
             0.92,
             0.9,

@@ -471,13 +471,13 @@ export function ruleSentence(
     case "agent-loss":
       return `Built-in rule: ${word} when a Veyra agent refuses or drops telemetry. It clears after ${minutes} minutes without a loss.`;
     case "uptime-down":
-      return "Built-in rule: a warning when an uptime check fails as many times in a row as it allows, or its Windows service stops. It clears at the check's first success, and the notification says how long it was down.";
+      return "Built-in rule: critical when an uptime check fails as many times in a row as it allows, or its Windows service stops. It clears at the check's first success, and the notification says how long it was down.";
     case "certificate-expiry":
       return `Built-in rule: ${word} when the certificate of an HTTPS uptime check expires within ${formatDays(threshold)}. It clears once the certificate is renewed.`;
     case "n-plus-one":
-      return `Built-in rule, off at first: a caution when one request of a route runs the same database statement ${count(threshold, "time")} or more. It reads the newest traces every 5 minutes and clears when the repeats are gone.`;
+      return `Built-in rule, off at first: advice when one request of a route runs the same database statement ${count(threshold, "time")} or more. It reads the newest traces every 5 minutes and clears when the repeats are gone.`;
     case "new-issue":
-      return "Built-in rule: a caution for an issue first seen in the last day, a warning for one that came back after it was resolved. It clears when the issue is resolved or ignored, or after the day.";
+      return "Built-in rule: a warning for an issue first seen in the last day, or one that came back after it was resolved. It clears when the issue is resolved or ignored, or after the day.";
     case "job-failed":
       return `Built-in rule: ${word} when the latest finished run of a traced job failed. A later run that succeeds clears it.`;
     case "db-connections":
@@ -491,7 +491,7 @@ export function ruleSentence(
 }
 
 /**
- * What a rule measures and its two thresholds, for the list of built-in rules.
+ * What a rule measures, before its thresholds, for the list of built-in rules.
  *
  * @param rule - The rule.
  * @param windowSeconds - Its window.

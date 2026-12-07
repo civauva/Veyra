@@ -14,13 +14,13 @@ supersedes the old one and update both status lines.
 | [0006](0006-deployment-docker-compose.md) | Deployment: Docker Compose with Veyra and PostgreSQL | Accepted |
 | [0007](0007-home-dashboards-blocks-and-groups.md) | Home dashboards on a shared block and group model | Accepted; its top bar superseded by 0013, its shell split by 0021 |
 | [0008](0008-authentication-roles-and-ingestion-keys.md) | Authentication, roles, and ingestion keys | Accepted |
-| [0009](0009-alert-notifications.md) | Alert notifications: channels, a delivery outbox, and the webhook payload | Accepted |
+| [0009](0009-alert-notifications.md) | Alert notifications: channels, a delivery outbox, and the webhook payload | Accepted; its two levels superseded by 0061 |
 | [0010](0010-metrics-storage.md) | Metrics storage: series and points in PostgreSQL | Accepted; its restart rule for database servers superseded by 0033 |
 | [0011](0011-two-factor-sign-in.md) | Two-factor sign-in, sessions, and sign-in history | Accepted |
-| [0012](0012-metric-alert-rules-and-alert-subjects.md) | Metric alert rules, alerts on hosts, and alert history | Accepted |
+| [0012](0012-metric-alert-rules-and-alert-subjects.md) | Metric alert rules, alerts on hosts, and alert history | Accepted; its two levels superseded by 0061 |
 | [0013](0013-left-sidebar-navigation.md) | Left sidebar navigation | Accepted; the Forecast look's shell since 0021 |
 | [0014](0014-trace-storage.md) | Trace storage: spans in PostgreSQL | Accepted |
-| [0015](0015-query-speed-budgets-and-counts.md) | Query speed: budgets, pre-counted logs, and metric rollups | Accepted |
+| [0015](0015-query-speed-budgets-and-counts.md) | Query speed: budgets, pre-counted logs, and metric rollups | Accepted; budgets added by 0060 |
 | [0016](0016-word-search-by-hour.md) | Word search by hour | Accepted |
 | [0017](0017-settings-in-the-admin-ui.md) | Settings in the admin UI | Accepted |
 | [0018](0018-databases-and-containers.md) | Databases, containers, and Windows hosts | Accepted; its query events superseded by 0020 |
@@ -28,8 +28,8 @@ supersedes the old one and update both status lines.
 | [0020](0020-full-sql-server-monitoring.md) | Full SQL Server monitoring: scope, live view, drill-down, activity store | Accepted |
 | [0021](0021-looks.md) | Looks: one app, several ways to show it | Accepted; City a variant of Console by 0053; Console's menu superseded by 0058 |
 | [0022](0022-shared-time-live-and-search.md) | One time range, live updates, search across signals, and resource lists | Accepted; its Resources menu superseded by 0058 |
-| [0023](0023-overview-figures.md) | The Overview's figures: ingest counts, availability, jobs, and databases across servers | Accepted |
-| [0024](0024-log-queries-saved-views-export.md) | Log queries, saved views, levels, host, and export | Accepted |
+| [0023](0023-overview-figures.md) | The Overview's figures: ingest counts, availability, jobs, and databases across servers | Accepted; availability counts Critical alerts by 0061 |
+| [0024](0024-log-queries-saved-views-export.md) | Log queries, saved views, levels, host, and export | Accepted; its refusal of OR and NOT superseded by 0060 |
 | [0025](0025-sql-server-overview-and-backup-history.md) | A SQL Server's overview, backup history, and coverage | Accepted |
 | [0026](0026-incidents.md) | Incidents: grouped alerts, acknowledge, runbooks, and what surrounds them | Accepted |
 | [0027](0027-job-runs.md) | Job runs: recognised from telemetry, SQL Server Agent first | Accepted |
@@ -65,6 +65,10 @@ supersedes the old one and update both status lines.
 | [0057](0057-trace-list-sorts-by-every-column.md) | The trace list sorts and filters by every column | Accepted |
 | [0058](0058-navigation-by-things-and-areas.md) | Navigation by things and areas, with a short Simple and a deeper Advanced | Accepted |
 | [0059](0059-failed-job-alerts.md) | A failed job raises an alert on the job | Accepted |
+| [0060](0060-log-queries-to-replace-seq.md) | Log queries to replace Seq: one query tree, alerts on it, counts by property, event types, and rules | Accepted; its Admin choice of indexed properties superseded by 0063 |
+| [0061](0061-alert-levels.md) | Alert levels: Critical, Warning, and Advice | Accepted |
+| [0062](0062-an-opened-line-explains-itself.md) | An opened log line explains itself and says how often it came | Accepted |
+| [0063](0063-automatic-indexed-properties.md) | Veyra chooses the indexed properties from the queries people run | Accepted |
 
 ## Template
 

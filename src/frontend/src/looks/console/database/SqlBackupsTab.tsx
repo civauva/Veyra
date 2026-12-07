@@ -51,8 +51,8 @@ const typeNames: Record<BackupType, string> = { full: "Full", differential: "Dif
 /** The freshness states in words, with their pill. */
 const stateWords = {
   ok: ["OK", "ok"],
-  caution: ["Due", "warn"],
-  warning: ["Overdue", "bad"],
+  warning: ["Due", "warn"],
+  critical: ["Overdue", "bad"],
   ignored: ["Ignored", "off"],
 } as const;
 
@@ -120,7 +120,7 @@ export function SqlBackupsTab({ backups, error, block }: SqlBackupsTabProps) {
     };
   }
 
-  const late = backups.freshness.filter((one) => one.state === "warning" || one.state === "caution");
+  const late = backups.freshness.filter((one) => one.state === "critical" || one.state === "warning");
   const counted = backups.freshness.filter((one) => one.state !== "ignored");
   const counts = (type: BackupType) => backups.backups.filter((one) => one.type === type).length;
   const fulls = backups.backups.filter((one) => one.type === "full");
@@ -135,7 +135,7 @@ export function SqlBackupsTab({ backups, error, block }: SqlBackupsTabProps) {
       title: "Full",
       align: "end",
       cell: (one) => (
-        <span className={one.state === "warning" ? "cn-bad" : undefined}>{timeWords(one.fullAgeSeconds)}</span>
+        <span className={one.state === "critical" ? "cn-bad" : undefined}>{timeWords(one.fullAgeSeconds)}</span>
       ),
     },
     { key: "diff", title: "Diff", align: "end", priority: 2, cell: (one) => timeWords(one.diffAgeSeconds) },
@@ -145,7 +145,7 @@ export function SqlBackupsTab({ backups, error, block }: SqlBackupsTabProps) {
       key: "policy",
       title: "Policy",
       cell: (one) =>
-        one.state === "warning" || one.state === "caution" ? (
+        one.state === "critical" || one.state === "warning" ? (
           // A late backup leads to what it means and how to fix it (VEY-83); the link is the cell's own control.
           <span data-controls="">
             <Link
@@ -216,7 +216,7 @@ export function SqlBackupsTab({ backups, error, block }: SqlBackupsTabProps) {
             </>
           }
           detail={late.length > 0 ? `${late.map((one) => one.database).join(", ")} late` : "every one on time"}
-          tone={late.some((one) => one.state === "warning") ? "bad" : late.length > 0 ? "warn" : undefined}
+          tone={late.some((one) => one.state === "critical") ? "bad" : late.length > 0 ? "warn" : undefined}
           help="Databases whose backups are as recent as the backup alert rules ask, of those the rules watch."
           onOpen={() => showPart("sq-freshness-card")}
         />

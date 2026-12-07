@@ -23,7 +23,7 @@ interface SettingFieldProps {
 }
 
 /**
- * The accessible name of a setting's control: its card and its label, such as "Error rate, Caution from", because
+ * The accessible name of a setting's control: its card and its label, such as "Error rate, Warning from", because
  * labels repeat from card to card.
  *
  * @param setting - The setting.

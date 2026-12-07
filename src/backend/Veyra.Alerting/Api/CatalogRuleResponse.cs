@@ -16,8 +16,8 @@ namespace Veyra.Alerting.Api;
 /// <param name="PartLabel">What a part of the server is for this rule, such as "Database", or null.</param>
 /// <param name="LowerIsWorse">Whether a lower value is worse.</param>
 /// <param name="Enabled">Whether it runs.</param>
-/// <param name="Caution">The caution level, in its unit, or null for none.</param>
-/// <param name="Warning">The warning level, in its unit.</param>
+/// <param name="Warning">The warning level, in its unit, or null for none.</param>
+/// <param name="Critical">The critical level, in its unit.</param>
 /// <param name="Meaning">
 /// What its alert means and why it matters, with <c>{server}</c> and <c>{part}</c> to fill in (VEY-60).
 /// </param>
@@ -33,7 +33,7 @@ public sealed record CatalogRuleResponse(
     string? PartLabel,
     bool LowerIsWorse,
     bool Enabled,
-    double? Caution,
-    double Warning,
+    double? Warning,
+    double Critical,
     string Meaning,
     IReadOnlyList<FixStepResponse> Steps);

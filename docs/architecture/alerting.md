@@ -46,37 +46,50 @@ database, a SQL Agent job, a traced job of a service (ADR 0059), or the host a c
 separately, so `orders` in production and `orders` in staging are two services with two alerts, and every disk of a
 host has alerts of its own. At most one alert per rule and subject is open at a time; a unique index enforces it.
 
+## Levels
+
+An alert has one of three levels, each defined by what someone must do (ADR 0061):
+
+| Level | Colour | Means | What Veyra does |
+| --- | --- | --- | --- |
+| **Critical** | red | Users are hurt or data is at risk now. Act now. | Counts against health and availability; notified |
+| **Warning** | amber | Needs care; nobody is harmed if it waits a day. | Counts against health; notified |
+| **Advice** | blue | A recommendation. | Never notified; never counts against health; a blue dot on the area it is about |
+
+Higher is worse: an alert climbs from Advice to Warning to Critical and eases back as its figure moves. An alert at
+Advice joins no incident until it climbs to Warning.
+
 ## The built-in rules
 
-Every 30 seconds Veyra runs every rule that is switched on. Each rule has two thresholds, and an alert that is open
-clears only clearly past its threshold (**hysteresis**), so a figure that hovers around a threshold does not open and
-close an alert every 30 seconds.
+Every 30 seconds Veyra runs every rule that is switched on. Each rule has up to three thresholds, one per level, and
+an alert that is open clears only clearly past its threshold (**hysteresis**), so a figure that hovers around a
+threshold does not open and close an alert every 30 seconds.
 
-| Rule | Measures | Caution | Warning | A held severity ends |
-| --- | --- | --- | --- | --- |
-| `error-rate` | Share of a service's log records that are `Error` or worse, last 5 minutes | 1 % | 5 % | Below half its threshold |
-| `latency-p95` | 95th percentile of a service's HTTP request durations, last 5 minutes | 1 s | 3 s | Below 80 % of its threshold |
-| `n-plus-one` | The most calls of one database statement in one request of a route, newest traces of 15 minutes (ADR 0035); off at first | 10 | | A read without the repeats |
-| `disk-space` | Share of a disk in use, now | 90 % | 95 % | 5 points below its threshold |
-| `disk-filling` | Days until a disk is full at the pace of the last day | 14 days | 3 days | Past 1.5 times its threshold, or not filling |
-| `container-restarts` | Restarts of a Docker container in the last 15 minutes | 2 | 5 | No restart for 15 minutes |
-| `container-memory` | Memory a Docker container uses of its limit, now | 90 % | 95 % | 5 points below its threshold |
-| `db-blocking` | Sessions of a database server blocked throughout the last 5 minutes | 1 | 5 | No session blocked for 5 minutes |
-| `db-deadlocks` | Deadlocks on a database server in the last 15 minutes | 1 | 5 | No deadlock for 30 minutes |
-| `db-long-query` | The longest running query of a database, now | 5 min | 30 min | No query past caution for 5 minutes |
-| `db-backup-age` | Time since a database's last full backup | 26 h | 50 h | A new full backup |
-| `db-agent-job` | The last run of a SQL Agent job failed | failed | | The next run succeeds |
-| `db-connections` | Connections in use of a database server's maximum, now (PostgreSQL) | 80 % | 90 % | 5 points below its threshold |
-| `db-wraparound` | Transaction ID age of a database, of the wraparound limit, now (PostgreSQL) | 50 % | 75 % | Caution below 45 %; warning 5 points below |
-| `agent-loss` | Lines a host's Veyra agent wrote, last 10 minutes, that refused or dropped telemetry (ADR 0032) | | 1 | 10 minutes without one |
-| `uptime-down` | An uptime check failed as many times in a row as it allows, or its Windows service stopped (ADR 0049) | | down | The check's first success |
-| `certificate-expiry` | Days before an HTTPS uptime check's certificate expires (ADR 0049) | 14 days | 3 days | Valid beyond the caution days |
-| `new-issue` | An issue of a service first seen in the last day, or come back after it was resolved (ADR 0036) | new | came back | resolved, ignored, or a day old |
-| `job-failed` | The latest finished run of a traced job failed, from the job runs of the last day, or the latest few in a row as set (ADR 0059) | failed | | A later run succeeds, or 30 days without a run |
+| Rule | Measures | Advice | Warning | Critical | A held level ends |
+| --- | --- | --- | --- | --- | --- |
+| `error-rate` | Share of a service's log records that are `Error` or worse, last 5 minutes | | 1 % | 5 % | Below half its threshold |
+| `latency-p95` | 95th percentile of a service's HTTP request durations, last 5 minutes | | 1 s | 3 s | Below 80 % of its threshold |
+| `n-plus-one` | The most calls of one database statement in one request of a route, newest traces of 15 minutes (ADR 0035); off at first | 10 | | | A read without the repeats |
+| `disk-space` | Share of a disk in use, now | | 90 % | 95 % | 5 points below its threshold |
+| `disk-filling` | Days until a disk is full at the pace of the last day | 14 days | 3 days | 1 day | Past 1.5 times its threshold, or not filling |
+| `container-restarts` | Restarts of a Docker container in the last 15 minutes | | 2 | 5 | No restart for 15 minutes |
+| `container-memory` | Memory a Docker container uses of its limit, now | | 90 % | 95 % | 5 points below its threshold |
+| `db-blocking` | Sessions of a database server blocked throughout the last 5 minutes | | 1 | 5 | No session blocked for 5 minutes |
+| `db-deadlocks` | Deadlocks on a database server in the last 15 minutes | | 1 | | No deadlock for 30 minutes |
+| `db-long-query` | The longest running query of a database, now | 5 min | 30 min | | No query past the advice level for 5 minutes |
+| `db-backup-age` | Time since a database's last full backup | | 26 h | 50 h | A new full backup |
+| `db-agent-job` | The last run of a SQL Agent job failed | | failed | | The next run succeeds |
+| `db-connections` | Connections in use of a database server's maximum, now (PostgreSQL) | | 80 % | 90 % | 5 points below its threshold |
+| `db-wraparound` | Transaction ID age of a database, of the wraparound limit, now (PostgreSQL) | | 50 % | 75 % | Warning below 45 %; critical 5 points below |
+| `agent-loss` | Lines a host's Veyra agent wrote, last 10 minutes, that refused or dropped telemetry (ADR 0032) | | 1 | | 10 minutes without one |
+| `uptime-down` | An uptime check failed as many times in a row as it allows, or its Windows service stopped (ADR 0049) | | | down | The check's first success |
+| `certificate-expiry` | Days before an HTTPS uptime check's certificate expires (ADR 0049) | 30 days | 14 days | 3 days | Valid beyond the advice days |
+| `new-issue` | An issue of a service first seen in the last day, or come back after it was resolved (ADR 0036) | | new or came back | | resolved, ignored, or a day old |
+| `job-failed` | The latest finished run of a traced job failed, from the job runs of the last day, or the latest few in a row as set (ADR 0059) | | failed | | A later run succeeds, or 30 days without a run |
 
 - **N+1 queries (ADR 0035).** `n-plus-one` is off until an Admin turns it on. Every 5 minutes it reads the newest
   500 requests of the 20 services that logged most in the last 15 minutes, as the service's screen reads its routes, and
-  raises a caution on the service for each route and statement that one request ran 10 times or more; the part names
+  raises advice on the service for each route and statement that one request ran 10 times or more; the part names
   them, such as `GET /orders · SELECT customers`. HTTP calls do not count. The services and their environments come
   from the log rates, so a service that sends traces and no logs is not watched. The same reads keep each N+1 they
   find, whether or not the rule is on (ADR 0039): since when it runs, the most calls in one request, and when a read
@@ -92,7 +105,7 @@ close an alert every 30 seconds.
   - **The order of runs.** Runs are ordered by when they ended, so a long run that failed after a shorter one
     succeeded counts as the newest. A job is its service, environment, and name: the replicas of a service are one
     job.
-  - **When it opens and clears.** A failed newest run raises a caution. When **failures in a row** is set above 1, the
+  - **When it opens and clears.** A failed newest run raises a warning. When **failures in a row** is set above 1, the
     newest runs must all have failed, as many as it asks for. A later run that succeeds clears the alert. A run going
     on changes nothing.
   - **Where it shows.** The alert is the service's, with the job's name as its part. The job's page and the Inventory
@@ -144,36 +157,36 @@ close an alert every 30 seconds.
   `max_connections` (`postgresql.connection.max`); at the maximum, new connections are refused. `db-wraparound`
   judges each database's oldest unfrozen transaction ID (`postgresql.database.xid.age`) of the limit of 2^31, about
   2.1 billion; near it, PostgreSQL stops accepting writes until the database is vacuumed. Only a vacuum that freezes
-  old rows lowers the age, so a caution holds until it falls below `DatabaseWraparound:ClearRatio`, 45 %. A server
+  old rows lowers the age, so a warning holds until it falls below `DatabaseWraparound:ClearRatio`, 45 %. A server
   that does not report its maximum, as SQL Server does not, has no `db-connections` alert. Their alerts read like
   "PostgreSQL pg-main: connections at 86% of the maximum" and "PostgreSQL pg-main: shop is at 52% of transaction ID
   wraparound". The metric names live in one place, `MetricNames` in the Query module.
 - **Catalog rules (ADR 0020).** Most of what a DBA watches is a figure with two levels, so these rules are entries
   of one catalog in the Alerting module rather than classes of their own: an ID, the measure the Query module
   reports for each database server (`IMetricHealth.ListDatabaseMeasuresAsync`), its unit, its default levels, and
-  its words. They all judge alike: at or above the warning level a warning, at or above the caution level a
-  caution, below it they clear. A rule with a hold, such as the machine low on memory, opens only when its level is
+  its words. They all judge alike: at or above the critical level a critical alert, at or above the warning level a
+  warning, below it they clear. A rule with a hold, such as the machine low on memory, opens only when its level is
   reached in every minute of the hold, and an open alert lasts while the newest reading still reaches it (VEY-106).
-  Their settings live under `Veyra:Alerting:Catalog:{Setting}` (`Enabled`, `Caution`, `Warning`, and `HoldMinutes`
+  Their settings live under `Veyra:Alerting:Catalog:{Setting}` (`Enabled`, `Warning`, `Critical`, and `HoldMinutes`
   for a rule with a hold), and screens word their alerts from `GET /api/v1/alerts/catalog`. The first are
   `db-head-blocker`, `db-open-transaction`, and `db-tempdb-session`, from the live view.
-- **One alert per episode.** An alert keeps its identity and its opening time while its severity rises and falls.
+- **One alert per episode.** An alert keeps its identity and its opening time while its level rises and falls.
   It records the latest and the worst measurement, and when the worst was measured: the highest, or for days until
   full the fewest.
 
 ## Lifecycle and history
 
 An alert opens when its rule first fires and resolves when the rule clears. Every change is an event in
-`alerting.alert_event`: opened, escalated (caution to warning), eased (warning to caution), resolved, and ignored
+`alerting.alert_event`: opened, escalated (to a higher level), eased (to a lower level), resolved, and ignored
 (see [Ignoring an alert](#ignoring-an-alert)). The events
-are the alert's timeline on its details screen. The alert also keeps the worst severity it ever had, so the history
-can say "was warning" for an alert that eased before it resolved.
+are the alert's timeline on its details screen. The alert also keeps the worst level it ever had, so the history
+can say "was critical" for an alert that eased before it resolved.
 
 Resolved alerts are kept for `Veyra:Alerting:HistoryDays`, 90 days by default, for the Alerts screen, the home's
 "Resolved since yesterday" list, and the details screen. Older ones are deleted at the start of every rule run,
 with their events and notifications. Open alerts are never deleted.
 
-Every alert that opens, changes severity, or resolves is also written to Veyra's own log, at Warning for openings
+Every alert that opens, changes level, or resolves is also written to Veyra's own log, at Warning for openings
 and changes and at Information for resolutions.
 
 ## Ignoring an alert
@@ -244,7 +257,8 @@ flowchart LR
   is logged.
 - **Title and severity.** The title is the first alert's headline as notifications word it, such as "orders logs 6.2%
   errors". A worse alert that joins gives the incident its headline and severity; an alert that escalates raises the
-  incident's severity.
+  incident's severity. An alert at Advice joins no incident; it is grouped when it climbs to Warning or Critical
+  (ADR 0061), and an incident's severity is the worst of its Warning and Critical alerts.
 - **State.** `open`, `acknowledged`, or `resolved`. The incident resolves in the transaction that resolves its last
   open alert. A related alert after that opens a new incident.
 - **Acknowledging.** Editors and Admins acknowledge an incident, and take it back, on its screen
@@ -321,9 +335,11 @@ Administrators add channels on the Notifications screen. A channel is a **webhoo
 
 | Event | Who is told |
 | --- | --- |
-| Opened | Channels that take its severity: warning, caution, or both |
-| Escalated to warning | Channels that take warnings |
-| Eased to caution | Nobody; it shows on the timeline only |
+| Opened at Warning or Critical | Channels that take its level: critical, warning, or both |
+| Climbed from Advice to Warning or Critical | As opened: the channels were never told of it |
+| Escalated to Critical | Channels that take critical alerts |
+| Eased to a lower level | Nobody; it shows on the timeline only |
+| Opened or held at Advice | Nobody: advice is never sent (ADR 0061) |
 | Resolved | Channels that were told about the alert and asked for resolutions |
 
 A channel that is switched off receives nothing, and messages queued for it before it was switched off are marked
@@ -381,19 +397,20 @@ retried as alert messages are. Settings, under Notifications and email, previews
 
 ```json
 {
+  "version": 2,
   "event": "opened",
-  "text": "Caution: disk / on web-01 is full in 9 days (production)",
+  "text": "Warning: disk / on web-01 is full in 2 days (production)",
   "alert": {
     "id": "0193a2b4-5c6d-7e8f-9a0b-1c2d3e4f5a6b",
     "rule": "disk-filling",
-    "severity": "caution",
+    "severity": "warning",
     "service": null,
     "block": { "kind": "host", "name": "web-01", "part": "/" },
     "environment": "production",
     "unit": "days",
-    "value": 9.2,
-    "threshold": 14,
-    "peak": 9.2,
+    "value": 2.1,
+    "threshold": 3,
+    "peak": 2.1,
     "windowSeconds": 86400,
     "openedAt": "2026-11-10T03:20:00+00:00",
     "resolvedAt": null,
@@ -407,7 +424,9 @@ retried as alert messages are. Settings, under Notifications and email, previews
 }
 ```
 
-`event` is `opened`, `escalated`, `resolved`, or `test`; a test has `"alert": null`. The `text` field makes the
+`version` is 2 since alerts have three levels (ADR 0061); documents without it were written before. `event` is
+`opened`, `escalated`, `resolved`, or `test`; a test has `"alert": null`. `alert.severity` is `warning` or `critical`:
+advice is never sent. The `text` field makes the
 message readable as it is in Slack and Mattermost incoming webhooks. `url` is null when `Veyra:Alerting:PublicUrl`
 is not set.
 
@@ -461,16 +480,17 @@ spans below (VEY-112):
 A service's alert links to its traces (ADR 0014) from ten minutes before the alert opened to five minutes after its
 last check or its end: an error-rate alert to the failed traces, a latency alert to the slow ones.
 
-The charts are drawn by the shared instruments (ADR 0058). The rule's warning and caution levels are dashed lines,
-the time the alert was open is shaded, and the alert's own changes (opened, became a warning or a caution, resolved,
-ignored) and its peak are marked on the time axis; changes so close that their labels would cover each other share one
-mark. The chart's summary for screen readers says the shaded time. Every moment and mark leads to what stands behind
-it: a point of the error rate to the service's errors in Explore (`/explore/logs?q=…&from&to`) over the rule's window
-that ends there, a bar of the records chart to the records of its step, and a mark to the errors of its minute; on a
-latency chart the service's traces of that minute in Explore (`/explore/traces`), slowest first; on a disk chart the
-host's resources at that time. A frequent error opens its records in Explore, its first line as the phrase; a route
-opens its page, a disk its host's resources, and a line of the logs around the alert its neighbours in Explore. The thing the alert is about opens its
-page wherever it is named: the title, the list, the affected blocks, and the rule page.
+The charts are drawn by the shared instruments (ADR 0058). The rule's levels (advice, warning, critical) are dashed
+lines, the time the alert was open is shaded, and the alert's own changes (opened, climbed or eased to another level,
+resolved, ignored) and its peak are marked on the time axis; changes so close that their labels would cover each other
+share one mark. The chart's summary for screen readers says the shaded time. Every moment and mark leads to what stands
+behind it: a point of the error rate to the service's errors in Explore (`/explore/logs?q=…&from&to`) over the rule's
+window that ends there, a bar of the records chart to the records of its step, and a mark to the errors of its minute;
+on a latency chart the service's traces of that minute in Explore (`/explore/traces`), slowest first; on a disk chart
+the host's resources at that time. A frequent error opens its records in Explore, its first line as the phrase; a route
+opens its page, a disk its host's resources, and a line of the logs around the alert its neighbours in Explore. The
+thing the alert is about opens its page wherever it is named: the title, the list, the affected blocks, and the rule
+page.
 
 Every alert says what it means and how to fix it (VEY-60), in the Simple and the Advanced view: why it matters, then
 the steps in order, each script ready to copy with the server and database filled in. The steps of a database rule
@@ -491,7 +511,7 @@ so a failing metric read does not hold it back.
 Settings live in the `Veyra:Alerting` section. Admins change them on the Settings screen, under Alert rules and
 Notifications and email, and a change applies at the next rule run (ADR 0017). `appsettings.json` and environment
 variables give the first values; in environment variables the colon becomes a double underscore, for example
-`Veyra__Alerting__DiskFilling__CautionDays=7`. The Compose file passes through the public address and the
+`Veyra__Alerting__DiskFilling__AdviceDays=21`. The Compose file passes through the public address and the
 SMTP server (`VEYRA_PUBLIC_URL`, `VEYRA_SMTP_*` in `deploy/.env`) as first values.
 
 | Setting | Default | Meaning |
@@ -502,56 +522,63 @@ SMTP server (`VEYRA_PUBLIC_URL`, `VEYRA_SMTP_*` in `deploy/.env`) as first value
 | `Veyra:Alerting:ErrorRate:Enabled` | `true` | Whether the error-rate rule runs |
 | `Veyra:Alerting:ErrorRate:Window` | `00:05:00` | The window the ratio is measured over |
 | `Veyra:Alerting:ErrorRate:MinimumRecords` | `20` | The fewest records in the window before the rule judges a service |
-| `Veyra:Alerting:ErrorRate:CautionRatio` | `0.01` | The ratio, from 0 to 1, that opens a caution |
-| `Veyra:Alerting:ErrorRate:WarningRatio` | `0.05` | The ratio that opens a warning |
+| `Veyra:Alerting:ErrorRate:WarningRatio` | `0.01` | The ratio, from 0 to 1, that opens a warning |
+| `Veyra:Alerting:ErrorRate:CriticalRatio` | `0.05` | The ratio that opens a critical alert |
 | `Veyra:Alerting:Latency:Enabled` | `true` | Whether the latency rule runs |
-| `Veyra:Alerting:Latency:CautionSeconds` | `1` | The 95th percentile, in seconds, that opens a caution |
-| `Veyra:Alerting:Latency:WarningSeconds` | `3` | The 95th percentile that opens a warning |
-| `Veyra:Alerting:Latency:ClearFactor` | `0.8` | A held severity ends below its threshold times this |
+| `Veyra:Alerting:Latency:WarningSeconds` | `1` | The 95th percentile, in seconds, that opens a warning |
+| `Veyra:Alerting:Latency:CriticalSeconds` | `3` | The 95th percentile that opens a critical alert |
+| `Veyra:Alerting:Latency:ClearFactor` | `0.8` | A held level ends below its threshold times this |
 | `Veyra:Alerting:Latency:MinimumRequests` | `20` | The fewest requests in five minutes before the rule judges a service |
 | `Veyra:Alerting:DiskSpace:Enabled` | `true` | Whether the disk-space rule runs |
-| `Veyra:Alerting:DiskSpace:CautionRatio` | `0.9` | The share in use, from 0 to 1, that opens a caution |
-| `Veyra:Alerting:DiskSpace:WarningRatio` | `0.95` | The share in use that opens a warning |
-| `Veyra:Alerting:DiskSpace:ClearMargin` | `0.05` | A held severity ends this far below its threshold |
+| `Veyra:Alerting:DiskSpace:WarningRatio` | `0.9` | The share in use, from 0 to 1, that opens a warning |
+| `Veyra:Alerting:DiskSpace:CriticalRatio` | `0.95` | The share in use that opens a critical alert |
+| `Veyra:Alerting:DiskSpace:ClearMargin` | `0.05` | A held level ends this far below its threshold |
 | `Veyra:Alerting:DiskFilling:Enabled` | `true` | Whether the disk-filling rule runs |
-| `Veyra:Alerting:DiskFilling:CautionDays` | `14` | A disk full within this many days opens a caution |
+| `Veyra:Alerting:DiskFilling:AdviceDays` | `14` | A disk full within this many days gives advice |
 | `Veyra:Alerting:DiskFilling:WarningDays` | `3` | A disk full within this many days opens a warning |
-| `Veyra:Alerting:DiskFilling:ClearFactor` | `1.5` | A held severity ends past its threshold times this |
+| `Veyra:Alerting:DiskFilling:CriticalDays` | `1` | A disk full within this many days opens a critical alert |
+| `Veyra:Alerting:DiskFilling:ClearFactor` | `1.5` | A held level ends past its threshold times this |
 | `Veyra:Alerting:ContainerRestarts:Enabled` | `true` | Whether the restart rule for containers runs |
-| `Veyra:Alerting:ContainerRestarts:CautionRestarts` | `2` | Restarts in 15 minutes that open a caution |
-| `Veyra:Alerting:ContainerRestarts:WarningRestarts` | `5` | Restarts in 15 minutes that open a warning |
+| `Veyra:Alerting:ContainerRestarts:WarningRestarts` | `2` | Restarts in 15 minutes that open a warning |
+| `Veyra:Alerting:ContainerRestarts:CriticalRestarts` | `5` | Restarts in 15 minutes that open a critical alert |
 | `Veyra:Alerting:ContainerMemory:Enabled` | `true` | Whether the memory rule for containers runs |
-| `Veyra:Alerting:ContainerMemory:CautionRatio` | `0.9` | The share of its limit in use, from 0 to 1, that opens a caution |
-| `Veyra:Alerting:ContainerMemory:WarningRatio` | `0.95` | The share of its limit in use that opens a warning |
-| `Veyra:Alerting:ContainerMemory:ClearMargin` | `0.05` | A held severity ends this far below its threshold |
+| `Veyra:Alerting:ContainerMemory:WarningRatio` | `0.9` | The share of its limit in use, from 0 to 1, that opens a warning |
+| `Veyra:Alerting:ContainerMemory:CriticalRatio` | `0.95` | The share of its limit in use that opens a critical alert |
+| `Veyra:Alerting:ContainerMemory:ClearMargin` | `0.05` | A held level ends this far below its threshold |
 | `Veyra:Alerting:DatabaseBlocking:Enabled` | `true` | Whether the blocking rule for database servers runs |
-| `Veyra:Alerting:DatabaseBlocking:CautionSessions` | `1` | Sessions blocked throughout 5 minutes that open a caution |
-| `Veyra:Alerting:DatabaseBlocking:WarningSessions` | `5` | Sessions blocked throughout 5 minutes that open a warning |
+| `Veyra:Alerting:DatabaseBlocking:WarningSessions` | `1` | Sessions blocked throughout 5 minutes that open a warning |
+| `Veyra:Alerting:DatabaseBlocking:CriticalSessions` | `5` | Sessions blocked throughout 5 minutes that open a critical alert |
 | `Veyra:Alerting:DatabaseDeadlocks:Enabled` | `true` | Whether the deadlock rule runs |
-| `Veyra:Alerting:DatabaseDeadlocks:CautionDeadlocks` | `1` | Deadlocks in 15 minutes that open a caution |
-| `Veyra:Alerting:DatabaseDeadlocks:WarningDeadlocks` | `5` | Deadlocks in 15 minutes that open a warning |
+| `Veyra:Alerting:DatabaseDeadlocks:WarningDeadlocks` | `1` | Deadlocks in 15 minutes that open a warning. A deadlock is never critical: the database chose a victim and went on |
 | `Veyra:Alerting:DatabaseLongQuery:Enabled` | `true` | Whether the long-query rule runs |
-| `Veyra:Alerting:DatabaseLongQuery:CautionMinutes` | `5` | Minutes a query has run that open a caution |
+| `Veyra:Alerting:DatabaseLongQuery:AdviceMinutes` | `5` | Minutes a query has run that give advice |
 | `Veyra:Alerting:DatabaseLongQuery:WarningMinutes` | `30` | Minutes a query has run that open a warning |
 | `Veyra:Alerting:DatabaseBackupAge:Enabled` | `true` | Whether the backup-age rule runs |
-| `Veyra:Alerting:DatabaseBackupAge:CautionHours` | `26` | Hours without a full backup that open a caution |
-| `Veyra:Alerting:DatabaseBackupAge:WarningHours` | `50` | Hours without a full backup that open a warning |
+| `Veyra:Alerting:DatabaseBackupAge:WarningHours` | `26` | Hours without a full backup that open a warning |
+| `Veyra:Alerting:DatabaseBackupAge:CriticalHours` | `50` | Hours without a full backup that open a critical alert |
 | `Veyra:Alerting:DatabaseBackupAge:IgnoredDatabases` | empty | Databases not backed up on purpose, separated by commas |
 | `Veyra:Alerting:DatabaseAgentJob:Enabled` | `true` | Whether the SQL Agent job rule runs |
-| `Veyra:Alerting:AgentLoss:Enabled` | `true` | Whether the rule for a Veyra agent losing telemetry runs (ADR 0032) |
-| `Veyra:Alerting:JobFailed:Enabled` | `true` | Whether the rule for a traced job whose latest run failed runs (ADR 0059) |
+| `Veyra:Alerting:AgentLoss:Enabled` | `true` | Whether the rule for a Veyra agent losing telemetry runs; it opens a warning (ADR 0032) |
+| `Veyra:Alerting:UptimeDown:Enabled` | `true` | Whether the rule for an uptime check that is down runs; it opens a critical alert (ADR 0049) |
+| `Veyra:Alerting:CertificateExpiry:Enabled` | `true` | Whether the rule for an HTTPS check's certificate that expires soon runs (ADR 0049) |
+| `Veyra:Alerting:CertificateExpiry:AdviceDays` | `30` | Days before the certificate expires that give advice, up to 90 |
+| `Veyra:Alerting:CertificateExpiry:WarningDays` | `14` | Days before it expires that open a warning |
+| `Veyra:Alerting:CertificateExpiry:CriticalDays` | `3` | Days before it expires that open a critical alert; an expired certificate is critical too |
+| `Veyra:Alerting:NewIssue:Enabled` | `true` | Whether the rule for new and regressed issues runs; it opens a warning (ADR 0036) |
+| `Veyra:Alerting:JobFailed:Enabled` | `true` | Whether the rule for a traced job whose latest run failed runs; it opens a warning (ADR 0059) |
 | `Veyra:Alerting:JobFailed:FailuresInARow` | `1` | How many of a job's newest runs, 1 to 10, must fail in a row before it alerts (ADR 0059) |
-| `Veyra:Alerting:NPlusOne:Enabled` | `false` | Whether the rule for N+1 queries on a route runs (ADR 0035) |
+| `Veyra:Alerting:NPlusOne:Enabled` | `false` | Whether the rule for N+1 queries on a route runs; it gives advice (ADR 0035) |
 | `Veyra:Alerting:NPlusOne:Calls` | `10` | The calls of one statement in one request that count as an N+1 |
 | `Veyra:Alerting:NPlusOne:Findings` | `true` | Whether the same reads keep N+1 findings, with the rule on or off (ADR 0039) |
 | `Veyra:Alerting:DatabaseConnections:Enabled` | `true` | Whether the connections rule for database servers runs |
-| `Veyra:Alerting:DatabaseConnections:CautionRatio` | `0.8` | The share of the maximum connections in use, from 0 to 1, that opens a caution |
-| `Veyra:Alerting:DatabaseConnections:WarningRatio` | `0.9` | The share of the maximum connections in use that opens a warning |
-| `Veyra:Alerting:DatabaseConnections:ClearMargin` | `0.05` | A held severity ends this far below its threshold |
+| `Veyra:Alerting:DatabaseConnections:WarningRatio` | `0.8` | The share of the maximum connections in use, from 0 to 1, that opens a warning |
+| `Veyra:Alerting:DatabaseConnections:CriticalRatio` | `0.9` | The share of the maximum connections in use that opens a critical alert |
+| `Veyra:Alerting:DatabaseConnections:ClearMargin` | `0.05` | A held level ends this far below its threshold |
 | `Veyra:Alerting:DatabaseWraparound:Enabled` | `true` | Whether the transaction ID wraparound rule runs |
-| `Veyra:Alerting:DatabaseWraparound:CautionRatio` | `0.5` | The transaction ID age of the limit, from 0 to 1, that opens a caution |
-| `Veyra:Alerting:DatabaseWraparound:WarningRatio` | `0.75` | The transaction ID age of the limit that opens a warning |
-| `Veyra:Alerting:DatabaseWraparound:ClearRatio` | `0.45` | A caution ends below this share; a warning as far below its own level |
+| `Veyra:Alerting:DatabaseWraparound:WarningRatio` | `0.5` | The transaction ID age of the limit, from 0 to 1, that opens a warning |
+| `Veyra:Alerting:DatabaseWraparound:CriticalRatio` | `0.75` | The transaction ID age of the limit that opens a critical alert |
+| `Veyra:Alerting:DatabaseWraparound:ClearRatio` | `0.45` | A warning ends below this share; a critical alert as far below its own level |
+| `Veyra:Alerting:Catalog:{Setting}` | the catalog's | A catalog rule's `Enabled`, `Warning`, `Critical`, and `HoldMinutes`; `Warning` opens a warning, `Critical` a critical alert (ADR 0020) |
 | `Veyra:Alerting:Incidents:GroupingMinutes` | `15` | How close together related alerts must open to share an incident |
 | `Veyra:Alerting:Runbooks:{rule}` | empty | The installation's runbook for a rule, such as `Runbooks:disk-space`; an http or https address |
 | `Veyra:Alerting:Notifications:DispatchInterval` | `00:00:05` | How often the dispatcher looks for messages |
@@ -573,15 +600,20 @@ SMTP server (`VEYRA_PUBLIC_URL`, `VEYRA_SMTP_*` in `deploy/.env`) as first value
 | `Veyra:Alerting:Notifications:Smtp:Password` | empty | Its password. A secret: set it in `deploy/.env` only |
 | `Veyra:Alerting:Notifications:Smtp:From` | empty | The sender, for example `Veyra <veyra@example.com>`. Required with a host |
 
-Veyra refuses to start when a setting is out of range: a window or interval that is not positive, a minimum below
-1, error-rate or disk-space ratios that do not satisfy `0 < CautionRatio <= WarningRatio <= 1`, a disk-space clear
-margin that is negative or not below the caution ratio, disk-filling days that do not satisfy
-`0 < WarningDays <= CautionDays` or a clear factor below 1, latency seconds that do not satisfy
-`0 < CautionSeconds <= WarningSeconds` or a clear factor outside `(0, 1]`, database levels where the warning is
-below the caution or the caution is below 1 session, 1 deadlock, or above 0 minutes or hours, a history shorter than one day, a public
-address that is not a full http or https address, a grouping window below 1 minute, a runbook that names no rule or
-is not a full http or https address, a dispatcher batch size below 1, a port outside 1 to 65535, or an SMTP host
-without a valid sender address.
+Veyra refuses to start, and the Settings screen refuses to save, when a setting is out of range: a window, interval,
+or send timeout that is not positive, a minimum below 1, a history shorter than one day, or a public address that is
+not a full http or https address. Each rule's levels must climb in order. Ratios of the error-rate, disk-space,
+container-memory, connections, and wraparound rules must satisfy `0 < WarningRatio <= CriticalRatio <= 1`; latency
+seconds `0 < WarningSeconds <= CriticalSeconds`, with a clear factor in `(0, 1]`; container restarts and blocked
+sessions `1 <= Warning <= Critical`; backup hours `0 < WarningHours <= CriticalHours`. Disk-filling days must satisfy
+`0 < CriticalDays <= WarningDays <= AdviceDays`, with a clear factor of 1 or more, and certificate days
+`0 <= CriticalDays <= WarningDays <= AdviceDays <= 90`. Long-query minutes must satisfy
+`0 < AdviceMinutes <= WarningMinutes`, and the deadlock warning must be at least 1. A clear margin must be at least 0
+and below the warning ratio, and the wraparound clear ratio at least 0 and not above it. A catalog rule's levels must
+not be below 0, and its critical level must not be below its warning level, or above it for a rule where lower is
+worse. Veyra also refuses a grouping window below 1 minute, a runbook that names no rule or is not a full http or https
+address, a dispatcher batch size below 1, a digest day that is not a day of the week, a digest hour outside 0 to 23,
+a digest time zone it does not know, a port outside 1 to 65535, or an SMTP host without a valid sender address.
 
 The home snapshot measures its own error numbers over a fixed five-minute window. With a different error-rate
 window, the numbers beside a service and the ratio that fired its alert can differ. The latency and disk rules always

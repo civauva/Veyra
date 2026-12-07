@@ -19,8 +19,11 @@ const day = 24 * hour;
 const window = (span) => `from=${encodeURIComponent(ago(span))}&to=${encodeURIComponent(to)}`;
 const route = encodeURIComponent("http.route:/pay");
 const searchRoute = encodeURIComponent("http.route:/search");
+// A log query in the language of ADR 0024 and ADR 0060, for the address.
+const q = (text) => encodeURIComponent(text);
 
-// Name, path, and budget in milliseconds from ADR 0015; null is measured but has no budget.
+// Name, path, and budget in milliseconds from ADR 0015 and ADR 0060; null is measured but has no budget. A fourth
+// value is the status the request must answer, when it is not 200, as for a query the planner refuses.
 const requests = [
   ["Home", "/api/v1/home?environment=production", 150],
   ["Home, all environments", "/api/v1/home", 150],
@@ -43,6 +46,34 @@ const requests = [
   ["Log counts: 24 h, a word", `/api/v1/logs/summary?${window(day)}&text=deadlock`, 300],
   ["Log counts: 24 h, an attribute", `/api/v1/logs/summary?${window(day)}&attribute=${route}`, 300],
   ["Log counts: 7 days, a word", `/api/v1/logs/summary?${window(7 * day)}&text=deadlock`, null],
+  // ADR 0060: the query language. OR and NOT on counted fields count from the counts; a comparison on an attribute is
+  // a checked term within the limit; an indexed property (index http.response.status_code as a number on Settings ->
+  // Logs before measuring) reads its own index over any range; a query over the limit is refused, fast, with 422.
+  [
+    "Logs: 7 days, OR and NOT",
+    `/api/v1/logs?${window(7 * day)}&q=${q("service:checkout-web (deadlock OR timeout) -level:debug")}&limit=100`,
+    100,
+  ],
+  [
+    "Log counts: 7 days, OR and NOT",
+    `/api/v1/logs/summary?${window(7 * day)}&q=${q("(service:checkout-web OR service:orders-api) NOT level:debug")}`,
+    100,
+  ],
+  [
+    "Logs: 1 h, a checked comparison",
+    `/api/v1/logs?${window(hour)}&q=${q("service:checkout-web http.response.status_code>=500")}&limit=100`,
+    300,
+  ],
+  [
+    "Logs: 7 days, an indexed property",
+    `/api/v1/logs?${window(7 * day)}&q=${q("http.response.status_code>=500")}&limit=100`,
+    100,
+  ],
+  ["Logs: 7 days, refused", `/api/v1/logs?${window(7 * day)}&q=${q("http.route:*pay*")}&limit=100`, 50, 422],
+  // The round trip of parsing and planning; the server's own part is held to 5 ms.
+  ["Log query: parse", `/api/v1/logs/parse?q=${q("service:checkout-web (deadlock OR timeout) -host:web-03")}`, 20],
+  ["Suggestions: names, 24 h", `/api/v1/logs/suggestions?${window(day)}&prefix=http`, 30],
+  ["Suggestions: values, 7 days", `/api/v1/logs/suggestions?${window(7 * day)}&property=http.route&prefix=%2F`, 30],
   ["Metrics overview: 1 h", "/api/v1/metrics/overview?range=1h", 200],
   ["Metrics overview: 6 h", "/api/v1/metrics/overview?range=6h", 200],
   ["Metrics overview: 24 h", "/api/v1/metrics/overview?range=24h", 200],
@@ -131,13 +162,13 @@ function percentile(values, p) {
 
   const chosen = requests
     .filter(([name]) => !process.env.ONLY || new RegExp(process.env.ONLY).test(name))
-    .map(([name, path, budget]) => [name, fill(path), budget]);
+    .map(([name, path, budget, expected = 200]) => [name, fill(path), budget, expected]);
   const over = [];
 
   console.log("| Request | Status | p50 ms | p95 ms | Budget ms | Answer |");
   console.log("| --- | --- | --- | --- | --- | --- |");
 
-  for (const [name, path, budget] of chosen) {
+  for (const [name, path, budget, expected] of chosen) {
     const times = [];
     let status = 0;
     let size = 0;
@@ -158,7 +189,7 @@ function percentile(values, p) {
     }
 
     const p95 = percentile(times, 95);
-    const failed = status !== 200 || (budget !== null && p95 > budget);
+    const failed = status !== expected || (budget !== null && p95 > budget);
     const kb = size > 1024 ? `${(size / 1024).toFixed(0)} KB` : `${size} B`;
     const mark = failed ? " **over**" : "";
 

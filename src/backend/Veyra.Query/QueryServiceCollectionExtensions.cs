@@ -28,6 +28,7 @@ using Veyra.Query.Home;
 using Veyra.Query.Incidents;
 using Veyra.Query.Jobs;
 using Veyra.Query.Live;
+using Veyra.Query.Logs.Lines;
 using Veyra.Query.Metrics;
 using Veyra.Query.Overview;
 using Veyra.Query.Queries;
@@ -84,6 +85,7 @@ public static class QueryServiceCollectionExtensions
         services.AddSingleton<LiveViewBuilder>();
         services.AddSingleton<QueriesViewBuilder>();
         services.AddSingleton<BlockingViewBuilder>();
+        services.AddSingleton<LineInsightBuilder>();
         services.AddSingleton<WaitsViewBuilder>();
         services.AddSingleton<StorageViewBuilder>();
         services.AddSingleton<IndexViewBuilder>();
@@ -204,6 +206,10 @@ public static class QueryServiceCollectionExtensions
             new DatabaseBlockingController(
                 provider.GetRequiredService<BlockingViewBuilder>(),
                 provider.GetRequiredService<TimeProvider>(),
+                provider.GetRequiredService<ICallerAccess>()));
+        services.AddTransient(provider =>
+            new LogLineController(
+                provider.GetRequiredService<LineInsightBuilder>(),
                 provider.GetRequiredService<ICallerAccess>()));
         services.AddTransient(provider =>
             new DatabaseStorageController(

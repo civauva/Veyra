@@ -29,7 +29,7 @@ public class ErrorRateEvaluatorTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task EvaluateAsync_HighErrorRatio_OpensWarning()
+    public async Task EvaluateAsync_HighErrorRatio_OpensCritical()
     {
         await using var database = await AlertingDatabase.CreateAsync(postgres);
         _rates.Rates = [new ServiceLogRate("production", "payments-gateway", 100, 10)];
@@ -40,7 +40,7 @@ public class ErrorRateEvaluatorTests(PostgresFixture postgres)
         Assert.Equal("error-rate", alert.Rule);
         Assert.Equal("production", alert.Environment);
         Assert.Equal("payments-gateway", alert.Subject.Name);
-        Assert.Equal(AlertSeverity.Warning, alert.Severity);
+        Assert.Equal(AlertSeverity.Critical, alert.Severity);
         Assert.Equal(0.1, alert.Value);
         Assert.Equal(0.05, alert.Threshold);
         Assert.Equal(TimeSpan.FromMinutes(5), alert.Window);
@@ -59,25 +59,25 @@ public class ErrorRateEvaluatorTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task EvaluateAsync_CautionRisingToWarning_KeepsTheSameAlert()
+    public async Task EvaluateAsync_WarningRisingToCritical_KeepsTheSameAlert()
     {
         await using var database = await AlertingDatabase.CreateAsync(postgres);
         var evaluator = Evaluator(database);
         _rates.Rates = [new ServiceLogRate("production", "orders", 100, 2)];
         await evaluator.EvaluateAsync(CancellationToken.None);
-        var caution = Assert.Single(await OpenAsync(database));
+        var warning = Assert.Single(await OpenAsync(database));
 
         _clock.Advance(TimeSpan.FromSeconds(30));
         _rates.Rates = [new ServiceLogRate("production", "orders", 100, 30)];
         await evaluator.EvaluateAsync(CancellationToken.None);
 
-        var warning = Assert.Single(await OpenAsync(database));
-        Assert.Equal(caution.Id, warning.Id);
-        Assert.Equal(AlertSeverity.Warning, warning.Severity);
-        Assert.Equal(0.05, warning.Threshold);
-        Assert.Equal(0.3, warning.Peak);
-        Assert.Equal(_noon, warning.OpenedAt);
-        Assert.Equal(_noon.AddSeconds(30), warning.UpdatedAt);
+        var critical = Assert.Single(await OpenAsync(database));
+        Assert.Equal(warning.Id, critical.Id);
+        Assert.Equal(AlertSeverity.Critical, critical.Severity);
+        Assert.Equal(0.05, critical.Threshold);
+        Assert.Equal(0.3, critical.Peak);
+        Assert.Equal(_noon, critical.OpenedAt);
+        Assert.Equal(_noon.AddSeconds(30), critical.UpdatedAt);
     }
 
     [Fact]

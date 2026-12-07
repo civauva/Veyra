@@ -24,9 +24,37 @@ public class IncidentStoreTests(PostgresFixture postgres)
         await alerts.InsertAsync(alert, CancellationToken.None);
 
         var incident = Assert.Single((await incidents.ListPageAsync(Everything(), default)).Items);
-        Assert.Equal(("orders logs 2% errors", AlertSeverity.Caution, IncidentStatus.Open), (incident.Title, incident.Severity, incident.Status));
+        Assert.Equal(("orders logs 2% errors", AlertSeverity.Warning, IncidentStatus.Open), (incident.Title, incident.Severity, incident.Status));
         Assert.Equal(("production", _noon, null), (incident.Environment, incident.OpenedAt, incident.ResolvedAt));
         Assert.Equal($"INC-{incident.Number}", incident.Key);
+        var joined = Assert.Single(await alerts.ListForIncidentsAsync([incident.Id], default));
+        Assert.Equal(alert.Id, joined.Entry.Alert.Id);
+    }
+
+    [Fact]
+    public async Task InsertAsync_Advice_JoinsNoIncident()
+    {
+        await using var database = await AlertingDatabase.CreateAsync(postgres);
+        var (alerts, incidents) = Stores(database);
+
+        await alerts.InsertAsync(ErrorRate("orders", _noon) with { Severity = AlertSeverity.Advice }, default);
+
+        Assert.Empty((await incidents.ListPageAsync(Everything(), default)).Items);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_AdviceClimbsToAWarning_OpensAnIncidentThen()
+    {
+        await using var database = await AlertingDatabase.CreateAsync(postgres);
+        var (alerts, incidents) = Stores(database);
+        var alert = ErrorRate("orders", _noon) with { Severity = AlertSeverity.Advice };
+        await alerts.InsertAsync(alert, default);
+        var climbed = _noon.AddMinutes(20);
+
+        await alerts.UpdateAsync(alert.Id, AlertSeverity.Warning, 0.02, 0.01, climbed, default);
+
+        var incident = Assert.Single((await incidents.ListPageAsync(Everything(), default)).Items);
+        Assert.Equal((AlertSeverity.Warning, climbed), (incident.Severity, incident.OpenedAt));
         var joined = Assert.Single(await alerts.ListForIncidentsAsync([incident.Id], default));
         Assert.Equal(alert.Id, joined.Entry.Alert.Id);
     }
@@ -103,11 +131,11 @@ public class IncidentStoreTests(PostgresFixture postgres)
 
         await alerts.InsertAsync(Disk("web-01", _noon), CancellationToken.None);
         await alerts.InsertAsync(
-            Container("shop-api", "web-01", _noon.AddMinutes(1)) with { Severity = AlertSeverity.Warning },
+            Container("shop-api", "web-01", _noon.AddMinutes(1)) with { Severity = AlertSeverity.Critical },
             CancellationToken.None);
 
         var incident = Assert.Single((await incidents.ListPageAsync(Everything(), default)).Items);
-        Assert.Equal(AlertSeverity.Warning, incident.Severity);
+        Assert.Equal(AlertSeverity.Critical, incident.Severity);
         Assert.Equal("Container shop-api on web-01 uses 95% of its memory limit", incident.Title);
     }
 
@@ -119,9 +147,9 @@ public class IncidentStoreTests(PostgresFixture postgres)
         var alert = ErrorRate("orders", _noon);
         await alerts.InsertAsync(alert, CancellationToken.None);
 
-        await alerts.UpdateAsync(alert.Id, AlertSeverity.Warning, 0.2, 0.05, _noon.AddMinutes(1), default);
+        await alerts.UpdateAsync(alert.Id, AlertSeverity.Critical, 0.2, 0.05, _noon.AddMinutes(1), default);
 
-        Assert.Equal(AlertSeverity.Warning, Assert.Single((await incidents.ListPageAsync(Everything(), default)).Items).Severity);
+        Assert.Equal(AlertSeverity.Critical, Assert.Single((await incidents.ListPageAsync(Everything(), default)).Items).Severity);
     }
 
     [Fact]
@@ -388,7 +416,7 @@ public class IncidentStoreTests(PostgresFixture postgres)
         AlertRules.ErrorRate,
         "production",
         AlertSubject.Service(service),
-        AlertSeverity.Caution,
+        AlertSeverity.Warning,
         0.02,
         0.02,
         0.01,

@@ -23,10 +23,10 @@ export function narrative(snapshot: HomeSnapshot): string {
     return `No alerts are open. ${services.length === 1 && only ? `${only.name} is dry.` : `All ${dry} services are dry.`}`;
   }
 
-  const { warnings, cautions } = alertCounts;
+  const { criticals, warnings } = alertCounts;
   const parts = [
+    criticals > 0 ? `${criticals} critical` : "",
     warnings > 0 ? `${warnings} ${warnings === 1 ? "warning" : "warnings"}` : "",
-    cautions > 0 ? `${cautions} ${cautions === 1 ? "caution" : "cautions"}` : "",
   ].filter(Boolean);
   const needs = `${parts.join(" and ")} ${alerts.length === 1 ? "needs" : "need"} you.`;
 

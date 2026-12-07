@@ -32,11 +32,33 @@ On Traces an attribute finds a request when any of its spans carries it, so `db.
 attribute may be on another span. `http.route:` keeps to the request's own route, and `service:`, `env:`, `host:`,
 and words to the request itself, as Failed and the duration do. Such an attribute is looked for among the newest
 20,000 requests of the range, so a common one is as quick as a rare one; the count then shows a plus and says so, and
-a shorter range reaches older requests. Only the spans of the services and hosts you may see count. The query has no
-`NOT`: a term only ever narrows.
+a shorter range reaches older requests. Only the spans of the services and hosts you may see count.
+
+On Logs the query also takes `OR`, `NOT` (or `-`), brackets, `!=`, comparisons such as `Elapsed>2000` and
+`level<error`, wildcards such as `service:pay*`, lists such as `env in [production, staging]`, and `has:Tenant`
+([ADR 0060](../adr/0060-log-queries-to-replace-seq.md)):
+
+```text
+service:orders (timeout OR deadlock) -host:web-3 Elapsed>2000
+```
+
+Traces and Metrics take terms joined by `AND` only, so their tabs are greyed for such a query, with that reason. A log
+query that would test too many lines one by one is not run slowly: the tab says so, with what to change, such as a
+shorter range or a service, and where each property it compares stands: Veyra indexes a property on its own once
+queries ask for it on 2 days of a week, or 3 are refused in one day, and an Admin can pin one on **Settings → Logs**.
+**Narrow to the last …** runs it over the longest range that fits; Back widens it again. See
+[the query language](../api/rest.md#the-query-language) for every operator. With `OR`, `NOT`, or a comparison in the
+query, Advanced shows no chips under the lines: such a query is edited in the bar, where its shape shows.
+
+The bar colours the query as the server reads it: names, operators, values, words, and joints each in their own colour,
+and a term under `NOT` struck through. While you type a property's name, the names your logs carry are offered, most
+lines first; after its `:` or `!=`, its recent values. Arrow keys walk them, **Enter** or **Tab** writes one in, and
+**Escape** closes them. They come from what was written in the newest 24 hours of the range, kept to what your teams
+see.
 
 Levels are `trace`, `debug`, `info`, `warning`, `error`, and `fatal`. A query that does not parse says where, under
-the bar. When your teams hide log messages or request details, words or attributes are refused with that reason.
+the bar, and the place is underlined while you type, before it runs. When your teams hide log messages or request
+details, words or attributes are refused with that reason.
 
 **Views** opens a saved query, and **Save view** keeps the one in the bar, for you or for everyone. A view runs on
 any tab.
@@ -47,12 +69,24 @@ Each tab shows how many match in the range. The open tab reads first and the oth
 tabs keeps the query and the range; each tab's own choices, such as a trace order, stay with it.
 
 - **Logs** says in one sentence how many lines match and how many are errors, and shows the volume by level, with each
-  level's total in the legend. A bar is a link to its slice of time with the query kept; Back widens it again. Simple lists the five newest lines. Click one to open it where it stands: its message,
-  the attributes that matter (those in the query first), **Its request**, its service with the service's state, and
-  **Lines around it**. Advanced lists every line a page at a time in the same place, and a line opened there adds its
-  exception, its stack trace, every attribute, what ties it to a trace, **Copy JSON**, and the other records of its
-  trace; one the list does not hold opens under it. Below the lines Advanced adds the chips and the totals by level.
-  **Export** downloads every matching line.
+  level's total in the legend. A bar is a link to its slice of time with the query kept; Back widens it again. Simple
+  lists the five newest lines. Click one to open it where it stands, as a card under a band in its level's tint: its
+  head says the level, the full time, and where it ran (its service with the service's state, its host, its
+  environment), beside **Its request** and **Lines around it**. When Veyra knows the error, such as a SQL Server
+  deadlock victim, a band on top says what happened, with pills for how many lines like it came in 24 hours and since
+  which version, and the card says why and the first steps that fix it. A deadlock adds **What a deadlock is**, the
+  Deadlocks rule's page, which says what one means and how to stop them. Its message follows once, its parts told apart
+  (the lead in bold, IDs short, the failed step and the exception in colour), and Simple adds the attributes that matter
+  (those in the query first). Advanced lists every line a page at a time in the same place, and a line opened there adds
+  **Copy JSON**, the deadlock it lost drawn as its sessions and locks with **Open the deadlock**, every step of the fix,
+  **Seen before** (a bar per hour and a dot per day, each opening those lines, the day they began marked with its
+  version), **In its request** (the request and its failed spans as bars where they ran, its records as dots under them,
+  this line ringed), its exception and stack trace, and every attribute grouped, the ones in the query marked, IDs as
+  short chips to copy and paths and names in code by their parts; its Trace card beside them holds the trace, span, and
+  parent span, and the trace's records as a timeline from the first, this line marked; one the list does not hold opens
+  under it. An attribute that only repeats the message, the trace, or the span is not listed again: the message names
+  it, or the Trace card. Below the lines Advanced adds the chips and the totals by level. **Export** downloads every
+  matching line.
 - **Traces** says how many requests match and how many failed, then lists them worst first. On the duration chart a
   dot is a link to its request, keeping the range, and a box dragged across it keeps the list to that time and band
   of durations (`?box=`), read on the server; the chart and the range stay as they are, and **Use as range** makes

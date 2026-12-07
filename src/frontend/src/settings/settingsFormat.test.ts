@@ -9,7 +9,7 @@ function setting(kind: Setting["kind"], unit: string | null = null, extra: Parti
     key: "Veyra:Test:Value",
     section: "Rules",
     group: "Error rate",
-    label: "Caution from",
+    label: "Warning from",
     help: "Share of a service's log records that are errors.",
     kind,
     unit,

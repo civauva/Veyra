@@ -128,7 +128,7 @@ beforeEach(() => {
     Promise.resolve({
       query,
       services: {
-        items: [{ kind: "service", name: "Payments.API", health: "Caution", detail: "742 ms p95" }],
+        items: [{ kind: "service", name: "Payments.API", health: "Warning", detail: "742 ms p95" }],
         partial: false,
       },
       hosts: { items: [], partial: false },
@@ -242,7 +242,7 @@ describe("The Console shell", () => {
       pins: ["service:production:Orders.API", "database:production:microsoft.sql_server sql-01"],
     });
     vi.mocked(api.thingStates).mockResolvedValue([
-      { id: "service:production:Orders.API", health: "Warning" },
+      { id: "service:production:Orders.API", health: "Critical" },
       { id: "database:production:microsoft.sql_server sql-01", health: "Ok" },
     ]);
     renderAt("/services/Orders.API");
@@ -255,7 +255,7 @@ describe("The Console shell", () => {
     expect(orders).toHaveAttribute("aria-current", "page");
     expect(within(main).getByRole("link", { name: /^Services/ })).not.toHaveAttribute("aria-current");
     expect(within(pinned).getByRole("link", { name: /SQL Server sql-01/ })).toBeVisible();
-    expect(await within(orders).findByText("warning")).toBeInTheDocument();
+    expect(await within(orders).findByText("critical")).toBeInTheDocument();
   });
 
   it("Shell_Admin_SaysAtTheFootHowManyAgentsAreConnected", async () => {
@@ -322,7 +322,7 @@ describe("The Console shell", () => {
     const bell = await screen.findByRole("link", { name: "Open alerts", description: /warning/ });
 
     expect(bell).toHaveAttribute("href", "/alerts");
-    expect(bell).toHaveTextContent(String(stormSnapshot.counts.warning + stormSnapshot.counts.caution));
+    expect(bell).toHaveTextContent(String(stormSnapshot.counts.critical + stormSnapshot.counts.warning));
   });
 
   it("Shell_WhileDrawn_SwitchesThePageToConsoleColours", async () => {

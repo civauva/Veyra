@@ -43,7 +43,7 @@ const kinds: Kind[] = [
 ];
 
 /** What Simple lists when the address chooses no health: what needs you, silent things included. */
-const needsYou = "warning,caution,silent";
+const needsYou = "critical,warning,silent";
 
 const filters: ResourceFilter[] = [
   {
@@ -51,9 +51,9 @@ const filters: ResourceFilter[] = [
     label: "Health",
     options: [
       { value: "", label: "Any" },
-      { value: "warning,caution", label: "Needs you" },
+      { value: "critical,warning", label: "Needs you" },
+      { value: "critical", label: "Critical" },
       { value: "warning", label: "Warning" },
-      { value: "caution", label: "Caution" },
       { value: "ok", label: "Healthy" },
       { value: "silent", label: "Silent" },
     ],
@@ -108,7 +108,7 @@ export function needWords(item: ThingListItem): string | null {
     return null;
   }
 
-  const more = item.warnings + item.cautions - 1;
+  const more = item.criticals + item.warnings - 1;
 
   return more > 0 ? `${ruleName(item.rule as AlertRule)} and ${more} more` : ruleName(item.rule as AlertRule);
 }
@@ -126,7 +126,7 @@ const columns: ResourceColumn<ThingListItem>[] = [
       // The worst alert opens the area of the thing's page it lights, with what it means and how to fix it.
       return words ? (
         <Link
-          className={item.health === "Warning" ? "rs-bad rs-cell-link" : "rs-cell-link"}
+          className={item.health === "Critical" ? "rs-bad rs-cell-link" : "rs-cell-link"}
           to={thingItemPath(item, item.area)}
         >
           {words}
@@ -160,7 +160,7 @@ const columns: ResourceColumn<ThingListItem>[] = [
 ];
 
 /**
- * Inventory (ADR 0058): every thing Veyra watches, of every kind together, worst first: warnings, cautions, silent
+ * Inventory (ADR 0058): every thing Veyra watches, of every kind together, worst first: critical, warning, silent
  * things, then the rest. Each kind is a tile with its count that narrows the list to it; every filter, count, and
  * order comes from the server, and the filters are in the address. Simple lists what needs you and says how many more
  * are fine; Advanced lists every thing, with its environment and when it was last seen.
@@ -201,7 +201,7 @@ export function InventoryScreen() {
                 value: list.total.toLocaleString("en"),
                 detail: `${fine.toLocaleString("en")} more ${fine === 1 ? "is" : "are"} fine`,
                 tone: list.total > 0 ? ("warn" as const) : undefined,
-                help: "Things with an open warning or caution, or that went silent. Advanced lists every thing.",
+                help: "Things with an open critical alert or warning, or that went silent. Advice needs nobody. Advanced lists every thing.",
               },
             ]
           : []),
@@ -211,7 +211,7 @@ export function InventoryScreen() {
       filters={simple ? [] : filters}
       find="Find a thing"
       listName={simple ? "What needs you" : "Every thing"}
-      listHelp="Every kind together, worst first: warnings, cautions, silent things, then the rest, by name. A thing's health comes from its open alerts, as on its page and its pin."
+      listHelp="Every kind together, worst first: critical, warning, silent things, then the rest, by name. A thing's health comes from its open alerts, as on its page and its pin."
       columns={columns}
       items={list.items}
       keyOf={(item) => `${item.id}|${item.detail ?? ""}`}

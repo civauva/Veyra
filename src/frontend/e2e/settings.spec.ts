@@ -32,6 +32,37 @@ test.describe("Settings", () => {
     }
   });
 
+  test("reads out the indexed log properties, short in Simple, at every size and in the dark (ADR 0063)", async ({
+    page,
+  }) => {
+    for (const scheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await answerApi(page, { look: "console" });
+      await page.goto("/settings?section=Logs");
+
+      const elapsed = page.getByRole("article", { name: "Elapsed" });
+      await expect(elapsed).toContainText("Automatic");
+      await expect(elapsed).toContainText("Indexed on all 16 days");
+      await expect(elapsed).toContainText("184 MB on disk");
+      await expect(elapsed).toContainText("Searched on 6 of the last 7 days, in 412 queries.");
+      await expect(page.getByRole("article", { name: "Tenant" })).toContainText("Building: 3 of 16 days indexed");
+      await expect(page.getByRole("region", { name: "Next in line" })).toContainText("CustomerId");
+      await expect(page.getByRole("region", { name: "Forbidden" })).toContainText("user.email");
+      await expect(page.getByRole("button", { name: "Pin it" })).toBeVisible();
+      expect(await scrollsSideways(page)).toBe(false);
+
+      // Simple keeps each property and its state; why, what waits, and the forms are Advanced.
+      await page.getByRole("button", { name: "Advanced view" }).click();
+      await page.getByRole("menuitemradio", { name: /^Simple/ }).click();
+      await expect(elapsed).toContainText("Indexed on all 16 days");
+      await expect(page.getByText("Searched on 6 of the last 7 days, in 412 queries.")).toBeHidden();
+      await expect(page.getByRole("region", { name: "Next in line" })).toBeHidden();
+      await expect(page.getByRole("button", { name: "Pin it" })).toBeHidden();
+      expect(await scrollsSideways(page)).toBe(false);
+      await page.evaluate(() => localStorage.removeItem("veyra.view"));
+    }
+  });
+
   test("lists the browser apps with their sites, limits, and last hour, in either look (VEY-95)", async ({ page }) => {
     for (const look of ["console", "forecast"] as const) {
       await answerApi(page, { look });
@@ -80,13 +111,13 @@ test.describe("Settings", () => {
     await answerApi(page, { look: "forecast" });
     await page.goto("/settings?section=Rules");
 
-    const caution = page.getByRole("textbox", { name: "Error rate, Caution from" });
-    await expect(caution).toHaveValue("1");
+    const warning = page.getByRole("textbox", { name: "Error rate, Warning from" });
+    await expect(warning).toHaveValue("1");
     expect(await scrollsSideways(page)).toBe(false);
 
-    await caution.fill("2");
+    await warning.fill("2");
     const bar = page.getByRole("region", { name: "Unsaved changes" });
-    await expect(bar).toContainText("Error rate, Caution from: 1 % to 2 %");
+    await expect(bar).toContainText("Error rate, Warning from: 1 % to 2 %");
     await bar.getByRole("button", { name: "Review and save" }).click();
 
     const dialog = page.getByRole("dialog", { name: "Review 1 change" });
@@ -109,7 +140,7 @@ test.describe("Settings", () => {
       // A list first; a section opens on its own, and the trail in the bar leads back.
       await expect(page.getByRole("textbox", { name: "Logs, Keep" })).toBeHidden();
       await sections.getByRole("link", { name: /Alert rules/ }).click();
-      await expect(page.getByRole("textbox", { name: "Error rate, Caution from" })).toBeVisible();
+      await expect(page.getByRole("textbox", { name: "Error rate, Warning from" })).toBeVisible();
       await expect(sections).toBeHidden();
       await page.getByRole("navigation", { name: "Where you are" }).getByRole("link", { name: "Settings" }).click();
       await expect(sections).toBeVisible();
@@ -141,7 +172,7 @@ test.describe("Settings", () => {
     await page.goto("/settings?section=Rules");
 
     const interval = page.getByRole("textbox", { name: /Check the rules every/ });
-    await expect(page.getByRole("textbox", { name: "Error rate, Caution from" })).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Error rate, Warning from" })).toBeVisible();
     await expect(interval).toBeHidden();
 
     await page.getByRole("group", { name: "View" }).getByRole("button", { name: "Advanced" }).click();

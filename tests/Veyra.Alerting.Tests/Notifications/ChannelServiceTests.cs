@@ -44,11 +44,11 @@ public sealed class ChannelServiceTests(PostgresFixture postgres) : IDisposable
 
     [Theory]
     [InlineData("", "name")]
-    [InlineData("#ops", "warning, caution, or both")]
+    [InlineData("#ops", "critical, warning, or both")]
     public async Task CreateAsync_BrokenRule_IsRefused(string name, string expected)
     {
         await using var database = await AlertingDatabase.CreateAsync(postgres);
-        var input = Webhook() with { Name = name, SendWarning = name.Length == 0, SendCaution = false };
+        var input = Webhook() with { Name = name, SendCritical = name.Length == 0, SendWarning = false };
 
         var thrown = await Assert.ThrowsAsync<AlertingValidationException>(
             () => Service(database).CreateAsync(input, CancellationToken.None));
@@ -183,8 +183,8 @@ public sealed class ChannelServiceTests(PostgresFixture postgres) : IDisposable
         Name: "#ops-alerts",
         Kind: ChannelKind.Webhook,
         Enabled: true,
+        SendCritical: true,
         SendWarning: true,
-        SendCaution: true,
         SendResolved: true,
         WebhookUrl: _url,
         EmailRecipients: null);
@@ -193,8 +193,8 @@ public sealed class ChannelServiceTests(PostgresFixture postgres) : IDisposable
         Name: "On-call",
         Kind: ChannelKind.Email,
         Enabled: true,
-        SendWarning: true,
-        SendCaution: false,
+        SendCritical: true,
+        SendWarning: false,
         SendResolved: true,
         WebhookUrl: null,
         EmailRecipients: recipients);

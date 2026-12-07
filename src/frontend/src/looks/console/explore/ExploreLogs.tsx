@@ -10,6 +10,8 @@ import { formatClock, formatCount, formatTime } from "../../../logs/format";
 import { levelName } from "../../../logs/levelWords";
 import { bucketWindow, filtersFromUrl } from "../../../logs/logFilters";
 import { addTerm, replaceTerm, termText } from "../../../logs/queryText";
+import { narrowHref } from "../../../logs/queryRefusal";
+import { QueryRefused } from "../../../logs/QueryRefused";
 import { useLogSearch } from "../../../logs/useLogSearch";
 import { HelpTip } from "../../../ui/HelpTip";
 import { SensitiveText } from "../../../ui/HiddenValue";
@@ -25,6 +27,8 @@ const shortList = 5;
 export interface ExploreLogsProps {
   /** The query's terms as the server parsed them. */
   terms: LogQueryTerm[];
+  /** Whether every term is ANDed plainly, so the chips can show and edit the query (ADR 0060). */
+  plain: boolean;
   /**
    * Runs another query.
    *
@@ -47,7 +51,7 @@ export interface ExploreLogsProps {
  *
  * @param props - The terms, how to run another query, and where the count goes.
  */
-export function ExploreLogs({ terms, run, onCount }: ExploreLogsProps) {
+export function ExploreLogs({ terms, plain, run, onCount }: ExploreLogsProps) {
   const [mode] = useViewMode();
   const [params, setParams] = useSearchParams();
   const { pathname } = useLocation();
@@ -118,37 +122,52 @@ export function ExploreLogs({ terms, run, onCount }: ExploreLogsProps) {
         {summary
           ? logSentence(summary.total, summary.errors, window, filters.query.trim() !== "")
           : failed
-            ? "The lines could not be counted."
+            ? search.refusal
+              ? "The query was refused, so nothing was read."
+              : "The lines could not be counted."
             : "Counting the lines…"}
       </p>
 
-      {search.error && (
-        <p className="cn-error" role="alert">
-          Could not search: {search.error}
-        </p>
+      {search.refusal ? (
+        <QueryRefused
+          refusal={search.refusal}
+          narrowHref={narrowHref(search.refusal.rangeSeconds, search.to, pathname, params)}
+          buttonClass="cn-button"
+        />
+      ) : (
+        search.error && (
+          <p className="cn-error" role="alert">
+            Could not search: {search.error}
+          </p>
+        )
       )}
 
-      <Volume summary={search.summary} slice={slice} />
+      {/* A refused query read nothing: no volume, no lines, and no totals stand for it. */}
+      {!search.refusal && <Volume summary={search.summary} slice={slice} />}
 
-      <Lines
-        items={simple ? search.items.slice(0, shortList) : search.items}
-        total={summary?.total ?? null}
-        loading={search.loading}
-        terms={terms}
-        simple={simple}
-        window={{ from: search.from.toISOString(), to: search.to.toISOString() }}
-        note={
-          filters.around
-            ? `± 1 minute around ${formatTime(filters.around)}`
-            : `${formatClock(search.from)} – ${formatClock(search.to)}`
-        }
-        paging={{ hasMore: search.hasMore, loadingMore: search.loadingMore, onMore: search.loadMore }}
-        onAround={around}
-        onSearch={run}
-        onTrace={toTrace}
-      />
+      {!search.refusal && (
+        <Lines
+          items={simple ? search.items.slice(0, shortList) : search.items}
+          total={summary?.total ?? null}
+          loading={search.loading}
+          terms={terms}
+          simple={simple}
+          window={{ from: search.from.toISOString(), to: search.to.toISOString() }}
+          note={
+            filters.around
+              ? `± 1 minute around ${formatTime(filters.around)}`
+              : `${formatClock(search.from)} – ${formatClock(search.to)}`
+          }
+          paging={{ hasMore: search.hasMore, loadingMore: search.loadingMore, onMore: search.loadMore }}
+          onAround={around}
+          onSearch={run}
+          onTrace={toTrace}
+        />
+      )}
 
-      {!simple && <ConsoleLogs search={search} filters={filters} terms={terms} run={run} />}
+      {!simple && !search.refusal && (
+        <ConsoleLogs search={search} filters={filters} terms={terms} plain={plain} run={run} />
+      )}
     </section>
   );
 }
@@ -226,7 +245,7 @@ function Lines(props: LinesProps) {
       {items.length === 0 ? (
         <p className="cn-empty">{loading ? "Searching…" : "No line matches this query in the range."}</p>
       ) : (
-        <div className="cn-table-scroll">
+        <div className="cn-table-scroll ex-lines-scroll">
           <table className="cn-table cn-events-table ex-lines-table">
             <thead>
               <tr>

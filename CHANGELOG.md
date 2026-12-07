@@ -8,6 +8,38 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+### Added
+
+- Log queries take `OR`, `NOT` or `-`, brackets, `!=`, comparisons such as `Elapsed>2000`, wildcards such as
+  `Tenant:ac*`, lists such as `env in [production, staging]`, and `has:Tenant`. Live and every log screen read them
+  the same way.
+- A log query that would test too many lines one by one is refused at once, with how to ask instead, and a button
+  narrows the range to the longest that fits. A query never runs slowly without saying so.
+- Veyra indexes the log properties your queries compare or match by a prefix, on its own, so they stay fast over any
+  range: up to 5 by default, chosen hourly from the queries people ran. Admins pin or forbid properties on Settings →
+  Logs, where each card says why it is indexed, how far its index is built, and the room it takes.
+- Explore's query bar colours the query as the server reads it, underlines where it stops while you type, and offers
+  the names your logs carry and their recent values.
+
+### Changed
+
+- **Alerts have three levels: Critical, Warning, and Advice.** Critical (red) means act now, Warning (amber) needs
+  care but can wait a day, and Advice (blue) is a recommendation that is never sent. What was a warning is now
+  critical and what was a caution is now a warning; N+1 queries and a query running 5 minutes are advice, and a disk
+  full within a day and a certificate 30 days from expiry gain a level of their own. Saved thresholds, channels, and
+  open alerts move over by themselves.
+- Webhooks receive `"version": 2` and an alert's `severity` as `warning` or `critical`; receivers that looked for
+  `warning` as the worst level should look for `critical`.
+- A log line opened in Explore is now one card under a band in its level's tint: a head with the level, the full time,
+  the service and its state, the host, and the environment beside its buttons; the message once; and in Advanced
+  every attribute in a grouped table, with a Trace card beside it holding the trace's IDs and its records as a
+  timeline. Nothing is listed twice, and long names wrap between their parts. On a phone it fits the screen.
+- An opened log line explains itself: a band says what happened when Veyra knows the error, such as a SQL Server
+  deadlock victim, with how often lines like it came and since which version; the message's parts are told apart;
+  what it means and how to fix it follow, and Advanced draws the deadlock it lost, the lines like it by hour and day,
+  its request, and IDs, paths, and names in code by their parts. A deadlock leads to **What a deadlock is**, the
+  Deadlocks rule's page.
+
 ## [0.6.1] - 2026-12-06
 
 Every thing's page now shows what needs you at the top of each area, and the figures say plainly what they count.

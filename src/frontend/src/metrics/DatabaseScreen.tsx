@@ -54,7 +54,7 @@ import "./database/live.css";
 import "./database/screen.css";
 import "./metrics.css";
 
-/** A backup older than this many hours reads as late, as the backup-age rule's default caution. */
+/** A backup older than this many hours reads as late, as the backup-age rule's default warning. */
 const lateBackupHours = 26;
 
 /**
@@ -287,7 +287,7 @@ export function DatabaseScreen() {
  * The server's health from its open alerts, as its weather on the home (ADR 0007).
  *
  * @param alerts - Its open alerts, or null when unknown.
- * @returns Warning or Caution from the worst, Ok without any, or null when unknown.
+ * @returns Critical or Warning from the worst, Ok without any or with advice only, or null when unknown.
  */
 function healthFrom(alerts: AlertListItem[] | null): BlockHealth | null {
   if (alerts === null) {
@@ -295,7 +295,10 @@ function healthFrom(alerts: AlertListItem[] | null): BlockHealth | null {
   }
 
   // The server sends them the worst first (VEY-68).
-  return alerts[0]?.severity ?? "Ok";
+  const worst = alerts[0]?.severity;
+
+  // Advice counts against nothing (ADR 0061).
+  return worst === undefined || worst === "Advice" ? "Ok" : worst;
 }
 
 /**
@@ -436,8 +439,8 @@ function Numbers({ engine, server, database, advanced }: NumbersProps) {
         label="Longest query"
         help={
           "The longest running query in any database now, from sys.dm_exec_requests, read " +
-          "every minute. Amber from 5 minutes; the long query rule raises a caution from 5 " +
-          "minutes and a warning from 30."
+          "every minute. Amber from 5 minutes; the long query rule gives advice from 5 " +
+          "minutes and raises a warning from 30."
         }
         value={card.longestQuerySeconds === null ? "–" : formatClock(card.longestQuerySeconds)}
         unit={card.longestQuerySeconds !== null && card.longestQuerySeconds >= 60 ? "min" : "s"}
@@ -555,7 +558,7 @@ function Databases({ databases, hidden, advanced }: DatabasesProps) {
         help={
           "Each database with the size of its files (sys.master_files) and the age of its " +
           "last full backup (msdb's backup history), read every minute. A backup reads as " +
-          "late from 26 hours, the backup rule's caution. Advanced adds growth a day and " +
+          "late from 26 hours, the backup rule's warning. Advanced adds growth a day and " +
           "the average I/O latency of its files, read every 15 seconds; a rise means " +
           "storage slows the queries down."
         }
@@ -588,7 +591,7 @@ function Databases({ databases, hidden, advanced }: DatabasesProps) {
   );
 }
 
-/** The age of a database's last full backup, late from the backup-age rule's default caution. */
+/** The age of a database's last full backup, late from the backup-age rule's default warning. */
 function Backup({ database }: { database: DatabasePart }) {
   if (database.backupAgeSeconds === null) {
     return <span className="database-badge none">{database.name === "tempdb" ? "not backed up" : "never"}</span>;

@@ -20,8 +20,8 @@ internal static class ContainerRestartsRule
         var raised = Thresholds.Rising(
             restarts,
             null,
-            options.CautionRestarts,
             options.WarningRestarts,
+            options.CriticalRestarts,
             threshold => threshold);
 
         // A container that restarted at all within the window has not settled yet, so its alert holds.
@@ -33,5 +33,5 @@ internal static class ContainerRestartsRule
     /// <param name="options">The thresholds.</param>
     /// <returns>The threshold.</returns>
     public static double ThresholdFor(AlertSeverity severity, ContainerRestartsOptions options) =>
-        severity == AlertSeverity.Warning ? options.WarningRestarts : options.CautionRestarts;
+        severity == AlertSeverity.Critical ? options.CriticalRestarts : options.WarningRestarts;
 }

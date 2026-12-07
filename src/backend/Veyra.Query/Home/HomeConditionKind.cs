@@ -8,9 +8,9 @@ public enum HomeConditionKind
     /// <summary>No alert is open.</summary>
     Clear,
 
-    /// <summary>Only cautions are open.</summary>
+    /// <summary>Only warnings are open.</summary>
     Showers,
 
-    /// <summary>At least one warning is open.</summary>
+    /// <summary>At least one critical alert is open.</summary>
     Storm,
 }

@@ -62,7 +62,7 @@ internal static class RuleAreas
     /// </summary>
     /// <param name="areas">The areas the screen shows, in the order of its tabs.</param>
     /// <param name="open">The server's open alerts.</param>
-    /// <returns>Each area with its weather and its alerts, the warnings first.</returns>
+    /// <returns>Each area with its weather and its alerts, the critical alerts first.</returns>
     public static IReadOnlyList<AreaStateResponse> Rank(
         IReadOnlyList<string> areas,
         IReadOnlyList<AlertListItemResponse> open)
@@ -84,7 +84,7 @@ internal static class RuleAreas
 
                     return new AreaStateResponse(area, worst?.ToString() ?? "Ok", alerts);
                 })
-                .OrderBy(state => state.Health switch { "Warning" => 0, "Caution" => 1, _ => 2 }),
+                .OrderBy(state => state.Health switch { "Critical" => 0, "Warning" => 1, "Advice" => 2, _ => 3 }),
         ];
     }
 }

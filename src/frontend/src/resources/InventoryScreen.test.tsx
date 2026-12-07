@@ -20,10 +20,10 @@ const checkout: ThingListItem = {
   label: "checkout",
   detail: null,
   environment: "production",
-  health: "Warning",
+  health: "Critical",
   silent: false,
+  criticals: 1,
   warnings: 1,
-  cautions: 1,
   rule: "error-rate",
   area: "routes",
   lastSeen: "2026-12-03T11:59:00Z",
@@ -38,8 +38,8 @@ const server: ThingListItem = {
   detail: "microsoft.sql_server",
   environment: null,
   health: "Ok",
+  criticals: 0,
   warnings: 0,
-  cautions: 0,
   rule: null,
   area: null,
 };
@@ -129,7 +129,7 @@ describe("InventoryScreen", () => {
     renderAt("/inventory");
 
     expect(await screen.findByText("71 more are fine")).toBeInTheDocument();
-    expect(vi.mocked(api.thingList).mock.calls[0]?.[0].filters).toEqual({ health: "warning,caution,silent" });
+    expect(vi.mocked(api.thingList).mock.calls[0]?.[0].filters).toEqual({ health: "critical,warning,silent" });
     expect(screen.getByRole("region", { name: "What needs you" })).toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: /Health/ })).not.toBeInTheDocument();
   });
@@ -156,7 +156,7 @@ describe("InventoryScreen", () => {
     expect(thingItemPath({ ...checkout, id: "container::shop-api", kind: "container" }, "now")).toBe(
       "/containers?search=shop-api",
     );
-    expect(needWords({ ...checkout, cautions: 0 })).toBe("Error rate");
+    expect(needWords({ ...checkout, warnings: 0 })).toBe("Error rate");
     expect(needWords(server)).toBeNull();
     expect(seenAgo("2026-11-09T12:00:00Z", new Date("2026-12-03T12:00:00Z"))).toBe("24 d ago");
     expect(seenAgo("2026-12-03T11:56:00Z", new Date("2026-12-03T12:00:00Z"))).toBe("4 min ago");

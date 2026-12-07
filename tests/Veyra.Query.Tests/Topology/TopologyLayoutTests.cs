@@ -77,12 +77,12 @@ public class TopologyLayoutTests
     [Fact]
     public void Build_NodeFigures_AndAlerts_AreReadFromTheirInboundCallsAndOpenAlerts()
     {
-        var alerts = new[] { Alert(AlertBlockKind.Service, "orders-api", AlertSeverity.Warning) };
+        var alerts = new[] { Alert(AlertBlockKind.Service, "orders-api", AlertSeverity.Critical) };
 
         var map = Build(_shop, alerts: alerts);
 
         var orders = map.Nodes.Single(node => node.Name == "orders-api");
-        Assert.Equal((2d, "warning", 1), (orders.CallsPerSecond, orders.State, orders.Alerts));
+        Assert.Equal((2d, "critical", 1), (orders.CallsPerSecond, orders.State, orders.Alerts));
         Assert.Equal(300d / 7200, orders.ErrorRatio!.Value, 6);
         Assert.Equal("/metrics/services/orders-api?environment=production", orders.Href);
         Assert.Equal((5, 4, 2), (map.Summary.Nodes, map.Summary.Healthy, map.Summary.DegradedEdges));
@@ -444,7 +444,7 @@ public class TopologyLayoutTests
     }
 
     [Fact]
-    public void Build_Groups_CountTheirWarningsCautionsAndCalm()
+    public void Build_Groups_CountTheirCriticalsWarningsAndCalm()
     {
         var catalog = new TopologyCatalog(
             [new TopologySystem("sys-1", "Shop", null)],
@@ -456,14 +456,14 @@ public class TopologyLayoutTests
             []);
         var alerts = new[]
         {
-            Alert(AlertBlockKind.Service, "orders-api", AlertSeverity.Warning),
-            Alert(AlertBlockKind.Service, "payments-api", AlertSeverity.Caution),
+            Alert(AlertBlockKind.Service, "orders-api", AlertSeverity.Critical),
+            Alert(AlertBlockKind.Service, "payments-api", AlertSeverity.Warning),
         };
 
         var map = Build(_shop, alerts: alerts, catalog: catalog);
 
         var shop = Assert.Single(map.Groups, group => group.Kind == "system");
-        Assert.Equal((1, 1, 1), (shop.Warnings, shop.Cautions, shop.Calm));
+        Assert.Equal((1, 1, 1), (shop.Criticals, shop.Warnings, shop.Calm));
     }
 
     [Fact]
@@ -472,18 +472,18 @@ public class TopologyLayoutTests
         var blocks = new[] { Block(new TelemetryBlock(AlertBlockKind.Service, "orders-api"), "web-02") };
         var alerts = new[]
         {
-            Alert(AlertBlockKind.Host, "web-02", AlertSeverity.Caution),
             Alert(AlertBlockKind.Host, "web-02", AlertSeverity.Warning),
-            Alert(AlertBlockKind.Host, "web-09", AlertSeverity.Caution),
+            Alert(AlertBlockKind.Host, "web-02", AlertSeverity.Critical),
+            Alert(AlertBlockKind.Host, "web-09", AlertSeverity.Warning),
         };
 
         var map = Build(_shop, blocks, alerts);
 
         var web02 = Assert.Single(map.Groups, group => group.Id == "host:web-02");
-        Assert.Equal(("warning", 2), (web02.State, web02.Alerts));
+        Assert.Equal(("critical", 2), (web02.State, web02.Alerts));
         // A host with an alert but no block on it still has its group, so its alert has a place.
         var web09 = Assert.Single(map.Groups, group => group.Id == "host:web-09");
-        Assert.Equal(("caution", 0), (web09.State, web09.NodeIds.Count));
+        Assert.Equal(("warning", 0), (web09.State, web09.NodeIds.Count));
         Assert.All(map.Groups.Where(group => group.Kind != "host"), group => Assert.Null(group.State));
     }
 

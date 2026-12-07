@@ -5,7 +5,7 @@ namespace Veyra.Query.Incidents.Api;
 /// (ADR 0026).
 /// </summary>
 /// <param name="Block">The block.</param>
-/// <param name="Health"><c>ok</c>, <c>caution</c>, <c>warning</c>, or <c>silent</c>, now.</param>
+/// <param name="Health"><c>ok</c>, <c>warning</c>, <c>critical</c>, or <c>silent</c>, now.</param>
 /// <param name="InIncident">Whether it has an open alert of the incident.</param>
 /// <param name="Relation">
 /// <c>affected</c> when an alert of the incident is about it, <c>host</c> when an affected block runs on it, or

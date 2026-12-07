@@ -20,7 +20,7 @@ internal sealed class ChannelStore(NpgsqlDataSource dataSource) : INotificationC
     }
 
     private const string _columns =
-        "id, name, kind, enabled, send_warning, send_caution, send_resolved, webhook_url_protected, "
+        "id, name, kind, enabled, send_critical, send_warning, send_resolved, webhook_url_protected, "
         + "webhook_url_hint, email_recipients, created_at, updated_at, send_digest";
 
     /// <summary>Stores a new channel.</summary>
@@ -58,7 +58,7 @@ internal sealed class ChannelStore(NpgsqlDataSource dataSource) : INotificationC
         await using var command = dataSource.CreateCommand(
             """
             UPDATE alerting.channel
-            SET name = $2, kind = $3, enabled = $4, send_warning = $5, send_caution = $6, send_resolved = $7,
+            SET name = $2, kind = $3, enabled = $4, send_critical = $5, send_warning = $6, send_resolved = $7,
                 webhook_url_protected = $8, webhook_url_hint = $9, email_recipients = $10, updated_at = $12,
                 send_digest = $13
             WHERE id = $1
@@ -109,8 +109,8 @@ internal sealed class ChannelStore(NpgsqlDataSource dataSource) : INotificationC
         command.Parameters.AddWithValue(channel.Name);
         command.Parameters.AddWithValue((short)channel.Kind);
         command.Parameters.AddWithValue(channel.Enabled);
+        command.Parameters.AddWithValue(channel.SendCritical);
         command.Parameters.AddWithValue(channel.SendWarning);
-        command.Parameters.AddWithValue(channel.SendCaution);
         command.Parameters.AddWithValue(channel.SendResolved);
         command.Parameters.AddWithValue(NpgsqlDbType.Text, (object?)channel.WebhookUrlProtected ?? DBNull.Value);
         command.Parameters.AddWithValue(NpgsqlDbType.Text, (object?)channel.WebhookUrlHint ?? DBNull.Value);
@@ -137,8 +137,8 @@ internal sealed class ChannelStore(NpgsqlDataSource dataSource) : INotificationC
                 Name: reader.GetString(1),
                 Kind: (ChannelKind)reader.GetInt16(2),
                 Enabled: reader.GetBoolean(3),
-                SendWarning: reader.GetBoolean(4),
-                SendCaution: reader.GetBoolean(5),
+                SendCritical: reader.GetBoolean(4),
+                SendWarning: reader.GetBoolean(5),
                 SendResolved: reader.GetBoolean(6),
                 WebhookUrlProtected: reader.IsDBNull(7) ? null : reader.GetString(7),
                 WebhookUrlHint: reader.IsDBNull(8) ? null : reader.GetString(8),

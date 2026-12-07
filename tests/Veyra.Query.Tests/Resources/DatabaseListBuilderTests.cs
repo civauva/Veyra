@@ -42,7 +42,7 @@ public class DatabaseListBuilderTests
             "database-backup-age",
             null,
             AlertSubject.Database(_sql.Name, "Reporting"),
-            AlertSeverity.Caution,
+            AlertSeverity.Warning,
             55,
             55,
             26,
@@ -75,7 +75,7 @@ public class DatabaseListBuilderTests
 
         Assert.Equal(["sql-prod-01", "sql-old", "pg-main"], list.Items.Select(item => item.Server));
         var sql = list.Items[0];
-        Assert.Equal(("SQL Server 2022 CU14", BlockHealth.Caution, false), (sql.Version, sql.Health, sql.Silent));
+        Assert.Equal(("SQL Server 2022 CU14", BlockHealth.Warning, false), (sql.Version, sql.Health, sql.Silent));
         Assert.Equal((2, 15e9), (sql.Databases, sql.SizeBytes));
         Assert.Equal((200_000d, 1), (sql.LastFullBackupAgeSeconds, sql.LateBackups));
         Assert.Equal(1, sql.BlockingChains);

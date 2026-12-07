@@ -13,9 +13,9 @@ public sealed class DatabaseBlockingOptions
     /// <summary>Whether the rule runs. On by default.</summary>
     public bool Enabled { get; set; } = true;
 
-    /// <summary>Sessions blocked throughout five minutes that raise a caution. Defaults to 1.</summary>
-    public int CautionSessions { get; set; } = 1;
+    /// <summary>Sessions blocked throughout five minutes that raise a warning. Defaults to 1.</summary>
+    public int WarningSessions { get; set; } = 1;
 
-    /// <summary>Sessions blocked throughout five minutes that raise a warning. Defaults to 5.</summary>
-    public int WarningSessions { get; set; } = 5;
+    /// <summary>Sessions blocked throughout five minutes that raise a critical alert. Defaults to 5.</summary>
+    public int CriticalSessions { get; set; } = 5;
 }

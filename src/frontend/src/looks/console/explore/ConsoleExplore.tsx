@@ -190,7 +190,14 @@ function ExploreScreen() {
         </div>
       </div>
 
-      <ExploreQueryBar query={query} signal={signal} run={run} invalid={parse.problem !== null} />
+      <ExploreQueryBar
+        query={query}
+        signal={signal}
+        run={run}
+        terms={parse.terms}
+        problem={parse.problem}
+        window={window}
+      />
       {parse.problem && <QueryProblemLine problem={parse.problem} />}
 
       <ExploreTabs shown={shown} open={signal} signals={parse.signals} counts={tabCounts} params={params} />
@@ -207,7 +214,7 @@ function ExploreScreen() {
           onRemove={(refusal) => run(removeTerm(query, refusal))}
         />
       ) : signal === "logs" ? (
-        <ExploreLogs terms={parse.terms} run={run} onCount={tell} />
+        <ExploreLogs terms={parse.terms} plain={parse.plain} run={run} onCount={tell} />
       ) : signal === "traces" ? (
         <ConsoleTraces
           embedded

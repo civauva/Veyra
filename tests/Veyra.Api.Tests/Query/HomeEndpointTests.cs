@@ -72,9 +72,9 @@ public class HomeEndpointTests(PostgresFixture postgres)
         var alert = Assert.Single(home.Alerts);
         Assert.Equal(1, alert.N);
         Assert.Equal("payments-gateway", alert.Service);
-        Assert.Equal("Warning", alert.Severity);
+        Assert.Equal("Critical", alert.Severity);
         Assert.Equal(0.25, alert.Value);
-        Assert.Equal("Warning", home.Blocks.Single(block => block.Name == "payments-gateway").Health);
+        Assert.Equal("Critical", home.Blocks.Single(block => block.Name == "payments-gateway").Health);
         Assert.Equal(new Counts(1, 0, 1, 0), home.Counts);
         Assert.Equal(["production"], home.Environments.Select(environment => environment.Name));
     }
@@ -121,7 +121,7 @@ public class HomeEndpointTests(PostgresFixture postgres)
 
     private sealed record Condition(string Kind, string? Over, double? ErrorRatio);
 
-    private sealed record Counts(int Warning, int Caution, int Ok, int Unknown);
+    private sealed record Counts(int Critical, int Warning, int Ok, int Unknown);
 
     private sealed record Alert(int? N, string Service, string Severity, double Value);
 

@@ -25,8 +25,8 @@ const filters: ResourceFilter[] = [
     label: "Health",
     options: [
       { value: "", label: "Any" },
+      { value: "critical", label: "Critical" },
       { value: "warning", label: "Warning" },
-      { value: "caution", label: "Caution" },
       { value: "ok", label: "Healthy" },
       { value: "silent", label: "Silent" },
     ],

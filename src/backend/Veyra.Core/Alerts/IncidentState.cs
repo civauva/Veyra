@@ -41,7 +41,7 @@ public sealed record IncidentState(
         ArgumentNullException.ThrowIfNull(sees);
 
         var seen = Alerts.Where(sees).ToList();
-        var worst = Alerts.Count == 0 ? AlertSeverity.Caution : Alerts.Max(alert => alert.Severity);
+        var worst = Alerts.Count == 0 ? AlertSeverity.Warning : Alerts.Max(alert => alert.Severity);
         var head = SeenIncident.Of(
             new SeenIncident(Title, worst, OpenedAt, ResolvedAt),
             Alerts.Count,

@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Veyra.Alerting.Notifications;
 
 /// <summary>
@@ -13,4 +15,15 @@ internal sealed record NotificationMessage(
     string Event,
     string Text,
     AlertNotice? Alert,
-    IncidentNotice? Incident = null);
+    IncidentNotice? Incident = null)
+{
+    /// <summary>The version of the webhook document a receiver reads now.</summary>
+    public const int CurrentVersion = 2;
+
+    /// <summary>
+    /// The version of the document, so receivers can tell its shapes apart. Version 2 (ADR 0061) words the alert's
+    /// level as <c>warning</c> or <c>critical</c>; the first carried no version and used the two levels of ADR 0012.
+    /// </summary>
+    [JsonPropertyOrder(-1)]
+    public int Version { get; init; } = CurrentVersion;
+}

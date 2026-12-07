@@ -28,16 +28,16 @@ public class RuleAreasTests
     {
         AlertListItemResponse[] open =
         [
-            Item("db-backup-age", AlertSeverity.Warning),
-            Item("db-head-blocker", AlertSeverity.Caution),
-            Item("db-long-query", AlertSeverity.Caution),
-            Item("db-log-full", AlertSeverity.Caution),
+            Item("db-backup-age", AlertSeverity.Critical),
+            Item("db-head-blocker", AlertSeverity.Warning),
+            Item("db-long-query", AlertSeverity.Warning),
+            Item("db-log-full", AlertSeverity.Warning),
         ];
 
         var states = RuleAreas.Rank(["live", "queries", "blocking", "databases", "jobs"], open);
 
         Assert.Equal(
-            [("databases", "Warning", 2), ("queries", "Caution", 1), ("blocking", "Caution", 1), ("live", "Ok", 0),
+            [("databases", "Critical", 2), ("queries", "Warning", 1), ("blocking", "Warning", 1), ("live", "Ok", 0),
                 ("jobs", "Ok", 0)],
             states.Select(state => (state.Area, state.Health, state.Alerts.Count)));
         Assert.Equal(["db-backup-age", "db-log-full"], states[0].Alerts.Select(alert => alert.Rule));

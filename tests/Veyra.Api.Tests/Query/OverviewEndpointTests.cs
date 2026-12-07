@@ -317,7 +317,7 @@ public class OverviewEndpointTests(PostgresFixture postgres, ITestOutputHelper o
         at.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
 
     // One service with HTTP metrics, one host, a SQL Server with three jobs and a PostgreSQL server, a few logs and
-    // spans, a warning on the service that lasted two hours, and a caution open on the host.
+    // spans, a critical alert on the service that lasted two hours, and a warning open on the host.
     private static async Task SeedAsync(VeyraApiFactory factory)
     {
         var metrics = factory.Services.GetRequiredService<IMetricWriter>();
@@ -357,11 +357,11 @@ public class OverviewEndpointTests(PostgresFixture postgres, ITestOutputHelper o
             CancellationToken.None);
 
         var alerts = factory.Services.GetRequiredService<AlertStore>();
-        var warning = Alert(AlertSubject.Service("orders"), AlertSeverity.Warning, _now.AddHours(-3));
-        await alerts.InsertAsync(warning, CancellationToken.None);
-        await alerts.ResolveAsync(warning.Id, 0, _now.AddHours(-1), CancellationToken.None);
+        var critical = Alert(AlertSubject.Service("orders"), AlertSeverity.Critical, _now.AddHours(-3));
+        await alerts.InsertAsync(critical, CancellationToken.None);
+        await alerts.ResolveAsync(critical.Id, 0, _now.AddHours(-1), CancellationToken.None);
         await alerts.InsertAsync(
-            Alert(AlertSubject.Host("web-01", "/"), AlertSeverity.Caution, _now.AddMinutes(-20)) with
+            Alert(AlertSubject.Host("web-01", "/"), AlertSeverity.Warning, _now.AddMinutes(-20)) with
             {
                 Rule = AlertRules.DiskSpace,
             },
@@ -557,7 +557,7 @@ public class OverviewEndpointTests(PostgresFixture postgres, ITestOutputHelper o
         JobsFigure Jobs,
         AvailabilityFigure Availability);
 
-    private sealed record ServicesFigure(int Healthy, int Total, int Warning, int Caution, int Silent, string? Thing);
+    private sealed record ServicesFigure(int Healthy, int Total, int Critical, int Warning, int Silent, string? Thing);
 
     private sealed record HostsFigure(int Online, int Known, string? Thing);
 
@@ -567,7 +567,7 @@ public class OverviewEndpointTests(PostgresFixture postgres, ITestOutputHelper o
 
     private sealed record ErrorRatioFigure(double? Value, double? Change, string? Thing);
 
-    private sealed record OpenAlertsFigure(int Warning, int Caution, string? Thing);
+    private sealed record OpenAlertsFigure(int Critical, int Warning, string? Thing);
 
     private sealed record JobsFigure(double? SucceededRatio, int Runs, int Failed, string? Thing);
 

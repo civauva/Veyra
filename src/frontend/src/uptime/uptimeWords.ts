@@ -22,7 +22,7 @@ export const stateLabels: Record<CheckState, string> = {
   paused: "Paused",
 };
 
-/** The tone a state is drawn in: error, caution, good, or quiet. */
+/** The tone a state is drawn in: error, waiting, good, or quiet. */
 export type CheckTone = "bad" | "wait" | "good" | "quiet";
 
 /** Each state's tone. */
@@ -209,7 +209,7 @@ export function intervalWords(check: Pick<UptimeCheck, "kind" | "intervalSeconds
 export interface CertificateWords {
   /** For example `in 42 days`, `in 2 days`, `today`, or `expired`. */
   text: string;
-  /** Its tone: good beyond 14 days, caution within, bad within 3 days or once expired. */
+  /** Its tone: good beyond 14 days, amber within, bad within 3 days or once expired. */
   tone: CheckTone;
   /** The whole days left, below 0 once expired. */
   days: number;

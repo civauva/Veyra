@@ -30,7 +30,7 @@ describe("the days of the backup grid", () => {
   it("backupGridDays_DatabaseDue_MarksTodayAmber", () => {
     const due: ServerBackups = {
       ...serverBackups,
-      freshness: serverBackups.freshness.map((one) => (one.state === "warning" ? { ...one, state: "caution" } : one)),
+      freshness: serverBackups.freshness.map((one) => (one.state === "critical" ? { ...one, state: "warning" } : one)),
     };
 
     expect(backupGridDays(due).at(-1)?.state).toBe("warning");

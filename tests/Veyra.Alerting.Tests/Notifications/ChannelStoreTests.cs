@@ -12,7 +12,7 @@ public class ChannelStoreTests(PostgresFixture postgres)
     {
         await using var database = await AlertingDatabase.CreateAsync(postgres);
         var store = new ChannelStore(database);
-        var email = Channels.Email("on-call", "a@example.com", "b@example.com") with { SendCaution = false };
+        var email = Channels.Email("on-call", "a@example.com", "b@example.com") with { SendWarning = false };
 
         await store.InsertAsync(email, CancellationToken.None);
 

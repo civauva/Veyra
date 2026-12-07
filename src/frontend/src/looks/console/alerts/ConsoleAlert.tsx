@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { Fragment, useRef } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 
 import {
@@ -12,6 +12,7 @@ import {
 
 import { IgnoreMenu } from "../../../alerts/IgnoreMenu";
 import { alertFigures, alertState, blockLink, jobLink } from "../../../alerts/alertFigures";
+import { levelThresholds, levelTone } from "../../../alerts/alertLevels";
 import { AlertOutsideRange } from "../../../alerts/AlertOutsideRange";
 import { deliveryTag, eventTitle, formatDuration, headline, isErrorRate } from "../../../alerts/alertFormat";
 import { exploreLogs } from "../../../alerts/alertLeads";
@@ -117,13 +118,13 @@ function AlertView({ alert, error }: { alert: AlertDetails; error: string | null
         view
       />
       <div className="sq-head">
-        <BlockArt kind="alert" tone={pill.tone === "off" ? "ok" : pill.tone} size="medium" />
+        <BlockArt kind="alert" tone={pill.tone === "off" || pill.tone === "advice" ? "ok" : pill.tone} size="medium" />
         <div className="tr-head-text">
           <SubjectTitle
             parts={headlineParts(headline(alert), alert.block)}
             to={thing}
             resolved={!open}
-            open={{ words: pill.words, tone: alert.severity === "Warning" ? "bad" : "warn" }}
+            open={{ words: pill.words, tone: levelTone(alert.severity) }}
           />
           <p className="sq-facts tr-facts advanced-only">
             <span>
@@ -458,8 +459,8 @@ function Timeline({ alert }: { alert: AlertDetails }) {
       <header>
         <h2 id="al-timeline">Timeline</h2>
         <HelpTip label="Timeline">
-          Every change of the alert, oldest first: when it opened, rose to warning, eased to caution, and resolved, and
-          under each the messages sent to channels and whether they went through.
+          Every change of the alert, oldest first: when it opened, rose or eased between advice, warning, and critical,
+          and resolved, and under each the messages sent to channels and whether they went through.
         </HelpTip>
       </header>
       <ol className="in-timeline">
@@ -468,13 +469,7 @@ function Timeline({ alert }: { alert: AlertDetails }) {
             <span className="mono">{formatClock(event.at)}</span>
             <i
               className={
-                event.kind === "Resolved"
-                  ? "ok"
-                  : event.kind === "Ignored"
-                    ? "off"
-                    : event.severity === "Warning"
-                      ? "bad"
-                      : "warn"
+                event.kind === "Resolved" ? "ok" : event.kind === "Ignored" ? "off" : levelTone(event.severity)
               }
               aria-hidden="true"
             />
@@ -488,9 +483,7 @@ function Timeline({ alert }: { alert: AlertDetails }) {
                   ? "cn-pill ok"
                   : event.kind === "Ignored"
                     ? "cn-pill off"
-                    : event.severity === "Warning"
-                      ? "cn-pill bad"
-                      : "cn-pill warn"
+                    : `cn-pill ${levelTone(event.severity)}`
               }
             >
               {event.kind === "Resolved" || event.kind === "Ignored" ? event.kind : event.severity}
@@ -528,8 +521,8 @@ function Rule({ alert, told }: { alert: AlertDetails; told: string[] }) {
       <header>
         <h2 id="al-rule">Rule</h2>
         <HelpTip label="Rule">
-          The rule that raised the alert, with its caution and warning levels as this installation sets them, how far
-          back it looks, and the channels it told.
+          The rule that raised the alert, with its advice, warning, and critical levels as this installation sets them,
+          how far back it looks, and the channels it told.
         </HelpTip>
       </header>
       <dl className="sq-pad tr-kv">
@@ -538,17 +531,19 @@ function Rule({ alert, told }: { alert: AlertDetails; told: string[] }) {
           <Link to={rulePath(alert.rule)}>{ruleName(alert.rule)}</Link>
         </dd>
         {isFlagRule(alert.rule) ? (
-          // A yes-or-no rule has one condition, not a caution and a warning level (VEY-88).
+          // A yes-or-no rule has one condition, not levels (VEY-88).
           <>
             <dt>Raised when</dt>
             <dd>{formatMeasure(alert.rule, 1)}</dd>
           </>
         ) : (
           <>
-            <dt>Caution when</dt>
-            <dd>{formatThreshold(alert.rule, alert.cautionThreshold)}</dd>
-            <dt>Warning when</dt>
-            <dd>{formatThreshold(alert.rule, alert.warningThreshold)}</dd>
+            {levelThresholds(alert).map(({ severity, threshold }) => (
+              <Fragment key={severity}>
+                <dt>{severity} when</dt>
+                <dd>{formatThreshold(alert.rule, threshold)}</dd>
+              </Fragment>
+            ))}
           </>
         )}
         <dt>Looks back</dt>

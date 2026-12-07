@@ -11,7 +11,7 @@ namespace Veyra.Query.Topology;
 /// <param name="Column"><c>entry</c>, <c>services</c>, or <c>data</c>, left to right.</param>
 /// <param name="Row">Its order within its column, top to bottom.</param>
 /// <param name="Label">A short kind word: Service, PostgreSQL, SQL Server, HTTP host, Queue.</param>
-/// <param name="State"><c>ok</c>, <c>caution</c>, or <c>warning</c>: its worst open alert.</param>
+/// <param name="State"><c>ok</c>, <c>warning</c>, or <c>critical</c>: its worst open alert.</param>
 /// <param name="Alerts">Its open alerts.</param>
 /// <param name="CallsPerSecond">Incoming calls per second, or <see langword="null"/>.</param>
 /// <param name="ErrorRatio">The share of incoming calls that failed, or <see langword="null"/>.</param>

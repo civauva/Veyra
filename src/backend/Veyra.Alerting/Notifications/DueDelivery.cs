@@ -11,6 +11,10 @@ namespace Veyra.Alerting.Notifications;
 /// <param name="Channel">The channel it goes to.</param>
 /// <param name="IncidentId">The incident of the alert, so the message links it (ADR 0026); null for none.</param>
 /// <param name="IncidentNumber">That incident's number.</param>
+/// <param name="FirstNotice">
+/// Whether the event is the first the channels hear of the alert: no earlier event of it was a warning or critical, as
+/// for an alert that climbs from advice (ADR 0061), so the message says what opened.
+/// </param>
 internal sealed record DueDelivery(
     long Id,
     int Attempt,
@@ -18,4 +22,5 @@ internal sealed record DueDelivery(
     AlertState Alert,
     NotificationChannel Channel,
     Guid? IncidentId = null,
-    long? IncidentNumber = null);
+    long? IncidentNumber = null,
+    bool FirstNotice = false);

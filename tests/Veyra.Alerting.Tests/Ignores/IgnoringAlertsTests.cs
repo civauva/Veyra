@@ -109,7 +109,7 @@ public class IgnoringAlertsTests(PostgresFixture postgres)
             AlertRules.DiskSpace,
             "production",
             subject,
-            AlertSeverity.Caution,
+            AlertSeverity.Warning,
             0.92,
             0.92,
             0.9,

@@ -129,8 +129,8 @@ export function StorageTab({ engine, server, advanced, blind = false, listed = f
 }
 
 /** The volume rule's levels of use: amber from 85% and red from 95%. */
-const volumeCaution = 0.85;
-const volumeWarning = 0.95;
+const volumeAmber = 0.85;
+const volumeRed = 0.95;
 
 /** Props for {@link Volumes}. */
 interface VolumesProps {
@@ -154,7 +154,7 @@ function Volumes({ data, block }: VolumesProps) {
     label: volume.volume,
     detail: volumeWords(volume),
     value: volume.usedRatio,
-    tone: volume.usedRatio >= volumeWarning ? "critical" : volume.usedRatio >= volumeCaution ? "warning" : "accent",
+    tone: volume.usedRatio >= volumeRed ? "critical" : volume.usedRatio >= volumeAmber ? "warning" : "accent",
   }));
 
   return (
@@ -179,7 +179,7 @@ function Volumes({ data, block }: VolumesProps) {
         max={1}
         shares={false}
         bar={(item) =>
-          item.value >= volumeCaution
+          item.value >= volumeAmber
             ? {
                 href: `${rulePath("db-volume-space", { kind: "database", name: block, part: item.key })}#fix`,
                 says: "Click to see what it means and how to fix it",

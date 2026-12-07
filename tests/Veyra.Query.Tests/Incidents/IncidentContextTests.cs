@@ -311,8 +311,8 @@ public sealed class IncidentContextTests
         var incident = Incident(null, resolvedAlert);
         var open = new[]
         {
-            Alert(AlertSubject.Host("web-01", "/")) with { Severity = AlertSeverity.Caution },
-            Alert(AlertSubject.Host("web-01", "/var")) with { Severity = AlertSeverity.Warning },
+            Alert(AlertSubject.Host("web-01", "/")) with { Severity = AlertSeverity.Warning },
+            Alert(AlertSubject.Host("web-01", "/var")) with { Severity = AlertSeverity.Critical },
         };
         var seen = new[]
         {
@@ -322,7 +322,7 @@ public sealed class IncidentContextTests
         var components = IncidentComponents.Of(incident, _links, open, seen, Options(), _noon);
 
         Assert.Equal(
-            [("checkout", "silent", false), ("web-01", "warning", false)],
+            [("checkout", "silent", false), ("web-01", "critical", false)],
             components.Select(component => (component.Block.Name, component.Health, component.InIncident)));
     }
 
@@ -382,7 +382,7 @@ public sealed class IncidentContextTests
         "error-rate",
         "production",
         subject,
-        AlertSeverity.Warning,
+        AlertSeverity.Critical,
         0.2,
         0.2,
         0.05,

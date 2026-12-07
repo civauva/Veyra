@@ -54,9 +54,11 @@ internal static class AlertSummaries
             From: from,
             To: now,
             Open: spans.Count(span => span.ResolvedAt is null),
+            OpenCriticals: spans.Count(span => span.ResolvedAt is null && span.Severity == AlertSeverity.Critical),
             OpenWarnings: spans.Count(span => span.ResolvedAt is null && span.Severity == AlertSeverity.Warning),
+            OpenAdvice: spans.Count(span => span.ResolvedAt is null && span.Severity == AlertSeverity.Advice),
             Total: spans.Count,
-            Warnings: spans.Count(span => span.Worst == AlertSeverity.Warning),
+            Criticals: spans.Count(span => span.Worst == AlertSeverity.Critical),
             Resolved: durations.Count,
             MedianSeconds: Median(durations),
             Rules: AlertRules.All
@@ -68,8 +70,9 @@ internal static class AlertSummaries
                         rule,
                         spans.Count(span => span.Rule == rule),
                         Enabled(rule, settings),
-                        thresholds.Caution,
+                        thresholds.Advice,
                         thresholds.Warning,
+                        thresholds.Critical,
                         (int)thresholds.Window.TotalSeconds);
                 })
                 .ToList(),

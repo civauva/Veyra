@@ -48,7 +48,7 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
         [AlertRules.DatabaseWraparound] = "Transaction ID wraparound",
     };
 
-    // What the Simple view leaves out: each rule keeps its switch and its two levels; how it measures and clears,
+    // What the Simple view leaves out: each rule keeps its switch and its levels; how it measures and clears,
     // how often rules run, and how queued messages are sent are for the Advanced view.
     private static readonly HashSet<string> _advanced =
     [
@@ -170,17 +170,18 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
         [
             Switch("ErrorRate", "Error rate", "Whether the error-rate rule runs."),
             Ratio(
-                "ErrorRate:CautionRatio",
-                "Error rate",
-                "Caution from",
-                "Share of a service's log records that are errors that raises a caution.",
-                errorRate.CautionRatio),
-            Ratio(
                 "ErrorRate:WarningRatio",
                 "Error rate",
                 "Warning from",
-                "Share of errors that raises a warning.",
+                "Share of a service's log records that are errors that raises a warning: it needs care within a "
+                + "day.",
                 errorRate.WarningRatio),
+            Ratio(
+                "ErrorRate:CriticalRatio",
+                "Error rate",
+                "Critical from",
+                "Share of errors that raises a critical alert: act now, and channels are told.",
+                errorRate.CriticalRatio),
             Duration(
                 SettingSection.Rules,
                 "ErrorRate:Window",
@@ -201,19 +202,19 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
             Switch("Latency", "Latency", "Whether the latency rule runs."),
             Number(
                 SettingSection.Rules,
-                "Latency:CautionSeconds",
-                "Latency",
-                "Caution from",
-                "p95 of a service's requests over 5 minutes that raises a caution.",
-                latency.CautionSeconds,
-                "s"),
-            Number(
-                SettingSection.Rules,
                 "Latency:WarningSeconds",
                 "Latency",
                 "Warning from",
-                "p95 that raises a warning.",
+                "p95 of a service's requests over 5 minutes that raises a warning: it needs care within a day.",
                 latency.WarningSeconds,
+                "s"),
+            Number(
+                SettingSection.Rules,
+                "Latency:CriticalSeconds",
+                "Latency",
+                "Critical from",
+                "p95 that raises a critical alert: act now, and channels are told.",
+                latency.CriticalSeconds,
                 "s"),
             Ratio(
                 "Latency:ClearFactor",
@@ -233,17 +234,17 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
 
             Switch("DiskSpace", "Disk space", "Whether the disk-space rule runs."),
             Ratio(
-                "DiskSpace:CautionRatio",
-                "Disk space",
-                "Caution from",
-                "Share of a disk in use that raises a caution.",
-                diskSpace.CautionRatio),
-            Ratio(
                 "DiskSpace:WarningRatio",
                 "Disk space",
                 "Warning from",
-                "Share of a disk in use that raises a warning.",
+                "Share of a disk in use that raises a warning: it needs care within a day.",
                 diskSpace.WarningRatio),
+            Ratio(
+                "DiskSpace:CriticalRatio",
+                "Disk space",
+                "Critical from",
+                "Share of a disk in use that raises a critical alert: act now, and channels are told.",
+                diskSpace.CriticalRatio),
             Ratio(
                 "DiskSpace:ClearMargin",
                 "Disk space",
@@ -255,61 +256,71 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
             Switch("DiskFilling", "Disk filling", "Whether the disk-filling rule runs."),
             Number(
                 SettingSection.Rules,
-                "DiskFilling:CautionDays",
+                "DiskFilling:AdviceDays",
                 "Disk filling",
-                "Caution within",
-                "Days until full, at the last day's pace, that raise a caution.",
-                diskFilling.CautionDays,
+                "Advice within",
+                "Days until full, at the last day's pace, that raise advice: a recommendation, never notified.",
+                diskFilling.AdviceDays,
                 "days"),
             Number(
                 SettingSection.Rules,
                 "DiskFilling:WarningDays",
                 "Disk filling",
                 "Warning within",
-                "Days until full that raise a warning.",
+                "Days until full that raise a warning: it needs care within a day.",
                 diskFilling.WarningDays,
+                "days"),
+            Number(
+                SettingSection.Rules,
+                "DiskFilling:CriticalDays",
+                "Disk filling",
+                "Critical within",
+                "Days until full that raise a critical alert: act now, and channels are told.",
+                diskFilling.CriticalDays,
                 "days"),
             Number(
                 SettingSection.Rules,
                 "DiskFilling:ClearFactor",
                 "Disk filling",
                 "Clears beyond",
-                "An alert clears once the days until full are this many times the caution level.",
+                "An alert eases or clears once the days until full are this many times the level it crossed.",
                 diskFilling.ClearFactor,
-                "× the caution level"),
+                "× the level"),
 
             Switch("ContainerRestarts", "Container restarts", "Whether the restart rule for containers runs."),
-            Whole(
-                SettingSection.Rules,
-                "ContainerRestarts:CautionRestarts",
-                "Container restarts",
-                "Caution from",
-                "Restarts of a container in 15 minutes that raise a caution. It clears after 15 minutes without one.",
-                restarts.CautionRestarts,
-                "restarts"),
             Whole(
                 SettingSection.Rules,
                 "ContainerRestarts:WarningRestarts",
                 "Container restarts",
                 "Warning from",
-                "Restarts in 15 minutes that raise a warning.",
+                "Restarts of a container in 15 minutes that raise a warning: it needs care within a day. It clears "
+                + "after 15 minutes without one.",
                 restarts.WarningRestarts,
+                "restarts"),
+            Whole(
+                SettingSection.Rules,
+                "ContainerRestarts:CriticalRestarts",
+                "Container restarts",
+                "Critical from",
+                "Restarts in 15 minutes that raise a critical alert: act now, and channels are told.",
+                restarts.CriticalRestarts,
                 "restarts"),
 
             Switch("ContainerMemory", "Container memory", "Whether the memory rule for containers runs."),
             Ratio(
-                "ContainerMemory:CautionRatio",
-                "Container memory",
-                "Caution from",
-                "Share of its memory limit a container uses that raises a caution. Without a limit, Docker counts "
-                + "the host's memory.",
-                containerMemory.CautionRatio),
-            Ratio(
                 "ContainerMemory:WarningRatio",
                 "Container memory",
                 "Warning from",
-                "Share of its memory limit in use that raises a warning.",
+                "Share of its memory limit a container uses that raises a warning: it needs care within a day. "
+                + "Without a limit, Docker counts "
+                + "the host's memory.",
                 containerMemory.WarningRatio),
+            Ratio(
+                "ContainerMemory:CriticalRatio",
+                "Container memory",
+                "Critical from",
+                "Share of its memory limit in use that raises a critical alert: act now, and channels are told.",
+                containerMemory.CriticalRatio),
             Ratio(
                 "ContainerMemory:ClearMargin",
                 "Container memory",
@@ -321,73 +332,68 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
             Switch("DatabaseBlocking", "Database blocking", "Whether the blocking rule for database servers runs."),
             Whole(
                 SettingSection.Rules,
-                "DatabaseBlocking:CautionSessions",
-                "Database blocking",
-                "Caution from",
-                "Sessions blocked throughout 5 minutes that raise a caution. It clears after 5 minutes without one.",
-                blocking.CautionSessions,
-                "sessions"),
-            Whole(
-                SettingSection.Rules,
                 "DatabaseBlocking:WarningSessions",
                 "Database blocking",
                 "Warning from",
-                "Sessions blocked throughout 5 minutes that raise a warning.",
+                "Sessions blocked throughout 5 minutes that raise a warning: it needs care within a day. It clears "
+                + "after 5 minutes without one.",
                 blocking.WarningSessions,
+                "sessions"),
+            Whole(
+                SettingSection.Rules,
+                "DatabaseBlocking:CriticalSessions",
+                "Database blocking",
+                "Critical from",
+                "Sessions blocked throughout 5 minutes that raise a critical alert: act now, and channels are told.",
+                blocking.CriticalSessions,
                 "sessions"),
 
             Switch("DatabaseDeadlocks", "Deadlocks", "Whether the deadlock rule for database servers runs."),
             Whole(
                 SettingSection.Rules,
-                "DatabaseDeadlocks:CautionDeadlocks",
-                "Deadlocks",
-                "Caution from",
-                "Deadlocks in 15 minutes that raise a caution. It clears after 30 minutes without one.",
-                deadlocks.CautionDeadlocks,
-                "deadlocks"),
-            Whole(
-                SettingSection.Rules,
                 "DatabaseDeadlocks:WarningDeadlocks",
                 "Deadlocks",
                 "Warning from",
-                "Deadlocks in 15 minutes that raise a warning.",
+                "Deadlocks in 15 minutes that raise a warning: it needs care within a day. A deadlock is never "
+                + "critical, as the server already ended it. It clears after 30 minutes without one.",
                 deadlocks.WarningDeadlocks,
                 "deadlocks"),
 
             Switch("DatabaseLongQuery", "Long query", "Whether the long-query rule for databases runs."),
             Number(
                 SettingSection.Rules,
-                "DatabaseLongQuery:CautionMinutes",
+                "DatabaseLongQuery:AdviceMinutes",
                 "Long query",
-                "Caution from",
-                "How long a query has run that raises a caution for its database.",
-                longQuery.CautionMinutes,
+                "Advice from",
+                "How long a query has run that raises advice for its database: a recommendation, never notified.",
+                longQuery.AdviceMinutes,
                 "min"),
             Number(
                 SettingSection.Rules,
                 "DatabaseLongQuery:WarningMinutes",
                 "Long query",
                 "Warning from",
-                "How long a query has run that raises a warning.",
+                "How long a query has run that raises a warning: it needs care within a day.",
                 longQuery.WarningMinutes,
                 "min"),
 
             Switch("DatabaseBackupAge", "Backup age", "Whether the backup-age rule for databases runs."),
             Number(
                 SettingSection.Rules,
-                "DatabaseBackupAge:CautionHours",
-                "Backup age",
-                "Caution from",
-                "Hours since a database's last full backup that raise a caution. A new backup clears it.",
-                backupAge.CautionHours,
-                "h"),
-            Number(
-                SettingSection.Rules,
                 "DatabaseBackupAge:WarningHours",
                 "Backup age",
                 "Warning from",
-                "Hours since the last full backup that raise a warning.",
+                "Hours since a database's last full backup that raise a warning: it needs care within a day. A new "
+                + "backup clears it.",
                 backupAge.WarningHours,
+                "h"),
+            Number(
+                SettingSection.Rules,
+                "DatabaseBackupAge:CriticalHours",
+                "Backup age",
+                "Critical from",
+                "Hours since the last full backup that raise a critical alert: act now, and channels are told.",
+                backupAge.CriticalHours,
                 "h"),
             new SettingDefinition(
                 _prefix + "DatabaseBackupAge:IgnoredDatabases",
@@ -407,7 +413,7 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
             Switch(
                 "NPlusOne",
                 "N+1 queries",
-                "Whether the rule runs that raises a caution when one request runs the same database statement many "
+                "Whether the rule runs that raises advice when one request runs the same database statement many "
                 + "times. It reads the traces of the 20 busiest services every 5 minutes, so it is off at first.") with
             {
                 Default = "false",
@@ -433,13 +439,13 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
             Switch(
                 "NewIssue",
                 "New and regressed issues",
-                "Whether the rule runs that raises an alert for an issue first seen in the last day, and a warning for "
-                + "one that came back after it was resolved."),
+                "Whether the rule runs that raises a warning for an issue first seen in the last day, and for one that "
+                + "came back after it was resolved."),
 
             Switch(
                 "JobFailed",
                 "Failed jobs",
-                "Whether the rule runs that raises a caution when the latest run of a traced job failed. A later run "
+                "Whether the rule runs that raises a warning when the latest run of a traced job failed. A later run "
                 + "that succeeds clears it, and so do 30 days without a run. SQL Agent jobs have their own rule."),
             Whole(
                 SettingSection.Rules,
@@ -470,19 +476,30 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
                 "Whether the rule runs that warns before the certificate of an HTTPS uptime check expires."),
             Whole(
                 SettingSection.Rules,
-                "CertificateExpiry:CautionDays",
+                "CertificateExpiry:AdviceDays",
                 "Certificate expiry",
-                "Caution within",
-                "Days before a certificate expires that raise a caution, time enough to renew it.",
-                _defaults.CertificateExpiry.CautionDays,
+                "Advice within",
+                "Days before a certificate expires that raise advice, time enough to plan its renewal: a "
+                + "recommendation, never notified.",
+                _defaults.CertificateExpiry.AdviceDays,
                 "days"),
             Whole(
                 SettingSection.Rules,
                 "CertificateExpiry:WarningDays",
                 "Certificate expiry",
                 "Warning within",
-                "Days before it expires that raise a warning. An expired certificate is a warning too.",
+                "Days before a certificate expires that raise a warning, time enough to renew it: it needs care "
+                + "within a day.",
                 _defaults.CertificateExpiry.WarningDays,
+                "days"),
+            Whole(
+                SettingSection.Rules,
+                "CertificateExpiry:CriticalDays",
+                "Certificate expiry",
+                "Critical within",
+                "Days before it expires that raise a critical alert: act now, and channels are told. An expired "
+                + "certificate is critical too.",
+                _defaults.CertificateExpiry.CriticalDays,
                 "days"),
 
             Switch(
@@ -490,18 +507,19 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
                 "Database connections",
                 "Whether the connections rule for database servers runs. Only PostgreSQL says its maximum."),
             Ratio(
-                "DatabaseConnections:CautionRatio",
-                "Database connections",
-                "Caution from",
-                "Share of the server's maximum connections in use that raises a caution. At the maximum, new "
-                + "connections are refused.",
-                connections.CautionRatio),
-            Ratio(
                 "DatabaseConnections:WarningRatio",
                 "Database connections",
                 "Warning from",
-                "Share of the maximum connections in use that raises a warning.",
+                "Share of the server's maximum connections in use that raises a warning: it needs care within a day. "
+                + "At the maximum, new connections are refused.",
                 connections.WarningRatio),
+            Ratio(
+                "DatabaseConnections:CriticalRatio",
+                "Database connections",
+                "Critical from",
+                "Share of the maximum connections in use that raises a critical alert: act now, and channels are "
+                + "told.",
+                connections.CriticalRatio),
             Ratio(
                 "DatabaseConnections:ClearMargin",
                 "Database connections",
@@ -515,23 +533,25 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
                 "Transaction ID wraparound",
                 "Whether the wraparound rule for PostgreSQL databases runs."),
             Ratio(
-                "DatabaseWraparound:CautionRatio",
-                "Transaction ID wraparound",
-                "Caution from",
-                "Age of a database's oldest transaction ID, of the limit of about 2.1 billion, that raises a caution. "
-                + "Near the limit PostgreSQL stops accepting writes until the database is vacuumed.",
-                wraparound.CautionRatio),
-            Ratio(
                 "DatabaseWraparound:WarningRatio",
                 "Transaction ID wraparound",
                 "Warning from",
-                "Age of the oldest transaction ID, of the limit, that raises a warning.",
+                "Age of a database's oldest transaction ID, of the limit of about 2.1 billion, that raises a warning: "
+                + "it needs care within a day. "
+                + "Near the limit PostgreSQL stops accepting writes until the database is vacuumed.",
                 wraparound.WarningRatio),
+            Ratio(
+                "DatabaseWraparound:CriticalRatio",
+                "Transaction ID wraparound",
+                "Critical from",
+                "Age of the oldest transaction ID, of the limit, that raises a critical alert: act now, and channels "
+                + "are told.",
+                wraparound.CriticalRatio),
             Ratio(
                 "DatabaseWraparound:ClearRatio",
                 "Transaction ID wraparound",
                 "Clears below",
-                "A caution clears once the age falls below this share of the limit, as a vacuum freezes old rows.",
+                "A warning clears once the age falls below this share of the limit, as a vacuum freezes old rows.",
                 wraparound.ClearRatio),
 
             .. RuleCatalog.All.SelectMany(CatalogDefinitions),
@@ -746,17 +766,22 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
 
         var lower = rule.LowerIsWorse ? "at or below" : "from";
 
-        if (rule.DefaultCaution is { } caution)
+        if (rule.DefaultWarning is { } warning)
         {
             yield return Level(
                 rule,
-                $"{section}:Caution",
-                "Caution from",
-                $"{rule.Description} A caution {lower} this.",
-                caution);
+                $"{section}:Warning",
+                "Warning from",
+                $"{rule.Description} A warning {lower} this: it needs care within a day.",
+                warning);
         }
 
-        yield return Level(rule, $"{section}:Warning", "Warning from", $"A warning {lower} this.", rule.DefaultWarning);
+        yield return Level(
+            rule,
+            $"{section}:Critical",
+            "Critical from",
+            $"A critical alert {lower} this: act now, and channels are told.",
+            rule.DefaultCritical);
     }
 
     private static SettingDefinition Level(CatalogRule rule, string key, string label, string help, double value) =>

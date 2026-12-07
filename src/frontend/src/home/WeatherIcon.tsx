@@ -1,6 +1,6 @@
 import type { ConditionKind } from "../api/types";
 
-/** The weather pictures the homes draw. Red and amber mark warning and caution, as everywhere in Veyra. */
+/** The weather pictures the homes draw. Red and amber mark critical and warning, as everywhere in Veyra. */
 export type WeatherKind = "sun" | "moon" | "cloud" | "shower" | "storm" | "wind";
 
 /** Props for {@link WeatherIcon}. */

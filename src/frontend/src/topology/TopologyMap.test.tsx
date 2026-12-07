@@ -95,7 +95,7 @@ describe("TopologyMap", () => {
     expect(within(side).getByText("84/s")).toBeInTheDocument();
     expect(within(side).getByText("4.2%")).toBeInTheDocument();
     expect(within(side).getByText("1.84s")).toBeInTheDocument();
-    expect(within(side).getByRole("link", { name: /1 warning open on orders-api/ })).toHaveAttribute(
+    expect(within(side).getByRole("link", { name: /1 critical open on orders-api/ })).toHaveAttribute(
       "href",
       "/alerts?state=open&q=orders-api&range=1h",
     );

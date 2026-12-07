@@ -110,3 +110,21 @@ function clock(hour: number, minute: number): string {
 function pad(value: number, width = 2): string {
   return String(value).padStart(width, "0");
 }
+
+/**
+ * How long after the first record of a trace another came, for example `+28 ms`, `+1.4 s`, or `+2.5 min` (VEY-203).
+ *
+ * @param milliseconds - The time since the first record.
+ * @returns The offset in words.
+ */
+export function formatOffset(milliseconds: number): string {
+  if (milliseconds < 1000) {
+    return `+${Math.round(milliseconds)} ms`;
+  }
+
+  if (milliseconds < 60_000) {
+    return `+${(milliseconds / 1000).toFixed(1)} s`;
+  }
+
+  return `+${(milliseconds / 60_000).toFixed(1)} min`;
+}

@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 
 import { formatDuration } from "../../alerts/alertFormat";
+import { alertLevels, levelMeaning, levelTone } from "../../alerts/alertLevels";
 import { thingOf } from "../../alerts/alertLeads";
 import { alertFixPath, rulePath } from "../../alerts/rulePath";
 import { daysOfWindow, dayWords, readQuery, stateCount, summarySentence, writeQuery } from "../../alerts/alertQuery";
@@ -102,7 +103,7 @@ export function ConsoleAlerts() {
           <h1>
             Alerts
             {summary && summary.open > 0 && (
-              <span className={summary.openWarnings > 0 ? "cn-pill bad" : "cn-pill warn"}>{summary.open} open</span>
+              <span className={`cn-pill ${openTone(summary) ?? "advice"}`}>{summary.open} open</span>
             )}
           </h1>
           <p>{summary ? summarySentence(summary, query.days) : "Reading the alerts…"}</p>
@@ -148,6 +149,27 @@ export function ConsoleAlerts() {
                 >
                   {state === "open" ? "Open" : state === "resolved" ? "Resolved" : "All"}
                   {summary && <em>{stateCount(summary, state)}</em>}
+                </button>
+              ))}
+            </div>
+            <div className="cn-seg" role="group" aria-label="Level">
+              <button
+                type="button"
+                aria-pressed={query.severity === undefined}
+                onClick={() => change({ severity: undefined })}
+              >
+                Every level
+              </button>
+              {alertLevels.map((level) => (
+                <button
+                  key={level}
+                  type="button"
+                  aria-pressed={query.severity === level}
+                  title={levelMeaning(level)}
+                  onClick={() => change({ severity: level })}
+                >
+                  <i className={`cn-level-dot ${levelTone(level)}`} aria-hidden="true" />
+                  {level}
                 </button>
               ))}
             </div>
@@ -224,9 +246,16 @@ interface FiguresProps {
   onState(state: "open" | "resolved" | "all"): void;
 }
 
+/**
+ * The tone of the open alerts: red with any critical open, amber with any warning, none otherwise, as advice counts
+ * against nothing (ADR 0061).
+ */
+function openTone(summary: AlertSummary): "bad" | "warn" | undefined {
+  return summary.openCriticals > 0 ? "bad" : summary.openWarnings > 0 ? "warn" : undefined;
+}
+
 /** The figures of the period and the alerts of each day, as bars that each list their day's alerts. */
 function Figures({ summary, days, picked, dayHref, chip, onState }: FiguresProps) {
-  const cautions = summary.open - summary.openWarnings;
   const moments = summary.days.map((day) => new Date(instantOfLocalDay(day.date)).toISOString());
   const day: LeadOf<TimeMoment> = (moment) => {
     const one = summary.days[moment.index];
@@ -248,16 +277,16 @@ function Figures({ summary, days, picked, dayHref, chip, onState }: FiguresProps
           label="Open now"
           onOpen={() => onState("open")}
           value={summary.open}
-          detail={`${summary.openWarnings} warning · ${cautions} caution`}
-          tone={summary.openWarnings > 0 ? "bad" : summary.open > 0 ? "warn" : undefined}
-          help="Alerts open now, by severity. Red is warning and amber is caution on every screen."
+          detail={`${summary.openCriticals} critical · ${summary.openWarnings} warning · ${summary.openAdvice} advice`}
+          tone={openTone(summary)}
+          help="Alerts open now, by level. Red is critical: act now, channels are told at once. Amber is warning: it needs care, but nobody is harmed if it waits a day. Blue is advice: a recommendation, never sent."
         />
         <Figure
           label={days === 1 ? "Last day" : `Last ${days} days`}
           onOpen={() => onState("all")}
           value={summary.total}
-          detail={`${summary.warnings} reached warning`}
-          help="Every alert open at some time in the period, and how many of them reached warning."
+          detail={`${summary.criticals} reached critical`}
+          help="Every alert open at some time in the period, and how many of them reached critical."
         />
         <Figure
           label="Resolved"
@@ -278,9 +307,9 @@ function Figures({ summary, days, picked, dayHref, chip, onState }: FiguresProps
         <header>
           <h2 id="cn-alert-days">Alerts per day</h2>
           <HelpTip label="Alerts per day">
-            How many alerts opened on each day of the period, in red when one of them reached warning and in amber when
-            only cautions did. Alerts opened before the period count on its first day. A day&apos;s bar lists its alerts
-            below; the chip clears it.
+            How many alerts opened on each day of the period, in red when one of them reached critical, in amber when
+            the worst was a warning, and in blue when only advice opened. Alerts opened before the period count on its
+            first day. A day&apos;s bar lists its alerts below; the chip clears it.
           </HelpTip>
           {chip}
         </header>
@@ -290,19 +319,27 @@ function Figures({ summary, days, picked, dayHref, chip, onState }: FiguresProps
           format={formatCount}
           series={[
             {
-              name: "with a warning",
+              name: "with a critical alert",
               color: "var(--error-fg)",
+              points: summary.days.map((one, index) => ({
+                at: moments[index] ?? one.date,
+                value: one.worst === "Critical" ? one.count : 0,
+              })),
+            },
+            {
+              name: "worst a warning",
+              color: "var(--warning-fg)",
               points: summary.days.map((one, index) => ({
                 at: moments[index] ?? one.date,
                 value: one.worst === "Warning" ? one.count : 0,
               })),
             },
             {
-              name: "cautions only",
-              color: "var(--warning-fg)",
+              name: "advice only",
+              color: "var(--advice-fg)",
               points: summary.days.map((one, index) => ({
                 at: moments[index] ?? one.date,
-                value: one.worst === "Caution" ? one.count : 0,
+                value: one.worst === "Advice" ? one.count : 0,
               })),
             },
           ]}
@@ -371,15 +408,15 @@ function AlertTable({ items, now, advanced, empty }: AlertTableProps) {
   const columns: TableColumn<AlertListItem>[] = [
     {
       key: "severity",
-      title: "Severity",
+      title: "Level",
       cell: (item) => (
         <span data-controls="">
           <Link
-            className={item.worst === "Warning" ? "cn-pill bad" : "cn-pill warn"}
+            className={`cn-pill ${levelTone(item.worst)}`}
             to={alertFixPath(item.id)}
             title="What it means and how to fix it"
           >
-            {item.worst === "Warning" ? "Warning" : "Caution"}
+            {item.worst}
           </Link>
         </span>
       ),
@@ -489,6 +526,15 @@ function AlertTable({ items, now, advanced, empty }: AlertTableProps) {
   );
 }
 
+/** A rule's threshold of one level in its cell: off when the rule is off, a dash for a level it lacks. */
+function levelCell(rule: RuleCount, threshold: number | null): string {
+  if (!rule.enabled) {
+    return "off";
+  }
+
+  return threshold === null ? "—" : formatThreshold(rule.rule, threshold);
+}
+
 /** The built-in rules with their thresholds and how many alerts each raised; a row opens the rule's page. */
 function Rules({ summary }: { summary: AlertSummary }) {
   const raised = summary.rules.filter((rule) => rule.count > 0 || rule.enabled);
@@ -499,18 +545,19 @@ function Rules({ summary }: { summary: AlertSummary }) {
       cell: (rule) => <span title={ruleMeasures(rule.rule, rule.windowSeconds)}>{ruleName(rule.rule)}</span>,
     },
     {
-      key: "caution",
-      title: "Caution",
-      cell: (rule) => (
-        <span className="cn-warn">{rule.enabled ? formatThreshold(rule.rule, rule.cautionThreshold) : "off"}</span>
-      ),
+      key: "advice",
+      title: "Advice",
+      cell: (rule) => <span className="cn-advice">{levelCell(rule, rule.adviceThreshold)}</span>,
     },
     {
       key: "warning",
       title: "Warning",
-      cell: (rule) => (
-        <span className="cn-bad">{rule.enabled ? formatThreshold(rule.rule, rule.warningThreshold) : "off"}</span>
-      ),
+      cell: (rule) => <span className="cn-warn">{levelCell(rule, rule.warningThreshold)}</span>,
+    },
+    {
+      key: "critical",
+      title: "Critical",
+      cell: (rule) => <span className="cn-bad">{levelCell(rule, rule.criticalThreshold)}</span>,
     },
     { key: "alerts", title: "Alerts", align: "end", cell: (rule) => rule.count },
   ];
@@ -520,9 +567,9 @@ function Rules({ summary }: { summary: AlertSummary }) {
       <header>
         <h2 id="cn-alert-rules">Built-in rules</h2>
         <HelpTip label="Built-in rules">
-          The rules Veyra checks every 30 seconds, with their caution and warning thresholds as this installation sets
-          them, and how many alerts each raised in the period. A row opens the rule: what its alerts mean and how to fix
-          them. Admins change them in Settings → Alert rules.
+          The rules Veyra checks every 30 seconds, with their advice, warning, and critical thresholds as this
+          installation sets them, and how many alerts each raised in the period. A row opens the rule: what its alerts
+          mean and how to fix them. Admins change them in Settings → Alert rules.
         </HelpTip>
       </header>
       <DataTable

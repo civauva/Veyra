@@ -2,6 +2,7 @@ import { useId, type FocusEvent, type KeyboardEvent, type PointerEvent, type Rea
 
 import type { City, CityBuilding, CityDistrict, CityPoint, CityStreet, TopologyNode } from "../api/types";
 import { cityBounds, floorHeight, pointsOf, project, tileHeight, tileWidth, up, type Badge, type Point } from "./iso";
+import { severityWord } from "../home/homeFormat";
 import "./cityMap.css";
 
 /** What the pointer or the keyboard is on: a building, and where on the screen to say its values. */
@@ -47,7 +48,7 @@ interface Drawn {
  *
  * - each district is a plot with its name on the ground, and the outside stands beyond the city limits;
  * - each block is a building on its lot, shaped by its kind, as tall as its calls, its windows lit by them;
- * - a warning burns and a caution glows, and a ghost is a dashed outline;
+ * - a critical alert burns and a warning glows, and a ghost is a dashed outline;
  * - the calls between districts run along the streets as moving lights, red where they fail;
  * - the way of the selected alert is a red line from the users, and each alert's number stands on its building.
  *
@@ -65,7 +66,7 @@ export function CityMap({ city, zoom, badges, selected, advanced, onSelect, onTi
   const blast = new Set(focus?.blastRadius ?? []);
   const suspects = new Set(focus?.suspects ?? []);
   const standing = [...city.buildings].sort((one, other) => one.x + one.y - (other.x + other.y));
-  const counts = `${city.warnings} on fire, ${city.cautions} glowing, ${city.calm} calm`;
+  const counts = `${city.criticals} on fire, ${city.warnings} glowing, ${city.calm} calm`;
   const busiest = streetsToLabel(city.streets, advanced);
 
   const tipAt = (building: CityBuilding, at: { x: number; y: number }) =>
@@ -86,8 +87,8 @@ export function CityMap({ city, zoom, badges, selected, advanced, onSelect, onTi
           <stop offset="1" className="cm-glow-fire" stopOpacity="0" />
         </radialGradient>
         <radialGradient id={`${id}-glow`}>
-          <stop offset="0" className="cm-glow-caution" />
-          <stop offset="1" className="cm-glow-caution" stopOpacity="0" />
+          <stop offset="0" className="cm-glow-warning" />
+          <stop offset="1" className="cm-glow-warning" stopOpacity="0" />
         </radialGradient>
       </defs>
 
@@ -245,13 +246,13 @@ function Plot({ district, fire, glow }: { district: CityDistrict; fire: string; 
   return (
     <g aria-hidden="true" className={`cm-plot-group ${district.kind}`}>
       <polygon className="cm-plot" points={pointsOf(corners)} />
-      {(district.state === "warning" || district.state === "caution") && (
+      {(district.state === "critical" || district.state === "warning") && (
         <ellipse
           cx={middle.x}
           cy={middle.y}
           rx={(width + depth) * 7}
           ry={(width + depth) * 3.5}
-          fill={district.state === "warning" ? fire : glow}
+          fill={district.state === "critical" ? fire : glow}
         />
       )}
       {district.kind !== "outside" && (
@@ -299,7 +300,7 @@ function Users({ at }: { at: CityPoint }) {
 
 /** A numbered badge on its pole, the number of the alert in Needs you. */
 function BadgeMark({ badge, at }: { badge: Badge; at: Point }) {
-  const tone = badge.warning ? "warning" : "caution";
+  const tone = severityWord(badge.severity);
 
   return (
     <g className={`cm-badge ${tone}`} aria-hidden="true">
@@ -380,7 +381,7 @@ function shapeOf(building: CityBuilding, node: TopologyNode | null, id: string):
         cy={base.y}
         rx={tileWidth * 1.25}
         ry={tileHeight * 1.25}
-        fill={`url(#${id}-${state === "warning" ? "fire" : "glow"})`}
+        fill={`url(#${id}-${state === "critical" ? "fire" : "glow"})`}
       />
     ) : null;
   const seed = hash(building.nodeId);
@@ -611,7 +612,7 @@ export function buildingWords(building: CityBuilding, node: TopologyNode | null)
     return `${building.name}, not seen in this range`;
   }
 
-  const state = node.state === "warning" ? "on fire" : node.state === "caution" ? "glowing" : "calm";
+  const state = node.state === "critical" ? "on fire" : node.state === "warning" ? "glowing" : "calm";
   const calls = node.callsPerSecond === null ? "" : `, ${rateWords(node.callsPerSecond)} calls per second`;
 
   return `${node.name}, ${node.label}, ${state}${calls}${building.pinned ? ", pinned to its lot" : ""}`;

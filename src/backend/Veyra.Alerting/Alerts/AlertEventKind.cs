@@ -6,10 +6,10 @@ public enum AlertEventKind
     /// <summary>The rule fired and the alert opened.</summary>
     Opened = 1,
 
-    /// <summary>The alert rose from caution to warning.</summary>
+    /// <summary>The alert rose from warning to critical.</summary>
     Escalated = 2,
 
-    /// <summary>The alert fell from warning to caution but stays open.</summary>
+    /// <summary>The alert fell from critical to warning but stays open.</summary>
     Eased = 3,
 
     /// <summary>The rule stopped firing and the alert closed.</summary>

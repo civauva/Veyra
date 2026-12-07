@@ -243,8 +243,8 @@ export function PostgresOverview({ engine, server, database, advanced }: Postgre
 }
 
 /** The share of a table's rows that are dead from which vacuums fall behind: amber from a fifth, red from half. */
-const deadCaution = 0.2;
-const deadWarning = 0.5;
+const deadAmber = 0.2;
+const deadRed = 0.5;
 
 /** A table's full name, with its schema. */
 function tableName(table: DatabaseTable): string {
@@ -258,11 +258,11 @@ function barTone(tone: "ok" | "warn" | "bad"): RankedItem["tone"] {
 
 /** The tone of a share of dead rows, at the levels where vacuums fall behind. */
 function deadTone(ratio: number | null): "ok" | "warn" | "bad" {
-  if (ratio === null || ratio < deadCaution) {
+  if (ratio === null || ratio < deadAmber) {
     return "ok";
   }
 
-  return ratio < deadWarning ? "warn" : "bad";
+  return ratio < deadRed ? "warn" : "bad";
 }
 
 /**

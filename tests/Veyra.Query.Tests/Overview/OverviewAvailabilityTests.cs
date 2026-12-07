@@ -3,7 +3,7 @@ using Veyra.Query.Overview;
 
 namespace Veyra.Query.Tests.Overview;
 
-/// <summary>Availability is the share of time no service had a warning open (ADR 0023, point 3).</summary>
+/// <summary>Availability is the share of time no service had a critical alert open (ADR 0023, point 3).</summary>
 public class OverviewAvailabilityTests
 {
     private static readonly DateTimeOffset _end = new(2026, 11, 26, 12, 0, 0, TimeSpan.Zero);
@@ -17,13 +17,13 @@ public class OverviewAvailabilityTests
     }
 
     [Fact]
-    public void Ratio_OverlappingWarnings_CountTheirTimeOnce()
+    public void Ratio_OverlappingCriticals_CountTheirTimeOnce()
     {
         // Two services down at the same time for part of it: 3 hours in all, not 4.
         AlertSpell[] spells =
         [
-            Warning("orders", _start.AddDays(1), _start.AddDays(1).AddHours(2)),
-            Warning("billing", _start.AddDays(1).AddHours(1), _start.AddDays(1).AddHours(3)),
+            Critical("orders", _start.AddDays(1), _start.AddDays(1).AddHours(2)),
+            Critical("billing", _start.AddDays(1).AddHours(1), _start.AddDays(1).AddHours(3)),
         ];
 
         var ratio = OverviewAvailability.Ratio(spells, null, _start, _end);
@@ -32,25 +32,25 @@ public class OverviewAvailabilityTests
     }
 
     [Fact]
-    public void Ratio_CautionsAndOtherBlocks_DoNotCount()
+    public void Ratio_WarningsAndOtherBlocks_DoNotCount()
     {
         AlertSpell[] spells =
         [
-            Warning("orders", _start.AddDays(1), _start.AddDays(2)) with { Severity = AlertSeverity.Caution },
-            Warning("web-01", _start.AddDays(1), _start.AddDays(2)) with { Subject = AlertSubject.Host("web-01", "/") },
-            Warning("sql", _start.AddDays(1), _start.AddDays(2)) with { Subject = AlertSubject.Database("sql") },
+            Critical("orders", _start.AddDays(1), _start.AddDays(2)) with { Severity = AlertSeverity.Warning },
+            Critical("web-01", _start.AddDays(1), _start.AddDays(2)) with { Subject = AlertSubject.Host("web-01", "/") },
+            Critical("sql", _start.AddDays(1), _start.AddDays(2)) with { Subject = AlertSubject.Database("sql") },
         ];
 
         Assert.Equal(1, OverviewAvailability.Ratio(spells, null, _start, _end));
     }
 
     [Fact]
-    public void Ratio_WarningsReachingOutsideThePeriodOrStillOpen_AreCutAtItsEdges()
+    public void Ratio_CriticalsReachingOutsideThePeriodOrStillOpen_AreCutAtItsEdges()
     {
         AlertSpell[] spells =
         [
-            Warning("orders", _start.AddHours(-5), _start.AddHours(6)),
-            Warning("billing", _end.AddHours(-6), null),
+            Critical("orders", _start.AddHours(-5), _start.AddHours(6)),
+            Critical("billing", _end.AddHours(-6), null),
         ];
 
         var ratio = OverviewAvailability.Ratio(spells, null, _start, _end);
@@ -63,8 +63,8 @@ public class OverviewAvailabilityTests
     {
         AlertSpell[] spells =
         [
-            Warning("orders", _start.AddDays(1), _start.AddDays(2)) with { Environment = "staging" },
-            Warning("orders", _start.AddDays(3), _start.AddDays(3).AddHours(6)),
+            Critical("orders", _start.AddDays(1), _start.AddDays(2)) with { Environment = "staging" },
+            Critical("orders", _start.AddDays(3), _start.AddDays(3).AddHours(6)),
         ];
 
         var ratio = OverviewAvailability.Ratio(spells, "production", _start, _end);
@@ -77,8 +77,8 @@ public class OverviewAvailabilityTests
     {
         AlertSpell[] spells =
         [
-            Warning("orders", _start.AddDays(-10), _start.AddDays(-10).AddHours(36)),
-            Warning("orders", _start.AddDays(5), _start.AddDays(5).AddHours(12)),
+            Critical("orders", _start.AddDays(-10), _start.AddDays(-10).AddHours(36)),
+            Critical("orders", _start.AddDays(5), _start.AddDays(5).AddHours(12)),
         ];
 
         var figure = OverviewAvailability.Figure(spells, null, _end, anyServices: true);
@@ -96,11 +96,11 @@ public class OverviewAvailabilityTests
         Assert.Equal((null, null, 30), (figure.Ratio, figure.Change, figure.Days));
     }
 
-    private static AlertSpell Warning(string service, DateTimeOffset from, DateTimeOffset? to) => new(
+    private static AlertSpell Critical(string service, DateTimeOffset from, DateTimeOffset? to) => new(
         Guid.CreateVersion7(),
         "production",
         AlertSubject.Service(service),
-        AlertSeverity.Warning,
+        AlertSeverity.Critical,
         from,
         to);
 }

@@ -32,8 +32,9 @@ internal sealed partial class LogRetention(
     TimeProvider clock,
     ILogger<LogRetention> logger) : ILogStorageUsage
 {
-    // The tables whose daily partitions make up a day of logs: the records, then their counts.
-    private static readonly string[] _tables = ["log_record", "log_count_minute", "log_count_hour"];
+    // The tables whose daily partitions make up a day of logs: the records, their counts, and their property catalog.
+    private static readonly string[] _tables =
+        ["log_record", "log_count_minute", "log_count_hour", "log_property_hour"];
 
     private const double _bytesPerGigabyte = 1024d * 1024 * 1024;
 
@@ -192,7 +193,8 @@ internal sealed partial class LogRetention(
         var day = partition.Day.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
 
         // The names are built from a date this method formatted itself, so they are safe to inline.
-        var tables = $"storage.log_record_{day}, storage.log_count_minute_{day}, storage.log_count_hour_{day}";
+        var tables = $"storage.log_record_{day}, storage.log_count_minute_{day}, storage.log_count_hour_{day}, "
+            + $"storage.log_property_hour_{day}";
 
         await ExecuteAsync(
             cancellationToken,
@@ -209,6 +211,7 @@ internal sealed partial class LogRetention(
             cancellationToken,
             ("DELETE FROM storage.log_count_minute_default WHERE minute < $1", [before]),
             ("DELETE FROM storage.log_count_hour_default WHERE hour < $1", [before]),
+            ("DELETE FROM storage.log_property_hour_default WHERE hour < $1", [before]),
             ("DELETE FROM storage.log_count_backfill WHERE day < $1", [firstDayKept]),
             ("DELETE FROM storage.log_terms_backfill WHERE day < $1", [firstDayKept]));
 
@@ -248,6 +251,7 @@ internal sealed partial class LogRetention(
             SELECT pg_total_relation_size('storage.log_record_default')
                 + pg_total_relation_size('storage.log_count_minute_default')
                 + pg_total_relation_size('storage.log_count_hour_default')
+                + pg_total_relation_size('storage.log_property_hour_default')
             """);
 
         return (long)(await command.ExecuteScalarAsync(cancellationToken))!;

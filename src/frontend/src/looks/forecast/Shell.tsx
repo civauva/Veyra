@@ -100,7 +100,7 @@ export function Shell({ session }: ShellProps) {
           >
             <NavIcon name="alerts" size={22} />
             <span className="visually-hidden">Alerts</span>
-            {counts && <AlertBadges warning={counts.warning} caution={counts.caution} />}
+            {counts && <AlertBadges critical={counts.critical} warning={counts.warning} />}
           </NavLink>
           {counts && (
             <span id="shell-top-alerts-description" className="visually-hidden">

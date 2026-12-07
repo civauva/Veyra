@@ -92,9 +92,9 @@ internal sealed class ThingReader(
             id.Kind,
             id.Name,
             target.Environment,
-            areas[0].Health,
+            ThingAreas.HealthOfThing(open.Select(alert => alert.Severity)),
+            open.Count(alert => alert.Severity == AlertSeverity.Critical),
             open.Count(alert => alert.Severity == AlertSeverity.Warning),
-            open.Count(alert => alert.Severity == AlertSeverity.Caution),
             [.. areas.Select(area => new ThingAreaResponse(area.Area, area.Health, area.Alerts))]);
     }
 
@@ -135,7 +135,8 @@ internal sealed class ThingReader(
                 continue;
             }
 
-            var health = ThingAreas.HealthOf(ThingAlerts.Of(target, open, scope).Select(alert => alert.Severity));
+            var health = ThingAreas.HealthOfThing(
+                ThingAlerts.Of(target, open, scope).Select(alert => alert.Severity));
 
             states.Add(new ThingStateResponse(id.ToString(), health));
         }

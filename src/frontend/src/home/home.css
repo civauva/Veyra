@@ -2,8 +2,8 @@
  * The home dashboards' shared parts: the weather scenes behind the shell, the layout, and the Needs you pane. Built on
  * the approved VEY-1 and VEY-17 mockups.
  *
- * Every scene has a light and a dark version, chosen the same way as the theme in tokens.css. Red is warning and
- * amber is caution on every screen (ADR 0007).
+ * Every scene has a light and a dark version, chosen the same way as the theme in tokens.css. Red is critical, amber is
+ * warning, and blue is advice on every screen (ADR 0061).
  */
 
 /* ---- Scene colours, light theme ---- */
@@ -311,12 +311,16 @@
   background: var(--scene-chip);
 }
 
-.alert-row.open.warning {
+.alert-row.open.critical {
   background: color-mix(in srgb, var(--fc-red) 16%, transparent);
 }
 
-.alert-row.open.caution {
+.alert-row.open.warning {
   background: color-mix(in srgb, var(--fc-amber) 16%, transparent);
+}
+
+.alert-row.open.advice {
+  background: var(--advice-bg);
 }
 
 .badge {
@@ -330,16 +334,22 @@
   font-weight: 700;
 }
 
-.badge.warning {
+.badge.critical {
   background: var(--fc-red-strong);
   color: #ffffff;
   box-shadow: 0 0 14px color-mix(in srgb, var(--fc-red) 70%, transparent);
 }
 
-.badge.caution {
+.badge.warning {
   background: #ffb627;
   color: #2a1a00;
   box-shadow: 0 0 10px rgba(255, 182, 39, 0.5);
+}
+
+/* Advice, the blue level: a recommendation, never sent (ADR 0061). */
+.badge.advice {
+  background: var(--advice-fg);
+  color: var(--bg);
 }
 
 .alert-what,
@@ -386,8 +396,12 @@
   border-left: 2px solid color-mix(in srgb, var(--fc-red) 55%, transparent);
 }
 
-.alert-steps.caution {
+.alert-steps.warning {
   border-left-color: color-mix(in srgb, var(--fc-amber) 60%, transparent);
+}
+
+.alert-steps.advice {
+  border-left-color: color-mix(in srgb, var(--advice-fg) 60%, transparent);
 }
 
 .alert-steps ol {

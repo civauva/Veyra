@@ -78,14 +78,14 @@ internal sealed class IncidentSummaryBuilder(
             incident.Key,
             incident.Title,
             incident.State,
-            ThingAreas.HealthOf(open.Select(alert => alert.Severity)),
+            ThingAreas.HealthOfThing(open.Select(alert => alert.Severity)),
             incident.Environment,
             incident.OpenedAt,
             incident.ResolvedAt,
             incident.AcknowledgedAt,
             incident.AcknowledgedBy,
+            open.Count(alert => alert.Severity == AlertSeverity.Critical),
             open.Count(alert => alert.Severity == AlertSeverity.Warning),
-            open.Count(alert => alert.Severity == AlertSeverity.Caution),
             things.Reason,
             things.Items);
     }

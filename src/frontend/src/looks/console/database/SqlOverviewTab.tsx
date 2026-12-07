@@ -2,6 +2,7 @@ import { Link, useSearchParams } from "react-router";
 import { usePageParams } from "../../../ui/embedded";
 
 import { alertTitle } from "../../../alerts/ruleWords";
+import { levelTone } from "../../../alerts/alertLevels";
 import type { AlertListItem, BackupType, ServerArea, ServerBackups, ServerOverview } from "../../../api/types";
 import { formatBytes } from "../../../home/homeFormat";
 import { databaseDetailId } from "../../../metrics/database/drill";
@@ -399,7 +400,7 @@ function BackupsPanel({ backups, area }: CardProps & { backups: ServerBackups | 
     ["differential", "Differential"],
     ["log", "Log"],
   ];
-  const overdue = backups?.freshness.filter((one) => one.state === "warning" || one.state === "caution").length ?? 0;
+  const overdue = backups?.freshness.filter((one) => one.state === "critical" || one.state === "warning").length ?? 0;
   const columns: TableColumn<NewestBackup>[] = [
     { key: "type", title: "Type", cell: (row) => row.name },
     { key: "newest", title: "Newest", cell: (row) => (row.newest ? row.newest.database : "none in the range") },
@@ -672,9 +673,7 @@ function CoverageAndAlerts({
               <Link to={`/alerts/${encodeURIComponent(alert.id)}`}>
                 {alertTitle(alert.rule, alert.block, alert.value, false)}
               </Link>
-              <span className={alert.severity === "Warning" ? "cn-pill bad" : "cn-pill warn"}>
-                {alert.severity === "Warning" ? "Warning" : "Caution"}
-              </span>
+              <span className={`cn-pill ${levelTone(alert.severity)}`}>{alert.severity}</span>
             </li>
           ))}
         </ul>

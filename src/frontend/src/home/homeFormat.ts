@@ -2,7 +2,7 @@ import type { AlertSeverity, ConditionKind } from "../api/types";
 
 /*
  * Words and numbers of the home dashboards. Times are in the person's zone, like everywhere in Veyra, so the home and the Log
- * Explorer always show the same clock. Severities use the shared words: warning (red) and caution (amber).
+ * Explorer always show the same clock. Levels use the shared words: critical (red), warning (amber), and advice (blue).
  */
 
 /**
@@ -26,10 +26,17 @@ export function formatRatio(ratio: number | null): string {
  * The word for a severity, the same on every screen.
  *
  * @param severity - The severity.
- * @returns `warning` or `caution`.
+ * @returns `critical`, `warning`, or `advice`.
  */
 export function severityWord(severity: AlertSeverity): string {
-  return severity === "Warning" ? "warning" : "caution";
+  switch (severity) {
+    case "Critical":
+      return "critical";
+    case "Warning":
+      return "warning";
+    case "Advice":
+      return "advice";
+  }
 }
 
 /**

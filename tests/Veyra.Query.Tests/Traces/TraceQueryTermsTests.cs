@@ -1,3 +1,4 @@
+using Veyra.Core.LogQueries;
 using Veyra.Core.Traces;
 using Veyra.Query.Logs;
 using Veyra.Query.Traces;

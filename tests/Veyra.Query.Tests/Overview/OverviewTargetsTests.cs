@@ -15,23 +15,23 @@ public class OverviewTargetsTests
     private static readonly DateTimeOffset _end = new(2026, 11, 26, 12, 0, 0, TimeSpan.Zero);
 
     [Fact]
-    public void WorstService_WarningAfterCautions_IsTheFirstWithAWarning()
+    public void WorstService_CriticalAfterWarnings_IsTheFirstWithACritical()
     {
         ServiceItemResponse[] services =
         [
-            Service("billing", BlockHealth.Caution),
+            Service("billing", BlockHealth.Warning),
             Service("orders", BlockHealth.Ok),
-            Service("payments", BlockHealth.Warning),
-            Service("ledger", BlockHealth.Warning),
+            Service("payments", BlockHealth.Critical),
+            Service("ledger", BlockHealth.Critical),
         ];
 
         Assert.Equal(new ThingId(ThingKinds.Service, "production", "payments"), OverviewTargets.WorstService(services));
     }
 
     [Fact]
-    public void WorstService_OnlyCautions_IsTheFirstWithACaution()
+    public void WorstService_OnlyWarnings_IsTheFirstWithAWarning()
     {
-        ServiceItemResponse[] services = [Service("orders", BlockHealth.Ok), Service("billing", BlockHealth.Caution)];
+        ServiceItemResponse[] services = [Service("orders", BlockHealth.Ok), Service("billing", BlockHealth.Warning)];
 
         Assert.Equal(new ThingId(ThingKinds.Service, "production", "billing"), OverviewTargets.WorstService(services));
     }
@@ -99,13 +99,13 @@ public class OverviewTargetsTests
     }
 
     [Fact]
-    public void WorstAlert_WarningOpenedAfterACaution_IsTheWarningsThing()
+    public void WorstAlert_CriticalOpenedAfterAWarning_IsTheCriticalsThing()
     {
         AlertState[] open =
         [
-            Alert(AlertSubject.Host("web-01", "/"), AlertSeverity.Caution, -30),
-            Alert(AlertSubject.Service("payments"), AlertSeverity.Warning, -10),
-            Alert(AlertSubject.Service("orders"), AlertSeverity.Warning, -5),
+            Alert(AlertSubject.Host("web-01", "/"), AlertSeverity.Warning, -30),
+            Alert(AlertSubject.Service("payments"), AlertSeverity.Critical, -10),
+            Alert(AlertSubject.Service("orders"), AlertSeverity.Critical, -5),
         ];
 
         Assert.Equal(new ThingId(ThingKinds.Service, "production", "payments"), OverviewTargets.WorstAlert(open, []));
@@ -116,8 +116,8 @@ public class OverviewTargetsTests
     {
         AlertState[] open =
         [
-            Alert(new AlertSubject(AlertBlockKind.Container, "shop-api", null), AlertSeverity.Warning, -30),
-            Alert(AlertSubject.Host("web-01", "/"), AlertSeverity.Caution, -10),
+            Alert(new AlertSubject(AlertBlockKind.Container, "shop-api", null), AlertSeverity.Critical, -30),
+            Alert(AlertSubject.Host("web-01", "/"), AlertSeverity.Warning, -10),
         ];
 
         Assert.Equal(new ThingId(ThingKinds.Host, "", "web-01"), OverviewTargets.WorstAlert(open, []));

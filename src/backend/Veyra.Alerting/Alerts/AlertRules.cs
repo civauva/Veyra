@@ -52,7 +52,7 @@ internal static class AlertRules
     /// <summary>An uptime check that is down (ADR 0049).</summary>
     public const string UptimeDown = "uptime-down";
 
-    /// <summary>An HTTPS check's certificate that expires within the caution or warning days (ADR 0049).</summary>
+    /// <summary>An HTTPS check's certificate that expires within the warning or critical days (ADR 0049).</summary>
     public const string CertificateExpiry = "certificate-expiry";
 
     /// <summary>A route whose requests run one database statement ten times or more (ADR 0035).</summary>
@@ -90,11 +90,11 @@ internal static class AlertRules
     ];
 
     /// <summary>
-    /// Whether a lower measurement is worse. True only for days until full: the fewer, the sooner the disk is full.
-    /// The worst measurement of such an alert, its peak, is its lowest.
+    /// Whether a lower measurement is worse: days until a disk is full or until a certificate expires, and the catalog
+    /// rules that say so. The worst measurement of such an alert, its peak, is its lowest.
     /// </summary>
     /// <param name="rule">The rule's name.</param>
     /// <returns><see langword="true"/> when lower is worse.</returns>
     public static bool LowerIsWorse(string rule) =>
-        rule == DiskFilling || RuleCatalog.Find(rule) is { LowerIsWorse: true };
+        rule is DiskFilling or CertificateExpiry || RuleCatalog.Find(rule) is { LowerIsWorse: true };
 }

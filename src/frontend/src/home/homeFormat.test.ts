@@ -5,7 +5,7 @@ import { conditionTitle, formatAge, formatBytes, formatLoad, formatRatio, severi
 import { narrative } from "./narrative";
 import { clearSnapshot, stormSnapshot } from "./testSnapshots";
 
-const [, stormCaution] = stormSnapshot.alerts as [HomeAlert, HomeAlert];
+const [, stormWarning] = stormSnapshot.alerts as [HomeAlert, HomeAlert];
 
 describe("formatRatio", () => {
   it("shows small ratios with two decimals and larger ones with one", () => {
@@ -31,7 +31,7 @@ describe("conditionTitle", () => {
 
 describe("narrative", () => {
   it("counts what needs you and how many services are dry, leaving the alerts to Needs you", () => {
-    expect(narrative(stormSnapshot)).toBe("1 warning and 1 caution need you. 6 of 8 services are dry.");
+    expect(narrative(stormSnapshot)).toBe("1 critical and 1 warning need you. 6 of 8 services are dry.");
   });
 
   it("says when every service is dry", () => {
@@ -48,9 +48,9 @@ describe("narrative", () => {
     expect(narrative(quiet)).toBe("No logs arrived in the last hour.");
   });
 
-  it("counts several cautions in the plural", () => {
-    const caution = (service: string, n: number): HomeAlert => ({
-      ...stormCaution,
+  it("counts several warnings in the plural", () => {
+    const warning = (service: string, n: number): HomeAlert => ({
+      ...stormWarning,
       id: service,
       service,
       name: service,
@@ -58,12 +58,12 @@ describe("narrative", () => {
     });
     const snapshot = {
       ...stormSnapshot,
-      alerts: [caution("orders", 1), caution("billing", 2), caution("search", 3)],
+      alerts: [warning("orders", 1), warning("billing", 2), warning("search", 3)],
       // The server counts the alerts (VEY-68).
-      estate: { ...stormSnapshot.estate, alertCounts: { warnings: 0, cautions: 3 } },
+      estate: { ...stormSnapshot.estate, alertCounts: { criticals: 0, warnings: 3 } },
     };
 
-    expect(narrative(snapshot)).toMatch(/^3 cautions need you\./);
+    expect(narrative(snapshot)).toMatch(/^3 warnings need you\./);
   });
 });
 
@@ -101,7 +101,8 @@ describe("formatLoad", () => {
 
 describe("rule text", () => {
   it("uses the shared words for severities", () => {
+    expect(severityWord("Critical")).toBe("critical");
     expect(severityWord("Warning")).toBe("warning");
-    expect(severityWord("Caution")).toBe("caution");
+    expect(severityWord("Advice")).toBe("advice");
   });
 });

@@ -18,9 +18,9 @@ public class CatalogRuleTests
 
     [Theory]
     [InlineData(30, null)]
-    [InlineData(60, AlertSeverity.Caution)]
-    [InlineData(299, AlertSeverity.Caution)]
-    [InlineData(300, AlertSeverity.Warning)]
+    [InlineData(60, AlertSeverity.Warning)]
+    [InlineData(299, AlertSeverity.Warning)]
+    [InlineData(300, AlertSeverity.Critical)]
     public void Judge_HigherIsWorse_RaisesAtEachLevel(double value, AlertSeverity? expected)
     {
         var rule = RuleCatalog.Find("db-head-blocker")!;
@@ -32,16 +32,16 @@ public class CatalogRuleTests
 
         if (expected is not null)
         {
-            Assert.Equal(expected == AlertSeverity.Warning ? 300 : 60, verdict.Threshold);
+            Assert.Equal(expected == AlertSeverity.Critical ? 300 : 60, verdict.Threshold);
         }
     }
 
     [Fact]
-    public void Judge_LowerIsWorseAndNoCautionLevel_RaisesOnlyTheWarningBelowIt()
+    public void Judge_LowerIsWorseAndNoWarningLevel_RaisesOnlyTheCriticalBelowIt()
     {
         var rule = RuleCatalog.Find("db-head-blocker")! with { LowerIsWorse = true };
 
-        Assert.Equal(AlertSeverity.Warning, MetricRuleEvaluator.Judge(rule, Measure(5), null, 10).Severity);
+        Assert.Equal(AlertSeverity.Critical, MetricRuleEvaluator.Judge(rule, Measure(5), null, 10).Severity);
         Assert.Null(MetricRuleEvaluator.Judge(rule, Measure(11), null, 10).Severity);
     }
 
@@ -58,13 +58,13 @@ public class CatalogRuleTests
     }
 
     [Fact]
-    public void Judge_FlagHeldThroughTheHold_OpensAWarningOverItsWindow()
+    public void Judge_FlagHeldThroughTheHold_OpensACriticalOverItsWindow()
     {
         var rule = RuleCatalog.Find("db-os-memory-low")!;
 
         var verdict = MetricRuleEvaluator.Judge(rule, Flag(0, 1, 1, 1, 1, 1), null, 1, holdMinutes: 5);
 
-        Assert.Equal(AlertSeverity.Warning, verdict.Severity);
+        Assert.Equal(AlertSeverity.Critical, verdict.Severity);
         Assert.Equal(TimeSpan.FromMinutes(5), verdict.Window);
     }
 
@@ -77,7 +77,7 @@ public class CatalogRuleTests
     }
 
     [Theory]
-    [InlineData(1, AlertSeverity.Warning)]
+    [InlineData(1, AlertSeverity.Critical)]
     [InlineData(0, null)]
     public void Judge_OpenAlert_LastsWhileTheNewestReadingReachesTheLevel(double newest, AlertSeverity? expected)
     {
@@ -89,7 +89,7 @@ public class CatalogRuleTests
             null,
             1,
             holdMinutes: 5,
-            current: AlertSeverity.Warning);
+            current: AlertSeverity.Critical);
 
         Assert.Equal(expected, verdict.Severity);
     }
@@ -116,7 +116,7 @@ public class CatalogRuleTests
 
         Assert.Equal((600d, 1800d), RuleCatalog.Levels(rule, options));
 
-        options.Catalog["openTransaction"] = new CatalogRuleOptions { Warning = 45 };
+        options.Catalog["openTransaction"] = new CatalogRuleOptions { Critical = 45 };
 
         Assert.Equal((600d, 2700d), RuleCatalog.Levels(rule, options));
         Assert.True(RuleCatalog.Enabled(rule, options));
@@ -126,8 +126,8 @@ public class CatalogRuleTests
     public void CatalogRules_AreAmongTheBuiltInRulesWithTheirSettings()
     {
         Assert.Contains("db-head-blocker", AlertRules.All);
-        Assert.Equal(new RuleSettings(60, 300, 60, TimeSpan.Zero), RuleSettings.For("db-head-blocker", new()));
-        Assert.Equal(new RuleSettings(0.25, 0.5, 0.25, TimeSpan.Zero), RuleSettings.For("db-tempdb-session", new()));
+        Assert.Equal(new RuleSettings(null, 60, 300, 60, TimeSpan.Zero), RuleSettings.For("db-head-blocker", new()));
+        Assert.Equal(new RuleSettings(null, 0.25, 0.5, 0.25, TimeSpan.Zero), RuleSettings.For("db-tempdb-session", new()));
     }
 
     [Theory]

@@ -10,7 +10,16 @@ import { formatClock, formatCount } from "../logs/format";
 import { defaultFilters, filtersToUrl, type TimeRange } from "../logs/logFilters";
 import { termText } from "../logs/queryText";
 import { HelpTip } from "../ui/HelpTip";
-import { alertScene, alertStory, atMoment, formatDuration, headline, isErrorRate, stateLine } from "./alertFormat";
+import {
+  alertScene,
+  alertStory,
+  atMoment,
+  formatDuration,
+  headline,
+  isErrorRate,
+  otherThresholds,
+  stateLine,
+} from "./alertFormat";
 import { jobLink } from "./alertFigures";
 import { AlertGuidance } from "./AlertGuidance";
 import { AlertOutsideRange } from "./AlertOutsideRange";
@@ -275,8 +284,7 @@ function tracesOf(alert: AlertDetails, show: TraceShow): string {
 function AlertFacts({ alert }: { alert: AlertDetails }) {
   // The server lists each channel told once (VEY-68).
   const told = alert.told.map((channel) => channel.name);
-  const other = alert.severity === "Warning" ? "caution" : "warning";
-  const otherThreshold = alert.severity === "Warning" ? alert.cautionThreshold : alert.warningThreshold;
+  const others = otherThresholds(alert);
   const clears = `${alert.lowerIsWorse ? "rises back above" : "falls back below"} ${formatMeasure(alert.rule, alert.clearThreshold)}`;
 
   return (
@@ -291,8 +299,12 @@ function AlertFacts({ alert }: { alert: AlertDetails }) {
           {formatMeasure(alert.rule, alert.threshold)} <small>{severityWord(alert.severity)}</small>
         </dd>
         <dd className="fact-note">
-          {other} {alert.rule === "disk-filling" ? "" : "from "}
-          {formatThreshold(alert.rule, otherThreshold)}
+          {others
+            .map(
+              ({ severity, threshold }) =>
+                `${severityWord(severity)} ${alert.rule === "disk-filling" ? "" : "from "}${formatThreshold(alert.rule, threshold)}`,
+            )
+            .join(" · ")}
         </dd>
       </div>
       <div className="glass fact">
@@ -470,7 +482,7 @@ function AlertChart({ alert }: { alert: AlertDetails }) {
             <HelpTip label="Request duration">
               How long the service took to answer HTTP requests: the median (p50) and the 95th percentile (p95), with
               its requests below, from 30 minutes before the alert opened to 10 minutes after it resolved, or to now.
-              The rule judges the p95 against the dashed caution and warning lines.
+              The rule judges the p95 against the dashed warning and critical lines.
             </HelpTip>
           </div>
         </div>
@@ -496,7 +508,7 @@ function AlertChart({ alert }: { alert: AlertDetails }) {
             The share of the service&apos;s log records at Error or worse over the rule&apos;s{" "}
             {Math.round(alert.windowSeconds / 60)}-minute window, as the rule measured it, with its records below. It
             runs from 30 minutes before the alert opened to 10 minutes after it resolved, or to now; the dashed lines
-            are the caution and warning thresholds.
+            are the warning (amber) and critical (red) thresholds.
           </HelpTip>
         </div>
       </div>

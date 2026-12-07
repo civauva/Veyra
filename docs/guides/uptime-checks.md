@@ -54,7 +54,7 @@ you run yourself: `--config collector.yaml --config services.yaml`.
 
 - **Up.** The last run answered as expected.
 - **Down.** The check failed as many times in a row as it allows, 2 unless you set another, or its service stopped. An
-  outage starts, and the `uptime-down` rule opens a warning.
+  outage starts, and the `uptime-down` rule opens a critical alert.
 - **Waiting.** It has not run yet, or its service has sent no change yet.
 - **Paused.** It is switched off. It keeps its history and raises no alert; an open outage ends.
 
@@ -65,8 +65,8 @@ for its next run.
 
 | Rule | Raises | Clears |
 | --- | --- | --- |
-| `uptime-down` | A warning when a check is down | At the check's first success; the notification says how long it was down |
-| `certificate-expiry` | A caution 14 days before an HTTPS check's certificate expires, a warning 3 days before or once expired | Once the check reads a certificate valid beyond the caution days |
+| `uptime-down` | A critical alert when a check is down | At the check's first success; the notification says how long it was down |
+| `certificate-expiry` | Advice 30 days before an HTTPS check's certificate expires, a warning 14 days before, a critical alert 3 days before or once expired | Once the check reads a certificate valid beyond the advice days |
 
 Both rules can be switched off, and the certificate's days changed, on Settings → Alert rules. Their alerts go to every
 notification channel that takes their severity, as all alerts do (ADR 0009). A deleted or paused check resolves its

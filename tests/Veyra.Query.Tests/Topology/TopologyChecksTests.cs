@@ -38,11 +38,11 @@ public class TopologyChecksTests
     }
 
     [Fact]
-    public void Build_CheckDown_IsAWarningEvenWithoutAnAlert()
+    public void Build_CheckDown_IsACriticalEvenWithoutAnAlert()
     {
         var map = Build([Check("Shop", UptimeState.Down)]);
 
-        Assert.Equal(("warning", "down"), (map.Nodes[0].State, map.Nodes[0].Check));
+        Assert.Equal(("critical", "down"), (map.Nodes[0].State, map.Nodes[0].Check));
     }
 
     [Fact]
@@ -84,7 +84,7 @@ public class TopologyChecksTests
             "uptime-down",
             "production",
             AlertSubject.Check("Shop"),
-            AlertSeverity.Warning,
+            AlertSeverity.Critical,
             600,
             600,
             0,

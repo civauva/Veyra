@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { openIntegrity, resolvedCaution } from "../src/alerts/testAlerts";
+import { openIntegrity, resolvedWarning } from "../src/alerts/testAlerts";
 import { answerApi } from "./api";
 import { onDesktop } from "./sizes";
 
@@ -91,7 +91,7 @@ test.describe("Alert details", () => {
 
   test("shows clear skies for a resolved alert in the light theme", async ({ page }) => {
     await page.emulateMedia({ colorScheme: "light" });
-    await answerApi(page, { look: "forecast", alert: resolvedCaution });
+    await answerApi(page, { look: "forecast", alert: resolvedWarning });
     await page.goto(path);
 
     await expect(page.getByRole("heading", { level: 1, name: "orders-api is back to 0.4% errors" })).toBeVisible();

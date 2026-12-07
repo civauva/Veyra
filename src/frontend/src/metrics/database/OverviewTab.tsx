@@ -1,4 +1,4 @@
-import type { AlertListItem, BlockHealth, DatabaseMetrics, MetricRange } from "../../api/types";
+import type { AlertListItem, AreaHealth, DatabaseMetrics, MetricRange } from "../../api/types";
 import { titleOnScreen } from "../../alerts/ruleWords";
 import { HelpTip } from "../../ui/HelpTip";
 import { WeatherIcon, type WeatherKind } from "../../home/WeatherIcon";
@@ -147,12 +147,15 @@ const areaWords: Record<AreaId, { label: string; help: string }> = {
 };
 
 /** The weather of a health: its picture, its word, and its colour. */
-function weatherOf(health: BlockHealth): { icon: WeatherKind; word: string; tone: string } {
+function weatherOf(health: AreaHealth | "Unknown"): { icon: WeatherKind; word: string; tone: string } {
   switch (health) {
+    case "Critical":
+      return { icon: "storm", word: "storm", tone: "critical" };
     case "Warning":
-      return { icon: "storm", word: "storm", tone: "warning" };
-    case "Caution":
-      return { icon: "shower", word: "showers", tone: "caution" };
+      return { icon: "shower", word: "showers", tone: "warning" };
+    case "Advice":
+      // Advice is a recommendation: the area stays fine, with its blue mark (ADR 0061).
+      return { icon: "sun", word: "fine, with advice", tone: "advice" };
     case "Ok":
       return { icon: "sun", word: "fine", tone: "ok" };
     case "Unknown":

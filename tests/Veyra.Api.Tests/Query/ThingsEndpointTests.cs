@@ -24,7 +24,7 @@ public class ThingsEndpointTests(PostgresFixture postgres)
     private const string _sqlServer = "microsoft.sql_server SQL-01";
 
     [Fact]
-    public async Task Summary_ServiceWithAWarning_IsWarningWithRoutesFirstAfterNow()
+    public async Task Summary_ServiceWithACritical_IsCriticalWithRoutesFirstAfterNow()
     {
         await using var factory = await VeyraApiFactory.CreateAsync(postgres);
         using var admin = await factory.CreateAdminClientAsync();
@@ -33,16 +33,16 @@ public class ThingsEndpointTests(PostgresFixture postgres)
         var summary = await GetAsync(admin, "/api/v1/things/service/summary?name=checkout&environment=production");
 
         Assert.Equal(
-            ("service", "checkout", "production", "Warning", 1, 0),
+            ("service", "checkout", "production", "Critical", 1, 0),
             (
                 summary.GetProperty("kind").GetString(),
                 summary.GetProperty("name").GetString(),
                 summary.GetProperty("environment").GetString(),
                 summary.GetProperty("health").GetString(),
-                summary.GetProperty("warnings").GetInt32(),
-                summary.GetProperty("cautions").GetInt32()));
+                summary.GetProperty("criticals").GetInt32(),
+                summary.GetProperty("warnings").GetInt32()));
         Assert.Equal(
-            ["now:Warning:1", "routes:Warning:1", "runtime:Ok:0", "dependencies:Ok:0", "logs:Ok:0", "checks:Ok:0"],
+            ["now:Critical:1", "routes:Critical:1", "runtime:Ok:0", "dependencies:Ok:0", "logs:Ok:0", "checks:Ok:0"],
             Areas(summary));
     }
 
@@ -57,13 +57,13 @@ public class ThingsEndpointTests(PostgresFixture postgres)
             admin,
             $"/api/v1/things/database/summary?name={Uri.EscapeDataString(_sqlServer)}&environment=production");
 
-        Assert.Equal(("Warning", 1, 1), (
+        Assert.Equal(("Critical", 1, 1), (
             summary.GetProperty("health").GetString(),
-            summary.GetProperty("warnings").GetInt32(),
-            summary.GetProperty("cautions").GetInt32()));
+            summary.GetProperty("criticals").GetInt32(),
+            summary.GetProperty("warnings").GetInt32()));
         Assert.Equal(
             [
-                "now:Warning:2", "backups:Warning:1", "storage:Caution:1", "live:Ok:0", "queries:Ok:0",
+                "now:Critical:2", "backups:Critical:1", "storage:Warning:1", "live:Ok:0", "queries:Ok:0",
                 "waits:Ok:0", "blocking:Ok:0", "jobs:Ok:0", "events:Ok:0", "server:Ok:0",
             ],
             Areas(summary));
@@ -243,16 +243,16 @@ public class ThingsEndpointTests(PostgresFixture postgres)
 
         Assert.Equal(
             [
-                $"database:production:{_sqlServer}=Warning",
+                $"database:production:{_sqlServer}=Critical",
                 "host::web-02=Ok",
-                "service:production:checkout=Warning",
+                "service:production:checkout=Critical",
                 $"job:production:{job}=Ok",
                 $"check:production:{check}=Ok",
                 "service:production:billing=Ok",
             ],
             States(states));
         // The job runs in checkout, which they see; the check's area is not theirs.
-        Assert.Equal(["service:production:checkout=Warning", $"job:production:{job}=Ok"], States(theirs));
+        Assert.Equal(["service:production:checkout=Critical", $"job:production:{job}=Ok"], States(theirs));
     }
 
     [Theory]
@@ -300,7 +300,7 @@ public class ThingsEndpointTests(PostgresFixture postgres)
         Assert.Equal(10, list.GetProperty("total").GetInt32());
         Assert.Equal(10, items.Count);
         Assert.Equal(
-            ["checkout:Warning", "SQL-01:Warning"],
+            ["checkout:Critical", "SQL-01:Critical"],
             items.Take(2).Select(item => $"{item.GetProperty("label").GetString()}:{item.GetProperty("health").GetString()}"));
         Assert.All(items.Skip(2), item => Assert.Equal("Ok", item.GetProperty("health").GetString()));
         Assert.Equal(counts.GetRawText(), list.GetProperty("counts").GetRawText());
@@ -308,8 +308,8 @@ public class ThingsEndpointTests(PostgresFixture postgres)
             ($"database::{_sqlServer}", 1, 1, "db-backup-age"),
             (
                 server.GetProperty("id").GetString(),
+                server.GetProperty("criticals").GetInt32(),
                 server.GetProperty("warnings").GetInt32(),
-                server.GetProperty("cautions").GetInt32(),
                 server.GetProperty("rule").GetString()));
     }
 
@@ -320,17 +320,17 @@ public class ThingsEndpointTests(PostgresFixture postgres)
         using var admin = await factory.CreateAdminClientAsync();
         await SeedAsync(factory);
 
-        var warnings = await GetAsync(admin, "/api/v1/things?kind=service&kind=host&health=warning");
+        var criticals = await GetAsync(admin, "/api/v1/things?kind=service&kind=host&health=critical");
         var web = await GetAsync(admin, "/api/v1/things?search=WEB");
 
-        Assert.Equal(["checkout"], Labels(warnings));
+        Assert.Equal(["checkout"], Labels(criticals));
         Assert.Equal(
             (1, 1, 0, 0),
             (
-                warnings.GetProperty("counts").GetProperty("services").GetInt32(),
-                warnings.GetProperty("counts").GetProperty("databases").GetInt32(),
-                warnings.GetProperty("counts").GetProperty("hosts").GetInt32(),
-                warnings.GetProperty("counts").GetProperty("containers").GetInt32()));
+                criticals.GetProperty("counts").GetProperty("services").GetInt32(),
+                criticals.GetProperty("counts").GetProperty("databases").GetInt32(),
+                criticals.GetProperty("counts").GetProperty("hosts").GetInt32(),
+                criticals.GetProperty("counts").GetProperty("containers").GetInt32()));
         Assert.Equal(["web-01", "web-02"], Labels(web));
     }
 
@@ -370,7 +370,7 @@ public class ThingsEndpointTests(PostgresFixture postgres)
             Alert(
                 AlertRules.JobFailed,
                 new AlertSubject(AlertBlockKind.Service, "checkout", "import-checkout"),
-                AlertSeverity.Caution,
+                AlertSeverity.Warning,
                 now),
             CancellationToken.None);
 
@@ -383,7 +383,7 @@ public class ThingsEndpointTests(PostgresFixture postgres)
             new TelemetryBlock(AlertBlockKind.Service, "checkout"),
             "import-checkout"));
         Assert.Equal(
-            ($"job:production:{id}", "import-checkout", "Caution", "runs"),
+            ($"job:production:{id}", "import-checkout", "Warning", "runs"),
             (
                 job.GetProperty("id").GetString(),
                 job.GetProperty("label").GetString(),
@@ -412,7 +412,7 @@ public class ThingsEndpointTests(PostgresFixture postgres)
             Alert(
                 AlertRules.JobFailed,
                 new AlertSubject(AlertBlockKind.Service, "checkout", "nightly-checkout"),
-                AlertSeverity.Caution,
+                AlertSeverity.Warning,
                 now),
             CancellationToken.None);
 
@@ -547,7 +547,7 @@ public class ThingsEndpointTests(PostgresFixture postgres)
     }
 
     // Two services in production, each on its own host with its own SQL Server, and a traced job; a container on the
-    // first host; a warning on checkout, a warning and a caution on the first SQL Server.
+    // first host; a critical alert on checkout, a critical alert and a warning on the first SQL Server.
     private static async Task SeedAsync(VeyraApiFactory factory)
     {
         var now = DateTimeOffset.UtcNow;
@@ -568,13 +568,13 @@ public class ThingsEndpointTests(PostgresFixture postgres)
             CancellationToken.None);
 
         await alerts.InsertAsync(
-            Alert(AlertRules.ErrorRate, AlertSubject.Service("checkout"), AlertSeverity.Warning, now),
+            Alert(AlertRules.ErrorRate, AlertSubject.Service("checkout"), AlertSeverity.Critical, now),
             CancellationToken.None);
         await alerts.InsertAsync(
-            Alert("db-backup-age", AlertSubject.Database(_sqlServer, "Shop"), AlertSeverity.Warning, now),
+            Alert("db-backup-age", AlertSubject.Database(_sqlServer, "Shop"), AlertSeverity.Critical, now),
             CancellationToken.None);
         await alerts.InsertAsync(
-            Alert("db-log-full", AlertSubject.Database(_sqlServer, "Shop"), AlertSeverity.Caution, now),
+            Alert("db-log-full", AlertSubject.Database(_sqlServer, "Shop"), AlertSeverity.Warning, now),
             CancellationToken.None);
     }
 

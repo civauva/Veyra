@@ -30,7 +30,7 @@ public class MetricRuleEvaluatorTests(PostgresFixture postgres)
         var alert = Assert.Single(await OpenAsync(database, AlertRules.DiskSpace));
         Assert.Equal(AlertSubject.Host("web-01", "/var/log"), alert.Subject);
         Assert.Equal("production", alert.Environment);
-        Assert.Equal(AlertSeverity.Caution, alert.Severity);
+        Assert.Equal(AlertSeverity.Warning, alert.Severity);
         Assert.Equal(0.91, alert.Value);
         Assert.Equal(0.90, alert.Threshold);
         Assert.Equal(TimeSpan.FromMinutes(5), alert.Window);
@@ -47,7 +47,7 @@ public class MetricRuleEvaluatorTests(PostgresFixture postgres)
 
         var alert = Assert.Single(await OpenAsync(database, AlertRules.DiskFilling));
         Assert.Equal(AlertSubject.Host("web-01", "/"), alert.Subject);
-        Assert.Equal(AlertSeverity.Caution, alert.Severity);
+        Assert.Equal(AlertSeverity.Advice, alert.Severity);
         Assert.Equal(9.2, alert.Value);
         Assert.Equal(14, alert.Threshold);
         Assert.Equal(TimeSpan.FromDays(1), alert.Window);
@@ -88,13 +88,13 @@ public class MetricRuleEvaluatorTests(PostgresFixture postgres)
 
         var space = Assert.Single(await OpenAsync(database, AlertRules.DiskSpace));
         var filling = Assert.Single(await OpenAsync(database, AlertRules.DiskFilling));
-        Assert.Equal(AlertSeverity.Warning, space.Severity);
+        Assert.Equal(AlertSeverity.Critical, space.Severity);
         Assert.Equal(_noon, space.UpdatedAt);
-        Assert.Equal(AlertSeverity.Warning, filling.Severity);
+        Assert.Equal(AlertSeverity.Critical, filling.Severity);
     }
 
     [Fact]
-    public async Task EvaluateAsync_SlowService_OpensLatencyWarning()
+    public async Task EvaluateAsync_SlowService_OpensLatencyCritical()
     {
         await using var database = await AlertingDatabase.CreateAsync(postgres);
         _health.Latencies = [new ServiceLatency("checkout-web", "production", 3.4, 400)];
@@ -103,7 +103,7 @@ public class MetricRuleEvaluatorTests(PostgresFixture postgres)
 
         var alert = Assert.Single(await OpenAsync(database, AlertRules.LatencyP95));
         Assert.Equal(AlertSubject.Service("checkout-web"), alert.Subject);
-        Assert.Equal(AlertSeverity.Warning, alert.Severity);
+        Assert.Equal(AlertSeverity.Critical, alert.Severity);
         Assert.Equal(3.4, alert.Value);
         Assert.Equal(3, alert.Threshold);
     }
@@ -125,7 +125,7 @@ public class MetricRuleEvaluatorTests(PostgresFixture postgres)
 
         var alert = Assert.Single(await OpenAsync(database, AlertRules.LatencyP95));
         Assert.Equal(1.5, alert.Value);
-        Assert.Equal(AlertSeverity.Caution, alert.Severity);
+        Assert.Equal(AlertSeverity.Warning, alert.Severity);
     }
 
     [Fact]
@@ -168,11 +168,11 @@ public class MetricRuleEvaluatorTests(PostgresFixture postgres)
 
         var restarts = Assert.Single(await OpenAsync(database, AlertRules.ContainerRestarts));
         Assert.Equal(
-            (AlertSubject.Container("shop-api", "web-01"), AlertSeverity.Caution, 3d, 2d, TimeSpan.FromMinutes(15)),
+            (AlertSubject.Container("shop-api", "web-01"), AlertSeverity.Warning, 3d, 2d, TimeSpan.FromMinutes(15)),
             (restarts.Subject, restarts.Severity, restarts.Value, restarts.Threshold, restarts.Window));
         var memory = Assert.Single(await OpenAsync(database, AlertRules.ContainerMemory));
         Assert.Equal(
-            (AlertSubject.Container("shop-api", "web-01"), AlertSeverity.Caution, 0.93, 0.90),
+            (AlertSubject.Container("shop-api", "web-01"), AlertSeverity.Warning, 0.93, 0.90),
             (memory.Subject, memory.Severity, memory.Value, memory.Threshold));
         Assert.Equal("production", memory.Environment);
     }
@@ -189,7 +189,7 @@ public class MetricRuleEvaluatorTests(PostgresFixture postgres)
         _health.Containers = [Restarting(1)];
         await evaluator.EvaluateAsync(CancellationToken.None);
         var held = Assert.Single(await OpenAsync(database, AlertRules.ContainerRestarts));
-        Assert.Equal(AlertSeverity.Warning, held.Severity);
+        Assert.Equal(AlertSeverity.Critical, held.Severity);
 
         _clock.Advance(TimeSpan.FromMinutes(15));
         _health.Containers = [Restarting(0)];
@@ -231,7 +231,7 @@ public class MetricRuleEvaluatorTests(PostgresFixture postgres)
         const string server = "microsoft.sql_server sql-prod-01";
         var blocking = Assert.Single(await OpenAsync(database, AlertRules.DatabaseBlocking));
         Assert.Equal(
-            (AlertSubject.Database(server), AlertSeverity.Caution, 2d),
+            (AlertSubject.Database(server), AlertSeverity.Warning, 2d),
             (blocking.Subject, blocking.Severity, blocking.Value));
         var deadlocks = Assert.Single(await OpenAsync(database, AlertRules.DatabaseDeadlocks));
         Assert.Equal(
@@ -296,7 +296,7 @@ public class MetricRuleEvaluatorTests(PostgresFixture postgres)
         const string server = "postgresql pg-main";
         var connections = Assert.Single(await OpenAsync(database, AlertRules.DatabaseConnections));
         Assert.Equal(
-            (AlertSubject.Database(server), AlertSeverity.Caution, 0.86, 0.80, TimeSpan.FromMinutes(5)),
+            (AlertSubject.Database(server), AlertSeverity.Warning, 0.86, 0.80, TimeSpan.FromMinutes(5)),
             (
                 connections.Subject,
                 connections.Severity,
@@ -305,7 +305,7 @@ public class MetricRuleEvaluatorTests(PostgresFixture postgres)
                 connections.Window));
         var wraparound = Assert.Single(await OpenAsync(database, AlertRules.DatabaseWraparound));
         Assert.Equal(
-            (AlertSubject.Database(server, "shop"), AlertSeverity.Caution, 0.52, 0.50),
+            (AlertSubject.Database(server, "shop"), AlertSeverity.Warning, 0.52, 0.50),
             (wraparound.Subject, wraparound.Severity, wraparound.Value, wraparound.Threshold));
         var longQuery = Assert.Single(await OpenAsync(database, AlertRules.DatabaseLongQuery));
         Assert.Equal(AlertSubject.Database(server, "shop"), longQuery.Subject);
@@ -378,9 +378,9 @@ public class MetricRuleEvaluatorTests(PostgresFixture postgres)
         await Evaluator(database).EvaluateAsync(CancellationToken.None);
 
         var blocker = Assert.Single(await OpenAsync(database, "db-head-blocker"));
-        Assert.Equal((AlertSeverity.Caution, 60d), (blocker.Severity, blocker.Threshold));
+        Assert.Equal((AlertSeverity.Warning, 60d), (blocker.Severity, blocker.Threshold));
         Assert.Equal(AlertSubject.Database(server.Name), blocker.Subject);
-        Assert.Equal(AlertSeverity.Warning, Assert.Single(await OpenAsync(database, "db-open-transaction")).Severity);
+        Assert.Equal(AlertSeverity.Critical, Assert.Single(await OpenAsync(database, "db-open-transaction")).Severity);
         Assert.Empty(await OpenAsync(database, "db-tempdb-session"));
 
         _health.Measures = [new DatabaseMeasure(server, "production", "head-blocker-seconds", null, 0)];
@@ -402,12 +402,12 @@ public class MetricRuleEvaluatorTests(PostgresFixture postgres)
         ];
         var options = new AlertingOptions();
         options.Catalog["HeadBlocker"] = new() { Enabled = false };
-        options.Catalog["OpenTransaction"] = new() { Caution = 5, Warning = 6 };
+        options.Catalog["OpenTransaction"] = new() { Warning = 5, Critical = 6 };
 
         await Evaluator(database, options).EvaluateAsync(CancellationToken.None);
 
         Assert.Empty(await OpenAsync(database, "db-head-blocker"));
-        Assert.Equal(AlertSeverity.Warning, Assert.Single(await OpenAsync(database, "db-open-transaction")).Severity);
+        Assert.Equal(AlertSeverity.Critical, Assert.Single(await OpenAsync(database, "db-open-transaction")).Severity);
     }
 
     private MetricRuleEvaluator Evaluator(NpgsqlDataSource database, AlertingOptions? options = null) => new(

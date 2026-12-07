@@ -9,11 +9,11 @@ public class JobFailedRuleTests
     private static readonly JobKey _sync = FakeJobOutcomes.Job("CustomerSync", "Nightly sync");
 
     [Fact]
-    public void Judge_NewestFailed_IsACaution()
+    public void Judge_NewestFailed_IsAWarning()
     {
         var verdict = Judge([JobRunStatus.Failed, JobRunStatus.Succeeded], failuresInARow: 1, open: false);
 
-        Assert.Equal(new JobFailedVerdict(AlertSeverity.Caution, 1), verdict);
+        Assert.Equal(new JobFailedVerdict(AlertSeverity.Warning, 1), verdict);
     }
 
     [Fact]
@@ -27,18 +27,18 @@ public class JobFailedRuleTests
     [Theory]
     [InlineData(new[] { JobRunStatus.Failed }, null)]
     [InlineData(new[] { JobRunStatus.Failed, JobRunStatus.Succeeded, JobRunStatus.Failed }, null)]
-    [InlineData(new[] { JobRunStatus.Failed, JobRunStatus.Failed, JobRunStatus.Succeeded }, AlertSeverity.Caution)]
+    [InlineData(new[] { JobRunStatus.Failed, JobRunStatus.Failed, JobRunStatus.Succeeded }, AlertSeverity.Warning)]
     public void Judge_TwoFailuresInARowAsked_OpensOnlyOnTwo(JobRunStatus[] latest, AlertSeverity? expected)
     {
         Assert.Equal(expected, Judge(latest, failuresInARow: 2, open: false)!.Severity);
     }
 
     [Fact]
-    public void Judge_OpenAlertAndNewestStillFailed_KeepsTheCautionWithFewerInARow()
+    public void Judge_OpenAlertAndNewestStillFailed_KeepsTheWarningWithFewerInARow()
     {
         var verdict = Judge([JobRunStatus.Failed, JobRunStatus.Succeeded], failuresInARow: 3, open: true);
 
-        Assert.Equal(new JobFailedVerdict(AlertSeverity.Caution, 1), verdict);
+        Assert.Equal(new JobFailedVerdict(AlertSeverity.Warning, 1), verdict);
     }
 
     [Fact]

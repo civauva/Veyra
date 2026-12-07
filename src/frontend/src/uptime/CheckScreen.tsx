@@ -336,8 +336,8 @@ export function CheckScreen() {
                   <header>
                     <h2>Certificate</h2>
                     <HelpTip label="Certificate">
-                      When the server&apos;s certificate expires. The Certificate expiry rule raises a caution 14 days
-                      before and a warning 3 days before.
+                      When the server&apos;s certificate expires. The Certificate expiry rule gives advice 30 days
+                      before, raises a warning 14 days before, and a critical alert 3 days before.
                     </HelpTip>
                   </header>
                   <p className="up-figure-value">{certificate.text}</p>

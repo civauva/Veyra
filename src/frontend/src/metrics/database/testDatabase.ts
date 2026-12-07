@@ -748,7 +748,7 @@ export const permissionsMissingJobSteps: PermissionsView = {
     "GRANT SELECT ON dbo.sysjobsteps TO [veyra_monitor];\nGO",
 };
 
-/** The open caution on sql-prod-01 of VEY-62: shop has had no full backup for 31 hours. */
+/** The open warning on sql-prod-01 of VEY-62: shop has had no full backup for 31 hours. */
 export const sqlProdBackupAlert: AlertListItem = {
   id: "0193a2b4-0000-7000-8000-000000000077",
   rule: "db-backup-age",
@@ -760,8 +760,8 @@ export const sqlProdBackupAlert: AlertListItem = {
     part: "shop",
     id: "database:production/microsoft.sql_server sql-prod-01",
   },
-  severity: "Caution",
-  worst: "Caution",
+  severity: "Warning",
+  worst: "Warning",
   value: 31 * 3600,
   peak: 31 * 3600,
   peakAt: null,
@@ -773,15 +773,15 @@ export const sqlProdBackupAlert: AlertListItem = {
   area: "databases",
 };
 
-/** The open warning on sql-prod-01 of VEY-62: session 73 has held up others for seven minutes. */
+/** The open critical alert on sql-prod-01 of VEY-62: session 73 has held up others for seven minutes. */
 export const sqlProdHeadBlockerAlert: AlertListItem = {
   ...sqlProdBackupAlert,
   id: "0193a2b4-0000-7000-8000-000000000078",
   rule: "db-head-blocker",
   area: "blocking",
   block: { ...sqlProdBackupAlert.block, part: null },
-  severity: "Warning",
-  worst: "Warning",
+  severity: "Critical",
+  worst: "Critical",
   value: 420,
   peak: 420,
   threshold: 300,

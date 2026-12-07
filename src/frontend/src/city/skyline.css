@@ -53,11 +53,11 @@
   fill: var(--city-calm, color-mix(in srgb, var(--fg) 24%, var(--bg)));
 }
 
-.skyline-building.warning .skyline-body {
+.skyline-building.critical .skyline-body {
   fill: var(--city-fire, var(--error-fg));
 }
 
-.skyline-building.caution .skyline-body {
+.skyline-building.warning .skyline-body {
   fill: var(--city-glow, var(--warning-fg));
 }
 
@@ -75,11 +75,11 @@
   fill: var(--accent);
 }
 
-.skyline-building.caution .skyline-beacon {
+.skyline-building.warning .skyline-beacon {
   fill: var(--warning-fg);
 }
 
-.skyline-building.warning .skyline-beacon {
+.skyline-building.critical .skyline-beacon {
   fill: var(--error-fg);
 }
 

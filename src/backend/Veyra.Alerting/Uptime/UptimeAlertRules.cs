@@ -4,8 +4,8 @@ using Veyra.Core.Uptime;
 namespace Veyra.Alerting.Uptime;
 
 /// <summary>
-/// The two rules over uptime checks (ADR 0049): a check that is down is a warning; an HTTPS certificate that expires
-/// soon is a caution, and a warning when it is close or past.
+/// The two rules over uptime checks (ADR 0049): a check that is down is critical; an HTTPS certificate that expires
+/// within a month is advice, within two weeks a warning, and critical when it is close or past (ADR 0061).
 /// </summary>
 internal static class UptimeAlertRules
 {
@@ -17,12 +17,12 @@ internal static class UptimeAlertRules
 
     /// <summary>The severity of a check's down alert.</summary>
     /// <param name="check">The check.</param>
-    /// <returns>A warning while it is down; none otherwise, which resolves an open alert.</returns>
+    /// <returns>A critical alert while it is down; none otherwise, which resolves an open alert.</returns>
     public static AlertSeverity? Down(CheckHealth check)
     {
         ArgumentNullException.ThrowIfNull(check);
 
-        return check.State == UptimeState.Down ? AlertSeverity.Warning : null;
+        return check.State == UptimeState.Down ? AlertSeverity.Critical : null;
     }
 
     /// <summary>How long a check has been down.</summary>
@@ -56,7 +56,9 @@ internal static class UptimeAlertRules
     /// <summary>The severity of a certificate alert.</summary>
     /// <param name="daysLeft">The days left, from <see cref="DaysLeft"/>.</param>
     /// <param name="options">The rule's levels.</param>
-    /// <returns>A warning or a caution within their days; none beyond, which resolves an open alert.</returns>
+    /// <returns>
+    /// Critical, a warning, or advice within their days; none beyond, which resolves an open alert.
+    /// </returns>
     public static AlertSeverity? Certificate(double? daysLeft, CertificateExpiryOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -64,8 +66,9 @@ internal static class UptimeAlertRules
         return daysLeft switch
         {
             null => null,
+            var days when days <= options.CriticalDays => AlertSeverity.Critical,
             var days when days <= options.WarningDays => AlertSeverity.Warning,
-            var days when days <= options.CautionDays => AlertSeverity.Caution,
+            var days when days <= options.AdviceDays => AlertSeverity.Advice,
             _ => null,
         };
     }

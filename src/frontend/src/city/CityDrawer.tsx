@@ -178,7 +178,7 @@ function stateWord(building: CityBuilding, node: TopologyNode | null): string {
     return "Not seen";
   }
 
-  return node.state === "warning" ? "On fire" : node.state === "caution" ? "Glowing" : "Calm";
+  return node.state === "critical" ? "On fire" : node.state === "warning" ? "Glowing" : "Calm";
 }
 
 /** Milliseconds in short words. */

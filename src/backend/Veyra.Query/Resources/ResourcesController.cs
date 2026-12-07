@@ -62,7 +62,7 @@ public sealed class ResourcesController : ControllerBase
     /// <param name="from">The start of the window, in ISO 8601 UTC, instead of a range.</param>
     /// <param name="to">The end of the window, in ISO 8601 UTC; now when omitted.</param>
     /// <param name="health">
-    /// <c>ok</c>, <c>caution</c>, <c>warning</c>, <c>unknown</c>, or <c>silent</c>; repeat it or separate with commas
+    /// <c>ok</c>, <c>warning</c>, <c>critical</c>, <c>unknown</c>, or <c>silent</c>; repeat it or separate with commas
     /// for several. Every service when omitted.
     /// </param>
     /// <param name="host">Only services that run on this host, from <c>host.name</c> on their resources.</param>
@@ -252,7 +252,7 @@ public sealed class ResourcesController : ControllerBase
         if (ResourceHealthFilter.Parse(health) is not { } chips)
         {
             return Problem(
-                title: "The health must be ok, caution, warning, unknown, or silent.",
+                title: "The health must be ok, warning, critical, unknown, or silent.",
                 statusCode: StatusCodes.Status400BadRequest);
         }
 

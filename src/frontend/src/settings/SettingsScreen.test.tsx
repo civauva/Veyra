@@ -54,7 +54,7 @@ const admin = {
 const quietReview: SettingsReview = {
   problems: [],
   notes: [],
-  changes: [{ key: "Veyra:Alerting:Latency:WarningSeconds", from: "2", to: "1.5" }],
+  changes: [{ key: "Veyra:Alerting:Latency:CriticalSeconds", from: "2", to: "1.5" }],
   confirmationRequired: false,
 };
 
@@ -99,7 +99,7 @@ describe("SettingsScreen", () => {
     renderAt("/settings?section=Rules");
 
     expect(await screen.findByRole("textbox", { name: /Check the rules every/ })).toBeVisible();
-    expect(screen.queryByRole("textbox", { name: "Error rate, Caution from" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Error rate, Warning from" })).not.toBeInTheDocument();
     expect(api.settingsListing).toHaveBeenLastCalledWith(
       { search: "", section: "Rules", view: "simple" },
       expect.any(AbortSignal),
@@ -133,7 +133,7 @@ describe("SettingsScreen", () => {
   it("starts in the Simple view, which leaves out advanced settings and sections", async () => {
     renderAt("/settings?section=Rules");
 
-    expect(await screen.findByRole("textbox", { name: "Error rate, Caution from" })).toBeVisible();
+    expect(await screen.findByRole("textbox", { name: "Error rate, Warning from" })).toBeVisible();
     expect(screen.queryByRole("textbox", { name: /Check the rules every/ })).not.toBeInTheDocument();
     const sections = screen.getByRole("navigation", { name: "Settings sections" });
     expect(within(sections).queryByRole("link", { name: /Ingestion/ })).not.toBeInTheDocument();
@@ -185,6 +185,7 @@ describe("SettingsScreen", () => {
         .map((link) => link.textContent),
     ).toEqual([
       expect.stringContaining("Data and retention"),
+      expect.stringContaining("Indexed properties"),
       expect.stringContaining("Look and feel"),
       expect.stringContaining("Alert rules"),
       expect.stringContaining("Database monitoring"),
@@ -217,7 +218,7 @@ describe("SettingsScreen", () => {
     localStorage.setItem("veyra.view", "advanced");
     renderAt("/settings?section=Rules");
 
-    expect(await screen.findByRole("textbox", { name: "Error rate, Caution from" })).toHaveValue("1");
+    expect(await screen.findByRole("textbox", { name: "Error rate, Warning from" })).toHaveValue("1");
     expect(screen.getByRole("switch", { name: "Error rate, On" })).toBeChecked();
     const trail = screen.getByRole("navigation", { name: "Where you are" });
     expect(within(trail).getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
@@ -227,29 +228,29 @@ describe("SettingsScreen", () => {
     expect(screen.getByRole("textbox", { name: /Check the rules every/ })).toHaveValue("30");
     const latency = screen.getByRole("region", { name: "Latency" });
     expect(within(latency).getByText(/Saved by Lena Adler/)).toBeVisible();
-    expect(within(latency).getByRole("button", { name: "Reset Warning from to 3 s" })).toBeVisible();
+    expect(within(latency).getByRole("button", { name: "Reset Critical from to 3 s" })).toBeVisible();
   });
 
   it("collects a change, reviews it, and saves it in configuration form", async () => {
     const user = userEvent.setup();
     renderAt("/settings?section=Rules");
 
-    const field = await screen.findByRole("textbox", { name: "Error rate, Caution from" });
+    const field = await screen.findByRole("textbox", { name: "Error rate, Warning from" });
     await user.clear(field);
     await user.type(field, "2");
 
     const bar = screen.getByRole("region", { name: "Unsaved changes" });
     expect(within(bar).getByText("1 unsaved change")).toBeVisible();
-    expect(within(bar).getByText("Error rate, Caution from: 1 % to 2 %")).toBeVisible();
+    expect(within(bar).getByText("Error rate, Warning from: 1 % to 2 %")).toBeVisible();
 
     vi.mocked(api.reviewSettings).mockResolvedValue({
       ...quietReview,
-      changes: [{ key: "Veyra:Alerting:ErrorRate:CautionRatio", from: "0.01", to: "0.02" }],
+      changes: [{ key: "Veyra:Alerting:ErrorRate:WarningRatio", from: "0.01", to: "0.02" }],
     });
     await user.click(within(bar).getByRole("button", { name: "Review and save" }));
 
     expect(api.reviewSettings).toHaveBeenCalledWith(7, [
-      { key: "Veyra:Alerting:ErrorRate:CautionRatio", value: "0.02" },
+      { key: "Veyra:Alerting:ErrorRate:WarningRatio", value: "0.02" },
     ]);
     const dialog = await screen.findByRole("dialog", { name: "Review 1 change" });
     expect(within(dialog).getByText("1 % → 2 %")).toBeVisible();
@@ -257,7 +258,7 @@ describe("SettingsScreen", () => {
 
     expect(api.saveSettings).toHaveBeenCalledWith(
       7,
-      [{ key: "Veyra:Alerting:ErrorRate:CautionRatio", value: "0.02" }],
+      [{ key: "Veyra:Alerting:ErrorRate:WarningRatio", value: "0.02" }],
       false,
       null,
     );
@@ -303,14 +304,14 @@ describe("SettingsScreen", () => {
   it("shows a problem from the review next to its field and keeps the change", async () => {
     const user = userEvent.setup();
     renderAt("/settings?section=Rules");
-    const field = await screen.findByRole("textbox", { name: "Error rate, Caution from" });
+    const field = await screen.findByRole("textbox", { name: "Error rate, Warning from" });
     await user.clear(field);
     await user.type(field, "20");
     vi.mocked(api.reviewSettings).mockResolvedValue({
       problems: [
         {
-          key: "Veyra:Alerting:ErrorRate:WarningRatio",
-          message: "Veyra:Alerting:ErrorRate:WarningRatio must not be below the caution level.",
+          key: "Veyra:Alerting:ErrorRate:CriticalRatio",
+          message: "Veyra:Alerting:ErrorRate:CriticalRatio must not be below the warning level.",
         },
       ],
       notes: [],
@@ -320,9 +321,9 @@ describe("SettingsScreen", () => {
 
     await user.click(screen.getByRole("button", { name: "Review and save" }));
 
-    const warning = screen.getByRole("textbox", { name: "Error rate, Warning from" });
-    expect(await screen.findByText("Must not be below the caution level.")).toBeVisible();
-    expect(warning).toHaveAttribute("aria-invalid", "true");
+    const critical = screen.getByRole("textbox", { name: "Error rate, Critical from" });
+    expect(await screen.findByText("Must not be below the warning level.")).toBeVisible();
+    expect(critical).toHaveAttribute("aria-invalid", "true");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(field).toHaveValue("20");
   });
@@ -356,10 +357,12 @@ describe("SettingsScreen", () => {
     const user = userEvent.setup();
     renderAt("/settings?section=Rules");
 
-    await user.click(await screen.findByRole("button", { name: "Reset Warning from to 3 s" }));
+    await user.click(await screen.findByRole("button", { name: "Reset Critical from to 3 s" }));
     await user.click(screen.getByRole("button", { name: "Review and save" }));
 
-    expect(api.reviewSettings).toHaveBeenCalledWith(7, [{ key: "Veyra:Alerting:Latency:WarningSeconds", value: null }]);
+    expect(api.reviewSettings).toHaveBeenCalledWith(7, [
+      { key: "Veyra:Alerting:Latency:CriticalSeconds", value: null },
+    ]);
   });
 
   it("lists the history and reverts a change", async () => {
@@ -373,7 +376,7 @@ describe("SettingsScreen", () => {
     expect(within(history).getByText("3 s → 2 s")).toBeVisible();
     expect(within(history).getByText("Changed, hidden")).toBeVisible();
     expect(within(history).getByText(/From veyra-settings-staging.json/)).toBeVisible();
-    await user.click(within(history).getByRole("button", { name: "Revert Warning from" }));
+    await user.click(within(history).getByRole("button", { name: "Revert Critical from" }));
     expect(api.revertSetting).toHaveBeenCalledWith(12, 7, false);
   });
 
@@ -394,7 +397,7 @@ describe("SettingsScreen", () => {
   it("says when someone else saved first, and loads the latest values", async () => {
     const user = userEvent.setup();
     renderAt("/settings?section=Rules");
-    const field = await screen.findByRole("textbox", { name: "Error rate, Caution from" });
+    const field = await screen.findByRole("textbox", { name: "Error rate, Warning from" });
     await user.clear(field);
     await user.type(field, "2");
     await user.click(screen.getByRole("button", { name: "Review and save" }));
@@ -447,13 +450,13 @@ describe("SettingsScreen", () => {
       vi.mocked(api.currentSession).mockResolvedValue(viewer);
       renderAt("/settings?section=Rules");
 
-      const field = await screen.findByRole("textbox", { name: "Error rate, Caution from" });
+      const field = await screen.findByRole("textbox", { name: "Error rate, Warning from" });
       expect(field).toHaveValue("1");
       expect(field).toBeDisabled();
       expect(screen.getByRole("note")).toHaveTextContent("Only Admins change these settings.");
       expect(screen.getByRole("switch", { name: "Error rate, On" })).toBeChecked();
       expect(screen.getByRole("switch", { name: "Error rate, On" })).toBeDisabled();
-      expect(screen.getByRole("button", { name: "Reset Warning from to 3 s" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Reset Critical from to 3 s" })).toBeDisabled();
       expect(screen.queryByRole("button", { name: "Export" })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Import" })).not.toBeInTheDocument();
       // Reading the history changes nothing, so it stays.

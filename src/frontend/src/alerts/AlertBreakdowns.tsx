@@ -255,8 +255,8 @@ export function ContextLogTable({ context }: ContextPartProps) {
 
 /** How each health of a block is said and drawn. */
 const healthWords = {
-  warning: { words: "Warning", tone: "bad" },
-  caution: { words: "Caution", tone: "warn" },
+  critical: { words: "Critical", tone: "bad" },
+  warning: { words: "Warning", tone: "warn" },
   silent: { words: "Silent", tone: "off" },
   ok: { words: "Healthy", tone: "ok" },
 } as const;

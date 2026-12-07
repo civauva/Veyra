@@ -25,22 +25,32 @@ internal static class NotificationMessages
     /// <param name="incident">
     /// The incident the alert belongs to, by its ID and number, so the message links it (ADR 0026); null for none.
     /// </param>
+    /// <param name="firstNotice">
+    /// Whether this is the first the channels hear of the alert, as when it climbs from advice, which is never sent
+    /// (ADR 0061): the message then says what opened, as for an alert that opens at its level.
+    /// </param>
     /// <returns>The message.</returns>
     public static NotificationMessage For(
         AlertEvent alertEvent,
         AlertState alert,
         Uri? publicUrl,
-        (Guid Id, long Number)? incident = null)
+        (Guid Id, long Number)? incident = null,
+        bool firstNotice = false)
     {
         ArgumentNullException.ThrowIfNull(alertEvent);
         ArgumentNullException.ThrowIfNull(alert);
 
         var where = alert.Environment is null ? string.Empty : $" ({alert.Environment})";
-        var severity = SeverityName(alertEvent.Severity);
+
+        // Advice is never sent, but an alert that eased to advice resolves at advice; its channels heard of it as a
+        // warning at least, and the document's severity is warning or critical (ADR 0061).
+        var severity = SeverityName(
+            alertEvent.Severity < AlertSeverity.Warning ? AlertSeverity.Warning : alertEvent.Severity);
         var state = $"{Headline(alert, alertEvent.Value)}{where}";
         var lasted = Duration(alertEvent.At - alert.OpenedAt);
 
-        var (name, text) = alertEvent.Kind switch
+        var kind = firstNotice && alertEvent.Kind == AlertEventKind.Escalated ? AlertEventKind.Opened : alertEvent.Kind;
+        var (name, text) = kind switch
         {
             AlertEventKind.Opened => ("opened", $"{Capitalise(severity)}: {state}"),
             AlertEventKind.Escalated => ("escalated", $"Now {severity}: {state}"),
@@ -245,7 +255,7 @@ internal static class NotificationMessages
             : $"The certificate of {alert.Subject.Name} expires in {Days(value)}",
         AlertRules.NPlusOne =>
             $"{alert.Subject.Name} runs one query {Count(value, "time")} in a request: {alert.Subject.Part}",
-        AlertRules.NewIssue => alert.Severity == AlertSeverity.Warning
+        AlertRules.NewIssue => value >= 2
             ? $"{alert.Subject.Name}: issue {alert.Subject.Part} came back after it was resolved"
             : $"{alert.Subject.Name}: a new issue, {alert.Subject.Part}",
         AlertRules.JobFailed => $"{alert.Subject.Name}: job {alert.Subject.Part} failed",
@@ -430,8 +440,13 @@ internal static class NotificationMessages
             ? (seconds * 1000).ToString("0", CultureInfo.InvariantCulture) + " ms"
             : seconds.ToString("0.#", CultureInfo.InvariantCulture) + " s";
 
-    private static string SeverityName(AlertSeverity severity) =>
-        severity == AlertSeverity.Warning ? "warning" : "caution";
+    // The level as receivers read it (ADR 0061). Advice is never sent, but a test may still word it.
+    private static string SeverityName(AlertSeverity severity) => severity switch
+    {
+        AlertSeverity.Critical => "critical",
+        AlertSeverity.Warning => "warning",
+        _ => throw new ArgumentOutOfRangeException(nameof(severity), severity, "Not an alert level."),
+    };
 
     private static string Capitalise(string word) => char.ToUpperInvariant(word[0]) + word[1..];
 

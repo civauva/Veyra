@@ -32,8 +32,9 @@ internal static class DiskFillingRule
         return Thresholds.Falling(
             days,
             current,
-            options.CautionDays,
+            options.AdviceDays,
             options.WarningDays,
+            options.CriticalDays,
             threshold => threshold * options.ClearFactor);
     }
 
@@ -42,5 +43,10 @@ internal static class DiskFillingRule
     /// <param name="options">The thresholds.</param>
     /// <returns>The threshold.</returns>
     public static double ThresholdFor(AlertSeverity severity, DiskFillingOptions options) =>
-        severity == AlertSeverity.Warning ? options.WarningDays : options.CautionDays;
+        severity switch
+        {
+            AlertSeverity.Critical => options.CriticalDays,
+            AlertSeverity.Warning => options.WarningDays,
+            _ => options.AdviceDays,
+        };
 }

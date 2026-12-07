@@ -138,10 +138,10 @@ internal sealed class ChannelService(
             throw new AlertingValidationException($"Give the channel a name of 1 to {_maxNameLength} characters.");
         }
 
-        if (!input.SendWarning && !input.SendCaution)
+        if (!input.SendCritical && !input.SendWarning)
         {
             throw new AlertingValidationException(
-                "Choose warning, caution, or both: otherwise the channel hears nothing.");
+                "Choose critical, warning, or both: otherwise the channel hears nothing.");
         }
 
         if (input.SendDigest && input.Kind != ChannelKind.Email)
@@ -154,8 +154,8 @@ internal sealed class ChannelService(
             Name: name,
             Kind: input.Kind,
             Enabled: input.Enabled,
+            SendCritical: input.SendCritical,
             SendWarning: input.SendWarning,
-            SendCaution: input.SendCaution,
             SendResolved: input.SendResolved,
             WebhookUrlProtected: null,
             WebhookUrlHint: null,

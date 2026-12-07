@@ -124,7 +124,7 @@ public class WordSearchTests(PostgresFixture postgres)
         // As an installation upgrading from ADR 0015: two days of records under the old word index.
         await using var database = await postgres.CreateMigratedDatabaseAsync(new MigrationsUpTo(4));
         var partitions = new LogPartitions(database, TimeProvider.System, NullLogger<LogPartitions>.Instance);
-        await partitions.EnsureAsync(_day, default);
+        await EnsureDaysAsBeforeAsync(database, _day);
         await WriteAsBeforeAsync(database, _day.AddDays(-1).AddHours(5), "card declined");
         await WriteAsBeforeAsync(database, _day.AddHours(5), "card declined");
 
@@ -221,6 +221,23 @@ public class WordSearchTests(PostgresFixture postgres)
         SpanId: null,
         Attributes: new Dictionary<string, string>(),
         ResourceAttributes: new Dictionary<string, string>());
+
+    /// <summary>
+    /// Creates the days around a time as Veyra did before the word index by hour, for the tables of that schema only:
+    /// today's partitions include tables that came later.
+    /// </summary>
+    private static async Task EnsureDaysAsBeforeAsync(NpgsqlDataSource database, DateTimeOffset now)
+    {
+        var today = DateOnly.FromDateTime(now.UtcDateTime);
+
+        for (var offset = -1; offset <= 2; offset++)
+        {
+            foreach (var table in new[] { "log_record", "log_count_minute", "log_count_hour" })
+            {
+                await DailyPartitions.EnsureDayAsync(database, table, today.AddDays(offset), default);
+            }
+        }
+    }
 
     /// <summary>
     /// Writes one record and its counts as Veyra did before the word index by hour, with the columns of that schema

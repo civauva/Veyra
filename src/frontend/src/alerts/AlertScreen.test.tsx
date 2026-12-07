@@ -15,8 +15,8 @@ import {
   openIntegrity,
   openMemoryLow,
   openSevereError,
-  openWarning,
-  resolvedCaution,
+  openCritical,
+  resolvedWarning,
   resolvedLatency,
 } from "./testAlerts";
 
@@ -73,27 +73,27 @@ beforeEach(() => {
 
 describe("AlertScreen", () => {
   it("tells what the alert says, when it crossed each threshold, and paints the storm", async () => {
-    vi.mocked(api.alert).mockResolvedValue(openWarning);
+    vi.mocked(api.alert).mockResolvedValue(openCritical);
 
-    const { container } = renderAt(`/alerts/${openWarning.id}`);
+    const { container } = renderAt(`/alerts/${openCritical.id}`);
 
     expect(
       await screen.findByRole("heading", { level: 1, name: "payments-gateway logs 21.6% errors" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Open for 36 min · warning")).toBeVisible();
+    expect(screen.getByText("Open for 36 min · critical")).toBeVisible();
     expect(screen.getByText(/went above 1% at 06:58 and above 5% at 07:01/)).toBeVisible();
     await waitFor(() => expect(container.querySelector(".shell")).toHaveClass("scene-storm"));
     // The chart covers the shell's range, the last 24 hours by default (ADR 0022).
     expect(vi.mocked(api.alert)).toHaveBeenCalledWith(
-      openWarning.id,
+      openCritical.id,
       { from: expect.any(String), to: expect.any(String) },
       expect.any(AbortSignal),
     );
   });
 
   it("links a service's alert to its failing or slow traces of the alert's window", async () => {
-    vi.mocked(api.alert).mockResolvedValue(openWarning);
-    const { unmount } = renderAt(`/alerts/${openWarning.id}`);
+    vi.mocked(api.alert).mockResolvedValue(openCritical);
+    const { unmount } = renderAt(`/alerts/${openCritical.id}`);
 
     // Ten minutes before it opened to five after its last check, as the trace list writes a picked window.
     expect(await screen.findByRole("link", { name: "Its failed traces" })).toHaveAttribute(
@@ -112,9 +112,9 @@ describe("AlertScreen", () => {
   });
 
   it("shows the five facts with the channels that were told", async () => {
-    vi.mocked(api.alert).mockResolvedValue(openWarning);
+    vi.mocked(api.alert).mockResolvedValue(openCritical);
 
-    renderAt(`/alerts/${openWarning.id}`);
+    renderAt(`/alerts/${openCritical.id}`);
 
     const peak = (await screen.findByText("Peak")).closest("div");
     expect(peak).toHaveTextContent("24.1%at 07:12");
@@ -123,16 +123,16 @@ describe("AlertScreen", () => {
   });
 
   it("lists every change with its messages, and why a failing one has not gone through", async () => {
-    vi.mocked(api.alert).mockResolvedValue(openWarning);
+    vi.mocked(api.alert).mockResolvedValue(openCritical);
 
-    renderAt(`/alerts/${openWarning.id}`);
+    renderAt(`/alerts/${openCritical.id}`);
 
     const timeline = await screen.findByRole("region", { name: "Timeline" });
     const rows = within(timeline).getAllByRole("listitem");
     expect(rows.map((row) => row.textContent)).toEqual([
-      "06:58Opened as caution1.8% errors",
+      "06:58Opened as warning1.8% errors",
       "06:58Webhook #ops-alertsFirst trydelivered · 204",
-      "07:01Rose to warning6.2% errors",
+      "07:01Rose to critical6.2% errors",
       "07:01Webhook #ops-alertsFirst trydelivered · 204",
       "07:01Email On-callFirst trysent",
       "07:04Webhook Incident botTry 3 failed: Timed out after 10 s. Next try 07:12.retrying",
@@ -140,24 +140,24 @@ describe("AlertScreen", () => {
   });
 
   it("draws the chart with a summary for screen readers", async () => {
-    vi.mocked(api.alert).mockResolvedValue(openWarning);
+    vi.mocked(api.alert).mockResolvedValue(openCritical);
 
-    renderAt(`/alerts/${openWarning.id}`);
+    renderAt(`/alerts/${openCritical.id}`);
 
     const chart = await screen.findByRole("application", {
       name: "Error rate: use the arrow keys to read each moment",
     });
     // The summary screen readers hear names the levels and the time the alert has been open.
     expect(chart.querySelector("svg")?.getAttribute("aria-label")).toMatch(
-      /^Error rate: error rate .*, warning 5%, caution 1%\. Since the alert opened from 06:58 to .*\.$/,
+      /^Error rate: error rate .*, critical 5%, warning 1%\. Since the alert opened from 06:58 to .*\.$/,
     );
     expect(chart.querySelector(".ins-shade")).not.toBeNull();
   });
 
   it("leads each of the most frequent errors to its records in Explore", async () => {
-    vi.mocked(api.alert).mockResolvedValue(openWarning);
+    vi.mocked(api.alert).mockResolvedValue(openCritical);
 
-    renderAt(`/alerts/${openWarning.id}`);
+    renderAt(`/alerts/${openCritical.id}`);
 
     const top = await screen.findByRole("region", { name: "Most frequent errors since 06:53" });
     expect(within(top).getAllByRole("listitem")).toHaveLength(5);
@@ -174,12 +174,12 @@ describe("AlertScreen", () => {
   });
 
   it("paints clear skies for a resolved alert and says how long it lasted", async () => {
-    vi.mocked(api.alert).mockResolvedValue(resolvedCaution);
+    vi.mocked(api.alert).mockResolvedValue(resolvedWarning);
 
-    const { container } = renderAt(`/alerts/${resolvedCaution.id}`);
+    const { container } = renderAt(`/alerts/${resolvedWarning.id}`);
 
     expect(await screen.findByRole("heading", { level: 1, name: "orders-api is back to 0.4% errors" })).toBeVisible();
-    expect(screen.getByText("Resolved · was caution · lasted 14 min")).toBeVisible();
+    expect(screen.getByText("Resolved · was warning · lasted 14 min")).toBeVisible();
     expect(screen.getByText("Lasted").closest("div")).toHaveTextContent("14 min03:10–03:24 UTC");
     await waitFor(() => expect(container.querySelector(".shell")).toHaveClass("scene-clear"));
     expect(screen.getByText(/No channel was told about this alert/)).toBeVisible();
@@ -197,9 +197,9 @@ describe("AlertScreen", () => {
   });
 
   it("says where the alert is in the bar above it, with the view toggle at the bar's end", async () => {
-    vi.mocked(api.alert).mockResolvedValue(openWarning);
+    vi.mocked(api.alert).mockResolvedValue(openCritical);
 
-    renderAt(`/alerts/${openWarning.id}`);
+    renderAt(`/alerts/${openCritical.id}`);
 
     await screen.findByRole("heading", { level: 1, name: "payments-gateway logs 21.6% errors" });
     const trail = screen.getByRole("navigation", { name: "Where you are" });
@@ -211,7 +211,7 @@ describe("AlertScreen", () => {
 
   it("is reached from Needs you on the home", async () => {
     vi.mocked(api.home).mockResolvedValue(stormSnapshot);
-    vi.mocked(api.alert).mockResolvedValue(openWarning);
+    vi.mocked(api.alert).mockResolvedValue(openCritical);
     const user = userEvent.setup();
 
     renderAt("/");
@@ -224,9 +224,9 @@ describe("AlertScreen", () => {
 
   it("keeps to the headline, the facts, and the chart in the Simple view", async () => {
     localStorage.setItem("veyra.view", "simple");
-    vi.mocked(api.alert).mockResolvedValue(openWarning);
+    vi.mocked(api.alert).mockResolvedValue(openCritical);
 
-    renderAt(`/alerts/${openWarning.id}`);
+    renderAt(`/alerts/${openCritical.id}`);
 
     expect(await screen.findByText("Peak")).toBeVisible();
     expect(screen.queryByRole("region", { name: "Timeline" })).not.toBeInTheDocument();
@@ -255,9 +255,9 @@ describe("AlertScreen guidance and help (VEY-60)", () => {
 
   it("says how to fix it in the Simple view too", async () => {
     localStorage.setItem("veyra.view", "simple");
-    vi.mocked(api.alert).mockResolvedValue(openWarning);
+    vi.mocked(api.alert).mockResolvedValue(openCritical);
 
-    renderAt(`/alerts/${openWarning.id}`);
+    renderAt(`/alerts/${openCritical.id}`);
 
     const guide = await screen.findByRole("region", { name: "What it means and how to fix it" });
     expect(within(guide).getByText(/payments-gateway logs a large share of errors/)).toBeVisible();
@@ -283,7 +283,7 @@ describe("AlertScreen guidance and help (VEY-60)", () => {
     ]);
 
     await user.click(screen.getByRole("button", { name: "What Threshold means" }));
-    expect(screen.getByRole("tooltip")).toHaveTextContent(/warning at 15 d/i);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(/critical at 15 d/i);
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
 
@@ -295,9 +295,9 @@ describe("AlertScreen guidance and help (VEY-60)", () => {
 
   it("explains the chart and the panels below the facts", async () => {
     const user = userEvent.setup();
-    vi.mocked(api.alert).mockResolvedValue(openWarning);
+    vi.mocked(api.alert).mockResolvedValue(openCritical);
 
-    renderAt(`/alerts/${openWarning.id}`);
+    renderAt(`/alerts/${openCritical.id}`);
 
     expect(await screen.findByRole("button", { name: "What Error rate means" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "What Most frequent errors means" })).toBeInTheDocument();
@@ -314,7 +314,7 @@ describe("AlertScreen guidance and help (VEY-60)", () => {
 
     renderAt(`/alerts/${openIntegrity.id}`);
 
-    expect(await screen.findByText(/^Open for 8 d \d+ h · warning$/)).toBeVisible();
+    expect(await screen.findByText(/^Open for 8 d \d+ h · critical$/)).toBeVisible();
     expect(
       screen.getByText("It crossed 8 d on Nov 17 at 02:05 and 15 d on Nov 24 at 02:01, in the local environment."),
     ).toBeVisible();

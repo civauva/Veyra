@@ -1,7 +1,7 @@
 import type { KeyboardEvent, PointerEvent, ReactNode } from "react";
 
-import type { TopologyEdge, TopologyNode } from "../api/types";
-import { criticalityWord, fitName, nodeSentence, textWidth, type FigureTone } from "./topologyFormat";
+import type { AlertSeverity, TopologyEdge, TopologyNode } from "../api/types";
+import { criticalityWord, fitName, levelClass, nodeSentence, textWidth, type FigureTone } from "./topologyFormat";
 import type { Box, PlacedEdge, PlacedFrame } from "./topologyLayout";
 
 /** The small line pictures of the map, on a 16 by 16 grid, as the approved mockups draw them. */
@@ -501,7 +501,7 @@ export interface FrameBoxProps {
   /** Selects the system from its frame's heading, in edit mode. */
   onSelectSystem?: (id: string) => void;
   /** Its group's health in words, such as "1 on fire · 2 glowing" (ADR 0052), and whether any burns; null when calm. */
-  health?: { words: string; warning: boolean } | null;
+  health?: { words: string; critical: boolean } | null;
 }
 
 /**
@@ -527,7 +527,7 @@ export function FrameBox({ frame, onSelect, selected = false, onSelectSystem, he
         {frame.label}
         {frame.sub && <tspan className="topo-frame-sub">{` ${frame.sub}`}</tspan>}
         {health && (
-          <tspan className={`topo-frame-health ${health.warning ? "warning" : "caution"}`}>{healthWords}</tspan>
+          <tspan className={`topo-frame-health ${health.critical ? "critical" : "warning"}`}>{healthWords}</tspan>
         )}
       </text>
       {critical && (
@@ -625,7 +625,7 @@ export interface NodeCardProps {
   /** Whether it is the new block the open dialog would add, which no edge named before. */
   fresh?: boolean;
   /** The number of its worst open alert, as Needs you and the bell count them (ADR 0052), or null. */
-  number?: { n: number; warning: boolean } | null;
+  number?: { n: number; severity: AlertSeverity } | null;
   /** Extra content inside the card, below its figures, as the focused block's own figures. */
   children?: ReactNode;
 }
@@ -712,7 +712,7 @@ export function NodeCard({
       </text>
       {children}
       {number && (
-        <g className={`topo-number ${number.warning ? "warning" : "caution"}`} aria-hidden="true">
+        <g className={`topo-number ${levelClass(number.severity)}`} aria-hidden="true">
           <circle cx={x + 2} cy={y + 2} r={9.5} />
           <text x={x + 2} y={y + 6} textAnchor="middle">
             {number.n}

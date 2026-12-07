@@ -90,8 +90,8 @@ export function toggledInput(channel: NotificationChannel, enabled: boolean): Ch
     name: channel.name,
     kind: channel.kind,
     enabled,
+    sendCritical: channel.sendCritical,
     sendWarning: channel.sendWarning,
-    sendCaution: channel.sendCaution,
     sendResolved: channel.sendResolved,
     webhookUrl: null,
     emailRecipients: channel.emailRecipients,
@@ -108,12 +108,13 @@ export function toggledInput(channel: NotificationChannel, enabled: boolean): Ch
 export function samplePayload(publicHost: string): string {
   return JSON.stringify(
     {
+      version: 2,
       event: "escalated",
-      text: "Now warning: payments-gateway logs 6.2% errors (production)",
+      text: "Now critical: payments-gateway logs 6.2% errors (production)",
       alert: {
         id: "0193a2b4-…",
         rule: "error-rate",
-        severity: "warning",
+        severity: "critical",
         service: "payments-gateway",
         environment: "production",
         value: 0.062,

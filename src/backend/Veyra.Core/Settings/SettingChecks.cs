@@ -51,13 +51,13 @@ public static partial class SettingChecks
             .ToList();
     }
 
-    // "Veyra:Test:WarningDays must not be above …" names the key first; other messages name none. A key may end in a
+    // "Veyra:Test:CriticalDays must not be above …" names the key first; other messages name none. A key may end in a
     // rule name with hyphens, such as Veyra:Alerting:Runbooks:error-rate (ADR 0026).
     private static string? KeyOf(string message) => LeadingKey().Match(message) is { Success: true } match
         ? match.Groups["key"].Value
         : null;
 
-    // The binder says "Failed to convert configuration value '…' at 'Veyra:Test:CautionDays' to type …".
+    // The binder says "Failed to convert configuration value '…' at 'Veyra:Test:WarningDays' to type …".
     private static string? UnreadableKey(string section, InvalidOperationException exception) =>
         BinderPath().Match(exception.Message) is { Success: true } match ? match.Groups["key"].Value : section;
 

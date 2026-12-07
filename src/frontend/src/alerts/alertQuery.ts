@@ -1,5 +1,6 @@
-import type { AlertQuery, AlertRule, AlertSummary } from "../api/types";
+import type { AlertQuery, AlertRule, AlertSeverity, AlertSummary } from "../api/types";
 import { formatDuration } from "./alertFormat";
+import { alertLevels } from "./alertLevels";
 import { ruleOrder } from "./ruleWords";
 
 /*
@@ -65,8 +66,16 @@ export function readQuery(params: URLSearchParams): Omit<AlertQuery, "environmen
     state: state === "open" || state === "resolved" ? state : "all",
     rules: params.getAll("rule").filter((rule): rule is AlertRule => (ruleOrder as string[]).includes(rule)),
     text: params.get("q") ?? "",
+    ...severityOf(params.get("severity")),
     ...dayOf(params.get("day")),
   };
+}
+
+/** A picked level from the address, kept only when it is one of the three (ADR 0061). */
+function severityOf(value: string | null): { severity?: AlertSeverity } {
+  const level = alertLevels.find((one) => one === value);
+
+  return level ? { severity: level } : {};
 }
 
 /** A picked day from the address, kept only when it is a calendar day. */
@@ -120,6 +129,10 @@ export function writeQuery(query: Omit<AlertQuery, "environment">): URLSearchPar
 
   if (query.text) {
     params.set("q", query.text);
+  }
+
+  if (query.severity) {
+    params.set("severity", query.severity);
   }
 
   if (query.day) {

@@ -1,3 +1,4 @@
+using Veyra.Core.LogQueries;
 using Veyra.Core.Telemetry;
 
 namespace Veyra.Storage.Logs;
@@ -7,7 +8,16 @@ namespace Veyra.Storage.Logs;
 /// problem through <c>/readyz</c> instead of failing at startup.
 /// </summary>
 internal sealed class UnconfiguredLogStore
-    : ILogWriter, ILogSearch, ILogRates, ILogStorageUsage, IBlockEvents, IExceptionRecords
+    : ILogWriter,
+    ILogSearch,
+    ILogRates,
+    ILogStorageUsage,
+    IBlockEvents,
+    IExceptionRecords,
+    ILogQueryCosts,
+    ILogIndexedProperties,
+    ILogPropertyUses,
+    ILogPropertyCatalog
 {
     /// <summary>Always fails: there is no database to read from.</summary>
     /// <param name="afterId">Ignored.</param>
@@ -81,6 +91,106 @@ internal sealed class UnconfiguredLogStore
     /// <returns>Never completes successfully.</returns>
     /// <exception cref="InvalidOperationException">Always.</exception>
     public Task<LogSummary> SummarizeAsync(LogQuery query, TimeSpan bucketSize, CancellationToken cancellationToken) =>
+        throw new InvalidOperationException(StorageHealthCheck.NotConfiguredMessage);
+
+    /// <summary>Always fails: there is no database to measure a query in.</summary>
+    /// <param name="query">Ignored.</param>
+    /// <param name="use">Ignored.</param>
+    /// <param name="cancellationToken">Ignored.</param>
+    /// <returns>Never returns.</returns>
+    public Task<LogQueryCost> MeasureAsync(LogQuery query, LogQueryUse use, CancellationToken cancellationToken) =>
+        throw new InvalidOperationException(StorageHealthCheck.NotConfiguredMessage);
+
+    /// <summary>Nothing is indexed without a database.</summary>
+    /// <param name="since">Ignored.</param>
+    /// <param name="until">Ignored.</param>
+    /// <returns>No property.</returns>
+    public IReadOnlyDictionary<string, LogPropertyKind> ReadyFor(DateTimeOffset since, DateTimeOffset until) =>
+        new Dictionary<string, LogPropertyKind>(StringComparer.Ordinal);
+
+    /// <summary>Nothing is chosen without a database.</summary>
+    /// <param name="name">The property.</param>
+    /// <param name="since">Ignored.</param>
+    /// <param name="until">Ignored.</param>
+    /// <returns>Not yet searched enough.</returns>
+    public LogPropertyStanding StandingOf(string name, DateTimeOffset since, DateTimeOffset until) =>
+        new(name, LogPropertyState.NotYet, null, 0, 0, 0);
+
+    /// <summary>Always fails: there is no database to read from.</summary>
+    /// <param name="cancellationToken">Ignored.</param>
+    /// <returns>Never returns.</returns>
+    public Task<LogPropertyReadout> ReadAsync(CancellationToken cancellationToken) =>
+        throw new InvalidOperationException(StorageHealthCheck.NotConfiguredMessage);
+
+    /// <summary>Always fails: there is no database to write to.</summary>
+    /// <param name="name">Ignored.</param>
+    /// <param name="kind">Ignored.</param>
+    /// <param name="by">Ignored.</param>
+    /// <param name="cancellationToken">Ignored.</param>
+    /// <returns>Never returns.</returns>
+    public Task<LogPropertyChange> PinAsync(
+        string name,
+        LogPropertyKind kind,
+        string by,
+        CancellationToken cancellationToken) =>
+        throw new InvalidOperationException(StorageHealthCheck.NotConfiguredMessage);
+
+    /// <summary>Always fails: there is no database to write to.</summary>
+    /// <param name="name">Ignored.</param>
+    /// <param name="cancellationToken">Ignored.</param>
+    /// <returns>Never returns.</returns>
+    public Task<bool> UnpinAsync(string name, CancellationToken cancellationToken) =>
+        throw new InvalidOperationException(StorageHealthCheck.NotConfiguredMessage);
+
+    /// <summary>Always fails: there is no database to write to.</summary>
+    /// <param name="name">Ignored.</param>
+    /// <param name="by">Ignored.</param>
+    /// <param name="cancellationToken">Ignored.</param>
+    /// <returns>Never returns.</returns>
+    public Task<bool> ForbidAsync(string name, string by, CancellationToken cancellationToken) =>
+        throw new InvalidOperationException(StorageHealthCheck.NotConfiguredMessage);
+
+    /// <summary>Always fails: there is no database to write to.</summary>
+    /// <param name="name">Ignored.</param>
+    /// <param name="cancellationToken">Ignored.</param>
+    /// <returns>Never returns.</returns>
+    public Task<bool> AllowAsync(string name, CancellationToken cancellationToken) =>
+        throw new InvalidOperationException(StorageHealthCheck.NotConfiguredMessage);
+
+    /// <summary>Nothing is recorded without a database: queries fail before they are measured.</summary>
+    /// <param name="condition">Ignored.</param>
+    /// <param name="checkedRecords">Ignored.</param>
+    /// <param name="refused">Ignored.</param>
+    public void Record(LogQueryNode condition, long checkedRecords, bool refused)
+    {
+    }
+
+    /// <summary>Always fails: there is no database to read from.</summary>
+    /// <param name="window">Ignored.</param>
+    /// <param name="prefix">Ignored.</param>
+    /// <param name="limit">Ignored.</param>
+    /// <param name="cancellationToken">Ignored.</param>
+    /// <returns>Never returns.</returns>
+    public Task<IReadOnlyList<LogSuggestion>> NamesAsync(
+        LogQuery window,
+        string prefix,
+        int limit,
+        CancellationToken cancellationToken) =>
+        throw new InvalidOperationException(StorageHealthCheck.NotConfiguredMessage);
+
+    /// <summary>Always fails: there is no database to read from.</summary>
+    /// <param name="window">Ignored.</param>
+    /// <param name="name">Ignored.</param>
+    /// <param name="prefix">Ignored.</param>
+    /// <param name="limit">Ignored.</param>
+    /// <param name="cancellationToken">Ignored.</param>
+    /// <returns>Never returns.</returns>
+    public Task<IReadOnlyList<LogSuggestion>> ValuesAsync(
+        LogQuery window,
+        string name,
+        string prefix,
+        int limit,
+        CancellationToken cancellationToken) =>
         throw new InvalidOperationException(StorageHealthCheck.NotConfiguredMessage);
 
     /// <summary>Always fails: there is no database to count in.</summary>

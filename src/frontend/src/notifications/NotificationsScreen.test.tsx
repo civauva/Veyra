@@ -112,15 +112,15 @@ describe("NotificationsScreen", () => {
     expect(within(panel).getByLabelText("Name")).toHaveFocus();
     await user.type(within(panel).getByLabelText("Name"), "#ops-alerts");
     await user.type(within(panel).getByLabelText("URL"), "https://hooks.slack.com/services/T0A1/B0C2/x9Y");
-    await user.click(within(panel).getByLabelText("Caution"));
+    await user.click(within(panel).getByLabelText("Warning"));
     await user.click(within(panel).getByRole("button", { name: "Save channel" }));
 
     expect(api.createChannel).toHaveBeenCalledWith({
       name: "#ops-alerts",
       kind: "Webhook",
       enabled: true,
-      sendWarning: true,
-      sendCaution: false,
+      sendCritical: true,
+      sendWarning: false,
       sendResolved: true,
       webhookUrl: "https://hooks.slack.com/services/T0A1/B0C2/x9Y",
       emailRecipients: null,

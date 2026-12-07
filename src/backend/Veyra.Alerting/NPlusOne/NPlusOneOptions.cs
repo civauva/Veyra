@@ -4,7 +4,7 @@ namespace Veyra.Alerting.NPlusOne;
 /// Settings of the built-in rule for N+1 queries on a route, bound from <c>Veyra:Alerting:NPlusOne</c> (ADR 0035).
 /// </summary>
 /// <remarks>
-/// The rule raises a caution on a service when one of its requests ran the same database statement at least
+/// The rule raises advice on a service when one of its requests ran the same database statement at least
 /// <see cref="Calls"/> times. It reads the traces of the busiest services every five minutes, so it is off until an
 /// Admin turns it on. The same reads keep the findings (ADR 0039), which are on by default, so a service's screen says
 /// since when an N+1 runs and whether it is gone, whether or not the rule raises alerts.

@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Veyra.Core.LogQueries;
 using Veyra.Core.Security;
 using Veyra.Query.Explore.Api;
 using Veyra.Query.Logs;
@@ -63,18 +64,12 @@ public sealed class ExploreController : ControllerBase
         }
 
         return Ok(new ExploreParseResponse(
-            parse.Terms
-                .Select(term => new LogQueryTermResponse(
-                    term.Field.ToString().ToLowerInvariant(),
-                    term.Op,
-                    term.Value,
-                    term.Start,
-                    term.End,
-                    term.Key))
-                .ToList(),
+            LogQueryResponses.Terms(parse),
             new ExploreSignalsResponse(
                 Signal(ExploreSignal.Logs),
                 Signal(ExploreSignal.Traces),
-                Signal(ExploreSignal.Metrics))));
+                Signal(ExploreSignal.Metrics)),
+            LogQueryResponses.Tree(parse),
+            parse.IsPlain));
     }
 }

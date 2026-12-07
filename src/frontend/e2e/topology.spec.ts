@@ -34,7 +34,7 @@ test.describe("Topology (VEY-125)", () => {
 
     const side = page.getByRole("complementary", { name: "Selected block" });
     await expect(side.getByRole("heading", { name: "orders-api" })).toBeVisible();
-    await expect(side.getByRole("link", { name: /1 warning open on orders-api/ })).toBeVisible();
+    await expect(side.getByRole("link", { name: /1 critical open on orders-api/ })).toBeVisible();
     await expect(side.getByRole("link", { name: "Open orders-api" })).toBeVisible();
     await expect(page.getByText("Blast radius of orders-api: 2 callers · 4 possible causes")).toBeVisible();
     await expect(map.getByRole("button", { name: /^shop-web,/ })).toHaveClass(/blast/);

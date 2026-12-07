@@ -14,7 +14,7 @@ namespace Veyra.Query.Things;
 /// <remarks>
 /// A thing's health is that of its open alerts (ADR 0007), matched as its page and its pin match them
 /// (<see cref="ThingAlerts"/>), so a row, its page, and its pin always agree. The order is the resource lists' own:
-/// warnings, cautions, silent things, then the rest, by name within each.
+/// critical alerts, warnings, silent things, then the rest, by name within each.
 /// </remarks>
 internal static class ThingList
 {
@@ -92,10 +92,10 @@ internal static class ThingList
             candidate.Label,
             candidate.Detail,
             target.Environment,
-            ThingAreas.HealthOf(open.Select(alert => alert.Severity)),
+            ThingAreas.HealthOfThing(open.Select(alert => alert.Severity)),
             candidate.Silent,
+            open.Count(alert => alert.Severity == AlertSeverity.Critical),
             open.Count(alert => alert.Severity == AlertSeverity.Warning),
-            open.Count(alert => alert.Severity == AlertSeverity.Caution),
             worst?.Rule,
             worst is null ? null : ThingAreas.AreaOf(target.Id.Kind, target.Engine, worst.Rule),
             candidate.LastSeen);
@@ -106,8 +106,8 @@ internal static class ThingList
 
     private static BlockHealth HealthOf(string health) => health switch
     {
+        ThingAreas.Critical => BlockHealth.Critical,
         ThingAreas.Warning => BlockHealth.Warning,
-        ThingAreas.Caution => BlockHealth.Caution,
         _ => BlockHealth.Ok,
     };
 }

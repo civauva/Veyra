@@ -9,7 +9,7 @@ namespace Veyra.Alerting.NPlusOne;
 /// <summary>
 /// Runs the rule for N+1 queries (VEY-99, ADR 0035): every five minutes, the busiest services' newest requests of the
 /// last 15 minutes are read through <see cref="ITraceSearch.RouteCallsAsync"/>, and each route and statement that one
-/// request ran ten times or more raises a caution on its service. The same reads keep the findings (ADR 0039), with
+/// request ran ten times or more raises advice on its service. The same reads keep the findings (ADR 0039), with
 /// the rule on or off.
 /// </summary>
 /// <remarks>

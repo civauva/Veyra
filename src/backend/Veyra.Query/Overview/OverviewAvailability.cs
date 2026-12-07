@@ -5,12 +5,12 @@ using Veyra.Query.Resources;
 namespace Veyra.Query.Overview;
 
 /// <summary>
-/// Works out the Overview's availability (ADR 0023, point 3): the share of time in which no service had a warning
-/// open, from the alert history. Pure; tested without a database.
+/// Works out the Overview's availability (ADR 0023, point 3): the share of time in which no service had a critical
+/// alert open, from the alert history. Pure; tested without a database.
 /// </summary>
 /// <remarks>
-/// It is not an uptime probe, since Veyra does not probe services. Cautions, and alerts about hosts, containers, and
-/// database servers, do not count: only a warning on a service says its users are affected (ADR 0007).
+/// It is not an uptime probe, since Veyra does not probe services. Warnings, and alerts about hosts, containers, and
+/// database servers, do not count: only a critical alert on a service says its users are affected (ADR 0007).
 /// </remarks>
 internal static class OverviewAvailability
 {
@@ -44,7 +44,7 @@ internal static class OverviewAvailability
         return new AvailabilityFigureResponse(current, ResourceComparison.Points(current, previous), Days);
     }
 
-    /// <summary>The share of a period in which no service had a warning open.</summary>
+    /// <summary>The share of a period in which no service had a critical alert open.</summary>
     /// <param name="spells">The alert history.</param>
     /// <param name="environment">Only alerts of this environment; all when null.</param>
     /// <param name="periodStart">The start of the period.</param>
@@ -59,7 +59,7 @@ internal static class OverviewAvailability
         ArgumentNullException.ThrowIfNull(spells);
 
         var stretches = spells
-            .Where(spell => spell.Subject.Kind == AlertBlockKind.Service && spell.Severity == AlertSeverity.Warning)
+            .Where(spell => spell.Subject.Kind == AlertBlockKind.Service && spell.Severity == AlertSeverity.Critical)
             .Where(spell => environment is null || spell.Environment == environment)
             .Select(spell => (
                 From: Later(spell.From, periodStart),
@@ -68,7 +68,7 @@ internal static class OverviewAvailability
             .OrderBy(stretch => stretch.From)
             .ToList();
 
-        // Warnings at the same time on several services are one stretch of time down, counted once.
+        // Criticals at the same time on several services are one stretch of time down, counted once.
         var down = TimeSpan.Zero;
         DateTimeOffset? openFrom = null;
         var openTo = DateTimeOffset.MinValue;

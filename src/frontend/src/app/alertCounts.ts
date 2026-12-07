@@ -1,11 +1,14 @@
 import type { HomeSnapshot } from "../api/types";
 
-/** The open alerts of an environment, as every look's shell shows them beside Alerts. */
+/**
+ * The open alerts of an environment, as every look's shell shows them beside Alerts. Advice is left out: it is a
+ * recommendation that counts against nothing (ADR 0061).
+ */
 export interface AlertCounts {
+  /** Open critical alerts. */
+  critical: number;
   /** Open warnings. */
   warning: number;
-  /** Open cautions. */
-  caution: number;
   /** The same in words, for screen readers. */
   words: string;
 }
@@ -21,11 +24,11 @@ export function alertCounts(snapshot: HomeSnapshot | null): AlertCounts | null {
     return null;
   }
 
-  const { warning, caution } = snapshot.counts;
+  const { critical, warning } = snapshot.counts;
   const parts = [
+    critical > 0 ? `${critical} critical` : "",
     warning > 0 ? `${warning} ${warning === 1 ? "warning" : "warnings"}` : "",
-    caution > 0 ? `${caution} ${caution === 1 ? "caution" : "cautions"}` : "",
   ].filter(Boolean);
 
-  return { warning, caution, words: parts.length === 0 ? "No open alerts" : parts.join(", ") };
+  return { critical, warning, words: parts.length === 0 ? "No open alerts" : parts.join(", ") };
 }

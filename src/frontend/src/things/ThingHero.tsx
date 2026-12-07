@@ -6,14 +6,14 @@ import { FactIcon, type FactIconName } from "./FactIcon";
 import { PinButton } from "./ThingParts";
 import "./thingHero.css";
 
-/** How a thing stands, as its header's pill says it: fine, a caution, a warning, running or waiting, or paused. */
+/** How a thing stands, as its header's pill says it: fine, a warning, critical, running or waiting, or paused. */
 export type HeroTone = BlockArtTone | "run" | "off";
 
 /** The pill beside a thing's name. */
 export interface HeroState {
   /** Its colour. */
   tone: HeroTone;
-  /** What it says, such as `Healthy`, `Caution · 1 open`, or `Last run failed`. */
+  /** What it says, such as `Healthy`, `Warning · 1 open`, or `Last run failed`. */
   words: string;
   /** Where it leads, such as the thing's open alerts; a pill without one is words only. */
   to?: string;

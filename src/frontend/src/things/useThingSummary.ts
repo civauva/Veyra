@@ -21,7 +21,7 @@ export function useThingSummary(
 ): ThingSummary | null {
   const [summary, setSummary] = useState<{ for: string; read: ThingSummary } | null>(null);
   const which = `${kind}|${environment ?? ""}|${name}`;
-  const key = alerts ? `${alerts.warning}|${alerts.caution}` : "";
+  const key = alerts ? `${alerts.critical}|${alerts.warning}` : "";
 
   useEffect(() => {
     const abort = new AbortController();

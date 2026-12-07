@@ -18,6 +18,8 @@ services:
         Host=postgres;Database=veyra;Username=veyra;Gss Encryption Mode=Disable;
         Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deploy/.env}
       Veyra__Storage__LogRetentionDays: ${VEYRA_LOG_RETENTION_DAYS:-14}
+      # Log properties indexed on their own from the queries people run (ADR 0063); 0 means pinned only.
+      Veyra__Storage__IndexedLogProperties: ${VEYRA_INDEXED_LOG_PROPERTIES:-5}
       # Empty means no size budget.
       Veyra__Storage__MaxLogStorageGigabytes: ${VEYRA_MAX_LOG_STORAGE_GB:-}
       # Metrics (ADR 0010): days of points kept, and how many series Veyra accepts before it drops new ones.

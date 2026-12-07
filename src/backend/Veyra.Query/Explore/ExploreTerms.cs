@@ -1,3 +1,4 @@
+using Veyra.Core.LogQueries;
 using Veyra.Core.Security;
 using Veyra.Query.Logs;
 
@@ -36,7 +37,9 @@ internal static class ExploreTerms
             var reason = signal switch
             {
                 ExploreSignal.Logs => ForLogs(term, access),
+                ExploreSignal.Traces when !term.IsPlain => NotPlain("Traces"),
                 ExploreSignal.Traces => ForTraces(term, access),
+                _ when !term.IsPlain => NotPlain("Metrics"),
                 _ => ForMetrics(term, seen),
             };
 
@@ -48,6 +51,10 @@ internal static class ExploreTerms
 
         return refusals;
     }
+
+    // Traces and metrics read terms ANDed with : and >= only; the rest of the language is for log lines (ADR 0060).
+    private static string NotPlain(string signal) =>
+        $"{signal} take terms joined by AND. OR, NOT, comparisons, lists, has:, and wildcards are for log lines.";
 
     // Logs read every term; only what the person's teams hide is refused, as the logs endpoints refuse it.
     private static string? ForLogs(LogQueryTerm term, CallerAccess access) => term.Field switch

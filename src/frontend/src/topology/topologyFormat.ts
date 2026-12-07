@@ -1,4 +1,4 @@
-import type { TopologyCriticality, TopologyEdge, TopologyLineKind, TopologyNode } from "../api/types";
+import type { AlertSeverity, TopologyCriticality, TopologyEdge, TopologyLineKind, TopologyNode } from "../api/types";
 
 /** How a figure reads against its thresholds: fine, worth a look, or bad. */
 export type FigureTone = "ok" | "warn" | "bad";
@@ -243,16 +243,35 @@ export function nodeFigures(node: TopologyNode, related = 0): { text: string; to
  * The open alerts of a block in words, by its worst state.
  *
  * @param node - The block.
- * @returns Such as "1 warning" or "2 cautions", or null when none is open.
+ * @returns Such as "1 critical" or "2 warnings", or null when none is open.
  */
 export function alertWords(node: TopologyNode): string | null {
   if (node.alerts === 0 || node.state === "ok") {
     return null;
   }
 
-  const word = node.state === "warning" ? "warning" : "caution";
+  if (node.state === "critical") {
+    return `${node.alerts} critical`;
+  }
 
-  return `${node.alerts} ${node.alerts === 1 ? word : `${word}s`}`;
+  return `${node.alerts} ${node.alerts === 1 ? "warning" : "warnings"}`;
+}
+
+/**
+ * The class of an alert level on the map: red critical, amber warning, blue advice (ADR 0061).
+ *
+ * @param severity - The level.
+ * @returns `critical`, `warning`, or `advice`.
+ */
+export function levelClass(severity: AlertSeverity): "critical" | "warning" | "advice" {
+  switch (severity) {
+    case "Critical":
+      return "critical";
+    case "Warning":
+      return "warning";
+    case "Advice":
+      return "advice";
+  }
 }
 
 /**

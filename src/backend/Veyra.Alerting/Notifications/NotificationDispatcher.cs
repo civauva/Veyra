@@ -55,7 +55,8 @@ internal sealed partial class NotificationDispatcher(
                         settings.PublicBaseUri(),
                         delivery.IncidentId is { } incident && delivery.IncidentNumber is { } number
                             ? (incident, number)
-                            : null),
+                            : null,
+                        delivery.FirstNotice),
                     cancellationToken)
                 : SendResult.Failed("The channel was switched off before the message went out.");
 

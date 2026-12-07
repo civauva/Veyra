@@ -2,6 +2,7 @@ import type { ReactNode, RefObject } from "react";
 import { Link, useSearchParams } from "react-router";
 
 import { IgnoreMenu } from "../alerts/IgnoreMenu";
+import { levelTone } from "../alerts/alertLevels";
 import { alertFixPath } from "../alerts/rulePath";
 import { containerPath, formatMeasure, ruleName, ruleSentence, ruleSummary, subjectLabel } from "../alerts/ruleWords";
 import type { AgentState, HomeAlert, HostRow, IncidentSummary, Overview, ServiceRow } from "../api/types";
@@ -215,12 +216,12 @@ export function Figures({ overview }: { overview: Overview | null }) {
 
   const { services, hosts, databases, requests, errorRatio, openAlerts, jobs, availability } = overview.figures;
   const activity = overview.activity?.points ?? [];
-  const alertsOpen = openAlerts.warning + openAlerts.caution;
-  const servicesTone = services.warning > 0 ? "bad" : services.caution > 0 ? "warn" : undefined;
+  const alertsOpen = openAlerts.critical + openAlerts.warning;
+  const servicesTone = services.critical > 0 ? "bad" : services.warning > 0 ? "warn" : undefined;
   const servicesAlarmed = servicesTone !== undefined;
   const hostsSilent = Math.max(0, hosts.known - hosts.online);
   const errorTone = changeTone(errorRatio.change, true) === "bad" ? "bad" : undefined;
-  const alertsTone = openAlerts.warning > 0 ? "bad" : openAlerts.caution > 0 ? "warn" : undefined;
+  const alertsTone = openAlerts.critical > 0 ? "bad" : openAlerts.warning > 0 ? "warn" : undefined;
 
   return (
     <section className="ov-figures" aria-label="Figures">
@@ -236,15 +237,15 @@ export function Figures({ overview }: { overview: Overview | null }) {
           <Split
             parts={[
               { count: services.healthy, name: "healthy", tone: "ok" },
-              { count: services.warning, name: "warning", tone: "bad" },
-              { count: services.caution, name: "caution", tone: "warn" },
+              { count: services.critical, name: "critical", tone: "bad" },
+              { count: services.warning, name: "warning", tone: "warn" },
               { count: services.silent, name: "silent", tone: "quiet" },
             ]}
             worst={worstName(services.thing, servicesAlarmed)}
           />
         }
         tone={servicesTone}
-        help="Services without an open alert, of every service Veyra knows. The bar splits them by state: warning and caution have an open alert, silent ones sent nothing lately. When one is not healthy, the figure names the worst and opens it."
+        help="Services without an open alert, of every service Veyra knows. The bar splits them by state: critical and warning have an open alert, silent ones sent nothing lately. When one is not healthy, the figure names the worst and opens it."
       />
       <Figure
         label="Hosts"
@@ -298,9 +299,9 @@ export function Figures({ overview }: { overview: Overview | null }) {
         label="Open alerts"
         to={figurePath(openAlerts.thing, alertsTone !== undefined, "/alerts")}
         value={alertsOpen}
-        detail={`${openAlerts.warning} warning · ${openAlerts.caution} caution`}
+        detail={`${openAlerts.critical} critical · ${openAlerts.warning} warning`}
         tone={alertsTone}
-        help="Alerts open now, by severity. The figure opens the thing the worst one is about."
+        help="Critical and warning alerts open now: critical means act now, a warning needs care within a day. Advice is left out; it is a recommendation. The figure opens the thing the worst one is about."
       />
       <Figure
         advanced
@@ -317,7 +318,7 @@ export function Figures({ overview }: { overview: Overview | null }) {
         to="/alerts"
         value={availabilityWords(availability.ratio)}
         detail={`${availability.days} days · ${shortChange(availability.change, true)}`}
-        help={`The share of the last ${availability.days} days in which no service had an open warning, from the alert history. Veyra does not probe services, so this is not an uptime check.`}
+        help={`The share of the last ${availability.days} days in which no service had an open critical alert, from the alert history. Veyra does not probe services, so this is not an uptime check.`}
       />
     </section>
   );
@@ -352,7 +353,7 @@ export function NeedsAttention({
     <OverviewPanel
       title="Needs attention"
       to="/alerts"
-      help="The open alerts, warnings first, numbered as the alert bell counts them. The alerts of one incident are one line, which opens the incident; any other line opens the thing its alert is about. Editors can ignore an alert with its bell-off button: this line, the rule on its target, or for a while."
+      help="The open alerts, critical first, numbered as the alert bell counts them. The alerts of one incident are one line, which opens the incident; any other line opens the thing its alert is about. Editors can ignore an alert with its bell-off button: this line, the rule on its target, or for a while."
       meta={`${alerts.length} open`}
       foot={<Link to="/alerts">All alerts →</Link>}
       flush
@@ -366,7 +367,7 @@ export function NeedsAttention({
             line.kind === "incident" ? (
               <IncidentLine key={line.id} line={line} summary={summaries.get(line.id) ?? null} now={now} />
             ) : (
-              <li key={line.alert.id} className={line.alert.severity === "Warning" ? "bad" : "warn"}>
+              <li key={line.alert.id} className={levelTone(line.alert.severity)}>
                 <span className="ov-n">{line.alert.n}</span>
                 <Link to={carryTime(alertTarget(line.alert), params)} className="ov-needs-what">
                   <b>{subjectLabel(line.alert)}</b>
@@ -408,7 +409,7 @@ function IncidentLine({
   now: Date;
 }) {
   const [params] = useSearchParams();
-  const worst = line.alerts.some((alert) => alert.severity === "Warning") ? "bad" : "warn";
+  const worst = line.alerts.some((alert) => alert.severity === "Critical") ? "bad" : "warn";
   const since = line.alerts.reduce(
     (earliest, alert) => (Date.parse(alert.since) < Date.parse(earliest) ? alert.since : earliest),
     line.alerts[0]?.since ?? now.toISOString(),
@@ -648,7 +649,7 @@ export function ServicesTable({ rows }: { rows: ServiceRow[] }) {
           </td>
           <td className={cell(true, true)}>{shortCount(row.requestsPerMinute)}</td>
           <td className={cell(true, true)}>{formatSeconds(row.p95Seconds)}</td>
-          <td className={row.health === "Warning" ? "num ov-bad" : "num"}>{formatRatio(row.errorRatio)}</td>
+          <td className={row.health === "Critical" ? "num ov-bad" : "num"}>{formatRatio(row.errorRatio)}</td>
         </tr>
       ))}
     </Table>

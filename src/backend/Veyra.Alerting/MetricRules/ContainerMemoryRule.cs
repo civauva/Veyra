@@ -20,8 +20,8 @@ internal static class ContainerMemoryRule
         return Thresholds.Rising(
             ratio,
             current,
-            options.CautionRatio,
             options.WarningRatio,
+            options.CriticalRatio,
             threshold => threshold - options.ClearMargin);
     }
 
@@ -30,5 +30,5 @@ internal static class ContainerMemoryRule
     /// <param name="options">The thresholds.</param>
     /// <returns>The threshold.</returns>
     public static double ThresholdFor(AlertSeverity severity, ContainerMemoryOptions options) =>
-        severity == AlertSeverity.Warning ? options.WarningRatio : options.CautionRatio;
+        severity == AlertSeverity.Critical ? options.CriticalRatio : options.WarningRatio;
 }

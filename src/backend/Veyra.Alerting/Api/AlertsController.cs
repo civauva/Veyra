@@ -60,13 +60,15 @@ public sealed class AlertsController : ControllerBase
     /// <param name="timeZone">The viewer's IANA time zone, whose midnight starts each day; UTC when not given.</param>
     /// <param name="state"><c>open</c>, <c>resolved</c>, or <c>all</c>, the default.</param>
     /// <param name="rule">Only alerts of these rules, for example <c>disk-filling</c>. Repeat for several.</param>
-    /// <param name="severity">Only alerts whose worst severity was <c>Warning</c>, or <c>Caution</c>.</param>
+    /// <param name="severity">Only alerts whose worst level was <c>Critical</c>, <c>Warning</c>, or <c>Advice</c>.</param>
     /// <param name="environment">Only alerts of this environment.</param>
     /// <param name="kind">Only alerts about a <c>service</c>, or a <c>host</c>.</param>
     /// <param name="q">Only alerts whose service, host, or disk holds this text.</param>
     /// <param name="block">Only alerts about the block of exactly this name, as on a block's own screen.</param>
     /// <param name="part">Only alerts about exactly this part: a disk, a database, or a container's host.</param>
-    /// <param name="order"><c>newest</c> first, the default, or <c>worst</c>: warnings first, each the oldest first.</param>
+    /// <param name="order">
+    /// <c>newest</c> first, the default, or <c>worst</c>: critical alerts first, each the oldest first.
+    /// </param>
     /// <param name="limit">The most alerts on the page, 1 to 200. Defaults to 50.</param>
     /// <param name="cursor">The <c>next</c> cursor of the previous page.</param>
     /// <param name="day">
@@ -304,7 +306,7 @@ public sealed class AlertsController : ControllerBase
     }
 
     /// <summary>
-    /// Counts the alerts of the last days: open now, in all, at warning, how long they lasted, per rule, and per day.
+    /// Counts the alerts of the last days: open now, in all, at critical, how long they lasted, per rule, and per day.
     /// </summary>
     /// <param name="days">How many days back, from 1 to the history kept (90 by default). Defaults to 30.</param>
     /// <param name="timeZone">The viewer's IANA time zone, whose midnight starts each day; UTC when not given.</param>
@@ -358,7 +360,7 @@ public sealed class AlertsController : ControllerBase
         return RuleCatalog.All
             .Select(rule =>
             {
-                var (caution, warning) = RuleCatalog.Levels(rule, settings);
+                var (warning, critical) = RuleCatalog.Levels(rule, settings);
                 var guidance = RuleGuidance.For(rule.Id);
 
                 return new CatalogRuleResponse(
@@ -372,8 +374,8 @@ public sealed class AlertsController : ControllerBase
                     rule.PartLabel?.TrimEnd(':'),
                     rule.LowerIsWorse,
                     RuleCatalog.Enabled(rule, settings),
-                    caution,
                     warning,
+                    critical,
                     guidance.Meaning,
                     guidance.Steps.Select(step => new FixStepResponse(step.Text, step.Script)).ToList());
             })

@@ -166,6 +166,32 @@ Veyra answers success once records are queued, before they are written. That kee
   `storage.log_terms(body, timestamp)` builds it, for example `deadlock@498452`. A word search walks the hours of its
   window newest first, looking up only each hour's keys, and stops when the page is full, so it takes the same time
   however long ago a word last appeared. Word counts look the words up in every hour of the window.
+- **Indexed properties (ADR 0060, ADR 0063).** `storage.log_indexed_property` holds the attributes Veyra indexes: the
+  ones an Admin pinned on Settings → Logs, and the ones Veyra chose, up to `Storage:IndexedLogProperties` (5 by
+  default, at most 10), each with why. Each day's partition gets a btree index per property, named
+  `log_record_YYYYMMDD_prop_<hash>`: a
+  text property on `(substr(attributes ->> 'X', 1, 200) COLLATE "C", timestamp)`, which serves equality, lists,
+  prefixes, and comparisons by character: it holds a value's first 200 characters, since a longer value such as a
+  stack trace would not fit a btree entry and would fail its batch's write, and a query checks the whole value after
+  the index found its start; and a number property on `(storage.as_number(attributes ->> 'X'), timestamp)`. The
+  background step that builds the word index also builds these with `CREATE INDEX CONCURRENTLY`, newest day first,
+  new days included, and drops those of a removed property. Which days have which index is kept in memory; a query
+  writes a property's terms on the index's own expression, and the planner counts them as indexed, only when every
+  day of its range has the index. See `V0021__log_indexed_property.sql`. Each index slows storing a line by about 5 to
+  10%, and ten double it (`scripts/benchmark/property-index-cost.sql`), which is why there are at most 10.
+- **Property uses (ADR 0063).** When a log query is planned, each attribute it compares or matches by a prefix is a
+  use, of the kind the term asks for. Uses are counted in memory, a query repeated within a minute once, and the storage
+  step adds them each minute to `storage.log_property_use`, one row per day, name, and kind, kept 30 days. Once an hour
+  it then chooses: a property qualifies when queries asked for it on 2 of the last 7 days, or 3 were refused in one day;
+  the strongest fill the budget after the pinned ones; one replaces a chosen property only with at least as many days
+  and twice the queries, at most one a day; a chosen property no query asked for in 30 days is dropped; forbidden
+  ones, in `storage.log_property_forbidden`, never qualify. Each change is logged with its reason. See
+  `V0023__log_property_choice.sql`.
+- **Property catalog (ADR 0060).** `storage.log_property_hour` holds, per hour, environment, and block, each attribute
+  name the records carried, how many carried it, and up to 20 of its newest values of at most 100 characters. The log
+  writer adds each batch in the same transaction as its `COPY`, one row per hour, block, and name, in one order so two
+  writers never deadlock. The query bar's suggestions read it, never the records, over at most the newest 24 hours of
+  a range. It has the daily partitions of the records and is dropped with them. See `V0022__log_property_hour.sql`.
 - **Partitions.** Created at startup and every hour, from yesterday to two days ahead.
 - **Retention.** Every hour, daily partitions older than `LogRetentionDays` (14) are dropped, and old rows are deleted
   from the default partition. With `MaxLogStorageGigabytes` set, the oldest days are also dropped while log storage

@@ -63,12 +63,12 @@ describe("HomeScreen", () => {
 
     expect(await screen.findByRole("heading", { level: 1, name: "Storm over Services" })).toBeInTheDocument();
     // The hero says whether all is well and points at Needs you, which tells the alerts themselves.
-    expect(screen.getByText("1 warning and 1 caution need you. 6 of 8 services are dry.")).toBeVisible();
+    expect(screen.getByText("1 critical and 1 warning need you. 6 of 8 services are dry.")).toBeVisible();
     expect(screen.getByTestId("hero-ratio")).toHaveTextContent("5.8%");
-    expect(screen.getByRole("link", { name: "Alerts" })).toHaveAccessibleDescription("1 warning, 1 caution");
+    expect(screen.getByRole("link", { name: "Alerts" })).toHaveAccessibleDescription("1 critical, 1 warning");
   });
 
-  it("lists alerts numbered, warnings first, with the steps of the selected one", async () => {
+  it("lists alerts numbered, criticals first, with the steps of the selected one", async () => {
     vi.mocked(api.home).mockResolvedValue(stormSnapshot);
 
     renderHome();
@@ -91,10 +91,10 @@ describe("HomeScreen", () => {
   });
 
   it("lists a host's disk alert with its tag, its days, and a way to the host's metrics", async () => {
-    const [warning, caution] = stormSnapshot.alerts as [HomeAlert, HomeAlert];
+    const [critical, warning] = stormSnapshot.alerts as [HomeAlert, HomeAlert];
     const [firstBlock] = stormSnapshot.blocks as [HomeBlock];
     const disk = {
-      ...caution,
+      ...warning,
       id: "alert-disk",
       block: "host:production/web-01",
       service: null,
@@ -108,10 +108,10 @@ describe("HomeScreen", () => {
     };
     vi.mocked(api.home).mockResolvedValue({
       ...stormSnapshot,
-      alerts: [warning, disk],
+      alerts: [critical, disk],
       blocks: [
         ...stormSnapshot.blocks,
-        { ...firstBlock, id: "host:production/web-01", kind: "host", name: "web-01", health: "Caution" },
+        { ...firstBlock, id: "host:production/web-01", kind: "host", name: "web-01", health: "Warning" },
       ],
       // The server leaves the alerted disk out of the outlook (VEY-68).
       estate: { ...stormSnapshot.estate, diskOutlook: { filling: [], hosts: 2, allAlerted: true } },
@@ -133,9 +133,9 @@ describe("HomeScreen", () => {
   });
 
   it("keeps the hourly strip to the weather of each hour, without alert notes", async () => {
-    const [warning, caution] = stormSnapshot.alerts as [HomeAlert, HomeAlert];
+    const [critical, warning] = stormSnapshot.alerts as [HomeAlert, HomeAlert];
     const disk = {
-      ...caution,
+      ...warning,
       id: "alert-disk",
       service: null,
       kind: "host" as const,
@@ -144,7 +144,7 @@ describe("HomeScreen", () => {
       rule: "disk-filling" as const,
       since: "2026-11-07T04:20:00Z",
     };
-    vi.mocked(api.home).mockResolvedValue({ ...stormSnapshot, alerts: [warning, disk] });
+    vi.mocked(api.home).mockResolvedValue({ ...stormSnapshot, alerts: [critical, disk] });
 
     renderHome();
 
@@ -195,7 +195,7 @@ describe("HomeScreen", () => {
     renderHome();
 
     const pane = await screen.findByRole("region", { name: "Needs you" });
-    expect(within(pane).queryByText("1 warning")).not.toBeInTheDocument();
+    expect(within(pane).queryByText("1 critical")).not.toBeInTheDocument();
     expect(within(pane).queryByText(/orders-api/)).not.toBeInTheDocument();
     expect(within(pane).queryByRole("list", { name: /services/ })).not.toBeInTheDocument();
     expect(within(pane).getByText("1 resolved since yesterday")).toBeVisible();

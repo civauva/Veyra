@@ -27,7 +27,7 @@ describe("Skyline", () => {
     const inside = shopCity.buildings.filter((building) => building.district !== "outside");
     expect(container.querySelectorAll(".skyline-building")).toHaveLength(inside.length);
     expect(container.querySelectorAll(".skyline-building.warning")).toHaveLength(
-      shopCity.model.nodes.filter((node) => node.kind !== "external" && node.state === "warning").length,
+      shopCity.model.nodes.filter((node) => node.kind !== "external" && node.state === "critical").length,
     );
   });
 

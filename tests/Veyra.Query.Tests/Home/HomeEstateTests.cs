@@ -17,10 +17,10 @@ public class HomeEstateTests
         BlockResponse[] blocks =
         [
             Block("service", "billing", BlockHealth.Ok),
-            Block("service", "checkout", BlockHealth.Caution),
-            Block("service", "orders", BlockHealth.Warning),
+            Block("service", "checkout", BlockHealth.Warning),
+            Block("service", "orders", BlockHealth.Critical),
             Block("service", "search", BlockHealth.Unknown),
-            Block("database", "microsoft.sql_server sql-01", BlockHealth.Warning),
+            Block("database", "microsoft.sql_server sql-01", BlockHealth.Critical),
         ];
 
         var estate = HomeEstate.Build(blocks, [], []);
@@ -39,8 +39,8 @@ public class HomeEstateTests
     {
         BlockResponse[] blocks =
         [
-            Block("host", "web-02", BlockHealth.Caution),
             Block("host", "web-02", BlockHealth.Warning),
+            Block("host", "web-02", BlockHealth.Critical),
         ];
         HomeDiskResponse[] disks =
         [
@@ -55,7 +55,7 @@ public class HomeEstateTests
         Assert.Equal(["db-01", "web-01", "web-02"], estate.Hosts.Select(host => host.Name));
         Assert.Equal(new HostTileResponse("db-01", BlockHealth.Ok, disks[3], true), estate.Hosts[0]);
         Assert.Equal(new HostTileResponse("web-01", BlockHealth.Ok, disks[0], false), estate.Hosts[1]);
-        Assert.Equal(new HostTileResponse("web-02", BlockHealth.Warning, null, false), estate.Hosts[2]);
+        Assert.Equal(new HostTileResponse("web-02", BlockHealth.Critical, null, false), estate.Hosts[2]);
         Assert.Equal(new HealthCountsResponse(1, 0, 2, 0), estate.HostCounts);
     }
 
@@ -68,7 +68,7 @@ public class HomeEstateTests
             new("db-01", "/var", 0.7, 20),
             new("web-01", "/", 0.2, null),
         ];
-        HomeAlertResponse[] alerted = [Alert("host", "db-01", "/", AlertSeverity.Warning)];
+        HomeAlertResponse[] alerted = [Alert("host", "db-01", "/", AlertSeverity.Critical)];
 
         var some = HomeEstate.Build([], disks, alerted).DiskOutlook;
         var none = HomeEstate.Build([], disks[..1], alerted).DiskOutlook;
@@ -84,9 +84,9 @@ public class HomeEstateTests
     {
         HomeAlertResponse[] open =
         [
-            Alert("service", "orders", null, AlertSeverity.Warning),
-            Alert("service", "checkout", null, AlertSeverity.Caution),
-            Alert("host", "web-01", "/", AlertSeverity.Caution),
+            Alert("service", "orders", null, AlertSeverity.Critical),
+            Alert("service", "checkout", null, AlertSeverity.Warning),
+            Alert("host", "web-01", "/", AlertSeverity.Warning),
         ];
 
         Assert.Equal(new AlertCountsResponse(1, 2), HomeEstate.Build([], [], open).AlertCounts);

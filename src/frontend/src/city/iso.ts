@@ -1,4 +1,4 @@
-import type { City, HomeAlert } from "../api/types";
+import type { AlertSeverity, City, HomeAlert } from "../api/types";
 
 /**
  * The city's isometric drawing (ADR 0052): a tile of the ground is twice as wide as it is deep on screen, and a floor
@@ -97,8 +97,8 @@ export function cityBounds(city: City): Bounds {
 export interface Badge {
   /** The alert's number, from 1. */
   n: number;
-  /** Whether it is a warning; otherwise a caution. */
-  warning: boolean;
+  /** The alert's level: the badge is red when critical, amber at warning, blue for advice (ADR 0061). */
+  severity: AlertSeverity;
 }
 
 /**
@@ -119,7 +119,7 @@ export function nodeOfAlert(alert: Pick<HomeAlert, "block">): string {
 
 /**
  * The badge of each building and host with open alerts: the lowest number among its alerts, which is its worst, as
- * Needs you numbers them warnings first.
+ * Needs you numbers them critical alerts first.
  *
  * @param alerts - The open alerts of the environment; resolved ones carry no number and are left out.
  * @returns The badges, by node or host group ID.
@@ -136,7 +136,7 @@ export function badgesOf(alerts: Pick<HomeAlert, "n" | "block" | "severity">[]):
     const known = badges.get(id);
 
     if (!known || alert.n < known.n) {
-      badges.set(id, { n: alert.n, warning: alert.severity === "Warning" });
+      badges.set(id, { n: alert.n, severity: alert.severity });
     }
   }
 

@@ -66,7 +66,8 @@ export function termText(field: LogQueryField, value: string, op: ":" | ">=" = "
 }
 
 /**
- * The query with one more term, joined with `AND`.
+ * The query with one more term, joined with `AND`. A query with an `OR` is bracketed first, as `AND` binds closer
+ * than `OR` (ADR 0060) and the term must apply to all of it; a bracket too many changes nothing.
  *
  * @param text - The query.
  * @param term - The term's text.
@@ -75,7 +76,11 @@ export function termText(field: LogQueryField, value: string, op: ":" | ">=" = "
 export function addTerm(text: string, term: string): string {
   const query = text.trim();
 
-  return query ? `${query} AND ${term}` : term;
+  if (!query) {
+    return term;
+  }
+
+  return /(^|[\s()])OR([\s()]|$)/.test(query) ? `(${query}) AND ${term}` : `${query} AND ${term}`;
 }
 
 /**

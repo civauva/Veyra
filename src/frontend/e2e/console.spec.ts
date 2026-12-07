@@ -13,7 +13,7 @@ test.describe("Console look (VEY-71)", () => {
 
       await expect(page.getByRole("banner").getByRole("button", { name: /^Environment: production/ })).toBeVisible();
       await expect(page.getByRole("banner").getByRole("link", { name: "Open alerts" })).toHaveAccessibleDescription(
-        "1 warning, 1 caution",
+        "1 critical, 1 warning",
       );
     }
 

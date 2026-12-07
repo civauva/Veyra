@@ -1,14 +1,14 @@
-import type { AlertAreaState, BlockHealth } from "../../api/types";
+import type { AlertAreaState, AreaHealth } from "../../api/types";
 
 /** An area of a SQL Server, each with its own tab (ADR 0020). */
 export type AreaId = "live" | "queries" | "waits" | "blocking" | "databases" | "jobs" | "events" | "server";
 
 /** How an area is, from its open alerts, as the server ranks it (VEY-68). */
-export interface AreaState extends AlertAreaState {
+export interface AreaState extends Omit<AlertAreaState, "health"> {
   /** The area. */
   area: AreaId;
-  /** Warning, Caution, or Ok from its alerts; Unknown when the alerts could not be read. */
-  health: BlockHealth;
+  /** Critical, Warning, Advice, or Ok from its alerts; Unknown when the alerts could not be read. */
+  health: AreaHealth | "Unknown";
 }
 
 /**

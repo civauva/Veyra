@@ -198,9 +198,9 @@ export function CityShell({ session }: CityShellProps) {
           >
             <ConsoleIcon name="alerts" size={16} />
             <span className="visually-hidden">Open alerts</span>
-            {counts && counts.warning + counts.caution > 0 && (
-              <em className={counts.warning > 0 ? "cn-badge warning" : "cn-badge caution"} aria-hidden="true">
-                {counts.warning + counts.caution}
+            {counts && counts.critical + counts.warning > 0 && (
+              <em className={counts.critical > 0 ? "cn-badge critical" : "cn-badge warning"} aria-hidden="true">
+                {counts.critical + counts.warning}
               </em>
             )}
           </NavLink>

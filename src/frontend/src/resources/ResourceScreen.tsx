@@ -17,7 +17,7 @@ export interface ResourceFigure {
   value: ReactNode;
   /** A line under it, such as a change against the previous period. */
   detail: ReactNode;
-  /** Whether it needs a look: amber for caution, red for warning. */
+  /** Whether it needs a look: amber for a warning, red when critical. */
   tone?: "warn" | "bad";
   /** What it shows and where it comes from, for its question mark. */
   help: string;
@@ -61,7 +61,7 @@ export interface ResourceScreenProps<TItem> {
   title: string;
   /** What the screen holds, in a sentence. */
   intro: string;
-  /** A short state beside the name, such as "1 warning · 1 caution", with where it leads, or null. */
+  /** A short state beside the name, such as "1 critical · 1 warning", with where it leads, or null. */
   state: { words: string; tone: "warn" | "bad" | "ok"; to?: string } | null;
   /** The header figures, for the whole filtered set. */
   figures: ResourceFigure[];
@@ -292,14 +292,14 @@ interface HealthPillProps {
   /** Whether nothing arrived for a while, which says more than the health. */
   silent: boolean;
   /**
-   * The item's name, as its alerts name it. A warning or caution then opens its open alerts, each with what it means
+   * The item's name, as its alerts name it. A critical or warning state then opens its open alerts, each with what it means
    * and how to fix it (VEY-83).
    */
   name?: string;
 }
 
 /**
- * The open alerts of an item, for a warning or caution that names no alert of its own.
+ * The open alerts of an item, for a critical or warning state that names no alert of its own.
  *
  * @param name - The item, as its alerts name it.
  * @returns The Alerts list, open alerts only, found by the name.
@@ -308,21 +308,21 @@ export function openAlertsOf(name: string): string {
   return `/alerts?${new URLSearchParams({ state: "open", q: name }).toString()}`;
 }
 
-/** An item's health in a word: Warning, Caution, Healthy, Unknown, or Silent; a warning or caution opens its alerts. */
+/** An item's health in a word: Critical, Warning, Healthy, Unknown, or Silent; critical or warning opens its alerts. */
 export function HealthPill({ health, silent, name }: HealthPillProps) {
   if (silent) {
     return <span className="rs-pill off">Silent</span>;
   }
 
   const words: Record<BlockHealth, [string, string]> = {
-    Warning: ["Warning", "bad"],
-    Caution: ["Caution", "warn"],
+    Critical: ["Critical", "bad"],
+    Warning: ["Warning", "warn"],
     Ok: ["Healthy", "ok"],
     Unknown: ["Unknown", "off"],
   };
   const [word, tone] = words[health];
 
-  if (name && (health === "Warning" || health === "Caution")) {
+  if (name && (health === "Critical" || health === "Warning")) {
     return (
       <Link className={`rs-pill rs-pill-link ${tone}`} to={openAlertsOf(name)} title={`Open alerts of ${name}`}>
         {word}

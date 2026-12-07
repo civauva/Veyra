@@ -956,24 +956,35 @@ div.metrics-empty b {
   box-shadow: 0 0 10px var(--ok-fg);
 }
 
-.block-status.caution {
+.block-status.warning {
   border-color: color-mix(in srgb, var(--warning-fg) 45%, transparent);
   background: color-mix(in srgb, var(--warning-fg) 12%, transparent);
 }
 
-.block-status.caution > i {
+.block-status.warning > i {
   background: var(--warning-fg);
   box-shadow: 0 0 10px var(--warning-fg);
 }
 
-.block-status.warning {
+.block-status.critical {
   border-color: color-mix(in srgb, var(--error-fg) 45%, transparent);
   background: color-mix(in srgb, var(--error-fg) 12%, transparent);
 }
 
-.block-status.warning > i {
+.block-status.critical > i {
   background: var(--error-fg);
   box-shadow: 0 0 10px var(--error-fg);
+}
+
+/* Only advice open: a recommendation, in blue (ADR 0061). */
+.block-status.advice {
+  border-color: color-mix(in srgb, var(--advice-fg) 45%, transparent);
+  background: var(--advice-bg);
+}
+
+.block-status.advice > i {
+  background: var(--advice-fg);
+  box-shadow: 0 0 10px var(--advice-fg);
 }
 
 .block-status a {
@@ -1188,13 +1199,17 @@ div.metrics-empty b {
   color: var(--metric-pink);
 }
 
-/* A container with an open alert carries its severity down its left edge. */
-.container-panel tr.caution > td:first-child {
+/* A container with an open alert carries its level down its left edge. */
+.container-panel tr.warning > td:first-child {
   box-shadow: inset 3px 0 0 var(--warning-fg);
 }
 
-.container-panel tr.warning > td:first-child {
+.container-panel tr.critical > td:first-child {
   box-shadow: inset 3px 0 0 var(--error-fg);
+}
+
+.container-panel tr.advice > td:first-child {
+  box-shadow: inset 3px 0 0 var(--advice-fg);
 }
 
 .container-fine {
@@ -1243,14 +1258,19 @@ div.metrics-empty b {
   text-decoration: none;
 }
 
-.container-alert.caution {
+.container-alert.warning {
   background: color-mix(in srgb, var(--warning-fg) 14%, transparent);
   color: var(--warning-fg);
 }
 
-.container-alert.warning {
+.container-alert.critical {
   background: color-mix(in srgb, var(--error-fg) 14%, transparent);
   color: var(--error-fg);
+}
+
+.container-alert.advice {
+  background: var(--advice-bg);
+  color: var(--advice-fg);
 }
 
 .container-cpu {
@@ -1433,8 +1453,12 @@ div.metrics-empty b {
   background: color-mix(in srgb, var(--fg) 4%, transparent);
 }
 
-.container-needs li.warning {
+.container-needs li.critical {
   border-left-color: var(--error-fg);
+}
+
+.container-needs li.advice {
+  border-left-color: var(--advice-fg);
 }
 
 .container-needs-rule {

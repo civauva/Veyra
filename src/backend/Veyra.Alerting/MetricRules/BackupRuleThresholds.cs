@@ -27,17 +27,17 @@ internal sealed class BackupRuleThresholds(IOptionsMonitor<AlertingOptions> opti
         var full = settings.DatabaseBackupAge;
         var log = RuleCatalog.Find(LogRule)
             ?? throw new InvalidOperationException($"The catalog has no rule {LogRule}.");
-        var (logCaution, logWarning) = RuleCatalog.Levels(log, settings);
+        var (logWarning, logCritical) = RuleCatalog.Levels(log, settings);
         var ignored = (full.IgnoredDatabases ?? string.Empty)
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
         return new BackupThresholds(
             full.Enabled,
-            full.CautionHours * 3600,
             full.WarningHours * 3600,
+            full.CriticalHours * 3600,
             ignored,
             RuleCatalog.Enabled(log, settings),
-            logCaution,
-            logWarning);
+            logWarning,
+            logCritical);
     }
 }

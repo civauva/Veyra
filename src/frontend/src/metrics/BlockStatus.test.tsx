@@ -14,15 +14,15 @@ vi.mock("../api/client", async (importOriginal) => {
   return { ...original, api: { alerts: vi.fn() } };
 });
 
-/** A caution on web-01: its root disk is filling. */
+/** A warning on web-01: its root disk is filling. */
 const diskAlert: AlertListItem = {
   id: "0193a2b4-0000-7000-8000-000000000101",
   rule: "disk-space",
   pageArea: "resources",
   environment: "production",
   block: { kind: "host", name: "web-01", part: "/", id: "host:production/web-01" },
-  severity: "Caution",
-  worst: "Caution",
+  severity: "Warning",
+  worst: "Warning",
   value: 0.86,
   peak: 0.86,
   peakAt: null,
@@ -87,18 +87,18 @@ describe("BlockStatus", () => {
     await user.click(await screen.findByRole("button", { name: "Dismiss" }));
     first.unmount();
 
-    vi.mocked(api.alerts).mockResolvedValue({ items: [{ ...diskAlert, severity: "Warning" }], next: null });
+    vi.mocked(api.alerts).mockResolvedValue({ items: [{ ...diskAlert, severity: "Critical" }], next: null });
     renderBanner();
 
     expect(await screen.findByRole("status")).toBeVisible();
   });
 
   it("asks the server for exactly this block's alerts, the worst first, and names the first it sends", async () => {
-    const warning = { ...fillingAlert, severity: "Warning" as const, worst: "Warning" as const };
-    vi.mocked(api.alerts).mockResolvedValue({ items: [warning, diskAlert], next: null });
+    const critical = { ...fillingAlert, severity: "Critical" as const, worst: "Critical" as const };
+    vi.mocked(api.alerts).mockResolvedValue({ items: [critical, diskAlert], next: null });
     renderBanner();
 
-    expect(await screen.findByRole("status")).toHaveClass("warning");
+    expect(await screen.findByRole("status")).toHaveClass("critical");
     expect(api.alerts).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "host", block: "web-01", order: "worst", text: "" }),
       null,

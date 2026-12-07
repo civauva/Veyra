@@ -14,11 +14,13 @@ public sealed class DatabaseBackupAgeOptions
     /// <summary>Whether the rule runs. On by default.</summary>
     public bool Enabled { get; set; } = true;
 
-    /// <summary>Hours since the last full backup that raise a caution. Defaults to 26: a day and a little.</summary>
-    public double CautionHours { get; set; } = 26;
+    /// <summary>Hours since the last full backup that raise a warning. Defaults to 26: a day and a little.</summary>
+    public double WarningHours { get; set; } = 26;
 
-    /// <summary>Hours since the last full backup that raise a warning. Defaults to 50: two nights missed.</summary>
-    public double WarningHours { get; set; } = 50;
+    /// <summary>
+    /// Hours since the last full backup that raise a critical alert. Defaults to 50: two nights missed.
+    /// </summary>
+    public double CriticalHours { get; set; } = 50;
 
     /// <summary>
     /// Databases not backed up on purpose, by name, separated by commas, in any case; empty for none.

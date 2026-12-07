@@ -206,7 +206,8 @@ export function ContainerPanel({ host, containers, restarting, range }: Containe
 
 /** The tone of a container's drawing from its worst open alert. */
 function toneOf(worst: AlertListItem | undefined): "ok" | "warn" | "bad" {
-  return !worst ? "ok" : worst.severity === "Warning" ? "bad" : "warn";
+  // Advice is a recommendation and leaves the drawing calm (ADR 0061).
+  return !worst || worst.severity === "Advice" ? "ok" : worst.severity === "Critical" ? "bad" : "warn";
 }
 
 /** A container's memory of its limit: a meter and the amounts. */

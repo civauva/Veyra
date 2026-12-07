@@ -157,7 +157,7 @@ public class ThingAlertsTests
         rule,
         environment,
         subject,
-        AlertSeverity.Warning,
+        AlertSeverity.Critical,
         1,
         1,
         0.5,

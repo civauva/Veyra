@@ -16,17 +16,38 @@ public class NotificationMessagesTests
         var message = NotificationMessages.For(Event(AlertEventKind.Opened, 0.0624), Alert(), _site);
 
         Assert.Equal("opened", message.Event);
-        Assert.Equal("Warning: payments-gateway logs 6.2% errors (production)", message.Text);
+        Assert.Equal("Critical: payments-gateway logs 6.2% errors (production)", message.Text);
         Assert.Equal(new Uri($"https://veyra.example.com/alerts/{Alert().Id}"), message.Alert!.Url);
     }
 
     [Fact]
-    public void For_Escalated_SaysItIsNowWarning()
+    public void For_Escalated_SaysItIsNowCritical()
     {
         var message = NotificationMessages.For(Event(AlertEventKind.Escalated, 0.05), Alert(), _site);
 
         Assert.Equal("escalated", message.Event);
-        Assert.Equal("Now warning: payments-gateway logs 5% errors (production)", message.Text);
+        Assert.Equal("Now critical: payments-gateway logs 5% errors (production)", message.Text);
+    }
+
+    [Fact]
+    public void For_EscalatedFromAdvice_IsTheFirstNoticeAndReadsAsOpened()
+    {
+        var alertEvent = Event(AlertEventKind.Escalated, 0.0624) with { Severity = AlertSeverity.Warning };
+
+        var message = NotificationMessages.For(alertEvent, Alert(), _site, firstNotice: true);
+
+        Assert.Equal("opened", message.Event);
+        Assert.Equal("Warning: payments-gateway logs 6.2% errors (production)", message.Text);
+    }
+
+    [Fact]
+    public void ToJson_ResolvedAfterEasingToAdvice_SaysWarning()
+    {
+        var resolved = Event(AlertEventKind.Resolved, 0.004) with { Severity = AlertSeverity.Advice };
+
+        var message = NotificationMessages.For(resolved, Alert() with { ResolvedAt = _opened.AddHours(1) }, _site);
+
+        Assert.Equal("warning", message.Alert!.Severity);
     }
 
     [Fact]
@@ -47,11 +68,11 @@ public class NotificationMessagesTests
     public void For_NoEnvironmentAndNoPublicUrl_LeavesThemOut()
     {
         var message = NotificationMessages.For(
-            Event(AlertEventKind.Opened, 0.02) with { Severity = AlertSeverity.Caution },
+            Event(AlertEventKind.Opened, 0.02) with { Severity = AlertSeverity.Warning },
             Alert() with { Environment = null },
             null);
 
-        Assert.Equal("Caution: payments-gateway logs 2% errors", message.Text);
+        Assert.Equal("Warning: payments-gateway logs 2% errors", message.Text);
         Assert.Null(message.Alert!.Url);
     }
 
@@ -63,11 +84,12 @@ public class NotificationMessagesTests
         using var json = JsonDocument.Parse(NotificationMessages.ToJson(message));
         var root = json.RootElement;
 
+        Assert.Equal(2, root.GetProperty("version").GetInt32());
         Assert.Equal("opened", root.GetProperty("event").GetString());
         Assert.Equal(message.Text, root.GetProperty("text").GetString());
         var alert = root.GetProperty("alert");
         Assert.Equal("error-rate", alert.GetProperty("rule").GetString());
-        Assert.Equal("warning", alert.GetProperty("severity").GetString());
+        Assert.Equal("critical", alert.GetProperty("severity").GetString());
         Assert.Equal("payments-gateway", alert.GetProperty("service").GetString());
         Assert.Equal("production", alert.GetProperty("environment").GetString());
         Assert.Equal(0.0624, alert.GetProperty("value").GetDouble());
@@ -131,7 +153,7 @@ public class NotificationMessagesTests
         var body = NotificationMessages.ToEmailBody(message, "On-call");
 
         Assert.StartsWith(message.Text + "\n\n", body, StringComparison.Ordinal);
-        Assert.Contains("Error rate:   6.2% of records over 5 min (warning from 5%)", body, StringComparison.Ordinal);
+        Assert.Contains("Error rate:   6.2% of records over 5 min (critical from 5%)", body, StringComparison.Ordinal);
         Assert.Contains("Opened:       2026-11-10 06:58 UTC", body, StringComparison.Ordinal);
         Assert.Contains($"Details:      https://veyra.example.com/alerts/{Alert().Id}", body, StringComparison.Ordinal);
         Assert.Contains("\"On-call\"", body, StringComparison.Ordinal);
@@ -142,9 +164,9 @@ public class NotificationMessagesTests
     {
         var alert = Disk("disk-filling", value: 9.2, threshold: 14);
 
-        var message = NotificationMessages.For(Event(AlertEventKind.Opened, 9.2) with { Severity = AlertSeverity.Caution }, alert, _site);
+        var message = NotificationMessages.For(Event(AlertEventKind.Opened, 9.2) with { Severity = AlertSeverity.Warning }, alert, _site);
 
-        Assert.Equal("Caution: disk / on web-01 is full in 9 days (production)", message.Text);
+        Assert.Equal("Warning: disk / on web-01 is full in 9 days (production)", message.Text);
     }
 
     [Fact]
@@ -166,7 +188,7 @@ public class NotificationMessagesTests
 
         var message = NotificationMessages.For(Event(AlertEventKind.Escalated, 0.961), alert, _site);
 
-        Assert.Equal("Now warning: disk / on web-01 is 96.1% full (production)", message.Text);
+        Assert.Equal("Now critical: disk / on web-01 is 96.1% full (production)", message.Text);
     }
 
     [Fact]
@@ -181,7 +203,7 @@ public class NotificationMessagesTests
             alert with { ResolvedAt = resolvedAt },
             _site);
 
-        Assert.Equal("Warning: payments-gateway answers slowly, p95 3.4 s (production)", opened.Text);
+        Assert.Equal("Critical: payments-gateway answers slowly, p95 3.4 s (production)", opened.Text);
         Assert.Equal("Resolved: payments-gateway is back to p95 420 ms (production) after 25 min", resolved.Text);
     }
 
@@ -218,20 +240,20 @@ public class NotificationMessagesTests
     public void ToEmailBody_DiskAlert_NamesTheHostTheDiskAndTheForecast()
     {
         var message = NotificationMessages.For(
-            Event(AlertEventKind.Opened, 9.2) with { Severity = AlertSeverity.Caution },
-            Disk("disk-filling", 9.2, 14) with { Severity = AlertSeverity.Caution },
+            Event(AlertEventKind.Opened, 9.2) with { Severity = AlertSeverity.Warning },
+            Disk("disk-filling", 9.2, 14) with { Severity = AlertSeverity.Warning },
             _site);
 
         var body = NotificationMessages.ToEmailBody(message, "On-call");
 
         Assert.Contains("Host:         web-01", body, StringComparison.Ordinal);
         Assert.Contains("Disk:         /", body, StringComparison.Ordinal);
-        Assert.Contains("Full in:      9 days at the pace of the last day (caution within 14 days)", body, StringComparison.Ordinal);
+        Assert.Contains("Full in:      9 days at the pace of the last day (warning within 14 days)", body, StringComparison.Ordinal);
         Assert.DoesNotContain("Service:", body, StringComparison.Ordinal);
     }
 
     [Theory]
-    [InlineData(AlertEventKind.Opened, 3, "Warning: The Veyra agent on web-01 is losing telemetry (production)")]
+    [InlineData(AlertEventKind.Opened, 3, "Critical: The Veyra agent on web-01 is losing telemetry (production)")]
     [InlineData(AlertEventKind.Resolved, 0, "Resolved: The Veyra agent on web-01 has lost nothing for 10 min (production)")]
     public void For_AgentLoss_SaysTheHostsAgentLosesTelemetryAndWhenItStopped(
         AlertEventKind kind,
@@ -257,11 +279,11 @@ public class NotificationMessagesTests
     }
 
     [Theory]
-    [InlineData(AlertSeverity.Caution, 1, "Caution: payments-gateway: a new issue, #42 TimeoutException (production)")]
+    [InlineData(AlertSeverity.Warning, 1, "Warning: payments-gateway: a new issue, #42 TimeoutException (production)")]
     [InlineData(
-        AlertSeverity.Warning,
+        AlertSeverity.Critical,
         2,
-        "Warning: payments-gateway: issue #42 TimeoutException came back after it was resolved (production)")]
+        "Critical: payments-gateway: issue #42 TimeoutException came back after it was resolved (production)")]
     public void For_NewIssue_NamesTheServiceAndTheIssue(AlertSeverity severity, double value, string expected)
     {
         var alert = Alert() with
@@ -285,11 +307,11 @@ public class NotificationMessagesTests
     }
 
     [Theory]
-    [InlineData("db-backup-age", "shop", 31 * 3600, "Warning: SQL Server sql-prod-01: shop has no backup for 1 d 7 h (production)")]
-    [InlineData("db-long-query", "shop", 840, "Warning: SQL Server sql-prod-01: a query in shop has run for 14 min (production)")]
-    [InlineData("db-blocking", null, 3, "Warning: SQL Server sql-prod-01: 3 sessions blocked for 5 min (production)")]
-    [InlineData("db-deadlocks", null, 1, "Warning: SQL Server sql-prod-01: 1 deadlock in 15 min (production)")]
-    [InlineData("db-agent-job", "Nightly full backup - shop", 1, "Warning: SQL Server sql-prod-01: SQL Agent job Nightly full backup - shop failed (production)")]
+    [InlineData("db-backup-age", "shop", 31 * 3600, "Critical: SQL Server sql-prod-01: shop has no backup for 1 d 7 h (production)")]
+    [InlineData("db-long-query", "shop", 840, "Critical: SQL Server sql-prod-01: a query in shop has run for 14 min (production)")]
+    [InlineData("db-blocking", null, 3, "Critical: SQL Server sql-prod-01: 3 sessions blocked for 5 min (production)")]
+    [InlineData("db-deadlocks", null, 1, "Critical: SQL Server sql-prod-01: 1 deadlock in 15 min (production)")]
+    [InlineData("db-agent-job", "Nightly full backup - shop", 1, "Critical: SQL Server sql-prod-01: SQL Agent job Nightly full backup - shop failed (production)")]
     public void For_DatabaseRules_NameTheServerAndPartInWords(string rule, string? part, double value, string expected)
     {
         var alert = Alert() with
@@ -313,7 +335,7 @@ public class NotificationMessagesTests
         null,
         AlertEventKind.Opened,
         0.86,
-        "Warning: PostgreSQL pg-main: connections at 86% of the maximum (production)")]
+        "Critical: PostgreSQL pg-main: connections at 86% of the maximum (production)")]
     [InlineData(
         "db-connections",
         null,
@@ -325,7 +347,7 @@ public class NotificationMessagesTests
         "shop",
         AlertEventKind.Opened,
         0.52,
-        "Warning: PostgreSQL pg-main: shop is at 52% of transaction ID wraparound (production)")]
+        "Critical: PostgreSQL pg-main: shop is at 52% of transaction ID wraparound (production)")]
     [InlineData(
         "db-wraparound",
         "shop",
@@ -337,7 +359,7 @@ public class NotificationMessagesTests
         null,
         AlertEventKind.Opened,
         2,
-        "Warning: PostgreSQL pg-main: 2 sessions blocked for 5 min (production)")]
+        "Critical: PostgreSQL pg-main: 2 sessions blocked for 5 min (production)")]
     public void For_PostgresRules_NameTheServerAndDatabaseInWords(
         string rule,
         string? part,
@@ -378,7 +400,7 @@ public class NotificationMessagesTests
         Assert.Contains("Server:       PostgreSQL pg-main", body, StringComparison.Ordinal);
         Assert.Contains("Database:     shop", body, StringComparison.Ordinal);
         Assert.Contains(
-            "Wraparound:   52% of the transaction ID limit (warning from 50%)",
+            "Wraparound:   52% of the transaction ID limit (critical from 50%)",
             body,
             StringComparison.Ordinal);
     }
@@ -401,7 +423,7 @@ public class NotificationMessagesTests
 
         Assert.Contains("Server:       SQL Server sql-prod-01", body, StringComparison.Ordinal);
         Assert.Contains("Database:     shop", body, StringComparison.Ordinal);
-        Assert.Contains("Last backup:  1 d 7 h ago (warning from 1 d 2 h)", body, StringComparison.Ordinal);
+        Assert.Contains("Last backup:  1 d 7 h ago (critical from 1 d 2 h)", body, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -409,7 +431,7 @@ public class NotificationMessagesTests
         "container-restarts",
         AlertEventKind.Opened,
         3,
-        "Warning: Container shop-api on web-01 restarted 3 times in 15 minutes (production)")]
+        "Critical: Container shop-api on web-01 restarted 3 times in 15 minutes (production)")]
     [InlineData(
         "container-restarts",
         AlertEventKind.Resolved,
@@ -419,7 +441,7 @@ public class NotificationMessagesTests
         "container-memory",
         AlertEventKind.Opened,
         0.93,
-        "Warning: Container shop-api on web-01 uses 93% of its memory limit (production)")]
+        "Critical: Container shop-api on web-01 uses 93% of its memory limit (production)")]
     [InlineData(
         "container-memory",
         AlertEventKind.Resolved,
@@ -465,7 +487,7 @@ public class NotificationMessagesTests
 
         Assert.Contains("Container:    shop-api", body, StringComparison.Ordinal);
         Assert.Contains("Host:         web-01", body, StringComparison.Ordinal);
-        Assert.Contains("Memory:       93% of its limit (warning from 90%)", body, StringComparison.Ordinal);
+        Assert.Contains("Memory:       93% of its limit (critical from 90%)", body, StringComparison.Ordinal);
     }
 
     private static AlertState Disk(string rule, double value, double threshold) => Alert() with
@@ -478,10 +500,10 @@ public class NotificationMessagesTests
     };
 
     private static AlertEvent Event(AlertEventKind kind, double value) =>
-        new(1, Alert().Id, kind, AlertSeverity.Warning, value, _opened);
+        new(1, Alert().Id, kind, AlertSeverity.Critical, value, _opened);
 
     [Theory]
-    [InlineData(AlertEventKind.Opened, 1, "Caution: CustomerSync: job Nightly sync failed (production)")]
+    [InlineData(AlertEventKind.Opened, 1, "Warning: CustomerSync: job Nightly sync failed (production)")]
     [InlineData(AlertEventKind.Resolved, 0, "Resolved: CustomerSync: job Nightly sync succeeded again (production)")]
     [InlineData(AlertEventKind.Resolved, 1, "Resolved: CustomerSync: job Nightly sync had no run in 30 days (production)")]
     public void For_JobFailed_NamesTheServiceAndTheJob(AlertEventKind kind, double value, string expected)
@@ -489,14 +511,14 @@ public class NotificationMessagesTests
         var alert = Alert() with
         {
             Rule = "job-failed",
-            Severity = AlertSeverity.Caution,
+            Severity = AlertSeverity.Warning,
             Subject = new AlertSubject(AlertBlockKind.Service, "CustomerSync", "Nightly sync"),
             Value = value,
             Peak = 1,
             Threshold = 1,
             Window = TimeSpan.FromDays(1),
         };
-        var happened = Event(kind, value) with { Severity = AlertSeverity.Caution };
+        var happened = Event(kind, value) with { Severity = AlertSeverity.Warning };
 
         var message = NotificationMessages.For(happened, alert, _site);
         var body = NotificationMessages.ToEmailBody(message, "On-call");
@@ -514,7 +536,7 @@ public class NotificationMessagesTests
         var alert = Alert() with
         {
             Rule = "n-plus-one",
-            Severity = AlertSeverity.Caution,
+            Severity = AlertSeverity.Warning,
             Subject = new AlertSubject(AlertBlockKind.Service, "shop-api", "GET /orders · SELECT customers"),
             Value = 24,
             Peak = 24,
@@ -522,13 +544,13 @@ public class NotificationMessagesTests
             Window = TimeSpan.FromMinutes(15),
         };
 
-        var opened = Event(AlertEventKind.Opened, 24) with { Severity = AlertSeverity.Caution };
+        var opened = Event(AlertEventKind.Opened, 24) with { Severity = AlertSeverity.Warning };
 
         var message = NotificationMessages.For(opened, alert, _site);
         var body = NotificationMessages.ToEmailBody(message, "On-call");
 
         Assert.StartsWith(
-            "Caution: shop-api runs one query 24 times in a request: GET /orders · SELECT customers",
+            "Warning: shop-api runs one query 24 times in a request: GET /orders · SELECT customers",
             message.Text,
             StringComparison.Ordinal);
         Assert.Contains("24 calls in one request", body, StringComparison.Ordinal);
@@ -539,7 +561,7 @@ public class NotificationMessagesTests
         Rule: "error-rate",
         Environment: "production",
         Subject: AlertSubject.Service("payments-gateway"),
-        Severity: AlertSeverity.Warning,
+        Severity: AlertSeverity.Critical,
         Value: 0.216,
         Peak: 0.241,
         Threshold: 0.05,

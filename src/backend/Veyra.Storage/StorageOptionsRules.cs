@@ -1,3 +1,4 @@
+using Veyra.Core.LogQueries;
 using Veyra.Core.Settings;
 
 namespace Veyra.Storage;
@@ -18,6 +19,9 @@ public sealed class StorageOptionsRules : OptionsRules<StorageOptions>
             "Veyra:Storage:MaxLogStorageGigabytes must be positive when set.");
         yield return (options.MetricRetentionDays >= 1, "Veyra:Storage:MetricRetentionDays must be at least 1.");
         yield return (options.MaxMetricSeries >= 1, "Veyra:Storage:MaxMetricSeries must be at least 1.");
+        yield return (
+            options.IndexedLogProperties is >= 0 and <= LogPropertyNames.Most,
+            $"Veyra:Storage:IndexedLogProperties must be from 0 to {LogPropertyNames.Most}.");
         yield return (options.TraceRetentionDays >= 1, "Veyra:Storage:TraceRetentionDays must be at least 1.");
         yield return (
             options.DatabaseSessionRetentionDays >= 1,

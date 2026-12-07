@@ -103,7 +103,7 @@ function ConsoleScene({ id }: SceneProps) {
 
         return (
           <g key={n}>
-            <rect className={warning ? "lp-tile warning" : "lp-tile"} x={x} y="38" width="38" height="22" rx="3" />
+            <rect className={warning ? "lp-tile critical" : "lp-tile"} x={x} y="38" width="38" height="22" rx="3" />
             <rect className="lp-dim" x={x + 4} y="42" width="18" height="2" rx="1" />
             <rect className="lp-ink" x={x + 4} y="47" width={n === 3 ? 20 : 12} height="5" rx="1.5" />
             {n === 3 && <path className="lp-line-accent" d={`M${x + 4} 57 q8 -5 15 0 t15 -2`} />}
@@ -290,7 +290,7 @@ function ForecastScene({ id }: SceneProps) {
   );
 }
 
-/** One building's look: calm, glowing with a caution, or on fire with a warning. */
+/** One building's look: calm, glowing with a warning, or on fire with a critical alert. */
 type Tone = "calm" | "glow" | "fire";
 
 /** Props for {@link Building}. */

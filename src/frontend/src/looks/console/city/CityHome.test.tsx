@@ -117,7 +117,7 @@ beforeEach(() => {
     Promise.resolve({
       query,
       services: {
-        items: [{ kind: "service", name: "Payments.API", health: "Caution", detail: "742 ms p95" }],
+        items: [{ kind: "service", name: "Payments.API", health: "Warning", detail: "742 ms p95" }],
         partial: false,
       },
       hosts: { items: [], partial: false },
