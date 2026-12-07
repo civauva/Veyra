@@ -8,6 +8,11 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+## [0.6.4] - 2026-12-07
+
+Veyra takes over from Seq: alerts on your own log queries, counts by a property, keep and drop rules, and event
+types.
+
 ### Added
 
 - **Alerts on your own log queries.** In Explore, **Alert on this** turns a query into an alert rule: warn or page
