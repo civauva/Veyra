@@ -8,6 +8,10 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-07
+
+Fewer alert messages, each to the people it is for, and one Advice list of what could be better.
+
 ### Added
 
 - **Advice.** One list of what could be better, beside Incidents, Alerts, and Issues: advice-level alerts, N+1
