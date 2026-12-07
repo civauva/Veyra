@@ -8,6 +8,10 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-07
+
+Alerts say how urgent they are, log queries read like Seq's and stay fast, and an opened log line explains itself.
+
 ### Added
 
 - Log queries take `OR`, `NOT` or `-`, brackets, `!=`, comparisons such as `Elapsed>2000`, wildcards such as
