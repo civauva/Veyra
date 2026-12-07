@@ -8,6 +8,15 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+### Added
+
+- **The map knows where things run.** The dependency map and the city frame a service on the host its spans name,
+  a database server on the machine its address names, and each machine once, whether named `app-01` or
+  `app-01.corp.local`. Set `host.name` on your services to see it (ADR 0068).
+- **One SQL Server, one block.** A server added on Settings joins the calls that reach its address, such as
+  `tcp:sqlhost,1433` or `localhost` on its agent's machine, instead of standing beside them.
+- **Watch it from the map.** A selected block offers Follow, Add uptime check, and Alert on its logs, to whoever may.
+
 ### Fixed
 
 - Incidents that were open when 0.6.3 was installed now get their reminders and resolutions on channels set to one
@@ -15,6 +24,7 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 - The incident lists mark an incident that is quiet and when it resolves on its own.
 - My notifications lists a followed uptime check by its name, not its ID.
 - The Advice filters take less room on a phone.
+- Clearing all telemetry also clears the calls the map counts.
 
 ## [0.6.4] - 2026-12-07
 

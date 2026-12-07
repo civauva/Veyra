@@ -37,6 +37,14 @@ internal static class CallCounts
             buckets = ARRAY(SELECT a + b FROM unnest(total.buckets, excluded.buckets) AS pair(a, b))
         """;
 
+    private const string _hostUpsert =
+        """
+        INSERT INTO storage.service_host AS seen (environment, service, host, last_seen)
+        SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::timestamptz[])
+        ON CONFLICT (service, host, environment) DO UPDATE SET last_seen = excluded.last_seen
+        WHERE seen.last_seen < excluded.last_seen
+        """;
+
     private static readonly TimeSpan _minute = TimeSpan.FromMinutes(1);
 
     /// <summary>
@@ -131,6 +139,8 @@ internal static class CallCounts
     {
         ArgumentNullException.ThrowIfNull(spans);
 
+        await AddHostsAsync(connection, spans, cancellationToken);
+
         // A fixed key order, so two writers adding to the same minutes never deadlock.
         var rows = spans
             .Select(span => (Span: span, Target: Inbound(span) ?? Target(span)))
@@ -167,6 +177,36 @@ internal static class CallCounts
         command.Parameters.AddWithValue(rows.Select(row => row.Calls).ToArray());
         command.Parameters.AddWithValue(rows.Select(row => row.Errors).ToArray());
         command.Parameters.Add(TextArray(rows.Select(row => (string?)string.Join(',', row.Buckets))));
+
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    // Where each service of the batch ran (ADR 0068): one row per environment, service, and host, at the last minute
+    // the batch saw it, in a fixed key order so two writers never deadlock. A row already at that minute is left alone.
+    private static async Task AddHostsAsync(
+        NpgsqlConnection connection,
+        IReadOnlyList<Span> spans,
+        CancellationToken cancellationToken)
+    {
+        var hosts = spans
+            .Where(span => !string.IsNullOrWhiteSpace(span.HostName))
+            .GroupBy(span => (span.ServiceName, Host: span.HostName!, span.Environment))
+            .Select(group => (group.Key, LastSeen: TimeBins.Floor(group.Max(span => span.Start), _minute)))
+            .OrderBy(row => row.Key.ServiceName, StringComparer.Ordinal)
+            .ThenBy(row => row.Key.Host, StringComparer.Ordinal)
+            .ThenBy(row => row.Key.Environment, StringComparer.Ordinal)
+            .ToList();
+
+        if (hosts.Count == 0)
+        {
+            return;
+        }
+
+        await using var command = new NpgsqlCommand(_hostUpsert, connection);
+        command.Parameters.Add(TextArray(hosts.Select(row => row.Key.Environment)));
+        command.Parameters.Add(TextArray(hosts.Select(row => (string?)row.Key.ServiceName)));
+        command.Parameters.Add(TextArray(hosts.Select(row => (string?)row.Key.Host)));
+        command.Parameters.AddWithValue(hosts.Select(row => row.LastSeen).ToArray());
 
         await command.ExecuteNonQueryAsync(cancellationToken);
     }

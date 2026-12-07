@@ -50,6 +50,16 @@ OTEL_RESOURCE_ATTRIBUTES=deployment.environment.name=production
   `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf`.
 - **Header.** The space after `Bearer` is written `%20`, as the OpenTelemetry specification asks.
 - **Environment.** Set `deployment.environment.name`; Veyra groups and filters by it, and keys can be limited to it.
+- **Host.** Set `host.name`, so the dependency map frames the service on the machine it runs on
+  ([ADR 0068](../adr/0068-where-blocks-run.md)); the .NET SDK does not set it by default. Add
+  `,host.name=app-01` to `OTEL_RESOURCE_ATTRIBUTES`, or set it in code:
+
+  ```csharp
+  .ConfigureResource(resource => resource
+      .AddService("payments-api")
+      .AddAttributes([new("host.name", Environment.MachineName)]))
+  ```
+
 - **Metric interval.** The SDK exports metrics every 60 seconds. `OTEL_METRIC_EXPORT_INTERVAL=30000` halves that, so
   the newest minute on the Metrics screens is filled sooner.
 

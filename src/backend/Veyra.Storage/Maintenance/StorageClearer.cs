@@ -36,6 +36,8 @@ internal sealed class StorageClearer(NpgsqlDataSource dataSource, MetricStore me
                  storage.db_session,
                  storage.db_record,
                  storage.ingest_count_minute,
+                 storage.call_minute,
+                 storage.service_host,
                  storage.job_run
         """;
 

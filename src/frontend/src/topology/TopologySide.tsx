@@ -7,6 +7,7 @@ import { carryTime } from "../time/carryTime";
 import { HelpTip } from "../ui/HelpTip";
 import { alertWords, edgeLabel, formatMs, formatRate, formatShare, shareTone } from "./topologyFormat";
 import { iconOf, TopologyIcon } from "./TopologyParts";
+import { WatchBlock } from "./WatchBlock";
 import { exploreQuery } from "../explore/exploreAddress";
 import { termText } from "../logs/queryText";
 
@@ -123,6 +124,8 @@ export function TopologySide({ map, node, focus, highlight, onHighlight, onSelec
             further={farther(map, node, focus)}
             onSelect={onSelect}
           />
+
+          <WatchBlock node={node} />
 
           <div className="topo-actions">
             {node.href && (

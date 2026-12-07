@@ -8,4 +8,16 @@ namespace Veyra.Core.Topology;
 /// </param>
 /// <param name="Server">The server's name in Veyra, which its database block carries.</param>
 /// <param name="Environment">The environment its telemetry is filed under.</param>
-public sealed record AgentRead(string Agent, string? Host, string Engine, string Server, string? Environment);
+/// <param name="Address">
+/// The host name or IP address the agent connects to, as set up on Settings, or <see langword="null"/>. Calls that
+/// reach this address reach this server (ADR 0068), and a host name says the machine it runs on.
+/// </param>
+/// <param name="Instance">Its named instance, or <see langword="null"/> when it is reached by port.</param>
+public sealed record AgentRead(
+    string Agent,
+    string? Host,
+    string Engine,
+    string Server,
+    string? Environment,
+    string? Address = null,
+    string? Instance = null);

@@ -48,6 +48,10 @@ internal static class TopologyLayout
     /// Whether the map is for the Simple view (ADR 0052): without agents, declared blocks and dependencies, the Hidden
     /// tray, or editing.
     /// </param>
+    /// <param name="hosts">
+    /// The hosts each service's spans named (ADR 0068); a service runs on the one its spans named last, before its
+    /// metrics' host.
+    /// </param>
     /// <returns>The map.</returns>
     public static TopologyResponse Build(
         IReadOnlyList<CallCount> calls,
@@ -62,11 +66,13 @@ internal static class TopologyLayout
         Func<string, bool>? sees = null,
         IReadOnlyList<CheckHealth>? checks = null,
         string? path = null,
-        bool simple = false)
+        bool simple = false,
+        IReadOnlyList<ServiceHost>? hosts = null)
     {
         catalog ??= TopologyCatalog.Empty;
         reads ??= [];
         checks ??= [];
+        hosts ??= [];
 
         ArgumentNullException.ThrowIfNull(calls);
         ArgumentNullException.ThrowIfNull(blocks);
@@ -78,7 +84,7 @@ internal static class TopologyLayout
             .Select(call => call.Service)
             .Concat(blocks.Where(seen => seen.Block.Kind == AlertBlockKind.Service).Select(seen => seen.Block.Name))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var databases = blocks.Where(seen => seen.Block.Kind == AlertBlockKind.Database).ToList();
+        var known = KnownServer.From(blocks, reads);
 
         Draft Service(string name, string? environment)
         {
@@ -92,7 +98,8 @@ internal static class TopologyLayout
                     && (block.Environment is null || block.Environment == environment));
                 node = new Draft(id, "service", name, environment, "Service")
                 {
-                    Host = (seen is { Hosts.Count: > 0 } ? seen.Hosts[0] : seen?.Host),
+                    Host = SpanHost(hosts, name, environment)
+                        ?? (seen is { Hosts.Count: > 0 } ? seen.Hosts[0] : seen?.Host),
                     Href = $"/metrics/services/{Uri.EscapeDataString(name)}"
                         + (environment is null ? "" : $"?environment={Uri.EscapeDataString(environment)}"),
                 };
@@ -122,30 +129,38 @@ internal static class TopologyLayout
         string? ServiceNamed(string host) =>
             services.FirstOrDefault(service => HostNames.NamesService(host, service));
 
+        Draft KnownDatabase(KnownServer server)
+        {
+            if (!nodes.TryGetValue(server.Id, out var node))
+            {
+                node = new Draft(server.Id, "database", server.Name, server.Environment, Engine(server.Engine))
+                {
+                    Host = server.Machine,
+                    Href = $"/metrics/databases/{Uri.EscapeDataString(server.Engine)}/"
+                        + Uri.EscapeDataString(server.Server),
+                };
+                nodes[server.Id] = node;
+            }
+
+            return node;
+        }
+
+        // A call reaches a server Veyra knows when the engine is one and the server's name or address names the
+        // machine and instance the call went to (ADR 0068); the local machine is the caller's.
         Draft Database(CallCount call)
         {
             var parts = call.Target.Split(' ', 2);
             var system = parts[0];
             var server = parts.ElementAtOrDefault(1) ?? "";
-            var match = databases.FirstOrDefault(seen => HostNames.Same(seen.Block.Server ?? "", server));
+            var target = HostNames.Address(server);
+            var callerHost = Service(call.Service, call.Environment).Host;
+            var machine = target.IsLocal ? callerHost : target.Machine;
 
-            if (match is not null)
+            if (server.Length > 0
+                && machine is not null
+                && KnownServer.Reached(known, system, machine, target.Instance, call.Environment) is { } match)
             {
-                var id = $"database:{match.Environment}:{match.Block.Name}";
-
-                if (!nodes.TryGetValue(id, out var known))
-                {
-                    var engine = match.Block.Name.Split(' ', 2)[0];
-                    known = new Draft(id, "database", match.Block.Name, match.Environment, Engine(engine))
-                    {
-                        Host = match.Hosts.Count > 0 ? match.Hosts[0] : match.Host,
-                        Href = $"/metrics/databases/{Uri.EscapeDataString(engine)}/"
-                            + Uri.EscapeDataString(match.Block.Server ?? ""),
-                    };
-                    nodes[id] = known;
-                }
-
-                return known;
+                return KnownDatabase(match);
             }
 
             var outsideId = $"database:{call.Environment}:{call.Target}";
@@ -157,7 +172,11 @@ internal static class TopologyLayout
                     "database",
                     server.Length > 0 ? server : system,
                     call.Environment,
-                    Engine(system));
+                    Engine(system))
+                {
+                    Host = target.IsLocal ? callerHost : null,
+                    PlaceOn = target.IsLocal || target.IsIp || server.Length == 0 ? null : target.Machine,
+                };
                 nodes[outsideId] = outside;
             }
 
@@ -214,20 +233,9 @@ internal static class TopologyLayout
         }
 
         // Databases the metrics know show even when no trace names them.
-        foreach (var seen in databases)
+        foreach (var server in known.Where(server => server.FromMetrics))
         {
-            var id = $"database:{seen.Environment}:{seen.Block.Name}";
-
-            if (!nodes.ContainsKey(id))
-            {
-                var engine = seen.Block.Name.Split(' ', 2)[0];
-                nodes[id] = new Draft(id, "database", seen.Block.Name, seen.Environment, Engine(engine))
-                {
-                    Host = seen.Hosts.Count > 0 ? seen.Hosts[0] : seen.Host,
-                    Href = $"/metrics/databases/{Uri.EscapeDataString(engine)}/"
-                        + Uri.EscapeDataString(seen.Block.Server ?? ""),
-                };
-            }
+            KnownDatabase(server);
         }
 
         // Each agent that reads a database server sits beside it, reading it (dashed on the map).
@@ -246,13 +254,7 @@ internal static class TopologyLayout
 
             if (database is null)
             {
-                var id = $"database:{read.Environment}:{blockName}";
-                database = new Draft(id, "database", blockName, read.Environment, Engine(read.Engine))
-                {
-                    Href = $"/metrics/databases/{Uri.EscapeDataString(read.Engine)}/"
-                        + Uri.EscapeDataString(read.Server),
-                };
-                nodes[id] = database;
+                database = KnownDatabase(KnownServer.Of(known, read));
             }
 
             var readId = $"{agentId}->{database.Id}#reads";
@@ -312,6 +314,9 @@ internal static class TopologyLayout
 
         // Blocks someone said are the same as another (ADR 0055): their calls and lines join that block.
         JoinSameBlocks(nodes, edges, catalog, sees, Declared);
+
+        // Where each block runs, under one name per machine (ADR 0068).
+        var machines = PlaceOnHosts(nodes, edges, blocks, alerts);
 
         // Advice never counts against health (ADR 0061), so it neither colours a node nor counts on it.
         foreach (var alert in alerts.Where(alert =>
@@ -412,7 +417,7 @@ internal static class TopologyLayout
             .OrderBy(edge => edge.Id, StringComparer.Ordinal)
             .Select(edge => edge.Response(seconds))
             .ToList();
-        var groups = Groups(nodeResponses, catalog, HostAlerts(alerts), sees is null);
+        var groups = Groups(nodeResponses, catalog, HostAlerts(alerts, machines), sees is null);
         var worst = edgeResponses
             .Where(edge => edge.Health != "ok")
             .OrderByDescending(edge => edge.ErrorRatio)
@@ -446,6 +451,89 @@ internal static class TopologyLayout
     }
 
     private static readonly string[] _columns = ["entry", "services", "data"];
+
+    // Where each block runs (ADR 0068): one declared to run on a host, with no host of its own, runs there; a database
+    // known only from calls runs on a known host its address names; and every name of one machine becomes its one
+    // name: that of a host sending metrics, else the shortest, then the first in order. Answers a name's machine.
+    private static Func<string, string> PlaceOnHosts(
+        Dictionary<string, Draft> nodes,
+        Dictionary<string, EdgeDraft> edges,
+        IReadOnlyList<MetricBlockSeen> blocks,
+        IReadOnlyList<AlertState> alerts)
+    {
+        foreach (var edge in edges.Values.Where(edge => edge.Kind == "runs-on"))
+        {
+            if (nodes.TryGetValue(edge.From, out var block)
+                && block.Host is null
+                && nodes.TryGetValue(edge.To, out var host)
+                && host.Kind == "host")
+            {
+                block.Host = host.Name;
+            }
+        }
+
+        var reporting = blocks
+            .Where(seen => seen.Block.Kind == AlertBlockKind.Host)
+            .Select(seen => seen.Block.Name)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var hosts = nodes.Values
+            .Where(node => node.Host is not null)
+            .Select(node => node.Host!)
+            .Concat(reporting)
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        foreach (var database in nodes.Values.Where(node => node.Host is null && node.PlaceOn is not null))
+        {
+            database.Host = hosts.FirstOrDefault(host => HostNames.SameMachine(host, database.PlaceOn!));
+        }
+
+        var names = nodes.Values
+            .Where(node => node.Host is not null)
+            .Select(node => node.Host!)
+            .Concat(reporting)
+            .Concat(alerts
+                .Where(alert => alert.Subject.Kind == AlertBlockKind.Host)
+                .Select(alert => alert.Subject.Name))
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(name => reporting.Contains(name) ? 0 : 1)
+            .ThenBy(name => name.Length)
+            .ThenBy(name => name, StringComparer.Ordinal);
+        var machines = new List<string>();
+        var machineOf = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        // The names come best first, so the first name of each machine is its one name.
+        foreach (var name in names)
+        {
+            var machine = machines.FirstOrDefault(known => HostNames.SameMachine(known, name));
+
+            if (machine is null)
+            {
+                machine = name;
+                machines.Add(name);
+            }
+
+            machineOf[name] = machine;
+        }
+
+        foreach (var node in nodes.Values.Where(node => node.Host is not null))
+        {
+            node.Host = machineOf[node.Host!];
+        }
+
+        return name => machineOf.TryGetValue(name, out var machine) ? machine : name;
+    }
+
+    // The host a service's spans named last (ADR 0068), or null when they named none.
+    private static string? SpanHost(IReadOnlyList<ServiceHost> hosts, string service, string? environment) =>
+        hosts
+            .Where(seen => seen.Environment == environment
+                && seen.Service.Equals(service, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(seen => seen.LastSeen)
+            .ThenBy(seen => seen.Host, StringComparer.Ordinal)
+            .Select(seen => seen.Host)
+            .FirstOrDefault();
 
     // The frames of the map and the districts of the city (ADR 0052): hosts, systems, and environments, each with the
     // health of its blocks. A host also carries its own worst alert. One with an alert but no block still has a group,
@@ -509,12 +597,15 @@ internal static class TopologyLayout
     }
 
     // Each host's own open alerts (ADR 0012), by name: whether one is critical, and how many.
-    private static Dictionary<string, (bool Critical, int Count)> HostAlerts(IReadOnlyList<AlertState> alerts) =>
+    // A host named another way is counted under its machine's one name (ADR 0068).
+    private static Dictionary<string, (bool Critical, int Count)> HostAlerts(
+        IReadOnlyList<AlertState> alerts,
+        Func<string, string> machine) =>
         alerts
             .Where(alert => alert.ResolvedAt is null
                 && alert.Severity >= AlertSeverity.Warning
                 && alert.Subject.Kind == AlertBlockKind.Host)
-            .GroupBy(alert => alert.Subject.Name, StringComparer.OrdinalIgnoreCase)
+            .GroupBy(alert => machine(alert.Subject.Name), StringComparer.OrdinalIgnoreCase)
             .ToDictionary(
                 group => group.Key,
                 group => (group.Any(alert => alert.Severity == AlertSeverity.Critical), group.Count()),
@@ -601,11 +692,11 @@ internal static class TopologyLayout
             .Where(edge => edge.Kind == "runs-on"
                 && nodes.TryGetValue(edge.To, out var target)
                 && target.Kind == "host"
-                && target.Name.Equals(host, StringComparison.OrdinalIgnoreCase))
+                && HostNames.SameMachine(target.Name, host))
             .Select(edge => edge.From);
 
         return nodes.Values
-            .Where(node => node.Kind != "host" && host.Equals(node.Host, StringComparison.OrdinalIgnoreCase))
+            .Where(node => node.Kind != "host" && node.Host is not null && HostNames.SameMachine(node.Host, host))
             .Select(node => node.Id)
             .Concat(declared)
             .Where(visible.Contains)
@@ -768,6 +859,121 @@ internal static class TopologyLayout
         }
     }
 
+    // A database server Veyra knows (ADR 0068): from its metrics, from Settings through the agent that reads it, or
+    // both, with the address and instance Settings gave it.
+    private sealed record KnownServer(
+        string Id,
+        string Name,
+        string Engine,
+        string Server,
+        string? Environment,
+        bool FromMetrics,
+        string? MetricsHost,
+        string? Address = null,
+        string? Instance = null,
+        string? AgentHost = null)
+    {
+        // The machine it runs on: its metrics' host, else the one its address names, and the agent's when that is
+        // the local machine. An IP address names none.
+        public string? Machine => MetricsHost ?? (Address is null ? null : HostNames.Address(Address) switch
+        {
+            { IsLocal: true } => AgentHost,
+            { IsIp: false } named => named.Machine.Split('.')[0],
+            _ => null,
+        });
+
+        public static List<KnownServer> From(IReadOnlyList<MetricBlockSeen> blocks, IReadOnlyList<AgentRead> reads)
+        {
+            var known = blocks
+                .Where(seen => seen.Block.Kind == AlertBlockKind.Database)
+                .Select(seen => new KnownServer(
+                    $"database:{seen.Environment}:{seen.Block.Name}",
+                    seen.Block.Name,
+                    seen.Block.Name.Split(' ', 2)[0],
+                    seen.Block.Server ?? "",
+                    seen.Environment,
+                    FromMetrics: true,
+                    seen.Hosts.Count > 0 ? seen.Hosts[0] : seen.Host))
+                .ToList();
+
+            foreach (var read in reads)
+            {
+                var name = $"{read.Engine} {read.Server}";
+                var index = known.FindIndex(server => server.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+
+                if (index >= 0)
+                {
+                    known[index] = known[index] with
+                    {
+                        Address = read.Address,
+                        Instance = read.Instance,
+                        AgentHost = read.Host,
+                    };
+                }
+                else
+                {
+                    known.Add(new KnownServer(
+                        $"database:{read.Environment}:{name}",
+                        name,
+                        read.Engine,
+                        read.Server,
+                        read.Environment,
+                        FromMetrics: false,
+                        MetricsHost: null,
+                        read.Address,
+                        read.Instance,
+                        read.Host));
+                }
+            }
+
+            return known;
+        }
+
+        public static KnownServer Of(List<KnownServer> known, AgentRead read) =>
+            known.First(server =>
+                server.Name.Equals($"{read.Engine} {read.Server}", StringComparison.OrdinalIgnoreCase));
+
+        // The server a call reached: of one engine, its name naming the machine and instance before its address, then
+        // the one of the call's environment, then the first by name.
+        public static KnownServer? Reached(
+            List<KnownServer> known,
+            string system,
+            string machine,
+            string? instance,
+            string? environment) =>
+            known
+                .Where(server => TopologyLayout.Engine(server.Engine)
+                    .Equals(TopologyLayout.Engine(system), StringComparison.OrdinalIgnoreCase))
+                .Select(server => (Server: server, Rank: server.Rank(machine, instance)))
+                .Where(pair => pair.Rank >= 0)
+                .OrderBy(pair => pair.Rank)
+                .ThenBy(pair => pair.Server.Environment == environment ? 0 : 1)
+                .ThenBy(pair => pair.Server.Name, StringComparer.Ordinal)
+                .Select(pair => pair.Server)
+                .FirstOrDefault();
+
+        private static bool Names(
+            string address,
+            string? localHost,
+            string? knownInstance,
+            string machine,
+            string? instance)
+        {
+            var parsed = HostNames.Address(address);
+            var named = parsed.IsLocal ? localHost : parsed.Machine;
+            var its = knownInstance ?? parsed.Instance;
+
+            return named is not null
+                && HostNames.SameMachine(named, machine)
+                && (its is null || instance is null || its.Equals(instance, StringComparison.OrdinalIgnoreCase));
+        }
+
+        private int Rank(string machine, string? instance) =>
+            Names(Server, MetricsHost ?? AgentHost, null, machine, instance) ? 0
+            : Address is not null && Names(Address, AgentHost, Instance, machine, instance) ? 1
+            : -1;
+    }
+
     // A node as it is gathered: its calls, errors, slowest p95, and worst alert.
     private sealed class Draft(string id, string kind, string name, string? environment, string label)
     {
@@ -787,7 +993,10 @@ internal static class TopologyLayout
 
         public string? Environment { get; } = environment;
 
-        public string? Host { get; init; }
+        public string? Host { get; set; }
+
+        // The machine a database known only from calls names (ADR 0068), placed on a known host of that name.
+        public string? PlaceOn { get; init; }
 
         public string? Href { get; init; }
 

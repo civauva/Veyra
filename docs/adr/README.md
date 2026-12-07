@@ -72,6 +72,7 @@ supersedes the old one and update both status lines.
 | [0064](0064-fewer-alert-messages.md) | Fewer alert messages: one per incident, a wait, reminders, and acknowledge | Accepted |
 | [0065](0065-who-hears-an-alert.md) | Who hears an alert: team channels, areas, following a thing, and quiet hours | Accepted |
 | [0067](0067-one-advice-list.md) | One Advice list: alerts, N+1 findings, SQL Server findings, and tuning advice | Accepted |
+| [0068](0068-where-blocks-run.md) | Where blocks run, when two database blocks are one, and watching a block from the map | Accepted |
 
 ## Template
 

@@ -43,6 +43,8 @@ The city is drawn from the same model as the dependency map
 - **A click, or Enter,** opens its drawer, which shows:
   - what it depends on and what calls it;
   - what would break if it failed;
+  - **Watch it**: follow it, add an uptime check, or alert on its logs, as you may
+    ([ADR 0068](../adr/0068-where-blocks-run.md));
   - the way to its own screen.
 
   Escape closes the drawer.

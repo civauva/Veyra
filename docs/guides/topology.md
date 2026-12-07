@@ -46,11 +46,21 @@ again.
   databases and outside hosts on the right.
 - **Blocks** show their health from open alerts. **Edges** show calls per second, errors, and p95 latency; an edge is
   degraded from 1 % errors and failing from 5 %.
-- **Group by** system (the default: one band per system, blocks in none below), host (a frame per host, from the
-  metrics), or environment. By system, a block with no line on the map takes a free place in its band instead of
+- **Group by** system (the default: one band per system, blocks in none below), host (a frame per host), or
+  environment. By system, a block with no line on the map takes a free place in its band instead of
   stacking under its column, so the map stays compact. Hosts are such blocks, as their runs-on lines show by
   environment only. The choice is kept for you in this browser, and the City look's districts follow it too
   ([ADR 0052](../adr/0052-one-model-for-map-and-city.md)).
+- **Where a block runs** ([ADR 0068](../adr/0068-where-blocks-run.md)): a service runs on the host its spans named
+  last (`host.name`), else the one its metrics name; set `host.name` on the sender, see
+  [.NET](../integrations/dotnet.md). A SQL Server or PostgreSQL server added on Settings runs on the machine its
+  address names, or on its agent's machine when the address is `localhost` or `.`; a database known only from
+  calls runs on a known host its address names, or on the caller's host when it was reached as `localhost`. An IP
+  address names no machine. `app-01` and `app-01.corp.local` are one frame, named as the host that sends metrics.
+  A block you declared to run on a host is framed on it.
+- **One SQL Server, one block:** a call reaches a server added on Settings when its connection string names the
+  server's name or its address, after `tcp:` and the port are removed (`tcp:sqlhost,1433` is `sqlhost`), on the same
+  engine and, when both name one, the same instance. The calls then join that server's block, beside its agent.
 - A block with an open alert carries the alert's **number**, as Needs you and the bell count them. The **way of the
   first alert**, from the block nobody calls to its cause, is drawn in red. Each frame's heading says how many of its
   blocks are on fire and glowing, and a host's own fire or glow. The City look draws the same marks
@@ -63,6 +73,10 @@ again.
   [Uptime checks](uptime-checks.md).
 - Click a block, or press Enter on it, to **focus** it: its **blast radius** (what breaks if it fails) and its
   **suspects** (what it calls, which may be the cause). The panel beside the map links to its alerts and its screen.
+- **Watch it**, in the panel beside the map and in a city building's drawer: **Follow** a service, host, or database
+  to get email about its incidents; **Add uptime check** opens the check form already watching the service or host
+  (Editors of uptime checks); **Alert on its logs** opens the service's lines in Explore, where **Alert on this**
+  makes a log rule (Editors of alerts). What you may not do is not shown.
 - **Find a block** (or press `/`) marks the blocks whose names match, without hiding the others.
 
 ## Editing it

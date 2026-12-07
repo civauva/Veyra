@@ -278,6 +278,11 @@ Veyra answers success once records are queued, before they are written. That kee
   service's own requests are rows with the target kind `inbound`. The span writer adds them in the batch's
   transaction, as it adds the ingest counts, and they are kept 7 days, as the spans are. The topology reads them
   through `ICallCounts` in `Veyra.Core`, never the spans.
+- **Service hosts (ADR 0068).** `storage.service_host` holds one row per environment, service, and host its spans
+  named, with the minute they last named it. The span writer keeps it in the same transaction and moves `last_seen`
+  only forward, so a row is rewritten at most once a minute; rows not seen for 7 days are deleted with the call
+  counts' partitions. The map reads a day of it through `ICallCounts.ListHostsAsync` to frame services that send no
+  metrics on their hosts.
 - **Job runs (ADR 0027).** `storage.job_run` holds one row per run of a job: its source (`trace` or `sqlagent`),
   block, environment, name, run ID, start, duration, status, steps, records, retries, trace, and message. The span
   writer adds a run for each root span of the batch that carries one of `Jobs:NameAttributes`, in the transaction of

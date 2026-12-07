@@ -6,7 +6,8 @@ namespace Veyra.Agents.Agents;
 
 /// <summary>
 /// Which agent reads which database server, for the topology (VEY-125, ADR 0043): a SQL Server's or PostgreSQL
-/// server's agent, with the machine the agent reported it runs on. Passwords are never read out.
+/// server's agent, with the machine the agent reported it runs on and the address and instance it reaches (ADR 0068).
+/// Passwords are never read out.
 /// </summary>
 /// <param name="agents">The agents.</param>
 /// <param name="sqlServers">The SQL Servers.</param>
@@ -37,7 +38,9 @@ internal sealed class AgentReads(
                     agent.Report.HostName,
                     "microsoft.sql_server",
                     server.Name,
-                    server.Environment));
+                    server.Environment,
+                    server.Address,
+                    server.Instance));
             }
         }
 
@@ -50,7 +53,8 @@ internal sealed class AgentReads(
                     agent.Report.HostName,
                     "postgresql",
                     server.Name,
-                    server.Environment));
+                    server.Environment,
+                    server.Address));
             }
         }
 

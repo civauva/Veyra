@@ -53,6 +53,29 @@ test.describe("Topology (VEY-125)", () => {
     expect(await scrollsSideways(page)).toBe(false);
   });
 
+  test("offers to watch a selected block: follow it, check it, alert on its logs (ADR 0068)", async ({
+    page,
+  }, testInfo) => {
+    await answerApi(page, { look: "console" });
+    await page.goto("/?tab=topology&range=1h");
+
+    await page
+      .getByRole("region", { name: "Topology map" })
+      .getByRole("button", { name: /^orders-api,/ })
+      .click();
+    const watch = page.getByRole("complementary", { name: "Selected block" }).getByRole("region", { name: "Watch it" });
+    await expect(watch.getByRole("button", { name: "Follow", exact: true })).toBeVisible();
+    await expect(watch.getByRole("link", { name: "Alert on its logs" })).toBeVisible();
+    await watch.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath("topology-watch.png"), animations: "disabled" });
+    expect(await scrollsSideways(page)).toBe(false);
+
+    // The check form opens already watching it, in the same range.
+    await watch.getByRole("link", { name: "Add uptime check" }).click();
+    await expect(page).toHaveURL(/\/checks\?add=service%3Aorders-api&range=1h/);
+    await expect(page.getByRole("dialog", { name: "Add a check" })).toBeVisible();
+  });
+
   test("selects a block from the keyboard and finds blocks without hiding any", async ({ page }) => {
     await answerApi(page, { look: "console" });
     await page.goto("/?tab=topology");

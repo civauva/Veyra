@@ -1164,13 +1164,14 @@ who may view none of the sources gets an empty list.
 ## The topology: `GET /api/v1/topology`
 
 Who depends on whom in a window (VEY-125, ADR 0043), from the calls counted per minute when spans are stored, the
-hosts the metrics name, and the open alerts. Takes `from` and `to` (the last hour by default, at most 7 days),
-`environment`, `focus`, a node's `id`, `path`, a node's `id`, and `view`. The map and the city read this one model
+hosts the spans and metrics name, the database servers added on Settings, and the open alerts. Takes `from` and `to`
+(the last hour by default, at most 7 days), `environment`, `focus`, a node's `id`, `path`, a node's `id`, and
+`view`. The map and the city read this one model
 (ADR 0052).
 
 - `nodes`: `id` (`kind:environment:name`), `kind` (`service`, `database`, `external`, `host`, `container`, `agent`,
-  `check`), `name`, `environment`,
-  `host`, `column` (`entry`, `services`, `data`) and `row`, as the server lays the map out, `label` (Service,
+  `check`), `name`, `environment`, `host` (where it runs, one name per machine: ADR 0068), `column` (`entry`,
+  `services`, `data`) and `row`, as the server lays the map out, `label` (Service,
   PostgreSQL, SQL Server, HTTP host, Queue, Veyra agent, Declared), `state` (`ok`, `warning`, `critical`) and
   `alerts` from the open Warning and Critical alerts (advice counts on neither),
   `callsPerSecond`, `errorRatio`, and `p95Ms` of its incoming calls, `href`, its screen, and from the catalog its

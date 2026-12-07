@@ -43,6 +43,11 @@ test.describe("City home (VEY-154, ADR 0052)", () => {
     const drawer = page.getByRole("dialog", { name: /^orders-api/ });
     await expect(drawer.getByRole("region", { name: "Depends on" })).toContainText("payments-api");
     await expect(drawer.getByRole("region", { name: "If it fails" })).toContainText("shop-web");
+    // What the person may set to watch it (ADR 0068).
+    const watch = drawer.getByRole("region", { name: "Watch it" });
+    await expect(watch.getByRole("button", { name: "Follow", exact: true })).toBeVisible();
+    await expect(watch.getByRole("link", { name: "Add uptime check" })).toBeVisible();
+    await expect(watch.getByRole("link", { name: "Alert on its logs" })).toBeVisible();
 
     await page.keyboard.press("Escape");
     await expect(drawer).toBeHidden();

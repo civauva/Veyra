@@ -15,4 +15,11 @@ internal sealed class UnconfiguredCallCounts : ICallCounts
         IReadOnlyList<string>? environments,
         CancellationToken cancellationToken) =>
         throw new InvalidOperationException(StorageHealthCheck.NotConfiguredMessage);
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<ServiceHost>> ListHostsAsync(
+        DateTimeOffset since,
+        IReadOnlyList<string>? environments,
+        CancellationToken cancellationToken) =>
+        throw new InvalidOperationException(StorageHealthCheck.NotConfiguredMessage);
 }

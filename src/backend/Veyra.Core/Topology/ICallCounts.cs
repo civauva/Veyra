@@ -17,4 +17,16 @@ public interface ICallCounts
         DateTimeOffset windowEnd,
         IReadOnlyList<string>? environments,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Where each service ran (ADR 0068): the hosts its spans named since a time, with when they last named each.
+    /// </summary>
+    /// <param name="since">The earliest last sighting to include.</param>
+    /// <param name="environments">Only these environments, or every one when null; none when empty.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>One row per environment, service, and host.</returns>
+    Task<IReadOnlyList<ServiceHost>> ListHostsAsync(
+        DateTimeOffset since,
+        IReadOnlyList<string>? environments,
+        CancellationToken cancellationToken);
 }

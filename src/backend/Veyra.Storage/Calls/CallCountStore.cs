@@ -52,4 +52,39 @@ internal sealed class CallCountStore(NpgsqlDataSource dataSource) : ICallCounts
 
         return calls;
     }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<ServiceHost>> ListHostsAsync(
+        DateTimeOffset since,
+        IReadOnlyList<string>? environments,
+        CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand(
+            """
+            SELECT environment, service, host, last_seen
+            FROM storage.service_host
+            WHERE last_seen >= $1 AND ($2::text[] IS NULL OR environment = ANY($2))
+            """);
+        command.Parameters.Add(new NpgsqlParameter { Value = since });
+        command.Parameters.Add(
+            new NpgsqlParameter<string[]?>
+            {
+                TypedValue = environments?.ToArray(),
+                NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Text,
+            });
+
+        var hosts = new List<ServiceHost>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            hosts.Add(new ServiceHost(
+                reader.IsDBNull(0) ? null : reader.GetString(0),
+                reader.GetString(1),
+                reader.GetString(2),
+                reader.GetFieldValue<DateTimeOffset>(3)));
+        }
+
+        return hosts;
+    }
 }

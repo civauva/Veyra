@@ -4,8 +4,10 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Google.Protobuf;
+using Microsoft.Extensions.DependencyInjection;
 using OpAmp.Proto.V1;
 using Veyra.Agents.Agents;
+using Veyra.Core.Traces;
 using Veyra.Testing;
 
 namespace Veyra.Api.Tests.Agents;
@@ -323,6 +325,55 @@ public sealed class AgentsEndpointTests(PostgresFixture postgres) : IDisposable
     }
 
     public void Dispose() => Directory.Delete(_directory, recursive: true);
+
+    [Fact]
+    public async Task Topology_CallToTheAddressOfASqlServerOnSettings_IsThatServerOnItsMachine()
+    {
+        await using var factory = await CreateAsync();
+        using var admin = await factory.CreateAdminClientAsync();
+        using var created = await admin.PostAsJsonAsync(
+            "/api/v1/sql-servers",
+            Server("Correct-Horse-7") with { Address = "sqlhost.corp.local" });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+        // The application reaches the server by its address, from a machine its spans name (ADR 0068).
+        await factory.Services.GetRequiredService<ISpanWriter>().WriteAsync(
+            [
+                new Span(
+                    "0af7651916cd43dd8448eb211c80319c",
+                    "00000000000000b2",
+                    null,
+                    "SELECT orders",
+                    SpanKind.Client,
+                    DateTimeOffset.UtcNow.AddMinutes(-2),
+                    TimeSpan.FromMilliseconds(20),
+                    SpanStatus.Unset,
+                    null,
+                    "orders-api",
+                    "production",
+                    "app-01",
+                    new Dictionary<string, string>
+                    {
+                        ["db.system.name"] = "microsoft.sql_server",
+                        ["server.address"] = "sqlhost.corp.local",
+                    },
+                    new Dictionary<string, string> { ["service.name"] = "orders-api" },
+                    [],
+                    [],
+                    SpanDropped.None),
+            ],
+            CancellationToken.None);
+
+        var map = await admin.GetFromJsonAsync<JsonElement>("/api/v1/topology?environment=production");
+
+        var nodes = map.GetProperty("nodes").EnumerateArray().ToList();
+        var database = Assert.Single(nodes, node => node.GetProperty("kind").GetString() == "database");
+        Assert.Equal(
+            ("database:production:microsoft.sql_server sql-prod-01", "sqlhost"),
+            (database.GetProperty("id").GetString(), database.GetProperty("host").GetString()));
+        var service = Assert.Single(nodes, node => node.GetProperty("kind").GetString() == "service");
+        Assert.Equal("app-01", service.GetProperty("host").GetString());
+    }
 
     private Task<VeyraApiFactory> CreateAsync() =>
         VeyraApiFactory.CreateAsync(postgres, ("Veyra:Agents:BuiltInDirectory", _directory));

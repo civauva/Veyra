@@ -67,6 +67,11 @@ internal sealed partial class IngestCountRetention(
         old.Parameters.AddWithValue(new DateTimeOffset(firstCallDayKept.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero));
         deleted += await old.ExecuteNonQueryAsync(cancellationToken);
 
+        // Where each service ran (ADR 0068) is forgotten with the spans that said it.
+        await using var hosts = dataSource.CreateCommand("DELETE FROM storage.service_host WHERE last_seen < $1");
+        hosts.Parameters.AddWithValue(now.AddDays(-Calls.CallCounts.Days));
+        await hosts.ExecuteNonQueryAsync(cancellationToken);
+
         return new RetentionResult(dropped, deleted);
     }
 

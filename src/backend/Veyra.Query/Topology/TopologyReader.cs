@@ -38,6 +38,9 @@ internal sealed class TopologyReader(
     /// <summary>The longest window: as long as the calls are kept.</summary>
     public static readonly TimeSpan MaxWindow = TimeSpan.FromDays(7);
 
+    /// <summary>How far back a service's spans say where it runs (ADR 0068).</summary>
+    public static readonly TimeSpan HostsWindow = TimeSpan.FromDays(1);
+
     /// <summary>The problem a window that is not before its end, or longer than 7 days, gets.</summary>
     public const string BadWindow = "The window is from before to, at most 7 days.";
 
@@ -82,6 +85,8 @@ internal sealed class TopologyReader(
         var scope = access.Current.Scope;
         var only = string.IsNullOrWhiteSpace(environment) ? null : environment.Trim();
         var counted = await calls.ListAsync(start, end, scope.Narrow(only), cancellationToken);
+        // Where each service ran in the day before the window ends (ADR 0068).
+        var serviceHosts = await calls.ListHostsAsync(end - HostsWindow, scope.Narrow(only), cancellationToken);
         var known = (await blocks.ListBlocksAsync(cancellationToken))
             .Where(block => only is null || block.Environment is null || block.Environment == only)
             .Where(block => scope.Sees(block.Environment))
@@ -116,7 +121,8 @@ internal sealed class TopologyReader(
             scope.Blocks is null ? null : scope.SeesBlock,
             checks,
             string.IsNullOrWhiteSpace(path) ? null : path,
-            simple);
+            simple,
+            serviceHosts);
 
         var map = Build(focus);
 

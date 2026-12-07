@@ -4,6 +4,7 @@ import { Link, useSearchParams } from "react-router";
 import type { CityBuilding, Topology, TopologyEdge, TopologyNode } from "../api/types";
 import { carryTime } from "../time/carryTime";
 import { HelpTip } from "../ui/HelpTip";
+import { WatchBlock } from "../topology/WatchBlock";
 import { rateWords } from "./CityMap";
 import "./cityDrawer.css";
 
@@ -97,6 +98,8 @@ export function CityDrawer({ building, model, onClose }: CityDrawerProps) {
           </p>
         </section>
       )}
+
+      {node && <WatchBlock node={node} />}
 
       {node?.href && (
         <p className="cd-links">

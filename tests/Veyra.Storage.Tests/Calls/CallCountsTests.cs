@@ -1,6 +1,11 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 using Veyra.Core.Topology;
 using Veyra.Core.Traces;
 using Veyra.Storage.Calls;
+using Veyra.Storage.Ingest;
+using Veyra.Storage.Maintenance;
+using Veyra.Storage.Metrics;
 using Veyra.Testing;
 using static Veyra.Storage.Tests.Traces.SpanStoreTests;
 
@@ -105,6 +110,79 @@ public class CallCountsTests(PostgresFixture postgres)
         Assert.Empty(await store.ListAsync(_at.AddHours(-1), _at.AddHours(1), ["staging"], default));
         Assert.Empty(await store.ListAsync(_at.AddHours(1), _at.AddHours(2), null, default));
         Assert.Single(await store.ListAsync(_at.AddHours(-1), _at.AddHours(1), ["production"], default));
+    }
+
+    [Fact]
+    public async Task ListHostsAsync_Spans_KeepWhereEachServiceRanLast()
+    {
+        await using var database = await postgres.CreateMigratedDatabaseAsync(new StorageMigrations());
+        var spans = TestStores.Spans(database);
+
+        await spans.WriteAsync(
+        [
+            Span(Trace(1), Id(1), null, "GET /", _at, 10) with { HostName = "app-01" },
+            Span(Trace(2), Id(2), null, "GET /", _at.AddSeconds(70), 10) with { HostName = "app-02" },
+            Span(Trace(3), Id(3), null, "GET /", _at.AddSeconds(20), 10),
+        ], default);
+        await spans.WriteAsync(
+            [Span(Trace(4), Id(4), null, "GET /", _at.AddMinutes(5), 10) with { HostName = "app-01" }],
+            default);
+        await spans.WriteAsync(
+            [Span(Trace(5), Id(5), null, "GET /", _at.AddMinutes(-30), 10) with { HostName = "app-01" }],
+            default);
+        var store = new CallCountStore(database);
+
+        var hosts = await store.ListHostsAsync(_at.AddHours(-1), null, default);
+
+        Assert.Equal(
+            [
+                new ServiceHost("production", "payments", "app-01", _at.AddMinutes(5)),
+                new ServiceHost("production", "payments", "app-02", _at.AddMinutes(1)),
+            ],
+            hosts.OrderBy(host => host.Host, StringComparer.Ordinal));
+        Assert.Equal(
+            ["app-01"],
+            (await store.ListHostsAsync(_at.AddMinutes(2), null, default)).Select(host => host.Host));
+        Assert.Empty(await store.ListHostsAsync(_at.AddHours(-1), ["staging"], default));
+    }
+
+    [Fact]
+    public async Task ApplyAsync_ServiceHostsNotSeenForSevenDays_AreForgotten()
+    {
+        await using var database = await postgres.CreateMigratedDatabaseAsync(new StorageMigrations());
+        await TestStores.Spans(database).WriteAsync(
+        [
+            Span(Trace(1), Id(1), null, "GET /", _at.AddDays(-8), 10) with { HostName = "old-01" },
+            Span(Trace(2), Id(2), null, "GET /", _at.AddDays(-1), 10) with { HostName = "app-01" },
+        ], default);
+        var retention = new IngestCountRetention(
+            database,
+            new FakeTimeProvider(_at),
+            NullLogger<IngestCountRetention>.Instance);
+
+        await retention.ApplyAsync(default);
+
+        Assert.Equal(
+            ["app-01"],
+            (await new CallCountStore(database).ListHostsAsync(_at.AddDays(-30), null, default))
+                .Select(host => host.Host));
+    }
+
+    [Fact]
+    public async Task ClearAsync_Telemetry_ForgetsTheCallsAndWhereServicesRan()
+    {
+        await using var database = await postgres.CreateMigratedDatabaseAsync(new StorageMigrations());
+        await TestStores.Spans(database).WriteAsync(
+            [Span(Trace(1), Id(1), null, "GET /", _at, 10) with { HostName = "app-01" }],
+            default);
+        var store = new CallCountStore(database);
+
+        await new StorageClearer(
+            database,
+            new MetricStore(database, TestStores.Options, TimeProvider.System, NullLogger<MetricStore>.Instance)).ClearAsync(default);
+
+        Assert.Empty(await store.ListAsync(_at.AddHours(-1), _at.AddHours(1), null, default));
+        Assert.Empty(await store.ListHostsAsync(_at.AddHours(-1), null, default));
     }
 
     private static Span Client(params (string Key, string Value)[] attributes) =>

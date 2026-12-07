@@ -15,4 +15,11 @@ internal sealed class FakeCallCounts : ICallCounts
         IReadOnlyList<string>? environments,
         CancellationToken cancellationToken) =>
         Task.FromResult(Windows.GetValueOrDefault(windowStart) ?? []);
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<ServiceHost>> ListHostsAsync(
+        DateTimeOffset since,
+        IReadOnlyList<string>? environments,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<ServiceHost>>([]);
 }
