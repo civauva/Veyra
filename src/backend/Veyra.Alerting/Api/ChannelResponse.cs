@@ -22,6 +22,13 @@ namespace Veyra.Alerting.Api;
 /// <param name="WaitCriticalMinutes">How long a message about a Critical waits before it is sent.</param>
 /// <param name="WaitWarningMinutes">How long a message about a Warning waits before it is sent.</param>
 /// <param name="RemindHours">How often a Critical incident nobody acknowledged is sent again; 0 for never.</param>
+/// <param name="Audience">Who it is for: everyone, or one team (ADR 0065).</param>
+/// <param name="TeamName">
+/// The name of its team; <see langword="null"/> for everyone, and for a team that was deleted, which
+/// <paramref name="Audience"/> still names.
+/// </param>
+/// <param name="Areas">The areas it hears, by name; empty for all.</param>
+/// <param name="QuietHours">When it is quiet; <see langword="null"/> for never.</param>
 public sealed record ChannelResponse(
     Guid Id,
     string Name,
@@ -39,4 +46,8 @@ public sealed record ChannelResponse(
     ChannelSendMode Send,
     int WaitCriticalMinutes,
     int WaitWarningMinutes,
-    int RemindHours);
+    int RemindHours,
+    ChannelAudienceResponse Audience,
+    string? TeamName,
+    IReadOnlyList<string> Areas,
+    QuietHoursResponse? QuietHours);

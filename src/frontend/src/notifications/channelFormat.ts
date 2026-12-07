@@ -1,4 +1,5 @@
 import type {
+  ChannelArea,
   ChannelInput,
   ChannelRemindHours,
   ChannelSendMode,
@@ -72,6 +73,41 @@ export function sendSummary(channel: NotificationChannel): string {
   // Reminders are about Critical incidents, so a channel set to every alert, or without Critical, has none to name.
   if (channel.send === "Incident" && channel.sendCritical) {
     parts.push(channel.remindHours === 0 ? "no reminders" : `reminds every ${channel.remindHours} h`);
+  }
+
+  return parts.join(" · ");
+}
+
+/** The areas a channel may take, in the order the editor offers them, each with what it covers (ADR 0065). */
+export const areaChoices: readonly { area: ChannelArea; covers: string }[] = [
+  { area: "Services", covers: "Alerts on services, except jobs'" },
+  { area: "Databases", covers: "Alerts on database servers, except SQL Agent jobs'" },
+  { area: "Hosts", covers: "Alerts on hosts and their disks" },
+  { area: "Containers", covers: "Alerts on containers" },
+  { area: "Uptime", covers: "Uptime checks that are down, and certificates that expire" },
+  { area: "Jobs", covers: "Failed job runs and SQL Agent jobs" },
+  { area: "Veyra", covers: "Veyra's own: an agent that lost its telemetry" },
+];
+
+/**
+ * Who a channel is for, which areas it takes, and its quiet hours, in one short line for its card (ADR 0065).
+ *
+ * @param channel - The channel.
+ * @returns For example `For DBA · Databases, Jobs · quiet 22:00–07:00 Europe/Berlin and weekends` or
+ *   `For everyone · every area`.
+ */
+export function audienceSummary(channel: NotificationChannel): string {
+  const who =
+    channel.audience.team === null
+      ? "For everyone"
+      : channel.teamName === null
+        ? "For a deleted team"
+        : `For ${channel.teamName}`;
+  const parts = [who, channel.areas.length === 0 ? "every area" : channel.areas.join(", ")];
+  const quiet = channel.quietHours;
+
+  if (quiet) {
+    parts.push(`quiet ${quiet.from}–${quiet.until} ${quiet.timeZone}${quiet.weekends ? " and weekends" : ""}`);
   }
 
   return parts.join(" · ");
@@ -171,6 +207,9 @@ export function toggledInput(channel: NotificationChannel, enabled: boolean): Ch
     waitCriticalMinutes: channel.waitCriticalMinutes,
     waitWarningMinutes: channel.waitWarningMinutes,
     remindHours: channel.remindHours,
+    audience: channel.audience,
+    areas: channel.areas,
+    quietHours: channel.quietHours,
   };
 }
 

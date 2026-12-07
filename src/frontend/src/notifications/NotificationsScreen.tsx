@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
 
 import { api } from "../api/client";
-import type { EmailServer, NotificationChannel } from "../api/types";
+import type { ChannelList, EmailServer, NotificationChannel } from "../api/types";
 import { ReadOnlyNotice } from "../session/ReadOnlyNotice";
 import { useAdminOnly } from "../session/useAdminOnly";
 import { HelpTip } from "../ui/HelpTip";
@@ -25,7 +25,7 @@ type Editing = { channel: NotificationChannel | null } | null;
  * reads the channels without changing them, and so does an Admin's preview (ADR 0047).
  */
 export function NotificationsScreen() {
-  const [list, setList] = useState<{ emailServer: EmailServer; channels: NotificationChannel[] } | null>(null);
+  const [list, setList] = useState<ChannelList | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Editing>(null);
   const { mayChange } = useAdminOnly();
@@ -65,6 +65,7 @@ export function NotificationsScreen() {
       <ReadOnlyNotice />
 
       {list && <EmailServerStrip server={list.emailServer} />}
+      {list && <PersonalLine people={list.personalChannels} />}
 
       {loadError && (
         <p className="notifications-error" role="alert">
@@ -115,6 +116,27 @@ export function NotificationsScreen() {
         />
       )}
     </main>
+  );
+}
+
+/**
+ * How many people get their own emails (ADR 0065). Their channels are not listed here: each person sets theirs on the
+ * Account page, and an Admin only needs to know they exist.
+ */
+function PersonalLine({ people }: { people: number }) {
+  return (
+    <p className="personal-line">
+      <span>
+        {people === 0
+          ? "Nobody gets their own emails yet"
+          : `${people} ${people === 1 ? "person gets" : "people get"} their own emails`}
+      </span>
+      <HelpTip label="Personal emails">
+        Besides these channels, anyone signed in may ask for their own emails in Account → My notifications: about the
+        things they follow or everything their teams see, at their account&apos;s address, with their own levels and
+        quiet hours. Each person hears only of what they may see. They go through the email server above.
+      </HelpTip>
+    </p>
   );
 }
 

@@ -5,6 +5,7 @@ using NpgsqlTypes;
 using Veyra.Alerting.Digest;
 using Veyra.Alerting.Incidents;
 using Veyra.Alerting.Notifications;
+using Veyra.Alerting.Routing;
 using Veyra.Core.Alerts;
 using Veyra.Core.Security;
 
@@ -23,7 +24,14 @@ namespace Veyra.Alerting.Alerts;
 /// <param name="grouping">
 /// Decides which incident a new alert joins (ADR 0026); without it, alerts group by their own block and its host only.
 /// </param>
-internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? grouping = null)
+/// <param name="routing">
+/// Who each channel is for (ADR 0065), read before each transaction that queues messages; without it, the channels are
+/// read for every change and team and personal channels hear nothing, as in tests of this module alone.
+/// </param>
+internal sealed class AlertStore(
+    NpgsqlDataSource dataSource,
+    IncidentGrouping? grouping = null,
+    ChannelRouting? routing = null)
     : IAlertStates, IAlertReader, IAlertHistory
 {
     // The incident an alert belongs to, and that incident's number, for an alert row read from alerting.alert.
@@ -37,6 +45,9 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
         """;
 
     private readonly IncidentGrouping _grouping = grouping ?? IncidentGrouping.Alone;
+
+    /// <summary>Who each channel is for, which the incident store reads too.</summary>
+    public ChannelRouting Routing { get; } = routing ?? new ChannelRouting(dataSource);
 
     // Each event that opens, raises, or eases an alert starts a stretch that ends at the alert's next event; the
     // resolving event starts none. The window function sees every event of the alert before the join keeps some.
@@ -59,33 +70,34 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
         "id, rule, environment, block_name, severity, value, peak, threshold, window_seconds, opened_at, "
         + "updated_at, resolved_at, block_kind, part";
 
-    // Channels told of every alert that want an alert of the given level ($3): critical, or warning, each due after its
-    // wait for that level (ADR 0064). Advice is never sent (ADR 0061), so no channel wants it. Channels set to one
-    // message per incident hear of the incident instead.
+    // Channels told of every alert that count the alert at its level, each due when routing decided: after its wait for
+    // that level, and for a Warning after its quiet hours (ADR 0064, ADR 0065). Channels set to one message per
+    // incident hear of the incident instead.
     private const string _queueBySeverity =
         """
         INSERT INTO alerting.delivery (event_id, channel_id, next_attempt_at)
-        SELECT $1, id,
-               $2 + (CASE WHEN $3 = 3 THEN wait_critical_seconds ELSE wait_warning_seconds END) * interval '1 second'
-        FROM alerting.channel
-        WHERE enabled AND send_mode = 2
-          AND CASE $3 WHEN 3 THEN send_critical WHEN 2 THEN send_warning ELSE false END
+        SELECT $1, due.channel_id, due.at
+        FROM unnest($2::uuid[], $3::timestamptz[]) AS due(channel_id, at)
+        JOIN alerting.channel channel ON channel.id = due.channel_id
+        WHERE channel.enabled AND channel.send_mode = 2
         """;
 
-    // Channels that were told of the alert ($3), and want to know that it resolved: a message went, is retrying, or is
-    // due and about to go. Messages skipped because they were still waiting told nobody (ADR 0064).
+    // Channels whose audience hears of the alert ($2), that were told of it, and want to know that it resolved: a
+    // message went, is retrying, or is due and about to go. Messages skipped because they were still waiting told
+    // nobody (ADR 0064).
     private const string _queueResolved =
         """
         INSERT INTO alerting.delivery (event_id, channel_id, next_attempt_at)
-        SELECT $1, channel.id, $2
-        FROM alerting.channel channel
+        SELECT $1, due.channel_id, due.at
+        FROM unnest($3::uuid[], $4::timestamptz[]) AS due(channel_id, at)
+        JOIN alerting.channel channel ON channel.id = due.channel_id
         WHERE channel.enabled
           AND channel.send_resolved
           AND EXISTS (
               SELECT 1
               FROM alerting.delivery told
               JOIN alerting.alert_event event ON event.id = told.event_id
-              WHERE event.alert_id = $3 AND told.channel_id = channel.id AND told.state IN (0, 1))
+              WHERE event.alert_id = $2 AND told.channel_id = channel.id AND told.state IN (0, 1))
         """;
 
     // The alert ($1) ended within the wait: its messages never tried and not yet due ($2) need not go.
@@ -112,8 +124,10 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
 
         var notifiable = alert.Severity >= AlertSeverity.Warning;
 
-        // Read before the transaction, so a slow read of the series never holds the alert tables.
+        // Read before the transaction, so a slow read of the series never holds the alert tables, and the transaction
+        // decides who hears it from memory (ADR 0065).
         var links = notifiable ? await _grouping.LinksAsync(cancellationToken) : [];
+        var routes = notifiable ? await Routing.CurrentAsync(cancellationToken) : [];
 
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
@@ -157,10 +171,8 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
         {
             await QueueAsync(
                 transaction,
-                _queueBySeverity,
                 eventId,
-                alert.OpenedAt,
-                (short)alert.Severity,
+                IncidentRouting.AlertMessage(routes, alert, alert.Severity, alert.OpenedAt),
                 cancellationToken);
             await IncidentStore.JoinAsync(
                 transaction,
@@ -169,6 +181,7 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
                 links,
                 _grouping.Window,
                 _grouping.QuietPeriod,
+                routes,
                 cancellationToken);
         }
 
@@ -196,14 +209,17 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
         DateTimeOffset updatedAt,
         CancellationToken cancellationToken)
     {
+        // Who hears what is decided from memory, read before the transaction (ADR 0065).
+        var routes = await Routing.CurrentAsync(cancellationToken);
+
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
 
-        AlertSeverity before;
-        bool lowerIsWorse;
+        AlertState stored;
+        AlertSeverity worstBefore;
 
         await using (var command = new NpgsqlCommand(
-            "SELECT severity, rule FROM alerting.alert WHERE id = $1 AND resolved_at IS NULL FOR UPDATE",
+            $"SELECT {_columns}, worst_severity FROM alerting.alert WHERE id = $1 AND resolved_at IS NULL FOR UPDATE",
             connection,
             transaction))
         {
@@ -216,9 +232,12 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
                 return;
             }
 
-            before = (AlertSeverity)reader.GetInt16(0);
-            lowerIsWorse = AlertRules.LowerIsWorse(reader.GetString(1));
+            stored = Read(reader);
+            worstBefore = (AlertSeverity)reader.GetInt16(14);
         }
+
+        var before = stored.Severity;
+        var lowerIsWorse = AlertRules.LowerIsWorse(stored.Rule);
 
         await using (var command = new NpgsqlCommand(
             """
@@ -254,15 +273,26 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
             // Advice is never notified and joins no incident.
             if (kind == AlertEventKind.Escalated && severity >= AlertSeverity.Warning)
             {
-                await QueueAsync(transaction, _queueBySeverity, eventId, updatedAt, (short)severity, cancellationToken);
+                var now = stored with { Severity = severity, UpdatedAt = updatedAt };
+
+                await QueueAsync(
+                    transaction,
+                    eventId,
+                    IncidentRouting.AlertMessage(routes, now, severity, updatedAt),
+                    cancellationToken);
 
                 if (await IsGroupedAsync(transaction, id, cancellationToken))
                 {
-                    await IncidentStore.RaiseAsync(transaction, id, severity, updatedAt, cancellationToken);
+                    await IncidentStore.RaiseAsync(
+                        transaction,
+                        new IncidentMember(stored, worstBefore),
+                        now,
+                        routes,
+                        cancellationToken);
                 }
                 else
                 {
-                    await JoinFromAdviceAsync(transaction, id, updatedAt, cancellationToken);
+                    await JoinFromAdviceAsync(transaction, id, updatedAt, routes, cancellationToken);
                 }
             }
         }
@@ -281,17 +311,20 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
     /// <returns>A task that completes when the alert is resolved.</returns>
     public async Task ResolveAsync(Guid id, double value, DateTimeOffset resolvedAt, CancellationToken cancellationToken)
     {
+        // Who hears what is decided from memory, read before the transaction (ADR 0065).
+        var routes = await Routing.CurrentAsync(cancellationToken);
+
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
 
-        AlertSeverity severity;
+        IncidentMember ended;
 
         await using (var command = new NpgsqlCommand(
-            """
+            $"""
             UPDATE alerting.alert
             SET value = $2, updated_at = $3, resolved_at = $3
             WHERE id = $1 AND resolved_at IS NULL
-            RETURNING severity
+            RETURNING {_columns}, worst_severity
             """,
             connection,
             transaction))
@@ -300,25 +333,38 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
             command.Parameters.AddWithValue(value);
             command.Parameters.AddWithValue(resolvedAt);
 
-            if (await command.ExecuteScalarAsync(cancellationToken) is not short stored)
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+
+            if (!await reader.ReadAsync(cancellationToken))
             {
                 return;
             }
 
-            severity = (AlertSeverity)stored;
+            ended = new IncidentMember(Read(reader), (AlertSeverity)reader.GetInt16(14));
         }
 
         var eventId = await AddEventAsync(
             transaction,
             id,
             AlertEventKind.Resolved,
-            severity,
+            ended.Alert.Severity,
             value,
             resolvedAt,
             cancellationToken);
         await SkipWaitingAsync(transaction, id, resolvedAt, cancellationToken);
-        await QueueAsync(transaction, _queueResolved, eventId, resolvedAt, id, cancellationToken);
-        await IncidentStore.QuietIfLastAsync(transaction, id, resolvedAt, _grouping.QuietPeriod, cancellationToken);
+        await QueueResolvedAsync(
+            transaction,
+            eventId,
+            id,
+            IncidentRouting.AlertEnded(routes, ended, resolvedAt),
+            cancellationToken);
+        await IncidentStore.QuietIfLastAsync(
+            transaction,
+            id,
+            resolvedAt,
+            _grouping.QuietPeriod,
+            routes,
+            cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);
     }
@@ -395,6 +441,9 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
     /// <returns>A task that completes when the alert has ended; an alert already closed stays as it is.</returns>
     public async Task IgnoreAsync(Guid id, string by, DateTimeOffset at, CancellationToken cancellationToken)
     {
+        // An incident that resolves at once tells its channels, decided from memory (ADR 0065).
+        var routes = await Routing.CurrentAsync(cancellationToken);
+
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
 
@@ -427,7 +476,7 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
 
         await AddEventAsync(transaction, id, AlertEventKind.Ignored, severity, value, at, cancellationToken, by);
         await SkipWaitingAsync(transaction, id, at, cancellationToken);
-        await IncidentStore.QuietIfLastAsync(transaction, id, at, _grouping.QuietPeriod, cancellationToken);
+        await IncidentStore.QuietIfLastAsync(transaction, id, at, _grouping.QuietPeriod, routes, cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);
     }
@@ -915,6 +964,7 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
         NpgsqlTransaction transaction,
         Guid alertId,
         DateTimeOffset at,
+        IReadOnlyList<ChannelRoute> routes,
         CancellationToken cancellationToken)
     {
         AlertState alert;
@@ -947,6 +997,7 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
             links,
             _grouping.Window,
             _grouping.QuietPeriod,
+            routes,
             cancellationToken);
     }
 
@@ -991,20 +1042,83 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
+    // The channels routing chose, each with its due time, as two arrays the queueing SQL unnests.
     private static async Task QueueAsync(
         NpgsqlTransaction transaction,
-        string sql,
         long eventId,
-        DateTimeOffset due,
-        object which,
+        IReadOnlyList<ChannelDue> dues,
         CancellationToken cancellationToken)
     {
-        await using var command = new NpgsqlCommand(sql, transaction.Connection, transaction);
+        if (dues.Count == 0)
+        {
+            return;
+        }
+
+        await using var command = new NpgsqlCommand(_queueBySeverity, transaction.Connection, transaction);
         command.Parameters.AddWithValue(eventId);
-        command.Parameters.AddWithValue(due);
-        command.Parameters.AddWithValue(which);
+        command.Parameters.AddWithValue(dues.Select(due => due.ChannelId).ToArray());
+        command.Parameters.AddWithValue(dues.Select(due => due.At).ToArray());
 
         await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private static async Task QueueResolvedAsync(
+        NpgsqlTransaction transaction,
+        long eventId,
+        Guid alertId,
+        IReadOnlyList<ChannelDue> dues,
+        CancellationToken cancellationToken)
+    {
+        if (dues.Count == 0)
+        {
+            return;
+        }
+
+        await using var command = new NpgsqlCommand(_queueResolved, transaction.Connection, transaction);
+        command.Parameters.AddWithValue(eventId);
+        command.Parameters.AddWithValue(alertId);
+        command.Parameters.AddWithValue(dues.Select(due => due.ChannelId).ToArray());
+        command.Parameters.AddWithValue(dues.Select(due => due.At).ToArray());
+
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Reads the alerts of an incident with the worst level each reached, in the transaction that changes it, so who
+    /// hears the change is decided from them (ADR 0065).
+    /// </summary>
+    /// <param name="transaction">The transaction that changes the incident.</param>
+    /// <param name="incidentId">The incident.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>Its alerts, in the order they joined.</returns>
+    public static async Task<IReadOnlyList<IncidentMember>> ReadMembersAsync(
+        NpgsqlTransaction transaction,
+        Guid incidentId,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(transaction);
+
+        await using var command = new NpgsqlCommand(
+            $"""
+            SELECT {_columns}, worst_severity
+            FROM alerting.alert
+            JOIN alerting.incident_alert AS member ON member.alert_id = alerting.alert.id
+            WHERE member.incident_id = $1
+            ORDER BY member.joined_at, alerting.alert.id
+            """,
+            transaction.Connection,
+            transaction);
+        command.Parameters.AddWithValue(incidentId);
+
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var members = new List<IncidentMember>();
+
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            members.Add(new IncidentMember(Read(reader), (AlertSeverity)reader.GetInt16(14)));
+        }
+
+        return members;
     }
 
     private static async Task<IReadOnlyList<AlertState>> ReadAllAsync(

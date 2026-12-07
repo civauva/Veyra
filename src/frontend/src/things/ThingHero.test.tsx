@@ -74,7 +74,7 @@ describe("ThingHero", () => {
     expect(facts[1]).toHaveClass("advanced-only");
   });
 
-  it("ThingHero_Actions_PutsThePinFirstThenTheKindsOwnWithOnePrimary", async () => {
+  it("ThingHero_Actions_PutsThePinFirstThenFollowThenTheKindsOwnWithOnePrimary", async () => {
     const user = userEvent.setup();
     const pause = vi.fn();
     renderHero(
@@ -94,13 +94,30 @@ describe("ThingHero", () => {
 
     const actions = screen.getByRole("group", { name: "Actions" });
     const controls = Array.from(actions.querySelectorAll("button, a"));
-    expect(controls.map((control) => control.textContent)).toEqual(["☆ Pin", "Pause", "Open logs", "Change"]);
+    expect(controls.map((control) => control.textContent)).toEqual([
+      "☆ Pin",
+      "+ Follow",
+      "?",
+      "Pause",
+      "Open logs",
+      "Change",
+    ]);
+    expect(within(actions).getByRole("button", { name: "Follow" })).toHaveAttribute("aria-pressed", "false");
     expect(within(actions).getByRole("button", { name: "Change" })).toHaveClass("primary");
     expect(within(actions).getByRole("link", { name: "Open logs" })).toHaveClass("advanced-only");
     expect(within(actions).getByRole("link", { name: "Open logs" })).toHaveAttribute("href", "/explore/logs");
 
     await user.click(within(actions).getByRole("button", { name: "Pause" }));
     expect(pause).toHaveBeenCalledOnce();
+  });
+
+  it("ThingHero_AJob_OffersThePinButNoFollow", () => {
+    renderHero(
+      <ThingHero kind="job" name="nightly-billing" state={null} pin="job:production:nightly-billing" facts={[]} />,
+    );
+
+    expect(screen.getByRole("button", { name: "Pin" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Follow" })).not.toBeInTheDocument();
   });
 
   it("ThingHero_Tone_LightsThePictureAndTheGlowInTheStatesColour", () => {

@@ -73,9 +73,10 @@ import type {
   AlertQuery,
   AlertSummary,
   ChannelInput,
+  ChannelList,
   DatabaseMetrics,
   CreatedIngestionKey,
-  EmailServer,
+  Follow,
   HostMetrics,
   HomeSnapshot,
   IngestionKey,
@@ -108,6 +109,7 @@ import type {
   MetricRange,
   MetricsOverview,
   MetricsOverviewChoices,
+  MyNotifications,
   NewUser,
   NotificationChannel,
   PasswordStep,
@@ -333,6 +335,24 @@ function databasePath(engine: string, server: string, path: string, query: Recor
   return `/api/v1/metrics/databases/${encodeURIComponent(engine)}/${encodeURIComponent(server)}${path}${
     search ? `?${search}` : ""
   }`;
+}
+
+/**
+ * The path segment that stands for no environment in a follow's address (ADR 0065): a host, database server, or
+ * container that names none has an empty environment, and an empty segment would not be a path at all.
+ */
+export const noEnvironmentSegment = "-";
+
+/**
+ * The address of one follow (ADR 0065), `/api/v1/account/follows/{kind}/{environment}/{name}`, each part escaped.
+ *
+ * @param thing - The thing.
+ * @returns For example `/api/v1/account/follows/database/-/microsoft.sql_server%20sql-01`.
+ */
+export function followPath(thing: Follow): string {
+  const environment = thing.environment === "" ? noEnvironmentSegment : thing.environment;
+
+  return `/api/v1/account/follows/${thing.kind}/${encodeURIComponent(environment)}/${encodeURIComponent(thing.name)}`;
 }
 
 /**
@@ -1239,9 +1259,11 @@ export const api = {
     return request<AlertSummary>(`/api/v1/alerts/summary?${params.toString()}`, { signal });
   },
 
-  /** The email server and every notification channel, with recent activity. */
-  listChannels: () =>
-    request<{ emailServer: EmailServer; channels: NotificationChannel[] }>("/api/v1/notification-channels"),
+  /**
+   * The email server, every shared notification channel with recent activity, and how many people get their own
+   * emails (ADR 0065).
+   */
+  listChannels: () => request<ChannelList>("/api/v1/notification-channels"),
 
   /** Adds a notification channel. */
   createChannel: (input: ChannelInput) =>
@@ -1296,6 +1318,22 @@ export const api = {
 
   /** Ends every other session of the signed-in person. */
   endOtherSessions: () => request<{ ended: number }>("/api/v1/account/sessions/end-others", { method: "POST" }),
+
+  /** The signed-in person's own emails (ADR 0065). */
+  myNotifications: (signal?: AbortSignal) => request<MyNotifications>("/api/v1/account/notifications", { signal }),
+
+  /** Keeps the signed-in person's own emails (ADR 0065); they go to the account's address. */
+  setMyNotifications: (choices: MyNotifications) =>
+    request<undefined>("/api/v1/account/notifications", { method: "PUT", body: choices }),
+
+  /** The things the signed-in person follows (ADR 0065). */
+  follows: (signal?: AbortSignal) => request<Follow[]>("/api/v1/account/follows", { signal }),
+
+  /** Follows a thing (ADR 0065); a thing the person cannot see answers 404. */
+  follow: (thing: Follow) => request<undefined>(followPath(thing), { method: "PUT" }),
+
+  /** Stops following a thing (ADR 0065). */
+  unfollow: (thing: Follow) => request<undefined>(followPath(thing), { method: "DELETE" }),
 
   /** Keeps the time zone every screen shows the person's times in, or clears it with null for the browser's. */
   setTimeZone: (timeZone: string | null) =>

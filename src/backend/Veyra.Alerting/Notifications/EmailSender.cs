@@ -17,13 +17,16 @@ internal sealed class EmailSender(IOptionsMonitor<AlertingOptions> options)
 
     /// <summary>Sends one message to every recipient in one email.</summary>
     /// <param name="recipients">The addresses.</param>
-    /// <param name="channelName">The channel's name, named in the email so readers know where it came from.</param>
+    /// <param name="channelName">
+    /// The channel's name, named in the email so readers know where it came from; <see langword="null"/> for a
+    /// person's own channel (ADR 0065).
+    /// </param>
     /// <param name="message">What to send.</param>
     /// <param name="cancellationToken">Cancels the try when Veyra stops.</param>
     /// <returns>How the try ended. Never throws for SMTP or network failures.</returns>
     public async Task<SendResult> SendAsync(
         IReadOnlyList<string> recipients,
-        string channelName,
+        string? channelName,
         NotificationMessage message,
         CancellationToken cancellationToken)
     {
@@ -41,13 +44,16 @@ internal sealed class EmailSender(IOptionsMonitor<AlertingOptions> options)
     /// headers that point at the thread's first message.
     /// </summary>
     /// <param name="recipients">The addresses.</param>
-    /// <param name="channelName">The channel's name, named in the email so readers know where it came from.</param>
+    /// <param name="channelName">
+    /// The channel's name, named in the email so readers know where it came from; <see langword="null"/> for a
+    /// person's own channel (ADR 0065).
+    /// </param>
     /// <param name="message">What to send.</param>
     /// <param name="cancellationToken">Cancels the try when Veyra stops.</param>
     /// <returns>How the try ended. Never throws for SMTP or network failures.</returns>
     public Task<SendResult> SendAsync(
         IReadOnlyList<string> recipients,
-        string channelName,
+        string? channelName,
         IncidentMessage message,
         CancellationToken cancellationToken)
     {

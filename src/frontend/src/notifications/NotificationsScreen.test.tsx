@@ -8,7 +8,8 @@ import { api, ApiError } from "../api/client";
 import { App } from "../app/App";
 import { SessionProvider } from "../session/SessionProvider";
 import { previewSession, sessionWith, settingsViewerAccess } from "../users/testAccess";
-import { channels, emailServer, onCall, opsAlerts } from "./testChannels";
+import { teams } from "../users/testAccess";
+import { channels, emailServer, onCall, opsAlerts, weekendTeam } from "./testChannels";
 import { clearSnapshot } from "../home/testSnapshots";
 import { expectNoDeadMarks } from "../ui/instruments";
 
@@ -28,6 +29,7 @@ vi.mock("../api/client", async (importOriginal) => {
       deleteChannel: vi.fn(),
       testChannel: vi.fn(),
       testDraft: vi.fn(),
+      listTeams: vi.fn(),
     },
   };
 });
@@ -55,7 +57,8 @@ beforeEach(() => {
   // The shell settles its environment from the home snapshot before a screen reads (VEY-171), as a server answers it.
   vi.mocked(api.home).mockResolvedValue(clearSnapshot);
   vi.mocked(api.currentSession).mockResolvedValue(admin);
-  vi.mocked(api.listChannels).mockResolvedValue({ emailServer, channels });
+  vi.mocked(api.listChannels).mockResolvedValue({ emailServer, channels, personalChannels: 3 });
+  vi.mocked(api.listTeams).mockResolvedValue(teams);
 });
 
 describe("NotificationsScreen", () => {
@@ -129,6 +132,9 @@ describe("NotificationsScreen", () => {
       waitCriticalMinutes: 2,
       waitWarningMinutes: 5,
       remindHours: 4,
+      audience: { team: null },
+      areas: [],
+      quietHours: null,
     });
     expect(within(panel).queryByLabelText("Weekly digest")).not.toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -245,6 +251,150 @@ describe("NotificationsScreen", () => {
 
     const ops = screen.getByRole("article", { name: "#ops-alerts" });
     expect(within(ops).getByText("Every alert · Critical at once · Warning at once")).toBeVisible();
+  });
+
+  describe("who hears a channel (ADR 0065)", () => {
+    it("is for everyone and every area, without quiet hours, when added", async () => {
+      const user = userEvent.setup();
+      renderScreen();
+
+      await user.click(await screen.findByRole("button", { name: "+ Add channel" }));
+      const panel = screen.getByRole("dialog");
+      const audience = within(panel).getByRole("combobox", { name: "For" });
+      expect(audience).toHaveValue("");
+      expect(
+        within(audience)
+          .getAllByRole("option")
+          .map((option) => option.textContent),
+      ).toEqual(["Everyone", "Everyone (today's access)", "DBA", "Payments", "Support"]);
+
+      const areas = within(panel).getByRole("group", { name: "Areas" });
+      expect(
+        within(areas)
+          .getAllByRole("checkbox")
+          .map((box) => box.closest("label")?.textContent),
+      ).toEqual(["Services", "Databases", "Hosts", "Containers", "Uptime", "Jobs", "Veyra"]);
+      expect(
+        within(areas)
+          .getAllByRole("checkbox")
+          .filter((box) => (box as HTMLInputElement).checked),
+      ).toEqual([]);
+      expect(within(panel).getByText("None ticked means every area.")).toBeVisible();
+
+      expect(within(panel).getByRole("checkbox", { name: "Quiet hours" })).not.toBeChecked();
+      expect(within(panel).queryByLabelText("From")).toBeNull();
+    });
+
+    it("sends a team's channel with its areas and quiet hours, in the browser's zone by default", async () => {
+      const user = userEvent.setup();
+      vi.mocked(api.createChannel).mockResolvedValue(weekendTeam);
+      renderScreen();
+
+      await user.click(await screen.findByRole("button", { name: "+ Add channel" }));
+      const panel = screen.getByRole("dialog");
+      await user.type(within(panel).getByLabelText("Name"), "DBA night");
+      await user.type(within(panel).getByLabelText("URL"), "https://hooks.example.com/dba");
+      await user.selectOptions(within(panel).getByRole("combobox", { name: "For" }), "DBA");
+      await user.click(within(panel).getByRole("checkbox", { name: "Databases" }));
+      await user.click(within(panel).getByRole("checkbox", { name: "Jobs" }));
+      expect(within(panel).getByText("Only these areas.")).toBeVisible();
+
+      await user.click(within(panel).getByRole("checkbox", { name: "Quiet hours" }));
+      expect(within(panel).getByLabelText("From")).toHaveValue("22:00");
+      expect(within(panel).getByLabelText("Until")).toHaveValue("07:00");
+      expect(within(panel).getByLabelText("Time zone")).toHaveValue("UTC");
+      expect(within(panel).getByRole("checkbox", { name: "Weekends too" })).toBeChecked();
+
+      await user.click(within(panel).getByRole("button", { name: "What Quiet hours means" }));
+      expect(screen.getByRole("tooltip")).toHaveTextContent(/Warnings wait until quiet hours end/);
+      expect(screen.getByRole("tooltip")).toHaveTextContent(/Criticals always come at once/);
+      await user.keyboard("{Escape}");
+
+      await user.clear(within(panel).getByLabelText("Time zone"));
+      await user.type(within(panel).getByLabelText("Time zone"), "Europe/Berlin");
+      await user.click(within(panel).getByRole("checkbox", { name: "Weekends too" }));
+      await user.click(within(panel).getByRole("button", { name: "Save channel" }));
+
+      expect(api.createChannel).toHaveBeenCalledWith(
+        expect.objectContaining({
+          audience: { team: "team-dba" },
+          areas: ["Databases", "Jobs"],
+          quietHours: { from: "22:00", until: "07:00", timeZone: "Europe/Berlin", weekends: false },
+        }),
+      );
+    });
+
+    it("refuses a time zone that is not one, and saves nothing", async () => {
+      const user = userEvent.setup();
+      renderScreen();
+
+      await user.click(await screen.findByRole("button", { name: "+ Add channel" }));
+      const panel = screen.getByRole("dialog");
+      await user.type(within(panel).getByLabelText("Name"), "Night");
+      await user.type(within(panel).getByLabelText("URL"), "https://hooks.example.com/n");
+      await user.click(within(panel).getByRole("checkbox", { name: "Quiet hours" }));
+      await user.clear(within(panel).getByLabelText("Time zone"));
+      await user.type(within(panel).getByLabelText("Time zone"), "Mars/Olympus");
+      await user.click(within(panel).getByRole("button", { name: "Save channel" }));
+
+      expect(await within(panel).findByRole("alert")).toHaveTextContent("Pick a time zone from the list");
+      expect(api.createChannel).not.toHaveBeenCalled();
+    });
+
+    it("opens a team's channel with its team, areas, and quiet hours", async () => {
+      const user = userEvent.setup();
+      renderScreen();
+
+      const card = await screen.findByRole("article", { name: "Weekend team" });
+      await user.click(within(card).getByRole("button", { name: "Edit" }));
+      const panel = screen.getByRole("dialog", { name: "Change Weekend team" });
+
+      expect(await within(panel).findByRole("option", { name: "DBA" })).toBeInTheDocument();
+      expect(within(panel).getByRole("combobox", { name: "For" })).toHaveValue("team-dba");
+      expect(within(panel).getByRole("checkbox", { name: "Databases" })).toBeChecked();
+      expect(within(panel).getByRole("checkbox", { name: "Services" })).not.toBeChecked();
+      expect(within(panel).getByLabelText("Time zone")).toHaveValue("Europe/Berlin");
+    });
+
+    it("says on the card who a channel is for, its areas, and its quiet hours", async () => {
+      renderScreen();
+
+      const card = await screen.findByRole("article", { name: "Weekend team" });
+      expect(
+        within(card).getByText("For DBA · Databases, Jobs · quiet 22:00–07:00 Europe/Berlin and weekends"),
+      ).toBeVisible();
+      expect(
+        within(screen.getByRole("article", { name: "#ops-alerts" })).getByText("For everyone · every area"),
+      ).toBeVisible();
+    });
+
+    it("warns that a channel whose team was deleted hears nothing until a team is picked", async () => {
+      const user = userEvent.setup();
+      vi.mocked(api.listChannels).mockResolvedValue({
+        emailServer,
+        channels: [{ ...weekendTeam, audience: { team: "team-gone" }, teamName: null }],
+        personalChannels: 0,
+      });
+      renderScreen();
+
+      const card = await screen.findByRole("article", { name: "Weekend team" });
+      expect(within(card).getByText(/Its team was deleted, so it hears nothing until a team is picked./)).toBeVisible();
+
+      await user.click(within(card).getByRole("button", { name: "Edit" }));
+      const panel = screen.getByRole("dialog");
+      await within(panel).findByRole("option", { name: "DBA" });
+      expect(within(panel).getByRole("combobox", { name: "For" })).toHaveValue("team-gone");
+      expect(within(panel).getByRole("option", { name: "A deleted team: pick another" })).toBeDisabled();
+    });
+
+    it("counts the people who get their own emails, and explains where they ask for them", async () => {
+      const user = userEvent.setup();
+      renderScreen();
+
+      expect(await screen.findByText("3 people get their own emails")).toBeVisible();
+      await user.click(screen.getByRole("button", { name: "What Personal emails means" }));
+      expect(screen.getByRole("tooltip")).toHaveTextContent(/Account → My notifications/);
+    });
   });
 
   it("marks the email channels that receive the weekly digest", async () => {
@@ -375,6 +525,7 @@ describe("NotificationsScreen", () => {
     vi.mocked(api.listChannels).mockResolvedValue({
       emailServer: { configured: false, host: null, port: 587, security: "Auto", from: null },
       channels,
+      personalChannels: 0,
     });
     renderScreen();
 

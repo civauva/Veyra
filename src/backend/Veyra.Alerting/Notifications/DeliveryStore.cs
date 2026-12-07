@@ -13,6 +13,11 @@ namespace Veyra.Alerting.Notifications;
 /// <param name="dataSource">The PostgreSQL connection pool.</param>
 internal sealed class DeliveryStore(NpgsqlDataSource dataSource)
 {
+    // Who a claimed message's channel is for (ADR 0065), read from the channel joined as c.
+    private static readonly string _routingColumns = string.Join(
+        ", ",
+        ChannelStore.RoutingColumns.Split(", ").Select(column => "c." + column));
+
     // The alerts of incidents, read the way the incident's screen reads them.
     private readonly AlertStore _alerts = new(dataSource);
 
@@ -39,7 +44,7 @@ internal sealed class DeliveryStore(NpgsqlDataSource dataSource)
         var claimed = new List<DueDelivery>();
 
         await using (var command = dataSource.CreateCommand(
-            """
+            $"""
             WITH claimed AS (
                 UPDATE alerting.delivery
                 SET attempts = attempts + 1, next_attempt_at = $3
@@ -63,7 +68,8 @@ internal sealed class DeliveryStore(NpgsqlDataSource dataSource)
                    NOT EXISTS (
                        SELECT 1 FROM alerting.alert_event earlier
                        WHERE earlier.alert_id = e.alert_id AND earlier.id < e.id AND earlier.severity >= 2),
-                   claimed.notice, c.send_mode, c.wait_critical_seconds, c.wait_warning_seconds, c.remind_seconds
+                   claimed.notice, c.send_mode, c.wait_critical_seconds, c.wait_warning_seconds, c.remind_seconds,
+                   {_routingColumns}
             FROM claimed
             LEFT JOIN alerting.alert_event e ON e.id = claimed.event_id
             LEFT JOIN alerting.alert a ON a.id = e.alert_id
@@ -206,9 +212,16 @@ internal sealed class DeliveryStore(NpgsqlDataSource dataSource)
 
     /// <summary>Lists every delivery about one alert, in the order they were queued.</summary>
     /// <param name="alertId">The alert's ID.</param>
+    /// <param name="viewer">
+    /// Who reads them: deliveries to a person's own channel (ADR 0065) are listed only for that person;
+    /// <see langword="null"/> lists none of them.
+    /// </param>
     /// <param name="cancellationToken">Cancels the query.</param>
     /// <returns>The deliveries with their channel's name and kind.</returns>
-    public async Task<IReadOnlyList<Delivery>> ListForAlertAsync(Guid alertId, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<Delivery>> ListForAlertAsync(
+        Guid alertId,
+        Guid? viewer,
+        CancellationToken cancellationToken)
     {
         await using var command = dataSource.CreateCommand(
             """
@@ -218,19 +231,26 @@ internal sealed class DeliveryStore(NpgsqlDataSource dataSource)
             JOIN alerting.alert_event e ON e.id = d.event_id
             JOIN alerting.channel c ON c.id = d.channel_id
             WHERE e.alert_id = $1
+              AND (c.owner_user_id IS NULL OR c.owner_user_id = $2)
             ORDER BY d.id
             """);
         command.Parameters.AddWithValue(alertId);
+        AddViewer(command, viewer);
 
         return await ReadDeliveriesAsync(command, cancellationToken);
     }
 
     /// <summary>Lists every delivery about the alerts of an incident, in the order they were queued (ADR 0026).</summary>
     /// <param name="incidentId">The incident's ID.</param>
+    /// <param name="viewer">
+    /// Who reads them: deliveries to a person's own channel (ADR 0065) are listed only for that person;
+    /// <see langword="null"/> lists none of them.
+    /// </param>
     /// <param name="cancellationToken">Cancels the query.</param>
     /// <returns>The deliveries with their channel's name and kind.</returns>
     public async Task<IReadOnlyList<Delivery>> ListForIncidentAsync(
         Guid incidentId,
+        Guid? viewer,
         CancellationToken cancellationToken)
     {
         await using var command = dataSource.CreateCommand(
@@ -242,9 +262,11 @@ internal sealed class DeliveryStore(NpgsqlDataSource dataSource)
             JOIN alerting.incident_alert ia ON ia.alert_id = e.alert_id
             JOIN alerting.channel c ON c.id = d.channel_id
             WHERE ia.incident_id = $1
+              AND (c.owner_user_id IS NULL OR c.owner_user_id = $2)
             ORDER BY d.id
             """);
         command.Parameters.AddWithValue(incidentId);
+        AddViewer(command, viewer);
 
         return await ReadDeliveriesAsync(command, cancellationToken);
     }
@@ -254,10 +276,15 @@ internal sealed class DeliveryStore(NpgsqlDataSource dataSource)
     /// order they were queued.
     /// </summary>
     /// <param name="incidentId">The incident's ID.</param>
+    /// <param name="viewer">
+    /// Who reads them: deliveries to a person's own channel (ADR 0065) are listed only for that person;
+    /// <see langword="null"/> lists none of them.
+    /// </param>
     /// <param name="cancellationToken">Cancels the query.</param>
     /// <returns>The messages with their channel's name and kind.</returns>
     public async Task<IReadOnlyList<Delivery>> ListMessagesOfIncidentAsync(
         Guid incidentId,
+        Guid? viewer,
         CancellationToken cancellationToken)
     {
         await using var command = dataSource.CreateCommand(
@@ -267,9 +294,11 @@ internal sealed class DeliveryStore(NpgsqlDataSource dataSource)
             FROM alerting.delivery d
             JOIN alerting.channel c ON c.id = d.channel_id
             WHERE d.incident_id = $1
+              AND (c.owner_user_id IS NULL OR c.owner_user_id = $2)
             ORDER BY d.id
             """);
         command.Parameters.AddWithValue(incidentId);
+        AddViewer(command, viewer);
 
         return await ReadDeliveriesAsync(command, cancellationToken);
     }
@@ -393,6 +422,7 @@ internal sealed class DeliveryStore(NpgsqlDataSource dataSource)
             WaitCriticalMinutes: reader.GetInt32(38) / 60,
             WaitWarningMinutes: reader.GetInt32(39) / 60,
             RemindHours: reader.GetInt32(40) / 3600);
+        channel = ChannelStore.ReadRouting(reader, 41, channel);
         var incidentId = reader.IsDBNull(33) ? (Guid?)null : reader.GetGuid(33);
         var incidentNumber = reader.IsDBNull(34) ? (long?)null : reader.GetInt64(34);
 
@@ -461,15 +491,20 @@ internal sealed class DeliveryStore(NpgsqlDataSource dataSource)
             }
         }
 
-        var members = (await _alerts.ListForIncidentsAsync(ids, cancellationToken))
-            .ToLookup(member => member.IncidentId, member => member.Entry.Alert);
+        var entries = await _alerts.ListForIncidentsAsync(ids, cancellationToken);
+        var members = entries.ToLookup(member => member.IncidentId, member => member.Entry.Alert);
+        var worst = entries.ToDictionary(member => member.Entry.Alert.Id, member => member.Entry.Worst);
 
         return incidents.ToDictionary(
             incident => incident.Id,
-            incident => new IncidentSnapshot(incident, [.. members[incident.Id]]));
+            incident => new IncidentSnapshot(incident, [.. members[incident.Id]], worst));
     }
 
     // Rows of the columns every list of deliveries selects, in their order.
+    // The reader, as $2: only their own channel is listed of the channels people own; nobody's when null.
+    private static void AddViewer(NpgsqlCommand command, Guid? viewer) =>
+        command.Parameters.AddWithValue(NpgsqlDbType.Uuid, viewer is { } id ? id : (object)DBNull.Value);
+
     private static async Task<IReadOnlyList<Delivery>> ReadDeliveriesAsync(
         NpgsqlCommand command,
         CancellationToken cancellationToken)

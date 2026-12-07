@@ -8,6 +8,7 @@ import { TimeChart } from "../ui/instruments";
 import { useAdminOnly } from "../session/useAdminOnly";
 import {
   activitySummary,
+  audienceSummary,
   channelTarget,
   lastTry,
   sendSummary,
@@ -47,7 +48,8 @@ function messageOf(failure: unknown): string {
 }
 
 /**
- * One channel: where it sends, what it hears of and how (ADR 0064), what it did over 14 days, and whether its last try
+ * One channel: where it sends, what it hears of and how (ADR 0064), who it is for, its areas and quiet hours
+ * (ADR 0065), what it did over 14 days, and whether its last try
  * failed. Skipped messages are counted apart, in a neutral colour: nothing needed them, so they are not failures. A
  * switch turns it off without losing it; a test message checks it now. Only Admins change it: anyone else sees the switch as
  * it stands, switched off, and no actions (ADR 0047).
@@ -139,6 +141,14 @@ export function ChannelCard({ channel, emailServer, onEdit, onChanged }: Channel
       </p>
 
       <p className="mode-line">{sendSummary(channel)}</p>
+      <p className="mode-line">{audienceSummary(channel)}</p>
+
+      {channel.audience.team !== null && channel.teamName === null && (
+        <p className="channel-problem">
+          <b>Its team was deleted, so it hears nothing until a team is picked.</b>
+          {mayChange ? " Edit it to pick a team, or Everyone." : " An Admin can pick a team for it."}
+        </p>
+      )}
 
       {noServer && (
         <p className="channel-problem">

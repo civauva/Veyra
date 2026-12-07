@@ -78,9 +78,27 @@ internal sealed class IncidentDetailsBuilder(
     /// <returns>
     /// The details, or <see langword="null"/> when there is no incident with this ID, or none of its alerts is seen.
     /// </returns>
+    public Task<IncidentDetailsResponse?> BuildAsync(
+        Guid id,
+        ReadScope scope,
+        CancellationToken cancellationToken) =>
+        BuildAsync(id, scope, null, cancellationToken);
+
+    /// <summary>
+    /// Builds the details of one incident for one reader: the messages to a person's own channel (ADR 0065) are
+    /// shown only to that person.
+    /// </summary>
+    /// <param name="id">The incident's ID.</param>
+    /// <param name="scope">The blocks the person sees (ADR 0047).</param>
+    /// <param name="viewer">Who reads them; <see langword="null"/> shows no person's own channel.</param>
+    /// <param name="cancellationToken">Cancels the reads.</param>
+    /// <returns>
+    /// The details, or <see langword="null"/> when there is no incident with this ID, or none of its alerts is seen.
+    /// </returns>
     public async Task<IncidentDetailsResponse?> BuildAsync(
         Guid id,
         ReadScope scope,
+        Guid? viewer,
         CancellationToken cancellationToken)
     {
         if (await incidents.FindAsync(id, cancellationToken) is not { } incident)
@@ -98,10 +116,10 @@ internal sealed class IncidentDetailsBuilder(
         }
 
         var events = await alerts.ListEventsOfIncidentAsync(id, cancellationToken);
-        var sent = (await deliveries.ListForIncidentAsync(id, cancellationToken))
+        var sent = (await deliveries.ListForIncidentAsync(id, viewer, cancellationToken))
             .ToLookup(delivery => delivery.EventId);
         var acknowledgements = await incidents.ListEventsAsync(id, cancellationToken);
-        var messages = await deliveries.ListMessagesOfIncidentAsync(id, cancellationToken);
+        var messages = await deliveries.ListMessagesOfIncidentAsync(id, viewer, cancellationToken);
         var item = IncidentItemResponse.Of(incident, members, all.Count, Quiet);
         var byId = members.ToDictionary(member => member.Alert.Id);
 

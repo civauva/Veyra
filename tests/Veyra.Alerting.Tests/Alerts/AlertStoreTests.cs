@@ -125,7 +125,7 @@ public class AlertStoreTests(PostgresFixture postgres)
         Assert.Equal(AlertSeverity.Warning, opened.Severity);
         Assert.Equal(0.02, opened.Value);
         Assert.Equal(_noon, opened.At);
-        var delivery = Assert.Single(await new DeliveryStore(database).ListForAlertAsync(alert.Id, default));
+        var delivery = Assert.Single(await new DeliveryStore(database).ListForAlertAsync(alert.Id, null, default));
         Assert.Equal(warnings.Id, delivery.ChannelId);
         Assert.Equal(opened.Id, delivery.EventId);
         Assert.Equal(DeliveryState.Pending, delivery.State);
@@ -150,7 +150,7 @@ public class AlertStoreTests(PostgresFixture postgres)
         var events = await store.ListEventsAsync(alert.Id, CancellationToken.None);
         Assert.Equal([AlertEventKind.Opened, AlertEventKind.Escalated], events.Select(e => e.Kind));
         Assert.Equal(0.2, events[1].Value);
-        var delivery = Assert.Single(await new DeliveryStore(database).ListForAlertAsync(alert.Id, default));
+        var delivery = Assert.Single(await new DeliveryStore(database).ListForAlertAsync(alert.Id, null, default));
         Assert.Equal((criticals.Id, events[1].Id), (delivery.ChannelId, delivery.EventId));
     }
 
@@ -174,7 +174,7 @@ public class AlertStoreTests(PostgresFixture postgres)
 
         var events = await store.ListEventsAsync(alert.Id, CancellationToken.None);
         Assert.Equal([AlertEventKind.Opened, AlertEventKind.Eased], events.Select(e => e.Kind));
-        Assert.Single(await new DeliveryStore(database).ListForAlertAsync(alert.Id, default));
+        Assert.Single(await new DeliveryStore(database).ListForAlertAsync(alert.Id, null, default));
     }
 
     [Fact]
@@ -209,7 +209,7 @@ public class AlertStoreTests(PostgresFixture postgres)
         var events = await store.ListEventsAsync(alert.Id, CancellationToken.None);
         Assert.Equal(AlertEventKind.Resolved, events[^1].Kind);
         Assert.Equal(AlertSeverity.Warning, events[^1].Severity);
-        var resolved = (await new DeliveryStore(database).ListForAlertAsync(alert.Id, default))
+        var resolved = (await new DeliveryStore(database).ListForAlertAsync(alert.Id, null, default))
             .Single(delivery => delivery.EventId == events[^1].Id);
         Assert.Equal(told.Id, resolved.ChannelId);
         Assert.Equal(_noon.AddMinutes(9), resolved.NextAttemptAt);
@@ -236,7 +236,7 @@ public class AlertStoreTests(PostgresFixture postgres)
         await store.DeleteResolvedBeforeAsync(_noon.AddDays(-30), CancellationToken.None);
 
         Assert.Empty(await store.ListEventsAsync(old.Id, CancellationToken.None));
-        Assert.Empty(await new DeliveryStore(database).ListForAlertAsync(old.Id, CancellationToken.None));
+        Assert.Empty(await new DeliveryStore(database).ListForAlertAsync(old.Id, null, CancellationToken.None));
     }
 
     private static AlertState Alert(string service) => new(

@@ -16,6 +16,7 @@ using Veyra.Alerting.Jobs;
 using Veyra.Alerting.MetricRules;
 using Veyra.Alerting.Notifications;
 using Veyra.Alerting.NPlusOne;
+using Veyra.Alerting.Routing;
 using Veyra.Alerting.Settings;
 using Veyra.Alerting.Uptime;
 using Veyra.Core;
@@ -24,6 +25,7 @@ using Veyra.Core.Maintenance;
 using Veyra.Core.Schema;
 using Veyra.Core.Security;
 using Veyra.Core.Settings;
+using Veyra.Core.Uptime;
 
 namespace Veyra.Alerting;
 
@@ -68,15 +70,34 @@ public static class AlertingServiceCollectionExtensions
             provider.GetService<IBlockRelations>(),
             provider.GetRequiredService<IOptionsMonitor<AlertingOptions>>(),
             provider.GetRequiredService<ILogger<IncidentGrouping>>()));
+        // Who hears an alert (ADR 0065): routes kept for a minute; teams and people come from Access when it is
+        // registered.
+        services.AddSingleton(provider => new ChannelRouting(
+            provider.GetRequiredService<NpgsqlDataSource>(),
+            provider.GetService<ITeamAudiences>(),
+            provider.GetService<IPeopleAudiences>(),
+            provider.GetRequiredService<TimeProvider>(),
+            TimeSpan.FromMinutes(1),
+            provider.GetService<IUptimeHealth>()));
+        services.AddSingleton<FollowStore>();
+        services.AddSingleton(provider => new PersonalChannels(
+            provider.GetRequiredService<ChannelStore>(),
+            provider.GetRequiredService<FollowStore>(),
+            provider.GetRequiredService<ChannelRouting>(),
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetService<IPeopleAudiences>(),
+            provider.GetService<IUptimeHealth>()));
         services.AddSingleton(provider => new AlertStore(
             provider.GetRequiredService<NpgsqlDataSource>(),
-            provider.GetRequiredService<IncidentGrouping>()));
+            provider.GetRequiredService<IncidentGrouping>(),
+            provider.GetRequiredService<ChannelRouting>()));
         services.AddSingleton<IncidentStore>();
         services.AddSingleton<IIncidentReader>(provider => provider.GetRequiredService<IncidentStore>());
         services.AddSingleton<IncidentDetailsBuilder>();
         services.AddSingleton(provider => new IncidentSweep(
             provider.GetRequiredService<NpgsqlDataSource>(),
-            provider.GetRequiredService<IncidentGrouping>()));
+            provider.GetRequiredService<IncidentGrouping>(),
+            provider.GetRequiredService<ChannelRouting>()));
         services.AddSingleton<ITelemetryClearer, AlertClearer>();
         services.AddSingleton<IAlertStates>(provider => provider.GetRequiredService<AlertStore>());
         services.AddSingleton<IAlertReader>(provider => provider.GetRequiredService<AlertStore>());
@@ -130,8 +151,22 @@ public static class AlertingServiceCollectionExtensions
         services.AddSingleton<WebhookSender>();
         services.AddSingleton<EmailSender>();
         services.AddSingleton<ChannelSender>();
-        services.AddSingleton<ChannelService>();
-        services.AddSingleton<NotificationDispatcher>();
+        services.AddSingleton(provider => new ChannelService(
+            provider.GetRequiredService<ChannelStore>(),
+            provider.GetRequiredService<DeliveryStore>(),
+            provider.GetRequiredService<WebhookUrlProtector>(),
+            provider.GetRequiredService<ChannelSender>(),
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ChannelRouting>(),
+            provider.GetService<ITeamAudiences>()));
+        services.AddSingleton(provider => new NotificationDispatcher(
+            provider.GetRequiredService<DeliveryStore>(),
+            provider.GetRequiredService<ChannelSender>(),
+            provider.GetRequiredService<IOptionsMonitor<AlertingOptions>>(),
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ILogger<NotificationDispatcher>>(),
+            provider.GetRequiredService<IncidentSweep>(),
+            provider.GetRequiredService<ChannelRouting>()));
         services.AddHostedService<NotificationDispatch>();
 
         services.AddSingleton<DigestStore>();
@@ -174,6 +209,9 @@ public static class AlertingServiceCollectionExtensions
         services.AddTransient(provider => new NotificationChannelsController(
             provider.GetRequiredService<ChannelService>(),
             provider.GetRequiredService<IOptionsMonitor<AlertingOptions>>()));
+        services.AddTransient(provider => new AccountNotificationsController(
+            provider.GetRequiredService<PersonalChannels>(),
+            provider.GetRequiredService<ICallerAccess>()));
         services.AddTransient(provider => new DigestController(
             provider.GetRequiredService<DigestBuilder>(),
             provider.GetRequiredService<ChannelStore>(),

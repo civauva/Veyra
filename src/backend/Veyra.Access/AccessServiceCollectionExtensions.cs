@@ -103,6 +103,16 @@ public static class AccessServiceCollectionExtensions
         services.AddSingleton<UserStore>();
         services.AddSingleton<TeamStore>();
         services.AddSingleton<AccessCache>();
+
+        // Alerting asks who hears an incident through these (ADR 0065). Systems come from the Query module, when it
+        // is registered.
+        services.AddSingleton<ITeamAudiences>(provider => new TeamAudiences(
+            provider.GetRequiredService<AccessCache>(),
+            provider.GetService<ISystemBlocks>()));
+        services.AddSingleton<IPeopleAudiences>(provider => new PeopleAudiences(
+            provider.GetRequiredService<UserStore>(),
+            provider.GetRequiredService<AccessCache>(),
+            provider.GetService<ISystemBlocks>()));
         services.AddSingleton<TeamService>();
         services.AddHttpContextAccessor();
         services.AddSingleton<ICallerAccess, HttpCallerAccess>();

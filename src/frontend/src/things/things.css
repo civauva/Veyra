@@ -144,3 +144,34 @@
   color: var(--error-fg);
   font-size: 12.5px;
 }
+
+/* Follow, its question mark, and the line under them that leads to where email is switched on (ADR 0065). */
+.thing-follow-wrap {
+  justify-content: flex-end;
+  max-width: 240px;
+  gap: 4px 6px;
+}
+
+.thing-follow-note {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.4;
+  text-align: right;
+}
+
+/* Where the header puts its actions in a row under the card (thingHero.css). */
+@media (max-width: 719px) {
+  .thing-follow-wrap {
+    justify-content: flex-start;
+    max-width: none;
+  }
+
+  .thing-follow-note {
+    text-align: left;
+  }
+}
+
+.thing-follow-note a {
+  color: var(--accent);
+}

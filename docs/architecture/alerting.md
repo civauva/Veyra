@@ -372,6 +372,37 @@ A channel set to **every alert** hears what channels heard before ADR 0064, afte
 | Resolved before its message went | Nobody: the waiting message is skipped as resolved within the wait |
 | Resolved | Channels whose message about the alert went or is retrying, and that take resolutions |
 
+### Who hears it
+
+A channel is for **everyone** or for **one team** (ADR 0065). A team's channel hears only incidents with an alert on a
+block in the team's scope, if the team may view Alerts, and its messages name only those alerts and blocks, worded
+as the incident is for that team (ADR 0047). A channel may also take only some **areas**; none means all:
+
+| Area | Alerts |
+| --- | --- |
+| Services | alerts on services, except jobs' |
+| Databases | alerts on database servers, except SQL Agent jobs' |
+| Hosts | alerts on hosts and their disks |
+| Containers | alerts on containers |
+| Uptime | `uptime-down` and `certificate-expiry` |
+| Jobs | `job-failed`, and SQL Agent jobs': `db-agent-job`, `db-job-overrun`, `db-job-late` |
+| Veyra | Veyra's own: `agent-loss` |
+
+Only the alerts that count for a channel decide what it hears: an incident opens for the channel when its first such
+alert joins, and becomes Critical for it when one of them is Critical. Admins manage every channel, team channels
+included; a channel whose team was deleted hears nothing until an Admin picks another.
+
+**Quiet hours.** A channel may set quiet hours, from a time until a time in a time zone, and weekends too. A Warning
+message due during them waits until they end, and is skipped if the incident resolved meanwhile; a Critical and its
+reminders always go at once.
+
+**People.** Anyone signed in may **Follow** a thing (a service, host, database server, container, or uptime check)
+from its row, and choose under Account → **My notifications**: email me at my account's address, about what I follow
+or everything my teams see, Critical, Warning, resolutions, and quiet hours in my time zone (22:00 until 07:00 and
+weekends by default). A person's messages go through a channel the person owns, per incident with the waits and
+reminders above, which the Notifications screen counts but does not list. A person never hears of a block outside
+their scope, and nothing goes once their account is off.
+
 Email channels that existed before ADR 0064 became per incident, waiting 2 and 5 minutes and reminding every 4
 hours. Webhooks stayed every alert with no wait, because their receivers parse alert documents; an Admin switches
 them when the receiver reads incident documents.

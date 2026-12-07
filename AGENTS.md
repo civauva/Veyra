@@ -78,6 +78,7 @@ Do not re-open these without a new ADR (see section 7).
 | Opened lines | A known error says what it means and how to fix it; lines like it by hour and day; its request drawn | `docs/adr/0062` |
 | Automatic indexing | Veyra indexes the log properties queries compare, within a budget; Admins pin or forbid | `docs/adr/0063` |
 | Alert messages | One message per incident after a wait per level; quiet resolve; reminders until acknowledged; threads | `docs/adr/0064` |
+| Who hears alerts | Channels for everyone or a team's scope; areas; quiet hours; people follow things and get email | `docs/adr/0065` |
 | Monitoring scope | Targets, supported versions, and retention | `docs/architecture/monitoring-scope.md` |
 | Tech stack | Libraries and tools beyond the ADRs | `docs/architecture/tech-stack.md` |
 

@@ -3,6 +3,7 @@ import { Link } from "react-router";
 
 import { BlockArt, type BlockArtKind, type BlockArtTone } from "../ui/BlockArt";
 import { FactIcon, type FactIconName } from "./FactIcon";
+import { FollowButton } from "./FollowButton";
 import { PinButton } from "./ThingParts";
 import "./thingHero.css";
 
@@ -53,7 +54,7 @@ interface ThingHeroProps {
   name: ReactNode;
   /** The pill beside the name; null until it is known. */
   state: HeroState | null;
-  /** The thing's id for its pin, `kind:environment:name`. */
+  /** The thing's id for its pin and its Follow (ADR 0065), `kind:environment:name`. */
   pin: string;
   /** The line under the name, saying what needs the person (`ThingLine`). */
   line?: ReactNode;
@@ -68,7 +69,7 @@ interface ThingHeroProps {
 /**
  * The header of a thing's page (VEY-192, after the SQL Server's of VEY-88): its picture lit in its state with a glow
  * behind it, its name with one state pill, the line saying what needs the person, its facts with pictures, and on the
- * right the pin and the kind's own actions. Every kind wears it, in every look, so a thing reads the same wherever it
+ * right the pin, Follow for the kinds a person can follow (ADR 0065), and the kind's own actions. Every kind wears it, in every look, so a thing reads the same wherever it
  * is opened. On a phone the actions wrap under the card.
  */
 export function ThingHero({ kind, name, state, pin, line, facts, actions = [], children }: ThingHeroProps) {
@@ -99,6 +100,7 @@ export function ThingHero({ kind, name, state, pin, line, facts, actions = [], c
       </div>
       <div className="thing-hero-actions" role="group" aria-label="Actions">
         <PinButton id={pin} />
+        <FollowButton id={pin} />
         {actions.map((action) => (
           <Action key={action.label} action={action} />
         ))}

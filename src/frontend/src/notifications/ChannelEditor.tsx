@@ -1,16 +1,20 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { api } from "../api/client";
 import type {
+  ChannelArea,
   ChannelInput,
   ChannelKind,
   ChannelRemindHours,
   ChannelSendMode,
   ChannelWaitMinutes,
   NotificationChannel,
+  Team,
 } from "../api/types";
+import { browserZone, isKnownZone } from "../time/zone";
 import { HelpTip } from "../ui/HelpTip";
 import {
+  areaChoices,
   parseRecipients,
   remindChoices,
   remindWords,
@@ -53,6 +57,21 @@ const sendModes: { value: ChannelSendMode; name: string; says: string }[] = [
     says: "A message each time an alert opens, rises, or resolves, as alert documents for receivers that parse them.",
   },
 ];
+
+/** Quiet hours as a new channel first offers them: the night, weekends too (ADR 0065). */
+const quietDefaults = { from: "22:00", until: "07:00", weekends: true };
+
+/**
+ * The time zone a channel's quiet hours are kept in: the zone as the browser names it in full, or null when it is none.
+ *
+ * @param typed - What was typed.
+ * @returns The zone's standard name, such as `Europe/Berlin` for `europe/berlin`, or null.
+ */
+function zoneOf(typed: string): string | null {
+  const name = typed.trim();
+
+  return isKnownZone(name) ? new Intl.DateTimeFormat("en-US", { timeZone: name }).resolvedOptions().timeZone : null;
+}
 
 /** Props for {@link Choices}. */
 interface ChoicesProps<T extends number> {
@@ -131,9 +150,36 @@ export function ChannelEditor({ channel, onSaved, onClose }: ChannelEditorProps)
   const [remind, setRemind] = useState<ChannelRemindHours>(
     channel && channel.send === "Incident" ? channel.remindHours : 4,
   );
+  // Who hears it, of what, and when they may sleep (ADR 0065).
+  const [team, setTeam] = useState(channel?.audience.team ?? "");
+  const [teams, setTeams] = useState<Team[] | null>(null);
+  const [teamsError, setTeamsError] = useState<string | null>(null);
+  const [areas, setAreas] = useState<ChannelArea[]>(channel?.areas ?? []);
+  const [quiet, setQuiet] = useState(channel?.quietHours !== null && channel?.quietHours !== undefined);
+  const [quietFrom, setQuietFrom] = useState(channel?.quietHours?.from ?? quietDefaults.from);
+  const [quietUntil, setQuietUntil] = useState(channel?.quietHours?.until ?? quietDefaults.until);
+  const [quietZone, setQuietZone] = useState(channel?.quietHours?.timeZone ?? browserZone());
+  const [quietWeekends, setQuietWeekends] = useState(channel?.quietHours?.weekends ?? quietDefaults.weekends);
+  const zones = useMemo(() => Intl.supportedValuesOf("timeZone"), []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    const abort = new AbortController();
+
+    api
+      .listTeams(abort.signal)
+      .then(setTeams)
+      .catch((failure: unknown) => {
+        if (!abort.signal.aborted) {
+          setTeams([]);
+          setTeamsError(messageOf(failure));
+        }
+      });
+
+    return () => abort.abort();
+  }, []);
 
   useEffect(() => {
     const before = document.activeElement;
@@ -159,7 +205,23 @@ export function ChannelEditor({ channel, onSaved, onClose }: ChannelEditorProps)
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
+  /** Ticks or unticks an area, keeping the areas in the order the editor offers them. */
+  function toggleArea(area: ChannelArea, on: boolean) {
+    const next = new Set(areas);
+
+    if (on) {
+      next.add(area);
+    } else {
+      next.delete(area);
+    }
+
+    setAreas(areaChoices.map((choice) => choice.area).filter((one) => next.has(one)));
+  }
+
+  /** The input as entered; its quiet hours' time zone must be known, which saving checks first. */
   function input(): ChannelInput {
+    const zone = zoneOf(quietZone) ?? quietZone.trim();
+
     return {
       name,
       kind,
@@ -175,13 +237,23 @@ export function ChannelEditor({ channel, onSaved, onClose }: ChannelEditorProps)
       waitWarningMinutes: waitWarning,
       // Reminders are about incidents, so a channel told of every alert has none.
       remindHours: send === "Incident" ? remind : 0,
+      audience: { team: team === "" ? null : team },
+      areas,
+      quietHours: quiet ? { from: quietFrom, until: quietUntil, timeZone: zone, weekends: quietWeekends } : null,
     };
   }
 
   async function save(event: FormEvent) {
     event.preventDefault();
-    setBusy(true);
     setError(null);
+
+    if (quiet && zoneOf(quietZone) === null) {
+      setError("Pick a time zone from the list, such as Europe/Berlin.");
+
+      return;
+    }
+
+    setBusy(true);
 
     try {
       onSaved(channel ? await api.updateChannel(channel.id, input()) : await api.createChannel(input()));
@@ -324,6 +396,69 @@ export function ChannelEditor({ channel, onSaved, onClose }: ChannelEditorProps)
             </small>
           </fieldset>
 
+          <div className="field">
+            <div className="field-head">
+              <label htmlFor={`${titleId}-for`}>For</label>
+              <HelpTip label="For">
+                Everyone hears of every block. A team&apos;s channel hears only of incidents with an alert on a block in
+                the team&apos;s scope, and only if the team may view Alerts; its messages name only the blocks and
+                alerts the team sees. Only Admins manage channels, a team&apos;s too.
+              </HelpTip>
+            </div>
+            <select
+              id={`${titleId}-for`}
+              value={team}
+              onChange={(event) => setTeam(event.target.value)}
+              aria-describedby={`${titleId}-for-help`}
+            >
+              <option value="">Everyone</option>
+              {team !== "" && teams !== null && !teams.some((one) => one.id === team) && (
+                <option value={team} disabled>
+                  A deleted team: pick another
+                </option>
+              )}
+              {(teams ?? []).map((one) => (
+                <option key={one.id} value={one.id}>
+                  {one.name}
+                </option>
+              ))}
+            </select>
+            <small id={`${titleId}-for-help`}>
+              {teamsError
+                ? `The teams could not be read: ${teamsError}`
+                : team === ""
+                  ? "Every alert of its levels and areas, on every block."
+                  : "Only what the team sees, named as the team sees it."}
+            </small>
+          </div>
+
+          <fieldset className="field" aria-labelledby={`${titleId}-areas`} aria-describedby={`${titleId}-areas-help`}>
+            <div className="field-head">
+              <span id={`${titleId}-areas`}>Areas</span>
+              <HelpTip label="Areas">
+                An alert belongs to one area: Services (except jobs&apos;), Databases (except SQL Agent jobs&apos;),
+                Hosts and their disks, Containers, Uptime checks and certificates, Jobs, and Veyra&apos;s own. The
+                channel hears only of alerts in the areas ticked, and an incident only counts the alerts that do.
+              </HelpTip>
+            </div>
+            <div className="send-pills">
+              {areaChoices.map(({ area, covers }) => (
+                <label key={area} className={areas.includes(area) ? "pill on area" : "pill area"} title={covers}>
+                  <input
+                    type="checkbox"
+                    checked={areas.includes(area)}
+                    onChange={(event) => toggleArea(area, event.target.checked)}
+                  />
+                  <i aria-hidden="true" />
+                  {area}
+                </label>
+              ))}
+            </div>
+            <small id={`${titleId}-areas-help`}>
+              {areas.length === 0 ? "None ticked means every area." : "Only these areas."}
+            </small>
+          </fieldset>
+
           <div className="field" role="radiogroup" aria-labelledby={`${titleId}-send`}>
             <div className="field-head">
               <span id={`${titleId}-send`}>Send</span>
@@ -382,6 +517,66 @@ export function ChannelEditor({ channel, onSaved, onClose }: ChannelEditorProps)
               words={remindWords}
               onChange={setRemind}
             />
+          )}
+
+          <div className="field switch-field">
+            <input
+              id={`${titleId}-quiet`}
+              type="checkbox"
+              checked={quiet}
+              onChange={(event) => setQuiet(event.target.checked)}
+              aria-describedby={`${titleId}-quiet-help`}
+            />
+            <span className="field-head">
+              <label htmlFor={`${titleId}-quiet`}>Quiet hours</label>
+              <HelpTip label="Quiet hours">
+                Warnings wait until quiet hours end, then go if they are still needed; a warning that resolves in the
+                night sends nothing in the morning. Criticals always come at once, and so do their reminders.
+              </HelpTip>
+            </span>
+            <small id={`${titleId}-quiet-help`}>
+              {quiet ? "Warnings wait for the morning; criticals do not." : "Off: every message goes when it is due."}
+            </small>
+          </div>
+          {quiet && (
+            <div className="field quiet-times">
+              <label>
+                From
+                <input type="time" value={quietFrom} required onChange={(event) => setQuietFrom(event.target.value)} />
+              </label>
+              <label>
+                Until
+                <input
+                  type="time"
+                  value={quietUntil}
+                  required
+                  onChange={(event) => setQuietUntil(event.target.value)}
+                />
+              </label>
+              <label className="quiet-zone">
+                Time zone
+                <input
+                  list={`${titleId}-zones`}
+                  value={quietZone}
+                  autoComplete="off"
+                  spellCheck={false}
+                  onChange={(event) => setQuietZone(event.target.value)}
+                />
+              </label>
+              <datalist id={`${titleId}-zones`}>
+                {zones.map((zone) => (
+                  <option key={zone} value={zone} />
+                ))}
+              </datalist>
+              <label className="quiet-weekends">
+                <input
+                  type="checkbox"
+                  checked={quietWeekends}
+                  onChange={(event) => setQuietWeekends(event.target.checked)}
+                />
+                Weekends too
+              </label>
+            </div>
           )}
 
           {kind === "Email" && (

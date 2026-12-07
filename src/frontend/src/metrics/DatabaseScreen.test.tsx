@@ -893,13 +893,16 @@ describe("DatabaseScreen drill-down", () => {
     vi.mocked(api.databaseIndexes).mockResolvedValue(indexesView);
     const { container } = renderAt(`${path}?tab=databases&range=7d`);
 
-    const databases = await screen.findByRole("region", { name: "Databases" });
     await screen.findByRole("region", { name: "Each database" });
-    const shop = within(databases).getByRole("link", { name: "shop" });
-    expect(shop).toHaveAttribute("href", `${path}/storage?range=7d#database-detail-shop`);
+    // The old `?tab=` address moves to the area's own in an effect, so the region is read again once it has.
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole("region", { name: "Databases" })).getByRole("link", { name: "shop" }),
+      ).toHaveAttribute("href", `${path}/storage?range=7d#database-detail-shop`),
+    );
     expectNoDeadMarks(container);
 
-    await user.click(shop);
+    await user.click(within(screen.getByRole("region", { name: "Databases" })).getByRole("link", { name: "shop" }));
 
     const detail = document.getElementById("database-detail-shop") as HTMLDetailsElement;
     expect(detail.open).toBe(true);

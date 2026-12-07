@@ -27,7 +27,7 @@ public class DeliveryStoreTests(PostgresFixture postgres)
         Assert.Equal(alert, claimed.Alert);
         Assert.Equal(channel, claimed.Channel);
         Assert.Empty(again);
-        var leased = Assert.Single(await store.ListForAlertAsync(alert.Id, default));
+        var leased = Assert.Single(await store.ListForAlertAsync(alert.Id, null, default));
         Assert.Equal(_noon.AddMinutes(5), leased.NextAttemptAt);
     }
 
@@ -39,7 +39,7 @@ public class DeliveryStoreTests(PostgresFixture postgres)
 
         var alert = await OpenAsync(database, severity: AlertSeverity.Advice);
 
-        Assert.Empty(await new DeliveryStore(database).ListForAlertAsync(alert.Id, default));
+        Assert.Empty(await new DeliveryStore(database).ListForAlertAsync(alert.Id, null, default));
     }
 
     [Fact]
@@ -85,7 +85,7 @@ public class DeliveryStoreTests(PostgresFixture postgres)
 
         await store.MarkSentAsync(claimed.Id, 204, _noon.AddSeconds(1), CancellationToken.None);
 
-        var delivery = Assert.Single(await store.ListForAlertAsync(alert.Id, default));
+        var delivery = Assert.Single(await store.ListForAlertAsync(alert.Id, null, default));
         Assert.Equal(DeliveryState.Sent, delivery.State);
         Assert.Equal(204, delivery.LastStatus);
         Assert.Equal(_noon.AddSeconds(1), delivery.SentAt);
@@ -103,7 +103,7 @@ public class DeliveryStoreTests(PostgresFixture postgres)
 
         await store.MarkFailedAsync(claimed.Id, "HTTP 503", 503, _noon, _noon.AddSeconds(30), default);
 
-        var waiting = Assert.Single(await store.ListForAlertAsync(alert.Id, default));
+        var waiting = Assert.Single(await store.ListForAlertAsync(alert.Id, null, default));
         Assert.Equal((DeliveryState.Pending, "HTTP 503", 503), (waiting.State, waiting.LastError, waiting.LastStatus));
         Assert.Empty(await store.ClaimDueAsync(_noon.AddSeconds(29), 10, _noon.AddMinutes(5), default));
         var retried = Assert.Single(await store.ClaimDueAsync(_noon.AddSeconds(30), 10, _noon.AddMinutes(5), default));
@@ -121,7 +121,7 @@ public class DeliveryStoreTests(PostgresFixture postgres)
 
         await store.MarkFailedAsync(claimed.Id, "Timed out after 10 s", null, _noon, null, default);
 
-        Assert.Equal(DeliveryState.Failed, Assert.Single(await store.ListForAlertAsync(alert.Id, default)).State);
+        Assert.Equal(DeliveryState.Failed, Assert.Single(await store.ListForAlertAsync(alert.Id, null, default)).State);
         Assert.Empty(await store.ClaimDueAsync(_noon.AddDays(1), 10, _noon.AddDays(2), default));
     }
 

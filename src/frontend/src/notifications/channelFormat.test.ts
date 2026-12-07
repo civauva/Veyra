@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { activitySummary, remindWords, samplePayload, sendSummary, toggledInput, waitWords } from "./channelFormat";
-import { onCall, opsAlerts } from "./testChannels";
+import {
+  activitySummary,
+  audienceSummary,
+  remindWords,
+  samplePayload,
+  sendSummary,
+  toggledInput,
+  waitWords,
+} from "./channelFormat";
+import { onCall, opsAlerts, weekendTeam } from "./testChannels";
 
 describe("sendSummary", () => {
   it("says how a channel set to per incident is told, with its waits and reminders", () => {
@@ -16,6 +24,30 @@ describe("sendSummary", () => {
 
   it("says a channel set to every alert sends at once, without reminders", () => {
     expect(sendSummary(opsAlerts)).toBe("Every alert · Critical at once · Warning at once");
+  });
+});
+
+describe("audienceSummary", () => {
+  it("says a channel for everyone hears of every area, and names no quiet hours it does not keep", () => {
+    expect(audienceSummary(opsAlerts)).toBe("For everyone · every area");
+  });
+
+  it("names a team's channel's team, its areas, and its quiet hours, briefly", () => {
+    expect(audienceSummary(weekendTeam)).toBe(
+      "For DBA · Databases, Jobs · quiet 22:00–07:00 Europe/Berlin and weekends",
+    );
+  });
+
+  it("leaves the weekends out when only the nights are quiet", () => {
+    const nights = { from: "22:00", until: "07:00", timeZone: "UTC", weekends: false };
+
+    expect(audienceSummary({ ...opsAlerts, quietHours: nights })).toBe(
+      "For everyone · every area · quiet 22:00–07:00 UTC",
+    );
+  });
+
+  it("says when the channel's team was deleted", () => {
+    expect(audienceSummary({ ...weekendTeam, teamName: null })).toMatch(/^For a deleted team · /);
   });
 });
 
@@ -55,6 +87,15 @@ describe("toggledInput", () => {
       waitCriticalMinutes: 2,
       waitWarningMinutes: 5,
       remindHours: 4,
+    });
+  });
+
+  it("keeps who it is for, its areas, and its quiet hours (ADR 0065)", () => {
+    expect(toggledInput(weekendTeam, true)).toMatchObject({
+      enabled: true,
+      audience: { team: "team-dba" },
+      areas: ["Databases", "Jobs"],
+      quietHours: { from: "22:00", until: "07:00", timeZone: "Europe/Berlin", weekends: true },
     });
   });
 });

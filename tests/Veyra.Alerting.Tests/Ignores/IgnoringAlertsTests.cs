@@ -63,7 +63,7 @@ public class IgnoringAlertsTests(PostgresFixture postgres)
             Assert.Equal(_noon, (await store.GetAsync(ended.Id, default))!.ResolvedAt);
 
             // Only the message that it opened: nothing was fixed, so nothing says it was.
-            Assert.Single(await new DeliveryStore(database).ListForAlertAsync(ended.Id, default));
+            Assert.Single(await new DeliveryStore(database).ListForAlertAsync(ended.Id, null, default));
         }
     }
 

@@ -93,7 +93,7 @@ import {
   serviceMetrics,
 } from "../src/metrics/testMetrics";
 import { channels, emailServer } from "../src/notifications/testChannels";
-import type { ChannelInput, NotificationChannel } from "../src/api/types";
+import type { ChannelInput, Follow, MyNotifications, NotificationChannel } from "../src/api/types";
 import { overview as overviewAnswer, overviewLayout } from "../src/overview/testOverview";
 import { cartIssue, pspIssue, pspIssueDetails } from "../src/issues/testIssues";
 import { deadlockInsight, deadlockLine } from "../src/logs/testLines";
@@ -913,6 +913,8 @@ function limited<T extends { items: unknown[] }>(page: T, url: URL): T {
  *   with the marker in place of each hidden value; `settings-viewer` as Lena, whose teams open Settings and
  *   Integrations to view only; the administrator when left out.
  *   Picking one on the Account page is kept for the rest of the test, as the server would.
+ * @param options.follows - The things the person follows at the start (ADR 0065); following and unfollowing change them
+ *   for the rest of the test, as the server would.
  * @returns The log searches the page made, newest last, so tests can check the filters it sent.
  */
 export async function answerApi(
@@ -932,6 +934,8 @@ export async function answerApi(
     as?: "limited" | "hidden" | "settings-viewer";
     /** The builds the server answers, one a read and then the last for good, for the notice of a newer one (VEY-82). */
     builds?: { version: string; build: string }[];
+    /** The things the person follows at the start (ADR 0065); none when left out, as for a new person. */
+    follows?: Follow[];
   } = {},
 ): Promise<Request[]> {
   const searches: Request[] = [];
@@ -951,6 +955,8 @@ export async function answerApi(
     ...input,
     id,
     webhookUrlHint: input.webhookUrl ? `${input.webhookUrl.slice(0, 30)}…` : (before?.webhookUrlHint ?? null),
+    // The server names the channel's team, or null for everyone and for a team that is gone (ADR 0065).
+    teamName: teamList.find((team) => team.id === input.audience.team)?.name ?? null,
     updatedAt: new Date().toISOString(),
     activity: before?.activity ?? { ...(channels[3] as NotificationChannel).activity },
   });
@@ -964,6 +970,16 @@ export async function answerApi(
   const onlyItem = { open: options.openOnlyItem ?? false };
   // The things the person pinned to the menu, as the test pins them (ADR 0058).
   const pins: string[] = [];
+  // The things the person follows, and their own emails, as the test changes them (ADR 0065).
+  const follows: Follow[] = structuredClone(options.follows ?? []);
+  let myNotifications: MyNotifications = {
+    enabled: false,
+    about: "Following",
+    sendCritical: true,
+    sendWarning: true,
+    sendResolved: true,
+    quietHours: { from: "22:00", until: "07:00", weekends: true },
+  };
   // The integrations as the test changes them (ADR 0028): each probe answers pending on its first read and succeeds on
   // the next, a server the wizard saves receives once the wizard asks again, and Update or Roll back sets a version.
   const probeReads = new Map<string, number>();
@@ -1464,7 +1480,17 @@ export async function answerApi(
           return route.fulfill({ status: 201, json: created });
         }
 
-        return route.fulfill({ json: { emailServer, channels: channelList } });
+        return route.fulfill({ json: { emailServer, channels: channelList, personalChannels: 3 } });
+      case "/api/v1/account/notifications":
+        if (request.method() === "PUT") {
+          myNotifications = request.postDataJSON() as MyNotifications;
+
+          return route.fulfill({ status: 204 });
+        }
+
+        return route.fulfill({ json: myNotifications });
+      case "/api/v1/account/follows":
+        return route.fulfill({ json: follows });
       case "/api/v1/settings":
         return route.fulfill({ json: settingsPage });
       case "/api/v1/settings/listing":
@@ -1966,6 +1992,28 @@ export async function answerApi(
           }
 
           return route.fulfill({ status: 404, json: { title: "Not found" } });
+        }
+
+        // A follow's address names its kind, its environment (a dash for none), and its name (ADR 0065).
+        if (url.pathname.startsWith("/api/v1/account/follows/")) {
+          const [kind = "", environment = "", ...name] = url.pathname
+            .slice("/api/v1/account/follows/".length)
+            .split("/")
+            .map(decodeURIComponent);
+          const thing = { kind, environment: environment === "-" ? "" : environment, name: name.join("/") } as Follow;
+          const at = follows.findIndex(
+            (one) => one.kind === thing.kind && one.environment === thing.environment && one.name === thing.name,
+          );
+
+          if (request.method() === "PUT" && at < 0) {
+            follows.push(thing);
+          }
+
+          if (request.method() === "DELETE" && at >= 0) {
+            follows.splice(at, 1);
+          }
+
+          return route.fulfill({ status: 204 });
         }
 
         if (url.pathname.startsWith("/api/v1/account/pins/")) {

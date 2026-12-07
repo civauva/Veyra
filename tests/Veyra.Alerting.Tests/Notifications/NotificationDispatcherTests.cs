@@ -36,7 +36,7 @@ public sealed class NotificationDispatcherTests(PostgresFixture postgres) : IDis
         Assert.Equal(
             $"https://veyra.example.com/alerts/{alert.Id}",
             json.RootElement.GetProperty("alert").GetProperty("url").GetString());
-        var delivery = Assert.Single(await new DeliveryStore(database).ListForAlertAsync(alert.Id, default));
+        var delivery = Assert.Single(await new DeliveryStore(database).ListForAlertAsync(alert.Id, null, default));
         Assert.Equal((DeliveryState.Sent, 204, 1), (delivery.State, delivery.LastStatus, delivery.Attempts));
     }
 
@@ -53,7 +53,7 @@ public sealed class NotificationDispatcherTests(PostgresFixture postgres) : IDis
         foreach (var wait in NotificationDispatcher.RetryDelays)
         {
             Assert.Equal(1, await dispatcher.DispatchAsync(CancellationToken.None));
-            var waiting = Assert.Single(await store.ListForAlertAsync(alert.Id, default));
+            var waiting = Assert.Single(await store.ListForAlertAsync(alert.Id, null, default));
             Assert.Equal(DeliveryState.Pending, waiting.State);
             Assert.Equal(_clock.GetUtcNow() + wait, waiting.NextAttemptAt);
 
@@ -65,7 +65,7 @@ public sealed class NotificationDispatcherTests(PostgresFixture postgres) : IDis
 
         Assert.Equal(1, await dispatcher.DispatchAsync(CancellationToken.None));
 
-        var failed = Assert.Single(await store.ListForAlertAsync(alert.Id, default));
+        var failed = Assert.Single(await store.ListForAlertAsync(alert.Id, null, default));
         Assert.Equal(
             (DeliveryState.Failed, 6, "HTTP 502 Bad Gateway"),
             (failed.State, failed.Attempts, failed.LastError));
@@ -83,7 +83,7 @@ public sealed class NotificationDispatcherTests(PostgresFixture postgres) : IDis
         await Dispatcher(database).DispatchAsync(CancellationToken.None);
 
         Assert.Empty(_webhooks.Received);
-        var delivery = Assert.Single(await new DeliveryStore(database).ListForAlertAsync(alert.Id, default));
+        var delivery = Assert.Single(await new DeliveryStore(database).ListForAlertAsync(alert.Id, null, default));
         Assert.Equal(DeliveryState.Failed, delivery.State);
         Assert.Contains("switched off", delivery.LastError, StringComparison.Ordinal);
     }
@@ -98,7 +98,7 @@ public sealed class NotificationDispatcherTests(PostgresFixture postgres) : IDis
 
         await dispatcher.DispatchAsync(CancellationToken.None);
 
-        var delivery = Assert.Single(await new DeliveryStore(database).ListForAlertAsync(alert.Id, default));
+        var delivery = Assert.Single(await new DeliveryStore(database).ListForAlertAsync(alert.Id, null, default));
         Assert.Contains("Enter the URL again", delivery.LastError, StringComparison.Ordinal);
         Assert.Empty(_webhooks.Received);
     }

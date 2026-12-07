@@ -156,7 +156,7 @@ public sealed class IncidentsController : ControllerBase
             return NotFound();
         }
 
-        return await _details.BuildAsync(id, _access.Current.Scope, cancellationToken) is { } details
+        return await _details.BuildAsync(id, _access.Current.Scope, Viewer(), cancellationToken) is { } details
             ? Ok(details)
             : NotFound();
     }
@@ -330,4 +330,8 @@ public sealed class IncidentsController : ControllerBase
 
         return (id, name);
     }
+
+    // The signed-in person, who alone sees the messages to their own channel (ADR 0065).
+    private Guid? Viewer() =>
+        Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
 }

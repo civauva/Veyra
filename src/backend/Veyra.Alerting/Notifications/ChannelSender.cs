@@ -23,7 +23,7 @@ internal sealed class ChannelSender(WebhookSender webhooks, EmailSender email, W
 
         if (channel.Kind == ChannelKind.Email)
         {
-            return email.SendAsync(channel.EmailRecipients ?? [], channel.Name, message, cancellationToken);
+            return email.SendAsync(channel.EmailRecipients ?? [], NameInEmail(channel), message, cancellationToken);
         }
 
         var url = channel.WebhookUrlProtected is { } stored ? urls.Unprotect(stored) : null;
@@ -47,7 +47,7 @@ internal sealed class ChannelSender(WebhookSender webhooks, EmailSender email, W
 
         if (channel.Kind == ChannelKind.Email)
         {
-            return email.SendAsync(channel.EmailRecipients ?? [], channel.Name, message, cancellationToken);
+            return email.SendAsync(channel.EmailRecipients ?? [], NameInEmail(channel), message, cancellationToken);
         }
 
         var url = channel.WebhookUrlProtected is { } stored ? urls.Unprotect(stored) : null;
@@ -56,4 +56,8 @@ internal sealed class ChannelSender(WebhookSender webhooks, EmailSender email, W
             ? Task.FromResult(SendResult.Failed(_unreadableUrl))
             : webhooks.SendAsync(url, message, cancellationToken);
     }
+
+    // A person's own channel is theirs, not one with a name others chose (ADR 0065).
+    private static string? NameInEmail(NotificationChannel channel) =>
+        channel.OwnerUserId is null ? channel.Name : null;
 }

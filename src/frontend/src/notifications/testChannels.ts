@@ -3,7 +3,8 @@ import type { ChannelDay, EmailServer, NotificationChannel } from "../api/types"
 /*
  * Channels for tests and the e2e run, matching the VEY-18 mockups: a busy Slack webhook, an on-call email, a failing
  * incident bot, and a paused weekend list. The webhooks were moved over as every alert, at once (ADR 0064); the emails
- * hear one message per incident, and the on-call one skipped three blips.
+ * hear one message per incident, and the on-call one skipped three blips. The weekend list is the DBA team's, for
+ * databases and jobs, quiet at night and at weekends (ADR 0065); the others are for everyone, about every area.
  */
 
 /** Fourteen days ending on 10 November 2026, with the given sent, failed, and skipped counts per day. */
@@ -40,6 +41,10 @@ const base = {
   sendResolved: true,
   sendDigest: false,
   enabled: true,
+  audience: { team: null },
+  teamName: null,
+  areas: [],
+  quietHours: null,
 };
 
 /** A busy Slack webhook. */
@@ -115,6 +120,10 @@ export const weekendTeam: NotificationChannel = {
   kind: "Email",
   enabled: false,
   sendWarning: false,
+  audience: { team: "team-dba" },
+  teamName: "DBA",
+  areas: ["Databases", "Jobs"],
+  quietHours: { from: "22:00", until: "07:00", timeZone: "Europe/Berlin", weekends: true },
   webhookUrlHint: null,
   emailRecipients: ["weekend@example.com"],
   activity: {

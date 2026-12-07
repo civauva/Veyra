@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Veyra.Alerting.Incidents;
+using Veyra.Alerting.Routing;
 
 namespace Veyra.Alerting.Notifications;
 
@@ -17,13 +18,18 @@ namespace Veyra.Alerting.Notifications;
 /// Resolves quiet incidents and queues reminders before each run sends; <see langword="null"/> where incidents are not
 /// swept, as in tests of sending alone.
 /// </param>
+/// <param name="routing">
+/// Who each channel is for as it is now (ADR 0065), read when a message goes; <see langword="null"/> where every
+/// channel is for everyone, as in tests of sending alone.
+/// </param>
 internal sealed partial class NotificationDispatcher(
     DeliveryStore deliveries,
     ChannelSender sender,
     IOptionsMonitor<AlertingOptions> options,
     TimeProvider clock,
     ILogger<NotificationDispatcher> logger,
-    IncidentSweep? sweep = null)
+    IncidentSweep? sweep = null,
+    ChannelRouting? routing = null)
 {
     /// <summary>
     /// The waits between tries. After the last one fails, the message has failed for good: six tries over about
@@ -62,16 +68,44 @@ internal sealed partial class NotificationDispatcher(
 
         foreach (var delivery in due)
         {
-            if (delivery.Notice is { } notice)
+            var audience = routing is null ? null : await routing.AudienceAsync(delivery.Channel, cancellationToken);
+
+            // A team that is gone, or a person whose account is off, hears nothing; the timeline says why.
+            if (audience?.Silence is { } silence)
             {
-                await DispatchIncidentAsync(delivery, notice, settings.PublicBaseUri(), cancellationToken);
+                await deliveries.MarkSkippedAsync(delivery.Id, silence, clock.GetUtcNow(), cancellationToken);
+
+                continue;
+            }
+
+            var route = audience is null ? null : ChannelRoute.For(delivery.Channel, audience);
+
+            // A person's own channel goes to their account's address as it is now.
+            var sending = audience?.Email is { } email
+                ? delivery with { Channel = delivery.Channel with { EmailRecipients = [email] } }
+                : delivery;
+
+            if (sending.Notice is { } notice)
+            {
+                await DispatchIncidentAsync(sending, notice, route, settings.PublicBaseUri(), cancellationToken);
+
+                continue;
+            }
+
+            if (route is not null && !ChannelHearing.Hears(route, delivery.Alert!))
+            {
+                await deliveries.MarkSkippedAsync(
+                    delivery.Id,
+                    ChannelHearing.NothingForIt,
+                    clock.GetUtcNow(),
+                    cancellationToken);
 
                 continue;
             }
 
             var result = delivery.Channel.Enabled
                 ? await sender.SendAsync(
-                    delivery.Channel,
+                    sending.Channel,
                     NotificationMessages.For(
                         delivery.Event!,
                         delivery.Alert!,
@@ -94,6 +128,7 @@ internal sealed partial class NotificationDispatcher(
     private async Task DispatchIncidentAsync(
         DueDelivery delivery,
         IncidentNotice notice,
+        ChannelRoute? route,
         Uri? publicUrl,
         CancellationToken cancellationToken)
     {
@@ -113,10 +148,26 @@ internal sealed partial class NotificationDispatcher(
             return;
         }
 
+        // Only what counts for the channel is named to it, and the level is theirs (ADR 0065).
+        var told = route is null ? incident : ChannelHearing.Narrow(route, incident);
+
+        if (told is null)
+        {
+            await deliveries.MarkSkippedAsync(delivery.Id, ChannelHearing.NothingForIt, now, cancellationToken);
+
+            return;
+        }
+
         var result = delivery.Channel.Enabled
             ? await sender.SendAsync(
                 delivery.Channel,
-                NotificationMessages.ForIncident(notice, incident, delivery.Channel.Id, delivery.Id, publicUrl, now),
+                NotificationMessages.ForIncident(
+                    notice,
+                    told,
+                    delivery.Channel.Id,
+                    delivery.Id,
+                    publicUrl,
+                    now),
                 cancellationToken)
             : SendResult.Failed("The channel was switched off before the message went out.");
 

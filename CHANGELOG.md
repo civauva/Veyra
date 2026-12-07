@@ -19,6 +19,11 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 - A critical incident nobody acknowledged is sent again every 4 hours by default, and acknowledging it tells the
   channels who took it and stops the reminders. Messages link to **Acknowledge** and **Ignore 1 hour**, which ask to
   confirm in Veyra, and an incident's emails are one thread.
+- **Who hears an alert.** A notification channel can be for one team: it hears only incidents on that team's
+  things, and its messages name only them. A channel can take only some areas, such as databases, and set quiet
+  hours, when warnings wait for the morning and criticals still come.
+- **Follow** a service, host, database server, container, or check from its page, and choose under Account → **My
+  notifications** to get email about what you follow, or everything your teams see, with your own quiet hours.
 - Webhooks set to one message per incident receive incident documents (`incident.opened`, `incident.worsened`,
   `incident.reminder`, `incident.acknowledged`, `incident.resolved`).
 

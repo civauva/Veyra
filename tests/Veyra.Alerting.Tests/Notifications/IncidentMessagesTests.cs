@@ -64,7 +64,8 @@ public sealed class IncidentMessagesTests(PostgresFixture postgres) : IDisposabl
         Assert.Empty(_webhooks.Received);
         var incident = Assert.Single((await incidents.ListPageAsync(Everything(), default)).Items);
         Assert.Equal(IncidentStatus.Resolved, incident.Status);
-        var message = Assert.Single(await new DeliveryStore(database).ListMessagesOfIncidentAsync(incident.Id, default));
+        var message = Assert.Single(
+            await new DeliveryStore(database).ListMessagesOfIncidentAsync(incident.Id, null, default));
         Assert.Equal(
             (IncidentNotice.Opened, DeliveryState.Skipped, IncidentOutbox.ResolvedWithinTheWait),
             (message.Notice, message.State, message.SkipReason));
@@ -164,7 +165,7 @@ public sealed class IncidentMessagesTests(PostgresFixture postgres) : IDisposabl
 
         Assert.Empty(_webhooks.Received);
         var deliveries = new DeliveryStore(database);
-        var delivery = Assert.Single(await deliveries.ListForAlertAsync(alert.Id, default));
+        var delivery = Assert.Single(await deliveries.ListForAlertAsync(alert.Id, null, default));
         Assert.Equal(
             (DeliveryState.Skipped, IncidentOutbox.ResolvedWithinTheWait, (IncidentNotice?)null),
             (delivery.State, delivery.SkipReason, delivery.Notice));

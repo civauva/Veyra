@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setDisplayZone } from "../time/zone";
-import { api, ApiError, resetAntiforgeryForTests } from "./client";
+import { api, ApiError, followPath, resetAntiforgeryForTests } from "./client";
 
 /** Replaces fetch with a queue of canned responses and records every call. */
 function mockFetch(...responses: Response[]) {
@@ -231,5 +231,45 @@ describe("the reads of the Console screens (ADR 0029)", () => {
     expect(String(fetchMock.mock.calls[call]?.[0])).toBe("/api/v1/incidents/inc%2042/ignore");
     expect(initOf(fetchMock, call)?.method).toBe("POST");
     expect(initOf(fetchMock, call)?.body).toBe(JSON.stringify({ hours: 1 }));
+  });
+});
+
+describe("follows and my notifications (ADR 0065)", () => {
+  it("follows and unfollows a thing by its kind, environment, and name, each escaped", async () => {
+    const fetchMock = mockFetch(new Response(null, { status: 204 }), new Response(null, { status: 204 }));
+
+    await api.follow({ kind: "service", environment: "production", name: "Orders API" });
+    await api.unfollow({ kind: "service", environment: "production", name: "Orders API" });
+
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe("/api/v1/account/follows/service/production/Orders%20API");
+    expect(initOf(fetchMock, 0)?.method).toBe("PUT");
+    expect(initOf(fetchMock, 1)?.method).toBe("DELETE");
+  });
+
+  it("names no environment with a dash, so the address keeps its three parts", () => {
+    expect(followPath({ kind: "database", environment: "", name: "microsoft.sql_server sql-01" })).toBe(
+      "/api/v1/account/follows/database/-/microsoft.sql_server%20sql-01",
+    );
+    expect(followPath({ kind: "container", environment: "", name: "web-01/shop-api" })).toBe(
+      "/api/v1/account/follows/container/-/web-01%2Fshop-api",
+    );
+  });
+
+  it("keeps the person's own emails with a PUT of every choice", async () => {
+    const fetchMock = mockFetch(new Response(null, { status: 204 }));
+    const choices = {
+      enabled: true,
+      about: "Following" as const,
+      sendCritical: true,
+      sendWarning: false,
+      sendResolved: true,
+      quietHours: { from: "22:00", until: "07:00", weekends: true },
+    };
+
+    await api.setMyNotifications(choices);
+
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe("/api/v1/account/notifications");
+    expect(initOf(fetchMock, 0)?.method).toBe("PUT");
+    expect(initOf(fetchMock, 0)?.body).toBe(JSON.stringify(choices));
   });
 });

@@ -11,13 +11,20 @@ namespace Veyra.Alerting.Digest;
 /// <param name="dataSource">The PostgreSQL connection pool.</param>
 internal sealed class DigestStore(NpgsqlDataSource dataSource)
 {
-    /// <summary>Whether any channel that is on receives the digest, so it is worth building.</summary>
+    /// <summary>
+    /// Whether any shared channel that is on receives the digest, so it is worth building. A person's own channel
+    /// never does (ADR 0065).
+    /// </summary>
     /// <param name="cancellationToken">Cancels the query.</param>
     /// <returns><see langword="true"/> when one does.</returns>
     public async Task<bool> WantedAsync(CancellationToken cancellationToken)
     {
         await using var command = dataSource.CreateCommand(
-            "SELECT EXISTS (SELECT 1 FROM alerting.channel WHERE enabled AND kind = 2 AND send_digest)");
+            """
+            SELECT EXISTS (
+                SELECT 1 FROM alerting.channel
+                WHERE enabled AND kind = 2 AND send_digest AND owner_user_id IS NULL)
+            """);
 
         return (bool)(await command.ExecuteScalarAsync(cancellationToken))!;
     }
@@ -67,7 +74,7 @@ internal sealed class DigestStore(NpgsqlDataSource dataSource)
             INSERT INTO alerting.digest_delivery (week_end, channel_id, next_attempt_at)
             SELECT digest.week_end, c.id, $5
             FROM digest, alerting.channel c
-            WHERE c.enabled AND c.kind = 2 AND c.send_digest
+            WHERE c.enabled AND c.kind = 2 AND c.send_digest AND c.owner_user_id IS NULL
             """);
         command.Parameters.AddWithValue(digest.Week.To);
         command.Parameters.AddWithValue(digest.Week.From);

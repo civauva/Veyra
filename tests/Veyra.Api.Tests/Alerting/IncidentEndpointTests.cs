@@ -185,6 +185,35 @@ public class IncidentEndpointTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Get_IncidentToldToSomeonesOwnChannel_ShowsThatMessageOnlyToThem()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        using var viewer = await CreateUserAsync(factory, admin, "Viewer");
+        using var mine = await viewer.PutAsJsonAsync(
+            "/api/v1/account/notifications",
+            new
+            {
+                enabled = true,
+                about = "Everything",
+                sendCritical = true,
+                sendWarning = true,
+                sendResolved = true,
+                quietHours = (object?)null,
+            });
+        mine.EnsureSuccessStatusCode();
+        await OpenHostIncidentAsync(factory);
+        var id = await IncidentIdAsync(admin);
+
+        var others = await admin.GetFromJsonAsync<JsonElement>($"/api/v1/incidents/{id}");
+        var own = await viewer.GetFromJsonAsync<JsonElement>($"/api/v1/incidents/{id}");
+
+        Assert.Equal(0, others.GetProperty("messages").GetArrayLength());
+        var message = Assert.Single(own.GetProperty("messages").EnumerateArray());
+        Assert.Equal("Viewer (My notifications)", message.GetProperty("channelName").GetString());
+    }
+
+    [Fact]
     public async Task Ignore_OpenIncident_IgnoresEachOpenAlertsLineAndTheIncidentGoesQuiet()
     {
         await using var factory = await VeyraApiFactory.CreateAsync(postgres);

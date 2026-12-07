@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -420,7 +421,7 @@ public sealed class AlertsController : ControllerBase
         }
 
         // An alert outside the person's environments or blocks is not found, as one that does not exist (ADR 0047).
-        return await _details.BuildAsync(id, window, cancellationToken) is { } details
+        return await _details.BuildAsync(id, window, Viewer(), cancellationToken) is { } details
             && _access.Current.Scope.SeesBlock($"{details.Block.Kind}:{details.Environment}:{details.Block.Name}")
             ? Ok(details.Hide(_access.Current))
             : NotFound();
@@ -462,4 +463,8 @@ public sealed class AlertsController : ControllerBase
     private ObjectResult DaysProblem() => Problem(
         title: $"The days must be between 1 and {_options.CurrentValue.HistoryDays}.",
         statusCode: StatusCodes.Status400BadRequest);
+
+    // The signed-in person, who alone sees the messages to their own channel (ADR 0065).
+    private Guid? Viewer() =>
+        Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
 }

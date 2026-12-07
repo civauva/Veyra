@@ -4,6 +4,7 @@ using Npgsql;
 using NpgsqlTypes;
 using Veyra.Alerting.Alerts;
 using Veyra.Alerting.Notifications;
+using Veyra.Alerting.Routing;
 using Veyra.Core.Alerts;
 
 namespace Veyra.Alerting.Incidents;
@@ -41,6 +42,7 @@ internal sealed class IncidentStore(NpgsqlDataSource dataSource, AlertStore aler
     /// <param name="links">Which blocks run on which hosts.</param>
     /// <param name="window">How long before the alert a related alert may have opened.</param>
     /// <param name="quiet">How long a quiet incident waits before it resolves, taking related alerts meanwhile.</param>
+    /// <param name="routes">Who each channel is for, read before the transaction (ADR 0065).</param>
     /// <param name="cancellationToken">Cancels the writes.</param>
     /// <returns>The incident the alert is in now.</returns>
     public static async Task<Guid> JoinAsync(
@@ -50,6 +52,7 @@ internal sealed class IncidentStore(NpgsqlDataSource dataSource, AlertStore aler
         IReadOnlyList<BlockLink> links,
         TimeSpan window,
         TimeSpan quiet,
+        IReadOnlyList<ChannelRoute> routes,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(transaction);
@@ -97,9 +100,12 @@ internal sealed class IncidentStore(NpgsqlDataSource dataSource, AlertStore aler
 
         var incidentId = IncidentGrouping.Choose(alert, candidates, links, window, quiet);
 
+        var joining = new IncidentMember(alert, alert.Severity);
+
         if (incidentId is { } joined)
         {
-            var before = candidates.First(candidate => candidate.IncidentId == joined).IncidentSeverity;
+            // Read before the alert joins: whether it is news for a channel depends on what the channel heard so far.
+            var others = await AlertStore.ReadMembersAsync(transaction, joined, cancellationToken);
 
             // A worse alert names the incident: its headline is what matters most now. An alert that joins a quiet
             // incident opens it again (ADR 0064).
@@ -124,11 +130,12 @@ internal sealed class IncidentStore(NpgsqlDataSource dataSource, AlertStore aler
 
             await AddMemberAsync(transaction, alert, joined, cancellationToken);
 
-            // An alert at the incident's level or lower is news for nobody: the next message lists it.
-            if (alert.Severity == AlertSeverity.Critical && before < AlertSeverity.Critical)
-            {
-                await IncidentOutbox.BecameCriticalAsync(transaction, joined, alert.OpenedAt, cancellationToken);
-            }
+            // Per channel (ADR 0065): the incident opens for a channel with the first alert that counts for it, and
+            // becomes Critical for it with the first Critical that counts. Anything else is news for nobody: the next
+            // message lists it.
+            var dues = IncidentRouting.Joined(routes, joining, others, alert.OpenedAt);
+            await IncidentOutbox.OpenedAsync(transaction, joined, dues.Opened, cancellationToken);
+            await IncidentOutbox.BecameCriticalAsync(transaction, joined, dues.Critical, cancellationToken);
 
             return joined;
         }
@@ -153,54 +160,87 @@ internal sealed class IncidentStore(NpgsqlDataSource dataSource, AlertStore aler
         }
 
         await AddMemberAsync(transaction, alert, joined, cancellationToken);
-        await IncidentOutbox.OpenedAsync(transaction, joined, alert.Severity, alert.OpenedAt, cancellationToken);
+        await IncidentOutbox.OpenedAsync(
+            transaction,
+            joined,
+            IncidentRouting.Joined(routes, joining, [], alert.OpenedAt).Opened,
+            cancellationToken);
 
         return joined;
     }
 
     /// <summary>
-    /// Raises the severity of an alert's incident to the alert's, in the alert's own transaction. An incident that
-    /// becomes Critical tells the channels that take Critical (ADR 0064).
+    /// Raises the severity of an alert's incident to the alert's, in the alert's own transaction. An alert that
+    /// becomes Critical tells the channels it counts for, for which the incident was not Critical yet (ADR 0064,
+    /// ADR 0065): the incident may already be Critical for everyone and only now be Critical for a team.
     /// </summary>
     /// <param name="transaction">The transaction that changes the alert.</param>
-    /// <param name="alertId">The alert.</param>
-    /// <param name="severity">The severity the alert has now.</param>
-    /// <param name="at">When it changed.</param>
+    /// <param name="before">The alert as it was, with the worst level it had reached.</param>
+    /// <param name="after">The alert as it is now.</param>
+    /// <param name="routes">Who each channel is for, read before the transaction.</param>
     /// <param name="cancellationToken">Cancels the update.</param>
     /// <returns>A task that completes when the incident is up to date.</returns>
     public static async Task RaiseAsync(
         NpgsqlTransaction transaction,
-        Guid alertId,
-        AlertSeverity severity,
-        DateTimeOffset at,
+        IncidentMember before,
+        AlertState after,
+        IReadOnlyList<ChannelRoute> routes,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(transaction);
+        ArgumentNullException.ThrowIfNull(before);
+        ArgumentNullException.ThrowIfNull(after);
 
-        Guid? raised;
+        Guid? incidentId;
 
         await using (var command = new NpgsqlCommand(
             """
             UPDATE alerting.incident AS incident
-            SET severity = $2, updated_at = $3
+            SET severity = greatest(incident.severity, $2),
+                updated_at = CASE WHEN incident.severity < $2 THEN $3 ELSE incident.updated_at END
             FROM alerting.incident_alert AS member
-            WHERE member.alert_id = $1 AND incident.id = member.incident_id AND incident.severity < $2
+            WHERE member.alert_id = $1 AND incident.id = member.incident_id
             RETURNING incident.id
             """,
             transaction.Connection,
             transaction))
         {
-            command.Parameters.AddWithValue(alertId);
-            command.Parameters.AddWithValue((short)severity);
-            command.Parameters.AddWithValue(at);
+            command.Parameters.AddWithValue(after.Id);
+            command.Parameters.AddWithValue((short)after.Severity);
+            command.Parameters.AddWithValue(after.UpdatedAt);
 
-            raised = await command.ExecuteScalarAsync(cancellationToken) as Guid?;
+            incidentId = await command.ExecuteScalarAsync(cancellationToken) as Guid?;
         }
 
-        if (raised is { } incidentId && severity == AlertSeverity.Critical)
+        if (incidentId is not { } id || after.Severity != AlertSeverity.Critical)
         {
-            await IncidentOutbox.BecameCriticalAsync(transaction, incidentId, at, cancellationToken);
+            return;
         }
+
+        var others = (await AlertStore.ReadMembersAsync(transaction, id, cancellationToken))
+            .Where(member => member.Alert.Id != after.Id)
+            .ToList();
+        var dues = IncidentRouting.Raised(routes, before, after, others, after.UpdatedAt);
+
+        await IncidentOutbox.OpenedAsync(transaction, id, dues.Opened, cancellationToken);
+        await IncidentOutbox.BecameCriticalAsync(transaction, id, dues.Critical, cancellationToken);
+    }
+
+    // Tells the channels that were told of an incident that it resolved, each when routing says.
+    private static async Task ResolvedAsync(
+        NpgsqlTransaction transaction,
+        Guid incidentId,
+        DateTimeOffset at,
+        IReadOnlyList<ChannelRoute> routes,
+        CancellationToken cancellationToken)
+    {
+        var members = await AlertStore.ReadMembersAsync(transaction, incidentId, cancellationToken);
+
+        await IncidentOutbox.ResolvedAsync(
+            transaction,
+            incidentId,
+            IncidentRouting.Told(routes, members, at),
+            cancellationToken);
     }
 
     /// <summary>
@@ -212,6 +252,7 @@ internal sealed class IncidentStore(NpgsqlDataSource dataSource, AlertStore aler
     /// <param name="alertId">The alert, already ended.</param>
     /// <param name="at">When it ended.</param>
     /// <param name="quiet">How long the incident stays quiet before it resolves; zero resolves it now.</param>
+    /// <param name="routes">Who each channel is for, read before the transaction.</param>
     /// <param name="cancellationToken">Cancels the update.</param>
     /// <returns>A task that completes when the incident is up to date.</returns>
     public static async Task QuietIfLastAsync(
@@ -219,6 +260,7 @@ internal sealed class IncidentStore(NpgsqlDataSource dataSource, AlertStore aler
         Guid alertId,
         DateTimeOffset at,
         TimeSpan quiet,
+        IReadOnlyList<ChannelRoute> routes,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(transaction);
@@ -257,7 +299,7 @@ internal sealed class IncidentStore(NpgsqlDataSource dataSource, AlertStore aler
 
         if (ended is { } incidentId && quiet <= TimeSpan.Zero)
         {
-            await IncidentOutbox.ResolvedAsync(transaction, incidentId, at, cancellationToken);
+            await ResolvedAsync(transaction, incidentId, at, routes, cancellationToken);
         }
     }
 
@@ -270,6 +312,7 @@ internal sealed class IncidentStore(NpgsqlDataSource dataSource, AlertStore aler
     /// <param name="incidentId">The incident.</param>
     /// <param name="now">The current time; an incident quiet for less than the quiet period stays quiet.</param>
     /// <param name="quiet">How long an incident stays quiet before it resolves.</param>
+    /// <param name="routes">Who each channel is for, read before the transaction.</param>
     /// <param name="cancellationToken">Cancels the update.</param>
     /// <returns>
     /// <see langword="true"/> when it resolved; <see langword="false"/> when an alert joined it meanwhile, or it
@@ -280,6 +323,7 @@ internal sealed class IncidentStore(NpgsqlDataSource dataSource, AlertStore aler
         Guid incidentId,
         DateTimeOffset now,
         TimeSpan quiet,
+        IReadOnlyList<ChannelRoute> routes,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(transaction);
@@ -312,7 +356,7 @@ internal sealed class IncidentStore(NpgsqlDataSource dataSource, AlertStore aler
             resolvedAt = new DateTimeOffset(resolved, TimeSpan.Zero);
         }
 
-        await IncidentOutbox.ResolvedAsync(transaction, incidentId, resolvedAt, cancellationToken);
+        await ResolvedAsync(transaction, incidentId, resolvedAt, routes, cancellationToken);
 
         return true;
     }
@@ -567,6 +611,11 @@ internal sealed class IncidentStore(NpgsqlDataSource dataSource, AlertStore aler
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(userName);
 
+        // Who hears the acknowledgement is decided before the transaction, as for every change (ADR 0065).
+        var routes = kind == IncidentEventKind.Acknowledged
+            ? await alerts.Routing.CurrentAsync(cancellationToken)
+            : [];
+
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
 
@@ -631,7 +680,13 @@ internal sealed class IncidentStore(NpgsqlDataSource dataSource, AlertStore aler
 
         if (kind == IncidentEventKind.Acknowledged)
         {
-            await IncidentOutbox.AcknowledgedAsync(transaction, id, at, cancellationToken);
+            var members = await AlertStore.ReadMembersAsync(transaction, id, cancellationToken);
+
+            await IncidentOutbox.AcknowledgedAsync(
+                transaction,
+                id,
+                IncidentRouting.Told(routes, members, at),
+                cancellationToken);
         }
 
         await using (var command = new NpgsqlCommand(

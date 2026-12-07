@@ -3,6 +3,8 @@ using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Npgsql;
 using Veyra.Alerting.Notifications;
+using Veyra.Alerting.Routing;
+using Veyra.Core.Security;
 using Veyra.Testing;
 
 namespace Veyra.Alerting.Tests.Notifications;
@@ -242,6 +244,74 @@ public sealed class ChannelServiceTests(PostgresFixture postgres) : IDisposable
 
     public void Dispose() => _webhooks.Dispose();
 
+    [Fact]
+    public async Task CreateAsync_AudienceAreasAndQuietHours_AreStored()
+    {
+        await using var database = await AlertingDatabase.CreateAsync(postgres);
+        var team = Guid.CreateVersion7();
+        var input = Webhook() with
+        {
+            Audience = new ChannelAudienceInput(team),
+            Areas = ["Databases", "jobs"],
+            QuietHours = new QuietHoursInput("22:00", "07:00", "Europe/Berlin", true),
+        };
+
+        var channel = await Service(database, new OneTeam(team)).CreateAsync(input, CancellationToken.None);
+
+        var stored = await new ChannelStore(database).GetAsync(channel.Id, default);
+        Assert.Equal(team, stored!.TeamId);
+        Assert.Equal([AlertArea.Databases, AlertArea.Jobs], stored.Areas);
+        Assert.Equal(new QuietHours(new TimeOnly(22, 0), new TimeOnly(7, 0), "Europe/Berlin", true), stored.Quiet);
+    }
+
+    [Fact]
+    public async Task CreateAsync_UnknownTeam_IsRefused()
+    {
+        await using var database = await AlertingDatabase.CreateAsync(postgres);
+        var input = Webhook() with { Audience = new ChannelAudienceInput(Guid.CreateVersion7()) };
+
+        var thrown = await Assert.ThrowsAsync<AlertingValidationException>(
+            () => Service(database, new OneTeam(Guid.CreateVersion7())).CreateAsync(input, CancellationToken.None));
+
+        Assert.Contains("No team has this ID", thrown.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_ChannelOfADeletedTeam_KeepsItsTeam()
+    {
+        await using var database = await AlertingDatabase.CreateAsync(postgres);
+        var team = Guid.CreateVersion7();
+        var created = await Service(database, new OneTeam(team)).CreateAsync(
+            Webhook() with { Audience = new ChannelAudienceInput(team) },
+            CancellationToken.None);
+
+        var changed = await Service(database, new OneTeam(Guid.CreateVersion7())).UpdateAsync(
+            created.Id,
+            Webhook() with { Audience = new ChannelAudienceInput(team), SendWarning = false },
+            CancellationToken.None);
+
+        Assert.Equal(team, changed!.TeamId);
+    }
+
+    [Fact]
+    public async Task UpdateAndDeleteAsync_PersonsOwnChannel_AreNotFound()
+    {
+        await using var database = await AlertingDatabase.CreateAsync(postgres);
+        var owned = Channels.Email("Ana (My notifications)") with
+        {
+            OwnerUserId = Guid.CreateVersion7(),
+            Send = ChannelSendMode.Incident,
+        };
+        await new ChannelStore(database).InsertAsync(owned, default);
+        var service = Service(database);
+
+        Assert.Null(await service.UpdateAsync(owned.Id, Email("a@example.com"), CancellationToken.None));
+        Assert.False(await service.DeleteAsync(owned.Id, CancellationToken.None));
+        Assert.Null(await service.TestAsync(owned.Id, CancellationToken.None));
+        Assert.Empty(await service.ListAsync(CancellationToken.None));
+        Assert.Equal(1, await service.CountPersonalAsync(CancellationToken.None));
+    }
+
     private static ChannelInput Webhook() => new(
         Name: "#ops-alerts",
         Kind: ChannelKind.Webhook,
@@ -262,12 +332,28 @@ public sealed class ChannelServiceTests(PostgresFixture postgres) : IDisposable
         WebhookUrl: null,
         EmailRecipients: recipients);
 
-    private ChannelService Service(NpgsqlDataSource database)
+    private ChannelService Service(NpgsqlDataSource database, ITeamAudiences? teams = null)
     {
         var options = new TestOptionsMonitor<AlertingOptions>(new AlertingOptions());
         var protector = new WebhookUrlProtector(_keys);
         var sender = new ChannelSender(new WebhookSender(_webhooks, options), new EmailSender(options), protector);
 
-        return new ChannelService(new ChannelStore(database), new DeliveryStore(database), protector, sender, _clock);
+        return new ChannelService(
+            new ChannelStore(database),
+            new DeliveryStore(database),
+            protector,
+            sender,
+            _clock,
+            new ChannelRouting(database),
+            teams);
+    }
+
+    // Access with one team.
+    private sealed class OneTeam(Guid id) : ITeamAudiences
+    {
+        public long Version => 0;
+
+        public Task<TeamAudience?> FindAsync(Guid teamId, CancellationToken cancellationToken) =>
+            Task.FromResult(teamId == id ? new TeamAudience(id, "DBAs", ReadScope.Everything, true) : null);
     }
 }

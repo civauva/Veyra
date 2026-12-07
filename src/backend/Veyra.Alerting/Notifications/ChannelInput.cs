@@ -26,6 +26,14 @@ namespace Veyra.Alerting.Notifications;
 /// How often a Critical incident nobody acknowledged is sent again: 0 for never, 1, 4, 12, or 24 hours. Defaults to
 /// 4. Must be 0 for a channel told of every alert, which hears of alerts, not incidents.
 /// </param>
+/// <param name="Audience">
+/// Who it is for: everyone, or one team (ADR 0065). Everyone when left out, so clients written before ADR 0065 keep
+/// working.
+/// </param>
+/// <param name="Areas">
+/// The areas it hears: Services, Databases, Hosts, Containers, Uptime, Jobs, or Veyra; empty or left out for all.
+/// </param>
+/// <param name="QuietHours">When it is quiet; <see langword="null"/> for never.</param>
 public sealed record ChannelInput(
     string Name,
     ChannelKind Kind,
@@ -39,4 +47,7 @@ public sealed record ChannelInput(
     ChannelSendMode Send = ChannelSendMode.Incident,
     int WaitCriticalMinutes = 2,
     int WaitWarningMinutes = 5,
-    int RemindHours = 4);
+    int RemindHours = 4,
+    ChannelAudienceInput? Audience = null,
+    IReadOnlyList<string>? Areas = null,
+    QuietHoursInput? QuietHours = null);

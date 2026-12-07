@@ -130,6 +130,11 @@ see everything.
 | `PUT /api/v1/account/only-item` | Viewer | Opens the only item of a list opened from the menu, or lists it |
 | `PUT /api/v1/account/pins/{thing}` | Viewer | Pins a thing to your menu, after your other pins; at most 10 |
 | `DELETE /api/v1/account/pins/{thing}` | Viewer | Unpins a thing from your menu |
+| `GET /api/v1/account/notifications` | Viewer | Whether and about what you get email of alerts |
+| `PUT /api/v1/account/notifications` | Viewer | Keeps whether and about what you get email of alerts |
+| `GET /api/v1/account/follows` | Viewer | The things you follow |
+| `PUT /api/v1/account/follows/{kind}/{environment}/{name}` | Viewer | Follows a thing you can see |
+| `DELETE /api/v1/account/follows/{kind}/{environment}/{name}` | Viewer | Stops following a thing |
 | `GET /api/v1/about` | Viewer | The running version and the build of the app it serves (ADR 0030) |
 | `GET /api/v1/about/releases` | Viewer | The release notes, newest first |
 | `GET /api/v1/views` | Viewer | Your saved views of a screen, and those others shared |
@@ -2347,6 +2352,41 @@ that count is one.
 - `204` when kept. During View as (ADR 0047) the preview refuses it with `403`, and the app keeps the choice for the
   preview only.
 
+## My notifications: `/api/v1/account/notifications`
+
+Whether the signed-in person gets email of alerts at the account's address, and about what (ADR 0065):
+
+```json
+{
+  "enabled": true,
+  "about": "Following",
+  "sendCritical": true,
+  "sendWarning": true,
+  "sendResolved": true,
+  "quietHours": { "from": "22:00", "until": "07:00", "weekends": true }
+}
+```
+
+- `GET` answers it, with `enabled` false until the person switches it on. `PUT` keeps it and answers `204`.
+- `about` is `Following` (the things followed below) or `Everything` (everything the person's teams see). At least
+  one of `sendCritical` and `sendWarning` must be true; a broken rule answers `400`.
+- `quietHours` is `null` or a from and until time; they are in the account's time zone, UTC when it has none. A
+  Warning waits until they end; a Critical goes at once.
+- The messages go per incident, with the waits and reminders of a channel (ADR 0064). Nothing goes about a block
+  outside the person's scope, and nothing once the account is disabled.
+
+## Follows: `/api/v1/account/follows`
+
+The things the signed-in person follows. `{kind}` is `service`, `host`, `database`, `container`, or `check`;
+`{environment}` is the thing's environment, or `-` for none; `{name}` is its name as in its pin (a database server is
+`engine server`, a container `host/name`, a check its ID), escaped as one path segment.
+
+- `GET` answers `[{ "kind": "service", "environment": "production", "name": "checkout" }]`, with `environment` `""`
+  for none.
+- `PUT` follows a thing and answers `204`, also when it was followed already; a thing the person cannot see answers
+  `404`.
+- `DELETE` stops following it and answers `204`, also when it was not followed.
+
 ## Pins: `/api/v1/account/pins/{thing}`
 
 The things the signed-in person pinned to the menu (ADR 0058), kept on the account. `{thing}` is a thing's ID, such as
@@ -2359,6 +2399,7 @@ answers them as `pins`, in the order pinned; it is `[]` until something is pinne
   or check that is gone.
 - `DELETE` unpins a thing and answers `204`, also when it was not pinned.
 - During View as the preview refuses both with `403`.
+
 
 ### Single sign-on: `/api/v1/session/provider`
 
@@ -2916,7 +2957,10 @@ A channel, as `POST` and `PUT` take it and as the test endpoint takes it:
   "send": "Incident",
   "waitCriticalMinutes": 2,
   "waitWarningMinutes": 5,
-  "remindHours": 4
+  "remindHours": 4,
+  "audience": { "team": null },
+  "areas": [],
+  "quietHours": { "from": "22:00", "until": "07:00", "timeZone": "Europe/Berlin", "weekends": true }
 }
 ```
 
@@ -2940,6 +2984,16 @@ A channel, as `POST` and `PUT` take it and as the test endpoint takes it:
   `remindHours` is 0 (never), 1, 4, 12, or 24, and must be 0 for `Alert`. Left out, they are `Incident`, 2, 5, and
   4; any other value answers `400`. Each day of `activity` also counts `skipped` messages, and `activity.skipped`
   adds them up.
+- `audience` is `{ "team": null }` (everyone) or `{ "team": "<team id>" }`: a team's channel hears only incidents
+  on blocks in the team's scope, and its messages name only those (ADR 0065). An unknown team answers `400`. Answers
+  add `teamName`, null for everyone and for a team that was deleted, which hears nothing until another is picked.
+- `areas` is empty (every area) or names from `Services`, `Databases`, `Hosts`, `Containers`, `Uptime`, `Jobs`, and
+  `Veyra`; any other answers `400`.
+- `quietHours` is `null` or a from and until time (`HH:mm`, different), an IANA time zone, and whether weekends are
+  quiet: a Warning message due then waits until they end; a Critical goes at once. Left out, the three are everyone,
+  every area, and none.
+- `GET` also answers `personalChannels`: how many people get their own email (see
+  [My notifications](#my-notifications-apiv1accountnotifications)). Their channels are not listed.
 
 ### The weekly digest's preview: `GET /api/v1/digest/preview`
 

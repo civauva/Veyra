@@ -1014,6 +1014,33 @@ export type ChannelWaitMinutes = 0 | 2 | 5 | 15;
 /** How often a channel is reminded of an unacknowledged Critical incident, in hours; 0 never (ADR 0064). */
 export type ChannelRemindHours = 0 | 1 | 4 | 12 | 24;
 
+/**
+ * The area an alert belongs to, which a channel may take or leave (ADR 0065): Services (except jobs'), Databases
+ * (except SQL Agent jobs'), Hosts and their disks, Containers, Uptime checks and certificates, Jobs, and Veyra's own.
+ */
+export type ChannelArea = "Services" | "Databases" | "Hosts" | "Containers" | "Uptime" | "Jobs" | "Veyra";
+
+/** Who a shared channel is for (ADR 0065). */
+export interface ChannelAudience {
+  /** The team's ID, or null for everyone. A team's channel hears only of the blocks the team sees. */
+  team: string | null;
+}
+
+/**
+ * A channel's quiet hours (ADR 0065): a Warning due in them waits until they end; a Critical always goes at once. They
+ * may cross midnight, as 22:00 until 07:00 does.
+ */
+export interface ChannelQuietHours {
+  /** When they start, `HH:mm`. */
+  from: string;
+  /** When they end, `HH:mm`. */
+  until: string;
+  /** The IANA time zone the times are in, such as `Europe/Berlin`. */
+  timeZone: string;
+  /** Whether Saturdays and Sundays are quiet all day too. */
+  weekends: boolean;
+}
+
 /** One message to one channel: about an alert event, or about an incident (ADR 0064). */
 export interface AlertDelivery {
   /** The channel's ID. */
@@ -1470,6 +1497,17 @@ export interface NotificationChannel {
   waitWarningMinutes: ChannelWaitMinutes;
   /** How often an unacknowledged Critical incident is sent again, in hours; 0 never, and always 0 for every alert. */
   remindHours: ChannelRemindHours;
+  /** Who it is for: everyone, or one team (ADR 0065). */
+  audience: ChannelAudience;
+  /**
+   * The name of its team; null both for everyone and for a team that was deleted, which `audience.team` still names.
+   * A channel whose team was deleted hears nothing until a team is picked.
+   */
+  teamName: string | null;
+  /** The areas it hears of; empty for all (ADR 0065). */
+  areas: ChannelArea[];
+  /** Its quiet hours, or null for none (ADR 0065). */
+  quietHours: ChannelQuietHours | null;
   /** What it did over the last 14 days. */
   activity: {
     days: ChannelDay[];
@@ -1524,6 +1562,67 @@ export interface ChannelInput {
   waitWarningMinutes: ChannelWaitMinutes;
   /** How often an unacknowledged Critical incident is sent again, in hours; 0 never, and 0 when send is Alert. */
   remindHours: ChannelRemindHours;
+  /** Who it is for: everyone, or one team (ADR 0065). */
+  audience: ChannelAudience;
+  /** The areas it hears of; empty for all (ADR 0065). */
+  areas: ChannelArea[];
+  /** Its quiet hours, or null for none (ADR 0065). */
+  quietHours: ChannelQuietHours | null;
+}
+
+/** The answer of `GET /api/v1/notification-channels`: the email server, the shared channels, and the personal ones. */
+export interface ChannelList {
+  /** The SMTP server email channels send through. */
+  emailServer: EmailServer;
+  /** The shared channels; personal channels are not listed (ADR 0065). */
+  channels: NotificationChannel[];
+  /** How many people get their own emails, from My notifications on their account (ADR 0065). */
+  personalChannels: number;
+}
+
+/** What a person's own emails are about (ADR 0065): the things they follow, or everything their teams see. */
+export type NotifyAbout = "Following" | "Everything";
+
+/** A person's quiet hours, in their account's time zone (ADR 0065). */
+export interface MyQuietHours {
+  /** When they start, `HH:mm`. */
+  from: string;
+  /** When they end, `HH:mm`. */
+  until: string;
+  /** Whether Saturdays and Sundays are quiet all day too. */
+  weekends: boolean;
+}
+
+/**
+ * The signed-in person's own emails, from `GET` and `PUT /api/v1/account/notifications` (ADR 0065). They go to the
+ * account's address, and never name a block the person cannot see.
+ */
+export interface MyNotifications {
+  /** Whether they get email at all. */
+  enabled: boolean;
+  /** What I follow, or everything my teams see. */
+  about: NotifyAbout;
+  /** Whether Critical incidents are sent. */
+  sendCritical: boolean;
+  /** Whether Warning incidents are sent. */
+  sendWarning: boolean;
+  /** Whether resolutions are sent, of incidents they were told about. */
+  sendResolved: boolean;
+  /** Their quiet hours, or null for none. */
+  quietHours: MyQuietHours | null;
+}
+
+/** The kinds of thing a person can follow (ADR 0065), as thing ids name them. */
+export type FollowKind = "service" | "host" | "database" | "container" | "check";
+
+/** A thing the signed-in person follows, from `GET /api/v1/account/follows` (ADR 0065). */
+export interface Follow {
+  /** Its kind. */
+  kind: FollowKind;
+  /** Its environment; empty for a host, database server, or container that names none. */
+  environment: string;
+  /** Its name; for a database server its engine and server, for a check the id its page's address uses. */
+  name: string;
 }
 
 /** The weekly digest as it would go out now, from `GET /api/v1/digest/preview` (ADR 0037). */

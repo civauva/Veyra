@@ -1,5 +1,7 @@
 using MimeKit;
 using Npgsql;
+using Veyra.Alerting.Routing;
+using Veyra.Core.Security;
 
 namespace Veyra.Alerting.Notifications;
 
@@ -12,12 +14,22 @@ namespace Veyra.Alerting.Notifications;
 /// <param name="urls">Encrypts webhook URLs.</param>
 /// <param name="sender">Sends test messages.</param>
 /// <param name="clock">The current time, for creation and change times.</param>
+/// <param name="routing">
+/// Who each channel is for, forgotten when a channel changes so the change counts at once (ADR 0065); none in tests of
+/// channels alone.
+/// </param>
+/// <param name="teams">
+/// The teams a channel can be for, from Access; <see langword="null"/> where Access is not registered, and then no
+/// channel can be for a team.
+/// </param>
 internal sealed class ChannelService(
     ChannelStore channels,
     DeliveryStore deliveries,
     WebhookUrlProtector urls,
     ChannelSender sender,
-    TimeProvider clock)
+    TimeProvider clock,
+    ChannelRouting? routing = null,
+    ITeamAudiences? teams = null)
 {
     /// <summary>How many days of activity the Notifications screen shows per channel.</summary>
     public const int ActivityDays = 14;
@@ -32,7 +44,10 @@ internal sealed class ChannelService(
 
     private const int _maxRecipients = 20;
 
-    /// <summary>Lists every channel with what it did over the last <see cref="ActivityDays"/> days.</summary>
+    /// <summary>
+    /// Lists every shared channel with what it did over the last <see cref="ActivityDays"/> days; personal channels
+    /// are their owners' and are only counted (ADR 0065).
+    /// </summary>
     /// <param name="cancellationToken">Cancels the reads.</param>
     /// <returns>The channels by name, each with its activity.</returns>
     public async Task<IReadOnlyList<(NotificationChannel Channel, ChannelActivity Activity)>> ListAsync(
@@ -57,6 +72,25 @@ internal sealed class ChannelService(
         return new ChannelActivity(channelId, days.ToList(), null, null, null, null);
     }
 
+    /// <summary>Counts the people whose own notifications are on (ADR 0065).</summary>
+    /// <param name="cancellationToken">Cancels the count.</param>
+    /// <returns>How many.</returns>
+    public Task<int> CountPersonalAsync(CancellationToken cancellationToken) =>
+        channels.CountPersonalOnAsync(cancellationToken);
+
+    /// <summary>The name of a channel's team, as Access knows it now.</summary>
+    /// <param name="channel">The channel.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The name; <see langword="null"/> for everyone, and for a team that is gone.</returns>
+    public async Task<string?> TeamNameAsync(NotificationChannel channel, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(channel);
+
+        return channel.TeamId is { } team && teams is not null
+            ? (await teams.FindAsync(team, cancellationToken))?.Name
+            : null;
+    }
+
     private DateOnly Today() => DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
 
     /// <summary>Adds a channel.</summary>
@@ -68,9 +102,11 @@ internal sealed class ChannelService(
     public async Task<NotificationChannel> CreateAsync(ChannelInput input, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
-        var channel = Build(Guid.CreateVersion7(now), input, existing: null, now);
+        var channel = await BuildAsync(Guid.CreateVersion7(now), input, existing: null, now, cancellationToken);
+        var stored = await SaveAsync(() => channels.InsertAsync(channel, cancellationToken));
+        routing?.Forget();
 
-        return await SaveAsync(() => channels.InsertAsync(channel, cancellationToken));
+        return stored;
     }
 
     /// <summary>Changes a channel. A webhook keeps its stored URL when the input leaves it out.</summary>
@@ -85,30 +121,42 @@ internal sealed class ChannelService(
         ChannelInput input,
         CancellationToken cancellationToken)
     {
-        if (await channels.GetAsync(id, cancellationToken) is not { } existing)
+        if (await SharedAsync(id, cancellationToken) is not { } existing)
         {
             return null;
         }
 
-        var channel = Build(id, input, existing, clock.GetUtcNow());
-
-        return await SaveAsync(async () =>
+        var channel = await BuildAsync(id, input, existing, clock.GetUtcNow(), cancellationToken);
+        var stored = await SaveAsync(async () =>
             await channels.UpdateAsync(channel, cancellationToken) ? channel : (NotificationChannel?)null);
+        routing?.Forget();
+
+        return stored;
     }
 
     /// <summary>Deletes a channel and its delivery history.</summary>
     /// <param name="id">The channel's ID.</param>
     /// <param name="cancellationToken">Cancels the delete.</param>
-    /// <returns><see langword="true"/> if the channel existed.</returns>
-    public Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken) =>
-        channels.DeleteAsync(id, cancellationToken);
+    /// <returns><see langword="true"/> if the channel existed and was shared; a person's own is theirs.</returns>
+    public async Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken)
+    {
+        if (await SharedAsync(id, cancellationToken) is null)
+        {
+            return false;
+        }
+
+        var deleted = await channels.DeleteAsync(id, cancellationToken);
+        routing?.Forget();
+
+        return deleted;
+    }
 
     /// <summary>Sends a test message to a stored channel, whether it is switched on or not.</summary>
     /// <param name="id">The channel's ID.</param>
     /// <param name="cancellationToken">Cancels the try.</param>
     /// <returns>How it went, or <see langword="null"/> when there is no channel with this ID.</returns>
     public async Task<SendResult?> TestAsync(Guid id, CancellationToken cancellationToken) =>
-        await channels.GetAsync(id, cancellationToken) is { } channel
+        await SharedAsync(id, cancellationToken) is { } channel
             ? await sender.SendAsync(channel, NotificationMessages.Test(channel.Name), cancellationToken)
             : null;
 
@@ -123,17 +171,27 @@ internal sealed class ChannelService(
     /// <exception cref="AlertingValidationException">The input breaks a rule.</exception>
     public async Task<SendResult> TestDraftAsync(ChannelInput input, Guid? id, CancellationToken cancellationToken)
     {
-        var existing = id is { } known ? await channels.GetAsync(known, cancellationToken) : null;
-        var draft = Build(existing?.Id ?? Guid.Empty, input, existing, clock.GetUtcNow());
+        var existing = id is { } known ? await SharedAsync(known, cancellationToken) : null;
+        var draft = await BuildAsync(
+            existing?.Id ?? Guid.Empty,
+            input,
+            existing,
+            clock.GetUtcNow(),
+            cancellationToken);
 
         return await sender.SendAsync(draft, NotificationMessages.Test(draft.Name), cancellationToken);
     }
 
-    private NotificationChannel Build(
+    // A person's own channel is changed only on their account, never by the Admin screens.
+    private async Task<NotificationChannel?> SharedAsync(Guid id, CancellationToken cancellationToken) =>
+        await channels.GetAsync(id, cancellationToken) is { OwnerUserId: null } channel ? channel : null;
+
+    private async Task<NotificationChannel> BuildAsync(
         Guid id,
         ChannelInput input,
         NotificationChannel? existing,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(input);
 
@@ -156,6 +214,9 @@ internal sealed class ChannelService(
         }
 
         CheckSending(input);
+        var team = await TeamAsync(input.Audience?.Team, existing, cancellationToken);
+        var areas = ChannelChoices.Areas(input.Areas);
+        var quiet = ChannelChoices.Quiet(input.QuietHours, shared: true);
 
         var channel = new NotificationChannel(
             Id: id,
@@ -174,7 +235,10 @@ internal sealed class ChannelService(
             Send: input.Send,
             WaitCriticalMinutes: input.WaitCriticalMinutes,
             WaitWarningMinutes: input.WaitWarningMinutes,
-            RemindHours: input.RemindHours);
+            RemindHours: input.RemindHours,
+            TeamId: team,
+            Areas: areas,
+            Quiet: quiet);
 
         return input.Kind switch
         {
@@ -182,6 +246,31 @@ internal sealed class ChannelService(
             ChannelKind.Email => channel with { EmailRecipients = Recipients(input.EmailRecipients) },
             _ => throw new AlertingValidationException("A channel is a webhook or an email."),
         };
+    }
+
+    // A channel for a team names one Access knows now; one already for a team that was deleted may keep it, so an Admin
+    // can change its other choices before choosing again.
+    private async Task<Guid?> TeamAsync(
+        Guid? team,
+        NotificationChannel? existing,
+        CancellationToken cancellationToken)
+    {
+        if (team is not { } id)
+        {
+            return null;
+        }
+
+        if (existing?.TeamId == id)
+        {
+            return id;
+        }
+
+        if (teams is null || await teams.FindAsync(id, cancellationToken) is null)
+        {
+            throw new AlertingValidationException("No team has this ID. Choose a team, or everyone.");
+        }
+
+        return id;
     }
 
     // The choices of ADR 0064, which the database checks too: a few waits and intervals people can tell apart.

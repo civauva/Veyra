@@ -1,7 +1,8 @@
 # 0009. Alert notifications: channels, a delivery outbox, and the webhook payload
 
 Date: 2026-11-10
-Status: Accepted; keeping the SMTP password out of the database is superseded by [0017](0017-settings-in-the-admin-ui.md); "warning, caution, or both" by [0061](0061-alert-levels.md); one message per alert event to every channel by [0064](0064-fewer-alert-messages.md)
+Status: Accepted; keeping the SMTP password out of the database is superseded by [0017](0017-settings-in-the-admin-ui.md); "warning, caution, or both" by [0061](0061-alert-levels.md); one message per alert event to every channel by [0064](0064-fewer-alert-messages.md); every channel hearing every
+alert of its levels by [0065](0065-who-hears-an-alert.md)
 
 ## Context
 

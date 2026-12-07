@@ -69,9 +69,25 @@ internal sealed class AlertDetailsBuilder(
     /// <param name="window">The window of the chart, or <see langword="null"/> for the time around the alert.</param>
     /// <param name="cancellationToken">Cancels the reads.</param>
     /// <returns>The details, or <see langword="null"/> when there is no alert with this ID.</returns>
+    public Task<AlertDetailsResponse?> BuildAsync(
+        Guid id,
+        AlertWindow? window,
+        CancellationToken cancellationToken) =>
+        BuildAsync(id, window, null, cancellationToken);
+
+    /// <summary>
+    /// Builds the details of one alert for one reader: the messages to a person's own channel (ADR 0065) are shown
+    /// only to that person.
+    /// </summary>
+    /// <param name="id">The alert's ID.</param>
+    /// <param name="window">The window of the chart, or <see langword="null"/> for the time around the alert.</param>
+    /// <param name="viewer">Who reads them; <see langword="null"/> shows no person's own channel.</param>
+    /// <param name="cancellationToken">Cancels the reads.</param>
+    /// <returns>The details, or <see langword="null"/> when there is no alert with this ID.</returns>
     public async Task<AlertDetailsResponse?> BuildAsync(
         Guid id,
         AlertWindow? window,
+        Guid? viewer,
         CancellationToken cancellationToken)
     {
         if (await alerts.GetAsync(id, cancellationToken) is not { } alert)
@@ -81,7 +97,7 @@ internal sealed class AlertDetailsBuilder(
 
         var now = clock.GetUtcNow();
         var events = await alerts.ListEventsAsync(id, cancellationToken);
-        var sent = await deliveries.ListForAlertAsync(id, cancellationToken);
+        var sent = await deliveries.ListForAlertAsync(id, viewer, cancellationToken);
         var peakAt = await alerts.GetPeakAtAsync(id, cancellationToken);
         var incident = await alerts.GetIncidentOfAsync(id, cancellationToken);
         var rules = RuleSettings.For(alert.Rule, options.CurrentValue);

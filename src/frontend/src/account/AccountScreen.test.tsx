@@ -27,6 +27,9 @@ vi.mock("../api/client", async (importOriginal) => {
       endOwnSession: vi.fn(),
       endOtherSessions: vi.fn(),
       setTimeZone: vi.fn(),
+      myNotifications: vi.fn(),
+      setMyNotifications: vi.fn(),
+      follows: vi.fn(),
     },
   };
 });
@@ -56,6 +59,15 @@ beforeEach(() => {
   });
   vi.mocked(api.setTimeZone).mockResolvedValue(undefined);
   vi.mocked(api.account).mockResolvedValue(lenaAccount);
+  vi.mocked(api.myNotifications).mockResolvedValue({
+    enabled: true,
+    about: "Following",
+    sendCritical: true,
+    sendWarning: false,
+    sendResolved: true,
+    quietHours: null,
+  });
+  vi.mocked(api.follows).mockResolvedValue([]);
   vi.mocked(api.changePassword).mockResolvedValue(undefined);
   vi.mocked(api.endOwnSession).mockResolvedValue(undefined);
   vi.mocked(api.endOtherSessions).mockResolvedValue({ ended: 1 });
@@ -109,6 +121,18 @@ describe("AccountScreen", () => {
     expect(within(sessions).getByRole("listitem", { name: "Edge on Windows" })).toHaveTextContent("this one");
     expect(screen.getByRole("list", { name: "Recent sign-ins" })).toHaveTextContent("Wrong password");
     expect(screen.getByRole("region", { name: "Two-factor sign-in" })).toHaveTextContent("9 of 10 recovery codes left");
+  });
+
+  it("offers the person's own emails at the account's address, and what they follow (ADR 0065)", async () => {
+    renderAccount();
+
+    const panel = await screen.findByRole("region", { name: "My notifications" });
+    expect(await within(panel).findByRole("switch", { name: "Email me at lena.hoffmann@example.com" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    expect(within(panel).getByRole("checkbox", { name: "Warning" })).not.toBeChecked();
+    expect(await within(panel).findByText(/You follow nothing yet/)).toBeVisible();
   });
 
   it("explains where you are signed in and your recent sign-ins with a question mark", async () => {

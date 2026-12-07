@@ -104,6 +104,17 @@
   color: var(--muted);
 }
 
+/* How many people get their own emails (ADR 0065). */
+.personal-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: -6px 0 0;
+  padding: 0 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
 /* ---- Cards ---- */
 
 /* The cards' heading with the question mark that explains them (VEY-60). */
@@ -237,7 +248,8 @@
   background: var(--ok-fg);
 }
 
-.pill.digest i {
+.pill.digest i,
+.pill.area i {
   background: var(--accent);
 }
 
@@ -267,6 +279,7 @@
   color: var(--ok-fg);
 }
 
+.pill.on.area,
 .pill.on.digest {
   border-color: color-mix(in srgb, var(--accent) 40%, transparent);
   background: color-mix(in srgb, var(--accent) 12%, transparent);
@@ -455,6 +468,7 @@
 }
 
 .field input:not([type="checkbox"]),
+.field select,
 .field textarea {
   min-height: var(--height-control);
   padding: 8px 12px;
@@ -631,6 +645,43 @@
 .wait-choices label:has(input:focus-visible) {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
+}
+
+/* ---- Who hears a channel (ADR 0065) ---- */
+
+.quiet-times {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+  margin-top: -8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+}
+
+.quiet-times > label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.quiet-times .quiet-zone {
+  grid-column: 1 / -1;
+}
+
+.quiet-times .quiet-weekends {
+  flex-direction: row;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+}
+
+.quiet-weekends input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
 }
 
 /* ---- Phone ---- */

@@ -187,9 +187,12 @@ internal static class NotificationMessages
     /// alerts, and the links.
     /// </summary>
     /// <param name="message">The message.</param>
-    /// <param name="channelName">The channel's name, so readers know where the email came from.</param>
+    /// <param name="channelName">
+    /// The channel's name, so readers know where the email came from; <see langword="null"/> for a person's own
+    /// channel.
+    /// </param>
     /// <returns>The body.</returns>
-    public static string ToEmailBody(IncidentMessage message, string channelName)
+    public static string ToEmailBody(IncidentMessage message, string? channelName)
     {
         ArgumentNullException.ThrowIfNull(message);
 
@@ -232,9 +235,7 @@ internal static class NotificationMessages
             Link(body, "Ignore 1 hour:", incident.IgnoreUrl);
         }
 
-        body.Append('\n')
-            .Append(CultureInfo.InvariantCulture, $"Sent by Veyra to the channel \"{channelName}\". ")
-            .Append("Administrators choose what it receives on the Notifications screen.\n");
+        body.Append('\n').Append(Footer(channelName));
 
         return body.ToString();
     }
@@ -252,9 +253,12 @@ internal static class NotificationMessages
 
     /// <summary>Writes a message as a plain-text email body.</summary>
     /// <param name="message">The message.</param>
-    /// <param name="channelName">The channel's name, so readers know where the email came from.</param>
+    /// <param name="channelName">
+    /// The channel's name, so readers know where the email came from; <see langword="null"/> for a person's own
+    /// channel.
+    /// </param>
     /// <returns>The body.</returns>
-    public static string ToEmailBody(NotificationMessage message, string channelName)
+    public static string ToEmailBody(NotificationMessage message, string? channelName)
     {
         ArgumentNullException.ThrowIfNull(message);
 
@@ -305,11 +309,18 @@ internal static class NotificationMessages
             body.Append('\n');
         }
 
-        body.Append(CultureInfo.InvariantCulture, $"Sent by Veyra to the channel \"{channelName}\". ")
-            .Append("Administrators choose what it receives on the Notifications screen.\n");
+        body.Append(Footer(channelName));
 
         return body.ToString();
     }
+
+    // Where an email came from and who changes what it receives: Administrators for a shared channel, the reader for
+    // their own (ADR 0065).
+    private static string Footer(string? channelName) => channelName is null
+        ? "Sent by Veyra to you, because you turned on your notifications. "
+            + "Change what you receive under Account, Notifications.\n"
+        : $"Sent by Veyra to the channel \"{channelName}\". "
+            + "Administrators choose what it receives on the Notifications screen.\n";
 
     /// <summary>Formats a ratio as a percentage with at most one decimal, for example <c>6.2%</c>.</summary>
     /// <param name="ratio">The ratio from 0 to 1.</param>

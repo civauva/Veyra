@@ -1,5 +1,7 @@
 using Npgsql;
+using Veyra.Alerting.Alerts;
 using Veyra.Alerting.Notifications;
+using Veyra.Alerting.Routing;
 
 namespace Veyra.Alerting.Incidents;
 
@@ -10,9 +12,16 @@ namespace Veyra.Alerting.Incidents;
 /// </summary>
 /// <param name="dataSource">The PostgreSQL connection pool.</param>
 /// <param name="grouping">The incident settings with the quiet period; the defaults when null.</param>
-internal sealed class IncidentSweep(NpgsqlDataSource dataSource, IncidentGrouping? grouping = null)
+/// <param name="routing">
+/// Who each channel is for (ADR 0065); one that reads them for every run, with no teams or people, when null.
+/// </param>
+internal sealed class IncidentSweep(
+    NpgsqlDataSource dataSource,
+    IncidentGrouping? grouping = null,
+    ChannelRouting? routing = null)
 {
     private readonly IncidentGrouping _grouping = grouping ?? IncidentGrouping.Alone;
+    private readonly ChannelRouting _routing = routing ?? new ChannelRouting(dataSource);
 
     /// <summary>
     /// Resolves the quiet incidents whose quiet period ended, then queues the reminders that are due, each incident in
@@ -26,6 +35,7 @@ internal sealed class IncidentSweep(NpgsqlDataSource dataSource, IncidentGroupin
         var quiet = _grouping.QuietPeriod;
         var resolved = 0;
         var reminded = 0;
+        var routes = await _routing.CurrentAsync(cancellationToken);
 
         // The partial index of quiet incidents finds the few whose period ended.
         foreach (var id in await ListAsync(
@@ -35,14 +45,21 @@ internal sealed class IncidentSweep(NpgsqlDataSource dataSource, IncidentGroupin
             quiet))
         {
             if (await InTransactionAsync(
-                    transaction => IncidentStore.ResolveQuietAsync(transaction, id, now, quiet, cancellationToken),
+                    transaction => IncidentStore.ResolveQuietAsync(
+                        transaction,
+                        id,
+                        now,
+                        quiet,
+                        routes,
+                        cancellationToken),
                     cancellationToken))
             {
                 resolved++;
             }
         }
 
-        // Few incidents are open and Critical at once; the outbox decides per channel whether one is due.
+        // Few incidents are open and Critical at once; routing decides for which channels, the outbox whether one is
+        // due.
         foreach (var id in await ListAsync(
             "SELECT id FROM alerting.incident WHERE state = 'open' AND severity = 3 AND quiet_since IS NULL",
             cancellationToken))
@@ -61,7 +78,15 @@ internal sealed class IncidentSweep(NpgsqlDataSource dataSource, IncidentGroupin
                         await command.ExecuteNonQueryAsync(cancellationToken);
                     }
 
-                    return await IncidentOutbox.RemindersAsync(transaction, id, now, cancellationToken);
+                    // Reminded are the channels for which the incident is Critical, as they hear it.
+                    var members = await AlertStore.ReadMembersAsync(transaction, id, cancellationToken);
+
+                    return await IncidentOutbox.RemindersAsync(
+                        transaction,
+                        id,
+                        IncidentRouting.CriticalFor(routes, members),
+                        now,
+                        cancellationToken);
                 },
                 cancellationToken);
         }

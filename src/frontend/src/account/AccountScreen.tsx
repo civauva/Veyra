@@ -12,6 +12,7 @@ import { SessionList, SignInList } from "../users/SignInViews";
 import { formatSince, formatWhen } from "../users/userFormat";
 import { ListsPanel } from "./ListsPanel";
 import { LookPanel } from "./LookPanel";
+import { MyNotificationsPanel } from "./MyNotificationsPanel";
 import { TimesPanel } from "./TimesPanel";
 import "../twofactor/twofactor.css";
 import "../users/users.css";
@@ -46,7 +47,8 @@ type Dialog = "setup" | "codes" | "off" | null;
 
 /**
  * The signed-in person's own account (ADR 0011): who they are and how far in they reach, their password, their second
- * factor and recovery codes, where they are signed in, and their latest sign-ins. The avatar in the top bar leads
+ * factor and recovery codes, their own emails and what they follow (ADR 0065), where they are signed in, and their
+ * latest sign-ins. The avatar in the top bar leads
  * here.
  */
 export function AccountScreen() {
@@ -91,7 +93,10 @@ export function AccountScreen() {
       <div className="people-head">
         <div>
           <h1>Your account</h1>
-          <p>How you sign in, how far in you reach, and the time zone you see. Your name in the sidebar leads here.</p>
+          <p>
+            How you sign in, how far in you reach, the time zone you see, and the email you get. Your name in the
+            sidebar leads here.
+          </p>
         </div>
       </div>
 
@@ -113,6 +118,8 @@ export function AccountScreen() {
           <LookPanel />
 
           <ListsPanel />
+
+          <MyNotificationsPanel email={account.email} />
 
           <section className="account-panel" aria-labelledby="account-sessions">
             <div className="account-panel-head">

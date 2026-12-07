@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using Veyra.Alerting.Notifications;
+using Veyra.Alerting.Routing;
 using Veyra.Core.Security;
 
 namespace Veyra.Alerting.Api;
@@ -37,10 +38,17 @@ public sealed class NotificationChannelsController : ControllerBase
     {
         var smtp = _options.CurrentValue.Notifications.Smtp;
         var channels = await _channels.ListAsync(cancellationToken);
+        var responses = new List<ChannelResponse>(channels.Count);
+
+        foreach (var (channel, activity) in channels)
+        {
+            responses.Add(await ToResponseAsync(channel, activity, cancellationToken));
+        }
 
         return new NotificationChannelsResponse(
             new EmailServerResponse(smtp.IsConfigured, smtp.Host, smtp.Port, smtp.Security, smtp.From),
-            channels.Select(entry => ToResponse(entry.Channel, entry.Activity)).ToList());
+            responses,
+            await _channels.CountPersonalAsync(cancellationToken));
     }
 
     /// <summary>Adds a channel.</summary>
@@ -60,7 +68,7 @@ public sealed class NotificationChannelsController : ControllerBase
 
         return Created(
             $"/api/v1/notification-channels/{channel.Id}",
-            ToResponse(channel, _channels.NoActivity(channel.Id)));
+            await ToResponseAsync(channel, _channels.NoActivity(channel.Id), cancellationToken));
     }
 
     /// <summary>Changes a channel. Leave a webhook's URL out to keep the stored one.</summary>
@@ -77,7 +85,7 @@ public sealed class NotificationChannelsController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> UpdateAsync(Guid id, ChannelInput input, CancellationToken cancellationToken) =>
         await _channels.UpdateAsync(id, input, cancellationToken) is { } channel
-            ? Ok(ToResponse(channel, _channels.NoActivity(channel.Id)))
+            ? Ok(await ToResponseAsync(channel, _channels.NoActivity(channel.Id), cancellationToken))
             : NotFound();
 
     /// <summary>Deletes a channel and its delivery history.</summary>
@@ -126,7 +134,10 @@ public sealed class NotificationChannelsController : ControllerBase
         CancellationToken cancellationToken) =>
         _channels.TestDraftAsync(input, id, cancellationToken);
 
-    private static ChannelResponse ToResponse(NotificationChannel channel, ChannelActivity activity) => new(
+    private async Task<ChannelResponse> ToResponseAsync(
+        NotificationChannel channel,
+        ChannelActivity activity,
+        CancellationToken cancellationToken) => new(
         channel.Id,
         channel.Name,
         channel.Kind,
@@ -151,5 +162,18 @@ public sealed class NotificationChannelsController : ControllerBase
         channel.Send,
         channel.WaitCriticalMinutes,
         channel.WaitWarningMinutes,
-        channel.RemindHours);
+        channel.RemindHours,
+        new ChannelAudienceResponse(channel.TeamId),
+        await _channels.TeamNameAsync(channel, cancellationToken),
+        [.. (channel.Areas ?? []).Select(area => area.ToString())],
+        QuietHoursOf(channel.Quiet));
+
+    // A shared channel names the zone of its quiet hours.
+    private static QuietHoursResponse? QuietHoursOf(QuietHours? quiet) => quiet is null
+        ? null
+        : new QuietHoursResponse(
+            ChannelChoices.Format(quiet.From),
+            ChannelChoices.Format(quiet.Until),
+            quiet.TimeZone ?? "UTC",
+            quiet.Weekends);
 }
