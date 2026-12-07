@@ -8,7 +8,7 @@ import { api, ApiError } from "../api/client";
 import type { Session } from "../api/types";
 import { SignedIn } from "../test/signedIn";
 import { FollowButton } from "./FollowButton";
-import { forgetFollows } from "./useFollows";
+import { forgetFollows, useFollows } from "./useFollows";
 
 vi.mock("../api/client", async (importOriginal) => {
   const original = await importOriginal<typeof client>();
@@ -32,6 +32,13 @@ const person: Session = {
   look: { chosen: "console", default: "forecast", mayChoose: true },
 };
 
+/** What the person follows, by title, as Account lists them. */
+function Titles() {
+  const { follows } = useFollows();
+
+  return <output aria-label="Titles">{(follows ?? []).map((one) => one.title).join(", ")}</output>;
+}
+
 /** Buttons for the given thing ids, inside a router and a session, as a thing's header draws them. */
 function renderButtons(...ids: string[]) {
   return render(
@@ -49,7 +56,7 @@ function renderButtons(...ids: string[]) {
 
 beforeEach(() => {
   forgetFollows();
-  vi.mocked(api.follows).mockResolvedValue([{ kind: "host", environment: "", name: "web-01" }]);
+  vi.mocked(api.follows).mockResolvedValue([{ kind: "host", environment: "", name: "web-01", title: "web-01" }]);
   vi.mocked(api.follow).mockResolvedValue(undefined);
   vi.mocked(api.unfollow).mockResolvedValue(undefined);
 });
@@ -79,6 +86,32 @@ describe("FollowButton", () => {
     expect(api.follow).toHaveBeenCalledWith({ kind: "service", environment: "production", name: "Orders.API" });
     expect(screen.getByRole("button", { name: "Following" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("link", { name: "My notifications" })).toHaveAttribute("href", "/account#my-notifications");
+  });
+
+  it("FollowButton_Follow_ReadsTheListAgainForWhatTheServerCallsIt", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.follows)
+      .mockResolvedValueOnce([{ kind: "host", environment: "", name: "web-01", title: "web-01" }])
+      .mockResolvedValueOnce([
+        { kind: "host", environment: "", name: "web-01", title: "web-01" },
+        { kind: "check", environment: "production", name: "chk-7f3a", title: "Shop home page" },
+      ]);
+    render(
+      <SignedIn session={person}>
+        <MemoryRouter>
+          <FollowButton id="check:production:chk-7f3a" />
+          <Titles />
+        </MemoryRouter>
+      </SignedIn>,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Follow" }));
+
+    // The server names what was followed, such as an uptime check by its name, so the list is read once more for it.
+    const titles = screen.getByRole("status", { name: "Titles" });
+    await waitFor(() => expect(titles).toHaveTextContent("web-01, Shop home page"));
+    expect(api.follows).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("button", { name: "Following" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("FollowButton_Following_DeletesTheFollow", async () => {

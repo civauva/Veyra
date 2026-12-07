@@ -85,6 +85,7 @@ internal sealed class IncidentSweep(
                         transaction,
                         id,
                         IncidentRouting.CriticalFor(routes, members),
+                        IncidentRouting.Counted(routes, members),
                         now,
                         cancellationToken);
                 },

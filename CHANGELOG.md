@@ -8,6 +8,14 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+### Fixed
+
+- Incidents that were open when 0.6.3 was installed now get their reminders and resolutions on channels set to one
+  message per incident, and such a channel hears an incident's resolution once, not each alert's as well.
+- The incident lists mark an incident that is quiet and when it resolves on its own.
+- My notifications lists a followed uptime check by its name, not its ID.
+- The Advice filters take less room on a phone.
+
 ## [0.6.4] - 2026-12-07
 
 Veyra takes over from Seq: alerts on your own log queries, counts by a property, keep and drop rules, and event

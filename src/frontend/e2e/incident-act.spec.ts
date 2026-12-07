@@ -48,6 +48,32 @@ test.describe("Acknowledge and ignore from a message (ADR 0064)", () => {
     await expect(page).not.toHaveURL(/act=/);
   });
 
+  for (const look of ["console", "forecast"] as const) {
+    for (const scheme of ["light", "dark"] as const) {
+      test(`marks a quiet incident in the list of the ${look} look, in the ${scheme} theme`, async ({ page }) => {
+        await page.emulateMedia({ colorScheme: scheme });
+        await answerApi(page, { look });
+        await page.goto("/incidents/inc-42?act=ignore");
+        await page
+          .getByRole("region", { name: "Ignore INC-42's alerts for 1 hour?" })
+          .getByRole("button", { name: "Ignore for 1 hour" })
+          .click();
+        await expect(page.getByText(/^INC-42's alerts are ignored for 1 hour\./)).toBeVisible();
+
+        await page.goto("/incidents");
+        const mark = page.getByText(/^Quiet · resolves at \d\d:\d\d$/);
+        await expect(mark).toHaveCount(1);
+        await expect(mark).toBeVisible();
+
+        // The question mark beside it says what quiet means, from the keyboard too.
+        const help = page.getByRole("button", { name: "What Quiet means" });
+        await help.focus();
+        await expect(page.getByRole("tooltip")).toContainText("resolves on its own");
+        expect(await scrollsSideways(page)).toBe(false);
+      });
+    }
+  }
+
   test("says Not now without changing anything", async ({ page }) => {
     await answerApi(page, { look: "console" });
     await page.goto("/incidents/inc-42?act=ignore");

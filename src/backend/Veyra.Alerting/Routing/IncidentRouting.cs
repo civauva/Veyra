@@ -150,6 +150,32 @@ internal static class IncidentRouting
     }
 
     /// <summary>
+    /// The alerts of an incident that count for each per incident channel. The outbox reads from them whether an alert
+    /// message told a channel of the incident before it was told per incident (ADR 0064).
+    /// </summary>
+    /// <param name="routes">The channels.</param>
+    /// <param name="members">The incident's alerts.</param>
+    /// <returns>Each channel with each alert that counts for it.</returns>
+    public static IReadOnlyList<CountedAlert> Counted(
+        IEnumerable<ChannelRoute> routes,
+        IEnumerable<IncidentMember> members)
+    {
+        ArgumentNullException.ThrowIfNull(routes);
+        ArgumentNullException.ThrowIfNull(members);
+
+        var alerts = members.ToList();
+
+        return
+        [
+            .. routes
+                .Where(route => route.Send == ChannelSendMode.Incident)
+                .SelectMany(route => alerts
+                    .Where(member => ChannelHearing.LevelOf(route, member) is not null)
+                    .Select(member => new CountedAlert(route.ChannelId, member.Alert.Id))),
+        ];
+    }
+
+    /// <summary>
     /// Which channels told of every alert hear that an alert opened at, or rose to, a level, and when.
     /// </summary>
     /// <param name="routes">The channels.</param>

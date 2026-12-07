@@ -193,6 +193,24 @@ public class IncidentRoutingTests
     }
 
     [Fact]
+    public void Counted_IncidentChannels_PairsEachWithTheAlertsThatCountForIt()
+    {
+        var everyone = Route(ReadScope.Everything);
+        var web = Route(_webTeam);
+        var alerts = Route(ReadScope.Everything) with { Send = ChannelSendMode.Alert };
+        var orders = Member(Service("orders", AlertSeverity.Warning));
+        var payments = Member(Service("payments"));
+
+        Assert.Equal(
+            [
+                new CountedAlert(everyone.ChannelId, orders.Alert.Id),
+                new CountedAlert(everyone.ChannelId, payments.Alert.Id),
+                new CountedAlert(web.ChannelId, orders.Alert.Id),
+            ],
+            IncidentRouting.Counted([everyone, web, alerts], [orders, payments]));
+    }
+
+    [Fact]
     public void AlertMessage_EveryAlertChannelsThatCountIt_AfterTheirWaitAndQuietHours()
     {
         var alerts = Route(ReadScope.Everything) with { Send = ChannelSendMode.Alert, Quiet = _nights };

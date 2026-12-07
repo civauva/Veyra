@@ -1932,7 +1932,7 @@ export interface MyNotifications {
 /** The kinds of thing a person can follow (ADR 0065), as thing ids name them. */
 export type FollowKind = "service" | "host" | "database" | "container" | "check";
 
-/** A thing the signed-in person follows, from `GET /api/v1/account/follows` (ADR 0065). */
+/** A thing a person can follow, as following and unfollowing name it (ADR 0065). */
 export interface Follow {
   /** Its kind. */
   kind: FollowKind;
@@ -1940,6 +1940,15 @@ export interface Follow {
   environment: string;
   /** Its name; for a database server its engine and server, for a check the id its page's address uses. */
   name: string;
+}
+
+/** A thing the signed-in person follows, from `GET /api/v1/account/follows` (ADR 0065). */
+export interface FollowedThing extends Follow {
+  /**
+   * What people call it, as the server names it: an uptime check's name, a database server's server, otherwise its
+   * name.
+   */
+  title: string;
 }
 
 /** The weekly digest as it would go out now, from `GET /api/v1/digest/preview` (ADR 0037). */

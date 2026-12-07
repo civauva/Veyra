@@ -4,8 +4,8 @@ import { Link } from "react-router";
 import { api } from "../api/client";
 import type { Follow, FollowKind, MyNotifications, NotifyAbout } from "../api/types";
 import { useSession } from "../session/useSession";
-import { thingAddress, thingLabel } from "../things/thingId";
-import { followKey, useFollows } from "../things/useFollows";
+import { thingAddress } from "../things/thingId";
+import { followKey, followTitle, useFollows } from "../things/useFollows";
 import { HelpTip } from "../ui/HelpTip";
 import { useHashPulse } from "../ui/useHashPulse";
 
@@ -330,7 +330,8 @@ function FollowList({ about }: { about: NotifyAbout }) {
       {follows !== null && follows.length > 0 && (
         <ul className="notify-list" aria-labelledby={headId}>
           {follows.map((thing) => {
-            const label = thingLabel(thing);
+            // What people call it, as the server names it: an uptime check by its name, not the id in its address.
+            const label = followTitle(thing);
 
             return (
               <li key={followKey(thing)}>

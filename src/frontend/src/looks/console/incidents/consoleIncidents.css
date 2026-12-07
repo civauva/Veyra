@@ -18,6 +18,13 @@
   margin-left: auto;
 }
 
+/* An incident's state in the list, and under it when it is quiet, when it resolves (ADR 0064). */
+.in-state {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+
 .in .cn-card > header a.cn-meta {
   color: var(--accent);
   text-decoration: none;

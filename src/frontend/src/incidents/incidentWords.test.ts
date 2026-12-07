@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { setDisplayZone } from "../time/zone";
-import { actOf, noticeWords, quietWords } from "./incidentWords";
+import { actOf, noticeWords, quietMarkWords, quietWords } from "./incidentWords";
 import { openIncident } from "./testIncidents";
 
 beforeEach(() => setDisplayZone("UTC"));
@@ -17,6 +17,38 @@ describe("quietWords", () => {
     expect(quietWords(openIncident)).toBeNull();
     expect(
       quietWords({
+        ...openIncident,
+        state: "resolved",
+        quietSince: "2026-11-26T10:42:00Z",
+        resolvesAt: "2026-11-26T10:47:00Z",
+      }),
+    ).toBeNull();
+  });
+});
+
+describe("quietMarkWords", () => {
+  it("quietMarkWords_QuietIncident_SaysWhenItResolves", () => {
+    expect(
+      quietMarkWords({ ...openIncident, quietSince: "2026-11-26T10:42:00Z", resolvesAt: "2026-11-26T10:47:00Z" }),
+    ).toBe("Quiet · resolves at 10:47");
+  });
+
+  it("quietMarkWords_TimesInTheDisplayZone_ShowTheZonesClock", () => {
+    setDisplayZone("Europe/Berlin");
+
+    expect(
+      quietMarkWords({ ...openIncident, quietSince: "2026-11-26T10:42:00Z", resolvesAt: "2026-11-26T10:47:00Z" }),
+    ).toBe("Quiet · resolves at 11:47");
+  });
+
+  it("quietMarkWords_QuietWithoutAnEnd_SaysQuietOnly", () => {
+    expect(quietMarkWords({ ...openIncident, quietSince: "2026-11-26T10:42:00Z", resolvesAt: null })).toBe("Quiet");
+  });
+
+  it("quietMarkWords_OpenAlertOrResolved_SaysNothing", () => {
+    expect(quietMarkWords(openIncident)).toBeNull();
+    expect(
+      quietMarkWords({
         ...openIncident,
         state: "resolved",
         quietSince: "2026-11-26T10:42:00Z",

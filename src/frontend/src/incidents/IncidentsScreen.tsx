@@ -6,6 +6,7 @@ import { useShell } from "../app/shellContext";
 import { severityWord } from "../home/homeFormat";
 import { formatClock } from "../logs/format";
 import { ScreenBar } from "../ui/ScreenBar";
+import { IncidentQuietMark } from "./IncidentQuietMark";
 import { blocksWords, stateWords } from "./incidentWords";
 import { useIncidents } from "./useIncidents";
 import "./incidents.css";
@@ -58,6 +59,7 @@ export function IncidentsScreen() {
               <small>
                 {blocksWords(incident)} · opened {formatClock(incident.openedAt)} · {stateWords(incident)}
               </small>
+              <IncidentQuietMark incident={incident} />
             </li>
           ))}
         </ul>

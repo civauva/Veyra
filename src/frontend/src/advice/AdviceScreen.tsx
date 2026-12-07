@@ -102,44 +102,47 @@ export function AdviceScreen() {
             </button>
           ))}
         </div>
-        <label className="adv-filter">
-          <span>Kind</span>
-          <select
-            value={filters.kind ?? ""}
-            onChange={(event) => change({ kind: adviceKinds.find((kind) => kind === event.target.value) ?? null })}
-          >
-            <option value="">All things</option>
-            {adviceKinds.map((kind) => (
-              <option key={kind} value={kind}>
-                {kindName(kind)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="adv-filter">
-          <span>Environment</span>
-          <select
-            value={filters.environment ?? ""}
-            onChange={(event) => change({ environment: event.target.value || null })}
-          >
-            <option value="">Every environment</option>
-            {environmentChoices.map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="adv-filter">
-          <span>Order</span>
-          <select
-            value={filters.sort}
-            onChange={(event) => change({ sort: event.target.value === "newest" ? "newest" : "impact" })}
-          >
-            <option value="impact">By impact</option>
-            <option value="newest">Newest first</option>
-          </select>
-        </label>
+        {/* The three choices: in the row on a wide screen, one line of three on a phone. */}
+        <div className="adv-choices">
+          <label className="adv-filter">
+            <span>Kind</span>
+            <select
+              value={filters.kind ?? ""}
+              onChange={(event) => change({ kind: adviceKinds.find((kind) => kind === event.target.value) ?? null })}
+            >
+              <option value="">All things</option>
+              {adviceKinds.map((kind) => (
+                <option key={kind} value={kind}>
+                  {kindName(kind)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="adv-filter">
+            <span>Environment</span>
+            <select
+              value={filters.environment ?? ""}
+              onChange={(event) => change({ environment: event.target.value || null })}
+            >
+              <option value="">Every environment</option>
+              {environmentChoices.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="adv-filter">
+            <span>Order</span>
+            <select
+              value={filters.sort}
+              onChange={(event) => change({ sort: event.target.value === "newest" ? "newest" : "impact" })}
+            >
+              <option value="impact">By impact</option>
+              <option value="newest">Newest first</option>
+            </select>
+          </label>
+        </div>
       </div>
 
       <div className="adv-columns">

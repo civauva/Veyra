@@ -34,6 +34,51 @@ test.describe("Advice (VEY-208, ADR 0067)", () => {
     expect(await scrollsSideways(page)).toBe(false);
   });
 
+  for (const scheme of ["light", "dark"] as const) {
+    test(`keeps the filters compact on a 375 px phone in Simple, in the ${scheme} theme`, async ({
+      page,
+    }, testInfo) => {
+      test.skip(testInfo.project.name !== "phone", "The compact filters are the phone's.");
+      await page.setViewportSize({ width: 375, height: 812 });
+      await page.emulateMedia({ colorScheme: scheme });
+      await answerApi(page, { look: "console", view: "simple" });
+      await page.goto("/advice?range=24h");
+
+      const filters = page.getByRole("group", { name: "Filters" });
+      const sources = filters.getByRole("group", { name: "Source" });
+      await expect(sources.getByRole("button", { name: "All sources" })).toHaveAttribute("aria-pressed", "true");
+
+      // The sources stay on one line that scrolls sideways by itself; the three choices share the next line.
+      const tops = await sources
+        .getByRole("button")
+        .evaluateAll((buttons) => buttons.map((button) => Math.round(button.getBoundingClientRect().top)));
+      expect(new Set(tops).size).toBe(1);
+      const choices = await Promise.all(
+        ["Kind", "Environment", "Order"].map(async (name) => (await filters.getByLabel(name).boundingBox())?.y ?? -1),
+      );
+      expect(new Set(choices.map(Math.round)).size).toBe(1);
+      expect((await filters.boundingBox())?.height ?? 0).toBeLessThanOrEqual(110);
+      expect(await scrollsSideways(page)).toBe(false);
+
+      // The keyboard reaches the last source, which scrolls into view, and the choice goes to the address.
+      await sources.getByRole("button", { name: "All sources" }).focus();
+      for (let step = 0; step < 4; step += 1) {
+        await page.keyboard.press("Tab");
+      }
+      const tuning = sources.getByRole("button", { name: "Tuning advice" });
+      await expect(tuning).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(page).toHaveURL(/\/advice\?range=24h&source=Tuning$/);
+      await expect(tuning).toBeInViewport();
+
+      await page.keyboard.press("Tab");
+      await expect(filters.getByLabel("Kind")).toBeFocused();
+      await filters.getByLabel("Order").selectOption("newest");
+      await expect(page).toHaveURL(/source=Tuning&sort=newest/);
+      expect(await scrollsSideways(page)).toBe(false);
+    });
+  }
+
   test("filters in the address and on the server, and pages in Advanced", async ({ page }) => {
     await answerApi(page, { look: "console", view: "advanced" });
     await page.goto("/advice?range=7d");

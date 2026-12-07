@@ -59,8 +59,15 @@ beforeEach(() => {
   vi.mocked(api.myNotifications).mockResolvedValue(defaults);
   vi.mocked(api.setMyNotifications).mockResolvedValue(undefined);
   vi.mocked(api.follows).mockResolvedValue([
-    { kind: "service", environment: "production", name: "payments-gateway" },
-    { kind: "database", environment: "", name: "microsoft.sql_server sql-01" },
+    { kind: "service", environment: "production", name: "payments-gateway", title: "payments-gateway" },
+    // The server titles anything but a check by its name; a database server is still said with its engine's name.
+    {
+      kind: "database",
+      environment: "",
+      name: "microsoft.sql_server sql-01",
+      title: "microsoft.sql_server sql-01",
+    },
+    { kind: "check", environment: "production", name: "chk-7f3a", title: "Shop home page" },
   ]);
   vi.mocked(api.unfollow).mockResolvedValue(undefined);
 });
@@ -151,6 +158,12 @@ describe("MyNotificationsPanel", () => {
       "href",
       "/databases/microsoft.sql_server/sql-01",
     );
+
+    // Each is listed by what people call it: an uptime check by its name, not the id in its address.
+    const check = within(list).getByRole("link", { name: /Shop home page/ });
+    expect(check).toHaveAttribute("href", "/checks/chk-7f3a");
+    expect(within(list).queryByText("chk-7f3a")).not.toBeInTheDocument();
+    expect(within(list).getByRole("button", { name: "Unfollow Shop home page" })).toBeVisible();
 
     await user.click(within(list).getByRole("button", { name: "Unfollow payments-gateway" }));
 

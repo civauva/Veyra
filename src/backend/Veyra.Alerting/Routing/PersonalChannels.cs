@@ -116,8 +116,8 @@ internal sealed class PersonalChannels(
     /// <param name="userId">The person.</param>
     /// <param name="scope">What they see now.</param>
     /// <param name="cancellationToken">Cancels the reads.</param>
-    /// <returns>The things, by kind, environment, and name.</returns>
-    public async Task<IReadOnlyList<FollowedBlock>> ListFollowsAsync(
+    /// <returns>The things, by kind, environment, and name, each with what a person calls it.</returns>
+    public async Task<IReadOnlyList<FollowedThing>> ListFollowsAsync(
         Guid userId,
         ReadScope scope,
         CancellationToken cancellationToken)
@@ -127,7 +127,12 @@ internal sealed class PersonalChannels(
         var followed = await follows.ListAsync(userId, cancellationToken);
         var known = await ChecksAsync(followed, cancellationToken);
 
-        return [.. followed.Where(block => Sees(scope, block, known))];
+        return
+        [
+            .. followed
+                .Where(block => Sees(scope, block, known))
+                .Select(block => new FollowedThing(block, TitleOf(block, known))),
+        ];
     }
 
     /// <summary>Follows a thing; following it again changes nothing.</summary>
@@ -217,6 +222,12 @@ internal sealed class PersonalChannels(
                 return scope.SeesBlock(block.Kind, environment, block.Name);
         }
     }
+
+    // A follow names a check by ID, which says nothing to a person; anything else by the name its page shows.
+    private static string TitleOf(FollowedBlock block, IReadOnlyDictionary<string, CheckHealth>? checks) =>
+        block.Kind == AlertBlockKind.Check && checks?.GetValueOrDefault(block.Name) is { } check
+            ? check.Name
+            : block.Name;
 
     // The checks by ID, when any of the blocks is a check and Uptime is registered.
     private async Task<IReadOnlyDictionary<string, CheckHealth>?> ChecksAsync(

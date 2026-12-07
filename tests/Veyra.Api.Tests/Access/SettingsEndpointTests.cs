@@ -135,6 +135,25 @@ public class SettingsEndpointTests(PostgresFixture postgres)
     }
 
     [Theory]
+    [InlineData("0")]
+    [InlineData("11")]
+    public async Task Put_JobFailuresInARowOutOfRange_IsRefusedWithAProblemForItsKey(string value)
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        var version = (await admin.GetFromJsonAsync<SettingsPage>("/api/v1/settings"))!.Version;
+        const string key = "Veyra:Alerting:JobFailed:FailuresInARow";
+
+        using var response = await admin.PutAsJsonAsync(
+            "/api/v1/settings",
+            new { version, changes = new[] { new { key, value } } });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var review = await response.Content.ReadFromJsonAsync<Review>();
+        Assert.Equal(key, Assert.Single(review!.Problems).Key);
+    }
+
+    [Theory]
     [InlineData("soon")]
     [InlineData("0")]
     [InlineData("99999")]

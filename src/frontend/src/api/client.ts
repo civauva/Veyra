@@ -83,6 +83,7 @@ import type {
   DatabaseMetrics,
   CreatedIngestionKey,
   Follow,
+  FollowedThing,
   HostMetrics,
   HomeSnapshot,
   IngestionKey,
@@ -1229,8 +1230,7 @@ export const api = {
     request<LogRule>(`/api/v1/alerts/log-rules/${encodeURIComponent(id)}`, { signal }),
 
   /** Saves a new rule on a log query; it counts lines from the next batch on. Editors and Admins. */
-  createLogRule: (input: LogRuleInput) =>
-    request<LogRule>("/api/v1/alerts/log-rules", { method: "POST", body: input }),
+  createLogRule: (input: LogRuleInput) => request<LogRule>("/api/v1/alerts/log-rules", { method: "POST", body: input }),
 
   /** Changes a rule on a log query; a changed query or environment starts a new version. Editors and Admins. */
   updateLogRule: (id: string, input: LogRuleInput) =>
@@ -1412,8 +1412,8 @@ export const api = {
   setMyNotifications: (choices: MyNotifications) =>
     request<undefined>("/api/v1/account/notifications", { method: "PUT", body: choices }),
 
-  /** The things the signed-in person follows (ADR 0065). */
-  follows: (signal?: AbortSignal) => request<Follow[]>("/api/v1/account/follows", { signal }),
+  /** The things the signed-in person follows (ADR 0065), each with what people call it. */
+  follows: (signal?: AbortSignal) => request<FollowedThing[]>("/api/v1/account/follows", { signal }),
 
   /** Follows a thing (ADR 0065); a thing the person cannot see answers 404. */
   follow: (thing: Follow) => request<undefined>(followPath(thing), { method: "PUT" }),

@@ -124,7 +124,11 @@ public sealed class AccountNotificationsController : ControllerBase
         var followed = await _personal.ListFollowsAsync(userId, _access.Current.Scope, cancellationToken);
 
         return Ok(followed
-            .Select(block => new FollowResponse(AlertSubject.KindNameOf(block.Kind), block.Environment, block.Name))
+            .Select(thing => new FollowResponse(
+                AlertSubject.KindNameOf(thing.Block.Kind),
+                thing.Block.Environment,
+                thing.Block.Name,
+                thing.Title))
             .ToList());
     }
 

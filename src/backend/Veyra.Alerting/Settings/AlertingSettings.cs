@@ -459,6 +459,8 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
                 _defaults.JobFailed.FailuresInARow,
                 "runs") with
             {
+                // Said here as well as in Whole: a job alerts only after a run failed, so zero is refused on save.
+                Minimum = 1,
                 Maximum = JobFailedOptions.MostFailuresInARow,
             },
 

@@ -91,9 +91,9 @@ internal sealed class AlertStore(
           AND (NOT EXISTS (SELECT 1 FROM chosen) OR channel.id IN (SELECT channel_id FROM chosen))
         """;
 
-    // Channels whose audience hears of the alert ($2), that were told of it, and want to know that it resolved: a
-    // message went, is retrying, or is due and about to go. Messages skipped because they were still waiting told
-    // nobody (ADR 0064).
+    // Channels told of every alert whose audience hears of the alert ($2), that were told of it, and want to know
+    // that it resolved: a message went, is retrying, or is due and about to go. Messages skipped because they were
+    // still waiting told nobody. A channel told per incident since hears only the incident's resolution (ADR 0064).
     private const string _queueResolved =
         """
         INSERT INTO alerting.delivery (event_id, channel_id, next_attempt_at)
@@ -101,6 +101,7 @@ internal sealed class AlertStore(
         FROM unnest($3::uuid[], $4::timestamptz[]) AS due(channel_id, at)
         JOIN alerting.channel channel ON channel.id = due.channel_id
         WHERE channel.enabled
+          AND channel.send_mode = 2
           AND channel.send_resolved
           AND EXISTS (
               SELECT 1

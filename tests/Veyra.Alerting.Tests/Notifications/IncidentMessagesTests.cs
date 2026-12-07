@@ -151,6 +151,53 @@ public sealed class IncidentMessagesTests(PostgresFixture postgres) : IDisposabl
     }
 
     [Fact]
+    public async Task RunAsync_IncidentToldOnlyByOldAlertMessages_RemindsAcknowledgesAndResolvesWithNoLateOpened()
+    {
+        // Open during the upgrade: the channel heard of the alert by an alert message, then was told per incident.
+        await using var database = await AlertingDatabase.CreateAsync(postgres);
+        var channel = await AddWebhookAsync(database, ChannelSendMode.Alert);
+        var (alerts, incidents) = Stores(database);
+        var alert = Alert("payments", AlertSeverity.Critical);
+        await alerts.InsertAsync(alert, default);
+        _clock.Advance(TimeSpan.FromMinutes(2));
+        await RunAsync(database);
+        await SendPerIncidentAsync(database, channel, remindHours: 1);
+
+        _clock.Advance(TimeSpan.FromMinutes(61));
+        await RunAsync(database);
+        var id = Assert.Single((await incidents.ListPageAsync(Everything(), default)).Items).Id;
+        await incidents.AcknowledgeAsync(id, null, "Ana", _clock.GetUtcNow(), default);
+        await RunAsync(database);
+        await alerts.ResolveAsync(alert.Id, 0, _clock.GetUtcNow(), default);
+        _clock.Advance(TimeSpan.FromMinutes(6));
+        await RunAsync(database);
+
+        // Told per incident now, the channel hears only the incident's resolution, not the alert's own.
+        Assert.Equal(["opened", "incident.reminder", "incident.acknowledged", "incident.resolved"], Events());
+        var messages = await new DeliveryStore(database).ListMessagesOfIncidentAsync(id, null, default);
+        Assert.DoesNotContain(messages, message => message.Notice == IncidentNotice.Opened);
+    }
+
+    [Fact]
+    public async Task DispatchAsync_IncidentToldOnlyByAnOldAlertMessageBecomesCritical_SendsWorsenedNotOpened()
+    {
+        await using var database = await AlertingDatabase.CreateAsync(postgres);
+        var channel = await AddWebhookAsync(database, ChannelSendMode.Alert);
+        var (alerts, _) = Stores(database);
+        var alert = Alert("payments", AlertSeverity.Warning);
+        await alerts.InsertAsync(alert, default);
+        _clock.Advance(TimeSpan.FromMinutes(5));
+        await RunAsync(database);
+        await SendPerIncidentAsync(database, channel, remindHours: 0);
+
+        await alerts.UpdateAsync(alert.Id, AlertSeverity.Critical, 0.2, 0.05, _noon.AddMinutes(6), default);
+        _clock.Advance(TimeSpan.FromMinutes(3));
+        await RunAsync(database);
+
+        Assert.Equal(["opened", "incident.worsened"], Events());
+    }
+
+    [Fact]
     public async Task ResolveAsync_EveryAlertChannelWithinTheWait_SkipsTheOpenedAndSendsNoResolved()
     {
         await using var database = await AlertingDatabase.CreateAsync(postgres);
@@ -244,6 +291,20 @@ public sealed class IncidentMessagesTests(PostgresFixture postgres) : IDisposabl
         };
 
         return await new ChannelStore(database).InsertAsync(channel, CancellationToken.None);
+    }
+
+    // What the 0.6.3 upgrade did to a channel that was told of every alert: it is told once per incident from now on.
+    private static async Task SendPerIncidentAsync(
+        NpgsqlDataSource database,
+        NotificationChannel channel,
+        int remindHours)
+    {
+        await using var command = database.CreateCommand(
+            "UPDATE alerting.channel SET send_mode = 1, remind_seconds = $2 WHERE id = $1");
+        command.Parameters.AddWithValue(channel.Id);
+        command.Parameters.AddWithValue(remindHours * 3600);
+
+        await command.ExecuteNonQueryAsync();
     }
 
     // One dispatch run as the background service does it: the sweep, then the messages due.

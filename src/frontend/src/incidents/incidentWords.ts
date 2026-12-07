@@ -55,6 +55,21 @@ export function quietWords(incident: IncidentItem): string | null {
 }
 
 /**
+ * The short mark of a quiet incident in a list of incidents (ADR 0064): that it is quiet, and when it resolves unless
+ * a related alert opens first. The incident's own page says since when, with {@link quietWords}.
+ *
+ * @param incident - The incident.
+ * @returns For example `Quiet · resolves at 10:47`, or null when it is not quiet.
+ */
+export function quietMarkWords(incident: IncidentItem): string | null {
+  if (incident.state === "resolved" || !incident.quietSince) {
+    return null;
+  }
+
+  return incident.resolvesAt ? `Quiet · resolves at ${formatClock(incident.resolvesAt)}` : "Quiet";
+}
+
+/**
  * What an incident message told a channel, as its row names it (ADR 0064).
  *
  * @param notice - The notice.

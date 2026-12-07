@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 
 import { api } from "../api/client";
-import type { Follow, FollowKind } from "../api/types";
+import type { Follow, FollowedThing, FollowKind } from "../api/types";
 import { useSession } from "../session/useSession";
-import { readThingId } from "./thingId";
+import { readThingId, thingLabel } from "./thingId";
 
 /** The follows as last read, for whom, and why the read failed (ADR 0065). */
 interface FollowsState {
   /** The person they are of; null before the first read. */
   owner: string | null;
   /** What they follow; null while it is read. */
-  follows: Follow[] | null;
+  follows: FollowedThing[] | null;
   /** Why the read failed, or null. */
   error: string | null;
 }
@@ -42,6 +42,30 @@ function subscribe(listener: () => void): () => void {
 /** The list as it is now. */
 function snapshot(): FollowsState {
   return state;
+}
+
+/**
+ * Reads a person's follows again after a follow, for what the server calls the new one, such as an uptime check's
+ * name. Until it answers, the list shows the thing as its id names it; a failed read keeps that. Only the new one's
+ * title is taken, so a follow or unfollow made meanwhile is not undone by an answer that predates it.
+ */
+function readTitle(owner: string, thing: Follow): void {
+  const key = followKey(thing);
+
+  Promise.resolve()
+    .then(() => api.follows())
+    .then(
+      (follows) => {
+        const title = follows.find((one) => followKey(one) === key)?.title;
+
+        if (title === undefined || state.owner !== owner || state.follows === null) {
+          return;
+        }
+
+        publish({ ...state, follows: state.follows.map((one) => (followKey(one) === key ? { ...one, title } : one)) });
+      },
+      () => undefined,
+    );
 }
 
 /** Reads a person's follows, unless they are read or being read already. */
@@ -87,6 +111,17 @@ export function followKey(thing: Follow): string {
   return `${thing.kind}:${thing.environment}:${thing.name}`;
 }
 
+/**
+ * What a followed thing is called in a list: the server's title, such as an uptime check's name. The server titles
+ * anything but a check by the name its page uses, so a database server is then said with its engine, as everywhere.
+ *
+ * @param thing - The followed thing.
+ * @returns For example `Shop home page`, `SQL Server sql-01`, or `payments-gateway`.
+ */
+export function followTitle(thing: FollowedThing): string {
+  return thing.title && thing.title !== thing.name ? thing.title : thingLabel(thing);
+}
+
 /** The kinds a person can follow; a job, or the city's lot, cannot be followed (ADR 0065). */
 const followable = new Set<string>(["service", "host", "database", "container", "check"]);
 
@@ -106,8 +141,8 @@ export function followOf(id: string): Follow | null {
 
 /** What {@link useFollows} answers. */
 export interface FollowsView {
-  /** What the person follows; null while it is read. */
-  follows: Follow[] | null;
+  /** What the person follows, each with what people call it; null while it is read. */
+  follows: FollowedThing[] | null;
   /** Why the list could not be read, or null. */
   error: string | null;
   /**
@@ -152,14 +187,20 @@ export function useFollows(): FollowsView {
     [follows],
   );
 
-  const setFollowed = useCallback(async (thing: Follow, on: boolean) => {
+  const setFollowed = useCallback(async (followed: Follow, on: boolean) => {
+    // Only what names the thing is sent, even when it is given with its title from the list.
+    const thing: Follow = { kind: followed.kind, environment: followed.environment, name: followed.name };
     const before = state;
     const others = (before.follows ?? []).filter((one) => followKey(one) !== followKey(thing));
 
-    publish({ ...before, follows: on ? [...others, thing] : others });
+    publish({ ...before, follows: on ? [...others, { ...thing, title: thingLabel(thing) }] : others });
 
     try {
       await (on ? api.follow(thing) : api.unfollow(thing));
+
+      if (on && before.owner !== null) {
+        readTitle(before.owner, thing);
+      }
     } catch (failure) {
       if (state.owner === before.owner) {
         publish({ ...state, follows: before.follows });

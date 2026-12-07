@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type * as client from "../../../api/client";
 import { api } from "../../../api/client";
-import type { ExploreParse, LineInsight, LogEntry } from "../../../api/types";
+import type { ExploreParse, LineInsight, LogEntry, LogSummary } from "../../../api/types";
 import type { ShellContext } from "../../../app/shellContext";
 import { windowOf, type TimeChoice } from "../../../app/time";
 import { dayOfEventTypes } from "../../../logs/testEventTypes";
@@ -302,7 +302,7 @@ describe("ConsoleExplore", () => {
     const hour = 3_600_000;
     const first = new Date(Math.floor(Date.now() / hour) * hour - 3 * hour).toISOString();
     const second = new Date(Date.parse(first) + hour).toISOString();
-    vi.mocked(api.summarizeLogs).mockResolvedValue({
+    const summary: LogSummary = {
       bucketSeconds: 3600,
       buckets: [
         { start: first, total: 200, errors: 2, levels: { Information: 198, Error: 2 } },
@@ -311,11 +311,27 @@ describe("ConsoleExplore", () => {
       services: [{ name: "payments", count: 212 }],
       total: 212,
       errors: 3,
-    });
+    };
+    // The card is drawn before the counts arrive, saying it is counting. The counts are held until it is, so the test
+    // sees both steps in the same order however busy the machine is, rather than racing the counts to the card.
+    const held: (() => void)[] = [];
+    let counted = false;
+    vi.mocked(api.summarizeLogs).mockImplementation(() =>
+      counted ? Promise.resolve(summary) : new Promise((resolve) => held.push(() => resolve(summary))),
+    );
     const { container } = renderAt("/explore/logs?q=service%3Apayments&range=24h");
 
     const volume = await screen.findByRole("region", { name: "Log volume" });
-    expect(within(volume).getByRole("application", { name: /^Log volume by level/ })).toBeInTheDocument();
+    expect(within(volume).getByText("Counting…")).toBeInTheDocument();
+    expect(within(volume).queryByRole("application")).not.toBeInTheDocument();
+
+    await act(async () => {
+      counted = true;
+      held.splice(0).forEach((answer) => answer());
+      await Promise.resolve();
+    });
+
+    expect(await within(volume).findByRole("application", { name: /^Log volume by level/ })).toBeInTheDocument();
     const bars = within(volume).getAllByRole("link", { name: /Click to show only this slice$/ });
     expect(bars).toHaveLength(2);
     expect(bars[0]).toHaveAccessibleName(/Info 198, Warning 0, Error and fatal 2/);

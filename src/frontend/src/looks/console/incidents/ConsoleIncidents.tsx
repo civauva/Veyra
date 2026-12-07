@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router";
 
 import type { IncidentItem, IncidentState } from "../../../api/types";
 import { useShell } from "../../../app/shellContext";
+import { IncidentQuietMark } from "../../../incidents/IncidentQuietMark";
 import { blocksWords } from "../../../incidents/incidentWords";
 import { useIncidents } from "../../../incidents/useIncidents";
 import { formatClock } from "../../../logs/format";
@@ -198,21 +199,25 @@ function Row({ incident }: { incident: IncidentItem }) {
       <td className="num">{formatClock(incident.openedAt)}</td>
       <td className="num wide advanced-only">{lasted === null ? "ongoing" : timeWords(lasted)}</td>
       <td>
-        <span
-          className={
-            incident.state === "resolved"
-              ? "cn-pill off"
+        {/* A quiet incident says when it resolves under its state (ADR 0064). */}
+        <div className="in-state">
+          <span
+            className={
+              incident.state === "resolved"
+                ? "cn-pill off"
+                : incident.state === "acknowledged"
+                  ? "cn-pill info"
+                  : "cn-pill bad"
+            }
+          >
+            {incident.state === "resolved"
+              ? "Resolved"
               : incident.state === "acknowledged"
-                ? "cn-pill info"
-                : "cn-pill bad"
-          }
-        >
-          {incident.state === "resolved"
-            ? "Resolved"
-            : incident.state === "acknowledged"
-              ? `Acknowledged${incident.acknowledgedBy ? ` · ${incident.acknowledgedBy}` : ""}`
-              : "Open"}
-        </span>
+                ? `Acknowledged${incident.acknowledgedBy ? ` · ${incident.acknowledgedBy}` : ""}`
+                : "Open"}
+          </span>
+          <IncidentQuietMark incident={incident} />
+        </div>
       </td>
     </tr>
   );

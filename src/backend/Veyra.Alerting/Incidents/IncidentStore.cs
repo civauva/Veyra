@@ -135,7 +135,12 @@ internal sealed class IncidentStore(NpgsqlDataSource dataSource, AlertStore aler
             // message lists it.
             var dues = IncidentRouting.Joined(routes, joining, others, alert.OpenedAt);
             await IncidentOutbox.OpenedAsync(transaction, joined, dues.Opened, cancellationToken);
-            await IncidentOutbox.BecameCriticalAsync(transaction, joined, dues.Critical, cancellationToken);
+            await IncidentOutbox.BecameCriticalAsync(
+                transaction,
+                joined,
+                dues.Critical,
+                IncidentRouting.Counted(routes, others),
+                cancellationToken);
 
             return joined;
         }
@@ -223,7 +228,12 @@ internal sealed class IncidentStore(NpgsqlDataSource dataSource, AlertStore aler
         var dues = IncidentRouting.Raised(routes, before, after, others, after.UpdatedAt);
 
         await IncidentOutbox.OpenedAsync(transaction, id, dues.Opened, cancellationToken);
-        await IncidentOutbox.BecameCriticalAsync(transaction, id, dues.Critical, cancellationToken);
+        await IncidentOutbox.BecameCriticalAsync(
+            transaction,
+            id,
+            dues.Critical,
+            IncidentRouting.Counted(routes, others.Append(before)),
+            cancellationToken);
     }
 
     // Tells the channels that were told of an incident that it resolved, each when routing says.
@@ -240,6 +250,7 @@ internal sealed class IncidentStore(NpgsqlDataSource dataSource, AlertStore aler
             transaction,
             incidentId,
             IncidentRouting.Told(routes, members, at),
+            IncidentRouting.Counted(routes, members),
             cancellationToken);
     }
 
@@ -686,6 +697,7 @@ internal sealed class IncidentStore(NpgsqlDataSource dataSource, AlertStore aler
                 transaction,
                 id,
                 IncidentRouting.Told(routes, members, at),
+                IncidentRouting.Counted(routes, members),
                 cancellationToken);
         }
 

@@ -95,7 +95,7 @@ import {
   serviceMetrics,
 } from "../src/metrics/testMetrics";
 import { channels, emailServer } from "../src/notifications/testChannels";
-import type { ChannelInput, Follow, MyNotifications, NotificationChannel } from "../src/api/types";
+import type { ChannelInput, Follow, FollowedThing, MyNotifications, NotificationChannel } from "../src/api/types";
 import { dayOfEventTypes, orderTemplate, orderType } from "../src/logs/testEventTypes";
 import { tenantGroups } from "../src/logs/testGroups";
 import { overview as overviewAnswer, overviewLayout } from "../src/overview/testOverview";
@@ -1054,8 +1054,8 @@ export async function answerApi(
     as?: "limited" | "hidden" | "settings-viewer";
     /** The builds the server answers, one a read and then the last for good, for the notice of a newer one (VEY-82). */
     builds?: { version: string; build: string }[];
-    /** The things the person follows at the start (ADR 0065); none when left out, as for a new person. */
-    follows?: Follow[];
+    /** The things the person follows at the start (ADR 0065), with their titles; none when left out, as for a new person. */
+    follows?: FollowedThing[];
   } = {},
 ): Promise<Request[]> {
   const searches: Request[] = [];
@@ -1091,7 +1091,7 @@ export async function answerApi(
   // The things the person pinned to the menu, as the test pins them (ADR 0058).
   const pins: string[] = [];
   // The things the person follows, and their own emails, as the test changes them (ADR 0065).
-  const follows: Follow[] = structuredClone(options.follows ?? []);
+  const follows: FollowedThing[] = structuredClone(options.follows ?? []);
   let myNotifications: MyNotifications = {
     enabled: false,
     about: "Following",
@@ -2181,7 +2181,12 @@ export async function answerApi(
           );
 
           if (request.method() === "PUT" && at < 0) {
-            follows.push(thing);
+            // The server titles an uptime check by its name, and anything else by its name as its page names it.
+            const title =
+              thing.kind === "check"
+                ? (uptimeChecks.find((one) => one.id === thing.name)?.name ?? thing.name)
+                : thing.name;
+            follows.push({ ...thing, title });
           }
 
           if (request.method() === "DELETE" && at >= 0) {

@@ -387,10 +387,25 @@
 }
 
 .inc-quiet-dot {
+  flex: none;
   width: 7px;
   height: 7px;
   border: 1.5px solid var(--ok-fg);
   border-radius: 50%;
+}
+
+/*
+ * A quiet incident in a list of incidents (ADR 0064): calm, under its state. It keeps to one line, so a narrow table
+ * column grows a little, inside the table's own sideways scroll, rather than stacking it word by word.
+ */
+.inc-quiet-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 500;
 }
 
 .inc-act {

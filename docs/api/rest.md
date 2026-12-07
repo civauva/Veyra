@@ -2356,7 +2356,7 @@ opened, a page at a time (ADR 0012).
 | `days` | `30` | How many days back, today counting as one; 1 to `Veyra:Alerting:HistoryDays` (90) |
 | `timeZone` | UTC | The viewer's IANA zone, such as `Europe/Berlin`, whose midnight starts each day; `400` when unknown |
 | `state` | `all` | `open`, `resolved`, or `all` |
-| `rule` | all | Only these rules; repeat for several: `error-rate`, `latency-p95`, `disk-space`, `disk-filling`, `container-restarts`, `container-memory`, `db-blocking`, `db-deadlocks`, `db-long-query`, `db-backup-age`, `db-agent-job`, `db-connections`, `db-wraparound`, `agent-loss`, `job-failed` |
+| `rule` | all | Only these rules; repeat for several: the built-in `error-rate`, `latency-p95`, `n-plus-one`, `disk-space`, `disk-filling`, `container-restarts`, `container-memory`, `agent-loss`, `uptime-down`, `certificate-expiry`, `new-issue`, `job-failed`, `db-blocking`, `db-deadlocks`, `db-long-query`, `db-backup-age`, `db-agent-job`, `db-connections`, `db-wraparound`, and the SQL Server catalog's rules, which `GET /api/v1/alerts/catalog` lists (see [the built-in rules](../architecture/alerting.md#the-built-in-rules)); an unknown one answers `400` naming them all |
 | `severity` | all | Only alerts whose worst level was `Critical`, `Warning`, or `Advice` (ADR 0061) |
 | `environment` | all | Only alerts of this environment |
 | `kind` | all | Only alerts about a `service`, a `host`, a `database` server, or a `container` |
@@ -2693,9 +2693,10 @@ around the alert, as described below, which suits a link from a notification. Wh
   the host no longer reports it), `points` of its share in use from a week before the alert opened, and every disk of
   the host now in `disks`, fullest first.
 
-- `events` run oldest first. `kind` is `Opened`, `Escalated`, `Eased`, or `Resolved`; `severity` is the level after
-  the change. Each event lists the messages it caused, none for advice, which is never sent (ADR 0061); `state` is
-  `Pending`, `Sent`, or `Failed`, and `nextAttemptAt` is set while a failing message waits for its next try.
+- `events` run oldest first. `kind` is `Opened`, `Escalated`, `Eased`, `Resolved`, or `Ignored` (with `by`, see
+  [Ignoring an alert](#ignoring-an-alert-apiv1alertsignores)); `severity` is the level after the change. Each event
+  lists the messages it caused, none for advice, which is never sent (ADR 0061); `state` is `Pending`, `Sent`, or
+  `Failed`, and `nextAttemptAt` is set while a failing message waits for its next try.
 - `series` runs over `from` and `to`, or else from 30 minutes before the alert opened to 10 minutes after it
   resolved, or to now. Each point's
   `ratio` is the error ratio over the rule's window ending at `at`, as the rule saw it; `null` without records.

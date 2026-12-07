@@ -173,10 +173,40 @@ public class WhoHearsAnAlertEndpointTests(PostgresFixture postgres)
             (first.StatusCode, second.StatusCode, removed.StatusCode, again.StatusCode));
         var follow = Assert.Single(follows.EnumerateArray());
         Assert.Equal(
-            ("container", string.Empty, "web-01/shop-api"),
+            ("container", string.Empty, "web-01/shop-api", "web-01/shop-api"),
             (follow.GetProperty("kind").GetString(), follow.GetProperty("environment").GetString(),
-                follow.GetProperty("name").GetString()));
+                follow.GetProperty("name").GetString(), follow.GetProperty("title").GetString()));
         Assert.Equal(0, after.GetArrayLength());
+    }
+
+    [Fact]
+    public async Task Follows_Check_IsListedByItsIdWithTheChecksNameAsTitle()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        using var created = await admin.PostAsJsonAsync(
+            "/api/v1/uptime/checks",
+            new
+            {
+                environment = "production",
+                name = "Shop",
+                kind = "http",
+                target = "http://127.0.0.1:9/health",
+                intervalSeconds = 3600,
+            });
+        var id = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
+
+        using var followed = await admin.PutAsync(
+            new Uri($"/api/v1/account/follows/check/production/{id}", UriKind.Relative),
+            null);
+        var follows = await admin.GetFromJsonAsync<JsonElement>("/api/v1/account/follows");
+
+        Assert.Equal(HttpStatusCode.NoContent, followed.StatusCode);
+        var follow = Assert.Single(follows.EnumerateArray());
+        Assert.Equal(
+            ("check", id, "Shop"),
+            (follow.GetProperty("kind").GetString(), follow.GetProperty("name").GetString(),
+                follow.GetProperty("title").GetString()));
     }
 
     [Fact]

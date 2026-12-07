@@ -113,8 +113,14 @@ test.describe("My notifications (ADR 0065)", () => {
       await page.emulateMedia({ colorScheme: scheme });
       await answerApi(page, {
         follows: [
-          { kind: "service", environment: "production", name: "payments-gateway" },
-          { kind: "host", environment: "", name: "web-01" },
+          { kind: "service", environment: "production", name: "payments-gateway", title: "payments-gateway" },
+          { kind: "host", environment: "", name: "web-01", title: "web-01" },
+          {
+            kind: "check",
+            environment: "production",
+            name: "0195a000-0000-7000-8000-000000000001",
+            title: "Shop",
+          },
         ],
       });
       await page.goto("/account#my-notifications");
@@ -152,9 +158,14 @@ test.describe("My notifications (ADR 0065)", () => {
       await expect(panel.getByRole("status")).toHaveText("Saved.");
 
       const follows = panel.getByRole("list", { name: "What you follow" });
-      await expect(follows.getByRole("listitem")).toHaveCount(2);
+      await expect(follows.getByRole("listitem")).toHaveCount(3);
+      // An uptime check is listed by its name, not the id in its address.
+      await expect(follows.getByRole("link", { name: /^Shop/ })).toHaveAttribute(
+        "href",
+        "/checks/0195a000-0000-7000-8000-000000000001",
+      );
       await follows.getByRole("button", { name: "Unfollow web-01" }).click();
-      await expect(follows.getByRole("listitem")).toHaveCount(1);
+      await expect(follows.getByRole("listitem")).toHaveCount(2);
       expect(await scrollsSideways(page)).toBe(false);
 
       await follows.getByRole("link", { name: /payments-gateway/ }).click();
