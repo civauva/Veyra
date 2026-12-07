@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Veyra.Core.Security;
+using Veyra.Core.Telemetry;
 
 namespace Veyra.Access.Api;
 
@@ -151,6 +152,9 @@ public sealed record UpdateUserRequest(
 /// <param name="ExpiresAt">When the key stops working by itself.</param>
 /// <param name="RevokedAt">When the key was revoked.</param>
 /// <param name="LastUsedAt">When a sender last presented the key.</param>
+/// <param name="MinimumLevel">
+/// The level below which its lines are dropped as they arrive (ADR 0060 section 7); null keeps every level.
+/// </param>
 public sealed record IngestionKeyResponse(
     Guid Id,
     string Name,
@@ -159,7 +163,12 @@ public sealed record IngestionKeyResponse(
     DateTimeOffset CreatedAt,
     DateTimeOffset? ExpiresAt,
     DateTimeOffset? RevokedAt,
-    DateTimeOffset? LastUsedAt);
+    DateTimeOffset? LastUsedAt,
+    LogSeverity? MinimumLevel = null);
+
+/// <summary>Sets an ingestion key's minimum level (ADR 0060 section 7).</summary>
+/// <param name="Level">Lines below it are dropped as they arrive; null keeps every level.</param>
+public sealed record IngestionKeyMinimumLevelRequest(LogSeverity? Level);
 
 /// <summary>Creates an ingestion key.</summary>
 /// <param name="Name">What the key is for, for example <c>web-01 collector</c>.</param>

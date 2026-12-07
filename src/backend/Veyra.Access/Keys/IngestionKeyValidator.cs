@@ -63,7 +63,8 @@ internal sealed class IngestionKeyValidator(
         return ToCheck(key);
     }
 
-    private static IngestionKeyCheck ToCheck(IngestionKey key) => new(true, key.Id, key.Environments);
+    private static IngestionKeyCheck ToCheck(IngestionKey key) =>
+        new(true, key.Id, key.Environments) { MinimumLevel = key.MinimumLevel };
 
     private sealed record CachedKey(IngestionKey Key, DateTimeOffset RecheckAt);
 }

@@ -77,4 +77,10 @@ public static class VeyraAudit
 
     /// <summary>An Editor deleted an alert rule on a log query; its open alerts resolve at the next check.</summary>
     public const string LogRuleDeleted = "veyra.alerts.log_rule.deleted";
+
+    /// <summary>An Admin saved the log drop rules, which remove lines before they are queued (ADR 0060).</summary>
+    public const string DropRulesChanged = "veyra.logs.drop-rules.changed";
+
+    /// <summary>An Admin saved the log keep rules, which keep some lines past the retention (ADR 0060).</summary>
+    public const string KeepRulesChanged = "veyra.logs.keep-rules.changed";
 }

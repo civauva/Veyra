@@ -692,6 +692,8 @@ export interface IngestionKey {
   revokedAt: string | null;
   /** When a sender last used it. */
   lastUsedAt: string | null;
+  /** The lowest level of log line the key keeps (ADR 0060, section 7); lower lines are dropped. Null keeps all. */
+  minimumLevel?: Severity | null;
 }
 
 /** A newly created ingestion key, with the secret that is shown only once. */
@@ -6716,6 +6718,8 @@ export interface DataFlowQueue {
   outPerSecond: number;
   /** Records refused in the last hour because it was full. */
   droppedLastHour: number;
+  /** Records dropped in the last hour before they were queued, by drop rules and keys' lowest levels. */
+  ruleDroppedLastHour?: number;
   /** Caution from 80 % full or any drop in the last hour; warning from 95 % or a drop in the last minute. */
   state: FlowState;
 }
@@ -7079,4 +7083,68 @@ export interface LogIndexedProperties {
   budget: number;
   /** The most the budget may be. */
   most: number;
+}
+
+/** A drop rule (ADR 0060, section 7): lines it matches are dropped before they are queued. */
+export interface LogDropRule {
+  /** The rule's ID. */
+  id: string;
+  /** The lines it drops, in the query language. */
+  query: string;
+  /** Whether it drops lines now. */
+  enabled: boolean;
+  /** Lines it dropped in the last hour. */
+  droppedLastHour: number;
+}
+
+/** A keep rule (ADR 0060, section 7): lines it matches are kept longer than the normal retention. */
+export interface LogKeepRule {
+  /** The rule's ID. */
+  id: string;
+  /** The lines it keeps, in the query language. */
+  query: string;
+  /** How many days it keeps them. */
+  days: number;
+}
+
+/** Settings → Logs: the drop and keep rules, with the retention they work against (ADR 0060, section 7). */
+export interface LogKeeping {
+  /** The drop rules, in order. */
+  drop: LogDropRule[];
+  /** The keep rules, in order: a line takes the days of the first rule it matches. */
+  keep: LogKeepRule[];
+  /** Lines dropped in the last hour because they were below their ingestion key's lowest level. */
+  droppedBelowLevelLastHour: number;
+  /** How many days every line is kept. */
+  retentionDays: number;
+  /** The logs' average size per day, or null when unknown. */
+  dailyBytes: number | null;
+  /** How many drop rules there may be. */
+  mostDropRules: number;
+  /** How many keep rules there may be. */
+  mostKeepRules: number;
+  /** The fewest days a keep rule keeps lines. */
+  fewestKeepDays: number;
+  /** The most days a keep rule keeps lines. */
+  mostKeepDays: number;
+}
+
+/** A drop rule as saved: a new rule has no ID yet. */
+export interface LogDropRuleInput {
+  /** The rule's ID, or null for a new rule. */
+  id: string | null;
+  /** The lines it drops. */
+  query: string;
+  /** Whether it drops lines now. */
+  enabled: boolean;
+}
+
+/** A keep rule as saved: a new rule has no ID yet. */
+export interface LogKeepRuleInput {
+  /** The rule's ID, or null for a new rule. */
+  id: string | null;
+  /** The lines it keeps. */
+  query: string;
+  /** How many days it keeps them. */
+  days: number;
 }

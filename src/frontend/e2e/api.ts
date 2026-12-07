@@ -24,6 +24,7 @@ import type {
   IngestionKey,
   CodeSource,
   LogIndexedProperties,
+  LogKeeping,
   CodeView,
   LogEntry,
   RouteCalls,
@@ -278,6 +279,22 @@ const ledgerLog: LogEntry = {
 };
 
 /** The code sources Settings lists (ADR 0034). */
+/** The drop and keep rules Settings → Logs lists (ADR 0060, section 7). */
+const logKeeping: LogKeeping = {
+  drop: [
+    { id: "d1", query: "service:health-check", enabled: true, droppedLastHour: 1_200 },
+    { id: "d2", query: "level<info AND service:checkout", enabled: false, droppedLastHour: 0 },
+  ],
+  keep: [{ id: "k1", query: "level>=error", days: 90 }],
+  droppedBelowLevelLastHour: 300,
+  retentionDays: 14,
+  dailyBytes: 1_000_000_000,
+  mostDropRules: 50,
+  mostKeepRules: 20,
+  fewestKeepDays: 15,
+  mostKeepDays: 400,
+};
+
 /** The choice of indexed log properties (ADR 0063): one chosen and built, one pinned and building, with what waits. */
 const logProperties: LogIndexedProperties = {
   budget: 5,
@@ -1425,6 +1442,10 @@ export async function answerApi(
       }
       case "/api/v1/code-sources":
         return route.fulfill({ json: { items: codeSources } });
+      case "/api/v1/log-keeping":
+      case "/api/v1/log-keeping/drop":
+      case "/api/v1/log-keeping/keep":
+        return route.fulfill({ json: logKeeping });
       case "/api/v1/log-properties":
         return route.fulfill({ json: logProperties });
       case "/api/v1/browser-apps":

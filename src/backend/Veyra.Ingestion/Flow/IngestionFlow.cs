@@ -1,4 +1,5 @@
 using Veyra.Core.Flow;
+using Veyra.Core.LogKeeping;
 using Veyra.Core.Security;
 using Veyra.Core.Telemetry;
 using Veyra.Ingestion.Pipeline;
@@ -49,6 +50,9 @@ internal sealed class IngestionFlow(LogQueue logs, SpanQueue spans, MetricQueue 
 
     private readonly RollingCount _keysRefused = new(60, _minute);
 
+    // Lines dropped by a rule or a key's minimum level, by rule and key; the empty ID stands for none.
+    private readonly Dictionary<(Guid Rule, Guid Key), RollingCount> _ruleDrops = [];
+
     /// <summary>Counts the records a queue accepted, by the sender that produced them.</summary>
     /// <typeparam name="T">The kind of record.</typeparam>
     /// <param name="signal">The queue's signal.</param>
@@ -96,6 +100,40 @@ internal sealed class IngestionFlow(LogQueue logs, SpanQueue spans, MetricQueue 
         }
     }
 
+    /// <summary>
+    /// Counts log lines a drop rule or a key's minimum level dropped before the queue (ADR 0060 section 7), by rule and
+    /// key, so nothing is lost without a trace.
+    /// </summary>
+    /// <param name="key">The request's key.</param>
+    /// <param name="rule">The drop rule; null for the key's minimum level.</param>
+    /// <param name="records">How many lines it dropped.</param>
+    public void DroppedByRule(IngestionKeyCheck key, Guid? rule, int records)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+
+        if (records == 0)
+        {
+            return;
+        }
+
+        var now = clock.GetUtcNow();
+
+        lock (_gate)
+        {
+            _signals[IngestSignal.Logs].RuleDropped.Add(now, records);
+
+            var tally = (rule ?? Guid.Empty, key.KeyId ?? Guid.Empty);
+
+            if (!_ruleDrops.TryGetValue(tally, out var count))
+            {
+                count = new RollingCount(60, _minute);
+                _ruleDrops[tally] = count;
+            }
+
+            count.Add(now, records);
+        }
+    }
+
     /// <summary>Counts a request refused for a missing or wrong ingestion key.</summary>
     public void KeyRefused()
     {
@@ -137,6 +175,15 @@ internal sealed class IngestionFlow(LogQueue logs, SpanQueue spans, MetricQueue 
                 Queue(IngestSignal.Points, points.Queued, points.Capacity, now),
             };
 
+            var ruleDrops = _ruleDrops
+                .Select(pair => new LogRuleDrops(
+                    pair.Key.Rule == Guid.Empty ? null : pair.Key.Rule,
+                    pair.Key.Key == Guid.Empty ? null : pair.Key.Key,
+                    pair.Value.Sum(now, 60)))
+                .Where(drops => drops.LastHour > 0)
+                .OrderByDescending(drops => drops.LastHour)
+                .ToList();
+
             return new IngestionFlowSnapshot(
                 now,
                 _since,
@@ -144,7 +191,10 @@ internal sealed class IngestionFlow(LogQueue logs, SpanQueue spans, MetricQueue 
                 queues,
                 _keysRefused.Sum(now, 60),
                 Writers: 3,
-                MaxBatch: 10_000);
+                MaxBatch: 10_000)
+            {
+                RuleDrops = ruleDrops,
+            };
         }
     }
 
@@ -288,7 +338,10 @@ internal sealed class IngestionFlow(LogQueue logs, SpanQueue spans, MetricQueue 
             counts.Dropped.Sum(now, 3_600),
             batches,
             counts.Out.Sum(now, 60),
-            batches == 0 ? null : TimeSpan.FromTicks(counts.WriteTicks.Sum(now, 60) / batches).TotalSeconds);
+            batches == 0 ? null : TimeSpan.FromTicks(counts.WriteTicks.Sum(now, 60) / batches).TotalSeconds)
+        {
+            RuleDroppedLastHour = counts.RuleDropped.Sum(now, 3_600),
+        };
     }
 
     // What one signal's queue took in, refused, and stored, by the second for the last hour.
@@ -301,6 +354,8 @@ internal sealed class IngestionFlow(LogQueue logs, SpanQueue spans, MetricQueue 
         public RollingCount Refused { get; } = new(3_600, _second);
 
         public RollingCount Dropped { get; } = new(3_600, _second);
+
+        public RollingCount RuleDropped { get; } = new(3_600, _second);
 
         public RollingCount Batches { get; } = new(60, _second);
 

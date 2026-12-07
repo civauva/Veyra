@@ -36,7 +36,8 @@ public sealed class IngestionKeysController : ControllerBase
             key.CreatedAt,
             key.ExpiresAt,
             key.RevokedAt,
-            key.LastUsedAt));
+            key.LastUsedAt,
+            key.MinimumLevel));
 
     /// <summary>Creates a key. The response holds its secret, which is never shown again.</summary>
     /// <param name="request">What the key is for, and its optional limits.</param>
@@ -69,6 +70,31 @@ public sealed class IngestionKeysController : ControllerBase
                 key.Environments,
                 key.ExpiresAt,
                 created.Secret));
+    }
+
+    /// <summary>
+    /// Sets the level below which the key's lines are dropped as they arrive, first of all (ADR 0060 section 7), and
+    /// counted in the data flow. Senders get it within the validator's cache period, a minute by default.
+    /// </summary>
+    /// <param name="id">The key's ID.</param>
+    /// <param name="request">The level; null keeps every level.</param>
+    /// <param name="cancellationToken">Cancels the change.</param>
+    /// <returns>204, or 404 when there is no such key that is not revoked.</returns>
+    [Authorize(Policy = VeyraPolicies.Admin)]
+    [HttpPut("{id:guid}/minimum-level")]
+    [Consumes("application/json")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> SetMinimumLevelAsync(
+        Guid id,
+        IngestionKeyMinimumLevelRequest request,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        return await _keys.SetMinimumLevelAsync(id, request.Level, User.UserId(), cancellationToken)
+            ? NoContent()
+            : NotFound();
     }
 
     /// <summary>Revokes a key. Senders using it are rejected within 30 seconds.</summary>

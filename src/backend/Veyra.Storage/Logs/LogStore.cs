@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.Options;
 using Npgsql;
 using NpgsqlTypes;
 using Veyra.Core.Alerts;
@@ -18,7 +19,15 @@ namespace Veyra.Storage.Logs;
 /// <param name="properties">
 /// The indexed properties (ADR 0060, section 4), so a query's terms on them use their indexes; none without it.
 /// </param>
-internal sealed class LogStore(NpgsqlDataSource dataSource, ILogIndexedProperties? properties = null)
+/// <param name="options">
+/// The retention, so a window before it reads the lines kept longer (ADR 0060 section 7); without it none are read.
+/// </param>
+/// <param name="clock">The clock that places the retention's first day.</param>
+internal sealed class LogStore(
+    NpgsqlDataSource dataSource,
+    ILogIndexedProperties? properties = null,
+    IOptionsMonitor<StorageOptions>? options = null,
+    TimeProvider? clock = null)
     : ILogWriter, ILogSearch, ILogRates, IBlockEvents, IExceptionRecords
 {
     private const string _copyCommand =
@@ -128,7 +137,7 @@ internal sealed class LogStore(NpgsqlDataSource dataSource, ILogIndexedPropertie
     {
         ArgumentNullException.ThrowIfNull(query);
 
-        query = Planned(query, properties);
+        query = WithKept(Planned(query, properties));
 
         if (query.Condition is { } split && LogConditionSql.Branches(split) is { } branches)
         {
@@ -319,11 +328,12 @@ internal sealed class LogStore(NpgsqlDataSource dataSource, ILogIndexedPropertie
         LogConditionWords? words = null)
     {
         var command = new NpgsqlCommand();
-        var sql = new StringBuilder(
-            $"SELECT {_selectColumns} FROM storage.log_record WHERE timestamp >= $1 AND timestamp < $2");
-
         command.Parameters.AddWithValue(from);
         command.Parameters.AddWithValue(to);
+
+        var source = LogKeptSources.Records(query, from);
+        var sql = new StringBuilder(
+            $"SELECT {_selectColumns} FROM {source} WHERE timestamp >= $1 AND timestamp < $2");
 
         AppendFilters(sql, command, query, includeServices: true, conditionWords: words?.Within(from, to));
         AppendCursor(sql, command, query);
@@ -431,7 +441,7 @@ internal sealed class LogStore(NpgsqlDataSource dataSource, ILogIndexedPropertie
     {
         ArgumentNullException.ThrowIfNull(query);
 
-        query = Planned(query, properties);
+        query = WithKept(Planned(query, properties));
 
         var rows = await LogCounts.CountAsync(dataSource, query, bucketSize, cancellationToken);
         var starts = LogCountPlan.BucketStarts(query.From, query.To, bucketSize);
@@ -679,6 +689,23 @@ internal sealed class LogStore(NpgsqlDataSource dataSource, ILogIndexedPropertie
         query.Condition is null || query.IndexedProperties is not null || properties is null
             ? query
             : query with { IndexedProperties = properties.ReadyFor(query.From, query.To) };
+
+    /// <summary>
+    /// The query with the start of the normal retention, so a window before it reads the kept lines too (ADR 0060
+    /// section 7): the first day the retention keeps, in UTC, as the retention counts it.
+    /// </summary>
+    private LogQuery WithKept(LogQuery query)
+    {
+        if (options is null || query.KeptBefore is not null)
+        {
+            return query;
+        }
+
+        var today = DateOnly.FromDateTime((clock ?? TimeProvider.System).GetUtcNow().UtcDateTime);
+        var firstDayKept = today.AddDays(-options.CurrentValue.LogRetentionDays);
+
+        return query with { KeptBefore = new DateTimeOffset(firstDayKept.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero) };
+    }
 
     /// <summary>
     /// Appends the optional filters of a query as parameterised conditions. Shared by search and counting, so both

@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Npgsql;
+using Veyra.Core.LogKeeping;
 using Veyra.Core.Telemetry;
 using Veyra.Storage.Schema;
 
@@ -26,11 +27,15 @@ namespace Veyra.Storage.Logs;
 /// <param name="options">The Storage settings: retention days and the size budget.</param>
 /// <param name="clock">The clock that decides what is old.</param>
 /// <param name="logger">Receives what was removed.</param>
+/// <param name="keepRules">The keep rules (ADR 0060 section 7); without them no line is kept longer.</param>
+/// <param name="keepCopy">Copies a day's lines that match a keep rule before the day goes.</param>
 internal sealed partial class LogRetention(
     NpgsqlDataSource dataSource,
     IOptionsMonitor<StorageOptions> options,
     TimeProvider clock,
-    ILogger<LogRetention> logger) : ILogStorageUsage
+    ILogger<LogRetention> logger,
+    LogKeepRuleStore? keepRules = null,
+    LogKeepCopy? keepCopy = null) : ILogStorageUsage
 {
     private const double _bytesPerGigabyte = 1024d * 1024 * 1024;
 
@@ -56,12 +61,14 @@ internal sealed partial class LogRetention(
         var today = DateOnly.FromDateTime(now.UtcDateTime);
         var firstDayKept = today.AddDays(-settings.LogRetentionDays);
         var dropped = new List<string>();
+        var rules = keepRules is null ? [] : await keepRules.ListAsync(cancellationToken);
 
-        // 1. By age: every daily partition before the first day kept.
+        // 1. By age: every daily partition before the first day kept, after the keep rules copied its lines.
         var partitions = await ListPartitionsAsync(cancellationToken);
 
         foreach (var partition in partitions.Where(p => p.Day < firstDayKept))
         {
+            await KeepAsync(partition, rules, cancellationToken);
             await DropAsync(partition, cancellationToken);
             dropped.Add(partition.Name);
             LogDroppedForAge(partition.Name, settings.LogRetentionDays);
@@ -69,24 +76,57 @@ internal sealed partial class LogRetention(
 
         var deleted = await DeleteOldDefaultRowsAsync(firstDayKept, cancellationToken);
 
+        // Kept lines go a month at a time, once every day of their month has passed (ADR 0060 section 7).
+        foreach (var (month, _) in await LogKeptMonths.ListAsync(dataSource, cancellationToken))
+        {
+            if (month.AddMonths(1) <= today)
+            {
+                var name = KeptName(month);
+                await LogKeptMonths.DropAsync(dataSource, month, cancellationToken);
+                dropped.Add(name);
+                LogKeptMonthExpired(name);
+            }
+        }
+
         // 2. By size: oldest first, never today or later, until log storage fits the budget again.
         if (settings.MaxLogStorageGigabytes is { } budgetGigabytes)
         {
             var budget = (long)(budgetGigabytes * _bytesPerGigabyte);
             var remaining = partitions.Where(p => p.Day >= firstDayKept).OrderBy(p => p.Day).ToList();
-            var total = remaining.Sum(p => p.Bytes) + await DefaultPartitionBytesAsync(cancellationToken);
+            var normal = remaining.Sum(p => p.Bytes) + await DefaultPartitionBytesAsync(cancellationToken);
+            var kept = (await LogKeptMonths.ListAsync(dataSource, cancellationToken)).Sum(month => month.Bytes);
 
+            // The oldest normal days first, their matching lines kept as for their age; the kept lines count too.
             foreach (var partition in remaining.Where(p => p.Day < today))
             {
-                if (total <= budget)
+                if (normal + kept <= budget)
                 {
                     break;
                 }
 
+                await KeepAsync(partition, rules, cancellationToken);
                 await DropAsync(partition, cancellationToken);
                 dropped.Add(partition.Name);
-                total -= partition.Bytes;
+                normal -= partition.Bytes;
                 LogDroppedForSize(partition.Name, budgetGigabytes);
+            }
+
+            // Then the kept month that expires first, measured again after the copies.
+            var months = await LogKeptMonths.ListAsync(dataSource, cancellationToken);
+            kept = months.Sum(month => month.Bytes);
+
+            foreach (var (month, bytes) in months)
+            {
+                if (normal + kept <= budget)
+                {
+                    break;
+                }
+
+                var name = KeptName(month);
+                await LogKeptMonths.DropAsync(dataSource, month, cancellationToken);
+                kept -= bytes;
+                dropped.Add(name);
+                LogDroppedForSize(name, budgetGigabytes);
             }
         }
 
@@ -139,7 +179,8 @@ internal sealed partial class LogRetention(
     {
         var today = DateOnly.FromDateTime(now.UtcDateTime);
         var partitions = await ListPartitionsAsync(cancellationToken);
-        var used = partitions.Sum(p => p.Bytes) + await DefaultPartitionBytesAsync(cancellationToken);
+        var used = partitions.Sum(p => p.Bytes) + await DefaultPartitionBytesAsync(cancellationToken)
+            + await KeptBytesAsync(cancellationToken);
 
         var fullDays = partitions.Where(p => p.Day < today && p.Day >= today.AddDays(-7)).ToList();
 
@@ -195,8 +236,24 @@ internal sealed partial class LogRetention(
             cancellationToken,
             ($"DROP TABLE IF EXISTS {tables}", []),
             ("DELETE FROM storage.log_count_backfill WHERE day = $1", [partition.Day]),
+            ("DELETE FROM storage.log_keep_copy WHERE day = $1", [partition.Day]),
             ("DELETE FROM storage.log_terms_backfill WHERE day = $1", [partition.Day]));
     }
+
+    /// <summary>Copies a day's lines that match a keep rule before the day goes (ADR 0060 section 7).</summary>
+    private async Task KeepAsync(Partition partition, IReadOnlyList<LogKeepRule> rules, CancellationToken cancellationToken)
+    {
+        if (keepCopy is not null && rules.Count > 0)
+        {
+            await keepCopy.CopyDayAsync(partition.Day, rules, cancellationToken);
+        }
+    }
+
+    private async Task<long> KeptBytesAsync(CancellationToken cancellationToken) =>
+        (await LogKeptMonths.ListAsync(dataSource, cancellationToken)).Sum(month => month.Bytes);
+
+    private static string KeptName(DateOnly month) =>
+        $"log_record_kept_{month.ToString("yyyyMM", CultureInfo.InvariantCulture)}";
 
     private async Task<long> DeleteOldDefaultRowsAsync(DateOnly firstDayKept, CancellationToken cancellationToken)
     {
@@ -264,6 +321,11 @@ internal sealed partial class LogRetention(
         Level = LogLevel.Information,
         Message = "Retention dropped log partition {Partition}, older than {Days} days")]
     private partial void LogDroppedForAge(string partition, int days);
+
+    [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "Retention dropped the kept log lines of {Partition}: every day of their month has passed")]
+    private partial void LogKeptMonthExpired(string partition);
 
     [LoggerMessage(
         Level = LogLevel.Warning,

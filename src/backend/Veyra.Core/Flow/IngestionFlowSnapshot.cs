@@ -1,3 +1,5 @@
+using Veyra.Core.LogKeeping;
+
 namespace Veyra.Core.Flow;
 
 /// <summary>The ingestion's figures at one moment (ADR 0045).</summary>
@@ -15,4 +17,11 @@ public sealed record IngestionFlowSnapshot(
     IReadOnlyList<QueueFlow> Queues,
     long KeysRefusedLastHour,
     int Writers,
-    int MaxBatch);
+    int MaxBatch)
+{
+    /// <summary>
+    /// The log lines each drop rule, or a key's minimum level, dropped from each key in the last hour (ADR 0060 section
+    /// 7), most first.
+    /// </summary>
+    public IReadOnlyList<LogRuleDrops> RuleDrops { get; init; } = [];
+}

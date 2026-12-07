@@ -188,7 +188,8 @@ internal static class DataFlowBuilder
             queue.InPerSecond,
             queue.OutPerSecond,
             queue.DroppedLastHour,
-            state);
+            state,
+            queue.RuleDroppedLastHour);
     }
 
     // A record waits behind what is queued, at the writer's pace, and then for its own batch to be written: the

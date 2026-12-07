@@ -63,6 +63,33 @@ test.describe("Settings", () => {
     }
   });
 
+  test("lists the drop and keep rules with what they match, at every size and in the dark (ADR 0060)", async ({
+    page,
+  }) => {
+    for (const scheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await answerApi(page, { look: "console" });
+      await page.goto("/settings?section=Logs");
+
+      const health = page.getByRole("article", { name: "Drop service:health-check" });
+      await expect(health).toContainText("1,200 dropped in the last hour");
+      await expect(health).toContainText(/Matched [\d,]+ lines in the last 24 hours: saves about/);
+      await expect(page.getByRole("article", { name: "Drop level<info AND service:checkout" })).toContainText("Off");
+      await expect(page.getByRole("article", { name: "Keep level>=error" })).toContainText("90 days");
+      await expect(page.getByText("Every line is kept 14 days; lines a rule matches are kept longer.")).toBeVisible();
+      await expect(page.getByLabel("Keep lines that match")).toBeVisible();
+      expect(await scrollsSideways(page)).toBe(false);
+
+      // Simple keeps the rules and what they match; the forms that add one are Advanced.
+      await page.getByRole("button", { name: "Advanced view" }).click();
+      await page.getByRole("menuitemradio", { name: /^Simple/ }).click();
+      await expect(health).toContainText("1,200 dropped in the last hour");
+      await expect(page.getByLabel("Keep lines that match")).toBeHidden();
+      expect(await scrollsSideways(page)).toBe(false);
+      await page.evaluate(() => localStorage.removeItem("veyra.view"));
+    }
+  });
+
   test("lists the browser apps with their sites, limits, and last hour, in either look (VEY-95)", async ({ page }) => {
     for (const look of ["console", "forecast"] as const) {
       await answerApi(page, { look });

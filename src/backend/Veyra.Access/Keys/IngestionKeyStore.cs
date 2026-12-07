@@ -1,4 +1,5 @@
 using Npgsql;
+using Veyra.Core.Telemetry;
 
 namespace Veyra.Access.Keys;
 
@@ -9,7 +10,7 @@ namespace Veyra.Access.Keys;
 internal sealed class IngestionKeyStore(NpgsqlDataSource dataSource)
 {
     private const string _columns =
-        "id, name, display_prefix, environments, created_by, created_at, expires_at, revoked_at, last_used_at";
+        "id, name, display_prefix, environments, created_by, created_at, expires_at, revoked_at, last_used_at, min_level";
 
     /// <summary>Stores a new key with the hash of its secret.</summary>
     /// <param name="key">The key to store.</param>
@@ -65,6 +66,23 @@ internal sealed class IngestionKeyStore(NpgsqlDataSource dataSource)
         return keys.Count == 0 ? null : keys[0];
     }
 
+    /// <summary>Sets the level below which a key's lines are dropped as they arrive (ADR 0060 section 7).</summary>
+    /// <param name="id">The key's ID.</param>
+    /// <param name="level">The minimum level; null keeps every level.</param>
+    /// <param name="cancellationToken">Cancels the update.</param>
+    /// <returns>Whether a key that is not revoked was changed.</returns>
+    public async Task<bool> SetMinimumLevelAsync(Guid id, LogSeverity? level, CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand(
+            "UPDATE access.ingestion_key SET min_level = $2 WHERE id = $1 AND revoked_at IS NULL");
+        command.Parameters.AddWithValue(id);
+        command.Parameters.AddWithValue(
+            NpgsqlTypes.NpgsqlDbType.Smallint,
+            level is { } minimum ? (short)minimum : DBNull.Value);
+
+        return await command.ExecuteNonQueryAsync(cancellationToken) > 0;
+    }
+
     /// <summary>Marks an active key as revoked.</summary>
     /// <param name="id">The key's ID.</param>
     /// <param name="revokedAt">The time of revocation.</param>
@@ -114,7 +132,8 @@ internal sealed class IngestionKeyStore(NpgsqlDataSource dataSource)
                 CreatedAt: reader.GetFieldValue<DateTimeOffset>(5),
                 ExpiresAt: reader.IsDBNull(6) ? null : reader.GetFieldValue<DateTimeOffset>(6),
                 RevokedAt: reader.IsDBNull(7) ? null : reader.GetFieldValue<DateTimeOffset>(7),
-                LastUsedAt: reader.IsDBNull(8) ? null : reader.GetFieldValue<DateTimeOffset>(8)));
+                LastUsedAt: reader.IsDBNull(8) ? null : reader.GetFieldValue<DateTimeOffset>(8),
+                MinimumLevel: reader.IsDBNull(9) ? null : (LogSeverity)reader.GetInt16(9)));
         }
 
         return keys;

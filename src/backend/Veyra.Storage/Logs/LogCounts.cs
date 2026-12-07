@@ -271,6 +271,14 @@ internal static class LogCounts
         command.Parameters.AddWithValue(segment.To);
         var to = command.Parameters.Count;
 
+        // A segment before the normal retention reads the kept lines too (ADR 0060 section 7).
+        table = segment.Source switch
+        {
+            LogCountSource.Minutes or LogCountSource.Hours =>
+                LogKeptSources.Counts(query, segment.From, table, time),
+            _ => LogKeptSources.Records(query, segment.From),
+        };
+
         sql.Append(
             CultureInfo.InvariantCulture,
             $"""

@@ -12,7 +12,10 @@ import { KeysScreen } from "./KeysScreen";
 vi.mock("../api/client", async (importOriginal) => {
   const original = await importOriginal<typeof client>();
 
-  return { ...original, api: { listKeys: vi.fn(), createKey: vi.fn(), revokeKey: vi.fn() } };
+  return {
+    ...original,
+    api: { listKeys: vi.fn(), createKey: vi.fn(), revokeKey: vi.fn(), setKeyMinimumLevel: vi.fn() },
+  };
 });
 
 const collector: IngestionKey = {
@@ -51,10 +54,22 @@ describe("KeysScreen", () => {
     expect(within(active).getByText("Active")).toBeInTheDocument();
 
     const revoked = screen.getByRole("row", { name: /old laptop/ });
-    expect(within(revoked).getByText("All")).toBeInTheDocument();
+    // All environments, and every level kept.
+    expect(within(revoked).getAllByText("All")).toHaveLength(2);
     expect(within(revoked).getAllByText("Never")).toHaveLength(2);
     expect(within(revoked).getByText("Revoked")).toBeInTheDocument();
     expect(within(revoked).queryByRole("button", { name: /Revoke/ })).not.toBeInTheDocument();
+  });
+
+  it("sets the lowest level a key keeps, so lower lines are dropped as they arrive", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.setKeyMinimumLevel).mockResolvedValue(undefined);
+    render(<KeysScreen />);
+
+    await user.selectOptions(await screen.findByLabelText("Lowest level for web-01 collector"), "Warning");
+
+    expect(api.setKeyMinimumLevel).toHaveBeenCalledWith(collector.id, "Warning");
+    await waitFor(() => expect(api.listKeys).toHaveBeenCalledTimes(2));
   });
 
   it("has the bar with its name and no view toggle, since it has no views", async () => {

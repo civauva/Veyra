@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 
 import { api } from "../api/client";
-import type { CreatedIngestionKey, IngestionKey } from "../api/types";
+import { selectableSeverities, type CreatedIngestionKey, type IngestionKey, type Severity } from "../api/types";
 import { ReadOnlyNotice } from "../session/ReadOnlyNotice";
 import { useAdminOnly } from "../session/useAdminOnly";
 import { HelpTip } from "../ui/HelpTip";
@@ -53,6 +53,17 @@ export function KeysScreen() {
   }, []);
 
   useEffect(reload, [reload]);
+
+  async function setLevel(id: string, level: Severity | null) {
+    setActionError(null);
+
+    try {
+      await api.setKeyMinimumLevel(id, level);
+      reload();
+    } catch (failure) {
+      setActionError(messageOf(failure));
+    }
+  }
 
   async function revoke(id: string) {
     setActionError(null);
@@ -139,6 +150,13 @@ export function KeysScreen() {
               </th>
               <th scope="col">Expires</th>
               <th scope="col">
+                <ColumnName name="Lowest level">
+                  Log lines below this level are dropped as they arrive, before they are stored, such as debug lines
+                  from a chatty sender. All keeps every line. Lines without a level are always kept. Data flow counts
+                  what was dropped.
+                </ColumnName>
+              </th>
+              <th scope="col">
                 <ColumnName name="State">
                   Active keys work. A revoked key stops within 30 seconds, and an expired one after its last day; both
                   stay listed and cannot work again, so give the sender a new key.
@@ -165,6 +183,26 @@ export function KeysScreen() {
                   <td data-label="Created">{formatDate(key.createdAt, "")}</td>
                   <td data-label="Last used">{formatDate(key.lastUsedAt, "Never")}</td>
                   <td data-label="Expires">{formatDate(key.expiresAt, "Never")}</td>
+                  <td data-label="Lowest level">
+                    {mayChange && state === "Active" ? (
+                      <select
+                        aria-label={`Lowest level for ${key.name}`}
+                        value={key.minimumLevel ?? ""}
+                        onChange={(event) =>
+                          void setLevel(key.id, event.target.value === "" ? null : (event.target.value as Severity))
+                        }
+                      >
+                        <option value="">All</option>
+                        {selectableSeverities.map((level) => (
+                          <option key={level} value={level}>
+                            {level}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      (key.minimumLevel ?? "All")
+                    )}
+                  </td>
                   <td data-label="State">
                     <span className={`key-state key-state-${state.toLowerCase()}`}>{state}</span>
                   </td>

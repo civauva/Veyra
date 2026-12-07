@@ -116,6 +116,22 @@ count while the next is read. On Logs, the lines already loaded with **Load olde
 paging goes on from the oldest of them. A range of your own, such as a bar's slice, or the minute around a line, does
 not move, so nothing is read again, even with Live on.
 
+## Keeping lines longer, and dropping noise
+
+Every line is kept for the days set on Settings → Data → Logs (14 by default). On Settings → Logs, Admins add rules
+written in the same query language (ADR 0060, section 7):
+
+- **Keep rules**, up to 20, keep the lines they match from 15 to 400 days, such as `level>=error` for 90 days. A line
+  takes the days of the first rule it matches, so put the longest first. A search whose range starts before the normal
+  retention reads the kept lines for those days; nothing else of those days is left.
+- **Drop rules**, up to 50, remove the lines they match as they arrive, before they are stored, such as
+  `service:health-check`. A dropped line cannot be searched, counted, or alerted on, so add a rule switched off
+  first and read what it would match. Each ingestion key can also drop lines below a lowest level, on Ingestion keys.
+
+Each rule says what its query matched in the last 24 hours and the space that is a day, or for a keep rule over its
+extra days; Preview counts a new rule before it is added. Data flow shows how many lines rules dropped in the last
+hour.
+
 ## Older addresses
 
 `/logs`, `/traces`, and `/metrics` lead to their tabs; see [Finding your way around](navigation.md). The Log explorer's

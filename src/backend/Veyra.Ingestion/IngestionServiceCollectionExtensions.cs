@@ -4,14 +4,18 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using Npgsql;
 using Veyra.Core;
 using Veyra.Core.Agents;
 using Veyra.Core.Flow;
+using Veyra.Core.LogKeeping;
 using Veyra.Core.LogRules;
+using Veyra.Core.Schema;
 using Veyra.Core.Settings;
 using Veyra.Core.Telemetry;
 using Veyra.Ingestion.Browser;
 using Veyra.Ingestion.Flow;
+using Veyra.Ingestion.Keeping;
 using Veyra.Ingestion.Otlp;
 using Veyra.Ingestion.Pipeline;
 using Veyra.Ingestion.Settings;
@@ -69,6 +73,12 @@ public static class IngestionServiceCollectionExtensions
         services.AddSingleton<ActivityQueue>();
         services.AddSingleton<AuditQueue>();
         services.AddHostedService<ActivityWriterService>();
+        services.AddSingleton<ISchemaMigrationSource, IngestionMigrations>();
+        services.AddSingleton(provider => new LogDropRuleStore(
+            DataSourceOrNull(provider),
+            provider.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<ILogDropRules>(provider => provider.GetRequiredService<LogDropRuleStore>());
+        services.AddHostedService<LogDropRuleLoader>();
         services.AddSingleton<LogPipeline>();
         services.AddHostedService<LogWriterService>();
         services.AddHostedService<AuditWriterService>();
@@ -102,5 +112,19 @@ public static class IngestionServiceCollectionExtensions
         endpoints.MapGrpcService<OtlpGrpcTraceService>().AllowAnonymous();
 
         return endpoints;
+    }
+
+    // Storage registers a data source that throws until a connection string is set, so Veyra can still start and say
+    // what to set. Without one there are no drop rules, and ingestion drops nothing by rule.
+    private static NpgsqlDataSource? DataSourceOrNull(IServiceProvider provider)
+    {
+        try
+        {
+            return provider.GetService<NpgsqlDataSource>();
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
     }
 }

@@ -31,6 +31,10 @@ import type {
   LogIndexedProperties,
   LogIndexedProperty,
   LogPropertyKind,
+  LogKeeping,
+  LogDropRuleInput,
+  LogKeepRuleInput,
+  Severity,
   CodeView,
   About,
   Release,
@@ -507,6 +511,17 @@ export const api = {
   logGroups: (params: URLSearchParams, signal?: AbortSignal) =>
     request<LogGroups>(`/api/v1/logs/groups?${params.toString()}`, { signal }),
 
+  /** Settings → Logs: the drop and keep rules (ADR 0060, section 7). Admins only. */
+  logKeeping: (signal?: AbortSignal) => request<LogKeeping>("/api/v1/log-keeping", { signal }),
+
+  /** Replaces the drop rules, in order; ingestion applies them at once. */
+  saveLogDropRules: (rules: LogDropRuleInput[]) =>
+    request<LogKeeping>("/api/v1/log-keeping/drop", { method: "PUT", body: rules }),
+
+  /** Replaces the keep rules, in order; they apply from the next retention run. */
+  saveLogKeepRules: (rules: LogKeepRuleInput[]) =>
+    request<LogKeeping>("/api/v1/log-keeping/keep", { method: "PUT", body: rules }),
+
   /** How many records match, for Explore's Logs tab: the total of the histogram (ADR 0058). */
   countLogs: (params: URLSearchParams, signal?: AbortSignal) =>
     request<ExploreCount>(`/api/v1/logs/count?${params.toString()}`, { signal }),
@@ -725,6 +740,13 @@ export const api = {
   /** Creates an ingestion key; the answer holds its secret once. */
   createKey: (key: { name: string; environments: string[] | null; expiresAt: string | null }) =>
     request<CreatedIngestionKey>("/api/v1/ingestion-keys", { method: "POST", body: key }),
+
+  /** Sets the lowest level of log line a key keeps; lower lines are dropped (ADR 0060, section 7). Null keeps all. */
+  setKeyMinimumLevel: (id: string, level: Severity | null) =>
+    request<undefined>(`/api/v1/ingestion-keys/${encodeURIComponent(id)}/minimum-level`, {
+      method: "PUT",
+      body: { level },
+    }),
 
   /** Revokes an ingestion key. */
   revokeKey: (id: string) =>

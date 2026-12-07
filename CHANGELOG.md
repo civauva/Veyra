@@ -19,6 +19,11 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
   range, and `| p95 of Elapsed` works out a number per group. Service, environment, level, host, and indexed
   properties are counted as lines arrive, so such counts are quick over any range; each group opens its lines, and
   **Pin to Overview** keeps the count on your Overview.
+- Admins keep some log lines longer than the rest on Settings → Logs, such as errors for 90 days, and drop noisy
+  lines, such as health checks, before they are stored. Each rule says what it matched in the last 24 hours and the
+  space it keeps or saves; searches over older days find the kept lines.
+- Each ingestion key can drop log lines below a lowest level, such as Debug, as they arrive. Data flow counts the
+  lines dropped by rules and levels.
 
 ## [0.6.3] - 2026-12-07
 

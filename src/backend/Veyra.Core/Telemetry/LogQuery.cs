@@ -48,6 +48,10 @@ namespace Veyra.Core.Telemetry;
 /// The properties indexed on every day of the window (ADR 0060, section 4), so their terms in
 /// <paramref name="Condition"/> are written to use their indexes. Storage fills it in when it is left out.
 /// </param>
+/// <param name="KeptBefore">
+/// The start of the normal retention (ADR 0060 section 7): a window that starts before it also reads the lines a keep
+/// rule kept longer. Storage fills it in.
+/// </param>
 public sealed record LogQuery(
     DateTimeOffset From,
     DateTimeOffset To,
@@ -68,4 +72,5 @@ public sealed record LogQuery(
     IReadOnlyList<string>? Stack = null,
     VisibleBlocks? Blocks = null,
     LogQueryNode? Condition = null,
-    IReadOnlyDictionary<string, LogPropertyKind>? IndexedProperties = null);
+    IReadOnlyDictionary<string, LogPropertyKind>? IndexedProperties = null,
+    DateTimeOffset? KeptBefore = null);

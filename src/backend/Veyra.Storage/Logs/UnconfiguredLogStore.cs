@@ -1,3 +1,4 @@
+using Veyra.Core.LogKeeping;
 using Veyra.Core.LogQueries;
 using Veyra.Core.LogRules;
 using Veyra.Core.Telemetry;
@@ -20,7 +21,8 @@ internal sealed class UnconfiguredLogStore
     ILogIndexedProperties,
     ILogPropertyUses,
     ILogPropertyCatalog,
-    ILogGroups
+    ILogGroups,
+    ILogKeepRules
 {
     /// <summary>Always fails: there is no database to read from.</summary>
     /// <param name="request">Ignored.</param>
@@ -263,5 +265,19 @@ internal sealed class UnconfiguredLogStore
         DateTimeOffset since,
         DateTimeOffset until,
         CancellationToken cancellationToken) =>
+        throw new InvalidOperationException(StorageHealthCheck.NotConfiguredMessage);
+
+    /// <summary>Without a database there are no keep rules.</summary>
+    /// <param name="cancellationToken">Ignored.</param>
+    /// <returns>No rules.</returns>
+    Task<IReadOnlyList<LogKeepRule>> ILogKeepRules.ListAsync(CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<LogKeepRule>>([]);
+
+    /// <summary>Always fails: there is no database to keep the rules in.</summary>
+    /// <param name="rules">Ignored.</param>
+    /// <param name="cancellationToken">Ignored.</param>
+    /// <returns>Never completes successfully.</returns>
+    /// <exception cref="InvalidOperationException">Always.</exception>
+    public Task SaveAsync(IReadOnlyList<LogKeepRule> rules, CancellationToken cancellationToken) =>
         throw new InvalidOperationException(StorageHealthCheck.NotConfiguredMessage);
 }

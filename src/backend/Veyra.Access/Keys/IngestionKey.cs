@@ -1,3 +1,5 @@
+using Veyra.Core.Telemetry;
+
 namespace Veyra.Access.Keys;
 
 /// <summary>
@@ -14,6 +16,7 @@ namespace Veyra.Access.Keys;
 /// <param name="ExpiresAt">When the key stops working by itself, or <see langword="null"/> for never.</param>
 /// <param name="RevokedAt">When the key was revoked, or <see langword="null"/> while it is active.</param>
 /// <param name="LastUsedAt">When a sender last presented the key, or <see langword="null"/> if never.</param>
+/// <param name="MinimumLevel">Lines below it are dropped as they arrive (ADR 0060 section 7); null keeps all.</param>
 internal sealed record IngestionKey(
     Guid Id,
     string Name,
@@ -23,7 +26,8 @@ internal sealed record IngestionKey(
     DateTimeOffset CreatedAt,
     DateTimeOffset? ExpiresAt,
     DateTimeOffset? RevokedAt,
-    DateTimeOffset? LastUsedAt)
+    DateTimeOffset? LastUsedAt,
+    LogSeverity? MinimumLevel = null)
 {
     /// <summary>
     /// Whether the key may be used at the given time: not revoked and not expired.

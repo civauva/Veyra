@@ -8,6 +8,7 @@ import { AgentsPanel } from "../../../settings/AgentsPanel";
 import { ClearTelemetry } from "../../../settings/ClearTelemetry";
 import { BrowserApps } from "../../../settings/BrowserApps";
 import { CodeSources } from "../../../settings/CodeSources";
+import { LogKeeping } from "../../../settings/LogKeeping";
 import { LogProperties } from "../../../settings/LogProperties";
 import { TopologySettings } from "../../../settings/TopologySettings";
 import { DatabaseMonitoring } from "../../../settings/DatabaseMonitoring";
@@ -229,7 +230,12 @@ function SectionBody({ editor }: { editor: SettingsEditor }) {
   }
 
   if (plain && section === "Logs") {
-    return <LogProperties />;
+    return (
+      <>
+        <LogProperties />
+        <LogKeeping />
+      </>
+    );
   }
 
   if (plain && section === "Code") {

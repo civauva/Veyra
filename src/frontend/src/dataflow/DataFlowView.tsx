@@ -554,6 +554,14 @@ function QueueBox({ queue, carry, receiving }: { queue: DataFlowQueue; carry: Ca
         ) : (
           `${formatRate(queue.inPerSecond)} in`
         )}
+        {(queue.ruleDroppedLastHour ?? 0) > 0 && (
+          <>
+            {" · "}
+            <Link className="df-box-link" to={carry("/settings?section=Logs#log-keeping")}>
+              {shortRecords(queue.ruleDroppedLastHour ?? 0)} dropped by rules
+            </Link>
+          </>
+        )}
       </p>
     </div>
   );

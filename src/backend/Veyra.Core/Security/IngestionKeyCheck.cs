@@ -1,3 +1,5 @@
+using Veyra.Core.Telemetry;
+
 namespace Veyra.Core.Security;
 
 /// <summary>
@@ -19,4 +21,10 @@ public sealed record IngestionKeyCheck(bool IsValid, Guid? KeyId, IReadOnlyList<
     /// the Data flow screen counts them as a browser app's (ADR 0045).
     /// </summary>
     public bool FromBrowser { get; init; }
+
+    /// <summary>
+    /// The level below which the key's log lines are dropped as they arrive, before any drop rule (ADR 0060 section
+    /// 7); <see langword="null"/> keeps every level.
+    /// </summary>
+    public LogSeverity? MinimumLevel { get; init; }
 }

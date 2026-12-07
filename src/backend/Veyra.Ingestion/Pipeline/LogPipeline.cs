@@ -7,6 +7,7 @@ using Veyra.Core.Telemetry;
 using Veyra.Core.Uptime;
 using Veyra.Ingestion.Activity;
 using Veyra.Ingestion.Flow;
+using Veyra.Ingestion.Keeping;
 using Veyra.Ingestion.Otlp;
 
 namespace Veyra.Ingestion.Pipeline;
@@ -26,6 +27,10 @@ namespace Veyra.Ingestion.Pipeline;
 /// <param name="serviceEvents">
 /// Takes the Service Control Manager events of the Windows service checks; without the Uptime module they are dropped.
 /// </param>
+/// <param name="dropRules">
+/// The drop rules (ADR 0060 section 7): log lines below the key's minimum level, then lines a rule matches, are dropped
+/// before the queue and counted in the data flow. Without them only the key's minimum level drops lines.
+/// </param>
 internal sealed class LogPipeline(
     LogQueue queue,
     ActivityQueue activity,
@@ -33,7 +38,8 @@ internal sealed class LogPipeline(
     IAgentProbeReports probes,
     TimeProvider clock,
     IngestionFlow? flow = null,
-    IServiceEventReports? serviceEvents = null)
+    IServiceEventReports? serviceEvents = null,
+    LogDropRuleStore? dropRules = null)
 {
     /// <summary>
     /// Accepts the records of one request from a sender whose key was already checked.
@@ -110,6 +116,8 @@ internal sealed class LogPipeline(
             }
         }
 
+        logs = Drop(logs, key);
+
         // A probe's answer comes alone in its request, from its own pipeline. Should the probes' queue be full, the
         // sender retries; an answer that arrives twice finds its probe already finished.
         foreach (var answer in answers)
@@ -150,6 +158,69 @@ internal sealed class LogPipeline(
         }
 
         return new IngestResult(accepted.Count, records.Count - accepted.Count, reason, QueueFull: false);
+    }
+
+    /// <summary>
+    /// Drops the log lines below the key's minimum level, then those a drop rule matches, and counts each by its rule
+    /// (ADR 0060 section 7). Lines without a level are kept: the minimum compares levels a sender set. A dropped line
+    /// is never queued, so it costs less than a stored one.
+    /// </summary>
+    private List<LogRecord> Drop(List<LogRecord> logs, IngestionKeyCheck key)
+    {
+        var filter = dropRules?.Filter ?? LogDropFilter.None;
+        var minimum = key.MinimumLevel;
+
+        if (logs.Count == 0 || (minimum is null && filter.IsEmpty))
+        {
+            return logs;
+        }
+
+        var kept = new List<LogRecord>(logs.Count);
+        // By rule; the empty ID stands for the key's minimum level.
+        Dictionary<Guid, List<LogRecord>>? dropped = null;
+
+        foreach (var record in logs)
+        {
+            var rule = Guid.Empty;
+            var drop = false;
+
+            if (minimum is { } level && record.Severity != LogSeverity.Unspecified && record.Severity < level)
+            {
+                drop = true;
+            }
+            else if (filter.Match(record) is { } matched)
+            {
+                rule = matched;
+                drop = true;
+            }
+
+            if (!drop)
+            {
+                kept.Add(record);
+
+                continue;
+            }
+
+            dropped ??= [];
+
+            if (!dropped.TryGetValue(rule, out var lines))
+            {
+                lines = [];
+                dropped[rule] = lines;
+            }
+
+            lines.Add(record);
+        }
+
+        if (dropped is not null)
+        {
+            foreach (var (rule, lines) in dropped)
+            {
+                flow?.DroppedByRule(key, rule == Guid.Empty ? null : rule, lines.Count);
+            }
+        }
+
+        return kept;
     }
 
     private static (string, string?, IReadOnlyDictionary<string, string>) Origin(LogRecord record) =>

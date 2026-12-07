@@ -886,3 +886,16 @@
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
+
+/* Settings → Logs: the drop and keep rules below the indexed properties (ADR 0060, section 7). */
+.log-keeping-part {
+  display: grid;
+  gap: 10px;
+  margin-top: 24px;
+}
+
+.log-rule code {
+  font-family: var(--mono);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}

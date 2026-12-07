@@ -162,6 +162,9 @@ see everything.
 | `DELETE /api/v1/log-properties?name=` | Admin | Unpins a property; its indexes are dropped, and Veyra builds them again only once queries ask for it |
 | `POST /api/v1/log-properties/forbidden` | Admin | Forbids a property: `{"name": "user.email"}`; its indexes are dropped and never built again; `409` when forbidden already |
 | `DELETE /api/v1/log-properties/forbidden?name=` | Admin | Allows a forbidden property again |
+| `GET /api/v1/log-keeping` | Admin | The drop rules (`id`, `query`, `enabled`, `droppedLastHour`) and the keep rules (`id`, `query`, `days`), in order; `droppedBelowLevelLastHour`; `retentionDays`; `dailyBytes`; the limits (50 drop rules, 20 keep rules, 15 to 400 days) |
+| `PUT /api/v1/log-keeping/drop` | Admin | Replaces the drop rules, in order: `[{"id": null, "query": "service:health-check", "enabled": true}]`; a rule without an id is new; `400` with what is wrong when a rule does not parse or there are more than 50 |
+| `PUT /api/v1/log-keeping/keep` | Admin | Replaces the keep rules, in order: `[{"id": null, "query": "level>=error", "days": 90}]`; `400` when a rule does not parse, keeps lines outside 15 to 400 days, or there are more than 20 |
 | `GET /api/v1/live` | Viewer | Events per second and a refresh tick, as server-sent events |
 | `GET /api/v1/search` | Viewer | Services, hosts, databases, operations, and log records that match a text |
 | `GET /api/v1/traces` | Viewer | Lists traces by their root spans, newest or worst first, a page at a time |
@@ -276,6 +279,7 @@ see everything.
 | `GET /api/v1/ingestion-keys` | Admin | Lists ingestion keys, without secrets |
 | `POST /api/v1/ingestion-keys` | Admin | Creates a key; the response holds the secret once |
 | `DELETE /api/v1/ingestion-keys/{id}` | Admin | Revokes a key |
+| `PUT /api/v1/ingestion-keys/{id}/minimum-level` | Admin | Sets the lowest log level the key keeps: `{"level": "Warning"}`, or `null` for all; lower lines are dropped as they arrive, lines without a level kept; `404` for an unknown or revoked key |
 | `GET /api/v1/browser-apps` | Admin | Browser apps with their sites, limits, and last hour, without keys (ADR 0038) |
 | `POST /api/v1/browser-apps` | Admin | Adds a browser app; the response holds its send key once |
 | `PUT /api/v1/browser-apps/{id}` | Admin | Changes a browser app; its key stays |
@@ -1225,7 +1229,8 @@ It covers every environment, so a person who does not see every environment is a
 - `receiver`: `endpoints` (the OTLP ports, or `null`) and `keysRefusedLastHour`.
 - `queues`: `logs`, `metrics`, `traces`, each with `queued`, `capacity`, `ratio`, `inPerSecond`, `outPerSecond`,
   `droppedLastHour`, and `state`: `caution` from 80 % full or a drop in the last hour, `warning` from 95 % or a
-  drop in the last minute.
+  drop in the last minute; and `ruleDroppedLastHour`, the lines drop rules and keys' lowest levels removed before
+  the queue, which never make it caution (ADR 0060, section 7).
 - `writers`: `count` and `maxBatch`.
 - `storage`: `database` and its `usedBytes` (read at most once a minute), and `stores` for logs, metrics, and
   traces with `usedBytes`, `retentionDays`, and `detail`.

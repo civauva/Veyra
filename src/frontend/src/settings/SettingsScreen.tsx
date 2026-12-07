@@ -12,6 +12,7 @@ import { DigestPreview } from "./DigestPreview";
 import { SingleSignOnTest } from "./SingleSignOnTest";
 import { BrowserApps } from "./BrowserApps";
 import { CodeSources } from "./CodeSources";
+import { LogKeeping } from "./LogKeeping";
 import { LogProperties } from "./LogProperties";
 import { TopologySettings } from "./TopologySettings";
 import { DatabaseMonitoring } from "./DatabaseMonitoring";
@@ -204,7 +205,10 @@ export function SettingsScreen() {
             ) : section === "Browser" && !query ? (
               <BrowserApps />
             ) : section === "Logs" && !query ? (
-              <LogProperties />
+              <>
+                <LogProperties />
+                <LogKeeping />
+              </>
             ) : section === "Code" && !query ? (
               <CodeSources />
             ) : section === "Topology" && !query ? (

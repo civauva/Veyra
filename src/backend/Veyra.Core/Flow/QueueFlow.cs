@@ -25,4 +25,11 @@ public sealed record QueueFlow(
     long DroppedLastHour,
     long BatchesLastMinute,
     long StoredLastMinute,
-    double? WriteSeconds);
+    double? WriteSeconds)
+{
+    /// <summary>
+    /// Log lines a drop rule or a key's minimum level dropped before the queue in the last hour (ADR 0060 section 7);
+    /// zero for spans and points.
+    /// </summary>
+    public long RuleDroppedLastHour { get; init; }
+}

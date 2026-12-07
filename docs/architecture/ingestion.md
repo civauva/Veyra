@@ -154,6 +154,13 @@ Veyra answers success once records are queued, before they are written. That kee
 - **Audit records.** Log records whose `event.name` starts with `Veyra:Ingestion:AuditPrefix` (`audit.`) go to a
   queue of their own and only to the audit trail (ADR 0041). Its writer chains them at once and, on a stop, writes
   what is queued first, so only a crash in that moment loses them.
+- **Dropped by rule (ADR 0060, section 7).** Before a batch of log lines is queued, lines below their ingestion
+  key's lowest level are removed (lines without a level are kept), then lines an Admin's drop rule matches, on
+  Settings → Logs. The sender is not told: they count as accepted. Rules are read from `ingestion.drop_rule` at
+  start, at once when saved, and every 5 minutes; each is compiled once, so a line costs one match per rule that is
+  on, with its words split once for all rules that need them. Matching 200,000 lines against 20 rules took about
+  1.3 µs a line, and against 50 about 1.6 µs, on one core of a developer machine. Data flow counts the dropped lines
+  in memory per rule and key over the last hour.
 - **Not lost: wrong clocks.** Records with a timestamp far in the past or future land in the default partition and
   are kept and searchable.
 
@@ -205,6 +212,16 @@ Veyra answers success once records are queued, before they are written. That kee
 - **Retention.** Every hour, daily partitions older than `LogRetentionDays` (14) are dropped, and old rows are deleted
   from the default partition. With `MaxLogStorageGigabytes` set, the oldest days are also dropped while log storage
   is over that budget, never today.
+- **Keep rules (ADR 0060, section 7).** Before a day's partition is dropped, for its age or for the budget, the
+  lines a keep rule matches are copied into `storage.log_record_kept` with `keep_until`, the day plus the days of the
+  first rule they match, and their hour counts into `storage.log_kept_count_hour`. The copy reads the day by id in
+  batches of 50,000 with a pause between them, notes each batch in `storage.log_keep_copy`, so a copy that stopped
+  resumes without copying a line twice, and runs as one statement per batch. Both tables are partitioned by the month
+  of `keep_until`; a month is dropped whole once every day of it has passed, so no kept line is ever deleted. A
+  search, count, or histogram whose range starts before the normal retention also reads the kept lines, by the same
+  indexes, leaving out a day still being copied, whose lines are read from its partition; other reads do not. Over
+  `MaxLogStorageGigabytes`, kept lines count: the oldest normal days go first, then the kept month that would go
+  first anyway. See `V0026__log_keep_rules.sql`.
 - **Log storage.** The space logs take, which the Overview, the data flow, and the digest show, is measured from the
   daily partitions once a minute and shared by every caller (VEY-176); the budget and the retention come from the
   settings each time. Retention removing days measures anew.

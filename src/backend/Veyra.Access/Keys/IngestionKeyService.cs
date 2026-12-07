@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Veyra.Core.Telemetry;
 
 namespace Veyra.Access.Keys;
 
@@ -89,6 +90,36 @@ internal sealed partial class IngestionKeyService(
 
         return revoked;
     }
+
+    /// <summary>
+    /// Sets the level below which a key's lines are dropped as they arrive, first of all (ADR 0060 section 7). Senders
+    /// using the key get it once the validator's cache has expired, within a minute by default.
+    /// </summary>
+    /// <param name="id">The key's ID.</param>
+    /// <param name="level">The minimum level; null keeps every level.</param>
+    /// <param name="changedBy">The administrator who changed it.</param>
+    /// <param name="cancellationToken">Cancels the change.</param>
+    /// <returns>Whether a key that is not revoked was changed.</returns>
+    public async Task<bool> SetMinimumLevelAsync(
+        Guid id,
+        LogSeverity? level,
+        Guid changedBy,
+        CancellationToken cancellationToken)
+    {
+        var changed = await store.SetMinimumLevelAsync(id, level, cancellationToken);
+
+        if (changed)
+        {
+            LogMinimumLevelSet(id, level, changedBy);
+        }
+
+        return changed;
+    }
+
+    [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "Ingestion key {KeyId} keeps lines at {MinimumLevel} and above, set by user {UserId}")]
+    private partial void LogMinimumLevelSet(Guid keyId, LogSeverity? minimumLevel, Guid userId);
 
     [LoggerMessage(
         Level = LogLevel.Warning,
