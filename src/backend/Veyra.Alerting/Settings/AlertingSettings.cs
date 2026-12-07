@@ -69,6 +69,7 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
         _prefix + "Notifications:BatchSize",
         _prefix + "Incidents:GroupingMinutes",
         _prefix + "Incidents:QuietMinutes",
+        _prefix + "MaxLogRules",
         _prefix + "NPlusOne:Calls",
         _prefix + "NPlusOne:Findings",
         _prefix + "Digest:Alerts",
@@ -573,6 +574,15 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
                 "Resolved alerts older than this are deleted.",
                 _defaults.HistoryDays,
                 "days") with { Effect = SettingEffect.DeletesData, Maximum = 3650 },
+            Whole(
+                SettingSection.Rules,
+                "MaxLogRules",
+                "Checking",
+                "Rules on log queries, at most",
+                "Each rule on a log query is matched against every line as it is written, so their number is bound. "
+                + "A new rule past it is refused.",
+                _defaults.MaxLogRules,
+                "rules") with { Maximum = 1000 },
 
             Whole(
                 SettingSection.Rules,

@@ -14,6 +14,7 @@ using Veyra.Alerting.Ignores;
 using Veyra.Alerting.Incidents;
 using Veyra.Alerting.Issues;
 using Veyra.Alerting.Jobs;
+using Veyra.Alerting.LogRules;
 using Veyra.Alerting.MetricRules;
 using Veyra.Alerting.Notifications;
 using Veyra.Alerting.NPlusOne;
@@ -125,6 +126,12 @@ public static class AlertingServiceCollectionExtensions
         services.AddSingleton<IAdviceCounts>(provider => provider.GetRequiredService<AdviceReader>());
         services.AddSingleton<IssueAlertEvaluator>();
         services.AddSingleton<JobFailedEvaluator>();
+
+        // Alert rules on log queries (VEY-196, ADR 0060 section 5): counted by the log writer, checked from the counts.
+        services.AddSingleton<LogRuleStore>();
+        services.AddSingleton<LogRuleBook>();
+        services.AddSingleton<LogRuleEvaluator>();
+        services.AddSingleton<LogRuleService>();
         services.AddSingleton<AlertRuleRun>();
         services.AddSingleton<AlertDetailsBuilder>();
         services.AddHostedService<AlertEvaluation>();
@@ -219,6 +226,10 @@ public static class AlertingServiceCollectionExtensions
         services.AddTransient(provider => new AlertIgnoresController(
             provider.GetRequiredService<AlertIgnores>(),
             provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ICallerAccess>()));
+        services.AddTransient(provider => new LogRulesController(
+            provider.GetRequiredService<LogRuleService>(),
+            provider.GetRequiredService<AlertStore>(),
             provider.GetRequiredService<ICallerAccess>()));
         services.AddTransient(provider => new NotificationChannelsController(
             provider.GetRequiredService<ChannelService>(),

@@ -170,6 +170,16 @@ threshold does not open and close an alert every 30 seconds.
   Their settings live under `Veyra:Alerting:Catalog:{Setting}` (`Enabled`, `Warning`, `Critical`, and `HoldMinutes`
   for a rule with a hold), and screens word their alerts from `GET /api/v1/alerts/catalog`. The first are
   `db-head-blocker`, `db-open-transaction`, and `db-tempdb-session`, from the live view.
+- **Rules on your own log queries (ADR 0060 section 5).** Editors write rules such as "warning when more than 5
+  lines match `service:billing AND level>=error` in 5 minutes", or "when fewer than 1 line matches `"Import
+  finished"` in 60 minutes", from Explore's **Alert on this** or **New rule** under **Your rules** on the Alerts
+  screen (Advanced). Each says what its alert means and how to fix it in its author's words, raises one level, and is
+  on one service or host. They are matched as lines are written, in memory on the write path, and counted per minute
+  in `storage.log_rule_count_minute`; the evaluator checks them every 30 seconds from those counts alone, so a check
+  runs no query however many lines arrive. A rule's alert is named `log:<id>`; its page, `/alerts/log-rules/<id>`,
+  previews the last day of its query in windows of its length and where it would have fired, through the same
+  planner and budget as Explore. At most `MaxLogRules` (200) are kept. Every change is audited. See
+  `/api/v1/alerts/log-rules` in `docs/api/rest.md`.
 - **One alert per episode.** An alert keeps its identity and its opening time while its level rises and falls.
   It records the latest and the worst measurement, and when the worst was measured: the highest, or for days until
   full the fewest.
@@ -197,7 +207,8 @@ an alert's line (Needs attention on the Overview, the Alerts list, and the alert
 - **Ignore this line.** The rule on this target and this part, such as the disk `/boot` on `web-01`. It is offered
   when the alert is about a part.
 - **Ignore the rule on the target.** Every part of it, such as every disk of `web-01`.
-- **Turn the rule off everywhere.** For Admins: it opens the rule's switch on the Settings screen.
+- **Turn the rule off everywhere.** For Admins: it opens the rule's switch on the Settings screen. A rule on a log
+  query is switched off on its own page instead, by Editors (ADR 0060).
 
 An ignore lasts 1 hour, 1 day, 1 week, or until someone undoes it, which is the default. Ignores are kept in
 `alerting.alert_ignore`, one per line, and cover the target in every environment.
@@ -219,7 +230,9 @@ The Alerts screen (`/alerts`) shows the alerts of the last 30 or 90 days, newest
 some time in the period. A weather log draws one cell per day with the worst alert that opened that day and how
 many opened; alerts opened before the period count on its first day. The list can be narrowed to open or resolved
 alerts, to some rules, and to a service, host, or disk by name, and the filters stay in the address. The built-in
-rules stand beside it with their thresholds as this installation sets them, each leading to its rule page. Days are
+rules stand beside it with their thresholds as this installation sets them, each leading to its rule page. In the
+Advanced view, **Your rules** lists the rules on log queries, each with its condition, level, and whether its alert is
+open, and Editors start a new one there. Days are
 the viewer's days: they start at midnight in the zone the person sees times in (VEY-22).
 
 A day of the weather log, and a bar of Console's alerts per day, opens that day's slice (ADR 0058): the address
@@ -712,6 +725,7 @@ SMTP server (`VEYRA_PUBLIC_URL`, `VEYRA_SMTP_*` in `deploy/.env`) as first value
 | `Veyra:Alerting:Catalog:{Setting}` | the catalog's | A catalog rule's `Enabled`, `Warning`, `Critical`, and `HoldMinutes`; `Warning` opens a warning, `Critical` a critical alert (ADR 0020) |
 | `Veyra:Alerting:Incidents:GroupingMinutes` | `15` | How close together related alerts must open to share an incident |
 | `Veyra:Alerting:Incidents:QuietMinutes` | `5` | How long an incident stays quiet after its last alert before it resolves; 0 to 60 |
+| `Veyra:Alerting:MaxLogRules` | `200` | The most rules on log queries Veyra keeps, from 1 to 1000; a new rule past it is refused |
 | `Veyra:Alerting:Runbooks:{rule}` | empty | The installation's runbook for a rule, such as `Runbooks:disk-space`; an http or https address |
 | `Veyra:Alerting:Notifications:DispatchInterval` | `00:00:05` | How often the dispatcher looks for messages |
 | `Veyra:Alerting:Notifications:BatchSize` | `10` | The most messages one dispatcher run sends |

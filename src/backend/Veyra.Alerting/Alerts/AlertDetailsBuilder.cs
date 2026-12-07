@@ -1,9 +1,11 @@
 using Microsoft.Extensions.Options;
 using Veyra.Alerting.Api;
 using Veyra.Alerting.Catalog;
+using Veyra.Alerting.LogRules;
 using Veyra.Alerting.Notifications;
 using Veyra.Core.Alerts;
 using Veyra.Core.Jobs;
+using Veyra.Core.LogRules;
 using Veyra.Core.Metrics.Health;
 using Veyra.Core.Telemetry;
 
@@ -20,13 +22,17 @@ namespace Veyra.Alerting.Alerts;
 /// <param name="metrics">The disk and latency figures, for the metric rules.</param>
 /// <param name="options">The Alerting settings with the rules' thresholds.</param>
 /// <param name="clock">The current time, which ends the chart of an open alert.</param>
+/// <param name="logRules">The rules on log queries, for their alerts' details; none in other tests.</param>
+/// <param name="ruleCounts">The lines each rule on a log query matched per minute.</param>
 internal sealed class AlertDetailsBuilder(
     AlertStore alerts,
     DeliveryStore deliveries,
     ILogSearch logs,
     IMetricHealth metrics,
     IOptionsMonitor<AlertingOptions> options,
-    TimeProvider clock)
+    TimeProvider clock,
+    LogRuleStore? logRules = null,
+    ILogRuleCounts? ruleCounts = null)
 {
     /// <summary>How many error messages the details show.</summary>
     public const int TopErrorCount = 5;
@@ -100,6 +106,16 @@ internal sealed class AlertDetailsBuilder(
         var sent = await deliveries.ListForAlertAsync(id, viewer, cancellationToken);
         var peakAt = await alerts.GetPeakAtAsync(id, cancellationToken);
         var incident = await alerts.GetIncidentOfAsync(id, cancellationToken);
+        var logRule = LogRuleIds.TryParse(alert.Rule, out var logRuleId) && logRules is not null
+            ? await logRules.FindAsync(logRuleId, cancellationToken)
+            : null;
+
+        // Read now, so the thresholds below are the rule's as it is.
+        if (logRule is not null)
+        {
+            LogRuleTitles.Remember(logRule);
+        }
+
         var rules = RuleSettings.For(alert.Rule, options.CurrentValue);
         var worst = events.Select(e => e.Severity).Append(alert.Severity).Max();
 
@@ -109,6 +125,7 @@ internal sealed class AlertDetailsBuilder(
         LatencyDetailsResponse? latency = null;
         IReadOnlyList<ServerErrorResponse>? serverErrors = null;
         MemoryDetailsResponse? memory = null;
+        LogRuleDetailsResponse? logDetails = null;
 
         switch (alert.Rule)
         {
@@ -176,6 +193,14 @@ internal sealed class AlertDetailsBuilder(
             case AlertRules.ContainerRestarts or AlertRules.ContainerMemory:
                 // The host screen lists its containers with their memory and restarts; the details link to it.
                 break;
+            case var rule when LogRuleIds.IsLogRule(rule):
+                // The lines its rule matched; a deleted rule's alert keeps only its facts.
+                if (logRule is not null && ruleCounts is not null)
+                {
+                    logDetails = await LogRuleAsync(alert, logRule, ruleCounts, window, now, cancellationToken);
+                }
+
+                break;
             case var rule when RuleCatalog.Find(rule) is not null:
                 // Catalog rules judge database servers too; their screens show the figures (ADR 0020).
                 break;
@@ -230,7 +255,8 @@ internal sealed class AlertDetailsBuilder(
             IncidentId: incident?.Id,
             IncidentKey: incident is { } member ? IncidentState.KeyOf(member.Number) : null,
             Memory: memory,
-            JobId: alert.Rule == AlertRules.JobFailed ? JobIdOf(alert) : null);
+            JobId: alert.Rule == AlertRules.JobFailed ? JobIdOf(alert) : null,
+            LogRule: logDetails);
     }
 
     // A failed job's alert names the service that runs it and the job (ADR 0059): the key of its runs, so the ID is
@@ -303,6 +329,53 @@ internal sealed class AlertDetailsBuilder(
             end,
             chart.Points,
             during.Routes);
+    }
+
+    // The lines a log rule matched per bucket, and over its window ending at each bucket, as the rule counted them.
+    private static async Task<LogRuleDetailsResponse> LogRuleAsync(
+        AlertState alert,
+        LogRule rule,
+        ILogRuleCounts counts,
+        AlertWindow? window,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var (from, end) = Span(alert, window, now, _before, _after);
+        var bucket = BucketFor(end - from);
+        var start = Floor(from, bucket);
+        var lines = (await counts.MinutesAsync(rule.Id, start - alert.Window, end, cancellationToken))
+            .ToDictionary(minute => minute.Minute, minute => minute.Lines);
+        var points = new List<LogRulePointResponse>();
+
+        for (var at = start + bucket; at - bucket < end; at += bucket)
+        {
+            points.Add(new LogRulePointResponse(at, Sum(lines, at - bucket, at), Sum(lines, at - alert.Window, at)));
+        }
+
+        return new LogRuleDetailsResponse(
+            rule.Id,
+            rule.Name,
+            rule.Query,
+            rule.Comparison == LogRuleComparison.Below ? "below" : "above",
+            rule.Meaning,
+            rule.Fix,
+            (int)bucket.TotalSeconds,
+            start,
+            end,
+            points);
+    }
+
+    // The lines counted in the whole minutes from one time up to another.
+    private static long Sum(Dictionary<DateTimeOffset, long> lines, DateTimeOffset from, DateTimeOffset to)
+    {
+        var sum = 0L;
+
+        for (var minute = from; minute < to; minute = minute.AddMinutes(1))
+        {
+            sum += lines.GetValueOrDefault(minute);
+        }
+
+        return sum;
     }
 
     private async Task<AlertSeriesResponse> SeriesAsync(

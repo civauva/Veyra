@@ -2,9 +2,11 @@ using Veyra.Alerting.AgentLoss;
 using Veyra.Alerting.Catalog;
 using Veyra.Alerting.Issues;
 using Veyra.Alerting.Jobs;
+using Veyra.Alerting.LogRules;
 using Veyra.Alerting.MetricRules;
 using Veyra.Alerting.NPlusOne;
 using Veyra.Alerting.Uptime;
+using Veyra.Core.Alerts;
 
 namespace Veyra.Alerting.Alerts;
 
@@ -132,6 +134,14 @@ internal sealed record RuleSettings(double? Advice, double? Warning, double? Cri
                 settings.DatabaseWraparound.ClearRatio,
                 DatabaseWraparoundRule.Window),
             _ when RuleCatalog.Find(rule) is { } catalog => Catalog(catalog, settings),
+
+            // A rule on a log query raises its one level at its own count (ADR 0060), and clears below it.
+            _ when LogRuleTitles.Find(rule) is { } log => new(
+                log.Severity == AlertSeverity.Advice ? log.Threshold : null,
+                log.Severity == AlertSeverity.Warning ? log.Threshold : null,
+                log.Severity == AlertSeverity.Critical ? log.Threshold : null,
+                log.Threshold,
+                log.Window),
             _ => new(
                 null,
                 settings.ErrorRate.WarningRatio,

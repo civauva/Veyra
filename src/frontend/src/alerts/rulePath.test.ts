@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { alertFixPath, rulePath } from "./rulePath";
+import { alertFixPath, newLogRulePath, rulePath } from "./rulePath";
 
 describe("rulePath", () => {
   it("rulePath_NoSubject_IsTheRuleAlone", () => {
@@ -15,5 +15,25 @@ describe("rulePath", () => {
 
   it("alertFixPath_Alert_OpensAtTheFix", () => {
     expect(alertFixPath("a1")).toBe("/alerts/a1#fix");
+  });
+});
+
+describe("newLogRulePath", () => {
+  it("newLogRulePath_QueryAndEnvironment_StartsTheEditorWithBoth", () => {
+    expect(newLogRulePath(" level:error service:billing ", "production")).toBe(
+      "/alerts/log-rules/new?q=level%3Aerror+service%3Abilling&environment=production",
+    );
+  });
+
+  it("newLogRulePath_EveryEnvironment_LeavesTheEnvironmentOut", () => {
+    expect(newLogRulePath("level:error", null)).toBe("/alerts/log-rules/new?q=level%3Aerror");
+  });
+});
+
+describe("rulePath for a rule on a log query", () => {
+  it("rulePath_LogRule_IsTheRulesOwnPage", () => {
+    expect(rulePath("log:0b6a2c1e-8f1d-4c3a-9a77-2d5d7f8e9a10")).toBe(
+      "/alerts/log-rules/0b6a2c1e-8f1d-4c3a-9a77-2d5d7f8e9a10",
+    );
   });
 });

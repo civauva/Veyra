@@ -12,7 +12,7 @@ interface RuleIconProps {
  * A small line drawing for each built-in rule, beside its name: a log page for error rate, a stopwatch for latency, a
  * disk for disk space, a disk with a rising line for disk filling, a box for each container rule, and a database with
  * a mark of its own for each database rule, an agent's box sending with a cross for an agent losing telemetry, and a
- * clock with a cross for a failed job.
+ * clock with a cross for a failed job, and a page under a magnifier for a rule on a log query.
  * Decorative; the name beside it says the rule.
  */
 export function RuleIcon({ rule, size }: RuleIconProps) {
@@ -74,6 +74,13 @@ export function RuleIcon({ rule, size }: RuleIconProps) {
       )}
       {rule === "db-backup-age" && <path d="M14.5 17a3.5 3.5 0 1 0 1-2.5 M14.5 13.5v1.5h1.5" />}
       {rule === "db-agent-job" && <path d="M15 15l5 5 M20 15l-5 5" />}
+      {rule.startsWith("log:") && (
+        <>
+          <path d="M5 4h10v16H5z M8 8h4 M8 11h3" />
+          <circle cx="15.5" cy="14.5" r="3.5" />
+          <path d="M18 17l3 3" />
+        </>
+      )}
       {rule === "job-failed" && (
         <>
           <circle cx="10" cy="10" r="6" />

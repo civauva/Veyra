@@ -32,6 +32,12 @@ public sealed class AlertingOptions
     /// </summary>
     public int HistoryDays { get; set; } = 90;
 
+    /// <summary>
+    /// The most alert rules on log queries Veyra keeps (ADR 0060 section 5). Each is matched against every line written,
+    /// so the bound keeps the write path's cost known. Defaults to 200.
+    /// </summary>
+    public int MaxLogRules { get; set; } = 200;
+
     /// <summary>The built-in error-rate rule, bound from <c>Veyra:Alerting:ErrorRate</c>.</summary>
     public ErrorRateOptions ErrorRate { get; set; } = new();
 

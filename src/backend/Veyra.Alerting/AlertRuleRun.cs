@@ -6,6 +6,7 @@ using Veyra.Alerting.ErrorRates;
 using Veyra.Alerting.Ignores;
 using Veyra.Alerting.Issues;
 using Veyra.Alerting.Jobs;
+using Veyra.Alerting.LogRules;
 using Veyra.Alerting.MetricRules;
 using Veyra.Alerting.NPlusOne;
 using Veyra.Alerting.Uptime;
@@ -31,6 +32,7 @@ namespace Veyra.Alerting;
 /// The stored findings of the Advice list (ADR 0067), whose gone ones are dropped after 90 days; none in tests of the
 /// rules.
 /// </param>
+/// <param name="logRules">The rules on log queries (ADR 0060); none in tests of the other rules.</param>
 internal sealed class AlertRuleRun(
     AlertStore store,
     ErrorRateEvaluator errorRates,
@@ -43,7 +45,8 @@ internal sealed class AlertRuleRun(
     IssueAlertEvaluator? newIssues = null,
     UptimeEvaluator? uptime = null,
     JobFailedEvaluator? jobFailed = null,
-    FindingStore? findings = null)
+    FindingStore? findings = null,
+    LogRuleEvaluator? logRules = null)
 {
     /// <summary>Runs every rule once.</summary>
     /// <remarks>
@@ -94,6 +97,11 @@ internal sealed class AlertRuleRun(
         if (jobFailed is not null)
         {
             await jobFailed.EvaluateAsync(cancellationToken);
+        }
+
+        if (logRules is not null)
+        {
+            await logRules.EvaluateAsync(cancellationToken);
         }
     }
 }

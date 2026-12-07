@@ -30,7 +30,7 @@ internal sealed class StorageSettings(
     [
         new(
             "logs",
-            ["log_record", "log_count_minute", "log_count_hour", "log_property_hour"],
+            ["log_record", "log_count_minute", "log_count_hour", "log_property_hour", "log_rule_count_minute"],
             "LogRetentionDays",
             "MaxLogStorageGigabytes"),
         new("metrics", MetricPartitions.Tables, "MetricRetentionDays", null),

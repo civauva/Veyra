@@ -8,6 +8,14 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+### Added
+
+- **Alerts on your own log queries.** In Explore, **Alert on this** turns a query into an alert rule: warn or page
+  when more or fewer than a number of lines match in a window, on a service or host, in your own words for what it
+  means and how to fix it. The rule's page previews the last day and where it would have fired; its alerts chart the
+  lines against the rule and lead to them. Rules are counted as lines arrive, so checking them costs no query.
+  Editors manage them under **Your rules** on the Alerts screen (Advanced); Admins set how many are kept.
+
 ## [0.6.3] - 2026-12-07
 
 Fewer alert messages, each to the people it is for, and one Advice list of what could be better.

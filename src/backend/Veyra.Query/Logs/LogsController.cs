@@ -484,6 +484,116 @@ public sealed class LogsController : ControllerBase
     }
 
     /// <summary>
+    /// Previews an alert rule on a log query (ADR 0060 section 5): counts the lines the query matched in the last 24
+    /// hours, window by window, and says how often the rule would have alerted.
+    /// </summary>
+    /// <remarks>
+    /// Goes through the planner and its budget as every count does, with the person's own access (ADR 0047), so a
+    /// query too broad to count is refused here, before it is saved, rather than slowing the write path later.
+    /// </remarks>
+    /// <param name="q">The rule's query.</param>
+    /// <param name="environment">The only environment whose lines count; leave it out for every one.</param>
+    /// <param name="window">The rule's window, 1 to 60 minutes. Defaults to 5.</param>
+    /// <param name="comparison"><c>above</c> or <c>below</c>; leave it out to count without a condition.</param>
+    /// <param name="threshold">The count the rule compares with: at least 0 above, at least 1 below.</param>
+    /// <param name="cancellationToken">Cancels the counting when the client goes away.</param>
+    /// <returns>The windows and the times the rule would have alerted.</returns>
+    /// <response code="200">The preview.</response>
+    /// <response code="400">A parameter is out of range, or the query is empty or does not parse.</response>
+    /// <response code="422">
+    /// The query's NOT, !=, comparisons, or wildcards would check more records than allowed; <c>hints</c> say how
+    /// to narrow it (ADR 0060).
+    /// </response>
+    [HttpGet("windows")]
+    [ProducesResponseType<LogWindowsResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<IActionResult> WindowsAsync(
+        [FromQuery] string? q,
+        [FromQuery] string? environment,
+        [FromQuery] int? window,
+        [FromQuery] string? comparison,
+        [FromQuery] long? threshold,
+        CancellationToken cancellationToken)
+    {
+        var minutes = window ?? 5;
+        var below = string.Equals(comparison, "below", StringComparison.Ordinal);
+        var problem = (q, minutes, comparison, threshold) switch
+        {
+            (null or "", _, _, _) => "Type the query whose lines the rule counts.",
+            (_, < 1 or > 60, _, _) => "The window is 1 to 60 minutes.",
+            (_, _, not (null or "above" or "below"), _) => "The comparison is above or below.",
+            (_, _, not null, null) => "Give the count the rule compares with.",
+            (_, _, _, < 0) => "The count is at least 0.",
+            _ when below && threshold < 1 => "A rule on too few lines compares with at least 1.",
+            _ => null,
+        };
+
+        if (problem is not null)
+        {
+            return Problem(title: problem, statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        // Whole minutes up to the end of the current one, as the rule counts them.
+        var length = TimeSpan.FromMinutes(minutes);
+        var now = _clock.GetUtcNow();
+        var to = new DateTimeOffset(now.UtcTicks - (now.UtcTicks % TimeSpan.TicksPerMinute), TimeSpan.Zero)
+            .AddMinutes(1);
+        var from = to - TimeSpan.FromDays(1);
+        var filters = new LogFilterParameters(
+            null,
+            null,
+            null,
+            null,
+            null,
+            string.IsNullOrWhiteSpace(environment) ? null : [environment],
+            null,
+            null,
+            null,
+            q);
+
+        if (TryBuildQuery(from, to, filters, out var query) is { } error)
+        {
+            return error;
+        }
+
+        if (await RefuseAsync(query!, LogQueryUse.Count, cancellationToken) is { } refused)
+        {
+            return refused;
+        }
+
+        var perMinute = (await _search.SummarizeAsync(query!, TimeSpan.FromMinutes(1), cancellationToken)).Buckets;
+        var windows = new List<LogWindowResponse>();
+
+        // Windows end at the end of the current minute; a part window before the first whole one is left out.
+        for (var end = perMinute.Count; end - minutes >= 0; end -= minutes)
+        {
+            var lines = 0L;
+
+            for (var index = end - minutes; index < end; index++)
+            {
+                lines += perMinute[index].Total;
+            }
+
+            var passes = comparison is not null && (below ? lines < threshold : lines > threshold);
+            windows.Add(new LogWindowResponse(perMinute[end - minutes].Start, lines, passes));
+        }
+
+        windows.Reverse();
+
+        var firings = windows.Where((item, index) => item.Passes && (index == 0 || !windows[index - 1].Passes)).Count();
+
+        return Ok(new LogWindowsResponse(
+            (int)length.TotalSeconds,
+            windows.Count > 0 ? windows[0].Start : to,
+            to,
+            windows,
+            windows.Sum(item => item.Lines),
+            windows.Count(item => item.Passes),
+            firings));
+    }
+
+    /// <summary>
     /// Splits the query of the log bar into its terms, each with its place in the text, so the chips can show and edit
     /// it without parsing it themselves (ADR 0024).
     /// </summary>

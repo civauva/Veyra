@@ -16,6 +16,7 @@ import {
   subjectLabel,
 } from "../../alerts/ruleWords";
 import { IgnoreMenu } from "../../alerts/IgnoreMenu";
+import { LogRulesCard } from "../../alerts/LogRulesCard";
 import { useAlertHistory } from "../../alerts/useAlertHistory";
 import type { AlertListItem, AlertQuery, AlertRule, AlertSummary } from "../../api/types";
 
@@ -222,6 +223,7 @@ export function ConsoleAlerts() {
         </section>
         {summary && advanced && <Rules summary={summary} />}
       </div>
+      {advanced && <LogRulesCard className="cn-card" />}
     </main>
   );
 }

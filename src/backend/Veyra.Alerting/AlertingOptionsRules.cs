@@ -20,6 +20,9 @@ public sealed class AlertingOptionsRules : OptionsRules<AlertingOptions>
         yield return (options.EvaluationInterval > TimeSpan.Zero, _prefix + "EvaluationInterval must be positive.");
         yield return (options.HistoryDays >= 1, _prefix + "HistoryDays must be at least 1.");
         yield return (
+            options.MaxLogRules is >= 1 and <= 1000,
+            _prefix + "MaxLogRules must be between 1 and 1000.");
+        yield return (
             string.IsNullOrWhiteSpace(options.PublicUrl)
                 || (Uri.TryCreate(options.PublicUrl, UriKind.Absolute, out var url)
                     && (url.Scheme == Uri.UriSchemeHttps || url.Scheme == Uri.UriSchemeHttp)),

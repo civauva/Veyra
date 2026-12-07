@@ -8,6 +8,7 @@ import { api } from "../../../api/client";
 import type { ExploreParse, LineInsight, LogEntry } from "../../../api/types";
 import type { ShellContext } from "../../../app/shellContext";
 import { windowOf, type TimeChoice } from "../../../app/time";
+import { SessionContext, type SessionValue } from "../../../session/SessionContext";
 import { durations, tracesPage } from "../../../traces/testTraces";
 import { expectNoDeadMarks } from "../../../ui/instruments";
 import { ConsoleExplore } from "./ConsoleExplore";
@@ -825,6 +826,37 @@ describe("Explore's coverage of the old Log explorer's drill-ins (ADR 0058)", ()
 
     expect(screen.getByRole("button", { name: "CSV, for a spreadsheet" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "NDJSON, one record a line" })).toBeInTheDocument();
+  });
+
+  it("ConsoleExplore_EditorOnLogs_OffersAnAlertOnTheQuery", async () => {
+    const editor = {
+      state: {
+        status: "signedIn",
+        session: { id: "1", email: "e@example.com", displayName: "Eve", role: "Editor", timeZone: "UTC", look: null },
+      },
+    } as unknown as SessionValue;
+    render(
+      <SessionContext value={editor}>
+        <MemoryRouter initialEntries={["/explore/logs?q=service%3Apayments%20level%3E%3Derror"]}>
+          <Routes>
+            <Route path="/explore/:signal" element={<ConsoleExplore />} />
+          </Routes>
+        </MemoryRouter>
+      </SessionContext>,
+    );
+
+    // A rule on the query starts from it (ADR 0060).
+    expect(await screen.findByRole("link", { name: "Alert on this" })).toHaveAttribute(
+      "href",
+      "/alerts/log-rules/new?q=service%3Apayments+level%3E%3Derror",
+    );
+  });
+
+  it("ConsoleExplore_ViewerOnLogs_OffersNoAlert", async () => {
+    renderAt("/explore/logs?q=service%3Apayments");
+
+    await screen.findByRole("button", { name: /^Export/ });
+    expect(screen.queryByRole("link", { name: "Alert on this" })).toBeNull();
   });
 
   it("ConsoleExplore_LiveOn_ReadsAgainOnItsIntervalAndKeepsTheQuery", async () => {

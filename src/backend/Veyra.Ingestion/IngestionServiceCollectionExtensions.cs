@@ -7,6 +7,7 @@ using Microsoft.Extensions.Options;
 using Veyra.Core;
 using Veyra.Core.Agents;
 using Veyra.Core.Flow;
+using Veyra.Core.LogRules;
 using Veyra.Core.Settings;
 using Veyra.Core.Telemetry;
 using Veyra.Ingestion.Browser;
@@ -64,6 +65,7 @@ public static class IngestionServiceCollectionExtensions
         services.AddSingleton<BrowserGate>();
 
         services.AddSingleton<LogQueue>();
+        services.AddSingleton<ILogRuleMatchers, LogRuleMatchers>();
         services.AddSingleton<ActivityQueue>();
         services.AddSingleton<AuditQueue>();
         services.AddHostedService<ActivityWriterService>();

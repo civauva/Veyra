@@ -61,6 +61,10 @@ namespace Veyra.Alerting.Api;
 /// For a failed traced job, the job's ID, as the Jobs list gives it, so the alert opens the job's own page (ADR 0059);
 /// otherwise <see langword="null"/>.
 /// </param>
+/// <param name="LogRule">
+/// For an alert on a log query, its rule and the lines it matched around the alert (ADR 0060); otherwise
+/// <see langword="null"/>.
+/// </param>
 public sealed record AlertDetailsResponse(
     Guid Id,
     string Rule,
@@ -93,7 +97,8 @@ public sealed record AlertDetailsResponse(
     Guid? IncidentId = null,
     string? IncidentKey = null,
     MemoryDetailsResponse? Memory = null,
-    string? JobId = null)
+    string? JobId = null,
+    LogRuleDetailsResponse? LogRule = null)
 {
     /// <summary>
     /// The details as a person may see them (ADR 0047): the top errors are log message bodies, and SQL Server's error

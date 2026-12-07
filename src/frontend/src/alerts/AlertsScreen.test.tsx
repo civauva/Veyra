@@ -23,6 +23,7 @@ vi.mock("../api/client", async (importOriginal) => {
       home: vi.fn(),
       alerts: vi.fn(),
       alertSummary: vi.fn(),
+      logRules: vi.fn().mockResolvedValue({ rules: [], limit: 200 }),
     },
   };
 });

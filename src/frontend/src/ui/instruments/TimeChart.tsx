@@ -107,6 +107,21 @@ export interface TimeChartProps {
    * out for none.
    */
   shade?: (TimePick & { label: string }) | null;
+  /**
+   * Levels to draw across the plot as dashed lines, as a rule's threshold: each in the scale, labelled, and said in
+   * the chart's summary; drawn only, never a mark. Left out for none.
+   */
+  guides?: TimeGuide[];
+}
+
+/** A level drawn across a time chart, such as the count a rule alerts at. */
+export interface TimeGuide {
+  /** The value it stands at. */
+  value: number;
+  /** What it is, short, as "threshold 5"; drawn beside the line and said in the summary. */
+  label: string;
+  /** Its colour: red for a critical level, amber for a warning, blue for advice; the muted line when left out. */
+  tone?: "bad" | "warn" | "advice";
 }
 
 const left = 48;
@@ -137,6 +152,7 @@ export function TimeChart({
   pick = null,
   onPick,
   shade = null,
+  guides = [],
 }: TimeChartProps) {
   const plot = useRef<HTMLDivElement>(null);
   const size = useBoxSize(plot);
@@ -150,8 +166,10 @@ export function TimeChart({
   const points = series[0]?.points ?? [];
   const count = points.length;
   const values = series.flatMap((one) => one.points.flatMap((point) => (point.value === null ? [] : [point.value])));
-  const highest =
-    kind === "bars" ? Math.max(0, ...points.map((_, index) => stackAt(series, index))) : Math.max(0, ...values);
+  const highest = Math.max(
+    kind === "bars" ? Math.max(0, ...points.map((_, index) => stackAt(series, index))) : Math.max(0, ...values),
+    ...guides.map((guide) => guide.value),
+  );
   const scaleTop = max ?? (highest > 0 ? niceTop(highest * 1.1) : 1);
   const labelled = valueLabels(scaleTop, format, max === undefined && highest === 0);
   const top = changes.length > 0 ? 22 : 8;
@@ -201,7 +219,7 @@ export function TimeChart({
     : "";
   const summary = `${title}: ${series
     .map((one) => `${one.name} ${latestOf(one) === null ? "no data" : format(latestOf(one) as number)}`)
-    .join(", ")}.${shaded}`;
+    .join(", ")}.${shaded}${guides.map((guide) => ` ${guide.label}.`).join("")}`;
 
   /** The moment nearest a place across the plot. */
   function nearest(clientX: number): number | null {
@@ -380,6 +398,14 @@ export function TimeChart({
                 </g>
               );
             })}
+          {guides.map((guide) => (
+            <g key={guide.label} className={`ins-guide ${guide.tone ?? ""}`} aria-hidden="true">
+              <line x1={left} x2={plotRight} y1={y(guide.value)} y2={y(guide.value)} />
+              <text className="ins-guide-label" x={plotRight - 4} y={y(guide.value) - 4} textAnchor="end">
+                {guide.label}
+              </text>
+            </g>
+          ))}
           {changes.map((change) => (
             <line
               key={`${change.at}-${change.label}`}

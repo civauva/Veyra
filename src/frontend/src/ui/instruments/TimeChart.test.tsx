@@ -158,6 +158,29 @@ describe("TimeChart", () => {
     expectNoDeadMarks(container);
   });
 
+  it("TimeChart_Guide_DrawsALabelledLineInTheScaleAndSaysIt", () => {
+    const { container } = render(
+      <MemoryRouter>
+        <TimeChart
+          title="Lines"
+          format={String}
+          kind="bars"
+          series={[seriesOf("lines", [1, 2, 3])]}
+          guides={[{ value: 40, label: "threshold 40", tone: "bad" }]}
+        />
+      </MemoryRouter>,
+    );
+
+    const guide = container.querySelector(".ins-guide");
+    expect(guide).not.toBeNull();
+    expect(guide).toHaveAttribute("aria-hidden", "true");
+    expect(container.querySelector(".ins-guide-label")?.textContent).toBe("threshold 40");
+    // The scale reaches the line, so a quiet day still shows how far below it stayed.
+    expect(container.querySelector(".chart-axis:not(.time)")?.textContent).not.toBe("");
+    expect(screen.getByRole("img", { name: "Lines: lines 3. threshold 40." })).toBeInTheDocument();
+    expectNoDeadMarks(container);
+  });
+
   it("TimeChart_PickAndChanges_DrawThePickAndLinkTheChange", () => {
     const { container } = render(
       <MemoryRouter>

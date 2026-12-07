@@ -2,6 +2,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using OpenTelemetry.Proto.Logs.V1;
 using Veyra.Core.Agents;
+using Veyra.Core.LogQueries;
+using Veyra.Core.LogRules;
 using Veyra.Core.Security;
 using Veyra.Core.Telemetry;
 using Veyra.Core.Uptime;
@@ -71,6 +73,29 @@ public class LogPipelineTests
 
         Assert.Equal(["a", "b"], writer.Written.Select(record => record.Body));
         Assert.Equal(0, queue.QueuedRecords);
+    }
+
+    [Fact]
+    public async Task WriterService_RulesInUse_WritesTheLinesEachRuleMatchedWithTheBatch()
+    {
+        var queue = Queue(capacity: 10);
+        var writer = new RecordingWriter(failuresBeforeSuccess: 1);
+        var rule = Guid.CreateVersion7();
+        var rules = new LogRuleMatchers();
+        rules.Use(new LogRuleSet([new LogRuleMatch(rule, 2, null, LogQueryParser.Parse("timeout").Root!)]));
+        new LogPipeline(queue, Activity(10), Audit(10), new RecordingProbes(), TimeProvider.System)
+            .Accept(
+                Single("payments", null, Record("a timeout"), Record("fine"), Record("another timeout")),
+                _anyEnvironment);
+        using var service = Service(queue, writer, new RecordingLive(), rules);
+
+        await service.StartAsync(CancellationToken.None);
+        await WaitUntilAsync(() => writer.Written.Count == 3, TimeSpan.FromSeconds(10));
+        await service.StopAsync(CancellationToken.None);
+
+        // Counted once, though the batch was written twice: the counts go with the lines that were stored.
+        var count = Assert.Single(writer.RuleCounts);
+        Assert.Equal((rule, 2, 2L), (count.Rule, count.Version, count.Lines));
     }
 
     [Fact]
@@ -301,12 +326,17 @@ public class LogPipelineTests
     private static LogQueue Queue(int capacity) =>
         new(new TestOptionsMonitor<IngestionOptions>(new IngestionOptions { MaxQueueLength = capacity }));
 
-    private static LogWriterService Service(LogQueue queue, ILogWriter writer, ILiveTelemetry live) => new(
+    private static LogWriterService Service(
+        LogQueue queue,
+        ILogWriter writer,
+        ILiveTelemetry live,
+        ILogRuleMatchers? rules = null) => new(
         queue,
         writer,
         live,
         TimeProvider.System,
-        NullLogger<LogWriterService>.Instance);
+        NullLogger<LogWriterService>.Instance,
+        rules: rules);
 
     private static async Task WaitUntilAsync(Func<bool> condition, TimeSpan? timeout = null)
     {
@@ -394,7 +424,12 @@ public class LogPipelineTests
 
         public int Attempts { get; private set; }
 
-        public Task WriteAsync(IReadOnlyList<Core.Telemetry.LogRecord> records, CancellationToken cancellationToken)
+        public List<LogRuleCount> RuleCounts { get; } = [];
+
+        public Task WriteAsync(
+            IReadOnlyList<Core.Telemetry.LogRecord> records,
+            IReadOnlyList<LogRuleCount> ruleCounts,
+            CancellationToken cancellationToken)
         {
             Attempts++;
 
@@ -406,6 +441,7 @@ public class LogPipelineTests
             lock (Written)
             {
                 Written.AddRange(records);
+                RuleCounts.AddRange(ruleCounts);
             }
 
             return Task.CompletedTask;

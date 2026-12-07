@@ -5,6 +5,7 @@ using Npgsql;
 using NpgsqlTypes;
 using Veyra.Core.Alerts;
 using Veyra.Core.LogQueries;
+using Veyra.Core.LogRules;
 using Veyra.Core.Telemetry;
 using Veyra.Storage.Ingest;
 
@@ -40,9 +41,25 @@ internal sealed class LogStore(NpgsqlDataSource dataSource, ILogIndexedPropertie
     /// <param name="records">The records to store.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
     /// <returns>A task that completes when the batch is stored.</returns>
-    public async Task WriteAsync(IReadOnlyList<LogRecord> records, CancellationToken cancellationToken)
+    public Task WriteAsync(IReadOnlyList<LogRecord> records, CancellationToken cancellationToken) =>
+        WriteAsync(records, [], cancellationToken);
+
+    /// <summary>
+    /// Stores a batch as <see cref="WriteAsync(IReadOnlyList{LogRecord}, CancellationToken)"/> does, and adds the lines
+    /// each log rule matched in it to the rule counts (ADR 0060 section 5) in the same transaction, so a retried batch
+    /// counts once.
+    /// </summary>
+    /// <param name="records">The records to store; with none, nothing is stored.</param>
+    /// <param name="ruleCounts">The lines each rule matched in the batch, per minute.</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    /// <returns>A task that completes when the batch and its counts are stored.</returns>
+    public async Task WriteAsync(
+        IReadOnlyList<LogRecord> records,
+        IReadOnlyList<LogRuleCount> ruleCounts,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(records);
+        ArgumentNullException.ThrowIfNull(ruleCounts);
 
         if (records.Count == 0)
         {
@@ -78,6 +95,7 @@ internal sealed class LogStore(NpgsqlDataSource dataSource, ILogIndexedPropertie
         await writer.CloseAsync(cancellationToken);
         await LogCounts.AddAsync(connection, records, cancellationToken);
         await LogPropertyCatalog.AddAsync(connection, records, cancellationToken);
+        await LogRuleCounts.AddAsync(connection, ruleCounts, cancellationToken);
         await IngestCounts.AddAsync(
             connection,
             IngestSignal.Logs,

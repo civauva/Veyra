@@ -72,14 +72,23 @@ internal sealed class AlertStore(
 
     // Channels told of every alert that count the alert at its level, each due when routing decided: after its wait for
     // that level, and for a Warning after its quiet hours (ADR 0064, ADR 0065). Channels set to one message per
-    // incident hear of the incident instead.
+    // incident hear of the incident instead. A log rule that names its channels sends only to them (ADR 0060
+    // section 5).
     private const string _queueBySeverity =
         """
+        WITH chosen AS (
+            SELECT own.channel_id
+            FROM alerting.alert_event AS event
+            JOIN alerting.alert AS alert ON alert.id = event.alert_id
+            JOIN alerting.log_rule_channel AS own ON alert.rule = 'log:' || own.rule_id::text
+            WHERE event.id = $1
+        )
         INSERT INTO alerting.delivery (event_id, channel_id, next_attempt_at)
         SELECT $1, due.channel_id, due.at
         FROM unnest($2::uuid[], $3::timestamptz[]) AS due(channel_id, at)
         JOIN alerting.channel channel ON channel.id = due.channel_id
         WHERE channel.enabled AND channel.send_mode = 2
+          AND (NOT EXISTS (SELECT 1 FROM chosen) OR channel.id IN (SELECT channel_id FROM chosen))
         """;
 
     // Channels whose audience hears of the alert ($2), that were told of it, and want to know that it resolved: a
@@ -502,6 +511,17 @@ internal sealed class AlertStore(
         command.Parameters.AddWithValue(rule);
         command.Parameters.AddWithValue(AlertSubject.KindNameOf(kind));
         command.Parameters.AddWithValue(name);
+
+        return await ReadAllAsync(command, cancellationToken);
+    }
+
+    /// <summary>Lists the open alerts of every alert rule on a log query (ADR 0060 section 5).</summary>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The open alerts, in no particular order.</returns>
+    public async Task<IReadOnlyList<AlertState>> ListOpenOfLogRulesAsync(CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand(
+            $"SELECT {_columns} FROM alerting.alert WHERE rule LIKE 'log:%' AND resolved_at IS NULL");
 
         return await ReadAllAsync(command, cancellationToken);
     }

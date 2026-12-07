@@ -317,6 +317,43 @@
   opacity: 0.72;
 }
 
+/* A level drawn across the plot, such as the count a rule alerts at, with its label at the right. */
+.ins-guide line {
+  stroke: var(--muted);
+  stroke-width: 1.25;
+  stroke-dasharray: 5 4;
+}
+
+.ins-guide-label {
+  fill: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ins-guide.bad line {
+  stroke: var(--error-fg);
+}
+
+.ins-guide.bad .ins-guide-label {
+  fill: var(--error-fg);
+}
+
+.ins-guide.warn line {
+  stroke: var(--warning-fg);
+}
+
+.ins-guide.warn .ins-guide-label {
+  fill: var(--warning-fg);
+}
+
+.ins-guide.advice line {
+  stroke: var(--advice-fg);
+}
+
+.ins-guide.advice .ins-guide-label {
+  fill: var(--advice-fg);
+}
+
 .ins-change {
   stroke: var(--warning-fg);
   stroke-width: 1;

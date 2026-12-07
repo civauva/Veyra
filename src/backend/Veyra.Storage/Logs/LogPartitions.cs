@@ -48,10 +48,14 @@ internal sealed partial class LogPartitions(
         }
     }
 
+    // The counts, the property catalog, and the rule counts get the same days as the records, so retention drops them
+    // together.
+    private static readonly string[] _tables =
+        ["log_record", "log_count_minute", "log_count_hour", "log_property_hour", "log_rule_count_minute"];
+
     private async Task EnsureDayAsync(DateOnly day, CancellationToken cancellationToken)
     {
-        // The counts and the property catalog get the same days as the records, so retention drops them together.
-        foreach (var table in new[] { "log_record", "log_count_minute", "log_count_hour", "log_property_hour" })
+        foreach (var table in _tables)
         {
             if (!await DailyPartitions.EnsureDayAsync(dataSource, table, day, cancellationToken))
             {

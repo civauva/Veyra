@@ -131,6 +131,7 @@ public class LogRetentionTests(PostgresFixture postgres)
                 "storage.log_count_minute_default",
                 "storage.log_count_hour_default",
                 "storage.log_property_hour_default",
+                "storage.log_rule_count_minute_default",
             ]);
         Assert.Equal(all, usage.UsedBytes);
         Assert.Equal(2L * 1024 * 1024 * 1024, usage.BudgetBytes);
@@ -214,6 +215,7 @@ public class LogRetentionTests(PostgresFixture postgres)
         $"storage.log_count_minute_{day}",
         $"storage.log_count_hour_{day}",
         $"storage.log_property_hour_{day}",
+        $"storage.log_rule_count_minute_{day}",
     ];
 
     private static async Task<long> SizeAsync(NpgsqlDataSource database, params string[][] days) =>

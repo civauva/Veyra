@@ -64,7 +64,9 @@ export function readQuery(params: URLSearchParams): Omit<AlertQuery, "environmen
   return {
     days: periods.includes(days as (typeof periods)[number]) ? days : 30,
     state: state === "open" || state === "resolved" ? state : "all",
-    rules: params.getAll("rule").filter((rule): rule is AlertRule => (ruleOrder as string[]).includes(rule)),
+    rules: params
+      .getAll("rule")
+      .filter((rule): rule is AlertRule => (ruleOrder as string[]).includes(rule) || /^log:[0-9a-f-]{36}$/.test(rule)),
     text: params.get("q") ?? "",
     ...severityOf(params.get("severity")),
     ...dayOf(params.get("day")),

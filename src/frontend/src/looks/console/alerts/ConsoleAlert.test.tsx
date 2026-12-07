@@ -7,6 +7,7 @@ import {
   openMemoryLow,
   openCritical,
   openCriticalContext,
+  openLogRule,
   resolvedLatency,
   resolvedWarning,
 } from "../../../alerts/testAlerts";
@@ -275,5 +276,36 @@ describe("ConsoleAlert", () => {
     expectNoDeadMarks(wrote);
     expect(screen.queryByRole("region", { name: "Most frequent errors" })).not.toBeInTheDocument();
     expect(screen.getByText(/may have gaps/)).toBeVisible();
+  });
+
+  it("ConsoleAlert_LogRule_ChartsItsLinesAndSaysItsOwnWords", async () => {
+    vi.mocked(api.alert).mockResolvedValue(openLogRule);
+    renderAs("Editor", openLogRule.id);
+
+    // The lines in the rule's window against its count, each moment opening its lines with the rule's query.
+    const chart = await screen.findByRole("region", { name: /Lines in 5 minutes/ });
+    expect(chart).toHaveTextContent("Billing charges failing");
+    expect(
+      within(chart)
+        .getAllByRole("link")
+        .map((link) => link.getAttribute("href"))
+        .some((href) => href?.startsWith("/explore/logs?q=service%3Abilling")),
+    ).toBe(true);
+    expectNoDeadMarks(chart);
+
+    // What it means and how to fix it, as the rule's author wrote them.
+    expect(screen.getByText("Customers cannot pay: charges are being declined or failing.")).toBeVisible();
+    expect(screen.getByText("Open the lines and check the card provider's status page.")).toBeVisible();
+
+    // The rule is changed on its own page, by Editors, not on Settings.
+    const rule = screen.getByRole("region", { name: "Rule" });
+    expect(rule).toHaveTextContent('lines matching service:billing AND level>=error AND "Charge for"');
+    expect(rule).toHaveTextContent("Editors change it on its page");
+    expect(rule).toHaveTextContent("Warning whenmore than 5 lines");
+    expect(screen.getByRole("link", { name: "The rule" })).toHaveAttribute(
+      "href",
+      "/alerts/log-rules/0b6a2c1e-8f1d-4c3a-9a77-2d5d7f8e9a10",
+    );
+    expect(screen.queryByRole("link", { name: "Rule settings" })).toBeNull();
   });
 });

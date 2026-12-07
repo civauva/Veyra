@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Veyra.Alerting.Alerts;
 using Veyra.Alerting.Catalog;
 using Veyra.Alerting.Ignores;
+using Veyra.Alerting.LogRules;
 using Veyra.Core.Alerts;
 using Veyra.Core.Security;
 
@@ -86,7 +87,7 @@ public sealed class AlertIgnoresController : ControllerBase
 
         var rule = request.Rule ?? string.Empty;
 
-        if (!AlertRules.All.Contains(rule) && RuleCatalog.Find(rule) is null)
+        if (!AlertRules.All.Contains(rule) && RuleCatalog.Find(rule) is null && !LogRuleIds.TryParse(rule, out _))
         {
             throw new AlertingValidationException($"There is no rule named \"{rule}\".");
         }

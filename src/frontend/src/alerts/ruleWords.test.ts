@@ -16,6 +16,8 @@ import {
   serverName,
   subjectLabel,
 } from "./ruleWords";
+import { setLogRules } from "./logRules";
+import { importerRule } from "./testLogRules";
 
 const service = { kind: "service" as const, name: "checkout-web", part: null };
 const disk = { kind: "host" as const, name: "web-01", part: "/" };
@@ -229,5 +231,19 @@ describe("the failed-job rule (ADR 0059)", () => {
     expect(ruleMeasures("job-failed", 86_400)).toBe("The latest finished run of a traced job");
     expect(formatThreshold("job-failed", 1)).toBe("failed");
     expect(ruleOrder).toContain("job-failed");
+  });
+});
+
+describe("formatThreshold for a rule on a log query", () => {
+  it("formatThreshold_LogRuleKnown_SaysItsComparison", () => {
+    setLogRules([importerRule]);
+
+    expect(formatThreshold(importerRule.rule, 1)).toBe("fewer than 1 line");
+  });
+
+  it("formatThreshold_LogRuleNotYetRead_SaysTheLines", () => {
+    setLogRules([]);
+
+    expect(formatThreshold("log:00000000-0000-4000-8000-000000000000", 5)).toBe("5 lines");
   });
 });

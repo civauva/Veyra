@@ -5,6 +5,7 @@ import { severityWord } from "../home/homeFormat";
 import { deliveryAt, deliveryNote, deliveryTag, eventTitle } from "./alertFormat";
 import { formatMeasure, notFillingDays } from "./ruleWords";
 import { isCatalogRule } from "./ruleCatalog";
+import { isLogRule } from "./logRules";
 import { localDay, shortDate } from "../time/zone";
 
 /** Props for {@link AlertTimeline}. */
@@ -113,7 +114,7 @@ function When({ at, day }: { at: string; day: string }) {
 
 /** What the rule measured at a change, in its own words: `6.2% errors`, `p95 3.1 s`, `91% in use`, `full in 13 days`. */
 function eventMeasure(rule: AlertRule, value: number): string {
-  if (isCatalogRule(rule)) {
+  if (isCatalogRule(rule) || isLogRule(rule)) {
     return formatMeasure(rule, value);
   }
 

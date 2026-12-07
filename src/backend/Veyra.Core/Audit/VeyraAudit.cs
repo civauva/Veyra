@@ -68,4 +68,13 @@ public static class VeyraAudit
 
     /// <summary>An Admin allowed a forbidden log property to be indexed again.</summary>
     public const string PropertyAllowed = "veyra.logs.property.allowed";
+
+    /// <summary>An Editor saved a new alert rule on a log query (ADR 0060, section 5).</summary>
+    public const string LogRuleCreated = "veyra.alerts.log_rule.created";
+
+    /// <summary>An Editor changed an alert rule on a log query: its query, count, level, channels, or switch.</summary>
+    public const string LogRuleChanged = "veyra.alerts.log_rule.changed";
+
+    /// <summary>An Editor deleted an alert rule on a log query; its open alerts resolve at the next check.</summary>
+    public const string LogRuleDeleted = "veyra.alerts.log_rule.deleted";
 }

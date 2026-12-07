@@ -1,5 +1,6 @@
 import type { AlertIgnore, AlertRule, BlockKind } from "../api/types";
 import { ruleName, serverName } from "./ruleWords";
+import { isLogRule } from "./logRules";
 
 /** The line an ignore starts from: a rule's alert on a block and, maybe, a part of it (ADR 0031). */
 export interface IgnoreLine {
@@ -119,10 +120,13 @@ export function ruleEverywhere(rule: AlertRule): string {
  * What turning a rule off everywhere does, under that choice.
  *
  * @param kind - The kind of target the rule watches.
+ * @param rule - The rule: one on a log query is switched off on its own page, by Editors (ADR 0060).
  * @returns For example `The rule stops for every host · Admin`.
  */
-export function ruleEverywhereDetail(kind: BlockKind): string {
-  return `The rule stops for every ${kindNouns[kind]} · Admin`;
+export function ruleEverywhereDetail(kind: BlockKind, rule?: AlertRule): string {
+  return rule !== undefined && isLogRule(rule)
+    ? "Switch it off on its page · Editor"
+    : `The rule stops for every ${kindNouns[kind]} · Admin`;
 }
 
 /**

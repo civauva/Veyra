@@ -3,11 +3,13 @@ using Microsoft.Extensions.Time.Testing;
 using Npgsql;
 using Veyra.Alerting.Alerts;
 using Veyra.Alerting.Api;
+using Veyra.Alerting.LogRules;
 using Veyra.Alerting.Notifications;
 using Veyra.Alerting.Tests.MetricRules;
 using Veyra.Alerting.Tests.Notifications;
 using Veyra.Core.Alerts;
 using Veyra.Core.Jobs;
+using Veyra.Core.LogRules;
 using Veyra.Core.Metrics.Health;
 using Veyra.Core.Telemetry;
 using Veyra.Testing;
@@ -22,6 +24,7 @@ public class AlertDetailsBuilderTests(PostgresFixture postgres)
     private readonly FakeTimeProvider _clock = new(_opened.AddMinutes(36));
     private readonly SeriesLogs _logs = new();
     private readonly FakeMetricHealth _metrics = new();
+    private readonly MinuteCounts _ruleCounts = new();
 
     [Fact]
     public async Task BuildAsync_UnknownAlert_ReturnsNull()
@@ -415,6 +418,58 @@ public class AlertDetailsBuilderTests(PostgresFixture postgres)
         Assert.Equal(("web-01", "/", window.From, window.To), _metrics.Reads.Single());
     }
 
+    [Fact]
+    public async Task BuildAsync_LogRuleAlert_ChartsTheLinesPerMinuteAndInTheRulesWindow()
+    {
+        await using var database = await AlertingDatabase.CreateAsync(postgres);
+        var rule = await new LogRuleStore(database).CreateAsync(
+            new LogRuleDraft(
+                Name: "Billing charges failing",
+                Query: "service:billing AND level>=error",
+                Environment: "production",
+                Subject: AlertSubject.Service("billing"),
+                Window: TimeSpan.FromMinutes(5),
+                Comparison: LogRuleComparison.Above,
+                Threshold: 5,
+                Severity: AlertSeverity.Critical,
+                Meaning: "Customers cannot pay.",
+                Fix: "Check the card provider.",
+                Enabled: true,
+                Channels: []),
+            _opened.AddHours(-1),
+            "ana",
+            CancellationToken.None);
+        var alert = (await OpenAsync(database)) with
+        {
+            Id = Guid.CreateVersion7(),
+            Rule = rule.Key,
+            Subject = AlertSubject.Service("billing"),
+            Severity = AlertSeverity.Critical,
+            Value = 12,
+            Peak = 12,
+            Threshold = 5,
+        };
+        await new AlertStore(database).InsertAsync(alert, CancellationToken.None);
+        _ruleCounts.Minutes.AddRange(
+        [
+            new LogRuleMinute(_opened.AddMinutes(-2), 4),
+            new LogRuleMinute(_opened.AddMinutes(-1), 8),
+        ]);
+
+        var details = (await Builder(database).BuildAsync(alert.Id, CancellationToken.None))!;
+
+        var log = details.LogRule!;
+        var point = log.Points.Single(point => point.At == _opened);
+        Assert.Equal((rule.Id, "Billing charges failing", rule.Query), (log.Id, log.Name, log.Query));
+        Assert.Equal((8L, 12L), (point.Lines, point.WindowLines));
+        Assert.Equal(("Customers cannot pay.", "Check the card provider."), (log.Meaning, log.Fix));
+        Assert.Equal((null, null, 5d), (details.AdviceThreshold, details.WarningThreshold, details.CriticalThreshold));
+        Assert.Null(details.Series);
+        Assert.Empty(details.TopErrors);
+        var read = _ruleCounts.Read!.Value;
+        Assert.Equal((rule.Id, _opened.AddMinutes(-35)), (read.Rule, read.Since));
+    }
+
     private static async Task<AlertState> OpenAsync(NpgsqlDataSource database)
     {
         var alert = new AlertState(
@@ -442,7 +497,9 @@ public class AlertDetailsBuilderTests(PostgresFixture postgres)
         _logs,
         _metrics,
         new TestOptionsMonitor<AlertingOptions>(new AlertingOptions()),
-        _clock);
+        _clock,
+        new LogRuleStore(database),
+        _ruleCounts);
 
     /// <summary>Answers summaries per minute from counts a test sets, and one error group.</summary>
     private sealed class SeriesLogs : ILogSearch
@@ -480,6 +537,31 @@ public class AlertDetailsBuilderTests(PostgresFixture postgres)
 
             return Task.FromResult<IReadOnlyList<LogMessageGroup>>(
                 [new LogMessageGroup("timeout", 12, query.From, query.To)]);
+        }
+    }
+
+    /// <summary>Answers the lines a log rule counted per minute, as a test sets them.</summary>
+    private sealed class MinuteCounts : ILogRuleCounts
+    {
+        public List<LogRuleMinute> Minutes { get; } = [];
+
+        public (Guid Rule, DateTimeOffset Since, DateTimeOffset Until)? Read { get; private set; }
+
+        public Task<IReadOnlyDictionary<Guid, long>> SumAsync(
+            IReadOnlyList<LogRuleWindow> windows,
+            DateTimeOffset now,
+            CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<LogRuleMinute>> MinutesAsync(
+            Guid rule,
+            DateTimeOffset since,
+            DateTimeOffset until,
+            CancellationToken cancellationToken)
+        {
+            Read = (rule, since, until);
+
+            return Task.FromResult<IReadOnlyList<LogRuleMinute>>(Minutes);
         }
     }
 }

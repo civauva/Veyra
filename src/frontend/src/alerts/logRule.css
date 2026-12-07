@@ -1,0 +1,332 @@
+/*
+ * An alert rule on a log query (VEY-196, ADR 0060): the form on the left, the preview, its cost, and how it reads in
+ * Simple on the right; one column on a tablet and a phone. Colours come from the tokens, so every look and theme
+ * applies; the screen scrolls on its own inside a shell that fills the window.
+ */
+
+.lr {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 8px clamp(12px, 2.4vw, 20px) 28px;
+  overflow-y: auto;
+}
+
+.lr > * {
+  flex-shrink: 0;
+}
+
+.lr-head h1 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 650;
+}
+
+.lr-head p {
+  margin: 4px 0 0;
+  color: var(--muted);
+}
+
+.lr-head .lr-broken {
+  color: var(--error-fg);
+}
+
+.lr-empty {
+  color: var(--muted);
+}
+
+.lr-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.lr-card {
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--panel);
+}
+
+.lr-card > header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.lr-card h2 {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.lr-card p {
+  margin: 0;
+}
+
+.lr-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.lr-form > fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.lr-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.lr-field > label,
+.lr-channels > legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.lr-field > label small {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 400;
+}
+
+.lr-field input,
+.lr-field select,
+.lr-field textarea {
+  min-width: 0;
+  min-height: var(--height-control);
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--input);
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--size-body);
+}
+
+.lr-field textarea {
+  resize: vertical;
+  line-height: 1.45;
+}
+
+.lr-field input:focus-visible,
+.lr-field select:focus-visible,
+.lr-field textarea:focus-visible,
+.lr-check input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.lr-field [aria-invalid="true"] {
+  border-color: var(--error-fg);
+}
+
+.lr-field small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.lr-field .lr-field-error,
+.lr-channels .lr-field-error {
+  color: var(--error-fg);
+}
+
+.lr-mono {
+  font-family: var(--mono) !important;
+  font-size: 13px !important;
+}
+
+.lr-pair,
+.lr-trio {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.lr-trio {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+/* A choice and its value side by side: more than and the count, the kind and the name. */
+.lr-when {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px;
+}
+
+.lr-level.bad {
+  color: var(--error-fg);
+}
+
+.lr-level.warn {
+  color: var(--warning-fg);
+}
+
+.lr-level.advice {
+  color: var(--advice-fg);
+}
+
+.lr-level-help {
+  display: block;
+}
+
+.lr-channels {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.lr-channels > legend {
+  padding: 0;
+  margin-bottom: 6px;
+}
+
+.lr-channel-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+
+.lr-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.lr-check input {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+}
+
+.lr-check small {
+  color: var(--faint);
+}
+
+.lr-fine {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.lr-error {
+  margin: 12px 0 0;
+  color: var(--error-fg);
+}
+
+.lr-saved {
+  margin: 12px 0 0;
+  color: var(--ok-fg);
+}
+
+.lr-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.lr-actions a.button {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+.lr-delete {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.lr-firings {
+  margin-top: 8px !important;
+  font-size: 13px;
+}
+
+.lr-pill {
+  display: inline-block;
+  padding: 1px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--chip);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.lr-pill.ok {
+  background: var(--ok-bg);
+  color: var(--ok-fg);
+}
+
+.lr-pill.bad {
+  background: var(--error-bg);
+  color: var(--error-fg);
+}
+
+.lr-pill.warn {
+  background: var(--warning-bg);
+  color: var(--warning-fg);
+}
+
+.lr-pill.advice {
+  background: color-mix(in srgb, var(--advice-fg) 14%, transparent);
+  color: var(--advice-fg);
+}
+
+.lr-cost p + p,
+.lr-simple p + p {
+  margin-top: 6px;
+}
+
+/* Tablet and phone: one column, the preview under the form. */
+@media (max-width: 1100px) {
+  .lr-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .lr-pair,
+  .lr-trio {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lr-delete {
+    margin-left: 0;
+  }
+}

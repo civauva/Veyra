@@ -1,10 +1,13 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { useLocation, useSearchParams } from "react-router";
+import { Link, useLocation, useSearchParams } from "react-router";
 
 import type { LogEntry } from "../api/types";
 import { ScreenBar } from "../ui/ScreenBar";
 import { bodySearchOffWords } from "../ui/hidden";
 import { useSensitiveShown } from "../session/useSensitiveShown";
+import { useIsPreview } from "../session/useIsPreview";
+import { useMayEdit } from "../session/useMayEdit";
+import { newLogRulePath } from "../alerts/rulePath";
 import { useShell, useTimeInBar } from "../app/shellContext";
 import { FilterPanel } from "./FilterPanel";
 import { formatCount } from "./format";
@@ -36,6 +39,9 @@ export function LogExplorer() {
   // A window of its own, such as a bar's slice, does not end now, so there is nothing new to follow.
   const fixed = filters.around !== null || filters.window !== null;
   const search = useLogSearch(filters, following && !fixed, status.environment);
+  const mayEdit = useMayEdit("alerts");
+  const preview = useIsPreview();
+  const mayAlert = mayEdit && !preview;
   // The server adds up the window (VEY-68).
   const total = search.summary?.total ?? null;
 
@@ -121,6 +127,16 @@ export function LogExplorer() {
             >
               Export
             </button>
+          )}
+          {mayAlert && filters.query.trim() !== "" && (
+            // A rule on the query bar's text, counted as lines are written (ADR 0060).
+            <Link
+              className="button"
+              to={newLogRulePath(filters.query, status.environment)}
+              title="Alert when this query matches too many or too few lines"
+            >
+              Alert on this
+            </Link>
           )}
         </div>
         {!sensitive.logBodies && (

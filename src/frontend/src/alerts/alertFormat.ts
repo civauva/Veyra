@@ -15,6 +15,7 @@ import {
 } from "./ruleWords";
 import { levelThresholds } from "./alertLevels";
 import { isCatalogRule } from "./ruleCatalog";
+import { findLogRule, formatLines, isLogRule } from "./logRules";
 
 /** An error-rate alert, which always has its error-rate series. */
 export type ErrorRateAlert = AlertDetails & { series: NonNullable<AlertDetails["series"]> };
@@ -75,6 +76,10 @@ export function headline(alert: AlertDetails): string {
 
   if (isCatalogRule(alert.rule)) {
     return alertTitle(alert.rule, alert.block, alert.value, true);
+  }
+
+  if (isLogRule(alert.rule)) {
+    return `${alertTitle(alert.rule, alert.block, alert.peak, true)}; back to ${formatLines(alert.value)}`;
   }
 
   switch (alert.rule) {
@@ -172,6 +177,13 @@ export function alertStory(alert: AlertDetails): string {
     );
   const minutes = Math.round(alert.windowSeconds / 60);
   const cleared = alert.resolvedAt ? atMoment(alert.resolvedAt, alert.openedAt) : null;
+
+  if (isLogRule(alert.rule)) {
+    const went = findLogRule(alert.rule)?.comparison === "below" ? "fell below" : "went above";
+    const crossed = `It ${went} ${crossings.join(" and ")}${where ? `,${where}` : ""}.`;
+
+    return cleared ? `${crossed} It cleared ${cleared}.` : crossed;
+  }
 
   if (isCatalogRule(alert.rule)) {
     const crossed = `It crossed ${crossings.join(" and ")}${where ? `,${where}` : ""}.`;

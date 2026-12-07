@@ -10,6 +10,7 @@ using Veyra.Core.Audit;
 using Veyra.Core.Flow;
 using Veyra.Core.Jobs;
 using Veyra.Core.LogQueries;
+using Veyra.Core.LogRules;
 using Veyra.Core.Maintenance;
 using Veyra.Core.Metrics;
 using Veyra.Core.Schema;
@@ -103,6 +104,7 @@ public static class StorageServiceCollectionExtensions
             services.AddSingleton<ILogPropertyUses>(provider => provider.GetRequiredService<LogPropertyUseCounter>());
             services.AddSingleton<ILogQueryCosts, LogQueryCostReader>();
             services.AddSingleton<ILogPropertyCatalog, LogPropertyCatalog>();
+            services.AddSingleton<ILogRuleCounts, LogRuleCounts>();
             services.AddSingleton<ILogStorageUsage>(provider => provider.GetRequiredService<LogRetention>());
             services.AddSingleton<MetricStore>();
             services.AddSingleton<IMetricWriter>(provider => provider.GetRequiredService<MetricStore>());
@@ -148,6 +150,7 @@ public static class StorageServiceCollectionExtensions
                 provider => provider.GetRequiredService<UnconfiguredLogStore>());
             services.AddSingleton<ILogPropertyUses>(provider => provider.GetRequiredService<UnconfiguredLogStore>());
             services.AddSingleton<ILogPropertyCatalog>(provider => provider.GetRequiredService<UnconfiguredLogStore>());
+            services.AddSingleton<ILogRuleCounts>(provider => provider.GetRequiredService<UnconfiguredLogStore>());
             services.AddSingleton<IBlockEvents>(provider => provider.GetRequiredService<UnconfiguredLogStore>());
             services.AddSingleton<ILogStorageUsage>(provider => provider.GetRequiredService<UnconfiguredLogStore>());
             services.AddSingleton<UnconfiguredMetricStore>();

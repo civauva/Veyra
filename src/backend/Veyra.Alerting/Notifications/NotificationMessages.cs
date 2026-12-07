@@ -4,6 +4,7 @@ using System.Text.Json;
 using Veyra.Alerting.Alerts;
 using Veyra.Alerting.Catalog;
 using Veyra.Alerting.Incidents;
+using Veyra.Alerting.LogRules;
 using Veyra.Alerting.MetricRules;
 using Veyra.Core.Alerts;
 
@@ -347,6 +348,7 @@ internal static class NotificationMessages
         AlertRules.NPlusOne => Count(value, "call") + " in one request",
         AlertRules.NewIssue => value >= 2 ? "came back" : "new",
         AlertRules.JobFailed => value >= 1 ? "failed" : "succeeded",
+        _ when LogRuleIds.IsLogRule(rule) => Count(value, "line"),
         _ when RuleCatalog.Find(rule) is { } catalog => CatalogWords.Value(catalog, value),
         _ => Percent(value),
     };
@@ -421,6 +423,8 @@ internal static class NotificationMessages
             ? $"{alert.Subject.Name}: issue {alert.Subject.Part} came back after it was resolved"
             : $"{alert.Subject.Name}: a new issue, {alert.Subject.Part}",
         AlertRules.JobFailed => $"{alert.Subject.Name}: job {alert.Subject.Part} failed",
+        _ when LogRuleIds.IsLogRule(alert.Rule) =>
+            $"{LogRuleName(alert.Rule)}: {LogLines(alert.Rule, value, alert.Window, alert.Threshold)}",
         _ when RuleCatalog.Find(alert.Rule) is { } catalog => CatalogWords.Fill(
             catalog.Headline,
             Server(alert.Subject.Name),
@@ -463,6 +467,8 @@ internal static class NotificationMessages
         AlertRules.JobFailed => value >= 1
             ? $"{alert.Subject.Name}: job {alert.Subject.Part} had no run in 30 days"
             : $"{alert.Subject.Name}: job {alert.Subject.Part} succeeded again",
+        _ when LogRuleIds.IsLogRule(alert.Rule) =>
+            $"{LogRuleName(alert.Rule)}: back to {Count(value, "line")} in {Minutes(alert.Window)}",
         _ when RuleCatalog.Find(alert.Rule) is { } catalog => CatalogWords.Fill(
             catalog.Recovery,
             Server(alert.Subject.Name),
@@ -596,6 +602,16 @@ internal static class NotificationMessages
             case AlertRules.NewIssue:
                 Line(body, "Issue:", $"{alert.Block.Part}, {Measure(alert.Rule, alert.Value)}");
                 break;
+            case var rule when LogRuleTitles.Find(rule) is { } log:
+                Line(
+                    body,
+                    "Lines:",
+                    $"{LogLines(rule, alert.Value, TimeSpan.FromSeconds(alert.WindowSeconds), alert.Threshold)} "
+                    + $"({alert.Severity})");
+                Line(body, "Query:", log.Query);
+                Line(body, "Means:", log.Meaning);
+                Line(body, "Fix:", log.Fix);
+                break;
             case var rule when RuleCatalog.Find(rule) is { } catalog:
                 Line(body, catalog.MeasurementLabel, $"{Measure(alert.Rule, alert.Value)} ({from})");
                 break;
@@ -618,6 +634,7 @@ internal static class NotificationMessages
         AlertRules.CertificateExpiry => "days",
         AlertRules.NPlusOne => "calls",
         AlertRules.NewIssue => string.Empty,
+        _ when LogRuleIds.IsLogRule(rule) => "lines",
         _ when RuleCatalog.Find(rule) is { } catalog => catalog.Unit switch
         {
             MeasureUnit.Count => (catalog.Noun ?? "item") + "s",
@@ -625,6 +642,27 @@ internal static class NotificationMessages
         },
         _ => "ratio",
     };
+
+    // A log rule's name, or words for one Veyra has not read since it started.
+    private static string LogRuleName(string rule) => LogRuleTitles.Find(rule)?.Name ?? "A log rule";
+
+    // "12 lines in 5 minutes, more than 5": what a log rule counted against what it alerts on.
+    private static string LogLines(string rule, double value, TimeSpan window, double threshold)
+    {
+        var than = LogRuleTitles.LowerIsWorse(rule) ? "fewer than" : "more than";
+
+        var limit = threshold.ToString("0", CultureInfo.InvariantCulture);
+
+        return $"{Count(value, "line")} in {Minutes(window)}, {than} {limit}";
+    }
+
+    // "1 minute", "5 minutes".
+    private static string Minutes(TimeSpan window)
+    {
+        var minutes = (long)Math.Round(window.TotalMinutes, MidpointRounding.AwayFromZero);
+
+        return minutes == 1 ? "1 minute" : $"{minutes} minutes";
+    }
 
     // "1 session", "3 sessions".
     private static string Count(double value, string noun)

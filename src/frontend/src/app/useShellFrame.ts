@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 
+import { loadLogRules } from "../alerts/logRules";
 import { loadRuleCatalog } from "../alerts/ruleCatalog";
 import type { Session } from "../api/types";
 import type { ShellStatus } from "./shellContext";
@@ -39,10 +40,17 @@ export function useShellFrame(session: Session): ShellFrame {
   const [theme, setTheme] = useTheme();
   const times = useTimes(session);
 
-  // The catalog rules word their alerts from the API (ADR 0020); loaded once, quietly, for every screen.
+  // The catalog rules word their alerts from the API (ADR 0020), and so do the rules on log queries (ADR 0060);
+  // loaded quietly, for every screen. A person without the Alerts area reads no rules.
+  const readsAlerts = mayReach(session, "alerts");
+
   useEffect(() => {
     void loadRuleCatalog();
-  }, []);
+
+    if (readsAlerts) {
+      void loadLogRules();
+    }
+  }, [readsAlerts]);
 
   // Every formatter reads the zone, so it is set before the screens below render (VEY-22).
   setDisplayZone(times.zone);

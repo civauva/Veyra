@@ -8,6 +8,8 @@ import { useMayEdit } from "../session/useMayEdit";
 import { NavIcon, type NavIconName } from "../ui/NavIcon";
 import { usePopover } from "../ui/usePopover";
 import { announceAlertsChanged } from "./alertsChanged";
+import { isLogRule } from "./logRules";
+import { rulePath } from "./rulePath";
 import { type IgnoreLine, ignoreChoices, ignoreDurations, ruleEverywhere, ruleEverywhereDetail } from "./ignoreWords";
 import "./ignoreMenu.css";
 
@@ -37,13 +39,15 @@ const gap = 6;
 
 /**
  * The bell-off button on an alert's line and its menu (ADR 0031): ignore this line, ignore the rule on the whole
- * target, or, for Admins, turn the rule off everywhere on the Settings screen; for an hour, a day, a week, or until
- * undone. Only Editors and Admins see it. The panel sits on the page itself, so a tile that clips its rows does not
- * clip it.
+ * target, or turn the rule off everywhere: a built-in rule on the Settings screen, for Admins, a rule on a log query
+ * on its own page (ADR 0060); for an hour, a day, a week, or until undone. Only Editors and Admins see it. The panel
+ * sits on the page itself, so a tile that clips its rows does not clip it.
  */
 export function IgnoreMenu({ line, onIgnored }: IgnoreMenuProps) {
   const mayEdit = useMayEdit("alerts");
   const admin = useIsAdmin();
+  // A rule on a log query is switched off on its own page, by Editors; a built-in rule on Settings, by Admins.
+  const everywhere = isLogRule(line.rule) ? rulePath(line.rule) : admin ? "/settings?section=Rules" : null;
   const { open, toggle, close, rootRef, buttonRef } = usePopover();
   const [hours, setHours] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -146,13 +150,13 @@ export function IgnoreMenu({ line, onIgnored }: IgnoreMenuProps) {
                 </button>
               </li>
             ))}
-            {admin && (
+            {everywhere && (
               <li>
-                <Link className="ignore-everywhere" to="/settings?section=Rules" onClick={() => close()}>
+                <Link className="ignore-everywhere" to={everywhere} onClick={() => close()}>
                   <NavIcon name="globe" size={18} />
                   <span>
                     <b>{ruleEverywhere(line.rule)}</b>
-                    <small>{ruleEverywhereDetail(line.kind)}</small>
+                    <small>{ruleEverywhereDetail(line.kind, line.rule)}</small>
                   </span>
                 </Link>
               </li>

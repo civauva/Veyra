@@ -1,13 +1,15 @@
 import { useState, type FormEvent } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 
 import type { ExploreSignal, LogQueryTerm } from "../../../api/types";
 import { useShell } from "../../../app/shellContext";
 import { useDraftParse } from "../../../explore/useDraftParse";
+import { newLogRulePath } from "../../../alerts/rulePath";
 import { exportLogs } from "../../../logs/exportLink";
 import { filtersFromUrl } from "../../../logs/logFilters";
 import type { QueryProblem } from "../../../logs/useLogQueryTerms";
 import { useSavedViews } from "../../../logs/useSavedViews";
+import { useMayEdit } from "../../../session/useMayEdit";
 import { useIsPreview } from "../../../session/useIsPreview";
 import { useSensitiveShown } from "../../../session/useSensitiveShown";
 import { HelpTip } from "../../../ui/HelpTip";
@@ -49,6 +51,7 @@ export function ExploreQueryBar({ query, signal, run, terms, problem, window }: 
   const { status, time } = useShell();
   const views = useSavedViews("logs");
   const preview = useIsPreview();
+  const mayAlert = useMayEdit("alerts") && !preview;
   const sensitive = useSensitiveShown();
   const [draft, setDraft] = useState({ for: query, text: query });
   const text = draft.for === query ? draft.text : query;
@@ -150,6 +153,16 @@ export function ExploreQueryBar({ query, signal, run, terms, problem, window }: 
                 </>
               )}
             </ConsoleMenu>
+          )}
+          {signal === "logs" && mayAlert && query.trim() !== "" && !invalid && (
+            // A rule on the query, counted as lines are written (ADR 0060), starts from the query and its environment.
+            <Link
+              className="cn-button"
+              to={newLogRulePath(query, status.environment)}
+              title="Alert when this query matches too many or too few lines"
+            >
+              Alert on this
+            </Link>
           )}
         </div>
       </div>

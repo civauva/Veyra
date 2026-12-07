@@ -1,4 +1,5 @@
 import type { AlertDetails, FixStep } from "../api/types";
+import { isLogRule, logRuleGuidance } from "./logRules";
 import { catalogGuidance, isCatalogRule } from "./ruleCatalog";
 import { containerName, serverName } from "./ruleWords";
 
@@ -16,8 +17,8 @@ export interface Guidance {
   steps: FixStep[];
 }
 
-/** What a guidance needs of an alert: its rule and what it is about. */
-type GuidedAlert = Pick<AlertDetails, "rule" | "block">;
+/** What a guidance needs of an alert: its rule, what it is about, and for a rule on a log query, its own words. */
+type GuidedAlert = Pick<AlertDetails, "rule" | "block"> & Partial<Pick<AlertDetails, "logRule">>;
 
 /**
  * What an alert means and how to resolve it.
@@ -27,6 +28,11 @@ type GuidedAlert = Pick<AlertDetails, "rule" | "block">;
  */
 export function ruleGuidance(alert: GuidedAlert): Guidance | null {
   const { rule, block } = alert;
+
+  if (isLogRule(rule)) {
+    // A rule on a log query says what it means and how to fix it in its author's words (ADR 0060).
+    return alert.logRule ? { meaning: alert.logRule.meaning, steps: [step(alert.logRule.fix)] } : logRuleGuidance(rule);
+  }
 
   if (isCatalogRule(rule)) {
     const entry = catalogGuidance(rule);

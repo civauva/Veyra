@@ -11,6 +11,17 @@ import {
   catalogValue,
   isCatalogRule,
 } from "./ruleCatalog";
+import {
+  comparisonWords,
+  findLogRule,
+  formatLines,
+  isLogRule,
+  logRuleMeasures,
+  logRuleName,
+  logRuleSentence,
+  logRuleSummary,
+  logRuleTitle,
+} from "./logRules";
 
 /*
  * Words of the built-in alert rules (ADR 0012), shared by the home, the Alerts screen, and the alert details, so an
@@ -138,6 +149,10 @@ export interface Subject {
  * @returns For example `Error rate` or `Disk filling`.
  */
 export function ruleName(rule: AlertRule): string {
+  if (isLogRule(rule)) {
+    return logRuleName(rule);
+  }
+
   if (isCatalogRule(rule)) {
     return catalogName(rule);
   }
@@ -224,6 +239,10 @@ export function formatDiskShare(ratio: number): string {
  * @returns For example `6.2%`, `420 ms`, `91%`, or `9 days`.
  */
 export function formatMeasure(rule: AlertRule, value: number): string {
+  if (isLogRule(rule)) {
+    return formatLines(value);
+  }
+
   if (isCatalogRule(rule)) {
     return catalogValue(rule, value);
   }
@@ -298,6 +317,10 @@ function count(value: number, noun: string): string {
 export function alertTitle(rule: AlertRule, subject: Subject, value: number, resolved: boolean): string {
   const disk = `Disk ${subject.part ?? ""} on ${subject.name}`;
   const server = serverName(subject.name);
+
+  if (isLogRule(rule)) {
+    return logRuleTitle(rule, value, resolved);
+  }
 
   if (isCatalogRule(rule)) {
     return catalogTitle(rule, subject, server, value, resolved);
@@ -375,6 +398,10 @@ export function titleOnScreen(alert: Pick<AlertListItem, "rule" | "block" | "val
  * @returns For example `Error rate · above 5% for 5 min` or `Disk filling · full within 14 days`.
  */
 export function ruleSummary(rule: AlertRule, threshold: number, windowSeconds: number): string {
+  if (isLogRule(rule)) {
+    return logRuleSummary(rule, threshold);
+  }
+
   if (isCatalogRule(rule)) {
     return catalogSummary(rule, threshold);
   }
@@ -438,6 +465,10 @@ export function ruleSentence(
   threshold: number,
   windowSeconds: number,
 ): string {
+  if (isLogRule(rule)) {
+    return logRuleSentence(rule, severity, threshold);
+  }
+
   if (isCatalogRule(rule)) {
     return catalogSentence(rule, severity, threshold);
   }
@@ -498,6 +529,10 @@ export function ruleSentence(
  * @returns What it measures, before the thresholds.
  */
 export function ruleMeasures(rule: AlertRule, windowSeconds: number): string {
+  if (isLogRule(rule)) {
+    return logRuleMeasures(rule);
+  }
+
   if (isCatalogRule(rule)) {
     return catalogMeasures(rule);
   }
@@ -554,6 +589,13 @@ export function ruleMeasures(rule: AlertRule, windowSeconds: number): string {
  * @returns For example `1%`, `1 s`, `90%`, or `within 14 days`.
  */
 export function formatThreshold(rule: AlertRule, threshold: number): string {
+  if (isLogRule(rule)) {
+    // A rule on a log query alerts above or below its count (ADR 0060); bare lines until the rules have answered.
+    const found = findLogRule(rule);
+
+    return found ? `${comparisonWords(found)} ${formatLines(threshold)}` : formatLines(threshold);
+  }
+
   if (rule === "uptime-down") {
     return "when down";
   }
@@ -591,4 +633,15 @@ export function downFor(seconds: number): string {
   const days = Math.floor(hours / 24);
 
   return hours % 24 === 0 ? `${days} d` : `${days} d ${hours % 24} h`;
+}
+
+/**
+ * Who changes a rule's levels and where: Admins on the Settings screen for a built-in rule, Editors on its own page
+ * for a rule on a log query (ADR 0060).
+ *
+ * @param rule - The rule.
+ * @returns A sentence, for example `Editors change it on its page.`
+ */
+export function whoChangesIt(rule: AlertRule): string {
+  return isLogRule(rule) ? "Editors change it on its page." : "Admins change the levels on the Settings screen.";
 }

@@ -143,6 +143,7 @@ see everything.
 | `DELETE /api/v1/views/{id}` | Viewer | Deletes one of your views |
 | `GET /api/v1/logs` | Viewer | Searches log records |
 | `GET /api/v1/logs/summary` | Viewer | Counts records over time, per level, and per service |
+| `GET /api/v1/logs/windows` | Viewer | A rule's preview: the last day of a query in windows, and where the rule would have fired |
 | `GET /api/v1/logs/parse` | Viewer | The terms of a log query and their places in the text |
 | `GET /api/v1/logs/count` | Viewer | How many records match, the total of the histogram, for Explore's Logs tab |
 | `GET /api/v1/logs/line` | Viewer | What an opened line's error means, the deadlock it lost, and how often lines like it came |
@@ -221,6 +222,11 @@ see everything.
 | `GET /api/v1/alerts/ignores` | Viewer | The ignores that hold, of one rule or one target |
 | `POST /api/v1/alerts/ignores` | Editor | Ignores a rule on one line or one target, for a while or until undone |
 | `DELETE /api/v1/alerts/ignores/{id}` | Editor | Undoes an ignore |
+| `GET /api/v1/alerts/log-rules` | Viewer | The rules on log queries the person's teams see, with the most Veyra keeps |
+| `GET /api/v1/alerts/log-rules/{id}` | Viewer | One rule on a log query |
+| `POST /api/v1/alerts/log-rules` | Editor | Adds a rule on a log query; audited |
+| `PUT /api/v1/alerts/log-rules/{id}` | Editor | Changes a rule on a log query; audited |
+| `DELETE /api/v1/alerts/log-rules/{id}` | Editor | Deletes a rule on a log query; its open alert resolves; audited |
 | `GET /api/v1/alerts/{id}` | Viewer | One alert: timeline with notifications and the measure of its rule |
 | `GET /api/v1/alerts/{id}/context` | Viewer | What surrounds an alert: its block and related blocks, and their logs |
 | `GET /api/v1/incidents` | Viewer | The incidents of the last days, open and acknowledged first, then newest |
@@ -628,6 +634,32 @@ Log Explorer's histogram, its levels, and its service filter:
   instead; a host through its own index on host and time.
 - `services` lists the 50 busiest services, most first. It ignores the `service` filter, so the UI can show what
   else there is to pick.
+
+## A rule's preview: `GET /api/v1/logs/windows`
+
+How an alert rule on a log query would have fired over the last day (ADR 0060 section 5), for the rule's editor. It
+takes `q`, the rule's query; `environment`; `window`, the rule's minutes, 1 to 60 (5 by default); `comparison`,
+`above` (the default) or `below`; and `threshold`, the count:
+
+```json
+{
+  "windowSeconds": 300,
+  "from": "2026-12-06T10:01:00Z",
+  "to": "2026-12-07T10:01:00Z",
+  "windows": [{ "start": "2026-12-06T10:01:00Z", "lines": 3, "passes": false }],
+  "lines": 412,
+  "passing": 3,
+  "firings": 1
+}
+```
+
+- The day ends with the current minute. `windows` lie end to end, back from there, oldest first, so each is one
+  check of the rule; a part window at the start is left out.
+- `passes` is whether a window holds more lines than `threshold` (`above`) or fewer (`below`). `passing` counts
+  those windows and `firings` the runs of them, each of which would have been one alert.
+- It counts as `GET /api/v1/logs/summary` does, with one-minute buckets, through the same planner and budget: a
+  query that would test too many lines is refused with `422` and how to ask instead.
+- `400` with a problem when `q` is missing or does not parse, or `window`, `comparison`, or `threshold` is wrong.
 
 ## Exporting logs: `GET /api/v1/logs/export`
 
@@ -2581,6 +2613,10 @@ around the alert, as described below, which suits a link from a notification. Wh
   Points are one minute wide, wider for long alerts, so there are at most 240.
 - `topErrors` are the five most frequent error messages, compared exactly, from the window that opened the alert
   until it resolved.
+- `logRule` is set for an alert from a rule on a log query (ADR 0060), `null` otherwise: the rule's `id`, `name`,
+  `query`, `comparison`, `meaning`, and `fix`, and `points` from `from` to `to`, `bucketSeconds` apart, each with
+  `lines`, the lines its query matched in the bucket, and `windowLines`, the lines in the rule's window ending there,
+  as the rule compared them.
 
 ## Ignoring an alert: `/api/v1/alerts/ignores`
 
@@ -2685,6 +2721,61 @@ routes are the issue's `http.route` values, the most first, and `query` is the l
 
 `POST /api/v1/issues/{id}/resolve`, `/ignore`, and `/reopen` take no body, need Editor, and answer the issue with who
 changed it; an unknown ID answers `404`.
+
+## Rules on log queries: `/api/v1/alerts/log-rules`
+
+Alert rules people write on their own log queries (ADR 0060 section 5): "warning when more than 5 lines match
+`service:billing AND level>=error AND "Charge for"` in 5 minutes". Viewers read them; Editors add, change, and delete
+them, and every change is in the audit trail as `veyra.alerts.log_rule.created`, `.changed`, or `.deleted`.
+The list and each rule keep to the services and hosts the person's teams see (ADR 0047); a rule on another is `404`.
+
+```json
+{
+  "id": "0b6a2c1e-8f1d-4c3a-9a77-2d5d7f8e9a10",
+  "rule": "log:0b6a2c1e-8f1d-4c3a-9a77-2d5d7f8e9a10",
+  "name": "Billing charges failing",
+  "query": "service:billing AND level>=error AND \"Charge for\"",
+  "environment": "production",
+  "subjectKind": "service",
+  "subjectName": "billing",
+  "windowMinutes": 5,
+  "comparison": "above",
+  "threshold": 5,
+  "severity": "critical",
+  "meaning": "Customers cannot pay: charges are being declined or failing.",
+  "fix": "Open the lines and check the card provider's status page.",
+  "enabled": true,
+  "channels": [],
+  "version": 1,
+  "versionSince": "2026-12-01T08:00:00Z",
+  "broken": null,
+  "open": "Critical",
+  "createdAt": "2026-12-01T08:00:00Z",
+  "createdBy": "Ana Admin",
+  "updatedAt": "2026-12-01T08:00:00Z",
+  "updatedBy": "Ana Admin"
+}
+```
+
+- `GET` answers `{ "rules": [...], "limit": 200 }`, by name; `limit` is the most rules Veyra keeps,
+  `Veyra:Alerting:MaxLogRules` (Settings, Advanced, Alert rules).
+- `rule` is the rule's name in alerts, ignores, and the `rule` filter of `GET /api/v1/alerts`: `log:` and its ID.
+- `POST` and `PUT` take every field above from `name` to `channels`. `comparison` is `above` or `below`;
+  `severity` is `critical`, `warning`, or `advice` (ADR 0061); `windowMinutes` is 1 to 60; `threshold` is 0 or more,
+  at least 1 for `below`. `channels` lists up to 20 channel IDs; empty tells every channel that wants the level.
+  `meaning` and `fix` are required: the alert says them.
+- The query is parsed when it is saved and must be one the write path can match (ADR 0060): a `400` names the field
+  and why. A query that stops parsing after a change to the language is kept with `broken` saying why, and counts
+  nothing until it is fixed.
+- A changed query or environment raises `version`, and its lines are counted afresh from `versionSince`. A rule on
+  too few lines waits a whole window after that before it judges.
+- `open` is the level of the rule's open alert, or `null`.
+- `400` with a problem per field when a field is wrong or the limit is reached, `409` when another rule has the name,
+  `403` for a Viewer.
+
+The rules are matched as lines are written and counted per minute; the evaluator checks them every 30 seconds from
+those counts alone, so a check runs no query. An alert from one says the rule's `meaning` and `fix`, and its details
+carry `logRule` (see `GET /api/v1/alerts/{id}`).
 
 ## Incidents: `GET /api/v1/incidents`
 

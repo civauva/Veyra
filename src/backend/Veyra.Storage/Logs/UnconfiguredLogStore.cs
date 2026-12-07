@@ -1,4 +1,5 @@
 using Veyra.Core.LogQueries;
+using Veyra.Core.LogRules;
 using Veyra.Core.Telemetry;
 
 namespace Veyra.Storage.Logs;
@@ -15,6 +16,7 @@ internal sealed class UnconfiguredLogStore
     IBlockEvents,
     IExceptionRecords,
     ILogQueryCosts,
+    ILogRuleCounts,
     ILogIndexedProperties,
     ILogPropertyUses,
     ILogPropertyCatalog
@@ -74,6 +76,18 @@ internal sealed class UnconfiguredLogStore
     /// <returns>Never completes successfully.</returns>
     /// <exception cref="InvalidOperationException">Always.</exception>
     public Task WriteAsync(IReadOnlyList<LogRecord> records, CancellationToken cancellationToken) =>
+        throw new InvalidOperationException(StorageHealthCheck.NotConfiguredMessage);
+
+    /// <summary>Always fails: there is no database to write to.</summary>
+    /// <param name="records">Ignored.</param>
+    /// <param name="ruleCounts">Ignored.</param>
+    /// <param name="cancellationToken">Ignored.</param>
+    /// <returns>Never completes successfully.</returns>
+    /// <exception cref="InvalidOperationException">Always.</exception>
+    public Task WriteAsync(
+        IReadOnlyList<LogRecord> records,
+        IReadOnlyList<LogRuleCount> ruleCounts,
+        CancellationToken cancellationToken) =>
         throw new InvalidOperationException(StorageHealthCheck.NotConfiguredMessage);
 
     /// <summary>Always fails: there is no database to search.</summary>
@@ -202,6 +216,32 @@ internal sealed class UnconfiguredLogStore
     public Task<IReadOnlyList<LogMessageGroup>> GroupMessagesAsync(
         LogQuery query,
         int limit,
+        CancellationToken cancellationToken) =>
+        throw new InvalidOperationException(StorageHealthCheck.NotConfiguredMessage);
+
+    /// <summary>Always fails: there is no database to read.</summary>
+    /// <param name="windows">Ignored.</param>
+    /// <param name="now">Ignored.</param>
+    /// <param name="cancellationToken">Ignored.</param>
+    /// <returns>Never completes successfully.</returns>
+    /// <exception cref="InvalidOperationException">Always.</exception>
+    public Task<IReadOnlyDictionary<Guid, long>> SumAsync(
+        IReadOnlyList<LogRuleWindow> windows,
+        DateTimeOffset now,
+        CancellationToken cancellationToken) =>
+        throw new InvalidOperationException(StorageHealthCheck.NotConfiguredMessage);
+
+    /// <summary>Always fails: there is no database to read.</summary>
+    /// <param name="rule">Ignored.</param>
+    /// <param name="since">Ignored.</param>
+    /// <param name="until">Ignored.</param>
+    /// <param name="cancellationToken">Ignored.</param>
+    /// <returns>Never completes successfully.</returns>
+    /// <exception cref="InvalidOperationException">Always.</exception>
+    public Task<IReadOnlyList<LogRuleMinute>> MinutesAsync(
+        Guid rule,
+        DateTimeOffset since,
+        DateTimeOffset until,
         CancellationToken cancellationToken) =>
         throw new InvalidOperationException(StorageHealthCheck.NotConfiguredMessage);
 }

@@ -28,6 +28,7 @@ import { DiskChart } from "./DiskChart";
 import { ErrorRateChart } from "./ErrorRateChart";
 import { HostDisks } from "./HostDisks";
 import { LatencyChart } from "./LatencyChart";
+import { LogRuleChart } from "./LogRuleChart";
 import { MemorySeen } from "./MemorySeen";
 import { memoryHelp } from "./memoryWords";
 import {
@@ -41,6 +42,7 @@ import {
   ruleName,
   ruleSentence,
   serverName,
+  whoChangesIt,
 } from "./ruleWords";
 import { ServerErrors } from "./ServerErrors";
 import { SlowRoutes } from "./SlowRoutes";
@@ -292,8 +294,7 @@ function AlertFacts({ alert }: { alert: AlertDetails }) {
       <FirstFacts alert={alert} />
       <div className="glass fact">
         <FactName name="Threshold">
-          {ruleSentence(alert.rule, alert.severity, alert.threshold, alert.windowSeconds)} Admins change the levels on
-          the Settings screen.
+          {ruleSentence(alert.rule, alert.severity, alert.threshold, alert.windowSeconds)} {whoChangesIt(alert.rule)}
         </FactName>
         <dd className="fact-value">
           {formatMeasure(alert.rule, alert.threshold)} <small>{severityWord(alert.severity)}</small>
@@ -488,6 +489,27 @@ function AlertChart({ alert }: { alert: AlertDetails }) {
         </div>
         <AlertOutsideRange alert={alert} />
         <LatencyChart alert={alert} latency={alert.latency} />
+      </section>
+    );
+  }
+
+  if (alert.logRule) {
+    return (
+      <section className="glass alert-chart" aria-labelledby="alert-chart">
+        <div className="alert-chart-head">
+          <div className="alert-name">
+            <h2 id="alert-chart" className="cap">
+              {alert.logRule.name} · lines in {Math.round(alert.windowSeconds / 60)} minutes
+            </h2>
+            <HelpTip label="Lines of the rule">
+              The lines the rule's query matched in its {Math.round(alert.windowSeconds / 60)}-minute window, as it
+              counted them, with the lines of each step below, from 30 minutes before the alert opened to 10 minutes
+              after it resolved, or to now. The dashed line is the rule's count. A moment opens its lines in Explore.
+            </HelpTip>
+          </div>
+        </div>
+        <AlertOutsideRange alert={alert} />
+        <LogRuleChart alert={alert} details={alert.logRule} />
       </section>
     );
   }

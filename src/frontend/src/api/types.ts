@@ -619,9 +619,10 @@ export type AlertSeverity = "Advice" | "Warning" | "Critical";
  * it was resolved (ADR 0036), `uptime-down` the seconds an uptime check has been down, and `certificate-expiry` the
  * days before an HTTPS check's certificate expires (ADR 0049), and `job-failed` 1 for a traced job whose latest
  * finished run failed and 0 once a later run succeeded (ADR 0059). The catalog rules (ADR 0020) word themselves from
- * {@link CatalogRule}.
+ * {@link CatalogRule}. A rule on a person's own log query (ADR 0060) is `log:` and its ID, see {@link LogRuleKey}.
  */
 export type AlertRule =
+  | LogRuleKey
   | "error-rate"
   | "latency-p95"
   | "n-plus-one"
@@ -672,6 +673,12 @@ export type AlertRule =
   | "db-ag-sync"
   | "db-ag-failover"
   | "db-logshipping";
+
+/**
+ * The rule name of the alerts of a rule on a log query (ADR 0060): `log:` and the rule's ID. Its measurement is the
+ * lines the query matched in the rule's window.
+ */
+export type LogRuleKey = `log:${string}`;
 
 /** How a catalog rule's values are shown (ADR 0020). */
 export type CatalogUnit = "seconds" | "ratio" | "count" | "bytes" | "days" | "flag";
@@ -1276,6 +1283,167 @@ export interface AlertDetails {
    * otherwise null or absent.
    */
   jobId?: string | null;
+  /**
+   * For an alert on a log query, its rule and the lines it matched around the alert (ADR 0060); otherwise null or
+   * absent.
+   */
+  logRule?: LogRuleDetails | null;
+}
+
+/** When a rule on a log query alerts: on more matching lines than its count, or on fewer (ADR 0060). */
+export type LogRuleComparison = "above" | "below";
+
+/** A rule's level as the editor sends it (ADR 0061). */
+export type LogRuleSeverity = "critical" | "warning" | "advice";
+
+/** An alert rule on a person's own log query (ADR 0060 section 5), from `GET /api/v1/alerts/log-rules`. */
+export interface LogRule {
+  /** Its ID. */
+  id: string;
+  /** The rule name of its alerts, `log:` and its ID. */
+  rule: LogRuleKey;
+  /** Its name. */
+  name: string;
+  /** The log query whose lines count. */
+  query: string;
+  /** The only environment whose lines count, or null for every one. */
+  environment: string | null;
+  /** What its alert is on. */
+  subjectKind: "service" | "host";
+  /** The service's or host's name. */
+  subjectName: string;
+  /** How far back it counts, 1 to 60 minutes. */
+  windowMinutes: number;
+  /** Whether it alerts on more lines than its count or on fewer. */
+  comparison: LogRuleComparison;
+  /** The count it compares with. */
+  threshold: number;
+  /** Its level. */
+  severity: LogRuleSeverity;
+  /** What its alert means. */
+  meaning: string;
+  /** How to fix what it found. */
+  fix: string;
+  /** Whether it is checked. */
+  enabled: boolean;
+  /** The channels it sends to; none means every channel that wants its level. */
+  channels: string[];
+  /** Its version, one more with every change of the query or the environment. */
+  version: number;
+  /** When its version began. */
+  versionSince: string;
+  /** Why its query no longer parses; null when it parses. */
+  broken: string | null;
+  /** The level of its open alert, or null when none is open. */
+  open: AlertSeverity | null;
+  /** When it was saved first. */
+  createdAt: string;
+  /** Who saved it first. */
+  createdBy: string;
+  /** When it was saved last. */
+  updatedAt: string;
+  /** Who saved it last. */
+  updatedBy: string;
+}
+
+/** The rules on log queries the person sees, and how many Veyra keeps at most. */
+export interface LogRuleList {
+  /** The rules, by name. */
+  rules: LogRule[];
+  /** The most rules Veyra keeps, a setting. */
+  limit: number;
+}
+
+/** A rule on a log query as the editor saves it; every field is checked on the server. */
+export interface LogRuleInput {
+  /** Its name. */
+  name: string;
+  /** The log query whose lines count. */
+  query: string;
+  /** The only environment whose lines count; empty for every one. */
+  environment: string | null;
+  /** What its alert is on. */
+  subjectKind: "service" | "host";
+  /** The service's or host's name. */
+  subjectName: string;
+  /** How far back it counts, 1 to 60 minutes. */
+  windowMinutes: number;
+  /** Whether it alerts on more lines than its count or on fewer. */
+  comparison: LogRuleComparison;
+  /** The count it compares with. */
+  threshold: number;
+  /** Its level. */
+  severity: LogRuleSeverity;
+  /** What its alert means. */
+  meaning: string;
+  /** How to fix what it found. */
+  fix: string;
+  /** Whether it is checked. */
+  enabled: boolean;
+  /** The channels it sends to; empty for every channel that wants its level. */
+  channels: string[];
+}
+
+/** The lines a rule on a log query matched up to one point of its alert's chart. */
+export interface LogRulePoint {
+  /** The end of the bucket. */
+  at: string;
+  /** The lines it matched in the bucket. */
+  lines: number;
+  /** The lines it matched in its window ending here: what it compared with its count. */
+  windowLines: number;
+}
+
+/** What an alert on a log query counted: its rule as it is now and the lines around the alert. */
+export interface LogRuleDetails {
+  /** The rule's ID. */
+  id: string;
+  /** Its name. */
+  name: string;
+  /** Its query, which opens the lines in Explore. */
+  query: string;
+  /** Whether it alerts on more lines than its count or on fewer. */
+  comparison: LogRuleComparison;
+  /** What its alert means. */
+  meaning: string;
+  /** How to fix what it found. */
+  fix: string;
+  /** The width of each point in seconds. */
+  bucketSeconds: number;
+  /** The start of the first point. */
+  from: string;
+  /** The end of the last point. */
+  to: string;
+  /** One point per bucket, oldest first. */
+  points: LogRulePoint[];
+}
+
+/** One window of a rule's preview. */
+export interface LogWindow {
+  /** The start of the window. */
+  start: string;
+  /** The lines the query matched in it. */
+  lines: number;
+  /** Whether the rule's count was passed in it. */
+  passes: boolean;
+}
+
+/** The preview of a rule on a log query: the last 24 hours, window by window (ADR 0060 section 5). */
+export interface LogWindows {
+  /** The length of each window. */
+  windowSeconds: number;
+  /** The start of the first window. */
+  from: string;
+  /** The end of the last window. */
+  to: string;
+  /** Every window, oldest first. */
+  windows: LogWindow[];
+  /** The lines matched over the 24 hours. */
+  lines: number;
+  /** How many windows passed the count. */
+  passing: number;
+  /** How many times the rule would have alerted. */
+  firings: number;
 }
 
 /** What Veyra saw of a database server's machine and memory over a low-memory alert's last day (VEY-106). */

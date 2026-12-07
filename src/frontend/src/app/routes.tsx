@@ -35,6 +35,7 @@ export type RouteId =
   | "alerts"
   | "alert"
   | "rule"
+  | "log-rule"
   | "integrations"
   | "integration-new"
   | "integration"
@@ -408,6 +409,19 @@ export const routes: AppRoute[] = [
     screen: lazyScreen(
       () => import("../alerts/RuleScreen"),
       (module) => module.RuleScreen,
+    ),
+  },
+  // An alert rule on a person's own log query (ADR 0060): "new", or a saved rule by its ID.
+  {
+    id: "log-rule",
+    path: "/alerts/log-rules/:id",
+    title: "Log rule",
+    icon: "alerts",
+    place: "detail",
+    area: "alerts",
+    screen: lazyScreen(
+      () => import("../alerts/LogRuleScreen"),
+      (module) => module.LogRuleScreen,
     ),
   },
   {

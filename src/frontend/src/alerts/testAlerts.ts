@@ -563,3 +563,53 @@ export const openCriticalContext: AlertContext = {
     },
   ],
 };
+
+/** The lines a billing log rule counted per minute around its alert: one a minute, then a burst from 06:58. */
+const logRulePoints = Array.from({ length: 66 }, (_, index) => {
+  const minutes = index - 29;
+  const lines = minutes >= 0 && minutes < 12 ? 4 : 0;
+  const windowLines =
+    Array.from({ length: 5 }, (__, back) => minutes - back).filter((minute) => minute >= 0 && minute < 12).length * 4;
+
+  return { at: new Date(opened + minutes * 60_000).toISOString(), lines, windowLines };
+});
+
+/** An open warning from a rule people wrote on a log query (ADR 0060), with its own words and its lines. */
+export const openLogRule: AlertDetails = {
+  ...openCritical,
+  id: "0193a2b4-0000-7000-8000-00000000000a",
+  rule: "log:0b6a2c1e-8f1d-4c3a-9a77-2d5d7f8e9a10",
+  block: { kind: "service", name: "billing", part: null, id: "service:production/billing" },
+  service: "billing",
+  severity: "Warning",
+  worst: "Warning",
+  value: 20,
+  peak: 20,
+  peakAt: "2026-11-10T07:03:00Z",
+  threshold: 5,
+  adviceThreshold: null,
+  warningThreshold: 5,
+  criticalThreshold: null,
+  clearThreshold: 5,
+  windowSeconds: 300,
+  minimumRecords: null,
+  minimumRequests: null,
+  told: [],
+  events: [{ kind: "Opened", severity: "Warning", value: 8, at: "2026-11-10T07:00:00Z", deliveries: [] }],
+  series: null,
+  topErrors: [],
+  disk: null,
+  latency: null,
+  logRule: {
+    id: "0b6a2c1e-8f1d-4c3a-9a77-2d5d7f8e9a10",
+    name: "Billing charges failing",
+    query: 'service:billing AND level>=error AND "Charge for"',
+    comparison: "above",
+    meaning: "Customers cannot pay: charges are being declined or failing.",
+    fix: "Open the lines and check the card provider's status page.",
+    bucketSeconds: 60,
+    from: new Date(opened - 29 * 60_000).toISOString(),
+    to: new Date(opened + 36 * 60_000).toISOString(),
+    points: logRulePoints,
+  },
+};

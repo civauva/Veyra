@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router";
+import { Link, Navigate, useParams, useSearchParams } from "react-router";
 
 import { api } from "../api/client";
 import type { AlertListItem, AlertRule, AlertSummary, BlockKind } from "../api/types";
@@ -16,7 +16,7 @@ import { thingOf } from "./alertLeads";
 import { levelMeaning, levelThresholds, levelTone } from "./alertLevels";
 import { IgnoredRows } from "./IgnoredRows";
 import { ruleGuidance } from "./ruleGuidance";
-import { alertFixPath } from "./rulePath";
+import { alertFixPath, rulePath } from "./rulePath";
 import { formatThreshold, ruleMeasures, ruleName, ruleOrder, subjectLabel, titleOnScreen } from "./ruleWords";
 import { useIgnores } from "./useIgnores";
 import "./rule.css";
@@ -82,6 +82,11 @@ export function RuleScreen() {
     ? ruleGuidance({ rule, block: subject ?? { kind: "service", name: "it", part: null, id: "" } })
     : null;
   useHashPulse("fix", fix, guidance !== null);
+
+  // A rule on a log query is its own page (ADR 0060); an older link to it here goes there.
+  if (!rule && /^log:[0-9a-f-]{36}$/.test(named)) {
+    return <Navigate replace to={rulePath(named as AlertRule)} />;
+  }
 
   if (!rule) {
     return (

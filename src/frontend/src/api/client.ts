@@ -87,6 +87,11 @@ import type {
   LogQueryParse,
   LogSuggestions,
   LogSummary,
+  LogRule,
+  LogRuleComparison,
+  LogRuleInput,
+  LogRuleList,
+  LogWindows,
   SavedView,
   IncidentContext,
   IncidentDetails,
@@ -1183,6 +1188,53 @@ export const api = {
   /** Undoes an ignore, so the next rule run judges its lines again. Editors and Admins. */
   stopIgnoring: (id: string) =>
     request<undefined>(`/api/v1/alerts/ignores/${encodeURIComponent(id)}`, { method: "DELETE" }),
+
+  /** The rules on log queries the person sees, by name, each with the level of its open alert (ADR 0060). */
+  logRules: (signal?: AbortSignal) => request<LogRuleList>("/api/v1/alerts/log-rules", { signal }),
+
+  /** One rule on a log query. */
+  logRule: (id: string, signal?: AbortSignal) =>
+    request<LogRule>(`/api/v1/alerts/log-rules/${encodeURIComponent(id)}`, { signal }),
+
+  /** Saves a new rule on a log query; it counts lines from the next batch on. Editors and Admins. */
+  createLogRule: (input: LogRuleInput) =>
+    request<LogRule>("/api/v1/alerts/log-rules", { method: "POST", body: input }),
+
+  /** Changes a rule on a log query; a changed query or environment starts a new version. Editors and Admins. */
+  updateLogRule: (id: string, input: LogRuleInput) =>
+    request<LogRule>(`/api/v1/alerts/log-rules/${encodeURIComponent(id)}`, { method: "PUT", body: input }),
+
+  /** Deletes a rule on a log query; its open alert resolves at the next check. Editors and Admins. */
+  deleteLogRule: (id: string) =>
+    request<undefined>(`/api/v1/alerts/log-rules/${encodeURIComponent(id)}`, { method: "DELETE" }),
+
+  /**
+   * The preview of a rule on a log query: the last 24 hours in windows of its length, and how often it would have
+   * alerted (ADR 0060). Refused with 422 and hints when the query is too broad to count.
+   */
+  logWindows: (
+    preview: {
+      q: string;
+      environment: string | null;
+      windowMinutes: number;
+      comparison: LogRuleComparison;
+      threshold: number;
+    },
+    signal?: AbortSignal,
+  ) => {
+    const params = new URLSearchParams({
+      q: preview.q,
+      window: String(preview.windowMinutes),
+      comparison: preview.comparison,
+      threshold: String(preview.threshold),
+    });
+
+    if (preview.environment) {
+      params.set("environment", preview.environment);
+    }
+
+    return request<LogWindows>(`/api/v1/logs/windows?${params.toString()}`, { signal });
+  },
 
   /**
    * One alert with its timeline and the measure of its rule, charted over a window (ADR 0022), or around the alert

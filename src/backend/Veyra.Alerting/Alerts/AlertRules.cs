@@ -1,4 +1,5 @@
 using Veyra.Alerting.Catalog;
+using Veyra.Alerting.LogRules;
 
 namespace Veyra.Alerting.Alerts;
 
@@ -91,10 +92,13 @@ internal static class AlertRules
 
     /// <summary>
     /// Whether a lower measurement is worse: days until a disk is full or until a certificate expires, and the catalog
-    /// rules that say so. The worst measurement of such an alert, its peak, is its lowest.
+    /// rules that say so, and the log rules that alert on too few lines. The worst measurement of such an alert, its
+    /// peak, is its lowest.
     /// </summary>
     /// <param name="rule">The rule's name.</param>
     /// <returns><see langword="true"/> when lower is worse.</returns>
     public static bool LowerIsWorse(string rule) =>
-        rule is DiskFilling or CertificateExpiry || RuleCatalog.Find(rule) is { LowerIsWorse: true };
+        rule is DiskFilling or CertificateExpiry
+        || RuleCatalog.Find(rule) is { LowerIsWorse: true }
+        || LogRuleTitles.LowerIsWorse(rule);
 }

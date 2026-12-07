@@ -16,9 +16,15 @@ export interface RuleSubject {
  *
  * @param rule - The rule.
  * @param subject - What the warning is about, or nothing for the rule in general.
- * @returns The path, such as `/alerts/rules/db-log-backup-age?kind=database&name=...`.
+ * @returns The path, such as `/alerts/rules/db-log-backup-age?kind=database&name=...`, or for a rule on a log query
+ * its own page, `/alerts/log-rules/<id>`.
  */
 export function rulePath(rule: AlertRule, subject?: RuleSubject): string {
+  // A rule on a log query has a page of its own: the rule itself, which says what it means and how to fix it.
+  if (rule.startsWith("log:")) {
+    return `/alerts/log-rules/${encodeURIComponent(rule.slice("log:".length))}`;
+  }
+
   const params = new URLSearchParams();
 
   if (subject) {
@@ -43,4 +49,21 @@ export function rulePath(rule: AlertRule, subject?: RuleSubject): string {
  */
 export function alertFixPath(id: string): string {
   return `/alerts/${encodeURIComponent(id)}#fix`;
+}
+
+/**
+ * A new rule on a log query, started from a query and its environment (ADR 0060), as Explore offers it.
+ *
+ * @param query - The query, as typed.
+ * @param environment - The environment it runs in; null for every environment.
+ * @returns For example `/alerts/log-rules/new?q=level%3Aerror&environment=production`.
+ */
+export function newLogRulePath(query: string, environment: string | null): string {
+  const params = new URLSearchParams({ q: query.trim() });
+
+  if (environment) {
+    params.set("environment", environment);
+  }
+
+  return `/alerts/log-rules/new?${params.toString()}`;
 }

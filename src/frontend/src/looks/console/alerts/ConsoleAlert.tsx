@@ -27,6 +27,8 @@ import { exploreLogs } from "../../../alerts/alertLeads";
 import { DiskChart } from "../../../alerts/DiskChart";
 import { ErrorRateChart } from "../../../alerts/ErrorRateChart";
 import { LatencyChart } from "../../../alerts/LatencyChart";
+import { LogRuleChart } from "../../../alerts/LogRuleChart";
+import { comparisonWords, formatLines, isLogRule } from "../../../alerts/logRules";
 import { MemorySeen } from "../../../alerts/MemorySeen";
 import { memoryHelp } from "../../../alerts/memoryWords";
 import { headlineParts } from "../../../alerts/headlineParts";
@@ -174,11 +176,18 @@ function AlertView({ alert, error }: { alert: AlertDetails; error: string | null
               {alert.incidentKey ? `Incident ${alert.incidentKey}` : "Its incident"}
             </Link>
           )}
-          {admin && (
-            <Link className="cn-button advanced-only" to="/settings?section=Rules">
+          {isLogRule(alert.rule) ? (
+            <Link className="cn-button advanced-only" to={rulePath(alert.rule)}>
               <ConsoleIcon name="settings" />
-              Rule settings
+              The rule
             </Link>
+          ) : (
+            admin && (
+              <Link className="cn-button advanced-only" to="/settings?section=Rules">
+                <ConsoleIcon name="settings" />
+                Rule settings
+              </Link>
+            )
           )}
         </div>
       </div>
@@ -268,6 +277,27 @@ function Chart({ alert }: { alert: AlertDetails }) {
         <div className="sq-chart">
           <AlertOutsideRange alert={alert} />
           <LatencyChart alert={alert} latency={alert.latency} />
+        </div>
+      </section>
+    );
+  }
+
+  if (alert.logRule) {
+    return (
+      <section className="cn-card" aria-labelledby="al-chart">
+        <header>
+          <h2 id="al-chart">
+            Lines in {Math.round(alert.windowSeconds / 60)} minutes · {alert.logRule.name}
+          </h2>
+          <HelpTip label="Lines of the rule">
+            The lines the rule&apos;s query matched in its window, as it counted them, with the lines of each step
+            below, from 30 minutes before the alert opened to 10 minutes after it resolved, or to now. The dashed line
+            is the rule&apos;s count. A moment opens its lines in Explore.
+          </HelpTip>
+        </header>
+        <div className="sq-chart">
+          <AlertOutsideRange alert={alert} />
+          <LogRuleChart alert={alert} details={alert.logRule} />
         </div>
       </section>
     );
@@ -550,7 +580,11 @@ function Rule({ alert, told }: { alert: AlertDetails; told: string[] }) {
             {levelThresholds(alert).map(({ severity, threshold }) => (
               <Fragment key={severity}>
                 <dt>{severity} when</dt>
-                <dd>{formatThreshold(alert.rule, threshold)}</dd>
+                <dd>
+                  {alert.logRule
+                    ? `${comparisonWords(alert.logRule)} ${formatLines(threshold)}`
+                    : formatThreshold(alert.rule, threshold)}
+                </dd>
               </Fragment>
             ))}
           </>
@@ -558,12 +592,22 @@ function Rule({ alert, told }: { alert: AlertDetails; told: string[] }) {
         <dt>Looks back</dt>
         <dd>{alert.windowSeconds > 0 ? formatDuration(alert.windowSeconds * 1000) : "its last reading"}</dd>
         <dt>Applies to</dt>
-        <dd>every {alert.block.kind}</dd>
+        <dd>
+          {alert.logRule ? (
+            <>
+              lines matching <code>{alert.logRule.query}</code>
+            </>
+          ) : (
+            `every ${alert.block.kind}`
+          )}
+        </dd>
         <dt>Notifies</dt>
         <dd>{told.length === 0 ? "no channel" : told.join(", ")}</dd>
       </dl>
       <footer>
-        <span>Admins change it in Settings → Alert rules</span>
+        <span>
+          {isLogRule(alert.rule) ? "Editors change it on its page" : "Admins change it in Settings → Alert rules"}
+        </span>
       </footer>
     </section>
   );

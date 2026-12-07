@@ -22,6 +22,7 @@ import "./alert.css";
 import "./alerts.css";
 import { useViewMode } from "../ui/ViewToggle";
 import { dayWords, periods, readQuery, stateCount, summarySentence, writeQuery } from "./alertQuery";
+import { LogRulesCard } from "./LogRulesCard";
 import { rulePath } from "./rulePath";
 import { PickChip } from "../ui/instruments";
 
@@ -189,6 +190,7 @@ export function AlertsScreen() {
 
           {advanced && history.summary && <BuiltInRules summary={history.summary} />}
         </div>
+        {advanced && <LogRulesCard className="glass" />}
       </div>
     </main>
   );

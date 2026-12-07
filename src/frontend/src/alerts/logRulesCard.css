@@ -1,0 +1,80 @@
+/* The rules people wrote on log queries, beside the built-in rules (VEY-196). Colours from the tokens. */
+
+.lrc > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.lrc > header h2 {
+  margin: 0;
+}
+
+.lrc-count {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lrc-new {
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
+  text-decoration: none;
+}
+
+.lrc-name {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.lrc-tag {
+  display: inline-block;
+  padding: 0 7px;
+  border-radius: var(--radius-pill);
+  background: var(--chip);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.lrc-tag.bad,
+.lrc-tag.critical {
+  background: var(--error-bg);
+  color: var(--error-fg);
+}
+
+.lrc-tag.warning {
+  background: var(--warning-bg);
+  color: var(--warning-fg);
+}
+
+.lrc-tag.advice {
+  background: color-mix(in srgb, var(--advice-fg) 14%, transparent);
+  color: var(--advice-fg);
+}
+
+.lrc-level {
+  text-transform: capitalize;
+}
+
+.lrc-level.critical {
+  color: var(--error-fg);
+}
+
+.lrc-level.warning {
+  color: var(--warning-fg);
+}
+
+.lrc-level.advice {
+  color: var(--advice-fg);
+}
+
+.lrc-quiet,
+.lrc-fine {
+  color: var(--muted);
+  font-size: 12.5px;
+}

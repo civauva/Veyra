@@ -14,6 +14,7 @@ import {
   formatMeasure,
   formatThreshold,
   ruleMeasures,
+  whoChangesIt,
   ruleSentence,
   serverName,
 } from "./ruleWords";
@@ -57,7 +58,7 @@ export function alertFigures(alert: AlertDetails): AlertFigure[] {
     label: "Threshold",
     value: formatMeasure(alert.rule, alert.threshold),
     detail: [severityWord(alert.severity), ...others].join(" · "),
-    help: `${ruleSentence(alert.rule, alert.severity, alert.threshold, alert.windowSeconds)} Admins change the levels on the Settings screen.`,
+    help: `${ruleSentence(alert.rule, alert.severity, alert.threshold, alert.windowSeconds)} ${whoChangesIt(alert.rule)}`,
   };
 
   if (alert.disk) {

@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Veyra.Core.LogRules;
 using Veyra.Core.Telemetry;
 using Veyra.Ingestion.Flow;
 
@@ -18,13 +19,17 @@ namespace Veyra.Ingestion.Pipeline;
 /// <param name="clock">The clock for retry pauses.</param>
 /// <param name="logger">Receives write failures.</param>
 /// <param name="flow">Counts each stored batch and how long it took (ADR 0045).</param>
+/// <param name="rules">
+/// The alert rules on log queries (ADR 0060 section 5), whose matching lines are counted with each batch.
+/// </param>
 internal sealed partial class LogWriterService(
     LogQueue queue,
     ILogWriter writer,
     ILiveTelemetry live,
     TimeProvider clock,
     ILogger<LogWriterService> logger,
-    IngestionFlow? flow = null) : BackgroundService
+    IngestionFlow? flow = null,
+    ILogRuleMatchers? rules = null) : BackgroundService
 {
     // Large enough for COPY to be efficient, small enough to keep a single transaction short.
     private const int _maxBatchRecords = 5_000;
@@ -67,12 +72,15 @@ internal sealed partial class LogWriterService(
     {
         var delay = _firstRetryDelay;
 
+        // Matched once, before the first attempt: every retry writes the same counts with the same lines.
+        var ruleCounts = rules?.Current.Count(batch) ?? [];
+
         while (true)
         {
             try
             {
                 var started = clock.GetTimestamp();
-                await writer.WriteAsync(batch, stoppingToken);
+                await writer.WriteAsync(batch, ruleCounts, stoppingToken);
                 queue.MarkWritten(batch.Count);
                 flow?.Stored(IngestSignal.Logs, batch.Count, clock.GetElapsedTime(started));
                 TellLive(batch);

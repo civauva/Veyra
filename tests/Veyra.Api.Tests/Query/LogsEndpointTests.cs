@@ -296,6 +296,50 @@ public class LogsEndpointTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task GetWindows_RulesQuery_CountsTheLastDayWindowByWindowAndHowOftenItWouldHaveFired()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        var now = DateTimeOffset.UtcNow;
+        await WriteAsync(
+            factory,
+            Record(now.AddMinutes(-3), "charge failed", LogSeverity.Error),
+            Record(now.AddMinutes(-3), "charge failed", LogSeverity.Error),
+            Record(now.AddMinutes(-2), "charge failed", LogSeverity.Error),
+            Record(now.AddMinutes(-2), "all fine", LogSeverity.Information),
+            Record(now.AddHours(-3), "charge failed", LogSeverity.Error));
+        var q = Uri.EscapeDataString("level>=error AND \"charge failed\"");
+
+        var preview = await admin.GetFromJsonAsync<JsonElement>(
+            $"/api/v1/logs/windows?q={q}&environment=production&window=5&comparison=above&threshold=2");
+
+        // The rule editor's preview (ADR 0060 section 5): the last 24 hours in windows of the rule's length.
+        var windows = preview.GetProperty("windows").EnumerateArray().ToList();
+        Assert.Equal(300, preview.GetProperty("windowSeconds").GetInt32());
+        Assert.Equal(288, windows.Count);
+        Assert.Equal(4, preview.GetProperty("lines").GetInt64());
+        Assert.Equal(1, preview.GetProperty("firings").GetInt32());
+        Assert.Equal(1, windows.Count(window => window.GetProperty("passes").GetBoolean()));
+        Assert.Equal(3, windows.Max(window => window.GetProperty("lines").GetInt64()));
+    }
+
+    [Theory]
+    [InlineData("q=level%3E%3Derror&window=0")]
+    [InlineData("q=level%3E%3Derror&window=61")]
+    [InlineData("q=level%3E%3Derror&window=5&comparison=sideways&threshold=2")]
+    [InlineData("q=level%3E%3Derror&window=5&comparison=below&threshold=0")]
+    [InlineData("q=service%3Abilling%20AND%20%28&window=5")]
+    public async Task GetWindows_BadParameters_ReturnsBadRequest(string parameters)
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+
+        using var response = await admin.GetAsync(new Uri($"/api/v1/logs/windows?{parameters}", UriKind.Relative));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
     public async Task GetLogs_HostAndLevel_TakeAnyOfTheirValues()
     {
         await using var factory = await VeyraApiFactory.CreateAsync(postgres);

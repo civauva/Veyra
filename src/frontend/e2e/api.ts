@@ -8,6 +8,7 @@ import {
   openCriticalContext,
   resolvedLatency,
 } from "../src/alerts/testAlerts";
+import { billingRule, billingWindows, importerRule } from "../src/alerts/testLogRules";
 import type { LookId } from "../src/api/looks";
 import type {
   AuditPage,
@@ -1053,6 +1054,8 @@ export async function answerApi(
   const integrations = { added: null as { id: string; name: string } | null, version: "0.2.0" };
   // The ignores the test makes (ADR 0031): the home leaves out the alerts they cover, as the rule run would end them.
   const ignores: AlertIgnore[] = [];
+  // The rules on log queries as the test saves them (ADR 0060): a saved rule gets an ID and joins the list.
+  const logRules = [billingRule, importerRule];
   const ignored = (alert: { rule: string; kind: string; name: string; part: string | null }) =>
     ignores.some(
       (one) =>
@@ -1406,6 +1409,26 @@ export async function answerApi(
         return route.fulfill(parseQuery(url.searchParams.get("q") ?? ""));
       case "/api/v1/explore/parse":
         return route.fulfill(parseExplore(url.searchParams.get("q") ?? ""));
+      case "/api/v1/logs/windows":
+        // A rule's preview (ADR 0060): the billing rule's day, whatever was asked.
+        return route.fulfill({ json: billingWindows });
+      case "/api/v1/alerts/log-rules":
+        if (request.method() === "POST") {
+          const id = "5e0f6a7b-0000-4000-8000-0000000000aa";
+          const saved = {
+            ...billingRule,
+            ...(request.postDataJSON() as object),
+            id,
+            rule: `log:${id}` as const,
+            open: null,
+            version: 1,
+          };
+          logRules.push(saved);
+
+          return route.fulfill({ status: 201, json: saved });
+        }
+
+        return route.fulfill({ json: { rules: logRules, limit: 200 } });
       case "/api/v1/logs/count":
         if (refusedRead(url)) {
           return route.fulfill(refusedQuery);
@@ -1977,6 +2000,22 @@ export async function answerApi(
           ignores.splice(at, 1);
 
           return route.fulfill({ status: 204, body: "" });
+        }
+
+        if (url.pathname.startsWith("/api/v1/alerts/log-rules/")) {
+          const found = logRules.find((one) => url.pathname.endsWith(`/${one.id}`));
+
+          if (!found) {
+            return route.fulfill({ status: 404, json: { title: "No such rule" } });
+          }
+
+          if (request.method() === "DELETE") {
+            logRules.splice(logRules.indexOf(found), 1);
+
+            return route.fulfill({ status: 204, body: "" });
+          }
+
+          return route.fulfill({ json: found });
         }
 
         if (url.pathname.startsWith("/api/v1/alerts/") && url.pathname.endsWith("/context")) {

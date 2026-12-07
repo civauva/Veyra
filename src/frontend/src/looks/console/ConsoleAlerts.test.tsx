@@ -12,7 +12,10 @@ import { ConsoleAlerts } from "./ConsoleAlerts";
 vi.mock("../../api/client", async (importOriginal) => {
   const original = await importOriginal<typeof client>();
 
-  return { ...original, api: { alerts: vi.fn(), alertSummary: vi.fn() } };
+  return {
+    ...original,
+    api: { alerts: vi.fn(), alertSummary: vi.fn(), logRules: vi.fn().mockResolvedValue({ rules: [], limit: 200 }) },
+  };
 });
 
 /** The address the router is at, for a test to read after a mark or a chip changes it. */

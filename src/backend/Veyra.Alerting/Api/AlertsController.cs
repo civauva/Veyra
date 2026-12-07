@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using Veyra.Alerting.Alerts;
 using Veyra.Alerting.Catalog;
+using Veyra.Alerting.LogRules;
 using Veyra.Core.Alerts;
 using Veyra.Core.Security;
 using Veyra.Core.Time;
@@ -162,7 +163,7 @@ public sealed class AlertsController : ControllerBase
             blockKind = parsed;
         }
 
-        if (rule?.FirstOrDefault(name => !AlertRules.All.Contains(name)) is { } unknown)
+        if (rule?.FirstOrDefault(name => !Known(name)) is { } unknown)
         {
             return Problem(
                 title: $"There is no rule named {unknown}. The rules are {string.Join(", ", AlertRules.All)}.",
@@ -441,6 +442,9 @@ public sealed class AlertsController : ControllerBase
     }
 
     // No zone means UTC, as before VEY-22; a name that is not an IANA zone is refused.
+    // A built-in rule, or a rule on a log query by its alerts' rule name (ADR 0060).
+    private static bool Known(string name) => AlertRules.All.Contains(name) || LogRuleIds.TryParse(name, out _);
+
     private static bool ZoneOf(string? name, out TimeZoneInfo zone)
     {
         if (string.IsNullOrEmpty(name))
