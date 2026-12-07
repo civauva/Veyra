@@ -10,4 +10,10 @@ public enum LogQueryUse
     /// Counting every match of the window, for the chart and the groups: every candidate is stepped over.
     /// </summary>
     Count,
+
+    /// <summary>
+    /// Grouping the lines of the window by a field the counts do not keep (ADR 0060, section 8): every line the
+    /// query's indexed part finds is read, a condition or not.
+    /// </summary>
+    Group,
 }

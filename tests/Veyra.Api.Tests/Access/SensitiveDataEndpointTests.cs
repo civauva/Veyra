@@ -198,6 +198,8 @@ public class SensitiveDataEndpointTests(PostgresFixture postgres)
     [InlineData("/api/v1/traces?attribute=user.id:42", "details")]
     [InlineData("/api/v1/logs?attribute=db.query.text:SELECT", "sql")]
     [InlineData("/api/v1/traces?attribute=db.statement:SELECT", "sql")]
+    [InlineData("/api/v1/logs/groups?q=%7C%20count%20by%20db.query.text", "sql")]
+    [InlineData("/api/v1/logs/groups?q=%7C%20p95%20of%20user.id", "details")]
     [InlineData("/api/v1/metrics/chart?name=sqlserver.statement.executions&split=query_text", "sql")]
     public async Task Search_ThroughWhatTheTeamsHide_IsRefused(string url, string kind)
     {

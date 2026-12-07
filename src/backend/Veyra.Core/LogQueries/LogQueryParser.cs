@@ -55,10 +55,11 @@ public static class LogQueryParser
 
         try
         {
-            var root = new Reader(text).Read();
+            var (root, stage) = new Reader(text).Read();
             var terms = new List<LogQueryTerm>();
+            var annotated = root is null ? null : Annotate(root, negated: false, alternative: false, terms);
 
-            return new LogQueryParse(Annotate(root, negated: false, alternative: false, terms), terms, null);
+            return new LogQueryParse(annotated, terms, null, stage);
         }
         catch (QueryException problem)
         {
@@ -110,10 +111,28 @@ public static class LogQueryParser
         private int _depth;
         private int _terms;
 
-        public LogQueryNode Read()
+        public (LogQueryNode? Root, LogQueryStage? Stage) Read()
         {
-            var root = ReadOr();
             SkipSpaces();
+
+            // A query may count every line, with no terms before its stage: "| count by service".
+            var root = _position < text.Length && text[_position] == '|' ? null : ReadOr();
+            SkipSpaces();
+            LogQueryStage? stage = null;
+
+            if (_position < text.Length && text[_position] == '|')
+            {
+                stage = ReadStage();
+                SkipSpaces();
+
+                if (_position < text.Length)
+                {
+                    throw Problem(
+                        _position,
+                        "the end of the query",
+                        "A query counts once, at its end; remove what follows the count.");
+                }
+            }
 
             // Only a closing bracket outside brackets can be left over; it cannot start a term.
             if (_position < text.Length)
@@ -121,7 +140,7 @@ public static class LogQueryParser
                 throw Problem(_position, "a term", "Expected a term; this closing bracket has no opening one.");
             }
 
-            return root;
+            return (root, stage);
         }
 
         private LogQueryNode ReadOr()
@@ -155,7 +174,10 @@ public static class LogQueryParser
             {
                 SkipSpaces();
 
-                if (_position == text.Length || IsKeyword(_or) || (text[_position] == ')' && _depth > 0))
+                if (_position == text.Length
+                    || IsKeyword(_or)
+                    || (text[_position] == ')' && _depth > 0)
+                    || (text[_position] == '|' && _depth == 0))
                 {
                     break;
                 }
@@ -239,7 +261,7 @@ public static class LogQueryParser
                     throw Problem(
                         start,
                         "a term",
-                        "Counting with | is not supported yet. Search with terms, AND, OR, and NOT.");
+                        "A count goes at the end of the query, outside brackets: deadlock | count by service.");
 
                 case '"':
                     var phrase = ReadQuoted();
@@ -519,6 +541,191 @@ public static class LogQueryParser
                     "Wildcards work on words, services, environments, hosts, and properties.");
             }
         }
+
+        // The stage after | (ADR 0060 section 1): count by one or two fields, a measure, or both, the measure last.
+        private LogQueryStage ReadStage()
+        {
+            var start = _position;
+            _position++;
+            SkipSpaces();
+
+            var fields = new List<LogQueryStageField>();
+            LogQueryMeasure? measure = null;
+            var wordStart = _position;
+            var word = ReadStageWord();
+
+            if (word.Equals("count", StringComparison.OrdinalIgnoreCase) && !IsMeasureAt(wordStart))
+            {
+                SkipSpaces();
+                var byStart = _position;
+
+                if (!ReadStageWord().Equals("by", StringComparison.OrdinalIgnoreCase))
+                {
+                    throw Problem(
+                        byStart,
+                        "by",
+                        "Write count by and the fields to count by, such as count by service.");
+                }
+
+                while (true)
+                {
+                    SkipSpaces();
+
+                    if (_position == text.Length)
+                    {
+                        throw Problem(_position, "a field", "Expected a field to count by, such as service or Tenant.");
+                    }
+
+                    if (IsMeasureAt(_position))
+                    {
+                        measure = ReadMeasure();
+
+                        break;
+                    }
+
+                    if (fields.Count == LogQueryStage.MaxFields)
+                    {
+                        throw Problem(
+                            _position,
+                            "at most two fields",
+                            "Count by at most two fields; a measure such as p95 of Elapsed may follow them.");
+                    }
+
+                    fields.Add(ReadGroupField());
+                    SkipSpaces();
+
+                    if (_position < text.Length && text[_position] == ',')
+                    {
+                        _position++;
+
+                        continue;
+                    }
+
+                    break;
+                }
+            }
+            else if (MeasureOf(word) is not null)
+            {
+                _position = wordStart;
+                measure = ReadMeasure();
+            }
+            else
+            {
+                throw Problem(
+                    wordStart,
+                    "count by or a measure",
+                    "After |, write count by and the fields, such as count by service, or a measure, such as p95 of "
+                    + "Elapsed.");
+            }
+
+            var end = measure?.End ?? fields[^1].End;
+
+            return new LogQueryStage(fields, measure, start, end);
+        }
+
+        // A measure is its word and "of": p95 of Elapsed. A property named like a measure is still a field.
+        private bool IsMeasureAt(int index)
+        {
+            var end = index;
+
+            while (end < text.Length && !EndsStageWord(end))
+            {
+                end++;
+            }
+
+            if (MeasureOf(text[index..end]) is null)
+            {
+                return false;
+            }
+
+            while (end < text.Length && char.IsWhiteSpace(text[end]))
+            {
+                end++;
+            }
+
+            return string.Compare(text, end, "of", 0, 2, StringComparison.OrdinalIgnoreCase) == 0
+                && (end + 2 == text.Length || char.IsWhiteSpace(text[end + 2]));
+        }
+
+        private LogQueryMeasure ReadMeasure()
+        {
+            var start = _position;
+            var kind = MeasureOf(ReadStageWord())!.Value;
+            SkipSpaces();
+            var ofStart = _position;
+
+            if (!ReadStageWord().Equals("of", StringComparison.OrdinalIgnoreCase))
+            {
+                throw Problem(ofStart, "of", "Write the measure and the property, such as p95 of Elapsed.");
+            }
+
+            SkipSpaces();
+            var fieldStart = _position;
+            var name = ReadStageWord();
+
+            if (name.Length == 0 || FieldOf(name.ToLowerInvariant()) != LogQueryField.Attribute)
+            {
+                throw Problem(
+                    fieldStart,
+                    "a property",
+                    "A measure is of a numeric property, such as p95 of Elapsed.");
+            }
+
+            var field = new LogQueryStageField(LogQueryField.Attribute, name, fieldStart, _position);
+
+            return new LogQueryMeasure(kind, field, start, _position);
+        }
+
+        private LogQueryStageField ReadGroupField()
+        {
+            var start = _position;
+            var name = ReadStageWord();
+
+            if (name.Length == 0)
+            {
+                throw Problem(start, "a field", "Expected a field to count by, such as service or Tenant.");
+            }
+
+            var field = FieldOf(name.ToLowerInvariant());
+
+            if (field is LogQueryField.Trace or LogQueryField.Span or LogQueryField.Stack)
+            {
+                throw Problem(
+                    start,
+                    "a field to count by",
+                    "Count by service, env, host, level, or a property such as Tenant.");
+            }
+
+            return new LogQueryStageField(field, name, start, _position);
+        }
+
+        private string ReadStageWord()
+        {
+            var start = _position;
+
+            while (_position < text.Length && !EndsStageWord(_position))
+            {
+                _position++;
+            }
+
+            return text[start.._position];
+        }
+
+        // A stage's word ends at a space, a comma, or another |.
+        private bool EndsStageWord(int index) => char.IsWhiteSpace(text[index]) || text[index] is ',' or '|';
+
+        private static LogQueryMeasureKind? MeasureOf(string word) => word.ToLowerInvariant() switch
+        {
+            "count" => LogQueryMeasureKind.Count,
+            "avg" => LogQueryMeasureKind.Avg,
+            "min" => LogQueryMeasureKind.Min,
+            "max" => LogQueryMeasureKind.Max,
+            "p50" => LogQueryMeasureKind.P50,
+            "p90" => LogQueryMeasureKind.P90,
+            "p95" => LogQueryMeasureKind.P95,
+            "p99" => LogQueryMeasureKind.P99,
+            _ => null,
+        };
 
         private static LogQueryField FieldOf(string key) => key switch
         {

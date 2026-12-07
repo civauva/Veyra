@@ -95,6 +95,7 @@ import {
 } from "../src/metrics/testMetrics";
 import { channels, emailServer } from "../src/notifications/testChannels";
 import type { ChannelInput, Follow, MyNotifications, NotificationChannel } from "../src/api/types";
+import { tenantGroups } from "../src/logs/testGroups";
 import { overview as overviewAnswer, overviewLayout } from "../src/overview/testOverview";
 import { cartIssue, pspIssue, pspIssueDetails } from "../src/issues/testIssues";
 import { diskAdvice, indexAdvice, memoryFinding, nPlusOneAdvice } from "../src/advice/testAdvice";
@@ -773,6 +774,35 @@ const queryLevels = new Set(["trace", "debug", "info", "warning", "error", "fata
  * the terms the tests write, with the place of each, and refuses an unknown level with its position.
  */
 function parseQuery(query: string): { status: number; json: unknown } {
+  const bar = query.indexOf("|");
+
+  // A stage, as `| count by Tenant` (ADR 0060 section 1): the terms before it, and the one field the tests count by.
+  if (bar >= 0) {
+    const head = parseQuery(query.slice(0, bar).trimEnd());
+    const by = /count by (\w+)/.exec(query.slice(bar));
+
+    if (head.status !== 200 || !by?.[1]) {
+      return head;
+    }
+
+    const start = bar + (by.index ?? 0) + "count by ".length;
+    const name = by[1];
+    const field = name === "env" ? "environment" : queryFields.has(name) ? name : "attribute";
+
+    return {
+      status: 200,
+      json: {
+        ...(head.json as object),
+        stage: {
+          groupBy: [{ field, name, start, end: start + name.length }],
+          measure: null,
+          start: bar,
+          end: query.length,
+        },
+      },
+    };
+  }
+
   const compared = /^([A-Za-z_][\w.]*)(>)([^=\s]\S*)$/.exec(query);
 
   // A comparison on a property, as ADR 0060 writes it: the only one the tests use.
@@ -860,9 +890,10 @@ function parseExplore(query: string): { status: number; json: unknown } {
     return parsed;
   }
 
-  const { terms, plain } = parsed.json as {
+  const { terms, plain, stage } = parsed.json as {
     terms: { field: string; key?: string; start: number; end: number }[];
     plain?: boolean;
+    stage?: unknown;
   };
   const readFor = (signal: "traces" | "metrics") => {
     const refusals = terms.flatMap((term) => {
@@ -880,6 +911,7 @@ function parseExplore(query: string): { status: number; json: unknown } {
       terms,
       signals: { logs: { usable: true, refusals: [] }, traces: readFor("traces"), metrics: readFor("metrics") },
       plain: plain ?? true,
+      stage: stage ?? null,
     },
   };
 }
@@ -1429,6 +1461,9 @@ export async function answerApi(
         }
 
         return route.fulfill({ json: { rules: logRules, limit: 200 } });
+      case "/api/v1/logs/groups":
+        // The lines counted by Tenant (ADR 0060 section 8): five tenants and the rest, from the counts.
+        return route.fulfill({ json: tenantGroups });
       case "/api/v1/logs/count":
         if (refusedRead(url)) {
           return route.fulfill(refusedQuery);

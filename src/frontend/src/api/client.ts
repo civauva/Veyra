@@ -92,6 +92,7 @@ import type {
   LogRuleInput,
   LogRuleList,
   LogWindows,
+  LogGroups,
   SavedView,
   IncidentContext,
   IncidentDetails,
@@ -501,6 +502,10 @@ export const api = {
    */
   logSuggestions: (params: URLSearchParams, signal?: AbortSignal) =>
     request<LogSuggestions>(`/api/v1/logs/suggestions?${params.toString()}`, { signal }),
+
+  /** The lines a query finds counted by the fields of its stage, with a chart (ADR 0060 section 8). */
+  logGroups: (params: URLSearchParams, signal?: AbortSignal) =>
+    request<LogGroups>(`/api/v1/logs/groups?${params.toString()}`, { signal }),
 
   /** How many records match, for Explore's Logs tab: the total of the histogram (ADR 0058). */
   countLogs: (params: URLSearchParams, signal?: AbortSignal) =>

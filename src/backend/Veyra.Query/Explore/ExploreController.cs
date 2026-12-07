@@ -70,6 +70,9 @@ public sealed class ExploreController : ControllerBase
                 Signal(ExploreSignal.Traces),
                 Signal(ExploreSignal.Metrics)),
             LogQueryResponses.Tree(parse),
-            parse.IsPlain));
+            parse.IsPlain)
+        {
+            Stage = parse.Stage is { } stage ? LogQueryResponses.Stage(stage) : null,
+        });
     }
 }

@@ -29,6 +29,7 @@ import {
 import { useFitRows } from "./useFitRows";
 import { usePageHeight } from "./usePageHeight";
 import { UptimeTile } from "./UptimeTile";
+import { LogGroupsTile } from "./LogGroupsTile";
 import { explorePath } from "../explore/exploreAddress";
 
 /** The window outside a shell, as in a component test: the last 24 hours. */
@@ -264,6 +265,8 @@ export function OverviewBoard({ tiles, alerts, tools, onExpand }: OverviewBoardP
         return <MapTile onExpand={() => onExpand?.("topology")} />;
       case "dataFlow":
         return <FlowTile onExpand={() => onExpand?.("dataFlow")} />;
+      case "logGroups":
+        return placed.query ? <LogGroupsTile query={placed.query} reading={key} /> : null;
     }
   };
 
@@ -293,7 +296,7 @@ export function OverviewBoard({ tiles, alerts, tools, onExpand }: OverviewBoardP
         >
           {tiles.map((placed, index) => (
             <div
-              key={placed.tile}
+              key={placed.query ? `${placed.tile} ${placed.query}` : placed.tile}
               className={["ov-tile", advancedOnly.has(placed.tile) ? "advanced-only" : ""].filter(Boolean).join(" ")}
               data-panel
               data-tile={placed.tile}

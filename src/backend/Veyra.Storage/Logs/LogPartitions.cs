@@ -26,6 +26,16 @@ internal sealed partial class LogPartitions(
     ILogger<LogPartitions> logger)
 {
     /// <summary>
+    /// The tables whose daily partitions make up a day of logs: the records, their counts, their property catalog, and
+    /// their group counts and rule counts, so retention drops them together.
+    /// </summary>
+    public static readonly IReadOnlyList<string> Tables =
+    [
+        "log_record", "log_count_minute", "log_count_hour", "log_property_hour", "log_group_count_minute",
+        "log_group_count_hour", "log_number_hour", "log_rule_count_minute",
+    ];
+
+    /// <summary>
     /// Makes sure the partitions around the current time exist.
     /// </summary>
     /// <param name="cancellationToken">Cancels the work.</param>
@@ -48,14 +58,10 @@ internal sealed partial class LogPartitions(
         }
     }
 
-    // The counts, the property catalog, and the rule counts get the same days as the records, so retention drops them
-    // together.
-    private static readonly string[] _tables =
-        ["log_record", "log_count_minute", "log_count_hour", "log_property_hour", "log_rule_count_minute"];
 
     private async Task EnsureDayAsync(DateOnly day, CancellationToken cancellationToken)
     {
-        foreach (var table in _tables)
+        foreach (var table in Tables)
         {
             if (!await DailyPartitions.EnsureDayAsync(dataSource, table, day, cancellationToken))
             {

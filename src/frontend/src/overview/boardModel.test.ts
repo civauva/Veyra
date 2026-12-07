@@ -114,3 +114,28 @@ describe("simpleBoard", () => {
     ]);
   });
 });
+
+describe("pinned log groups", () => {
+  const pinned: OverviewTileKind = {
+    id: "logGroups",
+    sizes: ["medium", "small", "wide", "full"],
+    advancedOnly: false,
+    heights: collectors.heights,
+    pinned: true,
+  };
+  const grouping: OverviewTile = { tile: "logGroups", size: "medium", query: "service:orders | count by Tenant" };
+
+  it("tilesToAdd_PinnedKind_IsNotOffered", () => {
+    expect(tilesToAdd(board, [...catalog, pinned]).map((kind) => kind.id)).not.toContain("logGroups");
+  });
+
+  it("sameBoard_PinnedTilesWithOtherQueries_AreDifferent", () => {
+    expect(sameBoard([grouping], [{ ...grouping, query: "| count by env" }])).toBe(false);
+    expect(sameBoard([grouping], [{ ...grouping }])).toBe(true);
+  });
+
+  it("setTileHeight_PinnedTile_KeepsItsQuery", () => {
+    expect(setTileHeight([grouping], 0, "half")).toEqual([{ ...grouping, height: "half" }]);
+    expect(setTileHeight([{ ...grouping, height: "half" }], 0, null)).toEqual([grouping]);
+  });
+});

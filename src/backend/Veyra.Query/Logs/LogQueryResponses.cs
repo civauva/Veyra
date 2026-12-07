@@ -40,7 +40,31 @@ internal static class LogQueryResponses
     /// <summary>The whole answer of <c>GET /api/v1/logs/parse</c>.</summary>
     /// <param name="parse">The parse.</param>
     /// <returns>The answer.</returns>
-    public static LogQueryParseResponse Parse(LogQueryParse parse) => new(Terms(parse), Tree(parse), parse.IsPlain);
+    public static LogQueryParseResponse Parse(LogQueryParse parse) =>
+        new(Terms(parse), Tree(parse), parse.IsPlain) { Stage = parse.Stage is { } stage ? Stage(stage) : null };
+
+    /// <summary>A stage as the API returns it.</summary>
+    /// <param name="stage">The stage.</param>
+    /// <returns>The response.</returns>
+    public static LogQueryStageResponse Stage(LogQueryStage stage)
+    {
+        ArgumentNullException.ThrowIfNull(stage);
+
+        return new LogQueryStageResponse(
+            [.. stage.GroupBy.Select(Field)],
+            stage.Measure is { } measure
+                ? new LogQueryMeasureResponse(
+                    measure.Kind.ToString().ToLowerInvariant(),
+                    Field(measure.Field),
+                    measure.Start,
+                    measure.End)
+                : null,
+            stage.Start,
+            stage.End);
+    }
+
+    private static LogQueryStageFieldResponse Field(LogQueryStageField field) =>
+        new(field.Field.ToString().ToLowerInvariant(), field.Name, field.Start, field.End);
 
     private static LogQueryTermResponse Term(LogQueryTerm term) =>
         new(term.Field.ToString().ToLowerInvariant(), term.Op, term.Value, term.Start, term.End, term.Key)

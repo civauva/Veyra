@@ -468,6 +468,109 @@ export interface LogQueryParse {
   tree?: LogQueryNode | null;
   /** Whether every term is ANDed plainly with `:` or `level>=` and no wildcard, so the chips alone can show it. */
   plain?: boolean;
+  /** What the query counts after its terms, written after `|` (ADR 0060 section 1); null or missing without one. */
+  stage?: LogQueryStage | null;
+}
+
+/** A field a log query's stage counts by or measures (ADR 0060 section 1). */
+export interface LogQueryStageField {
+  /** What the field is; `attribute` for a record's property. */
+  field: "service" | "environment" | "host" | "level" | "attribute" | "text";
+  /** The field as written; for a property, its name. */
+  name: string;
+  /** Where it starts in the query. */
+  start: number;
+  /** Where it ends, exclusive. */
+  end: number;
+}
+
+/** What a measure of a log query's stage works out (ADR 0060 section 1). */
+export type LogMeasureKind = "count" | "avg" | "min" | "max" | "p50" | "p90" | "p95" | "p99";
+
+/** The measure of a log query's stage, such as `p95 of Elapsed`. */
+export interface LogQueryMeasure {
+  /** What it works out. */
+  kind: LogMeasureKind;
+  /** The measured property. */
+  field: LogQueryStageField;
+  /** Where it starts in the query. */
+  start: number;
+  /** Where it ends, exclusive. */
+  end: number;
+}
+
+/** What a log query counts after its terms, such as `| count by Tenant, p95 of Elapsed` (ADR 0060 section 1). */
+export interface LogQueryStage {
+  /** The fields counted by, in order; empty for a measure alone. */
+  groupBy: LogQueryStageField[];
+  /** The measure, or null to count lines. */
+  measure: LogQueryMeasure | null;
+  /** Where the stage starts in the query, at its `|`. */
+  start: number;
+  /** Where it ends, exclusive. */
+  end: number;
+}
+
+/** A measured property's figures over some lines; the percentiles within 2.2% when read from the counts. */
+export interface LogNumberSummary {
+  /** How many lines carried a number. */
+  count: number;
+  /** Their average. */
+  avg: number;
+  /** The least. */
+  min: number;
+  /** The greatest. */
+  max: number;
+  /** The median. */
+  p50: number;
+  /** The 90th percentile. */
+  p90: number;
+  /** The 95th percentile. */
+  p95: number;
+  /** The 99th percentile. */
+  p99: number;
+}
+
+/** One group of a grouping of log lines (ADR 0060 section 8). */
+export interface LogGroup {
+  /** The value of each field counted by, in order; null for lines without an environment. Empty for the rest. */
+  values: (string | null)[];
+  /** How many lines. */
+  records: number;
+  /** The measure's figures over its lines; null without a measure. */
+  measure: LogNumberSummary | null;
+}
+
+/** One bucket of a grouping's chart. */
+export interface LogGroupBucket {
+  /** When it starts, as an ISO instant. */
+  start: string;
+  /** The lines of each listed group, in the groups' order. */
+  records: number[];
+  /** The lines of the rest. */
+  rest: number;
+  /** The measure per listed group, null where a group has no lines; null without a measure. */
+  measures: (number | null)[] | null;
+}
+
+/** A grouping of log lines, from `GET /api/v1/logs/groups` (ADR 0060 section 8). */
+export interface LogGroups {
+  /** `counts` when read from the counts kept as lines arrive, `records` when read from the lines. */
+  source: "counts" | "records";
+  /** The width of the chart's buckets. */
+  bucketSeconds: number;
+  /** What was counted by and measured. */
+  stage: LogQueryStage;
+  /** The groups with the most lines, most first, at most 20. */
+  groups: LogGroup[];
+  /** The other groups summed, without values; null when every group is listed. */
+  rest: LogGroup | null;
+  /** The chart's buckets, oldest first. */
+  buckets: LogGroupBucket[];
+  /** Every line counted, the rest included. */
+  total: number;
+  /** Whether a property had more values in an hour than the counts keep, so some of its lines are in the rest. */
+  moreValues: boolean;
 }
 
 /** A name or a value the query bar may complete, from `GET /api/v1/logs/suggestions` (ADR 0060). */
@@ -527,6 +630,8 @@ export interface ExploreParse {
   tree?: LogQueryNode | null;
   /** Whether every term is ANDed plainly, so the chips alone can show the query. */
   plain?: boolean;
+  /** What the query counts after its terms, for the Logs tab's groups (ADR 0060 section 8); null without one. */
+  stage?: LogQueryStage | null;
 }
 
 /** How many records a tab of Explore holds for its query: the total its own list reads (ADR 0058). */
@@ -5281,7 +5386,8 @@ export type OverviewTileId =
   | "hostTrends"
   | "collectors"
   | "topology"
-  | "dataFlow";
+  | "dataFlow"
+  | "logGroups";
 
 /**
  * A size a tile is made for: a span on the board's 12 columns. small 4, medium 6, wide 8, full 12, one row each;
@@ -5300,6 +5406,8 @@ export interface OverviewTile {
   size: OverviewTileSize;
   /** Its height as a share of the page; missing or null for the height its row gives it. */
   height?: OverviewTileHeight | null;
+  /** The log query of a tile pinned from Explore, with what it counts (ADR 0060 section 8); missing for every other tile. */
+  query?: string | null;
 }
 
 /** A tile the board may hold, with the sizes it is made for; the first is the size a newly added tile gets. */
@@ -5312,6 +5420,8 @@ export interface OverviewTileKind {
   advancedOnly: boolean;
   /** The heights it may have as a share of the page; empty for a tile that fits its content (ADR 0050). */
   heights: OverviewTileHeight[];
+  /** Whether it is pinned from the screen it shows, with a query, instead of added on Customize. */
+  pinned?: boolean;
 }
 
 /** The board a person's Advanced Overview shows, and what Customize may put on it (ADR 0046). */

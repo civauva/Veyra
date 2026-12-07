@@ -1067,3 +1067,78 @@ a.ex-chip:hover {
 .ex-suggestion[aria-selected="true"] {
   background: var(--selected);
 }
+
+/* The groups of a count (ADR 0060 section 8): the chart over the range, then Simple's bars or Advanced's table. */
+.ex-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.ex-groups-card > footer {
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.ex-groups-chart {
+  padding: 8px 12px 6px;
+}
+
+.ex-groups-card .cn-table-scroll,
+.ex-groups-card > .ranked {
+  padding: 0 12px 8px;
+}
+
+.ex-groups-table td,
+.ex-groups-table th {
+  white-space: nowrap;
+}
+
+.ex-groups-table td:first-child {
+  max-width: 28rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ex-groups-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--fg);
+  text-decoration: none;
+}
+
+.ex-groups-name:hover {
+  text-decoration: underline;
+}
+
+.ex-groups-name:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.ex-groups-swatch {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.ex-groups-rest td {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.ex-groups-pin {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.ex-groups-pin [role="alert"] {
+  color: var(--warning-fg);
+}

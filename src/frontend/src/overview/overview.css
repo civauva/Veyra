@@ -1099,3 +1099,17 @@ a.ov-thing:focus-visible {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* A grouping of log lines pinned from Explore (ADR 0060 section 8): a chart whose legend names the four largest groups. */
+.ov-groups {
+  display: grid;
+  gap: 6px;
+  padding: 6px 10px 8px;
+  min-width: 0;
+}
+
+.ov-groups-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}

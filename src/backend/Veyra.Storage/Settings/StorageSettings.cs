@@ -6,6 +6,7 @@ using Veyra.Core.LogQueries;
 using Veyra.Core.Settings;
 using Veyra.Storage.Activity;
 using Veyra.Storage.Jobs;
+using Veyra.Storage.Logs;
 using Veyra.Storage.Metrics;
 using Veyra.Storage.Traces;
 
@@ -30,7 +31,7 @@ internal sealed class StorageSettings(
     [
         new(
             "logs",
-            ["log_record", "log_count_minute", "log_count_hour", "log_property_hour", "log_rule_count_minute"],
+            LogPartitions.Tables,
             "LogRetentionDays",
             "MaxLogStorageGigabytes"),
         new("metrics", MetricPartitions.Tables, "MetricRetentionDays", null),

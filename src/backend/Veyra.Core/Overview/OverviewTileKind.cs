@@ -7,8 +7,13 @@ namespace Veyra.Core.Overview;
 /// <param name="Heights">
 /// The heights it may be given as a share of the page (ADR 0050); empty for a tile that always fits its content.
 /// </param>
+/// <param name="Pinned">
+/// Whether it is pinned from the screen it shows, with that screen's query, instead of added on Customize; a board may
+/// hold it once per query.
+/// </param>
 public sealed record OverviewTileKind(
     string Id,
     IReadOnlyList<string> Sizes,
     bool AdvancedOnly,
-    IReadOnlyList<string> Heights);
+    IReadOnlyList<string> Heights,
+    bool Pinned = false);

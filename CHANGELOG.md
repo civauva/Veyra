@@ -15,6 +15,10 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
   means and how to fix it. The rule's page previews the last day and where it would have fired; its alerts chart the
   lines against the rule and lead to them. Rules are counted as lines arrive, so checking them costs no query.
   Editors manage them under **Your rules** on the Alerts screen (Advanced); Admins set how many are kept.
+- Explore counts log lines by a property: `service:orders | count by Tenant` charts the lines per tenant over the
+  range, and `| p95 of Elapsed` works out a number per group. Service, environment, level, host, and indexed
+  properties are counted as lines arrive, so such counts are quick over any range; each group opens its lines, and
+  **Pin to Overview** keeps the count on your Overview.
 
 ## [0.6.3] - 2026-12-07
 

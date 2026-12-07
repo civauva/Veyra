@@ -291,42 +291,54 @@ internal static class LogCounts
         }
         else
         {
-            // The counts hold severity and environment, the only other filters a countable query has: a minimum
-            // severity, exact levels (ADR 0024), and environments.
-            if (query.MinimumSeverity is { } severity)
-            {
-                command.Parameters.AddWithValue((short)severity);
-                sql.Append(CultureInfo.InvariantCulture, $" AND severity >= ${command.Parameters.Count}");
-            }
-
-            if (query.Environments is { } environments)
-            {
-                command.Parameters.AddWithValue(environments.ToArray());
-                sql.Append(CultureInfo.InvariantCulture, $" AND environment = ANY(${command.Parameters.Count})");
-            }
-
-            if (query.Levels is { } levels)
-            {
-                command.Parameters.AddWithValue(levels.Select(level => (short)level).ToArray());
-                sql.Append(CultureInfo.InvariantCulture, $" AND severity = ANY(${command.Parameters.Count})");
-            }
-
-            // The blocks a person sees (ADR 0047), by the block the counts keep.
-            BlockConditions.Append(sql, command, query.Blocks, "block_kind", "service_name");
-
-            // Only a condition on what the counts keep reaches here, so its columns are theirs.
-            if (query.Condition is { } condition)
-            {
-                LogConditionSql.Append(sql, command, condition, words: null);
-            }
+            AppendCountFilters(sql, command, query);
         }
 
         // By severity too, so the chart can stack each level (ADR 0024); a day has at most seven of them.
         sql.Append(" GROUP BY 1, 2, 3, 4, 7)");
     }
 
+    /// <summary>
+    /// Appends the filters of a countable query to a statement on a table of counts, which keeps environment,
+    /// service, severity, and block kind.
+    /// </summary>
+    /// <param name="sql">The statement, after its time condition.</param>
+    /// <param name="command">The command that gets the parameters.</param>
+    /// <param name="query">The query, countable by <see cref="IsCountable"/>.</param>
+    internal static void AppendCountFilters(StringBuilder sql, NpgsqlCommand command, LogQuery query)
+    {
+        // The counts hold severity and environment, the only other filters a countable query has: a minimum
+        // severity, exact levels (ADR 0024), and environments.
+        if (query.MinimumSeverity is { } severity)
+        {
+            command.Parameters.AddWithValue((short)severity);
+            sql.Append(CultureInfo.InvariantCulture, $" AND severity >= ${command.Parameters.Count}");
+        }
+
+        if (query.Environments is { } environments)
+        {
+            command.Parameters.AddWithValue(environments.ToArray());
+            sql.Append(CultureInfo.InvariantCulture, $" AND environment = ANY(${command.Parameters.Count})");
+        }
+
+        if (query.Levels is { } levels)
+        {
+            command.Parameters.AddWithValue(levels.Select(level => (short)level).ToArray());
+            sql.Append(CultureInfo.InvariantCulture, $" AND severity = ANY(${command.Parameters.Count})");
+        }
+
+        // The blocks a person sees (ADR 0047), by the block the counts keep.
+        BlockConditions.Append(sql, command, query.Blocks, "block_kind", "service_name");
+
+        // Only a condition on what the counts keep reaches here, so its columns are theirs.
+        if (query.Condition is { } condition)
+        {
+            LogConditionSql.Append(sql, command, condition, words: null);
+        }
+    }
+
     /// <summary>The days of the window the backfill has not counted yet; usually none.</summary>
-    private static async Task<List<DateOnly>> UncountedDaysAsync(
+    internal static async Task<List<DateOnly>> UncountedDaysAsync(
         NpgsqlDataSource dataSource,
         LogQuery query,
         CancellationToken cancellationToken)

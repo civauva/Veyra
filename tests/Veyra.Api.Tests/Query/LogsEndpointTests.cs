@@ -403,6 +403,28 @@ public class LogsEndpointTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task GetParse_QueryWithAStage_AnswersTheStageWithItsPlaces()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        var q = Uri.EscapeDataString("service:orders | count by Tenant, p95 of Elapsed");
+
+        var parse = await admin.GetFromJsonAsync<JsonElement>($"/api/v1/logs/parse?q={q}");
+
+        var stage = parse.GetProperty("stage");
+        var field = stage.GetProperty("groupBy")[0];
+        var measure = stage.GetProperty("measure");
+        Assert.Equal(15, stage.GetProperty("start").GetInt32());
+        Assert.Equal(
+            ("attribute", "Tenant"),
+            (field.GetProperty("field").GetString(), field.GetProperty("name").GetString()));
+        Assert.Equal(
+            ("p95", "Elapsed"),
+            (measure.GetProperty("kind").GetString(), measure.GetProperty("field").GetProperty("name").GetString()));
+        Assert.Single(parse.GetProperty("terms").EnumerateArray());
+    }
+
+    [Fact]
     public async Task GetSummary_Levels_AreCountedPerBucketAndForTheWindow()
     {
         await using var factory = await VeyraApiFactory.CreateAsync(postgres);

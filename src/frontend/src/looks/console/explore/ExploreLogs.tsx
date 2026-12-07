@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useLocation, useSearchParams } from "react-router";
 
-import type { LogEntry, LogQueryTerm, LogSummary } from "../../../api/types";
+import type { LogEntry, LogQueryStage, LogQueryTerm, LogSummary } from "../../../api/types";
 import { useShell } from "../../../app/shellContext";
 import { sliceHref } from "../../../time/sliceHref";
 import { logSentence, windowWords } from "../../../explore/sentences";
@@ -18,6 +18,7 @@ import { SensitiveText } from "../../../ui/HiddenValue";
 import type { LeadOf, TimeMoment } from "../../../ui/instruments";
 import { useKeptSimple, useViewMode } from "../../../ui/ViewToggle";
 import { ConsoleLogs, Volume } from "../ConsoleLogs";
+import { ExploreGroups } from "./ExploreGroups";
 import { ExploreLine } from "./ExploreLine";
 
 /** How many lines the Simple view lists: a short list, read as such from the server (ADR 0058). */
@@ -29,6 +30,11 @@ export interface ExploreLogsProps {
   terms: LogQueryTerm[];
   /** Whether every term is ANDed plainly, so the chips can show and edit the query (ADR 0060). */
   plain: boolean;
+  /**
+   * What the query counts after its `|`, such as `count by Tenant` (ADR 0060 section 8); null without one. With one,
+   * the groups take the volume's place, and Simple shows them instead of the lines.
+   */
+  stage?: LogQueryStage | null;
   /**
    * Runs another query.
    *
@@ -51,7 +57,7 @@ export interface ExploreLogsProps {
  *
  * @param props - The terms, how to run another query, and where the count goes.
  */
-export function ExploreLogs({ terms, plain, run, onCount }: ExploreLogsProps) {
+export function ExploreLogs({ terms, plain, stage = null, run, onCount }: ExploreLogsProps) {
   const [mode] = useViewMode();
   const [params, setParams] = useSearchParams();
   const { pathname } = useLocation();
@@ -118,15 +124,18 @@ export function ExploreLogs({ terms, plain, run, onCount }: ExploreLogsProps) {
 
   return (
     <section className="ex-logs" aria-label="Logs">
-      <p className="ex-sentence" aria-live="polite">
-        {summary
-          ? logSentence(summary.total, summary.errors, window, filters.query.trim() !== "")
-          : failed
-            ? search.refusal
-              ? "The query was refused, so nothing was read."
-              : "The lines could not be counted."
-            : "Counting the lines…"}
-      </p>
+      {/* Simple says one thing: with a count, the groups' sentence is it, unless the lines themselves were refused. */}
+      {!(stage && simple && !failed) && (
+        <p className="ex-sentence" aria-live="polite">
+          {summary
+            ? logSentence(summary.total, summary.errors, window, filters.query.trim() !== "")
+            : failed
+              ? search.refusal
+                ? "The query was refused, so nothing was read."
+                : "The lines could not be counted."
+              : "Counting the lines…"}
+        </p>
+      )}
 
       {search.refusal ? (
         <QueryRefused
@@ -142,10 +151,14 @@ export function ExploreLogs({ terms, plain, run, onCount }: ExploreLogsProps) {
         )
       )}
 
-      {/* A refused query read nothing: no volume, no lines, and no totals stand for it. */}
-      {!search.refusal && <Volume summary={search.summary} slice={slice} />}
+      {/* A count takes the volume's place: its chart is the lines over the range, counted by its fields. */}
+      {stage && <ExploreGroups stage={stage} />}
 
-      {!search.refusal && (
+      {/* A refused query read nothing: no volume, no lines, and no totals stand for it. */}
+      {!stage && !search.refusal && <Volume summary={search.summary} slice={slice} />}
+
+      {/* Simple is short: with a count, the groups are its list, and each opens its lines. */}
+      {!search.refusal && !(stage && simple) && (
         <Lines
           items={simple ? search.items.slice(0, shortList) : search.items}
           total={summary?.total ?? null}

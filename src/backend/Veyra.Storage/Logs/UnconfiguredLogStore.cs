@@ -19,8 +19,25 @@ internal sealed class UnconfiguredLogStore
     ILogRuleCounts,
     ILogIndexedProperties,
     ILogPropertyUses,
-    ILogPropertyCatalog
+    ILogPropertyCatalog,
+    ILogGroups
 {
+    /// <summary>Always fails: there is no database to read from.</summary>
+    /// <param name="request">Ignored.</param>
+    /// <param name="cancellationToken">Ignored.</param>
+    /// <returns>Never returns.</returns>
+    /// <exception cref="InvalidOperationException">Always.</exception>
+    public Task<LogGroupSource?> SourceAsync(LogGroupRequest request, CancellationToken cancellationToken) =>
+        throw new InvalidOperationException(StorageHealthCheck.NotConfiguredMessage);
+
+    /// <summary>Always fails: there is no database to read from.</summary>
+    /// <param name="request">Ignored.</param>
+    /// <param name="cancellationToken">Ignored.</param>
+    /// <returns>Never returns.</returns>
+    /// <exception cref="InvalidOperationException">Always.</exception>
+    public Task<LogGroupResult> GroupAsync(LogGroupRequest request, CancellationToken cancellationToken) =>
+        throw new InvalidOperationException(StorageHealthCheck.NotConfiguredMessage);
+
     /// <summary>Always fails: there is no database to read from.</summary>
     /// <param name="afterId">Ignored.</param>
     /// <param name="limit">Ignored.</param>
@@ -121,6 +138,9 @@ internal sealed class UnconfiguredLogStore
     /// <returns>No property.</returns>
     public IReadOnlyDictionary<string, LogPropertyKind> ReadyFor(DateTimeOffset since, DateTimeOffset until) =>
         new Dictionary<string, LogPropertyKind>(StringComparer.Ordinal);
+
+    /// <summary>Nothing is chosen without a database.</summary>
+    public IReadOnlyList<LogChosenProperty> Chosen => [];
 
     /// <summary>Nothing is chosen without a database.</summary>
     /// <param name="name">The property.</param>

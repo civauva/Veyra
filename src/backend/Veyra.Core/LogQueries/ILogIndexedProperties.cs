@@ -16,6 +16,12 @@ public interface ILogIndexedProperties
     IReadOnlyDictionary<string, LogPropertyKind> ReadyFor(DateTimeOffset since, DateTimeOffset until);
 
     /// <summary>
+    /// Every chosen property with its kind and when it was chosen, from memory: the log writer counts their values and
+    /// sketches their numbers from then on (ADR 0060 section 8), whether or not their indexes are built.
+    /// </summary>
+    IReadOnlyList<LogChosenProperty> Chosen { get; }
+
+    /// <summary>
     /// Where a property stands in the choice, from memory, so a refused query's hint can say what Veyra will do.
     /// </summary>
     /// <param name="name">The property.</param>

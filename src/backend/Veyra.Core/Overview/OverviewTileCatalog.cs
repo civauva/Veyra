@@ -1,3 +1,4 @@
+using Veyra.Core.LogQueries;
 using Veyra.Core.Security;
 
 namespace Veyra.Core.Overview;
@@ -59,6 +60,15 @@ public static class OverviewTileCatalog
     public const string DataFlow = "dataFlow";
 
     /// <summary>
+    /// A grouping of log lines pinned from Explore (ADR 0060 section 8), read by <c>GET /api/v1/logs/groups</c> with
+    /// its query.
+    /// </summary>
+    public const string LogGroups = "logGroups";
+
+    /// <summary>The longest query a pinned tile keeps.</summary>
+    public const int LongestQuery = 1_000;
+
+    /// <summary>
     /// The heights a tile may have, as a share of the visible page, lowest first (ADR 0050): a quarter, a third, half,
     /// two thirds, three quarters, and the whole page.
     /// </summary>
@@ -82,6 +92,7 @@ public static class OverviewTileCatalog
         // Fitted to their box and zoomed (VEY-138), so they come in half and two thirds as well.
         new(Topology, ["full", "medium", "wide", "large", "fullTall"], AdvancedOnly: true, Heights),
         new(DataFlow, ["full", "medium", "wide", "large", "fullTall"], AdvancedOnly: true, Heights),
+        new(LogGroups, ["medium", "small", "wide", "full"], AdvancedOnly: false, Heights, Pinned: true),
     ];
 
     /// <summary>
@@ -136,6 +147,7 @@ public static class OverviewTileCatalog
             Topology => AccessArea.Topology,
             DataFlow => AccessArea.DataFlow,
             Uptime => AccessArea.Uptime,
+            LogGroups => AccessArea.Logs,
             _ => null,
         };
 
@@ -178,7 +190,12 @@ public static class OverviewTileCatalog
                     : $"The tile '{tile.Tile}' comes in heights {Words(kind.Heights)}, not {height}.";
             }
 
-            if (!seen.Add(tile.Tile))
+            if (QueryProblem(tile, kind) is { } wrong)
+            {
+                return wrong;
+            }
+
+            if (!seen.Add(Key(tile)))
             {
                 return $"The tile '{tile.Tile}' is on the board twice.";
             }
@@ -203,12 +220,38 @@ public static class OverviewTileCatalog
         return
         [
             .. tiles
-                .Where(tile => Find(tile.Tile) is { } kind && kind.Sizes.Contains(tile.Size, StringComparer.Ordinal))
-                .Where(tile => seen.Add(tile.Tile))
+                .Where(tile => Find(tile.Tile) is { } kind
+                    && kind.Sizes.Contains(tile.Size, StringComparer.Ordinal)
+                    && QueryProblem(tile, kind) is null)
+                .Where(tile => seen.Add(Key(tile)))
                 .Take(Most)
                 .Select(tile => HeightOffered(tile) ? tile : tile with { Height = null }),
         ];
     }
+
+    /// <summary>
+    /// What is wrong with a tile's query: a pinned tile needs a log query that counts, no longer than
+    /// <see cref="LongestQuery"/>, and any other tile takes none.
+    /// </summary>
+    private static string? QueryProblem(OverviewTile tile, OverviewTileKind kind)
+    {
+        if (!kind.Pinned)
+        {
+            return tile.Query is null ? null : $"The tile '{tile.Tile}' takes no query.";
+        }
+
+        if (tile.Query is not { } query || LogQueryParser.Parse(query) is not { Error: null, Stage: not null })
+        {
+            return $"The tile '{tile.Tile}' needs a log query that counts, such as | count by service.";
+        }
+
+        return query.Length > LongestQuery
+            ? $"The tile '{tile.Tile}' keeps a query of at most {LongestQuery:N0} characters."
+            : null;
+    }
+
+    /// <summary>What makes a tile one of a kind on a board: its ID, and a pinned tile's query.</summary>
+    private static string Key(OverviewTile tile) => tile.Query is { } query ? $"{tile.Tile} {query}" : tile.Tile;
 
     /// <summary>Whether a tile has no height, or one its kind still offers.</summary>
     private static bool HeightOffered(OverviewTile tile) =>

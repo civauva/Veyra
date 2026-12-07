@@ -60,6 +60,17 @@ Levels are `trace`, `debug`, `info`, `warning`, `error`, and `fatal`. A query th
 the bar, and the place is underlined while you type, before it runs. When your teams hide log messages or request
 details, words or attributes are refused with that reason.
 
+A `|` after the terms counts the lines they find instead of listing them, as Seq's `select count(*) group by`:
+`service:orders | count by Tenant` counts by a property, `| count by env, level` by two fields, and
+`| p95 of Elapsed` or `| count by Tenant, avg of Elapsed` works out a number property's `count`, `avg`, `min`,
+`max`, `p50`, `p90`, `p95`, or `p99`. The Logs tab then says which group has the most lines and charts the groups
+over the range, stacked, or the measure of each as a line. Simple names the four largest; Advanced lists the 20
+largest with their share and figures, and the rest. Every bar, legend entry, and row opens that group's lines, keeping
+the range, and a bar opens its slice of the range. Service, environment, level, host, and the properties Veyra
+indexes are counted as lines arrive, so a count by them is quick over any range; any other property is read from the
+lines, over a day at most, and a longer count says so with what to change. **Pin to Overview**, in Advanced, puts the
+count on your Overview as a tile that reads it with the board's range.
+
 **Views** opens a saved query, and **Save view** keeps the one in the bar, for you or for everyone. A view runs on
 any tab.
 

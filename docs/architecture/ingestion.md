@@ -192,6 +192,15 @@ Veyra answers success once records are queued, before they are written. That kee
   writer adds each batch in the same transaction as its `COPY`, one row per hour, block, and name, in one order so two
   writers never deadlock. The query bar's suggestions read it, never the records, over at most the newest 24 hours of
   a range. It has the daily partitions of the records and is dropped with them. See `V0022__log_property_hour.sql`.
+- **Group counts (ADR 0060 section 8).** As each batch is written, in the same transaction, the writer counts its
+  lines per minute and per hour by environment, service, and level and by one host or chosen property value each, in
+  `storage.log_group_count_minute` and `_hour`, and adds each chosen Number property's values per hour into
+  logarithmic buckets of about 4.4% in `storage.log_number_hour`, with their sum, least, and greatest. A host or
+  property keeps at most 1,000 values an hour per environment and service; the writer remembers the values of the
+  newest hours in memory and counts the rest as one "other" value. A grouping by service, environment, level, host,
+  or a chosen property reads these counts over any range after `storage.log_group_counts_started`, or after the
+  property was chosen; the counts are not filled in for older lines. Each has the records' daily partitions and is
+  dropped with them. See `V0025__log_group_counts.sql`.
 - **Partitions.** Created at startup and every hour, from yesterday to two days ahead.
 - **Retention.** Every hour, daily partitions older than `LogRetentionDays` (14) are dropped, and old rows are deleted
   from the default partition. With `MaxLogStorageGigabytes` set, the oldest days are also dropped while log storage

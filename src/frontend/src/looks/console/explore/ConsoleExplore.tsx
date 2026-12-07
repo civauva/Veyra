@@ -214,7 +214,7 @@ function ExploreScreen() {
           onRemove={(refusal) => run(removeTerm(query, refusal))}
         />
       ) : signal === "logs" ? (
-        <ExploreLogs terms={parse.terms} plain={parse.plain} run={run} onCount={tell} />
+        <ExploreLogs terms={parse.terms} plain={parse.plain} stage={parse.stage} run={run} onCount={tell} />
       ) : signal === "traces" ? (
         <ConsoleTraces
           embedded

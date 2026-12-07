@@ -53,6 +53,7 @@ export const tileNames: Record<OverviewTileId, string> = {
   collectors: "Collector health",
   topology: "Dependency map",
   dataFlow: "Data flow",
+  logGroups: "Log groups",
 };
 
 /** Each size in words, with its span, for the size menu. */
@@ -122,7 +123,10 @@ export function setTileHeight(board: OverviewTile[], index: number, height: Over
       return tile;
     }
 
-    const rest: OverviewTile = { tile: tile.tile, size: tile.size };
+    // A pinned tile keeps its query.
+    const rest: OverviewTile = tile.query
+      ? { tile: tile.tile, size: tile.size, query: tile.query }
+      : { tile: tile.tile, size: tile.size };
 
     return height ? { ...rest, height } : rest;
   });
@@ -160,7 +164,8 @@ export function addTile(board: OverviewTile[], kind: OverviewTileKind): Overview
 export function tilesToAdd(board: OverviewTile[], catalog: OverviewTileKind[]): OverviewTileKind[] {
   const on = new Set(board.map((tile) => tile.tile));
 
-  return catalog.filter((kind) => !on.has(kind.id));
+  // A pinned tile is added from the screen it shows, with its query, not here.
+  return catalog.filter((kind) => !on.has(kind.id) && !kind.pinned);
 }
 
 /**
@@ -187,7 +192,8 @@ export function sameBoard(one: OverviewTile[], other: OverviewTile[]): boolean {
       (tile, at) =>
         tile.tile === other[at]?.tile &&
         tile.size === other[at]?.size &&
-        (tile.height ?? null) === (other[at]?.height ?? null),
+        (tile.height ?? null) === (other[at]?.height ?? null) &&
+        (tile.query ?? null) === (other[at]?.query ?? null),
     )
   );
 }

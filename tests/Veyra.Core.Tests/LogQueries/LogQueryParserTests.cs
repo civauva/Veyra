@@ -365,7 +365,6 @@ public class LogQueryParserTests
     [InlineData("has:service", 4, "a property")]
     [InlineData("level:err*", 6, "a level")]
     [InlineData("trace:4bf*", 6, "a value without *")]
-    [InlineData("deadlock | count by Tenant", 9, "a term")]
     public void Parse_Broken_SaysWhereAndWhatWasExpected(string text, int position, string expected)
     {
         var parse = LogQueryParser.Parse(text);
@@ -411,5 +410,94 @@ public class LogQueryParserTests
         var parse = LogQueryParser.Parse(text);
 
         Assert.Equal((LogQueryParser.MaxDepth, "fewer brackets"), (parse.Error!.Position, parse.Error.Expected));
+    }
+
+    [Fact]
+    public void Parse_CountByAProperty_KeepsTheTermsAndGivesTheStage()
+    {
+        const string text = "deadlock | count by Tenant";
+
+        var parse = LogQueryParser.Parse(text);
+
+        Assert.Null(parse.Error);
+        Assert.Equal([new LogQueryTerm(LogQueryField.Text, null, "deadlock", 0, 8)], parse.Terms);
+        Assert.NotNull(parse.Stage);
+        Assert.Equal([new LogQueryStageField(LogQueryField.Attribute, "Tenant", 20, 26)], parse.Stage.GroupBy);
+        Assert.Null(parse.Stage.Measure);
+        Assert.Equal((9, 26), (parse.Stage.Start, parse.Stage.End));
+    }
+
+    [Fact]
+    public void Parse_CountWithoutTerms_CountsEveryLine()
+    {
+        var parse = LogQueryParser.Parse("| count by service");
+
+        Assert.Null(parse.Error);
+        Assert.Null(parse.Root);
+        Assert.Empty(parse.Terms);
+        Assert.Equal([new LogQueryStageField(LogQueryField.Service, "service", 11, 18)], parse.Stage!.GroupBy);
+    }
+
+    [Fact]
+    public void Parse_TwoFieldsAndAMeasure_GivesThemInOrder()
+    {
+        var parse = LogQueryParser.Parse("level>=error | count by env, host, P95 of Elapsed");
+
+        Assert.Null(parse.Error);
+        Assert.Equal(
+            [
+                new LogQueryStageField(LogQueryField.Environment, "env", 24, 27),
+                new LogQueryStageField(LogQueryField.Host, "host", 29, 33),
+            ],
+            parse.Stage!.GroupBy);
+        Assert.Equal(
+            new LogQueryMeasure(
+                LogQueryMeasureKind.P95,
+                new LogQueryStageField(LogQueryField.Attribute, "Elapsed", 42, 49),
+                35,
+                49),
+            parse.Stage.Measure);
+    }
+
+    [Theory]
+    [InlineData("service:api | avg of Elapsed", LogQueryMeasureKind.Avg)]
+    [InlineData("service:api | max of Elapsed", LogQueryMeasureKind.Max)]
+    [InlineData("service:api | p50 of Elapsed", LogQueryMeasureKind.P50)]
+    [InlineData("service:api | count of Elapsed", LogQueryMeasureKind.Count)]
+    public void Parse_MeasureAlone_HasNoGroups(string text, LogQueryMeasureKind kind)
+    {
+        var parse = LogQueryParser.Parse(text);
+
+        Assert.Null(parse.Error);
+        Assert.Empty(parse.Stage!.GroupBy);
+        Assert.Equal(kind, parse.Stage.Measure!.Kind);
+        Assert.Equal("Elapsed", parse.Stage.Measure.Field.Name);
+    }
+
+    [Fact]
+    public void Parse_PlainQuery_HasNoStage()
+    {
+        Assert.Null(LogQueryParser.Parse("service:api level>=error").Stage);
+    }
+
+    [Theory]
+    [InlineData("deadlock |", 10, "count by or a measure")]
+    [InlineData("deadlock | count Tenant", 17, "by")]
+    [InlineData("deadlock | count by", 19, "a field")]
+    [InlineData("deadlock | count by trace", 20, "a field to count by")]
+    [InlineData("deadlock | count by Tenant,", 27, "a field")]
+    [InlineData("deadlock | count by a, b, c", 26, "at most two fields")]
+    [InlineData("deadlock | p95 Elapsed", 15, "of")]
+    [InlineData("deadlock | p95 of service", 18, "a property")]
+    [InlineData("deadlock | count by Tenant | count by host", 27, "the end of the query")]
+    [InlineData("(deadlock | count by Tenant)", 10, "a term")]
+    [InlineData("deadlock | sum of Elapsed", 11, "count by or a measure")]
+    public void Parse_BrokenStage_SaysWhereAndWhatWasExpected(string text, int position, string expected)
+    {
+        var parse = LogQueryParser.Parse(text);
+
+        Assert.NotNull(parse.Error);
+        Assert.Equal((position, expected), (parse.Error.Position, parse.Error.Expected));
+        Assert.Null(parse.Stage);
     }
 }

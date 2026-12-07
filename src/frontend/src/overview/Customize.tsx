@@ -129,7 +129,8 @@ export function TileTools({
   onDrop,
   onRemove,
 }: TileToolsProps) {
-  const name = tileNames[tile.tile];
+  // A pinned tile is named by its query too, so two of them can be told apart.
+  const name = tile.query ? `${tileNames[tile.tile]}: ${tile.query}` : tileNames[tile.tile];
   const [over, setOver] = useState(false);
 
   const drop = (event: DragEvent) => {

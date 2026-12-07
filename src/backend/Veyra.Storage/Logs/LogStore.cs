@@ -33,6 +33,9 @@ internal sealed class LogStore(NpgsqlDataSource dataSource, ILogIndexedPropertie
         "id, timestamp, observed_at, severity, severity_text, body, service_name, environment, trace_id, span_id, "
         + "attributes::text, resource_attributes::text, host_name";
 
+    // Held for the writer's life, so each hour's values are read from the table once.
+    private readonly LogGroupValues _groupValues = new();
+
     /// <summary>
     /// Stores a batch with PostgreSQL's binary <c>COPY</c>, the fastest way to insert many rows, and adds it to the
     /// log counts (ADR 0015) and the ingest counts (ADR 0023) in the same transaction, so the counts never disagree
@@ -96,6 +99,12 @@ internal sealed class LogStore(NpgsqlDataSource dataSource, ILogIndexedPropertie
         await LogCounts.AddAsync(connection, records, cancellationToken);
         await LogPropertyCatalog.AddAsync(connection, records, cancellationToken);
         await LogRuleCounts.AddAsync(connection, ruleCounts, cancellationToken);
+        await LogGroupCounts.AddAsync(
+            connection,
+            records,
+            properties?.Chosen ?? [],
+            _groupValues,
+            cancellationToken);
         await IngestCounts.AddAsync(
             connection,
             IngestSignal.Logs,

@@ -32,10 +32,6 @@ internal sealed partial class LogRetention(
     TimeProvider clock,
     ILogger<LogRetention> logger) : ILogStorageUsage
 {
-    // The tables whose daily partitions make up a day of logs: the records, their counts, and their property catalog.
-    private static readonly string[] _tables =
-        ["log_record", "log_count_minute", "log_count_hour", "log_property_hour", "log_rule_count_minute"];
-
     private const double _bytesPerGigabyte = 1024d * 1024 * 1024;
 
     // How long a measurement of the partitions is given again (VEY-176). The Overview's snapshot, the data flow, and
@@ -170,12 +166,12 @@ internal sealed partial class LogRetention(
     {
         var days = new Dictionary<DateOnly, (string? Name, long Bytes)>();
 
-        foreach (var table in _tables)
+        foreach (var table in LogPartitions.Tables)
         {
             foreach (var (name, day, bytes) in await DailyPartitions.ListAsync(dataSource, table, cancellationToken))
             {
                 var (recordsName, sum) = days.GetValueOrDefault(day);
-                days[day] = (table == _tables[0] ? name : recordsName, sum + bytes);
+                days[day] = (table == LogPartitions.Tables[0] ? name : recordsName, sum + bytes);
             }
         }
 
@@ -193,8 +189,7 @@ internal sealed partial class LogRetention(
         var day = partition.Day.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
 
         // The names are built from a date this method formatted itself, so they are safe to inline.
-        var tables = $"storage.log_record_{day}, storage.log_count_minute_{day}, storage.log_count_hour_{day}, "
-            + $"storage.log_property_hour_{day}, storage.log_rule_count_minute_{day}";
+        var tables = string.Join(", ", LogPartitions.Tables.Select(table => $"storage.{table}_{day}"));
 
         await ExecuteAsync(
             cancellationToken,
@@ -213,6 +208,9 @@ internal sealed partial class LogRetention(
             ("DELETE FROM storage.log_count_hour_default WHERE hour < $1", [before]),
             ("DELETE FROM storage.log_property_hour_default WHERE hour < $1", [before]),
             ("DELETE FROM storage.log_rule_count_minute_default WHERE minute < $1", [before]),
+            ("DELETE FROM storage.log_group_count_minute_default WHERE minute < $1", [before]),
+            ("DELETE FROM storage.log_group_count_hour_default WHERE hour < $1", [before]),
+            ("DELETE FROM storage.log_number_hour_default WHERE hour < $1", [before]),
             ("DELETE FROM storage.log_count_backfill WHERE day < $1", [firstDayKept]),
             ("DELETE FROM storage.log_terms_backfill WHERE day < $1", [firstDayKept]));
 
@@ -254,6 +252,9 @@ internal sealed partial class LogRetention(
                 + pg_total_relation_size('storage.log_count_hour_default')
                 + pg_total_relation_size('storage.log_property_hour_default')
                 + pg_total_relation_size('storage.log_rule_count_minute_default')
+                + pg_total_relation_size('storage.log_group_count_minute_default')
+                + pg_total_relation_size('storage.log_group_count_hour_default')
+                + pg_total_relation_size('storage.log_number_hour_default')
             """);
 
         return (long)(await command.ExecuteScalarAsync(cancellationToken))!;

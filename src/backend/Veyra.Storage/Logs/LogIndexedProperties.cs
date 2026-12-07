@@ -81,6 +81,9 @@ internal sealed partial class LogIndexedProperties(
     }
 
     /// <inheritdoc />
+    public IReadOnlyList<LogChosenProperty> Chosen => _state.Chosen;
+
+    /// <inheritdoc />
     public LogPropertyStanding StandingOf(string name, DateTimeOffset since, DateTimeOffset until)
     {
         var state = _state;
@@ -660,6 +663,10 @@ internal sealed partial class LogIndexedProperties(
         IReadOnlyDictionary<string, LogPropertyForbidden> Forbidden,
         int Budget)
     {
+        // Built once per state, so the log writer reads it for every batch without allocating.
+        public IReadOnlyList<LogChosenProperty> Chosen { get; } =
+            [.. Properties.Select(property => new LogChosenProperty(property.Name, property.Kind, property.AddedAt))];
+
         public static State Empty { get; } = new(
             [],
             new HashSet<DateOnly>(),

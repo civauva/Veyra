@@ -35,6 +35,20 @@ public class LogQueryUsesTests
     }
 
     [Fact]
+    public void Uses_StageByAPropertyAndAMeasure_UsesTheirPropertiesAsSearchesWould()
+    {
+        var stage = LogQueryParser.Parse("| count by service, Tenant, p95 of Elapsed").Stage!;
+
+        Assert.Equal(
+            [
+                new LogPropertyUse("Tenant", LogPropertyKind.Text),
+                new LogPropertyUse("Elapsed", LogPropertyKind.Number),
+            ],
+            LogQueryUses.Of(stage.Uses()!));
+        Assert.Null(LogQueryParser.Parse("| count by service, level").Stage!.Uses());
+    }
+
+    [Fact]
     public void Of_SamePropertyTwice_IsOneUseOfEachKind()
     {
         var uses = LogQueryUses.Of(Root("Elapsed>5 Elapsed<9 NOT Elapsed>a"));

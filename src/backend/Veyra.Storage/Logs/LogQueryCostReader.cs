@@ -28,6 +28,11 @@ internal sealed class LogQueryCostReader(NpgsqlDataSource dataSource, ILogIndexe
 
         query = LogStore.Planned(query, properties);
 
+        if (use == LogQueryUse.Group)
+        {
+            return await MeasureReadAsync(query, cancellationToken);
+        }
+
         if (query.Condition is not { } condition || !LogQueryKinds.HasChecked(condition, query.IndexedProperties))
         {
             return LogQueryCost.None;
@@ -71,6 +76,27 @@ internal sealed class LogQueryCostReader(NpgsqlDataSource dataSource, ILogIndexe
         }
 
         return new LogQueryCost(estimate, Exact: false, []);
+    }
+
+    // A grouping on the lines reads every line the indexed part of the query finds: counted exactly when the counts
+    // hold that part, else estimated.
+    private async Task<LogQueryCost> MeasureReadAsync(LogQuery query, CancellationToken cancellationToken)
+    {
+        var candidates = query with
+        {
+            Condition = query.Condition is { } condition
+                ? LogQueryKinds.IndexedPart(condition, query.IndexedProperties)
+                : null,
+        };
+
+        if (LogCounts.IsCountable(candidates))
+        {
+            var perHour = await CountPerHourAsync(candidates, cancellationToken);
+
+            return new LogQueryCost(perHour.Sum(), Exact: true, perHour);
+        }
+
+        return new LogQueryCost(await EstimateAsync(candidates, cancellationToken), Exact: false, []);
     }
 
     // A later page reads only the part of the window after its cursor.

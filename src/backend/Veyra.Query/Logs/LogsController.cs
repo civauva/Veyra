@@ -859,16 +859,7 @@ public sealed class LogsController : ControllerBase
             return null;
         }
 
-        var details = ProblemDetailsFactory.CreateProblemDetails(
-            HttpContext,
-            StatusCodes.Status422UnprocessableEntity,
-            refusal.Title);
-        details.Extensions["hints"] = refusal.Hints;
-        details.Extensions["checkedRecords"] = refusal.CheckedRecords;
-        details.Extensions["limit"] = refusal.Limit;
-        details.Extensions["rangeSeconds"] = refusal.Range is { } range ? (long)range.TotalSeconds : null;
-
-        return new ObjectResult(details) { StatusCode = StatusCodes.Status422UnprocessableEntity };
+        return LogRefusals.Problem(this, refusal);
     }
 
     /// <summary>

@@ -146,6 +146,7 @@ see everything.
 | `GET /api/v1/logs/windows` | Viewer | A rule's preview: the last day of a query in windows, and where the rule would have fired |
 | `GET /api/v1/logs/parse` | Viewer | The terms of a log query and their places in the text |
 | `GET /api/v1/logs/count` | Viewer | How many records match, the total of the histogram, for Explore's Logs tab |
+| `GET /api/v1/logs/groups` | Viewer | The lines a query finds, counted by the fields after its `|`, with a chart |
 | `GET /api/v1/logs/line` | Viewer | What an opened line's error means, the deadlock it lost, and how often lines like it came |
 | `GET /api/v1/explore/parse` | Viewer | Explore's query: its terms, and for each signal the terms it cannot use and why |
 | `GET /api/v1/logs/export` | Viewer | Every matching record as an NDJSON or CSV file |
@@ -494,6 +495,11 @@ That is `service:"Orders API" AND level>=warn http.route:/pay "timed out"`.
 - `tree` is the query's shape (ADR 0060): nodes of `kind` `and`, `or`, `not`, or `term`, each with `start` and
   `end`; `operands` for the first three, and `term`, the index of the term in `terms`, for a term. `plain` is `true`
   when every term is joined by `AND` without the operators above, as traces and metrics need.
+- `stage` is what the query counts after a `|` (ADR 0060 section 1), `null` without one: `groupBy`, the fields
+  counted by, each with `field` (as a term's), `name` as written, `start`, and `end`; `measure`, `null` or a `kind`
+  (`count`, `avg`, `min`, `max`, `p50`, `p90`, `p95`, `p99`) of a `field`, with its place; and the stage's own
+  `start`, at its `|`, and `end`. `service:orders | count by Tenant, p95 of Elapsed` has one field and a measure.
+  A search reads the terms; `GET /api/v1/logs/groups` reads the stage.
 - An empty `q` has no terms. One that does not parse is `400`, as above.
 
 ## Suggestions for the query: `GET /api/v1/logs/suggestions`
@@ -576,7 +582,8 @@ its reason instead of quietly reading without the term:
 | `key:value` | yes | yes, on any span of the trace; `http.route` on the root | refused: an attribute is not a metric label |
 | words, "phrases" | yes, in the message | yes, in the request's name | refused |
 
-- `terms` is what `GET /api/v1/logs/parse` answers. One that does not parse is `400`, as above.
+- `terms` and `stage` are what `GET /api/v1/logs/parse` answers. One that does not parse is `400`, as above. A
+  stage is for logs: Explore's Logs tab counts by it, and the other tabs read the terms before it.
 - The person's teams count too (ADR 0047): words are refused for logs when the teams hide log bodies, and attributes
   and `stack:` when they hide request details, with the reason the list itself gives.
 - It takes any signed-in person; reading each signal keeps to its own area, as its list does.
@@ -597,6 +604,42 @@ Explore's tab:
   may carry (ADR 0058), it counts among the newest 20,000 traces of the window: `bound` is then 20,000, and `more` is `true` when the window held more. `count` is then how
   many of those matched, so the tab says "3,200+", and says it counted among the newest 20,000.
 - Each keeps to its area: `/logs/count` takes the Logs area, `/traces/count` the Traces area.
+
+## Counting by a property: `GET /api/v1/logs/groups`
+
+Counts the lines a query finds by the fields after its `|` (ADR 0060 section 8), as Seq's `select count(*) group by`.
+It takes the filters of `GET /api/v1/logs` without `limit` and `cursor`; `q` must have a stage, else it is `400`
+with `position` at the end and `expected` `|`. It answers the 20 largest groups, the rest summed, and a chart of
+about 40 buckets:
+
+```json
+{
+  "source": "counts",
+  "bucketSeconds": 3600,
+  "stage": { "groupBy": [{ "field": "attribute", "name": "Tenant", "start": 26, "end": 32 }], "measure": null,
+             "start": 15, "end": 32 },
+  "groups": [{ "values": ["acme"], "records": 600, "measure": null }],
+  "rest": { "values": [], "records": 20, "measure": null },
+  "buckets": [{ "start": "2026-12-03T08:00:00Z", "records": [300], "rest": 10, "measures": null }],
+  "total": 1000,
+  "moreValues": false
+}
+```
+
+- **Where it reads.** Service, environment, level, host, and the properties Veyra indexes (ADR 0063) are counted as
+  lines are written, per minute and per hour, so a grouping by them, without words or other property terms, reads
+  those counts over any range: `source` is `counts`. Anything else is read from the lines (`records`), over a day
+  at most and within `Query.MaxCheckedRecords`; past either it is `422` with `hints`, as a refused search is, and
+  the refusal counts towards what Veyra indexes.
+- **Groups.** `values` are the group's values in the stage's order; an environment may be `null`. Lines without the
+  host or property counted by are not in any group. A host or property keeps at most 1,000 values an hour; lines of
+  the others go to the rest, and `moreValues` is `true`.
+- **A measure.** With one, `records` is how many of a group's lines carried a number, and `measure` holds `count`,
+  `avg`, `min`, `max`, `p50`, `p90`, `p95`, and `p99`; from the counts, the percentiles are within 2.2%.
+  Each bucket's `measures` holds the measure's `kind` per group, `null` where a group had no number. Over more than
+  a day the buckets are at least an hour wide.
+- It keeps to the Logs area and the person's scope (ADR 0047); counting by or measuring what their teams hide is
+  `400`, as a term on it is.
 
 ## Counting logs: `GET /api/v1/logs/summary`
 
@@ -2100,6 +2143,11 @@ and reads no layout.
 - **Heights** are shares of the visible page (ADR 0050): `quarter`, `third`, `half`, `twoThirds`,
   `threeQuarters`, and `page`. `height` is null, or left out, for the height the tile's row gives it. A tile offers
   the heights in its `heights`; the figures fit their content and offer none.
+- **Pinned tiles.** A kind with `"pinned": true` is not added from Customize but pinned from the screen it shows,
+  with a `query`: Explore pins a count of log lines as `{ "tile": "logGroups", "size": "medium", "query":
+  "service:orders | count by Tenant" }`, which reads `GET /api/v1/logs/groups` with the board's range and shows only
+  to people whose teams open Logs. The query must have a stage and at most 1,000 characters; the board holds each
+  query once.
 - **A stored board** shows only the tiles and sizes Veyra still knows, each once; a tile a newer version retired is
   left out rather than failing the board, and a height no longer offered is dropped.
 

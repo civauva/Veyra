@@ -77,6 +77,43 @@ public sealed class OverviewTileCatalogTests
     }
 
     [Fact]
+    public void Check_PinnedLogGroups_TakeAQueryWithACountAndMayRepeatWithAnother()
+    {
+        Assert.Null(OverviewTileCatalog.Check(
+            [
+                new OverviewTile("logGroups", "medium", Query: "service:orders | count by Tenant"),
+                new OverviewTile("logGroups", "wide", Query: "| p95 of Elapsed"),
+            ]));
+        Assert.Equal(
+            "The tile 'logGroups' needs a log query that counts, such as | count by service.",
+            OverviewTileCatalog.Check([new OverviewTile("logGroups", "medium", Query: "service:orders")]));
+        Assert.Equal(
+            "The tile 'logGroups' needs a log query that counts, such as | count by service.",
+            OverviewTileCatalog.Check([new OverviewTile("logGroups", "medium")]));
+        Assert.Equal(
+            "The tile 'logGroups' is on the board twice.",
+            OverviewTileCatalog.Check(
+                [
+                    new OverviewTile("logGroups", "medium", Query: "| count by host"),
+                    new OverviewTile("logGroups", "small", Query: "| count by host"),
+                ]));
+        Assert.Equal(
+            "The tile 'needs' takes no query.",
+            OverviewTileCatalog.Check([new OverviewTile("needs", "small", Query: "| count by host")]));
+    }
+
+    [Fact]
+    public void Opens_LogGroupsTile_NeedsTheLogsArea()
+    {
+        var without = Access(simpleOnly: true, (AccessArea.Overview, AreaLevel.View));
+        var with = Access(simpleOnly: true, (AccessArea.Overview, AreaLevel.View), (AccessArea.Logs, AreaLevel.View));
+
+        Assert.False(OverviewTileCatalog.Opens(without, OverviewTileCatalog.LogGroups));
+        Assert.True(OverviewTileCatalog.Opens(with, OverviewTileCatalog.LogGroups));
+        Assert.True(OverviewTileCatalog.Find(OverviewTileCatalog.LogGroups)!.Pinned);
+    }
+
+    [Fact]
     public void Check_MoreTilesThanTheMost_IsRefused()
     {
         var tiles = Enumerable.Range(0, OverviewTileCatalog.Most + 1)

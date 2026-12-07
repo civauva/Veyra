@@ -11,4 +11,11 @@ public sealed record ExploreParseResponse(
     IReadOnlyList<LogQueryTermResponse> Terms,
     ExploreSignalsResponse Signals,
     LogQueryNodeResponse? Tree = null,
-    bool Plain = true);
+    bool Plain = true)
+{
+    /// <summary>
+    /// What the query counts after its terms, written after <c>|</c>, for the Logs tab's groups (ADR 0060 section 8);
+    /// <see langword="null"/> without one. The other signals read the terms alone.
+    /// </summary>
+    public LogQueryStageResponse? Stage { get; init; }
+}

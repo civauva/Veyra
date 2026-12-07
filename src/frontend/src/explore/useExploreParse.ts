@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { api, ApiError } from "../api/client";
-import type { ExploreParse, ExploreSignal, ExploreSignalUse, LogQueryTerm } from "../api/types";
+import type { ExploreParse, ExploreSignal, ExploreSignalUse, LogQueryStage, LogQueryTerm } from "../api/types";
 import type { QueryProblem } from "../logs/useLogQueryTerms";
 
 /** What {@link useExploreParse} gives Explore. */
@@ -14,6 +14,8 @@ export interface ExploreQuery {
   problem: QueryProblem | null;
   /** Whether every term is ANDed plainly (ADR 0060), so the chips can show and edit it; true while it is read. */
   plain: boolean;
+  /** What the query counts after its `|`, for the Logs tab's groups (ADR 0060 section 8); null without one. */
+  stage: LogQueryStage | null;
 }
 
 /** Every signal reads an empty query. */
@@ -76,12 +78,13 @@ export function useExploreParse(query: string): ExploreQuery {
             signals: parsed.signals,
             problem: null,
             plain: parsed.plain ?? true,
+            stage: parsed.stage ?? null,
           });
         }
       },
       (failure: unknown) => {
         if (!controller.signal.aborted) {
-          setAnswer({ query: text, terms: [], signals: null, problem: problemOf(failure), plain: true });
+          setAnswer({ query: text, terms: [], signals: null, problem: problemOf(failure), plain: true, stage: null });
         }
       },
     );
@@ -90,12 +93,18 @@ export function useExploreParse(query: string): ExploreQuery {
   }, [text]);
 
   if (!text) {
-    return { terms: [], signals: everySignal, problem: null, plain: true };
+    return { terms: [], signals: everySignal, problem: null, plain: true, stage: null };
   }
 
   if (answer?.query !== text) {
-    return { terms: [], signals: null, problem: null, plain: true };
+    return { terms: [], signals: null, problem: null, plain: true, stage: null };
   }
 
-  return { terms: answer.terms, signals: answer.signals, problem: answer.problem, plain: answer.plain };
+  return {
+    terms: answer.terms,
+    signals: answer.signals,
+    problem: answer.problem,
+    plain: answer.plain,
+    stage: answer.stage,
+  };
 }
