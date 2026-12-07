@@ -22,7 +22,7 @@ internal sealed partial class LogKeepCopy(NpgsqlDataSource dataSource, ILogger<L
 
     private const string _columns =
         "id, timestamp, observed_at, severity, severity_text, body, service_name, environment, trace_id, span_id, "
-        + "attributes, resource_attributes, block_kind, host_name";
+        + "attributes, resource_attributes, block_kind, host_name, event_type";
 
     /// <summary>The pause between batches, so the copy leaves room for searches and writes.</summary>
     public TimeSpan Pause { get; init; } = TimeSpan.FromMilliseconds(200);

@@ -233,7 +233,7 @@ internal sealed class LogGroupStore(NpgsqlDataSource dataSource, ILogIndexedProp
                 kind = LogGroupCountKind.Columns;
                 since = DateTimeOffset.MinValue;
             }
-            else if (measure is null && valued is [{ Field: LogQueryField.Host }])
+            else if (measure is null && valued is [{ Field: LogQueryField.Host or LogQueryField.Type }])
             {
                 kind = LogGroupCountKind.Values;
                 since = await StartedAsync(cancellationToken);
@@ -331,6 +331,10 @@ internal sealed class LogGroupStore(NpgsqlDataSource dataSource, ILogIndexedProp
                 present.Append(" AND host_name IS NOT NULL");
 
                 return $"left(host_name, {LogGroupCounts.LongestValue})";
+            case LogQueryField.Type:
+                present.Append(" AND event_type IS NOT NULL");
+
+                return "event_type::text";
             case LogQueryField.Text:
                 return $"left(body, {LogGroupCounts.LongestValue})";
             default:
@@ -390,9 +394,13 @@ internal sealed class LogGroupStore(NpgsqlDataSource dataSource, ILogIndexedProp
         if (plan.Kind == LogGroupCountKind.Values)
         {
             var valued = fields.Single(field => !IsColumn(field.Field));
-            command.Parameters.AddWithValue(
-                valued.Field == LogQueryField.Host ? LogGroupCounts.HostDimension : LogGroupCounts.PropertyDimension);
-            command.Parameters.AddWithValue(valued.Field == LogQueryField.Host ? string.Empty : valued.Name);
+            command.Parameters.AddWithValue(valued.Field switch
+            {
+                LogQueryField.Host => LogGroupCounts.HostDimension,
+                LogQueryField.Type => LogGroupCounts.TypeDimension,
+                _ => LogGroupCounts.PropertyDimension,
+            });
+            command.Parameters.AddWithValue(valued.Field == LogQueryField.Attribute ? valued.Name : string.Empty);
             sql.Append(
                 CultureInfo.InvariantCulture,
                 $" AND dimension = ${command.Parameters.Count - 1} AND name = ${command.Parameters.Count}");
@@ -419,7 +427,7 @@ internal sealed class LogGroupStore(NpgsqlDataSource dataSource, ILogIndexedProp
         _ => "value",
     };
 
-    private static void AppendServices(StringBuilder sql, NpgsqlCommand command, LogQuery query)
+    internal static void AppendServices(StringBuilder sql, NpgsqlCommand command, LogQuery query)
     {
         if (query.Services is { Count: > 0 } services)
         {

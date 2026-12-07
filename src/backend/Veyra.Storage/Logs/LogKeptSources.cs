@@ -12,7 +12,7 @@ internal static class LogKeptSources
     /// <summary>The columns of <c>storage.log_record</c>, which <c>storage.log_record_kept</c> repeats.</summary>
     private const string _recordColumns =
         "id, timestamp, observed_at, severity, severity_text, body, service_name, environment, trace_id, span_id, "
-        + "attributes, resource_attributes, block_kind, host_name";
+        + "attributes, resource_attributes, block_kind, host_name, event_type";
 
     private const string _countColumns = "environment, service_name, severity, block_kind, records";
 

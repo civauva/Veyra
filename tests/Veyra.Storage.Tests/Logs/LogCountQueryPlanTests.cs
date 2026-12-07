@@ -90,8 +90,13 @@ public class LogCountQueryPlanTests(PostgresFixture postgres)
             500);
         var plan = await QueryPlan.ExplainAsync(database, command, [("enable_seqscan", "off")]);
 
-        Assert.Equal(["log_record_20261108", "log_record_20261109"], plan.Relations.Distinct().Order());
-        Assert.All(plan.Indexes, index => Assert.Contains("service_name", index, StringComparison.Ordinal));
+        // A line's template is looked up by its type, one row each (ADR 0060 section 6); only the days are read.
+        Assert.Equal(
+            ["log_record_20261108", "log_record_20261109"],
+            plan.Relations.Where(relation => relation != "log_event_type").Distinct().Order());
+        Assert.All(
+            plan.Indexes.Where(index => index != _templateLookup),
+            index => Assert.Contains("service_name", index, StringComparison.Ordinal));
         Assert.NotEmpty(plan.Indexes);
     }
 
@@ -105,10 +110,15 @@ public class LogCountQueryPlanTests(PostgresFixture postgres)
 
         // Issues read the records with an exception after their bookmark (VEY-98): never a whole day of records.
         Assert.NotEmpty(plan.Indexes);
-        // Each day's copy of the partial index is named after its one column.
-        Assert.All(plan.Indexes, index => Assert.Matches(@"^log_record_(\d{8}|default)_id_idx\d*$", index));
+        // Each day's copy of the partial index is named after its one column; a template is looked up by its type.
+        Assert.All(
+            plan.Indexes.Where(index => index != _templateLookup),
+            index => Assert.Matches(@"^log_record_(\d{8}|default)_id_idx\d*$", index));
         Assert.Equal(plan.Relations.Count, plan.Indexes.Count);
     }
+
+    /// <summary>The primary key a line's template is read through, one row per line returned.</summary>
+    private const string _templateLookup = "log_event_type_pkey";
 
     private async Task<NpgsqlDataSource> CreateWeekAsync()
     {

@@ -308,6 +308,48 @@ export interface LogEntry {
    * that say what sent the record and where it ran. Left out by servers older than teams.
    */
   attributesHidden?: boolean;
+  /**
+   * The line's event type: the hash of its message template, in 16 lower-case hex digits, as `type:` takes it
+   * (ADR 0060 section 6). Null or missing when the sender sent no template.
+   */
+  eventType?: string | null;
+  /**
+   * The line's message template, such as "Order {OrderId} paid"; null or missing without one, or when the person's
+   * teams hide log message bodies (ADR 0047).
+   */
+  template?: string | null;
+}
+
+/** One event type: a message template with how many lines it wrote over the window (ADR 0060 section 6). */
+export interface LogEventType {
+  /** The type, in 16 lower-case hex digits, as `type:` takes it. */
+  type: string;
+  /** The template; null when the person's teams hide log message bodies (ADR 0047). */
+  template: string | null;
+  /** When Veyra first stored a line of this type, in ISO 8601 UTC. */
+  firstSeen: string;
+  /** When Veyra last stored a line of this type. */
+  lastSeen: string;
+  /** Whether the type was first seen inside the window. */
+  new: boolean;
+  /** How many lines of the type the window holds. */
+  records: number;
+  /** The lines per bucket, one for each of the list's bucket starts. */
+  buckets: number[];
+}
+
+/** The event types a query's lines fall into, as `GET /api/v1/logs/event-types` answers. */
+export interface LogEventTypes {
+  /** The types, in the order asked for: newest first, or most lines first. */
+  items: LogEventType[];
+  /** Whether more types matched than were listed. */
+  more: boolean;
+  /** Since when Veyra has kept event types, in ISO 8601 UTC; null before the first. */
+  since: string | null;
+  /** How long one bucket of the trends is, in seconds. */
+  bucketSeconds: number;
+  /** When each bucket starts. */
+  bucketStarts: string[];
 }
 
 /** How many lines like an opened one came in one hour or day (ADR 0062). */
@@ -414,7 +456,7 @@ export interface LogSummary {
 
 /** The field a term of a log query filters on (ADR 0024). */
 export type LogQueryField =
-  "service" | "environment" | "host" | "level" | "trace" | "span" | "stack" | "attribute" | "text";
+  "service" | "environment" | "host" | "level" | "trace" | "span" | "stack" | "attribute" | "type" | "text";
 
 /** One term of a log query, as the server located it in the text (`GET /api/v1/logs/parse`). */
 export interface LogQueryTerm {

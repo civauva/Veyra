@@ -8,6 +8,7 @@ import { api } from "../../../api/client";
 import type { ExploreParse, LineInsight, LogEntry } from "../../../api/types";
 import type { ShellContext } from "../../../app/shellContext";
 import { windowOf, type TimeChoice } from "../../../app/time";
+import { dayOfEventTypes } from "../../../logs/testEventTypes";
 import { SessionContext, type SessionValue } from "../../../session/SessionContext";
 import { durations, tracesPage } from "../../../traces/testTraces";
 import { expectNoDeadMarks } from "../../../ui/instruments";
@@ -22,6 +23,7 @@ vi.mock("../../../api/client", async (importOriginal) => {
       parseExplore: vi.fn(),
       logSuggestions: vi.fn(),
       countLogs: vi.fn(),
+      logEventTypes: vi.fn(),
       countTraces: vi.fn(),
       searchLogs: vi.fn(),
       logLine: vi.fn(),
@@ -212,6 +214,7 @@ afterEach(() => vi.useRealTimers());
 beforeEach(() => {
   localStorage.clear();
   vi.mocked(api.parseExplore).mockResolvedValue(usable);
+  vi.mocked(api.logEventTypes).mockResolvedValue(dayOfEventTypes);
   vi.mocked(api.countLogs).mockResolvedValue({ count: 212, more: false, bound: null });
   vi.mocked(api.countTraces).mockResolvedValue({ count: 20_000, more: true, bound: 20_000 });
   vi.mocked(api.searchLogs).mockResolvedValue({ items: [line], nextCursor: null });

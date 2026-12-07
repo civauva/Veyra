@@ -38,4 +38,10 @@ public enum LogQueryField
     /// operators compare, list, or test that the attribute is present (ADR 0060).
     /// </summary>
     Attribute,
+
+    /// <summary>
+    /// <c>type:</c>, an event type (ADR 0060, section 6): the lines written from one message template, its type as 16
+    /// hexadecimal digits.
+    /// </summary>
+    Type,
 }

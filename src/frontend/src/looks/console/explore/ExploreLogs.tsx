@@ -18,6 +18,7 @@ import { SensitiveText } from "../../../ui/HiddenValue";
 import type { LeadOf, TimeMoment } from "../../../ui/instruments";
 import { useKeptSimple, useViewMode } from "../../../ui/ViewToggle";
 import { ConsoleLogs, Volume } from "../ConsoleLogs";
+import { ExploreEventTypes } from "./ExploreEventTypes";
 import { ExploreGroups } from "./ExploreGroups";
 import { ExploreLine } from "./ExploreLine";
 
@@ -177,6 +178,9 @@ export function ExploreLogs({ terms, plain, stage = null, run, onCount }: Explor
           onTrace={toTrace}
         />
       )}
+
+      {/* The message templates the lines were written from: Advanced, as Seq's event types (ADR 0060 section 6). */}
+      {!simple && !stage && !search.refusal && <ExploreEventTypes terms={terms} />}
 
       {!simple && !search.refusal && (
         <ConsoleLogs search={search} filters={filters} terms={terms} plain={plain} run={run} />

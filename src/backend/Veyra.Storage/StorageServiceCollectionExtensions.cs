@@ -110,6 +110,7 @@ public static class StorageServiceCollectionExtensions
             services.AddSingleton<ILogPropertyCatalog, LogPropertyCatalog>();
             services.AddSingleton<ILogRuleCounts, LogRuleCounts>();
             services.AddSingleton<ILogGroups, LogGroupStore>();
+            services.AddSingleton<ILogEventTypes, LogEventTypes>();
             services.AddSingleton<ILogStorageUsage>(provider => provider.GetRequiredService<LogRetention>());
             services.AddSingleton<MetricStore>();
             services.AddSingleton<IMetricWriter>(provider => provider.GetRequiredService<MetricStore>());
@@ -158,6 +159,7 @@ public static class StorageServiceCollectionExtensions
             services.AddSingleton<ILogRuleCounts>(provider => provider.GetRequiredService<UnconfiguredLogStore>());
             services.AddSingleton<ILogGroups>(provider => provider.GetRequiredService<UnconfiguredLogStore>());
             services.AddSingleton<ILogKeepRules>(provider => provider.GetRequiredService<UnconfiguredLogStore>());
+            services.AddSingleton<ILogEventTypes>(provider => provider.GetRequiredService<UnconfiguredLogStore>());
             services.AddSingleton<IBlockEvents>(provider => provider.GetRequiredService<UnconfiguredLogStore>());
             services.AddSingleton<ILogStorageUsage>(provider => provider.GetRequiredService<UnconfiguredLogStore>());
             services.AddSingleton<UnconfiguredMetricStore>();

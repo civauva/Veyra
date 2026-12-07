@@ -1142,3 +1142,61 @@ a.ex-chip:hover {
 .ex-groups-pin [role="alert"] {
   color: var(--warning-fg);
 }
+
+/* ---- Event types (ADR 0060 section 6): templates with their holes marked ---- */
+
+.ex-types > footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.ex-type-template {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: baseline;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ex-type-new {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-transform: uppercase;
+}
+
+.ex-type-trend {
+  min-width: 96px;
+}
+
+.ex-template {
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+
+.ex-template-hole {
+  padding: 0 3px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--metric-violet) 18%, transparent);
+  color: var(--metric-violet);
+  font-weight: 600;
+}
+
+.ex-line > .ex-line-template {
+  margin: -6px 0 0;
+  padding-top: 0;
+  border-top: 0;
+  line-height: 1.9;
+  overflow-wrap: anywhere;
+}

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -182,8 +183,8 @@ public sealed class LogGroupsController : ControllerBase
             result.Source == LogGroupSource.Counts ? "counts" : "records",
             (int)result.BucketSize.TotalSeconds,
             LogQueryResponses.Stage(stage),
-            [.. result.Groups.Select(Group)],
-            result.Rest is { } rest ? Group(rest) : null,
+            [.. result.Groups.Select(group => Group(group, stage))],
+            result.Rest is { } rest ? Group(rest, stage) : null,
             result.Buckets,
             result.Total,
             result.MoreValues));
@@ -203,7 +204,18 @@ public sealed class LogGroupsController : ControllerBase
         return stage.Measure is not null && window > LogGroupRequest.MaxRecordsWindow && size < _hour ? _hour : size;
     }
 
-    private static LogGroupResponse Group(LogGroup group) => new(group.Values, group.Records, group.Measure);
+    // An event type is counted as its number and written as 16 hexadecimal digits, as type: takes it (ADR 0060).
+    private static LogGroupResponse Group(LogGroup group, LogQueryStage stage) => new(
+        [
+            .. group.Values.Select((value, index) =>
+                index < stage.GroupBy.Count
+                && stage.GroupBy[index].Field == LogQueryField.Type
+                && long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var type)
+                    ? LogTemplate.Hex(type)
+                    : value),
+        ],
+        group.Records,
+        group.Measure);
 
     /// <summary>A field counted by or measured that the person's teams hide is refused, as a term on it is.</summary>
     private static LogFilterProblem? Hidden(LogQueryStage stage, CallerAccess access)

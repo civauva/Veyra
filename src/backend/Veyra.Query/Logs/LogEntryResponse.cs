@@ -20,6 +20,10 @@ namespace Veyra.Query.Logs;
 /// Whether the person's teams hide request details (ADR 0047), so both attribute lists hold only the keys that name
 /// what sent the record, and the app says the rest is hidden.
 /// </param>
+/// <param name="EventType">
+/// The event type of the template the line was written from, as 16 hexadecimal digits (ADR 0060, section 6), or null.
+/// </param>
+/// <param name="Template">The template itself, such as <c>Order {OrderId} paid</c>; hidden with the message.</param>
 public sealed record LogEntryResponse(
     long Id,
     DateTimeOffset Timestamp,
@@ -34,4 +38,6 @@ public sealed record LogEntryResponse(
     string? SpanId,
     IReadOnlyDictionary<string, string> Attributes,
     IReadOnlyDictionary<string, string> ResourceAttributes,
-    bool AttributesHidden = false);
+    bool AttributesHidden = false,
+    string? EventType = null,
+    string? Template = null);

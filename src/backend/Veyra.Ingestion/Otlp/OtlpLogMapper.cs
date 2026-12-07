@@ -61,6 +61,9 @@ internal static class OtlpLogMapper
                         attributes.TryAdd("event.name", log.EventName);
                     }
 
+                    // The template is stored once with its type, not on every line (ADR 0060, section 6).
+                    var template = LogTemplate.Take(attributes);
+
                     records.Add(new LogRecord(
                         Timestamp: OtlpValues.FromUnixNanos(log.TimeUnixNano) ?? observed,
                         ObservedTimestamp: observed,
@@ -74,7 +77,8 @@ internal static class OtlpLogMapper
                         Attributes: attributes,
                         ResourceAttributes: resource,
                         BlockKind: block.Kind,
-                        HostName: host));
+                        HostName: host,
+                        Template: template));
                 }
             }
         }

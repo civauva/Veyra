@@ -56,6 +56,11 @@ flowchart LR
   `deployment.environment`. A record keeps `host.name` too.
 - **Events.** A record with an OTLP `event_name`, such as a database's `db.server.query_sample`, keeps it as the
   attribute `event.name`.
+- **Templates.** A line's message template, `{OriginalFormat}` from Microsoft.Extensions.Logging or
+  `message_template.text` from Serilog's OpenTelemetry sink, is taken off its attributes and kept as `LogTemplate`.
+  Its event type is the 64-bit FNV-1a hash of the text, which allocates nothing and never changes (ADR 0060, section
+  6). The line stores the type; the text is stored once per type in `storage.log_event_type`, upserted per batch with
+  its first and last time seen. A line without a template has no type.
 - **Values.** Attribute and body values that are not strings become text; arrays and maps become JSON. The
   instrumentation scope name is kept as the attribute `otel.scope.name`.
 - **IDs.** Trace and span IDs become lower-case hex; all-zero IDs mean none.
@@ -208,6 +213,13 @@ Veyra answers success once records are queued, before they are written. That kee
   or a chosen property reads these counts over any range after `storage.log_group_counts_started`, or after the
   property was chosen; the counts are not filled in for older lines. Each has the records' daily partitions and is
   dropped with them. See `V0025__log_group_counts.sql`.
+- **Event types (ADR 0060 section 6).** Each record stores its template's type in `event_type`, indexed with its
+  time where it has one, per daily partition. The writer upserts the batch's distinct types into
+  `storage.log_event_type`, one row per type with its template and first and last time seen, in the same transaction
+  and in one order. The group counts count each line by its type as well, so the Event types list reads those hourly
+  counts and never the records; "new" is read from the first time seen. Templates are few and are not dropped with
+  the partitions. Lines a keep rule copies keep their type, with the same index on the kept table. See
+  `V0027__log_event_types.sql` and `V0028__log_kept_event_type.sql`.
 - **Partitions.** Created at startup and every hour, from yesterday to two days ahead.
 - **Retention.** Every hour, daily partitions older than `LogRetentionDays` (14) are dropped, and old rows are deleted
   from the default partition. With `MaxLogStorageGigabytes` set, the oldest days are also dropped while log storage

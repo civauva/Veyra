@@ -4,6 +4,7 @@ using System.Text.Json;
 using Npgsql;
 using NpgsqlTypes;
 using Veyra.Core.LogQueries;
+using Veyra.Core.Telemetry;
 
 namespace Veyra.Storage.Logs;
 
@@ -256,6 +257,13 @@ internal static class LogConditionSql
                 WriteAttribute(sql, command, term, indexed);
                 break;
 
+            case LogQueryField.Type:
+                // The parser lets only types through, so each value reads (event_type, timestamp) (ADR 0060, section 6).
+                sql.Append("event_type = ANY(")
+                    .Append(Parameter(command, (term.Values ?? [term.Value]).Select(TypeOf).ToArray()))
+                    .Append(')');
+                break;
+
             default:
                 throw new ArgumentOutOfRangeException(nameof(term), term.Field, "Unknown field of a log query.");
         }
@@ -500,6 +508,9 @@ internal static class LogConditionSql
 
         return Placeholder(command);
     }
+
+    // A value the parser refused never gets here; one that is not a type still matches nothing.
+    private static long TypeOf(string value) => LogTemplate.TryParseHex(value, out var type) ? type : 0;
 
     private static string Parameter(NpgsqlCommand command, object value)
     {

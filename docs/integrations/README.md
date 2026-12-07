@@ -14,6 +14,7 @@ configuration in `/integrations/<target>/`.
 | SQL Server | `sqlserver`, `sqlquery` | [`sqlserver.md`](sqlserver.md) |
 | Veyra agents | the Collector and its OpAMP supervisor, configured by Veyra | [`agents.md`](agents.md) |
 | .NET applications | OpenTelemetry .NET SDK, OTLP exporter | [`dotnet.md`](dotnet.md) |
+| Serilog and .NET logging | `Serilog.Sinks.OpenTelemetry`, or MEL with templates; from Seq | [`serilog.md`](serilog.md) |
 | Browser apps | OpenTelemetry JavaScript web SDK, Veyra's browser endpoint (ADR 0038, ADR 0042) | [`browser-apps.md`](browser-apps.md) |
 | Blazor WebAssembly | The browser SDK next to Blazor, with a sample | [`blazor-webassembly.md`](blazor-webassembly.md) |
 | React | The browser SDK, React 19's root error hooks, React Router | [`react.md`](react.md) |

@@ -359,8 +359,11 @@ The order is part of the read, so `order=oldest` starts at the oldest record of 
 there are. `400` when `order` is neither, or is `oldest` with words in `text` or `q`.
 
 Each record has `id`, `timestamp`, `observedTimestamp`, `severity`, `severityText`, `body`, `serviceName`,
-`environment`, `hostName` (the resource's `host.name`, or `null`), `traceId`, `spanId`, `attributes`, and
-`resourceAttributes`.
+`environment`, `hostName` (the resource's `host.name`, or `null`), `traceId`, `spanId`, `attributes`,
+`resourceAttributes`, `eventType`, and `template`. `eventType` is the hash of the line's message template in 16
+lower-case hex digits, as `type:` takes it, and `template` its text (ADR 0060 section 6); both are `null` for a line
+without one, and `template` is `null` when the person's teams hide log messages (ADR 0047). The template is not
+among the `attributes`.
 
 ### The query language
 
@@ -390,6 +393,7 @@ parameters. It is the same for `GET /api/v1/logs`, `/logs/summary`, `/logs/count
 | `trace:` | the trace ID | `traceId` |
 | `span:` | the span ID | `spanId` |
 | `stack:` | the record's stack trace holds this phrase, ignoring case (ADR 0034); repeated, all of them | |
+| `type:` | the record's event type, 16 hex digits; no wildcards (ADR 0060 section 6) | |
 | any other `key:value` | a record attribute with exactly this value | `attribute` |
 
 Levels are `trace`, `debug`, `info` or `information`, `warn` or `warning`, `err` or `error`, `fatal` or `critical`,
@@ -644,6 +648,38 @@ about 40 buckets:
   a day the buckets are at least an hour wide.
 - It keeps to the Logs area and the person's scope (ADR 0047); counting by or measuring what their teams hide is
   `400`, as a term on it is.
+
+## Event types: `GET /api/v1/logs/event-types`
+
+Lists the message templates a query's lines were written from, with their counts and trends (ADR 0060 section 6), for
+Explore's Logs tab in Advanced. It needs the Logs area and the Advanced view.
+
+| Parameter | Default | Meaning |
+| --- | --- | --- |
+| `from`, `to` | the last 24 hours | The window, at most 31 days; read in whole hours |
+| `severity`, `service`, `environment`, `level`, `q` | none | As for `GET /api/v1/logs` |
+| `sort` | `newest` | `newest`: first seen latest first; `count`: most lines first |
+| `limit` | 50 | How many types, 1 to 200 |
+
+```json
+{
+  "items": [{ "type": "5f1c2a9be03d4471", "template": "Order {OrderId} created", "firstSeen": "2026-12-03T07:12:00Z",
+              "lastSeen": "2026-12-03T09:58:00Z", "new": true, "records": 412, "buckets": [0, 12, 400] }],
+  "more": false,
+  "since": "2026-09-14T11:00:00Z",
+  "bucketSeconds": 3600,
+  "bucketStarts": ["2026-12-03T07:00:00Z", "2026-12-03T08:00:00Z", "2026-12-03T09:00:00Z"]
+}
+```
+
+- **Where it reads.** Types are counted per hour as lines are written, so the list reads those counts over any range
+  and never the lines. A query is counted by service, environment, and level only: words or property terms are
+  `400`, as is a window past 31 days or a `sort` or `limit` out of range.
+- **New** is `true` when the type was first seen inside the window, from the stored first-seen time. `since` is when
+  Veyra stored its first type, since lines stored before have none; `null` before then.
+- **Buckets.** One count per bucket of `bucketSeconds`, at least an hour, about 24 over the window.
+- A type keeps at most 1,000 values an hour with the other counts, as `/logs/groups` says. `template` is `null` when
+  the person's teams hide log messages (ADR 0047).
 
 ## Counting logs: `GET /api/v1/logs/summary`
 

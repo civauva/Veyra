@@ -22,8 +22,17 @@ internal sealed class UnconfiguredLogStore
     ILogPropertyUses,
     ILogPropertyCatalog,
     ILogGroups,
-    ILogKeepRules
+    ILogKeepRules,
+    ILogEventTypes
 {
+    /// <summary>Always fails: there is no database to read from.</summary>
+    /// <param name="request">Ignored.</param>
+    /// <param name="cancellationToken">Ignored.</param>
+    /// <returns>Never returns.</returns>
+    /// <exception cref="InvalidOperationException">Always.</exception>
+    public Task<LogEventTypeList?> ListAsync(LogEventTypeRequest request, CancellationToken cancellationToken) =>
+        throw new InvalidOperationException(StorageHealthCheck.NotConfiguredMessage);
+
     /// <summary>Always fails: there is no database to read from.</summary>
     /// <param name="request">Ignored.</param>
     /// <param name="cancellationToken">Ignored.</param>

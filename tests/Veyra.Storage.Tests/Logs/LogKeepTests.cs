@@ -75,6 +75,29 @@ public sealed class LogKeepTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task SearchAsync_KeptLineWithATemplate_KeepsItsEventType()
+    {
+        // A kept line is still found by its type, and shows its template (ADR 0060 sections 6 and 7).
+        await using var database = await CreateAsync();
+        var rules = new LogKeepRuleStore(database, TimeProvider.System);
+        await rules.SaveAsync([new LogKeepRule(Guid.NewGuid(), "level>=error", 90)], default);
+        var template = LogTemplate.Of("Card declined for {OrderId}");
+        await WriteAsync(
+            database,
+            Line(_old, LogSeverity.Error, "payments", "Card declined for 7") with { Template = template });
+        await Retention(database, rules).ApplyAsync(_now, default);
+        var store = new LogStore(
+            database,
+            options: new TestOptionsMonitor<StorageOptions>(new StorageOptions { LogRetentionDays = 14 }),
+            clock: new FakeTimeProvider(_now));
+        var query = new LogQuery(_old.AddDays(-1), _now.AddHours(1), null, null, null, null, 10, null);
+
+        var page = await store.SearchAsync(query, default);
+
+        Assert.Equal(template, Assert.Single(page.Items).Record.Template);
+    }
+
+    [Fact]
     public async Task SearchAsync_DayCopiedButNotYetDropped_ReadsEachLineOnce()
     {
         await using var database = await CreateAsync();

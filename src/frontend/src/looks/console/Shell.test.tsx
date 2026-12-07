@@ -50,6 +50,9 @@ vi.mock("../../api/client", async (importOriginal) => {
         }),
       ),
       countLogs: vi.fn(() => Promise.resolve({ count: 0, more: false, bound: null })),
+      logEventTypes: vi.fn(() =>
+        Promise.resolve({ items: [], more: false, since: null, bucketSeconds: 3600, bucketStarts: [] }),
+      ),
       countTraces: vi.fn(() => Promise.resolve({ count: 0, more: false, bound: null })),
       databaseOverview: vi.fn(),
       databaseBackups: vi.fn(),

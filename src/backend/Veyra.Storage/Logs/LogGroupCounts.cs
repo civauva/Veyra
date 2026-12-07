@@ -22,6 +22,9 @@ internal static partial class LogGroupCounts
     /// <summary>The dimension of the host's counts.</summary>
     public const short HostDimension = 1;
 
+    /// <summary>The dimension of the event type (ADR 0060, section 6); the value is the type in decimal.</summary>
+    public const short TypeDimension = 2;
+
     /// <summary>The dimension of a property's counts.</summary>
     public const short PropertyDimension = 3;
 
@@ -89,6 +92,14 @@ internal static partial class LogGroupCounts
             if (record.HostName is { } host)
             {
                 seen.Add((record, Key(record, hour, HostDimension, string.Empty), Shortened(host)));
+            }
+
+            if (record.Template is { } template)
+            {
+                seen.Add((
+                    record,
+                    Key(record, hour, TypeDimension, string.Empty),
+                    template.Type.ToString(CultureInfo.InvariantCulture)));
             }
 
             foreach (var property in chosen)

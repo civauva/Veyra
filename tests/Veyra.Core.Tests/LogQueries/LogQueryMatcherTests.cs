@@ -198,6 +198,33 @@ public class LogQueryMatcherTests
         return LogQueryMatcher.Compile(parse.Root!);
     }
 
+    [Fact]
+    public void Matches_TypeTerms_CompareTheLinesTemplateType()
+    {
+        var paid = LogTemplate.Of("Order {OrderId} paid");
+        var declined = LogTemplate.Of("Card declined for {OrderId}");
+        var hex = LogTemplate.Hex(paid.Type);
+        var line = Record("Order 7 paid") with { Template = paid };
+        var other = Record("Card declined for 7") with { Template = declined };
+        var plain = Record("Started");
+
+        Assert.True(Matcher($"type:{hex}").Matches(line));
+        Assert.True(Matcher($"type:{hex.ToUpperInvariant()}").Matches(line));
+        Assert.False(Matcher($"type:{hex}").Matches(other));
+        Assert.False(Matcher($"type:{hex}").Matches(plain));
+        Assert.True(Matcher($"type in [{hex}, {LogTemplate.Hex(declined.Type)}]").Matches(other));
+        Assert.True(Matcher($"type!={hex}").Matches(plain));
+    }
+
+    [Fact]
+    public void Parse_TypeThatIsNotOne_SaysWhatATypeIs()
+    {
+        var parse = LogQueryParser.Parse("type:order*");
+
+        Assert.Equal("an event type", parse.Error!.Expected);
+        Assert.Equal(5, parse.Error.Position);
+    }
+
     private static LogRecord Record(
         string body,
         LogSeverity severity = LogSeverity.Information,

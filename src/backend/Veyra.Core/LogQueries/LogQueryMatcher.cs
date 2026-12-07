@@ -156,6 +156,9 @@ public sealed class LogQueryMatcher
             case LogQueryField.Attribute:
                 return BuildAttribute(term);
 
+            case LogQueryField.Type:
+                return BuildType(term);
+
             default:
                 throw new ArgumentOutOfRangeException(nameof(term), term.Field, "Unknown field of a log query.");
         }
@@ -220,6 +223,18 @@ public sealed class LogQueryMatcher
         Test equal = term.Wildcard
             ? (record, _) => read(record) is { } value && LogQueryPattern.IsMatch(wanted, value)
             : (record, _) => string.Equals(read(record), wanted, StringComparison.Ordinal);
+
+        return term.Op == LogQueryTerm.IsNot ? (record, words) => !equal(record, words) : equal;
+    }
+
+    // A type is compared as a number; a value that is not a type matches no line, and so wildcards never match.
+    private static Test BuildType(LogQueryTerm term)
+    {
+        var types = (term.Values ?? [term.Value])
+            .Select(value => LogTemplate.TryParseHex(value, out var type) && !term.Wildcard ? type : (long?)null)
+            .OfType<long>()
+            .ToHashSet();
+        Test equal = (record, _) => record.Template is { } template && types.Contains(template.Type);
 
         return term.Op == LogQueryTerm.IsNot ? (record, words) => !equal(record, words) : equal;
     }

@@ -96,6 +96,7 @@ import {
 } from "../src/metrics/testMetrics";
 import { channels, emailServer } from "../src/notifications/testChannels";
 import type { ChannelInput, Follow, MyNotifications, NotificationChannel } from "../src/api/types";
+import { dayOfEventTypes, orderTemplate, orderType } from "../src/logs/testEventTypes";
 import { tenantGroups } from "../src/logs/testGroups";
 import { overview as overviewAnswer, overviewLayout } from "../src/overview/testOverview";
 import { cartIssue, pspIssue, pspIssueDetails } from "../src/issues/testIssues";
@@ -254,6 +255,8 @@ const records: LogEntry[] = Array.from({ length: 150 }, (_, index): LogEntry => 
       : { "http.route": "/orders" },
     resourceAttributes: { "service.name": failing ? "payments-gateway" : "orders-api", "host.name": "web-02" },
     hostName: "web-02",
+    // The orders' lines were written from a template (ADR 0060 section 6).
+    ...(failing ? {} : { eventType: orderType, template: orderTemplate }),
   };
 });
 
@@ -781,7 +784,7 @@ const savedViews: SavedView[] = [
 ];
 
 /** The fields the query language knows (ADR 0024); any other name is an attribute. */
-const queryFields = new Set(["service", "env", "environment", "host", "level", "trace", "span", "stack"]);
+const queryFields = new Set(["service", "env", "environment", "host", "level", "trace", "span", "stack", "type"]);
 
 /** The levels the query language knows. */
 const queryLevels = new Set(["trace", "debug", "info", "warning", "error", "fatal"]);
@@ -1485,6 +1488,14 @@ export async function answerApi(
       case "/api/v1/logs/groups":
         // The lines counted by Tenant (ADR 0060 section 8): five tenants and the rest, from the counts.
         return route.fulfill({ json: tenantGroups });
+      case "/api/v1/logs/event-types":
+        // The templates the lines were written from (ADR 0060 section 6); the order the server sorts in, as asked.
+        return route.fulfill({
+          json:
+            url.searchParams.get("sort") === "count"
+              ? { ...dayOfEventTypes, items: [...dayOfEventTypes.items].sort((a, b) => b.records - a.records) }
+              : dayOfEventTypes,
+        });
       case "/api/v1/logs/count":
         if (refusedRead(url)) {
           return route.fulfill(refusedQuery);

@@ -5,6 +5,7 @@ import type { BlockHealth, LogEntry, LogQueryTerm } from "../../../api/types";
 import { matteringAttributes } from "../../../explore/matteringAttributes";
 import { AttributeName } from "../../../logs/AttributeName";
 import { setApart } from "../../../logs/lineRepeats";
+import { addTerm, termText } from "../../../logs/queryText";
 import { useLineInsight } from "../../../logs/useLineInsight";
 import { useMayView } from "../../../session/useMayView";
 import { useThingSummary } from "../../../things/useThingSummary";
@@ -12,6 +13,7 @@ import { carryTime } from "../../../time/carryTime";
 import { useViewMode } from "../../../ui/ViewToggle";
 import { ConsoleIcon } from "../ConsoleIcon";
 import { AttributeValue } from "./AttributeValue";
+import { TemplateText } from "./ExploreEventTypes";
 import { LineBand } from "./LineBand";
 import { LineDiagnosisPart } from "./LineDiagnosisPart";
 import { LineHistoryPart } from "./LineHistoryPart";
@@ -157,6 +159,24 @@ export function ExploreLine(props: ExploreLineProps) {
         <LineMessage body={entry.body} fold={!advanced} />
       </section>
       {advanced && diagnosis}
+      {/* The template the line was written from, with its values marked, and the way to every line of its type. */}
+      {advanced && entry.eventType && (
+        <p className="ex-line-template advanced-only">
+          <span className="cn-meta">Template</span>{" "}
+          {entry.template ? (
+            <TemplateText template={entry.template} values={entry.attributes} />
+          ) : (
+            <span className="cn-meta">hidden for your teams</span>
+          )}{" "}
+          <button
+            type="button"
+            className="link-button"
+            onClick={() => onSearch(addTerm(params.get("q") ?? "", termText("type", entry.eventType ?? "")))}
+          >
+            Lines of this type →
+          </button>
+        </p>
+      )}
       {advanced && repeats.length > 0 && (
         <p className="ex-line-also advanced-only">
           Also carried as{" "}

@@ -20,6 +20,7 @@ internal sealed class StorageClearer(NpgsqlDataSource dataSource, MetricStore me
                  storage.log_count_hour,
                  storage.log_property_hour,
                  storage.log_rule_count_minute,
+                 storage.log_event_type,
                  storage.log_group_count_minute,
                  storage.log_group_count_hour,
                  storage.log_number_hour,

@@ -97,6 +97,7 @@ import type {
   LogRuleList,
   LogWindows,
   LogGroups,
+  LogEventTypes,
   SavedView,
   IncidentContext,
   IncidentDetails,
@@ -521,6 +522,10 @@ export const api = {
   /** Replaces the keep rules, in order; they apply from the next retention run. */
   saveLogKeepRules: (rules: LogKeepRuleInput[]) =>
     request<LogKeeping>("/api/v1/log-keeping/keep", { method: "PUT", body: rules }),
+
+  /** The event types a query's lines fall into, with their counts and trends (ADR 0060 section 6); Advanced only. */
+  logEventTypes: (params: URLSearchParams, signal?: AbortSignal) =>
+    request<LogEventTypes>(`/api/v1/logs/event-types?${params.toString()}`, { signal }),
 
   /** How many records match, for Explore's Logs tab: the total of the histogram (ADR 0058). */
   countLogs: (params: URLSearchParams, signal?: AbortSignal) =>

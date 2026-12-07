@@ -770,7 +770,9 @@ public sealed class LogsController : ControllerBase
             record.TraceId,
             record.SpanId,
             record.Attributes,
-            record.ResourceAttributes);
+            record.ResourceAttributes,
+            EventType: record.Template is { } template ? LogTemplate.Hex(template.Type) : null,
+            Template: record.Template?.Text is { Length: > 0 } text ? text : null);
     }
 
     private static LogSuggestionResponse ToSuggestion(LogSuggestion suggestion) =>

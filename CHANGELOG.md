@@ -24,6 +24,10 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
   space it keeps or saves; searches over older days find the kept lines.
 - Each ingestion key can drop log lines below a lowest level, such as Debug, as they arrive. Data flow counts the
   lines dropped by rules and levels.
+- Log lines keep their message template, from Serilog or .NET logging, as an event type, as in Seq. Explore lists the
+  event types in Advanced with their counts and trends, the new ones marked; `type:` finds the lines of one, and an
+  opened line shows its template with its values. A new guide shows Serilog and .NET logging sending to Veyra, and
+  where a Seq user finds each thing.
 
 ## [0.6.3] - 2026-12-07
 

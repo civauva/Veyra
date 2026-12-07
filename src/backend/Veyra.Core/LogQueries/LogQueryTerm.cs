@@ -63,10 +63,12 @@ public sealed record LogQueryTerm(
 
     /// <summary>
     /// Whether the term filters as every term did before ADR 0060: <c>:</c> on a field, <c>&gt;=</c> on the level, a
-    /// word, or a phrase, without a wildcard, ANDed with the others. Such terms keep their filters and their plans.
+    /// word, or a phrase, without a wildcard, ANDed with the others. Such terms keep their filters and their plans. An
+    /// event type has no filter of its own, so it is never plain.
     /// </summary>
     public bool IsPlain =>
-        !Negated
+        Field != LogQueryField.Type
+        && !Negated
         && !Alternative
         && !Wildcard
         && (Op is null or Is || (Op == AtLeast && Field == LogQueryField.Level));

@@ -23,7 +23,7 @@ question.
 | `service:`, `env:`, `host:` | yes | yes | yes, one of each |
 | `level:`, `level>=` | yes | no: a failed request shows as Failed | no |
 | `trace:` | yes | yes | no |
-| `span:`, `stack:` | yes | no | no |
+| `span:`, `stack:`, `type:` | yes | no | no |
 | `key:value`, an attribute | yes | yes, on any span of the request | no: an attribute is not a metric label |
 | words, "quoted phrases" | in the message | in the request's name | no |
 
@@ -71,6 +71,9 @@ indexes are counted as lines arrive, so a count by them is quick over any range;
 lines, over a day at most, and a longer count says so with what to change. **Pin to Overview**, in Advanced, puts the
 count on your Overview as a tile that reads it with the board's range.
 
+`type:` and an event type's 16 digits, such as `type:5f1c2a9be03d4471`, finds the lines written from one message
+template, as Seq's event types ([Serilog and .NET logging](../integrations/serilog.md)).
+
 **Views** opens a saved query, and **Save view** keeps the one in the bar, for you or for everyone. A view runs on
 any tab.
 
@@ -96,10 +99,15 @@ tabs keeps the query and the range; each tab's own choices, such as a trace orde
   short chips to copy and paths and names in code by their parts; its Trace card beside them holds the trace, span, and
   parent span, and the trace's records as a timeline from the first, this line marked; one the list does not hold opens
   under it. An attribute that only repeats the message, the trace, or the span is not listed again: the message names
-  it, or the Trace card. Below the lines Advanced adds the chips and the totals by level. **Export** downloads every
-  matching line. **Alert on this**, for Editors, opens a new alert rule on the query (ADR 0060): it previews
-  the last day in windows and where the rule would have fired, and alerts when a window holds more or fewer lines.
-  Veyra counts the rule's lines as they are written, so checking it costs no query.
+  it, or the Trace card. A line written from a message template shows it in Advanced with
+  its values marked, and **Lines of this type** finds the others. Below the lines Advanced lists the **Event types**:
+  the templates the lines were written from, newest first or most lines first (the order is in the address), each
+  with its count and trend over the range, the ones first seen in the range marked **New**, and since when Veyra
+  keeps them; a row opens its lines, keeping the range. They are counted as lines arrive, by service, environment,
+  and level, so a query with words or properties says so instead. Then come the chips and the totals by level.
+  **Export** downloads every matching line. **Alert on this**, for Editors, opens a new alert rule on the query
+  (ADR 0060): it previews the last day in windows and where the rule would have fired, and alerts when a window holds
+  more or fewer lines. Veyra counts the rule's lines as they are written, so checking it costs no query.
 - **Traces** says how many requests match and how many failed, then lists them worst first. On the duration chart a
   dot is a link to its request, keeping the range, and a box dragged across it keeps the list to that time and band
   of durations (`?box=`), read on the server; the chart and the range stay as they are, and **Use as range** makes

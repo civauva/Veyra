@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Veyra.Core.Telemetry;
 
 namespace Veyra.Core.LogQueries;
 
@@ -540,6 +541,14 @@ public static class LogQueryParser
                     "a value without *",
                     "Wildcards work on words, services, environments, hosts, and properties.");
             }
+
+            if (field == LogQueryField.Type && (wildcard || !LogTemplate.TryParseHex(value, out _)))
+            {
+                throw Problem(
+                    valueStart,
+                    "an event type",
+                    "Expected an event type: 16 hexadecimal digits, as a line's template shows it.");
+            }
         }
 
         // The stage after | (ADR 0060 section 1): count by one or two fields, a measure, or both, the measure last.
@@ -693,7 +702,7 @@ public static class LogQueryParser
                 throw Problem(
                     start,
                     "a field to count by",
-                    "Count by service, env, host, level, or a property such as Tenant.");
+                    "Count by service, env, host, level, type, or a property such as Tenant.");
             }
 
             return new LogQueryStageField(field, name, start, _position);
@@ -736,6 +745,7 @@ public static class LogQueryParser
             "trace" => LogQueryField.Trace,
             "span" => LogQueryField.Span,
             "stack" => LogQueryField.Stack,
+            "type" => LogQueryField.Type,
             _ => LogQueryField.Attribute,
         };
 

@@ -1,3 +1,6 @@
+using System.Diagnostics;
+using System.Globalization;
+using OpenTelemetry.Proto.Collector.Logs.V1;
 using OpenTelemetry.Proto.Common.V1;
 using OpenTelemetry.Proto.Logs.V1;
 using Veyra.Core.Alerts;
@@ -27,6 +30,48 @@ public class OtlpLogMapperTests
         Assert.Equal(Noon.AddMilliseconds(5), record.ObservedTimestamp);
         Assert.Equal("payments", record.ResourceAttributes["service.name"]);
         Assert.Equal("Payments.Api", record.Attributes["otel.scope.name"]);
+    }
+
+    [Fact]
+    public void Map_MessageTemplate_BecomesTheEventTypeAndLeavesTheAttributes()
+    {
+        // Microsoft.Extensions.Logging sends its template as {OriginalFormat} (ADR 0060, section 6).
+        var line = Record("Order 7 paid in 120 ms");
+        line.Attributes.Add(Attribute("{OriginalFormat}", "Order {OrderId} paid in {Elapsed} ms"));
+        line.Attributes.Add(Attribute("OrderId", "7"));
+        var plain = Record("Started");
+
+        var records = OtlpLogMapper.Map(Single("orders", null, line, plain), _receivedAt);
+
+        Assert.Equal(LogTemplate.Of("Order {OrderId} paid in {Elapsed} ms"), records[0].Template);
+        Assert.False(records[0].Attributes.ContainsKey("{OriginalFormat}"));
+        Assert.Equal("7", records[0].Attributes["OrderId"]);
+        Assert.Null(records[1].Template);
+    }
+
+    [Fact]
+    public void Map_MessageTemplates_CostUnderAMicrosecondALine()
+    {
+        // ADR 0060 section 9: rules and template hashing together cost at most 5% of the ingestion ceiling. Both sides
+        // are warmed up, then measured in turns, and the best round of each is compared, so the JIT and a busy
+        // machine slow both sides alike.
+        var templated = Lines(withTemplate: true);
+        var plain = Lines(withTemplate: false);
+        var bestTemplated = double.MaxValue;
+        var bestPlain = double.MaxValue;
+
+        OtlpLogMapper.Map(templated, _receivedAt);
+        OtlpLogMapper.Map(plain, _receivedAt);
+
+        for (var round = 0; round < 15; round++)
+        {
+            bestTemplated = Math.Min(bestTemplated, Microseconds(templated));
+            bestPlain = Math.Min(bestPlain, Microseconds(plain));
+        }
+
+        var extra = bestTemplated - bestPlain;
+
+        Assert.True(extra < 1.0, $"A template cost {extra:F2} µs a line.");
     }
 
     [Fact]
@@ -153,5 +198,33 @@ public class OtlpLogMapperTests
         Assert.Equal("true", mapped.Attributes["ok"]);
         Assert.Equal("0.25", mapped.Attributes["ratio"]);
         Assert.Equal("[\"a\",1]", mapped.Body);
+    }
+
+    private static ExportLogsServiceRequest Lines(bool withTemplate)
+    {
+        var records = Enumerable.Range(0, 2_000).Select(index =>
+        {
+            var line = Record($"Order {index} paid in 120 ms");
+            line.Attributes.Add(Attribute("OrderId", index.ToString(CultureInfo.InvariantCulture)));
+
+            if (withTemplate)
+            {
+                line.Attributes.Add(Attribute("{OriginalFormat}", "Order {OrderId} paid in {Elapsed} ms"));
+            }
+
+            return line;
+        });
+
+        return Single("orders", "production", [.. records]);
+    }
+
+    private static double Microseconds(ExportLogsServiceRequest request)
+    {
+        var started = Stopwatch.GetTimestamp();
+        OtlpLogMapper.Map(request, _receivedAt);
+
+        var lines = request.ResourceLogs[0].ScopeLogs[0].LogRecords.Count;
+
+        return Stopwatch.GetElapsedTime(started).TotalMicroseconds / lines;
     }
 }

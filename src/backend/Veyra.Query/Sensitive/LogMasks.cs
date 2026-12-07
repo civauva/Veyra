@@ -29,6 +29,7 @@ internal static class LogMasks
             Attributes = TraceMasks.Details(entry.Attributes, access),
             ResourceAttributes = TraceMasks.Details(entry.ResourceAttributes, access),
             AttributesHidden = !access.ShowRequestDetails,
+            Template = access.ShowLogBodies ? entry.Template : null,
         };
     }
 }

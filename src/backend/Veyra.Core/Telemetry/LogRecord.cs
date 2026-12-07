@@ -24,6 +24,10 @@ namespace Veyra.Core.Telemetry;
 /// <param name="ResourceAttributes">The attributes of the resource that produced the record.</param>
 /// <param name="BlockKind">The kind of block the record belongs to; a service unless its resource names another.</param>
 /// <param name="HostName">The <c>host.name</c> resource attribute, when the sender set one.</param>
+/// <param name="Template">
+/// The message template the line was written from, with its event type (ADR 0060, section 6), when the sender gave
+/// one.
+/// </param>
 public sealed record LogRecord(
     DateTimeOffset Timestamp,
     DateTimeOffset ObservedTimestamp,
@@ -37,4 +41,5 @@ public sealed record LogRecord(
     IReadOnlyDictionary<string, string> Attributes,
     IReadOnlyDictionary<string, string> ResourceAttributes,
     AlertBlockKind BlockKind = AlertBlockKind.Service,
-    string? HostName = null);
+    string? HostName = null,
+    LogTemplate? Template = null);

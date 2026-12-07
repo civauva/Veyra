@@ -71,6 +71,7 @@ internal static class ExploreTerms
     {
         LogQueryField.Level => "Traces have no level; level: is for log lines. A failed request shows as Failed.",
         LogQueryField.Span => "Traces are listed by request, not by span; span: is for log lines.",
+        LogQueryField.Type => "Event types are the templates of log lines; type: is for logs.",
         LogQueryField.Stack => "Stack traces are in log lines; stack: is for logs.",
         LogQueryField.Trace when !IsTraceId(term.Value) => "A trace ID is 32 hexadecimal characters.",
         LogQueryField.Attribute => Hidden(term, access),
@@ -87,6 +88,7 @@ internal static class ExploreTerms
         LogQueryField.Level => "Metrics have no level; level: is for log lines.",
         LogQueryField.Trace => "Metrics are not kept per request; trace: is for logs and traces.",
         LogQueryField.Span => "Metrics are not kept per request; span: is for log lines.",
+        LogQueryField.Type => "Event types are the templates of log lines; type: is for logs.",
         LogQueryField.Stack => "Stack traces are in log lines; stack: is for logs.",
         LogQueryField.Attribute =>
             $"{term.Key} is not a metric label, so metrics cannot keep to it. Metrics keep to service:, host:, and env:.",

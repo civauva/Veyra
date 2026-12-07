@@ -34,13 +34,14 @@ internal sealed class LogStore(
         """
         COPY storage.log_record
             (timestamp, observed_at, severity, severity_text, body, service_name, environment, trace_id, span_id,
-             attributes, resource_attributes, block_kind, host_name)
+             attributes, resource_attributes, block_kind, host_name, event_type)
         FROM STDIN (FORMAT BINARY)
         """;
 
     private const string _selectColumns =
         "id, timestamp, observed_at, severity, severity_text, body, service_name, environment, trace_id, span_id, "
-        + "attributes::text, resource_attributes::text, host_name";
+        + "attributes::text, resource_attributes::text, host_name, event_type, "
+        + "(SELECT t.template FROM storage.log_event_type t WHERE t.event_type = log_record.event_type)";
 
     // Held for the writer's life, so each hour's values are read from the table once.
     private readonly LogGroupValues _groupValues = new();
@@ -101,6 +102,15 @@ internal sealed class LogStore(
                 cancellationToken);
             await writer.WriteAsync((short)record.BlockKind, NpgsqlDbType.Smallint, cancellationToken);
             await WriteNullableAsync(writer, record.HostName, cancellationToken);
+
+            if (record.Template is { } template)
+            {
+                await writer.WriteAsync(template.Type, NpgsqlDbType.Bigint, cancellationToken);
+            }
+            else
+            {
+                await writer.WriteNullAsync(cancellationToken);
+            }
         }
 
         await writer.CompleteAsync(cancellationToken);
@@ -108,6 +118,7 @@ internal sealed class LogStore(
         await LogCounts.AddAsync(connection, records, cancellationToken);
         await LogPropertyCatalog.AddAsync(connection, records, cancellationToken);
         await LogRuleCounts.AddAsync(connection, ruleCounts, cancellationToken);
+        await LogEventTypes.AddAsync(connection, records, cancellationToken);
         await LogGroupCounts.AddAsync(
             connection,
             records,
@@ -858,7 +869,10 @@ internal sealed class LogStore(
             SpanId: reader.IsDBNull(9) ? null : reader.GetString(9),
             Attributes: Deserialize(reader.GetString(10)),
             ResourceAttributes: Deserialize(reader.GetString(11)),
-            HostName: reader.IsDBNull(12) ? null : reader.GetString(12)));
+            HostName: reader.IsDBNull(12) ? null : reader.GetString(12),
+            Template: reader.IsDBNull(13)
+                ? null
+                : new LogTemplate(reader.GetInt64(13), reader.IsDBNull(14) ? string.Empty : reader.GetString(14))));
 
     private static Dictionary<string, string> Deserialize(string json) =>
         JsonSerializer.Deserialize<Dictionary<string, string>>(json) ?? [];
