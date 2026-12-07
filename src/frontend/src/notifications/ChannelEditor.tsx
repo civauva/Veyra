@@ -1,8 +1,24 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { api } from "../api/client";
-import type { ChannelInput, ChannelKind, NotificationChannel } from "../api/types";
-import { parseRecipients, samplePayload, testOutcome } from "./channelFormat";
+import type {
+  ChannelInput,
+  ChannelKind,
+  ChannelRemindHours,
+  ChannelSendMode,
+  ChannelWaitMinutes,
+  NotificationChannel,
+} from "../api/types";
+import { HelpTip } from "../ui/HelpTip";
+import {
+  parseRecipients,
+  remindChoices,
+  remindWords,
+  samplePayload,
+  testOutcome,
+  waitChoices,
+  waitWords,
+} from "./channelFormat";
 import { ChannelIcon } from "./ChannelIcon";
 
 /** Props for {@link ChannelEditor}. */
@@ -24,9 +40,73 @@ function messageOf(failure: unknown): string {
   return failure instanceof Error ? failure.message : String(failure);
 }
 
+/** The two ways a channel is told (ADR 0064), each with the line that says what it means. */
+const sendModes: { value: ChannelSendMode; name: string; says: string }[] = [
+  {
+    value: "Incident",
+    name: "One message per incident",
+    says: "Related alerts arrive as one message, then only what changes: worse, a reminder, acknowledged, resolved.",
+  },
+  {
+    value: "Alert",
+    name: "Every alert",
+    says: "A message each time an alert opens, rises, or resolves, as alert documents for receivers that parse them.",
+  },
+];
+
+/** Props for {@link Choices}. */
+interface ChoicesProps<T extends number> {
+  /** The group's name, shown above it and read as the group's label. */
+  label: string;
+  /** What the question mark beside the name explains. */
+  help: ReactNode;
+  /** The choices, in order. */
+  options: readonly T[];
+  /** The chosen one. */
+  value: T;
+  /**
+   * A choice's name.
+   *
+   * @param option - The choice.
+   */
+  words(option: T): string;
+  /**
+   * Called when another is chosen.
+   *
+   * @param option - The choice.
+   */
+  onChange(option: T): void;
+}
+
 /**
- * The side panel to add or change a channel: webhook or email, its name, where it sends, and which alerts it hears
- * of. It can send a test before saving. A stored webhook URL is never shown again; leaving the field empty keeps it.
+ * A row of mutually exclusive choices, such as a wait: native radios, so arrow keys move between them, drawn as one
+ * segmented control.
+ */
+function Choices<T extends number>({ label, help, options, value, words, onChange }: ChoicesProps<T>) {
+  const id = useId();
+
+  return (
+    <div className="field" role="radiogroup" aria-labelledby={id}>
+      <div className="field-head">
+        <span id={id}>{label}</span>
+        <HelpTip label={label}>{help}</HelpTip>
+      </div>
+      <div className="wait-choices">
+        {options.map((option) => (
+          <label key={option} className={option === value ? "on" : undefined}>
+            <input type="radio" name={id} checked={option === value} onChange={() => onChange(option)} />
+            {words(option)}
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The side panel to add or change a channel: webhook or email, its name, where it sends, which alerts it hears of,
+ * and how (ADR 0064): one message per incident or every alert, the wait before each level is sent, and reminders. It
+ * can send a test before saving. A stored webhook URL is never shown again; leaving the field empty keeps it.
  *
  * Escape closes the panel, and focus starts in the first field and returns to where it was when the panel closes.
  */
@@ -42,6 +122,15 @@ export function ChannelEditor({ channel, onSaved, onClose }: ChannelEditorProps)
   const [sendResolved, setSendResolved] = useState(channel?.sendResolved ?? true);
   const [sendDigest, setSendDigest] = useState(channel?.sendDigest ?? false);
   const [enabled, setEnabled] = useState(channel?.enabled ?? true);
+  // A new channel hears one message per incident, waits 2 minutes for a Critical and 5 for a Warning, and reminds
+  // every 4 hours (ADR 0064).
+  const [send, setSend] = useState<ChannelSendMode>(channel?.send ?? "Incident");
+  const [waitCritical, setWaitCritical] = useState<ChannelWaitMinutes>(channel?.waitCriticalMinutes ?? 2);
+  const [waitWarning, setWaitWarning] = useState<ChannelWaitMinutes>(channel?.waitWarningMinutes ?? 5);
+  // A channel set to every alert has no reminders; one switched to per incident starts at the default.
+  const [remind, setRemind] = useState<ChannelRemindHours>(
+    channel && channel.send === "Incident" ? channel.remindHours : 4,
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
@@ -59,7 +148,8 @@ export function ChannelEditor({ channel, onSaved, onClose }: ChannelEditorProps)
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") {
+      // An open explanation takes the Escape for itself (HelpTip), so the panel stays open behind it.
+      if (event.key === "Escape" && !event.defaultPrevented) {
         onClose();
       }
     }
@@ -80,6 +170,11 @@ export function ChannelEditor({ channel, onSaved, onClose }: ChannelEditorProps)
       webhookUrl: kind === "Webhook" && url.trim() ? url.trim() : null,
       emailRecipients: kind === "Email" ? parseRecipients(recipients) : null,
       sendDigest: kind === "Email" && sendDigest,
+      send,
+      waitCriticalMinutes: waitCritical,
+      waitWarningMinutes: waitWarning,
+      // Reminders are about incidents, so a channel told of every alert has none.
+      remindHours: send === "Incident" ? remind : 0,
     };
   }
 
@@ -193,7 +288,7 @@ export function ChannelEditor({ channel, onSaved, onClose }: ChannelEditorProps)
           )}
 
           <fieldset className="field">
-            <legend>Send</legend>
+            <legend>Levels</legend>
             <div className="send-pills">
               <label className={sendCritical ? "pill on critical" : "pill critical"}>
                 <input
@@ -229,6 +324,66 @@ export function ChannelEditor({ channel, onSaved, onClose }: ChannelEditorProps)
             </small>
           </fieldset>
 
+          <div className="field" role="radiogroup" aria-labelledby={`${titleId}-send`}>
+            <div className="field-head">
+              <span id={`${titleId}-send`}>Send</span>
+              <HelpTip label="Send">
+                One message per incident suits people: a stalled database is one message, not one per alert, and the
+                links in it acknowledge or ignore the incident. Keep every alert for a webhook whose receiver parses
+                alert documents, until the receiver reads incident documents.
+              </HelpTip>
+            </div>
+            <div className="send-modes">
+              {sendModes.map((mode) => (
+                <label key={mode.value} className={send === mode.value ? "on" : undefined}>
+                  <input
+                    type="radio"
+                    name={`${titleId}-send-mode`}
+                    checked={send === mode.value}
+                    onChange={() => setSend(mode.value)}
+                    aria-labelledby={`${titleId}-${mode.value}`}
+                    aria-describedby={`${titleId}-${mode.value}-says`}
+                  />
+                  <span>
+                    <b id={`${titleId}-${mode.value}`}>{mode.name}</b>
+                    <small id={`${titleId}-${mode.value}-says`}>{mode.says}</small>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </div>
+
+          {sendCritical && (
+            <Choices<ChannelWaitMinutes>
+              label="Wait before sending a Critical"
+              help="How long a Critical waits before it is sent. A blip shorter than the wait sends nothing, and its message shows as not sent on the alert. Now sends at once."
+              options={waitChoices}
+              value={waitCritical}
+              words={waitWords}
+              onChange={setWaitCritical}
+            />
+          )}
+          {sendWarning && (
+            <Choices<ChannelWaitMinutes>
+              label="Wait before sending a Warning"
+              help="How long a Warning waits before it is sent. A blip shorter than the wait sends nothing, and its message shows as not sent on the alert. A warning can wait a day, so a longer wait costs little."
+              options={waitChoices}
+              value={waitWarning}
+              words={waitWords}
+              onChange={setWaitWarning}
+            />
+          )}
+          {send === "Incident" && (
+            <Choices<ChannelRemindHours>
+              label="Remind while nobody acknowledged it"
+              help="Critical incidents only: while one is open and nobody acknowledged it, the channel hears of it again at this interval. Acknowledging it, or its going quiet, stops the reminders."
+              options={remindChoices}
+              value={remind}
+              words={remindWords}
+              onChange={setRemind}
+            />
+          )}
+
           {kind === "Email" && (
             <div className="field switch-field">
               <input
@@ -261,7 +416,7 @@ export function ChannelEditor({ channel, onSaved, onClose }: ChannelEditorProps)
           {kind === "Webhook" && (
             <div className="field">
               <span>What Veyra sends</span>
-              <pre className="payload">{samplePayload(window.location.origin)}</pre>
+              <pre className="payload">{samplePayload(window.location.origin, send)}</pre>
               <small>
                 The <code>text</code> field makes it readable in Slack and Mattermost incoming webhooks as it is.
               </small>

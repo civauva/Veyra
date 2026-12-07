@@ -7,8 +7,13 @@ namespace Veyra.Alerting.Incidents;
 /// <param name="IncidentSeverity">The incident's severity, the worst of its alerts.</param>
 /// <param name="Subject">What the alert is about.</param>
 /// <param name="OpenedAt">When the alert opened.</param>
+/// <param name="QuietSince">
+/// When the incident became quiet, its alerts all ended (ADR 0064); <see langword="null"/> while one is open. A quiet
+/// incident takes a related alert whenever it opened, until the incident resolves.
+/// </param>
 internal sealed record IncidentCandidate(
     Guid IncidentId,
     AlertSeverity IncidentSeverity,
     AlertSubject Subject,
-    DateTimeOffset OpenedAt);
+    DateTimeOffset OpenedAt,
+    DateTimeOffset? QuietSince = null);

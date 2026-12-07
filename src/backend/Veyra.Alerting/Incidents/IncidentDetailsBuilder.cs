@@ -8,8 +8,8 @@ namespace Veyra.Alerting.Incidents;
 
 /// <summary>
 /// Puts together what the Alerting module knows of an incident (ADR 0026): the incident, its alerts as the alert list
-/// shows them, its figures, its timeline with the notifications sent, and the runbook of each of its rules. What
-/// surrounds it, from traces, logs, and metrics, comes from the Query module.
+/// shows them, its figures, its timeline with the notifications sent, the runbook of each of its rules, and the
+/// messages about it (ADR 0064). What surrounds it, from traces, logs, and metrics, comes from the Query module.
 /// </summary>
 /// <param name="incidents">The incidents and their acknowledgements.</param>
 /// <param name="alerts">The alerts and their events.</param>
@@ -37,7 +37,11 @@ internal sealed class IncidentDetailsBuilder(
 
         var members = await alerts.ListForIncidentsAsync([incident.Id], cancellationToken);
 
-        return IncidentItemResponse.Of(incident, Seen(members.Select(member => member.Entry), scope), members.Count);
+        return IncidentItemResponse.Of(
+            incident,
+            Seen(members.Select(member => member.Entry), scope),
+            members.Count,
+            Quiet);
     }
 
     /// <summary>Builds the items of a page of incidents, reading the alerts of all of them at once.</summary>
@@ -60,7 +64,8 @@ internal sealed class IncidentDetailsBuilder(
             .. page.Select(incident => IncidentItemResponse.Of(
                 incident,
                 Seen(members[incident.Id], scope),
-                members[incident.Id].Count())),
+                members[incident.Id].Count(),
+                Quiet)),
         ];
     }
 
@@ -96,7 +101,8 @@ internal sealed class IncidentDetailsBuilder(
         var sent = (await deliveries.ListForIncidentAsync(id, cancellationToken))
             .ToLookup(delivery => delivery.EventId);
         var acknowledgements = await incidents.ListEventsAsync(id, cancellationToken);
-        var item = IncidentItemResponse.Of(incident, members, all.Count);
+        var messages = await deliveries.ListMessagesOfIncidentAsync(id, cancellationToken);
+        var item = IncidentItemResponse.Of(incident, members, all.Count, Quiet);
         var byId = members.ToDictionary(member => member.Alert.Id);
 
         var timeline = events
@@ -143,8 +149,12 @@ internal sealed class IncidentDetailsBuilder(
             [.. members.Select(AlertListItemResponse.Of)],
             Figures(incident, members, item.Blocks.Count, clock.GetUtcNow()),
             timeline,
-            runbooks);
+            runbooks,
+            [.. messages.Select(AlertDetailsBuilder.Delivery)]);
     }
+
+    // How long a quiet incident waits before it resolves, as the grouping reads it, so the time shown is the one kept.
+    private TimeSpan Quiet => TimeSpan.FromMinutes(Math.Clamp(options.CurrentValue.Incidents.QuietMinutes, 0, 60));
 
     // The alerts about blocks the person sees; an incident with none of them is, for them, not there (ADR 0047).
     private static List<AlertListEntry> Seen(IEnumerable<AlertListEntry> members, ReadScope scope) =>

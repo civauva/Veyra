@@ -74,6 +74,9 @@ public static class AlertingServiceCollectionExtensions
         services.AddSingleton<IncidentStore>();
         services.AddSingleton<IIncidentReader>(provider => provider.GetRequiredService<IncidentStore>());
         services.AddSingleton<IncidentDetailsBuilder>();
+        services.AddSingleton(provider => new IncidentSweep(
+            provider.GetRequiredService<NpgsqlDataSource>(),
+            provider.GetRequiredService<IncidentGrouping>()));
         services.AddSingleton<ITelemetryClearer, AlertClearer>();
         services.AddSingleton<IAlertStates>(provider => provider.GetRequiredService<AlertStore>());
         services.AddSingleton<IAlertReader>(provider => provider.GetRequiredService<AlertStore>());
@@ -151,6 +154,7 @@ public static class AlertingServiceCollectionExtensions
         services.AddTransient(provider => new IncidentsController(
             provider.GetRequiredService<IncidentStore>(),
             provider.GetRequiredService<IncidentDetailsBuilder>(),
+            provider.GetRequiredService<AlertIgnores>(),
             provider.GetRequiredService<IOptionsMonitor<AlertingOptions>>(),
             provider.GetRequiredService<TimeProvider>(),
             provider.GetRequiredService<ICallerAccess>()));

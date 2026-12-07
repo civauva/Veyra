@@ -259,12 +259,19 @@ flowchart LR
   errors". A worse alert that joins gives the incident its headline and severity; an alert that escalates raises the
   incident's severity. An alert at Advice joins no incident; it is grouped when it climbs to Warning or Critical
   (ADR 0061), and an incident's severity is the worst of its Warning and Critical alerts.
-- **State.** `open`, `acknowledged`, or `resolved`. The incident resolves in the transaction that resolves its last
-  open alert. A related alert after that opens a new incident.
+- **State.** `open`, `acknowledged`, or `resolved`. When its last open alert resolves or is ignored, the incident
+  becomes **quiet** (`quietSince`) and resolves once it has been quiet for `Veyra:Alerting:Incidents:QuietMinutes`
+  (5; 0 resolves at once). A related alert that opens while it is quiet joins it whatever the grouping window, and it
+  is open again, so a flapping alert is one incident (ADR 0064). Screens show a quiet incident as open, with "Quiet
+  since 10:42 · resolves at 10:47". Its waiting messages are held: they go if it opens again and are skipped when it
+  resolves, and it resolves as of the end of its quiet period. A related alert after that opens a new incident.
 - **Acknowledging.** Editors and Admins acknowledge an incident, and take it back, on its screen
   (`POST`/`DELETE /api/v1/incidents/{id}/acknowledge`). Who did it and when shows on the incident and its timeline.
-  It does not stop notifications; escalation policies and quiet periods are a later decision. A resolved incident
-  cannot be acknowledged.
+  Channels that were told of the incident hear who took it, and its reminders stop (ADR 0064). A resolved incident
+  cannot be acknowledged. A message's **Acknowledge** and **Ignore 1 hour** links open the incident's page with
+  `?act=acknowledge` or `?act=ignore`, which asks a signed-in Editor to confirm; opening a link changes nothing.
+  Ignoring an incident for an hour (`POST /api/v1/incidents/{id}/ignore`) ignores each of its open alerts on its line
+  for that long (ADR 0031).
 - **Runbooks.** Each rule may have a link to the installation's own runbook,
   `Veyra:Alerting:Runbooks:{rule}`, set on the Settings screen under Alert rules, Runbooks (Advanced view). The
   incident's **Runbook** opens the one of its likely cause's rule, or of another of its rules; without one, **How to
@@ -331,22 +338,51 @@ back in; an ignored one stays ignored. Errors per hour are kept 30 days, and an 
 ## Notifications
 
 Administrators add channels on the Notifications screen. A channel is a **webhook** (an HTTP POST of JSON) or an
-**email** to up to 20 addresses. Each channel chooses which alerts it hears of:
+**email** to up to 20 addresses. Each channel chooses which levels it hears of (Critical, Warning, or both; advice is
+never sent, ADR 0061), whether it hears of resolutions, and how it is told (ADR 0064):
+
+| Setting | Choices | New channel |
+| --- | --- | --- |
+| **Send** | One message per incident, or every alert | Per incident |
+| **Wait before sending a Critical** | Now, 2, 5, 15 minutes | 2 minutes |
+| **Wait before sending a Warning** | Now, 2, 5, 15 minutes | 5 minutes |
+| **Remind while nobody acknowledged it** | Never, 1, 4, 12, 24 hours; Critical incidents, per incident only | 4 hours |
+
+A channel set to **one message per incident** hears:
+
+| When | It is told |
+| --- | --- |
+| An incident opens at a level the channel takes | **Opened**, after the wait of that level |
+| An alert joins at the incident's level or lower | Nothing; the next message lists it |
+| It becomes Critical before the opened message went | Nothing more: that message goes by the Critical wait and says Critical |
+| It becomes Critical after the opened message went | **Worsened**, after the Critical wait |
+| A Critical incident stays open, unacknowledged, and not quiet for the reminder interval | **Reminder** |
+| Someone acknowledges it | **Acknowledged**, naming who, if a message about it went |
+| It resolves | **Resolved**, if a message about it went and the channel takes resolutions |
+| It resolves before the opened message went | Nothing: the message is skipped as resolved within the wait |
+
+A channel set to **every alert** hears what channels heard before ADR 0064, after the wait of the level:
 
 | Event | Who is told |
 | --- | --- |
-| Opened at Warning or Critical | Channels that take its level: critical, warning, or both |
+| Opened at Warning or Critical | Channels that take its level |
 | Climbed from Advice to Warning or Critical | As opened: the channels were never told of it |
 | Escalated to Critical | Channels that take critical alerts |
 | Eased to a lower level | Nobody; it shows on the timeline only |
-| Opened or held at Advice | Nobody: advice is never sent (ADR 0061) |
-| Resolved | Channels that were told about the alert and asked for resolutions |
+| Resolved before its message went | Nobody: the waiting message is skipped as resolved within the wait |
+| Resolved | Channels whose message about the alert went or is retrying, and that take resolutions |
+
+Email channels that existed before ADR 0064 became per incident, waiting 2 and 5 minutes and reminding every 4
+hours. Webhooks stayed every alert with no wait, because their receivers parse alert documents; an Admin switches
+them when the receiver reads incident documents.
 
 A channel that is switched off receives nothing, and messages queued for it before it was switched off are marked
 failed rather than sent later. Deleting a channel deletes its delivery history.
 
 Messages say what is wrong in the words of the rule: "payments-gateway logs 6.2% errors", "checkout-web answers
-slowly, p95 3.4 s", "disk /var/log on web-02 is 91% full", "disk / on web-01 is full in 9 days".
+slowly, p95 3.4 s", "disk /var/log on web-01 is 91% full", "disk / on web-01 is full in 9 days". An incident message
+is built when it is sent, so it says what the incident is then: its title, level, the things in it with their alerts,
+who acknowledged it, and the links **Open**, **Acknowledge**, and **Ignore 1 hour**.
 
 ### Delivery
 
@@ -359,7 +395,12 @@ dispatcher sends them:
 - Each try has 10 seconds. A webhook counts as delivered on any 2xx answer; redirects are not followed.
 - A failed try is retried after 30 s, 1, 2, 5, and 15 minutes: six tries over about 25 minutes. After that the
   delivery has failed for good.
-- Failures show on the channel's card and on the alert's timeline, with the reason, and are logged.
+- A queued message is due after its channel's wait. A message that is no longer needed when it is due, such as an
+  opened message of an incident that resolved within the wait, is **skipped** with the reason and never sent.
+- Before each batch the same run resolves the incidents whose quiet period ended and queues the reminders that are
+  due, each incident in its own transaction.
+- Failures and skipped messages show on the channel's card and on the alert's and the incident's timelines, with the
+  reason; failures are logged.
 
 Delivery is not on the ingestion path, so a failing channel can never cost telemetry. The number of deliveries is
 bounded by the number of alert changes times the number of channels.
@@ -439,9 +480,44 @@ is not set.
   `seconds` for `latency-p95`, and `days` for `disk-filling`, where 365 means not filling. For days, `peak` is the
   fewest.
 
-An email has the same line as its subject, after `[Veyra]`, and a plain-text body with the service or host, the
+A channel set to one message per incident receives incident documents instead (ADR 0064):
+
+```json
+{
+  "version": 2,
+  "event": "incident.opened",
+  "text": "Critical: INC-42 orders logs 6.2% errors, and 2 more (production)",
+  "incident": {
+    "id": "0193a2b4-5c6d-7e8f-9a0b-aaaaaaaaaaaa",
+    "key": "INC-42",
+    "title": "orders logs 6.2% errors",
+    "severity": "critical",
+    "state": "open",
+    "environment": "production",
+    "openedAt": "2026-12-07T03:20:00+00:00",
+    "acknowledgedBy": null,
+    "resolvedAt": null,
+    "url": "https://veyra.example.com/incidents/0193a2b4-5c6d-7e8f-9a0b-aaaaaaaaaaaa",
+    "acknowledgeUrl": "https://veyra.example.com/incidents/0193a2b4-5c6d-7e8f-9a0b-aaaaaaaaaaaa?act=acknowledge",
+    "ignoreUrl": "https://veyra.example.com/incidents/0193a2b4-5c6d-7e8f-9a0b-aaaaaaaaaaaa?act=ignore"
+  },
+  "alerts": []
+}
+```
+
+`event` is `incident.opened`, `incident.worsened`, `incident.reminder`, `incident.acknowledged`, or
+`incident.resolved`. `alerts` holds the incident's open alerts, each shaped as the `alert` of an alert document.
+The links are null when `Veyra:Alerting:PublicUrl` is not set.
+
+An email about an alert has the same line as its subject, after `[Veyra]`, and a plain-text body with the service or host, the
 disk, the environment, the measurement in the rule's words, the peak, the times, the incident's key and link
 (`Incident:`), and the alert's link (`Details:`).
+
+The messages of one incident to one email channel are one thread: the opened message's `Message-ID` is
+`<incident-{incident id}-{channel id}@{host}>`, which every later message names in `In-Reply-To` and
+`References`, and the subject stays `[Veyra] INC-42: {the incident's first title}`. The body starts with what is
+new: "Opened as Critical", "Now Critical", "Reminder: still Critical, nobody acknowledged it for 4 hours",
+"Acknowledged by Ana", or "Resolved after 38 minutes".
 
 ### Security
 
@@ -580,6 +656,7 @@ SMTP server (`VEYRA_PUBLIC_URL`, `VEYRA_SMTP_*` in `deploy/.env`) as first value
 | `Veyra:Alerting:DatabaseWraparound:ClearRatio` | `0.45` | A warning ends below this share; a critical alert as far below its own level |
 | `Veyra:Alerting:Catalog:{Setting}` | the catalog's | A catalog rule's `Enabled`, `Warning`, `Critical`, and `HoldMinutes`; `Warning` opens a warning, `Critical` a critical alert (ADR 0020) |
 | `Veyra:Alerting:Incidents:GroupingMinutes` | `15` | How close together related alerts must open to share an incident |
+| `Veyra:Alerting:Incidents:QuietMinutes` | `5` | How long an incident stays quiet after its last alert before it resolves; 0 to 60 |
 | `Veyra:Alerting:Runbooks:{rule}` | empty | The installation's runbook for a rule, such as `Runbooks:disk-space`; an http or https address |
 | `Veyra:Alerting:Notifications:DispatchInterval` | `00:00:05` | How often the dispatcher looks for messages |
 | `Veyra:Alerting:Notifications:BatchSize` | `10` | The most messages one dispatcher run sends |

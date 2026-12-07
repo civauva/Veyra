@@ -21,7 +21,8 @@ internal sealed class ChannelStore(NpgsqlDataSource dataSource) : INotificationC
 
     private const string _columns =
         "id, name, kind, enabled, send_critical, send_warning, send_resolved, webhook_url_protected, "
-        + "webhook_url_hint, email_recipients, created_at, updated_at, send_digest";
+        + "webhook_url_hint, email_recipients, created_at, updated_at, send_digest, send_mode, "
+        + "wait_critical_seconds, wait_warning_seconds, remind_seconds";
 
     /// <summary>Stores a new channel.</summary>
     /// <param name="channel">The channel.</param>
@@ -37,7 +38,7 @@ internal sealed class ChannelStore(NpgsqlDataSource dataSource) : INotificationC
         await using var command = dataSource.CreateCommand(
             $"""
             INSERT INTO alerting.channel ({_columns})
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
             """);
         AddParameters(command, channel);
 
@@ -60,7 +61,8 @@ internal sealed class ChannelStore(NpgsqlDataSource dataSource) : INotificationC
             UPDATE alerting.channel
             SET name = $2, kind = $3, enabled = $4, send_critical = $5, send_warning = $6, send_resolved = $7,
                 webhook_url_protected = $8, webhook_url_hint = $9, email_recipients = $10, updated_at = $12,
-                send_digest = $13
+                send_digest = $13, send_mode = $14, wait_critical_seconds = $15, wait_warning_seconds = $16,
+                remind_seconds = $17
             WHERE id = $1
             """);
         AddParameters(command, channel);
@@ -120,6 +122,10 @@ internal sealed class ChannelStore(NpgsqlDataSource dataSource) : INotificationC
         command.Parameters.AddWithValue(channel.CreatedAt);
         command.Parameters.AddWithValue(channel.UpdatedAt);
         command.Parameters.AddWithValue(channel.SendDigest);
+        command.Parameters.AddWithValue((short)channel.Send);
+        command.Parameters.AddWithValue(channel.WaitCriticalMinutes * 60);
+        command.Parameters.AddWithValue(channel.WaitWarningMinutes * 60);
+        command.Parameters.AddWithValue(channel.RemindHours * 3600);
     }
 
     private static async Task<IReadOnlyList<NotificationChannel>> ReadAllAsync(
@@ -145,7 +151,11 @@ internal sealed class ChannelStore(NpgsqlDataSource dataSource) : INotificationC
                 EmailRecipients: reader.IsDBNull(9) ? null : reader.GetFieldValue<string[]>(9),
                 CreatedAt: reader.GetFieldValue<DateTimeOffset>(10),
                 UpdatedAt: reader.GetFieldValue<DateTimeOffset>(11),
-                SendDigest: reader.GetBoolean(12)));
+                SendDigest: reader.GetBoolean(12),
+                Send: (ChannelSendMode)reader.GetInt16(13),
+                WaitCriticalMinutes: reader.GetInt32(14) / 60,
+                WaitWarningMinutes: reader.GetInt32(15) / 60,
+                RemindHours: reader.GetInt32(16) / 3600));
         }
 
         return channels;

@@ -15,7 +15,7 @@ internal sealed record NotificationMessage(
     string Event,
     string Text,
     AlertNotice? Alert,
-    IncidentNotice? Incident = null)
+    IncidentLink? Incident = null)
 {
     /// <summary>The version of the webhook document a receiver reads now.</summary>
     public const int CurrentVersion = 2;

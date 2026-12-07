@@ -104,7 +104,18 @@ export interface IncidentView {
   saving: boolean;
   /** Acknowledges it, or takes the acknowledgement back. */
   setAcknowledged(acknowledged: boolean): void;
+  /**
+   * Does what a message's link asked, once the person confirmed it (ADR 0064): acknowledges the incident, or ignores
+   * its alerts for an hour. The incident is read again after it.
+   *
+   * @param act - What to do.
+   * @returns A promise that rejects with the reason when the server refused.
+   */
+  act(act: IncidentAct): Promise<void>;
 }
+
+/** What a message's link asks the incident page to confirm (ADR 0064). */
+export type IncidentAct = "acknowledge" | "ignore";
 
 /**
  * One incident and what surrounds it (ADR 0026), read again on the shell's refresh while it is not resolved.
@@ -187,6 +198,20 @@ export function useIncident(id: string): IncidentView {
     [id],
   );
 
+  const act = useCallback(
+    async (what: IncidentAct) => {
+      setSaving(true);
+
+      try {
+        await (what === "acknowledge" ? api.acknowledgeIncident(id) : api.ignoreIncident(id, 1));
+        setTick((count) => count + 1);
+      } finally {
+        setSaving(false);
+      }
+    },
+    [id],
+  );
+
   return {
     details: details?.id === id ? details.value : null,
     context: context?.id === id ? context.value : null,
@@ -195,6 +220,7 @@ export function useIncident(id: string): IncidentView {
     error,
     saving,
     setAcknowledged,
+    act,
   };
 }
 

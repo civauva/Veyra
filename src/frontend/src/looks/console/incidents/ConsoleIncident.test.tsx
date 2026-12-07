@@ -1,12 +1,12 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { MemoryRouter, Route, Routes, useLocation, useNavigationType } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type * as client from "../../../api/client";
-import { api } from "../../../api/client";
+import { api, ApiError } from "../../../api/client";
 import type { Role, Session } from "../../../api/types";
-import { checkoutContext, checkoutDetails, checkoutSummary } from "../../../incidents/testIncidents";
+import { checkoutContext, checkoutDetails, checkoutSummary, incidentMessage } from "../../../incidents/testIncidents";
 import { SignedIn } from "../../../test/signedIn";
 import { setDisplayZone } from "../../../time/zone";
 import { usePageParams } from "../../../ui/embedded";
@@ -23,6 +23,7 @@ vi.mock("../../../api/client", async (importOriginal) => {
       incidentSummary: vi.fn(),
       acknowledgeIncident: vi.fn(),
       unacknowledgeIncident: vi.fn(),
+      ignoreIncident: vi.fn(),
     },
   };
 });
@@ -64,6 +65,14 @@ function person(role: Role): Session {
   };
 }
 
+/** The address's query and how the page got there, so a test sees `act` leave it without a new history entry. */
+function Where() {
+  const location = useLocation();
+  const how = useNavigationType();
+
+  return <output aria-label="Address">{`${location.search || "(none)"} ${how}`}</output>;
+}
+
 /**
  * The incident page at an address.
  *
@@ -78,6 +87,7 @@ function renderAt(path: string, role: Role = "Viewer") {
           <Route path="/incidents/:id/:part?/:name?" element={<ConsoleIncident />} />
           <Route path="/databases/:engine/:server/:area?" element={<p>The database server&apos;s own page</p>} />
         </Routes>
+        <Where />
       </MemoryRouter>
     </SignedIn>,
   );
@@ -226,5 +236,150 @@ describe("ConsoleIncident", () => {
     await screen.findByRole("heading", { level: 1 });
 
     expect(screen.queryByRole("button", { name: "Acknowledge" })).toBeNull();
+  });
+
+  describe("a message's link (ADR 0064)", () => {
+    it("asks an Editor to acknowledge it, does it, and takes act out of the address without a new entry", async () => {
+      const user = userEvent.setup();
+      vi.mocked(api.acknowledgeIncident).mockResolvedValue({
+        ...checkoutDetails.incident,
+        state: "acknowledged",
+        acknowledgedBy: "Ana",
+      });
+
+      renderAt("/incidents/inc-51?act=acknowledge&range=24h", "Editor");
+
+      const card = await screen.findByRole("region", { name: "Acknowledge INC-51?" });
+      expect(card).toHaveFocus();
+      expect(within(card).getByText(/reminders stop/)).toBeVisible();
+      // The question sits above the incident's row.
+      expect(card.compareDocumentPosition(screen.getByRole("heading", { level: 1 }))).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+
+      await user.click(within(card).getByRole("button", { name: "Acknowledge" }));
+
+      expect(api.acknowledgeIncident).toHaveBeenCalledWith("inc-51");
+      expect(await screen.findByText(/^You acknowledged INC-51./)).toHaveAttribute("role", "status");
+      expect(screen.queryByRole("region", { name: "Acknowledge INC-51?" })).toBeNull();
+      expect(screen.getByRole("status", { name: "Address" })).toHaveTextContent("?range=24h REPLACE");
+    });
+
+    it("asks an Editor to ignore its alerts for an hour, through the ignore call", async () => {
+      const user = userEvent.setup();
+      vi.mocked(api.ignoreIncident).mockResolvedValue(checkoutDetails.incident);
+
+      renderAt("/incidents/inc-51?act=ignore", "Editor");
+
+      const card = await screen.findByRole("region", { name: "Ignore INC-51's alerts for 1 hour?" });
+      await user.click(within(card).getByRole("button", { name: "Ignore for 1 hour" }));
+
+      expect(api.ignoreIncident).toHaveBeenCalledWith("inc-51", 1);
+      expect(await screen.findByText(/^INC-51's alerts are ignored for 1 hour./)).toHaveAttribute("role", "status");
+    });
+
+    it("closes the question on Not now without doing anything", async () => {
+      const user = userEvent.setup();
+
+      renderAt("/incidents/inc-51?act=ignore", "Editor");
+
+      const card = await screen.findByRole("region", { name: "Ignore INC-51's alerts for 1 hour?" });
+      await user.click(within(card).getByRole("button", { name: "Not now" }));
+
+      expect(api.ignoreIncident).not.toHaveBeenCalled();
+      expect(screen.queryByRole("region", { name: /Ignore INC-51/ })).toBeNull();
+      expect(screen.getByRole("status", { name: "Address" })).toHaveTextContent("(none) REPLACE");
+    });
+
+    it("keeps the question with the reason when the server refuses", async () => {
+      const user = userEvent.setup();
+      vi.mocked(api.ignoreIncident).mockRejectedValue(new ApiError(409, "The incident is resolved."));
+
+      renderAt("/incidents/inc-51?act=ignore", "Editor");
+
+      const card = await screen.findByRole("region", { name: "Ignore INC-51's alerts for 1 hour?" });
+      await user.click(within(card).getByRole("button", { name: "Ignore for 1 hour" }));
+
+      expect(await within(card).findByRole("alert")).toHaveTextContent("The incident is resolved.");
+      expect(screen.getByRole("status", { name: "Address" })).toHaveTextContent("?act=ignore");
+    });
+
+    it("tells a Viewer why they cannot, with nothing to press but Close", async () => {
+      const user = userEvent.setup();
+
+      renderAt("/incidents/inc-51?act=acknowledge");
+
+      const card = await screen.findByRole("region", { name: "You cannot acknowledge INC-51" });
+      expect(within(card).getByText(/take an Editor or Admin/)).toBeVisible();
+      expect(within(card).queryByRole("button", { name: "Acknowledge" })).toBeNull();
+
+      await user.click(within(card).getByRole("button", { name: "Close" }));
+
+      expect(screen.queryByRole("region", { name: "You cannot acknowledge INC-51" })).toBeNull();
+      expect(api.acknowledgeIncident).not.toHaveBeenCalled();
+    });
+
+    it("says a resolved incident is already resolved", async () => {
+      vi.mocked(api.incident).mockResolvedValue({
+        ...checkoutDetails,
+        incident: { ...checkoutDetails.incident, state: "resolved", resolvedAt: "2026-11-07T07:40:00.000Z" },
+      });
+
+      renderAt("/incidents/inc-51?act=ignore", "Editor");
+
+      const card = await screen.findByRole("region", { name: "INC-51 is already resolved" });
+      expect(within(card).getByText(/nothing to ignore/)).toBeVisible();
+      expect(within(card).queryByRole("button", { name: "Ignore for 1 hour" })).toBeNull();
+    });
+  });
+
+  it("says when a quiet incident resolves, with what quiet means", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.incident).mockResolvedValue({
+      ...checkoutDetails,
+      incident: {
+        ...checkoutDetails.incident,
+        quietSince: "2026-11-07T10:42:00.000Z",
+        resolvesAt: "2026-11-07T10:47:00.000Z",
+      },
+    });
+
+    renderAt("/incidents/inc-51");
+
+    expect(await screen.findByText("Quiet since 10:42 · resolves at 10:47")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "What Quiet means" }));
+    expect(screen.getByRole("tooltip")).toHaveTextContent(/resolves at the time shown unless a related alert opens/);
+  });
+
+  it("lists the incident's messages on the Advanced timeline, a skipped one with its reason", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    vi.mocked(api.incident).mockResolvedValue({
+      ...checkoutDetails,
+      messages: [
+        incidentMessage({ lastAttemptAt: "2026-11-07T07:14:00.000Z", sentAt: "2026-11-07T07:14:00.000Z" }),
+        incidentMessage({
+          channelName: "Ops lead",
+          state: "Skipped",
+          attempts: 0,
+          nextAttemptAt: "2026-11-07T07:17:00.000Z",
+          skipReason: "resolved within the wait",
+          notice: "Resolved",
+        }),
+      ],
+    });
+
+    renderAt("/incidents/inc-51/timeline");
+
+    const timeline = await screen.findByRole("region", { name: "Incident timeline" });
+    const rows = within(timeline)
+      .getAllByRole("listitem")
+      .map((row) => row.textContent);
+
+    expect(rows).toContain("07:14Opened messageEmail to On-callsent");
+    expect(rows).toContain("07:17Resolved messageEmail to Ops lead · Not sent: resolved within the wait.not sent");
+    const skipped = within(timeline)
+      .getByText(/Ops lead/)
+      .closest("li");
+    expect(skipped?.querySelector(".cn-pill")).toHaveClass("off");
   });
 });

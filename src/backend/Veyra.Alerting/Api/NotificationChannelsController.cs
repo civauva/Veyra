@@ -145,6 +145,11 @@ public sealed class NotificationChannelsController : ControllerBase
             activity.LastAttemptAt,
             activity.LastError,
             activity.LastStatus,
-            activity.NextAttemptAt),
-        channel.SendDigest);
+            activity.NextAttemptAt,
+            activity.Days.Sum(day => day.Skipped)),
+        channel.SendDigest,
+        channel.Send,
+        channel.WaitCriticalMinutes,
+        channel.WaitWarningMinutes,
+        channel.RemindHours);
 }

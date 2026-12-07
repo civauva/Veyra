@@ -15,6 +15,13 @@ namespace Veyra.Alerting.Incidents;
 /// <param name="AcknowledgedByName">That user's name as it was then.</param>
 /// <param name="ResolvedAt">When its last alert resolved; <see langword="null"/> while any is open.</param>
 /// <param name="UpdatedAt">When it last changed.</param>
+/// <param name="QuietSince">
+/// When its last open alert resolved or was ignored, while it waits to resolve (ADR 0064); <see langword="null"/> while
+/// an alert is open, and once it resolved.
+/// </param>
+/// <param name="FirstTitle">
+/// Its title when it opened, the subject of its email thread; <see langword="null"/> reads as <paramref name="Title"/>.
+/// </param>
 internal sealed record Incident(
     Guid Id,
     long Number,
@@ -27,7 +34,9 @@ internal sealed record Incident(
     Guid? AcknowledgedById,
     string? AcknowledgedByName,
     DateTimeOffset? ResolvedAt,
-    DateTimeOffset UpdatedAt)
+    DateTimeOffset UpdatedAt,
+    DateTimeOffset? QuietSince = null,
+    string? FirstTitle = null)
 {
     /// <summary>The key people see and say, such as <c>INC-42</c>.</summary>
     public string Key => IncidentState.KeyOf(Number);

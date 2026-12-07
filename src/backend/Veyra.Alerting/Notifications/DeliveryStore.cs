@@ -1,6 +1,7 @@
 using Npgsql;
 using NpgsqlTypes;
 using Veyra.Alerting.Alerts;
+using Veyra.Alerting.Incidents;
 using Veyra.Core.Alerts;
 
 namespace Veyra.Alerting.Notifications;
@@ -12,36 +13,46 @@ namespace Veyra.Alerting.Notifications;
 /// <param name="dataSource">The PostgreSQL connection pool.</param>
 internal sealed class DeliveryStore(NpgsqlDataSource dataSource)
 {
+    // The alerts of incidents, read the way the incident's screen reads them.
+    private readonly AlertStore _alerts = new(dataSource);
+
     /// <summary>
     /// Claims the deliveries that are due, oldest first. Each claimed delivery counts one more try and is leased: its
     /// next try moves to <paramref name="leaseUntil"/>, so a crash during sending only delays it.
     /// </summary>
     /// <remarks>
-    /// <c>FOR UPDATE SKIP LOCKED</c> lets two Veyra instances claim side by side without sending anything twice.
+    /// <c>FOR UPDATE SKIP LOCKED</c> lets two Veyra instances claim side by side without sending anything twice. A
+    /// message about a quiet incident is held until the incident opens again or resolves (ADR 0064): its alerts all
+    /// ended, so it is not news yet, and may never be.
     /// </remarks>
     /// <param name="now">The current time.</param>
     /// <param name="limit">The most deliveries to claim.</param>
     /// <param name="leaseUntil">When a claimed delivery becomes due again if it is never settled.</param>
     /// <param name="cancellationToken">Cancels the claim.</param>
-    /// <returns>The claimed deliveries.</returns>
+    /// <returns>The claimed deliveries, a message about an incident with the incident as it is now.</returns>
     public async Task<IReadOnlyList<DueDelivery>> ClaimDueAsync(
         DateTimeOffset now,
         int limit,
         DateTimeOffset leaseUntil,
         CancellationToken cancellationToken)
     {
-        await using var command = dataSource.CreateCommand(
+        var claimed = new List<DueDelivery>();
+
+        await using (var command = dataSource.CreateCommand(
             """
             WITH claimed AS (
                 UPDATE alerting.delivery
                 SET attempts = attempts + 1, next_attempt_at = $3
                 WHERE id IN (
-                    SELECT id FROM alerting.delivery
-                    WHERE state = 0 AND next_attempt_at <= $1
-                    ORDER BY next_attempt_at, id
+                    SELECT due.id FROM alerting.delivery due
+                    WHERE due.state = 0 AND due.next_attempt_at <= $1
+                      AND NOT EXISTS (
+                          SELECT 1 FROM alerting.incident quiet
+                          WHERE quiet.id = due.incident_id AND quiet.quiet_since IS NOT NULL)
+                    ORDER BY due.next_attempt_at, due.id
                     LIMIT $2
                     FOR UPDATE SKIP LOCKED)
-                RETURNING id, attempts, event_id, channel_id)
+                RETURNING id, attempts, event_id, channel_id, incident_id, notice)
             SELECT claimed.id, claimed.attempts,
                    e.id, e.alert_id, e.kind, e.severity, e.value, e.at,
                    a.rule, a.environment, a.block_name, a.severity, a.value, a.peak, a.threshold, a.window_seconds,
@@ -51,71 +62,69 @@ internal sealed class DeliveryStore(NpgsqlDataSource dataSource)
                    a.block_kind, a.part, i.id, i.number,
                    NOT EXISTS (
                        SELECT 1 FROM alerting.alert_event earlier
-                       WHERE earlier.alert_id = e.alert_id AND earlier.id < e.id AND earlier.severity >= 2)
+                       WHERE earlier.alert_id = e.alert_id AND earlier.id < e.id AND earlier.severity >= 2),
+                   claimed.notice, c.send_mode, c.wait_critical_seconds, c.wait_warning_seconds, c.remind_seconds
             FROM claimed
-            JOIN alerting.alert_event e ON e.id = claimed.event_id
-            JOIN alerting.alert a ON a.id = e.alert_id
+            LEFT JOIN alerting.alert_event e ON e.id = claimed.event_id
+            LEFT JOIN alerting.alert a ON a.id = e.alert_id
             JOIN alerting.channel c ON c.id = claimed.channel_id
             LEFT JOIN alerting.incident_alert ia ON ia.alert_id = a.id
-            LEFT JOIN alerting.incident i ON i.id = ia.incident_id
+            LEFT JOIN alerting.incident i ON i.id = coalesce(claimed.incident_id, ia.incident_id)
             ORDER BY claimed.id
-            """);
-        command.Parameters.AddWithValue(now);
-        command.Parameters.AddWithValue(limit);
-        command.Parameters.AddWithValue(leaseUntil);
-
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-
-        var claimed = new List<DueDelivery>();
-
-        while (await reader.ReadAsync(cancellationToken))
+            """))
         {
-            var alertEvent = new AlertEvent(
-                reader.GetInt64(2),
-                reader.GetGuid(3),
-                (AlertEventKind)reader.GetInt16(4),
-                (AlertSeverity)reader.GetInt16(5),
-                reader.GetDouble(6),
-                reader.GetFieldValue<DateTimeOffset>(7));
-            var alert = new AlertState(
-                Id: alertEvent.AlertId,
-                Rule: reader.GetString(8),
-                Environment: reader.IsDBNull(9) ? null : reader.GetString(9),
-                Subject: AlertStore.ReadSubject(reader, kind: 31, name: 10, part: 32),
-                Severity: (AlertSeverity)reader.GetInt16(11),
-                Value: reader.GetDouble(12),
-                Peak: reader.GetDouble(13),
-                Threshold: reader.GetDouble(14),
-                Window: TimeSpan.FromSeconds(reader.GetInt32(15)),
-                OpenedAt: reader.GetFieldValue<DateTimeOffset>(16),
-                UpdatedAt: reader.GetFieldValue<DateTimeOffset>(17),
-                ResolvedAt: reader.IsDBNull(18) ? null : reader.GetFieldValue<DateTimeOffset>(18));
-            var channel = new NotificationChannel(
-                Id: reader.GetGuid(19),
-                Name: reader.GetString(20),
-                Kind: (ChannelKind)reader.GetInt16(21),
-                Enabled: reader.GetBoolean(22),
-                SendCritical: reader.GetBoolean(23),
-                SendWarning: reader.GetBoolean(24),
-                SendResolved: reader.GetBoolean(25),
-                WebhookUrlProtected: reader.IsDBNull(26) ? null : reader.GetString(26),
-                WebhookUrlHint: reader.IsDBNull(27) ? null : reader.GetString(27),
-                EmailRecipients: reader.IsDBNull(28) ? null : reader.GetFieldValue<string[]>(28),
-                CreatedAt: reader.GetFieldValue<DateTimeOffset>(29),
-                UpdatedAt: reader.GetFieldValue<DateTimeOffset>(30));
+            command.Parameters.AddWithValue(now);
+            command.Parameters.AddWithValue(limit);
+            command.Parameters.AddWithValue(leaseUntil);
 
-            claimed.Add(new DueDelivery(
-                reader.GetInt64(0),
-                reader.GetInt32(1),
-                alertEvent,
-                alert,
-                channel,
-                reader.IsDBNull(33) ? null : reader.GetGuid(33),
-                reader.IsDBNull(34) ? null : reader.GetInt64(34),
-                reader.GetBoolean(35)));
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                claimed.Add(ReadDue(reader));
+            }
         }
 
-        return claimed;
+        // Messages about incidents are built from the incident as it is now, so read it, and its alerts, now.
+        var incidentIds = claimed
+            .Where(delivery => delivery.Notice is not null && delivery.IncidentId is not null)
+            .Select(delivery => delivery.IncidentId!.Value)
+            .Distinct()
+            .ToList();
+
+        if (incidentIds.Count == 0)
+        {
+            return claimed;
+        }
+
+        var snapshots = await ReadIncidentsAsync(incidentIds, cancellationToken);
+
+        return
+        [
+            .. claimed.Select(delivery => delivery.Notice is not null && delivery.IncidentId is { } id
+                ? delivery with { Incident = snapshots.GetValueOrDefault(id) }
+                : delivery),
+        ];
+    }
+
+    /// <summary>
+    /// Settles a delivery that is not sent because nothing needs it any more, such as a message about an incident that
+    /// resolved since it was queued (ADR 0064).
+    /// </summary>
+    /// <param name="id">The delivery's ID.</param>
+    /// <param name="reason">Why, in the words the timelines show.</param>
+    /// <param name="at">When it was skipped; it stands in for the due time, which the claim's lease replaced.</param>
+    /// <param name="cancellationToken">Cancels the update.</param>
+    /// <returns>A task that completes when the delivery is settled.</returns>
+    public async Task MarkSkippedAsync(long id, string reason, DateTimeOffset at, CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand(
+            "UPDATE alerting.delivery SET state = 3, skip_reason = $2, next_attempt_at = $3 WHERE id = $1");
+        command.Parameters.AddWithValue(id);
+        command.Parameters.AddWithValue(reason);
+        command.Parameters.AddWithValue(at);
+
+        await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
     /// <summary>
@@ -204,7 +213,7 @@ internal sealed class DeliveryStore(NpgsqlDataSource dataSource)
         await using var command = dataSource.CreateCommand(
             """
             SELECT d.id, d.event_id, d.channel_id, c.name, c.kind, d.state, d.attempts, d.next_attempt_at,
-                   d.last_attempt_at, d.last_status, d.last_error, d.sent_at
+                   d.last_attempt_at, d.last_status, d.last_error, d.sent_at, d.notice, d.skip_reason
             FROM alerting.delivery d
             JOIN alerting.alert_event e ON e.id = d.event_id
             JOIN alerting.channel c ON c.id = d.channel_id
@@ -227,12 +236,37 @@ internal sealed class DeliveryStore(NpgsqlDataSource dataSource)
         await using var command = dataSource.CreateCommand(
             """
             SELECT d.id, d.event_id, d.channel_id, c.name, c.kind, d.state, d.attempts, d.next_attempt_at,
-                   d.last_attempt_at, d.last_status, d.last_error, d.sent_at
+                   d.last_attempt_at, d.last_status, d.last_error, d.sent_at, d.notice, d.skip_reason
             FROM alerting.delivery d
             JOIN alerting.alert_event e ON e.id = d.event_id
             JOIN alerting.incident_alert ia ON ia.alert_id = e.alert_id
             JOIN alerting.channel c ON c.id = d.channel_id
             WHERE ia.incident_id = $1
+            ORDER BY d.id
+            """);
+        command.Parameters.AddWithValue(incidentId);
+
+        return await ReadDeliveriesAsync(command, cancellationToken);
+    }
+
+    /// <summary>
+    /// Lists the messages about an incident itself, to channels set to one message per incident (ADR 0064), in the
+    /// order they were queued.
+    /// </summary>
+    /// <param name="incidentId">The incident's ID.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The messages with their channel's name and kind.</returns>
+    public async Task<IReadOnlyList<Delivery>> ListMessagesOfIncidentAsync(
+        Guid incidentId,
+        CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand(
+            """
+            SELECT d.id, d.event_id, d.channel_id, c.name, c.kind, d.state, d.attempts, d.next_attempt_at,
+                   d.last_attempt_at, d.last_status, d.last_error, d.sent_at, d.notice, d.skip_reason
+            FROM alerting.delivery d
+            JOIN alerting.channel c ON c.id = d.channel_id
+            WHERE d.incident_id = $1
             ORDER BY d.id
             """);
         command.Parameters.AddWithValue(incidentId);
@@ -253,15 +287,26 @@ internal sealed class DeliveryStore(NpgsqlDataSource dataSource)
         CancellationToken cancellationToken)
     {
         var first = today.AddDays(1 - days);
-        var counts = new Dictionary<Guid, Dictionary<DateOnly, (int Sent, int Failed)>>();
+        var counts = new Dictionary<Guid, Dictionary<DateOnly, (int Sent, int Failed, int Skipped)>>();
         var latest = new Dictionary<Guid, (DateTimeOffset? At, string? Error, int? Status, DateTimeOffset? Next)>();
 
         await using (var command = dataSource.CreateCommand(
             """
-            SELECT channel_id, (last_attempt_at AT TIME ZONE 'UTC')::date AS day,
-                   count(*) FILTER (WHERE state = 1), count(*) FILTER (WHERE last_error IS NOT NULL)
-            FROM alerting.delivery
-            WHERE last_attempt_at >= $1
+            SELECT channel_id, day, sum(sent)::int, sum(failed)::int, sum(skipped)::int
+            FROM (
+                SELECT channel_id, (last_attempt_at AT TIME ZONE 'UTC')::date AS day,
+                       count(*) FILTER (WHERE state = 1) AS sent,
+                       count(*) FILTER (WHERE last_error IS NOT NULL) AS failed,
+                       0 AS skipped
+                FROM alerting.delivery
+                WHERE last_attempt_at >= $1
+                GROUP BY 1, 2
+                UNION ALL
+                -- A skipped message counts on the day it was due, or skipped once tried.
+                SELECT channel_id, (next_attempt_at AT TIME ZONE 'UTC')::date, 0, 0, count(*)
+                FROM alerting.delivery
+                WHERE state = 3 AND next_attempt_at >= $1
+                GROUP BY 1, 2) AS counted
             GROUP BY channel_id, day
             """))
         {
@@ -278,7 +323,7 @@ internal sealed class DeliveryStore(NpgsqlDataSource dataSource)
                     counts[channel] = byDay = [];
                 }
 
-                byDay[reader.GetFieldValue<DateOnly>(1)] = ((int)reader.GetInt64(2), (int)reader.GetInt64(3));
+                byDay[reader.GetFieldValue<DateOnly>(1)] = (reader.GetInt32(2), reader.GetInt32(3), reader.GetInt32(4));
             }
         }
 
@@ -315,9 +360,9 @@ internal sealed class DeliveryStore(NpgsqlDataSource dataSource)
                 .Select(offset => first.AddDays(offset))
                 .Select(day =>
                 {
-                    var (sent, failed) = byDay.GetValueOrDefault(day);
+                    var (sent, failed, skipped) = byDay.GetValueOrDefault(day);
 
-                    return new DayActivity(day, sent, failed);
+                    return new DayActivity(day, sent, failed, skipped);
                 })
                 .ToList();
             var (at, error, status, next) = latest.GetValueOrDefault(channel);
@@ -328,7 +373,103 @@ internal sealed class DeliveryStore(NpgsqlDataSource dataSource)
         return activity;
     }
 
-    // Rows of the columns both lists of deliveries select, in their order.
+    // One row of the claim: an alert event's columns are null for a message about an incident.
+    private static DueDelivery ReadDue(NpgsqlDataReader reader)
+    {
+        var channel = new NotificationChannel(
+            Id: reader.GetGuid(19),
+            Name: reader.GetString(20),
+            Kind: (ChannelKind)reader.GetInt16(21),
+            Enabled: reader.GetBoolean(22),
+            SendCritical: reader.GetBoolean(23),
+            SendWarning: reader.GetBoolean(24),
+            SendResolved: reader.GetBoolean(25),
+            WebhookUrlProtected: reader.IsDBNull(26) ? null : reader.GetString(26),
+            WebhookUrlHint: reader.IsDBNull(27) ? null : reader.GetString(27),
+            EmailRecipients: reader.IsDBNull(28) ? null : reader.GetFieldValue<string[]>(28),
+            CreatedAt: reader.GetFieldValue<DateTimeOffset>(29),
+            UpdatedAt: reader.GetFieldValue<DateTimeOffset>(30),
+            Send: (ChannelSendMode)reader.GetInt16(37),
+            WaitCriticalMinutes: reader.GetInt32(38) / 60,
+            WaitWarningMinutes: reader.GetInt32(39) / 60,
+            RemindHours: reader.GetInt32(40) / 3600);
+        var incidentId = reader.IsDBNull(33) ? (Guid?)null : reader.GetGuid(33);
+        var incidentNumber = reader.IsDBNull(34) ? (long?)null : reader.GetInt64(34);
+
+        if (reader.IsDBNull(2))
+        {
+            return new DueDelivery(
+                reader.GetInt64(0),
+                reader.GetInt32(1),
+                null,
+                null,
+                channel,
+                incidentId,
+                incidentNumber,
+                Notice: (IncidentNotice)reader.GetInt16(36));
+        }
+
+        var alertEvent = new AlertEvent(
+            reader.GetInt64(2),
+            reader.GetGuid(3),
+            (AlertEventKind)reader.GetInt16(4),
+            (AlertSeverity)reader.GetInt16(5),
+            reader.GetDouble(6),
+            reader.GetFieldValue<DateTimeOffset>(7));
+        var alert = new AlertState(
+            Id: alertEvent.AlertId,
+            Rule: reader.GetString(8),
+            Environment: reader.IsDBNull(9) ? null : reader.GetString(9),
+            Subject: AlertStore.ReadSubject(reader, kind: 31, name: 10, part: 32),
+            Severity: (AlertSeverity)reader.GetInt16(11),
+            Value: reader.GetDouble(12),
+            Peak: reader.GetDouble(13),
+            Threshold: reader.GetDouble(14),
+            Window: TimeSpan.FromSeconds(reader.GetInt32(15)),
+            OpenedAt: reader.GetFieldValue<DateTimeOffset>(16),
+            UpdatedAt: reader.GetFieldValue<DateTimeOffset>(17),
+            ResolvedAt: reader.IsDBNull(18) ? null : reader.GetFieldValue<DateTimeOffset>(18));
+
+        return new DueDelivery(
+            reader.GetInt64(0),
+            reader.GetInt32(1),
+            alertEvent,
+            alert,
+            channel,
+            incidentId,
+            incidentNumber,
+            reader.GetBoolean(35));
+    }
+
+    // The incidents of claimed messages as they are now, each with every one of its alerts.
+    private async Task<Dictionary<Guid, IncidentSnapshot>> ReadIncidentsAsync(
+        IReadOnlyList<Guid> ids,
+        CancellationToken cancellationToken)
+    {
+        var incidents = new List<Incident>();
+
+        await using (var command = dataSource.CreateCommand(
+            $"SELECT {IncidentStore.Columns} FROM alerting.incident WHERE id = ANY($1)"))
+        {
+            command.Parameters.AddWithValue(ids.ToArray());
+
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                incidents.Add(IncidentStore.ReadIncident(reader));
+            }
+        }
+
+        var members = (await _alerts.ListForIncidentsAsync(ids, cancellationToken))
+            .ToLookup(member => member.IncidentId, member => member.Entry.Alert);
+
+        return incidents.ToDictionary(
+            incident => incident.Id,
+            incident => new IncidentSnapshot(incident, [.. members[incident.Id]]));
+    }
+
+    // Rows of the columns every list of deliveries selects, in their order.
     private static async Task<IReadOnlyList<Delivery>> ReadDeliveriesAsync(
         NpgsqlCommand command,
         CancellationToken cancellationToken)
@@ -341,7 +482,7 @@ internal sealed class DeliveryStore(NpgsqlDataSource dataSource)
         {
             deliveries.Add(new Delivery(
                 Id: reader.GetInt64(0),
-                EventId: reader.GetInt64(1),
+                EventId: reader.IsDBNull(1) ? null : reader.GetInt64(1),
                 ChannelId: reader.GetGuid(2),
                 ChannelName: reader.GetString(3),
                 ChannelKind: (ChannelKind)reader.GetInt16(4),
@@ -351,7 +492,9 @@ internal sealed class DeliveryStore(NpgsqlDataSource dataSource)
                 LastAttemptAt: reader.IsDBNull(8) ? null : reader.GetFieldValue<DateTimeOffset>(8),
                 LastStatus: reader.IsDBNull(9) ? null : reader.GetInt32(9),
                 LastError: reader.IsDBNull(10) ? null : reader.GetString(10),
-                SentAt: reader.IsDBNull(11) ? null : reader.GetFieldValue<DateTimeOffset>(11)));
+                SentAt: reader.IsDBNull(11) ? null : reader.GetFieldValue<DateTimeOffset>(11),
+                Notice: reader.IsDBNull(12) ? null : (IncidentNotice)reader.GetInt16(12),
+                SkipReason: reader.IsDBNull(13) ? null : reader.GetString(13)));
         }
 
         return deliveries;

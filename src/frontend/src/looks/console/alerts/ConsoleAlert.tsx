@@ -14,7 +14,15 @@ import { IgnoreMenu } from "../../../alerts/IgnoreMenu";
 import { alertFigures, alertState, blockLink, jobLink } from "../../../alerts/alertFigures";
 import { levelThresholds, levelTone } from "../../../alerts/alertLevels";
 import { AlertOutsideRange } from "../../../alerts/AlertOutsideRange";
-import { deliveryTag, eventTitle, formatDuration, headline, isErrorRate } from "../../../alerts/alertFormat";
+import {
+  deliveryAt,
+  deliveryNote,
+  deliveryTag,
+  eventTitle,
+  formatDuration,
+  headline,
+  isErrorRate,
+} from "../../../alerts/alertFormat";
 import { exploreLogs } from "../../../alerts/alertLeads";
 import { DiskChart } from "../../../alerts/DiskChart";
 import { ErrorRateChart } from "../../../alerts/ErrorRateChart";
@@ -491,16 +499,17 @@ function Timeline({ alert }: { alert: AlertDetails }) {
           </li>,
           ...event.deliveries.map((delivery) => {
             const tag = deliveryTag(delivery);
+            const note = deliveryNote(delivery);
 
             return (
               <li key={`${event.kind}-${event.at}-${delivery.channelId}`}>
-                <span className="mono">{formatClock(delivery.sentAt ?? delivery.lastAttemptAt ?? event.at)}</span>
+                <span className="mono">{formatClock(deliveryAt(delivery, event.at))}</span>
                 <i className={tag.tone === "bad" ? "bad" : "info"} aria-hidden="true" />
                 <div>
                   <b>
                     {delivery.channelKind === "Email" ? "Email" : "Webhook"} to {delivery.channelName}
                   </b>
-                  {delivery.lastError && <small>{delivery.lastError}</small>}
+                  {note && <small>{note}</small>}
                 </div>
                 <span className={tag.tone === "bad" ? "cn-pill bad" : tag.tone === "ok" ? "cn-pill ok" : "cn-pill off"}>
                   {tag.text}

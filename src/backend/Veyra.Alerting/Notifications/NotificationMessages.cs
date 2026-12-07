@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Veyra.Alerting.Alerts;
 using Veyra.Alerting.Catalog;
+using Veyra.Alerting.Incidents;
 using Veyra.Alerting.MetricRules;
 using Veyra.Core.Alerts;
 
@@ -60,32 +61,182 @@ internal static class NotificationMessages
                 $"Resolved: {Recovery(alert, alertEvent.Value)}{where} after {lasted}"),
         };
 
-        var subject = alert.Subject;
-        var notice = new AlertNotice(
-            Id: alert.Id,
-            Rule: alert.Rule,
-            Severity: severity,
-            Service: subject.Kind == AlertBlockKind.Service ? subject.Name : null,
-            Block: new BlockNotice(subject.KindName, subject.Name, subject.Part),
-            Environment: alert.Environment,
-            Unit: Unit(alert.Rule),
-            Value: alertEvent.Value,
-            Threshold: alert.Threshold,
-            Peak: alert.Peak,
-            WindowSeconds: (int)alert.Window.TotalSeconds,
-            OpenedAt: alert.OpenedAt,
-            ResolvedAt: alert.ResolvedAt,
-            Url: publicUrl is null ? null : new Uri(publicUrl, $"alerts/{alert.Id}"));
+        var notice = AlertNoticeOf(alert, alertEvent.Value, severity, publicUrl);
 
         // The alert keeps its own link, so receivers written before incidents keep working.
         var grouped = incident is { } member
-            ? new IncidentNotice(
+            ? new IncidentLink(
                 member.Id,
                 IncidentState.KeyOf(member.Number),
                 publicUrl is null ? null : new Uri(publicUrl, $"incidents/{member.Id}"))
             : null;
 
         return new NotificationMessage(name, text, notice, grouped);
+    }
+
+    /// <summary>
+    /// Builds a message about an incident to one channel (ADR 0064), from the incident as it is now: its title, level,
+    /// state, who acknowledged it, its alerts, and the links to open, acknowledge, and ignore it.
+    /// </summary>
+    /// <param name="notice">What the message tells.</param>
+    /// <param name="incident">The incident with its alerts, as it is when the message is sent.</param>
+    /// <param name="channelId">The channel, whose messages about the incident are one email thread.</param>
+    /// <param name="deliveryId">The delivery, which makes a later message's <c>Message-ID</c> its own.</param>
+    /// <param name="publicUrl">Veyra's public address, for the links; <see langword="null"/> for none.</param>
+    /// <param name="now">The current time, for how long nobody acknowledged it.</param>
+    /// <returns>The message.</returns>
+    public static IncidentMessage ForIncident(
+        IncidentNotice notice,
+        IncidentSnapshot incident,
+        Guid channelId,
+        long deliveryId,
+        Uri? publicUrl,
+        DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(incident);
+
+        var current = incident.Incident;
+        var open = incident.Alerts.Where(alert => alert.ResolvedAt is null).ToList();
+        var listed = open.Count > 0 ? open : incident.Alerts;
+        var level = SeverityName(AtLeastWarning(current.Severity));
+        var key = current.Key;
+        var where = current.Environment is null ? string.Empty : $" ({current.Environment})";
+        var more = listed.Count > 1 ? $", and {listed.Count - 1} more" : string.Empty;
+        var what = $"{key} {current.Title}{more}{where}";
+        var lasted = (current.ResolvedAt ?? now) - current.OpenedAt;
+
+        var (name, text, opening) = notice switch
+        {
+            IncidentNotice.Opened => ("opened", $"{Capitalise(level)}: {what}", $"Opened as {Capitalise(level)}"),
+            IncidentNotice.Worsened => ("worsened", $"Now {level}: {what}", $"Now {Capitalise(level)}"),
+            IncidentNotice.Reminder => (
+                "reminder",
+                $"Still {level}: {what}",
+                $"Reminder: still {Capitalise(level)}, nobody acknowledged it for {Spelled(now - current.OpenedAt)}"),
+            IncidentNotice.Acknowledged => (
+                "acknowledged",
+                $"Acknowledged by {current.AcknowledgedByName ?? "someone"}: {what}",
+                $"Acknowledged by {current.AcknowledgedByName ?? "someone"}"),
+            _ => (
+                "resolved",
+                $"Resolved: {key} {current.Title}{where} after {Duration(lasted)}",
+                $"Resolved after {Spelled(lasted)}"),
+        };
+
+        var page = publicUrl is null ? null : new Uri(publicUrl, $"incidents/{current.Id}");
+        var document = new IncidentDocument(
+            current.Id,
+            key,
+            current.Title,
+            level,
+            IncidentStates.NameOf(current.Status),
+            current.Environment,
+            current.OpenedAt,
+            current.AcknowledgedByName,
+            current.ResolvedAt,
+            page,
+            page is null ? null : new Uri(page + "?act=acknowledge"),
+            page is null ? null : new Uri(page + "?act=ignore"));
+
+        // One thread per incident and channel: the opened message's ID is known before it is sent, so every later one
+        // can point at it even when it was sent by another Veyra instance.
+        var host = publicUrl?.Host is { Length: > 0 } named ? named : "veyra";
+        var thread = $"incident-{current.Id}-{channelId}@{host}";
+        var own = string.Create(CultureInfo.InvariantCulture, $"incident-{current.Id}-{channelId}-{deliveryId}@{host}");
+        var email = new IncidentEmail(
+            EmailSender.SubjectPrefix + $"{key}: {current.FirstTitle ?? current.Title}",
+            opening,
+            [
+                .. listed.Select(alert => alert.ResolvedAt is null
+                    ? $"{Capitalise(SeverityName(AtLeastWarning(alert.Severity)))}: {Headline(alert)}"
+                    : $"Ended: {Recovery(alert, alert.Value)}"),
+            ],
+            notice == IncidentNotice.Opened ? thread : own,
+            notice == IncidentNotice.Opened ? null : thread);
+
+        var alerts = listed
+            .Select(alert => AlertNoticeOf(alert, alert.Value, SeverityName(AtLeastWarning(alert.Severity)), publicUrl))
+            .ToList();
+
+        return new IncidentMessage("incident." + name, text, document, alerts, email);
+    }
+
+    /// <summary>
+    /// Whether a claimed message about an incident is still needed, now that it is to be sent (ADR 0064): an opened,
+    /// worsened, or reminder message of an incident that resolved since is not, and neither is a reminder of one that
+    /// someone acknowledged. Pure.
+    /// </summary>
+    /// <param name="notice">What the message tells.</param>
+    /// <param name="status">Where the incident stands now.</param>
+    /// <returns>Why it is skipped, or <see langword="null"/> to send it.</returns>
+    public static string? SkipReason(IncidentNotice notice, IncidentStatus status) => (notice, status) switch
+    {
+        (IncidentNotice.Opened or IncidentNotice.Worsened or IncidentNotice.Reminder, IncidentStatus.Resolved) =>
+            IncidentOutbox.Resolved,
+        (IncidentNotice.Reminder, IncidentStatus.Acknowledged) => IncidentOutbox.Acknowledged,
+        _ => null,
+    };
+
+    /// <summary>Serialises a message about an incident as the JSON document webhooks receive.</summary>
+    /// <param name="message">The message.</param>
+    /// <returns>The JSON, with camel-case names.</returns>
+    public static string ToJson(IncidentMessage message) => JsonSerializer.Serialize(message, _json);
+
+    /// <summary>
+    /// Writes a message about an incident as a plain-text email body: what is new first, then the incident, its
+    /// alerts, and the links.
+    /// </summary>
+    /// <param name="message">The message.</param>
+    /// <param name="channelName">The channel's name, so readers know where the email came from.</param>
+    /// <returns>The body.</returns>
+    public static string ToEmailBody(IncidentMessage message, string channelName)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+
+        var incident = message.Incident;
+        var body = new StringBuilder(message.Email.Opening).Append("\n\n").Append(message.Text).Append("\n\n");
+
+        Line(body, "Incident:", incident.Key);
+        Line(body, "Level:", Capitalise(incident.Severity));
+        Line(body, "State:", incident.State);
+        Line(body, "Environment:", incident.Environment ?? "none named");
+        Line(body, "Opened:", Time(incident.OpenedAt));
+
+        if (incident.AcknowledgedBy is { } acknowledgedBy)
+        {
+            Line(body, "Acknowledged:", acknowledgedBy);
+        }
+
+        if (incident.ResolvedAt is { } resolvedAt)
+        {
+            Line(body, "Resolved:", Time(resolvedAt));
+        }
+
+        body.Append(CultureInfo.InvariantCulture, $"\nAlerts ({message.Alerts.Count}):\n");
+
+        foreach (var (alert, line) in message.Alerts.Zip(message.Email.AlertLines))
+        {
+            body.Append(CultureInfo.InvariantCulture, $"- {line}\n");
+
+            if (alert.Url is { } url)
+            {
+                body.Append(CultureInfo.InvariantCulture, $"  {url}\n");
+            }
+        }
+
+        if (incident.Url is { } page)
+        {
+            body.Append('\n');
+            Link(body, "Open:", page);
+            Link(body, "Acknowledge:", incident.AcknowledgeUrl);
+            Link(body, "Ignore 1 hour:", incident.IgnoreUrl);
+        }
+
+        body.Append('\n')
+            .Append(CultureInfo.InvariantCulture, $"Sent by Veyra to the channel \"{channelName}\". ")
+            .Append("Administrators choose what it receives on the Notifications screen.\n");
+
+        return body.ToString();
     }
 
     /// <summary>Builds the message an administrator sends to check a channel.</summary>
@@ -308,6 +459,63 @@ internal static class NotificationMessages
             CatalogWords.Value(catalog, value)),
         _ => $"{alert.Subject.Name} is back to {Percent(value)} errors",
     };
+
+    // The alert object of a document, at a measurement and a level as receivers read them.
+    private static AlertNotice AlertNoticeOf(AlertState alert, double value, string severity, Uri? publicUrl)
+    {
+        var subject = alert.Subject;
+
+        return new AlertNotice(
+            Id: alert.Id,
+            Rule: alert.Rule,
+            Severity: severity,
+            Service: subject.Kind == AlertBlockKind.Service ? subject.Name : null,
+            Block: new BlockNotice(subject.KindName, subject.Name, subject.Part),
+            Environment: alert.Environment,
+            Unit: Unit(alert.Rule),
+            Value: value,
+            Threshold: alert.Threshold,
+            Peak: alert.Peak,
+            WindowSeconds: (int)alert.Window.TotalSeconds,
+            OpenedAt: alert.OpenedAt,
+            ResolvedAt: alert.ResolvedAt,
+            Url: publicUrl is null ? null : new Uri(publicUrl, $"alerts/{alert.Id}"));
+    }
+
+    // An alert of an incident may have eased to advice while it is open; receivers know only warning and critical.
+    private static AlertSeverity AtLeastWarning(AlertSeverity severity) =>
+        severity < AlertSeverity.Warning ? AlertSeverity.Warning : severity;
+
+    // Lengths in words for the first line of an email: "38 minutes", "4 hours", "1 hour 5 minutes", "2 days 3 hours".
+    private static string Spelled(TimeSpan span)
+    {
+        static string Unit(int count, string noun) => count == 1 ? $"1 {noun}" : $"{count} {noun}s";
+
+        if (span.TotalDays >= 1)
+        {
+            var days = Unit((int)span.TotalDays, "day");
+
+            return span.Hours == 0 ? days : $"{days} {Unit(span.Hours, "hour")}";
+        }
+
+        if (span.TotalHours >= 1)
+        {
+            var hours = Unit((int)span.TotalHours, "hour");
+
+            return span.Minutes == 0 ? hours : $"{hours} {Unit(span.Minutes, "minute")}";
+        }
+
+        return Unit(Math.Max(1, (int)Math.Round(span.TotalMinutes)), "minute");
+    }
+
+    // The links of an incident message, wider than the facts so "Ignore 1 hour:" keeps a space before its link.
+    private static void Link(StringBuilder body, string label, Uri? url)
+    {
+        if (url is not null)
+        {
+            body.Append(label.PadRight(16)).Append(url).Append('\n');
+        }
+    }
 
     private static void Measurement(StringBuilder body, AlertNotice alert)
     {

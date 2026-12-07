@@ -79,6 +79,8 @@ public class IncidentEndpointTests(PostgresFixture postgres)
         Assert.Equal("host", timeline[0].GetProperty("block").GetProperty("kind").GetString());
         Assert.Equal("Warning", timeline[0].GetProperty("severity").GetString());
         Assert.Equal(0, timeline[0].GetProperty("deliveries").GetArrayLength());
+        Assert.Equal(0, details.GetProperty("messages").GetArrayLength());
+        Assert.Equal(JsonValueKind.Null, details.GetProperty("incident").GetProperty("quietSince").ValueKind);
         var runbook = Assert.Single(details.GetProperty("runbooks").EnumerateArray());
         Assert.Equal(
             ("disk-space", "https://wiki.example.com/runbooks/disk"),
@@ -133,7 +135,7 @@ public class IncidentEndpointTests(PostgresFixture postgres)
     [Fact]
     public async Task Acknowledge_ResolvedIncident_IsAConflict()
     {
-        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres, ("Veyra:Alerting:Incidents:QuietMinutes", "0"));
         using var admin = await factory.CreateAdminClientAsync();
         var (disk, container) = await OpenHostIncidentAsync(factory);
         var store = factory.Services.GetRequiredService<AlertStore>();
@@ -146,6 +148,109 @@ public class IncidentEndpointTests(PostgresFixture postgres)
 
         Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
         Assert.Equal("resolved", Assert.Single(resolved.GetProperty("items").EnumerateArray()).GetProperty("state").GetString());
+    }
+
+    [Fact]
+    public async Task Get_IncidentWithAPerIncidentChannel_ListsItsWaitingOpenedMessage()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        using var channel = await admin.PostAsJsonAsync(
+            "/api/v1/notification-channels",
+            new
+            {
+                name = "ops",
+                kind = "Webhook",
+                enabled = true,
+                sendCritical = true,
+                sendWarning = true,
+                sendResolved = true,
+                webhookUrl = "https://hooks.example.com/ops",
+            });
+        channel.EnsureSuccessStatusCode();
+        await OpenHostIncidentAsync(factory);
+        var id = await IncidentIdAsync(admin);
+
+        var details = await admin.GetFromJsonAsync<JsonElement>($"/api/v1/incidents/{id}");
+
+        var message = Assert.Single(details.GetProperty("messages").EnumerateArray());
+        Assert.Equal(
+            ("ops", "Opened", "Pending", JsonValueKind.Null),
+            (
+                message.GetProperty("channelName").GetString(),
+                message.GetProperty("notice").GetString(),
+                message.GetProperty("state").GetString(),
+                message.GetProperty("skipReason").ValueKind));
+        Assert.Equal(JsonValueKind.String, message.GetProperty("nextAttemptAt").ValueKind);
+    }
+
+    [Fact]
+    public async Task Ignore_OpenIncident_IgnoresEachOpenAlertsLineAndTheIncidentGoesQuiet()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        await OpenHostIncidentAsync(factory);
+        var id = await IncidentIdAsync(admin);
+
+        using var ignored = await admin.PostAsJsonAsync($"/api/v1/incidents/{id}/ignore", new { hours = 2 });
+        var item = await ignored.Content.ReadFromJsonAsync<JsonElement>();
+        var ignores = await admin.GetFromJsonAsync<JsonElement>("/api/v1/alerts/ignores");
+
+        Assert.Equal(HttpStatusCode.OK, ignored.StatusCode);
+        Assert.Equal("open", item.GetProperty("state").GetString());
+        var quietSince = item.GetProperty("quietSince").GetDateTimeOffset();
+        Assert.Equal(quietSince.AddMinutes(5), item.GetProperty("resolvesAt").GetDateTimeOffset());
+        Assert.Equal(
+            ["container-memory", "disk-space"],
+            ignores.EnumerateArray().Select(ignore => ignore.GetProperty("rule").GetString()).Order());
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"hours\":0}")]
+    [InlineData("{\"hours\":169}")]
+    public async Task Ignore_HoursMissingOrOutOfRange_IsABadRequest(string body)
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        await OpenHostIncidentAsync(factory);
+        var id = await IncidentIdAsync(admin);
+
+        using var content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
+        using var refused = await admin.PostAsync(new Uri($"/api/v1/incidents/{id}/ignore", UriKind.Relative), content);
+
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+    }
+
+    [Fact]
+    public async Task Ignore_AsViewer_IsForbidden()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        await OpenHostIncidentAsync(factory);
+        var id = await IncidentIdAsync(admin);
+        using var viewer = await CreateUserAsync(factory, admin, "Viewer");
+
+        using var forbidden = await viewer.PostAsJsonAsync($"/api/v1/incidents/{id}/ignore", new { hours = 1 });
+
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+    }
+
+    [Fact]
+    public async Task Ignore_ResolvedOrUnknownIncident_IsAConflictOrNotFound()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres, ("Veyra:Alerting:Incidents:QuietMinutes", "0"));
+        using var admin = await factory.CreateAdminClientAsync();
+        var (disk, container) = await OpenHostIncidentAsync(factory);
+        var store = factory.Services.GetRequiredService<AlertStore>();
+        await store.ResolveAsync(disk.Id, 0.5, DateTimeOffset.UtcNow, CancellationToken.None);
+        await store.ResolveAsync(container.Id, 0.5, DateTimeOffset.UtcNow, CancellationToken.None);
+        var id = await IncidentIdAsync(admin);
+
+        using var conflict = await admin.PostAsJsonAsync($"/api/v1/incidents/{id}/ignore", new { hours = 1 });
+        using var unknown = await admin.PostAsJsonAsync($"/api/v1/incidents/{Guid.CreateVersion7()}/ignore", new { hours = 1 });
+
+        Assert.Equal((HttpStatusCode.Conflict, HttpStatusCode.NotFound), (conflict.StatusCode, unknown.StatusCode));
     }
 
     [Fact]

@@ -22,6 +22,12 @@ internal sealed class ChannelService(
     /// <summary>How many days of activity the Notifications screen shows per channel.</summary>
     public const int ActivityDays = 14;
 
+    /// <summary>The waits, in minutes, a channel can choose before a message is sent (ADR 0064).</summary>
+    public static readonly IReadOnlyList<int> WaitChoices = [0, 2, 5, 15];
+
+    /// <summary>The reminder intervals, in hours, a channel can choose; 0 is never (ADR 0064).</summary>
+    public static readonly IReadOnlyList<int> RemindChoices = [0, 1, 4, 12, 24];
+
     private const int _maxNameLength = 80;
 
     private const int _maxRecipients = 20;
@@ -149,6 +155,8 @@ internal sealed class ChannelService(
             throw new AlertingValidationException("Only an email channel receives the weekly digest.");
         }
 
+        CheckSending(input);
+
         var channel = new NotificationChannel(
             Id: id,
             Name: name,
@@ -162,7 +170,11 @@ internal sealed class ChannelService(
             EmailRecipients: null,
             CreatedAt: existing?.CreatedAt ?? now,
             UpdatedAt: now,
-            SendDigest: input.SendDigest);
+            SendDigest: input.SendDigest,
+            Send: input.Send,
+            WaitCriticalMinutes: input.WaitCriticalMinutes,
+            WaitWarningMinutes: input.WaitWarningMinutes,
+            RemindHours: input.RemindHours);
 
         return input.Kind switch
         {
@@ -170,6 +182,36 @@ internal sealed class ChannelService(
             ChannelKind.Email => channel with { EmailRecipients = Recipients(input.EmailRecipients) },
             _ => throw new AlertingValidationException("A channel is a webhook or an email."),
         };
+    }
+
+    // The choices of ADR 0064, which the database checks too: a few waits and intervals people can tell apart.
+    private static void CheckSending(ChannelInput input)
+    {
+        if (!Enum.IsDefined(input.Send))
+        {
+            throw new AlertingValidationException("Send is incident, for one message per incident, or alert.");
+        }
+
+        if (!WaitChoices.Contains(input.WaitCriticalMinutes))
+        {
+            throw new AlertingValidationException("Wait 0, 2, 5, or 15 minutes before sending a Critical.");
+        }
+
+        if (!WaitChoices.Contains(input.WaitWarningMinutes))
+        {
+            throw new AlertingValidationException("Wait 0, 2, 5, or 15 minutes before sending a Warning.");
+        }
+
+        if (!RemindChoices.Contains(input.RemindHours))
+        {
+            throw new AlertingValidationException("Remind never (0), or every 1, 4, 12, or 24 hours.");
+        }
+
+        if (input.Send == ChannelSendMode.Alert && input.RemindHours != 0)
+        {
+            throw new AlertingValidationException(
+                "A channel told of every alert gets no reminders: reminders are about incidents. Set remind to 0.");
+        }
     }
 
     private NotificationChannel WithWebhook(NotificationChannel channel, string? url, NotificationChannel? existing)

@@ -166,6 +166,9 @@ public sealed class AlertingOptionsRules : OptionsRules<AlertingOptions>
         yield return (
             options.Incidents.GroupingMinutes >= 1,
             _prefix + "Incidents:GroupingMinutes must be at least 1.");
+        yield return (
+            options.Incidents.QuietMinutes is >= 0 and <= 60,
+            _prefix + "Incidents:QuietMinutes must be from 0 to 60.");
 
         // A runbook opens in the browser of whoever views the incident, so only web addresses are links.
         foreach (var (rule, link) in options.Runbooks)

@@ -469,13 +469,17 @@ export function eventTitle(event: AlertEvent): string {
   }
 }
 
+/** The tone of a message's tag: ok (green), wait (neutral), skip (neutral, not sent on purpose), or bad (red). */
+export type DeliveryTone = "ok" | "wait" | "skip" | "bad";
+
 /**
- * The short state of a message, for the tag beside it.
+ * The short state of a message, for the tag beside it. A message waiting out its channel's wait says when it is due;
+ * a skipped one is neutral, because nothing needed it (ADR 0064).
  *
  * @param delivery - The message.
- * @returns The words and their tone: ok (green), wait (neutral), or bad (red).
+ * @returns The words and their tone.
  */
-export function deliveryTag(delivery: AlertDelivery): { text: string; tone: "ok" | "wait" | "bad" } {
+export function deliveryTag(delivery: AlertDelivery): { text: string; tone: DeliveryTone } {
   switch (delivery.state) {
     case "Sent":
       return {
@@ -484,18 +488,41 @@ export function deliveryTag(delivery: AlertDelivery): { text: string; tone: "ok"
       };
     case "Failed":
       return { text: "failed", tone: "bad" };
+    case "Skipped":
+      return { text: "not sent", tone: "skip" };
     case "Pending":
-      return delivery.attempts === 0 ? { text: "queued", tone: "wait" } : { text: "retrying", tone: "bad" };
+      if (delivery.attempts > 0) {
+        return { text: "retrying", tone: "bad" };
+      }
+
+      return delivery.nextAttemptAt
+        ? { text: `due ${formatClock(delivery.nextAttemptAt)}`, tone: "wait" }
+        : { text: "queued", tone: "wait" };
   }
 }
 
 /**
- * The line under a message that did not go through: what went wrong and what happens next.
+ * When a message happened, for its row: when it went, when it was last tried, or when it is or was due.
+ *
+ * @param delivery - The message.
+ * @param fallback - The time of what caused it, for a message with none of those.
+ * @returns The time, as ISO.
+ */
+export function deliveryAt(delivery: AlertDelivery, fallback: string): string {
+  return delivery.sentAt ?? delivery.lastAttemptAt ?? delivery.nextAttemptAt ?? fallback;
+}
+
+/**
+ * The line under a message that did not go through: what went wrong and what happens next, or why it was not sent.
  *
  * @param delivery - The message.
  * @returns The line, or null when there is nothing wrong to tell.
  */
 export function deliveryNote(delivery: AlertDelivery): string | null {
+  if (delivery.state === "Skipped") {
+    return `Not sent: ${delivery.skipReason ?? "nothing needed it any more"}.`;
+  }
+
   if (delivery.state === "Failed") {
     return `Gave up after ${delivery.attempts} tries: ${delivery.lastError ?? "unknown error"}.`;
   }

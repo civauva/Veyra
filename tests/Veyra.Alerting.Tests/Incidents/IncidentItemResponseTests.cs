@@ -8,6 +8,7 @@ namespace Veyra.Alerting.Tests.Incidents;
 public sealed class IncidentItemResponseTests
 {
     private static readonly DateTimeOffset _noon = new(2026, 11, 26, 12, 0, 0, TimeSpan.Zero);
+    private static readonly TimeSpan _quiet = TimeSpan.FromMinutes(5);
 
     [Fact]
     public void Of_TwoDisksOfAHostAndTwoContainersOfAName_ListsWholeBlocksOnce()
@@ -34,7 +35,8 @@ public sealed class IncidentItemResponseTests
                 Entry(AlertSubject.Container("shop-api", "web-01")),
                 Entry(AlertSubject.Container("shop-api", "web-02")),
             ],
-            4);
+            4,
+            _quiet);
 
         Assert.Equal(("INC-42", "open", 4), (item.Key, item.State, item.AlertCount));
         Assert.Equal(
@@ -67,7 +69,7 @@ public sealed class IncidentItemResponseTests
             },
         };
 
-        var item = IncidentItemResponse.Of(incident, [seen], 2);
+        var item = IncidentItemResponse.Of(incident, [seen], 2, _quiet);
 
         Assert.Equal("disk / on web-01 is 92% full", item.Title);
         Assert.Equal(AlertSeverity.Warning, item.Severity);
@@ -92,10 +94,59 @@ public sealed class IncidentItemResponseTests
             null,
             _noon);
 
-        var item = IncidentItemResponse.Of(incident, [Entry(AlertSubject.Host("web-01", "/"))], 1);
+        var item = IncidentItemResponse.Of(incident, [Entry(AlertSubject.Host("web-01", "/"))], 1, _quiet);
 
         Assert.Equal(("the title it was given", "open"), (item.Title, item.State));
     }
+
+    [Fact]
+    public void Of_QuietIncident_SaysSinceWhenAndWhenItResolves()
+    {
+        var incident = Incident() with { QuietSince = _noon.AddMinutes(10) };
+
+        var item = IncidentItemResponse.Of(incident, [Entry(AlertSubject.Host("web-01", "/"))], 1, _quiet);
+
+        Assert.Equal(
+            ("open", _noon.AddMinutes(10), _noon.AddMinutes(15)),
+            (item.State, item.QuietSince, item.ResolvesAt));
+    }
+
+    [Fact]
+    public void Of_IncidentWithAnOpenAlert_HasNoQuietTimes()
+    {
+        var item = IncidentItemResponse.Of(Incident(), [Entry(AlertSubject.Host("web-01", "/"))], 1, _quiet);
+
+        Assert.Null(item.QuietSince);
+        Assert.Null(item.ResolvesAt);
+    }
+
+    [Fact]
+    public void Of_QuietIncidentWhoseSeenAlertsAllResolved_IsResolvedForThePersonWithNoQuietTimes()
+    {
+        var incident = Incident() with { QuietSince = _noon.AddMinutes(10) };
+        var seen = Entry(AlertSubject.Host("web-01", "/"));
+        seen = seen with { Alert = seen.Alert with { ResolvedAt = _noon.AddMinutes(10) } };
+
+        var item = IncidentItemResponse.Of(incident, [seen], 2, _quiet);
+
+        Assert.Equal("resolved", item.State);
+        Assert.Null(item.QuietSince);
+        Assert.Null(item.ResolvesAt);
+    }
+
+    private static Incident Incident() => new(
+        Guid.CreateVersion7(),
+        42,
+        "production",
+        "disk / on web-01 is 92% full",
+        AlertSeverity.Warning,
+        IncidentStatus.Open,
+        _noon,
+        null,
+        null,
+        null,
+        null,
+        _noon);
 
     private static AlertListEntry Entry(AlertSubject subject) => new(
         new AlertState(

@@ -18,6 +18,10 @@ namespace Veyra.Alerting.Api;
 /// <param name="UpdatedAt">When it was last changed.</param>
 /// <param name="Activity">What it did over the last 14 days.</param>
 /// <param name="SendDigest">Whether an email channel receives the weekly digest.</param>
+/// <param name="Send">One message per incident, or every alert (ADR 0064).</param>
+/// <param name="WaitCriticalMinutes">How long a message about a Critical waits before it is sent.</param>
+/// <param name="WaitWarningMinutes">How long a message about a Warning waits before it is sent.</param>
+/// <param name="RemindHours">How often a Critical incident nobody acknowledged is sent again; 0 for never.</param>
 public sealed record ChannelResponse(
     Guid Id,
     string Name,
@@ -31,4 +35,8 @@ public sealed record ChannelResponse(
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
     ChannelActivityResponse Activity,
-    bool SendDigest);
+    bool SendDigest,
+    ChannelSendMode Send,
+    int WaitCriticalMinutes,
+    int WaitWarningMinutes,
+    int RemindHours);

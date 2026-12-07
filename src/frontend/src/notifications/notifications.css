@@ -530,6 +530,109 @@
   background: var(--panel);
 }
 
+/* ---- How a channel is told (ADR 0064) ---- */
+
+.mode-line {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.field-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.send-modes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 8px;
+}
+
+.send-modes label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.send-modes label.on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.field .send-modes input[type="radio"] {
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  margin: 2px 0 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+
+.send-modes b {
+  display: block;
+  font-weight: 600;
+}
+
+.send-modes small {
+  display: block;
+  margin-top: 2px;
+}
+
+.send-modes label:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.wait-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border-radius: calc(var(--radius-control) + 2px);
+  background: var(--chip);
+}
+
+.wait-choices label {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  min-width: 52px;
+  min-height: 32px;
+  padding: 0 8px;
+  border-radius: min(8px, var(--radius-control));
+  color: var(--muted);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.wait-choices label.on {
+  background: var(--panel);
+  color: var(--fg);
+  box-shadow: 0 2px 8px rgba(14, 36, 64, 0.1);
+}
+
+.field .wait-choices input[type="radio"] {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.wait-choices label:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
 /* ---- Phone ---- */
 
 @media (max-width: 767px) {

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
+using Veyra.Alerting.Ignores;
 using Veyra.Alerting.Incidents;
 using Veyra.Core.Alerts;
 using Veyra.Core.Security;
@@ -12,8 +13,8 @@ namespace Veyra.Alerting.Api;
 
 /// <summary>
 /// Serves the incidents (ADR 0026): the list for the Incidents screen, one incident for its screen and the links in
-/// notifications, and acknowledging one. What surrounds an incident is served by the Query module at
-/// <c>/api/v1/incidents/{id}/context</c>.
+/// notifications, acknowledging one, and ignoring what one is about for a while (ADR 0064). What surrounds an
+/// incident is served by the Query module at <c>/api/v1/incidents/{id}/context</c>.
 /// </summary>
 [ApiController]
 [Route("api/v1/incidents")]
@@ -24,9 +25,11 @@ public sealed class IncidentsController : ControllerBase
     private const int _defaultDays = 30;
     private const int _defaultLimit = 50;
     private const int _maxLimit = 200;
+    private const int _maxIgnoreHours = 168;
 
     private readonly IncidentStore _incidents;
     private readonly IncidentDetailsBuilder _details;
+    private readonly AlertIgnores _ignores;
     private readonly IOptionsMonitor<AlertingOptions> _options;
     private readonly TimeProvider _clock;
     private readonly ICallerAccess _access;
@@ -34,18 +37,21 @@ public sealed class IncidentsController : ControllerBase
     /// <summary>Creates the controller. The Alerting module builds it, so its services can stay internal.</summary>
     /// <param name="incidents">Lists and changes the incidents.</param>
     /// <param name="details">Builds the items and the details.</param>
+    /// <param name="ignores">Ignores the lines of an incident's open alerts.</param>
     /// <param name="options">The Alerting settings with the length of the history.</param>
     /// <param name="clock">The clock that decides what now is.</param>
     /// <param name="access">The person's access, whose environments every answer keeps to (ADR 0047).</param>
     internal IncidentsController(
         IncidentStore incidents,
         IncidentDetailsBuilder details,
+        AlertIgnores ignores,
         IOptionsMonitor<AlertingOptions> options,
         TimeProvider clock,
         ICallerAccess access)
     {
         _incidents = incidents;
         _details = details;
+        _ignores = ignores;
         _options = options;
         _clock = clock;
         _access = access;
@@ -214,6 +220,82 @@ public sealed class IncidentsController : ControllerBase
         return incident is null
             ? NotFound()
             : Ok(await _details.ItemAsync(incident, _access.Current.Scope, cancellationToken));
+    }
+
+    /// <summary>
+    /// Ignores what the incident is about for a while (ADR 0064): the line of each of its open alerts that the person
+    /// sees, its rule on its target and part, through the same ignores as the alert screen (ADR 0031). The alerts end
+    /// at once, as ignored, so the incident goes quiet and resolves when its quiet period passes.
+    /// </summary>
+    /// <param name="id">The incident's ID.</param>
+    /// <param name="request">How many hours, from 1 to 168.</param>
+    /// <param name="cancellationToken">Cancels the writes when the client goes away.</param>
+    /// <returns>The incident as it is now.</returns>
+    /// <response code="200">The incident, its open alerts ignored.</response>
+    /// <response code="400">The hours are missing or not from 1 to 168.</response>
+    /// <response code="403">The signed-in person is not an Editor or Admin.</response>
+    /// <response code="404">No incident has this ID.</response>
+    /// <response code="409">The incident is resolved.</response>
+    [HttpPost("{id:guid}/ignore")]
+    [Authorize(Policy = AreaPolicies.AlertsEdit)]
+    [ProducesResponseType<IncidentItemResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> IgnoreAsync(
+        Guid id,
+        [FromBody] IncidentIgnoreRequest request,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        if (request.Hours is not { } hours || hours < 1 || hours > _maxIgnoreHours)
+        {
+            throw new AlertingValidationException($"Ignore an incident for 1 to {_maxIgnoreHours} hours.");
+        }
+
+        if (!await SeesAsync(id, cancellationToken)
+            || await ((IIncidentReader)_incidents).GetAsync(id, cancellationToken) is not { } read)
+        {
+            return NotFound();
+        }
+
+        if (read.ResolvedAt is not null)
+        {
+            throw new AlertingConflictException($"{read.Key} is resolved: there is nothing open to ignore.");
+        }
+
+        var scope = _access.Current.Scope;
+        var now = _clock.GetUtcNow();
+        var (userId, by) = Actor();
+
+        // One ignore per line: two alerts of one rule on one disk are one line.
+        var lines = read.Alerts
+            .Where(alert => alert.ResolvedAt is null)
+            .Where(alert => scope.SeesBlock(alert.Subject.Kind, alert.Environment, alert.Subject.Name))
+            .Select(alert => (alert.Rule, alert.Subject.Kind, alert.Subject.Name, alert.Subject.Part))
+            .Distinct();
+
+        foreach (var (rule, kind, name, part) in lines)
+        {
+            await _ignores.IgnoreAsync(
+                new AlertIgnore(
+                    Guid.CreateVersion7(now),
+                    rule,
+                    kind,
+                    name,
+                    string.IsNullOrEmpty(part) ? null : part,
+                    now.AddHours(hours),
+                    now,
+                    userId,
+                    by),
+                cancellationToken);
+        }
+
+        return await _incidents.FindAsync(id, cancellationToken) is { } incident
+            ? Ok(await _details.ItemAsync(incident, scope, cancellationToken))
+            : NotFound();
     }
 
     // An incident outside the person's environments, or with no alert about a block they see, is not found, as one

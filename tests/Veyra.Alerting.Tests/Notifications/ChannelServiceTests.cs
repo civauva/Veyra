@@ -177,6 +177,69 @@ public sealed class ChannelServiceTests(PostgresFixture postgres) : IDisposable
         Assert.Null(activity.LastAttemptAt);
     }
 
+    [Fact]
+    public async Task CreateAsync_SendingLeftOut_IsOneMessagePerIncidentAfterTheDefaultWaitsWithReminders()
+    {
+        await using var database = await AlertingDatabase.CreateAsync(postgres);
+
+        var channel = await Service(database).CreateAsync(Webhook(), CancellationToken.None);
+
+        var stored = await new ChannelStore(database).GetAsync(channel.Id, default);
+        Assert.Equal(
+            (ChannelSendMode.Incident, 2, 5, 4),
+            (stored!.Send, stored.WaitCriticalMinutes, stored.WaitWarningMinutes, stored.RemindHours));
+    }
+
+    [Fact]
+    public async Task UpdateAsync_EveryAlertWithWaits_KeepsTheChoice()
+    {
+        await using var database = await AlertingDatabase.CreateAsync(postgres);
+        var service = Service(database);
+        var channel = await service.CreateAsync(Webhook(), CancellationToken.None);
+        var input = Webhook() with
+        {
+            Send = ChannelSendMode.Alert,
+            WaitCriticalMinutes = 0,
+            WaitWarningMinutes = 15,
+            RemindHours = 0,
+        };
+
+        await service.UpdateAsync(channel.Id, input, CancellationToken.None);
+
+        var stored = await new ChannelStore(database).GetAsync(channel.Id, default);
+        Assert.Equal(
+            (ChannelSendMode.Alert, 0, 15, 0),
+            (stored!.Send, stored.WaitCriticalMinutes, stored.WaitWarningMinutes, stored.RemindHours));
+    }
+
+    [Theory]
+    [InlineData(3, 1, 5, 4, "Send is incident")]
+    [InlineData(1, 3, 5, 4, "before sending a Critical")]
+    [InlineData(1, 2, 10, 4, "before sending a Warning")]
+    [InlineData(1, 2, 5, 2, "Remind never")]
+    [InlineData(2, 2, 5, 4, "Set remind to 0")]
+    public async Task CreateAsync_SendingNotOfferedOnTheScreen_IsRefused(
+        int send,
+        int waitCritical,
+        int waitWarning,
+        int remind,
+        string expected)
+    {
+        await using var database = await AlertingDatabase.CreateAsync(postgres);
+        var input = Webhook() with
+        {
+            Send = (ChannelSendMode)send,
+            WaitCriticalMinutes = waitCritical,
+            WaitWarningMinutes = waitWarning,
+            RemindHours = remind,
+        };
+
+        var thrown = await Assert.ThrowsAsync<AlertingValidationException>(
+            () => Service(database).CreateAsync(input, CancellationToken.None));
+
+        Assert.Contains(expected, thrown.Message, StringComparison.Ordinal);
+    }
+
     public void Dispose() => _webhooks.Dispose();
 
     private static ChannelInput Webhook() => new(

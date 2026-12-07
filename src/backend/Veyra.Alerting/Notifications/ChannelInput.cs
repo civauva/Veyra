@@ -12,6 +12,20 @@ namespace Veyra.Alerting.Notifications;
 /// </param>
 /// <param name="EmailRecipients">For email: the addresses, at most 20.</param>
 /// <param name="SendDigest">Whether an email channel receives the weekly digest (ADR 0037).</param>
+/// <param name="Send">
+/// One message per incident, or every alert (ADR 0064). Per incident when left out, as for a new channel, so clients
+/// written before ADR 0064 keep working.
+/// </param>
+/// <param name="WaitCriticalMinutes">
+/// How long a message about a Critical waits before it is sent: 0, 2, 5, or 15 minutes. Defaults to 2.
+/// </param>
+/// <param name="WaitWarningMinutes">
+/// How long a message about a Warning waits before it is sent: 0, 2, 5, or 15 minutes. Defaults to 5.
+/// </param>
+/// <param name="RemindHours">
+/// How often a Critical incident nobody acknowledged is sent again: 0 for never, 1, 4, 12, or 24 hours. Defaults to
+/// 4. Must be 0 for a channel told of every alert, which hears of alerts, not incidents.
+/// </param>
 public sealed record ChannelInput(
     string Name,
     ChannelKind Kind,
@@ -21,4 +35,8 @@ public sealed record ChannelInput(
     bool SendResolved,
     string? WebhookUrl,
     IReadOnlyList<string>? EmailRecipients,
-    bool SendDigest = false);
+    bool SendDigest = false,
+    ChannelSendMode Send = ChannelSendMode.Incident,
+    int WaitCriticalMinutes = 2,
+    int WaitWarningMinutes = 5,
+    int RemindHours = 4);

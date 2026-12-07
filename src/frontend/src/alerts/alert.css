@@ -354,6 +354,12 @@
   border-color: var(--fc-red);
 }
 
+/* A message not sent because nothing needed it (ADR 0064): neutral and dashed, never red like a failure. */
+.timeline-row.delivery.skip .timeline-dot {
+  border-style: dashed;
+  border-color: var(--muted);
+}
+
 .timeline-row b {
   font-weight: 600;
 }
@@ -380,6 +386,12 @@
 
 .tag.bad {
   background: color-mix(in srgb, var(--fc-red) 22%, transparent);
+}
+
+.tag.skip {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-weight: 500;
 }
 
 /* ---- Disk and latency charts (VEY-21) ---- */

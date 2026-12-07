@@ -372,7 +372,7 @@ internal sealed class AlertDetailsBuilder(
 
     /// <summary>A delivery as the alert's and the incident's timelines show it.</summary>
     /// <param name="delivery">The stored delivery.</param>
-    /// <returns>The answer, with the next try only while one is due.</returns>
+    /// <returns>The answer, with the next try only while one is due, or the due time of a skipped message.</returns>
     public static DeliveryResponse Delivery(Delivery delivery) => new(
         delivery.ChannelId,
         delivery.ChannelName,
@@ -382,6 +382,8 @@ internal sealed class AlertDetailsBuilder(
         delivery.LastAttemptAt,
         delivery.LastStatus,
         delivery.LastError,
-        delivery.State == DeliveryState.Pending ? delivery.NextAttemptAt : null,
-        delivery.SentAt);
+        delivery.State is DeliveryState.Pending or DeliveryState.Skipped ? delivery.NextAttemptAt : null,
+        delivery.SentAt,
+        delivery.Notice,
+        delivery.SkipReason);
 }

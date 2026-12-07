@@ -1,5 +1,6 @@
 import type {
   AlertBlock,
+  AlertDelivery,
   HomeAlert,
   AlertListItem,
   IncidentContext,
@@ -40,6 +41,8 @@ export const openIncident: IncidentItem = {
   acknowledgedAt: null,
   acknowledgedBy: null,
   resolvedAt: null,
+  quietSince: null,
+  resolvesAt: null,
   alertCount: 2,
   blocks: [worker, database],
 };
@@ -103,6 +106,30 @@ const alerts: AlertListItem[] = [
   },
 ];
 
+/**
+ * A message of an incident to a channel set to per incident (ADR 0064).
+ *
+ * @param message - What differs from a sent opened email to On-call.
+ * @returns The message.
+ */
+export function incidentMessage(message: Partial<AlertDelivery>): AlertDelivery {
+  return {
+    channelId: "c2",
+    channelName: "On-call",
+    channelKind: "Email",
+    state: "Sent",
+    attempts: 1,
+    lastAttemptAt: null,
+    lastStatus: null,
+    lastError: null,
+    nextAttemptAt: null,
+    sentAt: null,
+    skipReason: null,
+    notice: "Opened",
+    ...message,
+  };
+}
+
 /** INC-42 with its alerts, figures, and timeline. */
 export const incidentDetails: IncidentDetails = {
   incident: openIncident,
@@ -135,6 +162,8 @@ export const incidentDetails: IncidentDetails = {
           lastError: null,
           nextAttemptAt: null,
           sentAt: "2026-11-26T14:32:09.000Z",
+          skipReason: null,
+          notice: null,
         },
       ],
     },
@@ -151,6 +180,96 @@ export const incidentDetails: IncidentDetails = {
     },
   ],
   runbooks: [{ rule: "error-rate", url: "https://wiki.example.com/runbooks/error-rate" }],
+  // On-call waits 2 minutes before a Critical (ADR 0064).
+  messages: [incidentMessage({ lastAttemptAt: "2026-11-26T14:34:09.000Z", sentAt: "2026-11-26T14:34:09.000Z" })],
+};
+
+/**
+ * INC-43, quiet (ADR 0064): pg-01's disk crossed the warning line for four minutes and fell back, so the incident waits
+ * five minutes to resolve. On-call waits five minutes before a warning, so its message was skipped; the ops webhook
+ * sends at once.
+ */
+export const quietIncident: IncidentItem = {
+  ...openIncident,
+  id: "inc-43",
+  number: 43,
+  key: "INC-43",
+  title: "pg-01 disk 91% used",
+  severity: "Warning",
+  openedAt: "2026-11-26T10:38:00.000Z",
+  quietSince: "2026-11-26T10:42:00.000Z",
+  resolvesAt: "2026-11-26T10:47:00.000Z",
+  alertCount: 1,
+  blocks: [database],
+};
+
+/** INC-43 with its one resolved alert and its messages. */
+export const quietDetails: IncidentDetails = {
+  incident: quietIncident,
+  alerts: [
+    {
+      ...(alerts[1] as AlertListItem),
+      id: "alert-3",
+      rule: "disk-space",
+      severity: "Warning",
+      worst: "Warning",
+      value: 0.88,
+      peak: 0.91,
+      threshold: 0.9,
+      openedAt: "2026-11-26T10:38:00.000Z",
+      updatedAt: "2026-11-26T10:42:00.000Z",
+      resolvedAt: "2026-11-26T10:42:00.000Z",
+      incidentId: "inc-43",
+      incidentKey: "INC-43",
+    },
+  ],
+  figures: {
+    firstDetectedAt: "2026-11-26T10:38:00.000Z",
+    durationSeconds: 4 * 60,
+    affectedBlocks: 1,
+    leading: { alertId: "alert-3", rule: "disk-space", value: 0.88, threshold: 0.9, peak: 0.91, peakAt: null },
+  },
+  timeline: [
+    {
+      at: "2026-11-26T10:38:00.000Z",
+      kind: "opened",
+      alertId: "alert-3",
+      rule: "disk-space",
+      block: database,
+      severity: "Warning",
+      value: 0.91,
+      actor: null,
+      deliveries: [],
+    },
+    {
+      at: "2026-11-26T10:42:00.000Z",
+      kind: "resolved",
+      alertId: "alert-3",
+      rule: "disk-space",
+      block: database,
+      severity: "Warning",
+      value: 0.88,
+      actor: null,
+      deliveries: [],
+    },
+  ],
+  runbooks: [],
+  messages: [
+    incidentMessage({
+      channelId: "c5",
+      channelName: "#ops-incidents",
+      channelKind: "Webhook",
+      lastAttemptAt: "2026-11-26T10:38:01.000Z",
+      lastStatus: 200,
+      sentAt: "2026-11-26T10:38:01.000Z",
+    }),
+    incidentMessage({
+      state: "Skipped",
+      attempts: 0,
+      nextAttemptAt: "2026-11-26T10:43:00.000Z",
+      skipReason: "resolved within the wait",
+    }),
+  ],
 };
 
 /** What surrounds INC-42. */
@@ -287,6 +406,32 @@ export const incidentSummary: IncidentSummary = {
       via: "calls",
       dependedOnBy: 0,
       opens: true,
+    },
+  ],
+};
+
+/** INC-43's row and strip: open, but its one alert ended, so its thing is healthy while it waits to resolve. */
+export const quietSummary: IncidentSummary = {
+  ...incidentSummary,
+  id: "inc-43",
+  key: "INC-43",
+  title: quietIncident.title,
+  health: "Ok",
+  openedAt: quietIncident.openedAt,
+  criticals: 0,
+  warnings: 0,
+  causeReason: "first-alert",
+  things: [
+    {
+      ...(incidentSummary.things[0] as IncidentThing),
+      area: "storage",
+      health: "Ok",
+      alertId: "alert-3",
+      rule: "disk-space",
+      value: 0.88,
+      threshold: 0.9,
+      openedAt: quietIncident.openedAt,
+      dependedOnBy: 0,
     },
   ],
 };
@@ -474,6 +619,7 @@ export const checkoutDetails: IncidentDetails = {
     },
   ],
   runbooks: [{ rule: "db-blocking", url: "https://wiki.example.com/runbooks/blocking" }],
+  messages: [incidentMessage({ lastAttemptAt: "2026-11-07T07:14:00.000Z", sentAt: "2026-11-07T07:14:00.000Z" })],
 };
 
 /** A line rising at 07:12, from a quiet level to a high one. */

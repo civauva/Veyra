@@ -50,6 +50,9 @@ import {
   incidentDetails,
   incidentSummary,
   openIncident,
+  quietDetails,
+  quietIncident,
+  quietSummary,
   resolvedIncident,
 } from "../src/incidents/testIncidents";
 import {
@@ -90,6 +93,7 @@ import {
   serviceMetrics,
 } from "../src/metrics/testMetrics";
 import { channels, emailServer } from "../src/notifications/testChannels";
+import type { ChannelInput, NotificationChannel } from "../src/api/types";
 import { overview as overviewAnswer, overviewLayout } from "../src/overview/testOverview";
 import { cartIssue, pspIssue, pspIssueDetails } from "../src/issues/testIssues";
 import { deadlockInsight, deadlockLine } from "../src/logs/testLines";
@@ -937,6 +941,22 @@ export async function answerApi(
   const incident = { value: openIncident };
   // INC-51, the slow checkout of the walkthrough (ADR 0058), answered by its ID and acknowledged apart.
   const checkout = { value: checkoutIncident };
+  // INC-43, quiet while it waits to resolve (ADR 0064), answered by its ID and acknowledged or ignored apart.
+  const quiet = { value: quietIncident };
+  // The channels as the test adds and changes them (ADR 0064): kept in memory, as the server would.
+  const channelList: NotificationChannel[] = structuredClone(channels);
+  /** A channel as the server stores what was entered; the URL is kept back and only its start shown. */
+  const storedChannel = (id: string, input: ChannelInput, before?: NotificationChannel): NotificationChannel => ({
+    ...(before ?? { ...(channels[0] as NotificationChannel), createdAt: new Date().toISOString() }),
+    ...input,
+    id,
+    webhookUrlHint: input.webhookUrl ? `${input.webhookUrl.slice(0, 30)}…` : (before?.webhookUrlHint ?? null),
+    updatedAt: new Date().toISOString(),
+    activity: before?.activity ?? { ...(channels[3] as NotificationChannel).activity },
+  });
+  /** The incident an address under `/api/v1/incidents/{id}` is about, as the test has changed it. */
+  const heldOf = (pathname: string) =>
+    pathname.includes("/inc-51") ? checkout : pathname.includes("/inc-43") ? quiet : incident;
   const look = { chosen: (options.look ?? null) as string | null, default: "console", mayChoose: true };
   // Hide empty panels or show them all, as the test changes it (ADR 0054).
   const panels = { showEmpty: options.showEmptyPanels ?? false };
@@ -1437,7 +1457,14 @@ export async function answerApi(
       case "/api/v1/metrics/chart":
         return route.fulfill({ json: durationChart });
       case "/api/v1/notification-channels":
-        return route.fulfill({ json: { emailServer, channels } });
+        if (request.method() === "POST") {
+          const created = storedChannel(`c${channelList.length + 1}`, request.postDataJSON() as ChannelInput);
+          channelList.push(created);
+
+          return route.fulfill({ status: 201, json: created });
+        }
+
+        return route.fulfill({ json: { emailServer, channels: channelList } });
       case "/api/v1/settings":
         return route.fulfill({ json: settingsPage });
       case "/api/v1/settings/listing":
@@ -1785,14 +1812,38 @@ export async function answerApi(
         if (url.pathname === "/api/v1/incidents") {
           // The server filters by state and orders open ones first (ADR 0026).
           const state = url.searchParams.get("state") ?? "all";
+          // INC-43 is answered by its ID only, so the lists the other specs count stay as they were.
           const items = [incident.value, resolvedIncident].filter((one) => state === "all" || one.state === state);
 
           return route.fulfill({ json: { items, next: null } });
         }
 
+        if (url.pathname.startsWith("/api/v1/incidents/") && url.pathname.endsWith("/ignore")) {
+          // Editors and Admins ignore an incident's open alerts for an hour (ADR 0064); it goes quiet, as the server's
+          // rule run would leave it.
+          const held = heldOf(url.pathname);
+
+          if (me.role === "Viewer") {
+            return route.fulfill({ status: 403, json: { title: "Only Editors and Admins ignore alerts." } });
+          }
+
+          if (held.value.state === "resolved") {
+            return route.fulfill({ status: 409, json: { title: "The incident is already resolved." } });
+          }
+
+          const now = Date.now();
+          held.value = {
+            ...held.value,
+            quietSince: new Date(now).toISOString(),
+            resolvesAt: new Date(now + 5 * 60_000).toISOString(),
+          };
+
+          return route.fulfill({ json: held.value });
+        }
+
         if (url.pathname.endsWith("/acknowledge")) {
           const acknowledged = request.method() === "POST";
-          const held = url.pathname.includes("/inc-51/") ? checkout : incident;
+          const held = heldOf(url.pathname);
           held.value = {
             ...held.value,
             state: acknowledged ? "acknowledged" : "open",
@@ -1804,8 +1855,12 @@ export async function answerApi(
         }
 
         if (url.pathname.startsWith("/api/v1/incidents/") && url.pathname.endsWith("/summary")) {
-          const held = url.pathname.includes("/inc-51/") ? checkout.value : incident.value;
-          const summary = url.pathname.includes("/inc-51/") ? checkoutSummary : incidentSummary;
+          const held = heldOf(url.pathname).value;
+          const summary = url.pathname.includes("/inc-51/")
+            ? checkoutSummary
+            : url.pathname.includes("/inc-43/")
+              ? quietSummary
+              : incidentSummary;
 
           return route.fulfill({
             json: {
@@ -1834,11 +1889,22 @@ export async function answerApi(
         }
 
         if (url.pathname.endsWith("/context")) {
+          if (url.pathname.includes("/inc-43/")) {
+            // INC-43's disk had no other signal around it.
+            return route.fulfill({
+              json: { ...incidentContext, timeline: [], charts: [], executionPath: null, exception: null },
+            });
+          }
+
           return route.fulfill({ json: url.pathname.includes("/inc-51/") ? checkoutContext : incidentContext });
         }
 
         if (url.pathname === "/api/v1/incidents/inc-51") {
           return route.fulfill({ json: { ...checkoutDetails, incident: checkout.value } });
+        }
+
+        if (url.pathname === "/api/v1/incidents/inc-43") {
+          return route.fulfill({ json: { ...quietDetails, incident: quiet.value } });
         }
 
         if (url.pathname.startsWith("/api/v1/incidents/")) {
@@ -1971,6 +2037,19 @@ export async function answerApi(
 
         if (url.pathname.endsWith("/test")) {
           return route.fulfill({ json: { succeeded: true, status: 204, error: null } });
+        }
+
+        if (url.pathname.startsWith("/api/v1/notification-channels/") && request.method() === "PUT") {
+          const id = url.pathname.slice("/api/v1/notification-channels/".length);
+          const at = channelList.findIndex((one) => one.id === id);
+
+          if (at < 0) {
+            return route.fulfill({ status: 404, json: { title: "No such channel" } });
+          }
+
+          channelList[at] = storedChannel(id, request.postDataJSON() as ChannelInput, channelList[at]);
+
+          return route.fulfill({ json: channelList[at] });
         }
 
         return route.fulfill({ status: 404, json: { title: "Not found" } });

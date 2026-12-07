@@ -8,6 +8,20 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+### Changed
+
+- **Fewer alert messages.** A channel can hear one message per incident instead of one per alert: alerts that join it
+  later send nothing until it gets worse, and a message waits 2 minutes for a critical and 5 for a warning, so a blip
+  that ends sooner sends nothing. Email channels switch to this on their own; webhooks keep every alert until an Admin
+  switches them. Each channel's waits are set on the Notifications screen.
+- An incident resolves once it has been quiet for 5 minutes after its last alert, so an alert that comes back sooner
+  continues the same incident instead of opening a new one.
+- A critical incident nobody acknowledged is sent again every 4 hours by default, and acknowledging it tells the
+  channels who took it and stops the reminders. Messages link to **Acknowledge** and **Ignore 1 hour**, which ask to
+  confirm in Veyra, and an incident's emails are one thread.
+- Webhooks set to one message per incident receive incident documents (`incident.opened`, `incident.worsened`,
+  `incident.reminder`, `incident.acknowledged`, `incident.resolved`).
+
 ## [0.6.2] - 2026-12-07
 
 Alerts say how urgent they are, log queries read like Seq's and stay fast, and an opened log line explains itself.

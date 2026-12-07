@@ -2642,6 +2642,9 @@ alerts; see [`docs/architecture/alerting.md`](../architecture/alerting.md#incide
   its summary never name a block the person does not see.
 - `blocks` are the blocks its alerts are about, in the alert list's shape, each once, in the order their alerts joined.
   They are whole blocks: two disks of a host are one block, and `part` is set only for a container, to its host.
+- `quietSince` and `resolvesAt` are set while the incident is quiet: its last alert ended and it resolves at
+  `resolvesAt` unless a related alert opens first (ADR 0064). Both are null otherwise, and for a person whose visible
+  alerts have all ended, for whom the incident is resolved.
 - An unknown state, a limit or a number of days out of range, and a cursor Veyra did not make answer `400`.
 
 ## One incident: `GET /api/v1/incidents/{id}`
@@ -2661,7 +2664,11 @@ all deleted after `Veyra:Alerting:HistoryDays`, answer `404`.
                  "severity": "Warning", "value": 0.92, "actor": null, "deliveries": [] },
                { "at": "2026-11-26T11:44:00Z", "kind": "acknowledged", "alertId": null, "rule": null,
                  "block": null, "severity": null, "value": null, "actor": "Ana", "deliveries": [] }],
-  "runbooks": [{ "rule": "disk-space", "url": "https://wiki.example.com/runbooks/disk" }]
+  "runbooks": [{ "rule": "disk-space", "url": "https://wiki.example.com/runbooks/disk" }],
+  "messages": [{ "channelId": "…", "channelName": "ops mail", "channelKind": "Email", "notice": "Opened",
+                 "state": "Skipped", "attempts": 0, "lastAttemptAt": null, "lastStatus": null, "lastError": null,
+                 "nextAttemptAt": "2026-11-26T11:45:00Z", "sentAt": null,
+                 "skipReason": "resolved within the wait" }]
 }
 ```
 
@@ -2673,6 +2680,11 @@ all deleted after `Veyra:Alerting:HistoryDays`, answer `404`.
   did it in `actor`.
 - `runbooks` lists only the rules of the incident that have a link set on the Settings screen
   (`Veyra:Alerting:Runbooks:{rule}`); a rule without one shows Veyra's own guidance.
+- `messages` are the incident's own messages to channels set to one message per incident (ADR 0064), oldest first:
+  `notice` is `Opened`, `Worsened`, `Reminder`, `Acknowledged`, or `Resolved`. `state` is `Pending`, `Sent`,
+  `Failed`, or `Skipped`; `nextAttemptAt` is when a pending message is due, or when a skipped one was, and
+  `skipReason` says why a skipped one was not sent: `resolved within the wait`, `resolved`, or `acknowledged`. The
+  `deliveries` of an alert's moments have the same shape, with `notice` null.
 
 ## Acknowledging: `POST` and `DELETE /api/v1/incidents/{id}/acknowledge`
 
@@ -2680,8 +2692,16 @@ Editors and Admins (ADR 0008), with the antiforgery header. `POST` records that 
 incident: the state becomes `acknowledged`, with `acknowledgedAt` and `acknowledgedBy` (their display name), and the
 timeline gets an `acknowledged` moment. `DELETE` takes it back: the state is `open` again and the timeline gets an
 `unacknowledged` moment. Both answer `200` with the incident as the list shows it; doing what is already done changes
-nothing. A resolved incident answers `409`, an unknown one `404`, a Viewer `403`. Acknowledging does not stop
-notifications.
+nothing. A resolved incident answers `409`, an unknown one `404`, a Viewer `403`. Acknowledging tells the channels
+that were told of the incident who took it, and stops its reminders (ADR 0064).
+
+## Ignoring an incident for a while: `POST /api/v1/incidents/{id}/ignore`
+
+Editors and Admins, with the antiforgery header. Takes `{ "hours": 1 }`, 1 to 168, and ignores each open alert of the
+incident that the person sees on its line (its rule, target, and part) for that long (ADR 0031). The alerts end as
+Ignored and the incident becomes quiet. Answers `200` with the incident as the list shows it. Missing or out-of-range
+hours answer `400`, a Viewer `403`, an unknown incident or one the person does not see `404`, a resolved one `409`.
+A message's **Ignore 1 hour** link opens `/incidents/{id}?act=ignore`, where the page asks before it calls this.
 
 ## What surrounds an incident: `GET /api/v1/incidents/{id}/context`
 
@@ -2892,7 +2912,11 @@ A channel, as `POST` and `PUT` take it and as the test endpoint takes it:
   "sendResolved": true,
   "webhookUrl": "https://hooks.slack.com/services/…",
   "emailRecipients": null,
-  "sendDigest": false
+  "sendDigest": false,
+  "send": "Incident",
+  "waitCriticalMinutes": 2,
+  "waitWarningMinutes": 5,
+  "remindHours": 4
 }
 ```
 
@@ -2911,6 +2935,11 @@ A channel, as `POST` and `PUT` take it and as the test endpoint takes it:
   `POST …/test?id={id}` tests changes to a stored channel; a webhook without `webhookUrl` uses the stored URL.
 - `sendDigest` makes an email channel receive the weekly digest (ADR 0037); `true` on a webhook answers `400`. It may
   be left out, which means `false`.
+- `send` is `Incident` (one message per incident) or `Alert` (every alert, as before ADR 0064).
+  `waitCriticalMinutes` and `waitWarningMinutes` are 0, 2, 5, or 15: how long a message waits before it is sent.
+  `remindHours` is 0 (never), 1, 4, 12, or 24, and must be 0 for `Alert`. Left out, they are `Incident`, 2, 5, and
+  4; any other value answers `400`. Each day of `activity` also counts `skipped` messages, and `activity.skipped`
+  adds them up.
 
 ### The weekly digest's preview: `GET /api/v1/digest/preview`
 

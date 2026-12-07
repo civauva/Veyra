@@ -21,10 +21,10 @@ namespace Veyra.Alerting.Incidents;
 /// <param name="alerts">The alerts, for the alerts of an incident.</param>
 internal sealed class IncidentStore(NpgsqlDataSource dataSource, AlertStore alerts) : IIncidentReader
 {
-    // ReadIncident reads them in this order.
-    private const string _columns =
+    /// <summary>The columns of an incident, in the order <see cref="ReadIncident"/> reads them.</summary>
+    public const string Columns =
         "id, number, environment, title, severity, state, opened_at, acknowledged_at, acknowledged_by_id, "
-        + "acknowledged_by_name, resolved_at, updated_at";
+        + "acknowledged_by_name, resolved_at, updated_at, quiet_since, first_title";
 
     // Grouping reads the open incidents and then joins or opens one; two runs doing it at once could each open an
     // incident for related alerts. This lock, held to the end of the transaction, lets them take turns.
@@ -32,13 +32,15 @@ internal sealed class IncidentStore(NpgsqlDataSource dataSource, AlertStore aler
 
     /// <summary>
     /// Puts a newly opened alert into an incident, in the alert's own transaction: an open incident of its environment
-    /// with an alert on a related block that opened within the window, or a new one.
+    /// with an alert on a related block that opened within the window, a quiet one with a related alert whenever it
+    /// opened (ADR 0064), or a new one. Queues what the per incident channels hear of it.
     /// </summary>
     /// <param name="transaction">The transaction that inserts the alert.</param>
     /// <param name="alert">The alert, already inserted.</param>
     /// <param name="title">The alert's headline, as notifications word it.</param>
     /// <param name="links">Which blocks run on which hosts.</param>
     /// <param name="window">How long before the alert a related alert may have opened.</param>
+    /// <param name="quiet">How long a quiet incident waits before it resolves, taking related alerts meanwhile.</param>
     /// <param name="cancellationToken">Cancels the writes.</param>
     /// <returns>The incident the alert is in now.</returns>
     public static async Task<Guid> JoinAsync(
@@ -47,6 +49,7 @@ internal sealed class IncidentStore(NpgsqlDataSource dataSource, AlertStore aler
         string title,
         IReadOnlyList<BlockLink> links,
         TimeSpan window,
+        TimeSpan quiet,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(transaction);
@@ -54,24 +57,22 @@ internal sealed class IncidentStore(NpgsqlDataSource dataSource, AlertStore aler
 
         var connection = transaction.Connection!;
 
-        await using (var command = new NpgsqlCommand("SELECT pg_advisory_xact_lock($1)", connection, transaction))
-        {
-            command.Parameters.AddWithValue(_groupingLock);
-            await command.ExecuteNonQueryAsync(cancellationToken);
-        }
+        await LockGroupingAsync(transaction, cancellationToken);
 
         var candidates = new List<IncidentCandidate>();
 
-        // The unresolved incidents of an environment are few, and their alerts of the window fewer.
+        // The unresolved incidents of an environment are few, and their alerts of the window fewer. A quiet incident
+        // offers every alert it had, because a related alert joins it whenever that alert opened.
         await using (var command = new NpgsqlCommand(
             """
-            SELECT incident.id, incident.severity, alert.block_kind, alert.block_name, alert.part, alert.opened_at
+            SELECT incident.id, incident.severity, alert.block_kind, alert.block_name, alert.part, alert.opened_at,
+                   incident.quiet_since
             FROM alerting.incident AS incident
             JOIN alerting.incident_alert AS member ON member.incident_id = incident.id
             JOIN alerting.alert AS alert ON alert.id = member.alert_id
             WHERE incident.state <> 'resolved'
               AND incident.environment IS NOT DISTINCT FROM $1
-              AND alert.opened_at >= $2
+              AND (alert.opened_at >= $2 OR incident.quiet_since IS NOT NULL)
               AND alert.id <> $3
             """,
             connection,
@@ -89,42 +90,60 @@ internal sealed class IncidentStore(NpgsqlDataSource dataSource, AlertStore aler
                     reader.GetGuid(0),
                     (AlertSeverity)reader.GetInt16(1),
                     AlertStore.ReadSubject(reader, kind: 2, name: 3, part: 4),
-                    reader.GetFieldValue<DateTimeOffset>(5)));
+                    reader.GetFieldValue<DateTimeOffset>(5),
+                    reader.IsDBNull(6) ? null : reader.GetFieldValue<DateTimeOffset>(6)));
             }
         }
 
-        var incidentId = IncidentGrouping.Choose(alert, candidates, links, window);
+        var incidentId = IncidentGrouping.Choose(alert, candidates, links, window, quiet);
 
         if (incidentId is { } joined)
         {
-            // A worse alert names the incident: its headline is what matters most now.
-            await using var command = new NpgsqlCommand(
+            var before = candidates.First(candidate => candidate.IncidentId == joined).IncidentSeverity;
+
+            // A worse alert names the incident: its headline is what matters most now. An alert that joins a quiet
+            // incident opens it again (ADR 0064).
+            await using (var command = new NpgsqlCommand(
                 """
                 UPDATE alerting.incident
                 SET title = CASE WHEN $2 > severity THEN $3 ELSE title END,
                     severity = greatest(severity, $2),
+                    quiet_since = NULL,
                     updated_at = $4
                 WHERE id = $1
                 """,
                 connection,
-                transaction);
-            command.Parameters.AddWithValue(joined);
-            command.Parameters.AddWithValue((short)alert.Severity);
-            command.Parameters.AddWithValue(title);
-            command.Parameters.AddWithValue(alert.OpenedAt);
-            await command.ExecuteNonQueryAsync(cancellationToken);
-        }
-        else
-        {
-            joined = Guid.CreateVersion7(alert.OpenedAt);
+                transaction))
+            {
+                command.Parameters.AddWithValue(joined);
+                command.Parameters.AddWithValue((short)alert.Severity);
+                command.Parameters.AddWithValue(title);
+                command.Parameters.AddWithValue(alert.OpenedAt);
+                await command.ExecuteNonQueryAsync(cancellationToken);
+            }
 
-            await using var command = new NpgsqlCommand(
-                """
-                INSERT INTO alerting.incident (id, environment, title, severity, state, opened_at, updated_at)
-                VALUES ($1, $2, $3, $4, 'open', $5, $5)
-                """,
-                connection,
-                transaction);
+            await AddMemberAsync(transaction, alert, joined, cancellationToken);
+
+            // An alert at the incident's level or lower is news for nobody: the next message lists it.
+            if (alert.Severity == AlertSeverity.Critical && before < AlertSeverity.Critical)
+            {
+                await IncidentOutbox.BecameCriticalAsync(transaction, joined, alert.OpenedAt, cancellationToken);
+            }
+
+            return joined;
+        }
+
+        joined = Guid.CreateVersion7(alert.OpenedAt);
+
+        await using (var command = new NpgsqlCommand(
+            """
+            INSERT INTO alerting.incident
+                (id, environment, title, first_title, severity, state, opened_at, updated_at)
+            VALUES ($1, $2, $3, $3, $4, 'open', $5, $5)
+            """,
+            connection,
+            transaction))
+        {
             command.Parameters.AddWithValue(joined);
             command.Parameters.AddWithValue(NpgsqlDbType.Text, (object?)alert.Environment ?? DBNull.Value);
             command.Parameters.AddWithValue(title);
@@ -133,21 +152,16 @@ internal sealed class IncidentStore(NpgsqlDataSource dataSource, AlertStore aler
             await command.ExecuteNonQueryAsync(cancellationToken);
         }
 
-        await using (var command = new NpgsqlCommand(
-            "INSERT INTO alerting.incident_alert (alert_id, incident_id, joined_at) VALUES ($1, $2, $3)",
-            connection,
-            transaction))
-        {
-            command.Parameters.AddWithValue(alert.Id);
-            command.Parameters.AddWithValue(joined);
-            command.Parameters.AddWithValue(alert.OpenedAt);
-            await command.ExecuteNonQueryAsync(cancellationToken);
-        }
+        await AddMemberAsync(transaction, alert, joined, cancellationToken);
+        await IncidentOutbox.OpenedAsync(transaction, joined, alert.Severity, alert.OpenedAt, cancellationToken);
 
         return joined;
     }
 
-    /// <summary>Raises the severity of an alert's incident to the alert's, in the alert's own transaction.</summary>
+    /// <summary>
+    /// Raises the severity of an alert's incident to the alert's, in the alert's own transaction. An incident that
+    /// becomes Critical tells the channels that take Critical (ADR 0064).
+    /// </summary>
     /// <param name="transaction">The transaction that changes the alert.</param>
     /// <param name="alertId">The alert.</param>
     /// <param name="severity">The severity the alert has now.</param>
@@ -163,60 +177,74 @@ internal sealed class IncidentStore(NpgsqlDataSource dataSource, AlertStore aler
     {
         ArgumentNullException.ThrowIfNull(transaction);
 
-        await using var command = new NpgsqlCommand(
+        Guid? raised;
+
+        await using (var command = new NpgsqlCommand(
             """
             UPDATE alerting.incident AS incident
             SET severity = $2, updated_at = $3
             FROM alerting.incident_alert AS member
             WHERE member.alert_id = $1 AND incident.id = member.incident_id AND incident.severity < $2
+            RETURNING incident.id
             """,
             transaction.Connection,
-            transaction);
-        command.Parameters.AddWithValue(alertId);
-        command.Parameters.AddWithValue((short)severity);
-        command.Parameters.AddWithValue(at);
+            transaction))
+        {
+            command.Parameters.AddWithValue(alertId);
+            command.Parameters.AddWithValue((short)severity);
+            command.Parameters.AddWithValue(at);
 
-        await command.ExecuteNonQueryAsync(cancellationToken);
+            raised = await command.ExecuteScalarAsync(cancellationToken) as Guid?;
+        }
+
+        if (raised is { } incidentId && severity == AlertSeverity.Critical)
+        {
+            await IncidentOutbox.BecameCriticalAsync(transaction, incidentId, at, cancellationToken);
+        }
     }
 
     /// <summary>
-    /// Resolves an alert's incident when the alert was its last open one, in the transaction that resolves the alert.
+    /// Makes an alert's incident quiet when the alert was its last open one, in the transaction that resolves or
+    /// ignores the alert (ADR 0064). A quiet incident resolves once the quiet period has passed with no related alert;
+    /// with no quiet period it resolves at once, and the channels that heard of it are told.
     /// </summary>
-    /// <param name="transaction">The transaction that resolves the alert.</param>
-    /// <param name="alertId">The alert, already resolved.</param>
-    /// <param name="at">When it resolved.</param>
+    /// <param name="transaction">The transaction that resolves or ignores the alert.</param>
+    /// <param name="alertId">The alert, already ended.</param>
+    /// <param name="at">When it ended.</param>
+    /// <param name="quiet">How long the incident stays quiet before it resolves; zero resolves it now.</param>
     /// <param name="cancellationToken">Cancels the update.</param>
     /// <returns>A task that completes when the incident is up to date.</returns>
-    public static async Task ResolveIfLastAsync(
+    public static async Task QuietIfLastAsync(
         NpgsqlTransaction transaction,
         Guid alertId,
         DateTimeOffset at,
+        TimeSpan quiet,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(transaction);
 
-        await using (var command = new NpgsqlCommand(
-            "SELECT pg_advisory_xact_lock($1)",
-            transaction.Connection,
-            transaction))
-        {
-            command.Parameters.AddWithValue(_groupingLock);
-            await command.ExecuteNonQueryAsync(cancellationToken);
-        }
+        await LockGroupingAsync(transaction, cancellationToken);
+
+        var change = quiet > TimeSpan.Zero
+            ? "quiet_since = $2, updated_at = $2"
+            : "state = 'resolved', resolved_at = $2, updated_at = $2";
+        Guid? ended;
 
         await using (var command = new NpgsqlCommand(
-            """
+            $"""
             UPDATE alerting.incident AS incident
-            SET state = 'resolved', resolved_at = $2, updated_at = $2
+            SET {change}
             FROM alerting.incident_alert AS member
             WHERE member.alert_id = $1
               AND incident.id = member.incident_id
               AND incident.state <> 'resolved'
+              AND incident.quiet_since IS NULL
               AND NOT EXISTS (
                   SELECT 1
                   FROM alerting.incident_alert AS other
                   JOIN alerting.alert AS alert ON alert.id = other.alert_id
                   WHERE other.incident_id = incident.id AND alert.resolved_at IS NULL)
+            RETURNING incident.id
             """,
             transaction.Connection,
             transaction))
@@ -224,8 +252,69 @@ internal sealed class IncidentStore(NpgsqlDataSource dataSource, AlertStore aler
             command.Parameters.AddWithValue(alertId);
             command.Parameters.AddWithValue(at);
 
-            await command.ExecuteNonQueryAsync(cancellationToken);
+            ended = await command.ExecuteScalarAsync(cancellationToken) as Guid?;
         }
+
+        if (ended is { } incidentId && quiet <= TimeSpan.Zero)
+        {
+            await IncidentOutbox.ResolvedAsync(transaction, incidentId, at, cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// Resolves a quiet incident whose quiet period has passed, in the sweep's transaction for it (ADR 0064): it
+    /// resolved when its quiet period ended. Its waiting messages are skipped and the channels that heard of it are
+    /// told.
+    /// </summary>
+    /// <param name="transaction">The sweep's transaction for this incident.</param>
+    /// <param name="incidentId">The incident.</param>
+    /// <param name="now">The current time; an incident quiet for less than the quiet period stays quiet.</param>
+    /// <param name="quiet">How long an incident stays quiet before it resolves.</param>
+    /// <param name="cancellationToken">Cancels the update.</param>
+    /// <returns>
+    /// <see langword="true"/> when it resolved; <see langword="false"/> when an alert joined it meanwhile, or it
+    /// already resolved.
+    /// </returns>
+    public static async Task<bool> ResolveQuietAsync(
+        NpgsqlTransaction transaction,
+        Guid incidentId,
+        DateTimeOffset now,
+        TimeSpan quiet,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(transaction);
+
+        // A related alert that opens takes the grouping lock to join a quiet incident; holding it here means the alert
+        // either joined first and the incident is no longer quiet, or opens a new incident after this.
+        await LockGroupingAsync(transaction, cancellationToken);
+
+        DateTimeOffset resolvedAt;
+
+        await using (var command = new NpgsqlCommand(
+            """
+            UPDATE alerting.incident
+            SET state = 'resolved', resolved_at = quiet_since + $3, updated_at = quiet_since + $3, quiet_since = NULL
+            WHERE id = $1 AND state <> 'resolved' AND quiet_since IS NOT NULL AND quiet_since + $3 <= $2
+            RETURNING resolved_at
+            """,
+            transaction.Connection,
+            transaction))
+        {
+            command.Parameters.AddWithValue(incidentId);
+            command.Parameters.AddWithValue(now);
+            command.Parameters.AddWithValue(quiet);
+
+            if (await command.ExecuteScalarAsync(cancellationToken) is not DateTime resolved)
+            {
+                return false;
+            }
+
+            resolvedAt = new DateTimeOffset(resolved, TimeSpan.Zero);
+        }
+
+        await IncidentOutbox.ResolvedAsync(transaction, incidentId, resolvedAt, cancellationToken);
+
+        return true;
     }
 
     /// <summary>
@@ -255,7 +344,7 @@ internal sealed class IncidentStore(NpgsqlDataSource dataSource, AlertStore aler
     /// <returns>The incident, or <see langword="null"/> when there is none with this ID.</returns>
     public async Task<Incident?> FindAsync(Guid id, CancellationToken cancellationToken)
     {
-        await using var command = dataSource.CreateCommand($"SELECT {_columns} FROM alerting.incident WHERE id = $1");
+        await using var command = dataSource.CreateCommand($"SELECT {Columns} FROM alerting.incident WHERE id = $1");
         command.Parameters.AddWithValue(id);
 
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
@@ -334,7 +423,7 @@ internal sealed class IncidentStore(NpgsqlDataSource dataSource, AlertStore aler
 
         var sql = new StringBuilder(
             $"""
-            SELECT {_columns}
+            SELECT {Columns}
             FROM alerting.incident
             WHERE opened_at < {Parameter(query.To)} AND (resolved_at IS NULL OR resolved_at >= {Parameter(query.From)})
             """);
@@ -403,8 +492,9 @@ internal sealed class IncidentStore(NpgsqlDataSource dataSource, AlertStore aler
     }
 
     /// <summary>
-    /// Records that someone is on an incident (ADR 0026). It does not stop notifications. Acknowledging an
-    /// acknowledged incident changes nothing, so two people pressing the button at once do not fight.
+    /// Records that someone is on an incident (ADR 0026). The channels a message about it went to hear who, and its
+    /// waiting reminders are skipped (ADR 0064). Acknowledging an acknowledged incident changes nothing, so two people
+    /// pressing the button at once do not fight.
     /// </summary>
     /// <param name="id">The incident's ID.</param>
     /// <param name="userId">Who acknowledges it; <see langword="null"/> when the caller has no user ID.</param>
@@ -483,7 +573,7 @@ internal sealed class IncidentStore(NpgsqlDataSource dataSource, AlertStore aler
         Incident current;
 
         await using (var command = new NpgsqlCommand(
-            $"SELECT {_columns} FROM alerting.incident WHERE id = $1 FOR UPDATE",
+            $"SELECT {Columns} FROM alerting.incident WHERE id = $1 FOR UPDATE",
             connection,
             transaction))
         {
@@ -519,7 +609,7 @@ internal sealed class IncidentStore(NpgsqlDataSource dataSource, AlertStore aler
             UPDATE alerting.incident
             SET state = $2, acknowledged_at = $3, acknowledged_by_id = $4, acknowledged_by_name = $5, updated_at = $6
             WHERE id = $1
-            RETURNING {_columns}
+            RETURNING {Columns}
             """,
             connection,
             transaction))
@@ -537,6 +627,11 @@ internal sealed class IncidentStore(NpgsqlDataSource dataSource, AlertStore aler
             await using var reader = await command.ExecuteReaderAsync(cancellationToken);
             await reader.ReadAsync(cancellationToken);
             changed = ReadIncident(reader);
+        }
+
+        if (kind == IncidentEventKind.Acknowledged)
+        {
+            await IncidentOutbox.AcknowledgedAsync(transaction, id, at, cancellationToken);
         }
 
         await using (var command = new NpgsqlCommand(
@@ -561,8 +656,40 @@ internal sealed class IncidentStore(NpgsqlDataSource dataSource, AlertStore aler
         return changed;
     }
 
-    // One row of _columns.
-    private static Incident ReadIncident(NpgsqlDataReader reader) => new(
+    // Grouping reads the open incidents and then joins or opens one, and ending an incident reads its alerts; this
+    // lock, held to the end of the transaction, lets those take turns.
+    private static async Task LockGroupingAsync(NpgsqlTransaction transaction, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            "SELECT pg_advisory_xact_lock($1)",
+            transaction.Connection,
+            transaction);
+        command.Parameters.AddWithValue(_groupingLock);
+
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private static async Task AddMemberAsync(
+        NpgsqlTransaction transaction,
+        AlertState alert,
+        Guid incidentId,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            "INSERT INTO alerting.incident_alert (alert_id, incident_id, joined_at) VALUES ($1, $2, $3)",
+            transaction.Connection,
+            transaction);
+        command.Parameters.AddWithValue(alert.Id);
+        command.Parameters.AddWithValue(incidentId);
+        command.Parameters.AddWithValue(alert.OpenedAt);
+
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    /// <summary>Reads one row of <see cref="Columns"/>.</summary>
+    /// <param name="reader">The row.</param>
+    /// <returns>The incident.</returns>
+    public static Incident ReadIncident(NpgsqlDataReader reader) => new(
         Id: reader.GetGuid(0),
         Number: reader.GetInt64(1),
         Environment: reader.IsDBNull(2) ? null : reader.GetString(2),
@@ -574,5 +701,7 @@ internal sealed class IncidentStore(NpgsqlDataSource dataSource, AlertStore aler
         AcknowledgedById: reader.IsDBNull(8) ? null : reader.GetGuid(8),
         AcknowledgedByName: reader.IsDBNull(9) ? null : reader.GetString(9),
         ResolvedAt: reader.IsDBNull(10) ? null : reader.GetFieldValue<DateTimeOffset>(10),
-        UpdatedAt: reader.GetFieldValue<DateTimeOffset>(11));
+        UpdatedAt: reader.GetFieldValue<DateTimeOffset>(11),
+        QuietSince: reader.IsDBNull(12) ? null : reader.GetFieldValue<DateTimeOffset>(12),
+        FirstTitle: reader.GetString(13));
 }

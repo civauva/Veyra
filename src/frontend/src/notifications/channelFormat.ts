@@ -1,4 +1,11 @@
-import type { ChannelInput, NotificationChannel, SendResult } from "../api/types";
+import type {
+  ChannelInput,
+  ChannelRemindHours,
+  ChannelSendMode,
+  ChannelWaitMinutes,
+  NotificationChannel,
+  SendResult,
+} from "../api/types";
 import { formatClock } from "../logs/format";
 
 /*
@@ -17,16 +24,80 @@ export function channelTarget(channel: NotificationChannel): string {
     : `Email · ${(channel.emailRecipients ?? []).join(", ")}`;
 }
 
+/** The waits a channel may keep before sending a level (ADR 0064). */
+export const waitChoices: readonly ChannelWaitMinutes[] = [0, 2, 5, 15];
+
+/** How often a channel may be reminded of an unacknowledged Critical incident (ADR 0064). */
+export const remindChoices: readonly ChannelRemindHours[] = [0, 1, 4, 12, 24];
+
 /**
- * The summary under a channel's activity bars.
+ * A wait, as its choice is named.
+ *
+ * @param minutes - The wait.
+ * @returns `Now` for none, otherwise for example `5 min`.
+ */
+export function waitWords(minutes: ChannelWaitMinutes): string {
+  return minutes === 0 ? "Now" : `${minutes} min`;
+}
+
+/**
+ * A reminder interval, as its choice is named.
+ *
+ * @param hours - The interval.
+ * @returns `Never` for none, otherwise for example `4 h`.
+ */
+export function remindWords(hours: ChannelRemindHours): string {
+  return hours === 0 ? "Never" : `${hours} h`;
+}
+
+/**
+ * How a channel is told, in one line for its card (ADR 0064): per incident or every alert, the wait of each level it
+ * takes, and, per incident with Critical, its reminders.
  *
  * @param channel - The channel.
- * @returns For example `14 days · 23 sent, 0 failed`.
+ * @returns For example `Per incident · Critical after 2 min · Warning after 5 min · reminds every 4 h`.
+ */
+export function sendSummary(channel: NotificationChannel): string {
+  const after = (minutes: ChannelWaitMinutes) => (minutes === 0 ? "at once" : `after ${minutes} min`);
+  const parts = [channel.send === "Incident" ? "Per incident" : "Every alert"];
+
+  if (channel.sendCritical) {
+    parts.push(`Critical ${after(channel.waitCriticalMinutes)}`);
+  }
+
+  if (channel.sendWarning) {
+    parts.push(`Warning ${after(channel.waitWarningMinutes)}`);
+  }
+
+  // Reminders are about Critical incidents, so a channel set to every alert, or without Critical, has none to name.
+  if (channel.send === "Incident" && channel.sendCritical) {
+    parts.push(channel.remindHours === 0 ? "no reminders" : `reminds every ${channel.remindHours} h`);
+  }
+
+  return parts.join(" · ");
+}
+
+/**
+ * How many messages a channel skipped over its days: not sent because nothing needed them (ADR 0064).
+ *
+ * @param channel - The channel.
+ * @returns The count.
+ */
+export function skippedOf(channel: NotificationChannel): number {
+  return channel.activity.days.reduce((total, day) => total + day.skipped, 0);
+}
+
+/**
+ * The summary under a channel's activity bars. Skipped messages are counted apart, and only when there were any.
+ *
+ * @param channel - The channel.
+ * @returns For example `14 days · 23 sent, 0 failed` or `14 days · 6 sent, 0 failed, 3 skipped`.
  */
 export function activitySummary(channel: NotificationChannel): string {
   const { sent, failed, days } = channel.activity;
+  const skipped = skippedOf(channel);
 
-  return `${days.length} days · ${sent} sent, ${failed} failed`;
+  return `${days.length} days · ${sent} sent, ${failed} failed${skipped > 0 ? `, ${skipped} skipped` : ""}`;
 }
 
 /**
@@ -96,16 +167,51 @@ export function toggledInput(channel: NotificationChannel, enabled: boolean): Ch
     webhookUrl: null,
     emailRecipients: channel.emailRecipients,
     sendDigest: channel.sendDigest,
+    send: channel.send,
+    waitCriticalMinutes: channel.waitCriticalMinutes,
+    waitWarningMinutes: channel.waitWarningMinutes,
+    remindHours: channel.remindHours,
   };
 }
 
 /**
- * The JSON a webhook receives, filled with a sample alert, for the preview beside the form.
+ * The JSON a webhook receives, for the preview beside the form: an incident document for a channel set to per
+ * incident, an alert document for one set to every alert (ADR 0064).
  *
  * @param publicHost - The address Veyra links to, shown in the sample.
+ * @param send - How the channel is told.
  * @returns The JSON, indented.
  */
-export function samplePayload(publicHost: string): string {
+export function samplePayload(publicHost: string, send: ChannelSendMode): string {
+  if (send === "Incident") {
+    const url = `${publicHost}/incidents/0193a2b4-…`;
+
+    return JSON.stringify(
+      {
+        version: 2,
+        event: "incident.opened",
+        text: "Critical: INC-42 payments-gateway logs 6.2% errors, and 2 more (production)",
+        incident: {
+          id: "0193a2b4-…",
+          key: "INC-42",
+          title: "payments-gateway logs 6.2% errors",
+          severity: "critical",
+          state: "open",
+          environment: "production",
+          openedAt: "2026-11-10T06:58:00+00:00",
+          acknowledgedBy: null,
+          resolvedAt: null,
+          url,
+          acknowledgeUrl: `${url}?act=acknowledge`,
+          ignoreUrl: `${url}?act=ignore`,
+        },
+        alerts: ["… each open alert, as in an alert document"],
+      },
+      null,
+      2,
+    );
+  }
+
   return JSON.stringify(
     {
       version: 2,

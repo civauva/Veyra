@@ -1,10 +1,17 @@
-import { useId, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 
-import { formatDuration } from "../alerts/alertFormat";
+import { deliveryAt, deliveryNote, deliveryTag, formatDuration } from "../alerts/alertFormat";
 import { alertFixPath } from "../alerts/rulePath";
 import { ruleName } from "../alerts/ruleWords";
-import type { BlockHealth, IncidentContext, IncidentDetails, IncidentSummary } from "../api/types";
+import type {
+  AlertDelivery,
+  BlockHealth,
+  IncidentContext,
+  IncidentDetails,
+  IncidentItem,
+  IncidentSummary,
+} from "../api/types";
 import { formatClock } from "../logs/format";
 import { LineChart } from "../metrics/LineChart";
 import { carryTime } from "../time/carryTime";
@@ -21,6 +28,8 @@ import {
   viaWords,
   type IncidentPart,
 } from "./incidentShape";
+import { actOf, noticeWords, quietWords } from "./incidentWords";
+import type { IncidentAct } from "./useIncidents";
 import "../things/things.css";
 import "./incidents.css";
 
@@ -125,6 +134,7 @@ export function IncidentRow({
           {summary && <span className={`inc-effect ${tone}`}>{effectLine(summary)}</span>}
           <span className="inc-key">{incident.key}</span>
         </p>
+        <IncidentQuiet incident={incident} />
       </div>
       <div className="inc-row-actions">
         <p className="inc-ack">
@@ -352,6 +362,224 @@ export function IncidentTimelineShort({ summary }: { summary: IncidentSummary })
           </li>
         ))}
       </ol>
+    </section>
+  );
+}
+
+/**
+ * The line of a quiet incident (ADR 0064): since when it has had no open alert and when it resolves, with what that
+ * means. Nothing for an incident with an open alert, or one that resolved.
+ *
+ * @param props.incident - The incident.
+ */
+export function IncidentQuiet({ incident }: { incident: IncidentItem }) {
+  const words = quietWords(incident);
+
+  if (!words) {
+    return null;
+  }
+
+  return (
+    <p className="inc-quiet">
+      <span className="inc-quiet-dot" aria-hidden="true" />
+      {words}
+      <HelpTip label="Quiet">
+        Every alert of the incident has ended, so it is quiet. It resolves at the time shown unless a related alert
+        opens first; then it is open again, so an alert that comes and goes stays one incident and one thread of
+        messages. A quiet incident sends no reminders.
+      </HelpTip>
+    </p>
+  );
+}
+
+/** Props for {@link IncidentActConfirm}. */
+export interface IncidentActConfirmProps {
+  /** The incident, as read last. */
+  incident: IncidentItem;
+  /** Whether the person may acknowledge and ignore: Editors and Admins whose teams let them change alerts. */
+  mayAct: boolean;
+  /**
+   * Does the act, once confirmed.
+   *
+   * @param act - What to do.
+   * @returns A promise that rejects with the reason when the server refused.
+   */
+  act(act: IncidentAct): Promise<void>;
+}
+
+/** The message of anything thrown. */
+function messageOf(failure: unknown): string {
+  return failure instanceof Error ? failure.message : String(failure);
+}
+
+/**
+ * The one question a message's link leads to (ADR 0064): the links in a message never change anything, because mail
+ * scanners and link previews open them, so `?act=acknowledge` or `?act=ignore` asks here first. An Editor or Admin
+ * confirms or says not now; a Viewer reads why they cannot, and a resolved incident says so. Once answered, `act`
+ * leaves the address without a new history entry, so Back does not ask again.
+ *
+ * Focus moves to the question when it appears, so a screen reader reads it and the next Tab reaches its button.
+ *
+ * @param props - The incident, whether the person may act, and the act.
+ */
+export function IncidentActConfirm({ incident, mayAct, act }: IncidentActConfirmProps) {
+  const [params, setParams] = useSearchParams();
+  const asked = actOf(params.get("act"));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const card = useRef<HTMLElement>(null);
+  const titleId = useId();
+
+  useEffect(() => {
+    if (asked) {
+      card.current?.focus();
+    }
+  }, [asked]);
+
+  if (!asked) {
+    return done ? (
+      <p className="inc-done" role="status">
+        {done}
+      </p>
+    ) : null;
+  }
+
+  const close = () =>
+    setParams(
+      (before) => {
+        const next = new URLSearchParams(before);
+        next.delete("act");
+
+        return next;
+      },
+      { replace: true },
+    );
+
+  async function confirm(what: IncidentAct) {
+    setBusy(true);
+    setError(null);
+
+    try {
+      await act(what);
+      setDone(
+        what === "acknowledge"
+          ? `You acknowledged ${incident.key}. Everyone told about it hears that you took it.`
+          : `${incident.key}'s alerts are ignored for 1 hour. It resolves once it has been quiet.`,
+      );
+      close();
+    } catch (failure) {
+      setError(messageOf(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const question =
+    asked === "acknowledge" ? `Acknowledge ${incident.key}?` : `Ignore ${incident.key}'s alerts for 1 hour?`;
+  const doing = asked === "acknowledge" ? `acknowledge ${incident.key}` : `ignore ${incident.key}'s alerts`;
+  let title = question;
+  let body: ReactNode;
+  let answerable = false;
+
+  if (incident.state === "resolved") {
+    title = `${incident.key} is already resolved`;
+    body = `Its alerts ended, so there is nothing to ${asked === "acknowledge" ? "acknowledge" : "ignore"}.`;
+  } else if (asked === "acknowledge" && incident.state === "acknowledged") {
+    title = `${incident.key} is already acknowledged`;
+    body = `${incident.acknowledgedBy ?? "Someone"} took it, and everyone told about it heard so.`;
+  } else if (!mayAct) {
+    title = `You cannot ${doing}`;
+    body =
+      "Acknowledging and ignoring take an Editor or Admin whose teams let them change alerts. Ask one of them; the incident is below.";
+  } else {
+    answerable = true;
+    body =
+      asked === "acknowledge"
+        ? "Everyone told about it hears that you took it, and its reminders stop."
+        : "Each open alert of it is ignored on its line for one hour, so it ends as Ignored and the incident goes quiet. An alert that comes back after the hour opens again.";
+  }
+
+  return (
+    <section ref={card} className={answerable ? "inc-act" : "inc-act info"} aria-labelledby={titleId} tabIndex={-1}>
+      <div className="inc-act-text">
+        <h2 id={titleId}>{title}</h2>
+        <p>{body}</p>
+        {error && (
+          <p className="inc-act-error" role="alert">
+            {error}
+          </p>
+        )}
+      </div>
+      <div className="inc-act-buttons">
+        {answerable ? (
+          <>
+            <button type="button" className="inc-button primary" disabled={busy} onClick={() => void confirm(asked)}>
+              {asked === "acknowledge" ? "Acknowledge" : "Ignore for 1 hour"}
+            </button>
+            <button type="button" className="inc-button" disabled={busy} onClick={close}>
+              Not now
+            </button>
+          </>
+        ) : (
+          <button type="button" className="inc-button" onClick={close}>
+            Close
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** Props for {@link IncidentMessages}. */
+export interface IncidentMessagesProps {
+  /** The incident's own messages, oldest first. */
+  messages: AlertDelivery[];
+  /** When the incident opened, for a message with no time of its own. */
+  openedAt: string;
+}
+
+/**
+ * The incident's own messages to channels set to one message per incident (ADR 0064): each with its channel, what it
+ * told, its state, and when it went or is due. A skipped message says why, without looking like a failure.
+ *
+ * @param props - The messages and when the incident opened.
+ */
+export function IncidentMessages({ messages, openedAt }: IncidentMessagesProps) {
+  const titleId = useId();
+
+  return (
+    <section className="inc-messages" aria-labelledby={titleId}>
+      <header className="inc-now-head">
+        <h2 id={titleId}>Messages</h2>
+        <HelpTip label="Messages">
+          What channels set to one message per incident heard about it, oldest first: when it opened, became Critical,
+          was acknowledged, or resolved, and the reminders. A message waits its channel&apos;s wait before it goes, so
+          one marked not sent was not needed any more, for example because the incident resolved within the wait.
+        </HelpTip>
+      </header>
+      {messages.length === 0 ? (
+        <p className="inc-muted">No channel set to one message per incident heard of it.</p>
+      ) : (
+        <ol>
+          {messages.map((message, index) => {
+            const tag = deliveryTag(message);
+            const note = deliveryNote(message);
+
+            return (
+              <li key={index} className={tag.tone}>
+                <span className="inc-clock">{formatClock(deliveryAt(message, openedAt))}</span>
+                <span>
+                  <b>{message.notice ? noticeWords(message.notice) : "Message"}</b> to{" "}
+                  {message.channelKind === "Email" ? "email" : "webhook"} {message.channelName}
+                  {note && <small>{note}</small>}
+                </span>
+                <span className={`inc-tag ${tag.tone}`}>{tag.text}</span>
+              </li>
+            );
+          })}
+        </ol>
+      )}
     </section>
   );
 }

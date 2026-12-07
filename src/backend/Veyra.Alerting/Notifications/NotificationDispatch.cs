@@ -2,13 +2,15 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Veyra.Alerting.Incidents;
 using Veyra.Core.Flow;
 
 namespace Veyra.Alerting.Notifications;
 
 /// <summary>
 /// Runs the <see cref="NotificationDispatcher"/> every <see cref="NotificationOptions.DispatchInterval"/> while Veyra
-/// runs. A full batch is followed by the next one straight away, so a backlog drains without waiting.
+/// runs: first the incident sweep (ADR 0064), then the batches. A full batch is followed by the next one straight away,
+/// so a backlog drains without waiting.
 /// </summary>
 /// <param name="services">
 /// Resolves the dispatcher on every run. It needs the database, which may not be configured; resolving it inside the
@@ -37,11 +39,15 @@ internal sealed partial class NotificationDispatch(
         do
         {
             DeliveryBacklog? waiting = null;
+            IncidentSweepResult? swept = null;
 
             try
             {
                 var dispatcher = services.GetRequiredService<NotificationDispatcher>();
                 int tried;
+
+                // Before sending, so the resolved messages and reminders it queues go out in this run (ADR 0064).
+                swept = await dispatcher.SweepAsync(stoppingToken);
 
                 do
                 {
@@ -81,7 +87,13 @@ internal sealed partial class NotificationDispatch(
                     : waiting is { Pending: > 0 } ? $"{waiting.Pending} waiting" : null,
                 waiting is null
                     ? null
-                    : new Dictionary<string, long> { ["pending"] = waiting.Pending, ["retrying"] = waiting.Retrying }));
+                    : new Dictionary<string, long>
+                    {
+                        ["pending"] = waiting.Pending,
+                        ["retrying"] = waiting.Retrying,
+                        ["incidentsResolved"] = swept?.Resolved ?? 0,
+                        ["remindersQueued"] = swept?.Reminded ?? 0,
+                    }));
         }
         while (await NextAsync(timer, stoppingToken));
     }

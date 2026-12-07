@@ -29,6 +29,13 @@ internal sealed partial class IncidentGrouping(
     public TimeSpan Window =>
         TimeSpan.FromMinutes(Math.Max(1, (options?.CurrentValue ?? _defaults).Incidents.GroupingMinutes));
 
+    /// <summary>
+    /// How long an incident whose alerts all ended stays quiet before it resolves, as set now (ADR 0064). Zero resolves
+    /// it with its last alert.
+    /// </summary>
+    public TimeSpan QuietPeriod =>
+        TimeSpan.FromMinutes(Math.Clamp((options?.CurrentValue ?? _defaults).Incidents.QuietMinutes, 0, 60));
+
     /// <summary>Reads which blocks run on which hosts.</summary>
     /// <remarks>
     /// An alert must open even when the relations cannot be read: a failure is logged, and the alert groups as if no
@@ -57,24 +64,33 @@ internal sealed partial class IncidentGrouping(
 
     /// <summary>Picks the incident a new alert joins. Pure; tested without a database.</summary>
     /// <param name="alert">The alert that opens.</param>
-    /// <param name="candidates">The alerts of the open incidents of its environment.</param>
+    /// <param name="candidates">
+    /// The alerts of the open incidents of its environment: of the window, and every alert of a quiet incident.
+    /// </param>
     /// <param name="links">Which blocks run on which hosts.</param>
     /// <param name="window">How long before the alert a related alert may have opened.</param>
+    /// <param name="quiet">
+    /// How long a quiet incident waits before it resolves (ADR 0064). Until then a related alert joins it whatever the
+    /// window, so a flapping disk is one incident; zero takes no alert into a quiet incident.
+    /// </param>
     /// <returns>
     /// The incident whose related alert opened last, or <see langword="null"/> when no incident has a related alert
-    /// within the window.
+    /// within the window and no quiet incident has one at all.
     /// </returns>
     public static Guid? Choose(
         AlertState alert,
         IReadOnlyList<IncidentCandidate> candidates,
         IReadOnlyList<BlockLink> links,
-        TimeSpan window)
+        TimeSpan window,
+        TimeSpan quiet = default)
     {
         ArgumentNullException.ThrowIfNull(alert);
         ArgumentNullException.ThrowIfNull(candidates);
 
         return candidates
-            .Where(candidate => candidate.OpenedAt >= alert.OpenedAt - window)
+            .Where(candidate => candidate.QuietSince is { } quietSince
+                ? alert.OpenedAt < quietSince + quiet
+                : candidate.OpenedAt >= alert.OpenedAt - window)
             .Where(candidate => BlockLinks.IsRelated(alert.Subject, candidate.Subject, alert.Environment, links))
             .OrderByDescending(candidate => candidate.OpenedAt)
             .Select(candidate => (Guid?)candidate.IncidentId)

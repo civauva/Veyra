@@ -125,6 +125,10 @@ describe("NotificationsScreen", () => {
       webhookUrl: "https://hooks.slack.com/services/T0A1/B0C2/x9Y",
       emailRecipients: null,
       sendDigest: false,
+      send: "Incident",
+      waitCriticalMinutes: 2,
+      waitWarningMinutes: 5,
+      remindHours: 4,
     });
     expect(within(panel).queryByLabelText("Weekly digest")).not.toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -153,6 +157,94 @@ describe("NotificationsScreen", () => {
         sendDigest: true,
       }),
     );
+  });
+
+  it("offers how a new channel is told, per incident with its waits and reminders by default (ADR 0064)", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.createChannel).mockResolvedValue(onCall);
+    renderScreen();
+
+    await user.click(await screen.findByRole("button", { name: "+ Add channel" }));
+    const panel = screen.getByRole("dialog");
+    const send = within(panel).getByRole("radiogroup", { name: "Send" });
+    expect(within(send).getByRole("radio", { name: /^One message per incident/ })).toBeChecked();
+    expect(within(send).getByRole("radio", { name: /^Every alert/ })).not.toBeChecked();
+    expect(within(panel).getByRole("button", { name: "What Send means" })).toBeVisible();
+
+    const critical = within(panel).getByRole("radiogroup", { name: "Wait before sending a Critical" });
+    const warning = within(panel).getByRole("radiogroup", { name: "Wait before sending a Warning" });
+    const remind = within(panel).getByRole("radiogroup", { name: "Remind while nobody acknowledged it" });
+    expect(
+      within(critical)
+        .getAllByRole("radio")
+        .map((radio) => radio.closest("label")?.textContent),
+    ).toEqual(["Now", "2 min", "5 min", "15 min"]);
+    expect(within(critical).getByRole("radio", { name: "2 min" })).toBeChecked();
+    expect(within(warning).getByRole("radio", { name: "5 min" })).toBeChecked();
+    expect(within(remind).getByRole("radio", { name: "4 h" })).toBeChecked();
+
+    await user.click(within(panel).getByRole("button", { name: "What Wait before sending a Critical means" }));
+    expect(screen.getByRole("tooltip")).toHaveTextContent(/shorter than the wait sends nothing/);
+    await user.click(within(panel).getByRole("button", { name: "What Remind while nobody acknowledged it means" }));
+    expect(screen.getByRole("tooltip")).toHaveTextContent(/Critical incidents only/);
+
+    await user.click(within(critical).getByRole("radio", { name: "Now" }));
+    await user.click(within(warning).getByRole("radio", { name: "15 min" }));
+    await user.click(within(remind).getByRole("radio", { name: "Never" }));
+    await user.type(within(panel).getByLabelText("Name"), "Pager");
+    await user.type(within(panel).getByLabelText("URL"), "https://hooks.example.com/x");
+    await user.click(within(panel).getByRole("button", { name: "Save channel" }));
+
+    expect(api.createChannel).toHaveBeenCalledWith(
+      expect.objectContaining({ send: "Incident", waitCriticalMinutes: 0, waitWarningMinutes: 15, remindHours: 0 }),
+    );
+  });
+
+  it("hides reminders for a channel told of every alert, and sends it none", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.updateChannel).mockResolvedValue(onCall);
+    renderScreen();
+
+    const email = await screen.findByRole("article", { name: "On-call" });
+    await user.click(within(email).getByRole("button", { name: "Edit" }));
+    const panel = screen.getByRole("dialog", { name: "Change On-call" });
+    expect(within(panel).getByRole("radiogroup", { name: "Remind while nobody acknowledged it" })).toBeVisible();
+
+    await user.click(within(panel).getByRole("radio", { name: /^Every alert/ }));
+    expect(within(panel).queryByRole("radiogroup", { name: "Remind while nobody acknowledged it" })).toBeNull();
+    expect(within(panel).getByText(/as alert documents for receivers that parse them/)).toBeVisible();
+    await user.click(within(panel).getByRole("button", { name: "Save changes" }));
+
+    expect(api.updateChannel).toHaveBeenCalledWith(
+      "c2",
+      expect.objectContaining({ send: "Alert", waitCriticalMinutes: 2, waitWarningMinutes: 5, remindHours: 0 }),
+    );
+  });
+
+  it("keeps the wait of a level only while the channel takes that level", async () => {
+    const user = userEvent.setup();
+    renderScreen();
+
+    await user.click(await screen.findByRole("button", { name: "+ Add channel" }));
+    const panel = screen.getByRole("dialog");
+    await user.click(within(panel).getByLabelText("Warning"));
+
+    expect(within(panel).queryByRole("radiogroup", { name: "Wait before sending a Warning" })).toBeNull();
+    expect(within(panel).getByRole("radiogroup", { name: "Wait before sending a Critical" })).toBeVisible();
+  });
+
+  it("shows how each channel is told in one line, and its skipped messages apart from failures", async () => {
+    renderScreen();
+
+    const email = await screen.findByRole("article", { name: "On-call" });
+    expect(within(email).getByText("Per incident · Critical after 2 min · reminds every 4 h")).toBeVisible();
+    expect(within(email).getByText("14 days · 6 sent, 0 failed, 3 skipped")).toBeVisible();
+    expect(within(email).getByRole("application", { name: /, per day/ })).toBeVisible();
+    const days = within(email).getAllByRole("link", { name: /Click to list the alerts of that day$/ });
+    expect(days[2]).toHaveAccessibleName(/: 0 sent, 0 failed, 1 skipped. Click/);
+
+    const ops = screen.getByRole("article", { name: "#ops-alerts" });
+    expect(within(ops).getByText("Every alert · Critical at once · Warning at once")).toBeVisible();
   });
 
   it("marks the email channels that receive the weekly digest", async () => {
@@ -207,6 +299,19 @@ describe("NotificationsScreen", () => {
 
     expect(await within(panel).findByRole("status")).toHaveTextContent("Test failed: HTTP 404 Not Found.");
     expect(api.testDraft).toHaveBeenCalledWith(expect.objectContaining({ name: "hook" }), null);
+  });
+
+  it("closes only an open explanation with Escape, keeping the side panel", async () => {
+    const user = userEvent.setup();
+    renderScreen();
+
+    await user.click(await screen.findByRole("button", { name: "+ Add channel" }));
+    await user.click(screen.getByRole("button", { name: "What Send means" }));
+    expect(screen.getByRole("tooltip")).toBeVisible();
+    await user.keyboard("{Escape}");
+
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
   it("closes the side panel with Escape", async () => {

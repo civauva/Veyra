@@ -1,6 +1,8 @@
-import type { IncidentItem, IncidentMoment } from "../api/types";
+import type { IncidentItem, IncidentMoment, IncidentNotice } from "../api/types";
+import { formatClock } from "../logs/format";
 import { mayReach } from "../session/access";
 import { useSession } from "../session/useSession";
+import type { IncidentAct } from "./useIncidents";
 
 /*
  * The words and rules every look's incident screens share (ADR 0026).
@@ -33,6 +35,54 @@ export function momentWords(moment: IncidentMoment): string {
     case "unacknowledged":
       return "Acknowledgement taken back";
   }
+}
+
+/**
+ * Since when an incident is quiet and when it resolves (ADR 0064): every alert of it ended, and it resolves unless a
+ * related alert opens first.
+ *
+ * @param incident - The incident.
+ * @returns For example `Quiet since 10:42 · resolves at 10:47`, or null when it is not quiet.
+ */
+export function quietWords(incident: IncidentItem): string | null {
+  if (incident.state === "resolved" || !incident.quietSince) {
+    return null;
+  }
+
+  const resolves = incident.resolvesAt ? ` · resolves at ${formatClock(incident.resolvesAt)}` : "";
+
+  return `Quiet since ${formatClock(incident.quietSince)}${resolves}`;
+}
+
+/**
+ * What an incident message told a channel, as its row names it (ADR 0064).
+ *
+ * @param notice - The notice.
+ * @returns For example `Opened message` or `Reminder`.
+ */
+export function noticeWords(notice: IncidentNotice): string {
+  switch (notice) {
+    case "Opened":
+      return "Opened message";
+    case "Worsened":
+      return "Now Critical message";
+    case "Reminder":
+      return "Reminder";
+    case "Acknowledged":
+      return "Acknowledged message";
+    case "Resolved":
+      return "Resolved message";
+  }
+}
+
+/**
+ * The act a message's link asks the incident page to confirm, from the address's `act` (ADR 0064).
+ *
+ * @param value - The `act` of the address.
+ * @returns The act, or null for none or one this page does not know.
+ */
+export function actOf(value: string | null): IncidentAct | null {
+  return value === "acknowledge" || value === "ignore" ? value : null;
 }
 
 /** The affected blocks of an incident in one line: `orders-api · web-01`. */

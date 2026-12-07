@@ -68,6 +68,7 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
         _prefix + "Notifications:SendTimeout",
         _prefix + "Notifications:BatchSize",
         _prefix + "Incidents:GroupingMinutes",
+        _prefix + "Incidents:QuietMinutes",
         _prefix + "NPlusOne:Calls",
         _prefix + "NPlusOne:Findings",
         _prefix + "Digest:Alerts",
@@ -582,6 +583,16 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
                 + "had an alert open this close before. Otherwise it opens an incident of its own.",
                 _defaults.Incidents.GroupingMinutes,
                 "min") with { Maximum = 1440 },
+            Whole(
+                SettingSection.Rules,
+                "Incidents:QuietMinutes",
+                "Incidents",
+                "Resolve after quiet for",
+                "When the last alert of an incident ends, the incident waits this long before it resolves. A related "
+                + "alert that opens meanwhile joins it again, so a flapping disk is one incident and one email thread. "
+                + "0 resolves it with its last alert.",
+                _defaults.Incidents.QuietMinutes,
+                "min") with { Minimum = 0, Maximum = 60 },
 
             .. AlertRules.All.Select(Runbook),
 

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json.Serialization;
 using Microsoft.Extensions.DependencyInjection;
 using Veyra.Alerting.ErrorRates;
 using Veyra.Core.Telemetry;
@@ -78,7 +79,9 @@ public class AlertingEndpointTests(PostgresFixture postgres)
     {
         await using var factory = await VeyraApiFactory.CreateAsync(postgres);
         using var admin = await factory.CreateAdminClientAsync();
-        using var created = await admin.PostAsJsonAsync("/api/v1/notification-channels", Webhook("#ops-alerts"));
+        using var created = await admin.PostAsJsonAsync(
+            "/api/v1/notification-channels",
+            Webhook("#ops-alerts") with { Send = "Alert", WaitCriticalMinutes = 0, WaitWarningMinutes = 0, RemindHours = 0 });
         created.EnsureSuccessStatusCode();
         await factory.Services.GetRequiredService<ILogWriter>().WriteAsync(
             Records("payments-gateway", total: 40, errors: 10),
@@ -146,6 +149,45 @@ public class AlertingEndpointTests(PostgresFixture postgres)
         Assert.Equal(("On-call", "Email"), (channel.Name, channel.Kind));
         Assert.Equal(["oncall@example.com"], channel.EmailRecipients);
         Assert.Equal(14, channel.Activity.Days.Count);
+    }
+
+    [Fact]
+    public async Task Channels_CreateWithoutSending_IsOneMessagePerIncidentAfterTheDefaultWaits()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+
+        using var created = await admin.PostAsJsonAsync("/api/v1/notification-channels", Webhook("ops"));
+        var channel = (await created.Content.ReadFromJsonAsync<Channel>())!;
+
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        Assert.Equal(
+            ("Incident", 2, 5, 4),
+            (channel.Send, channel.WaitCriticalMinutes, channel.WaitWarningMinutes, channel.RemindHours));
+        Assert.Equal(0, channel.Activity.Skipped);
+        Assert.All(channel.Activity.Days, day => Assert.Equal(0, day.Skipped));
+    }
+
+    [Theory]
+    [InlineData("Alert", 2, 5, 4)]
+    [InlineData("Incident", 3, 5, 4)]
+    [InlineData("Incident", 2, 5, 6)]
+    public async Task Channels_SendingNotOffered_IsABadRequest(string send, int waitCritical, int waitWarning, int remind)
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+
+        using var refused = await admin.PostAsJsonAsync(
+            "/api/v1/notification-channels",
+            Webhook("ops") with
+            {
+                Send = send,
+                WaitCriticalMinutes = waitCritical,
+                WaitWarningMinutes = waitWarning,
+                RemindHours = remind,
+            });
+
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
     }
 
     [Fact]
@@ -271,7 +313,11 @@ public class AlertingEndpointTests(PostgresFixture postgres)
         bool SendWarning,
         bool SendResolved,
         string? WebhookUrl,
-        string[]? EmailRecipients);
+        string[]? EmailRecipients,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Send = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? WaitCriticalMinutes = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? WaitWarningMinutes = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? RemindHours = null);
 
     private sealed record Home(List<HomeAlert> Alerts);
 
@@ -305,9 +351,15 @@ public class AlertingEndpointTests(PostgresFixture postgres)
         bool Enabled,
         string? WebhookUrlHint,
         List<string>? EmailRecipients,
-        Activity Activity);
+        Activity Activity,
+        string Send,
+        int WaitCriticalMinutes,
+        int WaitWarningMinutes,
+        int RemindHours);
 
-    private sealed record Activity(List<object> Days);
+    private sealed record Activity(List<ChannelDay> Days, int Skipped);
+
+    private sealed record ChannelDay(DateOnly Day, int Sent, int Failed, int Skipped);
 
     private sealed record Problem(string Title);
 

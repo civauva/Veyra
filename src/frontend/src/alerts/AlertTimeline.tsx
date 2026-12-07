@@ -2,7 +2,7 @@ import type { AlertDelivery, AlertDetails, AlertEvent, AlertRule } from "../api/
 import { HelpTip } from "../ui/HelpTip";
 import { formatClock, formatCount } from "../logs/format";
 import { severityWord } from "../home/homeFormat";
-import { deliveryNote, deliveryTag, eventTitle } from "./alertFormat";
+import { deliveryAt, deliveryNote, deliveryTag, eventTitle } from "./alertFormat";
 import { formatMeasure, notFillingDays } from "./ruleWords";
 import { isCatalogRule } from "./ruleCatalog";
 import { localDay, shortDate } from "../time/zone";
@@ -15,12 +15,14 @@ interface AlertTimelineProps {
 
 /**
  * What happened to the alert, oldest first: every change of severity, and under each change the messages it sent to
- * channels, with their state. A message that keeps failing says why and when it is tried again. A row of another day
- * than the alert's last check carries its date.
+ * channels, with their state. A message that keeps failing says why and when it is tried again; one that was not sent
+ * because nothing needed it says why, without looking like a failure (ADR 0064). A row of another day than the alert's
+ * last check carries its date.
  */
 export function AlertTimeline({ alert }: AlertTimelineProps) {
   // The server lists each channel told once (VEY-68).
   const notified = alert.told.length;
+  const skipped = alert.events.some((event) => event.deliveries.some((delivery) => delivery.state === "Skipped"));
   const day = localDay(alert.resolvedAt ?? alert.updatedAt);
 
   return (
@@ -31,7 +33,8 @@ export function AlertTimeline({ alert }: AlertTimelineProps) {
         </h2>
         <HelpTip label="Timeline">
           Every change of the alert, oldest first: when it opened, rose or eased between advice, warning, and critical,
-          and resolved. Under each change are the messages sent to channels, and whether they went through.
+          and resolved. Under each change are the messages to channels, and whether they went through. A channel waits
+          before it sends, so an alert that resolves within the wait is marked not sent: nothing needed a person.
         </HelpTip>
       </div>
       <ol className="timeline">
@@ -48,11 +51,13 @@ export function AlertTimeline({ alert }: AlertTimelineProps) {
         ])}
       </ol>
       <p className="fine">
-        {notified === 0
-          ? "No channel was told about this alert. Administrators add channels on the Notifications screen."
-          : alert.resolvedAt
-            ? "Channels that were told about the alert also heard that it resolved, if they asked to."
-            : "When it resolves, every channel that was told about it hears so, if it asked to."}
+        {notified === 0 && skipped
+          ? "No channel was told about this alert: it ended within the wait of each channel that takes it."
+          : notified === 0
+            ? "No channel was told about this alert. Administrators add channels on the Notifications screen."
+            : alert.resolvedAt
+              ? "Channels that were told about the alert also heard that it resolved, if they asked to."
+              : "When it resolves, every channel that was told about it hears so, if it asked to."}
       </p>
     </section>
   );
@@ -77,7 +82,7 @@ function DeliveryRow({ at, delivery, day }: { at: string; delivery: AlertDeliver
   const tag = deliveryTag(delivery);
   const note = deliveryNote(delivery);
   const kind = delivery.channelKind === "Email" ? "Email" : "Webhook";
-  const time = delivery.sentAt ?? delivery.lastAttemptAt ?? at;
+  const time = deliveryAt(delivery, at);
 
   return (
     <li className={`timeline-row delivery ${tag.tone}`}>

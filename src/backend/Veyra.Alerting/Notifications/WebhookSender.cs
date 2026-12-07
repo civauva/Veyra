@@ -18,14 +18,25 @@ internal sealed class WebhookSender(IHttpClientFactory clients, IOptionsMonitor<
     /// <param name="message">What to post.</param>
     /// <param name="cancellationToken">Cancels the try when Veyra stops.</param>
     /// <returns>How the try ended. Never throws for network or HTTP failures.</returns>
-    public async Task<SendResult> SendAsync(Uri url, NotificationMessage message, CancellationToken cancellationToken)
+    public Task<SendResult> SendAsync(Uri url, NotificationMessage message, CancellationToken cancellationToken) =>
+        PostAsync(url, NotificationMessages.ToJson(message), cancellationToken);
+
+    /// <summary>Sends one message about an incident (ADR 0064), as the incident document.</summary>
+    /// <param name="url">Where to post.</param>
+    /// <param name="message">What to post.</param>
+    /// <param name="cancellationToken">Cancels the try when Veyra stops.</param>
+    /// <returns>How the try ended. Never throws for network or HTTP failures.</returns>
+    public Task<SendResult> SendAsync(Uri url, IncidentMessage message, CancellationToken cancellationToken) =>
+        PostAsync(url, NotificationMessages.ToJson(message), cancellationToken);
+
+    private async Task<SendResult> PostAsync(Uri url, string json, CancellationToken cancellationToken)
     {
         var timeout = options.CurrentValue.Notifications.SendTimeout;
 
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(timeout);
 
-        using var content = new StringContent(NotificationMessages.ToJson(message), Encoding.UTF8);
+        using var content = new StringContent(json, Encoding.UTF8);
         content.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
 
         using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = content };

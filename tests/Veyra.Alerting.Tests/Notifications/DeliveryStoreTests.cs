@@ -23,7 +23,7 @@ public class DeliveryStoreTests(PostgresFixture postgres)
         var again = await store.ClaimDueAsync(_noon.AddMinutes(1), 10, _noon.AddMinutes(6), default);
 
         Assert.Equal(1, claimed.Attempt);
-        Assert.Equal(AlertEventKind.Opened, claimed.Event.Kind);
+        Assert.Equal(AlertEventKind.Opened, claimed.Event!.Kind);
         Assert.Equal(alert, claimed.Alert);
         Assert.Equal(channel, claimed.Channel);
         Assert.Empty(again);
@@ -58,8 +58,8 @@ public class DeliveryStoreTests(PostgresFixture postgres)
         Assert.Equal(
             [(AlertSeverity.Warning, true), (AlertSeverity.Critical, false)],
             claimed
-                .OrderBy(delivery => delivery.Event.Id)
-                .Select(delivery => (delivery.Event.Severity, delivery.FirstNotice)));
+                .OrderBy(delivery => delivery.Event!.Id)
+                .Select(delivery => (delivery.Event!.Severity, delivery.FirstNotice)));
     }
 
     [Fact]

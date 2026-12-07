@@ -59,17 +59,21 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
         "id, rule, environment, block_name, severity, value, peak, threshold, window_seconds, opened_at, "
         + "updated_at, resolved_at, block_kind, part";
 
-    // Channels that want an alert of the given level ($3): critical, or warning. Advice is never sent (ADR 0061),
-    // so no channel wants it.
+    // Channels told of every alert that want an alert of the given level ($3): critical, or warning, each due after its
+    // wait for that level (ADR 0064). Advice is never sent (ADR 0061), so no channel wants it. Channels set to one
+    // message per incident hear of the incident instead.
     private const string _queueBySeverity =
         """
         INSERT INTO alerting.delivery (event_id, channel_id, next_attempt_at)
-        SELECT $1, id, $2
+        SELECT $1, id,
+               $2 + (CASE WHEN $3 = 3 THEN wait_critical_seconds ELSE wait_warning_seconds END) * interval '1 second'
         FROM alerting.channel
-        WHERE enabled AND CASE $3 WHEN 3 THEN send_critical WHEN 2 THEN send_warning ELSE false END
+        WHERE enabled AND send_mode = 2
+          AND CASE $3 WHEN 3 THEN send_critical WHEN 2 THEN send_warning ELSE false END
         """;
 
-    // Channels that heard of the alert ($3) before, and want to know that it resolved.
+    // Channels that were told of the alert ($3), and want to know that it resolved: a message went, is retrying, or is
+    // due and about to go. Messages skipped because they were still waiting told nobody (ADR 0064).
     private const string _queueResolved =
         """
         INSERT INTO alerting.delivery (event_id, channel_id, next_attempt_at)
@@ -81,7 +85,17 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
               SELECT 1
               FROM alerting.delivery told
               JOIN alerting.alert_event event ON event.id = told.event_id
-              WHERE event.alert_id = $3 AND told.channel_id = channel.id)
+              WHERE event.alert_id = $3 AND told.channel_id = channel.id AND told.state IN (0, 1))
+        """;
+
+    // The alert ($1) ended within the wait: its messages never tried and not yet due ($2) need not go.
+    private const string _skipWaiting =
+        """
+        UPDATE alerting.delivery waiting
+        SET state = 3, skip_reason = 'resolved within the wait'
+        FROM alerting.alert_event event
+        WHERE event.id = waiting.event_id AND event.alert_id = $1
+          AND waiting.state = 0 AND waiting.attempts = 0 AND waiting.next_attempt_at > $2
         """;
 
     /// <summary>
@@ -154,6 +168,7 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
                 NotificationMessages.Headline(alert),
                 links,
                 _grouping.Window,
+                _grouping.QuietPeriod,
                 cancellationToken);
         }
 
@@ -256,7 +271,8 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
     }
 
     /// <summary>
-    /// Closes an open alert, records the resolved event, and tells the channels that heard of the alert.
+    /// Closes an open alert, records the resolved event, and tells the channels that heard of the alert. Its messages
+    /// still waiting are skipped, and its incident becomes quiet when it was the last open alert (ADR 0064).
     /// </summary>
     /// <param name="id">The alert's ID.</param>
     /// <param name="value">The measurement that resolved it.</param>
@@ -300,8 +316,9 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
             value,
             resolvedAt,
             cancellationToken);
+        await SkipWaitingAsync(transaction, id, resolvedAt, cancellationToken);
         await QueueAsync(transaction, _queueResolved, eventId, resolvedAt, id, cancellationToken);
-        await IncidentStore.ResolveIfLastAsync(transaction, id, resolvedAt, cancellationToken);
+        await IncidentStore.QuietIfLastAsync(transaction, id, resolvedAt, _grouping.QuietPeriod, cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);
     }
@@ -368,7 +385,8 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
 
     /// <summary>
     /// Ends an open alert because someone ignored its line (ADR 0031): records the ignored event with their name and
-    /// resolves the incident if it was its last open alert. No message is queued, because nothing was fixed.
+    /// makes its incident quiet if it was its last open alert (ADR 0064). No message is queued, because nothing was
+    /// fixed, and the messages still waiting are skipped.
     /// </summary>
     /// <param name="id">The alert's ID.</param>
     /// <param name="by">The name of the person who ignored it.</param>
@@ -408,7 +426,8 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
         }
 
         await AddEventAsync(transaction, id, AlertEventKind.Ignored, severity, value, at, cancellationToken, by);
-        await IncidentStore.ResolveIfLastAsync(transaction, id, at, cancellationToken);
+        await SkipWaitingAsync(transaction, id, at, cancellationToken);
+        await IncidentStore.QuietIfLastAsync(transaction, id, at, _grouping.QuietPeriod, cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);
     }
@@ -927,6 +946,7 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
             NotificationMessages.Headline(grouped),
             links,
             _grouping.Window,
+            _grouping.QuietPeriod,
             cancellationToken);
     }
 
@@ -956,6 +976,19 @@ internal sealed class AlertStore(NpgsqlDataSource dataSource, IncidentGrouping? 
         command.Parameters.AddWithValue(NpgsqlDbType.Text, (object?)by ?? DBNull.Value);
 
         return (long)(await command.ExecuteScalarAsync(cancellationToken))!;
+    }
+
+    private static async Task SkipWaitingAsync(
+        NpgsqlTransaction transaction,
+        Guid alertId,
+        DateTimeOffset at,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(_skipWaiting, transaction.Connection, transaction);
+        command.Parameters.AddWithValue(alertId);
+        command.Parameters.AddWithValue(at);
+
+        await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
     private static async Task QueueAsync(

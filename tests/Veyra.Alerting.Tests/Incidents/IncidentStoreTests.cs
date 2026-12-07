@@ -153,7 +153,7 @@ public class IncidentStoreTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task ResolveAsync_LastOpenAlert_ResolvesTheIncident()
+    public async Task ResolveAsync_LastOpenAlert_MakesTheIncidentQuiet()
     {
         await using var database = await AlertingDatabase.CreateAsync(postgres);
         var (alerts, incidents) = Stores(database);
@@ -165,17 +165,101 @@ public class IncidentStoreTests(PostgresFixture postgres)
         await alerts.ResolveAsync(disk.Id, 0.5, _noon.AddMinutes(5), default);
         var halfway = Assert.Single((await incidents.ListPageAsync(Everything(), default)).Items);
         await alerts.ResolveAsync(container.Id, 0.5, _noon.AddMinutes(9), default);
+        var quiet = Assert.Single((await incidents.ListPageAsync(Everything(), default)).Items);
+
+        Assert.Equal((IncidentStatus.Open, null, null), (halfway.Status, halfway.QuietSince, halfway.ResolvedAt));
+        Assert.Equal((IncidentStatus.Open, _noon.AddMinutes(9), null), (quiet.Status, quiet.QuietSince, quiet.ResolvedAt));
+    }
+
+    [Fact]
+    public async Task ResolveAsync_LastOpenAlertWithNoQuietPeriod_ResolvesTheIncidentAtOnce()
+    {
+        await using var database = await AlertingDatabase.CreateAsync(postgres);
+        var (alerts, incidents) = Stores(database, quietMinutes: 0);
+        var disk = Disk("web-01", _noon);
+        var container = Container("shop-api", "web-01", _noon.AddMinutes(1));
+        await alerts.InsertAsync(disk, CancellationToken.None);
+        await alerts.InsertAsync(container, CancellationToken.None);
+
+        await alerts.ResolveAsync(disk.Id, 0.5, _noon.AddMinutes(5), default);
+        var halfway = Assert.Single((await incidents.ListPageAsync(Everything(), default)).Items);
+        await alerts.ResolveAsync(container.Id, 0.5, _noon.AddMinutes(9), default);
         var done = Assert.Single((await incidents.ListPageAsync(Everything(), default)).Items);
 
         Assert.Equal((IncidentStatus.Open, null), (halfway.Status, halfway.ResolvedAt));
-        Assert.Equal((IncidentStatus.Resolved, _noon.AddMinutes(9)), (done.Status, done.ResolvedAt));
+        Assert.Equal((IncidentStatus.Resolved, _noon.AddMinutes(9), null), (done.Status, done.ResolvedAt, done.QuietSince));
+    }
+
+    [Fact]
+    public async Task IgnoreAsync_LastOpenAlert_MakesTheIncidentQuiet()
+    {
+        await using var database = await AlertingDatabase.CreateAsync(postgres);
+        var (alerts, incidents) = Stores(database);
+        var alert = ErrorRate("orders", _noon);
+        await alerts.InsertAsync(alert, CancellationToken.None);
+
+        await alerts.IgnoreAsync(alert.Id, "Ana", _noon.AddMinutes(3), default);
+
+        var quiet = Assert.Single((await incidents.ListPageAsync(Everything(), default)).Items);
+        Assert.Equal((IncidentStatus.Open, _noon.AddMinutes(3)), (quiet.Status, quiet.QuietSince));
+    }
+
+    [Fact]
+    public async Task RunAsync_QuietPeriodEnded_ResolvesTheIncidentWhenItsQuietPeriodEnded()
+    {
+        await using var database = await AlertingDatabase.CreateAsync(postgres);
+        var (alerts, incidents) = Stores(database);
+        var alert = ErrorRate("orders", _noon);
+        await alerts.InsertAsync(alert, CancellationToken.None);
+        await alerts.ResolveAsync(alert.Id, 0, _noon.AddMinutes(10), default);
+        var sweep = Sweep(database);
+
+        var early = await sweep.RunAsync(_noon.AddMinutes(14), default);
+        var stillQuiet = Assert.Single((await incidents.ListPageAsync(Everything(), default)).Items);
+        var late = await sweep.RunAsync(_noon.AddMinutes(17), default);
+        var done = Assert.Single((await incidents.ListPageAsync(Everything(), default)).Items);
+
+        Assert.Equal((0, IncidentStatus.Open), (early.Resolved, stillQuiet.Status));
+        Assert.Equal(1, late.Resolved);
+        Assert.Equal((IncidentStatus.Resolved, _noon.AddMinutes(15), null), (done.Status, done.ResolvedAt, done.QuietSince));
+    }
+
+    [Fact]
+    public async Task InsertAsync_RelatedAlertWhileQuiet_JoinsTheIncidentPastTheGroupingWindowAndEndsTheQuiet()
+    {
+        await using var database = await AlertingDatabase.CreateAsync(postgres);
+        var (alerts, incidents) = Stores(database);
+        var disk = Disk("web-01", _noon);
+        await alerts.InsertAsync(disk, CancellationToken.None);
+        await alerts.ResolveAsync(disk.Id, 0.5, _noon.AddMinutes(14), default);
+
+        await alerts.InsertAsync(Container("shop-api", "web-01", _noon.AddMinutes(18)), CancellationToken.None);
+
+        var incident = Assert.Single((await incidents.ListPageAsync(Everything(), default)).Items);
+        Assert.Equal((IncidentStatus.Open, null, null), (incident.Status, incident.QuietSince, incident.ResolvedAt));
+        Assert.Equal(2, (await alerts.ListForIncidentsAsync([incident.Id], default)).Count);
+    }
+
+    [Fact]
+    public async Task InsertAsync_RelatedAlertAfterTheQuietPeriodBeforeTheSweep_OpensAnotherIncident()
+    {
+        await using var database = await AlertingDatabase.CreateAsync(postgres);
+        var (alerts, incidents) = Stores(database);
+        var disk = Disk("web-01", _noon);
+        await alerts.InsertAsync(disk, CancellationToken.None);
+        await alerts.ResolveAsync(disk.Id, 0.5, _noon.AddMinutes(14), default);
+
+        await alerts.InsertAsync(Container("shop-api", "web-01", _noon.AddMinutes(20)), CancellationToken.None);
+
+        Assert.Equal(2, (await incidents.ListPageAsync(Everything(), default)).Items.Count);
     }
 
     [Fact]
     public async Task InsertAsync_RelatedAlertAfterTheIncidentResolved_OpensAnotherIncident()
     {
         await using var database = await AlertingDatabase.CreateAsync(postgres);
-        var (alerts, incidents) = Stores(database);
+        var (alerts, incidents) = Stores(database, quietMinutes: 0);
+
         var disk = Disk("web-01", _noon);
         await alerts.InsertAsync(disk, CancellationToken.None);
         await alerts.ResolveAsync(disk.Id, 0.5, _noon.AddMinutes(2), default);
@@ -189,7 +273,7 @@ public class IncidentStoreTests(PostgresFixture postgres)
     public async Task DeleteResolvedBeforeAsync_AllAlertsDeleted_DeletesTheIncident()
     {
         await using var database = await AlertingDatabase.CreateAsync(postgres);
-        var (alerts, incidents) = Stores(database);
+        var (alerts, incidents) = Stores(database, quietMinutes: 0);
         var old = ErrorRate("orders", _noon.AddDays(-40));
         var open = ErrorRate("billing", _noon);
         await alerts.InsertAsync(old, CancellationToken.None);
@@ -242,7 +326,7 @@ public class IncidentStoreTests(PostgresFixture postgres)
     public async Task AcknowledgeAsync_ResolvedIncident_IsAConflict()
     {
         await using var database = await AlertingDatabase.CreateAsync(postgres);
-        var (alerts, incidents) = Stores(database);
+        var (alerts, incidents) = Stores(database, quietMinutes: 0);
         var alert = ErrorRate("orders", _noon);
         await alerts.InsertAsync(alert, CancellationToken.None);
         await alerts.ResolveAsync(alert.Id, 0, _noon.AddMinutes(5), default);
@@ -268,7 +352,7 @@ public class IncidentStoreTests(PostgresFixture postgres)
     public async Task ListPageAsync_OpenAndAcknowledgedFirstThenNewest_PageByPage()
     {
         await using var database = await AlertingDatabase.CreateAsync(postgres);
-        var (alerts, incidents) = Stores(database);
+        var (alerts, incidents) = Stores(database, quietMinutes: 0);
         var resolvedNewest = ErrorRate("a", _noon.AddHours(-1));
         await alerts.InsertAsync(ErrorRate("b", _noon.AddHours(-5)), CancellationToken.None);
         await alerts.InsertAsync(ErrorRate("c", _noon.AddHours(-3)), CancellationToken.None);
@@ -289,7 +373,7 @@ public class IncidentStoreTests(PostgresFixture postgres)
     public async Task ListPageAsync_ResolvedBeforeThePeriod_IsLeftOut()
     {
         await using var database = await AlertingDatabase.CreateAsync(postgres);
-        var (alerts, incidents) = Stores(database);
+        var (alerts, incidents) = Stores(database, quietMinutes: 0);
         var old = ErrorRate("old", _noon.AddDays(-10));
         await alerts.InsertAsync(old, CancellationToken.None);
         await alerts.ResolveAsync(old.Id, 0, _noon.AddDays(-9), default);
@@ -337,7 +421,7 @@ public class IncidentStoreTests(PostgresFixture postgres)
     public async Task ListOpenMembersAsync_TellsTheIncidentOfEachAlertOfAnIncidentNotResolved()
     {
         await using var database = await AlertingDatabase.CreateAsync(postgres);
-        var (alerts, incidents) = Stores(database);
+        var (alerts, incidents) = Stores(database, quietMinutes: 0);
         var disk = Disk("web-01", _noon);
         var container = Container("shop-api", "web-01", _noon.AddMinutes(1));
         var orders = ErrorRate("orders", _noon);
@@ -399,14 +483,31 @@ public class IncidentStoreTests(PostgresFixture postgres)
         Assert.Empty((await incidents.ListPageAsync(Everything(), default)).Items);
     }
 
+    // The default quiet period of five minutes, or another, such as 0 to resolve an incident with its last alert.
     private static (AlertStore Alerts, IncidentStore Incidents) Stores(
         NpgsqlDataSource database,
-        IBlockRelations? relations = null)
+        IBlockRelations? relations = null,
+        int quietMinutes = 5)
     {
-        var grouping = new IncidentGrouping(relations, null, NullLogger<IncidentGrouping>.Instance);
+        var options = new AlertingOptions();
+        options.Incidents.QuietMinutes = quietMinutes;
+        var grouping = new IncidentGrouping(
+            relations,
+            new TestOptionsMonitor<AlertingOptions>(options),
+            NullLogger<IncidentGrouping>.Instance);
         var alerts = new AlertStore(database, grouping);
 
         return (alerts, new IncidentStore(database, alerts));
+    }
+
+    private static IncidentSweep Sweep(NpgsqlDataSource database, int quietMinutes = 5)
+    {
+        var options = new AlertingOptions();
+        options.Incidents.QuietMinutes = quietMinutes;
+
+        return new IncidentSweep(
+            database,
+            new IncidentGrouping(null, new TestOptionsMonitor<AlertingOptions>(options), NullLogger<IncidentGrouping>.Instance));
     }
 
     private static IncidentListQuery Everything() => new(_noon.AddDays(-90), _noon.AddDays(1), 50);

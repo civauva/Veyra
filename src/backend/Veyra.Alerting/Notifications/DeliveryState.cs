@@ -11,4 +11,10 @@ public enum DeliveryState
 
     /// <summary>Every try failed; Veyra stopped trying.</summary>
     Failed = 2,
+
+    /// <summary>
+    /// Not sent, because nothing needed it any more: it resolved within the wait, someone acknowledged it, or it
+    /// resolved (ADR 0064). Kept, with the reason, so a person can see why nothing came.
+    /// </summary>
+    Skipped = 3,
 }

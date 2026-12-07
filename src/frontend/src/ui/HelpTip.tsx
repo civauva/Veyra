@@ -49,6 +49,8 @@ export function HelpTip({ label, children }: HelpTipProps) {
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        // Escape closes only the explanation: a panel around it that closes on Escape checks defaultPrevented.
+        event.preventDefault();
         close();
       }
     };

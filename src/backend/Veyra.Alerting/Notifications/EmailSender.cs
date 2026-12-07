@@ -36,16 +36,50 @@ internal sealed class EmailSender(IOptionsMonitor<AlertingOptions> options)
             cancellationToken);
     }
 
+    /// <summary>
+    /// Sends one message about an incident as a message of the incident's thread (ADR 0064): the same subject, and
+    /// headers that point at the thread's first message.
+    /// </summary>
+    /// <param name="recipients">The addresses.</param>
+    /// <param name="channelName">The channel's name, named in the email so readers know where it came from.</param>
+    /// <param name="message">What to send.</param>
+    /// <param name="cancellationToken">Cancels the try when Veyra stops.</param>
+    /// <returns>How the try ended. Never throws for SMTP or network failures.</returns>
+    public Task<SendResult> SendAsync(
+        IReadOnlyList<string> recipients,
+        string channelName,
+        IncidentMessage message,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+
+        return SendCoreAsync(
+            recipients,
+            message.Email.Subject,
+            NotificationMessages.ToEmailBody(message, channelName),
+            message.Email,
+            cancellationToken);
+    }
+
     /// <summary>Sends one plain-text email to every recipient, such as the weekly digest (ADR 0037).</summary>
     /// <param name="recipients">The addresses.</param>
     /// <param name="subject">The subject, as it is sent.</param>
     /// <param name="body">The body.</param>
     /// <param name="cancellationToken">Cancels the try when Veyra stops.</param>
     /// <returns>How the try ended. Never throws for SMTP or network failures.</returns>
-    public async Task<SendResult> SendAsync(
+    public Task<SendResult> SendAsync(
         IReadOnlyList<string> recipients,
         string subject,
         string body,
+        CancellationToken cancellationToken) =>
+        SendCoreAsync(recipients, subject, body, null, cancellationToken);
+
+    // One email; a thread, when given, sets its Message-ID and points it at the thread's first message.
+    private async Task<SendResult> SendCoreAsync(
+        IReadOnlyList<string> recipients,
+        string subject,
+        string body,
+        IncidentEmail? thread,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(recipients);
@@ -68,6 +102,17 @@ internal sealed class EmailSender(IOptionsMonitor<AlertingOptions> options)
 
         email.Subject = subject;
         email.Body = new TextPart("plain") { Text = body };
+
+        if (thread is not null)
+        {
+            email.MessageId = thread.MessageId;
+
+            if (thread.ThreadId is { } first)
+            {
+                email.InReplyTo = first;
+                email.References.Add(first);
+            }
+        }
 
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(settings.SendTimeout);

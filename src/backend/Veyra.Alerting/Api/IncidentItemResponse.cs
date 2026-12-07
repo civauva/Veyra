@@ -22,6 +22,11 @@ namespace Veyra.Alerting.Api;
 /// The blocks its alerts are about, each once, in the order their alerts joined: whole blocks, so the part is only a
 /// container's host.
 /// </param>
+/// <param name="QuietSince">
+/// Since when no alert of it is open, while it waits to see whether one opens again before it resolves (ADR 0064);
+/// <see langword="null"/> while any alert is open, and once it resolved.
+/// </param>
+/// <param name="ResolvesAt">When it resolves if no alert of it opens again; set with <c>QuietSince</c>.</param>
 public sealed record IncidentItemResponse(
     Guid Id,
     long Number,
@@ -35,14 +40,21 @@ public sealed record IncidentItemResponse(
     string? AcknowledgedBy,
     DateTimeOffset? ResolvedAt,
     int AlertCount,
-    IReadOnlyList<AlertBlockResponse> Blocks)
+    IReadOnlyList<AlertBlockResponse> Blocks,
+    DateTimeOffset? QuietSince = null,
+    DateTimeOffset? ResolvesAt = null)
 {
     /// <summary>The item of a stored incident, as a person sees it.</summary>
     /// <param name="incident">The incident.</param>
     /// <param name="alerts">The alerts of it the person sees (ADR 0047), in the order they joined.</param>
     /// <param name="total">How many alerts it has; when the person sees fewer, its title and times are theirs.</param>
+    /// <param name="quiet">How long a quiet incident waits before it resolves, which says when it resolves.</param>
     /// <returns>The item.</returns>
-    internal static IncidentItemResponse Of(Incident incident, IReadOnlyList<AlertListEntry> alerts, int total)
+    internal static IncidentItemResponse Of(
+        Incident incident,
+        IReadOnlyList<AlertListEntry> alerts,
+        int total,
+        TimeSpan quiet)
     {
         ArgumentNullException.ThrowIfNull(incident);
         ArgumentNullException.ThrowIfNull(alerts);
@@ -55,6 +67,7 @@ public sealed record IncidentItemResponse(
 
         // Over for them once every alert they see resolved, even while one they do not see is still open.
         var state = head.ResolvedAt is not null ? IncidentStatus.Resolved : incident.Status;
+        var quietSince = state == IncidentStatus.Resolved ? null : incident.QuietSince;
 
         return new IncidentItemResponse(
             incident.Id,
@@ -69,7 +82,9 @@ public sealed record IncidentItemResponse(
             incident.AcknowledgedByName,
             head.ResolvedAt,
             alerts.Count,
-            [.. alerts.Select(entry => Whole(AlertBlockResponse.Of(entry.Alert))).Distinct()]);
+            [.. alerts.Select(entry => Whole(AlertBlockResponse.Of(entry.Alert))).Distinct()],
+            quietSince,
+            quietSince + quiet);
     }
 
     // A block as a whole: two disks of one host are one affected block. A container keeps its host, which tells

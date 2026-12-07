@@ -1,22 +1,29 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Veyra.Alerting.Incidents;
 
 namespace Veyra.Alerting.Notifications;
 
 /// <summary>
-/// Sends the queued notifications that are due, and settles each one: sent, retried later, or failed for good.
+/// Sends the queued notifications that are due, and settles each one: sent, retried later, failed for good, or skipped
+/// because nothing needs it any more (ADR 0064).
 /// </summary>
 /// <param name="deliveries">The queue.</param>
 /// <param name="sender">Sends to a channel.</param>
 /// <param name="options">The Alerting settings with the batch size, the time limit, and the public address.</param>
 /// <param name="clock">The current time, for due times and retries.</param>
 /// <param name="logger">Receives every failed try.</param>
+/// <param name="sweep">
+/// Resolves quiet incidents and queues reminders before each run sends; <see langword="null"/> where incidents are not
+/// swept, as in tests of sending alone.
+/// </param>
 internal sealed partial class NotificationDispatcher(
     DeliveryStore deliveries,
     ChannelSender sender,
     IOptionsMonitor<AlertingOptions> options,
     TimeProvider clock,
-    ILogger<NotificationDispatcher> logger)
+    ILogger<NotificationDispatcher> logger,
+    IncidentSweep? sweep = null)
 {
     /// <summary>
     /// The waits between tries. After the last one fails, the message has failed for good: six tries over about
@@ -31,9 +38,18 @@ internal sealed partial class NotificationDispatcher(
         TimeSpan.FromMinutes(15),
     ];
 
+    /// <summary>
+    /// Resolves the quiet incidents whose quiet period ended and queues the reminders that are due (ADR 0064). The
+    /// dispatch run calls it once before it sends, so what it queues goes out in the same run.
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the run when Veyra stops.</param>
+    /// <returns>What the sweep did; nothing when incidents are not swept.</returns>
+    public Task<IncidentSweepResult> SweepAsync(CancellationToken cancellationToken) =>
+        sweep?.RunAsync(clock.GetUtcNow(), cancellationToken) ?? Task.FromResult(new IncidentSweepResult(0, 0));
+
     /// <summary>Sends one batch of due messages.</summary>
     /// <param name="cancellationToken">Cancels the run when Veyra stops.</param>
-    /// <returns>How many messages were tried.</returns>
+    /// <returns>How many messages were tried or skipped.</returns>
     public async Task<int> DispatchAsync(CancellationToken cancellationToken)
     {
         var settings = options.CurrentValue;
@@ -46,12 +62,19 @@ internal sealed partial class NotificationDispatcher(
 
         foreach (var delivery in due)
         {
+            if (delivery.Notice is { } notice)
+            {
+                await DispatchIncidentAsync(delivery, notice, settings.PublicBaseUri(), cancellationToken);
+
+                continue;
+            }
+
             var result = delivery.Channel.Enabled
                 ? await sender.SendAsync(
                     delivery.Channel,
                     NotificationMessages.For(
-                        delivery.Event,
-                        delivery.Alert,
+                        delivery.Event!,
+                        delivery.Alert!,
                         settings.PublicBaseUri(),
                         delivery.IncidentId is { } incident && delivery.IncidentNumber is { } number
                             ? (incident, number)
@@ -64,6 +87,40 @@ internal sealed partial class NotificationDispatcher(
         }
 
         return due.Count;
+    }
+
+    // A message about an incident is built now, from the incident as it is, or skipped when the incident no longer
+    // needs it, such as an opened message of an incident that resolved since it was queued.
+    private async Task DispatchIncidentAsync(
+        DueDelivery delivery,
+        IncidentNotice notice,
+        Uri? publicUrl,
+        CancellationToken cancellationToken)
+    {
+        var now = clock.GetUtcNow();
+
+        if (delivery.Incident is not { } incident)
+        {
+            await deliveries.MarkSkippedAsync(delivery.Id, IncidentOutbox.Resolved, now, cancellationToken);
+
+            return;
+        }
+
+        if (NotificationMessages.SkipReason(notice, incident.Incident.Status) is { } reason)
+        {
+            await deliveries.MarkSkippedAsync(delivery.Id, reason, now, cancellationToken);
+
+            return;
+        }
+
+        var result = delivery.Channel.Enabled
+            ? await sender.SendAsync(
+                delivery.Channel,
+                NotificationMessages.ForIncident(notice, incident, delivery.Channel.Id, delivery.Id, publicUrl, now),
+                cancellationToken)
+            : SendResult.Failed("The channel was switched off before the message went out.");
+
+        await SettleAsync(delivery, result, delivery.Channel.Enabled, cancellationToken);
     }
 
     private async Task SettleAsync(
@@ -88,13 +145,19 @@ internal sealed partial class NotificationDispatcher(
 
         await deliveries.MarkFailedAsync(delivery.Id, error, result.Status, at, next, cancellationToken);
 
+        // What the message was about, for the log: the alert's block, or the incident's key.
+        var subject = delivery.Alert?.Subject.Name
+            ?? delivery.Incident?.Incident.Key
+            ?? delivery.IncidentId?.ToString()
+            ?? "?";
+
         if (next is { } retryAt)
         {
-            LogRetrying(delivery.Channel.Name, delivery.Alert.Subject.Name, delivery.Attempt, error, retryAt);
+            LogRetrying(delivery.Channel.Name, subject, delivery.Attempt, error, retryAt);
         }
         else
         {
-            LogGaveUp(delivery.Channel.Name, delivery.Alert.Subject.Name, delivery.Attempt, error);
+            LogGaveUp(delivery.Channel.Name, subject, delivery.Attempt, error);
         }
     }
 

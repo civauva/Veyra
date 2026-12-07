@@ -4,6 +4,7 @@ import type { AlertDelivery, AlertEvent } from "../api/types";
 import {
   alertScene,
   alertStory,
+  deliveryAt,
   deliveryNote,
   deliveryTag,
   eventTitle,
@@ -24,6 +25,8 @@ const sent: AlertDelivery = {
   lastError: null,
   nextAttemptAt: null,
   sentAt: "2026-11-10T07:01:02Z",
+  skipReason: null,
+  notice: null,
 };
 
 describe("formatDuration", () => {
@@ -121,6 +124,61 @@ describe("deliveryTag and deliveryNote", () => {
 
     expect(deliveryTag(failed)).toEqual({ text: "failed", tone: "bad" });
     expect(deliveryNote(failed)).toBe("Gave up after 6 tries: HTTP 502.");
+  });
+
+  it("shows a skipped message with its reason, in a neutral tone and never as a failure (ADR 0064)", () => {
+    const skipped: AlertDelivery = {
+      ...sent,
+      state: "Skipped",
+      attempts: 0,
+      lastAttemptAt: null,
+      lastStatus: null,
+      nextAttemptAt: "2026-11-10T07:03:02Z",
+      sentAt: null,
+      skipReason: "resolved within the wait",
+    };
+
+    expect(deliveryTag(skipped)).toEqual({ text: "not sent", tone: "skip" });
+    expect(deliveryNote(skipped)).toBe("Not sent: resolved within the wait.");
+    expect(deliveryNote({ ...skipped, skipReason: null })).toBe("Not sent: nothing needed it any more.");
+  });
+
+  it("shows a message waiting out its channel's wait with the time it is due", () => {
+    const waiting: AlertDelivery = {
+      ...sent,
+      state: "Pending",
+      attempts: 0,
+      lastAttemptAt: null,
+      lastStatus: null,
+      nextAttemptAt: "2026-11-10T07:03:02Z",
+      sentAt: null,
+    };
+
+    expect(deliveryTag(waiting)).toEqual({ text: "due 07:03", tone: "wait" });
+    expect(deliveryNote(waiting)).toBeNull();
+  });
+
+  it("dates a message by when it went, when it was last tried, or when it is due", () => {
+    expect(deliveryAt(sent, "2026-11-10T07:00:00Z")).toBe("2026-11-10T07:01:02Z");
+    expect(
+      deliveryAt(
+        {
+          ...sent,
+          state: "Pending",
+          attempts: 0,
+          lastAttemptAt: null,
+          sentAt: null,
+          nextAttemptAt: "2026-11-10T07:03:02Z",
+        },
+        "2026-11-10T07:00:00Z",
+      ),
+    ).toBe("2026-11-10T07:03:02Z");
+    expect(
+      deliveryAt(
+        { ...sent, state: "Skipped", attempts: 0, lastAttemptAt: null, sentAt: null, nextAttemptAt: null },
+        "2026-11-10T07:00:00Z",
+      ),
+    ).toBe("2026-11-10T07:00:00Z");
   });
 });
 

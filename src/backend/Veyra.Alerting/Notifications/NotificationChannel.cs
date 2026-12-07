@@ -14,6 +14,14 @@ namespace Veyra.Alerting.Notifications;
 /// <param name="CreatedAt">When it was added.</param>
 /// <param name="UpdatedAt">When it was last changed.</param>
 /// <param name="SendDigest">Whether an email channel receives the weekly digest (ADR 0037).</param>
+/// <param name="Send">
+/// One message per incident, or every alert (ADR 0064). Every alert unless set, as every channel was told before.
+/// </param>
+/// <param name="WaitCriticalMinutes">How long a message about a Critical waits, so a blip sends nothing.</param>
+/// <param name="WaitWarningMinutes">How long a message about a Warning waits.</param>
+/// <param name="RemindHours">
+/// How often a Critical incident nobody acknowledged is sent again; 0 for never. Per incident channels only.
+/// </param>
 internal sealed record NotificationChannel(
     Guid Id,
     string Name,
@@ -27,4 +35,8 @@ internal sealed record NotificationChannel(
     IReadOnlyList<string>? EmailRecipients,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
-    bool SendDigest = false);
+    bool SendDigest = false,
+    ChannelSendMode Send = ChannelSendMode.Alert,
+    int WaitCriticalMinutes = 0,
+    int WaitWarningMinutes = 0,
+    int RemindHours = 0);

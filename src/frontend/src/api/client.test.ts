@@ -221,4 +221,15 @@ describe("the reads of the Console screens (ADR 0029)", () => {
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe("/api/v1/traces/summary?from=a&to=b");
     expect(String(fetchMock.mock.calls[1]?.[0])).toBe("/api/v1/alerts/alert%201/context");
   });
+
+  it("ignores an incident's alerts for the hours asked (ADR 0064)", async () => {
+    const fetchMock = mockFetch(json({ token: "af-1" }), json({ id: "inc 42", state: "open" }));
+
+    await api.ignoreIncident("inc 42", 1);
+
+    const call = fetchMock.mock.calls.findIndex(([url]) => String(url).endsWith("/ignore"));
+    expect(String(fetchMock.mock.calls[call]?.[0])).toBe("/api/v1/incidents/inc%2042/ignore");
+    expect(initOf(fetchMock, call)?.method).toBe("POST");
+    expect(initOf(fetchMock, call)?.body).toBe(JSON.stringify({ hours: 1 }));
+  });
 });

@@ -185,6 +185,19 @@ describe("AlertScreen", () => {
     expect(screen.getByText(/No channel was told about this alert/)).toBeVisible();
   });
 
+  it("shows a message skipped as resolved within the wait with its reason, not as a failure (ADR 0064)", async () => {
+    vi.mocked(api.alert).mockResolvedValue(resolvedWarning);
+
+    renderAt(`/alerts/${resolvedWarning.id}`);
+
+    const timeline = await screen.findByRole("region", { name: "Timeline" });
+    const row = within(timeline).getByText("On-call").closest("li");
+    expect(row).toHaveTextContent("03:25Email On-callNot sent: resolved within the wait.not sent");
+    expect(row).toHaveClass("skip");
+    expect(row).not.toHaveClass("bad");
+    expect(within(timeline).getByText(/ended within the wait of each channel/)).toBeVisible();
+  });
+
   it("explains an unknown or purged alert", async () => {
     vi.mocked(api.alert).mockRejectedValue(new ApiError(404, "Not Found"));
 

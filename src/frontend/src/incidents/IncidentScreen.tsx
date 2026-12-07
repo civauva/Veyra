@@ -4,16 +4,20 @@ import { alertTitle } from "../alerts/ruleWords";
 import { severityWord } from "../home/homeFormat";
 import { formatClock } from "../logs/format";
 import { ScreenBar } from "../ui/ScreenBar";
+import { useViewMode } from "../ui/ViewToggle";
+import { IncidentActConfirm, IncidentMessages, IncidentQuiet } from "./IncidentParts";
 import { momentWords, stateWords, useMayAcknowledge } from "./incidentWords";
 import { useIncident } from "./useIncidents";
 import "./incidents.css";
 
 /**
- * One incident (ADR 0026) as every look shows it by default: its state with Acknowledge, its alerts, and its
- * timeline. The Console look draws its own, with the context around it.
+ * One incident (ADR 0026) as every look shows it by default: its state with Acknowledge, whether it is quiet, its
+ * alerts, and its timeline; Advanced adds its messages to channels (ADR 0064). A message's link asks its one question
+ * at the top. The Console look draws its own, with the context around it.
  */
 export function IncidentScreen() {
   const { id = "" } = useParams();
+  const [viewMode] = useViewMode();
   const view = useIncident(id);
   const mayAcknowledge = useMayAcknowledge();
   const details = view.details;
@@ -28,17 +32,19 @@ export function IncidentScreen() {
   }
 
   return (
-    <main className="incidents">
-      <ScreenBar trail={[{ label: "Incidents", to: "/incidents" }, { label: details?.incident.key ?? "…" }]} />
+    <main className="incidents" data-view={viewMode}>
+      <ScreenBar trail={[{ label: "Incidents", to: "/incidents" }, { label: details?.incident.key ?? "…" }]} view />
       {!details ? (
         <p>Reading the incident…</p>
       ) : (
         <>
+          <IncidentActConfirm incident={details.incident} mayAct={mayAcknowledge} act={view.act} />
           <h1>{details.incident.title}</h1>
           <p className="incidents-lead">
             <span className="mono">{details.incident.key}</span> · {stateWords(details.incident)} · opened{" "}
             {formatClock(details.incident.openedAt)}
           </p>
+          <IncidentQuiet incident={details.incident} />
           {mayAcknowledge && details.incident.state !== "resolved" && (
             <button
               type="button"
@@ -78,6 +84,9 @@ export function IncidentScreen() {
               </li>
             ))}
           </ol>
+          <div className="advanced-only">
+            <IncidentMessages messages={details.messages} openedAt={details.incident.openedAt} />
+          </div>
         </>
       )}
     </main>

@@ -14,7 +14,7 @@ supersedes the old one and update both status lines.
 | [0006](0006-deployment-docker-compose.md) | Deployment: Docker Compose with Veyra and PostgreSQL | Accepted |
 | [0007](0007-home-dashboards-blocks-and-groups.md) | Home dashboards on a shared block and group model | Accepted; its top bar superseded by 0013, its shell split by 0021 |
 | [0008](0008-authentication-roles-and-ingestion-keys.md) | Authentication, roles, and ingestion keys | Accepted |
-| [0009](0009-alert-notifications.md) | Alert notifications: channels, a delivery outbox, and the webhook payload | Accepted; its two levels superseded by 0061 |
+| [0009](0009-alert-notifications.md) | Alert notifications: channels, a delivery outbox, and the webhook payload | Accepted; its two levels superseded by 0061; one message per alert event by 0064 |
 | [0010](0010-metrics-storage.md) | Metrics storage: series and points in PostgreSQL | Accepted; its restart rule for database servers superseded by 0033 |
 | [0011](0011-two-factor-sign-in.md) | Two-factor sign-in, sessions, and sign-in history | Accepted |
 | [0012](0012-metric-alert-rules-and-alert-subjects.md) | Metric alert rules, alerts on hosts, and alert history | Accepted; its two levels superseded by 0061 |
@@ -31,7 +31,7 @@ supersedes the old one and update both status lines.
 | [0023](0023-overview-figures.md) | The Overview's figures: ingest counts, availability, jobs, and databases across servers | Accepted; availability counts Critical alerts by 0061 |
 | [0024](0024-log-queries-saved-views-export.md) | Log queries, saved views, levels, host, and export | Accepted; its refusal of OR and NOT superseded by 0060 |
 | [0025](0025-sql-server-overview-and-backup-history.md) | A SQL Server's overview, backup history, and coverage | Accepted |
-| [0026](0026-incidents.md) | Incidents: grouped alerts, acknowledge, runbooks, and what surrounds them | Accepted |
+| [0026](0026-incidents.md) | Incidents: grouped alerts, acknowledge, runbooks, and what surrounds them | Accepted; resolving with the last alert and acknowledging without effect on messages superseded by 0064 |
 | [0027](0027-job-runs.md) | Job runs: recognised from telemetry, SQL Server Agent first | Accepted |
 | [0028](0028-integrations.md) | Integrations: setup wizard, modules, probes through the agent, and versioned templates | Accepted |
 | [0029](0029-console-remaining-screens.md) | Console traces, metrics, alerts, and settings; Console the default look | Accepted |
@@ -69,6 +69,7 @@ supersedes the old one and update both status lines.
 | [0061](0061-alert-levels.md) | Alert levels: Critical, Warning, and Advice | Accepted |
 | [0062](0062-an-opened-line-explains-itself.md) | An opened log line explains itself and says how often it came | Accepted |
 | [0063](0063-automatic-indexed-properties.md) | Veyra chooses the indexed properties from the queries people run | Accepted |
+| [0064](0064-fewer-alert-messages.md) | Fewer alert messages: one per incident, a wait, reminders, and acknowledge | Accepted |
 
 ## Template
 

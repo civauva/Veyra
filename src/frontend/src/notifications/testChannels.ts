@@ -2,17 +2,35 @@ import type { ChannelDay, EmailServer, NotificationChannel } from "../api/types"
 
 /*
  * Channels for tests and the e2e run, matching the VEY-18 mockups: a busy Slack webhook, an on-call email, a failing
- * incident bot, and a paused weekend list.
+ * incident bot, and a paused weekend list. The webhooks were moved over as every alert, at once (ADR 0064); the emails
+ * hear one message per incident, and the on-call one skipped three blips.
  */
 
-/** Fourteen days ending on 10 November 2026, with the given sent and failed counts per day. */
-function days(sent: number[], failed: number[] = []): ChannelDay[] {
+/** Fourteen days ending on 10 November 2026, with the given sent, failed, and skipped counts per day. */
+function days(sent: number[], failed: number[] = [], skipped: number[] = []): ChannelDay[] {
   return Array.from({ length: 14 }, (_, index) => ({
     day: new Date(Date.UTC(2026, 10, 10 - 13 + index)).toISOString().slice(0, 10),
     sent: sent[index] ?? 0,
     failed: failed[index] ?? 0,
+    skipped: skipped[index] ?? 0,
   }));
 }
+
+/** How a webhook moved over from before ADR 0064 is told: every alert, at once, never reminded. */
+const everyAlert = {
+  send: "Alert" as const,
+  waitCriticalMinutes: 0 as const,
+  waitWarningMinutes: 0 as const,
+  remindHours: 0 as const,
+};
+
+/** How a new channel, and an email moved over, is told: per incident, waiting 2 and 5 minutes, reminded every 4 hours. */
+const perIncident = {
+  send: "Incident" as const,
+  waitCriticalMinutes: 2 as const,
+  waitWarningMinutes: 5 as const,
+  remindHours: 4 as const,
+};
 
 const base = {
   createdAt: "2026-11-01T08:00:00Z",
@@ -27,6 +45,7 @@ const base = {
 /** A busy Slack webhook. */
 export const opsAlerts: NotificationChannel = {
   ...base,
+  ...everyAlert,
   id: "c1",
   name: "#ops-alerts",
   kind: "Webhook",
@@ -46,6 +65,7 @@ export const opsAlerts: NotificationChannel = {
 /** A webhook that keeps timing out. */
 export const incidentBot: NotificationChannel = {
   ...base,
+  ...everyAlert,
   id: "c3",
   name: "Incident bot",
   kind: "Webhook",
@@ -67,6 +87,7 @@ export const incidentBot: NotificationChannel = {
 /** The on-call email. */
 export const onCall: NotificationChannel = {
   ...base,
+  ...perIncident,
   id: "c2",
   name: "On-call",
   kind: "Email",
@@ -75,7 +96,7 @@ export const onCall: NotificationChannel = {
   webhookUrlHint: null,
   emailRecipients: ["oncall@example.com", "lead@example.com"],
   activity: {
-    days: days([0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 2, 3, 0, 0]),
+    days: days([0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 2, 3, 0, 0], [], [0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0]),
     sent: 6,
     failed: 0,
     lastAttemptAt: "2026-11-10T07:01:02Z",
@@ -88,6 +109,7 @@ export const onCall: NotificationChannel = {
 /** A paused email list. */
 export const weekendTeam: NotificationChannel = {
   ...base,
+  ...perIncident,
   id: "c4",
   name: "Weekend team",
   kind: "Email",

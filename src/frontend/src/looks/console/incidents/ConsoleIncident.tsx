@@ -4,12 +4,14 @@ import { Link, useNavigate, useParams, useSearchParams, type NavigateFunction, t
 import { screenOf } from "../../../app/look";
 import { routeById } from "../../../app/routes";
 import { blockLink } from "../../../alerts/alertFigures";
+import { deliveryAt, deliveryNote, deliveryTag } from "../../../alerts/alertFormat";
 import { levelTone } from "../../../alerts/alertLevels";
 import { alertFixPath } from "../../../alerts/rulePath";
 import { ruleGuidance } from "../../../alerts/ruleGuidance";
 import { alertTitle, formatMeasure, formatThreshold, ruleName } from "../../../alerts/ruleWords";
 import type {
   AlertBlock,
+  AlertDelivery,
   IncidentChart,
   IncidentContext,
   IncidentDetails,
@@ -19,6 +21,7 @@ import type {
 import { formatBytes } from "../../../home/homeFormat";
 import {
   areaLabel,
+  IncidentActConfirm,
   IncidentNow,
   IncidentRow,
   IncidentStrip,
@@ -31,7 +34,7 @@ import {
   thingHeadline,
   thingKey,
 } from "../../../incidents/incidentShape";
-import { momentWords, useMayAcknowledge } from "../../../incidents/incidentWords";
+import { momentWords, noticeWords, useMayAcknowledge } from "../../../incidents/incidentWords";
 import { useIncident } from "../../../incidents/useIncidents";
 import { formatClock, formatTime } from "../../../logs/format";
 import { levelName } from "../../../logs/levelWords";
@@ -58,8 +61,32 @@ interface Moment {
   title: string;
   /** More about it; a signal's detail may be hidden for the person's teams (ADR 0047). */
   detail: ReactNode;
-  tone: "bad" | "warn" | "ok" | "info";
+  /** Its dot and tag; off is neutral, for a message not sent because nothing needed it (ADR 0064). */
+  tone: "bad" | "warn" | "ok" | "info" | "off";
   tag: string;
+}
+
+/**
+ * A message to a channel as a moment of the timeline: when it went or is due, its channel and, when it did not go
+ * through or was not sent, why. A skipped one is neutral, never a failure (ADR 0064).
+ *
+ * @param delivery - The message.
+ * @param title - What it told.
+ * @param at - When what caused it happened, for a message with no time of its own.
+ * @returns The moment.
+ */
+function messageMoment(delivery: AlertDelivery, title: string, at: string): Moment {
+  const tag = deliveryTag(delivery);
+  const note = deliveryNote(delivery);
+  const channel = `${delivery.channelKind === "Email" ? "Email" : "Webhook"} to ${delivery.channelName}`;
+
+  return {
+    at: deliveryAt(delivery, at),
+    title,
+    detail: note ? `${channel} · ${note}` : channel,
+    tone: tag.tone === "bad" ? "bad" : tag.tone === "skip" ? "off" : "info",
+    tag: tag.text,
+  };
 }
 
 /** The screens that draw each kind of thing's own page in Console and City, by its route. */
@@ -76,7 +103,8 @@ const thingPages: Record<string, ComponentType> = {
  * its strip of Now, the things in it with the likely cause first, and Timeline, and the one part the address opens
  * under the strip. Now says what spreads where in one sentence, with one chart and how it spreads; Advanced adds the
  * figures, the failing path, every chart and log, and what to check. A thing opens the area its alert is about, drawn
- * by the thing's own page. Console and City share it.
+ * by the thing's own page. Console and City share it. A message's link (`?act=acknowledge` or `?act=ignore`) asks
+ * its one question above the row (ADR 0064).
  */
 export function ConsoleIncident() {
   const navigate = useNavigate();
@@ -127,6 +155,7 @@ export function ConsoleIncident() {
   return (
     <main className="cn-screen in" data-view={viewMode}>
       <ScreenBar trail={trail} view />
+      <IncidentActConfirm incident={incident} mayAct={mayAcknowledge} act={view.act} />
       <IncidentRow
         incident={incident}
         openSeconds={details.figures.durationSeconds}
@@ -214,9 +243,15 @@ function NowPart({
         />
         <SqlFigure
           label="Notified"
-          value={new Set(details.timeline.flatMap((moment) => moment.deliveries.map((one) => one.channelName))).size}
+          value={
+            new Set(
+              [...details.timeline.flatMap((moment) => moment.deliveries), ...details.messages]
+                .filter((one) => one.state !== "Skipped")
+                .map((one) => one.channelName),
+            ).size
+          }
           detail="channels told"
-          help="The notification channels told about the incident's alerts. Timeline shows each delivery."
+          help="The notification channels told about the incident or its alerts. Messages not sent because nothing needed them do not count. Timeline shows each message."
           onOpen={() => void navigate(incidentPath(incident.id, "timeline"))}
         />
       </section>
@@ -468,16 +503,24 @@ function Timeline({ details, context }: { details: IncidentDetails; context: Inc
                 : "warn",
         tag: moment.kind === "acknowledged" ? "Ack" : (moment.severity ?? "Info"),
       };
-      const told = moment.deliveries.map((delivery): Moment => ({
-        at: delivery.sentAt ?? delivery.lastAttemptAt ?? moment.at,
-        title: delivery.state === "Sent" ? "Notification sent" : "Notification not sent yet",
-        detail: delivery.channelName,
-        tone: delivery.state === "Failed" ? "bad" : "info",
-        tag: delivery.state,
-      }));
+      const told = moment.deliveries.map((delivery) =>
+        messageMoment(
+          delivery,
+          delivery.state === "Sent"
+            ? "Notification sent"
+            : delivery.state === "Skipped"
+              ? "Notification not sent"
+              : "Notification not sent yet",
+          moment.at,
+        ),
+      );
 
       return [own, ...told];
     }),
+    // The incident's own messages, to channels set to one message per incident (ADR 0064).
+    ...details.messages.map((message) =>
+      messageMoment(message, message.notice ? noticeWords(message.notice) : "Message", details.incident.openedAt),
+    ),
     ...(context?.timeline ?? []).map((signal): Moment => ({
       at: signal.at,
       title: signal.title,
@@ -505,9 +548,10 @@ function Timeline({ details, context }: { details: IncidentDetails; context: Inc
       <header>
         <h2 id="in-timeline">Incident timeline</h2>
         <HelpTip label="Incident timeline">
-          The alerts of the incident opening, worsening, and resolving, the notifications they sent, who acknowledged
-          it, and what else happened on the affected blocks: failed jobs, configuration changes, deadlocks, and the
-          first error of each service.
+          The alerts of the incident opening, worsening, and resolving, the messages to channels with when each went or
+          is due, who acknowledged it, and what else happened on the affected blocks: failed jobs, configuration
+          changes, deadlocks, and the first error of each service. A message marked not sent was not needed any more,
+          for example because the incident resolved within the channel&apos;s wait.
         </HelpTip>
       </header>
       <ol className="in-timeline">
@@ -519,7 +563,7 @@ function Timeline({ details, context }: { details: IncidentDetails; context: Inc
               <b>{moment.title}</b>
               {moment.detail && <small>{moment.detail}</small>}
             </div>
-            <span className={`cn-pill ${moment.tone === "info" ? "info" : moment.tone}`}>{moment.tag}</span>
+            <span className={`cn-pill ${moment.tone}`}>{moment.tag}</span>
           </li>
         ))}
       </ol>

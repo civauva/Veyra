@@ -76,6 +76,27 @@ public sealed class MailpitFixture : IAsyncLifetime
         return emails;
     }
 
+    /// <summary>Returns the headers of the emails sent to one address, newest first.</summary>
+    /// <param name="recipient">The recipient's address.</param>
+    /// <returns>Each email's headers, every value of each by its name.</returns>
+    public async Task<IReadOnlyList<IReadOnlyDictionary<string, IReadOnlyList<string>>>> HeadersAsync(string recipient)
+    {
+        var address = _api ?? throw new InvalidOperationException("Mailpit has not started.");
+        using var api = new HttpClient { BaseAddress = address };
+        var list = await api.GetFromJsonAsync<MessageList>($"api/v1/search?query=to:{Uri.EscapeDataString(recipient)}");
+        var headers = new List<IReadOnlyDictionary<string, IReadOnlyList<string>>>();
+
+        foreach (var summary in list?.Messages ?? [])
+        {
+            headers.Add(
+                await api.GetFromJsonAsync<Dictionary<string, IReadOnlyList<string>>>(
+                    $"api/v1/message/{summary.Id}/headers")
+                ?? []);
+        }
+
+        return headers;
+    }
+
     private sealed record MessageList([property: JsonPropertyName("messages")] IReadOnlyList<MessageSummary> Messages);
 
     private sealed record MessageSummary(

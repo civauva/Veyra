@@ -1,7 +1,8 @@
 # 0026. Incidents: grouped alerts, acknowledge, runbooks, and what surrounds them
 
 Date: 2026-11-26
-Status: Accepted
+Status: Accepted; resolving in the transaction of the last alert, and acknowledging without stopping messages, superseded by
+[0064](0064-fewer-alert-messages.md)
 
 ## Context
 

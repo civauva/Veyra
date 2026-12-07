@@ -8,6 +8,7 @@ import {
   openCritical,
   openCriticalContext,
   resolvedLatency,
+  resolvedWarning,
 } from "../../../alerts/testAlerts";
 import type * as client from "../../../api/client";
 import { api } from "../../../api/client";
@@ -214,6 +215,20 @@ describe("ConsoleAlert", () => {
     const figures = await screen.findByRole("region", { name: "Figures" });
     expect(within(figures).getByText("Full in")).toBeVisible();
     expect(screen.getByRole("region", { name: /Used space and forecast/ })).toBeVisible();
+  });
+
+  it("ConsoleAlert_SkippedMessage_SaysWhyWithoutLookingLikeAFailure", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    vi.mocked(api.alert).mockResolvedValue(resolvedWarning);
+    renderAs("Viewer", resolvedWarning.id);
+
+    const timeline = await screen.findByRole("region", { name: "Timeline" });
+    const row = within(timeline)
+      .getByText(/to On-call/)
+      .closest("li");
+    expect(row).toHaveTextContent("03:25Email to On-callNot sent: resolved within the wait.not sent");
+    expect(row?.querySelector(".cn-pill")).toHaveClass("off");
+    expect(row?.querySelector(".cn-pill")).not.toHaveClass("bad");
   });
 
   it("ConsoleAlert_SimpleView_KeepsToWhatItIsAndHowToFixIt", async () => {

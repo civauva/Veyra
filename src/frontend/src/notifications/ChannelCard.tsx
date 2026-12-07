@@ -6,7 +6,15 @@ import { formatClock, formatCount } from "../logs/format";
 import { localDayName } from "../time/zone";
 import { TimeChart } from "../ui/instruments";
 import { useAdminOnly } from "../session/useAdminOnly";
-import { activitySummary, channelTarget, lastTry, testOutcome, toggledInput } from "./channelFormat";
+import {
+  activitySummary,
+  channelTarget,
+  lastTry,
+  sendSummary,
+  skippedOf,
+  testOutcome,
+  toggledInput,
+} from "./channelFormat";
 import { ChannelIcon } from "./ChannelIcon";
 
 /** Props for {@link ChannelCard}. */
@@ -39,8 +47,9 @@ function messageOf(failure: unknown): string {
 }
 
 /**
- * One channel: where it sends, what it hears of, what it did over 14 days, and whether its last try failed. A switch
- * turns it off without losing it; a test message checks it now. Only Admins change it: anyone else sees the switch as
+ * One channel: where it sends, what it hears of and how (ADR 0064), what it did over 14 days, and whether its last try
+ * failed. Skipped messages are counted apart, in a neutral colour: nothing needed them, so they are not failures. A
+ * switch turns it off without losing it; a test message checks it now. Only Admins change it: anyone else sees the switch as
  * it stands, switched off, and no actions (ADR 0047).
  */
 export function ChannelCard({ channel, emailServer, onEdit, onChanged }: ChannelCardProps) {
@@ -52,6 +61,7 @@ export function ChannelCard({ channel, emailServer, onEdit, onChanged }: Channel
   const failing = activity.lastError !== null;
   const noServer = channel.kind === "Email" && !emailServer.configured;
   const last = lastTry(channel);
+  const skipped = skippedOf(channel);
 
   async function act(action: () => Promise<void>) {
     setBusy(true);
@@ -128,6 +138,8 @@ export function ChannelCard({ channel, emailServer, onEdit, onChanged }: Channel
         </span>
       </p>
 
+      <p className="mode-line">{sendSummary(channel)}</p>
+
       {noServer && (
         <p className="channel-problem">
           No email server is set up, so this channel cannot send. Set <code>VEYRA_SMTP_HOST</code> and{" "}
@@ -163,12 +175,18 @@ export function ChannelCard({ channel, emailServer, onEdit, onChanged }: Channel
               latest: activity.failed,
               points: activity.days.map((day) => ({ at: noonOf(day.day), value: day.failed })),
             },
+            {
+              name: "Skipped",
+              color: "color-mix(in srgb, var(--muted) 45%, transparent)",
+              latest: skipped,
+              points: activity.days.map((day) => ({ at: noonOf(day.day), value: day.skipped })),
+            },
           ]}
           momentWords={(moment) => {
             const day = activity.days.find((one) => noonOf(one.day) === moment.at);
 
             return day
-              ? `${localDayName(day.day, new Date())}: ${day.sent} sent, ${day.failed} failed`
+              ? `${localDayName(day.day, new Date())}: ${day.sent} sent, ${day.failed} failed${day.skipped > 0 ? `, ${day.skipped} skipped` : ""}`
               : moment.at.slice(0, 10);
           }}
           moment={(moment) => ({

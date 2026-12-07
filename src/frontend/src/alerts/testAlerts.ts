@@ -82,6 +82,8 @@ export const openCritical: AlertDetails = {
           lastError: null,
           nextAttemptAt: null,
           sentAt: "2026-11-10T06:58:01Z",
+          skipReason: null,
+          notice: null,
         },
       ],
     },
@@ -102,6 +104,8 @@ export const openCritical: AlertDetails = {
           lastError: null,
           nextAttemptAt: null,
           sentAt: "2026-11-10T07:01:01Z",
+          skipReason: null,
+          notice: null,
         },
         {
           channelId: "c2",
@@ -114,6 +118,8 @@ export const openCritical: AlertDetails = {
           lastError: null,
           nextAttemptAt: null,
           sentAt: "2026-11-10T07:01:02Z",
+          skipReason: null,
+          notice: null,
         },
         {
           channelId: "c3",
@@ -126,6 +132,8 @@ export const openCritical: AlertDetails = {
           lastError: "Timed out after 10 s",
           nextAttemptAt: "2026-11-10T07:12:00Z",
           sentAt: null,
+          skipReason: null,
+          notice: null,
         },
       ],
     },
@@ -172,7 +180,10 @@ export const openCritical: AlertDetails = {
   latency: null,
 };
 
-/** A warning that lasted 14 minutes at night and resolved, on a service without an environment. */
+/**
+ * A warning that lasted 14 minutes at night and resolved, on a service without an environment. The on-call email
+ * waits 15 minutes for a warning, so its message was skipped as resolved within the wait (ADR 0064).
+ */
 export const resolvedWarning: AlertDetails = {
   ...openCritical,
   id: "0193a2b4-0000-7000-8000-000000000002",
@@ -191,7 +202,28 @@ export const resolvedWarning: AlertDetails = {
   // The server lists each channel told once (VEY-68).
   told: [],
   events: [
-    { kind: "Opened", severity: "Warning", value: 0.011, at: "2026-11-10T03:10:00Z", deliveries: [] },
+    {
+      kind: "Opened",
+      severity: "Warning",
+      value: 0.011,
+      at: "2026-11-10T03:10:00Z",
+      deliveries: [
+        {
+          channelId: "c2",
+          channelName: "On-call",
+          channelKind: "Email",
+          state: "Skipped",
+          attempts: 0,
+          lastAttemptAt: null,
+          lastStatus: null,
+          lastError: null,
+          nextAttemptAt: "2026-11-10T03:25:00Z",
+          sentAt: null,
+          skipReason: "resolved within the wait",
+          notice: null,
+        },
+      ],
+    },
     { kind: "Resolved", severity: "Warning", value: 0.004, at: "2026-11-10T03:24:00Z", deliveries: [] },
   ],
   series: { bucketSeconds: 60, from: "2026-11-10T02:40:00Z", to: "2026-11-10T03:34:00Z", points: [] },

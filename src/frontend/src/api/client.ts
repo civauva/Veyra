@@ -1042,6 +1042,16 @@ export const api = {
   unacknowledgeIncident: (id: string) =>
     request<IncidentItem>(`/api/v1/incidents/${encodeURIComponent(id)}/acknowledge`, { method: "DELETE" }),
 
+  /**
+   * Ignores each open alert of an incident on its line for some hours, so the incident goes quiet (ADR 0064, ADR 0031);
+   * Editors and Admins only. A resolved incident is refused with 409.
+   */
+  ignoreIncident: (id: string, hours: number) =>
+    request<IncidentItem>(`/api/v1/incidents/${encodeURIComponent(id)}/ignore`, {
+      method: "POST",
+      body: { hours },
+    }),
+
   /** The jobs of a window, failing ones first, filtered and counted on the server (ADR 0027). */
   jobs: (query: JobQuery, signal?: AbortSignal) => {
     const params = new URLSearchParams({ from: query.from, to: query.to });

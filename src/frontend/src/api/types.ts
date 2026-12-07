@@ -996,10 +996,25 @@ export type AlertEventKind = "Opened" | "Escalated" | "Eased" | "Resolved" | "Ig
 /** How a notification channel delivers. */
 export type ChannelKind = "Webhook" | "Email";
 
-/** Where one message to one channel stands. */
-export type DeliveryState = "Pending" | "Sent" | "Failed";
+/**
+ * Where one message to one channel stands. Skipped marks a message that was not sent because nothing needed it any
+ * more, with its reason (ADR 0064).
+ */
+export type DeliveryState = "Pending" | "Sent" | "Failed" | "Skipped";
 
-/** One message about an alert event to one channel. */
+/** How a channel is told (ADR 0064): one message per incident, or one per alert event. */
+export type ChannelSendMode = "Incident" | "Alert";
+
+/** What an incident message tells a channel (ADR 0064). */
+export type IncidentNotice = "Opened" | "Worsened" | "Reminder" | "Acknowledged" | "Resolved";
+
+/** The waits a channel may keep before sending a level, in minutes; 0 sends at once (ADR 0064). */
+export type ChannelWaitMinutes = 0 | 2 | 5 | 15;
+
+/** How often a channel is reminded of an unacknowledged Critical incident, in hours; 0 never (ADR 0064). */
+export type ChannelRemindHours = 0 | 1 | 4 | 12 | 24;
+
+/** One message to one channel: about an alert event, or about an incident (ADR 0064). */
 export interface AlertDelivery {
   /** The channel's ID. */
   channelId: string;
@@ -1021,6 +1036,10 @@ export interface AlertDelivery {
   nextAttemptAt: string | null;
   /** When the channel accepted it. */
   sentAt: string | null;
+  /** Why it was not sent, such as "resolved within the wait", for a skipped message; null otherwise (ADR 0064). */
+  skipReason: string | null;
+  /** What an incident message tells; null for a message about an alert event (ADR 0064). */
+  notice: IncidentNotice | null;
 }
 
 /** One change of an alert, with the messages it caused. */
@@ -1413,6 +1432,8 @@ export interface ChannelDay {
   sent: number;
   /** Messages whose last try failed. */
   failed: number;
+  /** Messages not sent because nothing needed them any more, such as a blip that resolved within the wait (ADR 0064). */
+  skipped: number;
 }
 
 /** A notification channel from `GET /api/v1/notification-channels`. */
@@ -1441,6 +1462,14 @@ export interface NotificationChannel {
   updatedAt: string;
   /** Whether an email channel receives the weekly digest (ADR 0037). */
   sendDigest: boolean;
+  /** Whether it hears one message per incident or one per alert event (ADR 0064). */
+  send: ChannelSendMode;
+  /** How long a Critical waits before it is sent, in minutes; a blip shorter than that sends nothing. */
+  waitCriticalMinutes: ChannelWaitMinutes;
+  /** How long a Warning waits before it is sent, in minutes. */
+  waitWarningMinutes: ChannelWaitMinutes;
+  /** How often an unacknowledged Critical incident is sent again, in hours; 0 never, and always 0 for every alert. */
+  remindHours: ChannelRemindHours;
   /** What it did over the last 14 days. */
   activity: {
     days: ChannelDay[];
@@ -1487,6 +1516,14 @@ export interface ChannelInput {
   emailRecipients: string[] | null;
   /** Whether an email channel receives the weekly digest; a webhook never does. */
   sendDigest: boolean;
+  /** One message per incident, or one per alert event (ADR 0064). */
+  send: ChannelSendMode;
+  /** How long a Critical waits before it is sent, in minutes. */
+  waitCriticalMinutes: ChannelWaitMinutes;
+  /** How long a Warning waits before it is sent, in minutes. */
+  waitWarningMinutes: ChannelWaitMinutes;
+  /** How often an unacknowledged Critical incident is sent again, in hours; 0 never, and 0 when send is Alert. */
+  remindHours: ChannelRemindHours;
 }
 
 /** The weekly digest as it would go out now, from `GET /api/v1/digest/preview` (ADR 0037). */
@@ -5153,6 +5190,13 @@ export interface IncidentItem {
   acknowledgedBy: string | null;
   /** When its last alert resolved. */
   resolvedAt: string | null;
+  /**
+   * Since when it has had no open alert, while it waits to resolve (ADR 0064); null while an alert is open, and once
+   * resolved.
+   */
+  quietSince: string | null;
+  /** When a quiet incident resolves unless a related alert opens first; null when it is not quiet. */
+  resolvesAt: string | null;
   /** How many alerts it holds. */
   alertCount: number;
   /** The blocks its alerts are about. */
@@ -5211,6 +5255,8 @@ export interface IncidentDetails {
   };
   /** Its own timeline, oldest first. */
   timeline: IncidentMoment[];
+  /** Its own messages to channels set to one message per incident, oldest first (ADR 0064). */
+  messages: AlertDelivery[];
   /** The runbook links of its rules that have one. */
   runbooks: { rule: AlertRule; url: string }[];
 }

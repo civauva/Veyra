@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Veyra.Alerting.Alerts;
+using Veyra.Alerting.Incidents;
 using Veyra.Alerting.Notifications;
 using Veyra.Core.Alerts;
 
@@ -9,6 +10,7 @@ public class NotificationMessagesTests
 {
     private static readonly DateTimeOffset _opened = new(2026, 11, 10, 6, 58, 0, TimeSpan.Zero);
     private static readonly Uri _site = new("https://veyra.example.com");
+    private static readonly Guid _channel = new("0193a2b4-5c6d-7e8f-9a0b-0000000000c1");
 
     [Fact]
     public void For_Opened_NamesSeverityServiceRatioAndEnvironment()
@@ -555,6 +557,110 @@ public class NotificationMessagesTests
             StringComparison.Ordinal);
         Assert.Contains("24 calls in one request", body, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void ForIncident_Opened_IsAVersion2IncidentDocumentWithItsLinksAndOpenAlerts()
+    {
+        var snapshot = Snapshot(Alert(), Alert() with { Id = Guid.CreateVersion7(), Rule = "latency" });
+
+        var message = NotificationMessages.ForIncident(IncidentNotice.Opened, snapshot, _channel, 7, _site, _opened);
+        using var json = JsonDocument.Parse(NotificationMessages.ToJson(message));
+
+        var root = json.RootElement;
+        Assert.Equal(
+            (2, "incident.opened", "Critical: INC-42 payments-gateway logs 21.6% errors, and 1 more (production)"),
+            (root.GetProperty("version").GetInt32(), root.GetProperty("event").GetString(), root.GetProperty("text").GetString()));
+        var incident = root.GetProperty("incident");
+        Assert.Equal(("INC-42", "critical", "open"), (
+            incident.GetProperty("key").GetString(),
+            incident.GetProperty("severity").GetString(),
+            incident.GetProperty("state").GetString()));
+        Assert.Equal(
+            $"https://veyra.example.com/incidents/{snapshot.Incident.Id}?act=acknowledge",
+            incident.GetProperty("acknowledgeUrl").GetString());
+        Assert.Equal(2, root.GetProperty("alerts").GetArrayLength());
+        Assert.False(root.TryGetProperty("email", out _));
+    }
+
+    [Fact]
+    public void ForIncident_LaterMessages_ReplyInTheThreadOfTheOpenedMessageUnderOneSubject()
+    {
+        var snapshot = Snapshot(Alert());
+
+        var opened = NotificationMessages.ForIncident(IncidentNotice.Opened, snapshot, _channel, 7, _site, _opened);
+        var reminder = NotificationMessages.ForIncident(
+            IncidentNotice.Reminder,
+            snapshot with { Incident = snapshot.Incident with { Title = "a worse title" } },
+            _channel,
+            9,
+            _site,
+            _opened.AddHours(4));
+
+        var thread = $"incident-{snapshot.Incident.Id}-{_channel}@veyra.example.com";
+        Assert.Equal((thread, null), (opened.Email.MessageId, opened.Email.ThreadId));
+        Assert.Equal(
+            ($"incident-{snapshot.Incident.Id}-{_channel}-9@veyra.example.com", thread),
+            (reminder.Email.MessageId, reminder.Email.ThreadId));
+        Assert.Equal("[Veyra] INC-42: payments-gateway logs 21.6% errors", opened.Email.Subject);
+        Assert.Equal(opened.Email.Subject, reminder.Email.Subject);
+        Assert.StartsWith(
+            "Reminder: still Critical, nobody acknowledged it for 4 hours",
+            NotificationMessages.ToEmailBody(reminder, "On-call"),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ForIncident_ResolvedWithNoOpenAlert_ListsEveryAlertAsEnded()
+    {
+        var resolved = Alert() with { ResolvedAt = _opened.AddMinutes(30), Value = 0.01 };
+        var snapshot = Snapshot(resolved);
+        snapshot = snapshot with
+        {
+            Incident = snapshot.Incident with
+            {
+                Status = IncidentStatus.Resolved,
+                ResolvedAt = _opened.AddMinutes(35),
+            },
+        };
+
+        var message = NotificationMessages.ForIncident(IncidentNotice.Resolved, snapshot, _channel, 8, _site, _opened);
+
+        Assert.Equal("incident.resolved", message.Event);
+        Assert.StartsWith("Resolved: INC-42", message.Text, StringComparison.Ordinal);
+        Assert.StartsWith("Ended: ", Assert.Single(message.Email.AlertLines), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(IncidentNotice.Opened, "Resolved", "resolved")]
+    [InlineData(IncidentNotice.Reminder, "Acknowledged", "acknowledged")]
+    [InlineData(IncidentNotice.Reminder, "Open", null)]
+    [InlineData(IncidentNotice.Acknowledged, "Acknowledged", null)]
+    [InlineData(IncidentNotice.Resolved, "Resolved", null)]
+    public void SkipReason_IncidentAsItIsNow_SkipsOnlyWhatItNoLongerNeeds(
+        IncidentNotice notice,
+        string status,
+        string? reason)
+    {
+        // The status is internal, so it comes in by name.
+        Assert.Equal(reason, NotificationMessages.SkipReason(notice, Enum.Parse<IncidentStatus>(status)));
+    }
+
+    private static IncidentSnapshot Snapshot(params AlertState[] alerts) => new(
+        new Incident(
+            new Guid("0193a2b4-5c6d-7e8f-9a0b-000000000042"),
+            42,
+            "production",
+            "payments-gateway logs 21.6% errors",
+            AlertSeverity.Critical,
+            IncidentStatus.Open,
+            _opened,
+            null,
+            null,
+            null,
+            null,
+            _opened,
+            FirstTitle: "payments-gateway logs 21.6% errors"),
+        alerts);
 
     private static AlertState Alert() => new(
         Id: new Guid("0193a2b4-5c6d-7e8f-9a0b-1c2d3e4f5a6b"),

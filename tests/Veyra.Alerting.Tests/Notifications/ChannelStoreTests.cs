@@ -24,6 +24,24 @@ public class ChannelStoreTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task InsertAsync_PerIncidentChannel_KeepsItsWaitsAndReminders()
+    {
+        await using var database = await AlertingDatabase.CreateAsync(postgres);
+        var store = new ChannelStore(database);
+        var webhook = Channels.Webhook("ops") with
+        {
+            Send = ChannelSendMode.Incident,
+            WaitCriticalMinutes = 15,
+            WaitWarningMinutes = 0,
+            RemindHours = 24,
+        };
+
+        await store.InsertAsync(webhook, CancellationToken.None);
+
+        Assert.Equal(webhook, await store.GetAsync(webhook.Id, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task InsertAsync_NameTakenIgnoringCase_Throws()
     {
         await using var database = await AlertingDatabase.CreateAsync(postgres);

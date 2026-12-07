@@ -98,3 +98,60 @@ test.describe("Notifications", () => {
     expect(colour).toBe("rgb(236, 239, 248)");
   });
 });
+
+test.describe("How a channel is told (ADR 0064)", () => {
+  for (const scheme of ["light", "dark"] as const) {
+    test(`chooses per incident, waits, and reminders from the keyboard, in the ${scheme} theme`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await answerApi(page, { look: "forecast" });
+      await page.goto("/notifications");
+
+      await page.getByRole("button", { name: "+ Add channel" }).click();
+      const panel = page.getByRole("dialog", { name: "Add a channel" });
+      await panel.getByLabel("Name").fill("Pager");
+      await panel.getByLabel("URL").fill("https://hooks.example.com/pager");
+
+      // A new channel hears one message per incident, waits 2 and 5 minutes, and reminds every 4 hours.
+      const send = panel.getByRole("radiogroup", { name: "Send", exact: true });
+      await expect(send.getByRole("radio", { name: "One message per incident" })).toBeChecked();
+      const critical = panel.getByRole("radiogroup", { name: "Wait before sending a Critical" });
+      const remind = panel.getByRole("radiogroup", { name: "Remind while nobody acknowledged it" });
+      await expect(critical.getByRole("radio", { name: "2 min", exact: true })).toBeChecked();
+      await expect(remind.getByRole("radio", { name: "4 h", exact: true })).toBeChecked();
+
+      // Arrow keys move between the choices of a group, as native radios do.
+      await critical.getByRole("radio", { name: "2 min", exact: true }).focus();
+      await page.keyboard.press("ArrowLeft");
+      await expect(critical.getByRole("radio", { name: "Now", exact: true })).toBeChecked();
+      await remind.getByRole("radio", { name: "4 h", exact: true }).focus();
+      await page.keyboard.press("ArrowRight");
+      await expect(remind.getByRole("radio", { name: "12 h", exact: true })).toBeChecked();
+
+      // Each group explains itself, and the choices fit the panel at every size.
+      await panel.getByRole("button", { name: "What Send means" }).click();
+      await expect(page.getByRole("tooltip")).toContainText("parses alert documents");
+      await page.keyboard.press("Escape");
+      expect(await scrollsSideways(page)).toBe(false);
+      const panelBox = await panel.boundingBox();
+      const remindBox = await remind.boundingBox();
+      expect((remindBox?.x ?? 0) + (remindBox?.width ?? 0)).toBeLessThanOrEqual(
+        (panelBox?.x ?? 0) + (panelBox?.width ?? 0) + 1,
+      );
+
+      await panel.getByRole("button", { name: "Save channel" }).click();
+      await expect(panel).toBeHidden();
+
+      const card = page.getByRole("article", { name: "Pager" });
+      await expect(card).toContainText("Per incident · Critical at once · Warning after 5 min · reminds every 12 h");
+    });
+  }
+
+  test("counts skipped messages apart from failures on the card", async ({ page }) => {
+    await answerApi(page, { look: "forecast" });
+    await page.goto("/notifications");
+
+    const email = page.getByRole("article", { name: "On-call" });
+    await expect(email.getByText("14 days · 6 sent, 0 failed, 3 skipped")).toBeVisible();
+    await expect(email.getByText("Per incident · Critical after 2 min · reminds every 4 h")).toBeVisible();
+  });
+});

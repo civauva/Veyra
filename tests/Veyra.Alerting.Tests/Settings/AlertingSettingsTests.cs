@@ -63,6 +63,8 @@ public sealed class AlertingSettingsTests
     [InlineData("Veyra:Alerting:Runbooks:db-head-blocker", "wiki/head-blocker")]
     [InlineData("Veyra:Alerting:Runbooks:planet", "https://wiki.example.com/planet")]
     [InlineData("Veyra:Alerting:Incidents:GroupingMinutes", "0")]
+    [InlineData("Veyra:Alerting:Incidents:QuietMinutes", "61")]
+    [InlineData("Veyra:Alerting:Incidents:QuietMinutes", "-1")]
     public void Validate_BrokenIncidentSetting_NamesItsKey(string key, string value)
     {
         var problems = Settings().Validate(Configuration((key, value)));
@@ -133,6 +135,25 @@ public sealed class AlertingSettingsTests
         var grouping = Settings().Definitions.Single(definition => definition.Key == "Veyra:Alerting:Incidents:GroupingMinutes");
 
         Assert.Equal(("Incidents", SettingSection.Rules, SettingKind.WholeNumber, "15"), (grouping.Group, grouping.Section, grouping.Kind, grouping.Default));
+    }
+
+    [Fact]
+    public void Definitions_QuietPeriod_IsFiveMinutesUnderIncidentsFrom0To60()
+    {
+        var quiet = Settings().Definitions.Single(definition => definition.Key == "Veyra:Alerting:Incidents:QuietMinutes");
+
+        Assert.Equal(
+            ("Incidents", SettingSection.Rules, SettingKind.WholeNumber, "5", (double?)0, (double?)60),
+            (quiet.Group, quiet.Section, quiet.Kind, quiet.Default, quiet.Minimum, quiet.Maximum));
+        Assert.False(string.IsNullOrWhiteSpace(quiet.Help));
+    }
+
+    [Fact]
+    public void Validate_NoQuietPeriod_HasNoProblems()
+    {
+        var problems = Settings().Validate(Configuration(("Veyra:Alerting:Incidents:QuietMinutes", "0")));
+
+        Assert.DoesNotContain("Veyra:Alerting:Incidents:QuietMinutes", problems.Select(problem => problem.Key));
     }
 
     private static AlertingSettings Settings() => new([new AlertingOptionsRules()]);
