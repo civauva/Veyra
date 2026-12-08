@@ -49,17 +49,17 @@ describe("writeZoom and readZoom", () => {
 });
 
 describe("attributeHref", () => {
-  it("attributeHref_RangeInTheAddress_SearchesTheValueInThatRange", () => {
+  it("attributeHref_RangeInTheAddress_FindsTracesWithTheValueInThatRange", () => {
     const href = attributeHref("http.route", "/orders/{id}", new URLSearchParams("range=6h&span=s1"), trace) ?? "";
     const [path, query] = href.split("?");
 
-    expect(path).toBe("/explore/logs");
+    expect(path).toBe("/explore/traces");
     expect(new URLSearchParams(query).get("q")).toBe("http.route:/orders/{id}");
     expect(new URLSearchParams(query).get("range")).toBe("6h");
     expect(query).not.toContain("span=");
   });
 
-  it("attributeHref_NoRange_SearchesTheHoursAroundTheTrace", () => {
+  it("attributeHref_NoRange_FindsTracesInTheHoursAroundTheTrace", () => {
     const href = attributeHref("user.id", "42", new URLSearchParams("at=x"), trace) ?? "";
     const query = new URLSearchParams(href.split("?")[1]);
 

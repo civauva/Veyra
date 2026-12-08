@@ -552,17 +552,19 @@
   list-style: none;
 }
 
+/* Each line starts with its level mark (VEY-218), the same as every list of open alerts. */
 .ov-needs > li {
   display: grid;
-  grid-template-columns: 22px minmax(0, 1fr) auto;
-  gap: 2px 10px;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 12px;
   padding: 9px 14px;
   border-bottom: 1px solid var(--line);
 }
 
 /* With the bell-off button of an Editor (ADR 0031), a fourth column. */
 .ov-needs > li:has(> div) {
-  grid-template-columns: 22px minmax(0, 1fr) auto auto;
+  grid-template-columns: 30px minmax(0, 1fr) auto auto;
 }
 
 .ov-needs > li > div {
@@ -571,28 +573,6 @@
 
 .ov-needs > li:last-child {
   border-bottom: 0;
-}
-
-.ov-n {
-  width: 20px;
-  height: 20px;
-  display: grid;
-  place-items: center;
-  border-radius: 6px;
-  background: var(--warning-bg);
-  color: var(--warning-fg);
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.ov-needs > .bad .ov-n {
-  background: var(--error-bg);
-  color: var(--error-fg);
-}
-
-.ov-needs > .advice .ov-n {
-  background: var(--advice-bg);
-  color: var(--advice-fg);
 }
 
 .ov-needs-what {
@@ -641,6 +621,8 @@
 
 .ov-needs-why a {
   color: var(--accent);
+  font-weight: 600;
+  white-space: nowrap;
   text-decoration: none;
 }
 

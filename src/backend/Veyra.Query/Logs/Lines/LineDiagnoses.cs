@@ -13,6 +13,9 @@ internal static partial class LineDiagnoses
     /// <summary>The entry of a SQL Server deadlock victim, whose deadlock Veyra looks for on the servers.</summary>
     public const string DeadlockVictimId = "sqlserver-deadlock-victim";
 
+    /// <summary>The entry of a SQL Server batch aborted as its caller cancelled the request (error 3980).</summary>
+    public const string RequestCancelledId = "sqlserver-request-cancelled";
+
     private static readonly KnownError[] _catalogue =
     [
         new(
@@ -46,6 +49,23 @@ internal static partial class LineDiagnoses
             [
                 "Find the statement on the database's Queries area and read its plan.",
                 "Make it faster, usually with an index, or raise the command timeout if it is meant to run long.",
+            ]),
+        // After the command timeout, whose message also says the operation was cancelled.
+        new(
+            RequestCancelledId,
+            BatchAborted(),
+            "The caller cancelled the request, so SQL Server stopped its query.",
+            "The client went away or gave up before the answer was ready: a browser that sent a newer request, a "
+            + "closed tab, or a caller timeout. The application passed the request's cancellation on to the query, "
+            + "and SQL Server aborted the batch with error 3980. The database itself is fine; the request failed "
+            + "only because nothing handled the cancellation.",
+            [
+                "Treat a cancelled request as cancelled: when HttpContext.RequestAborted has fired, catch "
+                + "OperationCanceledException and SQL error 3980, answer 499, and log nothing.",
+                "If people type into a search box, wait until they pause before sending a request, so fewer requests "
+                + "are cancelled.",
+                "Ignore a hint to add EnableRetryOnFailure: a retry would run the query again for a caller that has "
+                + "already gone.",
             ]),
         new(
             "connection-pool-exhausted",
@@ -145,6 +165,12 @@ internal static partial class LineDiagnoses
 
     [GeneratedRegex(@"Execution Timeout Expired", RegexOptions.IgnoreCase)]
     private static partial Regex CommandTimeout();
+
+    // Error 3980, as SQL Server writes it in English and in German.
+    [GeneratedRegex(
+        @"batch is aborted, this can be caused by abort signal|weil der Batch abgebrochen wurde",
+        RegexOptions.IgnoreCase)]
+    private static partial Regex BatchAborted();
 
     [GeneratedRegex(@"obtaining a connection from the pool", RegexOptions.IgnoreCase)]
     private static partial Regex PoolExhausted();

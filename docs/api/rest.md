@@ -950,15 +950,17 @@ whole 20,000: the list then holds only the newest of the window, and a narrower 
   "read": 20000, "maxRead": 20000, "p95Ms": 420.5, "failed": 412, "slow": 950 }
 ```
 
-Reads at most the newest 20,000 traces of the window, so it costs the same however busy the window was; `read` says
-how many were read. `points` holds every failed trace, every trace at least as slow as `p95Ms`, and an even sample
-of the rest, at most 1,500, oldest first. `failed` and `slow` count every trace read that failed, and every one that
-did not fail and took at least `p95Ms` (VEY-68), though `points` may hold fewer of them.
+Reads every trace of a window that holds at most 20,000, and of a busier one 20,000 spread over the whole of it: the
+newest few of each of 200 equal slots, so the chart covers the window and not only its last hours. The cost is the
+same however busy the window was; `read` says how many were read. `points` holds every failed trace, every trace at
+least as slow as `p95Ms`, and an even sample of the rest, at most 1,500, oldest first. `failed` and `slow` count every
+trace read that failed, and every one that did not fail and took at least `p95Ms` (VEY-68), though `points` may hold
+fewer of them.
 
 ### `GET /api/v1/traces/services`
 
-`[{ "service": "checkout-web", "traces": 695, "p95Ms": 412.5, "failed": 12 }]`: the services among the newest
-20,000 traces of the window, most traces first, then by name. `p95Ms` is the 95th percentile of the service's
+`[{ "service": "checkout-web", "traces": 695, "p95Ms": 412.5, "failed": 12 }]`: the services among the traces
+`/durations` reads, most traces first, then by name. `p95Ms` is the 95th percentile of the service's
 traces read, by nearest rank as `/durations` has it, and `failed` how many of them failed (ADR 0029). `order=slowest`
 lists the highest `p95Ms` first instead; `order=traces` is the default, and any other `order` answers `400`. A
 `service` filter is ignored, so the UI can show what else there is to pick.
@@ -976,7 +978,7 @@ The figures of the window under the same filters (ADR 0029), counted on the serv
 - With `minSpans` or `maxSpans`, or a `key:value` any span may carry, every figure counts those that match among the
   newest 20,000 traces of the window, and
   `newestRead` says when all 20,000 were read.
-- `p50Ms` and `p95Ms` are the median and 95th percentile of the newest 20,000 traces, by nearest rank, the same
+- `p50Ms` and `p95Ms` are the median and 95th percentile of the traces `/durations` reads, by nearest rank, the same
   `p95Ms` as `/durations`; `null` when the window has no trace.
 - `slow` counts the traces of the window at least as slow as `p95Ms`: the traces `slow=true` lists.
 - `previousTraces` counts the traces of the equally long period just before `from`, under the same filters, for the
@@ -1020,6 +1022,10 @@ ID is not 32 hexadecimal characters, `404` when no span of it is stored.
   left out.
 - `cause` is the failed span none of whose children failed, a span with an exception first; `null` when nothing
   failed. The screen opens on it.
+- `diagnosis` says what the failure means and how to fix it (VEY-217): the first error of the catalogue of opened
+  lines (ADR 0062) in the cause's exceptions or status message, then in those of the other failed spans, latest first,
+  as `id`, `headline`, `meaning`, `fix` (steps in order), and `spanId`, the span that carries it. It is `null` when no
+  failed span carries a known error, and for a person whose teams hide message bodies (ADR 0047).
 - `repeats` are the trace's N+1s (VEY-99, ADR 0035): client spans with a database attribute and the same statement
   under one parent, ten or more of them, the longest together first. The statement is the span's `db.query.summary`,
   else its `db.query.text` or `db.statement`, else its name. Each has the median and slowest run, the first and
@@ -2474,6 +2480,42 @@ The Alerts screen's counts and weather log over the same period as the list.
 - `days` has one entry per day in `timeZone`, oldest first: the alerts that opened that local day and the worst of
   their levels (`null` for a day without alerts). Alerts open before the period count on its first day. `from` is
   midnight in that zone, as an instant.
+
+## A thing's alert levels: `GET /api/v1/alerts/limits`
+
+The levels of the rules that watch one thing, for the Assistant to judge the page's figures against (ADR 0070).
+Takes `thing`, the thing's ID as pins use it (`database::microsoft.sql_server sql-01`). Needs Alerts; a malformed
+ID answers `400`, and a thing outside the person's scope `404`.
+
+```json
+[{ "rule": "db-cpu", "advice": null, "warning": 0.8, "critical": 0.95, "windowMinutes": 10,
+   "lowerIsWorse": false, "enabled": true, "ignored": false }]
+```
+
+- One row per rule that watches the thing's kind, built-in and catalog, with this installation's levels in the
+  rule's unit; `null` for a level the rule does not raise.
+- `enabled` is the rule's switch; `ignored` is true when the rule is ignored on this whole thing (ADR 0031). A figure
+  is not judged against a rule that is off or ignored.
+
+## The Assistant's related things: `GET /api/v1/assistant/related`
+
+What the Assistant offers beside a thing's page (ADR 0070). Takes `thing`, as above. A malformed ID answers `400`, a
+thing the person may not read `403`, and one that does not exist `404`.
+
+```json
+{
+  "related": [{ "label": "checkout-api", "href": "/services/checkout-api", "why": "Calls it, 12 a second, 3% failing",
+                "count": null, "needs": null }],
+  "fixes": [{ "alert": "4f1c…", "rule": "db-blocking", "part": null, "title": "Sessions blocked on sql-01",
+              "severity": "Warning", "mayAct": false, "who": "An Editor of a team that sees sql-01, or an Admin" }]
+}
+```
+
+- `related` holds at most 8 links, the most relevant first, one per `href`: open alerts on the thing, the things that
+  call it and that it calls on the map, its advice with `count`, and, for Admins, the alert levels. Only things the
+  person may read are listed. `needs` names the role a link needs (`Admin`), shown beside it.
+- `fixes` has a row per open alert on the thing. `mayAct` says whether the person may act on it (Alerts Edit);
+  when not, `who` says who may. The steps come from the rule's guidance in the app.
 
 ## Time zone: `PUT /api/v1/account/time-zone`
 

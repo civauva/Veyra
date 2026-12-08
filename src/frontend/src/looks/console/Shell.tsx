@@ -14,6 +14,7 @@ import { fromMenu } from "../../ui/wayBack";
 import { useAbout } from "../../about/useAbout";
 import { ReleaseNotesDialog } from "../../about/ReleaseNotesDialog";
 import { UpdateNotice } from "../../about/UpdateNotice";
+import { AssistantButton, AssistantPanel, useAssistant } from "../../assistant";
 import { ConsoleAccount } from "./ConsoleAccount";
 import { ConsoleEnvironment } from "./ConsoleEnvironment";
 import { ConsoleHelp, ShortcutsDialog } from "./ConsoleHelp";
@@ -81,6 +82,7 @@ export function Shell({ session }: ShellProps) {
   const about = useAbout();
   const [notes, setNotes] = useState(false);
   const { live, setLive } = time;
+  const assistant = useAssistant();
 
   // L switches Live, and ? shows the shortcuts, from anywhere but a field.
   useEffect(() => {
@@ -110,7 +112,7 @@ export function Shell({ session }: ShellProps) {
   }, []);
 
   return (
-    <div className="cn" data-form={form} data-zone={times.zone}>
+    <div className="cn" data-form={form} data-zone={times.zone} data-assistant={assistant.open ? "open" : undefined}>
       <ConsoleSidebar
         session={session}
         status={status}
@@ -182,6 +184,7 @@ export function Shell({ session }: ShellProps) {
               {counts.words}
             </span>
           )}
+          <AssistantButton className="cn-icon" />
           <ConsoleHelp onShortcuts={() => setShortcuts(true)} />
           <ConsoleAccount
             session={session}
@@ -199,6 +202,7 @@ export function Shell({ session }: ShellProps) {
         <UpdateNotice about={about} onNotes={() => setNotes(true)} />
         {notes && <ReleaseNotesDialog current={about.version} onClose={() => setNotes(false)} />}
       </div>
+      <AssistantPanel />
     </div>
   );
 }

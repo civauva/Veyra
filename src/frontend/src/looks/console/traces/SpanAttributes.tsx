@@ -46,7 +46,7 @@ function Entry({ entry, href }: { entry: AttributeEntry; href: string | undefine
   const block = entry.parameters !== undefined || (entry.long && !entry.sameAs && !entry.reading);
   const value = (content: ReactNode) =>
     href ? (
-      <Link className="tr-attr-value tr-attr-link" to={href} title={`Find the logs with this ${entry.key}`}>
+      <Link className="tr-attr-value tr-attr-link" to={href} title={`Find the traces with this ${entry.key}`}>
         {content}
       </Link>
     ) : (
@@ -62,7 +62,7 @@ function Entry({ entry, href }: { entry: AttributeEntry; href: string | undefine
         ) : entry.parameters ? (
           <span className="tr-attr-params">
             {href ? (
-              <Link className="tr-attr-same tr-attr-link" to={href} title={`Find the logs with this ${entry.key}`}>
+              <Link className="tr-attr-same tr-attr-link" to={href} title={`Find the traces with this ${entry.key}`}>
                 {entry.parameters.length} {entry.parameters.length === 1 ? "parameter" : "parameters"}
               </Link>
             ) : (

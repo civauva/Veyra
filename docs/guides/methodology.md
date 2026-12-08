@@ -40,6 +40,8 @@ How work moves from an idea to a release.
   - No secrets, input is validated, SQL is parameterised, and authorisation is checked.
   - UI changes work on desktop, wide desktop, tablet, and phone, in light and dark themes, and with the keyboard.
   - Documentation and ADRs are updated.
+  - The Assistant entry of every page the change touches says what the page now shows, and its marks are on
+    the page (ADR 0070).
 
   A finding is fixed before closing, or filed as a new work item.
 - **Done.** A change is done when it meets the definition of done in [`AGENTS.md`](../../AGENTS.md), including

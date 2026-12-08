@@ -1,4 +1,5 @@
 import { useShell } from "../app/shellContext";
+import { AssistantMark, AssistantPartHead } from "../assistant";
 import type { AlertListItem, ThingSummary } from "../api/types";
 import { alertState } from "../things/heroState";
 import { ThingHero, type HeroAction, type HeroFact } from "../things/ThingHero";
@@ -61,6 +62,11 @@ export interface ServiceHeadProps {
   facts?: HeroFact[];
   /** Its own actions after the pin, such as opening its logs. */
   actions?: HeroAction[];
+  /**
+   * Whether the Assistant explains the page (ADR 0070): the header and the strip are then its first two parts, marked
+   * with their numbers. Left out on an item's page, such as a route's, which has no entry yet.
+   */
+  marked?: boolean;
 }
 
 /**
@@ -70,21 +76,40 @@ export interface ServiceHeadProps {
  *
  * @param props - The service, what was read about it, and the area to mark.
  */
-export function ServiceHead({ service, thing, open, facts = [], actions = [] }: ServiceHeadProps) {
+export function ServiceHead({ service, thing, open, facts = [], actions = [], marked = false }: ServiceHeadProps) {
   const { alerts, summary, pathOf } = thing;
+  const hero = (
+    <ThingHero
+      kind="service"
+      name={service}
+      mark={marked ? <AssistantMark part="state" /> : undefined}
+      state={alertState(alerts, service)}
+      pin={thing.id}
+      line={summary && <ThingLine summary={summary} pathOf={pathOf} />}
+      facts={facts}
+      actions={actions}
+    />
+  );
+  const strip = <AreaStrip areas={serviceAreas} open={open} summary={summary} pathOf={pathOf} />;
+
+  if (!marked) {
+    return (
+      <>
+        {hero}
+        {strip}
+      </>
+    );
+  }
 
   return (
     <>
-      <ThingHero
-        kind="service"
-        name={service}
-        state={alertState(alerts, service)}
-        pin={thing.id}
-        line={summary && <ThingLine summary={summary} pathOf={pathOf} />}
-        facts={facts}
-        actions={actions}
-      />
-      <AreaStrip areas={serviceAreas} open={open} summary={summary} pathOf={pathOf} />
+      <div data-assistant-part="state" className="as-part-frame">
+        {hero}
+      </div>
+      <div data-assistant-part="areas" className="as-part-frame">
+        <AssistantPartHead part="areas" />
+        {strip}
+      </div>
     </>
   );
 }

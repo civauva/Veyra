@@ -70,6 +70,42 @@ public class LineDiagnosesTests
         Assert.Equal("sqlserver-lock-timeout", LineDiagnoses.Find("Saving the order failed", attributes)?.Id);
     }
 
+    [Theory]
+    [InlineData(
+        "Fehler beim Ausführen der Anforderung, weil der Batch abgebrochen wurde. Möglicherweise wurde ein "
+        + "Abbruchsignal vom Client gesendet, oder eine andere Anforderung wird in derselben Sitzung ausgeführt, "
+        + "sodass die Sitzung ausgelastet ist.\r\nDer Vorgang wurde vom Benutzer abgebrochen.")]
+    [InlineData(
+        "The request failed to run because the batch is aborted, this can be caused by abort signal sent from "
+        + "client, or another request is running in the same session, which makes the session busy.\r\nOperation "
+        + "cancelled by user.")]
+    public void Find_BatchAbortedByTheClient_SaysTheCallerCancelled(string message)
+    {
+        var attributes = new Dictionary<string, string>
+        {
+            ["exception.type"] = "Microsoft.Data.SqlClient.SqlException",
+            ["exception.message"] = message,
+        };
+
+        var found = LineDiagnoses.Find("Search failed", attributes);
+
+        Assert.NotNull(found);
+        Assert.Equal(LineDiagnoses.RequestCancelledId, found.Id);
+        Assert.Contains("cancel", found.Headline, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(found.Fix, step => step.Contains("RequestAborted", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Find_TimeoutThatAlsoSaysCancelled_IsTheTimeout()
+    {
+        var found = LineDiagnoses.Find(
+            "Execution Timeout Expired.  The timeout period elapsed prior to completion of the operation or the server "
+            + "is not responding.\r\nOperation cancelled by user.",
+            _none);
+
+        Assert.Equal("sql-command-timeout", found?.Id);
+    }
+
     [Fact]
     public void Find_UnknownMessage_IsNull()
     {

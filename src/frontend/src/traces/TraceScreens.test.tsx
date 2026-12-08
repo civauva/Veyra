@@ -350,14 +350,14 @@ describe("TraceScreen", () => {
     expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
   });
 
-  it("opens Explore's logs from an attribute's value, and the span's service and host from their names", async () => {
+  it("opens Explore's traces from an attribute's value, and the span's service and host from their names", async () => {
     renderAt(`/traces/${checkoutId}?range=6h`);
 
     const panel = await screen.findByRole("complementary", { name: "POST /authorize" });
     const value = within(panel).getByRole("link", { name: "504" });
     const query = new URLSearchParams((value.getAttribute("href") ?? "").split("?")[1]);
 
-    expect(value.getAttribute("href")).toMatch(/^\/explore\/logs\?/);
+    expect(value.getAttribute("href")).toMatch(/^\/explore\/traces\?/);
     expect(query.get("q")).toBe("http.response.status_code:504");
     expect(query.get("range")).toBe("6h");
     expect(within(panel).getByRole("link", { name: "psp-client" })).toHaveAttribute(

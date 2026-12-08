@@ -101,18 +101,20 @@ import { tenantGroups } from "../src/logs/testGroups";
 import { overview as overviewAnswer, overviewLayout } from "../src/overview/testOverview";
 import { cartIssue, pspIssue, pspIssueDetails } from "../src/issues/testIssues";
 import { diskAdvice, indexAdvice, memoryFinding, nPlusOneAdvice } from "../src/advice/testAdvice";
-import type { AdviceRow } from "../src/api/types";
+import type { AdviceRow, AlertLimit, AssistantRelated } from "../src/api/types";
 import { deadlockInsight, deadlockLine } from "../src/logs/testLines";
 import { databasesList, hostsList, servicesList } from "../src/resources/testResources";
 import { builtInAgent, postgresServers, sqlServers } from "../src/settings/testMonitoring";
 import { listingOf, settingsHistory, settingsPage } from "../src/settings/testSettings";
 import {
+  cancelledSearch,
   checkoutErrors,
   checkoutTrace,
   checkoutWithRepeat,
   customerRuns,
   durations,
   pspLog,
+  searchErrorLog,
   tracesPage,
 } from "../src/traces/testTraces";
 import {
@@ -1566,6 +1568,10 @@ export async function answerApi(
           return route.fulfill(refusedQuery);
         }
 
+        if (url.searchParams.get("traceId") === cancelledSearch.traceId) {
+          return route.fulfill({ json: { items: [searchErrorLog], nextCursor: null } });
+        }
+
         if (url.searchParams.get("traceId") === checkoutTrace.traceId) {
           // The server keeps the chosen span's records when asked by spanId (VEY-67).
           const spanId = url.searchParams.get("spanId");
@@ -1653,6 +1659,9 @@ export async function answerApi(
       case "/api/v1/traces/summary":
         // The server counts the window under the filters (ADR 0029).
         return route.fulfill({ json: traceSummary });
+      case `/api/v1/traces/${cancelledSearch.traceId}`:
+        // A search its browser cancelled, which the server diagnoses as SQL error 3980 (VEY-217).
+        return route.fulfill({ json: cancelledSearch });
       case `/api/v1/traces/${checkoutTrace.traceId}`:
         // The checkout carries an N+1 (VEY-99).
         if (options.deadlock && url.searchParams.get("at") === deadlockLine.timestamp) {
@@ -1801,6 +1810,10 @@ export async function answerApi(
 
         return route.fulfill({ json: postgresServers });
       }
+      case "/api/v1/alerts/limits":
+        return route.fulfill({ json: assistantLimitsOf(url.searchParams.get("thing") ?? "") });
+      case "/api/v1/assistant/related":
+        return route.fulfill({ json: assistantRelated });
       case "/api/v1/alerts/catalog":
         return route.fulfill({ json: [integrityRule] });
       case "/api/v1/alerts":
@@ -2706,3 +2719,60 @@ function shiftTrace(trace: Trace): Trace {
     spans: trace.spans.map((span) => ({ ...span, start: aroundDeadlock(span.start) })),
   };
 }
+
+/** The limits of a SQL Server's rules as an installation has them by default (ADR 0070). */
+/** One rule's levels, as an installation has them by default. */
+function limit(
+  rule: string,
+  warning: number,
+  critical: number,
+  lowerIsWorse = false,
+  advice: number | null = null,
+): AlertLimit {
+  return { rule, advice, warning, critical, windowMinutes: 15, lowerIsWorse, enabled: true, ignored: false };
+}
+
+/** The levels of the rules that watch a thing, by its kind, as the server answers them (ADR 0070). */
+function assistantLimitsOf(thing: string): AlertLimit[] {
+  switch (thing.split(":")[0]) {
+    case "service":
+      return [limit("error-rate", 0.01, 0.05), limit("latency-p95", 1, 3)];
+    case "host":
+      return [limit("disk-space", 0.9, 0.95), limit("disk-filling", 3, 1, true, 14)];
+    default:
+      return [
+        limit("db-cpu", 0.8, 0.95),
+        limit("db-blocking", 5, 20),
+        limit("db-backup-age", 26 * 3600, 50 * 3600),
+        limit("db-volume-space", 0.85, 0.95),
+      ];
+  }
+}
+
+/** What belongs with sql-prod-01, as the server sends it to an Admin (ADR 0070). */
+const assistantRelated: AssistantRelated = {
+  related: [
+    {
+      label: "checkout-api",
+      href: "/services/checkout-api",
+      why: "Calls it, 12 a second",
+      count: null,
+      needs: null,
+    },
+    {
+      label: "Advice",
+      href: "/advice?thing=database%3A%3Amicrosoft.sql_server%20sql-prod-01",
+      why: "3 suggestions to make it run better",
+      count: 3,
+      needs: null,
+    },
+    {
+      label: "Alert levels",
+      href: "/settings?section=Rules",
+      why: "The limits this page's figures are read against",
+      count: null,
+      needs: "Admin",
+    },
+  ],
+  fixes: [],
+};

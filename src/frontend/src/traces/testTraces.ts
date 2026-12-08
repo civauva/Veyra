@@ -231,3 +231,103 @@ export const pspLog: LogEntry = {
   attributes: {},
   resourceAttributes: {},
 };
+
+/** The trace ID of the cancelled search the tests use (VEY-217). */
+export const searchId = "d8b31ab3c0ffee00d8b31ab3c0ffee00";
+
+/** The German message of SQL Server error 3980, as the cancelled search's query recorded it. */
+const batchAborted =
+  "Fehler beim Ausführen der Anforderung, weil der Batch abgebrochen wurde. Möglicherweise wurde ein Abbruchsignal " +
+  "vom Client gesendet, oder eine andere Anforderung wird in derselben Sitzung ausgeführt, sodass die Sitzung " +
+  "ausgelastet ist.\r\nDer Vorgang wurde vom Benutzer abgebrochen.";
+
+/**
+ * A search a browser cancelled by typing on (VEY-217): the API waited on a query, the browser went away, the query was
+ * cancelled with SQL error 3980, nothing handled it, and the error page answered 500. The database ran on the API's own
+ * machine, reached as 127.0.0.1.
+ */
+export const cancelledSearch: Trace = {
+  traceId: searchId,
+  spans: [
+    testSpan("1000000000000001", null, "vpower2-api", "GET Error", 0, 302, {
+      status: "Error",
+      host: "VPowerWeb",
+      children: 1,
+      attributes: {
+        "http.route": "Error",
+        "http.request.method": "GET",
+        "url.path": "/api/global-search",
+        "http.response.status_code": "500",
+        "user_agent.original": "Mozilla/5.0",
+      },
+      resourceAttributes: { "service.name": "vpower2-api", "host.name": "VPowerWeb" },
+    }),
+    testSpan("1000000000000002", "1000000000000001", "vpower2-api", "VPower2_0", 209, 78, {
+      status: "Error",
+      statusMessage: batchAborted,
+      host: "VPowerWeb",
+      depth: 1,
+      attributes: {
+        "db.system.name": "microsoft.sql_server",
+        "db.namespace": "VPower2_0",
+        "db.query.summary": "SELECT Users",
+        "server.address": "127.0.0.1",
+      },
+    }),
+  ],
+  summary: {
+    start: new Date(Date.UTC(2026, 10, 9, 12, 0, 0, 0)).toISOString(),
+    durationMs: 302,
+    spans: 2,
+    failed: 2,
+    missingParents: 0,
+    missingParentServices: [],
+    services: [{ service: "vpower2-api", spans: 2 }],
+    criticalPath: ["1000000000000001", "1000000000000002"],
+    cause: "1000000000000002",
+    repeats: [],
+    diagnosis: {
+      id: "sqlserver-request-cancelled",
+      headline: "The caller cancelled the request, so SQL Server stopped its query.",
+      meaning:
+        "The client went away or gave up before the answer was ready: a browser that sent a newer request, a closed " +
+        "tab, or a caller timeout. The application passed the request's cancellation on to the query, and SQL Server " +
+        "aborted the batch with error 3980. The database itself is fine; the request failed only because nothing " +
+        "handled the cancellation.",
+      fix: [
+        "Treat a cancelled request as cancelled: when HttpContext.RequestAborted has fired, catch " +
+          "OperationCanceledException and SQL error 3980, answer 499, and log nothing.",
+        "If people type into a search box, wait until they pause before sending a request, so fewer requests are " +
+          "cancelled.",
+        "Ignore a hint to add EnableRetryOnFailure: a retry would run the query again for a caller that has already " +
+          "gone.",
+      ],
+      spanId: "1000000000000002",
+    },
+  },
+};
+
+/** The unhandled error the cancelled search's API wrote, with its stack (VEY-217). */
+export const searchErrorLog: LogEntry = {
+  id: 9001,
+  timestamp: "2026-11-09T12:00:00.300Z",
+  observedTimestamp: "2026-11-09T12:00:00.300Z",
+  severity: "Error",
+  severityText: "Error",
+  body: "An unhandled exception has occurred while executing the request.",
+  serviceName: "vpower2-api",
+  environment: "production",
+  traceId: searchId,
+  spanId: "1000000000000001",
+  attributes: {
+    "exception.type": "System.InvalidOperationException",
+    "exception.message": "An exception has been raised that is likely due to a transient failure.",
+    "exception.stacktrace": [
+      "System.InvalidOperationException: An exception has been raised that is likely due to a transient failure.",
+      "   at Microsoft.EntityFrameworkCore.Query.Internal.SingleQueryingEnumerable`1.AsyncEnumerator.MoveNextAsync()",
+      "   at VPower.Api.Services.AccessControlService.CanSeeAsync(Int32 id) in D:\\Src\\AccessControlService.cs:line 120",
+      "   at VPower.Api.Controllers.GlobalSearchController.Search(String q) in D:\\Src\\GlobalSearchController.cs:line 56",
+    ].join("\n"),
+  },
+  resourceAttributes: {},
+};

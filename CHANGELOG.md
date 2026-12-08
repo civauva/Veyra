@@ -8,7 +8,21 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+## [0.6.5] - 2026-12-08
+
+An Assistant that explains a page from its own figures, failed traces that say what happened, and a map that knows
+where things run.
+
 ### Added
+
+- **A failed trace says what happened.** It opens with the error's meaning and how to fix it, the caller, service,
+  and database it passed with the steps numbered, a timeline of the request with the moment it was cancelled, and the
+  service's own code where the error went unhandled. A request its caller cancelled (SQL Server error 3980, in
+  English and German) is recognised as one, and the database is said to be fine. The failed query names its
+  database, the machine it runs on, and how many traces ran the same statement.
+- **Better timelines.** A request's timeline has lanes, tall bars split into its own work, its wait, and its answer,
+  round times, and the cancel as a line with its words under the axis. The waterfall draws each span's own work light
+  and its wait solid, writes its time in its bar, ends a failed span in a red dot, and draws a cancel across every row.
 
 - **The map knows where things run.** The dependency map and the city frame a service on the host its spans name,
   a database server on the machine its address names, and each machine once, whether named `app-01` or
@@ -23,14 +37,27 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
   under the graph: its calls, failures, and p95 against the day before, a bar per minute that opens its traces, and
   the failed calls, each opening its trace. Double-click a block, or its ↗, to open it. On the full map a line
   opens the same in the side panel (ADR 0069).
+- **The Assistant.** The spark icon in the top bar, or the A key, opens a panel that says what the page answers,
+  what its figures say against your alert levels, what to do about what needs you, and what is related, within your
+  rights. Show me on the page numbers its parts and figures; Walk me through it goes through them one by one. The
+  Overview, a service, a host, and a SQL Server are explained first; other pages say they are not explained yet
+  (ADR 0070).
 
 ### Changed
 
+- A trace is named by the request as it was asked, such as `GET /api/global-search`, even when the error page
+  answered it, and a span's attribute opens the traces that carry it instead of an empty list of lines.
+- **Cleaner lists of what needs you.** Each open alert starts with a small tinted mark for its level, red, amber, or
+  blue, holding its picture or its number; the line under its name says the level and how long it has been open, and
+  "How to fix" lines up on every row. A thing's page drops the coloured edge and the pills, and the whole row opens.
+  The Overview's Needs attention and City's Needs you use the same marks.
 - **A new sign-in page.** The brand side in navy with a live heartbeat, and the form on its own beside it; a band
   above the form on phones. The password has a Show button, and the page says when a code comes next.
 
 ### Fixed
 
+- On a busy day, the traces' duration chart no longer crowds its dots into the last hours: it reads its traces
+  spread over the whole range, as do its p95, its median, and the slowest services.
 - On a map whose blocks are pinned, a large frame no longer covers the smaller frames inside it, so their headings
   can be clicked.
 - Incidents that were open when 0.6.3 was installed now get their reminders and resolutions on channels set to one

@@ -164,7 +164,7 @@ test.describe("A service's routes and a route's own page (ADR 0058, sketches a1 
 });
 
 test.describe("A trace's view in the address (ADR 0058, sketch a3)", () => {
-  test("the span and the zoom come from the address, and a value opens its logs", async ({ page }) => {
+  test("the span and the zoom come from the address, and a value opens its traces", async ({ page }) => {
     await answerApi(page, { look: "console" });
     await page.goto(`/traces/${checkoutId}?range=1h&span=0000000000000003&zoom=0.25~0.75`);
 
@@ -176,7 +176,11 @@ test.describe("A trace's view in the address (ADR 0058, sketch a3)", () => {
 
     await expect(span.getByRole("link", { name: "504" })).toHaveAttribute(
       "href",
-      /^\/explore\/logs\?q=http\.response\.status_code%3A504&range=1h$/,
+      /^\/explore\/traces\?q=http\.response\.status_code%3A504&range=1h$/,
+    );
+    await expect(span.getByRole("link", { name: "504" })).toHaveAttribute(
+      "title",
+      "Find the traces with this http.response.status_code",
     );
 
     await page.getByRole("button", { name: "Reset zoom" }).click();

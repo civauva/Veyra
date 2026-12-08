@@ -2,6 +2,8 @@ import type { ReactNode, RefObject } from "react";
 import { Link, useSearchParams } from "react-router";
 
 import { IgnoreMenu } from "../alerts/IgnoreMenu";
+import { LevelMark } from "../alerts/LevelMark";
+import { FigureTag } from "../assistant";
 import { levelTone } from "../alerts/alertLevels";
 import { alertFixPath } from "../alerts/rulePath";
 import { containerPath, formatMeasure, ruleName, ruleSentence, ruleSummary, subjectLabel } from "../alerts/ruleWords";
@@ -45,18 +47,24 @@ interface FigureProps {
   help: string;
   tone?: "warn" | "bad";
   line?: (number | null)[];
+  /** Its ID in the Overview's Assistant entry (ADR 0070), which tags it while the numbers show. */
+  assistant?: string;
 }
 
 /**
  * One figure tile: its name with its question mark, the figure, a line under it, and its trend when known. The whole
  * tile opens the screen behind the figure; its name is the link, so a screen reader hears where it leads.
  */
-function Figure({ label, to, value, detail, help, tone, line, advanced = false }: FigureProps) {
+function Figure({ label, to, value, detail, help, tone, line, advanced = false, assistant }: FigureProps) {
   const [params] = useSearchParams();
 
   return (
-    <div className={["ov-figure", tone, advanced ? "advanced-only" : ""].filter(Boolean).join(" ")}>
+    <div
+      className={["ov-figure", tone, advanced ? "advanced-only" : ""].filter(Boolean).join(" ")}
+      data-assistant-figure={assistant}
+    >
       <div className="ov-figure-name">
+        {assistant && <FigureTag figure={assistant} />}
         <Link className="ov-figure-link" to={carryTime(to, params)}>
           {label}
         </Link>
@@ -224,9 +232,10 @@ export function Figures({ overview }: { overview: Overview | null }) {
   const alertsTone = openAlerts.critical > 0 ? "bad" : openAlerts.warning > 0 ? "warn" : undefined;
 
   return (
-    <section className="ov-figures" aria-label="Figures">
+    <section className="ov-figures" aria-label="Figures" data-assistant-part="figures">
       <Figure
         label="Services"
+        assistant="services"
         to={figurePath(services.thing, servicesAlarmed, "/services")}
         value={
           <>
@@ -249,6 +258,7 @@ export function Figures({ overview }: { overview: Overview | null }) {
       />
       <Figure
         label="Hosts"
+        assistant="hosts"
         to={figurePath(hosts.thing, hostsSilent > 0, "/hosts")}
         value={
           <>
@@ -270,6 +280,7 @@ export function Figures({ overview }: { overview: Overview | null }) {
       <Figure
         advanced
         label="Database instances"
+        assistant="databases"
         to="/databases"
         value={databases.servers}
         detail={`${databases.databases} databases`}
@@ -278,6 +289,7 @@ export function Figures({ overview }: { overview: Overview | null }) {
       <Figure
         advanced
         label="Request volume"
+        assistant="requests"
         to={explorePath("traces")}
         line={activity.map((point) => point.requests)}
         value={shortCount(requests.count)}
@@ -286,6 +298,7 @@ export function Figures({ overview }: { overview: Overview | null }) {
       />
       <Figure
         label="Error rate"
+        assistant="errors"
         to={figurePath(errorRatio.thing, errorTone !== undefined, exploreWith("traces", { show: "failed" }))}
         line={activity.map((point) => (point.requests && point.errors !== null ? point.errors / point.requests : null))}
         value={formatRatio(errorRatio.value)}
@@ -297,6 +310,7 @@ export function Figures({ overview }: { overview: Overview | null }) {
       />
       <Figure
         label="Open alerts"
+        assistant="alerts"
         to={figurePath(openAlerts.thing, alertsTone !== undefined, "/alerts")}
         value={alertsOpen}
         detail={`${openAlerts.critical} critical · ${openAlerts.warning} warning`}
@@ -306,6 +320,7 @@ export function Figures({ overview }: { overview: Overview | null }) {
       <Figure
         advanced
         label="Jobs succeeded"
+        assistant="jobs"
         to={figurePath(jobs.thing, jobs.failed > 0, jobs.failed > 0 ? "/jobs?status=failing" : "/jobs")}
         value={formatRatio(jobs.succeededRatio)}
         detail={jobs.runs === 0 ? "no runs in the range" : `${jobs.failed} of ${jobs.runs} runs failed`}
@@ -315,6 +330,7 @@ export function Figures({ overview }: { overview: Overview | null }) {
       <Figure
         advanced
         label="Availability"
+        assistant="availability"
         to="/alerts"
         value={availabilityWords(availability.ratio)}
         detail={`${availability.days} days · ${shortChange(availability.change, true)}`}
@@ -353,6 +369,7 @@ export function NeedsAttention({
     <OverviewPanel
       title="Needs attention"
       to="/alerts"
+      part="needs"
       help="The open alerts, critical first, numbered as the alert bell counts them. The alerts of one incident are one line, which opens the incident; any other line opens the thing its alert is about. Editors can ignore an alert with its bell-off button: this line, the rule on its target, or for a while."
       meta={`${alerts.length} open`}
       foot={<Link to="/alerts">All alerts →</Link>}
@@ -368,7 +385,7 @@ export function NeedsAttention({
               <IncidentLine key={line.id} line={line} summary={summaries.get(line.id) ?? null} now={now} />
             ) : (
               <li key={line.alert.id} className={levelTone(line.alert.severity)}>
-                <span className="ov-n">{line.alert.n}</span>
+                <LevelMark level={line.alert.severity} n={line.alert.n} />
                 <Link to={carryTime(alertTarget(line.alert), params)} className="ov-needs-what">
                   <b>{subjectLabel(line.alert)}</b>
                   <small>{ruleSummary(line.alert.rule, line.alert.threshold, line.alert.windowSeconds)}</small>
@@ -383,7 +400,9 @@ export function NeedsAttention({
                 {line === first && (
                   <p className="ov-needs-why">
                     {ruleSentence(line.alert.rule, line.alert.severity, line.alert.threshold, line.alert.windowSeconds)}{" "}
-                    <Link to={alertFixPath(line.alert.id)}>What it means and how to fix it →</Link>
+                    <Link to={alertFixPath(line.alert.id)} aria-label="What it means and how to fix it">
+                      How to fix<span aria-hidden="true"> ›</span>
+                    </Link>
                   </p>
                 )}
               </li>
@@ -419,7 +438,7 @@ function IncidentLine({
 
   return (
     <li className={`${worst} ov-needs-incident`}>
-      <span className="ov-n">{line.alerts[0]?.n}</span>
+      <LevelMark level={worst === "bad" ? "Critical" : "Warning"} n={line.alerts[0]?.n} />
       <Link to={carryTime(incidentPath(line.id), params)} className="ov-needs-what">
         <b>{summary?.title ?? `${line.alerts.length} alerts on related things`}</b>
         <small>

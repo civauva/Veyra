@@ -6,6 +6,7 @@ import { useRelatedLogs } from "../../../logs/useRelatedLogs";
 import { carryTime } from "../../../time/carryTime";
 import { useTrace } from "../../../traces/useTrace";
 import { formatMs, SpanStrip, type Lead, type StripRecord, type StripSpan } from "../../../ui/instruments";
+import { laneOf } from "../../../traces/traceStory";
 import { LinePartHead } from "./LinePartHead";
 
 /** The most failed spans drawn under the request; the trace page has the rest. */
@@ -110,9 +111,13 @@ export function RequestTimeline({ entry, window, onOpen }: RequestTimelineProps)
 function stripOf(trace: Trace, records: readonly LogEntry[], id: LogEntry["id"]) {
   const root = trace.spans.find((span) => span.depth === 0) ?? trace.spans[0];
   const failed = trace.spans.filter((span) => span.status === "Error" && span !== root).slice(0, mostFailed);
+  // Each in a lane that says what it is and where it ran, the failed ones joined to the request (VEY-217).
   const spans: StripSpan[] = (root ? [root, ...failed] : failed).map((span) => ({
     id: span.spanId,
     name: span.name,
+    role: span === root ? "Request" : "Failed",
+    lane: laneOf(span),
+    parent: span === root ? undefined : root?.spanId,
     start: span.start,
     durationMs: span.durationMs,
     failed: span !== root && span.status === "Error",

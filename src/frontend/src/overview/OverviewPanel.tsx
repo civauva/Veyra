@@ -1,6 +1,7 @@
 import { type ReactNode, type RefObject, useRef } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 
+import { AssistantMark } from "../assistant";
 import { carryTime } from "../time/carryTime";
 import { HelpTip } from "../ui/HelpTip";
 import { useHashPulse } from "../ui/useHashPulse";
@@ -32,6 +33,8 @@ interface OverviewPanelProps {
   anchor?: string;
   /** Whether the screen has its content, so the panels above stop moving before it scrolls to this one. */
   settled?: boolean;
+  /** The part of the page it is in the Assistant's entry (ADR 0070), which numbers it while the numbers show. */
+  part?: string;
   /** The content. */
   children: ReactNode;
 }
@@ -52,6 +55,7 @@ export function OverviewPanel({
   bodyRef,
   anchor,
   settled = true,
+  part,
   children,
 }: OverviewPanelProps) {
   const id = `ov-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
@@ -66,6 +70,7 @@ export function OverviewPanel({
       tabIndex={anchor ? -1 : undefined}
       className={["ov-panel", to && whole ? "whole" : "", className].filter(Boolean).join(" ")}
       aria-labelledby={id}
+      data-assistant-part={part}
       // A chart's panel opens from a click anywhere around the chart (VEY-83); its title stays the link the keyboard and
       // screen readers use. A click on the chart itself is the chart's: its moment or bar opens its own slice (ADR 0058).
       onClick={
@@ -79,6 +84,7 @@ export function OverviewPanel({
       }
     >
       <header>
+        {part && <AssistantMark part={part} />}
         <h2 id={id}>
           {to ? (
             <Link className="ov-panel-link" to={carryTime(to, params)}>

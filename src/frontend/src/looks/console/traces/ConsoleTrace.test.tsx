@@ -201,14 +201,14 @@ describe("ConsoleTrace", () => {
     expect(address().has("zoom")).toBe(false);
   });
 
-  it("ConsoleTrace_AttributeValue_OpensExploresLogsWithKeyAndValueInTheRange", async () => {
+  it("ConsoleTrace_AttributeValue_OpensExploresTracesWithKeyAndValueInTheRange", async () => {
     renderAt(`/traces/${checkoutId}?range=6h`);
 
     const span = await screen.findByRole("region", { name: "POST /authorize" });
     const value = within(span).getByRole("link", { name: "504" });
     const [path, query] = (value.getAttribute("href") ?? "").split("?");
 
-    expect(path).toBe("/explore/logs");
+    expect(path).toBe("/explore/traces");
     expect(new URLSearchParams(query).get("q")).toBe("http.response.status_code:504");
     expect(new URLSearchParams(query).get("range")).toBe("6h");
   });

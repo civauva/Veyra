@@ -36,6 +36,21 @@ public class SpanQueryPlanTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task CreateSpreadRootsCommand_AWeek_ReadsEachSlotThroughTheRootIndex()
+    {
+        await using var database = await CreateWeekAsync();
+        var store = TestStores.Spans(database);
+        var query = new TraceQuery(_today.AddDays(-6), _today.AddDays(1));
+
+        await using var command = store.CreateSpreadRootsCommand(query, "trace_id, start_time, duration_us, status");
+        var plan = await QueryPlan.ExplainAsync(database, command, _largeTables);
+
+        // The newest roots, and, when the week holds more, a few of each slot of it: never a whole day read.
+        Assert.NotEmpty(plan.Indexes);
+        Assert.All(plan.Indexes, index => Assert.Contains("_start_time_span_id_", index, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task CreateRouteCallsCommand_OneServiceLastHour_ReadsItsRequestsAndTheirCallsByIndex()
     {
         await using var database = await CreateWeekAsync();

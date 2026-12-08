@@ -43,13 +43,14 @@ export type { BoxSize, Steps } from "./size";
 export { Spark } from "./Spark";
 export type { SparkPoint, SparkProps } from "./Spark";
 export { SpanStrip } from "./SpanStrip";
-export type { SpanStripProps, StripRecord, StripSpan } from "./SpanStrip";
+export type { SpanStripProps, StripFlag, StripPhase, StripRecord, StripSpan } from "./SpanStrip";
 export { TimeChart } from "./TimeChart";
 export type { TimeChange, TimeChartProps, TimeGuide, TimeMoment, TimePoint, TimeSeries } from "./TimeChart";
 export { useMarkCursor } from "./useMarkCursor";
 export type { MarkCursor, MarkCursorOptions } from "./useMarkCursor";
 export { Waterfall } from "./Waterfall";
 export type {
+  WaterfallMoment,
   WaterfallNote,
   WaterfallProps,
   WaterfallRow,

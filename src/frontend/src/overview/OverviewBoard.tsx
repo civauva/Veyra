@@ -1,9 +1,10 @@
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 
 import { api } from "../api/client";
 import type { HomeAlert, Overview, OverviewTile, OverviewTileId } from "../api/types";
 import { useShell } from "../app/shellContext";
+import { AssistantPartHead, useAssistantPage } from "../assistant";
 import { useMetricData } from "../metrics/useMetricData";
 import { shortCount } from "../resources/resourceFormat";
 import { DataFlowView } from "../dataflow/DataFlowView";
@@ -11,9 +12,11 @@ import { TopologyPreview } from "../topology/TopologyPreview";
 import { BusyBox } from "../ui/BusyBox";
 import { useZoom } from "../ui/useZoom";
 import { ZoomTools } from "../ui/ZoomCanvas";
-import { readsOf } from "./boardModel";
+import { useSimpleOnly } from "../session/useMayView";
+import { readsOf, tileNames } from "./boardModel";
 import type { ExpandedTile } from "./useExpanded";
 import { OverviewPanel } from "./OverviewPanel";
+import { overviewAssistant, type OverviewPage } from "./OverviewScreen.assistant";
 import {
   ActivityChart,
   CollectorsTable,
@@ -27,6 +30,7 @@ import {
   ServicesTable,
 } from "./OverviewTiles";
 import { useFitRows } from "./useFitRows";
+import { useTileAccess } from "./useTileAccess";
 import { usePageHeight } from "./usePageHeight";
 import { UptimeTile } from "./UptimeTile";
 import { LogGroupsTile } from "./LogGroupsTile";
@@ -109,6 +113,30 @@ export function OverviewBoard({ tiles, alerts, tools, onExpand }: OverviewBoardP
 
   usePageHeight(board);
 
+  // The Assistant explains the board as it stands (ADR 0070); in Customize the board is being arranged, not read.
+  // The tiles by name, so a board drawn again with the same tiles is the same page.
+  const onBoard = tiles.map((placed) => placed.tile).join(" ");
+  // What the person may have and do, so a tile missing from the board is explained rightly: taken off, or not theirs.
+  const may = useTileAccess();
+  const allowed = (Object.keys(tileNames) as OverviewTileId[]).filter((tile) => may(tile)).join(" ");
+  const mayCustomize = !useSimpleOnly();
+  const explained = useMemo<OverviewPage | null>(
+    () =>
+      data
+        ? {
+            environment: environment ?? null,
+            overview: data,
+            alerts,
+            tiles: onBoard.split(" ").filter(Boolean) as OverviewTileId[],
+            allowed: allowed.split(" ").filter(Boolean) as OverviewTileId[],
+            mayCustomize,
+          }
+        : null,
+    [data, environment, alerts, onBoard, allowed, mayCustomize],
+  );
+
+  useAssistantPage(tools ? null : overviewAssistant, explained, null);
+
   // Whether the board has been shown; once shown it stays.
   const [shown, setShown] = useState(tools !== undefined);
   // What needs attention comes from the shell's snapshot; outside a shell, as in a component test, there is none.
@@ -134,7 +162,12 @@ export function OverviewBoard({ tiles, alerts, tools, onExpand }: OverviewBoardP
   const tile = (placed: OverviewTile): ReactNode => {
     switch (placed.tile) {
       case "figures":
-        return <Figures overview={data} />;
+        return (
+          <>
+            <AssistantPartHead part="figures" />
+            <Figures overview={data} />
+          </>
+        );
       case "needs":
         return <NeedsAttention alerts={alerts} shownAtMost={fit.alerts.rows} bodyRef={fit.alerts.box} />;
       case "activity":
@@ -142,6 +175,7 @@ export function OverviewBoard({ tiles, alerts, tools, onExpand }: OverviewBoardP
           <OverviewPanel
             title="Request activity"
             to={explorePath("traces")}
+            part="activity"
             whole
             help="HTTP requests and server errors (5xx) across every service that sends HTTP metrics, in each step of the time range."
             meta={data?.figures ? `${shortCount(data.figures.requests.count)} requests` : undefined}

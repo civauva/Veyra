@@ -68,6 +68,22 @@ describe("BlockPage", () => {
     expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
   });
 
+  it("BlockPage_Now_DrawsEachAlertAsOneRowWithItsLevelMarkAndHowToFixIt", () => {
+    renderService([routeAlert, nowAlert]);
+
+    const [first] = within(panel()).getAllByRole("listitem");
+    const row = within(first as HTMLElement).getByRole("link");
+
+    // The whole row opens what it means and how to fix it; its level is a mark and a word, not a pill (VEY-218).
+    expect(row).toHaveAttribute("href", "/alerts/route-alert");
+    // A screen reader hears what the eye reads on the row: its level and how long it has been open.
+    expect(row).toHaveAccessibleName(/critical · open/i);
+    expect(row).toHaveTextContent("How to fix");
+    expect(row.querySelector(".level-mark")).not.toBeNull();
+    expect(first).toHaveTextContent(/Critical · open/);
+    expect(panel().querySelector(".needs-you-pill")).toBeNull();
+  });
+
   it("BlockPage_Area_ListsOnlyTheAlertsItsCountCovers", () => {
     renderService([routeAlert, nowAlert], "routes", "Routes");
 

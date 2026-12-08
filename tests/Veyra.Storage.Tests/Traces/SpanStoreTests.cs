@@ -223,6 +223,43 @@ public class SpanStoreTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task DurationsAsync_WindowBusierThanTheRead_SpreadsTheReadOverTheWholeWindow()
+    {
+        await using var database = await CreateAsync();
+        var store = new SpanStore(database, TestStores.Options) { DurationsRead = 40 };
+        // A quiet morning, then a busy evening with more traces than the read holds: the newest alone are all evening.
+        var morning = Enumerable.Range(1, 20).Select(i => _day.AddHours(6).AddMinutes(i));
+        var evening = Enumerable.Range(1, 200).Select(i => _day.AddHours(20).AddSeconds(i * 10));
+        var roots = morning.Concat(evening)
+            .Select((start, i) => Span(Trace(i + 1), Id(i + 1), null, "GET /", start, 100))
+            .ToList();
+        await store.WriteAsync(roots, default);
+
+        var durations = await store.DurationsAsync(new TraceQuery(_day, _day.AddDays(1)), maxPoints: 100, default);
+
+        Assert.InRange(durations.Read, 1, 40);
+        Assert.Contains(durations.Points, point => point.Start < _day.AddHours(12));
+        Assert.Contains(durations.Points, point => point.Start > _day.AddHours(20));
+    }
+
+    [Fact]
+    public async Task DurationsAsync_WindowQuieterThanTheRead_ReadsEveryTrace()
+    {
+        await using var database = await CreateAsync();
+        var store = new SpanStore(database, TestStores.Options) { DurationsRead = 40 };
+        // Every trace in one minute: a quiet window is read whole, however its traces bunch up.
+        var roots = Enumerable.Range(1, 30)
+            .Select(i => Span(Trace(i), Id(i), null, "GET /", _day.AddHours(9).AddSeconds(i), 100))
+            .ToList();
+        await store.WriteAsync(roots, default);
+
+        var durations = await store.DurationsAsync(new TraceQuery(_day, _day.AddDays(1)), maxPoints: 100, default);
+
+        Assert.Equal(30, durations.Read);
+        Assert.Equal(30, durations.Points.Count);
+    }
+
+    [Fact]
     public async Task DurationsAsync_MoreFailedAndSlowThanPoints_CountsEveryOneRead()
     {
         await using var database = await CreateAsync();

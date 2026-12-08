@@ -82,6 +82,7 @@ Do not re-open these without a new ADR (see section 7).
 | Advice | One list of advice alerts, N+1, SQL Server findings, tuning; findings stored by a sweep; per thing | `docs/adr/0067` |
 | Where blocks run | Hosts from spans and addresses; one name per machine; a Settings server joins its calls; watch from the map | `docs/adr/0068` |
 | Flow details | A slow and a failed sample call per line and minute; one read for a line; click to select, open to drill in | `docs/adr/0069` |
+| Assistant | A panel per page from its own figures; numbers on demand; related and fixes by rights; an entry per route | `docs/adr/0070` |
 | Monitoring scope | Targets, supported versions, and retention | `docs/architecture/monitoring-scope.md` |
 | Tech stack | Libraries and tools beyond the ADRs | `docs/architecture/tech-stack.md` |
 
@@ -224,3 +225,4 @@ A change is done when:
 4. `README.md`s and this file still describe reality.
 5. No secrets, no generated artifacts, and no tool-specific files are included.
 6. The audit at the end of the work item has passed.
+7. The Assistant entry of every page the change touches says what the page now shows (ADR 0070).

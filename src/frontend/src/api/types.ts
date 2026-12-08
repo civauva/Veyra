@@ -3084,6 +3084,25 @@ export interface TraceSummary {
   cause: string | null;
   /** The N+1s: a database statement that ran ten or more times under one span, the longest first (VEY-99). */
   repeats: TraceRepeat[];
+  /**
+   * What the failure means and how to fix it, when a failed span carries an error Veyra knows (VEY-217); null when
+   * none does or the person's teams hide message bodies.
+   */
+  diagnosis?: TraceDiagnosis | null;
+}
+
+/** What a failed trace's error means and how to fix it (VEY-217), from the catalogue of known errors (ADR 0062). */
+export interface TraceDiagnosis {
+  /** The catalogue entry, such as `sqlserver-request-cancelled`. */
+  id: string;
+  /** What happened, in one sentence. */
+  headline: string;
+  /** Why it happened. */
+  meaning: string;
+  /** The steps that fix it, in order. */
+  fix: string[];
+  /** The failed span that carries the error. */
+  spanId: string;
 }
 
 /** An N+1 in one trace: one database statement run again and again under one span (VEY-99). */
@@ -7268,4 +7287,67 @@ export interface LogKeepRuleInput {
   query: string;
   /** How many days it keeps them. */
   days: number;
+}
+
+/**
+ * The limits of one rule as they apply to a thing (ADR 0070), in the rule's unit: a ratio from 0 to 1, seconds, days,
+ * or a count.
+ */
+export interface AlertLimit {
+  /** The rule's name, such as `db-backup-age`. */
+  rule: string;
+  /** Where advice is raised; null when the rule raises none. */
+  advice: number | null;
+  /** Where a warning is raised; null when the rule raises none. */
+  warning: number | null;
+  /** Where a critical alert is raised; null when the rule raises none. */
+  critical: number | null;
+  /** How many minutes the rule measures over. */
+  windowMinutes: number;
+  /** Whether a lower value is worse, such as days left. */
+  lowerIsWorse: boolean;
+  /** Whether the rule runs at all. */
+  enabled: boolean;
+  /** Whether the rule is ignored on the whole thing now (ADR 0031). */
+  ignored: boolean;
+}
+
+/** A page that belongs with a thing, with why (ADR 0070). */
+export interface RelatedLink {
+  /** What the link opens. */
+  label: string;
+  /** The app's path. */
+  href: string;
+  /** Why it belongs, in one line. */
+  why: string;
+  /** A number to show beside it; null for none. */
+  count: number | null;
+  /** `Editor` or `Admin` when only that role is sent it; otherwise null. */
+  needs: "Editor" | "Admin" | null;
+}
+
+/** Who may act on one open alert on a thing (ADR 0070); its steps are its rule's guidance. */
+export interface RelatedFix {
+  /** The alert's ID. */
+  alert: string;
+  /** The rule's name. */
+  rule: AlertRule;
+  /** The part of the thing it is about; null for all of it. */
+  part: string | null;
+  /** What is wrong. */
+  title: string;
+  /** How bad it is. */
+  severity: "Critical" | "Warning" | "Advice";
+  /** Whether the person may acknowledge or ignore it. */
+  mayAct: boolean;
+  /** Who may, for a person who may not; null when they may. */
+  who: string | null;
+}
+
+/** What belongs with a thing, for the Assistant's Related and What to do (ADR 0070). */
+export interface AssistantRelated {
+  /** At most eight links, the most relevant first. */
+  related: RelatedLink[];
+  /** Per open alert on the thing, who may act on it. */
+  fixes: RelatedFix[];
 }

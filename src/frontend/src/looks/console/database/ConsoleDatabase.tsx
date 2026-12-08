@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 
 import type { ServerMachine } from "../../../api/types";
@@ -41,6 +41,8 @@ import { ThingAdvice } from "../../../advice/ThingAdvice";
 import { alertState } from "../../../things/heroState";
 import { ThingHero, type HeroFact } from "../../../things/ThingHero";
 import { useThingSummary } from "../../../things/useThingSummary";
+import { AssistantMark, AssistantPartHead, useAssistantPage } from "../../../assistant";
+import { sqlServerAssistant } from "./ConsoleDatabase.assistant";
 
 /**
  * Console's areas of a SQL Server (ADR 0058), in the order of reference screenshots 1 and 3; the strip puts the worst
@@ -109,6 +111,13 @@ function SqlServerScreen() {
   // A link older than areas names its area as `?tab=`; the address moves to the area's own, so the area's links, Back,
   // and a shared link all name it the same way (ADR 0058).
   const moved = movedTabAddress(engine, server, area, params, hash, (one) => tabs.some((known) => known.id === one));
+  const explained = useMemo(
+    () => (overview.data ? { server, overview: overview.data, alerts } : null),
+    [server, overview.data, alerts],
+  );
+
+  // The Assistant explains the overview (ADR 0070); the other areas get their entries later.
+  useAssistantPage(tab === "overview" ? sqlServerAssistant : null, explained, `database::${engine} ${server}`);
 
   useEffect(() => {
     if (moved) {
@@ -150,24 +159,30 @@ function SqlServerScreen() {
       </ScreenBar>
       <OwnPageOnly>
         {/* The server's card (VEY-88), the header every kind now wears (VEY-192). */}
-        <ThingHero
-          kind="database"
-          name={server}
-          state={alertState(alerts, server)}
-          pin={`database::${engine} ${server}`}
-          line={summary && <ThingLine summary={summary} pathOf={pathOf} />}
-          facts={overview.data ? machineFacts(overview.data.machine) : []}
-          actions={[{ label: "Monitoring settings", icon: "settings", to: "/settings?section=Databases" }]}
-        />
+        <div data-assistant-part="state" className="as-part-frame">
+          <ThingHero
+            kind="database"
+            name={server}
+            mark={<AssistantMark part="state" />}
+            state={alertState(alerts, server)}
+            pin={`database::${engine} ${server}`}
+            line={summary && <ThingLine summary={summary} pathOf={pathOf} />}
+            facts={overview.data ? machineFacts(overview.data.machine) : []}
+            actions={[{ label: "Monitoring settings", icon: "settings", to: "/settings?section=Databases" }]}
+          />
+        </div>
 
         <WatchMachine state={machine} />
 
-        <AreaStrip
-          areas={shown.map((one) => ({ id: one.id === "overview" ? "now" : one.id, label: one.label }))}
-          open={tab === "overview" ? "now" : tab}
-          summary={summary}
-          pathOf={pathOf}
-        />
+        <div data-assistant-part="areas" className="as-part-frame">
+          <AssistantPartHead part="areas" />
+          <AreaStrip
+            areas={shown.map((one) => ({ id: one.id === "overview" ? "now" : one.id, label: one.label }))}
+            open={tab === "overview" ? "now" : tab}
+            summary={summary}
+            pathOf={pathOf}
+          />
+        </div>
       </OwnPageOnly>
 
       {overview.error && (

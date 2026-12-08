@@ -8,6 +8,7 @@ using Veyra.Alerting.Advice;
 using Veyra.Alerting.AgentLoss;
 using Veyra.Alerting.Alerts;
 using Veyra.Alerting.Api;
+using Veyra.Alerting.Assistant;
 using Veyra.Alerting.Digest;
 using Veyra.Alerting.ErrorRates;
 using Veyra.Alerting.Ignores;
@@ -24,6 +25,7 @@ using Veyra.Alerting.Uptime;
 using Veyra.Core;
 using Veyra.Core.Advice;
 using Veyra.Core.Alerts;
+using Veyra.Core.Assistant;
 using Veyra.Core.Maintenance;
 using Veyra.Core.Schema;
 using Veyra.Core.Security;
@@ -124,6 +126,9 @@ public static class AlertingServiceCollectionExtensions
             provider.GetRequiredService<NpgsqlDataSource>(),
             provider.GetService<IUptimeHealth>()));
         services.AddSingleton<IAdviceCounts>(provider => provider.GetRequiredService<AdviceReader>());
+
+        // What belongs with a thing, for the Assistant (ADR 0070): its alerts, its advice, and its settings.
+        services.AddSingleton<IRelatedThings, AlertingRelatedThings>();
         services.AddSingleton<IssueAlertEvaluator>();
         services.AddSingleton<JobFailedEvaluator>();
 
@@ -226,6 +231,10 @@ public static class AlertingServiceCollectionExtensions
         services.AddTransient(provider => new AlertIgnoresController(
             provider.GetRequiredService<AlertIgnores>(),
             provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ICallerAccess>()));
+        services.AddTransient(provider => new AlertLimitsController(
+            provider.GetRequiredService<AlertIgnores>(),
+            provider.GetRequiredService<IOptionsMonitor<AlertingOptions>>(),
             provider.GetRequiredService<ICallerAccess>()));
         services.AddTransient(provider => new LogRulesController(
             provider.GetRequiredService<LogRuleService>(),

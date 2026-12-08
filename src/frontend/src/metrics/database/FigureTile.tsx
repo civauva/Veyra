@@ -1,6 +1,7 @@
 import { Link } from "react-router";
 
 import type { ChartLine } from "../../api/types";
+import { FigureTag } from "../../assistant";
 import { isLeadTo, type Lead } from "../../ui/instruments";
 import { Sparkline } from "../Sparkline";
 import { TileName } from "./helpNames";
@@ -33,6 +34,8 @@ export interface FigureTileProps {
    * Blocking", shown under the line. Null for a figure with nothing behind it.
    */
   lead: Lead | null;
+  /** Its figure in the page's Assistant entry, which tags and outlines it (ADR 0070). */
+  assistant?: string;
 }
 
 /**
@@ -52,6 +55,7 @@ export function FigureTile({
   note,
   format,
   lead,
+  assistant,
 }: FigureTileProps) {
   const tone = bad ? "bad" : warn ? "warn" : null;
   const className = ["database-tile", tone, lead ? "opens" : null].filter(Boolean).join(" ");
@@ -63,7 +67,8 @@ export function FigureTile({
   );
 
   return (
-    <div className={className}>
+    <div className={className} data-assistant-figure={assistant}>
+      {assistant && <FigureTag figure={assistant} />}
       <TileName name={label} help={help} />
       <b>
         {value}

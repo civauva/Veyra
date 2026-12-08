@@ -72,6 +72,45 @@ public class TraceViewTests
     }
 
     [Fact]
+    public void Build_Diagnosis_ReadsTheKnownErrorOfTheFailedSpans()
+    {
+        // The request wraps the error in its own exception; the query below it carries the real one in its status.
+        var request = Make("a1", null, "api", 0, 302, SpanStatus.Error) with
+        {
+            Events =
+            [
+                new SpanEvent(
+                    _start.AddMilliseconds(290),
+                    "exception",
+                    new Dictionary<string, string>
+                    {
+                        ["exception.type"] = "System.InvalidOperationException",
+                        ["exception.message"] = "An exception was raised that is likely due to a transient failure",
+                    }),
+            ],
+        };
+        var query = Make("b2", "a1", "api", 209, 78, SpanStatus.Error) with
+        {
+            StatusMessage = "Fehler beim Ausführen der Anforderung, weil der Batch abgebrochen wurde.\r\nDer Vorgang "
+                + "wurde vom Benutzer abgebrochen.",
+        };
+
+        var view = TraceView.Build("t", [request, query], errorsOnly: false);
+
+        Assert.NotNull(view.Summary.Diagnosis);
+        Assert.Equal(("sqlserver-request-cancelled", "b2"), (view.Summary.Diagnosis.Id, view.Summary.Diagnosis.SpanId));
+        Assert.NotEmpty(view.Summary.Diagnosis.Fix);
+    }
+
+    [Fact]
+    public void Build_Diagnosis_IsNullForAnUnknownError()
+    {
+        var view = TraceView.Build("t", _trace, errorsOnly: false);
+
+        Assert.Null(view.Summary.Diagnosis);
+    }
+
+    [Fact]
     public void Build_ErrorsOnly_KeepsTheFailuresAndThePathAboveThem()
     {
         var view = TraceView.Build("t", _trace, errorsOnly: true);

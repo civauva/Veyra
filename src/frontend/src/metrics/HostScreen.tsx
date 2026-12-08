@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
 import { useLocation } from "react-router";
 
 import { useShell } from "../app/shellContext";
@@ -37,6 +37,8 @@ import { termText } from "../logs/queryText";
 import { carryTime } from "../time/carryTime";
 import { useThingSummary } from "../things/useThingSummary";
 import { ThingAdvice } from "../advice/ThingAdvice";
+import { AssistantMark, AssistantPartHead, useAssistantPage } from "../assistant";
+import { hostAssistant } from "./HostScreen.assistant";
 
 /** A host's areas (ADR 0058), in their own order; the strip puts the worst first. */
 const hostAreas: AreaChoice[] = [
@@ -81,6 +83,10 @@ export function HostScreen() {
   const summary = useThingSummary("host", host, null, status.snapshot?.counts);
   const base = `/hosts/${encodeURIComponent(host)}`;
   const pathOf = (id: string) => (id === "now" ? base : `${base}/${id}`);
+  const explained = useMemo(() => (data ? { host, metrics: data, alerts } : null), [host, data, alerts]);
+
+  // The Assistant explains Now (ADR 0070); the other areas get their entries later.
+  useAssistantPage(area.id === "now" ? hostAssistant : null, explained, `host::${host}`);
 
   return (
     <PageRoot ref={page} className="metrics" data-view={mode} data-panels={panels}>
@@ -105,23 +111,29 @@ export function HostScreen() {
         areaLabel={area.label}
         head={
           <OwnPageOnly>
-            <ThingHero
-              kind="host"
-              name={host}
-              state={alertState(alerts, host)}
-              pin={`host::${host}`}
-              line={summary && <ThingLine summary={summary} pathOf={pathOf} />}
-              facts={data ? hostFacts(data) : []}
-              actions={[
-                {
-                  label: "Open logs",
-                  icon: "logs",
-                  to: carryTime(exploreWith("logs", { q: termText("host", host) }), params),
-                },
-                { label: "Monitoring settings", icon: "settings", to: "/settings?section=Agents" },
-              ]}
-            />
-            <AreaStrip areas={hostAreas} open={area.id} summary={summary} pathOf={pathOf} />
+            <div data-assistant-part="state" className="as-part-frame">
+              <ThingHero
+                kind="host"
+                name={host}
+                mark={area.id === "now" ? <AssistantMark part="state" /> : undefined}
+                state={alertState(alerts, host)}
+                pin={`host::${host}`}
+                line={summary && <ThingLine summary={summary} pathOf={pathOf} />}
+                facts={data ? hostFacts(data) : []}
+                actions={[
+                  {
+                    label: "Open logs",
+                    icon: "logs",
+                    to: carryTime(exploreWith("logs", { q: termText("host", host) }), params),
+                  },
+                  { label: "Monitoring settings", icon: "settings", to: "/settings?section=Agents" },
+                ]}
+              />
+            </div>
+            <div data-assistant-part="areas" className="as-part-frame">
+              <AssistantPartHead part="areas" />
+              <AreaStrip areas={hostAreas} open={area.id} summary={summary} pathOf={pathOf} />
+            </div>
           </OwnPageOnly>
         }
       >
@@ -211,8 +223,9 @@ function HostNow({ host, areaPath }: HostNowProps) {
   const fullest = card.fullestDisk;
 
   return (
-    <section data-panel className="metric-panel metric-now" aria-labelledby="host-now">
+    <section data-panel className="metric-panel metric-now" aria-labelledby="host-now" data-assistant-part="now">
       <div className="metric-panel-head">
+        <AssistantMark part="now" />
         <PanelName id="host-now" name="Now">
           CPU in use over the last 5 minutes, and memory and the fullest disk in use now, from the Collector&apos;s
           hostmetrics receiver. A ring turns amber from 75% and red from 90%. Each ring opens its chart over the range.
@@ -220,6 +233,7 @@ function HostNow({ host, areaPath }: HostNowProps) {
       </div>
       <div className="rings">
         <Ring
+          assistant="cpu"
           share={card.cpuRatio}
           label="CPU"
           detail={card.cpus === null ? "" : `of ${card.cpus} cores`}
@@ -227,6 +241,7 @@ function HostNow({ host, areaPath }: HostNowProps) {
           says="Open CPU and memory over the range"
         />
         <Ring
+          assistant="memory"
           share={card.memoryRatio}
           label="Memory"
           detail={card.memoryBytes === null ? "" : `of ${formatAmount(card.memoryBytes)}`}
@@ -235,6 +250,7 @@ function HostNow({ host, areaPath }: HostNowProps) {
         />
         {fullest && (
           <Ring
+            assistant="disk"
             share={fullest.ratio}
             label={`Disk ${fullest.mountpoint}`}
             detail={`${formatAmount(fullest.usedBytes)} of ${formatAmount(fullest.totalBytes)}`}

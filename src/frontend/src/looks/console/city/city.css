@@ -301,6 +301,11 @@
 /* ---- Narrower desktops: the menu still across the bar, the refresh without its words ---- */
 
 @media (max-width: 1679px) {
+  /* The Assistant's icon (ADR 0070) joined the bar: the controls stand a little closer to keep it on one line. */
+  .ct-top {
+    gap: 4px;
+  }
+
   .ct .cn-refresh .cn-control-words,
   .ct .cn-search kbd {
     display: none;
@@ -321,7 +326,7 @@
 
 @media (max-width: 719px) {
   .ct-top {
-    gap: 6px;
+    gap: 4px;
     padding: 8px 12px;
   }
 
@@ -331,6 +336,11 @@
   }
 
   .ct .cn-search {
-    min-width: 64px;
+    min-width: 44px;
   }
+}
+
+/* The Assistant (ADR 0070): the City has no sidebar column, so the page and the panel. */
+.cn.ct[data-assistant="open"]:not([data-form="drawer"]) {
+  grid-template-columns: minmax(0, 1fr) auto;
 }

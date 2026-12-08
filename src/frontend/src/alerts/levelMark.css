@@ -1,0 +1,34 @@
+/*
+ * An alert's level at the start of its row (VEY-218): a small tinted square, the same in every list of open alerts.
+ * The colours are the theme's level tokens, so light and dark need nothing of their own.
+ */
+
+.level-mark {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--warning-bg);
+  color: var(--warning-fg);
+  /* 14 px bold keeps the advice blue readable on its tint. */
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.level-mark.bad {
+  background: var(--error-bg);
+  color: var(--error-fg);
+}
+
+.level-mark.advice {
+  background: var(--advice-bg);
+  color: var(--advice-fg);
+}
+
+.level-mark svg {
+  display: block;
+}

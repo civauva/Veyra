@@ -64,6 +64,8 @@ interface ThingHeroProps {
   actions?: HeroAction[];
   /** More lines after the facts, such as what an uptime check watches. */
   children?: ReactNode;
+  /** A mark before the name, such as the Assistant's number for the part (ADR 0070); shown only when given. */
+  mark?: ReactNode;
 }
 
 /**
@@ -72,7 +74,7 @@ interface ThingHeroProps {
  * right the pin, Follow for the kinds a person can follow (ADR 0065), and the kind's own actions. Every kind wears it, in every look, so a thing reads the same wherever it
  * is opened. On a phone the actions wrap under the card.
  */
-export function ThingHero({ kind, name, state, pin, line, facts, actions = [], children }: ThingHeroProps) {
+export function ThingHero({ kind, name, state, pin, line, facts, actions = [], children, mark }: ThingHeroProps) {
   const tone: BlockArtTone = state?.tone === "warn" || state?.tone === "bad" ? state.tone : "ok";
   const shown = facts.filter((fact) => fact.text !== null && fact.text !== undefined && fact.text !== false);
 
@@ -82,6 +84,7 @@ export function ThingHero({ kind, name, state, pin, line, facts, actions = [], c
       <div className="thing-hero-text">
         {/* The pill stands beside the heading, not in it, so the heading names the thing alone. */}
         <div className="thing-hero-title">
+          {mark}
           <h1>{name}</h1>
           {state && <StatePill state={state} />}
         </div>

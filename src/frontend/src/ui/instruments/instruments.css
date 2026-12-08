@@ -910,7 +910,7 @@ button.ins-row-mark:hover {
   grid-template-columns: minmax(150px, 34%) minmax(0, 1fr) 72px;
   align-items: center;
   gap: 10px;
-  min-height: 28px;
+  min-height: 34px;
   padding: 0 14px;
   border-bottom: 1px solid var(--line);
   font-size: 12.5px;
@@ -919,7 +919,7 @@ button.ins-row-mark:hover {
 /* The browser lays out and paints only the rows on screen, so a waterfall of thousands of rows scrolls smoothly. */
 .ins-wf-rows > .ins-wf-row {
   content-visibility: auto;
-  contain-intrinsic-size: auto 28px;
+  contain-intrinsic-size: auto 34px;
 }
 
 /* A pulsed row, or one showing its values, draws outside itself, which the containment above would cut off. */
@@ -975,6 +975,10 @@ button.ins-row-mark:hover {
   align-items: center;
   gap: 4px;
   min-width: 0;
+  align-self: stretch;
+  /* A faint guide for each level of the tree, so a deep span is easy to follow back to its parent. */
+  background: repeating-linear-gradient(90deg, transparent 0 7px, var(--line) 7px 8px, transparent 8px 14px) 0 0 /
+    calc(var(--depth, 0) * 14px) 100% no-repeat;
 }
 
 .ins-wf-twist {
@@ -1087,31 +1091,145 @@ a.ins-wf-pick {
 
 .ins-wf-track {
   position: relative;
-  height: 12px;
+  height: 20px;
 }
 
 .ins-wf-grid {
   position: absolute;
   top: -8px;
   bottom: -8px;
-  width: 1px;
-  background: var(--line);
+  width: 0;
+  border-left: 1px dashed var(--line);
 }
 
 .ins-wf-bar {
   position: absolute;
   top: 1px;
-  height: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 18px;
   min-width: 2px;
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--c, var(--accent)) 55%, transparent);
+  overflow: hidden;
+  border-radius: 5px;
+  /* A bar is the span's own work, light; where it waited on the spans under it is solid, as on the span strip. */
+  background: color-mix(in srgb, var(--c, var(--accent)) 32%, var(--panel));
 }
 
-/* The critical path is bold: the bars the trace waited on are full colour and thicker. */
+/* The critical path is bold: its bars carry a ring in their colour. */
 .ins-wf-bar.critical {
-  top: 0;
-  height: 12px;
+  box-shadow: inset 0 0 0 1.5px var(--c, var(--accent));
+}
+
+.ins-wf-bar-words {
+  position: relative;
+  z-index: 1;
+  padding: 0 6px;
+  overflow: hidden;
+  color: var(--fg);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ins-wf-bar.failed {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--error-fg) 0 4px,
+    color-mix(in srgb, var(--error-fg) 45%, var(--panel)) 4px 8px
+  );
+}
+
+.ins-wf-bar.failed .ins-wf-bar-words {
+  text-shadow:
+    0 0 3px var(--panel),
+    0 0 3px var(--panel),
+    0 0 2px var(--panel);
+}
+
+/* A folded row's bar runs from its first run to its last, striped: many short runs, not one long one. */
+.ins-wf-bar.folded {
+  background: repeating-linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--warning-fg) 75%, transparent) 0 3px,
+    transparent 3px 5px
+  );
+}
+
+/* Where a span waited on the spans under it: solid in its colour, so its own work and its waiting read apart. */
+.ins-wf-wait {
+  position: absolute;
+  top: 1px;
+  height: 18px;
   background: var(--c, var(--accent));
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+.ins-wf-row.failed .ins-wf-wait {
+  background: color-mix(in srgb, var(--error-fg) 70%, var(--fg));
+  opacity: 0.55;
+}
+
+/* A failed span ends in a red dot with a ring, where its error came. */
+.ins-wf-end {
+  position: absolute;
+  top: 5px;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  border: 2px solid var(--panel);
+  border-radius: 50%;
+  background: var(--error-fg);
+  box-shadow: 0 0 0 1px var(--error-fg);
+}
+
+/* A moment of the whole trace: a dashed line across every row, and its flag above them. */
+.ins-wf-moment {
+  position: absolute;
+  top: -9px;
+  bottom: -9px;
+  width: 0;
+  border-left: 2px solid var(--warning-fg);
+  pointer-events: none;
+}
+
+.ins-wf-moment.error {
+  border-left-color: var(--error-fg);
+}
+
+.ins-wf-moments {
+  min-height: 22px;
+  border-bottom: 0;
+}
+
+.ins-wf-flags {
+  position: relative;
+  align-self: stretch;
+}
+
+.ins-wf-flag-at {
+  position: absolute;
+  bottom: 0;
+  padding: 2px 8px;
+  border-radius: 6px 6px 6px 0;
+  background: var(--warning-fg);
+  color: var(--panel);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.ins-wf-flag-at.error {
+  background: var(--error-fg);
+}
+
+/* A flag in the right part of the axis hangs to the left of its line, so it never runs off the waterfall. */
+.ins-wf-flag-at.end {
+  border-radius: 6px 6px 0 6px;
+  transform: translateX(-100%);
 }
 
 .ins-wf-bar.failed {
@@ -1133,9 +1251,9 @@ a.ins-wf-pick {
 
 .ins-wf-exception {
   position: absolute;
-  top: -2px;
+  top: -1px;
   width: 2px;
-  height: 16px;
+  height: 22px;
   margin-left: -1px;
   border-radius: 1px;
   background: var(--error-fg);
@@ -1171,6 +1289,15 @@ a.ins-wf-pick {
   }
 
   .ins-wf-head .ins-wf-ticks {
+    display: none;
+  }
+
+  .ins-wf-flags {
+    grid-column: 1 / -1;
+    min-height: 20px;
+  }
+
+  .ins-wf-moments > span:not(.ins-wf-flags) {
     display: none;
   }
 
@@ -1292,32 +1419,112 @@ a.ins-wf-pick {
   font-size: 11px;
 }
 
-/* ---- SpanStrip: a request drawn small, its spans as bars and its records as dots ---- */
+/* ---- SpanStrip: a request drawn small, its spans as bars in lanes, its records as dots (VEY-217) ---- */
 
 .ins-strip {
   position: relative;
   min-width: 0;
 }
 
-.ins-strip-span rect {
-  fill: var(--chip);
+.ins-strip-heading {
+  fill: var(--fg);
+  font-size: 13.5px;
+  font-weight: 600;
 }
 
-.ins-strip-span text {
+.ins-strip-caption text:not(.ins-strip-heading) {
+  fill: var(--faint);
+  font-size: 11.5px;
+}
+
+.ins-strip-role {
+  fill: var(--fg);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ins-strip-lane {
+  fill: var(--faint);
+  font-size: 11.5px;
+}
+
+.ins-strip-tick text {
+  fill: var(--faint);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ins-strip-grid {
+  stroke: var(--line);
+  stroke-dasharray: 2 3;
+}
+
+.ins-strip-tick.edge .ins-strip-grid {
+  stroke-dasharray: none;
+}
+
+/* A bar is the span's own work, light; its waiting is solid, its answering after a failure hatched grey. */
+.ins-strip-bar,
+.ins-strip-phase.own rect {
+  fill: color-mix(in srgb, var(--accent) 32%, var(--panel));
+}
+
+.ins-strip-phase.wait rect {
+  fill: var(--accent);
+}
+
+.ins-strip-phase text,
+.ins-strip-words {
+  fill: var(--fg);
+  font-size: 12px;
+}
+
+.ins-strip-phase.wait text {
+  fill: var(--panel);
+  font-weight: 600;
+}
+
+.ins-strip-phase text.ins-strip-under {
   fill: var(--muted);
   font-size: 11px;
+  paint-order: stroke;
+  stroke: var(--panel);
+  stroke-width: 3px;
+  stroke-linejoin: round;
 }
 
-.ins-strip-span.failed rect {
-  fill: color-mix(in srgb, var(--error-fg) 16%, var(--panel));
-}
-
-.ins-strip-span.failed text {
+.ins-strip-bad-a {
   fill: var(--error-fg);
 }
 
-.ins-strip-span.active rect {
+.ins-strip-bad-b {
+  fill: color-mix(in srgb, var(--error-fg) 45%, var(--panel));
+}
+
+.ins-strip-tail-a {
+  fill: color-mix(in srgb, var(--faint) 70%, var(--panel));
+}
+
+.ins-strip-tail-b {
+  fill: color-mix(in srgb, var(--faint) 35%, var(--panel));
+}
+
+/* Words on a hatched bar keep a halo, so they read on its stripes. */
+.ins-strip-span.failed .ins-strip-words {
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: var(--panel);
+  stroke-width: 3.5px;
+  stroke-linejoin: round;
+}
+
+.ins-strip-link {
   stroke: var(--accent);
+  stroke-dasharray: 3 3;
+}
+
+.ins-strip-span.active .ins-strip-bar {
+  stroke: var(--fg);
   stroke-width: 1.5;
 }
 
@@ -1359,4 +1566,67 @@ a.ins-wf-pick {
 
 .ins-strip-record.own text {
   fill: var(--accent);
+}
+
+/* A moment: a solid line across the request, a flag on top, and its words in a pill under the axis. */
+.ins-strip-flag-line {
+  stroke-width: 2;
+}
+
+.ins-strip-flag-stem {
+  stroke-width: 1.5;
+}
+
+.ins-strip-flag.warning line,
+.ins-strip-flag.warning path {
+  stroke: var(--warning-fg);
+  fill: var(--warning-fg);
+}
+
+.ins-strip-flag.error line,
+.ins-strip-flag.error path {
+  stroke: var(--error-fg);
+  fill: var(--error-fg);
+}
+
+.ins-strip-flag rect.ins-strip-pill {
+  stroke-width: 1;
+}
+
+.ins-strip-flag.warning rect.ins-strip-pill {
+  fill: var(--warning-bg);
+  stroke: color-mix(in srgb, var(--warning-fg) 45%, transparent);
+}
+
+.ins-strip-flag.error rect.ins-strip-pill {
+  fill: var(--error-bg);
+  stroke: color-mix(in srgb, var(--error-fg) 45%, transparent);
+}
+
+.ins-strip-flag text {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ins-strip-flag.warning text {
+  fill: var(--warning-fg);
+}
+
+.ins-strip-flag.error text {
+  fill: var(--error-fg);
+}
+
+.ins-strip-flag.active .ins-strip-flag-line {
+  stroke-width: 3;
+}
+
+.ins-strip-hint {
+  display: inline-block;
+  margin: 2px 0 0;
+  padding: 3px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--muted);
+  font-size: 11.5px;
 }

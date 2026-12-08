@@ -173,7 +173,15 @@ describe("City home", () => {
 
     const needs = await screen.findByRole("region", { name: "Needs you" });
     await waitFor(() => expect(lastCityRead().get("path")).toBe("service:production:payments-gateway"));
-    expect(within(needs).getByRole("link", { name: "What it means and how to fix it →" })).toBeVisible();
+    expect(within(needs).getByRole("link", { name: "What it means and how to fix it" })).toHaveTextContent(
+      "How to fix",
+    );
+    // One look for every list of open alerts (VEY-218): each line starts with its level mark and number.
+    expect(
+      within(needs)
+        .getAllByRole("listitem")
+        .every((line) => line.querySelector(".level-mark") !== null),
+    ).toBe(true);
 
     await userEvent.click(within(needs).getByRole("button", { name: /^billing-worker/ }));
     await waitFor(() => expect(lastCityRead().get("path")).toBe("service:production:billing-worker"));

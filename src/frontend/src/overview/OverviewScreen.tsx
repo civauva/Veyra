@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router";
 
 import type { HomeAlert, OverviewTile } from "../api/types";
 import { useShell } from "../app/shellContext";
+import { AssistantMark } from "../assistant";
 import { useIsAdmin } from "../session/useIsAdmin";
 import { useViewMode } from "../ui/ViewToggle";
 import { HiddenPanels, PanelsToggle, useEmptyPanels } from "../session/EmptyPanels";
@@ -46,7 +47,8 @@ export function OverviewScreen() {
   const [mode] = useViewMode();
   const [expanded, expand, close] = useExpanded();
   const environment = status.environment;
-  const alerts = (status.snapshot?.alerts ?? []).filter((alert) => alert.n !== null);
+  // Kept between renders while the snapshot stands, so what reads it, such as the Assistant, sees one list.
+  const alerts = useMemo(() => (status.snapshot?.alerts ?? []).filter((alert) => alert.n !== null), [status.snapshot]);
   const title = environment ? `${environment[0]?.toUpperCase() ?? ""}${environment.slice(1)} overview` : "Overview";
   const layouts = useOverviewLayout(mode === "advanced");
   // A tile whose area the person's teams do not open is left out, and reads nothing (ADR 0047).
@@ -68,9 +70,10 @@ export function OverviewScreen() {
       <ScreenBar trail={[{ label: "Overview" }, ...(customizing ? [{ label: "Customize" }] : [])]} view>
         {!customizing && <PanelsToggle />}
       </ScreenBar>
-      <header className="ov-head">
+      <header className="ov-head" data-assistant-part="state">
         <div>
           <h1>
+            <AssistantMark part="state" />
             {title}
             {alerts.length > 0 && <AlertsPill alerts={alerts} />}
           </h1>

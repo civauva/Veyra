@@ -1,0 +1,545 @@
+/*
+ * The Assistant (ADR 0070): a side panel beside the page on wide screens, a sheet from the bottom on phones, and the
+ * marks it puts on the page. A part is a number in a circle; a figure is its part's number and a letter in a rounded
+ * box, so no two marks share a name.
+ */
+
+/* ---- The panel ---- */
+
+.as-panel {
+  width: 380px;
+  min-height: 0;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 16px 18px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  background: var(--panel);
+  color: var(--fg);
+  border-left: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.as-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.as-head .as-icon {
+  color: var(--accent);
+}
+
+.as-head h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 15px;
+}
+
+.as-close {
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.as-close:hover {
+  background: var(--panel-2);
+  color: var(--fg);
+}
+
+.as-label {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.as-label span {
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.as-quiet {
+  margin: 0;
+  color: var(--muted);
+}
+
+.as-question {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.as-question b {
+  font-size: 16px;
+  line-height: 1.3;
+}
+
+.as-question > span:last-child {
+  color: var(--muted);
+}
+
+.as-verdict {
+  display: flex;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+}
+
+.as-verdict.as-ok {
+  background: var(--ok-bg);
+}
+
+.as-verdict.as-warn {
+  background: var(--warning-bg);
+}
+
+.as-verdict.as-bad {
+  background: var(--error-bg);
+}
+
+.as-tone {
+  flex: none;
+  margin-top: 1px;
+  fill: var(--muted);
+  stroke: #fff;
+}
+
+.as-tone :not(circle:first-child) {
+  fill: #fff;
+}
+
+.as-ok > .as-tone {
+  fill: var(--ok-fg);
+}
+
+.as-warn > .as-tone {
+  fill: var(--warning-fg);
+}
+
+.as-bad > .as-tone {
+  fill: var(--error-fg);
+}
+
+.as-show {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 11px 12px;
+  border-radius: 10px;
+  border: 1.5px solid var(--accent);
+  background: var(--panel);
+  color: var(--accent);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.as-show.on {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.as-show-dots {
+  display: flex;
+  gap: 3px;
+}
+
+.as-show-dots span {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.as-show-dots span + span {
+  opacity: 0.55;
+}
+
+.as-button {
+  align-self: flex-start;
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--accent);
+  background: var(--panel);
+  color: var(--accent);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.as-button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.as-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.as-figures,
+.as-related,
+.as-fixes,
+.as-colours,
+.as-flow {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.as-figures {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.as-figure {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.as-figure.lit,
+.as-figure:focus-visible {
+  border-color: var(--accent);
+  background: var(--selected);
+}
+
+.as-figure-top,
+.as-related-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.as-figure-top b,
+.as-related-top b {
+  flex: 1;
+}
+
+.as-figure .as-why {
+  padding-left: 36px;
+}
+
+.as-why {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.as-chip {
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: var(--chip);
+  color: var(--fg);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.as-chip.as-ok {
+  background: var(--ok-bg);
+  color: var(--ok-fg);
+}
+
+.as-chip.as-warn {
+  background: var(--warning-bg);
+  color: var(--warning-fg);
+}
+
+.as-chip.as-bad {
+  background: var(--error-bg);
+  color: var(--error-fg);
+}
+
+.as-chip.role {
+  background: var(--fg);
+  color: var(--panel);
+  font-size: 10.5px;
+}
+
+.as-fixes {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.as-fixes > li {
+  padding-left: 12px;
+  border-left: 3px solid var(--warning-fg);
+}
+
+.as-fixes > li.as-bad {
+  border-left-color: var(--error-fg);
+}
+
+.as-fix-title {
+  font-weight: 700;
+}
+
+.as-steps {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.as-steps li + li {
+  margin-top: 4px;
+}
+
+.as-who {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.as-related {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.as-related a {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  color: var(--fg);
+  text-decoration: none;
+}
+
+.as-related a:hover,
+.as-related a:focus-visible {
+  border-color: var(--accent);
+}
+
+.as-more {
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 0;
+  background: var(--panel-2);
+  color: var(--fg);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.as-flow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.as-flow li {
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+
+.as-flow li + li::before {
+  content: "→ ";
+  color: var(--muted);
+}
+
+.as-flow li.here {
+  background: var(--fg);
+  color: var(--panel);
+}
+
+.as-colours {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.as-term {
+  margin: 0;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--panel-2);
+}
+
+/* ---- The icon in the top bar ---- */
+
+.as-button-top.on {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+/* ---- The marks on the page ---- */
+
+.as-mark-wrap {
+  position: relative;
+  display: inline-flex;
+  vertical-align: middle;
+}
+
+.as-mark {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.as-mark.open {
+  background: var(--fg);
+  color: var(--panel);
+}
+
+.as-note {
+  position: absolute;
+  top: 32px;
+  left: 0;
+  z-index: 20;
+  width: 320px;
+  max-width: 80vw;
+  box-sizing: border-box;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--popover, var(--panel));
+  box-shadow: 0 10px 30px rgb(11 21 37 / 18%);
+  color: var(--fg);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.45;
+  text-align: left;
+  white-space: normal;
+}
+
+.as-note b {
+  font-size: 14px;
+}
+
+.as-note-count {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.as-note-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.as-part-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+/* A small box wherever it sits: a grid or flex item of a tile keeps its own width, and a tile's rules for its spans,
+   such as capitals, stay out; the doubled class outranks them. */
+.as-tag.as-tag {
+  flex: none;
+  justify-self: start;
+  align-self: start;
+  width: max-content;
+  text-transform: none;
+  font-variant: normal;
+  letter-spacing: normal;
+  min-width: 26px;
+  height: 18px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  display: inline-grid;
+  place-items: center;
+  border: 1.5px solid var(--accent);
+  border-radius: 5px;
+  background: var(--panel);
+  color: var(--accent);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.as-tag.as-tag.lit {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.as-lit {
+  outline: 2px dashed var(--accent);
+  outline-offset: 4px;
+  border-radius: 10px;
+}
+
+/* A part without an element of its own, wrapped so the panel can outline it. */
+.as-part-frame {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+@media (width < 768px) {
+  .as-note {
+    width: 280px;
+  }
+}
+
+/* On a phone the sheet would cover the numbers it puts on the page: while they show, it shrinks to a pill in the
+   corner with the button that hides them and the one that walks through them. */
+@media (width < 768px) {
+  .as-panel.as-panel[data-marks] {
+    padding: 0;
+    border: 0;
+    border-radius: 12px;
+    background: none;
+    overflow: visible;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+  }
+
+  .as-panel.as-panel[data-marks] > .as-walk {
+    align-self: flex-end;
+  }
+
+  .as-panel.as-panel[data-marks] > :not(.as-show, .as-walk) {
+    display: none;
+  }
+}

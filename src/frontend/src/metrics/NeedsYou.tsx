@@ -2,6 +2,7 @@ import { Link } from "react-router";
 
 import type { AlertListItem, BlockKind } from "../api/types";
 import { formatDuration } from "../alerts/alertFormat";
+import { LevelMark } from "../alerts/LevelMark";
 import { titleOnScreen } from "../alerts/ruleWords";
 import { HelpTip } from "../ui/HelpTip";
 import { allTabs } from "./database/tabs";
@@ -27,8 +28,8 @@ export interface NeedsYouProps {
 
 /**
  * What needs you on a thing's page (VEY-201): the open alerts that the open area's count covers, at the top of the
- * content under the header, so an area that says 3 shows those 3. Each says how bad it is and for how long, and leads
- * to what it means and how to fix it. Now lists every open alert. Nothing is drawn when none is open, or once hidden,
+ * content under the header, so an area that says 3 shows those 3. Each is one row (VEY-218): its level mark, what it
+ * is, how bad and for how long, and the whole row leads to what it means and how to fix it. Now lists every open alert. Nothing is drawn when none is open, or once hidden,
  * until an alert opens that was not open then.
  *
  * @param props - The thing, its open alerts, and the open area.
@@ -47,11 +48,10 @@ export function NeedsYou({ kind, name, alerts, area, areaLabel }: NeedsYouProps)
 
   const list = `/alerts?state=open&q=${encodeURIComponent(name)}`;
   const rest = shown.length - shownAlerts;
-  const worst = first.severity.toLowerCase();
   const title = `${shown.length} ${shown.length === 1 ? "needs" : "need"} you${area === "now" ? "" : ` in ${areaLabel}`}`;
 
   return (
-    <section className={`thing-needs-you ${worst}`} aria-labelledby="needs-you-title">
+    <section className="thing-needs-you" aria-labelledby="needs-you-title">
       <div className="needs-you-head">
         <h2 id="needs-you-title">{title}</h2>
         <HelpTip label="what needs you">
@@ -75,24 +75,30 @@ export function NeedsYou({ kind, name, alerts, area, areaLabel }: NeedsYouProps)
         </button>
       </div>
       <ol className="needs-you-list">
-        {shown.slice(0, shownAlerts).map((alert) => (
-          <li key={alert.id} className={`needs-you-item ${alert.severity.toLowerCase()}`}>
-            <i className="needs-you-dot" aria-hidden="true" />
-            <div className="needs-you-text">
-              <p className="needs-you-name">
-                <b>{titleOnScreen(alert)}</b>
-                <span className="needs-you-pill">{alert.severity}</span>
-              </p>
-              <p className="needs-you-meta">
-                {kind === "database" ? `${databaseArea(alert)} · ` : ""}open{" "}
-                {formatDuration(Date.parse(alert.updatedAt) - Date.parse(alert.openedAt))}
-              </p>
-            </div>
-            <Link className="needs-you-fix" to={`/alerts/${encodeURIComponent(alert.id)}`}>
-              What it means and how to fix it<span aria-hidden="true"> →</span>
-            </Link>
-          </li>
-        ))}
+        {shown.slice(0, shownAlerts).map((alert) => {
+          const meta = `${alert.severity} · ${kind === "database" ? `${databaseArea(alert)} · ` : ""}open ${formatDuration(
+            Date.parse(alert.updatedAt) - Date.parse(alert.openedAt),
+          )}`;
+
+          return (
+            <li key={alert.id} className="needs-you-item">
+              <Link
+                className="needs-you-row"
+                to={`/alerts/${encodeURIComponent(alert.id)}`}
+                aria-label={`What it means and how to fix it: ${titleOnScreen(alert)}, ${meta}`}
+              >
+                <LevelMark level={alert.severity} />
+                <span className="needs-you-text">
+                  <b className="needs-you-name">{titleOnScreen(alert)}</b>
+                  <span className="needs-you-meta">{meta}</span>
+                </span>
+                <span className="needs-you-fix">
+                  How to fix<span aria-hidden="true"> ›</span>
+                </span>
+              </Link>
+            </li>
+          );
+        })}
       </ol>
       {rest > 0 && (
         <Link to={list} className="needs-you-more">

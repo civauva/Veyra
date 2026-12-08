@@ -165,7 +165,7 @@ export function SpanPanel({
                   <dt>{key}</dt>
                   <dd className="mono">
                     {href ? (
-                      <Link className="span-attribute-link" to={href} title={`Find the logs with this ${key}`}>
+                      <Link className="span-attribute-link" to={href} title={`Find the traces with this ${key}`}>
                         {value}
                       </Link>
                     ) : (

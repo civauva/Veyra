@@ -19,6 +19,7 @@ export const shortcuts: { keys: string; what: string }[] = [
   { keys: "Ctrl K", what: "Search" },
   { keys: "T", what: "Time range" },
   { keys: "L", what: "Live on or off" },
+  { keys: "A", what: "Assistant: what this page shows" },
   { keys: "?", what: "Keyboard shortcuts" },
   { keys: "Esc", what: "Close a menu or panel" },
 ];

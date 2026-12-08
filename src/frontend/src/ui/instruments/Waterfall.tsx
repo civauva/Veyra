@@ -1,6 +1,7 @@
 import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 
 import { formatMs } from "./format";
+import { stripTicks } from "./SpanStrip";
 import { Mark, type LeadOf } from "./marks";
 import { Readout } from "./Readout";
 import "./instruments.css";
@@ -79,6 +80,16 @@ export interface WaterfallNote {
 /** One row of a waterfall. */
 export type WaterfallRow = WaterfallSpan | WaterfallNote;
 
+/** A moment of the whole trace drawn across every row, as the moment its caller cancelled it (VEY-217). */
+export interface WaterfallMoment {
+  /** When it happened, in milliseconds since the epoch. */
+  at: number;
+  /** What happened, written on its flag above the rows. */
+  label: string;
+  /** Its colour: amber for a warning, red for an error. */
+  tone: "warning" | "error";
+}
+
 /** A zoomed window of the trace, as shares of its length from 0 to 1. */
 export interface WaterfallZoom {
   /** Where the window starts. */
@@ -107,6 +118,8 @@ export interface WaterfallProps {
   zoom?: WaterfallZoom | null;
   /** Called with a new window, or null for the whole trace, when the screen keeps the zoom. */
   onZoom?: (zoom: WaterfallZoom | null) => void;
+  /** Moments of the whole trace drawn across every row, as the moment its caller cancelled it; none when left out. */
+  moments?: WaterfallMoment[];
 }
 
 /** The least share of the trace a zoom shows, so a window never shrinks to nothing. */
@@ -115,9 +128,12 @@ const leastZoom = 0.01;
 /**
  * Spans in time (ADR 0058, ADR 0056): one row each, indented under their parents, on a timeline of the whole trace.
  * Bars take each service's colour; failed spans are red with their exceptions marked; the critical path is bold and
- * marked; ten or more runs alike are one striped row with its badges. The minimap above draws every row and zooms the
- * timeline: drag across it to pick a window, or use the arrow keys on its window. Each span's name is its mark, which
- * usually shows the span beside the waterfall.
+ * marked; ten or more runs alike are one striped row with its badges. A span's bar is light where it waited on the
+ * spans under it, so its own work stands out, and a failed bar ends in a mark; moments of the whole trace, such as the
+ * moment its caller cancelled it, are flags across every row (VEY-217). Lines under the axis's quarters and guides of
+ * each level of the tree make long traces easy to follow. The minimap above draws every row and zooms the timeline:
+ * drag across it to pick a window, or use the arrow keys on its window. Each span's name is its mark, which usually
+ * shows the span beside the waterfall.
  *
  * The span marks are one Tab stop: the up and down arrows move between them, the right arrow opens a row's twist and
  * the left arrow closes it, Enter opens a span, and Escape leaves the rows. The pointer or the focus on a row shows its
@@ -133,6 +149,7 @@ export function Waterfall({
   minimap = true,
   zoom: kept,
   onZoom,
+  moments = [],
 }: WaterfallProps) {
   const frame = useRef<HTMLDivElement>(null);
   const [ownZoom, setOwnZoom] = useState<WaterfallZoom | null>(null);
@@ -147,7 +164,14 @@ export function Waterfall({
   const leads = new Map(spans.map((row) => [row.key, span(row)]));
   const leading = spans.filter((row) => leads.get(row.key));
   const roving = leading.find((row) => !row.heading && row.spanId === selected) ?? leading[0];
-  const ticks = [0, 0.25, 0.5, 0.75, 1];
+  // Round times across the window shown, as the span strip marks them: its start, near its quarters, and its end.
+  const shownLength = length * Math.max(leastZoom, to - from);
+  const ticks = stripTicks(shownLength).map((value) => ({ value, share: value / shownLength }));
+  const inner = ticks.slice(1, -1);
+  const waits = waitsOf(rows);
+  const shown = moments
+    .map((moment) => ({ ...moment, place: at(moment.at) }))
+    .filter((moment) => moment.place >= 0 && moment.place <= 100);
 
   function keyed(event: KeyboardEvent<HTMLUListElement>) {
     const marks = [
@@ -192,12 +216,29 @@ export function Waterfall({
       {minimap && spans.length > 1 && (
         <Minimap rows={spans} start={start} length={length} zoom={zoom} onZoom={setZoom} />
       )}
+      {shown.length > 0 && (
+        <div className="ins-wf-row ins-wf-moments">
+          <span />
+          <span className="ins-wf-flags">
+            {shown.map((moment) => (
+              <b
+                key={moment.at + moment.label}
+                className={`ins-wf-flag-at ${moment.tone}${moment.place > 60 ? " end" : ""}`}
+                style={{ left: `${moment.place}%` }}
+              >
+                {moment.label}
+              </b>
+            ))}
+          </span>
+          <span />
+        </div>
+      )}
       <div className="ins-wf-row ins-wf-head" aria-hidden="true">
         <span>Span</span>
         <span className="ins-wf-ticks">
           {ticks.map((tick) => (
-            <span key={tick} style={{ left: `${tick * 100}%` }}>
-              {tick === 0 && from === 0 ? "0" : formatMs(length * (from + (to - from) * tick))}
+            <span key={tick.value} style={{ left: `${tick.share * 100}%` }}>
+              {tick.value === 0 && from === 0 ? "0" : formatMs(length * from + tick.value)}
             </span>
           ))}
         </span>
@@ -219,6 +260,8 @@ export function Waterfall({
           const outside = right < 0 || left > 100;
           const width = Math.max(0.25, right - left);
           const isSelected = !row.heading && row.spanId === selected;
+          const waited = row.folded ? [] : (waits.get(row.key) ?? []);
+          const own = Math.max(0, row.end - row.start - waited.reduce((sum, [from, to]) => sum + (to - from), 0));
 
           return (
             <li
@@ -236,7 +279,10 @@ export function Waterfall({
               onPointerEnter={() => setHovered(row.key)}
               onPointerLeave={() => setHovered(null)}
             >
-              <span className="ins-wf-name" style={{ paddingLeft: `${row.depth * 14}px` }}>
+              <span
+                className="ins-wf-name"
+                style={{ paddingLeft: `${row.depth * 14}px`, "--depth": row.depth } as CSSProperties}
+              >
                 {row.twist ? (
                   <button
                     type="button"
@@ -274,8 +320,8 @@ export function Waterfall({
                 {row.badges}
               </span>
               <span className="ins-wf-track" aria-hidden={hovered === row.key ? undefined : "true"}>
-                {[0.25, 0.5, 0.75].map((tick) => (
-                  <i key={tick} className="ins-wf-grid" style={{ left: `${tick * 100}%` }} />
+                {inner.map((tick) => (
+                  <i key={tick.value} className="ins-wf-grid" style={{ left: `${tick.share * 100}%` }} />
                 ))}
                 {!outside && (
                   <span
@@ -290,8 +336,40 @@ export function Waterfall({
                     style={
                       { left: `${left}%`, width: `${Math.min(width, 100 - left)}%`, "--c": row.color } as CSSProperties
                     }
-                  />
+                  >
+                    {/* The duration in the bar when it fits, as the span strip writes it. */}
+                    {width >= 9 && !row.folded && <span className="ins-wf-bar-words">{row.time}</span>}
+                  </span>
                 )}
+                {!outside &&
+                  waited.map(([from, to]) => {
+                    const waitLeft = Math.max(left, at(from));
+                    const waitRight = Math.min(right, at(to));
+
+                    return waitRight <= waitLeft ? null : (
+                      <i
+                        key={from}
+                        className="ins-wf-wait"
+                        style={
+                          {
+                            left: `${waitLeft}%`,
+                            width: `${waitRight - waitLeft}%`,
+                            "--c": row.color,
+                          } as CSSProperties
+                        }
+                      />
+                    );
+                  })}
+                {!outside && row.failed && right >= 0 && right <= 100 && (
+                  <i className="ins-wf-end" style={{ left: `${right}%` }} />
+                )}
+                {shown.map((moment) => (
+                  <i
+                    key={moment.at + moment.label}
+                    className={`ins-wf-moment ${moment.tone}`}
+                    style={{ left: `${moment.place}%` }}
+                  />
+                ))}
                 {(row.exceptions ?? []).map((moment) => {
                   const place = at(moment);
 
@@ -306,6 +384,12 @@ export function Waterfall({
                       ...(row.who ? [{ name: row.who, value: "" }] : []),
                       { name: "Starts at", value: `+${formatMs(Math.max(0, row.start - start))}` },
                       { name: row.folded ? "Together" : "Took", value: row.time },
+                      ...(waited.length > 0
+                        ? [
+                            { name: "Own work", value: formatMs(own) },
+                            { name: "Waiting on the spans under it", value: formatMs(row.end - row.start - own) },
+                          ]
+                        : []),
                     ]}
                     says={lead?.says}
                     side={left > 50 ? "right" : "left"}
@@ -321,6 +405,51 @@ export function Waterfall({
       </ul>
     </div>
   );
+}
+
+/**
+ * The times each span waited on the spans right under it, as the rows show them: each child's start and end, inside
+ * its parent, overlapping ones joined, so a parent's bar shows its own work apart from the waiting.
+ *
+ * @param rows - The rows, in tree order.
+ * @returns The waits of each span row by its key, as pairs of milliseconds since the epoch.
+ */
+function waitsOf(rows: readonly WaterfallRow[]): Map<string, [number, number][]> {
+  const waits = new Map<string, [number, number][]>();
+
+  rows.forEach((row, index) => {
+    if (row.kind !== "span") {
+      return;
+    }
+
+    const spans: [number, number][] = [];
+
+    for (const below of rows.slice(index + 1)) {
+      if (below.depth <= row.depth) {
+        break;
+      }
+
+      if (below.kind === "span" && below.depth === row.depth + 1 && !below.heading) {
+        spans.push([Math.max(row.start, below.start), Math.min(row.end, below.end)]);
+      }
+    }
+
+    const joined: [number, number][] = [];
+
+    for (const [from, to] of spans.filter(([from, to]) => to > from).sort((a, b) => a[0] - b[0])) {
+      const last = joined[joined.length - 1];
+
+      if (last && from <= last[1]) {
+        last[1] = Math.max(last[1], to);
+      } else {
+        joined.push([from, to]);
+      }
+    }
+
+    waits.set(row.key, joined);
+  });
+
+  return waits;
 }
 
 /** The span an arrow, Home, or End moves to, or null for any other key. */

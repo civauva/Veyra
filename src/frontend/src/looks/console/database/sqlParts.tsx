@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 
 import type { ChartLine, ChartPoint } from "../../../api/types";
+import { FigureTag } from "../../../assistant";
 import { MiniLine } from "../../../resources/MiniLine";
 import { changeTone, changeWords } from "../../../resources/resourceFormat";
 import { HelpTip } from "../../../ui/HelpTip";
@@ -38,6 +39,8 @@ export interface SqlFigureProps {
   advanced?: boolean;
   /** Its picture before its name, as the reference mockup draws the tiles (VEY-88). */
   icon?: ConsoleIconName;
+  /** Its figure in the page's Assistant entry, which tags and outlines it (ADR 0070). */
+  assistant?: string;
 }
 
 /**
@@ -55,6 +58,7 @@ export function SqlFigure({
   onOpen,
   advanced = false,
   icon,
+  assistant,
 }: SqlFigureProps) {
   let name: ReactNode = label;
 
@@ -74,8 +78,12 @@ export function SqlFigure({
   }
 
   return (
-    <div className={["cn-figure", "sq-figure", tone, advanced ? "advanced-only" : ""].filter(Boolean).join(" ")}>
+    <div
+      className={["cn-figure", "sq-figure", tone, advanced ? "advanced-only" : ""].filter(Boolean).join(" ")}
+      data-assistant-figure={assistant}
+    >
       <div className="cn-figure-name">
+        {assistant && <FigureTag figure={assistant} />}
         {icon && <ConsoleIcon name={icon} size={15} className="sq-figure-icon" />}
         {name}
         <HelpTip label={label}>{help}</HelpTip>

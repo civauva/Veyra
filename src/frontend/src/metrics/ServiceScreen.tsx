@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
 import { useSearchParams } from "react-router";
 
 import { useShell } from "../app/shellContext";
@@ -39,6 +39,8 @@ import { routesPick } from "./routeAddress";
 import { RoutesInstruments, ShortRoutes } from "./RoutesArea";
 import { serviceAreas, ServiceHead, useServiceThing } from "./ServiceHead";
 import "./routes.css";
+import { AssistantMark, AssistantPartHead, useAssistantPage } from "../assistant";
+import { serviceAssistant } from "./ServiceScreen.assistant";
 
 /**
  * A service's page (ADR 0058): its row, with its name, state, the line saying what needs the person, and its pin;
@@ -82,6 +84,11 @@ export function ServiceScreen() {
   const findings = useNPlusOneFindings(service, environment, traced);
   const thing = useServiceThing(service, environment);
   const { alerts, base } = thing;
+  const explained = useMemo(() => (data ? { service, metrics: data, alerts } : null), [service, data, alerts]);
+
+  // The Assistant explains Now (ADR 0070); the other areas get their entries later. A service that sends no request
+  // metrics has none of the figures the entry reads, so the panel says it is not explained rather than wait.
+  useAssistantPage(area.id === "now" && !notFound ? serviceAssistant : null, explained, thing.id);
 
   return (
     <PageRoot ref={page} className="metrics" data-view={mode} data-panels={panels}>
@@ -110,6 +117,7 @@ export function ServiceScreen() {
               service={service}
               thing={thing}
               open={area.id}
+              marked={area.id === "now"}
               facts={data ? serviceFacts(data) : []}
               actions={serviceActions(service, params)}
             />
@@ -307,54 +315,62 @@ function ServiceFigures({ service, advanced }: ServiceFiguresProps) {
   const share = (value: number) => formatShare(value);
 
   return (
-    <section className="database-tiles" aria-label="Key figures">
-      <FigureTile
-        label="Requests"
-        help="HTTP requests the service answered per second over the last 5 minutes, over every instance, from the SDK's http.server.request.duration. The line covers the range."
-        value={formatRate(card.requestsPerSecond)}
-        unit="per second"
-        line={sumOf(service.requests, "requests per second")}
-        lead={{ href: sorted("requests.desc"), says: "See the busiest routes" }}
-      />
-      <FigureTile
-        label="Latency p95"
-        help="95 of every 100 requests over the last 5 minutes took this long or less, so it shows how the slow end of normal feels. The line covers the range."
-        value={formatSeconds(card.p95Seconds)}
-        note={advanced ? `p50 ${formatSeconds(find(service.latency, "p50")?.latest ?? null)}` : undefined}
-        line={find(service.latency, "p95") ?? noLine}
-        format={formatSeconds}
-        lead={{ href: routes, says: "See the slowest routes" }}
-      />
-      <FigureTile
-        label="5xx answers"
-        help="The share of requests over the last 5 minutes answered with a 5xx status, an error on the server. It turns red from 1%. The line covers the range."
-        value={formatShare(errorRatio)}
-        line={errorShareOf(service.requests)}
-        format={share}
-        bad={errorRatio !== null && errorRatio >= 0.01}
-        lead={{ href: advanced ? sorted("errors.desc") : routes, says: "See the routes" }}
-      />
-      {advanced && (
-        <>
-          <FigureTile
-            label="CPU"
-            help="CPU the service's processes use over the last 5 minutes, of the CPUs they may use, from the SDK's process or runtime metrics."
-            value={formatShare(card.cpuRatio)}
-            line={find(service.resources, "cpu") ?? noLine}
-            format={share}
-            lead={{ href: runtime, says: "See the runtime" }}
-          />
-          <FigureTile
-            label="Memory"
-            help="Memory the service's processes use now, added up over its instances, from the SDK's process or runtime metrics. Memory that only grows can be a leak."
-            value={formatAmount(card.memoryBytes)}
-            line={find(service.resources, "memory") ?? noLine}
-            format={formatAmount}
-            lead={{ href: runtime, says: "See the runtime" }}
-          />
-        </>
-      )}
-    </section>
+    <>
+      <AssistantPartHead part="figures" />
+      <section className="database-tiles" aria-label="Key figures" data-assistant-part="figures">
+        <FigureTile
+          assistant="requests"
+          label="Requests"
+          help="HTTP requests the service answered per second over the last 5 minutes, over every instance, from the SDK's http.server.request.duration. The line covers the range."
+          value={formatRate(card.requestsPerSecond)}
+          unit="per second"
+          line={sumOf(service.requests, "requests per second")}
+          lead={{ href: sorted("requests.desc"), says: "See the busiest routes" }}
+        />
+        <FigureTile
+          assistant="latency"
+          label="Latency p95"
+          help="95 of every 100 requests over the last 5 minutes took this long or less, so it shows how the slow end of normal feels. The line covers the range."
+          value={formatSeconds(card.p95Seconds)}
+          note={advanced ? `p50 ${formatSeconds(find(service.latency, "p50")?.latest ?? null)}` : undefined}
+          line={find(service.latency, "p95") ?? noLine}
+          format={formatSeconds}
+          lead={{ href: routes, says: "See the slowest routes" }}
+        />
+        <FigureTile
+          assistant="errors"
+          label="5xx answers"
+          help="The share of requests over the last 5 minutes answered with a 5xx status, an error on the server. It turns red from 1%. The line covers the range."
+          value={formatShare(errorRatio)}
+          line={errorShareOf(service.requests)}
+          format={share}
+          bad={errorRatio !== null && errorRatio >= 0.01}
+          lead={{ href: advanced ? sorted("errors.desc") : routes, says: "See the routes" }}
+        />
+        {advanced && (
+          <>
+            <FigureTile
+              assistant="cpu"
+              label="CPU"
+              help="CPU the service's processes use over the last 5 minutes, of the CPUs they may use, from the SDK's process or runtime metrics."
+              value={formatShare(card.cpuRatio)}
+              line={find(service.resources, "cpu") ?? noLine}
+              format={share}
+              lead={{ href: runtime, says: "See the runtime" }}
+            />
+            <FigureTile
+              assistant="memory"
+              label="Memory"
+              help="Memory the service's processes use now, added up over its instances, from the SDK's process or runtime metrics. Memory that only grows can be a leak."
+              value={formatAmount(card.memoryBytes)}
+              line={find(service.resources, "memory") ?? noLine}
+              format={formatAmount}
+              lead={{ href: runtime, says: "See the runtime" }}
+            />
+          </>
+        )}
+      </section>
+    </>
   );
 }
 
@@ -452,8 +468,9 @@ function ServicePanels({ service, range, calls, findings, part, advanced, enviro
 
       <div className="metric-panels">
         {part === "now" && (
-          <section data-panel className="metric-panel" aria-labelledby="service-latency">
+          <section data-panel className="metric-panel" aria-labelledby="service-latency" data-assistant-part="charts">
             <div className="metric-panel-head">
+              <AssistantMark part="charts" />
               <PanelName id="service-latency" name="Latency">
                 How long requests took {rangeWords(range, "over")}: p50 is the typical request, p95 and p99 the slow
                 ones. A p99 far above p95 means a few requests are much slower than the rest. A moment opens the routes

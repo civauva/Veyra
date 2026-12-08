@@ -9,7 +9,7 @@ import { carryTime } from "../time/carryTime";
 import { isHidden } from "../ui/hidden";
 import type { WaterfallZoom } from "../ui/instruments";
 
-/** How far before and after a trace the lines of one of its attributes are looked for, without a range. */
+/** How far before and after a trace the traces with one of its attributes are looked for, without a range. */
 const aroundTraceMs = 60 * 60_000;
 
 /**
@@ -102,8 +102,9 @@ export function useTraceView(): TraceView {
 }
 
 /**
- * Where an attribute's value leads (ADR 0058, "Drilling in"): Explore's logs with `key:value` as the query, in the
- * range the address holds, or else in the hours around the trace, so the lines found are of the same time.
+ * Where an attribute's value leads (ADR 0058, "Drilling in"): Explore's traces with `key:value` as the query, in the
+ * range the address holds, or else in the hours around the trace, so the traces found are of the same time. A span's
+ * attribute is on spans, not on log lines, so the traces that carry it are what it leads to (VEY-217).
  *
  * @param key - The attribute's name.
  * @param value - Its value.
@@ -129,7 +130,7 @@ export function attributeHref(
     query.set("to", new Date(trace.end + aroundTraceMs).toISOString());
   }
 
-  return carryTime(exploreWith("logs", query), params);
+  return carryTime(exploreWith("traces", query), params);
 }
 
 /**

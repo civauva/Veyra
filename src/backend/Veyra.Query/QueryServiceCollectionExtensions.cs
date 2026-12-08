@@ -10,6 +10,7 @@ using Veyra.Core;
 using Veyra.Core.Advice;
 using Veyra.Core.Agents;
 using Veyra.Core.Alerts;
+using Veyra.Core.Assistant;
 using Veyra.Core.Audit;
 using Veyra.Core.Flow;
 using Veyra.Core.Maintenance;
@@ -22,6 +23,7 @@ using Veyra.Core.Telemetry;
 using Veyra.Core.Topology;
 using Veyra.Core.Uptime;
 using Veyra.Query.Advice;
+using Veyra.Query.Assistant;
 using Veyra.Query.Backups;
 using Veyra.Query.Blocking;
 using Veyra.Query.City;
@@ -293,6 +295,13 @@ public static class QueryServiceCollectionExtensions
             provider.GetRequiredService<ThingReader>(),
             provider.GetRequiredService<ICallerAccess>(),
             provider.GetRequiredService<IOptionsMonitor<QueryOptions>>()));
+
+        // What belongs with a thing, for the Assistant (ADR 0070): its callers here, the other modules' own parts.
+        services.AddTransient<IRelatedThings, TopologyRelatedThings>();
+        services.AddTransient(provider => new AssistantController(
+            provider.GetServices<IRelatedThings>(),
+            provider.GetRequiredService<ThingReader>(),
+            provider.GetRequiredService<ICallerAccess>()));
 
         services.AddTransient(provider => new SearchController(
             provider.GetRequiredService<SearchBuilder>(),

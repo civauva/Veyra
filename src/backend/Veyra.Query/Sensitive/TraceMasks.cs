@@ -38,6 +38,8 @@ internal static class TraceMasks
             Spans = [.. trace.Spans.Select(span => Hide(span, access))],
             Summary = trace.Summary with
             {
+                // The diagnosis is read from the messages, which the person's teams hide.
+                Diagnosis = access.ShowLogBodies ? trace.Summary.Diagnosis : null,
                 Repeats =
                 [
                     .. trace.Summary.Repeats.Select(repeat => repeat with

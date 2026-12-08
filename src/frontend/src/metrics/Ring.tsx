@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 
+import { FigureTag } from "../assistant";
 import { formatShare, shareTone } from "./metricFormat";
 
 /** Props for {@link Ring}. */
@@ -19,6 +20,8 @@ interface RingProps {
   to?: string;
   /** What a click opens, as "Open CPU and memory"; read after the figure. */
   says?: string;
+  /** Its figure in the page's Assistant entry, which tags and outlines it (ADR 0070). */
+  assistant?: string;
 }
 
 const radius = 31;
@@ -28,7 +31,7 @@ const circumference = 2 * Math.PI * radius;
  * A ring that fills with a share: green, amber from 75 %, red from 90 %, like the disk bars. The number in the middle
  * and the label say the same in words. With `to`, the ring is a link to what it sums up.
  */
-export function Ring({ share, label, detail, tone, to, says }: RingProps) {
+export function Ring({ share, label, detail, tone, to, says, assistant }: RingProps) {
   const filled = share === null ? 0 : Math.min(Math.max(share, 0), 1) * circumference;
   const body = (
     <>
@@ -46,7 +49,10 @@ export function Ring({ share, label, detail, tone, to, says }: RingProps) {
         </svg>
         <b>{formatShare(share)}</b>
       </span>
-      <span className="usage-ring-label">{label}</span>
+      <span className="usage-ring-label">
+        {assistant && <FigureTag figure={assistant} />}
+        {label}
+      </span>
       <em>{detail}</em>
     </>
   );
@@ -55,6 +61,7 @@ export function Ring({ share, label, detail, tone, to, says }: RingProps) {
     return (
       <Link
         className="ring-box ring-link"
+        data-assistant-figure={assistant}
         to={to}
         aria-label={`${label} ${formatShare(share)}${detail ? `, ${detail}` : ""}: ${says ?? "Open it"}`}
         title={says}
@@ -64,5 +71,9 @@ export function Ring({ share, label, detail, tone, to, says }: RingProps) {
     );
   }
 
-  return <div className="ring-box">{body}</div>;
+  return (
+    <div className="ring-box" data-assistant-figure={assistant}>
+      {body}
+    </div>
+  );
 }

@@ -1,4 +1,5 @@
 using Veyra.Core.Traces;
+using Veyra.Query.Logs.Lines;
 using Veyra.Query.Traces.Api;
 
 namespace Veyra.Query.Traces;
@@ -226,7 +227,42 @@ internal static class TraceView
             ],
             CriticalPath(spans),
             Cause(spans)?.SpanId,
-            Repeats(spans));
+            Repeats(spans),
+            Diagnose(spans));
+    }
+
+    /// <summary>
+    /// What a failed trace's error means (VEY-217): the first known error in the cause's exceptions or status
+    /// message, then in those of the other failed spans, deepest first. A request often wraps the error below it in an
+    /// exception of its own, so the span that ran the failing call usually holds the words the catalogue knows.
+    /// </summary>
+    /// <param name="spans">The trace's spans.</param>
+    /// <returns>The diagnosis, or null when no failed span carries a known error.</returns>
+    internal static TraceDiagnosisResponse? Diagnose(List<Span> spans)
+    {
+        var cause = Cause(spans);
+        var failed = spans
+            .Where(span => span.Status == SpanStatus.Error)
+            .OrderByDescending(span => span == cause)
+            .ThenByDescending(span => span.Start);
+
+        foreach (var span in failed)
+        {
+            var texts = span.Events
+                .Where(happened => happened.Name == "exception")
+                .Select(happened => happened.Attributes)
+                .Append(new Dictionary<string, string> { ["exception.message"] = span.StatusMessage ?? string.Empty });
+
+            foreach (var attributes in texts)
+            {
+                if (LineDiagnoses.Find(string.Empty, attributes) is { } known)
+                {
+                    return new TraceDiagnosisResponse(known.Id, known.Headline, known.Meaning, known.Fix, span.SpanId);
+                }
+            }
+        }
+
+        return null;
     }
 
     /// <summary>

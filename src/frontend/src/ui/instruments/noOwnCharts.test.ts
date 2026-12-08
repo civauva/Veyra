@@ -20,6 +20,8 @@ import { describe, expect, it } from "vitest";
 const notCharts: Record<string, string> = {
   // Icons: fixed pictures that stand for a thing or an action.
   "about/UpdateNotice.tsx": "the icon of the notice of a newer build",
+  "alerts/LevelMark.tsx": "the picture of an alert's level at the start of its row",
+  "assistant/AssistantIcon.tsx": "the Assistant's icon and the picture of its verdict",
   "alerts/RuleIcon.tsx": "the icon of each alert rule",
   "app/PreviewBanner.tsx": "the icon of the preview banner",
   "dataflow/DataFlowIcon.tsx": "the icons of the data flow's stations",

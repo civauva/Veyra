@@ -4,7 +4,7 @@ import { spanRow } from "../../../traces/spanRows";
 import { waterfallRows } from "../../../traces/traceMath";
 import { runsPage, type FoldRunsState } from "../../../traces/useFoldRuns";
 import { HelpTip } from "../../../ui/HelpTip";
-import { Waterfall, type WaterfallRow, type WaterfallZoom } from "../../../ui/instruments";
+import { Waterfall, type WaterfallMoment, type WaterfallRow, type WaterfallZoom } from "../../../ui/instruments";
 
 /** Props for {@link TraceWaterfall}. */
 export interface TraceWaterfallProps {
@@ -28,11 +28,14 @@ export interface TraceWaterfallProps {
   onToggle: (spanId: string) => void;
   /** Asks for the failed spans only, or for every span again. */
   onErrorsOnly: (errorsOnly: boolean) => void;
+  /** Moments of the whole trace drawn across the rows, as the moment its caller cancelled it (VEY-217). */
+  moments?: WaterfallMoment[];
 }
 
 /**
  * The spans on the shared waterfall (VEY-79, ADR 0058), in the server's tree order, indented under their parents, with
- * the minimap that zooms it. The spans of the critical path are bold and marked; failed spans are red. A span with
+ * the minimap that zooms it. The spans of the critical path are bold and marked; failed spans are red and end in a mark;
+ * a span's bar is light where it waited on the spans under it. A span with
  * children folds them away. Ten or more runs alike under one parent arrive as one row that says how many ran and how
  * long they took together (VEY-166); opening it reads its runs a page at a time. The browser draws only the rows on
  * screen, so a long trace scrolls smoothly.
@@ -48,6 +51,7 @@ export function TraceWaterfall({
   onSelect,
   onToggle,
   onErrorsOnly,
+  moments,
 }: TraceWaterfallProps) {
   const { spans, summary } = trace;
   const path = new Set(summary.criticalPath);
@@ -147,11 +151,13 @@ export function TraceWaterfall({
         <h2 id="tr-waterfall">Waterfall</h2>
         <HelpTip label="Waterfall">
           Every span of the trace on one timeline, indented under the span that called it. The bar shows when it ran and
-          for how long; red ones failed. The bold bars and the mark at the left are the critical path: the chain of
-          spans the trace waited on. Drag across the strip on top to zoom into a part of the trace. Ten or more runs of
-          the same thing under one span, such as one query for each item of a loop, are one row that says how many ran
-          and how long they took together; open it to see the runs. N+1 marks such a row of database statements. Errors
-          only asks the server for the failed spans and the spans above them.
+          for how long; red ones failed and end in a red dot. A bar is light where the span waited on the spans under
+          it, so its own work stands out. A flag across the rows marks a moment of the whole trace, such as when its
+          caller cancelled it. The bold bars and the mark at the left are the critical path: the chain of spans the
+          trace waited on. Drag across the strip on top to zoom into a part of the trace. Ten or more runs of the same
+          thing under one span, such as one query for each item of a loop, are one row that says how many ran and how
+          long they took together; open it to see the runs. N+1 marks such a row of database statements. Errors only
+          asks the server for the failed spans and the spans above them.
         </HelpTip>
         <span className="cn-meta">
           <button
@@ -174,6 +180,7 @@ export function TraceWaterfall({
         selected={selected}
         zoom={zoom}
         onZoom={onZoom}
+        moments={moments}
         span={(row) => ({ onOpen: () => onSelect(row.spanId), says: "Click to show the span beside the waterfall" })}
       />
       <footer>

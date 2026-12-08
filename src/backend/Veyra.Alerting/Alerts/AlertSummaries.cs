@@ -79,7 +79,11 @@ internal static class AlertSummaries
             Days: list);
     }
 
-    private static bool Enabled(string rule, AlertingOptions settings) => rule switch
+    /// <summary>Whether a built-in rule runs: its switch on the Settings screen (ADR 0031).</summary>
+    /// <param name="rule">The rule's name.</param>
+    /// <param name="settings">The Alerting settings.</param>
+    /// <returns><see langword="true"/> unless switched off; the error-rate rule's switch for an unknown name.</returns>
+    public static bool Enabled(string rule, AlertingOptions settings) => rule switch
     {
         AlertRules.DiskSpace => settings.DiskSpace.Enabled,
         AlertRules.DiskFilling => settings.DiskFilling.Enabled,

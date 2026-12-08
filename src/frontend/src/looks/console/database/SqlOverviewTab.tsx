@@ -1,6 +1,7 @@
 import { Link, useSearchParams } from "react-router";
 import { usePageParams } from "../../../ui/embedded";
 
+import { AssistantMark, AssistantPartHead } from "../../../assistant";
 import { alertTitle } from "../../../alerts/ruleWords";
 import { levelTone } from "../../../alerts/alertLevels";
 import type { AlertListItem, BackupType, ServerArea, ServerBackups, ServerOverview } from "../../../api/types";
@@ -94,8 +95,10 @@ export function SqlOverviewTab({ overview, backups, alerts }: SqlOverviewTabProp
 
   return (
     <>
-      <section className="sq-figures" aria-label="Figures">
+      <AssistantPartHead part="figures" />
+      <section className="sq-figures" aria-label="Figures" data-assistant-part="figures">
         <SqlFigure
+          assistant="cpu"
           icon="cpu"
           label="Instance CPU"
           href={area("live")}
@@ -105,6 +108,7 @@ export function SqlOverviewTab({ overview, backups, alerts }: SqlOverviewTabProp
           help="The share of the machine's CPU that SQL Server used, now and over the range, against the period before."
         />
         <SqlFigure
+          assistant="memory"
           advanced
           icon="memory"
           label="SQL memory"
@@ -120,6 +124,7 @@ export function SqlOverviewTab({ overview, backups, alerts }: SqlOverviewTabProp
           help="The memory SQL Server holds, against the machine's physical memory. SQL Server keeps what it takes, so a high share is normal; a falling page life says it is short. Server shows memory against its target."
         />
         <SqlFigure
+          assistant="sessions"
           advanced
           icon="users"
           label="Active sessions"
@@ -130,6 +135,7 @@ export function SqlOverviewTab({ overview, backups, alerts }: SqlOverviewTabProp
           help="User connections to the instance, against the period before."
         />
         <SqlFigure
+          assistant="blocked"
           icon="lock"
           label="Blocked sessions"
           href={area("blocking")}
@@ -140,6 +146,7 @@ export function SqlOverviewTab({ overview, backups, alerts }: SqlOverviewTabProp
           help="Sessions waiting for a lock another session holds. Blocking opens the chains and the statement at their head."
         />
         <SqlFigure
+          assistant="size"
           advanced
           icon="database"
           label="Database size"
@@ -150,6 +157,7 @@ export function SqlOverviewTab({ overview, backups, alerts }: SqlOverviewTabProp
           help="Data and log files of every database together, and how much they grew in the last 24 hours."
         />
         <SqlFigure
+          assistant="full-backup"
           icon="archive"
           label="Last full backup"
           href={area("backups")}
@@ -158,6 +166,7 @@ export function SqlOverviewTab({ overview, backups, alerts }: SqlOverviewTabProp
           help="How long ago the database with the oldest full backup had its last one. Backups shows each database against the policy."
         />
         <SqlFigure
+          assistant="batches"
           advanced
           icon="activity"
           label="Batch requests"
@@ -175,6 +184,7 @@ export function SqlOverviewTab({ overview, backups, alerts }: SqlOverviewTabProp
           help="Statement batches the instance ran per second: how busy it is, against the period before."
         />
         <SqlFigure
+          assistant="volume"
           icon="disk"
           label={`Volume ${figures.volumeFree.volume ?? ""} free`.replace("  ", " ")}
           href={area("storage")}
@@ -187,8 +197,9 @@ export function SqlOverviewTab({ overview, backups, alerts }: SqlOverviewTabProp
       </section>
 
       <div className="sq-row sq-row-main">
-        <section data-panel className="cn-card" aria-labelledby="sq-performance">
+        <section data-panel className="cn-card" aria-labelledby="sq-performance" data-assistant-part="performance">
           <header>
+            <AssistantMark part="performance" />
             <CardTitle id="sq-performance" icon="activity" title="Performance" subtitle="CPU, memory & waits" />
             <HelpTip label="Instance performance">
               SQL Server&apos;s share of the CPU and of the machine&apos;s memory over the range, and the time sessions

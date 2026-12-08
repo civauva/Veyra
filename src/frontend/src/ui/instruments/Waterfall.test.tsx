@@ -120,4 +120,39 @@ describe("Waterfall", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reset zoom" }));
     expect(screen.getByText("Drag across to zoom")).toBeVisible();
   });
+
+  it("Waterfall_ParentBar_ShowsTheTimeItWaitedOnItsChildrenAndItsOwnWork", () => {
+    const { container } = draw();
+
+    // The root waited on the charge (720-1720) and the reads (300-520): two waits, 1.22 s; its own work the rest.
+    expect(container.querySelectorAll('[data-span="root"] .ins-wf-wait')).toHaveLength(2);
+    expect(container.querySelectorAll('[data-span="charge"] .ins-wf-wait')).toHaveLength(0);
+
+    fireEvent.pointerEnter(container.querySelector('[data-span="root"]') as Element);
+    expect(screen.getByRole("status")).toHaveTextContent("Own work");
+    expect(screen.getByRole("status")).toHaveTextContent("2.68 s");
+  });
+
+  it("Waterfall_FailedBar_EndsInAMark", () => {
+    const { container } = draw();
+
+    expect(container.querySelector('[data-span="charge"] .ins-wf-end')).not.toBeNull();
+    expect(container.querySelector('[data-span="root"] .ins-wf-end')).toBeNull();
+  });
+
+  it("Waterfall_Moments_AreDrawnOnTheAxisAndAcrossTheRows", () => {
+    const { container } = render(
+      <Waterfall
+        rows={[spanOf("root", "POST /orders", 0, 3900, 0), spanOf("charge", "Charge", 720, 1720, 1)]}
+        start={start}
+        durationMs={3900}
+        selected={null}
+        moments={[{ at: start + 1720, label: "Cancelled by the caller", tone: "warning" }]}
+        span={() => null}
+      />,
+    );
+
+    expect(screen.getByText("Cancelled by the caller")).toBeInTheDocument();
+    expect(container.querySelectorAll(".ins-wf-rows .ins-wf-moment.warning")).toHaveLength(2);
+  });
 });

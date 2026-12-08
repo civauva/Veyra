@@ -202,16 +202,22 @@ click opens it.
 
 ### SpanStrip
 
-A request drawn small, as a short `Waterfall`: a few spans as bars where they ran, the request's own grey and the
-failed ones red, and the records written during it as dots on a line under them, the one it is drawn for ringed. It is
-as wide as its box, so its words keep their size. It is one Tab stop: the arrows move through the spans and then the
-records, the readout says what each is and how long it took or when it fell, and Enter or a click opens it.
+A request drawn small, as a short `Waterfall` (VEY-217): a few spans as tall bars where they ran, each in a lane named
+by what it is and where it ran; a span made of parts drawn as its parts, its own work light, its wait solid, and its
+answer after a failure hatched grey, each with its words in it or under it; failed spans hatched red, joined to the
+span they ran under by a dashed line; the records written during it as dots on a line under them, the one it is drawn
+for ringed; moments such as a cancel as a line across with a pill under the axis; and an axis of round times. With a
+`caption` it has a heading with the whole time and a hint. It is as wide as its box, so its words keep their size. It
+is one Tab stop: the arrows move through the spans, the records, and the flags, the readout says what each is and how
+long it took or when it fell, and Enter or a click opens it.
 
 | Prop | What it is |
 | --- | --- |
 | `title` | What it shows; names the surface. |
 | `start`, `durationMs` | When the request started and how long it took. |
-| `spans` | `StripSpan[]`: `id`, `name`, `start`, `durationMs`, `failed`; the request's own first. |
+| `spans` | `StripSpan[]`: `id`, `name`, `start`, `durationMs`, `failed`, and optionally `role` and `lane` (its lane's two lines), `words` (in its bar), `parent`, and `phases` (`own` light, `wait` solid, `error` hatched grey, each with a `label`); the request's own first. |
+| `caption` | A heading above it, as "When it was cancelled", with the whole time at the right and a hint under it. |
+| `flags` | `StripFlag[]`: moments drawn across it, as a cancel: `id`, `at`, `label`, `tone` (`warning`, `error`); the keyboard reaches them after the records. |
 | `records` | `StripRecord[]`: `id`, `at`, `tone` (`info`, `warning`, `error`, `other`), `label`, `own`. |
 | `ownName` | The words before the ringed record's offset, as "this line". |
 | `span`, `record` | Where a span and a record lead; null for the ringed record. |
@@ -315,9 +321,11 @@ and `sortHref`. The screen sends the order to the server.
 ### Waterfall
 
 Spans in time: one row each, indented under their parents, with folded runs (ADR 0056), N+1 badges, the critical path
-bold and marked, exceptions as red ticks, and a minimap on top that zooms the timeline. Drag across the minimap to pick
-a window; its window takes the arrows (left and right move it, up narrows it, down widens it), and Home or Escape
-shows the whole trace.
+bold and marked, exceptions as red ticks, each span's own work light and its wait on the spans under it solid (its
+readout says both), its time in its bar, round times on the axis, a failed span hatched and ending in a red dot,
+guides for each level of the tree, and a minimap on top that zooms the timeline. Drag across the minimap to pick a
+window; its window takes the arrows (left and right move it, up narrows it, down widens it), and Home or Escape shows
+the whole trace.
 
 | Prop | What it is |
 | --- | --- |
@@ -328,6 +336,7 @@ shows the whole trace.
 | `minimap` | Whether to draw the minimap; true when left out. |
 | `zoom`, `onZoom` | The zoomed window, as shares from 0 to 1, when the screen keeps it in the address. |
 | `label` | The list's name; "Spans" when left out. |
+| `moments` | `WaterfallMoment[]`: moments of the whole trace (`at`, `label`, `tone`), a flag above the rows and a line across each. |
 
 A `WaterfallSpan` has `key`, `spanId`, `name`, `who`, `color`, `start`, `end`, `depth`, `time`, and optionally
 `timeTitle`, `failed`, `critical`, `folded`, `note` (inside the mark), `badges` (beside it), `tag`, `exceptions`,

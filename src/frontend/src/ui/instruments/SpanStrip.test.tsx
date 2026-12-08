@@ -90,3 +90,82 @@ describe("SpanStrip", () => {
     );
   });
 });
+
+describe("SpanStrip timeline", () => {
+  const request: StripSpan = {
+    id: "r",
+    name: "GET /api/search",
+    lane: "vpower2-api",
+    start,
+    durationMs: 302,
+    failed: false,
+    phases: [
+      { start: "2026-11-26T10:00:00.209Z", durationMs: 78, label: "waiting on SQL", kind: "wait" },
+      { start: "2026-11-26T10:00:00.287Z", durationMs: 15, label: "→ 500", kind: "error" },
+    ],
+  };
+  const query: StripSpan = {
+    id: "q",
+    name: "SELECT Users",
+    lane: "SQL Server",
+    start: "2026-11-26T10:00:00.209Z",
+    durationMs: 78,
+    failed: true,
+  };
+
+  /** Draws the failed search with its cancel flag. */
+  function drawTimeline() {
+    return render(
+      <SpanStrip
+        title="What happened"
+        start={start}
+        durationMs={302}
+        spans={[request, query]}
+        records={[]}
+        flags={[{ id: "cancel", at: "2026-11-26T10:00:00.287Z", label: "Cancelled by the caller", tone: "warning" }]}
+        span={(one) => ({ onOpen: () => one.id, says: "Click to open the span" })}
+        record={() => null}
+      />,
+    );
+  }
+
+  it("SpanStrip_Axis_MarksTheStartRoundTimesNearTheQuartersAndTheEnd", () => {
+    const { container } = drawTimeline();
+    const ticks = [...container.querySelectorAll(".ins-strip-tick text")].map((tick) => tick.textContent);
+
+    expect(ticks).toEqual(["0", "75 ms", "150 ms", "225 ms", "302 ms"]);
+    expect(container.querySelectorAll(".ins-strip-grid")).toHaveLength(5);
+  });
+
+  it("SpanStrip_Lanes_NameWhereEachSpanRan", () => {
+    const { container } = drawTimeline();
+    const lanes = [...container.querySelectorAll(".ins-strip-lane")].map((lane) => lane.textContent);
+
+    expect(lanes).toEqual(["vpower2-api", "SQL Server"]);
+  });
+
+  it("SpanStrip_Phases_AreDrawnInTheBarAndRead", () => {
+    const { container } = drawTimeline();
+
+    expect(container.querySelectorAll(".ins-strip-phase")).toHaveLength(2);
+    expect(container.querySelector(".ins-strip-phase.error")).not.toBeNull();
+
+    const surface = screen.getByRole("application", { name: "What happened: use the arrow keys to read each part" });
+    fireEvent.focus(surface);
+    expect(screen.getByRole("status")).toHaveTextContent("waiting on SQL");
+    expect(screen.getByRole("status")).toHaveTextContent("78 ms");
+  });
+
+  it("SpanStrip_Flag_IsDrawnAcrossAndTheKeyboardReachesIt", () => {
+    const { container } = drawTimeline();
+
+    expect(container.querySelector(".ins-strip-flag.warning")).not.toBeNull();
+
+    const surface = screen.getByRole("application", { name: "What happened: use the arrow keys to read each part" });
+    fireEvent.focus(surface);
+    fireEvent.keyDown(surface, { key: "End" });
+    expect(screen.getByRole("status")).toHaveTextContent("Cancelled by the caller");
+    expect(screen.getByRole("status")).toHaveTextContent("287 ms into it");
+    expectNoDeadMarks(container);
+  });
+});

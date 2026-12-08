@@ -1,4 +1,6 @@
 import type {
+  AlertLimit,
+  AssistantRelated,
   AdviceList,
   AdviceQuery,
   ExploreCount,
@@ -1539,6 +1541,14 @@ export const api = {
 
     return request<ThingSummary>(`/api/v1/things/${encodeURIComponent(kind)}/summary?${params.toString()}`, { signal });
   },
+
+  /** The limits of the rules that watch a thing, which the Assistant reads its figures against (ADR 0070). */
+  alertLimits: (thing: string, signal?: AbortSignal) =>
+    request<AlertLimit[]>(`/api/v1/alerts/limits?thing=${encodeURIComponent(thing)}`, { signal }),
+
+  /** What belongs with a thing and who may act on its alerts, kept to the person's rights (ADR 0070). */
+  assistantRelated: (thing: string, signal?: AbortSignal) =>
+    request<AssistantRelated>(`/api/v1/assistant/related?thing=${encodeURIComponent(thing)}`, { signal }),
 
   /** The states of the things a person pinned, for their dots in the menu (ADR 0058); at most 20 ids. */
   thingStates: (ids: string[], signal?: AbortSignal) => {

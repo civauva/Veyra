@@ -59,6 +59,18 @@ describe("NeedsAttention", () => {
     ]);
   });
 
+  it("NeedsAttention_EveryLine_StartsWithItsLevelMarkHoldingItsNumber", () => {
+    renderNeeds();
+
+    // One look for every list of open alerts (VEY-218): the mark holds the number the bell counts.
+    for (const [index, line] of screen.getAllByRole("listitem").entries()) {
+      const mark = line.querySelector(".level-mark");
+
+      expect(mark, `line ${index + 1}`).not.toBeNull();
+      expect(mark?.querySelector("[aria-hidden]")?.textContent).toMatch(/^\d+$/);
+    }
+  });
+
   it("NeedsAttention_AlertOutsideAnIncident_OpensTheThingItIsAbout", () => {
     renderNeeds();
 

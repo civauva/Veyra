@@ -114,6 +114,17 @@ tabs keeps the query and the range; each tab's own choices, such as a trace orde
   the box's time the range. Simple lists the five worst, with plain headings; **Every trace** opens Advanced, with the
   headings' sorts and filters and every page. Counting with a span count filter reads the newest 20,000 requests: the
   tab then shows how many of those matched with a plus, such as "3,200+", and says it counted among the newest 20,000.
+  A trace opened from the list (VEY-217) is named by the request as it was asked, such as `GET /api/global-search`,
+  even when the framework's error page answered it. A failed trace opens with **What happened**: the error's meaning
+  from the same catalogue as an opened line, such as a request its caller cancelled (SQL Server error 3980); the places
+  it passed, caller, service, and database, with the steps numbered in order and the service's own code where the
+  error went unhandled; **When it was cancelled**, the request in its lane as its own work, its wait on the query,
+  and its answer after it, the failed query in its lane under it with its time and error, and the moment of the
+  cancel as a line with its words under the axis; and the steps of the fix. The waterfall below draws each span's own
+  work light and its wait on the spans under it solid, writes its time in its bar, marks round times, ends a failed
+  span in a red dot, and draws the cancel across every row. The failed query beside it names its database, the machine
+  it runs on (a loopback address such as `127.0.0.1` is the service's own host), and how many traces ran the same
+  statement. A span's attribute opens the traces that carry it.
 - **Metrics** keeps the metrics to the query's service, host, and environment exactly: the overview's cards, the
   metric names, and the chart. A moment of the chart zooms it to that step. Split by `service.name` or `host.name`, a
   line's name in the legend keeps the chart to that service or host; other splits leave the legend as plain names.

@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
 import { alertFixPath } from "../../../alerts/rulePath";
+import { LevelMark } from "../../../alerts/LevelMark";
 import { formatMeasure, ruleSentence, ruleSummary, subjectLabel } from "../../../alerts/ruleWords";
 import type { AlertSeverity, City, CityDistrict, HomeAlert } from "../../../api/types";
 import { useShell } from "../../../app/shellContext";
@@ -362,9 +363,7 @@ function Needs({ alerts, chosen, onChoose }: NeedsProps) {
 
             return (
               <li key={alert.id} className={`${needsTone(alert.severity)}${on ? " on" : ""}`}>
-                <span className="ch-n" aria-hidden="true">
-                  {alert.n}
-                </span>
+                <LevelMark level={alert.severity} n={alert.n} />
                 <button type="button" className="ch-needs-what" aria-pressed={on} onClick={() => onChoose(alert)}>
                   <b>{subjectLabel(alert)}</b>
                   <small>{ruleSummary(alert.rule, alert.threshold, alert.windowSeconds)}</small>
@@ -377,11 +376,18 @@ function Needs({ alerts, chosen, onChoose }: NeedsProps) {
                   <div className="ch-needs-why">
                     <p>{ruleSentence(alert.rule, alert.severity, alert.threshold, alert.windowSeconds)}</p>
                     <p className="ch-needs-links">
-                      <Link to={carryTime(alertFixPath(alert.id), params)}>What it means and how to fix it →</Link>
+                      <Link to={carryTime(alertFixPath(alert.id), params)} aria-label="What it means and how to fix it">
+                        How to fix<span aria-hidden="true"> ›</span>
+                      </Link>
                       {alert.incidentId && alerts.filter((one) => one.incidentId === alert.incidentId).length > 1 && (
-                        <Link to={carryTime(incidentPath(alert.incidentId), params)}>Open its incident →</Link>
+                        <Link to={carryTime(incidentPath(alert.incidentId), params)}>
+                          Open its incident<span aria-hidden="true"> ›</span>
+                        </Link>
                       )}
-                      <Link to={carryTime(alertTarget(alert), params)}>Open {subjectLabel(alert)} →</Link>
+                      <Link to={carryTime(alertTarget(alert), params)}>
+                        Open {subjectLabel(alert)}
+                        <span aria-hidden="true"> ›</span>
+                      </Link>
                     </p>
                   </div>
                 )}

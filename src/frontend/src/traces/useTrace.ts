@@ -1,5 +1,6 @@
 import { api } from "../api/client";
-import type { LogEntry, Trace } from "../api/types";
+import type { ExploreCount, LogEntry, Trace } from "../api/types";
+import { termText } from "../logs/queryText";
 import { useMetricData, type MetricDataState } from "../metrics/useMetricData";
 import { recordWindow } from "./traceFigures";
 
@@ -53,4 +54,29 @@ export function useTraceRecords(trace: Trace, spanId: string | null): TraceRecor
   );
 
   return { logs: logs.data?.items ?? null, spanLogs: spanLogs.data?.items ?? null, window };
+}
+
+/**
+ * How many traces ran a statement in a window (VEY-217): the count of Explore's Traces tab for its
+ * `db.query.summary`, so the failed query's panel says whether the statement fails or runs often.
+ *
+ * @param statement - The statement's summary, or null when the span has none.
+ * @param window - The window, as the trace's records were read in.
+ * @returns The count, or null while it loads, when it failed, or without a statement.
+ */
+export function useStatementTraces(
+  statement: string | null,
+  window: { from: string; to: string },
+): ExploreCount | null {
+  const { from, to } = window;
+  const count = useMetricData(`statement-traces-${statement ?? ""}-${from}`, (signal) =>
+    statement === null
+      ? Promise.resolve(null)
+      : api.countTraces(
+          new URLSearchParams({ q: termText("attribute", statement, ":", "db.query.summary"), from, to }),
+          signal,
+        ),
+  );
+
+  return count.data ?? null;
 }

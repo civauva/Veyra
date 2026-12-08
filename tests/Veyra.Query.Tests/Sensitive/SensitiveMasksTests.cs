@@ -5,6 +5,7 @@ using Veyra.Query.Incidents.Api;
 using Veyra.Query.Logs;
 using Veyra.Query.Sensitive;
 using Veyra.Query.Traces;
+using Veyra.Query.Traces.Api;
 
 namespace Veyra.Query.Tests.Sensitive;
 
@@ -78,6 +79,26 @@ public class SensitiveMasksTests
         Assert.Equal(["exception.type"], statement.Events[0].Attributes.Keys);
         Assert.Equal(_hidden, Assert.Single(masked.Summary.Repeats).Statement);
         Assert.DoesNotContain(masked.Spans, span => span.Name.Contains("Secret", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TraceHide_BodiesHidden_DropsTheDiagnosisReadFromTheMessages()
+    {
+        var spans = TraceSpans();
+        var built = TraceView.Build("t1", spans, errorsOnly: false);
+        var trace = built with
+        {
+            Summary = built.Summary with
+            {
+                Diagnosis = new TraceDiagnosisResponse("sql-command-timeout", "H", "M", ["F"], "s1"),
+            },
+        };
+
+        var hidden = TraceMasks.Hide(trace, spans, Access(sql: true, bodies: false, details: true));
+        var shown = TraceMasks.Hide(trace, spans, Access(sql: false, bodies: true, details: true));
+
+        Assert.Null(hidden.Summary.Diagnosis);
+        Assert.Equal("sql-command-timeout", shown.Summary.Diagnosis?.Id);
     }
 
     [Fact]

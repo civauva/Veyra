@@ -11,6 +11,7 @@ import { useShellTime } from "../../../app/useShellTime";
 import { ReleaseNotesDialog } from "../../../about/ReleaseNotesDialog";
 import { UpdateNotice } from "../../../about/UpdateNotice";
 import { useAbout } from "../../../about/useAbout";
+import { AssistantButton, AssistantPanel, useAssistant } from "../../../assistant";
 import { Skyline } from "../../../city/Skyline";
 import { useCity } from "../../../city/useCity";
 import { useSession } from "../../../session/useSession";
@@ -89,6 +90,7 @@ export function CityShell({ session }: CityShellProps) {
   const city = useCity({ enabled: !home }, { status, time });
   const [shortcuts, setShortcuts] = useState(false);
   const about = useAbout();
+  const assistant = useAssistant();
   const [notes, setNotes] = useState(false);
   const { live, setLive } = time;
 
@@ -120,7 +122,12 @@ export function CityShell({ session }: CityShellProps) {
   }, []);
 
   return (
-    <div className="cn ct" data-form={wide ? "city" : "drawer"} data-zone={times.zone}>
+    <div
+      className="cn ct"
+      data-form={wide ? "city" : "drawer"}
+      data-zone={times.zone}
+      data-assistant={assistant.open ? "open" : undefined}
+    >
       {!wide && (
         <ConsoleSidebar
           session={session}
@@ -209,6 +216,7 @@ export function CityShell({ session }: CityShellProps) {
               {counts.words}
             </span>
           )}
+          <AssistantButton className="cn-icon" />
           <ConsoleHelp onShortcuts={() => setShortcuts(true)} />
           <ConsoleAccount
             session={session}
@@ -227,6 +235,7 @@ export function CityShell({ session }: CityShellProps) {
         <UpdateNotice about={about} onNotes={() => setNotes(true)} />
         {notes && <ReleaseNotesDialog current={about.version} onClose={() => setNotes(false)} />}
       </div>
+      <AssistantPanel />
     </div>
   );
 }

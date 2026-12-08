@@ -254,7 +254,7 @@
 .tr-banner {
   display: grid;
   gap: 2px;
-  margin-top: 12px;
+  margin: 12px 0 0;
   padding: 10px 12px;
   border: 1px solid color-mix(in srgb, var(--error-fg) 45%, transparent);
   border-radius: 9px;
@@ -881,5 +881,430 @@
   /* The start may break between its day and its time, so the columns beside it keep their room. */
   .tr-list-scroll .tr-start {
     white-space: normal;
+  }
+}
+
+/* ---- A failed trace: what happened, the path it took, and how to fix it (VEY-217) ---- */
+
+.tr-facts .tr-chip::before,
+.tr-facts .tr-chip + span::before {
+  content: none;
+  margin: 0;
+}
+
+.tr-chip {
+  padding: 1px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.tr-chip.warn {
+  border-color: color-mix(in srgb, var(--warning-fg) 40%, transparent);
+  background: var(--warning-bg);
+  color: var(--warning-fg);
+}
+
+.tr-story {
+  border-color: color-mix(in srgb, var(--error-fg) 30%, var(--line));
+  background:
+    radial-gradient(circle at 0 0, color-mix(in srgb, var(--warning-fg) 9%, transparent), transparent 380px),
+    var(--panel);
+}
+
+.tr-story-body {
+  display: grid;
+  gap: 16px;
+}
+
+.tr-story-lead {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.tr-story-lead p {
+  margin: 0;
+  max-width: 110ch;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.tr-story-lead b {
+  color: var(--fg);
+}
+
+.tr-story-bulb {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--warning-fg) 28%, transparent), var(--warning-bg));
+  color: var(--warning-fg);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--warning-fg) 30%, transparent);
+}
+
+.tr-path-drawing {
+  display: grid;
+  grid-template-columns: auto minmax(110px, 1fr) auto minmax(110px, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel-2, var(--chip));
+}
+
+.tr-path-node-wrap {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+}
+
+.tr-path-node {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  min-width: 118px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--fg) 8%, transparent);
+  text-align: center;
+}
+
+.tr-path-node b {
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.tr-path-node small {
+  color: var(--faint);
+  font-size: 11px;
+}
+
+.tr-path-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-bottom: 2px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+}
+
+.tr-path-node.bad {
+  border-color: color-mix(in srgb, var(--error-fg) 40%, var(--line));
+}
+
+.tr-path-node.bad .tr-path-icon {
+  background: var(--error-bg);
+  color: var(--error-fg);
+}
+
+.tr-path-code {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--error-bg);
+  color: var(--error-fg);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tr-path-link {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.tr-path-step {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 11.5px;
+  text-align: center;
+}
+
+.tr-path-words {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.tr-path-words b {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--panel);
+  font-size: 10.5px;
+}
+
+.tr-path-step.bad {
+  color: var(--error-fg);
+  font-weight: 600;
+}
+
+.tr-path-step.bad .tr-path-words b {
+  background: var(--error-fg);
+}
+
+/* An arrow: a line with its head at the end it points to, right when going out and left when coming back. */
+.tr-path-arrow {
+  position: relative;
+  display: block;
+  height: 2px;
+  margin: 0 6px;
+  background: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.tr-path-step.bad .tr-path-arrow {
+  background: var(--error-fg);
+}
+
+.tr-path-arrow::after {
+  position: absolute;
+  top: -4px;
+  right: -2px;
+  border: 5px solid transparent;
+  border-right-width: 0;
+  border-left: 8px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  content: "";
+}
+
+.tr-path-step.back .tr-path-arrow::after {
+  right: auto;
+  left: -2px;
+  border-right: 8px solid var(--accent);
+  border-left-width: 0;
+}
+
+.tr-path-step.bad .tr-path-arrow::after {
+  border-left-color: var(--error-fg);
+}
+
+.tr-path-step.back.bad .tr-path-arrow::after {
+  border-right-color: var(--error-fg);
+  border-left-color: transparent;
+}
+
+.tr-story-fix h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+
+.tr-story-fix ol {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: fix;
+}
+
+.tr-story-fix li {
+  position: relative;
+  padding: 9px 12px 9px 42px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  font-size: 13px;
+  line-height: 1.5;
+  counter-increment: fix;
+}
+
+.tr-story-fix li::before {
+  position: absolute;
+  top: 9px;
+  left: 12px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--ok-bg);
+  color: var(--ok-fg);
+  content: counter(fix);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.tr-story-fix li.warn {
+  border-color: color-mix(in srgb, var(--warning-fg) 40%, transparent);
+  background: var(--warning-bg);
+}
+
+.tr-story-fix li.warn::before {
+  background: var(--warning-fg);
+  color: var(--panel);
+  content: "!";
+}
+
+.tr-story-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tr-story-code {
+  border-color: color-mix(in srgb, var(--error-fg) 35%, var(--line));
+  color: var(--error-fg);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.tr-span-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+}
+
+.tr-span-icon.bad {
+  background: var(--error-bg);
+  color: var(--error-fg);
+}
+
+.tr-span-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-bottom: 12px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  background: var(--error-fg);
+  color: var(--panel);
+  font-size: 12.5px;
+  text-decoration: none;
+}
+
+.tr-span-banner span {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tr-span-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.tr-span-tile {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-2, var(--chip));
+  color: var(--fg);
+  text-decoration: none;
+}
+
+a.tr-span-tile:hover {
+  border-color: var(--accent);
+}
+
+.tr-span-tile small {
+  color: var(--faint);
+  font-size: 10.5px;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+}
+
+.tr-span-tile b {
+  overflow-wrap: anywhere;
+  font-size: 13.5px;
+}
+
+.tr-span-tile span {
+  color: var(--muted);
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+
+.tr-banner figcaption {
+  color: var(--fg);
+  font-weight: 700;
+}
+
+.tr-banner blockquote {
+  margin: 4px 0 0;
+  padding: 6px 10px;
+  border-left: 3px solid var(--error-fg);
+  border-radius: 0 6px 6px 0;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* On phones the path runs down: the places one under another, the arrows pointing down and up. */
+@media (max-width: 719px) {
+  .tr-path-drawing {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+  }
+
+  .tr-path-link {
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+  }
+
+  .tr-path-arrow {
+    width: 2px;
+    height: 16px;
+    margin: 0 auto;
+  }
+
+  .tr-path-arrow::after {
+    top: auto;
+    right: -4px;
+    bottom: -2px;
+    border: 5px solid transparent;
+    border-top: 8px solid color-mix(in srgb, var(--accent) 55%, transparent);
+    border-bottom-width: 0;
+  }
+
+  .tr-path-step.back .tr-path-arrow::after {
+    top: -2px;
+    right: -4px;
+    bottom: auto;
+    left: auto;
+    border: 5px solid transparent;
+    border-top-width: 0;
+    border-bottom: 8px solid var(--accent);
+  }
+
+  .tr-path-step.bad .tr-path-arrow::after {
+    border-top-color: var(--error-fg);
+    border-left-color: transparent;
+  }
+
+  .tr-path-step.back.bad .tr-path-arrow::after {
+    border-bottom-color: var(--error-fg);
+    border-top-color: transparent;
   }
 }

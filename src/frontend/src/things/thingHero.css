@@ -18,6 +18,12 @@
     var(--panel);
 }
 
+/* A note of the Assistant on the name stands out of the card, so the card does not cut it off (ADR 0070). */
+.thing-hero:has([data-assistant-note]) {
+  z-index: 5;
+  overflow: visible;
+}
+
 /* The glow behind the picture takes the state's colour, as the picture's seams do. */
 .thing-hero.warn {
   --hero-glow: var(--warning-fg);

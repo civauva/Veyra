@@ -1,0 +1,288 @@
+import { alertTitle } from "../alerts/ruleWords";
+import type { HomeAlert, Overview, OverviewFigures, OverviewTileId } from "../api/types";
+import type { AssistantEntry, FigureReading, PageReading, Tone } from "../assistant/entry";
+import { formatRatio } from "../home/homeFormat";
+import { changeTone, changeWords, shortCount } from "../resources/resourceFormat";
+import { readThingId } from "../things/thingId";
+import { availabilityWords } from "./OverviewTiles";
+
+/** What the Overview holds, which its Assistant entry reads (ADR 0070). */
+export interface OverviewPage {
+  /** The environment shown, or null for every one. */
+  environment: string | null;
+  /** The board's read. */
+  overview: Overview;
+  /** The open alerts, as the shell counts them. */
+  alerts: HomeAlert[];
+  /** The tiles on the person's board, those their teams do not open already left out (ADR 0047). */
+  tiles: OverviewTileId[];
+  /** The tiles the person may have on their board: those their teams open, and Advanced ones only when not kept to Simple. */
+  allowed: OverviewTileId[];
+  /** Whether the person may arrange their board: Advanced is open to them. */
+  mayCustomize: boolean;
+}
+
+/** Where the guide is, for "More about this page". */
+const guide = "https://github.com/civauva/Veyra/blob/main/docs/guides/navigation.md#the-overviews-lines";
+
+/**
+ * What a part says when its tile is not on the board: that the person may add it back, or, when their teams do not
+ * open it, whom to ask. Customize is named only to a person who may use it.
+ *
+ * @param tile - The tile.
+ * @param page - The page, for what the person may have and do.
+ * @returns The sentence.
+ */
+function notOnBoard(tile: OverviewTileId, { allowed, mayCustomize }: OverviewPage): string {
+  if (!allowed.includes(tile)) {
+    return "Not on your board: your teams do not open it. Ask an Admin if you need it.";
+  }
+
+  return mayCustomize ? "Not on your board. In Advanced, Customize adds it." : "Not on your board.";
+}
+
+/** The name of the thing a figure opens, or null. */
+function nameOf(thing: string | null): string | null {
+  return thing ? (readThingId(thing)?.name ?? null) : null;
+}
+
+/** "1 host", "3 hosts". */
+function count(n: number, noun: string): string {
+  return `${n} ${noun}${n === 1 ? "" : "s"}`;
+}
+
+/** The alert's title, as Needs attention words it. */
+function titleOf(alert: HomeAlert): string {
+  return alertTitle(alert.rule, alert, alert.value, false);
+}
+
+/**
+ * Reads the board's figures. Pure. The Overview is about no single thing, so there are no limits to read against: each
+ * figure's tone is the one the tile itself shows.
+ *
+ * @param figures - The figures read.
+ * @returns Each figure's reading.
+ */
+function readFigures(figures: OverviewFigures): Record<string, FigureReading> {
+  const { services, hosts, databases, requests, errorRatio, openAlerts, jobs, availability } = figures;
+  const read: Record<string, FigureReading> = {};
+  const worstService = nameOf(services.thing);
+
+  read.services = {
+    value: `${services.healthy} of ${services.total}`,
+    tone: services.critical > 0 ? "bad" : services.warning > 0 ? "warn" : services.total > 0 ? "ok" : "none",
+    says:
+      services.total === 0
+        ? "No service sends telemetry yet."
+        : services.critical > 0
+          ? `${count(services.critical, "service")} with a critical alert${worstService ? `, the worst ${worstService}` : ""}. The figure opens it.`
+          : services.warning > 0
+            ? `${count(services.warning, "service")} with a warning${worstService ? `, the worst ${worstService}` : ""}.`
+            : services.silent > 0
+              ? `Healthy, but ${services.silent} sent nothing lately: stopped, or no longer sending.`
+              : "Every service is healthy.",
+  };
+
+  const silentHosts = Math.max(0, hosts.known - hosts.online);
+  const silentHost = nameOf(hosts.thing);
+
+  read.hosts = {
+    value: `${hosts.online} of ${hosts.known}`,
+    tone: silentHosts > 0 ? "warn" : hosts.known > 0 ? "ok" : "none",
+    says:
+      hosts.known === 0
+        ? "No host reports its metrics yet."
+        : silentHosts > 0
+          ? `${silentHosts === 1 ? "One host is" : `${silentHosts} hosts are`} silent${silentHost ? `, such as ${silentHost}` : ""}: the machine or its agent stopped reporting.`
+          : "Every host reported lately.",
+  };
+
+  read.databases = {
+    value: String(databases.servers),
+    tone: "none",
+    says: `${count(databases.databases, "database")} on ${count(databases.servers, "server")}, the system ones left out.`,
+  };
+
+  if (requests.count !== null) {
+    read.requests = {
+      value: shortCount(requests.count),
+      tone: "none",
+      says: `HTTP requests the services answered in the range, ${changeWords(requests.change)}.`,
+    };
+  }
+
+  if (errorRatio.value !== null) {
+    const rising = changeTone(errorRatio.change, true) === "bad";
+    const worst = nameOf(errorRatio.thing);
+
+    read.errors = {
+      value: formatRatio(errorRatio.value),
+      tone: rising ? "bad" : "ok",
+      says: rising
+        ? `Rising, ${changeWords(errorRatio.change, true)}.${worst ? ` ${worst} has the most errors; the figure opens it.` : ""}`
+        : errorRatio.value === 0
+          ? "No request failed with a server error."
+          : "Requests that failed with a server error (5xx), no more than before.",
+    };
+  }
+
+  const alertsOpen = openAlerts.critical + openAlerts.warning;
+
+  read.alerts = {
+    value: String(alertsOpen),
+    tone: openAlerts.critical > 0 ? "bad" : openAlerts.warning > 0 ? "warn" : "ok",
+    says:
+      openAlerts.critical > 0
+        ? `${openAlerts.critical} critical: act now. Needs attention lists them, worst first.`
+        : openAlerts.warning > 0
+          ? `${count(openAlerts.warning, "warning")}: care within a day. Needs attention lists them.`
+          : "No critical or warning alert is open. Advice is not counted: it is never urgent.",
+  };
+
+  read.jobs = {
+    value: formatRatio(jobs.succeededRatio),
+    tone: jobs.failed > 0 ? "warn" : jobs.runs > 0 ? "ok" : "none",
+    says:
+      jobs.runs === 0
+        ? "No job ran in the range."
+        : jobs.failed > 0
+          ? `${jobs.failed} of ${jobs.runs} runs failed. The figure opens the latest failed job.`
+          : `All ${jobs.runs} runs succeeded.`,
+  };
+
+  read.availability = {
+    value: availabilityWords(availability.ratio),
+    tone: "none",
+    says: `The share of the last ${availability.days} days without a critical alert on any service. It counts alerts; it is not an uptime check.`,
+  };
+
+  return read;
+}
+
+/**
+ * The Assistant's entry for the Overview (ADR 0070): is everything working, and what needs you. The verdict names the
+ * worst open alert first, then the worst of the Simple figures. A part whose tile is not on the person's board says
+ * so instead of describing it.
+ */
+export const overviewAssistant: AssistantEntry<OverviewPage> = {
+  route: "home",
+  question: ({ environment }) =>
+    environment
+      ? `Is everything in ${environment} working, and what needs you?`
+      : "Is everything working, and what needs you?",
+  about: ({ overview }) => {
+    const figures = overview.figures;
+
+    return figures
+      ? `${count(figures.services.total, "service")}, ${count(figures.hosts.known, "host")}, and ${count(figures.databases.servers, "database server")} you may see, the worst first.`
+      : "Every service, host, container, and database you may see, the worst first.";
+  },
+  parts: [
+    {
+      id: "state",
+      title: "Its state",
+      says: "The pill beside the title counts the open alerts by level; none means nothing is open.",
+    },
+    {
+      id: "figures",
+      title: "Health figures",
+      says: "The figures that say whether things are healthy, each against the period before. Each opens what it counts.",
+    },
+    {
+      id: "needs",
+      title: "Needs attention",
+      says: "The open alerts, worst first. Each line opens what it is about, and how to fix it.",
+    },
+    {
+      id: "activity",
+      title: "Request activity",
+      says: "Requests and server errors across services over the range. A moment opens its traces.",
+    },
+  ],
+  figures: [
+    { id: "services", part: "figures", label: "Services" },
+    { id: "hosts", part: "figures", label: "Hosts" },
+    { id: "databases", part: "figures", label: "Database instances", advanced: true },
+    { id: "requests", part: "figures", label: "Request volume", advanced: true },
+    { id: "errors", part: "figures", label: "Error rate" },
+    { id: "alerts", part: "figures", label: "Open alerts" },
+    { id: "jobs", part: "figures", label: "Jobs succeeded", advanced: true },
+    { id: "availability", part: "figures", label: "Availability", advanced: true },
+  ],
+  read: (page): PageReading => {
+    const { overview, alerts, tiles } = page;
+    const onBoard = new Set(tiles);
+    const figures = overview.figures && onBoard.has("figures") ? readFigures(overview.figures) : {};
+    // Advice is a recommendation, never urgent: the verdict and the pill's words leave it to the Advice list.
+    const critical = alerts.filter((alert) => alert.severity === "Critical");
+    const warnings = alerts.filter((alert) => alert.severity === "Warning");
+    const worstAlert = critical[0] ?? warnings[0];
+    const simple = ["services", "hosts", "errors"]
+      .map((id) => figures[id])
+      .filter((figure): figure is FigureReading => figure !== undefined);
+    const worstFigure =
+      simple.find((figure) => figure.tone === "bad") ?? simple.find((figure) => figure.tone === "warn");
+
+    const verdict: PageReading["verdict"] =
+      critical.length > 0 && worstAlert
+        ? {
+            headline: "Needs you now.",
+            text: `${titleOf(worstAlert)}.${critical.length > 1 ? ` ${critical.length - 1} more critical.` : ""}`,
+            tone: "bad",
+          }
+        : warnings.length > 0 && worstAlert
+          ? {
+              headline: warnings.length === 1 ? "Working, one risk." : `Working, ${warnings.length} risks.`,
+              text: `The worst: ${titleOf(worstAlert)}.`,
+              tone: "warn",
+            }
+          : worstFigure
+            ? { headline: "Working, one thing to watch.", text: worstFigure.says, tone: worstFigure.tone as Tone }
+            : {
+                headline: "Everything is working.",
+                text: "No critical or warning alert is open. Nothing needs you.",
+                tone: "ok",
+              };
+
+    const levels = [
+      critical.length > 0 ? `${critical.length} critical` : "",
+      warnings.length > 0 ? count(warnings.length, "warning") : "",
+    ].filter(Boolean);
+
+    return {
+      verdict,
+      parts: {
+        state:
+          levels.length === 0
+            ? "No critical or warning alert is open, so the title has no pill asking anything of you."
+            : `The pill counts ${levels.join(" and ")}. Needs attention lists them, worst first.`,
+        ...(onBoard.has("figures") ? {} : { figures: notOnBoard("figures", page) }),
+        needs: !onBoard.has("needs")
+          ? notOnBoard("needs", page)
+          : worstAlert
+            ? `First: ${titleOf(worstAlert)}. Its line opens it, with what it means and how to fix it.`
+            : "Nothing is open, so the list is empty.",
+        ...(onBoard.has("activity") ? {} : { activity: notOnBoard("activity", page) }),
+      },
+      figures,
+    };
+  },
+  more: {
+    flow: ["Your services, hosts, and databases", "OpenTelemetry", "Veyra, as it arrives"],
+    terms: [
+      {
+        term: "Silent",
+        meaning: "Sent nothing lately. A stopped service or machine, or one whose agent or exporter stopped.",
+      },
+      {
+        term: "Error rate",
+        meaning: "The share of HTTP requests answered with a server error (5xx). Client errors (4xx) are not counted.",
+      },
+      {
+        term: "Availability",
+        meaning: "The share of days without a critical alert on any service, from the alert history.",
+      },
+    ],
+    guide,
+  },
+};

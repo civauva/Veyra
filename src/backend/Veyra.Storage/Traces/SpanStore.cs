@@ -28,8 +28,17 @@ internal sealed class SpanStore(NpgsqlDataSource dataSource, IOptionsMonitor<Sto
     /// <summary>The partitioned table.</summary>
     public const string Table = "span";
 
-    /// <summary>The most traces the duration chart reads, newest first, whatever the window holds.</summary>
+    /// <summary>
+    /// The most traces the duration chart, its figures, and the slowest services read, whatever the window holds: all
+    /// of a quieter window, and of a busier one as many spread over the whole of it.
+    /// </summary>
     public const int MaxDurationsRead = 20_000;
+
+    // The slots a busy window is read in: one per few pixels of the widest chart.
+    private const int _spreadSlots = 200;
+
+    /// <summary>How many traces the chart reads; <see cref="MaxDurationsRead"/>, smaller only in tests.</summary>
+    internal int DurationsRead { get; init; } = MaxDurationsRead;
 
     // Spans of one trace can start before the root on a sender with a slower clock, or long after it in a job; this
     // much on either side of the page's roots finds them and still keeps the read to a day or two.
@@ -293,11 +302,7 @@ internal sealed class SpanStore(NpgsqlDataSource dataSource, IOptionsMonitor<Sto
         ArgumentNullException.ThrowIfNull(query);
 
         await using var connection = await OpenRootsAsync(query, cancellationToken);
-        await using var built = CreateRootsCommand(
-            query,
-            "trace_id, start_time, duration_us, status",
-            MaxDurationsRead,
-            paged: false);
+        await using var built = CreateSpreadRootsCommand(query, "trace_id, start_time, duration_us, status");
         await using var command = On(connection, built);
         var read = new List<TraceDurationPoint>();
 
@@ -346,11 +351,9 @@ internal sealed class SpanStore(NpgsqlDataSource dataSource, IOptionsMonitor<Sto
         ArgumentNullException.ThrowIfNull(query);
 
         await using var connection = await OpenRootsAsync(query, cancellationToken);
-        await using var built = CreateRootsCommand(
+        await using var built = CreateSpreadRootsCommand(
             query with { Services = null },
-            "service_name, duration_us, status",
-            MaxDurationsRead,
-            paged: false);
+            "service_name, duration_us, status");
 
         // Counted from the newest roots the chart reads, so the cost has the same bound however busy the window was.
         // percentile_disc is the nearest rank, as the chart's 95th percentile.
@@ -485,7 +488,7 @@ internal sealed class SpanStore(NpgsqlDataSource dataSource, IOptionsMonitor<Sto
         TraceQuery query,
         CancellationToken cancellationToken)
     {
-        await using var built = CreateRootsCommand(query, "duration_us", MaxDurationsRead, paged: false);
+        await using var built = CreateSpreadRootsCommand(query, "duration_us");
         built.CommandText =
             "SELECT percentile_disc(0.5) WITHIN GROUP (ORDER BY duration_us), "
             + "percentile_disc(0.95) WITHIN GROUP (ORDER BY duration_us) "
@@ -560,6 +563,52 @@ internal sealed class SpanStore(NpgsqlDataSource dataSource, IOptionsMonitor<Sto
 
             throw;
         }
+    }
+
+    /// <summary>
+    /// Builds the read of the root spans the duration chart, its figures, and the slowest services count: the newest
+    /// <see cref="DurationsRead"/> of the window when that is all of them, else as many spread over the whole window,
+    /// the newest few of each of <see cref="_spreadSlots"/> equal slots. The newest alone would cover only the last
+    /// hours of a busy day and leave the rest of the chart empty. Each slot seeks in the root index, so the cost has
+    /// the same bound however busy the window was. A read among the newest traces (span counts, attributes) stays as
+    /// it is.
+    /// </summary>
+    /// <param name="query">The window and the filters.</param>
+    /// <param name="columns">The columns read.</param>
+    /// <returns>The command, which the caller runs on its connection.</returns>
+    internal NpgsqlCommand CreateSpreadRootsCommand(TraceQuery query, string columns)
+    {
+        if (query.ReadsNewest)
+        {
+            return CreateRootsCommand(query, columns, DurationsRead, paged: false);
+        }
+
+        var command = dataSource.CreateCommand();
+        var filters = RootFilters(command, query);
+        var slots = Math.Min(_spreadSlots, DurationsRead);
+
+        command.Parameters.AddWithValue(DurationsRead);
+        var limit = $"${command.Parameters.Count}";
+        command.Parameters.AddWithValue(slots);
+        var count = $"${command.Parameters.Count}";
+        command.Parameters.AddWithValue((query.To - query.From) / slots);
+        var length = $"${command.Parameters.Count}";
+        command.Parameters.AddWithValue(DurationsRead / slots);
+        var each = $"${command.Parameters.Count}";
+
+        // The newest first; only when they fill the read does the window hold more, and PostgreSQL reads the slots,
+        // which the one-time filter otherwise skips. $1 is the window's start, as the filters have it.
+        command.CommandText =
+            $"WITH newest AS MATERIALIZED (SELECT {columns} FROM storage.span WHERE {filters} "
+            + $"ORDER BY start_time DESC, span_id DESC LIMIT {limit}) "
+            + $"SELECT {columns} FROM newest WHERE (SELECT count(*) FROM newest) < {limit} "
+            + $"UNION ALL SELECT spread.* FROM generate_series(0, {count} - 1) AS slot(i) "
+            + $"CROSS JOIN LATERAL (SELECT {columns} FROM storage.span WHERE {filters} "
+            + $"AND start_time >= $1 + slot.i * {length} AND start_time < $1 + (slot.i + 1) * {length} "
+            + $"ORDER BY start_time DESC, span_id DESC LIMIT {each}) AS spread "
+            + $"WHERE (SELECT count(*) FROM newest) >= {limit}";
+
+        return command;
     }
 
     /// <summary>

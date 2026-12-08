@@ -148,7 +148,7 @@ test.describe("Console Overview (VEY-73)", () => {
     await answerApi(page, { look: "console" });
     await page.goto("/");
 
-    await page.getByRole("link", { name: "What it means and how to fix it →" }).click();
+    await page.getByRole("link", { name: "What it means and how to fix it" }).click();
 
     await expect(page).toHaveURL(/\/alerts\/[^/]+#fix$/);
     const fix = page.locator("#fix");

@@ -21,6 +21,10 @@ namespace Veyra.Query.Traces.Api;
 /// <param name="Repeats">
 /// The N+1s of the trace (VEY-99): a database statement that ran ten or more times under one span, the longest first.
 /// </param>
+/// <param name="Diagnosis">
+/// What the failure means and how to fix it, when a failed span carries an error Veyra knows (VEY-217); null otherwise,
+/// and for a person whose teams hide message bodies (ADR 0047).
+/// </param>
 public sealed record TraceSummaryResponse(
     DateTimeOffset Start,
     double DurationMs,
@@ -31,4 +35,5 @@ public sealed record TraceSummaryResponse(
     IReadOnlyList<TraceShareResponse> Services,
     IReadOnlyList<string> CriticalPath,
     string? Cause,
-    IReadOnlyList<RepeatResponse> Repeats);
+    IReadOnlyList<RepeatResponse> Repeats,
+    TraceDiagnosisResponse? Diagnosis = null);

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 
 import type { LogEntry, Trace, TraceSpan } from "../../../api/types";
@@ -10,10 +10,13 @@ import { formatDuration, startOf } from "../../../traces/traceMath";
 import { dayAndClock } from "../../../traces/traceWords";
 import { attributeHref, routeOfSpan, serviceOfSpan, useTraceView } from "../../../traces/traceView";
 import { useFoldRuns } from "../../../traces/useFoldRuns";
-import { useTrace, useTraceRecords } from "../../../traces/useTrace";
+import { useStatementTraces, useTrace, useTraceRecords } from "../../../traces/useTrace";
+import { databaseOf, requestCancelledId, runsOn, storyOf } from "../../../traces/traceStory";
+import type { TraceDiagnosis } from "../../../api/types";
 import { HelpTip } from "../../../ui/HelpTip";
 import { ScreenBar } from "../../../ui/ScreenBar";
 import { BlockArt } from "../../../ui/BlockArt";
+import { isHidden } from "../../../ui/hidden";
 import { pulseOnce } from "../../../ui/useHashPulse";
 import { useViewMode } from "../../../ui/ViewToggle";
 import { ConsoleIcon } from "../ConsoleIcon";
@@ -21,6 +24,7 @@ import { SqlFigure } from "../database/sqlParts";
 import "./consoleTraces.css";
 import { AttributesHiddenNote, SensitiveText } from "../../../ui/HiddenValue";
 import { NPlusOneCards } from "./NPlusOneCards";
+import { TraceStoryCard } from "./TraceStoryCard";
 import { SpanAttributes } from "./SpanAttributes";
 import { TraceWaterfall } from "./TraceWaterfall";
 import { BusyBox } from "../../../ui/BusyBox";
@@ -180,6 +184,11 @@ function TraceView({ trace, root, at, error, errorsOnly, onErrorsOnly }: TraceVi
     setSelected(spanId);
     setJump((current) => ({ spanId, count: (current?.count ?? 0) + 1 }));
   }
+  const story = useMemo(() => storyOf(trace, records.logs ?? []), [trace, records.logs]);
+  const errorLines = exploreWith("logs", {
+    q: [termText("trace", trace.traceId), termText("level", "error", ">=")].join(" AND "),
+    ...records.window,
+  });
   const logsOf = (spanId: string | null) =>
     exploreWith("logs", {
       q: [termText("trace", trace.traceId), spanId ? termText("span", spanId) : null].filter(Boolean).join(" AND "),
@@ -198,11 +207,15 @@ function TraceView({ trace, root, at, error, errorsOnly, onErrorsOnly }: TraceVi
       <div className="sq-head">
         <BlockArt kind="trace" tone={failed ? "bad" : "ok"} size="medium" />
         <div className="tr-head-text">
-          <h1>
-            {root.name}
-            <span className={failed ? "cn-pill bad" : "cn-pill ok"}>{failed ? "Failed" : "OK"}</span>
+          <h1 title={story.title === root.name ? undefined : root.name}>
+            {story.title || root.name}
+            <span className={failed ? "cn-pill bad" : "cn-pill ok"}>
+              {failed ? (story.status ? `Failed · ${story.status}` : "Failed") : "OK"}
+            </span>
           </h1>
           <p className="sq-facts tr-facts">
+            {story.cancelledAtMs !== null && <span className="tr-chip warn">Cancelled by the caller</span>}
+            {story.errorPage && <span className="tr-chip">answered by the error page</span>}
             <span className="mono" title={trace.traceId}>
               {shortTraceId(trace.traceId)}
             </span>
@@ -281,6 +294,16 @@ function TraceView({ trace, root, at, error, errorsOnly, onErrorsOnly }: TraceVi
         </p>
       )}
 
+      {failed && (
+        <TraceStoryCard
+          trace={trace}
+          root={root}
+          story={story}
+          errorLines={errorLines}
+          onSpan={(spanId) => void show(spanId)}
+        />
+      )}
+
       {/* An N+1 (VEY-99): one statement run again and again under one span; the card says how to fix it (VEY-166). */}
       <NPlusOneCards trace={trace} root={root} onShow={(spanId, fold) => void show(spanId, fold)} />
 
@@ -321,11 +344,26 @@ function TraceView({ trace, root, at, error, errorsOnly, onErrorsOnly }: TraceVi
               })
             }
             onErrorsOnly={onErrorsOnly}
+            moments={
+              story.cancelledAtMs === null
+                ? []
+                : [
+                    {
+                      at: bounds.start + story.cancelledAtMs,
+                      label: `Cancelled at ${formatDuration(story.cancelledAtMs)} by the caller`,
+                      tone: "warning",
+                    },
+                  ]
+            }
           />
           <div className="tr-side">
             {selectedSpan && (
               <SpanPanel
                 span={selectedSpan}
+                root={root}
+                diagnosis={story.diagnosis?.spanId === selectedSpan.spanId ? story.diagnosis : null}
+                window={bounds}
+                params={params}
                 traceStart={bounds.start}
                 logs={records.spanLogs}
                 logsLink={logsOf(selectedSpan.spanId)}
@@ -378,6 +416,14 @@ function TraceView({ trace, root, at, error, errorsOnly, onErrorsOnly }: TraceVi
 interface SpanPanelProps {
   /** The span. */
   span: TraceSpan;
+  /** The request's own span, whose host a loopback address names. */
+  root: TraceSpan;
+  /** What the span's error means, when the trace's diagnosis comes from it; else null. */
+  diagnosis: TraceDiagnosis | null;
+  /** When the trace started and ended, in milliseconds since the epoch, for the traces like it. */
+  window: { start: number; end: number };
+  /** The trace's address, for the range of the links. */
+  params: URLSearchParams;
   /** When the trace started, in milliseconds since the epoch. */
   traceStart: number;
   /** The span's own records; null while they load. */
@@ -392,17 +438,55 @@ interface SpanPanelProps {
   lead: (key: string, value: string) => string | null;
 }
 
+/** The hours around a trace in which the traces like one of its spans are counted. */
+const aroundMs = 60 * 60_000;
+
 /**
- * The chosen span beside the waterfall (VEY-181 sketch a3): its facts, every attribute with each value opening the logs
- * that carry it, its exception, its service, the route it answered, and a link to its records.
+ * The chosen span beside the waterfall (VEY-181 sketch a3): its facts, every attribute with each value opening the
+ * traces that carry it, its exception, its service, the route it answered, and a link to its records. A failed query
+ * also says what its error means, which database it ran on and on which machine, a loopback address named as the
+ * caller's host, and how many traces ran the same statement (VEY-217).
  */
-function SpanPanel({ span, traceStart, logs, logsLink, serviceLink, routeLink, lead }: SpanPanelProps) {
+function SpanPanel({
+  span,
+  root,
+  diagnosis,
+  window,
+  params,
+  traceStart,
+  logs,
+  logsLink,
+  serviceLink,
+  routeLink,
+  lead,
+}: SpanPanelProps) {
   const exception = span.events.find((event) => event.name === "exception");
   const failed = span.status === "Error";
+  const database = databaseOf(span);
+  const place = runsOn(span, root);
+  const around = {
+    from: new Date(window.start - aroundMs).toISOString(),
+    to: new Date(window.end + aroundMs).toISOString(),
+  };
+  // A statement the person's teams hide (ADR 0047) is neither counted nor searched for.
+  const stated = span.attributes["db.query.summary"];
+  const summary = stated && !isHidden(stated) ? stated : null;
+  const count = useStatementTraces(summary, around);
+  const statementTraces = summary
+    ? exploreWith("traces", { q: termText("attribute", summary, ":", "db.query.summary"), ...around })
+    : null;
+  const failedTraces = carryTime(exploreWith("traces", { service: span.service, show: "failed" }), params);
+  const traces = count === null ? null : `${formatCount(count.count)}${count.more ? "+" : ""}`;
+  const message = exception?.attributes["exception.message"] ?? span.statusMessage;
 
   return (
     <section className="cn-card" aria-labelledby="tr-span">
       <header>
+        {database && (
+          <span className={failed ? "tr-span-icon bad" : "tr-span-icon"} aria-hidden="true">
+            <ConsoleIcon name="database" />
+          </span>
+        )}
         <h2 id="tr-span">{span.name}</h2>
         <HelpTip label="Selected span">
           The span picked on the waterfall: the service that sent it, what kind of step it was, when it started after
@@ -411,6 +495,53 @@ function SpanPanel({ span, traceStart, logs, logsLink, serviceLink, routeLink, l
         <span className="cn-meta">selected span</span>
       </header>
       <div className="sq-pad">
+        {diagnosis && (
+          <a
+            className="tr-span-banner"
+            href="#tr-story"
+            onClick={(event) => {
+              const card = document.getElementById("tr-story");
+
+              if (card) {
+                event.preventDefault();
+                card.scrollIntoView?.({ block: "start", behavior: "smooth" });
+                pulseOnce(card);
+              }
+            }}
+          >
+            <b>
+              {diagnosis.id === requestCancelledId
+                ? "Error 3980 · batch aborted, cancelled by the client"
+                : diagnosis.headline}
+            </b>
+            <span>What it means ↑</span>
+          </a>
+        )}
+        {(database || place) && (
+          <div className="tr-span-tiles">
+            {database && (
+              <div className="tr-span-tile">
+                <small>Database</small>
+                <b>{database.name ?? database.engine}</b>
+                <span>{database.engine}</span>
+              </div>
+            )}
+            {place && (
+              <div className="tr-span-tile">
+                <small>Runs on</small>
+                <b>{place.host}</b>
+                <span>{place.local ? `${place.address}: ${root.service}'s own machine` : place.address}</span>
+              </div>
+            )}
+            {statementTraces && (
+              <Link className="tr-span-tile" to={statementTraces}>
+                <small>This statement</small>
+                <b>{traces === null ? "…" : `${traces} traces`}</b>
+                <span>in the two hours around it</span>
+              </Link>
+            )}
+          </div>
+        )}
         <dl className="tr-kv">
           <dt>Service</dt>
           <dd>
@@ -427,12 +558,12 @@ function SpanPanel({ span, traceStart, logs, logsLink, serviceLink, routeLink, l
         </dl>
         <SpanAttributes attributes={span.attributes} lead={lead} />
         {(exception || (failed && span.statusMessage)) && (
-          <div className="tr-banner" role="note">
-            <b>{exception?.attributes["exception.type"] ?? "Error"}</b>
-            <small>
-              <SensitiveText value={exception?.attributes["exception.message"] ?? span.statusMessage} />
-            </small>
-          </div>
+          <figure className="tr-banner" role="note">
+            <figcaption>{exception?.attributes["exception.type"] ?? "Its message"}</figcaption>
+            <blockquote className="mono">
+              <SensitiveText value={message} />
+            </blockquote>
+          </figure>
         )}
         {/* The server kept only what says what sent the span and where it ran (ADR 0047). */}
         {span.attributesHidden && <AttributesHiddenNote />}
@@ -448,6 +579,16 @@ function SpanPanel({ span, traceStart, logs, logsLink, serviceLink, routeLink, l
         <Link className="link-button" to={logsLink}>
           {logs === null ? "Logs →" : `${formatCount(logs.length)} ${logs.length === 1 ? "log" : "logs"} →`}
         </Link>
+        {statementTraces && (
+          <Link className="link-button" to={statementTraces}>
+            Traces with this statement{traces === null ? "" : ` · ${traces}`} →
+          </Link>
+        )}
+        {failed && (
+          <Link className="link-button" to={failedTraces}>
+            Failed traces of {span.service} →
+          </Link>
+        )}
       </footer>
     </section>
   );
