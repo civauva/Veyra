@@ -73,6 +73,38 @@ describe("topologyLayout", () => {
     },
   );
 
+  it("layoutMap_ByHost_FrameStretchedOverPinnedBlocks_IsDrawnUnderTheFramesInsideIt", () => {
+    // Two outside blocks pinned at opposite corners, as Arrange → Star leaves them: the outside frame stretches over
+    // the whole map, and the host frames end up inside it (VEY-212).
+    const far = { ...shopNodes.stripe, id: "external::far.example", name: "far.example" };
+    const pinned = {
+      ...shopTopology,
+      nodes: [
+        ...shopTopology.nodes.map((node) =>
+          node.id === shopNodes.stripe.id ? { ...node, pinned: { x: 0, y: 40 } } : node,
+        ),
+        { ...far, pinned: { x: 2400, y: 1600 } },
+      ],
+    };
+    const frames = layoutMap(pinned, "host").frames;
+    const inside = (inner: (typeof frames)[number], outer: (typeof frames)[number]) =>
+      inner !== outer &&
+      inner.x >= outer.x &&
+      inner.y >= outer.y &&
+      inner.x + inner.width <= outer.x + outer.width &&
+      inner.y + inner.height <= outer.y + outer.height;
+    const covered = frames.flatMap((inner, index) =>
+      frames
+        .slice(index + 1)
+        .filter((outer) => inside(inner, outer))
+        .map((outer) => `${inner.label} under ${outer.label}`),
+    );
+
+    expect(frames.some((one) => frames.some((other) => inside(one, other)))).toBe(true);
+    // Drawn in order, so a frame later in the list is on top: none may cover a frame inside it.
+    expect(covered).toEqual([]);
+  });
+
   it.each(["host", "system", "environment"] as const)(
     "layoutMap_%s_EveryArrow_EndsStraightIntoItsBlockAfterAGentleBend",
     (groupBy) => {

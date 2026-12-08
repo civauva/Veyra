@@ -22,6 +22,8 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ### Fixed
 
+- On a map whose blocks are pinned, a large frame no longer covers the smaller frames inside it, so their headings
+  can be clicked.
 - Incidents that were open when 0.6.3 was installed now get their reminders and resolutions on channels set to one
   message per incident, and such a channel hears an incident's resolution once, not each alert's as well.
 - The incident lists mark an incident that is quiet and when it resolves on its own.

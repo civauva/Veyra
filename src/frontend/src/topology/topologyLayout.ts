@@ -465,6 +465,10 @@ export function layoutMap(map: Topology, groupBy: GroupBy): MapLayout {
   }
 
   pinBlocks(nodes, frames);
+  // Frames are drawn in order, the later on top. A frame stretched over pinned blocks can hold smaller frames, which
+  // must stay on top so their headings can be clicked (VEY-212): the largest go first. The sort is stable, so frames
+  // of one size keep the layout's order.
+  frames.sort((a, b) => b.width * b.height - a.width * a.height);
 
   // By host the frames say what runs where, and by system each host's card says how many blocks run on it.
   const edges = routeEdges(
