@@ -197,6 +197,29 @@ public class AccessEndpointTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.NoContent, revoke.StatusCode);
     }
 
+    [Fact]
+    public async Task IngestionKeys_DeletePermanently_RefusesAnActiveKeyAndRemovesARevokedOne()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        using var create = await admin.PostAsJsonAsync("/api/v1/ingestion-keys", new { name = "old laptop" });
+        var created = await create.Content.ReadFromJsonAsync<CreatedKey>();
+        var key = new Uri($"/api/v1/ingestion-keys/{created!.Id}", UriKind.Relative);
+        var permanently = new Uri($"/api/v1/ingestion-keys/{created.Id}/permanently", UriKind.Relative);
+
+        using var whileActive = await admin.DeleteAsync(permanently);
+        using var revoke = await admin.DeleteAsync(key);
+        using var deleted = await admin.DeleteAsync(permanently);
+        using var again = await admin.DeleteAsync(permanently);
+        var listed = await admin.GetStringAsync(new Uri("/api/v1/ingestion-keys", UriKind.Relative));
+
+        Assert.Equal(HttpStatusCode.Conflict, whileActive.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, revoke.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, again.StatusCode);
+        Assert.DoesNotContain(created.DisplayPrefix, listed, StringComparison.Ordinal);
+    }
+
     private static async Task<UserInfo> CreateUserAsync(HttpClient admin, string email, string role)
     {
         using var response = await admin.PostAsJsonAsync(

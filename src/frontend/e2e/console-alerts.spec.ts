@@ -27,6 +27,47 @@ test.describe("Console Alerts (VEY-73)", () => {
     expect(sideways).toBe(false);
   });
 
+  test("gives the list the whole width and lays the rules out as cards under it (VEY-219)", async ({ page }) => {
+    await page.addInitScript(() => localStorage.getItem("veyra.view") ?? localStorage.setItem("veyra.view", "simple"));
+    await answerApi(page, { look: "console" });
+    await page.goto("/alerts");
+
+    const list = page.getByRole("region", { name: "Alert list" });
+    const band = page
+      .getByRole("region", { name: "Alerts per day" })
+      .locator("xpath=ancestor::*[contains(@class,'cn-band')]");
+    await expect(list.getByRole("link").first()).toBeVisible();
+    await expect(page.getByRole("region", { name: "Built-in rules" })).toHaveCount(0);
+    // Simple leaves no empty column beside the list: it is as wide as the figures above it.
+    const simpleList = await list.boundingBox();
+    const simpleBand = await band.boundingBox();
+    expect(Math.abs((simpleList?.width ?? 0) - (simpleBand?.width ?? 0))).toBeLessThan(2);
+
+    await page.evaluate(() => localStorage.setItem("veyra.view", "advanced"));
+    await page.reload();
+
+    const rules = page.getByRole("region", { name: "Built-in rules" });
+    const cards = rules.getByRole("link");
+    await expect(cards.first()).toBeVisible();
+    const listBox = await list.boundingBox();
+    const rulesBox = await rules.boundingBox();
+    // The rules sit under the list, as wide as it.
+    expect(rulesBox?.y ?? 0).toBeGreaterThan((listBox?.y ?? 0) + (listBox?.height ?? 0) - 1);
+    expect(Math.abs((rulesBox?.width ?? 0) - (listBox?.width ?? 0))).toBeLessThan(2);
+
+    // Every rule's name stays on one line.
+    for (const name of await rules.locator(".cn-rule-name").all()) {
+      const box = await name.boundingBox();
+      expect(box?.height ?? 0).toBeLessThan(26);
+    }
+
+    const sideways = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    expect(sideways).toBe(false);
+
+    await cards.first().click();
+    await expect(page).toHaveURL(/\/alerts\/rules\//);
+  });
+
   test("opens a day's alerts from the alerts per day and clears the pick with its chip", async ({ page }) => {
     await answerApi(page, { look: "console" });
     await page.goto("/alerts");

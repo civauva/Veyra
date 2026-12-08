@@ -38,6 +38,8 @@ export function KeysScreen() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [created, setCreated] = useState<CreatedIngestionKey | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
+  // The revoked or expired key whose permanent deletion waits for a yes or a no.
+  const [deleting, setDeleting] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [now] = useState(() => Date.now());
   const { mayChange } = useAdminOnly();
@@ -59,6 +61,18 @@ export function KeysScreen() {
 
     try {
       await api.setKeyMinimumLevel(id, level);
+      reload();
+    } catch (failure) {
+      setActionError(messageOf(failure));
+    }
+  }
+
+  async function deletePermanently(id: string) {
+    setActionError(null);
+
+    try {
+      await api.deleteKeyPermanently(id);
+      setDeleting(null);
       reload();
     } catch (failure) {
       setActionError(messageOf(failure));
@@ -159,7 +173,8 @@ export function KeysScreen() {
               <th scope="col">
                 <ColumnName name="State">
                   Active keys work. A revoked key stops within 30 seconds, and an expired one after its last day; both
-                  stay listed and cannot work again, so give the sender a new key.
+                  stay listed and cannot work again, so give the sender a new key. An Admin can delete a revoked or
+                  expired key permanently to remove it from the list.
                 </ColumnName>
               </th>
               {mayChange && (
@@ -227,6 +242,34 @@ export function KeysScreen() {
                             onClick={() => setConfirming(key.id)}
                           >
                             Revoke
+                          </button>
+                        ))}
+                      {state !== "Active" &&
+                        (deleting === key.id ? (
+                          <span className="keys-confirm">
+                            Delete this key for good? It cannot be undone.
+                            {/* Yes and No stay side by side when a phone wraps the question above them. */}
+                            <span className="keys-confirm-buttons">
+                              <button
+                                type="button"
+                                className="button danger"
+                                onClick={() => void deletePermanently(key.id)}
+                              >
+                                Yes
+                              </button>
+                              <button type="button" className="button" onClick={() => setDeleting(null)}>
+                                No
+                              </button>
+                            </span>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            className="button"
+                            aria-label={`Delete ${key.name} permanently`}
+                            onClick={() => setDeleting(key.id)}
+                          >
+                            Delete permanently
                           </button>
                         ))}
                     </td>

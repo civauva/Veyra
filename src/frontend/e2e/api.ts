@@ -949,6 +949,16 @@ const keys: IngestionKey[] = [
     revokedAt: null,
     lastUsedAt: "2026-11-09T07:30:00Z",
   },
+  {
+    id: "k2",
+    name: "old laptop",
+    displayPrefix: "vyk_ZyXwVuTs",
+    environments: null,
+    createdAt: "2026-10-01T09:00:00Z",
+    expiresAt: null,
+    revokedAt: "2026-10-20T09:00:00Z",
+    lastUsedAt: null,
+  },
 ];
 
 /** A path under `/api/v1/metrics/databases/`: the engine, the server, then the tab's name and what follows it. */

@@ -109,4 +109,24 @@ public sealed class IngestionKeysController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> RevokeAsync(Guid id, CancellationToken cancellationToken) =>
         await _keys.RevokeAsync(id, User.UserId(), cancellationToken) ? NoContent() : NotFound();
+
+    /// <summary>Deletes a revoked or expired key for good, so it leaves the list. It cannot be undone.</summary>
+    /// <param name="id">The key's ID.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>No content.</returns>
+    /// <response code="204">The key was deleted.</response>
+    /// <response code="404">No key has this ID.</response>
+    /// <response code="409">The key still works. Revoke it first.</response>
+    [Authorize(Policy = VeyraPolicies.Admin)]
+    [HttpDelete("{id:guid}/permanently")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> DeletePermanentlyAsync(Guid id, CancellationToken cancellationToken) =>
+        await _keys.DeleteAsync(id, User.UserId(), cancellationToken) switch
+        {
+            IngestionKeyDeletion.Deleted => NoContent(),
+            IngestionKeyDeletion.StillActive => Conflict(),
+            _ => NotFound(),
+        };
 }

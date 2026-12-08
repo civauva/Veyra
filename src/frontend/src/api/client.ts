@@ -761,6 +761,10 @@ export const api = {
   revokeKey: (id: string) =>
     request<undefined>(`/api/v1/ingestion-keys/${encodeURIComponent(id)}`, { method: "DELETE" }),
 
+  /** Deletes a revoked or expired key for good, so it leaves the list; the server refuses a key that still works. */
+  deleteKeyPermanently: (id: string) =>
+    request<undefined>(`/api/v1/ingestion-keys/${encodeURIComponent(id)}/permanently`, { method: "DELETE" }),
+
   /** The hosts, services, database servers, and containers that sent metrics recently and match the choices. */
   metricsOverview: (range: MetricRange, choices: MetricsOverviewChoices, signal?: AbortSignal) => {
     const params = new URLSearchParams(rangeParams(range));

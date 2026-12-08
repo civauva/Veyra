@@ -14,7 +14,13 @@ vi.mock("../api/client", async (importOriginal) => {
 
   return {
     ...original,
-    api: { listKeys: vi.fn(), createKey: vi.fn(), revokeKey: vi.fn(), setKeyMinimumLevel: vi.fn() },
+    api: {
+      listKeys: vi.fn(),
+      createKey: vi.fn(),
+      revokeKey: vi.fn(),
+      deleteKeyPermanently: vi.fn(),
+      setKeyMinimumLevel: vi.fn(),
+    },
   };
 });
 
@@ -149,6 +155,36 @@ describe("KeysScreen", () => {
     await waitFor(() => expect(api.listKeys).toHaveBeenCalledTimes(2));
   });
 
+  it("deletes a revoked key permanently only after the person says yes", async () => {
+    vi.mocked(api.deleteKeyPermanently).mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    render(<KeysScreen />);
+
+    const active = await screen.findByRole("row", { name: /web-01 collector/ });
+    expect(within(active).queryByRole("button", { name: /Delete/ })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Delete old laptop permanently" }));
+    expect(api.deleteKeyPermanently).not.toHaveBeenCalled();
+    const revoked = screen.getByRole("row", { name: /old laptop/ });
+    expect(within(revoked).getByText(/cannot be undone/)).toBeInTheDocument();
+
+    await user.click(within(revoked).getByRole("button", { name: "Yes" }));
+
+    expect(api.deleteKeyPermanently).toHaveBeenCalledWith("k2");
+    await waitFor(() => expect(api.listKeys).toHaveBeenCalledTimes(2));
+  });
+
+  it("keeps a revoked key when the person says no", async () => {
+    const user = userEvent.setup();
+    render(<KeysScreen />);
+
+    await user.click(await screen.findByRole("button", { name: "Delete old laptop permanently" }));
+    await user.click(screen.getByRole("button", { name: "No" }));
+
+    expect(api.deleteKeyPermanently).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Delete old laptop permanently" })).toBeInTheDocument();
+  });
+
   it("explains when the keys cannot be loaded", async () => {
     vi.mocked(api.listKeys).mockRejectedValue(new Error("Veyra answered with status 500."));
     render(<KeysScreen />);
@@ -169,6 +205,7 @@ describe("KeysScreen", () => {
       expect(screen.queryByRole("form", { name: "Create a key" })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Create key" })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /Revoke/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Delete/ })).not.toBeInTheDocument();
     });
 
     it("says that a preview changes nothing", async () => {

@@ -280,6 +280,7 @@ see everything.
 | `GET /api/v1/ingestion-keys` | Admin | Lists ingestion keys, without secrets |
 | `POST /api/v1/ingestion-keys` | Admin | Creates a key; the response holds the secret once |
 | `DELETE /api/v1/ingestion-keys/{id}` | Admin | Revokes a key |
+| `DELETE /api/v1/ingestion-keys/{id}/permanently` | Admin | Deletes a revoked or expired key for good, so it leaves the list; `409` while the key still works (revoke it first), `404` for an unknown key |
 | `PUT /api/v1/ingestion-keys/{id}/minimum-level` | Admin | Sets the lowest log level the key keeps: `{"level": "Warning"}`, or `null` for all; lower lines are dropped as they arrive, lines without a level kept; `404` for an unknown or revoked key |
 | `GET /api/v1/browser-apps` | Admin | Browser apps with their sites, limits, and last hour, without keys (ADR 0038) |
 | `POST /api/v1/browser-apps` | Admin | Adds a browser app; the response holds its send key once |

@@ -229,8 +229,12 @@ server's screen lists the rules ignored on it.
 The Alerts screen (`/alerts`) shows the alerts of the last 30 or 90 days, newest first: every alert that was open at
 some time in the period. A weather log draws one cell per day with the worst alert that opened that day and how
 many opened; alerts opened before the period count on its first day. The list can be narrowed to open or resolved
-alerts, to some rules, and to a service, host, or disk by name, and the filters stay in the address. The built-in
-rules stand beside it with their thresholds as this installation sets them, each leading to its rule page. In the
+alerts, to some rules, and to a service, host, or disk by name, and the filters stay in the address. In Forecast the
+built-in rules stand beside it with their thresholds as this installation sets them, each leading to its rule page. In
+Console the list takes the whole width, each row starting with the level mark of every list of open alerts, and in the
+Advanced view the built-in rules follow it as cards, the busiest first (VEY-219): a card says how many alerts its rule
+raised in the period and draws its levels as a bar from fine to critical, each part as wide as the values it spans, with
+the value where each starts, and opens the rule's page. In the
 Advanced view, **Your rules** lists the rules on log queries, each with its condition, level, and whether its alert is
 open, and Editors start a new one there. Days are
 the viewer's days: they start at midnight in the zone the person sees times in (VEY-22).

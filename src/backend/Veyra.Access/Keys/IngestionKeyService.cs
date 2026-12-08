@@ -92,6 +92,28 @@ internal sealed partial class IngestionKeyService(
     }
 
     /// <summary>
+    /// Deletes a key for good, so it leaves the list. Only a key that no longer works can go: a working key is revoked
+    /// first, so its senders are cut off by a revocation that is logged on its own.
+    /// </summary>
+    /// <param name="id">The key's ID.</param>
+    /// <param name="deletedBy">The administrator who deletes the key.</param>
+    /// <param name="cancellationToken">Cancels the deletion.</param>
+    /// <returns>Whether the key was deleted, unknown, or kept because it still works.</returns>
+    public async Task<IngestionKeyDeletion> DeleteAsync(Guid id, Guid deletedBy, CancellationToken cancellationToken)
+    {
+        if (await store.DeleteInactiveAsync(id, clock.GetUtcNow(), cancellationToken))
+        {
+            LogKeyDeleted(id, deletedBy);
+
+            return IngestionKeyDeletion.Deleted;
+        }
+
+        return await store.ExistsAsync(id, cancellationToken)
+            ? IngestionKeyDeletion.StillActive
+            : IngestionKeyDeletion.NotFound;
+    }
+
+    /// <summary>
     /// Sets the level below which a key's lines are dropped as they arrive, first of all (ADR 0060 section 7). Senders
     /// using the key get it once the validator's cache has expired, within a minute by default.
     /// </summary>
@@ -128,6 +150,11 @@ internal sealed partial class IngestionKeyService(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Security: ingestion key {KeyId} revoked by user {UserId}")]
     private partial void LogKeyRevoked(Guid keyId, Guid userId);
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Security: ingestion key {KeyId} deleted permanently by user {UserId}")]
+    private partial void LogKeyDeleted(Guid keyId, Guid userId);
 
     [LoggerMessage(
         Level = LogLevel.Warning,

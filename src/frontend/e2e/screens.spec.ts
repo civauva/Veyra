@@ -103,4 +103,16 @@ test.describe("Ingestion keys", () => {
     await expect(page.getByText("web-01 collector")).toBeVisible();
     expect(await scrollsSideways(page)).toBe(false);
   });
+
+  test("asks yes or no before deleting a revoked key permanently, without breaking the layout", async ({ page }) => {
+    await answerApi(page, { look: "forecast" });
+    await page.goto("/keys");
+
+    await page.getByRole("button", { name: "Delete old laptop permanently", exact: true }).click();
+
+    await expect(page.getByText("Delete this key for good? It cannot be undone.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Yes", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "No", exact: true })).toBeVisible();
+    expect(await scrollsSideways(page)).toBe(false);
+  });
 });

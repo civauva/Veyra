@@ -98,6 +98,39 @@ internal sealed class IngestionKeyStore(NpgsqlDataSource dataSource)
         return await command.ExecuteNonQueryAsync(cancellationToken) > 0;
     }
 
+    /// <summary>
+    /// Deletes a key for good, but only when it no longer works: revoked, or expired by <paramref name="now"/>.
+    /// </summary>
+    /// <param name="id">The key's ID.</param>
+    /// <param name="now">The time that decides whether the key has expired.</param>
+    /// <param name="cancellationToken">Cancels the delete.</param>
+    /// <returns>Whether a key that no longer works was deleted.</returns>
+    public async Task<bool> DeleteInactiveAsync(Guid id, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand(
+            """
+            DELETE FROM access.ingestion_key
+            WHERE id = $1 AND (revoked_at IS NOT NULL OR expires_at <= $2)
+            """);
+        command.Parameters.AddWithValue(id);
+        command.Parameters.AddWithValue(now);
+
+        return await command.ExecuteNonQueryAsync(cancellationToken) > 0;
+    }
+
+    /// <summary>Says whether a key with this ID exists, working or not.</summary>
+    /// <param name="id">The key's ID.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>Whether the key exists.</returns>
+    public async Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand(
+            "SELECT EXISTS (SELECT 1 FROM access.ingestion_key WHERE id = $1)");
+        command.Parameters.AddWithValue(id);
+
+        return (bool)(await command.ExecuteScalarAsync(cancellationToken))!;
+    }
+
     /// <summary>Records when a key was last presented.</summary>
     /// <param name="id">The key's ID.</param>
     /// <param name="usedAt">The time of use.</param>

@@ -1776,6 +1776,177 @@ button.cn-pill {
   color: var(--advice-fg);
 }
 
+/* An alert's level in the list (VEY-219): the level mark of every list of open alerts, then its word. */
+.cn-alert-level {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--fg);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.cn-alert-level:hover .cn-alert-level-word {
+  color: var(--accent);
+}
+
+.cn-alert-level:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+/* The built-in rules as cards under the list (VEY-219), as many to a row as the width holds. */
+.cn-rule-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 14px;
+  list-style: none;
+}
+
+.cn-rule-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--fg);
+  text-decoration: none;
+}
+
+.cn-rule-card:hover {
+  background: var(--chip);
+}
+
+.cn-rule-card:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.cn-rule-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cn-rule-name {
+  font-weight: 600;
+}
+
+.cn-rule-count {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.cn-rule-count b {
+  color: var(--fg);
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * A rule's levels as a scale from fine to critical, each step as wide as the values it spans (VEY-219); under the bar
+ * each step's name and the value where it starts, kept to its step but never narrower than its words.
+ */
+.cn-rule-scale {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cn-rule-bar,
+.cn-rule-steps {
+  display: grid;
+  gap: 3px;
+}
+
+/* Close levels keep their names apart. */
+.cn-rule-steps {
+  column-gap: 10px;
+}
+
+.cn-rule-bar i {
+  height: 6px;
+  border-radius: 3px;
+}
+
+.cn-rule-bar .step-fine {
+  background: color-mix(in srgb, var(--ok-fg) 40%, transparent);
+}
+
+.cn-rule-bar .step-advice {
+  background: var(--advice-fg);
+}
+
+.cn-rule-bar .step-warning {
+  background: var(--warning-fg);
+}
+
+.cn-rule-bar .step-critical {
+  background: var(--error-fg);
+}
+
+.cn-rule-steps > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--muted);
+}
+
+.cn-rule-card .cn-rule-steps small {
+  color: inherit;
+  font-size: 11px;
+}
+
+.cn-rule-card .cn-rule-steps [data-level="advice"] {
+  color: var(--advice-fg);
+}
+
+.cn-rule-card .cn-rule-steps [data-level="warning"] {
+  color: var(--warning-fg);
+}
+
+.cn-rule-card .cn-rule-steps [data-level="critical"] {
+  color: var(--error-fg);
+}
+
+.cn-rule-card.off .cn-rule-name {
+  color: var(--muted);
+}
+
+.cn-rule-off {
+  color: var(--faint);
+  font-size: 12px;
+}
+
+@media (max-width: 719px) {
+  .cn-rule-cards {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 10px;
+  }
+
+  /* On a phone the mark says the level; the word stays for screen readers. */
+  .cn-alert-level-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 /* A level's dot on the level filter (ADR 0061): red critical, amber warning, blue advice. */
 .cn-level-dot {
   display: inline-block;

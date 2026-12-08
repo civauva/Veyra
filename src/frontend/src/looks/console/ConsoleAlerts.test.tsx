@@ -103,7 +103,88 @@ describe("ConsoleAlerts on the instruments (ADR 0058)", () => {
       "href",
       "/alerts/rules/error-rate",
     );
-    expectNoDeadMarks(rules);
+  });
+
+  it("ConsoleAlerts_Rules_ShowEachRuleAsACardWithItsCountAndLevels", async () => {
+    renderAt("/alerts");
+
+    const rules = await screen.findByRole("region", { name: "Built-in rules" });
+    const cards = within(rules).getAllByRole("link");
+    // The busiest rule first.
+    expect(cards.map((card) => card.getAttribute("href"))).toEqual([
+      "/alerts/rules/error-rate",
+      "/alerts/rules/latency-p95",
+      "/alerts/rules/disk-filling",
+      "/alerts/rules/disk-space",
+    ]);
+
+    const errorRate = cards[0] as HTMLElement;
+    expect(errorRate).toHaveAccessibleName(/^Error rate, 14 alerts/);
+    expect(within(errorRate).getByText("Warning")).toBeInTheDocument();
+    expect(within(errorRate).getByText("1%")).toBeInTheDocument();
+    expect(within(errorRate).getByText("5%")).toBeInTheDocument();
+    expect(within(errorRate).queryByText("Advice")).not.toBeInTheDocument();
+
+    // Disk filling grows worse as its days fall: its scale still runs from fine to critical.
+    const filling = cards[2] as HTMLElement;
+    expect([...filling.querySelectorAll("[data-level]")].map((step) => step.getAttribute("data-level"))).toEqual([
+      "fine",
+      "advice",
+      "warning",
+      "critical",
+    ]);
+    // The card writes the days alone, to fit its step; its accessible name says "within" in full.
+    expect(within(filling).getByText("14 days")).toBeInTheDocument();
+    expect(filling).toHaveAccessibleName(/Advice within 14 days/);
+  });
+
+  it("ConsoleAlerts_RuleScale_DrawsEachStepAsWideAsTheValuesItSpans", async () => {
+    renderAt("/alerts");
+
+    const rules = await screen.findByRole("region", { name: "Built-in rules" });
+    const bar = (href: string) =>
+      (
+        within(rules)
+          .getAllByRole("link")
+          .find((card) => card.getAttribute("href") === href)
+          ?.querySelector(".cn-rule-bar") as HTMLElement | null
+      )?.style.gridTemplateColumns;
+
+    // Error rate: fine to 1%, warning to 5%, and critical as far again past it, to 9%.
+    expect(bar("/alerts/rules/error-rate")).toBe("11.1fr 44.4fr 44.4fr");
+    // Disk space: a share stops at 100%, so critical spans 95% to 100%.
+    expect(bar("/alerts/rules/disk-space")).toBe("90fr 5fr 5fr");
+    // Disk filling falls toward none: 25 days down to 14, to 3, to 1, and to 0.
+    expect(bar("/alerts/rules/disk-filling")).toBe("44fr 44fr 8fr 4fr");
+  });
+
+  it("ConsoleAlerts_RuleOff_SaysSoOnItsCard", async () => {
+    vi.mocked(api.alertSummary).mockResolvedValue({
+      ...historySummary,
+      rules: historySummary.rules.map((rule) => (rule.rule === "disk-space" ? { ...rule, enabled: false } : rule)),
+    });
+    renderAt("/alerts");
+
+    const rules = await screen.findByRole("region", { name: "Built-in rules" });
+    const off = within(rules).getByRole("link", { name: /^Disk space/ });
+    expect(off).toHaveAccessibleName(/off/);
+    expect(off.querySelector("[data-level]")).toBeNull();
+  });
+
+  it("ConsoleAlerts_Rows_MarkTheLevelAsTheOtherListsOfAlertsDo", async () => {
+    renderAt("/alerts");
+
+    const list = await screen.findByRole("region", { name: "Alert list" });
+    const level = (await within(list).findAllByRole("link", { name: "Critical" }))[0] as HTMLElement;
+    expect(level.querySelector(".level-mark.bad")).not.toBeNull();
+  });
+
+  it("ConsoleAlerts_Simple_LeavesNoColumnForTheRules", async () => {
+    localStorage.setItem("veyra.view", "simple");
+    const { container } = renderAt("/alerts");
+
+    await screen.findByRole("region", { name: "Alert list" });
+    expect(container.querySelector(".cn-columns")).toBeNull();
   });
 
   it("ConsoleAlerts_Simple_AsksTheServerForTheNewestFive", async () => {

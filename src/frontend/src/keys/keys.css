@@ -191,6 +191,19 @@
   gap: 8px;
 }
 
+.keys-confirm-buttons {
+  display: inline-flex;
+  gap: 8px;
+}
+
+/* Tablets: nine columns and the Delete permanently button fit only with narrower padding. */
+@media (min-width: 768px) and (max-width: 1199px) {
+  .keys-table th,
+  .keys-table td {
+    padding: 10px 8px;
+  }
+}
+
 /* Phones: each key becomes a card with labelled fields. */
 @media (max-width: 767px) {
   .keys-table,

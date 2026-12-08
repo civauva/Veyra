@@ -16,9 +16,10 @@ import {
   subjectLabel,
 } from "../../alerts/ruleWords";
 import { IgnoreMenu } from "../../alerts/IgnoreMenu";
+import { LevelMark } from "../../alerts/LevelMark";
 import { LogRulesCard } from "../../alerts/LogRulesCard";
 import { useAlertHistory } from "../../alerts/useAlertHistory";
-import type { AlertListItem, AlertQuery, AlertRule, AlertSummary } from "../../api/types";
+import type { AlertListItem, AlertQuery, AlertRule, AlertSeverity, AlertSummary } from "../../api/types";
 
 /** One built-in rule of the summary, with its thresholds and how many alerts it raised. */
 type RuleCount = AlertSummary["rules"][number];
@@ -39,8 +40,8 @@ const simpleRows = 5;
 /**
  * Console's Alerts screen (VEY-69): the same alerts and filters as every look (`alerts/alertQuery.ts`,
  * `useAlertHistory`), drawn as an operations console instead of a weather report, on the shared instruments
- * (ADR 0058). Figures for the period, the alerts of each day as bars, the list as a table, and the built-in rules with
- * their thresholds. A day's bar lists that day's alerts below, with a chip that clears it; the pick is in the address
+ * (ADR 0058). Figures for the period, the alerts of each day as bars, the list as a table at the full width, and in
+ * Advanced the built-in rules as cards under it (VEY-219). A day's bar lists that day's alerts below, with a chip that clears it; the pick is in the address
  * and the server filters the list. The period is the top bar's range in whole days, at least one, so the screen has no
  * period choice of its own. Simple lists the newest five.
  */
@@ -128,101 +129,94 @@ export function ConsoleAlerts() {
         />
       )}
 
-      <div className="cn-columns">
-        <section className="cn-card" aria-labelledby="cn-alert-list">
-          <header>
-            <h2 id="cn-alert-list">{query.day ? "Alerts of the day" : "Alert list"}</h2>
-            <HelpTip label="Alert list">
-              Every alert of the period, newest first, or the alerts that opened on the day picked on the chart. Open
-              one for what it means, how to fix it, its chart, and its timeline; its service, host, or server opens its
-              own page. The server filters the list; Simple shows the newest five.
-            </HelpTip>
-            {dayChip}
-          </header>
-          <div className="cn-filters">
-            <div className="cn-seg" role="group" aria-label="State">
-              {(["open", "resolved", "all"] as const).map((state) => (
-                <button
-                  key={state}
-                  type="button"
-                  aria-pressed={query.state === state}
-                  onClick={() => change({ state })}
-                >
-                  {state === "open" ? "Open" : state === "resolved" ? "Resolved" : "All"}
-                  {summary && <em>{stateCount(summary, state)}</em>}
-                </button>
-              ))}
-            </div>
-            <div className="cn-seg" role="group" aria-label="Level">
-              <button
-                type="button"
-                aria-pressed={query.severity === undefined}
-                onClick={() => change({ severity: undefined })}
-              >
-                Every level
+      <section className="cn-card" aria-labelledby="cn-alert-list">
+        <header>
+          <h2 id="cn-alert-list">{query.day ? "Alerts of the day" : "Alert list"}</h2>
+          <HelpTip label="Alert list">
+            Every alert of the period, newest first, or the alerts that opened on the day picked on the chart. Open one
+            for what it means, how to fix it, its chart, and its timeline; its service, host, or server opens its own
+            page. The server filters the list; Simple shows the newest five.
+          </HelpTip>
+          {dayChip}
+        </header>
+        <div className="cn-filters">
+          <div className="cn-seg" role="group" aria-label="State">
+            {(["open", "resolved", "all"] as const).map((state) => (
+              <button key={state} type="button" aria-pressed={query.state === state} onClick={() => change({ state })}>
+                {state === "open" ? "Open" : state === "resolved" ? "Resolved" : "All"}
+                {summary && <em>{stateCount(summary, state)}</em>}
               </button>
-              {alertLevels.map((level) => (
-                <button
-                  key={level}
-                  type="button"
-                  aria-pressed={query.severity === level}
-                  title={levelMeaning(level)}
-                  onClick={() => change({ severity: level })}
-                >
-                  <i className={`cn-level-dot ${levelTone(level)}`} aria-hidden="true" />
-                  {level}
-                </button>
-              ))}
-            </div>
-            <label className="cn-filter advanced-only">
-              <span>Rule:</span>
-              <select
-                value={query.rules[0] ?? ""}
-                onChange={(event) => change({ rules: event.target.value ? [event.target.value as AlertRule] : [] })}
-              >
-                <option value="">Any</option>
-                {ruleOrder.map((rule) => (
-                  <option key={rule} value={rule}>
-                    {ruleName(rule)}
-                    {summary ? ` (${summary.rules.find((one) => one.rule === rule)?.count ?? 0})` : ""}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <input
-              type="search"
-              className="cn-find advanced-only"
-              aria-label="Service, host, or disk"
-              placeholder="Service, host, or disk"
-              value={text}
-              onChange={(event) => setText(event.target.value)}
-            />
+            ))}
           </div>
-          <AlertTable
-            items={history.items}
-            now={summary ? new Date(summary.to) : null}
-            advanced={advanced}
-            empty={query.day ? "No alert of these filters opened on this day." : "No alert matches these filters."}
+          <div className="cn-seg" role="group" aria-label="Level">
+            <button
+              type="button"
+              aria-pressed={query.severity === undefined}
+              onClick={() => change({ severity: undefined })}
+            >
+              Every level
+            </button>
+            {alertLevels.map((level) => (
+              <button
+                key={level}
+                type="button"
+                aria-pressed={query.severity === level}
+                title={levelMeaning(level)}
+                onClick={() => change({ severity: level })}
+              >
+                <i className={`cn-level-dot ${levelTone(level)}`} aria-hidden="true" />
+                {level}
+              </button>
+            ))}
+          </div>
+          <label className="cn-filter advanced-only">
+            <span>Rule:</span>
+            <select
+              value={query.rules[0] ?? ""}
+              onChange={(event) => change({ rules: event.target.value ? [event.target.value as AlertRule] : [] })}
+            >
+              <option value="">Any</option>
+              {ruleOrder.map((rule) => (
+                <option key={rule} value={rule}>
+                  {ruleName(rule)}
+                  {summary ? ` (${summary.rules.find((one) => one.rule === rule)?.count ?? 0})` : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+          <input
+            type="search"
+            className="cn-find advanced-only"
+            aria-label="Service, host, or disk"
+            placeholder="Service, host, or disk"
+            value={text}
+            onChange={(event) => setText(event.target.value)}
           />
-          {/* Simple keeps to the newest few; the rest, page by page, are in Advanced. */}
-          {history.hasMore && !advanced && (
-            <footer>
-              The newest {simpleRows}.{" "}
-              <button type="button" className="link-button" onClick={() => setViewMode("advanced")}>
-                All of them in the Advanced view
-              </button>
-            </footer>
-          )}
-          {history.hasMore && advanced && (
-            <footer>
-              <button type="button" className="link-button" onClick={history.loadMore} disabled={history.loadingMore}>
-                {history.loadingMore ? "Loading…" : "Show older alerts"}
-              </button>
-            </footer>
-          )}
-        </section>
-        {summary && advanced && <Rules summary={summary} />}
-      </div>
+        </div>
+        <AlertTable
+          items={history.items}
+          now={summary ? new Date(summary.to) : null}
+          advanced={advanced}
+          empty={query.day ? "No alert of these filters opened on this day." : "No alert matches these filters."}
+        />
+        {/* Simple keeps to the newest few; the rest, page by page, are in Advanced. */}
+        {history.hasMore && !advanced && (
+          <footer>
+            The newest {simpleRows}.{" "}
+            <button type="button" className="link-button" onClick={() => setViewMode("advanced")}>
+              All of them in the Advanced view
+            </button>
+          </footer>
+        )}
+        {history.hasMore && advanced && (
+          <footer>
+            <button type="button" className="link-button" onClick={history.loadMore} disabled={history.loadingMore}>
+              {history.loadingMore ? "Loading…" : "Show older alerts"}
+            </button>
+          </footer>
+        )}
+      </section>
+      {summary && advanced && <Rules summary={summary} />}
       {advanced && <LogRulesCard className="cn-card" />}
     </main>
   );
@@ -413,12 +407,9 @@ function AlertTable({ items, now, advanced, empty }: AlertTableProps) {
       title: "Level",
       cell: (item) => (
         <span data-controls="">
-          <Link
-            className={`cn-pill ${levelTone(item.worst)}`}
-            to={alertFixPath(item.id)}
-            title="What it means and how to fix it"
-          >
-            {item.worst}
+          <Link className="cn-alert-level" to={alertFixPath(item.id)} title="What it means and how to fix it">
+            <LevelMark level={item.worst} />
+            <span className="cn-alert-level-word">{item.worst}</span>
           </Link>
         </span>
       ),
@@ -528,60 +519,136 @@ function AlertTable({ items, now, advanced, empty }: AlertTableProps) {
   );
 }
 
-/** A rule's threshold of one level in its cell: off when the rule is off, a dash for a level it lacks. */
-function levelCell(rule: RuleCount, threshold: number | null): string {
-  if (!rule.enabled) {
-    return "off";
-  }
-
-  return threshold === null ? "—" : formatThreshold(rule.rule, threshold);
+/** One step of a rule's scale: fine below its mildest level, then each level it has, from the mildest to the worst. */
+interface RuleStep {
+  /** The step's level, or fine for where the rule raises nothing. */
+  level: "fine" | AlertSeverity;
+  /** The threshold where the step starts, as the rule writes it; null for fine. */
+  threshold: string | null;
+  /** The share of the scale the step spans, in percent to one decimal, as its values span them. */
+  share: number;
 }
 
-/** The built-in rules with their thresholds and how many alerts each raised; a row opens the rule's page. */
-function Rules({ summary }: { summary: AlertSummary }) {
-  const raised = summary.rules.filter((rule) => rule.count > 0 || rule.enabled);
-  const columns: TableColumn<RuleCount>[] = [
-    {
-      key: "rule",
-      title: "Rule",
-      cell: (rule) => <span title={ruleMeasures(rule.rule, rule.windowSeconds)}>{ruleName(rule.rule)}</span>,
-    },
-    {
-      key: "advice",
-      title: "Advice",
-      cell: (rule) => <span className="cn-advice">{levelCell(rule, rule.adviceThreshold)}</span>,
-    },
-    {
-      key: "warning",
-      title: "Warning",
-      cell: (rule) => <span className="cn-warn">{levelCell(rule, rule.warningThreshold)}</span>,
-    },
-    {
-      key: "critical",
-      title: "Critical",
-      cell: (rule) => <span className="cn-bad">{levelCell(rule, rule.criticalThreshold)}</span>,
-    },
-    { key: "alerts", title: "Alerts", align: "end", cell: (rule) => rule.count },
+/**
+ * The steps of a rule's scale, fine first and critical last, each as wide as the values it spans (VEY-219). A measure
+ * that grows worse as it rises runs from 0 to as far past the worst level as that lies past the one before it; one
+ * that grows worse as it falls, as the days until a disk is full, runs from as far before the mildest level down to 0.
+ * A share stops at 100%.
+ */
+function stepsOf(rule: RuleCount): RuleStep[] {
+  const levels = (
+    [
+      ["Advice", rule.adviceThreshold],
+      ["Warning", rule.warningThreshold],
+      ["Critical", rule.criticalThreshold],
+    ] as const
+  ).flatMap(([level, value]) => (value === null ? [] : [{ level, value }]));
+  const values = levels.map((step) => step.value);
+  const first = values[0] ?? 0;
+  const last = values.at(-1) ?? 0;
+  const before = values.at(-2) ?? 0;
+  const falls = values.length > 1 && last < first;
+  const share = formatMeasure(rule.rule, last).endsWith("%") && last <= 1;
+  // The far end: as far past the worst level as it lies past the one before it.
+  const far = falls
+    ? first + (first - (values[1] ?? 0))
+    : share
+      ? Math.min(1, last + (last - before))
+      : last + (last - before);
+  const edges = falls ? [far, ...values, 0] : [0, ...values, far];
+  const at = (index: number) => edges[index] ?? 0;
+  const whole = Math.abs(at(edges.length - 1) - at(0)) || 1;
+  const shareOf = (index: number) => Math.round((Math.abs(at(index + 1) - at(index)) / whole) * 1000) / 10;
+
+  return [
+    { level: "fine", threshold: null, share: shareOf(0) },
+    ...levels.map((step, index) => ({
+      level: step.level,
+      threshold: formatThreshold(rule.rule, step.value),
+      share: shareOf(index + 1),
+    })),
   ];
+}
+
+/**
+ * The built-in rules as cards under the list (VEY-219), the busiest first: each says how many alerts its rule raised in
+ * the period and draws its levels as a scale from fine to critical, with the value where each starts. A card opens the
+ * rule's page. A rule that is off says so instead.
+ */
+function Rules({ summary }: { summary: AlertSummary }) {
+  const shown = summary.rules
+    .filter((rule) => rule.count > 0 || rule.enabled)
+    .sort((one, other) => other.count - one.count);
 
   return (
     <section className="cn-card cn-rules advanced-only" aria-labelledby="cn-alert-rules">
       <header>
         <h2 id="cn-alert-rules">Built-in rules</h2>
         <HelpTip label="Built-in rules">
-          The rules Veyra checks every 30 seconds, with their advice, warning, and critical thresholds as this
-          installation sets them, and how many alerts each raised in the period. A row opens the rule: what its alerts
-          mean and how to fix them. Admins change them in Settings → Alert rules.
+          The rules Veyra checks every 30 seconds, the busiest first: how many alerts each raised in the period, and its
+          levels from fine to critical with the value where each starts, as this installation sets them. Each part of
+          the bar is as wide as the values it spans. A card opens the rule: what its alerts mean and how to fix them.
+          Admins change the levels in Settings → Alert rules.
         </HelpTip>
       </header>
-      <DataTable
-        label="Built-in rules"
-        columns={columns.map((column) => ({ ...column, sortable: false }))}
-        rows={raised}
-        rowKey={(rule) => rule.rule}
-        row={(rule) => ({ href: rulePath(rule.rule), says: "Click to open the rule" })}
-        sort={null}
-      />
+      <ul className="cn-rule-cards">
+        {shown.map((rule) => (
+          <li key={rule.rule}>
+            <RuleCard rule={rule} />
+          </li>
+        ))}
+      </ul>
     </section>
+  );
+}
+
+/** One built-in rule as a card: its name and count, then its scale of levels, or that it is off. */
+function RuleCard({ rule }: { rule: RuleCount }) {
+  const name = ruleName(rule.rule);
+  const alerts = `${formatCount(rule.count)} ${rule.count === 1 ? "alert" : "alerts"}`;
+  const steps = stepsOf(rule);
+  const levels = steps.filter((step) => step.threshold !== null);
+  const says = rule.enabled
+    ? `${name}, ${alerts}: ${levels.map((step) => `${step.level} ${step.threshold ?? ""}`).join(", ")}`
+    : `${name}, ${alerts}, off`;
+
+  return (
+    <Link className={rule.enabled ? "cn-rule-card" : "cn-rule-card off"} to={rulePath(rule.rule)} aria-label={says}>
+      <span className="cn-rule-head">
+        <span className="cn-rule-name" title={ruleMeasures(rule.rule, rule.windowSeconds)}>
+          {name}
+        </span>
+        <span className="cn-rule-count">
+          <b>{formatCount(rule.count)}</b> {rule.count === 1 ? "alert" : "alerts"}
+        </span>
+      </span>
+      {rule.enabled ? (
+        <span className="cn-rule-scale">
+          <span
+            className="cn-rule-bar"
+            aria-hidden="true"
+            style={{ gridTemplateColumns: steps.map((step) => `${step.share}fr`).join(" ") }}
+          >
+            {steps.map((step) => (
+              <i key={step.level} className={`step-${step.level.toLowerCase()}`} />
+            ))}
+          </span>
+          {/* The names under the bar keep to their steps, each at least as wide as its words. */}
+          <span
+            className="cn-rule-steps"
+            style={{ gridTemplateColumns: steps.map((step) => `minmax(max-content, ${step.share}fr)`).join(" ") }}
+          >
+            {steps.map((step) => (
+              <span key={step.level} data-level={step.level.toLowerCase()}>
+                <small>{step.level === "fine" ? "Fine" : step.level}</small>
+                {step.threshold?.replace(/^within /, "")}
+              </span>
+            ))}
+          </span>
+        </span>
+      ) : (
+        <span className="cn-rule-off">Off. Admins switch it on in Settings → Alert rules.</span>
+      )}
+    </Link>
   );
 }

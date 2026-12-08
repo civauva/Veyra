@@ -8,6 +8,22 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+## [0.6.6] - 2026-12-08
+
+Revoked keys can be deleted for good, and the Alerts screen shows its built-in rules as cards.
+
+### Added
+
+- **Delete a revoked key permanently.** On Ingestion keys an Admin can delete a revoked or expired key for good, after
+  a yes or no, so it leaves the list. A key that still works must be revoked first.
+
+### Changed
+
+- **Built-in rules as cards.** On the Alerts screen the list of alerts takes the whole width, its rows marked by
+  level like every list of open alerts. In the Advanced view the built-in rules follow it as cards, the busiest
+  first: how many alerts each raised, and its levels as a bar from fine to critical, each part as wide as the values
+  it spans, with the value where each starts. The Simple view no longer leaves an empty column beside the list.
+
 ## [0.6.5] - 2026-12-08
 
 An Assistant that explains a page from its own figures, failed traces that say what happened, and a map that knows

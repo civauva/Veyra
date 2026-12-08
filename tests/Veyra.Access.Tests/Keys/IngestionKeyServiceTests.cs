@@ -104,6 +104,62 @@ public class IngestionKeyServiceTests(PostgresFixture postgres)
         Assert.False(await Service(database).RevokeAsync(Guid.CreateVersion7(), admin, CancellationToken.None));
     }
 
+    [Fact]
+    public async Task DeleteAsync_RevokedKey_RemovesItForGood()
+    {
+        await using var database = await AccessDatabase.CreateAsync(postgres);
+        var admin = await AccessDatabase.SeedAdminAsync(database);
+        var service = Service(database);
+        var created = await service.CreateAsync("old laptop", null, null, admin, CancellationToken.None);
+        await service.RevokeAsync(created.Key.Id, admin, CancellationToken.None);
+
+        var result = await service.DeleteAsync(created.Key.Id, admin, CancellationToken.None);
+
+        Assert.Equal(IngestionKeyDeletion.Deleted, result);
+        Assert.Empty(await service.ListAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task DeleteAsync_ExpiredKey_RemovesItForGood()
+    {
+        await using var database = await AccessDatabase.CreateAsync(postgres);
+        var admin = await AccessDatabase.SeedAdminAsync(database);
+        var service = Service(database);
+        var expiresAt = _clock.GetUtcNow().AddSeconds(10);
+        var created = await service.CreateAsync("staging test", null, expiresAt, admin, CancellationToken.None);
+        _clock.Advance(TimeSpan.FromSeconds(11));
+
+        var result = await service.DeleteAsync(created.Key.Id, admin, CancellationToken.None);
+
+        Assert.Equal(IngestionKeyDeletion.Deleted, result);
+        Assert.Empty(await service.ListAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task DeleteAsync_ActiveKey_IsRefusedAndKept()
+    {
+        await using var database = await AccessDatabase.CreateAsync(postgres);
+        var admin = await AccessDatabase.SeedAdminAsync(database);
+        var service = Service(database);
+        var created = await service.CreateAsync("api", null, null, admin, CancellationToken.None);
+
+        var result = await service.DeleteAsync(created.Key.Id, admin, CancellationToken.None);
+
+        Assert.Equal(IngestionKeyDeletion.StillActive, result);
+        Assert.Single(await service.ListAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task DeleteAsync_UnknownKey_ReturnsNotFound()
+    {
+        await using var database = await AccessDatabase.CreateAsync(postgres);
+        var admin = await AccessDatabase.SeedAdminAsync(database);
+
+        var result = await Service(database).DeleteAsync(Guid.CreateVersion7(), admin, CancellationToken.None);
+
+        Assert.Equal(IngestionKeyDeletion.NotFound, result);
+    }
+
     private IngestionKeyService Service(NpgsqlDataSource database) =>
         new(new IngestionKeyStore(database), _clock, NullLogger<IngestionKeyService>.Instance);
 
