@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 
 import { api } from "../api/client";
 import type { AdviceSource, AdviceThing } from "../api/types";
+import { useAssistantPage } from "../assistant";
 import { readThingId, thingAddress } from "../things/thingId";
 import { carryTime } from "../time/carryTime";
 import { HelpTip } from "../ui/HelpTip";
@@ -10,6 +11,7 @@ import { PickChip } from "../ui/instruments";
 import { ScreenBar } from "../ui/ScreenBar";
 import { useKeptSimple, useViewMode } from "../ui/ViewToggle";
 import { adviceAddress, adviceKinds, adviceSources, readAdviceFilters, type AdviceFilters } from "./adviceQuery";
+import { adviceAssistant } from "./AdviceScreen.assistant";
 import { AdviceRows } from "./AdviceRows";
 import { countSentence, kindName, shortThingName, sourceName } from "./adviceWords";
 import { useAdvice } from "./useAdvice";
@@ -38,6 +40,7 @@ export function AdviceScreen() {
   const list = view.list;
   const picked = filters.thing ? readThingId(filters.thing) : null;
   const pickedName = picked ? shortThingName(picked.kind, picked.name) : null;
+  useAssistantPage(adviceAssistant, list ?? null, null);
 
   /** Applies a choice: the address changes, and the list is read for it. */
   function change(next: Partial<AdviceFilters>) {
@@ -65,7 +68,7 @@ export function AdviceScreen() {
         }
         view
       />
-      <header className="adv-head">
+      <header className="adv-head" data-assistant-part="state">
         <div>
           <h1>
             Advice
@@ -86,7 +89,7 @@ export function AdviceScreen() {
         </p>
       )}
 
-      <div className="adv-filters" aria-label="Filters" role="group">
+      <div className="adv-filters" aria-label="Filters" role="group" data-assistant-part="filters">
         <div className="adv-seg" role="group" aria-label="Source">
           <button type="button" aria-pressed={filters.sources.length === 0} onClick={() => change({ sources: [] })}>
             All sources
@@ -146,7 +149,7 @@ export function AdviceScreen() {
       </div>
 
       <div className="adv-columns">
-        <section className="adv-card adv-list" aria-labelledby="adv-list-title">
+        <section className="adv-card adv-list" aria-labelledby="adv-list-title" data-assistant-part="list">
           <header>
             <h2 id="adv-list-title">{pickedName ? `Advice for ${pickedName}` : "Recommendations"}</h2>
             <HelpTip label="Recommendations">
@@ -195,7 +198,7 @@ export function AdviceScreen() {
           )}
         </section>
 
-        <section className="adv-card adv-things" aria-labelledby="adv-things-title">
+        <section className="adv-card adv-things" aria-labelledby="adv-things-title" data-assistant-part="things">
           <header>
             <h2 id="adv-things-title">Per thing</h2>
             <HelpTip label="Per thing">

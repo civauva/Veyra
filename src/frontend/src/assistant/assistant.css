@@ -1,7 +1,7 @@
 /*
- * The Assistant (ADR 0070): a side panel beside the page on wide screens, a sheet from the bottom on phones, and the
- * marks it puts on the page. A part is a number in a circle; a figure is its part's number and a letter in a rounded
- * box, so no two marks share a name.
+ * The Assistant (ADR 0070): a side panel beside the page on wide screens, a sheet from the bottom on phones, with a
+ * miniature of the page, its parts each in a colour and number, and the walk through them. On the page it outlines the
+ * part it points at in that colour. A figure is its part's number and a letter in a rounded box.
  */
 
 /* ---- The panel ---- */
@@ -22,20 +22,72 @@
   line-height: 1.45;
 }
 
+/* The header: the Assistant's compass on a tile, and the page it guides through as its title, on a faint band that
+   runs to the panel's edges. It stays at the top while the panel scrolls, so the page it guides through stays named. */
 .as-head {
+  position: sticky;
+  z-index: 2;
+  top: -16px;
+  /* As tall as the look's top bar, measured by the panel, so the two lines under them are one line. */
+  height: var(--as-head-height, auto);
+  flex: none;
+  box-sizing: border-box;
+  margin: -16px -18px 0;
+  padding: 0 12px 0 18px;
+  min-height: 52px;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+  background:
+    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 60%),
+    linear-gradient(180deg, var(--panel-2), var(--panel));
 }
 
-.as-head .as-icon {
-  color: var(--accent);
+.as-head-mark {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: linear-gradient(135deg, var(--accent), #8b5cf6);
+  color: #fff;
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.as-head-mark .as-icon-pin {
+  fill: var(--accent);
+}
+
+.as-head-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.as-head-kicker {
+  font-size: 10px;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
 }
 
 .as-head h2 {
-  flex: 1;
   margin: 0;
-  font-size: 15px;
+  overflow: hidden;
+  font-size: 16px;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.as-icon-pin {
+  fill: var(--panel);
 }
 
 .as-close {
@@ -75,42 +127,6 @@
   color: var(--muted);
 }
 
-.as-question {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.as-question b {
-  font-size: 16px;
-  line-height: 1.3;
-}
-
-.as-question > span:last-child {
-  color: var(--muted);
-}
-
-.as-verdict {
-  display: flex;
-  gap: 10px;
-  padding: 12px;
-  border-radius: 10px;
-  border: 1px solid var(--line);
-  background: var(--panel-2);
-}
-
-.as-verdict.as-ok {
-  background: var(--ok-bg);
-}
-
-.as-verdict.as-warn {
-  background: var(--warning-bg);
-}
-
-.as-verdict.as-bad {
-  background: var(--error-bg);
-}
-
 .as-tone {
   flex: none;
   margin-top: 1px;
@@ -132,42 +148,6 @@
 
 .as-bad > .as-tone {
   fill: var(--error-fg);
-}
-
-.as-show {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 11px 12px;
-  border-radius: 10px;
-  border: 1.5px solid var(--accent);
-  background: var(--panel);
-  color: var(--accent);
-  font: inherit;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.as-show.on {
-  background: var(--accent);
-  color: var(--accent-fg);
-}
-
-.as-show-dots {
-  display: flex;
-  gap: 3px;
-}
-
-.as-show-dots span {
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-.as-show-dots span + span {
-  opacity: 0.55;
 }
 
 .as-button {
@@ -397,81 +377,6 @@
 
 /* ---- The marks on the page ---- */
 
-.as-mark-wrap {
-  position: relative;
-  display: inline-flex;
-  vertical-align: middle;
-}
-
-.as-mark {
-  flex: none;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  display: inline-grid;
-  place-items: center;
-  border: 0;
-  border-radius: 50%;
-  background: var(--accent);
-  color: var(--accent-fg);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.as-mark.open {
-  background: var(--fg);
-  color: var(--panel);
-}
-
-.as-note {
-  position: absolute;
-  top: 32px;
-  left: 0;
-  z-index: 20;
-  width: 320px;
-  max-width: 80vw;
-  box-sizing: border-box;
-  padding: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  border-radius: 12px;
-  border: 1px solid var(--line);
-  background: var(--popover, var(--panel));
-  box-shadow: 0 10px 30px rgb(11 21 37 / 18%);
-  color: var(--fg);
-  font-size: 13px;
-  font-weight: 400;
-  line-height: 1.45;
-  text-align: left;
-  white-space: normal;
-}
-
-.as-note b {
-  font-size: 14px;
-}
-
-.as-note-count {
-  color: var(--muted);
-  font-size: 11px;
-}
-
-.as-note-actions {
-  display: flex;
-  justify-content: flex-end;
-}
-
-.as-part-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-}
-
-/* A small box wherever it sits: a grid or flex item of a tile keeps its own width, and a tile's rules for its spans,
-   such as capitals, stay out; the doubled class outranks them. */
 .as-tag.as-tag {
   flex: none;
   justify-self: start;
@@ -500,10 +405,34 @@
   color: var(--accent-fg);
 }
 
+/* The part or figure the panel points at: a part in its colour with its number in its corner, a figure in the
+   accent. The panel sets the colour and the number on the element while it is lit. */
 .as-lit {
-  outline: 2px dashed var(--accent);
+  outline: 2px solid var(--as-part, var(--accent));
   outline-offset: 4px;
   border-radius: 10px;
+  box-shadow: 0 0 0 8px color-mix(in srgb, var(--as-part, var(--accent)) 14%, transparent);
+  transition: outline-color 0.15s ease;
+}
+
+.as-lit[data-assistant-number]::before {
+  content: attr(data-assistant-number);
+  position: absolute;
+  z-index: 5;
+  top: -14px;
+  left: -14px;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--as-part);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: 0 0 0 2px var(--panel);
+  pointer-events: none;
 }
 
 /* A part without an element of its own, wrapped so the panel can outline it. */
@@ -514,32 +443,291 @@
   min-width: 0;
 }
 
+/* ---- The page in the panel ---- */
+
+.as-intro {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.as-intro p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.as-intro b {
+  margin-top: 4px;
+  font-size: 13.5px;
+}
+
+/* The one line on how the page stands now, tinted by its tone. */
+.as-now {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  font-size: 12.5px;
+}
+
+.as-now > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.as-now.as-ok {
+  background: var(--ok-bg);
+}
+
+.as-now.as-warn {
+  background: var(--warning-bg);
+}
+
+.as-now.as-bad {
+  background: var(--error-bg);
+}
+
+.as-now.as-none {
+  color: var(--muted);
+}
+
+.as-now-start {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px 4px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--fg);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* A part's number in its colour, wherever the panel names it. */
+.as-number {
+  flex: none;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--as-part, var(--accent));
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.as-map-wrap {
+  display: flex;
+  justify-content: center;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+}
+
+.as-map {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.as-map-page {
+  fill: var(--panel);
+  stroke: var(--line);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+
+.as-map-view {
+  fill: color-mix(in srgb, var(--fg) 4%, transparent);
+  stroke: var(--muted);
+  stroke-width: 1px;
+  stroke-dasharray: 3 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.as-map-part {
+  cursor: pointer;
+}
+
+.as-map-part rect {
+  fill: color-mix(in srgb, currentColor 16%, transparent);
+  stroke: currentColor;
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+  transition: fill 0.15s ease;
+}
+
+.as-map-part circle {
+  fill: currentColor;
+}
+
+.as-map-part text {
+  fill: #fff;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.as-map-part:hover rect,
+.as-map-part.lit rect {
+  fill: color-mix(in srgb, currentColor 38%, transparent);
+  stroke-width: 2.5px;
+}
+
+/* ---- The parts ---- */
+
+.as-parts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.as-part {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.as-part:hover,
+.as-part.lit,
+.as-part:focus-visible {
+  background: color-mix(in srgb, var(--as-part) 12%, transparent);
+}
+
+.as-part:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.as-part-badge {
+  position: relative;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--as-part) 16%, transparent);
+  color: var(--as-part);
+}
+
+.as-part-badge .as-number {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  min-width: 16px;
+  height: 16px;
+  font-size: 10px;
+  box-shadow: 0 0 0 2px var(--panel);
+}
+
+.as-part-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.as-part-missing {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+/* ---- The walk-through ---- */
+
+.as-walk-start {
+  align-self: stretch;
+  padding: 9px 12px;
+}
+
+.as-walk {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1.5px solid var(--as-part);
+  background: color-mix(in srgb, var(--as-part) 8%, var(--panel));
+}
+
+.as-walk p {
+  margin: 0;
+}
+
+.as-walk-dots {
+  display: flex;
+  gap: 5px;
+}
+
+.as-walk-dots span {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--as-part);
+  opacity: 0.35;
+  transition: width 0.2s ease;
+}
+
+.as-walk-dots span.on {
+  width: 22px;
+  opacity: 1;
+}
+
+.as-walk-count {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.as-walk-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.as-walk-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.as-walk-actions .as-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* On a phone the sheet would cover the part it walks to: while walking it keeps only the walk card. */
 @media (width < 768px) {
-  .as-note {
-    width: 280px;
+  .as-panel.as-panel[data-walking] > :not(.as-head, .as-walk) {
+    display: none;
   }
 }
 
-/* On a phone the sheet would cover the numbers it puts on the page: while they show, it shrinks to a pill in the
-   corner with the button that hides them and the one that walks through them. */
-@media (width < 768px) {
-  .as-panel.as-panel[data-marks] {
-    padding: 0;
-    border: 0;
-    border-radius: 12px;
-    background: none;
-    overflow: visible;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 8px;
-  }
-
-  .as-panel.as-panel[data-marks] > .as-walk {
-    align-self: flex-end;
-  }
-
-  .as-panel.as-panel[data-marks] > :not(.as-show, .as-walk) {
-    display: none;
-  }
+.as-button-top.on .as-icon-pin {
+  fill: var(--accent);
 }

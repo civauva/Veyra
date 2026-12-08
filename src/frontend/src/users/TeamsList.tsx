@@ -53,7 +53,7 @@ export function TeamsList({ teams, people, systems, admin, mayReadAudit, mayOpen
   return (
     <div className="acc-teams-layout">
       <div className="acc-teams-main">
-        <section className="acc-card acc-table-card" aria-label="Teams">
+        <section className="acc-card acc-table-card" aria-label="Teams" data-assistant-part="teams">
           <table className="acc-teams">
             <thead>
               <tr>

@@ -3,14 +3,17 @@ import { Link, useSearchParams } from "react-router";
 import { rulePath } from "../alerts/rulePath";
 import { containerPath } from "../alerts/ruleWords";
 import { api } from "../api/client";
+import { useAssistantPage } from "../assistant";
 import type { HostRow, ResourceQuery } from "../api/types";
 import { useShell } from "../app/shellContext";
 import { useIsAdmin } from "../session/useIsAdmin";
 import { formatRatio } from "../home/homeFormat";
 import { seenWords } from "./resourceFormat";
 import { HealthPill, ResourceScreen, Share, type ResourceColumn, type ResourceFilter } from "./ResourceScreen";
+import { ThingName } from "../things/ThingName";
 import { listQuery } from "./listQuery";
 import { useResourcePages } from "./useResourcePages";
+import { containersAssistant, hostsAssistant } from "./HostsScreen.assistant";
 import { explorePath } from "../explore/exploreAddress";
 
 const filters: ResourceFilter[] = [
@@ -55,7 +58,17 @@ const filters: ResourceFilter[] = [
 /** The columns, with the time the list was drawn for Last seen. */
 function columnsAt(now: number): ResourceColumn<HostRow>[] {
   return [
-    { title: "Name", cell: (row) => row.name },
+    {
+      title: "Name",
+      cell: (row) =>
+        row.kind === "container" ? (
+          <ThingName kind="container" name={`${row.parent}/${row.name}`}>
+            {row.name}
+          </ThingName>
+        ) : (
+          <ThingName kind="host" name={row.name} />
+        ),
+    },
     {
       title: "Kind",
       wide: true,
@@ -162,6 +175,9 @@ export function HostsScreen({ kind }: HostsScreenProps = {}) {
   const admin = useIsAdmin();
   const header = list.header;
   const silent = header ? header.known - header.online : 0;
+
+  // The menu lists hosts and containers apart (ADR 0058); each list has its own entry.
+  useAssistantPage(kind === "container" ? containersAssistant : hostsAssistant, header, null);
   const [now] = [Date.parse(time?.window().to ?? new Date(0).toISOString())];
 
   return (

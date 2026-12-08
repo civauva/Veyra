@@ -41,7 +41,7 @@ import { ThingAdvice } from "../../../advice/ThingAdvice";
 import { alertState } from "../../../things/heroState";
 import { ThingHero, type HeroFact } from "../../../things/ThingHero";
 import { useThingSummary } from "../../../things/useThingSummary";
-import { AssistantMark, AssistantPartHead, useAssistantPage } from "../../../assistant";
+import { useAssistantPage } from "../../../assistant";
 import { sqlServerAssistant } from "./ConsoleDatabase.assistant";
 
 /**
@@ -163,19 +163,19 @@ function SqlServerScreen() {
           <ThingHero
             kind="database"
             name={server}
-            mark={<AssistantMark part="state" />}
             state={alertState(alerts, server)}
             pin={`database::${engine} ${server}`}
             line={summary && <ThingLine summary={summary} pathOf={pathOf} />}
             facts={overview.data ? machineFacts(overview.data.machine) : []}
-            actions={[{ label: "Monitoring settings", icon: "settings", to: "/settings?section=Databases" }]}
+            actions={[
+              { label: "Monitoring settings", icon: "settings", to: "/settings?section=Databases", inEdit: true },
+            ]}
           />
         </div>
 
         <WatchMachine state={machine} />
 
         <div data-assistant-part="areas" className="as-part-frame">
-          <AssistantPartHead part="areas" />
           <AreaStrip
             areas={shown.map((one) => ({ id: one.id === "overview" ? "now" : one.id, label: one.label }))}
             open={tab === "overview" ? "now" : tab}

@@ -1,22 +1,45 @@
 import type { AlertLimit } from "../api/types";
 
 /*
- * What the Assistant knows of one page (ADR 0070): the question it answers, its parts in reading order, its figures,
- * and how to read them against the limits in force. Each page's entry sits beside its screen as
- * `<screen>.assistant.ts`, so a change to the page and to its explanation are one review.
+ * What the Assistant knows of one page (ADR 0070): what the page is for, its parts in reading order with what each
+ * shows and what clicking in it opens, and, where the page holds figures, one line on how it stands right now. Each
+ * page's entry sits beside its screen as `<screen>.assistant.ts`, so a change to the page and to its explanation are
+ * one review. The page itself shows the figures; the Assistant guides through it, and figures come second.
  */
 
 /** How a reading stands: fine, needs care soon, act now, or not judged. */
 export type Tone = "ok" | "warn" | "bad" | "none";
 
-/** One part of a page, marked on the screen by an `AssistantMark` or `AssistantPartHead` with the same ID. */
+/** The pictures a part can wear in the panel's list, by what the part is. */
+export type PartIcon =
+  | "state"
+  | "figures"
+  | "chart"
+  | "list"
+  | "table"
+  | "map"
+  | "filter"
+  | "search"
+  | "time"
+  | "alert"
+  | "settings"
+  | "people"
+  | "key"
+  | "link"
+  | "text"
+  | "action"
+  | "heat";
+
+/** One part of a page, marked on the screen by an element whose `data-assistant-part` is its ID. */
 export interface AssistantPartSpec {
   /** The part's ID, unique on the page. */
   id: string;
-  /** Its heading in the notes and the walk-through. */
+  /** Its name in the list and the walk-through. */
   title: string;
-  /** What the part is for, in one sentence, before any figure is read. */
+  /** What the part shows and what clicking in it opens, in one or two short sentences. */
   says: string;
+  /** Its picture in the list. */
+  icon: PartIcon;
   /** Whether only Advanced shows the part. */
   advanced?: boolean;
 }
@@ -45,12 +68,14 @@ export interface FigureReading {
 
 /** What the page says now, read from its own figures. */
 export interface PageReading {
-  /** The verdict: one bold headline and a sentence naming the worst thing in plain words. */
+  /** The one line on how the page stands now: a bold headline and a short sentence naming the worst thing. */
   verdict: { headline: string; text: string; tone: Tone };
-  /** What each part says now, by part ID; a part left out says its general sentence. */
-  parts: Record<string, string>;
+  /** The part to look at first now, such as the open alerts when some are critical; none when all is fine. */
+  start?: string;
+  /** What each part says now, by part ID, in the walk-through; a part left out says its general sentence. */
+  parts?: Record<string, string>;
   /** Each figure's reading, by figure ID; a figure left out has not been read yet. */
-  figures: Record<string, FigureReading>;
+  figures?: Record<string, FigureReading>;
 }
 
 /** Where a page's figures come from and the words it uses, for "More about this page". */
@@ -71,18 +96,50 @@ export interface AssistantMore {
 export interface AssistantEntry<D> {
   /** The route the entry explains, by its ID in the route registry (ADR 0021); a test checks it is one. */
   route: string;
-  /** The question the page answers, about this thing. */
+  /** The page's name, as the menu words it, such as "Alerts". */
+  name: string;
+  /** What the page is for, in one sentence. */
+  purpose: string;
+  /** The question the page answers about its thing, once the data is read; a page about no one thing leaves it out. */
+  question?: (data: D) => string;
+  /** What the thing is to the person, in one line, once the data is read; a page about no one thing leaves it out. */
+  about?: (data: D) => string;
+  /** The parts, in reading order. */
+  parts: AssistantPartSpec[];
+  /** The figures the page marks, in reading order; a page with none marked leaves them out. */
+  figures?: AssistantFigureSpec[];
+  /**
+   * Reads the data against the limits, for the "Right now" line. Pure: it does not fetch. A page with no figures to
+   * judge leaves it out.
+   */
+  read?: (data: D, limits: Limits) => PageReading;
+  /** Where the figures come from, the words, and the guide. */
+  more: AssistantMore;
+}
+
+/** What a page that reads its figures says now: every part's words and every figure's reading. */
+export interface FullReading extends PageReading {
+  /** What each part says now, by part ID; a part left out says its general sentence. */
+  parts: Record<string, string>;
+  /** Each figure's reading, by figure ID; a figure left out has not been read yet. */
+  figures: Record<string, FigureReading>;
+}
+
+/**
+ * The entry of a page about one thing whose figures the Assistant reads: the question and the line about the thing,
+ * the figures, and their reading are all there.
+ *
+ * @typeParam D - The data the screen already holds.
+ */
+export interface ReadingEntry<D> extends AssistantEntry<D> {
+  /** The question the page answers about its thing. */
   question: (data: D) => string;
   /** What the thing is to the person, in one line. */
   about: (data: D) => string;
-  /** The parts, in reading order. */
-  parts: AssistantPartSpec[];
-  /** The figures, in reading order. */
+  /** The figures the page marks, in reading order. */
   figures: AssistantFigureSpec[];
   /** Reads the data against the limits. Pure: it does not fetch. */
-  read: (data: D, limits: Limits) => PageReading;
-  /** Where the figures come from, the words, and the guide. */
-  more: AssistantMore;
+  read: (data: D, limits: Limits) => FullReading;
 }
 
 /** The limits of the rules that watch a thing, by rule; empty until they are read. */
@@ -186,12 +243,26 @@ export interface Shown {
  */
 export function shown(entry: AssistantEntry<unknown>, advanced: boolean): Shown {
   const parts = entry.parts.filter((part) => advanced || !part.advanced);
-  const figures = entry.figures.filter(
+  const figures = (entry.figures ?? []).filter(
     (figure) => (advanced || !figure.advanced) && parts.some((part) => part.id === figure.part),
   );
 
   return { parts, figures, tags: figureTags(parts, figures) };
 }
+
+/**
+ * The colour of a part by its number on screen, from one fixed set chosen to stand apart from the colours of fine,
+ * warning, and critical, so a part's colour never reads as a state. The set repeats past its end.
+ *
+ * @param index - The part's index among those shown, from 0.
+ * @returns The colour, as a CSS value.
+ */
+export function partColour(index: number): string {
+  return partColours[index % partColours.length] ?? "var(--accent)";
+}
+
+/** The parts' colours: blue, violet, teal, pink, indigo, cyan, fuchsia, sky. */
+const partColours = ["#3b82f6", "#8b5cf6", "#14b8a6", "#ec4899", "#6366f1", "#06b6d4", "#d946ef", "#0ea5e9"];
 
 /** No limits read yet: readings that need one say so instead of judging. */
 export const emptyLimits = new Limits();

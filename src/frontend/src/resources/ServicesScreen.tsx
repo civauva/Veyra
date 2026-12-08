@@ -1,6 +1,7 @@
 import { Link, useSearchParams } from "react-router";
 
 import { api } from "../api/client";
+import { useAssistantPage } from "../assistant";
 import type { ServiceRow } from "../api/types";
 import { useShell } from "../app/shellContext";
 import { useIsAdmin } from "../session/useIsAdmin";
@@ -8,11 +9,13 @@ import { formatRatio } from "../home/homeFormat";
 import { formatSeconds } from "../metrics/metricFormat";
 import { changeTone, changeWords, shortCount } from "./resourceFormat";
 import { HealthPill, ResourceScreen, type ResourceColumn, type ResourceFilter } from "./ResourceScreen";
+import { ThingName } from "../things/ThingName";
 import { listQuery } from "./listQuery";
 import { MiniLine } from "./MiniLine";
 import { carryTime } from "../time/carryTime";
 import { explorePath, exploreWith } from "../explore/exploreAddress";
 import { useResourcePages } from "./useResourcePages";
+import { servicesAssistant } from "./ServicesScreen.assistant";
 
 const filters: ResourceFilter[] = [
   {
@@ -55,7 +58,7 @@ function servicePath(row: ServiceRow, params: URLSearchParams): string {
  */
 function columnsOf(params: URLSearchParams): ResourceColumn<ServiceRow>[] {
   return [
-    { title: "Service", cell: (row) => row.name },
+    { title: "Service", cell: (row) => <ThingName kind="service" name={row.name} /> },
     { title: "Health", cell: (row) => <HealthPill health={row.health} silent={row.silent} name={row.name} /> },
     { title: "Req / min", numeric: true, cell: (row) => shortCount(row.requestsPerMinute) },
     { title: "p95", numeric: true, cell: (row) => formatSeconds(row.p95Seconds) },
@@ -123,6 +126,8 @@ export function ServicesScreen() {
   const admin = useIsAdmin();
   const header = list.header;
   const troubled = header ? header.critical + header.warning : 0;
+
+  useAssistantPage(servicesAssistant, header, null);
 
   return (
     <ResourceScreen

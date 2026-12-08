@@ -43,7 +43,7 @@ export function TeamAreas({ draft, saved, readOnly, onLevel, onSimpleOnly }: Tea
   const { open, edit } = areaCounts(draft.areas);
 
   return (
-    <section className="acc-card acc-areas" aria-labelledby={titleId}>
+    <section className="acc-card acc-areas" aria-labelledby={titleId} data-assistant-part="areas">
       <header className="acc-card-head">
         <h2 id={titleId}>
           Areas{" "}

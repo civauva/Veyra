@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useSearchParams } from "react-router";
 
 import type { CheckState, UptimeCheck } from "../api/types";
+import { useAssistantPage } from "../assistant";
 import { useTimeInBar } from "../app/shellContext";
 import { rangeOf, withRange } from "../metrics/metricRange";
 import { RangePicker } from "../metrics/RangePicker";
@@ -13,6 +14,7 @@ import { DataTable, type TableColumn } from "../ui/instruments";
 import { ScreenBar } from "../ui/ScreenBar";
 import { useViewMode } from "../ui/ViewToggle";
 import { CheckEditor } from "./CheckEditor";
+import { uptimeAssistant } from "./UptimeScreen.assistant";
 import {
   certificateWords,
   checkPath,
@@ -63,6 +65,7 @@ export function UptimeScreen() {
   const all = list ? list.up + list.down + list.waiting + list.paused : 0;
   const [only] = list !== null && !filtered && !adding && all === 1 && list.checks.length === 1 ? list.checks : [];
   useOpenOnlyItem(only ? carryTime(checkPath(only.id), params) : null);
+  useAssistantPage(uptimeAssistant, list, null);
 
   /** Closes the editor, and forgets the address's ask to add one so a reload does not open it again. */
   function closeEditor() {
@@ -91,7 +94,7 @@ export function UptimeScreen() {
           />
         )}
       </ScreenBar>
-      <header className="up-head">
+      <header className="up-head" data-assistant-part="state">
         <div>
           <h1>Uptime checks</h1>
           <p className="up-lead">
@@ -108,7 +111,7 @@ export function UptimeScreen() {
         )}
       </header>
 
-      <section className="up-figures" aria-label="Figures">
+      <section className="up-figures" aria-label="Figures" data-assistant-part="figures">
         {figures.map(({ state, help }) => (
           <article key={state} className={`up-figure ${stateTones[state]}`}>
             <header>
@@ -127,7 +130,7 @@ export function UptimeScreen() {
         ))}
       </section>
 
-      <div className="up-filters">
+      <div className="up-filters" data-assistant-part="filters">
         <input
           type="search"
           className="up-find"
@@ -156,7 +159,7 @@ export function UptimeScreen() {
         </p>
       )}
 
-      <section className="up-list" aria-label="Checks">
+      <section className="up-list" aria-label="Checks" data-assistant-part="list">
         <header>
           <h2>Checks</h2>
           <HelpTip label="Checks">

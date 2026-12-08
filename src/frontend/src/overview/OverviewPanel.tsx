@@ -1,7 +1,6 @@
 import { type ReactNode, type RefObject, useRef } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 
-import { AssistantMark } from "../assistant";
 import { carryTime } from "../time/carryTime";
 import { HelpTip } from "../ui/HelpTip";
 import { useHashPulse } from "../ui/useHashPulse";
@@ -84,7 +83,6 @@ export function OverviewPanel({
       }
     >
       <header>
-        {part && <AssistantMark part={part} />}
         <h2 id={id}>
           {to ? (
             <Link className="ov-panel-link" to={carryTime(to, params)}>

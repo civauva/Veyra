@@ -25,6 +25,8 @@ import { ThingAdvice } from "../../../advice/ThingAdvice";
 import { RunDots } from "../../../jobs/RunDots";
 import { DataTable, type TableColumn } from "../../../ui/instruments";
 import { useHashPulse } from "../../../ui/useHashPulse";
+import { useAssistantPage } from "../../../assistant";
+import { jobAssistant } from "./ConsoleJob.assistant";
 
 /**
  * Console's job (VEY-69 reference screenshots 5 and 7, ADR 0027), as a thing's page (ADR 0058): its row, with its last
@@ -45,6 +47,9 @@ export function ConsoleJob() {
   const summary = useThingSummary("job", id, details?.job.environment ?? null, status.snapshot?.counts);
   const base = `/jobs/${encodeURIComponent(id)}`;
   const pathOf = (each: string) => (each === "now" ? base : `${base}/${each}`);
+
+  // The thing is named as its pin names it, once the job and its environment are read.
+  useAssistantPage(jobAssistant, details ?? null, details ? `job:${details.job.environment ?? ""}:${id}` : null);
 
   if (notFound) {
     return (
@@ -83,8 +88,12 @@ export function ConsoleJob() {
         ]}
         view
       />
-      <JobHero job={job} id={id} summary={summary} pathOf={pathOf} logs={windowLogs} />
-      <AreaStrip areas={jobAreas} open={area.id} summary={summary} pathOf={pathOf} />
+      <div data-assistant-part="state" className="as-part-frame">
+        <JobHero job={job} id={id} summary={summary} pathOf={pathOf} logs={windowLogs} />
+      </div>
+      <div data-assistant-part="areas" className="as-part-frame">
+        <AreaStrip areas={jobAreas} open={area.id} summary={summary} pathOf={pathOf} />
+      </div>
       {error && (
         <p className="cn-error" role="alert">
           Could not refresh: {error}
@@ -94,7 +103,7 @@ export function ConsoleJob() {
       {area.id === "now" && (
         <>
           <JobAlerts job={job} />
-          <section className="sq-figures jb-figures" aria-label="Figures">
+          <section className="sq-figures jb-figures" aria-label="Figures" data-assistant-part="figures">
             <SqlFigure
               label="Runs"
               value={figures.runs.toLocaleString("en")}
@@ -137,7 +146,7 @@ export function ConsoleJob() {
             />
           </section>
 
-          <section className="cn-card" aria-labelledby="jb-durations">
+          <section className="cn-card" aria-labelledby="jb-durations" data-assistant-part="durations">
             <header>
               <h2 id="jb-durations">Run durations</h2>
               <HelpTip label="Run durations">
@@ -238,7 +247,7 @@ interface RunsProps {
 /** The runs of the time range, newest first as the server sent them; a row picks its run, and the chosen one is marked. */
 function Runs({ details, chosen, runHref, advanced }: RunsProps) {
   return (
-    <section className="cn-card" aria-labelledby="jb-runs">
+    <section className="cn-card" aria-labelledby="jb-runs" data-assistant-part="runs">
       <header>
         <h2 id="jb-runs">Runs</h2>
         <HelpTip label="Runs">
@@ -274,7 +283,7 @@ function RunPanel({ job, run }: { job: JobListItem; run: JobRun | null }) {
 
   if (!run) {
     return (
-      <section className="cn-card" id="jb-run" aria-labelledby="jb-run-title">
+      <section className="cn-card" id="jb-run" aria-labelledby="jb-run-title" data-assistant-part="run">
         <header>
           <h2 id="jb-run-title">Run</h2>
         </header>
@@ -290,7 +299,14 @@ function RunPanel({ job, run }: { job: JobListItem; run: JobRun | null }) {
   const longest = Math.max(1e-9, run.durationSeconds ?? 0, ...run.steps.map((step) => step.durationSeconds ?? 0));
 
   return (
-    <section className="cn-card" id="jb-run" ref={panel} tabIndex={-1} aria-labelledby="jb-run-title">
+    <section
+      className="cn-card"
+      id="jb-run"
+      ref={panel}
+      tabIndex={-1}
+      aria-labelledby="jb-run-title"
+      data-assistant-part="run"
+    >
       <header>
         <h2 id="jb-run-title">Run {formatClockTime(run.startedAt)}</h2>
         <HelpTip label="Run">

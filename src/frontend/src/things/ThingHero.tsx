@@ -1,10 +1,14 @@
-import type { ReactNode } from "react";
-import { Link } from "react-router";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Link, useSearchParams } from "react-router";
 
 import { BlockArt, type BlockArtKind, type BlockArtTone } from "../ui/BlockArt";
 import { FactIcon, type FactIconName } from "./FactIcon";
 import { FollowButton } from "./FollowButton";
+import { useIsAdmin } from "../session/useIsAdmin";
+import { ThingEditSheet, type EditableThing, type EditTab } from "./ThingEditSheet";
+import { readThingId } from "./thingId";
 import { PinButton } from "./ThingParts";
+import { takesDisplayName, useDisplayNames } from "./useDisplayNames";
 import "./thingHero.css";
 
 /** How a thing stands, as its header's pill says it: fine, a warning, critical, running or waiting, or paused. */
@@ -44,13 +48,15 @@ export interface HeroAction {
   primary?: boolean;
   /** Whether only Advanced shows it. */
   advanced?: boolean;
+  /** Whether the Edit sheet leads to it too, so an Admin, who has Edit, is not shown it twice (ADR 0072). */
+  inEdit?: boolean;
 }
 
 /** Props for {@link ThingHero}. */
 interface ThingHeroProps {
   /** What the picture shows. */
   kind: BlockArtKind;
-  /** The thing's name. */
+  /** The thing's name, as telemetry names it; a display name given to it heads the page instead (ADR 0072). */
   name: ReactNode;
   /** The pill beside the name; null until it is known. */
   state: HeroState | null;
@@ -64,8 +70,6 @@ interface ThingHeroProps {
   actions?: HeroAction[];
   /** More lines after the facts, such as what an uptime check watches. */
   children?: ReactNode;
-  /** A mark before the name, such as the Assistant's number for the part (ADR 0070); shown only when given. */
-  mark?: ReactNode;
 }
 
 /**
@@ -73,10 +77,79 @@ interface ThingHeroProps {
  * behind it, its name with one state pill, the line saying what needs the person, its facts with pictures, and on the
  * right the pin, Follow for the kinds a person can follow (ADR 0065), and the kind's own actions. Every kind wears it, in every look, so a thing reads the same wherever it
  * is opened. On a phone the actions wrap under the card.
+ *
+ * A thing with a display name is headed by it, with its name in telemetry under it (ADR 0072). An Admin edits the
+ * thing from here: the pencil beside the name gives it a display name in place, and Edit (or the key E) opens the sheet
+ * with its definitions over the page, kept in the address as `?edit=`.
  */
-export function ThingHero({ kind, name, state, pin, line, facts, actions = [], children, mark }: ThingHeroProps) {
+export function ThingHero({ kind, name, state, pin, line, facts, actions = [], children }: ThingHeroProps) {
   const tone: BlockArtTone = state?.tone === "warn" || state?.tone === "bad" ? state.tone : "ok";
   const shown = facts.filter((fact) => fact.text !== null && fact.text !== undefined && fact.text !== false);
+  const ref = readThingId(pin);
+  const editable: EditableThing | null = ref && takesDisplayName(ref.kind) ? { ...ref, kind: ref.kind } : null;
+  const names = useDisplayNames();
+  const displayName = editable ? names.nameOf(editable.kind, editable.name) : null;
+  const mayEdit = useIsAdmin() && editable !== null;
+  const [search, setSearch] = useSearchParams();
+  const editTab = mayEdit ? (search.get("edit") as EditTab | null) : null;
+  const [renaming, setRenaming] = useState(false);
+  const editButton = useRef<HTMLButtonElement>(null);
+
+  const openEdit = useCallback(
+    (tab: EditTab) =>
+      setSearch(
+        (current) => {
+          const next = new URLSearchParams(current);
+          next.set("edit", tab);
+
+          return next;
+        },
+        // Changing the tab of an open sheet replaces its entry, so Back closes the sheet rather than stepping tabs.
+        { replace: search.has("edit") },
+      ),
+    [search, setSearch],
+  );
+
+  const closeEdit = useCallback(() => {
+    setSearch(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.delete("edit");
+
+        return next;
+      },
+      { replace: true },
+    );
+    editButton.current?.focus();
+  }, [setSearch]);
+
+  // E opens the sheet, unless the person is typing or another dialog is open.
+  useEffect(() => {
+    if (!mayEdit || editTab !== null) {
+      return;
+    }
+
+    function onKey(event: KeyboardEvent) {
+      const target = event.target as HTMLElement | null;
+
+      if (
+        event.key.toLowerCase() !== "e" ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        target?.closest("input, textarea, select, [contenteditable='true'], [role=dialog]")
+      ) {
+        return;
+      }
+
+      event.preventDefault();
+      openEdit("name");
+    }
+
+    window.addEventListener("keydown", onKey);
+
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mayEdit, editTab, openEdit]);
 
   return (
     <div className={`thing-hero ${tone}`}>
@@ -84,10 +157,30 @@ export function ThingHero({ kind, name, state, pin, line, facts, actions = [], c
       <div className="thing-hero-text">
         {/* The pill stands beside the heading, not in it, so the heading names the thing alone. */}
         <div className="thing-hero-title">
-          {mark}
-          <h1>{name}</h1>
+          {renaming && editable ? (
+            <RenameInPlace thing={editable} current={displayName} onDone={() => setRenaming(false)} />
+          ) : (
+            <h1>{displayName ?? name}</h1>
+          )}
           {state && <StatePill state={state} />}
+          {mayEdit && !renaming && (
+            <button
+              type="button"
+              className="thing-hero-pencil"
+              aria-label={displayName ? "Change its display name" : "Give it a display name"}
+              title={displayName ? "Change its display name" : "Give it a display name"}
+              onClick={() => setRenaming(true)}
+            >
+              <FactIcon name="edit" size={13} />
+            </button>
+          )}
         </div>
+        {displayName && (
+          <span className="thing-hero-identity" title="Its name in telemetry">
+            <FactIcon name="tag" size={12} />
+            {name}
+          </span>
+        )}
         {line}
         {shown.length > 0 && (
           <ul className="thing-hero-facts" aria-label="Facts">
@@ -104,11 +197,91 @@ export function ThingHero({ kind, name, state, pin, line, facts, actions = [], c
       <div className="thing-hero-actions" role="group" aria-label="Actions">
         <PinButton id={pin} />
         <FollowButton id={pin} />
-        {actions.map((action) => (
-          <Action key={action.label} action={action} />
-        ))}
+        {actions
+          .filter((action) => !(mayEdit && action.inEdit))
+          .map((action) => (
+            <Action key={action.label} action={action} />
+          ))}
+        {mayEdit && (
+          <button
+            ref={editButton}
+            type="button"
+            className="thing-hero-action thing-hero-edit"
+            aria-keyshortcuts="E"
+            title="Edit its name and definitions (E)"
+            onClick={() => openEdit("name")}
+          >
+            <FactIcon name="edit" size={14} />
+            Edit
+          </button>
+        )}
       </div>
+      {editable && editTab !== null && (
+        <ThingEditSheet thing={editable} tab={editTab} onTab={openEdit} onClose={closeEdit} />
+      )}
     </div>
+  );
+}
+
+/** Props for {@link RenameInPlace}. */
+interface RenameInPlaceProps {
+  /** The thing. */
+  thing: EditableThing;
+  /** Its display name now, or null. */
+  current: string | null;
+  /** Ends the renaming. */
+  onDone: () => void;
+}
+
+/** The name as a field: Enter keeps it, Escape leaves it as it was. Blank takes the display name away. */
+function RenameInPlace({ thing, current, onDone }: RenameInPlaceProps) {
+  const names = useDisplayNames();
+  const [value, setValue] = useState(current ?? "");
+  const [error, setError] = useState<string | null>(null);
+
+  async function keep() {
+    if (value.trim() === (current ?? "")) {
+      onDone();
+
+      return;
+    }
+
+    try {
+      await names.setName(thing.kind, thing.name, value.trim() || null);
+      onDone();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : String(failure));
+    }
+  }
+
+  return (
+    <span className="thing-hero-rename">
+      <input
+        // The person asked for the field by clicking the pencil, so it takes the focus.
+        autoFocus
+        aria-label="Display name"
+        value={value}
+        maxLength={100}
+        placeholder={thing.name}
+        onChange={(event) => setValue(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            void keep();
+          } else if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            onDone();
+          }
+        }}
+        onBlur={onDone}
+      />
+      {error && (
+        <span className="thing-hero-rename-error" role="alert">
+          {error}
+        </span>
+      )}
+    </span>
   );
 }
 

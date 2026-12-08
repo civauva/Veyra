@@ -1,7 +1,6 @@
 import { Link, useSearchParams } from "react-router";
 import { usePageParams } from "../../../ui/embedded";
 
-import { AssistantMark, AssistantPartHead } from "../../../assistant";
 import { alertTitle } from "../../../alerts/ruleWords";
 import { levelTone } from "../../../alerts/alertLevels";
 import type { AlertListItem, BackupType, ServerArea, ServerBackups, ServerOverview } from "../../../api/types";
@@ -95,7 +94,6 @@ export function SqlOverviewTab({ overview, backups, alerts }: SqlOverviewTabProp
 
   return (
     <>
-      <AssistantPartHead part="figures" />
       <section className="sq-figures" aria-label="Figures" data-assistant-part="figures">
         <SqlFigure
           assistant="cpu"
@@ -199,7 +197,6 @@ export function SqlOverviewTab({ overview, backups, alerts }: SqlOverviewTabProp
       <div className="sq-row sq-row-main">
         <section data-panel className="cn-card" aria-labelledby="sq-performance" data-assistant-part="performance">
           <header>
-            <AssistantMark part="performance" />
             <CardTitle id="sq-performance" icon="activity" title="Performance" subtitle="CPU, memory & waits" />
             <HelpTip label="Instance performance">
               SQL Server&apos;s share of the CPU and of the machine&apos;s memory over the range, and the time sessions

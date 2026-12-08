@@ -3,6 +3,7 @@ import { useId, type FocusEvent, type KeyboardEvent, type PointerEvent, type Rea
 import type { City, CityBuilding, CityDistrict, CityPoint, CityStreet, TopologyNode } from "../api/types";
 import { cityBounds, floorHeight, pointsOf, project, tileHeight, tileWidth, up, type Badge, type Point } from "./iso";
 import { severityWord } from "../home/homeFormat";
+import { useBlockName } from "../things/ThingName";
 import "./cityMap.css";
 
 /** What the pointer or the keyboard is on: a building, and where on the screen to say its values. */
@@ -74,6 +75,7 @@ export function CityMap({
   onSelectGroup,
 }: CityMapProps) {
   const id = useId().replaceAll(":", "");
+  const blockName = useBlockName();
   const bounds = cityBounds(city);
   const nodes = new Map(city.model.nodes.map((node) => [node.id, node]));
   const focus = city.model.focus;
@@ -192,7 +194,7 @@ export function CityMap({
             )}
             {(building.district === "outside" || building.kind === "check" || selected === building.nodeId) && (
               <text className="cm-name" x={drawn.base.x} y={drawn.base.y + 26} textAnchor="middle">
-                {building.name}
+                {blockName(building.nodeId, building.name)}
               </text>
             )}
           </g>

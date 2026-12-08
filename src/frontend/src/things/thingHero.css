@@ -168,6 +168,74 @@ a.thing-hero-state:hover {
   outline-offset: 2px;
 }
 
+/* An Admin's Edit (ADR 0072): tinted with the accent, so it reads as the way in without taking the main action's fill. */
+.thing-hero-edit {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel));
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* The pencil beside the name gives the thing a display name in place. */
+.thing-hero-pencil {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.thing-hero-pencil:hover {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.thing-hero-pencil:focus-visible,
+.thing-hero-rename input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Under a display name, the name telemetry files the thing under. */
+.thing-hero-identity {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  color: var(--faint);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.thing-hero-rename {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: min(360px, 100%);
+}
+
+.thing-hero-rename input {
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--accent);
+  border-radius: 9px;
+  background: var(--input);
+  color: var(--fg);
+  font: inherit;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.thing-hero-rename-error {
+  color: var(--error-fg);
+  font-size: 12px;
+}
+
 /* Beside the picture and the actions a tablet has room for one column of facts. */
 @media (max-width: 1023px) {
   .thing-hero-facts {

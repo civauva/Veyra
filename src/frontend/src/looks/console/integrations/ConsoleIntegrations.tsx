@@ -1,5 +1,6 @@
 import { Link, useSearchParams } from "react-router";
 
+import { useAssistantPage } from "../../../assistant";
 import type { IntegrationItem } from "../../../api/types";
 import { carryTime } from "../../../time/carryTime";
 import {
@@ -16,6 +17,7 @@ import { serverStateWords } from "../../../settings/monitoringFormat";
 import { HelpTip } from "../../../ui/HelpTip";
 import { ScreenBar } from "../../../ui/ScreenBar";
 import { ConsoleIcon } from "../ConsoleIcon";
+import { integrationsAssistant } from "./ConsoleIntegrations.assistant";
 import "./consoleIntegrations.css";
 
 /**
@@ -28,10 +30,12 @@ export function ConsoleIntegrations() {
   const [params] = useSearchParams();
   const { mayChange } = useAdminOnly();
 
+  useAssistantPage(integrationsAssistant, list ?? null, null);
+
   return (
     <main className="cn-screen ig">
       <ScreenBar trail={[{ label: "Integrations" }]} />
-      <div className="cn-head">
+      <div className="cn-head" data-assistant-part="state">
         <span className="ig-icon" aria-hidden="true">
           <ConsoleIcon name="integrations" size={22} />
         </span>
@@ -58,7 +62,7 @@ export function ConsoleIntegrations() {
         </p>
       )}
 
-      <section className="cn-card" aria-labelledby="ig-list">
+      <section className="cn-card" aria-labelledby="ig-list" data-assistant-part="list">
         <header>
           <ConsoleIcon name="database" size={15} />
           <h2 id="ig-list">SQL Servers</h2>

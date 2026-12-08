@@ -1,5 +1,5 @@
 import type { AlertListItem, ServiceMetrics } from "../api/types";
-import { judge, type AssistantEntry, type FigureReading, type Limits } from "../assistant/entry";
+import { judge, type ReadingEntry, type FigureReading, type Limits } from "../assistant/entry";
 import { adviceCount, stateSays, verdictOf, worstFirst } from "./assistantReadings";
 import { formatAmount, formatRate, formatSeconds, formatShare } from "./metricFormat";
 
@@ -101,8 +101,10 @@ function readFigures(metrics: ServiceMetrics, limits: Limits): Record<string, Fi
  * The Assistant's entry for a service (ADR 0070): does it answer well. The verdict names the worst open alert first,
  * then the worst figure; latency and errors are read against their rules' limits.
  */
-export const serviceAssistant: AssistantEntry<ServicePage> = {
+export const serviceAssistant: ReadingEntry<ServicePage> = {
   route: "service",
+  name: "Service",
+  purpose: "How one service answers: its requests, speed, and failures, and what needs you about it.",
   question: ({ service }) => `Is ${service} answering well?`,
   about: ({ metrics }) => {
     const { card, instanceNames } = metrics;
@@ -116,21 +118,27 @@ export const serviceAssistant: AssistantEntry<ServicePage> = {
   parts: [
     {
       id: "state",
+      icon: "state",
       title: "Its state, and what needs you",
-      says: "The pill says how the service is; the line under its name says what needs you, if anything.",
+      says:
+        "The pill says how the service is; the line under its name says what needs you, if anything. A display name " +
+        "an Admin gave it heads the page, with its name in telemetry under it; Admins edit both from Edit (key E).",
     },
     {
       id: "areas",
+      icon: "list",
       title: "Its areas",
       says: "Each area of the service, lit by its own alerts. Open one to see its details.",
     },
     {
       id: "figures",
+      icon: "figures",
       title: "Key figures",
       says: "How many requests it answers, how fast, and how many fail. Each opens the routes behind it.",
     },
     {
       id: "charts",
+      icon: "chart",
       title: "Latency and requests over the range",
       says: "How long requests took and how they were answered over the range. A moment opens the routes in it.",
       advanced: true,
@@ -167,6 +175,7 @@ export const serviceAssistant: AssistantEntry<ServicePage> = {
             text: `${now.join(", ")}. Nothing needs you.`,
             coping: "Answering",
           }),
+      start: open.length > 0 ? "state" : undefined,
       parts: {
         state: stateSays(service, open, adviceCount(alerts)),
         figures:

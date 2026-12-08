@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { api, ApiError } from "../api/client";
 import type { LogQueryRefusal, LogRule, LogRuleSeverity, LogWindows, NotificationChannel } from "../api/types";
 import { useShell } from "../app/shellContext";
+import { useAssistantPage } from "../assistant";
 import { exploreWith } from "../explore/exploreAddress";
 import { formatClock, formatCount } from "../logs/format";
 import { QueryRefused } from "../logs/QueryRefused";
@@ -26,6 +27,7 @@ import {
   thresholdOf,
   windowChoices,
 } from "./logRuleForm";
+import { logRuleAssistant } from "./LogRuleScreen.assistant";
 import "./logRule.css";
 
 /** The levels in the order the editor offers them, with what each means (ADR 0061). */
@@ -109,6 +111,7 @@ export function LogRuleScreen() {
   const [channels, setChannels] = useState<NotificationChannel[] | null>(null);
   const [used, setUsed] = useState<{ count: number; limit: number } | null>(null);
   const formId = useId();
+  useAssistantPage(logRuleAssistant, rule, null);
 
   // A saved rule is read once per address; a new one starts from the address.
   useEffect(() => {
@@ -287,7 +290,7 @@ export function LogRuleScreen() {
   return (
     <main className="lr" data-view={viewMode}>
       <ScreenBar trail={trail} view />
-      <header className="lr-head">
+      <header className="lr-head" data-assistant-part="head">
         <h1>{title}</h1>
         <p>
           {mayEdit
@@ -302,7 +305,7 @@ export function LogRuleScreen() {
       </header>
 
       <div className="lr-columns">
-        <form className="lr-card lr-form" onSubmit={save} aria-label="Rule" noValidate>
+        <form className="lr-card lr-form" onSubmit={save} aria-label="Rule" noValidate data-assistant-part="form">
           <fieldset disabled={!mayEdit || busy}>
             <div className="lr-field">
               <label htmlFor={`${formId}-name`}>Name</label>
@@ -635,7 +638,12 @@ function Preview({ form, state, ready }: PreviewProps) {
   });
 
   return (
-    <section className="lr-card lr-preview" aria-labelledby="lr-preview" aria-busy={state.kind === "loading"}>
+    <section
+      className="lr-card lr-preview"
+      aria-labelledby="lr-preview"
+      aria-busy={state.kind === "loading"}
+      data-assistant-part="preview"
+    >
       <header>
         <h2 id="lr-preview" className="cap">
           Preview · last 24 h · {formatMinutes(minutes)} windows
@@ -710,7 +718,7 @@ interface CostProps {
  */
 function Cost({ used, isNew, rule }: CostProps) {
   return (
-    <section className="lr-card lr-cost advanced-only" aria-labelledby="lr-cost">
+    <section className="lr-card lr-cost advanced-only" aria-labelledby="lr-cost" data-assistant-part="cost">
       <header>
         <h2 id="lr-cost" className="cap">
           Cost
@@ -756,7 +764,7 @@ function InSimple({ form, rule, ready }: InSimpleProps) {
   const level = alertSeverityOf(form.severity);
 
   return (
-    <section className="lr-card lr-simple" aria-labelledby="lr-simple">
+    <section className="lr-card lr-simple" aria-labelledby="lr-simple" data-assistant-part="simple">
       <header>
         <h2 id="lr-simple" className="cap">
           In Simple

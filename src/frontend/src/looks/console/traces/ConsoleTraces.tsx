@@ -33,6 +33,8 @@ import {
   traceStatus,
 } from "../../../traces/traceWords";
 import { useTraceList } from "../../../traces/useTraceList";
+import { useAssistantPage } from "../../../assistant";
+import { tracesAssistant } from "./ConsoleTraces.assistant";
 import { TraceColumnHeader } from "./TraceColumnHeader";
 import { HelpTip } from "../../../ui/HelpTip";
 import { bandPick, PickChip, usePick } from "../../../ui/instruments";
@@ -118,6 +120,8 @@ export function ConsoleTraces({ embedded = false, sentence, onSummary }: Console
 
   const failed = summary === null && list.error !== null;
 
+  useAssistantPage(tracesAssistant, summary, null);
+
   useEffect(() => {
     onSummary?.(summary, failed);
   }, [onSummary, summary, failed]);
@@ -155,7 +159,7 @@ export function ConsoleTraces({ embedded = false, sentence, onSummary }: Console
         </div>
       )}
 
-      <section className="sq-figures sq-figures-five" aria-label="Figures">
+      <section className="sq-figures sq-figures-five" aria-label="Figures" data-assistant-part="figures">
         <SqlFigure
           label="Traces"
           value={summary ? formatCount(summary.traces) : "—"}
@@ -226,7 +230,13 @@ export function ConsoleTraces({ embedded = false, sentence, onSummary }: Console
       )}
 
       <div className="sq-row tr-row">
-        <section id="tr-chart-card" className="cn-card" aria-labelledby="tr-chart" tabIndex={-1}>
+        <section
+          id="tr-chart-card"
+          className="cn-card"
+          aria-labelledby="tr-chart"
+          tabIndex={-1}
+          data-assistant-part="chart"
+        >
           <header>
             <h2 id="tr-chart">Duration over time</h2>
             <HelpTip label="Duration over time">
@@ -343,7 +353,7 @@ function Filters({ filters, services, advanced, onChange, onTrace }: FiltersProp
     : [...durationChoices, [filters.minMs, `> ${formatDuration(filters.minMs ?? 0)}`] as [number | null, string]];
 
   return (
-    <div className="tr-filters" role="group" aria-label="Filters">
+    <div className="tr-filters" role="group" aria-label="Filters" data-assistant-part="filters">
       <label className={filters.show === "all" ? "cn-filter" : "cn-filter on"}>
         <span>Show:</span>
         <select
@@ -580,7 +590,13 @@ interface SlowestServicesProps {
 /** The services of the range, slowest p95 first, each filtering the list by itself when clicked. */
 function SlowestServices({ services, chosen, onPick }: SlowestServicesProps) {
   return (
-    <section id="tr-services-card" className="cn-card advanced-only" aria-labelledby="tr-services" tabIndex={-1}>
+    <section
+      id="tr-services-card"
+      className="cn-card advanced-only"
+      aria-labelledby="tr-services"
+      tabIndex={-1}
+      data-assistant-part="services"
+    >
       <header>
         <h2 id="tr-services">Slowest services</h2>
         <HelpTip label="Slowest services">
@@ -684,7 +700,7 @@ function TraceList(props: TraceListProps) {
   const kept = useKeptSimple();
 
   return (
-    <section className="cn-card" aria-labelledby="tr-list">
+    <section className="cn-card" aria-labelledby="tr-list" data-assistant-part="list">
       <header>
         <h2 id="tr-list">Traces</h2>
         <HelpTip label="Traces">

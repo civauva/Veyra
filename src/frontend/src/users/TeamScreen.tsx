@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router";
 
 import { api } from "../api/client";
 import type { Team, TopologyCatalog, UserSummary } from "../api/types";
+import { useAssistantPage } from "../assistant";
 import { areaNames, mayReach } from "../session/access";
 import { useIsAdmin } from "../session/useIsAdmin";
 import { useSession } from "../session/useSession";
@@ -16,6 +17,7 @@ import { RecentChanges } from "./RecentChanges";
 import { TeamAreas, TeamSensitive } from "./TeamAreas";
 import { TeamMembers } from "./TeamMembers";
 import { TeamScope } from "./TeamScope";
+import { teamAssistant } from "./TeamScreen.assistant";
 import { useCatalog, useTeams } from "./useAccessData";
 import "./users.css";
 import "./access.css";
@@ -36,6 +38,8 @@ export function TeamScreen() {
   const [people, setPeople] = useState<UserSummary[] | null>(null);
   const [version, setVersion] = useState(0);
   const [mode] = useViewMode();
+
+  useAssistantPage(teamAssistant, null, null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -185,7 +189,7 @@ function TeamEditor({ original, isNew, teams, people, catalog, onSaved, onDelete
 
   return (
     <>
-      <header className="acc-team-head">
+      <header className="acc-team-head" data-assistant-part="head">
         <Link className="acc-back" to="/users?section=teams" aria-label="Back to teams">
           <AccessIcon name="back" size={20} />
         </Link>
@@ -267,7 +271,7 @@ function TeamEditor({ original, isNew, teams, people, catalog, onSaved, onDelete
             onSimpleOnly={(on) => change({ simpleOnly: on })}
           />
         </div>
-        <div className="acc-editor-col advanced-only">
+        <div className="acc-editor-col advanced-only" data-assistant-part="scope">
           <TeamScope
             draft={draft}
             catalog={catalog}
@@ -288,7 +292,7 @@ function TeamEditor({ original, isNew, teams, people, catalog, onSaved, onDelete
         <div className="acc-editor-side">
           <TeamSees draft={draft} name={teamName} catalog={catalog} />
           {!readOnly && dirty && (
-            <section className="acc-unsaved" aria-labelledby={barId}>
+            <section className="acc-unsaved" aria-labelledby={barId} data-assistant-part="save">
               <h2 id={barId}>
                 <i className="acc-changed-dot" aria-hidden="true" />
                 {isNew ? "Not saved yet" : `${changes.length} unsaved ${changes.length === 1 ? "change" : "changes"}`}
@@ -379,7 +383,7 @@ function TeamSees({ draft, name, catalog }: TeamSeesProps) {
     .join(" · ");
 
   return (
-    <section className="acc-card acc-sees" aria-labelledby={titleId}>
+    <section className="acc-card acc-sees" aria-labelledby={titleId} data-assistant-part="sees">
       <header className="acc-card-head">
         <h2 id={titleId}>
           What {name} sees <small>with these changes</small>

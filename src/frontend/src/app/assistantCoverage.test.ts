@@ -59,7 +59,7 @@ describe("the Assistant's entries", () => {
         ...entry.parts
           .filter((part) => !code.includes(`part="${part.id}"`))
           .map((part) => `${entry.route}: part ${part.id}`),
-        ...entry.figures
+        ...(entry.figures ?? [])
           .filter((figure) => !code.includes(`assistant="${figure.id}"`) && !code.includes(`figure="${figure.id}"`))
           .map((figure) => `${entry.route}: figure ${figure.id}`),
       ]);
@@ -71,11 +71,11 @@ describe("the Assistant's entries", () => {
   it("name figures only of their own parts, and IDs only once", () => {
     for (const entry of Object.values(entries).flat()) {
       const parts = entry.parts.map((part) => part.id);
-      const figures = entry.figures.map((figure) => figure.id);
+      const figures = (entry.figures ?? []).map((figure) => figure.id);
 
       expect(new Set(parts).size).toBe(parts.length);
       expect(new Set(figures).size).toBe(figures.length);
-      expect(entry.figures.filter((figure) => !parts.includes(figure.part))).toEqual([]);
+      expect((entry.figures ?? []).filter((figure) => !parts.includes(figure.part))).toEqual([]);
     }
   });
 });

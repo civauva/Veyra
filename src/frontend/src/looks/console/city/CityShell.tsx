@@ -146,7 +146,7 @@ export function CityShell({ session }: CityShellProps) {
       )}
       {drawerOpen && <div className="cn-scrim" aria-hidden="true" onClick={close} />}
       <div className="cn-main">
-        <header className="cn-top ct-top">
+        <header className="cn-top ct-top" data-shell-bar>
           {!wide && (
             <button
               ref={menuRef}

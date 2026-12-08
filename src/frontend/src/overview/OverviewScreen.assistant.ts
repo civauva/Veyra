@@ -1,6 +1,6 @@
 import { alertTitle } from "../alerts/ruleWords";
 import type { HomeAlert, Overview, OverviewFigures, OverviewTileId } from "../api/types";
-import type { AssistantEntry, FigureReading, PageReading, Tone } from "../assistant/entry";
+import type { FigureReading, FullReading, PageReading, ReadingEntry, Tone } from "../assistant/entry";
 import { formatRatio } from "../home/homeFormat";
 import { changeTone, changeWords, shortCount } from "../resources/resourceFormat";
 import { readThingId } from "../things/thingId";
@@ -164,8 +164,10 @@ function readFigures(figures: OverviewFigures): Record<string, FigureReading> {
  * worst open alert first, then the worst of the Simple figures. A part whose tile is not on the person's board says
  * so instead of describing it.
  */
-export const overviewAssistant: AssistantEntry<OverviewPage> = {
+export const overviewAssistant: ReadingEntry<OverviewPage> = {
   route: "home",
+  name: "Overview",
+  purpose: "Whether everything you watch is working, and what needs you first.",
   question: ({ environment }) =>
     environment
       ? `Is everything in ${environment} working, and what needs you?`
@@ -180,21 +182,25 @@ export const overviewAssistant: AssistantEntry<OverviewPage> = {
   parts: [
     {
       id: "state",
+      icon: "state",
       title: "Its state",
       says: "The pill beside the title counts the open alerts by level; none means nothing is open.",
     },
     {
       id: "figures",
+      icon: "figures",
       title: "Health figures",
       says: "The figures that say whether things are healthy, each against the period before. Each opens what it counts.",
     },
     {
       id: "needs",
+      icon: "alert",
       title: "Needs attention",
       says: "The open alerts, worst first. Each line opens what it is about, and how to fix it.",
     },
     {
       id: "activity",
+      icon: "chart",
       title: "Request activity",
       says: "Requests and server errors across services over the range. A moment opens its traces.",
     },
@@ -209,7 +215,7 @@ export const overviewAssistant: AssistantEntry<OverviewPage> = {
     { id: "jobs", part: "figures", label: "Jobs succeeded", advanced: true },
     { id: "availability", part: "figures", label: "Availability", advanced: true },
   ],
-  read: (page): PageReading => {
+  read: (page): FullReading => {
     const { overview, alerts, tiles } = page;
     const onBoard = new Set(tiles);
     const figures = overview.figures && onBoard.has("figures") ? readFigures(overview.figures) : {};
@@ -251,6 +257,7 @@ export const overviewAssistant: AssistantEntry<OverviewPage> = {
 
     return {
       verdict,
+      start: worstAlert && onBoard.has("needs") ? "needs" : undefined,
       parts: {
         state:
           levels.length === 0

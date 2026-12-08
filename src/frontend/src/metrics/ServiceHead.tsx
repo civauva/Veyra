@@ -1,5 +1,4 @@
 import { useShell } from "../app/shellContext";
-import { AssistantMark, AssistantPartHead } from "../assistant";
 import type { AlertListItem, ThingSummary } from "../api/types";
 import { alertState } from "../things/heroState";
 import { ThingHero, type HeroAction, type HeroFact } from "../things/ThingHero";
@@ -82,7 +81,6 @@ export function ServiceHead({ service, thing, open, facts = [], actions = [], ma
     <ThingHero
       kind="service"
       name={service}
-      mark={marked ? <AssistantMark part="state" /> : undefined}
       state={alertState(alerts, service)}
       pin={thing.id}
       line={summary && <ThingLine summary={summary} pathOf={pathOf} />}
@@ -107,7 +105,6 @@ export function ServiceHead({ service, thing, open, facts = [], actions = [], ma
         {hero}
       </div>
       <div data-assistant-part="areas" className="as-part-frame">
-        <AssistantPartHead part="areas" />
         {strip}
       </div>
     </>

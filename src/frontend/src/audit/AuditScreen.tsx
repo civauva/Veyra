@@ -3,10 +3,12 @@ import { Link } from "react-router";
 
 import { api } from "../api/client";
 import type { AuditCheck, AuditRecord } from "../api/types";
+import { useAssistantPage } from "../assistant";
 import { formatClockTime } from "../metrics/metricFormat";
 import { useIsAdmin } from "../session/useIsAdmin";
 import { HelpTip } from "../ui/HelpTip";
 import { ScreenBar } from "../ui/ScreenBar";
+import { auditAssistant } from "./AuditScreen.assistant";
 import { noFilters, useAuditTrail, type AuditFilters } from "./useAuditTrail";
 import "./audit.css";
 
@@ -33,6 +35,8 @@ export function AuditScreen() {
   const trail = useAuditTrail(filters);
   const now = new Date();
 
+  useAssistantPage(auditAssistant, trail.check, null);
+
   function apply(event: FormEvent) {
     event.preventDefault();
     setOpened(null);
@@ -57,7 +61,7 @@ export function AuditScreen() {
         <ChainBadge check={trail.check} onCheck={trail.setCheck} now={now} />
       </div>
 
-      <form className="audit-filters" onSubmit={apply} aria-label="Filters">
+      <form className="audit-filters" onSubmit={apply} aria-label="Filters" data-assistant-part="filters">
         {fields.map(([key, label, hint]) => (
           <label key={key}>
             {label}
@@ -91,7 +95,7 @@ export function AuditScreen() {
           audit.; see the guide on the audit trail.
         </p>
       ) : (
-        <table className="audit-table">
+        <table className="audit-table" data-assistant-part="records">
           <thead>
             <tr>
               <th scope="col">Time</th>
@@ -267,7 +271,7 @@ function ChainBadge({
   const state = check === null ? "unchecked" : check.intact ? "intact" : "broken";
 
   return (
-    <section className={`audit-chain ${state}`} aria-label="Chain">
+    <section className={`audit-chain ${state}`} aria-label="Chain" data-assistant-part="chain">
       <div>
         <b>
           {state === "unchecked"

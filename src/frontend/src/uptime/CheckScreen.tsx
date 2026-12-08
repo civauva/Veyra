@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 
 import { api } from "../api/client";
+import { useAssistantPage } from "../assistant";
 import type { CheckOutage, CheckResult, UptimeCheck, UptimeCheckDetail } from "../api/types";
 import { useShell, useTimeInBar } from "../app/shellContext";
 import { OwnPageOnly, PageRoot, usePageParams } from "../ui/embedded";
@@ -20,6 +21,7 @@ import { DataTable, TimeChart, type TableColumn, type TimeSeries } from "../ui/i
 import { ScreenBar } from "../ui/ScreenBar";
 import { useViewMode } from "../ui/ViewToggle";
 import { CheckEditor } from "./CheckEditor";
+import { checkAssistant } from "./CheckScreen.assistant";
 import {
   certificateWords,
   intervalWords,
@@ -162,6 +164,11 @@ export function CheckScreen() {
     return () => window.clearInterval(timer);
   }, []);
 
+  const explained = useMemo(() => (details ? { details, now } : null), [details, now]);
+
+  // The thing is named as its pin names it, once the check and its environment are read.
+  useAssistantPage(checkAssistant, explained, details ? `check:${details.check.environment}:${id}` : null);
+
   if (notFound) {
     return (
       <PageRoot className="upt" data-view={viewMode}>
@@ -226,52 +233,56 @@ export function CheckScreen() {
         <>
           <OwnPageOnly>
             {/* The header every kind wears (VEY-192): the shield lit by the check's state. */}
-            <ThingHero
-              kind="check"
-              name={check.name}
-              state={{ tone: heroTones[tone], words: stateLabels[check.state] }}
-              pin={`check:${check.environment}:${id}`}
-              line={
-                <>
-                  <p>{sentence(sinceWords(check, now))}</p>
-                  {summary && <ThingLine summary={summary} pathOf={pathOf} failing={check.state === "down"} />}
-                </>
-              }
-              facts={[
-                { icon: "globe", text: kindLabels[check.kind] },
-                { icon: "link", text: <span className="up-mono">{targetWords(check)}</span> },
-                {
-                  icon: "eye",
-                  text: check.watches && (
-                    <>
-                      Watches the {check.watches.kind}{" "}
-                      <Link to={carryTime(watchesPath(check.watches, check.environment), params)}>
-                        {check.watches.name}
-                      </Link>
-                    </>
-                  ),
-                },
-                { icon: "clock", text: `Runs ${intervalWords(check)}` },
-                { icon: "lock", text: certificate && `Certificate expires ${certificate.text}`, advanced: true },
-              ]}
-              actions={
-                mayEdit
-                  ? [
-                      {
-                        label: check.enabled ? "Pause" : "Resume",
-                        icon: check.enabled ? "pause" : "play",
-                        onClick: () => void setRunning(!check.enabled),
-                      },
-                      { label: "Change", icon: "edit", onClick: () => setEditing(true), primary: true },
-                    ]
-                  : []
-              }
-            />
-            <AreaStrip areas={checkAreas} open={area.id} summary={summary} pathOf={pathOf} />
+            <div data-assistant-part="state" className="as-part-frame">
+              <ThingHero
+                kind="check"
+                name={check.name}
+                state={{ tone: heroTones[tone], words: stateLabels[check.state] }}
+                pin={`check:${check.environment}:${id}`}
+                line={
+                  <>
+                    <p>{sentence(sinceWords(check, now))}</p>
+                    {summary && <ThingLine summary={summary} pathOf={pathOf} failing={check.state === "down"} />}
+                  </>
+                }
+                facts={[
+                  { icon: "globe", text: kindLabels[check.kind] },
+                  { icon: "link", text: <span className="up-mono">{targetWords(check)}</span> },
+                  {
+                    icon: "eye",
+                    text: check.watches && (
+                      <>
+                        Watches the {check.watches.kind}{" "}
+                        <Link to={carryTime(watchesPath(check.watches, check.environment), params)}>
+                          {check.watches.name}
+                        </Link>
+                      </>
+                    ),
+                  },
+                  { icon: "clock", text: `Runs ${intervalWords(check)}` },
+                  { icon: "lock", text: certificate && `Certificate expires ${certificate.text}`, advanced: true },
+                ]}
+                actions={
+                  mayEdit
+                    ? [
+                        {
+                          label: check.enabled ? "Pause" : "Resume",
+                          icon: check.enabled ? "pause" : "play",
+                          onClick: () => void setRunning(!check.enabled),
+                        },
+                        { label: "Change", icon: "edit", onClick: () => setEditing(true), primary: true },
+                      ]
+                    : []
+                }
+              />
+            </div>
+            <div data-assistant-part="areas" className="as-part-frame">
+              <AreaStrip areas={checkAreas} open={area.id} summary={summary} pathOf={pathOf} />
+            </div>
           </OwnPageOnly>
 
           {area.id === "now" && check.state === "down" && (
-            <section className="up-needs" aria-label="What needs you" id="fix">
+            <section className="up-needs" aria-label="What needs you" id="fix" data-assistant-part="needs">
               <h2>What needs you</h2>
               <p>
                 <strong>{check.lastDetail ?? "The check failed."}</strong> It has failed {check.failures} times in a
@@ -289,7 +300,7 @@ export function CheckScreen() {
           )}
 
           {area.id === "now" && (
-            <section className="up-figures" aria-label="Figures">
+            <section className="up-figures" aria-label="Figures" data-assistant-part="figures">
               <article className={`up-figure ${tone}`}>
                 <header>
                   <h2>State</h2>
@@ -370,7 +381,7 @@ export function CheckScreen() {
           )}
 
           {area.id === "now" && check.kind !== "windows-service" && (
-            <section className="up-card" aria-label="Response time">
+            <section className="up-card" aria-label="Response time" data-assistant-part="response">
               <header>
                 <h2>Response time</h2>
                 <HelpTip label="Response time">
@@ -405,7 +416,7 @@ export function CheckScreen() {
           )}
 
           {area.id === "outages" && advanced && (
-            <section className="up-card" aria-label="Outages">
+            <section className="up-card" aria-label="Outages" data-assistant-part="history">
               <header>
                 <h2>Outages</h2>
                 <HelpTip label="Outages">
@@ -436,7 +447,7 @@ export function CheckScreen() {
           )}
 
           {area.id === "runs" && advanced && (
-            <section className="up-card" aria-label="Recent runs">
+            <section className="up-card" aria-label="Recent runs" data-assistant-part="history">
               <header>
                 <h2>{check.kind === "windows-service" ? "Service events" : "Recent runs"}</h2>
                 <HelpTip label="Recent runs">
@@ -478,7 +489,7 @@ export function CheckScreen() {
           {area.id === "advice" && <ThingAdvice thing={`check:${check.environment}:${id}`} name={check.name} />}
 
           {area.id === "now" && (
-            <section className="up-card advanced-only" aria-label="Settings">
+            <section className="up-card advanced-only" aria-label="Settings" data-assistant-part="settings">
               <header>
                 <h2>Settings</h2>
                 <HelpTip label="Settings">

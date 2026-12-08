@@ -30,7 +30,7 @@ export interface ExploreTabsProps {
  */
 export function ExploreTabs({ shown, open, signals, counts, params }: ExploreTabsProps) {
   return (
-    <nav className="cn-section-tabs ex-tabs" aria-label="Explore">
+    <nav className="cn-section-tabs ex-tabs" aria-label="Explore" data-assistant-part="tabs">
       {shown.map((signal) => {
         const use = signals?.[signal] ?? null;
         const refused = use !== null && !use.usable;

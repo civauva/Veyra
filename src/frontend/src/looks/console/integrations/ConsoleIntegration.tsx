@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
+import { useAssistantPage } from "../../../assistant";
 import type { IntegrationDetails, IntegrationModule, Probe } from "../../../api/types";
 import { formatBytes } from "../../../home/homeFormat";
 import {
@@ -32,6 +33,7 @@ import { ScreenBar } from "../../../ui/ScreenBar";
 import { BlockArt } from "../../../ui/BlockArt";
 import { lineOver } from "../database/sqlParts";
 import { ConsoleIcon, type ConsoleIconName } from "../ConsoleIcon";
+import { integrationAssistant } from "./ConsoleIntegration.assistant";
 import { BigState, ModuleRows, PlanValuesSwitch, ScriptBlock } from "./integrationParts";
 import { BusyBox } from "../../../ui/BusyBox";
 import "./consoleIntegrations.css";
@@ -89,6 +91,8 @@ export function ConsoleIntegration() {
   const { id = "" } = useParams();
   const view = useIntegration(id);
   const trail = (label: string) => [{ label: "Integrations", to: "/integrations" }, { label }];
+
+  useAssistantPage(integrationAssistant, view.details ?? null, null);
 
   if (view.notFound) {
     return (
@@ -160,7 +164,7 @@ function PackagePage({ view, details, trail }: PackagePageProps) {
   return (
     <main className="cn-screen ig">
       <ScreenBar trail={trail} />
-      <div className="cn-head">
+      <div className="cn-head" data-assistant-part="state">
         <BlockArt kind="integration" tone={collector.healthy ? "ok" : "bad"} size="medium" />
         <div className="ig-head-text">
           <h1>
@@ -190,7 +194,7 @@ function PackagePage({ view, details, trail }: PackagePageProps) {
         </div>
       </div>
 
-      <nav className="cn-tabs sq-tabs" aria-label="Integration">
+      <nav className="cn-tabs sq-tabs" aria-label="Integration" data-assistant-part="tabs">
         {tabs.map((one) => (
           <button
             key={one.id}
@@ -249,7 +253,7 @@ function Overview({ view, details, onRemove }: TabProps & { onRemove(): void }) 
 
   return (
     <>
-      <div className="ig-row-three">
+      <div className="ig-row-three" data-assistant-part="status">
         <section className="cn-card" aria-labelledby="ig-installation">
           <header>
             <ConsoleIcon name="check" size={15} />
@@ -336,7 +340,7 @@ function Overview({ view, details, onRemove }: TabProps & { onRemove(): void }) 
       </div>
 
       <div className="ig-row-main">
-        <section className="cn-card" aria-labelledby="ig-collected">
+        <section className="cn-card" aria-labelledby="ig-collected" data-assistant-part="collected">
           <header>
             <ConsoleIcon name="metrics" size={15} />
             <h2 id="ig-collected">Collected metrics</h2>
@@ -379,7 +383,7 @@ function Overview({ view, details, onRemove }: TabProps & { onRemove(): void }) 
             })}
           </div>
         </section>
-        <section className="cn-card" aria-labelledby="ig-checks">
+        <section className="cn-card" aria-labelledby="ig-checks" data-assistant-part="checks">
           <header>
             <ConsoleIcon name="check" size={15} />
             <h2 id="ig-checks">Active checks</h2>
@@ -405,7 +409,7 @@ function Overview({ view, details, onRemove }: TabProps & { onRemove(): void }) 
 
       <Health name={integration.name} />
 
-      <div className="ig-row-three">
+      <div className="ig-row-three" data-assistant-part="setup">
         <section className="cn-card" aria-labelledby="ig-package">
           <header>
             <ConsoleIcon name="help" size={15} />
@@ -535,7 +539,7 @@ function Health({ name }: { name: string }) {
   });
 
   return (
-    <section className="cn-card" aria-labelledby="ig-health">
+    <section className="cn-card" aria-labelledby="ig-health" data-assistant-part="health">
       <header>
         <ConsoleIcon name="metrics" size={15} />
         <h2 id="ig-health">Key SQL Server health</h2>

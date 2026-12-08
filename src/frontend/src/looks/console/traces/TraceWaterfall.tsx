@@ -146,7 +146,7 @@ export function TraceWaterfall({
   });
 
   return (
-    <section className="cn-card" aria-labelledby="tr-waterfall">
+    <section className="cn-card" aria-labelledby="tr-waterfall" data-assistant-part="waterfall">
       <header>
         <h2 id="tr-waterfall">Waterfall</h2>
         <HelpTip label="Waterfall">

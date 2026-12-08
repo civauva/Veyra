@@ -2092,7 +2092,7 @@ button.cn-pill {
   background: currentColor;
 }
 
-/* ---- The Assistant (ADR 0070) ---- */
+/* ---- The Assistant (ADRs 0070 and 0071) ---- */
 
 /* Beside the page when there is room: the page keeps working in the rest of the window. */
 .cn[data-assistant="open"]:not([data-form="drawer"]) {
@@ -2125,17 +2125,5 @@ button.cn-pill {
     border-top: 1px solid var(--line);
     border-radius: 16px 16px 0 0;
     box-shadow: 0 -10px 30px rgb(11 21 37 / 18%);
-  }
-
-  /* While the numbers show, the sheet is only the pill that hides them, in the corner (assistant.css). */
-  .cn[data-form] > [data-assistant-panel][data-marks] {
-    top: auto;
-    right: 12px;
-    bottom: 12px;
-    left: auto;
-    width: auto;
-    max-height: none;
-    border: 0;
-    box-shadow: none;
   }
 }

@@ -36,7 +36,7 @@ export function NPlusOneCards({ trace, root, onShow }: NPlusOneCardsProps) {
   }
 
   return (
-    <section className="tr-n1s" aria-label="N+1 queries">
+    <section className="tr-n1s" aria-label="N+1 queries" data-assistant-part="n-plus-one">
       {repeats.map((repeat, index) => (
         <NPlusOneCard
           key={`${repeat.parentSpanId} ${repeat.firstSpanId}`}

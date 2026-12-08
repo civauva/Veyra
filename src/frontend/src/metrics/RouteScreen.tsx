@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 
 import {
@@ -47,6 +47,8 @@ import { exploreTraces, hostLead, statementLead } from "./callLeads";
 import { useWatchedHosts } from "./useWatchedHosts";
 import { FigureTile } from "./database/FigureTile";
 import { useMetricData } from "./useMetricData";
+import { useAssistantPage } from "../assistant";
+import { routeAssistant } from "./RouteScreen.assistant";
 import "./metrics.css";
 import "./routes.css";
 
@@ -111,6 +113,12 @@ export function RouteScreen() {
   const row = figures.data?.row ?? null;
   const slower =
     row?.p95Ms != null && row.usualP95Ms != null && row.usualP95Ms > 0 && row.p95Ms >= row.usualP95Ms * 1.5;
+  const explained = useMemo(
+    () => (figures.data ? { service, route: key, figures: figures.data } : null),
+    [service, key, figures.data],
+  );
+
+  useAssistantPage(routeAssistant, explained, null);
 
   return (
     <main className="metrics" data-view={mode}>
@@ -134,7 +142,7 @@ export function RouteScreen() {
         head={<ServiceHead service={service} thing={thing} open="routes" />}
       >
         <section className="route-page" aria-labelledby="route-title">
-          <header className="route-page-head">
+          <header className="route-page-head" data-assistant-part="state">
             <Link className="route-back" to={routes}>
               ← All routes
             </Link>
@@ -154,7 +162,9 @@ export function RouteScreen() {
               The route&apos;s figures could not be read: {figures.error}
             </p>
           )}
-          <p className="route-sentence">{sentence}</p>
+          <p className="route-sentence" data-assistant-part="sentence">
+            {sentence}
+          </p>
           {figures.notFound && (
             <p className="metrics-empty">
               {service} sends no request durations for this route {rangeWords(range, "within")}, so its figures are
@@ -205,7 +215,7 @@ function RouteFiguresStrip({ figures, time, advanced }: RouteFiguresStripProps) 
   const slow = row.p95Ms !== null && row.usualP95Ms !== null && row.p95Ms >= row.usualP95Ms * 1.5;
 
   return (
-    <section className="database-tiles route-figures" aria-label="Key figures">
+    <section className="database-tiles route-figures" aria-label="Key figures" data-assistant-part="figures">
       <FigureTile
         label="Calls"
         help="Requests per minute the route answered over the range, against the period of equal length before."
@@ -351,7 +361,7 @@ function RouteInstruments({ service, name, environment, range, time }: RouteInst
         <span>Advanced</span> The same route, every request and every part of its time.
       </p>
       <InstrumentPair columns="minmax(0, 3fr) minmax(0, 2fr)">
-        <div id="each-request" ref={dotsCard} tabIndex={-1} className="route-anchor">
+        <div id="each-request" ref={dotsCard} tabIndex={-1} className="route-anchor" data-assistant-part="dots">
           <Instrument
             title="Each request"
             note="time against duration · every failed and slow one, a sample of the rest"
@@ -397,7 +407,7 @@ function RouteInstruments({ service, name, environment, range, time }: RouteInst
             )}
           </Instrument>
         </div>
-        <div id="time" ref={timeCard} tabIndex={-1} className="route-anchor">
+        <div id="time" ref={timeCard} tabIndex={-1} className="route-anchor" data-assistant-part="time">
           <Instrument
             title="Where the time goes"
             note="a request's average, now · the tick is usual"
@@ -435,7 +445,7 @@ function RouteInstruments({ service, name, environment, range, time }: RouteInst
           </Instrument>
         </div>
       </InstrumentPair>
-      <div id="requests" ref={requestsCard} tabIndex={-1} className="route-anchor">
+      <div id="requests" ref={requestsCard} tabIndex={-1} className="route-anchor" data-assistant-part="requests">
         <Instrument
           title={order === "failed" ? "Failed requests" : order === "newest" ? "Newest requests" : "Slowest requests"}
           note={`${pick ? "in the box on the dots" : rangeWords(range, "of")} · sorted on the server`}

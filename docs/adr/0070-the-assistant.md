@@ -1,7 +1,7 @@
 # 0070. The Assistant: each page explained from its own figures, with links the person may open
 
 Date: 2026-12-08
-Status: Accepted
+Status: Accepted; its panel and the marks on the page superseded by [0071](0071-the-assistant-guides-through-the-page.md)
 
 ## Context
 

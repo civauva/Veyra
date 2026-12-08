@@ -1,14 +1,17 @@
 import { Link, useSearchParams } from "react-router";
 
 import { api } from "../api/client";
+import { useAssistantPage } from "../assistant";
 import type { DatabaseServerRow } from "../api/types";
 import { useShell } from "../app/shellContext";
 import { useIsAdmin } from "../session/useIsAdmin";
 import { formatBytes } from "../home/homeFormat";
 import { formatSpan } from "../metrics/metricFormat";
 import { HealthPill, ResourceScreen, Share, type ResourceColumn, type ResourceFilter } from "./ResourceScreen";
+import { ThingName } from "../things/ThingName";
 import { listQuery } from "./listQuery";
 import { useResourcePages } from "./useResourcePages";
+import { databasesAssistant } from "./DatabasesScreen.assistant";
 
 const filters: ResourceFilter[] = [
   {
@@ -65,7 +68,14 @@ function serverTab(engine: string, server: string, tab: string): string {
 const bytes = (value: number | null) => (value === null ? "—" : formatBytes(value));
 
 const columns: ResourceColumn<DatabaseServerRow>[] = [
-  { title: "Server", cell: (row) => row.server },
+  {
+    title: "Server",
+    cell: (row) => (
+      <ThingName kind="database" name={`${row.engine} ${row.server}`}>
+        {row.server}
+      </ThingName>
+    ),
+  },
   {
     title: "Engine",
     wide: true,
@@ -134,6 +144,8 @@ export function DatabasesScreen() {
   );
   const header = list.header;
   const admin = useIsAdmin();
+  useAssistantPage(databasesAssistant, header, null);
+
   const findings = header ? header.lateBackups + (header.blockingChains > 0 ? 1 : 0) : 0;
   // The header names a server, not its engine; the list knows it, and backups are SQL Server's alone.
   const engineOf = (server: string) =>

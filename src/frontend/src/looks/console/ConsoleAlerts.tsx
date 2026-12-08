@@ -19,6 +19,7 @@ import { IgnoreMenu } from "../../alerts/IgnoreMenu";
 import { LevelMark } from "../../alerts/LevelMark";
 import { LogRulesCard } from "../../alerts/LogRulesCard";
 import { useAlertHistory } from "../../alerts/useAlertHistory";
+import { useAssistantPage } from "../../assistant";
 import type { AlertListItem, AlertQuery, AlertRule, AlertSeverity, AlertSummary } from "../../api/types";
 
 /** One built-in rule of the summary, with its thresholds and how many alerts it raised. */
@@ -33,6 +34,7 @@ import { HelpTip } from "../../ui/HelpTip";
 import { DataTable, PickChip, TimeChart, type LeadOf, type TableColumn, type TimeMoment } from "../../ui/instruments";
 import { ScreenBar } from "../../ui/ScreenBar";
 import { useViewMode } from "../../ui/ViewToggle";
+import { alertsAssistant } from "./ConsoleAlerts.assistant";
 
 /** How many alerts Simple lists (ADR 0058: Simple is short); the server sends no more. */
 const simpleRows = 5;
@@ -61,6 +63,8 @@ export function ConsoleAlerts() {
   const [text, setText] = useState(query.text);
   const summary = history.summary;
   const picked = summary?.days.find((day) => day.date === query.day) ?? null;
+
+  useAssistantPage(alertsAssistant, summary ?? null, null);
 
   // Typing waits a moment before it filters, so every key does not start a request.
   useEffect(() => {
@@ -100,7 +104,7 @@ export function ConsoleAlerts() {
   return (
     <main className="cn-screen" data-view={viewMode}>
       <ScreenBar trail={[{ label: "Alerts" }]} view />
-      <header className="cn-head">
+      <header className="cn-head" data-assistant-part="state">
         <div>
           <h1>
             Alerts
@@ -129,7 +133,7 @@ export function ConsoleAlerts() {
         />
       )}
 
-      <section className="cn-card" aria-labelledby="cn-alert-list">
+      <section className="cn-card" aria-labelledby="cn-alert-list" data-assistant-part="list">
         <header>
           <h2 id="cn-alert-list">{query.day ? "Alerts of the day" : "Alert list"}</h2>
           <HelpTip label="Alert list">
@@ -139,7 +143,7 @@ export function ConsoleAlerts() {
           </HelpTip>
           {dayChip}
         </header>
-        <div className="cn-filters">
+        <div className="cn-filters" data-assistant-part="filters">
           <div className="cn-seg" role="group" aria-label="State">
             {(["open", "resolved", "all"] as const).map((state) => (
               <button key={state} type="button" aria-pressed={query.state === state} onClick={() => change({ state })}>
@@ -217,7 +221,11 @@ export function ConsoleAlerts() {
         )}
       </section>
       {summary && advanced && <Rules summary={summary} />}
-      {advanced && <LogRulesCard className="cn-card" />}
+      {advanced && (
+        <div className="as-part-frame" data-assistant-part="log-rules">
+          <LogRulesCard className="cn-card" />
+        </div>
+      )}
     </main>
   );
 }
@@ -268,7 +276,7 @@ function Figures({ summary, days, picked, dayHref, chip, onState }: FiguresProps
   return (
     // One compact band (VEY-83): the four figures beside the alerts of each day, as tall as their content.
     <div className="cn-card cn-band">
-      <section className="cn-band-figures" aria-label="Figures">
+      <section className="cn-band-figures" aria-label="Figures" data-assistant-part="figures">
         <Figure
           label="Open now"
           onOpen={() => onState("open")}
@@ -299,7 +307,7 @@ function Figures({ summary, days, picked, dayHref, chip, onState }: FiguresProps
           help="Half of the resolved alerts closed faster than this."
         />
       </section>
-      <section className="cn-band-chart" aria-labelledby="cn-alert-days">
+      <section className="cn-band-chart" aria-labelledby="cn-alert-days" data-assistant-part="days">
         <header>
           <h2 id="cn-alert-days">Alerts per day</h2>
           <HelpTip label="Alerts per day">
@@ -581,7 +589,7 @@ function Rules({ summary }: { summary: AlertSummary }) {
     .sort((one, other) => other.count - one.count);
 
   return (
-    <section className="cn-card cn-rules advanced-only" aria-labelledby="cn-alert-rules">
+    <section className="cn-card cn-rules advanced-only" aria-labelledby="cn-alert-rules" data-assistant-part="rules">
       <header>
         <h2 id="cn-alert-rules">Built-in rules</h2>
         <HelpTip label="Built-in rules">

@@ -1,11 +1,15 @@
+import { useMemo } from "react";
 import { Link, useSearchParams } from "react-router";
 
 import { api } from "../api/client";
+import { useAssistantPage } from "../assistant";
 import type { AlertRule, ThingCounts, ThingListItem } from "../api/types";
 import { useShell } from "../app/shellContext";
 import { engineName, ruleName } from "../alerts/ruleWords";
 import { formatAgo } from "../metrics/metricFormat";
 import { readThingId, thingPath } from "../things/thingId";
+import { ThingName } from "../things/ThingName";
+import { takesDisplayName } from "../things/useDisplayNames";
 import { countAll, useThingCounts } from "../things/useThingCounts";
 import { carryTime } from "../time/carryTime";
 import { useViewMode } from "../ui/ViewToggle";
@@ -18,6 +22,7 @@ import {
 } from "./ResourceScreen";
 import { listQuery } from "./listQuery";
 import { useResourcePages } from "./useResourcePages";
+import { inventoryAssistant, type InventoryPage } from "./InventoryScreen.assistant";
 
 /** A kind of thing Inventory lists, with its words and what it counts. */
 interface Kind {
@@ -114,7 +119,17 @@ export function needWords(item: ThingListItem): string | null {
 }
 
 const columns: ResourceColumn<ThingListItem>[] = [
-  { title: "Name", cell: (item) => item.label },
+  {
+    title: "Name",
+    cell: (item) =>
+      takesDisplayName(item.kind) ? (
+        <ThingName kind={item.kind} name={item.name}>
+          {item.label}
+        </ThingName>
+      ) : (
+        item.label
+      ),
+  },
   // A phone keeps the name, the health, and what needs you; the kind is in the name's words often enough.
   { title: "Kind", wide: true, cell: (item) => kinds.find((kind) => kind.id === item.kind)?.one ?? item.kind },
   { title: "Health", cell: (item) => <HealthPill health={item.health} silent={item.silent} /> },
@@ -187,6 +202,11 @@ export function InventoryScreen() {
   // narrows the list but not the menu's counts, so then the number is left out.
   const all = everything ? (chosen ? everything[chosen.key] : countAll(everything)) : null;
   const fine = simple && !params.get("search") && all !== null && !list.loading ? Math.max(0, all - list.total) : null;
+  // Simple lists what needs you, so its count is the reading; Advanced lists every thing and leaves the line out.
+  const needYou = simple && !params.get("search") && !list.loading && list.error === null ? list.total : null;
+  const reading = useMemo<InventoryPage | null>(() => (needYou === null ? null : { needYou, fine }), [needYou, fine]);
+
+  useAssistantPage(inventoryAssistant, reading, null);
 
   return (
     <ResourceScreen

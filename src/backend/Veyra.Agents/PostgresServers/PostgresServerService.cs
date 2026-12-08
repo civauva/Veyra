@@ -80,6 +80,8 @@ internal sealed partial class PostgresServerService(
             return null;
         }
 
+        ServerNameRules.ThrowIfRenamed(stored.Server.Name, input.Name);
+
         var server = await ToServerAsync(id, input, stored.Server.CreatedAt, clock.GetUtcNow(), cancellationToken);
         var password = string.IsNullOrEmpty(input.Password) ? null : passwords.Protect(input.Password);
 

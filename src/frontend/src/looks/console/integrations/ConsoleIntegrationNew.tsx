@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import { Link } from "react-router";
 
+import { useAssistantPage } from "../../../assistant";
 import type {
   Agent,
   IntegrationModuleInfo,
@@ -45,6 +46,7 @@ import { HelpTip } from "../../../ui/HelpTip";
 import { ScreenBar } from "../../../ui/ScreenBar";
 import { docs } from "../ConsoleHelp";
 import { ConsoleIcon } from "../ConsoleIcon";
+import { integrationNewAssistant } from "./ConsoleIntegrationNew.assistant";
 import { ModuleRows, PlanValuesSwitch, ProbeBanner, ScriptBlock } from "./integrationParts";
 import "./consoleIntegrations.css";
 
@@ -61,10 +63,12 @@ export function ConsoleIntegrationNew() {
   const data = useWizardData();
   const { mayChange } = useAdminOnly();
 
+  useAssistantPage(integrationNewAssistant, null, null);
+
   return (
     <main className="cn-screen ig">
       <ScreenBar trail={trail} />
-      <div className="cn-head">
+      <div className="cn-head" data-assistant-part="state">
         <span className="ig-icon" aria-hidden="true">
           <ConsoleIcon name="database" size={22} />
         </span>
@@ -167,7 +171,7 @@ function Wizard({ agents, catalog, templateVersion }: WizardProps) {
 
   return (
     <>
-      <nav className="cn-card ig-steps" aria-label="Steps">
+      <nav className="cn-card ig-steps" aria-label="Steps" data-assistant-part="steps">
         <ol>
           {wizardSteps.map((one, position) => {
             const done = position < index || (saved && position <= index);
@@ -192,7 +196,7 @@ function Wizard({ agents, catalog, templateVersion }: WizardProps) {
       </nav>
 
       <div className="ig-columns">
-        <div className="ig-main">
+        <div className="ig-main" data-assistant-part="step">
           {step === "where" && <WhereStep draft={draft} agents={agents} onChange={change} />}
           {step === "login" && (
             <LoginStep
@@ -239,7 +243,7 @@ function Wizard({ agents, catalog, templateVersion }: WizardProps) {
         </div>
 
         <aside className="ig-side" aria-label="About the integration">
-          <section className="cn-card" aria-labelledby="ig-summary">
+          <section className="cn-card" aria-labelledby="ig-summary" data-assistant-part="summary">
             <header>
               <ConsoleIcon name="database" size={15} />
               <h2 id="ig-summary">Integration summary</h2>
@@ -279,7 +283,7 @@ function Wizard({ agents, catalog, templateVersion }: WizardProps) {
               </div>
             </dl>
           </section>
-          <section className="cn-card" aria-labelledby="ig-next">
+          <section className="cn-card" aria-labelledby="ig-next" data-assistant-part="next">
             <header>
               <ConsoleIcon name="help" size={15} />
               <h2 id="ig-next">What happens next</h2>
@@ -295,7 +299,7 @@ function Wizard({ agents, catalog, templateVersion }: WizardProps) {
               <li>The first figures arrive within two minutes.</li>
             </ol>
           </section>
-          <div className="ig-buttons">
+          <div className="ig-buttons" data-assistant-part="buttons">
             {index === 0 ? (
               <Link className="cn-button" to="/integrations">
                 Cancel

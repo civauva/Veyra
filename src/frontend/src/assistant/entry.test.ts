@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { AlertLimit } from "../api/types";
-import { figureTags, judge, Limits, shown, type AssistantEntry } from "./entry";
+import { figureTags, judge, Limits, partColour, shown, type AssistantEntry } from "./entry";
 
 const limit = (patch: Partial<AlertLimit>): AlertLimit => ({
   rule: "db-cpu",
@@ -53,24 +53,23 @@ describe("Limits", () => {
 describe("tags and numbers", () => {
   const entry: AssistantEntry<unknown> = {
     route: "database",
-    question: () => "",
-    about: () => "",
+    name: "SQL Server",
+    purpose: "",
     parts: [
-      { id: "state", title: "State", says: "" },
-      { id: "inventory", title: "Inventory", says: "", advanced: true },
-      { id: "figures", title: "Figures", says: "" },
+      { id: "state", title: "State", says: "", icon: "state" },
+      { id: "inventory", title: "Inventory", says: "", icon: "list", advanced: true },
+      { id: "figures", title: "Figures", says: "", icon: "state" },
     ],
     figures: [
       { id: "cpu", part: "figures", label: "CPU" },
       { id: "memory", part: "figures", label: "Memory", advanced: true },
       { id: "blocked", part: "figures", label: "Blocked" },
     ],
-    read: () => ({ verdict: { headline: "", text: "", tone: "ok" }, parts: {}, figures: {} }),
     more: { flow: [], terms: [], guide: "" },
   };
 
   it("give a figure its part's number and a letter, so it never shares a part's name", () => {
-    expect(figureTags(entry.parts, entry.figures)).toEqual({ cpu: "3a", memory: "3b", blocked: "3c" });
+    expect(figureTags(entry.parts, entry.figures ?? [])).toEqual({ cpu: "3a", memory: "3b", blocked: "3c" });
   });
 
   it("number only what Simple shows, so the numbers run 1, 2 on screen", () => {
@@ -78,5 +77,14 @@ describe("tags and numbers", () => {
 
     expect(simple.parts.map((part) => part.id)).toEqual(["state", "figures"]);
     expect(simple.tags).toEqual({ cpu: "2a", blocked: "2b" });
+  });
+});
+
+describe("partColour", () => {
+  it("gives each part its own colour, none of them a state's, and repeats past the end", () => {
+    const colours = Array.from({ length: 8 }, (_, index) => partColour(index));
+
+    expect(new Set(colours).size).toBe(8);
+    expect(partColour(8)).toBe(partColour(0));
   });
 });

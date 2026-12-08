@@ -3,6 +3,7 @@ import type { KeyboardEvent, PointerEvent, ReactNode } from "react";
 import type { AlertSeverity, TopologyEdge, TopologyNode } from "../api/types";
 import { criticalityWord, fitName, levelClass, nodeSentence, textWidth, type FigureTone } from "./topologyFormat";
 import { groupIdOf, type Box, type PlacedEdge, type PlacedFrame } from "./topologyLayout";
+import { useBlockName } from "../things/ThingName";
 
 /** The small line pictures of the map, on a 16 by 16 grid, as the approved mockups draw them. */
 const icons = {
@@ -691,6 +692,8 @@ export function NodeCard({
   children,
 }: NodeCardProps) {
   const { x, y, width, height } = box;
+  // A display name heads the block, as on its page (ADR 0072); the sentence in its title keeps its own name.
+  const shownName = useBlockName()(node.id, node.name);
   const classes = [
     "topo-node",
     tint ?? "",
@@ -742,7 +745,7 @@ export function NodeCard({
       )}
       {!node.declared && <circle className={`topo-dot ${node.state}`} cx={x + width - 13} cy={y + 15} r={4} />}
       <text className="topo-name" x={x + 10} y={y + 38}>
-        {fitName(node.name, width - 20, 12.5)}
+        {fitName(shownName, width - 20, 12.5)}
       </text>
       <text className={`topo-sub ${node.declared ? "faint" : figures.tone}`} x={x + 10} y={y + 54}>
         {fitName(figures.text, width - 18, 11)}

@@ -117,6 +117,8 @@ internal sealed partial class SqlServerService(
             return null;
         }
 
+        ServerNameRules.ThrowIfRenamed(stored.Server.Name, input.Name);
+
         // A server that signed in as the agent's service account has no password to keep.
         if (SqlServerConnectionRules.NeedsPassword(input.Authentication)
             && !SqlServerConnectionRules.NeedsPassword(stored.Server.Authentication)

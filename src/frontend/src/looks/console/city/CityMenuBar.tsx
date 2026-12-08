@@ -4,7 +4,7 @@ import { Link, NavLink, useLocation, useSearchParams } from "react-router";
 import type { Session } from "../../../api/types";
 import type { AlertCounts } from "../../../app/alertCounts";
 import { navFor, type NavItem } from "../../../app/look";
-import { thingLabel } from "../../../things/thingId";
+import { ThingLabel } from "../../../things/ThingName";
 import { countAll, useThingCounts } from "../../../things/useThingCounts";
 import { carryTime } from "../../../time/carryTime";
 import { fromMenu } from "../../../ui/wayBack";
@@ -101,7 +101,9 @@ export function CityMenuBar({ session, environment, counts, answering, version, 
                     pin.path,
                     <ConsoleIcon name={pinIcons[pin.thing.kind]} className="ct-entry-icon" />,
                     <>
-                      <span>{thingLabel(pin.thing)}</span>
+                      <span>
+                        <ThingLabel thing={pin.thing} />
+                      </span>
                       {health && (
                         <>
                           <span className={`${healthMarks[health].dot} ct-entry-end`} aria-hidden="true" />

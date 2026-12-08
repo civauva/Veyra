@@ -24,6 +24,11 @@ export interface PostgresServerPanelProps {
   onClose: () => void;
   /** Called after each save with the stored server. */
   onSaved: (server: PostgresServer) => void;
+  /**
+   * Whether the panel is drawn inside a thing's Edit sheet (ADR 0072), which brings its own shade, heading, focus and
+   * Escape; the panel is then its form alone.
+   */
+  inSheet?: boolean;
 }
 
 /**
@@ -34,7 +39,7 @@ export interface PostgresServerPanelProps {
  * @param props - The server, the agents, and what to do on close and save.
  * @returns The panel, over the page.
  */
-export function PostgresServerPanel({ server, agents, onClose, onSaved }: PostgresServerPanelProps) {
+export function PostgresServerPanel({ server, agents, onClose, onSaved, inSheet = false }: PostgresServerPanelProps) {
   const titleId = useId();
   const first = useRef<HTMLInputElement>(null);
   const checkStep = useRef<HTMLElement>(null);
@@ -57,10 +62,16 @@ export function PostgresServerPanel({ server, agents, onClose, onSaved }: Postgr
 
   // Focus moves into the panel once, when it opens; the list refreshing behind it must not pull the focus back.
   useEffect(() => {
-    first.current?.focus();
-  }, []);
+    if (!inSheet) {
+      first.current?.focus();
+    }
+  }, [inSheet]);
 
   useEffect(() => {
+    if (inSheet) {
+      return;
+    }
+
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") {
         onClose();
@@ -70,7 +81,7 @@ export function PostgresServerPanel({ server, agents, onClose, onSaved }: Postgr
     window.addEventListener("keydown", onKey);
 
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, inSheet]);
 
   // Once saved, the check is what the person waits for. It is the last step, below the fold on most screens.
   const savedId = saved?.id;
@@ -151,6 +162,242 @@ export function PostgresServerPanel({ server, agents, onClose, onSaved }: Postgr
   const check = saved ? checkLines(saved, readerOf(saved, agents), "PostgreSQL") : null;
   const words = saved ? serverStateWords(saved.state) : null;
 
+  const form = (
+    <form className="monitor-panel-body" onSubmit={(event) => void save(event)}>
+      <div className="monitor-panel-steps">
+        <section className="monitor-step" aria-labelledby={`${titleId}-where`}>
+          <span className="monitor-step-number" aria-hidden="true">
+            1
+          </span>
+          <div>
+            <h3 id={`${titleId}-where`}>Where it is</h3>
+            <div className="monitor-fields">
+              <label className="monitor-field">
+                <span>Name in Veyra</span>
+                <input
+                  ref={first}
+                  value={name}
+                  required
+                  maxLength={63}
+                  placeholder="pg-main"
+                  readOnly={server !== null}
+                  onChange={(event) => setName(event.target.value)}
+                />
+                <small>
+                  {server
+                    ? "Its history is filed under this name, so it stays; give it a display name on its page"
+                    : "Its history is filed under this name, which stays once it is added"}
+                </small>
+              </label>
+              <label className="monitor-field wide">
+                <span>Address</span>
+                <input
+                  value={address}
+                  required
+                  placeholder="pg-main.corp.local"
+                  onChange={(event) => setAddress(event.target.value)}
+                />
+              </label>
+              <label className="monitor-field narrow">
+                <span>Port</span>
+                <input
+                  value={port}
+                  required
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  onChange={(event) => setPort(event.target.value)}
+                />
+              </label>
+            </div>
+            <div className="monitor-fields">
+              <label className="monitor-field">
+                <span>Environment</span>
+                <input value={environment} required onChange={(event) => setEnvironment(event.target.value)} />
+              </label>
+              <label className="monitor-field wide">
+                <span>Read by</span>
+                <select value={agentId} onChange={(event) => setAgentId(event.target.value)}>
+                  {agents.length === 0 && <option value="">No agent yet</option>}
+                  {agents.map((agent) => (
+                    <option key={agent.id} value={agent.id}>
+                      {agent.placement === "BuiltIn" ? "Built-in agent, beside Veyra" : agent.name}
+                    </option>
+                  ))}
+                </select>
+                <small>The agent connects to the server from where it runs</small>
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <section className="monitor-step" aria-labelledby={`${titleId}-login`}>
+          <span className="monitor-step-number" aria-hidden="true">
+            2
+          </span>
+          <div>
+            <h3 id={`${titleId}-login`}>The role Veyra uses</h3>
+            {changingPassword ? (
+              <>
+                <p>
+                  {server
+                    ? "Run this once in psql as a superuser: it gives the role its new password, or creates it with its grant if it is gone."
+                    : "Veyra reads the server's statistics and every session's state through pg_monitor, never a table's rows. Run this once in psql as a superuser; it creates the role with a password made here. pg_hba.conf must let the agent in, as the script's last line says."}
+                </p>
+                <div className="monitor-code">
+                  <button type="button" className="link-button" onClick={() => void copyScript()}>
+                    {copied ? "Copied" : "Copy"}
+                  </button>
+                  <pre aria-label="Role script">{shownScript}</pre>
+                </div>
+              </>
+            ) : (
+              <>
+                <p>
+                  The stored password stays, and is never shown back. Run this once in psql as a superuser to give the
+                  role {login.trim() || "veyra_monitor"} the grant Veyra reads with; it changes nothing it already has.{" "}
+                  <button
+                    type="button"
+                    className="link-button"
+                    onClick={() => {
+                      setPassword(newPassword());
+                      setChangingPassword(true);
+                    }}
+                  >
+                    Give the role a new password
+                  </button>
+                </p>
+                <div className="monitor-code">
+                  <button
+                    type="button"
+                    className="link-button"
+                    aria-label="Copy the grants"
+                    onClick={() => void copyScript()}
+                  >
+                    {copied ? "Copied" : "Copy"}
+                  </button>
+                  <pre aria-label="Grants script">{script}</pre>
+                </div>
+              </>
+            )}
+            <div className="monitor-fields">
+              <label className="monitor-field">
+                <span>Role</span>
+                <input value={login} required maxLength={63} onChange={(event) => setLogin(event.target.value)} />
+              </label>
+              {changingPassword && (
+                <label className="monitor-field wide">
+                  <span>Password</span>
+                  <span className="monitor-password">
+                    <input
+                      type={showPassword ? "text" : "password"}
+                      value={password}
+                      required
+                      autoComplete="new-password"
+                      onChange={(event) => setPassword(event.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="button small quiet"
+                      aria-pressed={showPassword}
+                      onClick={() => setShowPassword(!showPassword)}
+                    >
+                      {showPassword ? "Hide" : "Show"}
+                    </button>
+                    <button type="button" className="button small quiet" onClick={() => setPassword(newPassword())}>
+                      New
+                    </button>
+                  </span>
+                  <small>
+                    Made here, or the role's own without spaces or quotes. Kept encrypted; never shown again
+                  </small>
+                </label>
+              )}
+            </div>
+            <span className="monitor-label" aria-hidden="true">
+              Encryption
+            </span>
+            <fieldset className="monitor-segments">
+              <legend className="visually-hidden">Encryption</legend>
+              {(Object.keys(encryptionLabels) as PostgresEncryption[]).map((option) => (
+                <label key={option} className={encryption === option ? "on" : undefined}>
+                  <input
+                    type="radio"
+                    name={`${titleId}-encryption`}
+                    value={option}
+                    checked={encryption === option}
+                    onChange={() => setEncryption(option)}
+                  />
+                  {encryptionLabels[option]}
+                </label>
+              ))}
+            </fieldset>
+            <p className="monitor-hint">
+              Required checks the server's certificate and name. Choose “Trust its certificate” for a self-signed one,
+              and Off only for a server without TLS on a network you trust.
+            </p>
+          </div>
+        </section>
+
+        <section ref={checkStep} className="monitor-step" aria-labelledby={`${titleId}-check`}>
+          <span className="monitor-step-number" aria-hidden="true">
+            3
+          </span>
+          <div>
+            <h3 id={`${titleId}-check`}>Check it</h3>
+            {check && words ? (
+              <>
+                <p className="monitor-check-state" role="status">
+                  <StateChip label={words.label} tone={words.tone} />
+                  {saved?.state === "Receiving"
+                    ? "Veyra is watching this server."
+                    : "The agent picks up the settings within half a minute. This updates by itself."}
+                </p>
+                <ul className="monitor-checks">
+                  {check.map((line) => (
+                    <li key={line.text} className={line.passed === null ? "open" : line.passed ? "yes" : "no"}>
+                      <span aria-hidden="true">{line.passed === null ? "…" : line.passed ? "✓" : "✕"}</span>
+                      <span>
+                        {line.text}
+                        <span className="visually-hidden">
+                          {line.passed === null ? ": not known yet" : line.passed ? ": done" : ": failed"}
+                        </span>
+                        {line.note && <small> {line.note}</small>}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <p>
+                After saving, the agent connects with these settings and reports back here: whether it reached the
+                server, signed in, and read every figure.
+              </p>
+            )}
+          </div>
+        </section>
+
+        {error && (
+          <p className="settings-error" role="alert">
+            {error}
+          </p>
+        )}
+      </div>
+
+      <footer className="monitor-panel-foot">
+        <button type="button" className="button quiet" onClick={onClose}>
+          {saved ? "Done" : "Cancel"}
+        </button>
+        <button type="submit" className="button primary" disabled={busy}>
+          {saved ? "Save again" : server ? "Save changes" : "Save and start watching"}
+        </button>
+      </footer>
+    </form>
+  );
+
+  if (inSheet) {
+    return form;
+  }
+
   return (
     <>
       <div className="monitor-shade" aria-hidden="true" onClick={onClose} />
@@ -162,231 +409,7 @@ export function PostgresServerPanel({ server, agents, onClose, onSaved }: Postgr
           </button>
         </header>
 
-        <form className="monitor-panel-body" onSubmit={(event) => void save(event)}>
-          <div className="monitor-panel-steps">
-            <section className="monitor-step" aria-labelledby={`${titleId}-where`}>
-              <span className="monitor-step-number" aria-hidden="true">
-                1
-              </span>
-              <div>
-                <h3 id={`${titleId}-where`}>Where it is</h3>
-                <div className="monitor-fields">
-                  <label className="monitor-field">
-                    <span>Name in Veyra</span>
-                    <input
-                      ref={first}
-                      value={name}
-                      required
-                      maxLength={63}
-                      placeholder="pg-main"
-                      onChange={(event) => setName(event.target.value)}
-                    />
-                    <small>Its history is filed under this name</small>
-                  </label>
-                  <label className="monitor-field wide">
-                    <span>Address</span>
-                    <input
-                      value={address}
-                      required
-                      placeholder="pg-main.corp.local"
-                      onChange={(event) => setAddress(event.target.value)}
-                    />
-                  </label>
-                  <label className="monitor-field narrow">
-                    <span>Port</span>
-                    <input
-                      value={port}
-                      required
-                      inputMode="numeric"
-                      pattern="[0-9]*"
-                      onChange={(event) => setPort(event.target.value)}
-                    />
-                  </label>
-                </div>
-                <div className="monitor-fields">
-                  <label className="monitor-field">
-                    <span>Environment</span>
-                    <input value={environment} required onChange={(event) => setEnvironment(event.target.value)} />
-                  </label>
-                  <label className="monitor-field wide">
-                    <span>Read by</span>
-                    <select value={agentId} onChange={(event) => setAgentId(event.target.value)}>
-                      {agents.length === 0 && <option value="">No agent yet</option>}
-                      {agents.map((agent) => (
-                        <option key={agent.id} value={agent.id}>
-                          {agent.placement === "BuiltIn" ? "Built-in agent, beside Veyra" : agent.name}
-                        </option>
-                      ))}
-                    </select>
-                    <small>The agent connects to the server from where it runs</small>
-                  </label>
-                </div>
-              </div>
-            </section>
-
-            <section className="monitor-step" aria-labelledby={`${titleId}-login`}>
-              <span className="monitor-step-number" aria-hidden="true">
-                2
-              </span>
-              <div>
-                <h3 id={`${titleId}-login`}>The role Veyra uses</h3>
-                {changingPassword ? (
-                  <>
-                    <p>
-                      {server
-                        ? "Run this once in psql as a superuser: it gives the role its new password, or creates it with its grant if it is gone."
-                        : "Veyra reads the server's statistics and every session's state through pg_monitor, never a table's rows. Run this once in psql as a superuser; it creates the role with a password made here. pg_hba.conf must let the agent in, as the script's last line says."}
-                    </p>
-                    <div className="monitor-code">
-                      <button type="button" className="link-button" onClick={() => void copyScript()}>
-                        {copied ? "Copied" : "Copy"}
-                      </button>
-                      <pre aria-label="Role script">{shownScript}</pre>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <p>
-                      The stored password stays, and is never shown back. Run this once in psql as a superuser to give
-                      the role {login.trim() || "veyra_monitor"} the grant Veyra reads with; it changes nothing it
-                      already has.{" "}
-                      <button
-                        type="button"
-                        className="link-button"
-                        onClick={() => {
-                          setPassword(newPassword());
-                          setChangingPassword(true);
-                        }}
-                      >
-                        Give the role a new password
-                      </button>
-                    </p>
-                    <div className="monitor-code">
-                      <button
-                        type="button"
-                        className="link-button"
-                        aria-label="Copy the grants"
-                        onClick={() => void copyScript()}
-                      >
-                        {copied ? "Copied" : "Copy"}
-                      </button>
-                      <pre aria-label="Grants script">{script}</pre>
-                    </div>
-                  </>
-                )}
-                <div className="monitor-fields">
-                  <label className="monitor-field">
-                    <span>Role</span>
-                    <input value={login} required maxLength={63} onChange={(event) => setLogin(event.target.value)} />
-                  </label>
-                  {changingPassword && (
-                    <label className="monitor-field wide">
-                      <span>Password</span>
-                      <span className="monitor-password">
-                        <input
-                          type={showPassword ? "text" : "password"}
-                          value={password}
-                          required
-                          autoComplete="new-password"
-                          onChange={(event) => setPassword(event.target.value)}
-                        />
-                        <button
-                          type="button"
-                          className="button small quiet"
-                          aria-pressed={showPassword}
-                          onClick={() => setShowPassword(!showPassword)}
-                        >
-                          {showPassword ? "Hide" : "Show"}
-                        </button>
-                        <button type="button" className="button small quiet" onClick={() => setPassword(newPassword())}>
-                          New
-                        </button>
-                      </span>
-                      <small>
-                        Made here, or the role's own without spaces or quotes. Kept encrypted; never shown again
-                      </small>
-                    </label>
-                  )}
-                </div>
-                <span className="monitor-label" aria-hidden="true">
-                  Encryption
-                </span>
-                <fieldset className="monitor-segments">
-                  <legend className="visually-hidden">Encryption</legend>
-                  {(Object.keys(encryptionLabels) as PostgresEncryption[]).map((option) => (
-                    <label key={option} className={encryption === option ? "on" : undefined}>
-                      <input
-                        type="radio"
-                        name={`${titleId}-encryption`}
-                        value={option}
-                        checked={encryption === option}
-                        onChange={() => setEncryption(option)}
-                      />
-                      {encryptionLabels[option]}
-                    </label>
-                  ))}
-                </fieldset>
-                <p className="monitor-hint">
-                  Required checks the server's certificate and name. Choose “Trust its certificate” for a self-signed
-                  one, and Off only for a server without TLS on a network you trust.
-                </p>
-              </div>
-            </section>
-
-            <section ref={checkStep} className="monitor-step" aria-labelledby={`${titleId}-check`}>
-              <span className="monitor-step-number" aria-hidden="true">
-                3
-              </span>
-              <div>
-                <h3 id={`${titleId}-check`}>Check it</h3>
-                {check && words ? (
-                  <>
-                    <p className="monitor-check-state" role="status">
-                      <StateChip label={words.label} tone={words.tone} />
-                      {saved?.state === "Receiving"
-                        ? "Veyra is watching this server."
-                        : "The agent picks up the settings within half a minute. This updates by itself."}
-                    </p>
-                    <ul className="monitor-checks">
-                      {check.map((line) => (
-                        <li key={line.text} className={line.passed === null ? "open" : line.passed ? "yes" : "no"}>
-                          <span aria-hidden="true">{line.passed === null ? "…" : line.passed ? "✓" : "✕"}</span>
-                          <span>
-                            {line.text}
-                            <span className="visually-hidden">
-                              {line.passed === null ? ": not known yet" : line.passed ? ": done" : ": failed"}
-                            </span>
-                            {line.note && <small> {line.note}</small>}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  </>
-                ) : (
-                  <p>
-                    After saving, the agent connects with these settings and reports back here: whether it reached the
-                    server, signed in, and read every figure.
-                  </p>
-                )}
-              </div>
-            </section>
-
-            {error && (
-              <p className="settings-error" role="alert">
-                {error}
-              </p>
-            )}
-          </div>
-
-          <footer className="monitor-panel-foot">
-            <button type="button" className="button quiet" onClick={onClose}>
-              {saved ? "Done" : "Cancel"}
-            </button>
-            <button type="submit" className="button primary" disabled={busy}>
-              {saved ? "Save again" : server ? "Save changes" : "Save and start watching"}
-            </button>
-          </footer>
-        </form>
+        {form}
       </aside>
     </>
   );

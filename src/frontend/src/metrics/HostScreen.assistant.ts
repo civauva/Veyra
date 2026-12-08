@@ -1,5 +1,5 @@
 import type { AlertListItem, HostMetrics } from "../api/types";
-import { judge, type AssistantEntry, type FigureReading, type Limits, type Tone } from "../assistant/entry";
+import { judge, type ReadingEntry, type FigureReading, type Limits, type Tone } from "../assistant/entry";
 import { adviceCount, stateSays, verdictOf, worstFirst } from "./assistantReadings";
 import { formatAmount, formatShare, shareTone } from "./metricFormat";
 
@@ -126,8 +126,10 @@ function readFigures(metrics: HostMetrics, limits: Limits): Record<string, Figur
  * The Assistant's entry for a host (ADR 0070): is it healthy, and does it have room. The verdict names the worst open
  * alert first, then the worst figure; its disks are read against their rules' limits.
  */
-export const hostAssistant: AssistantEntry<HostPage> = {
+export const hostAssistant: ReadingEntry<HostPage> = {
   route: "host",
+  name: "Host",
+  purpose: "How one machine is: its CPU, memory, and disks, and what needs you about it.",
   question: ({ host }) => `Is ${host} healthy, and does it have room?`,
   about: ({ metrics }) => {
     const { card } = metrics;
@@ -141,16 +143,21 @@ export const hostAssistant: AssistantEntry<HostPage> = {
   parts: [
     {
       id: "state",
+      icon: "state",
       title: "Its state, and what needs you",
-      says: "The pill says how the host is; the line under its name says what needs you, if anything.",
+      says:
+        "The pill says how the host is; the line under its name says what needs you, if anything. A display name " +
+        "an Admin gave it heads the page, with its name in telemetry under it; Admins edit both from Edit (key E).",
     },
     {
       id: "areas",
+      icon: "list",
       title: "Its areas",
       says: "Each area of the host, lit by its own alerts. Open one to see its details.",
     },
     {
       id: "now",
+      icon: "figures",
       title: "Now",
       says: "CPU, memory, and the fullest disk in use now. Each ring opens its chart over the range.",
     },
@@ -177,6 +184,7 @@ export const hostAssistant: AssistantEntry<HostPage> = {
         text: `${now.join(", ")}. Nothing needs you.`,
         coping: "Coping",
       }),
+      start: open.length > 0 ? "state" : undefined,
       parts: {
         state: stateSays(host, open, adviceCount(alerts)),
         now:

@@ -127,7 +127,7 @@ export function Shell({ session }: ShellProps) {
       />
       {drawerOpen && <div className="cn-scrim" aria-hidden="true" onClick={close} />}
       <div className="cn-main">
-        <header className="cn-top">
+        <header className="cn-top" data-shell-bar>
           {form === "drawer" && (
             <button
               ref={menuRef}

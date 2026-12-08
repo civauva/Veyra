@@ -23,7 +23,7 @@ export function Posture({ posture, policy, onPolicy, mayChange = true }: Posture
   const policyName = useId();
 
   return (
-    <section className="posture" aria-label="Security">
+    <section className="posture" aria-label="Security" data-assistant-part="posture">
       <Gauge
         count={posture.withSecondFactor}
         total={posture.people}

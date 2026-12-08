@@ -54,7 +54,7 @@ export function TimesPanel() {
   }
 
   return (
-    <section className="account-panel" aria-labelledby="account-times">
+    <section className="account-panel" aria-labelledby="account-times" data-assistant-part="times">
       <h2 id="account-times">Times</h2>
       <p className="account-info">
         Every screen shows times in your zone, on every device you sign in from. Days, such as Today on the Alerts

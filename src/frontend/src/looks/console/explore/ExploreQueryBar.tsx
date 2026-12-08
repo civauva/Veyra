@@ -69,7 +69,7 @@ export function ExploreQueryBar({ query, signal, run, terms, problem, window }: 
 
   return (
     <>
-      <div className="ex-bar">
+      <div className="ex-bar" data-assistant-part="query">
         <form className="cn-query ex-query" role="search" aria-label="Query" onSubmit={submit}>
           <QueryInput
             value={text}

@@ -23,6 +23,8 @@ import { ConsoleIcon } from "../ConsoleIcon";
 import { SqlFigure } from "../database/sqlParts";
 import "./consoleTraces.css";
 import { AttributesHiddenNote, SensitiveText } from "../../../ui/HiddenValue";
+import { useAssistantPage } from "../../../assistant";
+import { traceAssistant } from "./ConsoleTrace.assistant";
 import { NPlusOneCards } from "./NPlusOneCards";
 import { TraceStoryCard } from "./TraceStoryCard";
 import { SpanAttributes } from "./SpanAttributes";
@@ -47,6 +49,8 @@ export function ConsoleTrace() {
   const [errorsOnly, setErrorsOnly] = useState(false);
   const trace = useTrace(traceId, at, errorsOnly);
   const trail = [{ label: "Traces", to: "/explore/traces" }, { label: traceId.slice(0, 8) || "Trace" }];
+
+  useAssistantPage(traceAssistant, trace.data, null);
 
   if (trace.notFound) {
     return (
@@ -204,7 +208,7 @@ function TraceView({ trace, root, at, error, errorsOnly, onErrorsOnly }: TraceVi
         ]}
         view
       />
-      <div className="sq-head">
+      <div className="sq-head" data-assistant-part="state">
         <BlockArt kind="trace" tone={failed ? "bad" : "ok"} size="medium" />
         <div className="tr-head-text">
           <h1 title={story.title === root.name ? undefined : root.name}>
@@ -252,7 +256,7 @@ function TraceView({ trace, root, at, error, errorsOnly, onErrorsOnly }: TraceVi
         </p>
       )}
 
-      <section className="sq-figures tr-figures" aria-label="Figures">
+      <section className="sq-figures tr-figures" aria-label="Figures" data-assistant-part="figures">
         <SqlFigure
           label="Duration"
           value={formatDuration(summary.durationMs)}
@@ -307,7 +311,7 @@ function TraceView({ trace, root, at, error, errorsOnly, onErrorsOnly }: TraceVi
       {/* An N+1 (VEY-99): one statement run again and again under one span; the card says how to fix it (VEY-166). */}
       <NPlusOneCards trace={trace} root={root} onShow={(spanId, fold) => void show(spanId, fold)} />
 
-      <div className="cn-tabs tr-tabs" role="tablist" aria-label="Trace">
+      <div className="cn-tabs tr-tabs" role="tablist" aria-label="Trace" data-assistant-part="tabs">
         <button type="button" role="tab" aria-selected={tab === "spans"} onClick={() => setTab("spans")}>
           Spans
         </button>
@@ -480,7 +484,7 @@ function SpanPanel({
   const message = exception?.attributes["exception.message"] ?? span.statusMessage;
 
   return (
-    <section className="cn-card" aria-labelledby="tr-span">
+    <section className="cn-card" aria-labelledby="tr-span" data-assistant-part="span">
       <header>
         {database && (
           <span className={failed ? "tr-span-icon bad" : "tr-span-icon"} aria-hidden="true">

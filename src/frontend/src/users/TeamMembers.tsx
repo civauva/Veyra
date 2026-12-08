@@ -62,7 +62,7 @@ export function TeamMembers({ draft, saved, teams, people, readOnly, onAdd, onRe
   const following = draft.singleSignOnGroup !== null;
 
   return (
-    <section className="acc-card acc-members" aria-labelledby={titleId}>
+    <section className="acc-card acc-members" aria-labelledby={titleId} data-assistant-part="members">
       <header className="acc-card-head">
         <h2 id={titleId}>
           Members{" "}

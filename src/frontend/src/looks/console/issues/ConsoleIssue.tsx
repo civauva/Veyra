@@ -1,6 +1,7 @@
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import type { IssueItem } from "../../../api/types";
+import { useAssistantPage } from "../../../assistant";
 import { IssueTrend } from "../../../issues/IssueTrend";
 import { issueTitle, useIssue, useIssueRecords, useMayChangeIssues } from "../../../issues/useIssues";
 import { formatCount, formatTime } from "../../../logs/format";
@@ -10,6 +11,7 @@ import { ScreenBar } from "../../../ui/ScreenBar";
 import { useViewMode } from "../../../ui/ViewToggle";
 import { ConsoleStackTrace } from "../ConsoleStackTrace";
 import { SqlFigure } from "../database/sqlParts";
+import { issueAssistant } from "./ConsoleIssue.assistant";
 import "./consoleIssues.css";
 import { SensitiveText } from "../../../ui/HiddenValue";
 import { exploreQuery } from "../../../explore/exploreAddress";
@@ -27,6 +29,7 @@ export function ConsoleIssue() {
   const view = useIssue(Number(id));
   const mayChange = useMayChangeIssues();
   const records = useIssueRecords(view.details?.query ?? null);
+  useAssistantPage(issueAssistant, view.details ?? null, null);
 
   if (view.notFound) {
     return (
@@ -57,7 +60,7 @@ export function ConsoleIssue() {
   return (
     <main className="cn-screen is" data-view={viewMode}>
       <ScreenBar trail={[{ label: "Issues", to: "/issues" }, { label: `#${issue.id}` }]} view />
-      <div className="cn-head">
+      <div className="cn-head" data-assistant-part="head">
         <div>
           <h1 className="is-heading">{issueTitle(issue)}</h1>
           <p>
@@ -103,7 +106,7 @@ export function ConsoleIssue() {
         </p>
       )}
 
-      <section className="sq-figures is-figures" aria-label="Figures">
+      <section className="sq-figures is-figures" aria-label="Figures" data-assistant-part="figures">
         <SqlFigure
           label="Errors"
           value={formatCount(issue.count)}
@@ -132,7 +135,7 @@ export function ConsoleIssue() {
         />
       </section>
 
-      <section className="cn-card" aria-labelledby="is-trend">
+      <section className="cn-card" aria-labelledby="is-trend" data-assistant-part="trend">
         <header>
           <h2 id="is-trend">Over the range</h2>
           <HelpTip label="Over the range">
@@ -146,7 +149,7 @@ export function ConsoleIssue() {
       </section>
 
       {stack && latest && (
-        <section className="cn-card" aria-labelledby="is-stack">
+        <section className="cn-card" aria-labelledby="is-stack" data-assistant-part="stack">
           <header>
             <h2 id="is-stack">Stack trace</h2>
             <HelpTip label="Stack trace">
@@ -162,7 +165,7 @@ export function ConsoleIssue() {
       )}
 
       {routes.length > 0 && (
-        <section className="cn-card advanced-only" aria-labelledby="is-routes">
+        <section className="cn-card advanced-only" aria-labelledby="is-routes" data-assistant-part="routes">
           <header>
             <h2 id="is-routes">Routes</h2>
             <HelpTip label="Routes">The routes (http.route) the issue happened on, the most first.</HelpTip>
@@ -196,7 +199,7 @@ export function ConsoleIssue() {
         </section>
       )}
 
-      <section className="cn-card" aria-labelledby="is-records">
+      <section className="cn-card" aria-labelledby="is-records" data-assistant-part="errors">
         <header>
           <h2 id="is-records">Latest errors</h2>
           <HelpTip label="Latest errors">

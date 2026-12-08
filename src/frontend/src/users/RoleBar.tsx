@@ -18,6 +18,7 @@ export function RoleBar({ roles }: RoleBarProps) {
   return (
     <div
       className="role-bar"
+      data-assistant-part="roles"
       role="img"
       aria-label={counts.map(([role, count]) => `${count} ${role}${count === 1 ? "" : "s"}`).join(", ")}
     >

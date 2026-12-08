@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 
 import type { IncidentItem, IncidentState } from "../../../api/types";
+import { useAssistantPage } from "../../../assistant";
 import { useShell } from "../../../app/shellContext";
 import { IncidentQuietMark } from "../../../incidents/IncidentQuietMark";
 import { blocksWords } from "../../../incidents/incidentWords";
@@ -11,6 +12,7 @@ import { HelpTip } from "../../../ui/HelpTip";
 import { ScreenBar } from "../../../ui/ScreenBar";
 import { useViewMode } from "../../../ui/ViewToggle";
 import { SqlFigure, timeWords } from "../database/sqlParts";
+import { incidentsAssistant } from "./ConsoleIncidents.assistant";
 import "./consoleIncidents.css";
 
 /** The state filters, as the server takes them. */
@@ -39,11 +41,13 @@ export function ConsoleIncidents() {
   const medianResolve = median(
     resolved.map((one) => (Date.parse(one.resolvedAt ?? one.openedAt) - Date.parse(one.openedAt)) / 1000),
   );
+  // Only the list of every state says how the page stands; a filtered one would leave out what is open.
+  useAssistantPage(incidentsAssistant, state === "all" ? list.items : null, null);
 
   return (
     <main className="cn-screen in" data-view={viewMode}>
       <ScreenBar trail={[{ label: "Incidents" }]} view />
-      <div className="cn-head">
+      <div className="cn-head" data-assistant-part="state">
         <div>
           <h1>
             Incidents
@@ -56,7 +60,7 @@ export function ConsoleIncidents() {
       </div>
 
       {state === "all" && list.items && (
-        <section className="sq-figures sq-figures-five" aria-label="Figures">
+        <section className="sq-figures sq-figures-five" aria-label="Figures" data-assistant-part="figures">
           <SqlFigure
             label="Open"
             value={open.length}
@@ -106,14 +110,14 @@ export function ConsoleIncidents() {
         </p>
       )}
 
-      <section className="cn-card" aria-labelledby="in-list">
+      <section className="cn-card" aria-labelledby="in-list" data-assistant-part="list">
         <header>
           <h2 id="in-list">Incidents</h2>
           <HelpTip label="Incidents">
             Every incident of the last 30 days, open ones first and the newest after. Open one for its timeline, the
             charts and logs around it, and what to check.
           </HelpTip>
-          <div className="cn-seg in-states" role="group" aria-label="State">
+          <div className="cn-seg in-states" role="group" aria-label="State" data-assistant-part="states">
             {states.map(([value, label]) => (
               <button key={value} type="button" aria-pressed={state === value} onClick={() => setState(value)}>
                 {label}

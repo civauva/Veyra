@@ -29,6 +29,7 @@ const paths = {
   pause: "M8 5v14M16 5v14",
   check: "M5 12.5l4.5 4.5L19 7.5",
   edit: "M4 20h4L20 8l-4-4L4 16z",
+  close: "M6 6l12 12M18 6L6 18",
   jobs: "M3 6h8M3 12h5M3 18h8M13.5 12a4.5 4.5 0 1 0 9 0 4.5 4.5 0 0 0-9 0zM18 9.5V12l1.6 1.2M14 4.5l2 1.5-2 1.5",
 } as const;
 

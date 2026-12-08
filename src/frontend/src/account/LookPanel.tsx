@@ -22,7 +22,7 @@ export function LookPanel() {
   const save = look.choose;
 
   return (
-    <section className="account-panel account-full look-panel" aria-labelledby={titleId}>
+    <section className="account-panel account-full look-panel" aria-labelledby={titleId} data-assistant-part="look">
       <div className="account-panel-head">
         <h2 id={titleId}>Look</h2>
         <HelpTip label="Look">

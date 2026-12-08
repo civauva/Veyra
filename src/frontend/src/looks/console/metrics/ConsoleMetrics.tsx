@@ -33,6 +33,8 @@ import { useViewMode } from "../../../ui/ViewToggle";
 import { ConsoleIcon } from "../ConsoleIcon";
 import { SqlFigure } from "../database/sqlParts";
 import { BusyBox } from "../../../ui/BusyBox";
+import { useAssistantPage } from "../../../assistant";
+import { metricsAssistant } from "./ConsoleMetrics.assistant";
 import "./consoleMetrics.css";
 import { exploreWith } from "../../../explore/exploreAddress";
 import { termText } from "../../../logs/queryText";
@@ -75,6 +77,8 @@ export function ConsoleMetrics({ embedded = false, scope = null }: ConsoleMetric
   const advanced = mode === "advanced";
   const [copied, setCopied] = useState(false);
 
+  useAssistantPage(metricsAssistant, null, null);
+
   function tab(all: boolean) {
     const next = new URLSearchParams(params);
 
@@ -116,7 +120,7 @@ export function ConsoleMetrics({ embedded = false, scope = null }: ConsoleMetric
       </div>
 
       {(advanced || explorer) && (
-        <div className="cn-tabs mx-tabs" role="tablist" aria-label="Views">
+        <div className="cn-tabs mx-tabs" role="tablist" aria-label="Views" data-assistant-part="views">
           <button type="button" role="tab" aria-selected={!explorer} onClick={() => tab(false)}>
             Overview
           </button>
@@ -197,7 +201,7 @@ function Overview({ range, advanced, scope }: OverviewProps) {
         </p>
       )}
       {data && <OverviewFigures overview={data} advanced={advanced} />}
-      <div className="mx-find">
+      <div className="mx-find" data-assistant-part="find">
         <input
           type="search"
           className="cn-find"
@@ -235,7 +239,11 @@ function OverviewFigures({ overview, advanced }: { overview: MetricsOverview; ad
   const { summary, usage } = overview;
 
   return (
-    <section className={advanced ? "sq-figures mx-figures-wide" : "sq-figures mx-figures"} aria-label="Figures">
+    <section
+      className={advanced ? "sq-figures mx-figures-wide" : "sq-figures mx-figures"}
+      aria-label="Figures"
+      data-assistant-part="figures"
+    >
       <SqlFigure
         label="Hosts"
         value={summary.hosts}
@@ -319,7 +327,7 @@ function OverviewTables({ overview, search }: { overview: MetricsOverview; searc
   }
 
   return (
-    <div className="mx-tables">
+    <div className="mx-tables" data-assistant-part="tables">
       {hosts.length > 0 && (
         <Table
           id="mx-hosts"
@@ -512,7 +520,7 @@ function Explorer({ range, scope }: { range: MetricRange; scope: MetricScope | n
 
   return (
     <div className="mx-explorer">
-      <section className="cn-card mx-names" aria-labelledby="mx-names">
+      <section className="cn-card mx-names" aria-labelledby="mx-names" data-assistant-part="names">
         <header>
           <h2 id="mx-names">Metrics</h2>
           <HelpTip label="Metrics">
@@ -552,7 +560,7 @@ function Explorer({ range, scope }: { range: MetricRange; scope: MetricScope | n
         </footer>
       </section>
 
-      <div className="mx-chart-side">
+      <div className="mx-chart-side" data-assistant-part="chart">
         {!metric ? (
           <p className="cn-empty mx-pick">Pick a metric to chart it.</p>
         ) : chart.data ? (

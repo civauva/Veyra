@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 
 import type { IssueItem, IssueState } from "../../../api/types";
+import { useAssistantPage } from "../../../assistant";
 import { useShell } from "../../../app/shellContext";
 import { IssueTrend } from "../../../issues/IssueTrend";
 import { issueTitle, useIssues } from "../../../issues/useIssues";
@@ -9,6 +10,7 @@ import { formatCount, formatTime } from "../../../logs/format";
 import { HelpTip } from "../../../ui/HelpTip";
 import { ScreenBar } from "../../../ui/ScreenBar";
 import { useViewMode } from "../../../ui/ViewToggle";
+import { issuesAssistant } from "./ConsoleIssues.assistant";
 import "./consoleIssues.css";
 
 /** The state filters, as the server takes them. */
@@ -30,11 +32,13 @@ export function ConsoleIssues() {
   const [state, setState] = useState<IssueState | "all">("Open");
   const list = useIssues(state, status.environment);
   const items = list.items ?? [];
+  // Only the open issues say how the page stands; another state would leave them out.
+  useAssistantPage(issuesAssistant, state === "Open" ? list.items : null, null);
 
   return (
     <main className="cn-screen is" data-view={viewMode}>
       <ScreenBar trail={[{ label: "Issues" }]} view />
-      <div className="cn-head">
+      <div className="cn-head" data-assistant-part="state">
         <div>
           <h1>Issues</h1>
           <p>Errors of one kind from one place, grouped as they arrive. Resolve one when it is fixed.</p>
@@ -47,7 +51,7 @@ export function ConsoleIssues() {
         </p>
       )}
 
-      <section className="cn-card" aria-labelledby="is-list">
+      <section className="cn-card" aria-labelledby="is-list" data-assistant-part="list">
         <header>
           <h2 id="is-list">Issues</h2>
           <HelpTip label="Issues">
@@ -56,7 +60,7 @@ export function ConsoleIssues() {
             time range, those with the most errors first. A resolved issue that comes back opens again as a regression,
             with the release it came back in.
           </HelpTip>
-          <div className="cn-seg is-states" role="group" aria-label="State">
+          <div className="cn-seg is-states" role="group" aria-label="State" data-assistant-part="states">
             {states.map(([value, label]) => (
               <button key={value} type="button" aria-pressed={state === value} onClick={() => setState(value)}>
                 {label}

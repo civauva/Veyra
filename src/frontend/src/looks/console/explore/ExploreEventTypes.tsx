@@ -124,7 +124,7 @@ export function ExploreEventTypes({ terms }: ExploreEventTypesProps) {
   const sort: TableSort = { key: order, direction: "desc" };
 
   return (
-    <section className="cn-card ex-types advanced-only" aria-labelledby="ex-types">
+    <section className="cn-card ex-types advanced-only" aria-labelledby="ex-types" data-assistant-part="event-types">
       <header>
         <h2 id="ex-types">Event types</h2>
         <HelpTip label="Event types">

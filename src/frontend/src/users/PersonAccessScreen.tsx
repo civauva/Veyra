@@ -3,6 +3,7 @@ import { useNavigate, useParams } from "react-router";
 
 import { api } from "../api/client";
 import type { TopologyCatalog, UserAccess, UserDetail } from "../api/types";
+import { useAssistantPage } from "../assistant";
 import { areaNames } from "../session/access";
 import { useIsAdmin } from "../session/useIsAdmin";
 import { useSession } from "../session/useSession";
@@ -15,6 +16,7 @@ import { LevelBadge, TeamChip } from "./AccessParts";
 import { areaCounts, areaLabels, blockIcon, blockLabel, blockParts, firstName, sensitiveKinds } from "./accessWords";
 import { Avatar } from "./Avatar";
 import { ChangeTeamsDialog } from "./ChangeTeamsDialog";
+import { personAssistant } from "./PersonAccessScreen.assistant";
 import { useCatalog, useTeams } from "./useAccessData";
 import { formatWhen } from "./userFormat";
 import "./users.css";
@@ -42,6 +44,8 @@ export function PersonAccessScreen() {
   const [error, setError] = useState<string | null>(null);
   const [changing, setChanging] = useState(false);
   const titleId = useId();
+
+  useAssistantPage(personAssistant, null, null);
 
   const load = useCallback(() => {
     const controller = new AbortController();
@@ -101,7 +105,11 @@ export function PersonAccessScreen() {
         !error && <p className="person-loading">Loading…</p>
       ) : (
         <>
-          <section className={`acc-card acc-person-head r-${person.role}`} aria-labelledby={titleId}>
+          <section
+            className={`acc-card acc-person-head r-${person.role}`}
+            aria-labelledby={titleId}
+            data-assistant-part="head"
+          >
             <Avatar id={person.id} name={person.displayName} size="large" />
             <div className="acc-person-who">
               <h1 id={titleId}>
@@ -167,7 +175,7 @@ export function PersonAccessScreen() {
             <div className="acc-person-side">
               <ScopePanel access={access} first={first} catalog={catalog} />
               {enforced.sensitiveData && <SensitivePanel access={access} />}
-              <section className="acc-card acc-add-up">
+              <section className="acc-card acc-add-up" data-assistant-part="add-up">
                 <span className="acc-how-icon">
                   <AccessIcon name="layers" size={18} />
                 </span>
@@ -217,7 +225,7 @@ function EffectiveAreas({ access }: EffectiveAreasProps) {
   const admin = access.access.isAdmin;
 
   return (
-    <section className="acc-card acc-effective" aria-labelledby={titleId}>
+    <section className="acc-card acc-effective" aria-labelledby={titleId} data-assistant-part="areas">
       <header className="acc-card-head">
         <h2 id={titleId}>
           Effective access{" "}
@@ -307,7 +315,7 @@ function ScopePanel({ access, first, catalog }: ScopePanelProps) {
   };
 
   return (
-    <section className="acc-card acc-person-scope advanced-only" aria-labelledby={titleId}>
+    <section className="acc-card acc-person-scope advanced-only" aria-labelledby={titleId} data-assistant-part="scope">
       <header className="acc-card-head">
         <h2 id={titleId}>Scope</h2>
         <HelpTip label="Scope">
@@ -383,7 +391,11 @@ function SensitivePanel({ access }: SensitivePanelProps) {
   const titleId = useId();
 
   return (
-    <section className="acc-card acc-person-sensitive advanced-only" aria-labelledby={titleId}>
+    <section
+      className="acc-card acc-person-sensitive advanced-only"
+      aria-labelledby={titleId}
+      data-assistant-part="sensitive"
+    >
       <header className="acc-card-head">
         <h2 id={titleId}>Sensitive data</h2>
         <HelpTip label="Sensitive data">

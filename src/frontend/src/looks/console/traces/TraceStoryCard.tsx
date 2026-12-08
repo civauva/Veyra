@@ -40,7 +40,7 @@ export function TraceStoryCard({ trace, root, story, errorLines, onSpan }: Trace
     failed?.events.find((one) => one.name === "exception")?.attributes["exception.message"] ?? failed?.statusMessage;
 
   return (
-    <section className="cn-card tr-story" id="tr-story" aria-labelledby="tr-story-title">
+    <section className="cn-card tr-story" id="tr-story" aria-labelledby="tr-story-title" data-assistant-part="story">
       <header>
         <h2 id="tr-story-title">What happened</h2>
         <HelpTip label="What happened">

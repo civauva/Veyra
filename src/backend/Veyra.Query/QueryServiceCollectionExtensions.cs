@@ -354,5 +354,14 @@ public static class QueryServiceCollectionExtensions
         services.AddTransient(provider => new CodeController(
             provider.GetRequiredService<CodeReader>(),
             provider.GetRequiredService<ICallerAccess>()));
+
+        // Display names (ADR 0072): labels people give things, kept apart from the names everything is filed under.
+        services.AddSingleton<DisplayNameStore>();
+        services.AddSingleton<DisplayNameService>();
+        services.AddTransient(provider => new DisplayNamesController(
+            provider.GetRequiredService<DisplayNameService>(),
+            provider.GetRequiredService<ICallerAccess>(),
+            provider.GetRequiredService<IAuditWriter>(),
+            provider.GetRequiredService<TimeProvider>()));
     }
 }

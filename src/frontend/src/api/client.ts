@@ -85,6 +85,9 @@ import type {
   ChannelList,
   DatabaseMetrics,
   CreatedIngestionKey,
+  DisplayName,
+  DisplayNameKind,
+  DisplayNameList,
   Follow,
   FollowedThing,
   HostMetrics,
@@ -1424,6 +1427,17 @@ export const api = {
   /** Keeps the signed-in person's own emails (ADR 0065); they go to the account's address. */
   setMyNotifications: (choices: MyNotifications) =>
     request<undefined>("/api/v1/account/notifications", { method: "PUT", body: choices }),
+
+  /** The display names of the things the signed-in person may see (ADR 0072). */
+  displayNames: (signal?: AbortSignal) => request<DisplayNameList>("/api/v1/display-names", { signal }),
+
+  /**
+   * Gives a thing a display name, or takes it away with null or blank (ADR 0072); Admins only.
+   *
+   * @returns The stored name, or undefined when it was taken away.
+   */
+  setDisplayName: (kind: DisplayNameKind, name: string, displayName: string | null) =>
+    request<DisplayName | undefined>("/api/v1/display-names", { method: "PUT", body: { kind, name, displayName } }),
 
   /** The things the signed-in person follows (ADR 0065), each with what people call it. */
   follows: (signal?: AbortSignal) => request<FollowedThing[]>("/api/v1/account/follows", { signal }),

@@ -3,7 +3,6 @@ import { useSearchParams } from "react-router";
 
 import type { HomeAlert, OverviewTile } from "../api/types";
 import { useShell } from "../app/shellContext";
-import { AssistantMark } from "../assistant";
 import { useIsAdmin } from "../session/useIsAdmin";
 import { useViewMode } from "../ui/ViewToggle";
 import { HiddenPanels, PanelsToggle, useEmptyPanels } from "../session/EmptyPanels";
@@ -73,7 +72,6 @@ export function OverviewScreen() {
       <header className="ov-head" data-assistant-part="state">
         <div>
           <h1>
-            <AssistantMark part="state" />
             {title}
             {alerts.length > 0 && <AlertsPill alerts={alerts} />}
           </h1>

@@ -26,7 +26,7 @@ export function ListsPanel() {
   }
 
   return (
-    <section className="account-panel" aria-labelledby="account-lists">
+    <section className="account-panel" aria-labelledby="account-lists" data-assistant-part="lists">
       <div className="account-panel-head">
         <h2 id="account-lists">Lists</h2>
         <HelpTip label="Lists">

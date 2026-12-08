@@ -1942,6 +1942,25 @@ export interface Follow {
   name: string;
 }
 
+/** The kinds of thing that take a display name (ADR 0072); an uptime check has a name of its own. */
+export type DisplayNameKind = "service" | "host" | "database" | "container";
+
+/** A thing's display name, from `GET /api/v1/display-names` (ADR 0072): a label, never a rename. */
+export interface DisplayName {
+  /** The thing's kind. */
+  kind: DisplayNameKind;
+  /** Its name in telemetry, which stays its identity; for a database server its engine and server. */
+  name: string;
+  /** What people see instead, such as `Orders database`. */
+  displayName: string;
+}
+
+/** What `GET /api/v1/display-names` answers: the names of the things the person may see. */
+export interface DisplayNameList {
+  /** The display names. */
+  items: DisplayName[];
+}
+
 /** A thing the signed-in person follows, from `GET /api/v1/account/follows` (ADR 0065). */
 export interface FollowedThing extends Follow {
   /**

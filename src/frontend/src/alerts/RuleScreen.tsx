@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router";
 
 import { api } from "../api/client";
 import type { AlertListItem, AlertRule, AlertSummary, BlockKind } from "../api/types";
 import { useShell } from "../app/shellContext";
+import { useAssistantPage } from "../assistant";
 import { isAdmin } from "../session/access";
 import { useSession } from "../session/useSession";
 import { FixSteps } from "../ui/FixSteps";
@@ -19,6 +20,7 @@ import { ruleGuidance } from "./ruleGuidance";
 import { alertFixPath, rulePath } from "./rulePath";
 import { formatThreshold, ruleMeasures, ruleName, ruleOrder, subjectLabel, titleOnScreen } from "./ruleWords";
 import { useIgnores } from "./useIgnores";
+import { ruleAssistant } from "./RuleScreen.assistant";
 import "./rule.css";
 
 /** The block kinds an address may name. */
@@ -82,6 +84,9 @@ export function RuleScreen() {
     ? ruleGuidance({ rule, block: subject ?? { kind: "service", name: "it", part: null, id: "" } })
     : null;
   useHashPulse("fix", fix, guidance !== null);
+  // One object while the rule and its open alerts stay the same, so the Assistant is not told of every render.
+  const page = useMemo(() => (rule && open ? { rule, open } : null), [rule, open]);
+  useAssistantPage(ruleAssistant, page, null);
 
   // A rule on a log query is its own page (ADR 0060); an older link to it here goes there.
   if (!rule && /^log:[0-9a-f-]{36}$/.test(named)) {
@@ -102,7 +107,7 @@ export function RuleScreen() {
   return (
     <main className="ru">
       <ScreenBar trail={[{ label: "Alerts", to: "/alerts" }, { label: "Rules" }, { label: ruleName(rule) }]} />
-      <header className="ru-head">
+      <header className="ru-head" data-assistant-part="head">
         <h1>{ruleName(rule)}</h1>
         <p>
           {subject ? (
@@ -137,7 +142,7 @@ export function RuleScreen() {
       </header>
 
       {guidance ? (
-        <div className="ru-guide">
+        <div className="ru-guide" data-assistant-part="fix">
           <section className="ru-card" aria-labelledby="ru-means">
             <h2 id="ru-means">What it means</h2>
             <p>{guidance.meaning}</p>
@@ -157,7 +162,7 @@ export function RuleScreen() {
         <p className="ru-empty">Reading what this rule means…</p>
       )}
 
-      <section className="ru-card" aria-labelledby="ru-open">
+      <section className="ru-card" aria-labelledby="ru-open" data-assistant-part="open">
         <h2 id="ru-open">{subject ? `Open alerts of ${subjectLabel(subject)}` : "Open alerts of this rule"}</h2>
         {open === null ? (
           <p className="ru-quiet">Reading the open alerts…</p>
@@ -191,7 +196,7 @@ function Ignored({ rule }: { rule: AlertRule }) {
   }
 
   return (
-    <section className="ru-card" aria-labelledby="ru-ignored">
+    <section className="ru-card" aria-labelledby="ru-ignored" data-assistant-part="ignored">
       <h2 id="ru-ignored">
         Ignored
         <HelpTip label="Ignored">

@@ -83,6 +83,8 @@ Do not re-open these without a new ADR (see section 7).
 | Where blocks run | Hosts from spans and addresses; one name per machine; a Settings server joins its calls; watch from the map | `docs/adr/0068` |
 | Flow details | A slow and a failed sample call per line and minute; one read for a line; click to select, open to drill in | `docs/adr/0069` |
 | Assistant | A panel per page from its own figures; numbers on demand; related and fixes by rights; an entry per route | `docs/adr/0070` |
+| Assistant guide | A miniature of the page, its parts, a walk; one line on how it stands; parts by one attribute | `docs/adr/0071` |
+| Display names | A label per thing, never a rename; Admins edit a thing's definitions in a sheet on its page | `docs/adr/0072` |
 | Monitoring scope | Targets, supported versions, and retention | `docs/architecture/monitoring-scope.md` |
 | Tech stack | Libraries and tools beyond the ADRs | `docs/architecture/tech-stack.md` |
 

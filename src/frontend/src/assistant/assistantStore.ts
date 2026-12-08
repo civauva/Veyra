@@ -1,9 +1,10 @@
 import { useEffect, useSyncExternalStore } from "react";
 
+import { useEmbedded } from "../ui/embedded";
 import { emptyLimits, type AssistantEntry, type Limits } from "./entry";
 
 /*
- * The Assistant's state, shared by the top bar's icon, the panel, and the marks on the page (ADR 0070). It lives
+ * The Assistant's state, shared by the top bar's icon, the panel, and the outline on the page (ADR 0070). It lives
  * outside React's tree, as the view choice does, so a look's shell and the screen inside it read the same state
  * without a provider between them.
  */
@@ -22,9 +23,7 @@ export interface AssistantPage {
 export interface AssistantState {
   /** Whether the panel is open. */
   open: boolean;
-  /** Whether the parts' numbers and the figures' tags show on the page. */
-  marks: boolean;
-  /** The part whose note is open, or null. */
+  /** The part the walk-through stands at, or null when it is not walking. */
   tip: string | null;
   /** The part or figure outlined on the page, or null. */
   lit: string | null;
@@ -39,7 +38,7 @@ const storageKey = "veyra.assistant";
 
 const listeners = new Set<() => void>();
 
-let state: AssistantState = { open: readOpen(), marks: false, tip: null, lit: null, page: null, limits: emptyLimits };
+let state: AssistantState = { open: readOpen(), tip: null, lit: null, page: null, limits: emptyLimits };
 
 function readOpen(): boolean {
   try {
@@ -86,26 +85,17 @@ export function useAssistant() {
 /** The changes a person makes to the Assistant. */
 export const assistantActions = {
   /**
-   * Opens or closes the panel. Closing it takes the marks off the page.
+   * Opens or closes the panel. Closing it ends the walk and the outline on the page.
    *
    * @param open - Whether it is open.
    */
   setOpen(open: boolean): void {
     writeOpen(open);
-    set(open ? { open } : { open, marks: false, tip: null, lit: null });
+    set(open ? { open } : { open, tip: null, lit: null });
   },
 
   /**
-   * Shows or hides the marks; showing them opens the first part's note.
-   *
-   * @param marks - Whether they show.
-   */
-  setMarks(marks: boolean): void {
-    set({ marks, tip: null, lit: null });
-  },
-
-  /**
-   * Opens a part's note, or closes it.
+   * Walks to a part, outlining it on the page, or ends the walk.
    *
    * @param tip - The part, or null.
    */
@@ -140,9 +130,13 @@ export const assistantActions = {
  * @param data - The data the screen holds; null while it is read.
  * @param thing - The thing's ID, or null for a page about no thing.
  */
-export function useAssistantPage<D>(entry: AssistantEntry<D> | null, data: D | null, thing: string | null): void {
+export function useAssistantPage<D>(own: AssistantEntry<D> | null, data: D | null, thing: string | null): void {
+  // A page drawn inside another, as a service inside an incident, is a part of that page: the outer page stays the
+  // one explained.
+  const entry = useEmbedded() === null ? own : null;
+
   // The page comes and goes with its entry and thing only: a refresh of the screen's data keeps the limits read for
-  // the thing, the numbers on the page, and the open note.
+  // the thing and the walk.
   useEffect(() => {
     if (!entry) {
       return;
@@ -154,7 +148,7 @@ export function useAssistantPage<D>(entry: AssistantEntry<D> | null, data: D | n
 
     return () => {
       if (state.page?.entry === explained && state.page.thing === thing) {
-        set({ page: null, marks: false, tip: null, lit: null, limits: emptyLimits });
+        set({ page: null, tip: null, lit: null, limits: emptyLimits });
       }
     };
   }, [entry, thing]);
@@ -171,6 +165,6 @@ export function useAssistantPage<D>(entry: AssistantEntry<D> | null, data: D | n
 
 /** Resets the state, for tests. */
 export function resetAssistantForTests(): void {
-  state = { open: false, marks: false, tip: null, lit: null, page: null, limits: emptyLimits };
+  state = { open: false, tip: null, lit: null, page: null, limits: emptyLimits };
   listeners.forEach((listener) => listener());
 }

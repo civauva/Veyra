@@ -196,7 +196,9 @@ export function DatabaseScreen() {
                 state={alertState(alerts, server)}
                 pin={`database::${engine} ${server}`}
                 facts={serverFacts(engine, data)}
-                actions={[{ label: "Monitoring settings", icon: "settings", to: "/settings?section=Databases" }]}
+                actions={[
+                  { label: "Monitoring settings", icon: "settings", to: "/settings?section=Databases", inEdit: true },
+                ]}
               />
               <nav className="database-tabs" aria-label="Server views">
                 {tabs.map((one) => (

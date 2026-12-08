@@ -39,7 +39,7 @@ import { routesPick } from "./routeAddress";
 import { RoutesInstruments, ShortRoutes } from "./RoutesArea";
 import { serviceAreas, ServiceHead, useServiceThing } from "./ServiceHead";
 import "./routes.css";
-import { AssistantMark, AssistantPartHead, useAssistantPage } from "../assistant";
+import { useAssistantPage } from "../assistant";
 import { serviceAssistant } from "./ServiceScreen.assistant";
 
 /**
@@ -316,7 +316,6 @@ function ServiceFigures({ service, advanced }: ServiceFiguresProps) {
 
   return (
     <>
-      <AssistantPartHead part="figures" />
       <section className="database-tiles" aria-label="Key figures" data-assistant-part="figures">
         <FigureTile
           assistant="requests"
@@ -470,7 +469,6 @@ function ServicePanels({ service, range, calls, findings, part, advanced, enviro
         {part === "now" && (
           <section data-panel className="metric-panel" aria-labelledby="service-latency" data-assistant-part="charts">
             <div className="metric-panel-head">
-              <AssistantMark part="charts" />
               <PanelName id="service-latency" name="Latency">
                 How long requests took {rangeWords(range, "over")}: p50 is the typical request, p95 and p99 the slow
                 ones. A p99 far above p95 means a few requests are much slower than the rest. A moment opens the routes

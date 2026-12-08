@@ -3,12 +3,14 @@ import { Link } from "react-router";
 
 import { api } from "../api/client";
 import type { ChannelList, EmailServer, NotificationChannel } from "../api/types";
+import { useAssistantPage } from "../assistant";
 import { ReadOnlyNotice } from "../session/ReadOnlyNotice";
 import { useAdminOnly } from "../session/useAdminOnly";
 import { HelpTip } from "../ui/HelpTip";
 import { ScreenBar } from "../ui/ScreenBar";
 import { ChannelCard } from "./ChannelCard";
 import { ChannelEditor } from "./ChannelEditor";
+import { notificationsAssistant } from "./NotificationsScreen.assistant";
 import "./notifications.css";
 
 /** The message of anything thrown. */
@@ -30,6 +32,8 @@ export function NotificationsScreen() {
   const [editing, setEditing] = useState<Editing>(null);
   const { mayChange } = useAdminOnly();
 
+  useAssistantPage(notificationsAssistant, list, null);
+
   const reload = useCallback(() => {
     api
       .listChannels()
@@ -47,7 +51,7 @@ export function NotificationsScreen() {
   return (
     <main className="notifications">
       <ScreenBar trail={[{ label: "Notifications" }]} />
-      <div className="notifications-head">
+      <div className="notifications-head" data-assistant-part="head">
         <div>
           <h1>Notifications</h1>
           <p>
@@ -92,7 +96,7 @@ export function NotificationsScreen() {
         </div>
       )}
       {list && list.channels.length > 0 && (
-        <div className="channel-cards">
+        <div className="channel-cards" data-assistant-part="channels">
           {list.channels.map((channel) => (
             <ChannelCard
               key={channel.id}
@@ -125,7 +129,7 @@ export function NotificationsScreen() {
  */
 function PersonalLine({ people }: { people: number }) {
   return (
-    <p className="personal-line">
+    <p className="personal-line" data-assistant-part="personal">
       <span>
         {people === 0
           ? "Nobody gets their own emails yet"
@@ -151,7 +155,7 @@ const securityWords: Record<EmailServer["security"], string> = {
 /** The SMTP server email channels send through, which is set on the Settings screen (ADR 0017). */
 function EmailServerStrip({ server }: { server: EmailServer }) {
   return (
-    <p className={server.configured ? "email-server" : "email-server missing"}>
+    <p className={server.configured ? "email-server" : "email-server missing"} data-assistant-part="email">
       <i aria-hidden="true" />
       {server.configured ? (
         <span>

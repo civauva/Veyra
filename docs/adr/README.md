@@ -74,7 +74,9 @@ supersedes the old one and update both status lines.
 | [0067](0067-one-advice-list.md) | One Advice list: alerts, N+1 findings, SQL Server findings, and tuning advice | Accepted |
 | [0068](0068-where-blocks-run.md) | Where blocks run, when two database blocks are one, and watching a block from the map | Accepted |
 | [0069](0069-details-of-a-flow.md) | Details of a flow on the map: sample calls per minute, and one read for a line | Accepted |
-| [0070](0070-the-assistant.md) | The Assistant: each page explained from its own figures, with links the person may open | Accepted |
+| [0070](0070-the-assistant.md) | The Assistant: each page explained from its own figures, with links the person may open | Accepted; its panel and marks superseded by 0071 |
+| [0071](0071-the-assistant-guides-through-the-page.md) | The Assistant guides through the page: a miniature, its parts, a walk, and one line on how it stands | Accepted |
+| [0072](0072-display-names-and-editing-a-thing.md) | Display names, and editing a thing from its page | Accepted |
 
 ## Template
 

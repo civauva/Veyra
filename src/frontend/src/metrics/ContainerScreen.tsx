@@ -1,6 +1,8 @@
+import { useMemo } from "react";
 import { Link, useSearchParams } from "react-router";
 
 import { api } from "../api/client";
+import { useAssistantPage } from "../assistant";
 import type { AlertListItem, ContainerCard } from "../api/types";
 import { alertTitle } from "../alerts/ruleWords";
 import { rulePath } from "../alerts/rulePath";
@@ -15,6 +17,7 @@ import { OwnPageOnly, PageRoot, usePageParams } from "../ui/embedded";
 import { ScreenBar } from "../ui/ScreenBar";
 import { TimeChart } from "../ui/instruments";
 import { useViewMode } from "../ui/ViewToggle";
+import { containerAssistant } from "./ContainerScreen.assistant";
 import { useContainerAlerts } from "./useContainerAlerts";
 import { containerLogsPath, seriesOf } from "./hostLinks";
 import { formatAgo, formatAmount, formatCpuPercent, formatSpan } from "./metricFormat";
@@ -48,10 +51,17 @@ export function ContainerScreen() {
     api.hostMetrics(host, range, signal, simple),
   );
   const container = data?.containers.find((each) => each.name === name) ?? null;
-  const alerts = useContainerAlerts(host).filter((alert) => alert.block.name === name);
+  const hostAlerts = useContainerAlerts(host);
+  const alerts = useMemo(() => hostAlerts.filter((alert) => alert.block.name === name), [hostAlerts, name]);
   const summary = useThingSummary("container", `${host}/${name}`, null, status.snapshot?.counts);
   const base = `/containers/${encodeURIComponent(host)}/${encodeURIComponent(name)}`;
   const pathOf = (id: string) => (id === "now" ? base : `${base}/${id}`);
+  const explained = useMemo(
+    () => (data ? { name, host, container, alerts } : null),
+    [data, name, host, container, alerts],
+  );
+
+  useAssistantPage(containerAssistant, explained, `container::${host}/${name}`);
 
   return (
     <PageRoot className="metrics" data-view={mode}>
@@ -69,32 +79,36 @@ export function ContainerScreen() {
       </ScreenBar>
       <OwnPageOnly>
         {/* The header every kind wears (VEY-192); the image says which build runs, so Simple shows it too. */}
-        <ThingHero
-          kind="container"
-          name={name}
-          state={data ? alertState(alerts, name) : null}
-          pin={`container::${host}/${name}`}
-          line={summary && <ThingLine summary={summary} pathOf={pathOf} />}
-          facts={[
-            {
-              icon: "server",
-              text: (
-                <>
-                  on <Link to={keepView(`/hosts/${encodeURIComponent(host)}/containers`, params)}>{host}</Link>
-                </>
-              ),
-            },
-            { icon: "globe", text: container?.environment },
-            { icon: "tag", text: container?.image },
-            { icon: "clock", text: container && `Last point ${formatAgo(container.lastSeen, new Date())}` },
-            { icon: "box", text: container?.id, advanced: true },
-          ]}
-          actions={[
-            { label: "Open logs", icon: "logs", to: containerLogsPath(name) },
-            { label: `Open ${host}`, icon: "server", to: keepView(`/hosts/${encodeURIComponent(host)}`, params) },
-          ]}
-        />
-        <AreaStrip areas={containerAreas} open={area.id} summary={summary} pathOf={pathOf} />
+        <div data-assistant-part="state" className="as-part-frame">
+          <ThingHero
+            kind="container"
+            name={name}
+            state={data ? alertState(alerts, name) : null}
+            pin={`container::${host}/${name}`}
+            line={summary && <ThingLine summary={summary} pathOf={pathOf} />}
+            facts={[
+              {
+                icon: "server",
+                text: (
+                  <>
+                    on <Link to={keepView(`/hosts/${encodeURIComponent(host)}/containers`, params)}>{host}</Link>
+                  </>
+                ),
+              },
+              { icon: "globe", text: container?.environment },
+              { icon: "tag", text: container?.image },
+              { icon: "clock", text: container && `Last point ${formatAgo(container.lastSeen, new Date())}` },
+              { icon: "box", text: container?.id, advanced: true },
+            ]}
+            actions={[
+              { label: "Open logs", icon: "logs", to: containerLogsPath(name) },
+              { label: `Open ${host}`, icon: "server", to: keepView(`/hosts/${encodeURIComponent(host)}`, params) },
+            ]}
+          />
+        </div>
+        <div data-assistant-part="areas" className="as-part-frame">
+          <AreaStrip areas={containerAreas} open={area.id} summary={summary} pathOf={pathOf} />
+        </div>
       </OwnPageOnly>
 
       {error && (
@@ -118,7 +132,7 @@ export function ContainerScreen() {
 /** What needs the person: the container's open alerts, the worst first, each leading to what it means. */
 function ContainerNeeds({ alerts }: { alerts: AlertListItem[] }) {
   return (
-    <section className="metric-panel" aria-labelledby="container-needs">
+    <section className="metric-panel" aria-labelledby="container-needs" data-assistant-part="needs">
       <div className="metric-panel-head">
         <PanelName id="container-needs" name="What needs you">
           The container&apos;s open alerts, the worst first. Each says what it found; its rule says what it means and
@@ -150,7 +164,7 @@ function ContainerNow({ container, range }: { container: ContainerCard; range: R
 
   return (
     <div className="metric-panels">
-      <section data-panel className="metric-panel metric-now" aria-labelledby="container-now">
+      <section data-panel className="metric-panel metric-now" aria-labelledby="container-now" data-assistant-part="now">
         <div className="metric-panel-head">
           <PanelName id="container-now" name="Now">
             CPU in use over the last 5 minutes, as a share of one CPU, and memory in use of the container&apos;s limit,
@@ -171,7 +185,7 @@ function ContainerNow({ container, range }: { container: ContainerCard; range: R
           <Ring share={container.memoryRatio} label="Memory" detail={memory} />
         </div>
       </section>
-      <section data-panel className="metric-panel" aria-labelledby="container-cpu">
+      <section data-panel className="metric-panel" aria-labelledby="container-cpu" data-assistant-part="cpu">
         <div className="metric-panel-head">
           <PanelName id="container-cpu" name="CPU">
             CPU in use over the range, as a share of one CPU: a container busy on two reads 200%. Point at the chart, or

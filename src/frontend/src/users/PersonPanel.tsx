@@ -114,7 +114,7 @@ export function PersonPanel({
   const lockedTime = person.lockedUntil ? formatWhen(person.lockedUntil, now).replace("Today ", "") : "";
 
   return (
-    <section className={`person-panel r-${person.role}`} aria-labelledby={titleId}>
+    <section className={`person-panel r-${person.role}`} aria-labelledby={titleId} data-assistant-part="person">
       <button type="button" className="person-close" onClick={onClose}>
         <span aria-hidden="true">×</span>
         <span className="visually-hidden">Close</span>

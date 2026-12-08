@@ -16,9 +16,11 @@ import { useJobs } from "../../../jobs/useJobs";
 import { formatClockTime } from "../../../metrics/metricFormat";
 import { HelpTip } from "../../../ui/HelpTip";
 import { useIsAdmin } from "../../../session/useIsAdmin";
+import { useAssistantPage } from "../../../assistant";
 import { ScreenBar } from "../../../ui/ScreenBar";
 import { useViewMode } from "../../../ui/ViewToggle";
 import { SqlFigure } from "../database/sqlParts";
+import { jobsAssistant } from "./ConsoleJobs.assistant";
 import { RunStrip, StatusPill, successFrame } from "./jobParts";
 import "./consoleJobs.css";
 
@@ -36,10 +38,12 @@ export function ConsoleJobs() {
   const figures = list?.figures ?? null;
   const filtered = controls.choices.q !== "" || controls.choices.status !== "all" || controls.choices.source !== null;
 
+  useAssistantPage(jobsAssistant, figures, null);
+
   return (
     <main className="cn-screen jb" data-view={viewMode}>
       <ScreenBar trail={[{ label: "Jobs & pipelines" }]} view />
-      <div className="cn-head">
+      <div className="cn-head" data-assistant-part="state">
         <div>
           <h1>
             Jobs &amp; pipelines
@@ -65,7 +69,7 @@ export function ConsoleJobs() {
         )}
       </div>
 
-      <section className="sq-figures sq-figures-five" aria-label="Figures">
+      <section className="sq-figures sq-figures-five" aria-label="Figures" data-assistant-part="figures">
         <SqlFigure
           label="Jobs"
           onOpen={() => controls.setStatus("all")}
@@ -109,7 +113,7 @@ export function ConsoleJobs() {
         </p>
       )}
 
-      <section className="cn-card" aria-labelledby="jb-list">
+      <section className="cn-card" aria-labelledby="jb-list" data-assistant-part="list">
         <header>
           <h2 id="jb-list">Jobs</h2>
           <HelpTip label="Jobs">
@@ -122,7 +126,7 @@ export function ConsoleJobs() {
             </span>
           )}
         </header>
-        <div className="cn-filters">
+        <div className="cn-filters" data-assistant-part="filters">
           <input
             type="search"
             className="cn-find"

@@ -111,6 +111,7 @@ export function MyNotificationsPanel({ email }: MyNotificationsPanelProps) {
       tabIndex={-1}
       className="account-panel account-full notify-panel"
       aria-labelledby={titleId}
+      data-assistant-part="emails"
     >
       <div className="account-panel-head">
         <h2 id={titleId}>My notifications</h2>

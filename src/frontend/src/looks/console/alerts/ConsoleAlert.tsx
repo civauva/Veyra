@@ -10,6 +10,7 @@ import {
   TopErrorBars,
 } from "../../../alerts/AlertBreakdowns";
 
+import { useAssistantPage } from "../../../assistant";
 import { IgnoreMenu } from "../../../alerts/IgnoreMenu";
 import { alertFigures, alertState, blockLink, jobLink } from "../../../alerts/alertFigures";
 import { levelThresholds, levelTone } from "../../../alerts/alertLevels";
@@ -54,6 +55,7 @@ import { ConsoleIcon, type ConsoleIconName } from "../ConsoleIcon";
 import { SubjectTitle } from "../SubjectTitle";
 import { SqlFigure } from "../database/sqlParts";
 import "../traces/consoleTraces.css";
+import { alertAssistant } from "./ConsoleAlert.assistant";
 import "./consoleAlert.css";
 
 /** The picture of each kind of block. */
@@ -117,6 +119,7 @@ function AlertView({ alert, error }: { alert: AlertDetails; error: string | null
   const open = alert.resolvedAt === null;
   const [params] = useSearchParams();
   const thing = carryTime(block.to, params);
+  useAssistantPage(alertAssistant, alert, null);
 
   return (
     <main className="cn-screen sq al" data-view={mode}>
@@ -127,7 +130,7 @@ function AlertView({ alert, error }: { alert: AlertDetails; error: string | null
         ]}
         view
       />
-      <div className="sq-head">
+      <div className="sq-head" data-assistant-part="head">
         <BlockArt kind="alert" tone={pill.tone === "off" || pill.tone === "advice" ? "ok" : pill.tone} size="medium" />
         <div className="tr-head-text">
           <SubjectTitle
@@ -198,7 +201,7 @@ function AlertView({ alert, error }: { alert: AlertDetails; error: string | null
         </p>
       )}
 
-      <section className="sq-figures tr-figures" aria-label="Figures">
+      <section className="sq-figures tr-figures" aria-label="Figures" data-assistant-part="figures">
         {alertFigures(alert).map((figure) => (
           <SqlFigure
             key={figure.label}
@@ -232,7 +235,7 @@ function AlertView({ alert, error }: { alert: AlertDetails; error: string | null
           {advanced && <Logs alert={alert} context={context.data} error={context.error} />}
           {advanced && <Breakdowns alert={alert} />}
         </div>
-        <div className="tr-side advanced-only">
+        <div className="tr-side advanced-only" data-assistant-part="side">
           {advanced && <Timeline alert={alert} />}
           <Rule alert={alert} told={told} />
           <Affected context={context.data} />
@@ -246,7 +249,7 @@ function AlertView({ alert, error }: { alert: AlertDetails; error: string | null
 function Chart({ alert }: { alert: AlertDetails }) {
   if (alert.disk) {
     return (
-      <section className="cn-card" aria-labelledby="al-chart">
+      <section className="cn-card" aria-labelledby="al-chart" data-assistant-part="chart">
         <header>
           <h2 id="al-chart">Used space and forecast · {alert.disk.mountpoint}</h2>
           <HelpTip label="Used space and forecast">
@@ -265,7 +268,7 @@ function Chart({ alert }: { alert: AlertDetails }) {
 
   if (alert.latency) {
     return (
-      <section className="cn-card" aria-labelledby="al-chart">
+      <section className="cn-card" aria-labelledby="al-chart" data-assistant-part="chart">
         <header>
           <h2 id="al-chart">Request duration · {alert.block.name}</h2>
           <HelpTip label="Request duration">
@@ -284,7 +287,7 @@ function Chart({ alert }: { alert: AlertDetails }) {
 
   if (alert.logRule) {
     return (
-      <section className="cn-card" aria-labelledby="al-chart">
+      <section className="cn-card" aria-labelledby="al-chart" data-assistant-part="chart">
         <header>
           <h2 id="al-chart">
             Lines in {Math.round(alert.windowSeconds / 60)} minutes · {alert.logRule.name}
@@ -308,7 +311,7 @@ function Chart({ alert }: { alert: AlertDetails }) {
   }
 
   return (
-    <section className="cn-card" aria-labelledby="al-chart">
+    <section className="cn-card" aria-labelledby="al-chart" data-assistant-part="chart">
       <header>
         <h2 id="al-chart">Error rate · {Math.round(alert.windowSeconds / 60)}-minute window</h2>
         <HelpTip label="Error rate">
@@ -339,7 +342,7 @@ function Guidance({ alert }: { alert: AlertDetails }) {
   }
 
   return (
-    <div className="al-guide">
+    <div className="al-guide" data-assistant-part="fix">
       <section className="cn-card" aria-labelledby="al-means">
         <header>
           <h2 id="al-means">What it means</h2>
@@ -396,7 +399,7 @@ function Logs({ alert, context, error }: LogsProps) {
   const logs = context?.logs;
 
   return (
-    <section className="cn-card" aria-labelledby="al-logs">
+    <section className="cn-card" aria-labelledby="al-logs" data-assistant-part="logs">
       <header>
         <h2 id="al-logs">Logs around this</h2>
         <HelpTip label="Logs around this">

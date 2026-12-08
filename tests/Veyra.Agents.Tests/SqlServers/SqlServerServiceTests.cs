@@ -253,6 +253,42 @@ public class SqlServerServiceTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task UpdateAsync_DifferentName_IsRejected()
+    {
+        await using var database = await AgentsDatabase.CreateAsync(postgres);
+        await SeedBuiltInAsync(database);
+        var service = Service(database);
+        var added = await service.AddAsync(Input(), _by, CancellationToken.None);
+
+        var exception = await Assert.ThrowsAsync<AgentsValidationException>(() => service.UpdateAsync(
+            added.Id,
+            Input() with { Name = "sql-renamed", Password = null },
+            _by,
+            CancellationToken.None));
+
+        Assert.Equal(
+            "A server's name in Veyra stays as it was added; give it a display name on its page instead.",
+            exception.Message);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_SameNameWithSpaces_IsAccepted()
+    {
+        await using var database = await AgentsDatabase.CreateAsync(postgres);
+        await SeedBuiltInAsync(database);
+        var service = Service(database);
+        var added = await service.AddAsync(Input(), _by, CancellationToken.None);
+
+        var changed = await service.UpdateAsync(
+            added.Id,
+            Input() with { Name = $"  {added.Name}  ", Password = null },
+            _by,
+            CancellationToken.None);
+
+        Assert.Equal(added.Name, changed?.Name);
+    }
+
+    [Fact]
     public async Task UpdateAsync_UnknownServer_ReturnsNull()
     {
         await using var database = await AgentsDatabase.CreateAsync(postgres);

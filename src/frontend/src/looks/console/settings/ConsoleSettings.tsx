@@ -4,6 +4,7 @@ import { Link, useNavigate } from "react-router";
 import { LookPreview } from "../../../account/LookPreview";
 import { lookOptions, useLookChoice, type LookOption } from "../../../account/useLookChoice";
 import type { Setting } from "../../../api/types";
+import { useAssistantPage } from "../../../assistant";
 import { AgentsPanel } from "../../../settings/AgentsPanel";
 import { ClearTelemetry } from "../../../settings/ClearTelemetry";
 import { BrowserApps } from "../../../settings/BrowserApps";
@@ -27,6 +28,7 @@ import { useSettingsEditor, type SettingsEditor } from "../../../settings/useSet
 import { HelpTip } from "../../../ui/HelpTip";
 import { ScreenBar } from "../../../ui/ScreenBar";
 import { ConsoleIcon } from "../ConsoleIcon";
+import { settingsAssistant } from "./ConsoleSettings.assistant";
 import "./consoleSettings.css";
 
 /**
@@ -44,6 +46,8 @@ export function ConsoleSettings() {
   const importer = useRef<HTMLInputElement>(null);
   const title = sectionInfo(section);
 
+  useAssistantPage(settingsAssistant, null, null);
+
   return (
     <main className="cn-screen sq st">
       <ScreenBar trail={[{ label: "Settings", to: "/settings" }, { label: title.title }]} view />
@@ -52,7 +56,7 @@ export function ConsoleSettings() {
           <h1>Settings</h1>
           <p>Every setting is stored in Veyra and applied without a restart.</p>
         </div>
-        <div className="cn-head-actions st-tools">
+        <div className="cn-head-actions st-tools" data-assistant-part="tools">
           <input
             type="search"
             className="cn-find"
@@ -106,7 +110,7 @@ export function ConsoleSettings() {
 
       {page && (
         <div className="st-body">
-          <nav className="st-nav" aria-label="Settings sections">
+          <nav className="st-nav" aria-label="Settings sections" data-assistant-part="sections">
             {editor.listed.map((entry) => {
               const count = entry.id === "System" ? 0 : editor.counts(entry.id);
               const on = entry.id === section && !query;
@@ -148,7 +152,7 @@ export function ConsoleSettings() {
             </select>
           </label>
 
-          <div className="st-content">
+          <div className="st-content" data-assistant-part="content">
             <p className="st-intro">
               <b>{query ? `Settings matching “${query}”` : title.title}</b>
               {!query && <span>{title.intro}</span>}
@@ -506,7 +510,7 @@ function SaveBar({ editor }: { editor: SettingsEditor }) {
   });
 
   return (
-    <section className="st-savebar" aria-label="Unsaved changes">
+    <section className="st-savebar" aria-label="Unsaved changes" data-assistant-part="save">
       <div className="st-savebar-text">
         <b>{count === 1 ? "1 change" : `${count} changes`}</b>
         <ul>

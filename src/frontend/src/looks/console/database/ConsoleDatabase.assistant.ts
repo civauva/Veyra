@@ -1,6 +1,6 @@
 import type { AlertListItem, ServerOverview } from "../../../api/types";
 import { alertTitle } from "../../../alerts/ruleWords";
-import { judge, type AssistantEntry, type FigureReading, type Limits, type Tone } from "../../../assistant/entry";
+import { judge, type ReadingEntry, type FigureReading, type Limits, type Tone } from "../../../assistant/entry";
 
 /** What the SQL Server screen holds, which its Assistant entry reads (ADR 0070). */
 export interface SqlServerPage {
@@ -185,8 +185,10 @@ function titleOf(alert: AlertListItem): string {
  * The Assistant's entry for a SQL Server (ADR 0070): is it coping, and is its data safe. The verdict names the worst
  * open alert first, then the worst figure; the figures are read against the rules' limits.
  */
-export const sqlServerAssistant: AssistantEntry<SqlServerPage> = {
+export const sqlServerAssistant: ReadingEntry<SqlServerPage> = {
   route: "database",
+  name: "SQL Server",
+  purpose: "How one database server copes, and whether its data is safe, area by area.",
   question: ({ server }) => `Is ${server} coping, and is its data safe?`,
   about: ({ overview }) => {
     const { machine } = overview;
@@ -198,21 +200,27 @@ export const sqlServerAssistant: AssistantEntry<SqlServerPage> = {
   parts: [
     {
       id: "state",
+      icon: "state",
       title: "Its state, and what needs you",
-      says: "The pill says how the server is; the line under its name says what needs you, if anything.",
+      says:
+        "The pill says how the server is; the line under its name says what needs you, if anything. A display name " +
+        "an Admin gave it heads the page, with its name in telemetry under it; Admins edit both from Edit (key E).",
     },
     {
       id: "areas",
+      icon: "list",
       title: "Its areas",
       says: "Each area of the server, lit by its own alerts. Open one to see its details.",
     },
     {
       id: "figures",
+      icon: "figures",
       title: "Health figures",
       says: "The figures that say whether the server copes, each against the period before.",
     },
     {
       id: "performance",
+      icon: "chart",
       title: "Performance over the range",
       says: "CPU, memory, and waits over the time range. A moment opens Live as it was then.",
     },
@@ -266,6 +274,7 @@ export const sqlServerAssistant: AssistantEntry<SqlServerPage> = {
 
     return {
       verdict,
+      start: open.length > 0 ? "state" : undefined,
       parts: {
         state:
           open.length === 0

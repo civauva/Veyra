@@ -92,7 +92,7 @@ export function ExploreGroups({ stage }: ExploreGroupsProps) {
   };
 
   return (
-    <section className="ex-groups" aria-label="Groups">
+    <section className="ex-groups" aria-label="Groups" data-assistant-part="groups">
       <p className="ex-sentence" aria-live="polite">
         {groups
           ? groupSentence(groups, window)

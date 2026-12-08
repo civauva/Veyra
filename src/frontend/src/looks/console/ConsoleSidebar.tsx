@@ -9,7 +9,7 @@ import type { ShellStatus } from "../../app/shellContext";
 import { carryTime } from "../../time/carryTime";
 import { useAgentsSummary } from "../../app/useAgentsSummary";
 import { mayReach } from "../../session/access";
-import { thingLabel } from "../../things/thingId";
+import { ThingLabel } from "../../things/ThingName";
 import { countAll, useThingCounts } from "../../things/useThingCounts";
 import { BrandMark } from "../../ui/BrandMark";
 import { fromMenu } from "../../ui/wayBack";
@@ -276,7 +276,9 @@ function PinList({ pins, states, current }: PinListProps) {
               aria-current={marked ? "page" : undefined}
             >
               <ConsoleIcon name={pinIcons[pin.thing.kind]} className="cn-item-icon" />
-              <span className="cn-label">{thingLabel(pin.thing)}</span>
+              <span className="cn-label">
+                <ThingLabel thing={pin.thing} />
+              </span>
               {health && (
                 <>
                   <span className={`${healthMarks[health].dot} cn-pin-dot`} aria-hidden="true" />

@@ -132,7 +132,7 @@ export function ResourceScreen<TItem>(props: ResourceScreenProps<TItem>) {
   return (
     <main className="rs" data-view={mode}>
       <ScreenBar trail={[{ label: props.title }]} view />
-      <header className="rs-head">
+      <header className="rs-head" data-assistant-part="state">
         <div>
           <h1>
             {props.title}
@@ -150,7 +150,7 @@ export function ResourceScreen<TItem>(props: ResourceScreenProps<TItem>) {
         {props.actions && <div className="rs-actions">{props.actions}</div>}
       </header>
 
-      <section className="rs-figures" aria-label="Figures">
+      <section className="rs-figures" aria-label="Figures" data-assistant-part="figures">
         {props.figures.map((figure) => (
           <div
             key={figure.label}
@@ -172,7 +172,7 @@ export function ResourceScreen<TItem>(props: ResourceScreenProps<TItem>) {
         ))}
       </section>
 
-      <div className="rs-filters">
+      <div className="rs-filters" data-assistant-part="filters">
         {props.filters.map((filter) => {
           const first = filter.options[0]?.value ?? "";
 
@@ -207,7 +207,7 @@ export function ResourceScreen<TItem>(props: ResourceScreenProps<TItem>) {
         />
       </div>
 
-      <section className="rs-panel" aria-labelledby="rs-list-title">
+      <section className="rs-panel" aria-labelledby="rs-list-title" data-assistant-part="list">
         <header>
           <h2 id="rs-list-title">{props.listName}</h2>
           <HelpTip label={props.listName}>{props.listHelp}</HelpTip>

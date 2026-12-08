@@ -13,6 +13,7 @@ import { addTerm, replaceTerm, termText } from "../../../logs/queryText";
 import { narrowHref } from "../../../logs/queryRefusal";
 import { QueryRefused } from "../../../logs/QueryRefused";
 import { useLogSearch } from "../../../logs/useLogSearch";
+import { useAssistantPage } from "../../../assistant";
 import { HelpTip } from "../../../ui/HelpTip";
 import { SensitiveText } from "../../../ui/HiddenValue";
 import type { LeadOf, TimeMoment } from "../../../ui/instruments";
@@ -21,6 +22,7 @@ import { ConsoleLogs, Volume } from "../ConsoleLogs";
 import { ExploreEventTypes } from "./ExploreEventTypes";
 import { ExploreGroups } from "./ExploreGroups";
 import { ExploreLine } from "./ExploreLine";
+import { logsAssistant } from "./ExploreLogs.assistant";
 
 /** How many lines the Simple view lists: a short list, read as such from the server (ADR 0058). */
 const shortList = 5;
@@ -78,6 +80,8 @@ export function ExploreLogs({ terms, plain, stage = null, run, onCount }: Explor
 
   const summary = fresh ?? (search.following && kept?.key === readKey ? kept.summary : null);
   const failed = search.error !== null && summary === null && !search.loading;
+
+  useAssistantPage(logsAssistant, summary, null);
 
   useEffect(() => {
     if (summary) {
@@ -156,7 +160,11 @@ export function ExploreLogs({ terms, plain, stage = null, run, onCount }: Explor
       {stage && <ExploreGroups stage={stage} />}
 
       {/* A refused query read nothing: no volume, no lines, and no totals stand for it. */}
-      {!stage && !search.refusal && <Volume summary={search.summary} slice={slice} />}
+      {!stage && !search.refusal && (
+        <div className="as-part-frame" data-assistant-part="volume">
+          <Volume summary={search.summary} slice={slice} />
+        </div>
+      )}
 
       {/* Simple is short: with a count, the groups are its list, and each opens its lines. */}
       {!search.refusal && !(stage && simple) && (
@@ -183,7 +191,9 @@ export function ExploreLogs({ terms, plain, stage = null, run, onCount }: Explor
       {!simple && !stage && !search.refusal && <ExploreEventTypes terms={terms} />}
 
       {!simple && !search.refusal && (
-        <ConsoleLogs search={search} filters={filters} terms={terms} plain={plain} run={run} />
+        <div className="as-part-frame" data-assistant-part="filters">
+          <ConsoleLogs search={search} filters={filters} terms={terms} plain={plain} run={run} />
+        </div>
       )}
     </section>
   );
@@ -238,7 +248,7 @@ function Lines(props: LinesProps) {
   }
 
   return (
-    <section className="cn-card ex-lines" aria-labelledby="ex-lines">
+    <section className="cn-card ex-lines" aria-labelledby="ex-lines" data-assistant-part="lines">
       <header>
         <h2 id="ex-lines">Lines</h2>
         <HelpTip label="Lines">

@@ -2080,6 +2080,40 @@ Takes `id`, repeated, 1 to 20 things' IDs; anything else, or an ID that is not a
 - The answer keeps the order asked. A thing the person does not see, or whose area they may not view, is left out
   without a word, as is a job or check that no longer exists.
 
+## Display names: `/api/v1/display-names`
+
+Labels people give things (ADR 0072): a service, host, database server, or container keeps its name in telemetry,
+which stays its identity, and is shown by its display name.
+
+### `GET /api/v1/display-names`
+
+Any signed-in role may read it. The answer holds only the names of things the person's scope sees in some
+environment (ADR 0047).
+
+```json
+{
+  "items": [
+    { "kind": "database", "name": "microsoft.sql_server sql-prod-01", "displayName": "Orders database" },
+    { "kind": "host", "name": "ip-10-0-4-21", "displayName": "Payments host" }
+  ]
+}
+```
+
+### `PUT /api/v1/display-names`
+
+Admins only; anyone else is `403`. The body names the thing and its display name:
+
+```json
+{ "kind": "host", "name": "ip-10-0-4-21", "displayName": "Payments host" }
+```
+
+- `kind` is `service`, `host`, `database`, or `container`; an uptime check has a name of its own, and any other
+  kind is `400`. `name` is the thing's name as its id holds it, such as `microsoft.sql_server sql-prod-01`.
+- The display name is trimmed, at most 100 characters, without control characters, `400` otherwise. It answers
+  `200` with the stored name, or `204` when it was blank or `null`, which takes the display name away.
+- A change is written to the audit trail (ADR 0041) as `veyra.things.display-name.changed`, with the name before and
+  after.
+
 ## The Overview: `GET /api/v1/overview`
 
 The Console look's Overview (ADR 0023) in one read, so every figure comes from the same moment and a refresh is one

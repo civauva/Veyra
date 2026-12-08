@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router";
 
 import { api } from "../api/client";
 import type { SecondFactorPolicy, UserList, UserShow, UserSummary } from "../api/types";
+import { useAssistantPage } from "../assistant";
 import { HelpTip } from "../ui/HelpTip";
 import { ScreenBar } from "../ui/ScreenBar";
 import { useViewMode } from "../ui/ViewToggle";
@@ -18,6 +19,7 @@ import { Posture } from "./Posture";
 import { RoleBar } from "./RoleBar";
 import { TeamsList } from "./TeamsList";
 import { useCatalog, useTeams } from "./useAccessData";
+import { usersAssistant } from "./UsersScreen.assistant";
 import "./users.css";
 import "./access.css";
 
@@ -54,6 +56,8 @@ export function UsersScreen() {
   const now = new Date();
 
   const asking = useRef<AbortController | null>(null);
+
+  useAssistantPage(usersAssistant, null, null);
 
   // The server applies the search and the chip, and counts every figure (VEY-67). A newer question cancels an older
   // one, and the last answer stays on screen until the new one arrives.
@@ -151,7 +155,7 @@ export function UsersScreen() {
         <div>
           <div className="acc-title-row">
             <h1>Users &amp; teams</h1>
-            <div className="acc-tabs" role="tablist" aria-label="Users and teams">
+            <div className="acc-tabs" role="tablist" aria-label="Users and teams" data-assistant-part="tabs">
               {(
                 [
                   ["people", "People", list?.posture.people],
@@ -241,7 +245,7 @@ export function UsersScreen() {
             />
             <RoleBar roles={list.roles} />
 
-            <div className="people-toolbar">
+            <div className="people-toolbar" data-assistant-part="filters">
               <input
                 type="search"
                 aria-label="Find a person"
@@ -274,7 +278,7 @@ export function UsersScreen() {
             {shown.length === 0 ? (
               <p className="people-empty">Nobody matches.</p>
             ) : (
-              <ul className="people-grid" aria-label="People">
+              <ul className="people-grid" aria-label="People" data-assistant-part="people">
                 {shown.map((person) => (
                   <li key={person.id}>
                     <PersonBadge

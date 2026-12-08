@@ -238,6 +238,7 @@ describe("PostgreSQL on Database monitoring", () => {
       within(await screen.findByRole("article", { name: "pg-main" })).getByRole("button", { name: "Edit" }),
     );
     const panel = screen.getByRole("dialog", { name: "Change pg-main" });
+    expect(within(panel).getByRole("textbox", { name: /Name in Veyra/ })).toHaveAttribute("readonly");
     // The stored password is never shown back, so the grants alone bring the role up to date (VEY-129).
     expect(within(panel).getByLabelText("Grants script")).toHaveTextContent('GRANT pg_monitor TO "veyra_monitor";');
     expect(within(panel).getByLabelText("Grants script")).not.toHaveTextContent("PASSWORD");
@@ -390,6 +391,8 @@ describe("Database monitoring", () => {
     );
     const panel = screen.getByRole("dialog", { name: "Change sql-report-02" });
     expect(within(panel).getByText(/The stored password stays/)).toBeVisible();
+    // The name is the server's identity, so it stays as it was added (ADR 0072).
+    expect(within(panel).getByRole("textbox", { name: /Name in Veyra/ })).toHaveAttribute("readonly");
     // The stored password is never shown back, so the grants alone bring the login up to date (VEY-129).
     const grants = within(panel).getByLabelText("Grants script");
     expect(grants).toHaveTextContent("GRANT VIEW SERVER STATE TO [veyra_monitor];");

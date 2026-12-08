@@ -8,6 +8,36 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+## [0.6.7] - 2026-12-08
+
+The Assistant guides you through every page, and things can carry the names people know them by.
+
+### Added
+
+- **Display names.** An Admin can give any service, host, database server, or container a name people know it by,
+  such as "Orders database" for `sql-prod-01`. Its page, lists, the map and the sidebar show it, with the name in
+  telemetry under it; nothing is renamed, so its history stays whole.
+- **Edit a thing from its page.** Admins have Edit (or the key E) in a thing's header: a sheet over the page with its
+  display name and, for a database server, its connection, plus links to the rest of its settings. The pencil beside
+  the name renames it in place.
+
+### Changed
+
+- **The Assistant guides through the page.** It names the page and what it is for, draws the page in small with
+  each part in its colour and number, and lists the parts with what each shows and opens. Pointing at a part outlines
+  it on the page; Walk me through it steps through them. One line says how the page stands right now; the figures'
+  reading waits under More about this page.
+- **The Assistant on every page.** The 36 pages that had no Assistant now have one: lists, explore, things,
+  alerts, incidents, issues, advice, integrations, access, audit, notifications, settings, and your account. Where a
+  page holds something that needs you, its line says what and where to start.
+- A database server's "Name in Veyra" is fixed once it is added, so changing it can no longer split its history; give
+  it a display name instead.
+
+### Fixed
+
+- The Assistant on the Overview no longer says "Reading…" for ever under What to do and Related: a page about no
+  single thing leaves them out, as its needs are already at the top of the panel.
+
 ## [0.6.6] - 2026-12-08
 
 Revoked keys can be deleted for good, and the Alerts screen shows its built-in rules as cards.

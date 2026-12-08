@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 
 import { api } from "../api/client";
+import { useAssistantPage } from "../assistant";
 import { selectableSeverities, type CreatedIngestionKey, type IngestionKey, type Severity } from "../api/types";
 import { ReadOnlyNotice } from "../session/ReadOnlyNotice";
 import { useAdminOnly } from "../session/useAdminOnly";
 import { HelpTip } from "../ui/HelpTip";
 import { ScreenBar } from "../ui/ScreenBar";
 import { endOfLocalDay, localDay } from "../time/zone";
+import { keysAssistant } from "./KeysScreen.assistant";
 import "./keys.css";
 
 /** The message of anything thrown. */
@@ -43,6 +45,8 @@ export function KeysScreen() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [now] = useState(() => Date.now());
   const { mayChange } = useAdminOnly();
+
+  useAssistantPage(keysAssistant, null, null);
 
   const reload = useCallback(() => {
     api
@@ -95,7 +99,7 @@ export function KeysScreen() {
     <main className="keys">
       <ScreenBar trail={[{ label: "Ingestion keys" }]} />
       <h1>Ingestion keys</h1>
-      <p className="keys-intro">
+      <p className="keys-intro" data-assistant-part="intro">
         Every sender, such as an OpenTelemetry Collector or an application, presents a key in the{" "}
         <code>Authorization: Bearer</code> header. Give each sender its own key, so one can be revoked without touching
         the others.
@@ -139,7 +143,7 @@ export function KeysScreen() {
         </p>
       )}
       {keys && keys.length > 0 && (
-        <table className="keys-table">
+        <table className="keys-table" data-assistant-part="keys">
           <thead>
             <tr>
               <th scope="col">Name</th>
@@ -341,7 +345,12 @@ function CreateKeyForm({ onCreated }: CreateKeyFormProps) {
   }
 
   return (
-    <form className="keys-form" onSubmit={(event) => void submit(event)} aria-label="Create a key">
+    <form
+      className="keys-form"
+      onSubmit={(event) => void submit(event)}
+      aria-label="Create a key"
+      data-assistant-part="create"
+    >
       <label>
         Name
         <input
@@ -399,7 +408,7 @@ function NewKey({ created, onDone }: NewKeyProps) {
   }
 
   return (
-    <section className="keys-new" aria-label="New key">
+    <section className="keys-new" aria-label="New key" data-assistant-part="create">
       <h2>{created.name}</h2>
       <p>Copy the key now and configure it in the sender. Veyra stores only its hash and cannot show it again.</p>
       <code className="keys-secret">{created.secret}</code>

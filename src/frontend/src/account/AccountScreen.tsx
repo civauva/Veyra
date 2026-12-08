@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useState, type FormEvent, type ReactNode
 
 import { api } from "../api/client";
 import type { Account, Role } from "../api/types";
+import { useAssistantPage } from "../assistant";
 import { HelpTip } from "../ui/HelpTip";
 import { ScreenBar } from "../ui/ScreenBar";
 import { RecoveryCodeList } from "../twofactor/RecoveryCodeList";
@@ -10,6 +11,7 @@ import { Avatar } from "../users/Avatar";
 import { closeOnEscape } from "../users/ResetPasswordDialog";
 import { SessionList, SignInList } from "../users/SignInViews";
 import { formatSince, formatWhen } from "../users/userFormat";
+import { accountAssistant } from "./AccountScreen.assistant";
 import { ListsPanel } from "./ListsPanel";
 import { LookPanel } from "./LookPanel";
 import { MyNotificationsPanel } from "./MyNotificationsPanel";
@@ -56,6 +58,8 @@ export function AccountScreen() {
   const [error, setError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
   const now = new Date();
+
+  useAssistantPage(accountAssistant, null, null);
 
   const load = useCallback(
     () =>
@@ -121,7 +125,7 @@ export function AccountScreen() {
 
           <MyNotificationsPanel email={account.email} />
 
-          <section className="account-panel" aria-labelledby="account-sessions">
+          <section className="account-panel" aria-labelledby="account-sessions" data-assistant-part="sessions">
             <div className="account-panel-head">
               <h2 id="account-sessions">Where you are signed in</h2>
               <HelpTip label="Where you are signed in">
@@ -143,7 +147,7 @@ export function AccountScreen() {
             )}
           </section>
 
-          <section className="account-panel" aria-labelledby="account-signins">
+          <section className="account-panel" aria-labelledby="account-signins" data-assistant-part="signins">
             <div className="account-panel-head">
               <h2 id="account-signins">Recent sign-ins</h2>
               <HelpTip label="Recent sign-ins">
@@ -219,7 +223,7 @@ function Identity({ account, now }: SectionProps) {
   const dot = account.role === "Admin" ? [75, 75] : account.role === "Editor" ? [114, 98] : [131, 108];
 
   return (
-    <section className={`account-panel account-id r-${account.role}`} aria-label="You">
+    <section className={`account-panel account-id r-${account.role}`} aria-label="You" data-assistant-part="you">
       <div className="account-who">
         <Avatar id={account.id} name={account.displayName} state="active" size="large" />
         <div>
@@ -302,7 +306,7 @@ function PasswordForm() {
   }
 
   return (
-    <section className="account-panel" aria-labelledby="account-password">
+    <section className="account-panel" aria-labelledby="account-password" data-assistant-part="password">
       <h2 id="account-password">Change password</h2>
       <form className="account-form" onSubmit={(event) => void submit(event)}>
         <label>
@@ -369,7 +373,7 @@ function PasswordForm() {
 /** For accounts that sign in through an identity provider, which handles passwords and second factors. */
 function ProviderNote() {
   return (
-    <section className="account-panel" aria-labelledby="account-password">
+    <section className="account-panel" aria-labelledby="account-password" data-assistant-part="password">
       <h2 id="account-password">Password</h2>
       <p className="account-small">
         You sign in through your organisation&apos;s identity provider. Change your password and second factor there.
@@ -389,7 +393,11 @@ function TwoFactor({ account, now, onOpen }: TwoFactorProps) {
   const on = account.secondFactor;
 
   return (
-    <section className="account-panel account-full account-tf" aria-labelledby="account-tf">
+    <section
+      className="account-panel account-full account-tf"
+      aria-labelledby="account-tf"
+      data-assistant-part="two-factor"
+    >
       <h2 id="account-tf" className="visually-hidden">
         Two-factor sign-in
       </h2>

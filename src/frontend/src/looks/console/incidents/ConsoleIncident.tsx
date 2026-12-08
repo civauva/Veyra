@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams, type NavigateFunction, t
 
 import { screenOf } from "../../../app/look";
 import { routeById } from "../../../app/routes";
+import { useAssistantPage } from "../../../assistant";
 import { blockLink } from "../../../alerts/alertFigures";
 import { deliveryAt, deliveryNote, deliveryTag } from "../../../alerts/alertFormat";
 import { levelTone } from "../../../alerts/alertLevels";
@@ -50,6 +51,7 @@ import { useHashPulse } from "../../../ui/useHashPulse";
 import { useViewMode } from "../../../ui/ViewToggle";
 import { consoleLook } from "..";
 import { SqlFigure, stepWords, timeWords } from "../database/sqlParts";
+import { incidentAssistant } from "./ConsoleIncident.assistant";
 import "./consoleIncidents.css";
 import { HiddenValue, SensitiveText } from "../../../ui/HiddenValue";
 import { isHidden } from "../../../ui/hidden";
@@ -112,6 +114,7 @@ export function ConsoleIncident() {
   const { id = "", part, name } = useParams();
   const view = useIncident(id);
   const mayAcknowledge = useMayAcknowledge();
+  useAssistantPage(incidentAssistant, view.details ?? null, null);
   const details = view.details;
   const summary = view.summary;
 
@@ -156,21 +159,25 @@ export function ConsoleIncident() {
     <main className="cn-screen in" data-view={viewMode}>
       <ScreenBar trail={trail} view />
       <IncidentActConfirm incident={incident} mayAct={mayAcknowledge} act={view.act} />
-      <IncidentRow
-        incident={incident}
-        openSeconds={details.figures.durationSeconds}
-        summary={summary}
-        runbook={runbook}
-        mayAcknowledge={mayAcknowledge}
-        saving={view.saving}
-        onAcknowledge={view.setAcknowledged}
-      />
+      <div className="as-part-frame" data-assistant-part="row">
+        <IncidentRow
+          incident={incident}
+          openSeconds={details.figures.durationSeconds}
+          summary={summary}
+          runbook={runbook}
+          mayAcknowledge={mayAcknowledge}
+          saving={view.saving}
+          onAcknowledge={view.setAcknowledged}
+        />
+      </div>
       {view.error && (
         <p className="cn-error" role="alert">
           {view.error}
         </p>
       )}
-      <IncidentStrip id={id} summary={summary} open={open} />
+      <div className="as-part-frame" data-assistant-part="strip">
+        <IncidentStrip id={id} summary={summary} open={open} />
+      </div>
 
       {open.kind === "now" && (
         <NowPart details={details} summary={summary} context={view.context} navigate={navigate} />
@@ -202,9 +209,11 @@ function NowPart({
 
   return (
     <>
-      {summary ? <IncidentNow summary={summary} context={context} /> : <BusyBox message="Reading what is in it…" />}
+      <div className="as-part-frame" data-assistant-part="now">
+        {summary ? <IncidentNow summary={summary} context={context} /> : <BusyBox message="Reading what is in it…" />}
+      </div>
 
-      <section className="sq-figures in-figures advanced-only" aria-label="Figures">
+      <section className="sq-figures in-figures advanced-only" aria-label="Figures" data-assistant-part="figures">
         <SqlFigure
           label="First detected"
           value={formatClock(figures.firstDetectedAt)}
@@ -256,7 +265,7 @@ function NowPart({
         />
       </section>
 
-      <div className="sq-row sq-row-main advanced-only">
+      <div className="sq-row sq-row-main advanced-only" data-assistant-part="checks">
         <PathAndException context={context} />
         <Investigation details={details} context={context} />
       </div>
@@ -269,7 +278,7 @@ function NowPart({
         </div>
       )}
 
-      <div className="advanced-only">
+      <div className="advanced-only" data-assistant-part="logs">
         <Logs context={context} />
       </div>
     </>
@@ -326,7 +335,7 @@ function ThingPart({ thing, summary }: { thing: IncidentThing; summary: Incident
   const area = areaLabel(thing.area);
 
   return (
-    <section className="inc-thing" aria-labelledby={titleId}>
+    <section className="inc-thing" aria-labelledby={titleId} data-assistant-part="opened">
       <header className="inc-thing-head">
         <span className={`inc-chip ${tone}`}>{area}</span>
         <div>
@@ -381,7 +390,9 @@ function TimelinePart({
 }) {
   return (
     <>
-      {summary ? <IncidentTimelineShort summary={summary} /> : <BusyBox message="Reading what happened…" />}
+      <div className="as-part-frame" data-assistant-part="opened">
+        {summary ? <IncidentTimelineShort summary={summary} /> : <BusyBox message="Reading what happened…" />}
+      </div>
       <div className="sq-row sq-row-main advanced-only">
         <Timeline details={details} context={context} />
         <EveryAlert details={details} />

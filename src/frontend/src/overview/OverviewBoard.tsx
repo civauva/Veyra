@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import { api } from "../api/client";
 import type { HomeAlert, Overview, OverviewTile, OverviewTileId } from "../api/types";
 import { useShell } from "../app/shellContext";
-import { AssistantPartHead, useAssistantPage } from "../assistant";
+import { useAssistantPage } from "../assistant";
 import { useMetricData } from "../metrics/useMetricData";
 import { shortCount } from "../resources/resourceFormat";
 import { DataFlowView } from "../dataflow/DataFlowView";
@@ -164,7 +164,6 @@ export function OverviewBoard({ tiles, alerts, tools, onExpand }: OverviewBoardP
       case "figures":
         return (
           <>
-            <AssistantPartHead part="figures" />
             <Figures overview={data} />
           </>
         );

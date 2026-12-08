@@ -20,6 +20,8 @@ import "../metrics.css";
 import "./live.css";
 import { SensitiveText } from "../../ui/HiddenValue";
 import { useSensitiveShown } from "../../session/useSensitiveShown";
+import { useAssistantPage } from "../../assistant";
+import { queryAssistant } from "./QueryScreen.assistant";
 
 /** The colours of a statement's plans, the latest first. */
 const planColors = ["var(--warning-fg)", "var(--accent)", "var(--ok-fg)", "var(--metric-violet)", "var(--faint)"];
@@ -46,6 +48,8 @@ export function QueryScreen() {
   );
   // The trail leads back to the server's Queries, over the same range.
   const back = areaHref(engine, server, "queries", params);
+
+  useAssistantPage(queryAssistant, data ?? null, null);
 
   return (
     <main className="metrics">
@@ -128,7 +132,7 @@ function Body({ query, range, advanced, engine, server, planHash, current }: Bod
   return (
     <div className="live">
       {worst ? (
-        <section className={`live-lead ${worst.severity}`} aria-label="What is wrong">
+        <section className={`live-lead ${worst.severity}`} aria-label="What is wrong" data-assistant-part="state">
           <i aria-hidden="true" />
           <div>
             <h2>{worst.title}</h2>
@@ -136,7 +140,7 @@ function Body({ query, range, advanced, engine, server, planHash, current }: Bod
           </div>
         </section>
       ) : (
-        <section className="live-lead ok" aria-label="What is wrong">
+        <section className="live-lead ok" aria-label="What is wrong" data-assistant-part="state">
           <i aria-hidden="true" />
           <div>
             <h2>Nothing wrong shows in this statement&apos;s plans or history.</h2>
@@ -149,7 +153,7 @@ function Body({ query, range, advanced, engine, server, planHash, current }: Bod
       )}
 
       {advanced && (
-        <section className="live-tiles" aria-label="Totals">
+        <section className="live-tiles" aria-label="Totals" data-assistant-part="totals">
           <Stat
             label="Runs"
             help={
@@ -207,7 +211,7 @@ function Body({ query, range, advanced, engine, server, planHash, current }: Bod
         </section>
       )}
 
-      <section className="metric-panel" aria-labelledby="query-time">
+      <section className="metric-panel" aria-labelledby="query-time" data-assistant-part="time">
         <PanelHead
           id="query-time"
           name="Time per run"
@@ -234,7 +238,7 @@ function Body({ query, range, advanced, engine, server, planHash, current }: Bod
       </section>
 
       {query.advice.length > 0 && (
-        <section className="metric-panel" aria-labelledby="query-fix">
+        <section className="metric-panel" aria-labelledby="query-fix" data-assistant-part="fix">
           <PanelHead
             id="query-fix"
             name="How to fix it"
@@ -263,6 +267,7 @@ function Body({ query, range, advanced, engine, server, planHash, current }: Bod
           className="metric-panel db-drill-target"
           aria-labelledby="query-plans"
           tabIndex={-1}
+          data-assistant-part="plans"
         >
           <PanelHead
             id="query-plans"
@@ -341,7 +346,7 @@ function Body({ query, range, advanced, engine, server, planHash, current }: Bod
         </section>
       )}
 
-      <section className="metric-panel" aria-labelledby="query-callers">
+      <section className="metric-panel" aria-labelledby="query-callers" data-assistant-part="callers">
         <PanelHead
           id="query-callers"
           name="Who runs it"
@@ -373,7 +378,7 @@ function Body({ query, range, advanced, engine, server, planHash, current }: Bod
         )}
       </section>
 
-      <section className="metric-panel" aria-labelledby="query-text">
+      <section className="metric-panel" aria-labelledby="query-text" data-assistant-part="statement">
         <PanelHead
           id="query-text"
           name="The statement"

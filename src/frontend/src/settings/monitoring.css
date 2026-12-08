@@ -663,6 +663,13 @@
   font-weight: 500;
 }
 
+/* A name fixed once added reads as a value, not a box to type in. */
+.monitor-field input:read-only {
+  border-style: dashed;
+  background: transparent;
+  color: var(--muted);
+}
+
 .monitor-field input:focus-visible,
 .monitor-field select:focus-visible {
   outline: 2px solid var(--focus);

@@ -37,7 +37,7 @@ import { termText } from "../logs/queryText";
 import { carryTime } from "../time/carryTime";
 import { useThingSummary } from "../things/useThingSummary";
 import { ThingAdvice } from "../advice/ThingAdvice";
-import { AssistantMark, AssistantPartHead, useAssistantPage } from "../assistant";
+import { useAssistantPage } from "../assistant";
 import { hostAssistant } from "./HostScreen.assistant";
 
 /** A host's areas (ADR 0058), in their own order; the strip puts the worst first. */
@@ -115,7 +115,6 @@ export function HostScreen() {
               <ThingHero
                 kind="host"
                 name={host}
-                mark={area.id === "now" ? <AssistantMark part="state" /> : undefined}
                 state={alertState(alerts, host)}
                 pin={`host::${host}`}
                 line={summary && <ThingLine summary={summary} pathOf={pathOf} />}
@@ -126,12 +125,11 @@ export function HostScreen() {
                     icon: "logs",
                     to: carryTime(exploreWith("logs", { q: termText("host", host) }), params),
                   },
-                  { label: "Monitoring settings", icon: "settings", to: "/settings?section=Agents" },
+                  { label: "Monitoring settings", icon: "settings", to: "/settings?section=Agents", inEdit: true },
                 ]}
               />
             </div>
             <div data-assistant-part="areas" className="as-part-frame">
-              <AssistantPartHead part="areas" />
               <AreaStrip areas={hostAreas} open={area.id} summary={summary} pathOf={pathOf} />
             </div>
           </OwnPageOnly>
@@ -225,7 +223,6 @@ function HostNow({ host, areaPath }: HostNowProps) {
   return (
     <section data-panel className="metric-panel metric-now" aria-labelledby="host-now" data-assistant-part="now">
       <div className="metric-panel-head">
-        <AssistantMark part="now" />
         <PanelName id="host-now" name="Now">
           CPU in use over the last 5 minutes, and memory and the fullest disk in use now, from the Collector&apos;s
           hostmetrics receiver. A ring turns amber from 75% and red from 90%. Each ring opens its chart over the range.
