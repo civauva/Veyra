@@ -157,6 +157,20 @@
   overflow-wrap: anywhere;
 }
 
+.cd-pick {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cd-pick:hover {
+  text-decoration: underline;
+}
+
 .cd-rate {
   color: var(--faint);
   font-size: 11.5px;

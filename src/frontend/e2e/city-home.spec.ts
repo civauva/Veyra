@@ -53,6 +53,25 @@ test.describe("City home (VEY-154, ADR 0052)", () => {
     await expect(drawer).toBeHidden();
   });
 
+  test("opens a district's drawer from its name, and a block of it opens its own (VEY-211)", async ({
+    page,
+  }, testInfo) => {
+    await answerApi(page, { look: "city", home: shopStorm });
+    await page.goto("/");
+
+    const name = page.getByRole("button", { name: "Billing, system district" });
+    await name.focus();
+    await page.keyboard.press("Enter");
+    const drawer = page.getByRole("dialog", { name: /^Billing/ });
+    await expect(drawer.getByText("System district")).toBeVisible();
+    await expect(drawer.getByRole("region", { name: "If it fails" })).toBeVisible();
+    expect(await overflows(page)).toBe(false);
+    await page.screenshot({ path: testInfo.outputPath("city-district.png"), animations: "disabled" });
+
+    await drawer.getByRole("region", { name: "Blocks" }).getByRole("button", { name: "payments-api" }).click();
+    await expect(page.getByRole("dialog", { name: /^payments-api/ })).toBeVisible();
+  });
+
   test("reaches every building with the keyboard and says its values", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name === "phone", "Phones have no keyboard to tab with.");
     await answerApi(page, { look: "city", home: shopStorm });

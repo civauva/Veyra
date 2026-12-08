@@ -264,6 +264,16 @@ export function removeEdge(
 }
 
 /**
+ * The ID of a host's own block, as a declared "runs on" names it and its criticality is set on (VEY-211).
+ *
+ * @param name - The host's name.
+ * @returns Such as `host::app-01`.
+ */
+export function hostId(name: string): string {
+  return `host::${name}`;
+}
+
+/**
  * A new system's ID, random so it never repeats one a removed system had (ADR 0046).
  *
  * @returns The ID, such as `sys-3f9c2a1b`.
@@ -486,7 +496,25 @@ export function applyCatalog(map: Topology, catalog: TopologyCatalog): Topology 
   const groups: TopologyGroup[] = [
     ...map.groups
       .filter((group) => group.kind === "host")
-      .map((group) => ({ ...group, nodeIds: group.nodeIds.filter((id) => shown.has(id)) })),
+      .map((group) => ({
+        ...group,
+        // A block declared to run on the host joins it, when telemetry puts it on no host (ADR 0068).
+        nodeIds: [
+          ...group.nodeIds.filter((id) => shown.has(id)),
+          ...catalog.edges
+            .filter(
+              (edge) =>
+                edge.kind === "runs-on" &&
+                edge.to.toLowerCase() === hostId(group.name).toLowerCase() &&
+                shown.has(edge.from) &&
+                !group.nodeIds.includes(edge.from) &&
+                nodes.find((node) => node.id === edge.from)?.host == null,
+            )
+            .map((edge) => edge.from),
+        ],
+        // How much a host matters is set on its own block (VEY-211).
+        criticality: settings.get(hostId(group.name))?.criticality ?? null,
+      })),
     ...catalog.systems.map((one) => ({
       id: one.id,
       kind: "system" as const,

@@ -1,4 +1,4 @@
-import type { Topology, TopologyCriticality, TopologyEdge, TopologyNode } from "../api/types";
+import type { Topology, TopologyCriticality, TopologyEdge, TopologyGroup, TopologyNode } from "../api/types";
 import { edgeLabel, textWidth } from "./topologyFormat";
 
 /** How the map frames its blocks: by the system someone grouped them in, the host they run on, or their environment. */
@@ -90,11 +90,11 @@ export interface PlacedFrame extends Box {
   sub: string;
   /** Its picture: a host, the world outside, layers for an environment, or a group for a system. */
   icon: "host" | "globe" | "layers" | "group";
-  /** The ID of the host's own block, which its heading selects, or null. */
+  /** The ID of the host's own block, which the frame stands for, or null. */
   hostId: string | null;
-  /** The ID of the system it frames, which its heading selects in edit mode, or null. */
+  /** The ID of the system it frames, or null. */
   systemId: string | null;
-  /** A system's criticality, shown as a chip beside its name, or null. */
+  /** A system's or a host's criticality, shown as a chip beside its name, or null. */
   criticality: TopologyCriticality | null;
   /** The IDs of the blocks inside it. */
   members: string[];
@@ -106,6 +106,71 @@ export interface EdgeLabelPlace {
   x: number;
   /** Its centre, top to bottom. */
   y: number;
+}
+
+/**
+ * The group a frame draws (VEY-211): a system's ID, `host:<name>`, or `environment:<name>`, as the server names its
+ * groups and its focus takes them; null for the blocks outside, or those of no environment, which are no group.
+ *
+ * @param frame - The frame.
+ * @returns The group's ID, or null.
+ */
+export function groupIdOf(frame: PlacedFrame): string | null {
+  if (frame.systemId) {
+    return frame.systemId;
+  }
+
+  const key = frame.key.split("#")[0] ?? "";
+
+  if (key.startsWith("host:")) {
+    return key;
+  }
+
+  return key.startsWith("env:") && frame.sub === "environment" ? `environment:${key.slice("env:".length)}` : null;
+}
+
+/**
+ * A group of the map by its ID (VEY-211): as the server answered it, or for an environment the map was drawn without,
+ * as in edit mode, made from the blocks of that environment and their health.
+ *
+ * @param map - The map.
+ * @param id - The group's ID.
+ * @returns The group, or null when the map has none by that ID.
+ */
+export function groupOf(map: Topology, id: string): TopologyGroup | null {
+  const found = map.groups.find((one) => one.id === id);
+
+  if (found || !id.startsWith("environment:")) {
+    return found ?? null;
+  }
+
+  const name = id.slice("environment:".length);
+  const members = map.nodes.filter((node) => node.environment === name);
+
+  return members.length === 0
+    ? null
+    : {
+        id,
+        kind: "environment",
+        name,
+        nodeIds: members.map((node) => node.id),
+        ...groupHealth(members),
+      };
+}
+
+/**
+ * How a group's blocks are (VEY-211): how many burn, glow, and are calm, counted from the blocks themselves, so a
+ * group drawn from an edit copy, which has no counts of its own, says the same as the server's.
+ *
+ * @param nodes - The group's blocks.
+ * @returns The counts.
+ */
+export function groupHealth(nodes: TopologyNode[]): { criticals: number; warnings: number; calm: number } {
+  return {
+    criticals: nodes.filter((node) => node.state === "critical").length,
+    warnings: nodes.filter((node) => node.state === "warning").length,
+    calm: nodes.filter((node) => node.state === "ok").length,
+  };
 }
 
 /** An edge drawn on the map. */
@@ -354,7 +419,11 @@ export function layoutMap(map: Topology, groupBy: GroupBy): MapLayout {
             key: `${frame.key}#${level}`,
             hostId: framed.get(frame.label) ?? null,
             systemId: null,
-            criticality: null,
+            // A host says how much it matters as a system does, once an Admin sets it (VEY-211).
+            criticality:
+              frame.icon === "host"
+                ? (map.groups.find((one) => one.id === `host:${frame.label}`)?.criticality ?? null)
+                : null,
             members: members.map((one) => one.node.id),
             x: x - framePad,
             y: top,

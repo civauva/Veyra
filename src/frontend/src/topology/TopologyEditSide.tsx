@@ -17,6 +17,7 @@ import {
   dependencyWords,
   externalId,
   groupInto,
+  hostId,
   nodeSetting,
   parseNodeId,
   putEdge,
@@ -32,7 +33,11 @@ import { iconOf, TopologyIcon } from "./TopologyParts";
 
 /** What is selected on the map in edit mode: blocks, one edge, or one system, by their IDs. */
 export type EditSelection =
-  { kind: "nodes"; ids: string[] } | { kind: "edge"; id: string } | { kind: "system"; id: string } | null;
+  | { kind: "nodes"; ids: string[] }
+  | { kind: "edge"; id: string }
+  | { kind: "system"; id: string }
+  | { kind: "host"; name: string }
+  | null;
 
 /** The dialog open beside the map in edit mode, if any. */
 export type EditDialog =
@@ -113,6 +118,8 @@ export function TopologyEditSide(props: TopologyEditSideProps) {
         <EdgePanel {...props} edge={edge} byId={byId} />
       ) : system ? (
         <SystemPanel key={system.id} {...props} system={system} />
+      ) : selection?.kind === "host" ? (
+        <HostPanel key={selection.name} {...props} name={selection.name} />
       ) : (
         <section className="topo-edit-card">
           <header className="topo-side-head">
@@ -832,6 +839,120 @@ function EdgePanel({
           edited.
         </p>
       )}
+    </section>
+  );
+}
+
+/**
+ * A selected host (VEY-211): how much it matters, the blocks telemetry sees on it, and the blocks declared to run on
+ * it, which can be taken off; a block telemetry puts on no host can be declared to run here.
+ */
+function HostPanel({ map, draft, name, onChange }: TopologyEditSideProps & { name: string }) {
+  const titleId = useId();
+  const pickId = useId();
+  const [pick, setPick] = useState("");
+  const id = hostId(name);
+  const setting = nodeSetting(draft, id);
+  const byId = new Map(map.nodes.map((node) => [node.id, node]));
+  const declared = draft.edges.filter((edge) => edge.kind === "runs-on" && edge.to === id);
+  const declaredIds = new Set(declared.map((edge) => edge.from));
+  const seen = map.nodes.filter(
+    (node) => node.kind !== "host" && node.host?.toLowerCase() === name.toLowerCase() && !declaredIds.has(node.id),
+  );
+  const choices = map.nodes
+    .filter((node) => node.kind !== "host" && !node.host && !declaredIds.has(node.id))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const add = () => {
+    if (pick) {
+      onChange(putEdge(draft, { from: pick, to: id, kind: "runs-on", criticality: null, note: null }));
+      setPick("");
+    }
+  };
+
+  return (
+    <section className="topo-edit-card" aria-label={`Host ${name}`}>
+      <header className="topo-side-head">
+        <h2 id={titleId} className="topo-caps">
+          Host
+        </h2>
+        <HelpTip label="the selected host">
+          The machine a frame stands for. Say how much it matters, and which blocks run on it when telemetry cannot
+          tell: a block that sends no host name, or something outside. Telemetry wins: a block that names its own host
+          stays there.
+        </HelpTip>
+      </header>
+      <div className="topo-who">
+        <span className="topo-who-icon">
+          <TopologyIcon name="host" size={18} />
+        </span>
+        <div>
+          <h3>{name}</h3>
+          <p>
+            {seen.length} {seen.length === 1 ? "block" : "blocks"} seen on it
+          </p>
+        </div>
+      </div>
+
+      <div className="topo-field">
+        <span className="topo-field-label">Criticality</span>
+        <CriticalityChoice
+          value={setting.criticality}
+          onChange={(criticality) => onChange(setNode(draft, id, { criticality }))}
+          label={`Criticality of ${name}`}
+        />
+      </div>
+
+      <div className="topo-field">
+        <span className="topo-field-label">Declared to run here</span>
+        {declared.length === 0 ? (
+          <p className="topo-field-help">None. Telemetry places the blocks it can.</p>
+        ) : (
+          <ul className="topo-edit-list">
+            {declared.map((edge) => {
+              const block = byId.get(edge.from);
+              const blockName = block?.name ?? parseNodeId(edge.from).name;
+
+              return (
+                <li key={edge.from}>
+                  {block && <TopologyIcon name={iconOf(block)} />}
+                  <span>{blockName}</span>
+                  <button
+                    type="button"
+                    className="button small quiet"
+                    aria-label={`Take ${blockName} off ${name}`}
+                    onClick={() => onChange(removeEdge(draft, edge))}
+                  >
+                    Take off
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+
+      <div className="topo-field">
+        <label className="topo-field-label" htmlFor={pickId}>
+          A block that runs here
+        </label>
+        {choices.length === 0 ? (
+          <p className="topo-field-help">Every block on the map runs where telemetry puts it.</p>
+        ) : (
+          <span className="topo-edit-rename">
+            <select id={pickId} className="topo-select" value={pick} onChange={(event) => setPick(event.target.value)}>
+              <option value="">Choose a block</option>
+              {choices.map((node) => (
+                <option key={node.id} value={node.id}>
+                  {node.name}
+                </option>
+              ))}
+            </select>
+            <button type="button" className="button small" disabled={!pick} onClick={add}>
+              Add
+            </button>
+          </span>
+        )}
+      </div>
     </section>
   );
 }

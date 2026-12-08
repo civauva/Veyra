@@ -73,6 +73,10 @@ again.
   [Uptime checks](uptime-checks.md).
 - Click a block, or press Enter on it, to **focus** it: its **blast radius** (what breaks if it fails) and its
   **suspects** (what it calls, which may be the cause). The panel beside the map links to its alerts and its screen.
+- Click a frame's heading, or press Enter on it, to **select its group**: a system, a host, or an environment. Its
+  blocks light up with their blast radius and suspects, and the panel beside the map says how many of them are on
+  fire, glowing, and calm, lists them (each selects its block), and says what breaks if the group fails. A host also
+  offers **Open**, **Follow**, and **Add uptime check**. Escape lets the group go.
 - **Watch it**, in the panel beside the map and in a city building's drawer: **Follow** a service, host, or database
   to get email about its incidents; **Add uptime check** opens the check form already watching the service or host
   (Editors of uptime checks); **Alert on its logs** opens the service's lines in Explore, where **Alert on this**
@@ -93,7 +97,12 @@ Admins see **Edit** above the map (ADR 0046); everyone else reads it. Changes st
   is, and a note saying why it is there. A name Veyra has not seen, such as `adyen.com`, shows as a declared block.
 - **Group:** put the selected blocks into a system, such as "Checkout", drawn as a frame with its name. A block's
   panel also moves it to another system.
-- **Critical:** mark a block, a system, or a dependency as critical, normal, or low.
+- **Critical:** mark a block, a system, a host, or a dependency as critical, normal, or low. A host's criticality
+  shows on its frame.
+- **A frame's heading** selects its group: a system to rename, mark, empty, or remove; a host to mark and to say
+  which blocks run on it (**A block that runs here** lists the blocks telemetry puts on no host; **Take off** removes
+  one); an environment selects its blocks. **Dragging the heading** moves the whole group, every block of it pinned
+  where it is let go.
 - **Pin:** drag a block where it belongs, or move it with the arrow keys (Shift for small steps); it stays there for
   everyone. With several blocks selected, dragging one of them or pressing an arrow moves them all together. Unpin a
   block to let the layout place it again.

@@ -198,6 +198,21 @@ describe("City home", () => {
     expect(screen.queryByRole("dialog", { name: /^orders-api/ })).not.toBeInTheDocument();
   });
 
+  it("CityHome_District_OpensItsDrawerWithItsBlocks_AndABlockOpensItsOwn", async () => {
+    renderAt("/");
+
+    await userEvent.click(await screen.findByRole("button", { name: "Billing, system district" }));
+    const drawer = await screen.findByRole("dialog", { name: /^Billing/ });
+
+    expect(within(drawer).getByText("System district")).toBeInTheDocument();
+    await waitFor(() => expect(lastCityRead().get("focus")).toBe("sys-2"));
+
+    const blocks = within(drawer).getByRole("region", { name: "Blocks" });
+    await userEvent.click(within(blocks).getByRole("button", { name: "payments-api" }));
+
+    expect(await screen.findByRole("dialog", { name: /^payments-api/ })).toBeInTheDocument();
+  });
+
   it("CityHome_Simple_ReadsTheSimpleCity_AndMarksTheAdvancedParts", async () => {
     const { container } = renderAt("/");
 

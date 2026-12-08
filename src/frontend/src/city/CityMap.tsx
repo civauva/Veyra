@@ -29,6 +29,10 @@ export interface CityMapProps {
   advanced: boolean;
   /** Opens a building's drawer. */
   onSelect(nodeId: string): void;
+  /** The district whose drawer is open, by its group's ID, or null. */
+  selectedGroup?: string | null;
+  /** Opens a district's drawer from its name on the ground (VEY-211); without it the names are only words. */
+  onSelectGroup?(groupId: string): void;
   /** Says a building's values where the pointer or the focus is, or nothing. */
   onTip(tip: CityTip | null): void;
 }
@@ -58,7 +62,17 @@ interface Drawn {
  *
  * @param props - The city, the zoom, the badges, the selection, and what to call.
  */
-export function CityMap({ city, zoom, badges, selected, advanced, onSelect, onTip }: CityMapProps) {
+export function CityMap({
+  city,
+  zoom,
+  badges,
+  selected,
+  advanced,
+  onSelect,
+  onTip,
+  selectedGroup = null,
+  onSelectGroup,
+}: CityMapProps) {
   const id = useId().replaceAll(":", "");
   const bounds = cityBounds(city);
   const nodes = new Map(city.model.nodes.map((node) => [node.id, node]));
@@ -94,7 +108,14 @@ export function CityMap({ city, zoom, badges, selected, advanced, onSelect, onTi
 
       <Ground city={city} />
       {city.districts.map((district) => (
-        <Plot key={district.id} district={district} fire={`url(#${id}-fire)`} glow={`url(#${id}-glow)`} />
+        <Plot
+          key={district.id}
+          district={district}
+          fire={`url(#${id}-fire)`}
+          glow={`url(#${id}-glow)`}
+          selected={district.id === selectedGroup}
+          onSelect={onSelectGroup}
+        />
       ))}
       <Limits city={city} />
 
@@ -236,30 +257,75 @@ function Ground({ city }: { city: City }) {
   );
 }
 
-/** A district's plot with its name written on the ground; a host's own fire or glow lies on it. */
-function Plot({ district, fire, glow }: { district: CityDistrict; fire: string; glow: string }) {
+/** Props for {@link Plot}. */
+interface PlotProps {
+  /** The district. */
+  district: CityDistrict;
+  /** The fill of a host's own fire. */
+  fire: string;
+  /** The fill of a host's own glow. */
+  glow: string;
+  /** Whether its drawer is open. */
+  selected: boolean;
+  /** Opens its drawer from its name, for a host, a system, or an environment. */
+  onSelect?: (groupId: string) => void;
+}
+
+/**
+ * A district's plot with its name written on the ground; a host's own fire or glow lies on it. The name of a host,
+ * a system, or an environment opens its drawer, by pointer or keyboard, as the map's frame heading does (VEY-211).
+ */
+function Plot({ district, fire, glow, selected, onSelect }: PlotProps) {
   const { x, y, width, depth } = district;
+  const grouped = district.kind === "host" || district.kind === "system" || district.kind === "environment";
+  const pick = grouped && onSelect ? () => onSelect(district.id) : undefined;
   const corners = [project(x, y), project(x + width, y), project(x + width, y + depth), project(x, y + depth)];
   const label = project(x + 0.2, y + depth + 0.8);
   const middle = project(x + width / 2, y + depth / 2);
 
   return (
-    <g aria-hidden="true" className={`cm-plot-group ${district.kind}`}>
-      <polygon className="cm-plot" points={pointsOf(corners)} />
-      {(district.state === "critical" || district.state === "warning") && (
-        <ellipse
-          cx={middle.x}
-          cy={middle.y}
-          rx={(width + depth) * 7}
-          ry={(width + depth) * 3.5}
-          fill={district.state === "critical" ? fire : glow}
-        />
-      )}
-      {district.kind !== "outside" && (
-        <text className="cm-district" transform={`matrix(.894 .447 -.894 .447 ${label.x} ${label.y})`}>
-          {district.name.toUpperCase()}
-        </text>
-      )}
+    <g className={`cm-plot-group ${district.kind}${selected ? " selected" : ""}`}>
+      <g aria-hidden="true">
+        <polygon className="cm-plot" points={pointsOf(corners)} />
+        {(district.state === "critical" || district.state === "warning") && (
+          <ellipse
+            cx={middle.x}
+            cy={middle.y}
+            rx={(width + depth) * 7}
+            ry={(width + depth) * 3.5}
+            fill={district.state === "critical" ? fire : glow}
+          />
+        )}
+      </g>
+      {district.kind !== "outside" &&
+        (pick ? (
+          <g
+            className="cm-district-pick"
+            role="button"
+            tabIndex={0}
+            aria-label={`${district.name}, ${district.kind} district`}
+            aria-pressed={selected}
+            onClick={pick}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                pick();
+              }
+            }}
+          >
+            <text className="cm-district" transform={`matrix(.894 .447 -.894 .447 ${label.x} ${label.y})`}>
+              {district.name.toUpperCase()}
+            </text>
+          </g>
+        ) : (
+          <text
+            aria-hidden="true"
+            className="cm-district"
+            transform={`matrix(.894 .447 -.894 .447 ${label.x} ${label.y})`}
+          >
+            {district.name.toUpperCase()}
+          </text>
+        ))}
     </g>
   );
 }

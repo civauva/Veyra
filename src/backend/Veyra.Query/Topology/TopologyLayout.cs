@@ -361,7 +361,7 @@ internal static class TopologyLayout
             .ToHashSet(StringComparer.Ordinal);
 
         focus = focus is null ? null : Resolve(focus, nodes);
-        var members = focus is null ? [] : Members(focus, nodes, edges, visible);
+        var members = focus is null ? [] : Members(focus, nodes, edges, visible, catalog);
 
         if (focus is not null && members.Count > 0)
         {
@@ -581,7 +581,8 @@ internal static class TopologyLayout
                 "host",
                 host,
                 [.. nodes.Where(node => host.Equals(node.Host, StringComparison.OrdinalIgnoreCase))],
-                own: hostAlerts.TryGetValue(host, out var own) ? own : null)),
+                HostCriticality(catalog, host),
+                hostAlerts.TryGetValue(host, out var own) ? own : null)),
             .. catalog.Systems.Select(system => Group(
                 system.Id,
                 "system",
@@ -595,6 +596,15 @@ internal static class TopologyLayout
                 [.. nodes.Where(node => node.Environment == environment)])),
         ];
     }
+
+    // How much a host matters, as set on its block (host::name) in edit mode (VEY-211).
+    private static string? HostCriticality(TopologyCatalog catalog, string host) =>
+        catalog.Nodes
+            .Where(node => node.Criticality is not null
+                && node.Id.StartsWith("host::", StringComparison.Ordinal)
+                && HostNames.SameMachine(node.Id["host::".Length..], host))
+            .Select(node => node.Criticality)
+            .FirstOrDefault();
 
     // Each host's own open alerts (ADR 0012), by name: whether one is critical, and how many.
     // A host named another way is counted under its machine's one name (ADR 0068).
@@ -670,16 +680,35 @@ internal static class TopologyLayout
 
     // The blocks a focus stands for (VEY-125): a block the person sees alone, or for a host, the blocks they see that
     // run on it, by their own host or a declared "runs on" to a host of that name. The host's own declared block is not
-    // one.
+    // one. A system stands for the blocks put in it, an environment for its blocks (VEY-211).
     private static HashSet<string> Members(
         string focus,
         Dictionary<string, Draft> nodes,
         Dictionary<string, EdgeDraft> edges,
-        HashSet<string> visible)
+        HashSet<string> visible,
+        TopologyCatalog catalog)
     {
         if (nodes.ContainsKey(focus))
         {
             return visible.Contains(focus) ? [focus] : [];
+        }
+
+        if (catalog.Systems.Any(system => system.Id == focus))
+        {
+            return catalog.Nodes
+                .Where(node => node.System == focus && nodes.ContainsKey(node.Id) && visible.Contains(node.Id))
+                .Select(node => node.Id)
+                .ToHashSet(StringComparer.Ordinal);
+        }
+
+        if (focus.StartsWith("environment:", StringComparison.Ordinal))
+        {
+            var environment = focus["environment:".Length..];
+
+            return nodes.Values
+                .Where(node => node.Environment == environment && visible.Contains(node.Id))
+                .Select(node => node.Id)
+                .ToHashSet(StringComparer.Ordinal);
         }
 
         if (!focus.StartsWith("host:", StringComparison.Ordinal))

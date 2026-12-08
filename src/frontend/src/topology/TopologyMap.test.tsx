@@ -15,6 +15,7 @@ vi.mock("../api/client", async (importOriginal) => {
 });
 
 beforeEach(() => {
+  localStorage.clear();
   vi.mocked(api.topology).mockImplementation((params) => {
     const focus = params.get("focus");
 
@@ -190,6 +191,47 @@ describe("TopologyMap", () => {
 
     await waitFor(() => expect(card("catalog-api")).toHaveAttribute("aria-pressed", "true"));
     expect(orders).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("TopologyMap_SelectHostFrame_ShowsTheGroupWithItsBlocksAndBlastRadius", async () => {
+    const user = userEvent.setup();
+    renderMap();
+
+    await user.click(await screen.findByRole("button", { name: "host" }));
+    const heading = screen.getByRole("button", { name: "app-01, host" });
+    await user.click(heading);
+
+    const side = await screen.findByRole("complementary", { name: "Selected group" });
+    expect(heading).toHaveAttribute("aria-pressed", "true");
+    expect(within(side).getByRole("heading", { name: "app-01" })).toBeInTheDocument();
+    expect(within(side).getByText("Host")).toBeInTheDocument();
+    const blocks = within(side).getByRole("region", { name: "Blocks" });
+    expect(within(blocks).getByRole("button", { name: /storefront/ })).toBeInTheDocument();
+    expect(within(blocks).getByRole("button", { name: /orders-api/ })).toBeInTheDocument();
+    expect(await screen.findByText(/^Blast radius of app-01:/)).toBeInTheDocument();
+    expect(within(side).getByRole("region", { name: "What breaks if it fails" })).toBeInTheDocument();
+    expect(within(side).getByRole("link", { name: "Open app-01" })).toHaveAttribute("href", "/hosts/app-01?range=1h");
+
+    await user.click(within(blocks).getByRole("button", { name: /orders-api/ }));
+
+    expect(await screen.findByRole("complementary", { name: "Selected block" })).toBeInTheDocument();
+  });
+
+  it("TopologyMap_EnvironmentFrame_SelectsByKeyboard", async () => {
+    const user = userEvent.setup();
+    renderMap();
+
+    await user.click(await screen.findByRole("button", { name: "environment" }));
+    screen.getAllByRole("button", { name: "production, environment" })[0]?.focus();
+    await user.keyboard("{Enter}");
+
+    const side = await screen.findByRole("complementary", { name: "Selected group" });
+    expect(within(side).getByRole("heading", { name: "production" })).toBeInTheDocument();
+    expect(within(side).getByText("Environment")).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+
+    expect(await screen.findByRole("complementary", { name: "Selected block" })).toBeInTheDocument();
   });
 
   it("TopologyMap_Zoom_ScalesTheDrawing", async () => {

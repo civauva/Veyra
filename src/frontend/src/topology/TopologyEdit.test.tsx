@@ -22,6 +22,7 @@ vi.mock("../api/client", async (importOriginal) => {
 let saved: TopologyCatalog;
 
 beforeEach(() => {
+  localStorage.clear();
   saved = shopCatalog;
   vi.mocked(api.topology).mockImplementation(() => Promise.resolve(applyCatalog(shopSeen, saved)));
   vi.mocked(api.topologyCatalog).mockImplementation(() => Promise.resolve(saved));
@@ -351,6 +352,57 @@ describe("TopologyMap in edit mode", () => {
       pinned: { x: x + 60, y: y + 90 },
       hidden: false,
     });
+  });
+
+  it("TopologyMap_Host_TakesDeclaredBlocksAndCriticality", async () => {
+    const { user } = await startEditing();
+
+    await user.click(screen.getByRole("button", { name: "host" }));
+    await user.click(screen.getByRole("button", { name: "app-01, host" }));
+
+    const panel = screen.getByRole("region", { name: "Host app-01" });
+    await user.click(within(panel).getByRole("button", { name: "Critical" }));
+    await user.selectOptions(within(panel).getByRole("combobox", { name: "A block that runs here" }), "shop-web");
+    await user.click(within(panel).getByRole("button", { name: "Add" }));
+    expect(within(panel).getByRole("button", { name: "Take shop-web off app-01" })).toBeInTheDocument();
+
+    await user.click(within(bar()).getByRole("button", { name: "Save" }));
+    const put = vi.mocked(api.saveTopologyCatalog).mock.calls[0]?.[0];
+    expect(put?.edges).toContainEqual({
+      from: shopNodes.shopWeb.id,
+      to: "host::app-01",
+      kind: "runs-on",
+      criticality: null,
+      note: null,
+    });
+    expect(put?.nodes).toContainEqual({
+      id: "host::app-01",
+      system: null,
+      criticality: "critical",
+      pinned: null,
+      hidden: false,
+    });
+  });
+
+  it("TopologyMap_DragAFrameHeading_MovesTheWholeGroup", async () => {
+    const { user } = await startEditing();
+    const at = (name: string) => {
+      const box = card(name).querySelector(".topo-card");
+
+      return { x: Number(box?.getAttribute("x")), y: Number(box?.getAttribute("y")) };
+    };
+
+    await user.click(screen.getByRole("button", { name: "host" }));
+    const storefront = at("storefront-api");
+    const orders = at("orders-api");
+    const heading = screen.getByRole("button", { name: "app-01, host" });
+    fireEvent.pointerDown(heading, { button: 0, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(window, { clientX: 140, clientY: 160 });
+    fireEvent.pointerUp(window, { clientX: 140, clientY: 160 });
+
+    expect(at("storefront-api")).toEqual({ x: storefront.x + 40, y: storefront.y + 60 });
+    expect(at("orders-api")).toEqual({ x: orders.x + 40, y: orders.y + 60 });
+    expect(screen.getByRole("region", { name: "Host app-01" })).toBeInTheDocument();
   });
 
   it("TopologyMap_DragOneOfSeveralSelected_MovesThemAllTogether", async () => {

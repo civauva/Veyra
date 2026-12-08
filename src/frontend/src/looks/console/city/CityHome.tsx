@@ -6,6 +6,7 @@ import { formatMeasure, ruleSentence, ruleSummary, subjectLabel } from "../../..
 import type { AlertSeverity, City, CityDistrict, HomeAlert } from "../../../api/types";
 import { useShell } from "../../../app/shellContext";
 import { CityDrawer } from "../../../city/CityDrawer";
+import { CityGroupDrawer } from "../../../city/CityGroupDrawer";
 import { CityMap, rateWords, type CityTip } from "../../../city/CityMap";
 import { badgesOf, cityBounds, nodeOfAlert, project } from "../../../city/iso";
 import { useCity } from "../../../city/useCity";
@@ -15,7 +16,7 @@ import { Figures } from "../../../overview/OverviewTiles";
 import "../../../overview/overview.css";
 import { useIsAdmin } from "../../../session/useIsAdmin";
 import { carryTime } from "../../../time/carryTime";
-import type { GroupBy } from "../../../topology/topologyLayout";
+import { groupOf, type GroupBy } from "../../../topology/topologyLayout";
 import { applyCatalog, setNodes } from "../../../topology/topologyCatalog";
 import { TopologyEditBar, type EditTool } from "../../../topology/TopologyEditBar";
 import { TopologyEditSide, type EditDialog, type EditSelection } from "../../../topology/TopologyEditSide";
@@ -110,10 +111,28 @@ export function CityHome() {
       setSelection({ kind: "nodes", ids: [id] });
     }
   };
+  // A district's name selects its group (VEY-211): its drawer, its blocks and blast radius lit; in edit mode, a system
+  // or a host to edit, or an environment's blocks.
+  const pickGroup = (id: string) => {
+    const district = city?.districts.find((one) => one.id === id);
+    setTip(null);
+
+    if (!draft) {
+      setSelected((now) => (now === id ? null : id));
+    } else if (district?.kind === "system") {
+      setSelection({ kind: "system", id });
+    } else if (district?.kind === "host") {
+      setSelection({ kind: "host", name: district.name });
+    } else if (district) {
+      const ids = city?.buildings.filter((one) => one.district === id).map((one) => one.nodeId) ?? [];
+      setSelection(ids.length > 0 ? { kind: "nodes", ids } : null);
+    }
+  };
   const figures = useCityFigures();
   const badges = useMemo(() => badgesOf(alerts), [alerts]);
   const [tip, setTip] = useState<CityTip | null>(null);
   const building = city?.buildings.find((one) => one.nodeId === selected) ?? null;
+  const group = city && !building && selected ? groupOf(city.model, selected) : null;
 
   return (
     <main className="ch" data-view={mode} data-panels={panels}>
@@ -227,6 +246,16 @@ export function CityHome() {
                   advanced={advanced}
                   onSelect={pick}
                   onTip={setTip}
+                  selectedGroup={
+                    draft
+                      ? selection?.kind === "system"
+                        ? selection.id
+                        : selection?.kind === "host"
+                          ? `host:${selection.name}`
+                          : null
+                      : (group?.id ?? null)
+                  }
+                  onSelectGroup={pickGroup}
                 />
               )}
             </ZoomCanvas>
@@ -243,6 +272,9 @@ export function CityHome() {
           {tip && <Tip tip={tip} />}
           {city && building && !draft && (
             <CityDrawer building={building} model={city.model} onClose={() => setSelected(null)} />
+          )}
+          {city && group && !draft && (
+            <CityGroupDrawer group={group} model={city.model} onPick={setSelected} onClose={() => setSelected(null)} />
           )}
           {city && draft && (
             <aside className="ch-edit-side" aria-label="Edit the city">

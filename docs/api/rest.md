@@ -1187,14 +1187,16 @@ hosts the spans and metrics name, the database servers added on Settings, and th
   edge's `criticality` and `note`.
 - `groups`: one per host (`kind` `host`), one per system (`kind` `system`, with its `criticality`), and one per
   environment (`kind` `environment`, `id` `environment:<name>`), each with the `nodeIds` in it and their health:
-  `criticals`, `warnings`, and `calm`. A host also has its own `state` (`ok`, `warning`, `critical`) and `alerts`
+  `criticals`, `warnings`, and `calm`. A host's `criticality` is the one set on its block, `host::<name>`. A host also
+  has its own `state` (`ok`, `warning`, `critical`) and `alerts`
   from the alerts open on the host itself; a host with an alert but no block on it has a group with no `nodeIds`.
 - `hidden`: the blocks someone hid (`id`, `name`, `label`), left out of `nodes` and `edges`.
 - `mayEdit`: whether the person may edit the topology (Editors and Admins).
 - `focus` (with `?focus=`): the `node`, its `members`, its `blastRadius` (the callers that would break if it
   fails, two hops up) and its `suspects` (what it calls, two hops down); `nodes` and `edges` are then that part of
   the map only. `members` is the block alone; a host, `?focus=host:<name>`, stands for the blocks that run on it,
-  by their own host or a declared `runs-on`, and its blast radius and suspects are theirs (VEY-125). A block asked
+  by their own host or a declared `runs-on`, and its blast radius and suspects are theirs (VEY-125). A system, by its
+  ID, stands for the blocks put in it, and `environment:<name>` for that environment's blocks (VEY-211). A block asked
   for without its environment, `kind::name`, is the block of that kind and name when only one environment has it,
   and `node` names it in full. `focus` is `null` when nothing on the map matches.
 - `path` (with `?path=`): the way of an alert on that node: the shortest chain of calls and declared dependencies

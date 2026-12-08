@@ -257,22 +257,28 @@ export function focusOf(map: Topology, asked: string): Topology {
       : [];
   const id = alike.length === 1 && alike[0] ? alike[0].id : asked;
   const host = id.startsWith("host:") && !map.nodes.some((node) => node.id === id) ? id.slice(5) : null;
-  const members =
-    host === null
-      ? map.nodes.filter((node) => node.id === id).map((node) => node.id)
-      : map.nodes
-          .filter(
-            (node) =>
-              node.kind !== "host" &&
-              (node.host === host ||
-                map.edges.some(
-                  (one) =>
-                    one.kind === "runs-on" &&
-                    one.from === node.id &&
-                    map.nodes.some((other) => other.id === one.to && other.kind === "host" && other.name === host),
-                )),
-          )
-          .map((node) => node.id);
+  // A system or an environment stands for its blocks (VEY-211).
+  const group = map.groups.find((one) => one.id === id && one.kind === "system");
+  const inEnvironment = id.startsWith("environment:") ? id.slice("environment:".length) : null;
+  const members = group
+    ? group.nodeIds
+    : inEnvironment !== null
+      ? map.nodes.filter((node) => node.environment === inEnvironment).map((node) => node.id)
+      : host === null
+        ? map.nodes.filter((node) => node.id === id).map((node) => node.id)
+        : map.nodes
+            .filter(
+              (node) =>
+                node.kind !== "host" &&
+                (node.host === host ||
+                  map.edges.some(
+                    (one) =>
+                      one.kind === "runs-on" &&
+                      one.from === node.id &&
+                      map.nodes.some((other) => other.id === one.to && other.kind === "host" && other.name === host),
+                  )),
+            )
+            .map((node) => node.id);
 
   if (members.length === 0) {
     return { ...map, focus: null };

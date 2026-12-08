@@ -320,3 +320,23 @@
     animation: none;
   }
 }
+
+/* A district's name opens its drawer (VEY-211). */
+.cm-district-pick {
+  cursor: pointer;
+}
+
+.cm-district-pick:hover .cm-district,
+.cm-district-pick:focus-visible .cm-district,
+.cm-plot-group.selected .cm-district {
+  fill: var(--accent);
+}
+
+.cm-district-pick:focus-visible {
+  outline: none;
+}
+
+.cm-plot-group.selected .cm-plot {
+  stroke: var(--accent);
+  stroke-width: 2;
+}

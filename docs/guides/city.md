@@ -48,6 +48,10 @@ The city is drawn from the same model as the dependency map
   - the way to its own screen.
 
   Escape closes the drawer.
+- **A district's name** on the ground, clicked or reached with Tab and Enter, opens the district's drawer: how many
+  of its blocks are on fire, glowing, and calm, its blocks (each opens its own drawer), and what breaks if it fails;
+  for a host, Follow, Add uptime check, and its screen. In edit mode it selects the system or host to edit, as the
+  map's frame heading does.
 - **The city opens fitted to its box.** Zoom with the buttons, Ctrl or ⌘ with the wheel, a pinch, or + and − from
   the keyboard. Drag to move it.
 - **On a phone** it opens at full size on the building of the first alert, under Needs you.

@@ -165,25 +165,45 @@ export function TopologySide({ map, node, focus, highlight, onHighlight, onSelec
         </p>
       )}
 
-      <label className="topo-switch">
-        <span>
-          <b>Highlight blast radius</b>
-          <small>tints the callers that would break, marks possible causes</small>
-        </span>
-        <input
-          type="checkbox"
-          role="switch"
-          checked={highlight}
-          aria-checked={highlight}
-          onChange={(event) => onHighlight(event.target.checked)}
-        />
-      </label>
+      <HighlightSwitch highlight={highlight} onHighlight={onHighlight} />
     </aside>
   );
 }
 
+/** Props for {@link HighlightSwitch}. */
+export interface HighlightSwitchProps {
+  /** Whether the blast radius is highlighted. */
+  highlight: boolean;
+  /** Turns the highlight on or off. */
+  onHighlight: (on: boolean) => void;
+}
+
+/**
+ * The switch that tints the callers that would break and marks the possible causes of what is selected.
+ *
+ * @param props - Whether it is on, and what turns it.
+ * @returns The switch.
+ */
+export function HighlightSwitch({ highlight, onHighlight }: HighlightSwitchProps) {
+  return (
+    <label className="topo-switch">
+      <span>
+        <b>Highlight blast radius</b>
+        <small>tints the callers that would break, marks possible causes</small>
+      </span>
+      <input
+        type="checkbox"
+        role="switch"
+        checked={highlight}
+        aria-checked={highlight}
+        onChange={(event) => onHighlight(event.target.checked)}
+      />
+    </label>
+  );
+}
+
 /** Props for one of the panel's figure tiles. */
-interface FigureProps {
+export interface FigureProps {
   /** Its name, which its question mark explains. */
   name: string;
   /** What it is. */
@@ -194,8 +214,13 @@ interface FigureProps {
   children: ReactNode;
 }
 
-/** One of the panel's four figures, with its question mark. */
-function Figure({ name, help, tone = "ok", children }: FigureProps) {
+/**
+ * One of the panel's four figures, with its question mark.
+ *
+ * @param props - Its name, what it is, how it reads, and the figure.
+ * @returns The figure.
+ */
+export function Figure({ name, help, tone = "ok", children }: FigureProps) {
   return (
     <div className="topo-figure">
       <dt>

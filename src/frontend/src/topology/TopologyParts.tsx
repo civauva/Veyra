@@ -2,7 +2,7 @@ import type { KeyboardEvent, PointerEvent, ReactNode } from "react";
 
 import type { AlertSeverity, TopologyEdge, TopologyNode } from "../api/types";
 import { criticalityWord, fitName, levelClass, nodeSentence, textWidth, type FigureTone } from "./topologyFormat";
-import type { Box, PlacedEdge, PlacedFrame } from "./topologyLayout";
+import { groupIdOf, type Box, type PlacedEdge, type PlacedFrame } from "./topologyLayout";
 
 /** The small line pictures of the map, on a 16 by 16 grid, as the approved mockups draw them. */
 const icons = {
@@ -494,28 +494,28 @@ export function EdgePill({ x, y, text, second, tone, title, dim = false }: EdgeP
 export interface FrameBoxProps {
   /** The frame. */
   frame: PlacedFrame;
-  /** Selects the host's block from the frame's heading, when the host has one. */
-  onSelect?: (id: string) => void;
-  /** Whether the host's block, or the system, is the one selected. */
+  /** Selects the frame's group, from its heading by pointer or keyboard; without it the heading is only words. */
+  onSelect?: (frame: PlacedFrame) => void;
+  /** The pointer went down on its heading, in edit mode, where a drag moves the whole group (VEY-211). */
+  onHeadDown?: (frame: PlacedFrame, event: PointerEvent<SVGGElement>) => void;
+  /** Whether its group is the one selected. */
   selected?: boolean;
-  /** Selects the system from its frame's heading, in edit mode. */
-  onSelectSystem?: (id: string) => void;
   /** Its group's health in words, such as "1 on fire · 2 glowing" (ADR 0052), and whether any burns; null when calm. */
   health?: { words: string; critical: boolean } | null;
 }
 
 /**
- * A faint dashed frame around the blocks of one host or environment, its name at the top. A host's heading selects
- * the host's own block, by pointer or keyboard, as a card does.
+ * A faint dashed frame around the blocks of one host, environment, or system, its name at the top. Its heading
+ * selects its group, by pointer or keyboard, as a card selects its block (VEY-211).
  *
- * @param props - The frame and what its heading selects.
+ * @param props - The frame and what its heading does.
  * @returns The frame.
  */
-export function FrameBox({ frame, onSelect, selected = false, onSelectSystem, health = null }: FrameBoxProps) {
-  const host = frame.hostId;
+export function FrameBox({ frame, onSelect, onHeadDown, selected = false, health = null }: FrameBoxProps) {
   const system = frame.systemId;
-  const select =
-    host && onSelect ? () => onSelect(host) : system && onSelectSystem ? () => onSelectSystem(system) : undefined;
+  const group = groupIdOf(frame);
+  const select = group !== null && onSelect ? () => onSelect(frame) : undefined;
+  const kind = system ? "system" : frame.icon === "host" ? "host" : "environment";
   const critical = criticalityWord(frame.criticality);
   const healthWords = health ? ` · ${health.words}` : "";
   const chipX = frame.x + 26 + textWidth(`${frame.label} ${frame.sub}${healthWords}`, system ? 11.5 : 11) + 12;
@@ -547,13 +547,14 @@ export function FrameBox({ frame, onSelect, selected = false, onSelectSystem, he
       <rect x={frame.x} y={frame.y} width={frame.width} height={frame.height} rx={10} />
       {select ? (
         <g
-          className="topo-frame-head"
+          className={`topo-frame-head${onHeadDown ? " movable" : ""}`}
           role="button"
           tabIndex={0}
-          aria-label={system ? `${frame.label}, system` : `${frame.label}, host`}
+          aria-label={`${frame.label}, ${kind}`}
           aria-pressed={selected}
           onClick={select}
           onKeyDown={(event) => onActivate(event, select)}
+          onPointerDown={onHeadDown ? (event) => onHeadDown(frame, event) : undefined}
         >
           <rect
             className="topo-frame-hit"

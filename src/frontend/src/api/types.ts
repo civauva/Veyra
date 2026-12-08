@@ -6427,7 +6427,7 @@ export interface TopologyGroup {
   name: string;
   /** The IDs of the nodes that run on it or belong to it. */
   nodeIds: string[];
-  /** A system's criticality, or null; a host has none. */
+  /** A system's criticality, or a host's as set on its block (VEY-211), or null. */
   criticality?: TopologyCriticality | null;
   /** How many of its nodes have a critical alert open (ADR 0052). */
   criticals?: number;

@@ -76,6 +76,35 @@ test.describe("Topology (VEY-125)", () => {
     await expect(page.getByRole("dialog", { name: "Add a check" })).toBeVisible();
   });
 
+  test("selects a group from its frame: its blocks, what breaks, and its host (VEY-211)", async ({
+    page,
+  }, testInfo) => {
+    await answerApi(page, { look: "console" });
+    await page.goto("/?tab=topology&range=1h");
+
+    const map = page.getByRole("region", { name: "Topology map" });
+    await map.getByRole("button", { name: "host", exact: true }).click();
+    const heading = map.getByRole("button", { name: "app-01, host" });
+    await heading.focus();
+    await page.keyboard.press("Enter");
+
+    await expect(heading).toHaveAttribute("aria-pressed", "true");
+    const side = page.getByRole("complementary", { name: "Selected group" });
+    await expect(side.getByRole("heading", { name: "app-01" })).toBeVisible();
+    await expect(side.getByRole("region", { name: "Blocks" })).toContainText("orders-api");
+    await expect(page.getByText(/^Blast radius of app-01:/)).toBeVisible();
+    await side.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath("topology-group.png"), animations: "disabled" });
+    expect(await scrollsSideways(page)).toBe(false);
+
+    // A block of the group selects that block.
+    await side
+      .getByRole("region", { name: "Blocks" })
+      .getByRole("button", { name: /orders-api/ })
+      .click();
+    await expect(page.getByRole("complementary", { name: "Selected block" })).toContainText("orders-api");
+  });
+
   test("selects a block from the keyboard and finds blocks without hiding any", async ({ page }) => {
     await answerApi(page, { look: "console" });
     await page.goto("/?tab=topology");

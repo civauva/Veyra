@@ -16,6 +16,9 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 - **One SQL Server, one block.** A server added on Settings joins the calls that reach its address, such as
   `tcp:sqlhost,1433` or `localhost` on its agent's machine, instead of standing beside them.
 - **Watch it from the map.** A selected block offers Follow, Add uptime check, and Alert on its logs, to whoever may.
+- **Select a group on the map.** A frame's heading, or a district's name in the city, selects its system, host, or
+  environment: its health, its blocks, and what breaks if it fails. In edit mode, Admins mark a host's criticality,
+  say which blocks run on it, and drag a heading to move the whole group.
 
 ### Fixed
 
