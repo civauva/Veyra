@@ -354,13 +354,17 @@ export interface EdgeLineProps {
   title: string;
   /** Whether it is drawn faint, as when Find leaves it out of what it found. */
   dim?: boolean;
-  /** Whether it is the selected edge, in edit mode. */
+  /** Whether it is the selected edge. */
   selected?: boolean;
   /**
-   * Selects it, in edit mode: a wide band along the line takes the pointer, and a declared edge is reached by the
-   * keyboard too. Without it the edge is a picture only.
+   * Selects it: a wide band along the line takes the pointer. In edit mode a declared edge is reached by the keyboard
+   * too; in view mode the keyboard reaches the line by its pill (VEY-214). Without it the edge is a picture only.
    */
   onSelect?: (id: string) => void;
+  /**
+   * Whether the keyboard reaches the line itself; by default a declared one does. Off where its pill is the button.
+   */
+  keyboard?: boolean;
   /** Whether it is the dependency the open dialog would add, drawn as the line being connected. */
   fresh?: boolean;
   /** Whether it is on the way of the first alert, drawn in red (ADR 0052). */
@@ -381,12 +385,13 @@ export function EdgeLine({
   dim = false,
   selected = false,
   onSelect,
+  keyboard: reached,
   fresh = false,
   onPath = false,
 }: EdgeLineProps) {
   const tone = fresh ? "pending" : edgeTone(placed.edge);
   const select = onSelect ? () => onSelect(placed.edge.id) : undefined;
-  const keyboard = select !== undefined && placed.edge.source === "declared";
+  const keyboard = select !== undefined && (reached ?? placed.edge.source === "declared");
   const marker =
     tone === "pending"
       ? markers.pending
@@ -453,6 +458,13 @@ export interface EdgePillProps {
   tone: string;
   /** The edge in words, for its tooltip. */
   title: string;
+  /** Whether it is the selected line (VEY-214). */
+  selected?: boolean;
+  /**
+   * Selects the line (VEY-214): the pill is then a button the keyboard reaches, named by the line's sentence. Without
+   * it the pill is a picture only.
+   */
+  onSelect?: () => void;
   /** Whether it is drawn faint. */
   dim?: boolean;
 }
@@ -463,13 +475,30 @@ export interface EdgePillProps {
  * @param props - Where, the words, and the tone.
  * @returns The pill.
  */
-export function EdgePill({ x, y, text, second, tone, title, dim = false }: EdgePillProps) {
+export function EdgePill({ x, y, text, second, tone, title, dim = false, selected = false, onSelect }: EdgePillProps) {
   const size = 11;
   const width = Math.round(Math.max(textWidth(text, size), second ? textWidth(second, size) : 0) + (second ? 12 : 16));
   const height = second ? 32 : 18;
 
   return (
-    <g className={dim ? `topo-pill ${tone} dim` : `topo-pill ${tone}`}>
+    <g
+      className={["topo-pill", tone, dim ? "dim" : "", selected ? "selected" : "", onSelect ? "pickable" : ""]
+        .filter(Boolean)
+        .join(" ")}
+      role={onSelect ? "button" : undefined}
+      tabIndex={onSelect ? 0 : undefined}
+      aria-label={onSelect ? title : undefined}
+      aria-pressed={onSelect ? selected : undefined}
+      onClick={
+        onSelect
+          ? (event) => {
+              event.stopPropagation();
+              onSelect();
+            }
+          : undefined
+      }
+      onKeyDown={onSelect ? (event) => onActivate(event, onSelect) : undefined}
+    >
       <title>{title}</title>
       <rect x={x - width / 2} y={y - height / 2} width={width} height={height} rx={second ? 8 : height / 2} />
       {second ? (
@@ -627,6 +656,11 @@ export interface NodeCardProps {
   fresh?: boolean;
   /** The number of its worst open alert, as Needs you and the bell count them (ADR 0052), or null. */
   number?: { n: number; severity: AlertSeverity } | null;
+  /**
+   * Opens the block's own screen (VEY-214): on a double-click, and from a ↗ chip on its corner while it is selected. The
+   * keyboard opens it from the details' Open button. Without it the card only selects.
+   */
+  onOpen?: (id: string) => void;
   /** Extra content inside the card, below its figures, as the focused block's own figures. */
   children?: ReactNode;
 }
@@ -653,6 +687,7 @@ export function NodeCard({
   onResizeStart,
   fresh = false,
   number = null,
+  onOpen,
   children,
 }: NodeCardProps) {
   const { x, y, width, height } = box;
@@ -689,6 +724,7 @@ export function NodeCard({
       data-node={node.id}
       onClick={select}
       onKeyDown={select ? (event) => onActivate(event, select) : undefined}
+      onDoubleClick={onOpen ? () => onOpen(node.id) : undefined}
       onPointerDown={onDragStart ? (event) => onDragStart(node.id, event) : undefined}
     >
       <title>{nodeSentence(node)}</title>
@@ -736,6 +772,22 @@ export function NodeCard({
             onResizeStart(node.id, event);
           }}
         />
+      )}
+      {onOpen && selected && (
+        <g
+          className="topo-open-chip"
+          aria-hidden="true"
+          onClick={(event) => {
+            event.stopPropagation();
+            onOpen(node.id);
+          }}
+        >
+          <title>Open {node.name}</title>
+          <rect x={x + width - 30} y={y + height - 22} width={24} height={17} rx={8.5} />
+          <text x={x + width - 18} y={y + height - 9.5} textAnchor="middle">
+            ↗
+          </text>
+        </g>
       )}
       {shownBadge && (
         <g className={`topo-badge ${shownBadge.tone}`}>

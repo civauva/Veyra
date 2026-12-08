@@ -52,6 +52,9 @@ internal static class TopologyLayout
     /// The hosts each service's spans named (ADR 0068); a service runs on the one its spans named last, before its
     /// metrics' host.
     /// </param>
+    /// <param name="flows">
+    /// Filled, when given, with the counted calls each line of the map stands for, by its ID (ADR 0069).
+    /// </param>
     /// <returns>The map.</returns>
     public static TopologyResponse Build(
         IReadOnlyList<CallCount> calls,
@@ -67,7 +70,8 @@ internal static class TopologyLayout
         IReadOnlyList<CheckHealth>? checks = null,
         string? path = null,
         bool simple = false,
-        IReadOnlyList<ServiceHost>? hosts = null)
+        IReadOnlyList<ServiceHost>? hosts = null,
+        IDictionary<string, IReadOnlyList<CallKey>>? flows = null)
     {
         catalog ??= TopologyCatalog.Empty;
         reads ??= [];
@@ -224,6 +228,7 @@ internal static class TopologyLayout
             }
 
             edge.Add(call.Calls, call.Errors, call.P95Milliseconds);
+            edge.Keys.Add(new CallKey(call.Environment, call.Service, call.Kind, call.Target));
 
             // A database or outside block has no requests of its own: its figures are what it was called with.
             if (target.Kind != "service")
@@ -417,6 +422,11 @@ internal static class TopologyLayout
             .OrderBy(edge => edge.Id, StringComparer.Ordinal)
             .Select(edge => edge.Response(seconds))
             .ToList();
+
+        foreach (var edge in edges.Values.Where(edge => flows is not null && edge.Keys.Count > 0))
+        {
+            flows![edge.Id] = edge.Keys;
+        }
         var groups = Groups(nodeResponses, catalog, HostAlerts(alerts, machines), sees is null);
         var worst = edgeResponses
             .Where(edge => edge.Health != "ok")
@@ -1094,6 +1104,9 @@ internal static class TopologyLayout
         private long _errors;
         private double? _p95;
 
+        // The counted calls the line stands for (ADR 0069): one, or several when blocks were joined.
+        public List<CallKey> Keys { get; } = [];
+
         public string Id { get; } = id;
 
         public string From { get; } = from;
@@ -1119,7 +1132,11 @@ internal static class TopologyLayout
         }
 
         // Takes in the calls of a line that joined this one when its block was joined into another (ADR 0055).
-        public void Absorb(EdgeDraft other) => Add(other._calls, other._errors, other._p95);
+        public void Absorb(EdgeDraft other)
+        {
+            Add(other._calls, other._errors, other._p95);
+            Keys.AddRange(other.Keys.Where(key => !Keys.Contains(key)));
+        }
 
         // The same line between other blocks, with its figures and what someone set on it.
         public EdgeDraft MovedTo(string id, string from, string to)

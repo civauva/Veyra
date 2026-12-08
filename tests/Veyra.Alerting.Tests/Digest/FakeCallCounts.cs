@@ -22,4 +22,23 @@ internal sealed class FakeCallCounts : ICallCounts
         IReadOnlyList<string>? environments,
         CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<ServiceHost>>([]);
+
+    /// <inheritdoc />
+    public Task<CallFlow> ReadFlowAsync(
+        DateTimeOffset windowStart,
+        DateTimeOffset windowEnd,
+        IReadOnlyList<CallKey> keys,
+        TimeSpan stepLength,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(new CallFlow(0, 0, null, []));
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<CallSample>> ListSamplesAsync(
+        DateTimeOffset windowStart,
+        DateTimeOffset windowEnd,
+        IReadOnlyList<CallKey> keys,
+        bool failed,
+        int limit,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<CallSample>>([]);
 }

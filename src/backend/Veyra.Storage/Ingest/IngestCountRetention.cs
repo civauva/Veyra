@@ -52,20 +52,24 @@ internal sealed partial class IngestCountRetention(
 
         // The calls between services (ADR 0043) are kept as long as the spans they came from.
         var firstCallDayKept = DateOnly.FromDateTime(now.UtcDateTime).AddDays(-Calls.CallCounts.Days);
-        var calls = await DailyPartitions.ListAsync(dataSource, Calls.CallCounts.Table, cancellationToken);
-
-        foreach (var (name, _, _) in calls.Where(partition => partition.Day < firstCallDayKept))
+        // Their sample calls (ADR 0069) go with them.
+        foreach (var table in (string[])[Calls.CallCounts.Table, Calls.CallCounts.SampleTable])
         {
-            await using var drop = dataSource.CreateCommand($"DROP TABLE IF EXISTS storage.{name}");
-            await drop.ExecuteNonQueryAsync(cancellationToken);
-            dropped.Add(name);
-            LogDropped(name, Calls.CallCounts.Days);
-        }
+            var calls = await DailyPartitions.ListAsync(dataSource, table, cancellationToken);
 
-        await using var old = dataSource.CreateCommand(
-            $"DELETE FROM storage.{Calls.CallCounts.Table}_default WHERE minute < $1");
-        old.Parameters.AddWithValue(new DateTimeOffset(firstCallDayKept.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero));
-        deleted += await old.ExecuteNonQueryAsync(cancellationToken);
+            foreach (var (name, _, _) in calls.Where(partition => partition.Day < firstCallDayKept))
+            {
+                await using var drop = dataSource.CreateCommand($"DROP TABLE IF EXISTS storage.{name}");
+                await drop.ExecuteNonQueryAsync(cancellationToken);
+                dropped.Add(name);
+                LogDropped(name, Calls.CallCounts.Days);
+            }
+
+            await using var old = dataSource.CreateCommand($"DELETE FROM storage.{table}_default WHERE minute < $1");
+            old.Parameters.AddWithValue(
+                new DateTimeOffset(firstCallDayKept.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero));
+            deleted += await old.ExecuteNonQueryAsync(cancellationToken);
+        }
 
         // Where each service ran (ADR 0068) is forgotten with the spans that said it.
         await using var hosts = dataSource.CreateCommand("DELETE FROM storage.service_host WHERE last_seen < $1");

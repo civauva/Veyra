@@ -81,6 +81,15 @@ again.
   to get email about its incidents; **Add uptime check** opens the check form already watching the service or host
   (Editors of uptime checks); **Alert on its logs** opens the service's lines in Explore, where **Alert on this**
   makes a log rule (Editors of alerts). What you may not do is not shown.
+- Click a **line** or its figures, or press Enter on its figures, to **select the flow**: the panel beside the map
+  shows its calls, failures, and p95 over the range against the same range a day earlier, a bar per minute (each opens
+  the caller's traces of that minute), and its failed calls newest first, each opening its trace at the call. Advanced
+  adds the slowest calls. A declared line says its kind, criticality, and note. Escape lets it go
+  ([ADR 0069](../adr/0069-details-of-a-flow.md)).
+- On a block's **Dependencies**, a click selects a block or a line and shows its details under the graph instead
+  of leaving the page: a block's calls with the panel's block, its alert, and the ways to watch it; a line as above.
+  **Double-click** a block, press the **↗** on the selected card, or use **Open** in its details to go to its
+  screen. The selection is in the address, so Back returns to it.
 - **Find a block** (or press `/`) marks the blocks whose names match, without hiding the others.
 
 ## Editing it

@@ -2136,3 +2136,233 @@
   font-size: 11.5px;
   line-height: 1.35;
 }
+
+/* ---- Details of a selected block or flow (VEY-214, ADR 0069) ---- */
+
+.topo-details {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--topo-accent-line);
+  border-radius: 11px;
+  background: var(--panel);
+}
+
+.topo-details-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.topo-details-close {
+  margin-left: auto;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.topo-details-close:hover,
+.topo-details-close:focus-visible {
+  color: var(--fg);
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.topo-details-head .topo-chip + .topo-details-close {
+  margin-left: 6px;
+}
+
+.topo-flow-ends {
+  margin: 0;
+  color: var(--fg);
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+
+.topo-details-sub {
+  margin: -6px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.topo-details .topo-who .topo-open {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.topo-flow-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.topo-flow-calls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.topo-flow-calls h3 {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.topo-flow-calls ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.topo-flow-calls li {
+  border-radius: 7px;
+  background: var(--chip);
+}
+
+.topo-flow-calls li.topo-flow-failed {
+  background: var(--topo-bad-tint);
+}
+
+.topo-flow-calls a {
+  display: grid;
+  grid-template-columns: 3.2em minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  color: var(--fg);
+  font-size: 12.5px;
+  text-decoration: none;
+}
+
+.topo-flow-calls a:hover .topo-flow-go,
+.topo-flow-calls a:focus-visible .topo-flow-go {
+  text-decoration: underline;
+}
+
+.topo-flow-calls a:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+  border-radius: 7px;
+}
+
+.topo-flow-time,
+.topo-flow-ms {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.topo-flow-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.topo-flow-name > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topo-flow-name b {
+  font-weight: 600;
+}
+
+.topo-flow-status {
+  color: var(--error-fg);
+  white-space: nowrap;
+}
+
+.topo-flow-go {
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.topo-flow-message {
+  margin: 0;
+  padding: 0 10px 7px calc(3.2em + 20px);
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.topo-declared {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.topo-declared dt {
+  color: var(--faint);
+  font-size: 11px;
+}
+
+.topo-declared dd {
+  margin: 0;
+  color: var(--fg);
+}
+
+/* A line's label selects the line (VEY-214); a selected one stands out. */
+.topo-pill.pickable {
+  cursor: pointer;
+}
+
+.topo-pill.pickable:focus-visible rect,
+.topo-pill.selected rect {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.topo-pill.pickable:focus {
+  outline: none;
+}
+
+/* The ↗ chip on a selected card opens the block. */
+.topo-open-chip {
+  cursor: pointer;
+}
+
+.topo-open-chip rect {
+  fill: var(--accent);
+}
+
+.topo-open-chip text {
+  fill: var(--bg);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+@media (max-width: 640px) {
+  .topo-flow-calls a {
+    grid-template-columns: 3.2em minmax(0, 1fr) auto;
+  }
+
+  .topo-flow-status,
+  .topo-flow-go {
+    display: none;
+  }
+
+  .topo-flow-message {
+    padding-left: 10px;
+  }
+
+  .topo-details .topo-who {
+    flex-wrap: wrap;
+  }
+}
+
+/* A line selected on the full map shows its details in the side panel (VEY-214). */
+.topo-side-flow .topo-details {
+  margin-top: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}

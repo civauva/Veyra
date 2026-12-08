@@ -184,7 +184,8 @@ public static class QueryServiceCollectionExtensions
             provider.GetRequiredService<CatalogSystemBlocks>(),
             provider.GetRequiredService<ICallerAccess>(),
             provider.GetRequiredService<IAuditWriter>(),
-            provider.GetRequiredService<TimeProvider>()));
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ICallCounts>()));
         services.AddTransient(provider => new CityController(
             provider.GetRequiredService<TopologyReader>(),
             provider.GetRequiredService<CityLotStore>(),

@@ -6417,6 +6417,76 @@ export interface TopologyEdge {
   note: string | null;
 }
 
+/** One sample call of a line (ADR 0069): the slowest or the newest failed call of a minute, which opens its trace. */
+export interface TopologyFlowCall {
+  /** When it started. */
+  start: string;
+  /** Its trace. */
+  traceId: string;
+  /** Its span. */
+  spanId: string;
+  /** How long it took. */
+  durationMs: number;
+  /** Whether it failed. */
+  failed: boolean;
+  /** Its name; a database statement is hidden for a person whose teams hide SQL text. */
+  name: string;
+  /** The route of the request it ran in, or null. */
+  route: string | null;
+  /** Its HTTP status code or error type, or null. */
+  status: string | null;
+  /** Why it failed, for a person who may see request details, or null. */
+  message: string | null;
+}
+
+/** A line's calls in one step of the window (ADR 0069). */
+export interface TopologyFlowStep {
+  /** When the step starts. */
+  start: string;
+  /** How many calls started in it. */
+  calls: number;
+  /** How many of them failed. */
+  errors: number;
+  /** Their 95th percentile, or null. */
+  p95Ms: number | null;
+}
+
+/** A line of the map opened (ADR 0069): `GET /api/v1/topology/flow`. */
+export interface TopologyFlow {
+  /** The line's ID, as the map answers it. */
+  edge: string;
+  /** The block that calls. */
+  from: TopologyNode;
+  /** The block it calls. */
+  to: TopologyNode;
+  /** What the line is. */
+  kind: TopologyLineKind;
+  /** Where it comes from. */
+  source: TopologyEdge["source"];
+  /** Its state. */
+  health: TopologyEdge["health"];
+  /** How critical someone said it is, or null. */
+  criticality: TopologyCriticality | null;
+  /** Why someone said it is there, or null. */
+  note: string | null;
+  /** How many calls it carried in the window. */
+  calls: number;
+  /** How many of them failed. */
+  errors: number;
+  /** Their 95th percentile, or null. */
+  p95Ms: number | null;
+  /** The same figures for the window of equal length a day earlier. */
+  before: { calls: number; errors: number; p95Ms: number | null };
+  /** How long each step is, in seconds. */
+  stepSeconds: number;
+  /** The steps with calls, oldest first. */
+  steps: TopologyFlowStep[];
+  /** Its failed calls, newest first, one per minute, at most 20. */
+  failed: TopologyFlowCall[];
+  /** Its slowest calls, at most 10; null in the Simple view. */
+  slowest: TopologyFlowCall[] | null;
+}
+
 /** A frame around the nodes of one host, for Group by host, or of one system, for Group by system. */
 export interface TopologyGroup {
   /** Its stable ID; a system's is its ID in the catalog, an environment's `environment:<name>`. */

@@ -43,6 +43,12 @@ internal sealed partial class IngestCountPartitions(
             {
                 LogDayStaysInDefault(day);
             }
+
+            // And their sample calls (ADR 0069).
+            if (!await DailyPartitions.EnsureDayAsync(dataSource, Calls.CallCounts.SampleTable, day, cancellationToken))
+            {
+                LogDayStaysInDefault(day);
+            }
         }
     }
 

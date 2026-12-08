@@ -19,6 +19,9 @@ internal static class CallCounts
     /// <summary>How long the counts are kept: as long as the spans they came from (ADR 0014).</summary>
     public const int Days = 7;
 
+    /// <summary>The partitioned table of the sample calls per line (ADR 0069), kept as long as the counts.</summary>
+    public const string SampleTable = "call_sample";
+
     /// <summary>
     /// The upper bounds of the latency buckets, in milliseconds; a last bucket holds the slower calls.
     /// </summary>
@@ -35,6 +38,24 @@ internal static class CallCounts
             calls = total.calls + excluded.calls,
             errors = total.errors + excluded.errors,
             buckets = ARRAY(SELECT a + b FROM unnest(total.buckets, excluded.buckets) AS pair(a, b))
+        """;
+
+    // The slowest call of a minute is replaced only by a slower one, its newest failed call only by a newer one.
+    private const string _sampleUpsert =
+        """
+        INSERT INTO storage.call_sample AS kept
+            (minute, environment, service, target_kind, target, sample, start, trace_id, span_id, duration_ms, failed,
+             name, summarized, route, status, message)
+        SELECT * FROM unnest($1::timestamptz[], $2::text[], $3::text[], $4::smallint[], $5::text[], $6::smallint[],
+                             $7::timestamptz[], $8::text[], $9::text[], $10::float8[], $11::boolean[], $12::text[],
+                             $13::boolean[], $14::text[], $15::text[], $16::text[])
+        ON CONFLICT (service, target_kind, target, environment, minute, sample) DO UPDATE SET
+            start = excluded.start, trace_id = excluded.trace_id, span_id = excluded.span_id,
+            duration_ms = excluded.duration_ms, failed = excluded.failed, name = excluded.name,
+            summarized = excluded.summarized, route = excluded.route, status = excluded.status,
+            message = excluded.message
+        WHERE (excluded.sample = 0 AND excluded.duration_ms > kept.duration_ms)
+           OR (excluded.sample = 1 AND excluded.start > kept.start)
         """;
 
     private const string _hostUpsert =
@@ -179,7 +200,81 @@ internal static class CallCounts
         command.Parameters.Add(TextArray(rows.Select(row => (string?)string.Join(',', row.Buckets))));
 
         await command.ExecuteNonQueryAsync(cancellationToken);
+        await AddSamplesAsync(connection, spans, cancellationToken);
     }
+
+    // The sample calls of the batch (ADR 0069): per minute and line, its slowest call and its newest failed call, with
+    // the route of the request each ran in when the batch holds that request. The same key order as the counts.
+    private static async Task AddSamplesAsync(
+        NpgsqlConnection connection,
+        IReadOnlyList<Span> spans,
+        CancellationToken cancellationToken)
+    {
+        var routes = spans
+            .Where(span => span.Kind is SpanKind.Server or SpanKind.Consumer)
+            .GroupBy(span => (span.TraceId, span.ServiceName))
+            .ToDictionary(
+                group => group.Key,
+                group => Value(group.First().Attributes, "http.route") ?? group.First().Name);
+        var samples = spans
+            .Select(span => (Span: span, Target: Target(span)))
+            .Where(item => item.Target is not null)
+            .GroupBy(item => (
+                Minute: TimeBins.Floor(item.Span.Start, _minute),
+                item.Span.Environment,
+                item.Span.ServiceName,
+                item.Target!.Value.Kind,
+                item.Target!.Value.Target))
+            .OrderBy(group => group.Key.Minute)
+            .ThenBy(group => group.Key.ServiceName, StringComparer.Ordinal)
+            .ThenBy(group => (int)group.Key.Kind)
+            .ThenBy(group => group.Key.Target, StringComparer.Ordinal)
+            .ThenBy(group => group.Key.Environment, StringComparer.Ordinal)
+            .SelectMany(group =>
+            {
+                var slowest = group.MaxBy(item => item.Span.Duration).Span;
+                var failed = group
+                    .Select(item => item.Span)
+                    .Where(span => span.Status == SpanStatus.Error)
+                    .MaxBy(span => span.Start);
+
+                return failed is null
+                    ? new[] { (group.Key, Sample: (short)0, Span: slowest) }
+                    : new[]
+                    {
+                        (group.Key, Sample: (short)0, Span: slowest),
+                        (group.Key, Sample: (short)1, Span: failed),
+                    };
+            })
+            .ToList();
+
+        await using var command = new NpgsqlCommand(_sampleUpsert, connection);
+        command.Parameters.AddWithValue(samples.Select(row => row.Key.Minute).ToArray());
+        command.Parameters.Add(TextArray(samples.Select(row => row.Key.Environment)));
+        command.Parameters.Add(TextArray(samples.Select(row => (string?)row.Key.ServiceName)));
+        command.Parameters.AddWithValue(samples.Select(row => (short)row.Key.Kind).ToArray());
+        command.Parameters.Add(TextArray(samples.Select(row => (string?)row.Key.Target)));
+        command.Parameters.AddWithValue(samples.Select(row => row.Sample).ToArray());
+        command.Parameters.AddWithValue(samples.Select(row => row.Span.Start).ToArray());
+        command.Parameters.Add(TextArray(samples.Select(row => (string?)row.Span.TraceId)));
+        command.Parameters.Add(TextArray(samples.Select(row => (string?)row.Span.SpanId)));
+        command.Parameters.AddWithValue(samples.Select(row => row.Span.Duration.TotalMilliseconds).ToArray());
+        command.Parameters.AddWithValue(samples.Select(row => row.Span.Status == SpanStatus.Error).ToArray());
+        command.Parameters.Add(TextArray(samples.Select(row =>
+            (string?)(Value(row.Span.Attributes, "db.query.summary") ?? row.Span.Name))));
+        command.Parameters.AddWithValue(
+            samples.Select(row => Value(row.Span.Attributes, "db.query.summary") is not null).ToArray());
+        command.Parameters.Add(TextArray(samples.Select(row =>
+            routes.GetValueOrDefault((row.Span.TraceId, row.Span.ServiceName)))));
+        command.Parameters.Add(TextArray(samples.Select(row =>
+            Value(row.Span.Attributes, "http.response.status_code", "http.status_code", "error.type"))));
+        command.Parameters.Add(TextArray(samples.Select(row => Cut(row.Span.StatusMessage, 300))));
+
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private static string? Cut(string? text, int length) =>
+        string.IsNullOrWhiteSpace(text) ? null : text.Length <= length ? text : text[..length];
 
     // Where each service of the batch ran (ADR 0068): one row per environment, service, and host, at the last minute
     // the batch saw it, in a fixed key order so two writers never deadlock. A row already at that minute is left alone.

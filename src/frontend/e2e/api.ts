@@ -1288,6 +1288,50 @@ export async function answerApi(
 
         return route.fulfill({ json: focus ? focusOf(map, focus) : map });
       }
+      case "/api/v1/topology/flow": {
+        // One line opened (ADR 0069), always orders-api's failing calls to orders-db, with a failed call that opens
+        // its trace.
+        const nodes = applyCatalog(shopSeen, topologyCatalog).nodes;
+
+        return route.fulfill({
+          json: {
+            edge: url.searchParams.get("edge"),
+            from: nodes.find((node) => node.name === "orders-api"),
+            to: nodes.find((node) => node.name === "orders-db"),
+            kind: "calls",
+            source: "traces",
+            criticality: null,
+            note: null,
+            stepSeconds: 60,
+            calls: 504_000,
+            errors: 31_248,
+            p95Ms: 1200,
+            health: "failing",
+            before: { calls: 480_000, errors: 4_800, p95Ms: 240 },
+            // An hour of minutes, failing more toward its end.
+            steps: Array.from({ length: 60 }, (_, minute) => ({
+              start: new Date(Date.parse("2026-11-30T09:00:00Z") + minute * 60_000).toISOString(),
+              calls: 8400 - ((minute * 37) % 900),
+              errors: minute < 40 ? 60 + ((minute * 13) % 50) : 900 + ((minute * 29) % 400),
+              p95Ms: minute < 40 ? 300 : 1400,
+            })),
+            failed: [
+              {
+                start: "2026-11-30T09:59:00Z",
+                traceId: "4bf92f3577b34da6a3ce929d0e0e4736",
+                spanId: "00f067aa0ba902b7",
+                durationMs: 5000,
+                failed: true,
+                name: "SELECT orders",
+                route: "POST /orders",
+                status: "timeout",
+                message: "Execution Timeout Expired",
+              },
+            ],
+            slowest: [],
+          },
+        });
+      }
       case "/api/v1/city": {
         // The shop as a city (ADR 0052), as the server lays it out, by the grouping asked for; a path runs from the
         // storefront to the block, and a focus answers the block's blast radius.

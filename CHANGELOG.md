@@ -19,6 +19,10 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 - **Select a group on the map.** A frame's heading, or a district's name in the city, selects its system, host, or
   environment: its health, its blocks, and what breaks if it fails. In edit mode, Admins mark a host's criticality,
   say which blocks run on it, and drag a heading to move the whole group.
+- **Open any block or line of a map.** On a service's Dependencies, a click selects a block or a line and shows it
+  under the graph: its calls, failures, and p95 against the day before, a bar per minute that opens its traces, and
+  the failed calls, each opening its trace. Double-click a block, or its ↗, to open it. On the full map a line
+  opens the same in the side panel (ADR 0069).
 
 ### Fixed
 

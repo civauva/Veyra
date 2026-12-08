@@ -61,6 +61,7 @@ internal sealed class TopologyReader(
     /// <param name="path">A node whose path to answer, or <see langword="null"/>.</param>
     /// <param name="simple">Whether it is for the Simple view.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
+    /// <param name="flows">Filled, when given, with the counted calls each line stands for (ADR 0069).</param>
     /// <returns>The model, or <see langword="null"/> when the window is invalid.</returns>
     public async Task<TopologyModel?> ReadAsync(
         DateTimeOffset? from,
@@ -69,7 +70,8 @@ internal sealed class TopologyReader(
         string? focus,
         string? path,
         bool simple,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IDictionary<string, IReadOnlyList<CallKey>>? flows = null)
     {
         var now = clock.GetUtcNow();
         var end = to is { } asked && asked < now ? asked : now;
@@ -122,7 +124,8 @@ internal sealed class TopologyReader(
             checks,
             string.IsNullOrWhiteSpace(path) ? null : path,
             simple,
-            serviceHosts);
+            serviceHosts,
+            flows);
 
         var map = Build(focus);
 

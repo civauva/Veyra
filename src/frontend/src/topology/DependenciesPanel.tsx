@@ -6,6 +6,7 @@ import { carryTime } from "../time/carryTime";
 import { HelpTip } from "../ui/HelpTip";
 import { edgeSentence, formatMs, formatRate, formatShare, kindWord, nodeFigures, shareTone } from "./topologyFormat";
 import { focusCardHeight, layoutFocus, type FocusLayout, type Hop } from "./topologyLayout";
+import { BlockDetails, FlowDetails } from "./TopologyDetails";
 import { EdgeLine, EdgePill, edgeTone, Markers, markerIds, NodeCard } from "./TopologyParts";
 import { useTopology } from "./useTopology";
 import { BusyBox } from "../ui/BusyBox";
@@ -83,7 +84,9 @@ export function DependenciesPanel({ id, name, environment }: DependenciesPanelPr
           No calls to or from {host ? `what runs on ${name}` : name} were seen in this range.
         </p>
       )}
-      {data && layout && <Dependencies map={data} layout={layout} id={found} name={name} members={members} />}
+      {data && layout && (
+        <Dependencies map={data} layout={layout} id={found} name={name} members={members} environment={environment} />
+      )}
     </section>
   );
 }
@@ -100,11 +103,16 @@ interface DependenciesProps {
   name: string;
   /** The blocks the focus stands for: the block alone, or what runs on the host. */
   members: string[];
+  /** The environment the panel was read for, which the details read in too. */
+  environment: string | null;
 }
 
-/** The graph, its phone list, and what breaks if the block fails. */
-function Dependencies({ map, layout, id, name, members }: DependenciesProps) {
-  const [params] = useSearchParams();
+/**
+ * The graph, its phone list, and what breaks if the block fails. A click on a block or a line selects it and shows its
+ * details under the graph (VEY-214); a double-click, or the selected card's ↗, opens the block. Escape lets go.
+ */
+function Dependencies({ map, layout, id, name, members, environment }: DependenciesProps) {
+  const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const markers = markerIds(useId());
   const byId = new Map(map.nodes.map((node) => [node.id, node]));
@@ -121,10 +129,54 @@ function Dependencies({ map, layout, id, name, members }: DependenciesProps) {
   const runsHere = (key: string) => map.edges.filter((edge) => edge.kind === "runs-on" && edge.to === key).length;
   // The block whose screen this is draws as a picture, not a button: for a host, its own declared block.
   const self = (node: TopologyNode) => node.id === id || (node.kind === "host" && node.name === name);
+  // What is selected, in the address so Back returns to it (VEY-214): a block (`dep`) or a line (`depFlow`).
+  const picked = params.get("dep");
+  const flow = params.get("depFlow");
+  const pickedNode = picked ? (byId.get(picked) ?? null) : null;
+  const flowEdge = flow ? (map.edges.find((edge) => edge.id === flow) ?? null) : null;
+  const choose = (next: { dep?: string; depFlow?: string }) =>
+    setParams(
+      (current) => {
+        const updated = new URLSearchParams(current);
+        updated.delete("dep");
+        updated.delete("depFlow");
+
+        for (const [key, value] of Object.entries(next)) {
+          updated.set(key, value);
+        }
+
+        return updated;
+      },
+      { replace: false },
+    );
+  const pick = (key: string) => choose(key === picked ? {} : { dep: key });
+  const pickFlow = (key: string) => choose(key === flow ? {} : { depFlow: key });
+  const letGo = () => choose({});
+  const focusNode = byId.get(id) ?? null;
+  const between = pickedNode
+    ? (map.edges.find(
+        (edge) =>
+          edge.kind !== "runs-on" &&
+          ((edge.from === id && edge.to === pickedNode.id) || (edge.to === id && edge.from === pickedNode.id)),
+      ) ?? null)
+    : null;
+  const lit = (key: string) =>
+    !pickedNode && !flowEdge
+      ? true
+      : key === id || key === pickedNode?.id || key === flowEdge?.from || key === flowEdge?.to;
+  const faint = (edge: TopologyEdge) =>
+    (pickedNode !== null || flowEdge !== null) && edge.id !== flow && !(lit(edge.from) && lit(edge.to));
 
   return (
     <>
-      <div className="topo-deps-graph">
+      <div
+        className="topo-deps-graph"
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && (picked || flow)) {
+            letGo();
+          }
+        }}
+      >
         <svg
           className="topo-svg"
           viewBox={`0 0 ${layout.width} ${layout.height}`}
@@ -159,6 +211,10 @@ function Dependencies({ map, layout, id, name, members }: DependenciesProps) {
               placed={placed}
               markers={markers}
               title={edgeSentence(placed.edge, label(placed.edge.from), label(placed.edge.to))}
+              selected={placed.edge.id === flow}
+              dim={faint(placed.edge)}
+              onSelect={placed.edge.kind === "runs-on" ? undefined : pickFlow}
+              keyboard={false}
             />
           ))}
           {layout.edges.map((placed) => {
@@ -173,6 +229,9 @@ function Dependencies({ map, layout, id, name, members }: DependenciesProps) {
                 second={second}
                 tone={edgeTone(placed.edge)}
                 title={edgeSentence(placed.edge, label(placed.edge.from), label(placed.edge.to))}
+                selected={placed.edge.id === flow}
+                dim={faint(placed.edge)}
+                onSelect={placed.edge.kind === "runs-on" ? undefined : () => pickFlow(placed.edge.id)}
               />
             );
           })}
@@ -194,8 +253,10 @@ function Dependencies({ map, layout, id, name, members }: DependenciesProps) {
                 box={placed}
                 figures={nodeFigures(placed.node, runsHere(placed.node.id))}
                 tint={blast.has(placed.node.id) ? "blast" : null}
-                selected={self(placed.node)}
-                onSelect={placed.node.href && !self(placed.node) ? open : undefined}
+                selected={self(placed.node) || placed.node.id === picked}
+                dim={!lit(placed.node.id)}
+                onSelect={self(placed.node) ? undefined : pick}
+                onOpen={placed.node.href && !self(placed.node) ? open : undefined}
               />
             ),
           )}
@@ -221,9 +282,21 @@ function Dependencies({ map, layout, id, name, members }: DependenciesProps) {
             <span className="topo-key-box band" aria-hidden="true" />
             blast radius
           </li>
-          <li className="topo-legend-note">Click a block to open it, same time range</li>
+          <li className="topo-legend-note">
+            Click a block or a line to see it below; double-click a block, or its ↗, to open it
+          </li>
         </ul>
       </div>
+      {pickedNode && focusNode && (
+        <BlockDetails
+          node={pickedNode}
+          from={focusNode}
+          edge={between?.id ?? null}
+          environment={environment}
+          onClose={letGo}
+        />
+      )}
+      {flowEdge && <FlowDetails edge={flowEdge.id} environment={environment} onClose={letGo} />}
 
       <DependencyList map={map} hops={layout.hops} members={members} many={!members.includes(id)} />
       <WhatBreaks map={map} name={name} members={members} many={!members.includes(id)} />

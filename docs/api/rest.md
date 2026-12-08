@@ -176,6 +176,7 @@ see everything.
 | `GET /api/v1/traces/requests/time` | Viewer | Where one route's time goes per request, against the period before |
 | `GET /api/v1/topology` | Viewer | Who calls whom in a window, with health; with `focus`, a block's or host's hops and blast radius |
 | `GET /api/v1/city` | Viewer | The same model as the topology, laid out as a city: districts, lots, streets (ADR 0052) |
+| `GET /api/v1/topology/flow` | Viewer | One line of the map: its calls per step, the day before, failed and slowest calls (ADR 0069) |
 | `GET /api/v1/topology/catalog` | Viewer | The hand-made part of the topology: systems, blocks' settings, declared edges |
 | `PUT /api/v1/topology/catalog` | Admin | Replaces the hand-made part of the topology at once, from the version it read |
 | `GET /api/v1/data-flow` | Viewer | How telemetry moves through Veyra now: senders, queues, stores, readers, work |
@@ -1206,6 +1207,21 @@ hosts the spans and metrics name, the database servers added on Settings, and th
 - **The Simple view** (`view=simple`, and always for a person kept to Simple): no agents and none of their reads, no
   declared blocks or declared edges, an empty `hidden`, and `mayEdit` `false`. The catalog endpoints stay Advanced.
 - A window that is not positive or longer than 7 days answers `400`.
+
+## A line of the map: `GET /api/v1/topology/flow`
+
+One line of the topology opened (VEY-214, ADR 0069). Takes `edge`, a line's `id` as `GET /api/v1/topology` answers
+it, with `from`, `to`, `environment`, and `view` as there; the server draws the map again and reads the calls the line
+stands for, including those of blocks joined into one (ADR 0055). Without `edge` it answers `400`; for a line not on
+the map, `404`.
+
+- `calls`, `errors`, `p95Ms`, and `health` over the window, and `before`, the same figures a day earlier.
+- `stepSeconds` and `steps`: `start`, `calls`, `errors`, and `p95Ms` per step, at most 120 steps of whole minutes;
+  minutes without calls are left out.
+- `failed`: up to 20 failed calls, newest first, one a minute; `slowest`: up to 10 slowest calls, slowest first (empty
+  in the Simple view). Each has `start`, `traceId`, `spanId`, `durationMs`, `failed`, `name` (a database statement's
+  summary, or its text only to who may see statements), `route` of the calling request, `status`, and `message`
+  (only to who may see request details), kept 7 days.
 
 ## The city: `GET /api/v1/city`
 

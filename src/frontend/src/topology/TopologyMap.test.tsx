@@ -11,7 +11,7 @@ import { TopologyMap } from "./TopologyMap";
 vi.mock("../api/client", async (importOriginal) => {
   const original = await importOriginal<typeof client>();
 
-  return { ...original, api: { topology: vi.fn() } };
+  return { ...original, api: { topology: vi.fn(), topologyFlow: vi.fn() } };
 });
 
 beforeEach(() => {
@@ -232,6 +232,42 @@ describe("TopologyMap", () => {
     await user.keyboard("{Escape}");
 
     expect(await screen.findByRole("complementary", { name: "Selected block" })).toBeInTheDocument();
+  });
+
+  it("TopologyMap_SelectALine_ShowsTheFlowInTheSidePanel", async () => {
+    vi.mocked(api.topologyFlow).mockResolvedValue({
+      edge: "x",
+      from: shopNodes.orders,
+      to: shopNodes.ordersDb,
+      kind: "calls",
+      source: "traces",
+      criticality: null,
+      note: null,
+      stepSeconds: 60,
+      calls: 504_000,
+      errors: 31_248,
+      p95Ms: 1200,
+      health: "failing",
+      before: { calls: 0, errors: 0, p95Ms: null },
+      steps: [],
+      failed: [],
+      slowest: [],
+    });
+    const user = userEvent.setup();
+    renderMap();
+    await screen.findByRole("button", { name: /^orders-api,/ });
+
+    // The line's figures are a button in view mode; a click opens the line, not a block.
+    await user.click(screen.getByRole("button", { name: /^orders-api calls orders-db/ }));
+
+    const side = await screen.findByRole("complementary", { name: "Selected flow" });
+    expect(within(side).getByText("Failing · 6.2%")).toBeInTheDocument();
+    const [params] = vi.mocked(api.topologyFlow).mock.calls[0] ?? [];
+    expect(params?.get("edge")).toBe(`${shopNodes.orders.id}->${shopNodes.ordersDb.id}`);
+
+    // Selecting a block puts the block back in the side panel.
+    await user.click(card("payments-api"));
+    expect(screen.queryByRole("complementary", { name: "Selected flow" })).toBeNull();
   });
 
   it("TopologyMap_Zoom_ScalesTheDrawing", async () => {

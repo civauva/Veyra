@@ -1,22 +1,24 @@
-import { render, screen, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { MemoryRouter, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type * as client from "../api/client";
 import { api } from "../api/client";
+import type { TopologyFlow } from "../api/types";
 import { DependenciesPanel } from "./DependenciesPanel";
 import { focusOf, shopNodes, shopTopology } from "./testTopology";
 
 vi.mock("../api/client", async (importOriginal) => {
   const original = await importOriginal<typeof client>();
 
-  return { ...original, api: { topology: vi.fn() } };
+  return { ...original, api: { topology: vi.fn(), topologyFlow: vi.fn() } };
 });
 
 beforeEach(() => {
   vi.mocked(api.topology).mockImplementation((params) =>
     Promise.resolve(focusOf(shopTopology, params.get("focus") ?? "")),
   );
+  vi.mocked(api.topologyFlow).mockResolvedValue(ordersToDb);
 });
 
 function renderPanel(service = "orders-api") {
@@ -165,5 +167,102 @@ describe("DependenciesPanel", () => {
     renderPanel("quiet-api");
 
     expect(await screen.findByText("No calls to or from quiet-api were seen in this range.")).toBeInTheDocument();
+  });
+});
+
+/** orders-api's calls to orders-db as the server answers the line (ADR 0069). */
+const ordersToDb: TopologyFlow = {
+  edge: "x",
+  from: shopNodes.orders,
+  to: shopNodes.ordersDb,
+  kind: "calls",
+  source: "traces",
+  criticality: null,
+  note: null,
+  stepSeconds: 60,
+  calls: 504_000,
+  errors: 31_248,
+  p95Ms: 1200,
+  health: "failing",
+  before: { calls: 480_000, errors: 4_800, p95Ms: 240 },
+  steps: [
+    { start: "2026-11-30T09:58:00Z", calls: 8400, errors: 120, p95Ms: 300 },
+    { start: "2026-11-30T09:59:00Z", calls: 8400, errors: 900, p95Ms: 1400 },
+  ],
+  failed: [
+    {
+      start: "2026-11-30T09:59:00Z",
+      traceId: "trace-1",
+      spanId: "span-1",
+      durationMs: 5000,
+      failed: true,
+      name: "SELECT orders",
+      route: "POST /orders",
+      status: "timeout",
+      message: "Execution Timeout Expired",
+    },
+  ],
+  slowest: [],
+};
+
+/** Says where the panel's address is, so a test can see what the selection put there. */
+function Where() {
+  const location = useLocation();
+
+  return <output aria-label="address">{location.search}</output>;
+}
+
+describe("DependenciesPanel selection (VEY-214)", () => {
+  function renderWithAddress() {
+    return render(
+      <MemoryRouter initialEntries={["/services/orders-api?range=1h"]}>
+        <DependenciesPanel id="service:production:orders-api" name="orders-api" environment="production" />
+        <Where />
+      </MemoryRouter>,
+    );
+  }
+
+  it("DependenciesPanel_ClickABlock_SelectsItAndShowsItsDetailsUnderTheMap", async () => {
+    renderWithAddress();
+
+    const graph = await screen.findByRole("group", { name: "Dependencies of orders-api" });
+    fireEvent.click(within(graph).getByRole("button", { name: /^orders-db,/ }));
+
+    const details = await screen.findByRole("region", { name: /orders-db/ });
+    expect(details).toHaveClass("topo-details-block");
+    expect(screen.getByLabelText("address")).toHaveTextContent("dep=database");
+    // The line between the two is read for the figures, in the panel's environment.
+    const [params] = vi.mocked(api.topologyFlow).mock.calls[0] ?? [];
+    expect(params?.get("environment")).toBe("production");
+    // Opening it is one step away: the ↗ on its card and the button under the map.
+    expect(within(details).getByRole("link", { name: /Open orders-db/ })).toBeInTheDocument();
+  });
+
+  it("DependenciesPanel_ClickALine_ShowsTheFlowWithItsFailedCalls", async () => {
+    renderWithAddress();
+
+    const graph = await screen.findByRole("group", { name: "Dependencies of orders-api" });
+    fireEvent.click(within(graph).getByRole("button", { name: /^orders-api calls orders-db/ }));
+
+    const flow = await screen.findByRole("region", { name: "Selected flow" });
+    expect(screen.getByLabelText("address")).toHaveTextContent("depFlow=");
+    expect(await within(flow).findByText("Execution Timeout Expired")).toBeInTheDocument();
+    expect(within(flow).getByRole("link", { name: /POST \/orders/ })).toHaveAttribute(
+      "href",
+      expect.stringContaining("/traces/trace-1"),
+    );
+  });
+
+  it("DependenciesPanel_EscapeOrClose_LetsTheSelectionGo", async () => {
+    renderWithAddress();
+
+    const graph = await screen.findByRole("group", { name: "Dependencies of orders-api" });
+    fireEvent.click(within(graph).getByRole("button", { name: /^orders-api calls orders-db/ }));
+    await screen.findByRole("region", { name: "Selected flow" });
+
+    fireEvent.keyDown(graph, { key: "Escape" });
+
+    expect(screen.queryByRole("region", { name: "Selected flow" })).toBeNull();
+    expect(screen.getByLabelText("address")).not.toHaveTextContent("depFlow");
   });
 });

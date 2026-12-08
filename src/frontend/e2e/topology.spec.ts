@@ -197,6 +197,37 @@ test.describe("Topology (VEY-125)", () => {
     await expect(page).toHaveURL(/\/services\/shop-web/);
   });
 
+  test("opens a block or a line of the dependencies under the graph, and drills into a failed call (VEY-214)", async ({
+    page,
+  }, testInfo) => {
+    await answerApi(page, { look: "console" });
+    const line = "service:production:orders-api->database:production:orders-db";
+
+    if (testInfo.project.name === "phone") {
+      // A phone has the list, not the graph; a line opened by its address still shows.
+      await page.goto(`/services/orders-api/dependencies?environment=production&depFlow=${encodeURIComponent(line)}`);
+    } else {
+      await page.goto("/services/orders-api/dependencies?environment=production");
+      const graph = page.getByRole("group", { name: "Dependencies of orders-api" });
+      await graph.getByRole("button", { name: /^payments-api,/ }).click();
+      const block = page.getByRole("region", { name: /payments-api/ }).and(page.locator(".topo-details"));
+      await expect(block).toBeVisible();
+      await expect(page).toHaveURL(/dep=service/);
+
+      await graph.getByRole("button", { name: /^orders-api calls orders-db/ }).click();
+    }
+
+    const flow = page.getByRole("region", { name: "Selected flow" });
+    await flow.scrollIntoViewIfNeeded();
+    await expect(flow).toContainText("Execution Timeout Expired");
+    expect(await scrollsSideways(page)).toBe(false);
+
+    await flow.getByRole("link", { name: /POST \/orders/ }).click();
+    await expect(page).toHaveURL(/\/traces\/4bf92f3577b34da6a3ce929d0e0e4736/);
+    await page.goBack();
+    await expect(page.getByRole("region", { name: "Selected flow" })).toBeVisible();
+  });
+
   test("shows what runs on a host, who calls it, and what breaks if the host fails", async ({ page }, testInfo) => {
     await answerApi(page, { look: "console" });
     await page.goto("/hosts/app-01/dependencies?range=1h");

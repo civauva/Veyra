@@ -36,6 +36,8 @@ public sealed class TopologyController : ControllerBase
 
     private readonly TimeProvider _clock;
 
+    private readonly ICallCounts _calls;
+
     /// <summary>Creates the controller. The Query module builds it, so its services can stay internal.</summary>
     /// <param name="reader">Reads the one model the map and the city share (ADR 0052).</param>
     /// <param name="catalog">What people set by hand.</param>
@@ -43,14 +45,17 @@ public sealed class TopologyController : ControllerBase
     /// <param name="access">What the person may do: whether they may edit, and the environments they see.</param>
     /// <param name="audit">Where every save of the catalog is recorded (ADR 0041).</param>
     /// <param name="clock">The time of a save.</param>
+    /// <param name="calls">The counted calls and sample calls a line of the map stands for (ADR 0069).</param>
     internal TopologyController(
         TopologyReader reader,
         TopologyCatalogStore catalog,
         CatalogSystemBlocks systems,
         ICallerAccess access,
         IAuditWriter audit,
-        TimeProvider clock)
+        TimeProvider clock,
+        ICallCounts calls)
     {
+        _calls = calls;
         _reader = reader;
         _catalog = catalog;
         _systems = systems;
@@ -92,6 +97,95 @@ public sealed class TopologyController : ControllerBase
             cancellationToken);
 
         return model is null ? Problem(title: TopologyReader.BadWindow, statusCode: 400) : Ok(model.Map);
+    }
+
+    /// <summary>
+    /// A line of the map opened (ADR 0069): its ends, its figures against a day earlier, its calls per step, and its
+    /// failed and slowest calls, each of which opens its trace.
+    /// </summary>
+    /// <param name="edge">The line's ID, as the map answers it.</param>
+    /// <param name="from">The start of the window; an hour before <paramref name="to"/> by default.</param>
+    /// <param name="to">The end of the window; now by default.</param>
+    /// <param name="environment">One environment, or every one.</param>
+    /// <param name="view"><c>simple</c> for the Simple view, which leaves out the slowest calls.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The line; 400 without a line or for an invalid window; 404 when the map has no such line.</returns>
+    [HttpGet("flow")]
+    [ProducesResponseType<TopologyFlowResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> FlowAsync(
+        [FromQuery] string? edge,
+        [FromQuery] DateTimeOffset? from,
+        [FromQuery] DateTimeOffset? to,
+        [FromQuery] string? environment,
+        [FromQuery] string? view,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(edge))
+        {
+            return Problem(title: "Name the line to open: edge, as the map answers it.", statusCode: 400);
+        }
+
+        var simple = _reader.IsSimple(view);
+        var flows = new Dictionary<string, IReadOnlyList<CallKey>>(StringComparer.Ordinal);
+        var model = await _reader.ReadAsync(from, to, environment, null, null, simple, cancellationToken, flows);
+
+        if (model is null)
+        {
+            return Problem(title: TopologyReader.BadWindow, statusCode: 400);
+        }
+
+        var map = model.Map;
+        var line = map.Edges.FirstOrDefault(one => one.Id == edge);
+        var start = map.Nodes.FirstOrDefault(node => node.Id == line?.From);
+        var end = map.Nodes.FirstOrDefault(node => node.Id == line?.To);
+
+        if (line is null || start is null || end is null)
+        {
+            return Problem(title: "The map of this window has no such line.", statusCode: 404);
+        }
+
+        var keys = flows.GetValueOrDefault(line.Id) ?? [];
+        var window = map.To - map.From;
+        var step = TopologyFlows.StepFor(window);
+        var now = keys.Count == 0
+            ? new CallFlow(0, 0, null, [])
+            : await _calls.ReadFlowAsync(map.From, map.To, keys, step, cancellationToken);
+        var before = keys.Count == 0
+            ? now
+            : await _calls.ReadFlowAsync(map.From.AddDays(-1), map.To.AddDays(-1), keys, window, cancellationToken);
+        var failed = keys.Count == 0
+            ? []
+            : await _calls.ListSamplesAsync(map.From, map.To, keys, true, TopologyFlows.MaxFailed, cancellationToken);
+        var slowest = simple || keys.Count == 0
+            ? []
+            : await _calls.ListSamplesAsync(map.From, map.To, keys, false, TopologyFlows.MaxSlowest, cancellationToken);
+        var database = keys.Any(key => key.Kind == CallTargetKind.Database);
+
+        return Ok(new TopologyFlowResponse(
+            line.Id,
+            start,
+            end,
+            line.Kind,
+            line.Source,
+            line.Health,
+            line.Criticality,
+            line.Note,
+            now.Calls,
+            now.Errors,
+            now.P95Milliseconds,
+            new TopologyFlowBeforeResponse(before.Calls, before.Errors, before.P95Milliseconds),
+            (int)step.TotalSeconds,
+            [
+                .. now.Steps.Select(one => new TopologyFlowStepResponse(
+                    one.Start,
+                    one.Calls,
+                    one.Errors,
+                    one.P95Milliseconds)),
+            ],
+            TopologyFlows.Calls(failed, database, _access.Current),
+            simple ? null : TopologyFlows.Calls(slowest, database, _access.Current)));
     }
 
     /// <summary>

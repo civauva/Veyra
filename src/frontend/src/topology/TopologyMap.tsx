@@ -55,6 +55,7 @@ import {
 } from "./TopologyParts";
 import { TopologyGroupSide } from "./TopologyGroupSide";
 import { TopologySide } from "./TopologySide";
+import { FlowDetails } from "./TopologyDetails";
 import { useGroupBy } from "./useGroupBy";
 import { useTopology } from "./useTopology";
 import { useNarrowScreen, useTopologyEdit } from "./useTopologyEdit";
@@ -197,6 +198,8 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
   const [groupBy, setGroupBy] = useGroupBy();
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
+  // The line selected in view mode (VEY-214), which opens its details in the side panel instead of a block's.
+  const [flow, setFlow] = useState<string | null>(null);
   const [highlight, setHighlight] = useState(true);
   const zoom = useZoom();
   const [tool, setTool] = useState<EditTool>("select");
@@ -533,6 +536,7 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
   const onNode = (id: string, add: boolean) => {
     if (!interactive) {
       setSelected(id);
+      setFlow(null);
 
       return;
     }
@@ -604,6 +608,7 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
 
     if (!interactive) {
       setSelected(id);
+      setFlow(null);
 
       return;
     }
@@ -821,8 +826,9 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
             <div
               className="topo-stage"
               onKeyDown={(event) => {
-                if (event.key === "Escape" && selected && !interactive) {
+                if (event.key === "Escape" && (selected || flow) && !interactive) {
                   setSelected(null);
+                  setFlow(null);
                 }
               }}
             >
@@ -846,6 +852,15 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
                     blast={new Set(focus?.blastRadius ?? [])}
                     causes={new Set(focus?.suspects ?? [])}
                     onSelect={onNode}
+                    flow={interactive ? null : flow}
+                    onFlow={
+                      interactive
+                        ? undefined
+                        : (id) => {
+                            setSelected(null);
+                            setFlow((current) => (current === id ? null : id));
+                          }
+                    }
                     onFrame={onFrame}
                     members={new Set(group ? (focus?.members ?? group.nodeIds) : [])}
                     fresh={fresh}
@@ -938,6 +953,10 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
             placeOf={placeOf}
             onPreview={setPreview}
           />
+        ) : flow && shown.edges.some((one) => one.id === flow) ? (
+          <aside className="topo-side topo-side-flow" aria-label="Selected flow">
+            <FlowDetails edge={flow} onClose={() => setFlow(null)} />
+          </aside>
         ) : group ? (
           <TopologyGroupSide
             map={shown}
@@ -1044,6 +1063,10 @@ export interface MapDrawingProps {
   causes: Set<string>;
   /** Selects a block; `add` is true with Shift. */
   onSelect: (id: string, add: boolean) => void;
+  /** The line selected in view mode, or null. */
+  flow?: string | null;
+  /** Selects a line in view mode (VEY-214); missing in edit mode and on a preview. */
+  onFlow?: (id: string) => void;
   /** Edit mode's selection and handlers, or null outside edit mode. */
   edit: MapEdit | null;
   /** The dependency the open dialog would add, and the new block it names, drawn as being connected; or null. */
@@ -1068,6 +1091,8 @@ export function MapDrawing({
   blast,
   causes,
   onSelect,
+  flow = null,
+  onFlow,
   edit,
   fresh = null,
   numbers = new Map(),
@@ -1129,8 +1154,17 @@ export function MapDrawing({
           markers={markers}
           title={sentence(placed.edge)}
           dim={finding && !found.has(placed.edge.from) && !found.has(placed.edge.to)}
-          selected={edit?.edge === placed.edge.id}
-          onSelect={edit && edit.tool === "select" ? edit.onEdge : undefined}
+          selected={edit ? edit.edge === placed.edge.id : flow === placed.edge.id}
+          onSelect={
+            edit
+              ? edit.tool === "select"
+                ? edit.onEdge
+                : undefined
+              : placed.edge.kind === "runs-on"
+                ? undefined
+                : onFlow
+          }
+          keyboard={edit ? undefined : false}
           fresh={fresh?.edge === placed.edge.id}
         />
       ))}
@@ -1148,6 +1182,8 @@ export function MapDrawing({
               tone={isFresh ? "pending" : edgeTone(placed.edge)}
               title={sentence(placed.edge)}
               dim={finding && !found.has(placed.edge.from) && !found.has(placed.edge.to)}
+              selected={!edit && flow === placed.edge.id}
+              onSelect={!edit && onFlow && placed.edge.kind !== "runs-on" ? () => onFlow(placed.edge.id) : undefined}
             />
           )
         );

@@ -22,4 +22,23 @@ internal sealed class UnconfiguredCallCounts : ICallCounts
         IReadOnlyList<string>? environments,
         CancellationToken cancellationToken) =>
         throw new InvalidOperationException(StorageHealthCheck.NotConfiguredMessage);
+
+    /// <inheritdoc />
+    public Task<CallFlow> ReadFlowAsync(
+        DateTimeOffset windowStart,
+        DateTimeOffset windowEnd,
+        IReadOnlyList<CallKey> keys,
+        TimeSpan stepLength,
+        CancellationToken cancellationToken) =>
+        throw new InvalidOperationException(StorageHealthCheck.NotConfiguredMessage);
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<CallSample>> ListSamplesAsync(
+        DateTimeOffset windowStart,
+        DateTimeOffset windowEnd,
+        IReadOnlyList<CallKey> keys,
+        bool failed,
+        int limit,
+        CancellationToken cancellationToken) =>
+        throw new InvalidOperationException(StorageHealthCheck.NotConfiguredMessage);
 }

@@ -160,11 +160,12 @@ public class IngestCountTests(PostgresFixture postgres)
             result.DroppedPartitions.Where(name => name.StartsWith("ingest_", StringComparison.Ordinal)));
         Assert.Equal(1, result.DeletedDefaultRows);
 
-        // The calls between services (ADR 0043) are kept 7 days, as the spans they came from.
+        // The calls between services (ADR 0043) are kept 7 days, as the spans they came from. So are their sample calls
+        // (ADR 0069): each table's partitions end in their day.
         Assert.All(
             result.DroppedPartitions.Where(name => name.StartsWith("call_", StringComparison.Ordinal)),
             name => Assert.True(
-                string.CompareOrdinal(name, $"call_minute_{_noon.AddDays(-7):yyyyMMdd}") < 0,
+                string.CompareOrdinal(name[^8..], $"{_noon.AddDays(-7):yyyyMMdd}") < 0,
                 $"{name} is within the 7 days kept"));
         Assert.Equal(
             ["10-27 12:00 production logs 1", "11-26 12:00 production logs 1"],

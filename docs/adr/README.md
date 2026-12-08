@@ -73,6 +73,7 @@ supersedes the old one and update both status lines.
 | [0065](0065-who-hears-an-alert.md) | Who hears an alert: team channels, areas, following a thing, and quiet hours | Accepted |
 | [0067](0067-one-advice-list.md) | One Advice list: alerts, N+1 findings, SQL Server findings, and tuning advice | Accepted |
 | [0068](0068-where-blocks-run.md) | Where blocks run, when two database blocks are one, and watching a block from the map | Accepted |
+| [0069](0069-details-of-a-flow.md) | Details of a flow on the map: sample calls per minute, and one read for a line | Accepted |
 
 ## Template
 

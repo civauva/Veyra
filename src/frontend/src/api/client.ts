@@ -13,6 +13,7 @@ import type {
   City,
   DataFlow,
   Topology,
+  TopologyFlow,
   TopologyCatalog,
   Tuning,
   WebVitals,
@@ -968,6 +969,12 @@ export const api = {
    */
   topology: (params: URLSearchParams, signal?: AbortSignal) =>
     request<Topology>(`/api/v1/topology?${params.toString()}`, { signal }),
+  /**
+   * A line of the map opened (ADR 0069): its ends, figures against a day earlier, calls per step, and its failed and
+   * slowest calls. Takes `edge`, the window, `environment`, and `view`; 404 when the map of the window has no such line.
+   */
+  topologyFlow: (params: URLSearchParams, signal?: AbortSignal) =>
+    request<TopologyFlow>(`/api/v1/topology/flow?${params.toString()}`, { signal }),
 
   /**
    * The city of a window (ADR 0052): the topology's one model, laid out in districts, lots, and streets.
