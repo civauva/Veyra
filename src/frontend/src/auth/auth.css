@@ -1,6 +1,7 @@
 /*
- * The sign-in and setup card. Centred on every screen size, full width on phones. It comes before any look, so it
- * takes the brand kit's colours itself (VEY-92): Light and brand blue, or navy, ink, and cyan in the dark.
+ * The sign-in and setup page (VEY-213): a navy brand side and the form alone beside it. It comes before any look, so
+ * it takes the brand kit's colours itself (VEY-92): Light and brand blue, or navy, ink, and cyan in the dark. The brand
+ * side is navy in both themes.
  */
 .auth {
   --bg: #f5f8fc;
@@ -9,83 +10,224 @@
   --accent: #0066ef;
   --accent-fg: #ffffff;
   --focus: #0066ef;
+  --navy: #0b1525;
+  --navy-deep: #0d2a52;
+  --cyan: #05d8f4;
 
-  background: var(--bg);
+  background: var(--panel);
   color: var(--fg);
   min-height: 100dvh;
   display: grid;
+  grid-template-columns: minmax(360px, 42%) 1fr;
+  box-sizing: border-box;
+}
+
+/* The brand side: lockup, the tagline as a headline, the pulse, and what Veyra watches. */
+.auth-side {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: clamp(32px, 5vw, 72px);
+  background: linear-gradient(135deg, var(--navy), var(--navy-deep));
+  color: #f5f8fc;
+  box-sizing: border-box;
+}
+
+.auth-side-brand {
+  display: flex;
+  align-items: center;
+}
+
+.auth-side-brand svg {
+  display: block;
+}
+
+.auth-side-tagline {
+  display: flex;
+  flex-direction: column;
+  margin: auto 0 0;
+  font-size: clamp(28px, 3vw, 52px);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+
+.auth-side-accent {
+  color: var(--cyan);
+}
+
+.auth-pulse {
+  display: block;
+  width: 100%;
+  max-width: 560px;
+  height: auto;
+}
+
+.auth-pulse-grid {
+  fill: none;
+  stroke: rgb(159 178 204 / 10%);
+  stroke-width: 1;
+}
+
+.auth-pulse-trace,
+.auth-pulse-signal,
+.auth-pulse-head {
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+/* The whole trace, faint, so the line is always there. */
+.auth-pulse-trace {
+  stroke-width: 2;
+  opacity: 0.28;
+}
+
+/* The bright stretch: 18% of the line, running along it once every 3.6 seconds. */
+.auth-pulse-signal {
+  stroke-width: 3;
+  stroke-dasharray: 180 820;
+  animation: auth-pulse-run 3.6s linear infinite;
+}
+
+/* The head: a white point at the front of the stretch, the same run started 176 units (0.634 s) ahead. */
+.auth-pulse-head {
+  stroke: #ffffff;
+  stroke-width: 5;
+  stroke-dasharray: 0.5 999.5;
+  animation: auth-pulse-run 3.6s linear -0.634s infinite;
+}
+
+@keyframes auth-pulse-run {
+  from {
+    stroke-dashoffset: 1000;
+  }
+
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Without motion the whole trace is lit and still. */
+@media (prefers-reduced-motion: reduce) {
+  .auth-pulse-trace {
+    opacity: 1;
+  }
+
+  .auth-pulse-signal,
+  .auth-pulse-head {
+    display: none;
+  }
+}
+
+.auth-side-signals {
+  margin: 0;
+  color: #9fb2cc;
+  font-size: 14px;
+}
+
+.auth-side-foot {
+  margin: auto 0 0;
+  color: #6f84a3;
+  font-size: 12px;
+}
+
+/* The form side: the form alone, centred. */
+.auth-pane {
+  display: grid;
   place-items: center;
-  padding: 24px 16px;
+  padding: 48px 24px;
+  background: var(--panel);
   box-sizing: border-box;
 }
 
 .auth-card {
   width: 100%;
   max-width: 400px;
-  padding: 28px;
-  border-radius: 16px;
-  background: var(--panel);
-  border: 1px solid var(--line);
   box-sizing: border-box;
 }
 
-/* The brand kit's lockup and tagline (VEY-92); the wordmark takes the text colour. */
-.auth-brand {
-  display: grid;
-  justify-items: center;
-  gap: 12px;
-  padding: 4px 0 6px;
-  color: var(--fg);
-}
+/* Tablets and phones: the brand side becomes a band above the form, with the lockup and the tagline on one line. */
+@media (max-width: 899px) {
+  .auth {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+  }
 
-/* As wide as the logo: the tagline, at 100%, adds nothing to the width. */
-.auth-lockup {
-  display: grid;
-  gap: 12px;
-  width: min-content;
-}
+  .auth-side {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 20px;
+    padding: 18px 20px;
+  }
 
-/* The logo keeps its width and sets the column's; it fits the card on a phone. */
-.auth-lockup svg {
-  display: block;
-}
+  .auth-side-tagline {
+    flex-direction: row;
+    gap: 0.3em;
+    margin: 0;
+    font-size: 16px;
+  }
 
-/*
- * The tagline spans the logo from the ribbon's left tip to the wordmark's last letter. Both drawings carry blank room
- * at their edges, so the tagline is as wide as the logo and moves left by the difference of their left margins.
- */
-.auth-tagline {
-  display: block;
-  width: 100%;
-  height: auto;
-  margin-left: -1.6%;
-}
-
-.auth-tagline.on-dark {
-  display: none;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .auth-tagline.on-light {
+  .auth-pulse,
+  .auth-side-signals,
+  .auth-side-foot {
     display: none;
   }
 
-  :root:not([data-theme="light"]) .auth-tagline.on-dark {
-    display: block;
+  .auth-pane {
+    place-items: start center;
+    padding: 32px 20px;
   }
 }
 
-:root[data-theme="dark"] .auth-tagline.on-light {
-  display: none;
+.auth-subtitle {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 14px;
 }
 
-:root[data-theme="dark"] .auth-tagline.on-dark {
-  display: block;
+/* The password with its Show button inside the field's edge. */
+.auth-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.auth-secret {
+  position: relative;
+  display: flex;
+}
+
+.auth-secret input {
+  flex: 1;
+  min-width: 0;
+  padding-right: 64px;
+}
+
+.auth-reveal {
+  position: absolute;
+  inset: 4px 4px 4px auto;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.auth-reveal:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
 }
 
 .auth-card h1 {
-  margin: 18px 0 8px;
-  font-size: 22px;
+  margin: 0 0 6px;
+  font-size: 26px;
   font-weight: 600;
 }
 
@@ -204,8 +346,18 @@
 }
 
 .auth-or {
-  margin: 8px 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0 4px;
   color: var(--muted);
   font-size: 12px;
-  text-align: center;
+}
+
+/* Hairlines either side of "or". */
+.auth-or::before,
+.auth-or::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--line);
 }

@@ -60,6 +60,45 @@ beforeEach(() => {
   vi.mocked(api.home).mockResolvedValue(clearSnapshot);
 });
 
+describe("The sign-in page", () => {
+  it("shows what Veyra is beside the form", async () => {
+    renderSignIn();
+
+    const brand = await screen.findByRole("complementary", { name: "About Veyra" });
+
+    expect(within(brand).getByText("See everything.")).toBeInTheDocument();
+    expect(within(brand).getByText("Fix faster.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Welcome back" })).toBeVisible();
+    expect(screen.getByText("Sign in to see what needs you.")).toBeInTheDocument();
+  });
+
+  it("shows and hides the password on request", async () => {
+    const user = userEvent.setup();
+    renderSignIn();
+
+    const password = await screen.findByLabelText("Password");
+    const show = screen.getByRole("button", { name: "Show password" });
+
+    expect(password).toHaveAttribute("type", "password");
+    expect(show).toHaveAttribute("aria-pressed", "false");
+
+    await user.click(show);
+
+    expect(password).toHaveAttribute("type", "text");
+    expect(show).toHaveAttribute("aria-pressed", "true");
+
+    await user.click(show);
+
+    expect(password).toHaveAttribute("type", "password");
+  });
+
+  it("says a code comes next for accounts with a second factor", async () => {
+    renderSignIn();
+
+    expect(await screen.findByText(/a code from your authenticator app comes next/i)).toBeInTheDocument();
+  });
+});
+
 describe("Signing in over plain HTTP", () => {
   it("says on the sign-in screen that signing in needs HTTPS", async () => {
     vi.mocked(api.signIn).mockRejectedValue(
@@ -71,7 +110,7 @@ describe("Signing in over plain HTTP", () => {
     await typePassword(user);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Signing in needs HTTPS");
-    expect(screen.getByRole("heading", { name: "Sign in to Veyra" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Welcome back" })).toBeVisible();
     expect(screen.queryByText(/could not be reached/)).toBeNull();
   });
 });

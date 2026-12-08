@@ -26,6 +26,7 @@ export function SignInScreen({ notice }: SignInScreenProps) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [next, setNext] = useState<SignInNext | null>(null);
   const [offer, setOffer] = useState<SingleSignOnOffer | null>(null);
   const [problem] = useState(() => {
@@ -87,7 +88,7 @@ export function SignInScreen({ notice }: SignInScreenProps) {
   }
 
   return (
-    <AuthLayout title="Sign in to Veyra">
+    <AuthLayout title="Welcome back" subtitle="Sign in to see what needs you.">
       {notice && (
         <p className="auth-notice" role="status">
           {notice}
@@ -101,12 +102,14 @@ export function SignInScreen({ notice }: SignInScreenProps) {
       {offer?.enabled && (
         <>
           <a
-            className="button primary auth-provider"
+            className="button auth-provider"
             href={`/api/v1/session/provider/start?${new URLSearchParams({ returnUrl: back }).toString()}`}
           >
             Sign in with {offer.name}
           </a>
-          <p className="auth-or">or with a Veyra account</p>
+          <p className="auth-or">
+            <span>or with a Veyra account</span>
+          </p>
         </>
       )}
       <form className="auth-form" onSubmit={(event) => void submit(event)}>
@@ -120,16 +123,30 @@ export function SignInScreen({ notice }: SignInScreenProps) {
             onChange={(event) => setEmail(event.target.value)}
           />
         </label>
-        <label>
-          Password
-          <input
-            type="password"
-            autoComplete="current-password"
-            required
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-          />
-        </label>
+        <div className="auth-field">
+          <label htmlFor="sign-in-password">Password</label>
+          <div className="auth-secret">
+            <input
+              id="sign-in-password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
+              required
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+            />
+            {/* A button of its own, outside the label, so the field keeps the name "Password". */}
+            <button
+              type="button"
+              className="auth-reveal"
+              aria-pressed={showPassword}
+              aria-label="Show password"
+              aria-controls="sign-in-password"
+              onClick={() => setShowPassword((shown) => !shown)}
+            >
+              {showPassword ? "Hide" : "Show"}
+            </button>
+          </div>
+        </div>
         {error && (
           <p className="auth-error" role="alert">
             {error}
@@ -138,6 +155,7 @@ export function SignInScreen({ notice }: SignInScreenProps) {
         <button type="submit" className="button primary" disabled={busy}>
           Sign in
         </button>
+        <p className="auth-hint">If you set up a second factor, a code from your authenticator app comes next.</p>
       </form>
     </AuthLayout>
   );

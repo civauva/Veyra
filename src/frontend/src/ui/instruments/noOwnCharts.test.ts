@@ -41,6 +41,7 @@ const notCharts: Record<string, string> = {
   // Brand and pictures.
   "ui/BrandMark.tsx": "Veyra's logo",
   "ui/PulseMark.tsx": "the pulse of the brand, a picture without data",
+  "auth/AuthPulse.tsx": "the heartbeat on the sign-in page, a picture without data",
   "ui/BlockArt.tsx": "the picture of each kind of block",
   "home/WeatherIcon.tsx": "the weather pictures of the Forecast home",
   "account/LookPreview.tsx": "small pictures of each look, to choose one",

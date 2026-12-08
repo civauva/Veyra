@@ -1,35 +1,46 @@
 import type { ReactNode } from "react";
 
 import { BrandMark } from "../ui/BrandMark";
+import { AuthPulse } from "./AuthPulse";
 import "./auth.css";
 
 /** Props for {@link AuthLayout}. */
 interface AuthLayoutProps {
-  /** The heading of the card, for example "Sign in to Veyra". */
+  /** The heading of the form, for example "Welcome back". */
   title: string;
+  /** One line under the heading that says what the step is for. */
+  subtitle?: string;
   /** The form. */
   children: ReactNode;
-  /** A wider card, for setting up a second factor next to its QR code. */
+  /** A wider form side, for setting up a second factor next to its QR code. */
   wide?: boolean;
 }
 
-/** The centred card that the sign-in and setup screens share. */
-export function AuthLayout({ title, children, wide = false }: AuthLayoutProps) {
+/**
+ * The page that the sign-in and setup screens share (VEY-213): the brand side in navy, with the tagline, the pulse,
+ * and what Veyra watches, and the form alone beside it. On a phone the brand side becomes a band above the form.
+ */
+export function AuthLayout({ title, subtitle, children, wide = false }: AuthLayoutProps) {
   return (
     <main className="auth">
-      <div className={wide ? "auth-card wide" : "auth-card"}>
-        <div className="auth-brand">
-          {/* One column as wide as the logo, so the tagline lines up with it on both sides. */}
-          <div className="auth-lockup">
-            <BrandMark height={60} />
-            <span className="visually-hidden">Veyra</span>
-            {/* The kit's outlined tagline, in the artwork for the theme on screen. */}
-            <img className="auth-tagline on-light" src="/brand/tagline-light.svg" alt="See Everything. Fix Faster." />
-            <img className="auth-tagline on-dark" src="/brand/tagline-dark.svg" alt="" />
-          </div>
+      <aside className="auth-side" aria-label="About Veyra">
+        <div className="auth-side-brand">
+          <BrandMark height={40} />
+          <span className="visually-hidden">Veyra</span>
         </div>
-        <h1>{title}</h1>
-        {children}
+        <p className="auth-side-tagline">
+          <span>See everything.</span> <span className="auth-side-accent">Fix faster.</span>
+        </p>
+        <AuthPulse />
+        <p className="auth-side-signals">Logs · Metrics · Traces · Incidents · Alerts</p>
+        <p className="auth-side-foot">Self-hosted observability</p>
+      </aside>
+      <div className="auth-pane">
+        <div className={wide ? "auth-card wide" : "auth-card"}>
+          <h1>{title}</h1>
+          {subtitle && <p className="auth-subtitle">{subtitle}</p>}
+          {children}
+        </div>
       </div>
     </main>
   );

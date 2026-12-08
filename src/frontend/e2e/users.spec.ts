@@ -179,7 +179,7 @@ test.describe("Signing in with a code", () => {
     await page.goto("/");
 
     await page.getByLabel("Email").fill("ana@example.com");
-    await page.getByLabel("Password").fill("correct horse battery");
+    await page.getByLabel("Password", { exact: true }).fill("correct horse battery");
     await page.getByRole("button", { name: "Sign in" }).click();
     await expect(page.getByRole("heading", { name: "Enter your code" })).toBeVisible();
     expect(await scrollsSideways(page)).toBe(false);

@@ -24,6 +24,11 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
   the failed calls, each opening its trace. Double-click a block, or its ↗, to open it. On the full map a line
   opens the same in the side panel (ADR 0069).
 
+### Changed
+
+- **A new sign-in page.** The brand side in navy with a live heartbeat, and the form on its own beside it; a band
+  above the form on phones. The password has a Show button, and the page says when a code comes next.
+
 ### Fixed
 
 - On a map whose blocks are pinned, a large frame no longer covers the smaller frames inside it, so their headings
