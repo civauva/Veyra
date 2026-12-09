@@ -242,7 +242,7 @@ describe("City home", () => {
     expect(localStorage.getItem("veyra.topology.groupBy")).toBe("host");
   });
 
-  it("CityHome_Admin_PinsABuildingToItsLotInEditMode_AndSaveWritesTheCatalogForMapAndCity", async () => {
+  it("CityHome_Admin_MovesABuildingInEditMode_AndSaveWritesTheArrangementForMapAndCity", async () => {
     localStorage.setItem("veyra.view", "advanced");
     vi.mocked(api.currentSession).mockResolvedValue(sessionAs("Admin"));
     vi.mocked(api.topologyCatalog).mockResolvedValue({ ...shopCatalog, version: 3 });
@@ -250,17 +250,23 @@ describe("City home", () => {
     renderAt("/");
 
     await userEvent.click(await screen.findByRole("button", { name: "Edit" }));
-    await userEvent.click(await screen.findByRole("button", { name: /^orders-api, Service/ }));
-    const panel = screen.getByRole("complementary", { name: "Edit the city" });
-    await userEvent.click(within(panel).getByRole("button", { name: "Pin to its lot" }));
-    expect(within(panel).getByText("Pinned to its lot")).toBeVisible();
+    const building = await screen.findByRole("button", { name: /^orders-api, Service/ });
+    await userEvent.click(building);
+    expect(screen.getByRole("complementary", { name: "Edit the city" })).toBeInTheDocument();
+    // The arrow keys move the focused building, as on the map (VEY-224).
+    building.focus();
+    await userEvent.keyboard("{ArrowRight}");
     const reads = vi.mocked(api.city).mock.calls.length;
 
     await userEvent.click(screen.getByRole("button", { name: /^Save/ }));
 
     await waitFor(() => expect(api.saveTopologyCatalog).toHaveBeenCalled());
     const saved = vi.mocked(api.saveTopologyCatalog).mock.calls[0]?.[0];
-    expect(saved?.nodes.find((one) => one.id === "service:production:orders-api")?.cityPinned).toBe(true);
+    // One arrangement for both pictures: every group and block of the grouping is kept, the moved one included.
+    expect(saved?.blockPlaces).toContainEqual(
+      expect.objectContaining({ grouping: "system", id: "service:production:orders-api", group: "sys-1" }),
+    );
+    expect(saved?.groupPlaces?.map((one) => one.id)).toEqual(expect.arrayContaining(["sys-1", "sys-2"]));
     await waitFor(() => expect(vi.mocked(api.city).mock.calls.length).toBeGreaterThan(reads));
     expect(screen.queryByRole("complementary", { name: "Edit the city" })).not.toBeInTheDocument();
   });
@@ -275,7 +281,13 @@ describe("City home", () => {
   it("CityHome_NoDistricts_MarksTheDistrictsPanelEmpty_AndNeedsYouNever", async () => {
     // Hide empty panels (ADR 0054): an empty Districts panel hides; Needs you is an answer, never hidden.
     localStorage.setItem("veyra.view", "advanced");
-    vi.mocked(api.city).mockResolvedValue({ ...shopCity, districts: [] });
+    // The districts come from the arrangement of the model (VEY-224), so a city with no blocks or groups has none.
+    vi.mocked(api.city).mockResolvedValue({
+      ...shopCity,
+      districts: [],
+      buildings: [],
+      model: { ...shopCity.model, nodes: [], edges: [], groups: [] },
+    });
     const { container } = renderAt("/");
 
     const districts = await screen.findByRole("region", { name: /Districts/ });

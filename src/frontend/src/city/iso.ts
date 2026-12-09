@@ -142,3 +142,27 @@ export function badgesOf(alerts: Pick<HomeAlert, "n" | "block" | "severity">[]):
 
   return badges;
 }
+
+/**
+ * Where a pointer is on the ground, in tiles (VEY-224): the drawing's point under it, turned back from the isometric
+ * projection. Null where the browser cannot say, as in tests without layout.
+ *
+ * @param event - The pointer, over an element of the city's drawing.
+ * @param event.clientX - Its place across the window.
+ * @param event.clientY - Its place down the window.
+ * @param svg - The city's drawing.
+ * @returns The point on the ground, in tiles, or null.
+ */
+export function groundAt(event: { clientX: number; clientY: number }, svg: SVGSVGElement | null): Point | null {
+  const matrix = svg?.getScreenCTM?.();
+
+  if (!svg || !matrix) {
+    return null;
+  }
+
+  const at = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
+  const across = at.x / (tileWidth / 2);
+  const down = at.y / (tileHeight / 2);
+
+  return { x: (across + down) / 2, y: (down - across) / 2 };
+}

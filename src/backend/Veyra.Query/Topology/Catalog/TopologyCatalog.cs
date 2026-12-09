@@ -14,13 +14,20 @@ namespace Veyra.Query.Topology.Catalog;
 /// </param>
 /// <param name="SavedBy">Who saved it last, or <see langword="null"/> before anyone did; ignored in a save.</param>
 /// <param name="SavedAt">When it was saved last, or <see langword="null"/>; ignored in a save.</param>
+/// <param name="GroupPlaces">
+/// Where groups stand and how large they are, per grouping (VEY-224); <see langword="null"/> or empty where nobody
+/// placed one, and the pictures then arrange them.
+/// </param>
+/// <param name="BlockPlaces">Where blocks stand inside their groups, per grouping (VEY-224).</param>
 public sealed record TopologyCatalog(
     IReadOnlyList<TopologySystem> Systems,
     IReadOnlyList<TopologyNodeSetting> Nodes,
     IReadOnlyList<TopologyDeclaredEdge> Edges,
     long Version = 0,
     string? SavedBy = null,
-    DateTimeOffset? SavedAt = null)
+    DateTimeOffset? SavedAt = null,
+    IReadOnlyList<TopologyGroupPlace>? GroupPlaces = null,
+    IReadOnlyList<TopologyBlockPlace>? BlockPlaces = null)
 {
     /// <summary>An empty catalog, before anyone saved one.</summary>
     public static TopologyCatalog Empty { get; } = new([], [], []);

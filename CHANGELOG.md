@@ -8,6 +8,20 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+## [0.6.8] - 2026-12-09
+
+The map and the city share one arrangement, and everything in them can be moved.
+
+### Changed
+
+- **One arrangement for the map and the city.** A group stands in the same place, at the same size, in both
+  pictures, and its blocks stand alike inside it. Moving or resizing something in one moves it in the other.
+- **Move, resize, and rename groups.** On the map and in the city, drag a group by its name or resize it by its
+  corner, or use the arrow keys (Alt with them resizes). Double-click a group's name to rename it: a system, a host's
+  display name, or an environment's label.
+- **Edit the city as the map.** Buildings and districts move by dragging; Put back and Arrange work in both.
+  Put back replaces Pin; old pins are no longer read.
+
 ## [0.6.7] - 2026-12-08
 
 The Assistant guides you through every page, and things can carry the names people know them by.

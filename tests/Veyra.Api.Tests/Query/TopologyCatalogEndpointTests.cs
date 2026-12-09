@@ -56,6 +56,41 @@ public class TopologyCatalogEndpointTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task SaveCatalog_WithPlaces_KeepsTheArrangementForBothPictures()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        var catalog = new
+        {
+            systems = new[] { new { id = "sys-a", name = "Shop", criticality = (string?)null } },
+            nodes = Array.Empty<object>(),
+            edges = Array.Empty<object>(),
+            version = 0,
+            groupPlaces = new object[]
+            {
+                new { grouping = "system", id = "sys-a", x = 40.0, y = 60.0, width = 520.0, height = 300.0, label = (string?)null },
+                new { grouping = "environment", id = "environment:production", x = 0.0, y = 0.0, width = 400.0, height = 200.0, label = "Live" },
+            },
+            blockPlaces = new object[]
+            {
+                new { grouping = "system", id = "service:production:orders-api", group = "sys-a", x = 24.0, y = 56.0 },
+            },
+        };
+
+        using var saved = await admin.PutAsJsonAsync(_path, catalog);
+        var back = await admin.GetFromJsonAsync<JsonElement>(_path);
+
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        var groups = back.GetProperty("groupPlaces").EnumerateArray().ToList();
+        Assert.Equal(2, groups.Count);
+        var system = groups.Single(one => one.GetProperty("grouping").GetString() == "system");
+        Assert.Equal((520d, 300d), (system.GetProperty("width").GetDouble(), system.GetProperty("height").GetDouble()));
+        Assert.Equal("Live", groups.Single(one => one.GetProperty("grouping").GetString() == "environment").GetProperty("label").GetString());
+        var block = Assert.Single(back.GetProperty("blockPlaces").EnumerateArray());
+        Assert.Equal(("sys-a", 56d), (block.GetProperty("group").GetString(), block.GetProperty("y").GetDouble()));
+    }
+
+    [Fact]
     public async Task SaveCatalog_RenamingASystem_KeepsItsId()
     {
         await using var factory = await VeyraApiFactory.CreateAsync(postgres);

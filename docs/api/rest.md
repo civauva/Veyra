@@ -1265,7 +1265,11 @@ it is pinned. Lots are given under an advisory lock, and a read that moves nothi
 then keeps for good; only blocks with something set), and `edges` (`from`,
 `to`, `kind`, `criticality`, `note`), with `version` (0 before anyone saved it, one more with every save), `savedBy`,
 and `savedAt`. `search` keeps only the rows that hold its words: systems by name, blocks by ID, and edges by their
-ends and note, for Settings → Topology (ADR 0046). `PUT` takes the same document, with the `version` it was read
+ends and note, for Settings → Topology (ADR 0046). `groupPlaces` (`grouping`, `id`, `x`, `y`, `width`, `height`,
+`label`) and `blockPlaces` (`grouping`, `id`, `group`, `x`, `y`) are the arrangement both the map and the city draw,
+per grouping (`system`, `host`, `environment`), in map units; a block's place is measured from its group's corner
+and counts only while it is in that group (ADR 0073). `GET /api/v1/topology` and `GET /api/v1/city` answer the
+places of the groups and blocks they show. `PUT` takes the same document, with the `version` it was read
 at, and replaces the saved one in one transaction, Admins only (ADR 0046), and answers it back. It answers `409`
 when the catalog was saved since that version, saying who saved it and when, so the map's edit mode and Settings
 → Topology never overwrite each other. A system keeps its ID for life: a new system given the ID of one removed
@@ -1273,7 +1277,8 @@ before is `400`, since teams scope by `system:<id>` (ADR 0047). Every save is re
 `veyra.topology.catalog.saved`, with what it changed. It answers `400` with the reason as the problem's title
 when a name is empty or over 100 characters, two systems share a name, a block or edge names a system not in the
 list, an edge goes from a block to itself or repeats, a note is over 500 characters, a block's `size` is
-outside 128 to 480 wide and 62 to 240 high, an ID is not `kind:environment:name`, or there are over 200 systems, 2,000 blocks, or 2,000 edges.
+outside 128 to 480 wide and 62 to 240 high, an ID is not `kind:environment:name`, a place names an unknown grouping, is not finite, repeats, or has a group under 160 wide or 120 high, a label is
+empty or over 100 characters, or there are over 200 systems, 2,000 blocks, 2,000 edges, or 4,000 places.
 
 ## The data flow: `GET /api/v1/data-flow`
 

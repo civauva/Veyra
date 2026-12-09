@@ -24,13 +24,16 @@ under **Settings → Appearance**.
 ## Reading the city
 
 The city is drawn from the same model as the dependency map
-([ADR 0052](../adr/0052-one-model-for-map-and-city.md)). It groups and connects things the same way the map does.
+([ADR 0052](../adr/0052-one-model-for-map-and-city.md)). It groups and connects things the same way the map does, and
+it stands as the map stands ([ADR 0073](../adr/0073-one-arrangement-for-map-and-city.md)): a district lies where the
+map's frame is, as large, and a building stands where the map's card is. Move one in either picture and the other
+follows.
 
 | What you see | What it means |
 | --- | --- |
-| A district | One system, host, or environment: the same grouping as the map, chosen in Advanced |
+| A district | One system, host, or environment: the same grouping as the map, chosen in Advanced, with a road round it |
 | A building's shape | Its kind: a tower for a service, a drum for a database, a low block for a host, a mast for an uptime check, a kiosk for a Veyra agent |
-| Beyond the city limits | Blocks outside the estate, such as a payment provider |
+| Outside | Blocks outside the estate, such as a payment provider: beyond the city limits when that district lies past the rest |
 | Height | Calls per second |
 | Lit windows | How busy it is, against the busiest block |
 | Fire | A critical alert is open on it |
@@ -50,8 +53,8 @@ The city is drawn from the same model as the dependency map
   Escape closes the drawer.
 - **A district's name** on the ground, clicked or reached with Tab and Enter, opens the district's drawer: how many
   of its blocks are on fire, glowing, and calm, its blocks (each opens its own drawer), and what breaks if it fails;
-  for a host, Follow, Add uptime check, and its screen. In edit mode it selects the system or host to edit, as the
-  map's frame heading does.
+  for a host, Follow, Add uptime check, and its screen. In edit mode it selects the district to edit, as the map's
+  frame heading does.
 - **The city opens fitted to its box.** Zoom with the buttons, Ctrl or ⌘ with the wheel, a pinch, or + and − from
   the keyboard. Drag to move it.
 - **On a phone** it opens at full size on the building of the first alert, under Needs you.
@@ -62,13 +65,23 @@ Admins edit the city in the Advanced view on a desktop, with the dependency map'
 catalog, and one Save applies the change for everyone, in the map and in the city.
 
 1. Choose **Edit** above the city.
-2. Choose a building to put it in a system, mark how critical it is, pin it to its lot, or hide it. With **Connect**,
-   choose the building that depends, then the one it depends on, to declare a dependency telemetry cannot see.
-3. **Save** writes the change. The city is then read again, with the building in its new district. **Cancel** drops
-   every change, and **Undo** and **Redo** step through them.
+2. Arrange it:
+   - **Drag a building** where it belongs in its district, or focus it and press the arrow keys.
+   - **Drag a district's name** to move the district with its buildings, or focus the name and press the arrow keys.
+   - **Drag the diamond at a district's front corner** to resize it, or hold Alt with the arrow keys on its name. A
+     district is never smaller than its buildings.
+   - **Double-click a district's name** to rename it: a system's name, a host's display name, or a name of its own for
+     an environment.
+   - **Put back** returns the selected buildings to their district's columns, and **Arrange** lays the grouping out
+     again, as on the map.
+3. Choose a building to put it in a system, mark how critical it is, or hide it. With **Connect**, choose the building
+   that depends, then the one it depends on, to declare a dependency telemetry cannot see.
+4. **Save** writes the change for everyone, in the city and on the map. **Cancel** drops every change, and **Undo**
+   and **Redo** step through them.
 
-A building **pinned to its lot** keeps that lot for good. Without a pin, a lot is freed 7 days after its block was
-last seen.
+The first move places every district and building where it stands, so nothing else moves. A new block later takes a
+free place in its district, and a new district stands below the rest. A ghost, a block seen lately but not now, stands
+at the front of its district.
 
 ## Needs you
 

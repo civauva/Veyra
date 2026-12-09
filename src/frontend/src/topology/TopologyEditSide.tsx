@@ -8,7 +8,9 @@ import type {
   TopologyEdgeKind,
   TopologyNode,
 } from "../api/types";
+import { useDisplayNames } from "../things/useDisplayNames";
 import { HelpTip } from "../ui/HelpTip";
+import { leastBoxOf, rearrange, type Arrangement } from "./arrangement";
 import {
   changeSystem,
   criticalities,
@@ -29,7 +31,7 @@ import {
   setNodes,
 } from "./topologyCatalog";
 import { edgeSentence, kindWord } from "./topologyFormat";
-import { iconOf, TopologyIcon } from "./TopologyParts";
+import { iconOf, TopologyIcon, type TopologyIconName } from "./TopologyParts";
 
 /** What is selected on the map in edit mode: blocks, one edge, or one system, by their IDs. */
 export type EditSelection =
@@ -37,6 +39,7 @@ export type EditSelection =
   | { kind: "edge"; id: string }
   | { kind: "system"; id: string }
   | { kind: "host"; name: string }
+  | { kind: "group"; id: string }
   | null;
 
 /** The dialog open beside the map in edit mode, if any. */
@@ -77,15 +80,14 @@ export interface TopologyEditSideProps {
   onDialog: (dialog: EditDialog) => void;
   /** Starts connecting from a block, as the Connect tool does. */
   onConnectFrom: (id: string) => void;
-  /** Where the layout put a block, in map units, for pinning it where it is. */
-  placeOf: (id: string) => { x: number; y: number } | null;
+  /** The arrangement the picture draws, shared by the map and the city (VEY-224): where groups and blocks stand. */
+  arrangement: Arrangement;
+  /** Goes up by one with each double click on a group's name, which puts the focus in its name field. */
+  renaming?: number;
   /** Draws the dependency the New dependency dialog would add, or nothing; it ends with the dialog. */
   onPreview?: (edge: TopologyDeclaredEdge | null) => void;
-  /**
-   * What pinning means: a place on the map, in map units, or the block's lot in the city, which it then keeps for
-   * good (ADR 0052). The map's by default.
-   */
-  pin?: "map" | "lot";
+  /** The picture being edited: the map, whose cards can be resized, or the city. The map's by default. */
+  picture?: "map" | "city";
 }
 
 /**
@@ -120,6 +122,8 @@ export function TopologyEditSide(props: TopologyEditSideProps) {
         <SystemPanel key={system.id} {...props} system={system} />
       ) : selection?.kind === "host" ? (
         <HostPanel key={selection.name} {...props} name={selection.name} />
+      ) : selection?.kind === "group" ? (
+        <GroupPanel key={selection.id} {...props} id={selection.id} />
       ) : (
         <section className="topo-edit-card">
           <header className="topo-side-head">
@@ -131,7 +135,9 @@ export function TopologyEditSide(props: TopologyEditSideProps) {
           </header>
           <p className="topo-hint">
             Select a block or an edge to change it; Shift adds blocks to the selection, and dragging over empty space
-            selects every block inside. Pick Connect to draw a dependency telemetry cannot see. Drag a block to pin it.
+            selects every block inside. Pick Connect to draw a dependency telemetry cannot see. Drag a block or a group's name
+            to move it, and a group's corner to resize it; the map and the city share where things stand. Double-click a
+            group's name to rename it.
           </p>
         </section>
       )}
@@ -510,12 +516,13 @@ function BlockPanel({
   onChange,
   onSelect,
   onConnectFrom,
-  placeOf,
-  pin = "map",
+  arrangement,
+  picture = "map",
 }: TopologyEditSideProps & { node: TopologyNode }) {
   const setting = nodeSetting(draft, node.id);
   const systemId = useId();
-  const pinned = node.pinned;
+  const placed = arrangement.blocks.get(node.id);
+  const placedIn = arrangement.groups.find((one) => one.id === placed?.group);
   const choices = sameAsChoices(map, node.id);
   const standsFor = draft.nodes.filter((one) => one.sameAs === node.id);
 
@@ -622,64 +629,27 @@ function BlockPanel({
 
       <div className="topo-field">
         <span className="topo-field-label">Place</span>
-        {pin === "lot" ? (
-          setting.cityPinned ? (
-            <p className="topo-edit-place">
-              <TopologyIcon name="pin" className="accent" />
-              Pinned to its lot
-              <button
-                type="button"
-                className="button small"
-                onClick={() => onChange(setNode(draft, node.id, { cityPinned: false }))}
-              >
-                Unpin
-              </button>
-            </p>
-          ) : (
-            <p className="topo-field-help">
-              Stands on the lot the city gave it, which is freed 7 days after it was last seen.
-              <button
-                type="button"
-                className="button small"
-                onClick={() => onChange(setNode(draft, node.id, { cityPinned: true }))}
-              >
-                Pin to its lot
-              </button>
-            </p>
-          )
-        ) : pinned ? (
+        {placed?.placed ? (
           <p className="topo-edit-place">
             <TopologyIcon name="pin" className="accent" />
-            Pinned at {Math.round(pinned.x)}, {Math.round(pinned.y)}
+            Placed by hand in {placedIn?.name ?? "its group"}
             <button
               type="button"
               className="button small"
-              onClick={() => onChange(setNode(draft, node.id, { pinned: null }))}
+              onClick={() => onChange(rearrange(draft, arrangement, { blocks: new Map([[node.id, null]]) }))}
             >
-              Unpin
+              Put back
             </button>
           </p>
         ) : (
           <p className="topo-field-help">
-            Placed by the layout. Drag it, or move it with the arrow keys, to pin it.
-            <button
-              type="button"
-              className="button small"
-              onClick={() => {
-                const place = placeOf(node.id);
-
-                if (place) {
-                  onChange(setNode(draft, node.id, { pinned: place }));
-                }
-              }}
-            >
-              Pin here
-            </button>
+            In its column in {placedIn?.name ?? "its group"}. Drag it, or move it with the arrow keys, to place it; the
+            map and the city show it where you put it.
           </p>
         )}
       </div>
 
-      {pin === "map" && (
+      {picture === "map" && (
         <div className="topo-field">
           <span className="topo-field-label">Size</span>
           {setting.size ? (
@@ -847,7 +817,15 @@ function EdgePanel({
  * A selected host (VEY-211): how much it matters, the blocks telemetry sees on it, and the blocks declared to run on
  * it, which can be taken off; a block telemetry puts on no host can be declared to run here.
  */
-function HostPanel({ map, draft, name, onChange }: TopologyEditSideProps & { name: string }) {
+function HostPanel({
+  map,
+  draft,
+  name,
+  onChange,
+  arrangement,
+  renaming = 0,
+}: TopologyEditSideProps & { name: string }) {
+  const names = useDisplayNames();
   const titleId = useId();
   const pickId = useId();
   const [pick, setPick] = useState("");
@@ -892,6 +870,26 @@ function HostPanel({ map, draft, name, onChange }: TopologyEditSideProps & { nam
           </p>
         </div>
       </div>
+
+      <NameForm
+        label="Display name"
+        icon="host"
+        value={names.nameOf("host", name) ?? ""}
+        placeholder={name}
+        focus={renaming}
+        help="A label for this host everywhere in Veyra, saved at once for everyone; its name in telemetry stays. Leave it empty for its own name."
+        onSave={async (next) => {
+          try {
+            await names.setName("host", name, next || null);
+
+            return null;
+          } catch {
+            return "The display name could not be saved.";
+          }
+        }}
+      />
+
+      <GroupBoxField draft={draft} arrangement={arrangement} id={`host:${name}`} onChange={onChange} />
 
       <div className="topo-field">
         <span className="topo-field-label">Criticality</span>
@@ -964,9 +962,12 @@ function SystemPanel({
   system,
   onChange,
   onSelect,
+  arrangement,
+  renaming = 0,
 }: TopologyEditSideProps & { system: TopologyCatalog["systems"][number] }) {
   const nameId = useId();
   const [name, setName] = useState(system.name);
+  const input = useFocusOn(renaming);
   const [problem, setProblem] = useState<string | null>(null);
   const members = map.nodes.filter((node) => node.system === system.id);
   const rename = (event: FormEvent) => {
@@ -998,7 +999,7 @@ function SystemPanel({
         </h2>
         <HelpTip label="the selected system">
           A frame around blocks that work together. Rename it, say how much it matters, move blocks out, or remove it;
-          its blocks stay on the map.
+          its blocks stay on the map. Drag its name to move it and its corner to resize it, on the map or in the city.
         </HelpTip>
       </header>
       <form className="topo-field" onSubmit={rename} noValidate>
@@ -1009,6 +1010,7 @@ function SystemPanel({
           <span className="topo-input">
             <TopologyIcon name="group" className="accent" />
             <input
+              ref={input}
               id={nameId}
               value={name}
               maxLength={100}
@@ -1028,6 +1030,8 @@ function SystemPanel({
           </span>
         )}
       </form>
+
+      <GroupBoxField draft={draft} arrangement={arrangement} id={system.id} onChange={onChange} />
 
       <div className="topo-field">
         <span className="topo-field-label">Criticality</span>
@@ -1079,5 +1083,193 @@ function SystemPanel({
         </button>
       </div>
     </section>
+  );
+}
+
+/**
+ * A selected group that is neither a system nor a host (VEY-224): an environment, whose name in both pictures can be a
+ * label of its own, the blocks in no group, or the outside. Each can be moved and resized.
+ */
+function GroupPanel({ draft, id, onChange, arrangement, renaming = 0 }: TopologyEditSideProps & { id: string }) {
+  const group = arrangement.groups.find((one) => one.id === id);
+
+  if (!group) {
+    return null;
+  }
+
+  const own = id.startsWith("environment:") ? id.slice("environment:".length) : group.name;
+
+  return (
+    <section className="topo-edit-card" aria-label={group.name}>
+      <header className="topo-side-head">
+        <h2 className="topo-caps">{group.kind === "environment" ? "Environment" : "Group"}</h2>
+        <HelpTip label="the selected group">
+          {group.kind === "environment"
+            ? "The blocks of one environment. Give it a name of its own for the map and the city; telemetry and filters keep the environment's name. Drag its name to move it and its corner to resize it."
+            : "The blocks in no group, or those outside. Drag its name to move it and its corner to resize it."}
+        </HelpTip>
+      </header>
+      {group.kind === "environment" ? (
+        <NameForm
+          label="Name in the map and the city"
+          icon="layers"
+          value={group.name === own ? "" : group.name}
+          placeholder={own}
+          focus={renaming}
+          help="Saved with Save. Leave it empty for the environment's own name."
+          onSave={(next) => {
+            onChange(rearrange(draft, arrangement, { labels: new Map([[id, next || null]]) }));
+
+            return Promise.resolve(null);
+          }}
+        />
+      ) : (
+        <div className="topo-who">
+          <span className="topo-who-icon">
+            <TopologyIcon name={group.kind === "outside" ? "globe" : "group"} size={18} />
+          </span>
+          <div>
+            <h3>{group.name}</h3>
+            <p>
+              {group.members.length} {group.members.length === 1 ? "block" : "blocks"}
+            </p>
+          </div>
+        </div>
+      )}
+      <GroupBoxField draft={draft} arrangement={arrangement} id={id} onChange={onChange} />
+    </section>
+  );
+}
+
+/**
+ * A ref that takes the focus each time a count goes up, as a double click on a group's name asks (VEY-224).
+ *
+ * @param count - Goes up by one with each request; 0 asks for nothing.
+ * @returns The ref to put on the field.
+ */
+function useFocusOn(count: number) {
+  const ref = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (count > 0) {
+      ref.current?.focus();
+      ref.current?.select();
+    }
+  }, [count]);
+
+  return ref;
+}
+
+/** Props for {@link NameForm}. */
+interface NameFormProps {
+  /** The field's label. */
+  label: string;
+  /** The icon in the field. */
+  icon: TopologyIconName;
+  /** The name now, or empty for the thing's own. */
+  value: string;
+  /** The thing's own name, shown when the field is empty. */
+  placeholder: string;
+  /** Goes up with each request to put the focus in the field. */
+  focus: number;
+  /** What saving does, in a sentence. */
+  help: string;
+  /** Saves the name, empty for none; answers why it could not, or null. */
+  onSave: (name: string) => Promise<string | null>;
+}
+
+/** A name field with its Rename button, for a host's display name or an environment's label (VEY-224). */
+function NameForm({ label, icon, value, placeholder, focus, help, onSave }: NameFormProps) {
+  const fieldId = useId();
+  const [name, setName] = useState(value);
+  const [problem, setProblem] = useState<string | null>(null);
+  const input = useFocusOn(focus);
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const trimmed = name.trim();
+
+    if (trimmed.length > 100) {
+      setProblem("A name has up to 100 characters.");
+
+      return;
+    }
+
+    void onSave(trimmed).then(setProblem);
+  };
+
+  return (
+    <form className="topo-field" onSubmit={submit} noValidate>
+      <label className="topo-field-label" htmlFor={fieldId}>
+        {label}
+      </label>
+      <span className="topo-edit-rename">
+        <span className="topo-input">
+          <TopologyIcon name={icon} className="accent" />
+          <input
+            ref={input}
+            id={fieldId}
+            value={name}
+            placeholder={placeholder}
+            maxLength={100}
+            onChange={(event) => {
+              setName(event.target.value);
+              setProblem(null);
+            }}
+          />
+        </span>
+        <button type="submit" className="button small" disabled={name.trim() === value.trim()}>
+          Rename
+        </button>
+      </span>
+      <span className="topo-field-help">{help}</span>
+      {problem && (
+        <span className="topo-edit-problem" role="alert">
+          {problem}
+        </span>
+      )}
+    </form>
+  );
+}
+
+/** Props for {@link GroupBoxField}. */
+interface GroupBoxFieldProps {
+  /** The edit copy of the catalog. */
+  draft: TopologyCatalog;
+  /** The arrangement as drawn. */
+  arrangement: Arrangement;
+  /** The group's ID. */
+  id: string;
+  /** Replaces the edit copy. */
+  onChange: (next: TopologyCatalog) => void;
+}
+
+/** A group's size, and a button that shrinks it to hold just its blocks (VEY-224). */
+function GroupBoxField({ draft, arrangement, id, onChange }: GroupBoxFieldProps) {
+  const group = arrangement.groups.find((one) => one.id === id);
+
+  if (!group) {
+    return null;
+  }
+
+  const least = leastBoxOf(arrangement, id);
+  const fitted = Math.round(group.width) <= Math.round(least.width) && Math.round(group.height) <= Math.round(least.height);
+
+  return (
+    <div className="topo-field">
+      <span className="topo-field-label">Size</span>
+      <p className="topo-edit-place">
+        {Math.round(group.width)} × {Math.round(group.height)}
+        {!fitted && (
+          <button
+            type="button"
+            className="button small"
+            onClick={() => onChange(rearrange(draft, arrangement, { groups: new Map([[id, { ...group, ...least }]]) }))}
+          >
+            Fit to its blocks
+          </button>
+        )}
+      </p>
+      <span className="topo-field-help">Drag its corner on the map or in the city; Alt and the arrow keys on its name.</span>
+    </div>
   );
 }

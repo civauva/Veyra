@@ -36,6 +36,20 @@ export interface CityMapProps {
   onSelectGroup?(groupId: string): void;
   /** Says a building's values where the pointer or the focus is, or nothing. */
   onTip(tip: CityTip | null): void;
+  /** Edit mode's handlers, where buildings and districts move and districts resize (VEY-224); null outside it. */
+  edit?: CityEdit | null;
+}
+
+/** What the city calls in edit mode, where it is arranged by hand as the map is (VEY-224). */
+export interface CityEdit {
+  /** The pointer went down on a building, which may start moving it. */
+  onBuildingDown(nodeId: string, event: PointerEvent<SVGGElement>): void;
+  /** The pointer went down on a district's name, which may start moving the district with its buildings. */
+  onDistrictDown(groupId: string, event: PointerEvent<SVGGElement>): void;
+  /** The pointer went down on a district's front corner, which starts resizing it. */
+  onResizeDown(groupId: string, event: PointerEvent<SVGPathElement>): void;
+  /** A double click on a district's name, which renames it. */
+  onRename(groupId: string): void;
 }
 
 /** How a building stands in the drawing: its shape's parts, and the top of its roof for a badge. */
@@ -73,6 +87,7 @@ export function CityMap({
   onTip,
   selectedGroup = null,
   onSelectGroup,
+  edit = null,
 }: CityMapProps) {
   const id = useId().replaceAll(":", "");
   const blockName = useBlockName();
@@ -117,9 +132,11 @@ export function CityMap({
           glow={`url(#${id}-glow)`}
           selected={district.id === selectedGroup}
           onSelect={onSelectGroup}
+          edit={edit}
+          named={district.kind !== "outside" || edit !== null || !Number.isFinite(city.limitX)}
         />
       ))}
-      <Limits city={city} />
+      {Number.isFinite(city.limitX) && <Limits city={city} />}
 
       {city.streets.map((street) => (
         <path
@@ -151,9 +168,11 @@ export function CityMap({
         return (
           <g
             key={building.nodeId}
-            className={`cm-bld ${state}${related}${selected === building.nodeId ? " selected" : ""}`}
+            className={`cm-bld ${state}${related}${selected === building.nodeId ? " selected" : ""}${edit && !building.ghost ? " movable" : ""}`}
             role="button"
             tabIndex={0}
+            data-node={building.ghost ? undefined : building.nodeId}
+            onPointerDown={edit && !building.ghost ? (event) => edit.onBuildingDown(building.nodeId, event) : undefined}
             aria-label={words}
             aria-pressed={selected === building.nodeId}
             onClick={() => onSelect(building.nodeId)}
@@ -243,17 +262,18 @@ function Ground({ city }: { city: City }) {
     project(city.width, city.depth + 1.5),
     project(-1.5, city.depth + 1.5),
   ];
-  const streets = [...new Set(city.districts.filter((one) => one.street !== null).map((one) => one.street as number))];
-  const columns = [...new Set(city.districts.filter((one) => one.kind !== "outside").map((one) => one.x - 1))];
+  // A road runs round every district, half a tile out, wherever the district stands (VEY-224).
+  const roads = city.districts.map((one) => {
+    const [x, y, right, front] = [one.x - 0.5, one.y - 0.5, one.x + one.width + 0.5, one.y + one.depth + 0.5];
+
+    return { id: one.id, points: [project(x, y), project(right, y), project(right, front), project(x, front)] };
+  });
 
   return (
     <g aria-hidden="true">
       <polygon className="cm-ground" points={pointsOf(corners)} />
-      {streets.map((y) => (
-        <line key={`row-${y}`} className="cm-lane" {...lineOf(project(-1, y), project(city.limitX, y))} />
-      ))}
-      {columns.map((x) => (
-        <line key={`column-${x}`} className="cm-lane" {...lineOf(project(x, -1), project(x, city.depth + 1))} />
+      {roads.map((road) => (
+        <polygon key={`road-${road.id}`} className="cm-road" points={pointsOf(road.points)} />
       ))}
     </g>
   );
@@ -271,16 +291,22 @@ interface PlotProps {
   selected: boolean;
   /** Opens its drawer from its name, for a host, a system, or an environment. */
   onSelect?: (groupId: string) => void;
+  /** Edit mode's handlers, or null. */
+  edit: CityEdit | null;
+  /** Whether its name is written on it; the outside's is written by the city limits when they stand. */
+  named: boolean;
 }
 
 /**
  * A district's plot with its name written on the ground; a host's own fire or glow lies on it. The name of a host,
  * a system, or an environment opens its drawer, by pointer or keyboard, as the map's frame heading does (VEY-211).
  */
-function Plot({ district, fire, glow, selected, onSelect }: PlotProps) {
+function Plot({ district, fire, glow, selected, onSelect, edit, named }: PlotProps) {
   const { x, y, width, depth } = district;
   const grouped = district.kind === "host" || district.kind === "system" || district.kind === "environment";
-  const pick = grouped && onSelect ? () => onSelect(district.id) : undefined;
+  // In edit mode every district can be picked, moved, and resized, even the blocks in no group (VEY-224).
+  const pick = (grouped || edit) && onSelect ? () => onSelect(district.id) : undefined;
+  const corner = project(x + width, y + depth);
   const corners = [project(x, y), project(x + width, y), project(x + width, y + depth), project(x, y + depth)];
   const label = project(x + 0.2, y + depth + 0.8);
   const middle = project(x + width / 2, y + depth / 2);
@@ -299,15 +325,18 @@ function Plot({ district, fire, glow, selected, onSelect }: PlotProps) {
           />
         )}
       </g>
-      {district.kind !== "outside" &&
+      {named &&
         (pick ? (
           <g
-            className="cm-district-pick"
+            className={`cm-district-pick${edit ? " movable" : ""}`}
             role="button"
             tabIndex={0}
-            aria-label={`${district.name}, ${district.kind} district`}
+            data-group={edit ? district.id : undefined}
+            aria-label={`${district.name}, ${district.kind} district${edit ? ". Arrow keys move it, Alt and arrow keys resize it" : ""}`}
             aria-pressed={selected}
             onClick={pick}
+            onDoubleClick={edit ? () => edit.onRename(district.id) : undefined}
+            onPointerDown={edit ? (event) => edit.onDistrictDown(district.id, event) : undefined}
             onKeyDown={(event) => {
               if (event.key === "Enter" || event.key === " ") {
                 event.preventDefault();
@@ -328,6 +357,15 @@ function Plot({ district, fire, glow, selected, onSelect }: PlotProps) {
             {district.name.toUpperCase()}
           </text>
         ))}
+      {edit && (
+        <path
+          className="cm-resize"
+          d={`M${corner.x},${corner.y - 7} l9,7 l-9,7 l-9,-7 z`}
+          onPointerDown={(event) => edit.onResizeDown(district.id, event)}
+        >
+          <title>Drag to resize {district.name}</title>
+        </path>
+      )}
     </g>
   );
 }

@@ -12,20 +12,17 @@ export interface TopologyEditBarProps {
   tool: EditTool;
   /** Picks a tool. */
   onTool: (tool: EditTool) => void;
-  /** How many blocks are selected, for Group, Pin, and Hide. */
+  /** How many blocks are selected, for Group, Put back, and Hide. */
   selectedBlocks: number;
-  /** Whether every selected block is pinned, so Pin unpins them. */
-  allPinned: boolean;
+  /** Whether any selected block was placed by hand, so Put back can return it to its column (VEY-224). */
+  anyPlaced: boolean;
   /** Groups the selected blocks into a system. */
   onGroup: () => void;
-  /** Pins the selected blocks where they are, or unpins them. */
-  onPin: () => void;
+  /** Puts the selected blocks back in their groups' columns. */
+  onPutBack: () => void;
   /** Hides the selected blocks. */
   onHide: () => void;
-  /**
-   * Lays the whole map out again in a style, as one change (VEY-169); without it there is no Arrange, as in the city,
-   * whose blocks stand on lots rather than where they are pinned.
-   */
+  /** Lays the grouping out again in a style, as one change (VEY-169, VEY-224); without it there is no Arrange. */
   onArrange?: (style: ArrangeStyle) => void;
   /** Whether there is a change to undo. */
   canUndo: boolean;
@@ -51,14 +48,14 @@ export interface TopologyEditBarProps {
 
 /**
  * The bar above the map in edit mode, as the approved mockup draws it: the tools (Select, Connect), what acts on the
- * selection (Group, Pin, Hide), Undo and Redo, the count of changes, Cancel, and Save, with a refused save's reason
+ * selection (Group, Put back, Hide), Undo and Redo, the count of changes, Cancel, and Save, with a refused save's reason
  * beside Save. Cancel asks first when there are changes. On a phone it says editing needs a wider screen.
  *
  * @param props - The tool, the selection, the history, and what each button does.
  * @returns The bar.
  */
 export function TopologyEditBar(props: TopologyEditBarProps) {
-  const { tool, onTool, selectedBlocks, allPinned, changes, saving, error, narrow } = props;
+  const { tool, onTool, selectedBlocks, anyPlaced, changes, saving, error, narrow } = props;
   const [asking, setAsking] = useState(false);
   const cancel = () => {
     if (changes > 0) {
@@ -101,10 +98,10 @@ export function TopologyEditBar(props: TopologyEditBarProps) {
             />
             <ToolButton
               icon="pin"
-              label={allPinned ? "Unpin" : "Pin"}
-              disabled={selectedBlocks === 0}
-              onClick={props.onPin}
-              hint={allPinned ? "Put the selected blocks back in the layout" : "Pin the selected blocks where they are"}
+              label="Put back"
+              disabled={selectedBlocks === 0 || !anyPlaced}
+              onClick={props.onPutBack}
+              hint="Put the selected blocks back in their group's columns"
             />
             <ToolButton
               icon="hide"

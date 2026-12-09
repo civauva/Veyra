@@ -85,6 +85,7 @@ Do not re-open these without a new ADR (see section 7).
 | Assistant | A panel per page from its own figures; numbers on demand; related and fixes by rights; an entry per route | `docs/adr/0070` |
 | Assistant guide | A miniature of the page, its parts, a walk; one line on how it stands; parts by one attribute | `docs/adr/0071` |
 | Display names | A label per thing, never a rename; Admins edit a thing's definitions in a sheet on its page | `docs/adr/0072` |
+| Map and city arrangement | One arrangement per grouping: group boxes and block places, moved and resized in both | `docs/adr/0073` |
 | Monitoring scope | Targets, supported versions, and retention | `docs/architecture/monitoring-scope.md` |
 | Tech stack | Libraries and tools beyond the ADRs | `docs/architecture/tech-stack.md` |
 

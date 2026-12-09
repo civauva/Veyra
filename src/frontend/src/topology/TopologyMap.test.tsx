@@ -42,14 +42,15 @@ describe("TopologyMap", () => {
 
     await screen.findByRole("button", { name: /^orders-api,/ });
 
-    // By system, every block is a card in its system's band, and the hosts' cards say what runs on them.
+    // By system, every block is a card in its system's frame, and the hosts' cards say what runs on them.
     expect(container.querySelectorAll("[data-node]")).toHaveLength(shopTopology.nodes.length);
     expect(container.querySelectorAll("[data-edge]")).toHaveLength(
       shopTopology.edges.filter((edge) => edge.kind !== "runs-on").length,
     );
-    expect(screen.getByText("ENTRY · 3")).toBeInTheDocument();
-    expect(screen.getByText("SERVICES · 4")).toBeInTheDocument();
-    expect(screen.getByText("DATA & OUTSIDE · 7")).toBeInTheDocument();
+    // One frame per group of the arrangement, shared with the city, in place of the column headings (VEY-224).
+    expect(container.querySelector('[data-frame="group:sys-1"]')).toHaveTextContent(/^Shop 7 blocks/);
+    expect(container.querySelector('[data-frame="group:sys-2"]')).toHaveTextContent(/^Billing 4 blocks/);
+    expect(container.querySelector('[data-frame="group:none"]')).toHaveTextContent(/^No system 3 blocks/);
     expect(screen.getByText("140/s · 6.2% err")).toBeInTheDocument();
     expect(screen.getByText("12/s · 2.1%")).toBeInTheDocument();
     expect(screen.getByText("reads")).toBeInTheDocument();

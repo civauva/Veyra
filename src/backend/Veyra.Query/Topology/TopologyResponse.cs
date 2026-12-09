@@ -14,6 +14,11 @@ namespace Veyra.Query.Topology;
 /// With a path asked for, the chain from an entry block to the node and on along its failing dependencies (ADR 0052);
 /// otherwise <see langword="null"/>.
 /// </param>
+/// <param name="GroupPlaces">
+/// Where the groups of the model stand and how large they are, per grouping, for both the map and the city (VEY-224):
+/// only those of the groups answered, and the blocks in no group or outside.
+/// </param>
+/// <param name="BlockPlaces">Where the blocks answered stand inside their groups, per grouping (VEY-224).</param>
 public sealed record TopologyResponse(
     DateTimeOffset From,
     DateTimeOffset To,
@@ -24,4 +29,6 @@ public sealed record TopologyResponse(
     TopologySummaryResponse Summary,
     IReadOnlyList<TopologyHiddenResponse>? Hidden = null,
     bool MayEdit = false,
-    IReadOnlyList<string>? Path = null);
+    IReadOnlyList<string>? Path = null,
+    IReadOnlyList<Catalog.TopologyGroupPlace>? GroupPlaces = null,
+    IReadOnlyList<Catalog.TopologyBlockPlace>? BlockPlaces = null);

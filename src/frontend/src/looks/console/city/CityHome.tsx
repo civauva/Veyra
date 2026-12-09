@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Link, useSearchParams } from "react-router";
 
 import { alertFixPath } from "../../../alerts/rulePath";
@@ -8,8 +8,9 @@ import type { AlertSeverity, City, CityDistrict, HomeAlert } from "../../../api/
 import { useShell } from "../../../app/shellContext";
 import { CityDrawer } from "../../../city/CityDrawer";
 import { CityGroupDrawer } from "../../../city/CityGroupDrawer";
-import { CityMap, rateWords, type CityTip } from "../../../city/CityMap";
-import { badgesOf, cityBounds, nodeOfAlert, project } from "../../../city/iso";
+import { cityOf, mapMoveOf } from "../../../city/cityArrangement";
+import { CityMap, rateWords, type CityEdit, type CityTip } from "../../../city/CityMap";
+import { badgesOf, cityBounds, groundAt, nodeOfAlert, project, type Point } from "../../../city/iso";
 import { useCity } from "../../../city/useCity";
 import { useCityFigures } from "../../../city/useCityFigures";
 import { formatAge } from "../../../home/homeFormat";
@@ -18,6 +19,8 @@ import "../../../overview/overview.css";
 import { useIsAdmin } from "../../../session/useIsAdmin";
 import { carryTime } from "../../../time/carryTime";
 import { groupOf, type GroupBy } from "../../../topology/topologyLayout";
+import { arrange, rearrange, type Arrangement, type Rearrangement } from "../../../topology/arrangement";
+import { arrangeCatalog } from "../../../topology/topologyArrange";
 import { applyCatalog, setNodes } from "../../../topology/topologyCatalog";
 import { TopologyEditBar, type EditTool } from "../../../topology/TopologyEditBar";
 import { TopologyEditSide, type EditDialog, type EditSelection } from "../../../topology/TopologyEditSide";
@@ -33,6 +36,66 @@ import { HiddenPanels, PanelsToggle, useEmptyPanels } from "../../../session/Emp
 import { BusyBox } from "../../../ui/BusyBox";
 import { useConsoleForm } from "../useConsoleForm";
 import "./cityHome.css";
+
+/** How far the pointer moves on the ground, in tiles, before a press becomes a drag. */
+const dragThreshold = 0.15;
+
+/** How far an arrow key moves a building or a district, in tiles. */
+const arrowStep = 0.5;
+
+/** A building or a district being dragged in the city's edit mode, or a district's corner (VEY-224). */
+interface CityDrag {
+  /** What moves: a block, a group, or a group's size. */
+  kind: "block" | "group" | "resize";
+  /** The block's node ID or the group's ID. */
+  id: string;
+  /** The city's drawing, for the pointer's place on the ground. */
+  svg: SVGSVGElement | null;
+  /** Where the pointer went down, on the ground, in tiles. */
+  start: Point;
+  /** How far it has moved, in tiles. */
+  by: Point;
+  /** Whether it moved far enough to count as a drag rather than a click. */
+  moved: boolean;
+}
+
+/**
+ * What a drag in the city changes in the shared arrangement, in map units.
+ *
+ * @param drag - The drag.
+ * @param arrangement - The arrangement before it.
+ * @returns The change, or null when nothing moved.
+ */
+function cityChange(drag: CityDrag | null, arrangement: Arrangement | null): Rearrangement | null {
+  if (!drag?.moved || !arrangement) {
+    return null;
+  }
+
+  const by = mapMoveOf(drag.by);
+
+  if (drag.kind === "block") {
+    const block = arrangement.blocks.get(drag.id);
+
+    return block ? { blocks: new Map([[drag.id, { x: block.x + by.x, y: block.y + by.y }]]) } : null;
+  }
+
+  const group = arrangement.groups.find((one) => one.id === drag.id);
+
+  if (!group) {
+    return null;
+  }
+
+  return {
+    groups: new Map([
+      [
+        drag.id,
+        drag.kind === "group"
+          ? { ...group, x: group.x + by.x, y: group.y + by.y }
+          : { ...group, width: group.width + by.x, height: group.height + by.y },
+      ],
+    ]),
+  };
+}
 
 /** The groupings of the districts, in words. */
 const groupings: { value: GroupBy; label: string }[] = [
@@ -55,7 +118,8 @@ const groupings: { value: GroupBy; label: string }[] = [
  * On a phone, Needs you comes first, and the city opens at 100% on the first alert's building.
  *
  * Admins edit the city in Advanced, on a desktop, with the map's own edit bar, panel, and draft (ADR 0052): put
- * buildings in systems, mark them critical, hide them, connect them, and pin them to their lots. One Save writes the
+ * buildings in systems, mark them critical, hide them, connect them, and move and resize buildings and districts on
+ * the arrangement the map shares (VEY-224). One Save writes the
  * catalog for the map and the city alike, and the city is read again with the change in place.
  */
 export function CityHome() {
@@ -78,9 +142,30 @@ export function CityHome() {
   const alert = alerts.find((one) => one.id === chosen) ?? alerts[0] ?? null;
   const pathNode = alert && alert.kind !== "host" ? nodeOfAlert(alert) : null;
   const [selected, setSelected] = useState<string | null>(null);
-  const { data: city, error, reload } = useCity({ group: groupBy, path: pathNode, focus: selected });
+  const { data: served, error, reload } = useCity({ group: groupBy, path: pathNode, focus: selected });
   const edit = useTopologyEdit(reload);
   const draft = edit.draft;
+  const [cityDrag, setCityDrag] = useState<CityDrag | null>(null);
+  const [renaming, setRenaming] = useState(0);
+  const justDragged = useRef(false);
+  // The model drawn, the edit copy's in edit mode, and the arrangement it shares with the map (VEY-224).
+  const model = useMemo(
+    () => (served ? (draft ? applyCatalog(served.model, draft) : served.model) : null),
+    [served, draft],
+  );
+  const arrangement = useMemo(() => (model ? arrange(model, groupBy) : null), [model, groupBy]);
+  // While a drag goes on, the city stands as it would when let go.
+  const moving = cityChange(cityDrag, arrangement);
+  const city = useMemo(() => {
+    if (!served || !model || !arrangement) {
+      return served;
+    }
+
+    const placed = moving && draft ? rearrange(draft, arrangement, moving) : null;
+    const drawn = placed ? { ...model, groupPlaces: placed.groupPlaces, blockPlaces: placed.blockPlaces } : model;
+
+    return cityOf(served, drawn, placed ? arrange(drawn, groupBy) : arrangement);
+  }, [served, model, arrangement, moving, draft, groupBy]);
   const [tool, setTool] = useState<EditTool>("select");
   const [selection, setSelection] = useState<EditSelection>(null);
   const [dialog, setDialog] = useState<EditDialog>(null);
@@ -89,8 +174,7 @@ export function CityHome() {
   // Only Admins change the topology (ADR 0047), as on the map, whatever the server says the role may do.
   const admin = useIsAdmin();
   const mayEdit = admin && city?.model.mayEdit === true && advanced && !phone;
-  const allPinned =
-    draft !== null && picked.length > 0 && picked.every((id) => draft.nodes.find((one) => one.id === id)?.cityPinned);
+  const anyPlaced = picked.some((id) => arrangement?.blocks.get(id)?.placed);
   const leave = () => {
     setSelection(null);
     setDialog(null);
@@ -99,6 +183,12 @@ export function CityHome() {
   };
   const pick = (id: string) => {
     setTip(null);
+
+    if (justDragged.current) {
+      justDragged.current = false;
+
+      return;
+    }
 
     if (!draft) {
       setSelected((now) => (now === id ? null : id));
@@ -118,17 +208,160 @@ export function CityHome() {
     const district = city?.districts.find((one) => one.id === id);
     setTip(null);
 
+    if (justDragged.current) {
+      justDragged.current = false;
+
+      return;
+    }
+
     if (!draft) {
       setSelected((now) => (now === id ? null : id));
-    } else if (district?.kind === "system") {
-      setSelection({ kind: "system", id });
-    } else if (district?.kind === "host") {
-      setSelection({ kind: "host", name: district.name });
-    } else if (district) {
-      const ids = city?.buildings.filter((one) => one.district === id).map((one) => one.nodeId) ?? [];
-      setSelection(ids.length > 0 ? { kind: "nodes", ids } : null);
+    } else {
+      setSelection(editGroupOf(id, district?.kind ?? null));
     }
   };
+  const editGroupOf = (id: string, kind: string | null): EditSelection =>
+    kind === "system"
+      ? { kind: "system", id }
+      : kind === "host"
+        ? { kind: "host", name: id.slice("host:".length) }
+        : { kind: "group", id };
+  const startDrag = (kind: CityDrag["kind"], id: string, event: ReactPointerEvent<SVGElement>) => {
+    const svg = (event.currentTarget as SVGElement).ownerSVGElement;
+    const start = groundAt(event, svg);
+
+    if (!draft || tool !== "select" || event.button !== 0 || !start) {
+      return;
+    }
+
+    if (kind === "resize") {
+      event.stopPropagation();
+      setSelection(editGroupOf(id, city?.districts.find((one) => one.id === id)?.kind ?? null));
+    }
+
+    setCityDrag({ kind, id, svg, start, by: { x: 0, y: 0 }, moved: kind === "resize" });
+  };
+  const cityEdit: CityEdit | null = draft
+    ? {
+        onBuildingDown: (id, event) => startDrag("block", id, event),
+        onDistrictDown: (id, event) => startDrag("group", id, event),
+        onResizeDown: (id, event) => startDrag("resize", id, event),
+        onRename: (id) => {
+          setSelection(editGroupOf(id, city?.districts.find((one) => one.id === id)?.kind ?? null));
+          setDialog(null);
+          setRenaming((now) => now + 1);
+        },
+      }
+    : null;
+  const { change, undo, redo } = edit;
+
+  // A drag follows the pointer on the ground, and is written to the edit copy when let go (VEY-224).
+  useEffect(() => {
+    if (!cityDrag) {
+      return undefined;
+    }
+
+    const move = (event: PointerEvent) => {
+      const at = groundAt(event, cityDrag.svg);
+
+      if (at) {
+        const by = { x: at.x - cityDrag.start.x, y: at.y - cityDrag.start.y };
+        setCityDrag({ ...cityDrag, by, moved: cityDrag.moved || Math.hypot(by.x, by.y) > dragThreshold });
+      }
+    };
+    const up = () => {
+      const moved = cityChange(cityDrag, arrangement);
+
+      if (cityDrag.moved && moved && draft && arrangement) {
+        justDragged.current = cityDrag.kind !== "resize";
+        window.setTimeout(() => {
+          justDragged.current = false;
+        }, 0);
+        change(rearrange(draft, arrangement, moved));
+
+        if (cityDrag.kind === "block") {
+          setSelection({ kind: "nodes", ids: [cityDrag.id] });
+        }
+      }
+
+      setCityDrag(null);
+    };
+    const cancel = () => setCityDrag(null);
+
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
+
+    return () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
+    };
+  }, [cityDrag, arrangement, draft, change]);
+
+  // Edit mode's keys, as on the map: Ctrl+Z and Ctrl+Y, and the arrow keys move the focused building or district;
+  // with Alt they resize the district.
+  useEffect(() => {
+    if (!draft || !arrangement) {
+      return undefined;
+    }
+
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as Element | null;
+
+      if (target?.closest?.("input, textarea, select")) {
+        return;
+      }
+
+      const key = event.key.toLowerCase();
+
+      if ((event.ctrlKey || event.metaKey) && (key === "z" || key === "y")) {
+        event.preventDefault();
+
+        if (key === "y" || event.shiftKey) {
+          redo();
+        } else {
+          undo();
+        }
+
+        return;
+      }
+
+      const arrows: Record<string, Point> = {
+        ArrowLeft: { x: -1, y: 0 },
+        ArrowRight: { x: 1, y: 0 },
+        ArrowUp: { x: 0, y: -1 },
+        ArrowDown: { x: 0, y: 1 },
+      };
+      const step = arrows[event.key];
+      const nodeId = target?.closest?.("[data-node]")?.getAttribute("data-node");
+      const groupId = target?.closest?.("[data-group]")?.getAttribute("data-group");
+
+      if (!step || (!nodeId && !groupId)) {
+        return;
+      }
+
+      event.preventDefault();
+      const by = { x: step.x * arrowStep, y: step.y * arrowStep };
+      const drag: CityDrag = {
+        kind: nodeId ? "block" : event.altKey ? "resize" : "group",
+        id: (nodeId ?? groupId) as string,
+        svg: null,
+        start: { x: 0, y: 0 },
+        by,
+        moved: true,
+      };
+      const moved = cityChange(drag, arrangement);
+
+      if (moved) {
+        change(rearrange(draft, arrangement, moved));
+      }
+    };
+
+    document.addEventListener("keydown", onKey);
+
+    return () => document.removeEventListener("keydown", onKey);
+  }, [draft, arrangement, change, undo, redo]);
   const figures = useCityFigures();
   const badges = useMemo(() => badgesOf(alerts), [alerts]);
   const [tip, setTip] = useState<CityTip | null>(null);
@@ -171,9 +404,19 @@ export function CityHome() {
               setPendingFrom(null);
             }}
             selectedBlocks={picked.length}
-            allPinned={allPinned}
+            anyPlaced={anyPlaced}
             onGroup={() => setDialog({ kind: "group", ids: picked })}
-            onPin={() => edit.change(setNodes(draft, picked, { cityPinned: !allPinned }))}
+            onPutBack={() => {
+              if (arrangement) {
+                change(rearrange(draft, arrangement, { blocks: new Map(picked.map((id) => [id, null])) }));
+              }
+            }}
+            onArrange={(style) => {
+              if (model) {
+                change(arrangeCatalog(draft, model, groupBy, style, picked.length === 1 ? (picked[0] ?? null) : null));
+                setSelection(null);
+              }
+            }}
             onHide={() => {
               edit.change(setNodes(draft, picked, { hidden: true }));
               setSelection(null);
@@ -199,7 +442,7 @@ export function CityHome() {
               ? pendingFrom
                 ? "Now choose the building it depends on."
                 : "Choose the building that depends on another."
-              : "Choose a building to put it in a system, mark it critical, pin it to its lot, or hide it. The city takes its new shape when you save."}
+              : "Drag a building or a district's name to move it, and a district's front corner to resize it; the map shows the same. Choose a building to put it in a system, mark it critical, or hide it. Double-click a district's name to rename it."}
           </p>
         </div>
       )}
@@ -237,6 +480,7 @@ export function CityHome() {
               size={cityBounds(city)}
               opensAt={phone ? firstAlertPoint(city, alerts) : null}
               className="ch-canvas"
+              pan={!draft}
             >
               {(zoom) => (
                 <CityMap
@@ -247,9 +491,10 @@ export function CityHome() {
                   advanced={advanced}
                   onSelect={pick}
                   onTip={setTip}
+                  edit={cityEdit}
                   selectedGroup={
                     draft
-                      ? selection?.kind === "system"
+                      ? selection?.kind === "system" || selection?.kind === "group"
                         ? selection.id
                         : selection?.kind === "host"
                           ? `host:${selection.name}`
@@ -280,7 +525,7 @@ export function CityHome() {
           {city && draft && (
             <aside className="ch-edit-side" aria-label="Edit the city">
               <TopologyEditSide
-                map={applyCatalog(city.model, draft)}
+                map={model ?? city.model}
                 draft={draft}
                 selection={selection}
                 dialog={dialog}
@@ -291,8 +536,9 @@ export function CityHome() {
                   setTool("connect");
                   setPendingFrom(id);
                 }}
-                placeOf={() => null}
-                pin="lot"
+                arrangement={arrangement ?? { groupBy, groups: [], blocks: new Map(), width: 0, height: 0 }}
+                renaming={renaming}
+                picture="city"
               />
             </aside>
           )}

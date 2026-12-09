@@ -14,10 +14,30 @@
   fill: var(--city-street, #0b1423);
 }
 
-.cm-lane {
+/* The road round each district (VEY-224): a dashed lane on the street, wherever the district stands. */
+.cm-road {
+  fill: none;
   stroke: var(--city-lane, rgba(148, 180, 220, 0.22));
   stroke-width: 1;
   stroke-dasharray: 5 6;
+}
+
+/* In edit mode buildings and district names can be dragged, and a district's front corner resizes it. */
+.cm-bld.movable,
+.cm-district-pick.movable {
+  cursor: grab;
+}
+
+.cm-resize {
+  fill: var(--city-ink, rgba(170, 190, 215, 0.55));
+  stroke: var(--city-street, #0b1423);
+  stroke-width: 1.5;
+  cursor: nwse-resize;
+}
+
+.cm-resize:hover,
+.cm-plot-group.selected .cm-resize {
+  fill: var(--accent, #4aa3ff);
 }
 
 .cm-plot {
@@ -27,7 +47,8 @@
 
 .cm-plot-group.outside .cm-plot {
   fill: none;
-  stroke: none;
+  stroke: var(--city-plot-edge, rgba(148, 180, 220, 0.16));
+  stroke-dasharray: 4 6;
 }
 
 .cm-district {

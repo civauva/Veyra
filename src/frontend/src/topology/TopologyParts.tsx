@@ -532,7 +532,20 @@ export interface FrameBoxProps {
   selected?: boolean;
   /** Its group's health in words, such as "1 on fire · 2 glowing" (ADR 0052), and whether any burns; null when calm. */
   health?: { words: string; critical: boolean } | null;
+  /** The pointer went down on its corner, in edit mode, where a drag resizes the group (VEY-224). */
+  onResizeDown?: (frame: PlacedFrame, event: PointerEvent<SVGRectElement>) => void;
+  /** A double click on its heading, in edit mode, which renames the group (VEY-224). */
+  onRename?: (frame: PlacedFrame) => void;
 }
+
+/** How the frame of each kind of group is named to a screen reader. */
+const frameKinds: Record<PlacedFrame["kind"], string> = {
+  system: "system",
+  host: "host",
+  environment: "environment",
+  none: "blocks in no group",
+  outside: "blocks outside",
+};
 
 /**
  * A faint dashed frame around the blocks of one host, environment, or system, its name at the top. Its heading
@@ -541,11 +554,20 @@ export interface FrameBoxProps {
  * @param props - The frame and what its heading does.
  * @returns The frame.
  */
-export function FrameBox({ frame, onSelect, onHeadDown, selected = false, health = null }: FrameBoxProps) {
+export function FrameBox({
+  frame,
+  onSelect,
+  onHeadDown,
+  selected = false,
+  health = null,
+  onResizeDown,
+  onRename,
+}: FrameBoxProps) {
   const system = frame.systemId;
   const group = groupIdOf(frame);
-  const select = group !== null && onSelect ? () => onSelect(frame) : undefined;
-  const kind = system ? "system" : frame.icon === "host" ? "host" : "environment";
+  // In edit mode every frame can be selected, moved, and resized, even the blocks in no group (VEY-224).
+  const select = (group !== null || onHeadDown) && onSelect ? () => onSelect(frame) : undefined;
+  const kind = frameKinds[frame.kind];
   const critical = criticalityWord(frame.criticality);
   const healthWords = health ? ` · ${health.words}` : "";
   const chipX = frame.x + 26 + textWidth(`${frame.label} ${frame.sub}${healthWords}`, system ? 11.5 : 11) + 12;
@@ -580,9 +602,11 @@ export function FrameBox({ frame, onSelect, onHeadDown, selected = false, health
           className={`topo-frame-head${onHeadDown ? " movable" : ""}`}
           role="button"
           tabIndex={0}
-          aria-label={`${frame.label}, ${kind}`}
+          data-group={onHeadDown ? frame.group : undefined}
+          aria-label={`${frame.label}, ${kind}${onHeadDown ? ". Arrow keys move it, Alt and arrow keys resize it" : ""}`}
           aria-pressed={selected}
           onClick={select}
+          onDoubleClick={onRename ? () => onRename(frame) : undefined}
           onKeyDown={(event) => onActivate(event, select)}
           onPointerDown={onHeadDown ? (event) => onHeadDown(frame, event) : undefined}
         >
@@ -598,6 +622,20 @@ export function FrameBox({ frame, onSelect, onHeadDown, selected = false, health
         </g>
       ) : (
         heading
+      )}
+      {onResizeDown && (
+        <rect
+          className="topo-frame-resize"
+          x={frame.x + frame.width - 14}
+          y={frame.y + frame.height - 14}
+          width={12}
+          height={12}
+          rx={3}
+          aria-hidden="true"
+          onPointerDown={(event) => onResizeDown(frame, event)}
+        >
+          <title>Drag to resize {frame.label}</title>
+        </rect>
       )}
     </g>
   );
@@ -735,11 +773,8 @@ export function NodeCard({
       <rect className="topo-card" x={x} y={y} width={width} height={height} rx={8} />
       <Glyph name={iconOf(node)} x={x + 10} y={y + 9} size={13} className="topo-icon" />
       <text className="topo-kind" x={x + 28} y={y + 19.5}>
-        {fitName(kind, width - (node.pinned ? 66 : 54), 10.5)}
+        {fitName(kind, width - 54, 10.5)}
       </text>
-      {node.pinned && (
-        <Glyph name="pin" x={x + width - (node.declared ? 22 : 34)} y={y + 9} size={12} className="topo-pin" />
-      )}
       {!node.declared && node.state !== "ok" && (
         <circle className={`topo-halo ${node.state}`} cx={x + width - 13} cy={y + 15} r={7.5} />
       )}

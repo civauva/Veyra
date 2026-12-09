@@ -27,7 +27,7 @@ test.describe("Topology (VEY-125)", () => {
     await page.getByRole("button", { name: "Expand Dependency map" }).click();
     await expect(page).toHaveURL(/expand=topology/);
     const map = page.getByRole("region", { name: "Topology map" });
-    await expect(map.getByText("SERVICES · 4")).toBeVisible();
+    await expect(map.locator(`[data-frame="group:sys-1"]`)).toContainText("Shop");
     await expect(map.getByText("140/s · 6.2% err")).toBeAttached();
 
     await map.getByRole("button", { name: /^orders-api,/ }).click();
@@ -281,7 +281,7 @@ test.describe("Topology (VEY-125)", () => {
     // What was set by hand shows in view mode too: the declared queue and its dashed edge, and the systems.
     await expect(map.getByText("writes · declared")).toBeAttached();
     await expect(map.getByRole("button", { name: /^order-events,/ })).toHaveClass(/declared/);
-    await expect(map.locator('[data-frame="system:sys-1"]')).toContainText("Shop");
+    await expect(map.locator('[data-frame="group:sys-1"]')).toContainText("Shop");
 
     if (testInfo.project.name === "phone") {
       // A phone keeps the map read only and says why, instead of an editor that does not fit.
@@ -413,5 +413,61 @@ test.describe("Topology (VEY-125)", () => {
     await bar.getByRole("button", { name: "Save" }).click();
     await expect(bar).toBeHidden();
     expect((await box(catalog)).width).toBeGreaterThan(catalogBefore.width + 20);
+  });
+  test("moves, resizes, and renames a group, and the city keeps it where the map put it (VEY-224)", async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name === "phone", "The map is edited on larger screens.");
+    await answerApi(page, { look: "console" });
+    await page.goto("/?tab=topology");
+
+    const map = page.getByRole("region", { name: "Topology map" });
+    await map.getByRole("button", { name: "Edit topology" }).click();
+    const bar = map.getByRole("toolbar", { name: "Edit the topology" });
+    const head = map.locator(`[data-group="sys-1"]`);
+    const group = await head.getAttribute("data-group");
+    const at = async () => (await head.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
+
+    await head.scrollIntoViewIfNeeded();
+    // Dragging the heading moves the group.
+    const before = await at();
+    await page.mouse.move(before.x + 30, before.y + before.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(before.x + 130, before.y + before.height / 2 + 80, { steps: 8 });
+    await page.mouse.up();
+    const after = await at();
+    expect(after.x - before.x).toBeGreaterThan(30);
+    await expect(bar.getByText("1 change")).toBeVisible();
+
+    // Its corner resizes it; Alt and an arrow do it from the keyboard.
+    const frame = map.locator(".topo-frame-resize").first();
+    const corner = (await frame.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
+    await page.mouse.move(corner.x + corner.width / 2, corner.y + corner.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(corner.x + 120, corner.y + 60, { steps: 8 });
+    await page.mouse.up();
+    await head.focus();
+    await page.keyboard.press("Alt+ArrowDown");
+    await expect(bar.getByText("3 changes")).toBeVisible();
+
+    // Double-clicking the heading puts its name in the panel, ready to type.
+    await head.dblclick();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type("Shop front");
+    await page.keyboard.press("Enter");
+    await expect(head).toHaveAttribute("aria-label", /^Shop front,/);
+    await page.screenshot({ path: testInfo.outputPath("topology-group-edit.png"), animations: "disabled" });
+
+    const saved = page.waitForRequest(
+      (request) => request.method() === "PUT" && request.url().endsWith("/api/v1/topology/catalog"),
+    );
+    await bar.getByRole("button", { name: "Save" }).click();
+    const body = (await saved).postDataJSON() as {
+      groupPlaces?: { grouping: string; id: string; width: number; height: number }[];
+    };
+    const place = body.groupPlaces?.find((one) => one.grouping === "system" && one.id === group);
+
+    expect(place).toBeDefined();
+    expect(place?.width ?? 0).toBeGreaterThan(160);
   });
 });

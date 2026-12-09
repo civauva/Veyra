@@ -528,6 +528,32 @@ public class TopologyLayoutTests
         Assert.False(map.MayEdit);
     }
 
+    [Fact]
+    public void Build_WithPlaces_AnswersThoseOfTheGroupsAndBlocksShown()
+    {
+        var catalog = TopologyCatalog.Empty with
+        {
+            Systems = [new TopologySystem("sys-shop", "Shop", null)],
+            Nodes = [new TopologyNodeSetting("service:production:orders-api", "sys-shop", null, null, false)],
+            GroupPlaces =
+            [
+                new TopologyGroupPlace("system", "sys-shop", 40, 40, 400, 240, null),
+                new TopologyGroupPlace("system", "none", 500, 40, 400, 240, null),
+                new TopologyGroupPlace("system", "sys-gone", 40, 400, 400, 240, null),
+            ],
+            BlockPlaces =
+            [
+                new TopologyBlockPlace("system", "service:production:orders-api", "sys-shop", 16, 48),
+                new TopologyBlockPlace("system", "service:production:nobody", "none", 16, 48),
+            ],
+        };
+
+        var map = Build(_shop, catalog: catalog);
+
+        Assert.Equal(["sys-shop", "none"], map.GroupPlaces!.Select(place => place.Id));
+        Assert.Equal("service:production:orders-api", Assert.Single(map.BlockPlaces!).Id);
+    }
+
     private static TopologyResponse Build(
         IReadOnlyList<CallCount> calls,
         IReadOnlyList<MetricBlockSeen>? blocks = null,

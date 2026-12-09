@@ -6605,6 +6605,45 @@ export interface Topology {
    * (ADR 0052); otherwise null.
    */
   path?: string[] | null;
+  /** Where its groups stand and how large they are, per grouping, for the map and the city (VEY-224). */
+  groupPlaces?: TopologyGroupPlace[];
+  /** Where its blocks stand inside their groups, per grouping (VEY-224). */
+  blockPlaces?: TopologyBlockPlace[];
+}
+
+/**
+ * Where a group stands in one grouping's arrangement and how large it is, in map units (VEY-224): the map's frame and
+ * the city's district.
+ */
+export interface TopologyGroupPlace {
+  /** The grouping: `system`, `host`, or `environment`. */
+  grouping: "system" | "host" | "environment";
+  /** A system's ID, `host:<name>`, `environment:<name>`, `none`, or `outside`. */
+  id: string;
+  /** Its left edge. */
+  x: number;
+  /** Its top edge. */
+  y: number;
+  /** Its width, at least 160. */
+  width: number;
+  /** Its height, at least 120. */
+  height: number;
+  /** What an environment's group is called in both pictures, or null for its own name. */
+  label: string | null;
+}
+
+/** Where a block stands inside its group in one grouping's arrangement, from the group's corner, in map units. */
+export interface TopologyBlockPlace {
+  /** The grouping. */
+  grouping: "system" | "host" | "environment";
+  /** The block's node ID. */
+  id: string;
+  /** The group it was placed in; the place counts only while it is still in it. */
+  group: string;
+  /** From the group's left edge. */
+  x: number;
+  /** From the group's top edge. */
+  y: number;
 }
 
 /** A point on the city's ground, in tiles: `x` along a row of districts, `y` from the back to the front. */
@@ -6794,6 +6833,10 @@ export interface TopologyCatalog {
   version?: number;
   /** Who saved it last, or null before anyone did. */
   savedBy?: string | null;
+  /** Where groups stand and how large they are, per grouping (VEY-224). */
+  groupPlaces?: TopologyGroupPlace[];
+  /** Where blocks stand inside their groups, per grouping (VEY-224). */
+  blockPlaces?: TopologyBlockPlace[];
   /** When it was saved last, or null. */
   savedAt?: string | null;
 }

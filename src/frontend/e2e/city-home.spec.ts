@@ -124,7 +124,7 @@ test.describe("City home (VEY-154, ADR 0052)", () => {
     });
   });
 
-  test("lets an Admin pin a building to its lot in edit mode, saved with the catalog (VEY-155)", async ({
+  test("lets an Admin move and resize a district, saved for the map too (VEY-224)", async ({
     page,
   }, testInfo) => {
     test.skip(testInfo.project.name === "phone", "The city is edited on larger screens, as the map is.");
@@ -132,19 +132,40 @@ test.describe("City home (VEY-154, ADR 0052)", () => {
     await page.goto("/");
 
     await page.getByRole("button", { name: "Edit", exact: true }).click();
-    await page.getByRole("button", { name: /^orders-api, Service/ }).click();
-    const panel = page.getByRole("complementary", { name: "Edit the city" });
-    await panel.getByRole("button", { name: "Pin to its lot" }).click();
-    await expect(panel).toContainText("Pinned to its lot");
+    const bar = page.getByRole("toolbar", { name: /^Edit the/ });
+    const city = page.getByRole("region", { name: "The city" });
+    const district = city.locator(`[data-group="sys-1"]`);
+    const group = await district.getAttribute("data-group");
+    const at = async () => (await district.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
+
+    await district.scrollIntoViewIfNeeded();
+    // Dragging a district's name moves the district, its buildings with it.
+    const before = await at();
+    await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(before.x + before.width / 2 + 120, before.y + before.height / 2 + 60, { steps: 8 });
+    await page.mouse.up();
+    const after = await at();
+    expect(Math.abs(after.x - before.x) + Math.abs(after.y - before.y)).toBeGreaterThan(20);
+
+    // The keyboard does it too: Alt and an arrow make the focused district larger.
+    await district.focus();
+    await page.keyboard.press("Alt+ArrowRight");
+    await expect(bar.getByText(/2 changes/)).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("city-edit.png"), animations: "disabled" });
 
     const saved = page.waitForRequest(
       (request) => request.method() === "PUT" && request.url().endsWith("/api/v1/topology/catalog"),
     );
     await page.getByRole("button", { name: /^Save/ }).click();
-    const body = (await saved).postDataJSON() as { nodes: { id: string; cityPinned?: boolean }[] };
+    const body = (await saved).postDataJSON() as {
+      groupPlaces?: { grouping: string; id: string; width: number }[];
+      blockPlaces?: { grouping: string; id: string }[];
+    };
 
-    expect(body.nodes.find((node) => node.id === "service:production:orders-api")?.cityPinned).toBe(true);
-    await expect(panel).toBeHidden();
+    // The first edit places every group and block, so the map draws the same city.
+    const place = body.groupPlaces?.find((one) => one.grouping === "system" && one.id === group);
+    expect(place).toBeDefined();
+    expect(body.blockPlaces?.length ?? 0).toBeGreaterThan(0);
   });
 });

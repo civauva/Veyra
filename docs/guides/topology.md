@@ -42,14 +42,16 @@ again.
 
 ## Reading the map
 
-- **Columns:** entry points on the left, services in the middle (a chain of calls reads left to right), and
-  databases and outside hosts on the right.
+- **Groups:** every group of the grouping is one frame, and the map and the City look draw the same arrangement
+  ([ADR 0073](../adr/0073-one-arrangement-for-map-and-city.md)): a frame stands where its district stands, and a card
+  where its building stands. Groups nobody placed stand in rows; blocks in no group have a frame of their own (**No
+  system**, **No host**, **No environment**), and outside hosts stand in **outside**.
+- **Columns inside a group:** entry points on the left, services in the middle (a chain of calls reads left to right),
+  and databases and outside hosts on the right, until someone places them by hand.
 - **Blocks** show their health from open alerts. **Edges** show calls per second, errors, and p95 latency; an edge is
   degraded from 1 % errors and failing from 5 %.
-- **Group by** system (the default: one band per system, blocks in none below), host (a frame per host), or
-  environment. By system, a block with no line on the map takes a free place in its band instead of
-  stacking under its column, so the map stays compact. Hosts are such blocks, as their runs-on lines show by
-  environment only. The choice is kept for you in this browser, and the City look's districts follow it too
+- **Group by** system (the default), host (a frame per host), or environment. Each grouping keeps its own
+  arrangement. The choice is kept for you in this browser, and the City look's districts follow it too
   ([ADR 0052](../adr/0052-one-model-for-map-and-city.md)).
 - **Where a block runs** ([ADR 0068](../adr/0068-where-blocks-run.md)): a service runs on the host its spans named
   last (`host.name`), else the one its metrics name; set `host.name` on the sender, see
@@ -108,25 +110,32 @@ Admins see **Edit** above the map (ADR 0046); everyone else reads it. Changes st
   panel also moves it to another system.
 - **Critical:** mark a block, a system, a host, or a dependency as critical, normal, or low. A host's criticality
   shows on its frame.
-- **A frame's heading** selects its group: a system to rename, mark, empty, or remove; a host to mark and to say
-  which blocks run on it (**A block that runs here** lists the blocks telemetry puts on no host; **Take off** removes
-  one); an environment selects its blocks. **Dragging the heading** moves the whole group, every block of it pinned
-  where it is let go.
-- **Pin:** drag a block where it belongs, or move it with the arrow keys (Shift for small steps); it stays there for
-  everyone. With several blocks selected, dragging one of them or pressing an arrow moves them all together. Unpin a
-  block to let the layout place it again.
+- **A frame's heading** selects its group: a system to rename, mark, empty, or remove; a host to rename (its display
+  name, [ADR 0072](../adr/0072-display-names-and-editing-a-thing.md), saved at once), to mark, and to say which
+  blocks run on it (**A block that runs here** lists the blocks telemetry puts on no host; **Take off** removes one);
+  an environment to give a name of its own for the map and the city; the blocks in no group or outside to move.
+  **Double-click** a heading to go straight to its name.
+- **Move a group:** drag its heading, or press the arrow keys on it (Shift for small steps). Its blocks move with it.
+- **Resize a group:** drag the handle at its bottom-right corner, or hold Alt with the arrow keys on its heading. A
+  group is never smaller than its blocks; **Fit to its blocks** in its panel shrinks it to them.
+- **Move a block:** drag it where it belongs inside its group, or move it with the arrow keys (Shift for small steps);
+  its group grows to hold it. With several blocks selected, dragging one of them or pressing an arrow moves them all
+  together. **Put back** returns the selected blocks to their group's columns.
+- **The first move** of a grouping places every group and block where it stands, so nothing else moves. A new block
+  later takes a free place in its group, and a new group stands below the rest. The map and the city show every move,
+  and Save keeps it for everyone ([ADR 0073](../adr/0073-one-arrangement-for-map-and-city.md)).
 - **Size:** a selected block has a handle at its bottom-right corner. Drag it, or hold Alt with the arrow keys, to
   make the card larger, for example so a long name fits. A card can be 128 to 480 units wide and 62 to 240 high.
   **Default size** in the block's panel resets it.
-- **Arrange:** lay the whole map out again, as one change you can undo:
-  - **Automatic** removes every pin and goes back to the layout's own columns.
+- **Arrange:** lay the grouping out again, inside each group, as one change you can undo:
+  - **Automatic** forgets every place: groups stand in rows and blocks in their columns again.
   - **Waterfall** puts callers above what they call.
   - **Star** puts the selected block in the middle, or the block with the most lines if none is selected. Its
     neighbours go on a ring around it, the other blocks on an outer ring, and each system gets its own wedge.
   - **Grid** puts every block in even rows.
 
-  Waterfall, Star and Grid pin every block, so you can still move any of them afterwards. Arrange is on the map, not
-  on the city, whose blocks stand on lots.
+  Waterfall, Star and Grid place every block, so you can still move any of them afterwards. The city offers Arrange
+  too.
 - **Hide:** take noise off the map. Hidden blocks are listed in the **Hidden** tray under the map, from where **Show**
   brings them back.
 - **Same as:** when one thing arrives under two names, say so on the block ([ADR

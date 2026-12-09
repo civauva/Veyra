@@ -26,7 +26,17 @@ internal static class TopologyCatalogRules
     /// <summary>The highest a block's card may be.</summary>
     public const double MostHeight = 240;
 
+    /// <summary>The groupings an arrangement is kept for (VEY-224).</summary>
+    public static readonly string[] Groupings = ["system", "host", "environment"];
+
+    /// <summary>The narrowest a group may be, a card and its margins.</summary>
+    public const double LeastGroupWidth = 160;
+
+    /// <summary>The lowest a group may be, its heading and a card.</summary>
+    public const double LeastGroupHeight = 120;
+
     private const int _maxName = 100;
+    private const int _maxPlaces = 4_000;
     private const int _maxNote = 500;
     private const int _maxSystems = 200;
     private const int _maxNodes = 2_000;
@@ -154,7 +164,7 @@ internal static class TopologyCatalogRules
             }
         }
 
-        return null;
+        return PlacesProblem(catalog);
     }
 
     /// <summary>Whether a text is a map ID: a known kind, an environment (maybe empty), and a name.</summary>
@@ -167,6 +177,75 @@ internal static class TopologyCatalogRules
         return parts is { Length: 3 }
             && Kinds.Contains(parts[0], StringComparer.Ordinal)
             && parts[2].Trim().Length is > 0 and <= 300;
+    }
+
+    // Groups and blocks placed in an arrangement (VEY-224): a known grouping, finite places, each placed once.
+    private static string? PlacesProblem(TopologyCatalog catalog)
+    {
+        var groups = catalog.GroupPlaces ?? [];
+        var blocks = catalog.BlockPlaces ?? [];
+
+        if (groups.Count > _maxPlaces || blocks.Count > _maxPlaces)
+        {
+            return "The arrangement holds at most 4,000 groups and 4,000 blocks.";
+        }
+
+        var placed = new HashSet<(string, string)>();
+
+        foreach (var group in groups)
+        {
+            if (!Groupings.Contains(group.Grouping, StringComparer.Ordinal)
+                || string.IsNullOrWhiteSpace(group.Id)
+                || group.Id.Length > 400)
+            {
+                return "A group is placed by system, host, or environment.";
+            }
+
+            if (!double.IsFinite(group.X) || !double.IsFinite(group.Y) || !double.IsFinite(group.Width) || !double.IsFinite(group.Height))
+            {
+                return $"The group {group.Id} is placed outside the map.";
+            }
+
+            if (group.Width < LeastGroupWidth || group.Height < LeastGroupHeight)
+            {
+                return $"A group is at least {LeastGroupWidth:0} wide and {LeastGroupHeight:0} high.";
+            }
+
+            if (group.Label is { } label && label.Trim().Length is 0 or > _maxName)
+            {
+                return "A group's name holds 1 to 100 characters.";
+            }
+
+            if (!placed.Add((group.Grouping, group.Id)))
+            {
+                return $"The group {group.Id} is placed twice.";
+            }
+        }
+
+        placed.Clear();
+
+        foreach (var block in blocks)
+        {
+            if (!Groupings.Contains(block.Grouping, StringComparer.Ordinal)
+                || !IsId(block.Id)
+                || string.IsNullOrWhiteSpace(block.Group)
+                || block.Group.Length > 400)
+            {
+                return "A block is placed by system, host, or environment, in a group, and named kind:environment:name.";
+            }
+
+            if (!double.IsFinite(block.X) || !double.IsFinite(block.Y))
+            {
+                return $"The block {block.Id} is placed outside the map.";
+            }
+
+            if (!placed.Add((block.Grouping, block.Id)))
+            {
+                return $"The block {block.Id} is placed twice.";
+            }
+        }
+
+        return null;
     }
 
     // Which blocks can stand for which (ADR 0055): an agent, a host, a container, or a check is never another block.

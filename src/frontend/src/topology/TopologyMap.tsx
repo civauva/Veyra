@@ -16,13 +16,13 @@ import { useIsAdmin } from "../session/useIsAdmin";
 import { HelpTip } from "../ui/HelpTip";
 import { useZoom } from "../ui/useZoom";
 import { ZoomCanvas, ZoomTools } from "../ui/ZoomCanvas";
-import { arrange } from "./topologyArrange";
+import { arrange, rearrange, type Rearrangement } from "./arrangement";
+import { arrangeCatalog } from "./topologyArrange";
 import {
   addDependency,
   applyCatalog,
   declaredEdge,
   keptSize,
-  pinAll,
   removeEdge,
   sameEdge,
   setNode,
@@ -96,6 +96,37 @@ interface Drag {
   moved: boolean;
   /** What is selected once it is let go: the group whose heading was dragged, else the blocks moved. */
   then?: EditSelection;
+  /** The group whose heading was dragged, with its box then (VEY-224); its blocks move with it. */
+  group?: { id: string; origin: Box };
+}
+
+/**
+ * What a drag or a resize changes in the arrangement while it goes on and when it is let go (VEY-224).
+ *
+ * @param drag - The drag, if any.
+ * @param resize - The resize, if any.
+ * @returns The change, or null when neither moves anything.
+ */
+function dragChange(drag: Drag | null, resize: Resize | null): Rearrangement | null {
+  if (drag?.moved && drag.group) {
+    const { id, origin } = drag.group;
+
+    return { groups: new Map([[id, { ...origin, x: origin.x + drag.by.x, y: origin.y + drag.by.y }]]) };
+  }
+
+  if (drag?.moved) {
+    return { blocks: dragPlaces(drag) };
+  }
+
+  if (resize?.group) {
+    const { id, origin } = resize.group;
+
+    return {
+      groups: new Map([[id, { ...origin, width: origin.width + resize.by.x, height: origin.height + resize.by.y }]]),
+    };
+  }
+
+  return null;
 }
 
 /**
@@ -135,6 +166,8 @@ interface Resize {
   blocks: { id: string; origin: TopologySize }[];
   /** How much larger they are now, in map units. */
   by: Point;
+  /** The group whose corner is dragged, with its box then (VEY-224); no block is resized then. */
+  group?: { id: string; origin: Box };
 }
 
 /**
@@ -211,6 +244,8 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
   const [box, setBox] = useState<BoxDrag | null>(null);
   const [resize, setResize] = useState<Resize | null>(null);
   const [preview, setPreview] = useState<TopologyDeclaredEdge | null>(null);
+  // Counts the double clicks on a heading, so the side panel's name field takes the focus each time (VEY-224).
+  const [renaming, setRenaming] = useState(0);
   const draft = edit.draft;
   const editing = draft !== null;
   const interactive = editing && !narrow;
@@ -241,23 +276,22 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
     }
 
     const drawn = applyCatalog(data, adding ? addDependency(draft, adding, fresh?.node != null) : draft);
+    // While a drag goes on, the map draws the arrangement as it would be let go (VEY-224).
+    const moving = dragChange(drag, resize);
+    const placed = moving ? rearrange(draft, arrange(drawn, groupBy, { hostsAsFrames: true }), moving) : null;
+    const sizes = resize && !resize.group ? resizedTo(resize) : new Map<string, TopologySize>();
 
-    const places = drag?.moved ? dragPlaces(drag) : new Map<string, Point>();
-    const sizes = resize ? resizedTo(resize) : new Map<string, TopologySize>();
-
-    if (places.size === 0 && sizes.size === 0) {
+    if (!placed && sizes.size === 0) {
       return drawn;
     }
 
     return {
       ...drawn,
-      nodes: drawn.nodes.map((node) => ({
-        ...node,
-        pinned: places.get(node.id) ?? node.pinned,
-        size: sizes.get(node.id) ?? node.size,
-      })),
+      groupPlaces: placed?.groupPlaces ?? drawn.groupPlaces,
+      blockPlaces: placed?.blockPlaces ?? drawn.blockPlaces,
+      nodes: drawn.nodes.map((node) => ({ ...node, size: sizes.get(node.id) ?? node.size })),
     };
-  }, [data, draft, drag, resize, adding, fresh]);
+  }, [data, draft, drag, resize, adding, fresh, groupBy]);
   const layout = useMemo(() => (shown ? layoutMap(shown, groupBy) : null), [shown, groupBy]);
   const svg = useRef<SVGSVGElement>(null);
   const find = useRef<HTMLInputElement>(null);
@@ -323,10 +357,7 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
         setDrag({
           ...drag,
           moved,
-          by: keptMove(
-            drag.blocks.map((one) => one.origin),
-            { x: dx, y: dy },
-          ),
+          by: keptMove(drag.group ? [drag.group.origin] : drag.blocks.map((one) => one.origin), { x: dx, y: dy }),
         });
       }
 
@@ -346,7 +377,12 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
           window.setTimeout(() => {
             justDragged.current = false;
           }, 0);
-          change(pinAll(draft, dragPlaces(drag)));
+          const moved = dragChange(drag, null);
+
+          if (moved && layout) {
+            change(rearrange(draft, layout.arrangement, moved));
+          }
+
           setSelection(drag.then ?? { kind: "nodes", ids: drag.blocks.map((one) => one.id) });
         }
 
@@ -354,7 +390,9 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
       }
 
       if (resize) {
-        if (draft && (resize.by.x !== 0 || resize.by.y !== 0)) {
+        if (draft && layout && resize.group && (resize.by.x !== 0 || resize.by.y !== 0)) {
+          change(rearrange(draft, layout.arrangement, dragChange(null, resize) ?? {}));
+        } else if (draft && (resize.by.x !== 0 || resize.by.y !== 0)) {
           change(sizeAll(draft, resizedTo(resize)));
         }
 
@@ -466,6 +504,20 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
       };
       const step = arrows[event.key];
       const id = (event.target as Element | null)?.closest?.("[data-node]")?.getAttribute("data-node");
+      const heading = (event.target as Element | null)?.closest?.("[data-group]")?.getAttribute("data-group");
+      const box = heading ? layout.arrangement.groups.find((one) => one.id === heading) : undefined;
+
+      // A group's focused heading moves the group, and with Alt resizes it (VEY-224).
+      if (step && box) {
+        event.preventDefault();
+        const size = event.shiftKey ? 1 : arrowStep;
+        const next = event.altKey
+          ? { ...box, width: box.width + step.x * size, height: box.height + step.y * size }
+          : { ...box, x: Math.max(0, box.x + step.x * size), y: Math.max(0, box.y + step.y * size) };
+        change(rearrange(draft, layout.arrangement, { groups: new Map([[box.id, next]]) }));
+
+        return;
+      }
 
       // The focused block moves with the rest of the selection, as a drag moves them, and with Alt they grow and
       // shrink instead (VEY-169).
@@ -490,7 +542,11 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
           event.preventDefault();
           const size = event.shiftKey ? 1 : arrowStep;
           const by = keptMove(placed, { x: step.x * size, y: step.y * size });
-          change(pinAll(draft, new Map(placed.map((one) => [one.node.id, { x: one.x + by.x, y: one.y + by.y }]))));
+          change(
+            rearrange(draft, layout.arrangement, {
+              blocks: new Map(placed.map((one) => [one.node.id, { x: one.x + by.x, y: one.y + by.y }])),
+            }),
+          );
         }
       }
     };
@@ -522,11 +578,6 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
   const found = new Set(
     words ? shown.nodes.filter((one) => one.name.toLowerCase().includes(words)).map((one) => one.id) : [],
   );
-  const placeOf = (id: string) => {
-    const placed = layout.nodes.find((one) => one.node.id === id);
-
-    return placed ? { x: placed.x, y: placed.y } : null;
-  };
   const connectFrom = (id: string) => {
     setTool("connect");
     setDialog(null);
@@ -588,27 +639,20 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
   };
   // A frame's group (VEY-211): selected in view mode; in edit mode a system or a host to edit, or an environment's
   // blocks. Its blocks are those of every frame of the group, as a host's blocks may stand in several columns.
-  const groupBlocks = (frame: PlacedFrame) => {
-    const id = groupIdOf(frame);
-
-    return new Set(layout.frames.filter((one) => groupIdOf(one) === id).flatMap((one) => one.members));
-  };
   const editGroup = (frame: PlacedFrame): EditSelection =>
     frame.systemId
       ? { kind: "system", id: frame.systemId }
-      : frame.icon === "host"
+      : frame.kind === "host"
         ? { kind: "host", name: frame.label }
-        : { kind: "nodes", ids: [...groupBlocks(frame)] };
+        : { kind: "group", id: frame.group };
   const onFrame = (frame: PlacedFrame) => {
     const id = groupIdOf(frame);
 
-    if (id === null) {
-      return;
-    }
-
     if (!interactive) {
-      setSelected(id);
-      setFlow(null);
+      if (id !== null) {
+        setSelected(id);
+        setFlow(null);
+      }
 
       return;
     }
@@ -622,24 +666,31 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
     setSelection(editGroup(frame));
     setDialog(null);
   };
+  const frameBox = (frame: PlacedFrame): Box => ({ x: frame.x, y: frame.y, width: frame.width, height: frame.height });
   const onFrameDown = (frame: PlacedFrame, event: ReactPointerEvent<SVGGElement>) => {
-    const members = groupBlocks(frame);
-    const placed = layout.nodes.filter((one) => members.has(one.node.id));
-
-    if (!interactive || tool !== "select" || event.button !== 0 || !placed[0]) {
+    if (!interactive || tool !== "select" || event.button !== 0) {
       return;
     }
 
-    // Dragging the heading moves the whole group, and leaves the group selected.
-    const blocks = placed.map((one) => ({ id: one.node.id, origin: { x: one.x, y: one.y } }));
+    // Dragging the heading moves the whole group with its blocks, and leaves the group selected (VEY-224).
     setDrag({
-      id: placed[0].node.id,
+      id: frame.group,
       start: toMap(event),
-      blocks,
+      blocks: [],
       by: { x: 0, y: 0 },
       moved: false,
       then: editGroup(frame),
+      group: { id: frame.group, origin: frameBox(frame) },
     });
+  };
+  const onGroupResizeStart = (frame: PlacedFrame, event: ReactPointerEvent<SVGRectElement>) => {
+    if (!interactive || tool !== "select" || event.button !== 0) {
+      return;
+    }
+
+    event.stopPropagation();
+    setSelection(editGroup(frame));
+    setResize({ start: toMap(event), blocks: [], by: { x: 0, y: 0 }, group: { id: frame.group, origin: frameBox(frame) } });
   };
   const onResizeStart = (id: string, event: ReactPointerEvent<SVGRectElement>) => {
     if (!interactive || tool !== "select" || event.button !== 0) {
@@ -656,7 +707,11 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
   const onCanvasDown = (event: ReactPointerEvent<SVGSVGElement>) => {
     const target = event.target as Element;
 
-    if (!interactive || event.button !== 0 || target.closest("[data-node], .topo-edge-pick, .topo-frame-head")) {
+    if (
+      !interactive ||
+      event.button !== 0 ||
+      target.closest("[data-node], .topo-edge-pick, .topo-frame-head, .topo-frame-resize")
+    ) {
       return;
     }
 
@@ -669,8 +724,8 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
       setSelection(null);
     }
   };
-  const allPinned =
-    selectedNodes.length > 0 && selectedNodes.every((id) => shown.nodes.find((one) => one.id === id)?.pinned);
+  // Blocks placed by hand can be put back in their columns (VEY-224).
+  const anyPlaced = selectedNodes.some((id) => layout.arrangement.blocks.get(id)?.placed);
   const pending = pendingFrom ? (layout.nodes.find((one) => one.node.id === pendingFrom) ?? null) : null;
   const pendingName = pending?.node.name ?? null;
 
@@ -752,26 +807,23 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
                 setPointer(null);
               }}
               selectedBlocks={selectedNodes.length}
-              allPinned={allPinned}
+              anyPlaced={anyPlaced}
               onGroup={() => setDialog({ kind: "group", ids: selectedNodes })}
-              onPin={() => {
-                if (!draft) {
-                  return;
+              onPutBack={() => {
+                if (draft) {
+                  change(
+                    rearrange(draft, layout.arrangement, {
+                      blocks: new Map(selectedNodes.map((id) => [id, null])),
+                    }),
+                  );
                 }
-
-                change(
-                  selectedNodes.reduce(
-                    (now, id) => setNode(now, id, { pinned: allPinned ? null : placeOf(id) }),
-                    draft,
-                  ),
-                );
               }}
               onHide={() => hide(selectedNodes)}
               onArrange={(style) => {
                 if (draft) {
                   // A star centres on the one selected block, else on the block with the most lines.
                   const centre = selectedNodes.length === 1 ? (selectedNodes[0] ?? null) : null;
-                  change(pinAll(draft, arrange(shown, groupBy, style, centre)));
+                  change(arrangeCatalog(draft, shown, groupBy, style, centre));
                   setSelection(null);
                 }
               }}
@@ -873,12 +925,18 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
                             nodes: new Set(selectedNodes),
                             edge: selection?.kind === "edge" ? selection.id : null,
                             group:
-                              selection?.kind === "system"
+                              selection?.kind === "system" || selection?.kind === "group"
                                 ? selection.id
                                 : selection?.kind === "host"
                                   ? `host:${selection.name}`
                                   : null,
                             dragging: new Set(drag?.moved ? drag.blocks.map((one) => one.id) : []),
+                            onGroupResizeStart,
+                            onRename: (frame) => {
+                              setSelection(editGroup(frame));
+                              setDialog(null);
+                              setRenaming((now) => now + 1);
+                            },
                             pending,
                             pointer,
                             box: box ? boxOf(box) : null,
@@ -950,7 +1008,8 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
             onSelect={setSelection}
             onDialog={setDialog}
             onConnectFrom={connectFrom}
-            placeOf={placeOf}
+            arrangement={layout.arrangement}
+            renaming={renaming}
             onPreview={setPreview}
           />
         ) : flow && shown.edges.some((one) => one.id === flow) ? (
@@ -1027,6 +1086,10 @@ export interface MapEdit {
   onEdge: (id: string) => void;
   /** The pointer went down on a frame's heading, which starts moving its whole group (VEY-211). */
   onFrameDown: (frame: PlacedFrame, event: ReactPointerEvent<SVGGElement>) => void;
+  /** The pointer went down on a frame's corner, which starts resizing the group (VEY-224). */
+  onGroupResizeStart: (frame: PlacedFrame, event: ReactPointerEvent<SVGRectElement>) => void;
+  /** Renames a frame's group, from a double click on its heading (VEY-224). */
+  onRename: (frame: PlacedFrame) => void;
   /** Starts resizing the selected blocks from one's corner. */
   onResizeStart: (id: string, event: ReactPointerEvent<SVGRectElement>) => void;
   /** Starts dragging a block. */
@@ -1143,7 +1206,9 @@ export function MapDrawing({
           health={frameHealth(frame, map)}
           onSelect={onFrame}
           onHeadDown={edit?.onFrameDown}
-          selected={groupIdOf(frame) !== null && groupIdOf(frame) === (edit ? edit.group : selected)}
+          onResizeDown={edit?.onGroupResizeStart}
+          onRename={edit?.onRename}
+          selected={edit ? edit.group === frame.group : groupIdOf(frame) !== null && groupIdOf(frame) === selected}
         />
       ))}
       {layout.edges.map((placed) => (
@@ -1279,7 +1344,6 @@ interface LegendProps {
 /** The legend under the map: health, the kinds of edges, the blast radius's marks, and what was set by hand. */
 function Legend({ map, groupBy, editing }: LegendProps) {
   const declared = editing || map.edges.some((edge) => edge.source === "declared");
-  const pinned = editing || map.nodes.some((node) => node.pinned);
   const critical = editing || map.nodes.some((node) => node.criticality === "critical" || node.criticality === "low");
 
   return (
@@ -1324,12 +1388,6 @@ function Legend({ map, groupBy, editing }: LegendProps) {
         <li>
           <span className="topo-key-box system" aria-hidden="true" />
           system
-        </li>
-      )}
-      {pinned && (
-        <li>
-          <TopologyIcon name="pin" size={12} className="accent" />
-          pinned position
         </li>
       )}
       {critical && (

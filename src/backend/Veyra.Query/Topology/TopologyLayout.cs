@@ -457,7 +457,12 @@ internal static class TopologyLayout
                     .Select(node => new TopologyHiddenResponse(node.Id, node.Name, node.Label)),
             ],
             mayEdit && !simple,
-            chain);
+            chain,
+            [
+                .. (catalog.GroupPlaces ?? []).Where(place =>
+                    place.Id is "none" or "outside" || groups.Any(group => group.Id == place.Id)),
+            ],
+            [.. (catalog.BlockPlaces ?? []).Where(place => shown.Contains(place.Id))]);
     }
 
     private static readonly string[] _columns = ["entry", "services", "data"];

@@ -2,7 +2,8 @@
 
 Date: 2026-12-01
 Status: Accepted; adds to [0043](0043-topology.md), [0007](0007-home-dashboards-blocks-and-groups.md), and
-[0021](0021-looks.md); amends [0048](0048-map-and-flow-zoom.md) on phones
+[0021](0021-looks.md); amends [0048](0048-map-and-flow-zoom.md) on phones; its grid of
+districts and its pins to lots superseded by [0073](0073-one-arrangement-for-map-and-city.md)
 
 ## Context
 

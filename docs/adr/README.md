@@ -57,7 +57,7 @@ supersedes the old one and update both status lines.
 | [0049](0049-uptime-checks.md) | Uptime checks: Veyra checks targets itself, and watches Windows services through the agent | Accepted; what a check watches added by 0051 |
 | [0050](0050-overview-tile-heights.md) | Overview tile heights: a share of the visible page, per tile | Accepted |
 | [0051](0051-what-a-check-watches.md) | What a check watches: a service or a host, and one meaning for "service" | Accepted |
-| [0052](0052-one-model-for-map-and-city.md) | One model for the map and the city | Accepted |
+| [0052](0052-one-model-for-map-and-city.md) | One model for the map and the city | Accepted; its grid of districts and pins to lots superseded by 0073 |
 | [0053](0053-city-a-variant-of-console.md) | City, a variant of Console | Accepted; its drop-down menus superseded by 0058 |
 | [0054](0054-hide-empty-panels.md) | Hide empty panels, or show them all | Accepted |
 | [0055](0055-a-block-the-same-as-another.md) | A block the same as another | Accepted |
@@ -77,6 +77,7 @@ supersedes the old one and update both status lines.
 | [0070](0070-the-assistant.md) | The Assistant: each page explained from its own figures, with links the person may open | Accepted; its panel and marks superseded by 0071 |
 | [0071](0071-the-assistant-guides-through-the-page.md) | The Assistant guides through the page: a miniature, its parts, a walk, and one line on how it stands | Accepted |
 | [0072](0072-display-names-and-editing-a-thing.md) | Display names, and editing a thing from its page | Accepted |
+| [0073](0073-one-arrangement-for-map-and-city.md) | One arrangement for the map and the city: groups and blocks placed once, moved and resized in both | Accepted |
 
 ## Template
 

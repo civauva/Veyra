@@ -137,29 +137,48 @@ describe("topologyCatalog", () => {
     });
   });
 
-  it("layoutMap_BySystem_BandsWithAFrameAcrossTheMap", () => {
+  it("layoutMap_BySystem_FramesEachSystemAroundItsOwnBlocks", () => {
     const layout = layoutMap(shopTopology, "system");
     const shop = layout.frames.find((frame) => frame.systemId === "sys-1");
     const billing = layout.frames.find((frame) => frame.systemId === "sys-2");
-    const top = (id: string) => layout.nodes.find((placed) => placed.node.id === id)?.y ?? 0;
+    const inside = (id: string, frame: typeof shop) => {
+      const placed = layout.nodes.find((one) => one.node.id === id);
 
-    expect(shop).toMatchObject({ label: "Shop", sub: "7 blocks", criticality: "critical" });
-    expect(billing).toMatchObject({ label: "Billing", sub: "4 blocks", criticality: "normal" });
-    expect(shop?.width).toBe(billing?.width);
-    expect(top(shopNodes.payments.id)).toBeGreaterThan((shop?.y ?? 0) + (shop?.height ?? 0));
-    // Blocks in no system are left loose, under the systems.
-    expect(top(shopNodes.agent.id)).toBeGreaterThan((billing?.y ?? 0) + (billing?.height ?? 0));
+      return (
+        !!placed &&
+        !!frame &&
+        placed.x >= frame.x &&
+        placed.y >= frame.y &&
+        placed.x + placed.width <= frame.x + frame.width &&
+        placed.y + placed.height <= frame.y + frame.height
+      );
+    };
+
+    expect(shop).toMatchObject({ label: "Shop", group: "sys-1", kind: "system", criticality: "critical" });
+    expect(billing).toMatchObject({ label: "Billing", group: "sys-2", kind: "system", criticality: "normal" });
+    // One frame per group of the arrangement, each around its own blocks (VEY-224).
+    expect(shop?.members.every((id) => inside(id, shop))).toBe(true);
+    expect(billing?.members.every((id) => inside(id, billing))).toBe(true);
+    expect(inside(shopNodes.payments.id, billing)).toBe(true);
+    expect(inside(shopNodes.payments.id, shop)).toBe(false);
     expect(layout.edges.some((placed) => placed.edge.kind === "runs-on")).toBe(false);
   });
 
-  it("layoutMap_Pinned_GoesWhereItWasPinnedInsideItsFrame", () => {
-    const map = applyCatalog(shopSeen, setNode(shopCatalog, shopNodes.stripe.id, { pinned: { x: 1200, y: 640 } }));
+  it("layoutMap_PlacedBlock_GoesWhereItWasPlacedInsideItsGroup", () => {
+    const map = applyCatalog(shopSeen, {
+      ...shopCatalog,
+      blockPlaces: [{ grouping: "system", id: shopNodes.stripe.id, group: "sys-2", x: 600, y: 320 }],
+    });
     const layout = layoutMap(map, "system");
     const stripe = layout.nodes.find((placed) => placed.node.id === shopNodes.stripe.id);
     const billing = layout.frames.find((frame) => frame.systemId === "sys-2");
+    const right = (stripe?.x ?? 0) + (stripe?.width ?? 0);
+    const bottom = (stripe?.y ?? 0) + (stripe?.height ?? 0);
 
-    expect(stripe).toMatchObject({ x: 1200, y: 640 });
-    expect((billing?.x ?? 0) + (billing?.width ?? 0)).toBeGreaterThanOrEqual(1200 + (stripe?.width ?? 0));
-    expect(layout.width).toBeGreaterThan(1200 + (stripe?.width ?? 0));
+    // A block's place is kept from its group's corner, so it moves with its group (VEY-224).
+    expect(stripe).toMatchObject({ x: (billing?.x ?? 0) + 600, y: (billing?.y ?? 0) + 320 });
+    expect((billing?.x ?? 0) + (billing?.width ?? 0)).toBeGreaterThanOrEqual(right);
+    expect((billing?.y ?? 0) + (billing?.height ?? 0)).toBeGreaterThanOrEqual(bottom);
+    expect(layout.width).toBeGreaterThan(right);
   });
 });

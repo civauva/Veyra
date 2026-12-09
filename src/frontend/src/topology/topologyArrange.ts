@@ -1,5 +1,6 @@
-import type { Topology, TopologyPoint } from "../api/types";
-import { cardOf, firstTop, layoutMap, margin, type GroupBy, type PlacedNode } from "./topologyLayout";
+import type { Topology, TopologyBlockPlace, TopologyCatalog, TopologyPoint } from "../api/types";
+import { arrange, cardOf, forgetArrangement, groupHead, groupPad, type GroupBy } from "./arrangement";
+import type { PlacedNode } from "./topologyLayout";
 
 /**
  * How Arrange lays the map out again (VEY-169): back to the layout's own columns, or every block pinned in a
@@ -9,7 +10,7 @@ export type ArrangeStyle = "automatic" | "waterfall" | "star" | "grid";
 
 /** The styles Arrange offers, with what each does, in the order its menu lists them. */
 export const arrangeStyles: { style: ArrangeStyle; label: string; help: string }[] = [
-  { style: "automatic", label: "Automatic", help: "The layout's own columns; every pin goes." },
+  { style: "automatic", label: "Automatic", help: "Every group in rows and every block in its columns again." },
   { style: "waterfall", label: "Waterfall", help: "Callers above what they call, top to bottom." },
   { style: "star", label: "Star", help: "The selected block in the middle, its neighbours around it." },
   { style: "grid", label: "Grid", help: "Every block in even rows, in the layout's order." },
@@ -20,34 +21,73 @@ const gapAcross = 48;
 const gapDown = 84;
 
 /**
- * Lays the map out again in one style. Automatic unpins every block, so the layout places it; the others pin every
- * block where the style puts it, so the arrangement is kept when it is saved and each block can still be moved by hand.
- * Each starts from the layout's own order, columns, and card sizes, ignoring the pins there are.
+ * Lays one grouping out again in one style, for the map and the city alike (VEY-224). Automatic forgets every place, so
+ * groups stand in rows and blocks in their columns again. The others lay each group's blocks out in the style inside
+ * the group, and let the groups stand in rows around them; each block can still be moved by hand.
  *
+ * @param catalog - The edit copy of the catalog.
  * @param map - The map as it is drawn, with the edit's catalog.
- * @param groupBy - How the map frames its blocks, which decides the layout's order.
+ * @param groupBy - The grouping to lay out.
  * @param style - How to lay it out.
- * @param centre - For a star, the block in the middle; without one, the block with the most lines.
- * @returns Each block's pin, or null for none, by its node ID.
+ * @param centre - For a star, the block in the middle of its group; without one, the block with the most lines.
+ * @returns The changed copy.
  */
-export function arrange(
+export function arrangeCatalog(
+  catalog: TopologyCatalog,
   map: Topology,
   groupBy: GroupBy,
   style: ArrangeStyle,
   centre: string | null,
-): Map<string, TopologyPoint | null> {
+): TopologyCatalog {
+  const fresh = forgetArrangement(catalog, groupBy);
+
   if (style === "automatic") {
-    return new Map(map.nodes.map((node) => [node.id, null]));
+    return fresh;
   }
 
-  const auto = layoutMap({ ...map, nodes: map.nodes.map((node) => ({ ...node, pinned: null })) }, groupBy);
-  const ordered = [...auto.nodes].sort((a, b) => a.level - b.level || a.slot - b.slot || a.y - b.y);
-  const places =
-    style === "waterfall" ? waterfall(ordered) : style === "grid" ? grid(ordered) : star(map, ordered, centre, groupBy);
+  const auto = arrange({ ...map, groupPlaces: [], blockPlaces: [] }, groupBy, { hostsAsFrames: true });
+  const byId = new Map(map.nodes.map((node) => [node.id, node]));
+  const blockPlaces: TopologyBlockPlace[] = [];
 
-  return new Map(
-    [...normalised(places, ordered)].map(([id, place]) => [id, { x: Math.round(place.x), y: Math.round(place.y) }]),
-  );
+  for (const group of auto.groups) {
+    const ordered: PlacedNode[] = group.members
+      .flatMap((id) => {
+        const block = auto.blocks.get(id);
+        const node = byId.get(id);
+
+        return block && node
+          ? [
+              {
+                node,
+                x: block.x,
+                y: block.y,
+                width: block.width,
+                height: block.height,
+                level: Math.round((block.x - group.x) / 220),
+                slot: Math.round((block.y - group.y) / 110),
+              },
+            ]
+          : [];
+      })
+      .sort((a, b) => a.level - b.level || a.slot - b.slot || a.y - b.y);
+
+    if (ordered.length === 0) {
+      continue;
+    }
+
+    const places =
+      style === "waterfall"
+        ? waterfall(ordered)
+        : style === "grid"
+          ? grid(ordered)
+          : star(map, ordered, ordered.some((one) => one.node.id === centre) ? centre : null, groupBy);
+
+    for (const [id, place] of normalised(places, ordered)) {
+      blockPlaces.push({ grouping: groupBy, id, group: group.id, x: Math.round(place.x), y: Math.round(place.y) });
+    }
+  }
+
+  return { ...fresh, blockPlaces: [...(fresh.blockPlaces ?? []), ...blockPlaces] };
 }
 
 /** Each column of the layout becomes a row, top to bottom, each row centred under the widest. */
@@ -168,10 +208,10 @@ function star(
   return places;
 }
 
-/** The places moved so the arrangement starts at the map's margin, under its column headings. */
+/** The places moved so they start inside their group, under its heading. */
 function normalised(places: Map<string, TopologyPoint>, ordered: PlacedNode[]): Map<string, TopologyPoint> {
   const left = Math.min(...ordered.map((one) => places.get(one.node.id)?.x ?? 0));
   const top = Math.min(...ordered.map((one) => places.get(one.node.id)?.y ?? 0));
 
-  return new Map([...places].map(([id, place]) => [id, { x: place.x - left + margin, y: place.y - top + firstTop }]));
+  return new Map([...places].map(([id, place]) => [id, { x: place.x - left + groupPad, y: place.y - top + groupHead }]));
 }

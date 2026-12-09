@@ -41,6 +41,10 @@ export const settingsAssistant: AssistantEntry<null> = {
     flow: [],
     terms: [
       { term: "System", meaning: "What is set where Veyra is installed, in deploy/.env; it needs a restart." },
+      {
+        term: "Map and city",
+        meaning: "The Topology section arranges both: move blocks and groups, resize and rename groups, then Save.",
+      },
       { term: "Review", meaning: "What a change does, shown before it is saved." },
     ],
     guide,

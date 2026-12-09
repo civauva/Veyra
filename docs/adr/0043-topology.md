@@ -2,7 +2,8 @@
 
 Date: 2026-11-30
 Status: Accepted; its Topology tab and editing by Editors superseded by [0046](0046-overview-tiles.md); its model shared
-with the city and opened to the Simple view by [0052](0052-one-model-for-map-and-city.md)
+with the city and opened to the Simple view by [0052](0052-one-model-for-map-and-city.md); its columns across groups superseded by
+[0073](0073-one-arrangement-for-map-and-city.md)
 
 ## Context
 

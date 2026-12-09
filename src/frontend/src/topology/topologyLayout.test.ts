@@ -54,39 +54,47 @@ describe("topologyLayout", () => {
   );
 
   it.each(["host", "system", "environment"] as const)(
-    "layoutMap_%s_EveryBlockPinnedCloseTogether_IsAsLargeAsTheBlocksNotTheLayoutTheyLeft",
+    "layoutMap_%s_EveryGroupPlacedInARowAtTheTop_IsAsLargeAsTheGroupsNotTheLayoutTheyLeft",
     (groupBy) => {
-      // Every block pinned in a row near the top, as someone tidies the map by hand.
-      const pinned = {
-        ...shopTopology,
-        nodes: shopTopology.nodes.map((node, index) => ({ ...node, pinned: { x: 40 + index * 150, y: 90 } })),
-      };
-      const layout = layoutMap(pinned, groupBy);
+      // Every group placed side by side along the top, as someone tidies the map by hand.
+      const groups = layoutMap(shopTopology, groupBy).arrangement.groups;
+      let x = 24;
+      const groupPlaces = groups.map((group) => {
+        const place = {
+          grouping: groupBy,
+          id: group.id,
+          x,
+          y: 24,
+          width: group.width,
+          height: group.height,
+          label: null,
+        };
+        x += group.width + 40;
+
+        return place;
+      });
+      const layout = layoutMap({ ...shopTopology, groupPlaces }, groupBy);
       const lowest = Math.max(
         ...layout.nodes.map((one) => one.y + one.height),
         ...layout.frames.map((one) => one.y + one.height),
       );
 
-      // The map ends below its lowest block or frame, so Fit fits the blocks, not the empty room under them (VEY-169).
+      // The map ends below its lowest block or frame, so Fit fits the groups, not the empty room under them (VEY-169).
       expect(layout.height).toBeLessThanOrEqual(lowest + 24);
-      expect(lowest).toBeLessThan(260);
+      expect(lowest).toBe(24 + Math.max(...groups.map((group) => group.height)));
     },
   );
 
-  it("layoutMap_ByHost_FrameStretchedOverPinnedBlocks_IsDrawnUnderTheFramesInsideIt", () => {
-    // Two outside blocks pinned at opposite corners, as Arrange → Star leaves them: the outside frame stretches over
-    // the whole map, and the host frames end up inside it (VEY-212).
-    const far = { ...shopNodes.stripe, id: "external::far.example", name: "far.example" };
-    const pinned = {
+  it("layoutMap_ByHost_GroupPlacedOverAnother_IsDrawnUnderTheSmallerFrameInsideIt", () => {
+    // The outside group stretched over the whole map, and a host's group placed inside it (VEY-212, VEY-224).
+    const placed = {
       ...shopTopology,
-      nodes: [
-        ...shopTopology.nodes.map((node) =>
-          node.id === shopNodes.stripe.id ? { ...node, pinned: { x: 0, y: 40 } } : node,
-        ),
-        { ...far, pinned: { x: 2400, y: 1600 } },
+      groupPlaces: [
+        { grouping: "host" as const, id: "outside", x: 0, y: 0, width: 2400, height: 1600, label: null },
+        { grouping: "host" as const, id: "host:app-01", x: 600, y: 400, width: 200, height: 240, label: null },
       ],
     };
-    const frames = layoutMap(pinned, "host").frames;
+    const frames = layoutMap(placed, "host").frames;
     const inside = (inner: (typeof frames)[number], outer: (typeof frames)[number]) =>
       inner !== outer &&
       inner.x >= outer.x &&
@@ -159,42 +167,59 @@ describe("topologyLayout", () => {
     expect(ex - c2x).toBeGreaterThanOrEqual(23);
   });
 
-  it("layoutMap_ByHost_ColumnsFromTheServerAndFramesPerHost", () => {
+  it("layoutMap_ByHost_OneFramePerHost_AndTheHostsOwnBlockIsTheFrame", () => {
     const layout = layoutMap(shopTopology, "host");
-    const levelOf = (id: string) => layout.nodes.find((placed) => placed.node.id === id)?.level;
 
-    expect(levelOf(shopNodes.shopWeb.id)).toBe(0);
-    expect(levelOf(shopNodes.orders.id)).toBe(1);
-    expect(levelOf(shopNodes.payments.id)).toBe(2);
-    expect(levelOf(shopNodes.ordersDb.id)).toBe(3);
-    expect(levelOf(shopNodes.app01.id)).toBeUndefined();
+    expect(layout.nodes.some((placed) => placed.node.id === shopNodes.app01.id)).toBe(false);
     expect(layout.frames.map((frame) => frame.label)).toEqual(
       expect.arrayContaining(["app-01", "app-02", "pg-01", "sql-01", "outside"]),
     );
-    expect(layout.frames.find((frame) => frame.label === "app-01")?.hostId).toBe(shopNodes.app01.id);
+    expect(layout.frames.find((frame) => frame.label === "app-01")).toMatchObject({
+      group: "host:app-01",
+      kind: "host",
+      hostId: shopNodes.app01.id,
+    });
     expect(layout.edges.some((placed) => placed.edge.kind === "runs-on")).toBe(false);
   });
 
-  it("layoutMap_ByHost_KeepsAHostsBlocksTogether", () => {
+  it("layoutMap_ByHost_KeepsAHostsBlocksTogetherInsideItsFrame", () => {
     const layout = layoutMap(shopTopology, "host");
-    const data = layout.nodes.filter((placed) => placed.level === 3).map((placed) => placed.node.name);
+    const frameOf = (id: string) => {
+      const placed = layout.nodes.find((one) => one.node.id === id);
 
-    // The agent runs on sql-01 with orders-db, so it sits right under it.
-    expect(data).toEqual(["catalog-db", "api.stripe.com", "order-events", "orders-db", "agent-sql-01"]);
+      return layout.frames.find(
+        (frame) =>
+          !!placed &&
+          placed.x >= frame.x &&
+          placed.y >= frame.y &&
+          placed.x + placed.width <= frame.x + frame.width &&
+          placed.y + placed.height <= frame.y + frame.height,
+      )?.label;
+    };
+
+    // The agent runs on sql-01 with orders-db, so both are drawn in sql-01's frame.
+    expect(frameOf(shopNodes.ordersDb.id)).toBe("sql-01");
+    expect(frameOf(shopNodes.agent.id)).toBe("sql-01");
+    expect(frameOf(shopNodes.orders.id)).toBe("app-01");
+    expect(frameOf(shopNodes.stripe.id)).toBe("outside");
   });
 
-  it("layoutMap_BySystem_BlocksWithNoLineTakeFreeCellsInsteadOfStacking", () => {
-    // By system a host's runs-on lines are not drawn, so the hosts need not stack under the agent in the last column,
-    // which made the map tall (VEY-138).
-    const layout = layoutMap(shopTopology, "system");
-    const at = (id: string) => layout.nodes.find((placed) => placed.node.id === id);
+  it("layoutMap_BySystem_GroupsNobodyPlacedSitSideBySideInRows", () => {
+    // Groups go in rows across the map rather than one under another, which would make the map tall (VEY-138).
+    const frames = layoutMap(shopTopology, "system").frames;
+    const overlapping = frames.filter((one, index) =>
+      frames.some(
+        (other, at) =>
+          at !== index &&
+          one.x < other.x + other.width &&
+          other.x < one.x + one.width &&
+          one.y < other.y + other.height &&
+          other.y < one.y + one.height,
+      ),
+    );
 
-    // The agent reads orders-db, so it keeps its column; the hosts sit beside it in the same row.
-    expect(at(shopNodes.agent.id)?.level).toBe(3);
-    expect(at(shopNodes.app01.id)?.y).toBe(at(shopNodes.agent.id)?.y);
-    expect(at(shopNodes.sql01.id)?.y).toBe(at(shopNodes.agent.id)?.y);
-    expect(at(shopNodes.app01.id)?.level).not.toBe(3);
-    expect(at(shopNodes.sql01.id)?.level).not.toBe(3);
+    expect(overlapping.map((one) => one.label)).toEqual([]);
+    expect(new Set(frames.map((frame) => frame.y)).size).toBeLessThan(frames.length);
   });
 
   it("layoutMap_BySystem_NoTwoBlocksShareACell", () => {

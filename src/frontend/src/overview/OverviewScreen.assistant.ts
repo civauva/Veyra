@@ -278,6 +278,11 @@ export const overviewAssistant: ReadingEntry<OverviewPage> = {
     flow: ["Your services, hosts, and databases", "OpenTelemetry", "Veyra, as it arrives"],
     terms: [
       {
+        term: "Map and city",
+        meaning:
+          "Two drawings of one arrangement: a group stands in the same place in both. Editors move blocks and groups, resize and rename groups, by dragging or with the arrow keys, and Save.",
+      },
+      {
         term: "Silent",
         meaning: "Sent nothing lately. A stopped service or machine, or one whose agent or exporter stopped.",
       },

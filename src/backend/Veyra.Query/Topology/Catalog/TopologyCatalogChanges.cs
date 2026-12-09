@@ -40,6 +40,15 @@ internal static class TopologyCatalogChanges
             + before.Nodes.Count(node => after.Nodes.All(other => other.Id != node.Id));
         Count(parts, changedBlocks, "block", "changed");
 
+        // The arrangement (VEY-224): said once, as moving a group moves many places at a time.
+        var placesBefore = (before.GroupPlaces ?? []).Cast<object>().Concat(before.BlockPlaces ?? []).ToHashSet();
+        var placesAfter = (after.GroupPlaces ?? []).Cast<object>().Concat(after.BlockPlaces ?? []).ToHashSet();
+
+        if (!placesBefore.SetEquals(placesAfter))
+        {
+            parts.Add("rearranged the map and the city");
+        }
+
         if (parts.Count == 0)
         {
             return "Saved the topology catalog unchanged.";

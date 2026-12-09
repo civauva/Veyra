@@ -24,6 +24,50 @@ public class TopologyCatalogRulesTests
                 "Fallback"),
         ]);
 
+    private static readonly TopologyCatalog _placed = _good with
+    {
+        GroupPlaces =
+        [
+            new TopologyGroupPlace("system", "sys-1", 24, 24, 480, 260, null),
+            new TopologyGroupPlace("environment", "environment:production", 24, 24, 480, 260, "Live"),
+        ],
+        BlockPlaces = [new TopologyBlockPlace("system", "service:production:orders-api", "sys-1", 20, 48)],
+    };
+
+    [Fact]
+    public void Problem_PlacedGroupsAndBlocks_IsNone()
+    {
+        Assert.Null(TopologyCatalogRules.Problem(_placed));
+    }
+
+    [Theory]
+    [InlineData("unknown grouping")]
+    [InlineData("group place not a number")]
+    [InlineData("group smaller than a group may be")]
+    [InlineData("group placed twice")]
+    [InlineData("long label")]
+    [InlineData("block place bad id")]
+    [InlineData("block placed twice")]
+    [InlineData("block place not a number")]
+    public void Problem_BadPlaces_SaysWhy(string bad)
+    {
+        var group = _placed.GroupPlaces![0];
+        var block = _placed.BlockPlaces![0];
+        var catalog = bad switch
+        {
+            "unknown grouping" => _placed with { GroupPlaces = [group with { Grouping = "team" }] },
+            "group place not a number" => _placed with { GroupPlaces = [group with { X = double.PositiveInfinity }] },
+            "group smaller than a group may be" => _placed with { GroupPlaces = [group with { Width = 40 }] },
+            "group placed twice" => _placed with { GroupPlaces = [group, group with { X = 900 }] },
+            "long label" => _placed with { GroupPlaces = [group with { Label = new string('x', 101) }] },
+            "block place bad id" => _placed with { BlockPlaces = [block with { Id = "orders-api" }] },
+            "block placed twice" => _placed with { BlockPlaces = [block, block with { X = 300 }] },
+            _ => _placed with { BlockPlaces = [block with { Y = double.NaN }] },
+        };
+
+        Assert.NotNull(TopologyCatalogRules.Problem(catalog));
+    }
+
     [Fact]
     public void Problem_GoodCatalog_IsNone()
     {

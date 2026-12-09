@@ -109,7 +109,49 @@ internal sealed class TopologyCatalogStore(NpgsqlDataSource dataSource, TimeProv
             }
         }
 
-        return new TopologyCatalog(systems, nodes, edges, version, savedBy, savedAt);
+        var groupPlaces = new List<TopologyGroupPlace>();
+        var blockPlaces = new List<TopologyBlockPlace>();
+
+        await using (var command = new NpgsqlCommand(
+            """
+            SELECT grouping, group_id, x, y, width, height, label
+            FROM query.topology_group_place ORDER BY grouping, group_id
+            """,
+            connection,
+            transaction))
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
+        {
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                groupPlaces.Add(new TopologyGroupPlace(
+                    reader.GetString(0),
+                    reader.GetString(1),
+                    reader.GetDouble(2),
+                    reader.GetDouble(3),
+                    reader.GetDouble(4),
+                    reader.GetDouble(5),
+                    Optional(reader, 6)));
+            }
+        }
+
+        await using (var command = new NpgsqlCommand(
+            "SELECT grouping, node_id, group_id, x, y FROM query.topology_block_place ORDER BY grouping, node_id",
+            connection,
+            transaction))
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
+        {
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                blockPlaces.Add(new TopologyBlockPlace(
+                    reader.GetString(0),
+                    reader.GetString(1),
+                    reader.GetString(2),
+                    reader.GetDouble(3),
+                    reader.GetDouble(4)));
+            }
+        }
+
+        return new TopologyCatalog(systems, nodes, edges, version, savedBy, savedAt, groupPlaces, blockPlaces);
     }
 
     /// <summary>
@@ -166,6 +208,8 @@ internal sealed class TopologyCatalogStore(NpgsqlDataSource dataSource, TimeProv
 
         await using var batch = new NpgsqlBatch(connection, transaction);
 
+        batch.BatchCommands.Add(new NpgsqlBatchCommand("DELETE FROM query.topology_block_place"));
+        batch.BatchCommands.Add(new NpgsqlBatchCommand("DELETE FROM query.topology_group_place"));
         batch.BatchCommands.Add(new NpgsqlBatchCommand("DELETE FROM query.topology_edge"));
         batch.BatchCommands.Add(new NpgsqlBatchCommand("DELETE FROM query.topology_node"));
         batch.BatchCommands.Add(new NpgsqlBatchCommand("DELETE FROM query.topology_system"));
@@ -214,6 +258,38 @@ internal sealed class TopologyCatalogStore(NpgsqlDataSource dataSource, TimeProv
                 edge.Kind,
                 edge.Criticality,
                 string.IsNullOrWhiteSpace(edge.Note) ? null : edge.Note.Trim(),
+                now));
+        }
+
+        foreach (var group in catalog.GroupPlaces ?? [])
+        {
+            batch.BatchCommands.Add(Command(
+                """
+                INSERT INTO query.topology_group_place (grouping, group_id, x, y, width, height, label, updated_at)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                """,
+                group.Grouping,
+                group.Id,
+                group.X,
+                group.Y,
+                group.Width,
+                group.Height,
+                string.IsNullOrWhiteSpace(group.Label) ? null : group.Label.Trim(),
+                now));
+        }
+
+        foreach (var block in catalog.BlockPlaces ?? [])
+        {
+            batch.BatchCommands.Add(Command(
+                """
+                INSERT INTO query.topology_block_place (grouping, node_id, group_id, x, y, updated_at)
+                VALUES ($1, $2, $3, $4, $5, $6)
+                """,
+                block.Grouping,
+                block.Id,
+                block.Group,
+                block.X,
+                block.Y,
                 now));
         }
 

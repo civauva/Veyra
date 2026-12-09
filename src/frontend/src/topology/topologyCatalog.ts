@@ -529,6 +529,8 @@ export function applyCatalog(map: Topology, catalog: TopologyCatalog): Topology 
     nodes,
     edges,
     groups,
+    groupPlaces: catalog.groupPlaces ?? [],
+    blockPlaces: catalog.blockPlaces ?? [],
     hidden: all
       .filter((node) => hiddenIds.has(node.id) && !joinedTo.has(node.id))
       .map((node) => ({ id: node.id, name: node.name, label: node.label })),
