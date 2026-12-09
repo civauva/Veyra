@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 import { shopNodes, shopTopology } from "./testTopology";
-import { edgeLabel, fitName, formatMs, formatRate, formatShare, nodeFigures, shareTone } from "./topologyFormat";
+import {
+  edgeLabel,
+  fitName,
+  formatMs,
+  formatRate,
+  formatShare,
+  nodeFigures,
+  nodeSentence,
+  quietFor,
+  shareTone,
+} from "./topologyFormat";
 
 describe("topologyFormat", () => {
   it("formatRate_Sizes_ReadShort", () => {
@@ -58,5 +68,31 @@ describe("topologyFormat", () => {
   it("fitName_LongName_IsCutWithAnEllipsis", () => {
     expect(fitName("orders-api", 100, 12.5)).toBe("orders-api");
     expect(fitName("a-very-long-service-name-indeed", 100, 12.5)).toMatch(/…$/);
+  });
+});
+
+describe("quiet blocks (ADR 0074)", () => {
+  const to = "2026-12-09T10:00:00Z";
+  const quiet = (lastSeen: string) => ({
+    ...shopNodes.orders,
+    state: "quiet" as const,
+    quiet: true,
+    lastSeen,
+    callsPerSecond: null,
+    errorRatio: null,
+    p95Ms: null,
+    alerts: 0,
+  });
+
+  it("says how long a block has been quiet, in minutes, hours, or days", () => {
+    expect(quietFor(quiet("2026-12-09T09:20:00Z"), to)).toBe("quiet 40 min");
+    expect(quietFor(quiet("2026-12-09T07:00:00Z"), to)).toBe("quiet 3 h");
+    expect(quietFor(quiet("2026-12-07T09:00:00Z"), to)).toBe("quiet 2 days");
+    expect(quietFor(quiet("2026-12-08T09:00:00Z"), to)).toBe("quiet 1 day");
+  });
+
+  it("puts it under the block's name, and in its sentence", () => {
+    expect(nodeFigures(quiet("2026-12-09T07:00:00Z"), 0, to)).toEqual({ text: "quiet 3 h", tone: "ok" });
+    expect(nodeSentence(quiet("2026-12-09T07:00:00Z"))).toBe("orders-api, Service, quiet: no calls in this window");
   });
 });

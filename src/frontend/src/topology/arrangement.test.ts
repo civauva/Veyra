@@ -173,3 +173,104 @@ describe("rearrange", () => {
     expect(forgotten.blockPlaces?.length).toBeGreaterThan(0);
   });
 });
+
+describe("arrange by the map's layout (ADR 0074)", () => {
+  const fresh = { ...shopNodes.orders, id: "service:production:inventory-api", name: "inventory-api" };
+  const quiet = {
+    ...shopNodes.orders,
+    id: "service:production:legacy",
+    name: "legacy",
+    state: "quiet" as const,
+    quiet: true,
+  };
+
+  /** The shop with every block placed by system, as choosing a fixed layout leaves it, and the given layout. */
+  function placed(layout: "open" | "fixed" | "fixed-new", ...more: Topology["nodes"]): Topology {
+    const catalog = rearrange(shopCatalog, arrange(shopTopology, "system"), {});
+
+    return {
+      ...shopTopology,
+      nodes: [...shopTopology.nodes, ...more],
+      groupPlaces: catalog.groupPlaces,
+      blockPlaces: catalog.blockPlaces,
+      layout,
+    };
+  }
+
+  it("leaves a block nobody placed off a fixed map, and counts it", () => {
+    const arrangement = arrange(placed("fixed", fresh), "system");
+
+    expect(arrangement.blocks.has(fresh.id)).toBe(false);
+    expect(arrangement.leftOut.map((node) => node.id)).toEqual([fresh.id]);
+    expect(arrangement.fresh.size).toBe(0);
+  });
+
+  it("draws a block left off a fixed map when an Admin adds it", () => {
+    const arrangement = arrange(placed("fixed", fresh), "system", { include: new Set([fresh.id]) });
+
+    expect(arrangement.blocks.has(fresh.id)).toBe(true);
+    expect(arrangement.leftOut).toEqual([]);
+  });
+
+  it("draws every block of a fixed map nobody arranged yet", () => {
+    const arrangement = arrange({ ...shopTopology, nodes: [...shopTopology.nodes, fresh], layout: "fixed" }, "system");
+
+    expect(arrangement.blocks.has(fresh.id)).toBe(true);
+    expect(arrangement.leftOut).toEqual([]);
+  });
+
+  it("gives a new block a free place on a fixed map that allows new ones, marked new, and moves nothing else", () => {
+    const before = arrange(placed("fixed"), "system");
+    const arrangement = arrange(placed("fixed-new", fresh), "system");
+
+    expect(arrangement.blocks.has(fresh.id)).toBe(true);
+    expect([...arrangement.fresh]).toEqual([fresh.id]);
+
+    for (const [id, block] of before.blocks) {
+      expect(arrangement.blocks.get(id)).toMatchObject({ x: block.x, y: block.y });
+    }
+  });
+
+  it("marks a block first seen in the last day as new on an open map, and never a quiet one", () => {
+    const to = shopTopology.to;
+    const hourAgo = new Date(Date.parse(to) - 3_600_000).toISOString();
+    const weekAgo = new Date(Date.parse(to) - 7 * 86_400_000).toISOString();
+    const map: Topology = {
+      ...shopTopology,
+      nodes: [
+        ...shopTopology.nodes.map((node) => ({ ...node, firstSeen: weekAgo })),
+        { ...fresh, firstSeen: hourAgo },
+        { ...quiet, firstSeen: hourAgo },
+      ],
+    };
+
+    expect([...arrange(map, "system").fresh]).toEqual([fresh.id]);
+  });
+
+  it("keeps a quiet block with a place on a fixed map, and leaves off, uncounted, one without", () => {
+    const withPlace = { ...quiet, id: shopNodes.catalog.id, name: shopNodes.catalog.name };
+    const map = placed("fixed", quiet);
+    const arrangement = arrange(
+      { ...map, nodes: [...map.nodes.filter((node) => node.id !== withPlace.id), withPlace] },
+      "system",
+    );
+
+    expect(arrangement.blocks.has(withPlace.id)).toBe(true);
+    expect(arrangement.blocks.has(quiet.id)).toBe(false);
+    expect(arrangement.leftOut).toEqual([]);
+  });
+});
+
+describe("what counts as new after an upgrade (ADR 0074)", () => {
+  it("marks nothing new that was first seen in the day after the map began remembering blocks", () => {
+    const to = shopTopology.to;
+    const hourAgo = new Date(Date.parse(to) - 3_600_000).toISOString();
+    const map: Topology = {
+      ...shopTopology,
+      seenSince: new Date(Date.parse(to) - 2 * 3_600_000).toISOString(),
+      nodes: shopTopology.nodes.map((node) => ({ ...node, firstSeen: hourAgo })),
+    };
+
+    expect(arrange(map, "system").fresh.size).toBe(0);
+  });
+});

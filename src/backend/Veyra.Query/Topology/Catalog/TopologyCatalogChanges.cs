@@ -16,6 +16,13 @@ internal static class TopologyCatalogChanges
         ArgumentNullException.ThrowIfNull(after);
 
         var parts = new List<string>();
+
+        // The layout (ADR 0074): said first, as it changes how the whole map is drawn.
+        if (before.Layout != after.Layout)
+        {
+            var named = after.Layout == TopologyLayouts.FixedWithNew ? "fixed, new allowed" : after.Layout;
+            parts.Add($"set the map's layout to {named}");
+        }
         var old = before.Systems.ToDictionary(system => system.Id, StringComparer.Ordinal);
         var now = after.Systems.ToDictionary(system => system.Id, StringComparer.Ordinal);
 

@@ -88,6 +88,13 @@ export interface Arrangement {
   width: number;
   /** The bottom edge of everything, with the margin. */
   height: number;
+  /**
+   * The blocks drawn as new (ADR 0074): on a fixed map that allows new ones, those nobody placed; on an open map, those
+   * first seen in the day before the window's end. Never a quiet block.
+   */
+  fresh: Set<string>;
+  /** The blocks seen in the window but left off a fixed map, as nobody placed them (ADR 0074). */
+  leftOut: TopologyNode[];
 }
 
 /** What {@link arrange} is told besides the model. */
@@ -97,7 +104,12 @@ export interface ArrangeOptions {
    * The city keeps the host as a building in its own district.
    */
   hostsAsFrames?: boolean;
+  /** Blocks drawn on a fixed map though nobody placed them yet: those an Admin is adding (ADR 0074). */
+  include?: ReadonlySet<string>;
 }
+
+/** How long a block counts as new on an open map after it was first seen (ADR 0074). */
+export const newFor = 24 * 60 * 60 * 1000;
 
 /**
  * The size of a block's card: the size someone gave it (VEY-169), or the card's own.
@@ -287,15 +299,20 @@ function overlaps(a: Box, b: Box, room = 0): boolean {
  */
 export function arrange(map: Topology, groupBy: GroupBy, options: ArrangeOptions = {}): Arrangement {
   const framed = options.hostsAsFrames && groupBy === "host" ? new Set(framedHosts(map).values()) : new Set<string>();
-  const shown = map.nodes.filter((node) => !framed.has(node.id));
-  const byId = new Map(shown.map((node) => [node.id, node]));
-  const membership = groupsOfBlocks({ ...map, nodes: shown }, groupBy);
   const groupPlaces = new Map(
     (map.groupPlaces ?? []).filter((one) => one.grouping === groupBy).map((one) => [one.id, one]),
   );
   const blockPlaces = new Map(
     (map.blockPlaces ?? []).filter((one) => one.grouping === groupBy).map((one) => [one.id, one]),
   );
+  const { shown, fresh, leftOut } = byLayout(
+    map,
+    map.nodes.filter((node) => !framed.has(node.id)),
+    blockPlaces.size > 0 || groupPlaces.size > 0,
+    (id) => blockPlaces.has(id) || (options.include?.has(id) ?? false),
+  );
+  const byId = new Map(shown.map((node) => [node.id, node]));
+  const membership = groupsOfBlocks({ ...map, nodes: shown }, groupBy);
   const depths = serviceDepths(shown, map.edges);
   const serviceLevels = [...new Set(depths.values())].sort((a, b) => a - b);
   const levelOf = (node: TopologyNode): number =>
@@ -407,6 +424,56 @@ export function arrange(map: Topology, groupBy: GroupBy, options: ArrangeOptions
     blocks,
     width: Math.max(margin * 2 + card.width, ...groups.map((one) => one.x + one.width + margin)),
     height: Math.max(margin * 2 + card.height, ...groups.map((one) => one.y + one.height + margin)),
+    fresh,
+    leftOut,
+  };
+}
+
+/**
+ * What the map's layout draws (ADR 0074). Once a grouping is arranged, a fixed map draws only what has a place, and
+ * counts the blocks seen that have none; a fixed map that allows new ones draws them too, marked new. An open map draws
+ * everything and marks what was first seen in the day before the window's end. Quiet blocks are never new, and on a
+ * fixed map one without a place is left off without being counted.
+ *
+ * @param map - The model, with its layout.
+ * @param nodes - The blocks that may be drawn.
+ * @param arranged - Whether anyone arranged this grouping yet.
+ * @param hasPlace - Whether a block has a place, or is being added.
+ * @returns The blocks drawn, those drawn as new, and those left off.
+ */
+function byLayout(
+  map: Topology,
+  nodes: TopologyNode[],
+  arranged: boolean,
+  hasPlace: (id: string) => boolean,
+): { shown: TopologyNode[]; fresh: Set<string>; leftOut: TopologyNode[] } {
+  const layout = map.layout ?? "open";
+
+  if (layout === "open" || !arranged) {
+    // A block first seen in the day after the map began remembering was there before; it is not new.
+    const since = Math.max(Date.parse(map.to) - newFor, map.seenSince ? Date.parse(map.seenSince) + newFor : -Infinity);
+    const fresh =
+      layout === "open"
+        ? nodes.filter((node) => !node.quiet && node.firstSeen != null && Date.parse(node.firstSeen) > since)
+        : [];
+
+    return { shown: nodes, fresh: new Set(fresh.map((node) => node.id)), leftOut: [] };
+  }
+
+  const unplaced = nodes.filter((node) => !hasPlace(node.id));
+
+  if (layout === "fixed-new") {
+    return {
+      shown: nodes.filter((node) => hasPlace(node.id) || !node.quiet),
+      fresh: new Set(unplaced.filter((node) => !node.quiet).map((node) => node.id)),
+      leftOut: [],
+    };
+  }
+
+  return {
+    shown: nodes.filter((node) => hasPlace(node.id)),
+    fresh: new Set(),
+    leftOut: unplaced.filter((node) => !node.quiet),
   };
 }
 

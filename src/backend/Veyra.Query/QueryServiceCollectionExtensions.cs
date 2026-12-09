@@ -124,6 +124,7 @@ public static class QueryServiceCollectionExtensions
         // context is gathered here from the incident Alerting keeps; an alert's context too (ADR 0029).
         services.AddSingleton<BlockRelations>();
         services.AddSingleton<TopologyCatalogStore>();
+        services.AddSingleton<TopologySeenStore>();
 
         // The blocks of each system, for the teams that list systems (ADR 0047): Access resolves them on each request.
         services.AddSingleton<CatalogSystemBlocks>();
@@ -187,7 +188,8 @@ public static class QueryServiceCollectionExtensions
             provider.GetRequiredService<ICallerAccess>(),
             provider.GetRequiredService<IAuditWriter>(),
             provider.GetRequiredService<TimeProvider>(),
-            provider.GetRequiredService<ICallCounts>()));
+            provider.GetRequiredService<ICallCounts>(),
+            provider.GetRequiredService<TopologySeenStore>()));
         services.AddTransient(provider => new CityController(
             provider.GetRequiredService<TopologyReader>(),
             provider.GetRequiredService<CityLotStore>(),

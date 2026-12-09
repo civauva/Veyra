@@ -1186,7 +1186,14 @@ hosts the spans and metrics name, the database servers added on Settings, and th
   `system`, `criticality`, `pinned` (`x`, `y`), `size` (`width`, `height`, or `null` for the card's own size), and
   `declared` (only a declared edge names it). An uptime check shown
   on the map (ADR 0049) has `check`, its state (`up`, `down`, `waiting`, `paused`); a down check's `state` is
-  `critical`. `check` is `null` for every other block.
+  `critical`. `check` is `null` for every other block. `firstSeen` is when the block was first seen (ADR 0074).
+  A block seen before but not in the window is answered with `quiet` `true`, `state` `quiet`, `lastSeen`, no
+  figures and no edges: for 7 days after it was last seen, and while it has a place on a fixed map. Never a hidden
+  block, one outside the person's scope or environment, in Simple, or with `focus`. A read records its blocks as
+  seen at the window's end, so looking at a past range does not make a block seen now.
+- `layout`: how the map is laid out, from the catalog: `open`, `fixed`, or `fixed-new` (ADR 0074).
+- `seenSince`: since when the map remembers blocks, or `null` before any. A block first seen in the day after it
+  was there before Veyra remembered it, so the map does not mark it new.
 - `edges`: `from` depends on `to`, with `kind` (`calls`, `reads`, `writes`, `runs-on`, `feeds`, and `watches` from an
   uptime check to the service it watches, ADR 0051),
   `callsPerSecond` (`null` without calls), `errorRatio`, `p95Ms`, `health` (`ok`, `degraded` from 1 % errors,
@@ -1268,7 +1275,8 @@ and `savedAt`. `search` keeps only the rows that hold its words: systems by name
 ends and note, for Settings → Topology (ADR 0046). `groupPlaces` (`grouping`, `id`, `x`, `y`, `width`, `height`,
 `label`) and `blockPlaces` (`grouping`, `id`, `group`, `x`, `y`) are the arrangement both the map and the city draw,
 per grouping (`system`, `host`, `environment`), in map units; a block's place is measured from its group's corner
-and counts only while it is in that group (ADR 0073). `GET /api/v1/topology` and `GET /api/v1/city` answer the
+and counts only while it is in that group (ADR 0073). `layout` is `open` (the default), `fixed`, or `fixed-new`:
+what telemetry may change on the map and the city (ADR 0074); any other value is `400`. `GET /api/v1/topology` and `GET /api/v1/city` answer the
 places of the groups and blocks they show. `PUT` takes the same document, with the `version` it was read
 at, and replaces the saved one in one transaction, Admins only (ADR 0046), and answers it back. It answers `409`
 when the catalog was saved since that version, saying who saved it and when, so the map's edit mode and Settings

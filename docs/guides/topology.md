@@ -11,6 +11,9 @@ what telemetry cannot see by hand. See ADR 0043 for the design.
   - It comes in full, half, two thirds, large, and full tall.
   - **Expand**, or a click on the tile, grows it over the whole Overview with its controls, the selected block, and
     edit mode. **Close**, Escape, or Back returns to the board.
+  - Expanded, the map's frame fills the window under its header, with the map fitted and centred in it, never above
+    100%; on a large screen the side panel scrolls beside it. While the map is edited its zoom holds still, so cards
+    do not move as a group grows; leaving edit mode fits it again.
   - The tile is on the Advanced board. The map reads the same one model as the City look's city (ADR 0052), and serves
     the Simple view too, without Veyra's agents, declared blocks, or editing.
 - **Dependencies** on a block's own screen, in the Advanced view: two hops each way, and what breaks if it fails.
@@ -94,6 +97,31 @@ again.
   screen. The selection is in the address, so Back returns to it.
 - **Find a block** (or press `/`) marks the blocks whose names match, without hiding the others.
 
+## Layout: what telemetry may change
+
+The map is drawn from what arrives, so blocks come and go with traffic. **Layout** above the map says how much of
+that it takes, for everyone, and the city follows it
+([ADR 0074](../adr/0074-map-layout-modes.md)). Admins choose it; everyone else reads it.
+
+- **Fixed.** The map stays as arranged: telemetry never adds, moves, or removes a block, while health and figures
+  stay live. A block seen that has no place is not drawn; the note above the map counts it, and **Review** lists it.
+  Admins **Add to the map** a block from the list, where it would stand.
+- **Fixed, new allowed.** As arranged, and a block seen for the first time takes a free place in its group, marked
+  **New**, without moving the others. Its panel offers **Keep it here**, **Move it** (edit mode), and **Hide it**.
+- **Open** (the default). Drawn from what arrives. Every block keeps the place it was given, and a block first seen
+  in the last day is marked **New**. Veyra starts remembering blocks when it is upgraded, so for its first day
+  nothing is marked New. The note above the map says how many blocks are new and how many quiet, and
+  **Show on the map** marks them.
+
+Choosing a fixed layout places every group and block of every grouping where it stands, so the drawing you see is the
+one kept. Edit mode on a fixed map shows the blocks left off it too, so you can place them.
+
+A **quiet** block was seen before but had no calls in the range: it stays on its place, faded and dashed, with how
+long it has been quiet ("quiet 3 h") and no lines. An open map keeps it for 7 days after its last call; a fixed one as
+long as it has a place. Quiet blocks are not counted in the toolbar, and Simple and a focused map leave them out.
+
+Lines run straight across and down with rounded corners, and end with a short straight run under the arrowhead.
+
 ## Editing it
 
 Admins see **Edit** above the map (ADR 0046); everyone else reads it. Changes stay in a draft until you press
@@ -147,8 +175,8 @@ Admins see **Edit** above the map (ADR 0046); everyone else reads it. Changes st
   the name at the sender is better when you can: the connection string, or `server.address` in the instrumentation.
 - A declared dependency can be edited or deleted (Delete key); one seen in telemetry cannot, but its blocks can be
   hidden.
-- An arrow curves into the block it enters and ends with a short straight run under its head. When the room on an
-  edge's line is taken by another label or by a card, the edge's label moves along the line.
+- A line runs across and down with rounded corners and ends with a short straight run under its arrowhead. When the
+  room on an edge's line is taken by another label or by a card, the edge's label moves along the line.
 
 Editing works on a desktop or a tablet; on a phone the map can be read and focused, and says that editing needs a
 wider screen.

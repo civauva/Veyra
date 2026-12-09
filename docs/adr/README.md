@@ -53,7 +53,7 @@ supersedes the old one and update both status lines.
 | [0045](0045-data-flow.md) | Data flow: ingestion measured in memory per sender and queue; background work reports its runs | Accepted; its tab superseded by 0046 |
 | [0046](0046-overview-tiles.md) | Overview tiles: a board of sized tiles that people arrange, with the map and the data flow on it | Accepted; the map's and the flow's sizes superseded by 0048, heights added by 0050 |
 | [0047](0047-teams-and-access.md) | Teams and access: scope, areas, sensitive data per team; teams add up; View as | Accepted |
-| [0048](0048-map-and-flow-zoom.md) | The map and the data flow fitted to their box, with zoom, pan, and smaller tiles | Accepted; on phones amended by 0052 |
+| [0048](0048-map-and-flow-zoom.md) | The map and the data flow fitted to their box, with zoom, pan, and smaller tiles | Accepted; on phones amended by 0052; the expanded map's height superseded by 0075 |
 | [0049](0049-uptime-checks.md) | Uptime checks: Veyra checks targets itself, and watches Windows services through the agent | Accepted; what a check watches added by 0051 |
 | [0050](0050-overview-tile-heights.md) | Overview tile heights: a share of the visible page, per tile | Accepted |
 | [0051](0051-what-a-check-watches.md) | What a check watches: a service or a host, and one meaning for "service" | Accepted |
@@ -78,6 +78,8 @@ supersedes the old one and update both status lines.
 | [0071](0071-the-assistant-guides-through-the-page.md) | The Assistant guides through the page: a miniature, its parts, a walk, and one line on how it stands | Accepted |
 | [0072](0072-display-names-and-editing-a-thing.md) | Display names, and editing a thing from its page | Accepted |
 | [0073](0073-one-arrangement-for-map-and-city.md) | One arrangement for the map and the city: groups and blocks placed once, moved and resized in both | Accepted |
+| [0074](0074-map-layout-modes.md) | Map layouts: fixed, fixed with new blocks, and open with quiet blocks and what is new | Accepted |
+| [0075](0075-expanded-map-fills-the-window.md) | The expanded map fills the window, its zoom held while it is edited | Accepted |
 
 ## Template
 

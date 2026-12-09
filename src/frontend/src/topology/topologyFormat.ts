@@ -175,15 +175,50 @@ export function edgeSentence(edge: TopologyEdge, from: string, to: string): stri
 }
 
 /**
+ * How long a quiet block has gone without calls (ADR 0074), up to the window's end: "quiet 40 min", "quiet 3 h", or
+ * "quiet 2 days".
+ *
+ * @param node - The quiet block.
+ * @param to - The window's end.
+ * @returns The words, or "quiet" when it is not known when the block was last seen.
+ */
+export function quietFor(node: TopologyNode, to: string): string {
+  const minutes = node.lastSeen ? Math.max(1, Math.round((Date.parse(to) - Date.parse(node.lastSeen)) / 60_000)) : NaN;
+
+  if (Number.isNaN(minutes)) {
+    return "quiet";
+  }
+
+  if (minutes < 60) {
+    return `quiet ${minutes} min`;
+  }
+
+  const hours = Math.round(minutes / 60);
+
+  if (hours < 24) {
+    return `quiet ${hours} h`;
+  }
+
+  const days = Math.floor(hours / 24);
+
+  return `quiet ${days} ${days === 1 ? "day" : "days"}`;
+}
+
+/**
  * The line of figures under a block's name: p95 and errors for a service, calls per second for a database, what runs
- * on a host, what an agent reads, and "no telemetry" for a declared block.
+ * on a host, what an agent reads, "no telemetry" for a declared block, and how long a quiet one has gone without calls.
  *
  * @param node - The block.
  * @param related - How many blocks run on it, for a host, or how many it reads, for an agent.
+ * @param to - The window's end, for how long a quiet block has gone without calls.
  * @returns The words and how they read.
  */
-export function nodeFigures(node: TopologyNode, related = 0): { text: string; tone: FigureTone } {
+export function nodeFigures(node: TopologyNode, related = 0, to?: string): { text: string; tone: FigureTone } {
   const runsHere = related;
+
+  if (node.quiet) {
+    return { text: to ? quietFor(node, to) : "quiet", tone: "ok" };
+  }
 
   if (node.declared) {
     return { text: "no telemetry", tone: "ok" };
@@ -281,7 +316,8 @@ export function levelClass(severity: AlertSeverity): "critical" | "warning" | "a
  * @returns The words.
  */
 export function nodeSentence(node: TopologyNode): string {
-  const parts = [node.name, node.label, node.declared ? "no telemetry" : (alertWords(node) ?? "healthy")];
+  const health = node.quiet ? "quiet: no calls in this window" : (alertWords(node) ?? "healthy");
+  const parts = [node.name, node.label, node.declared ? "no telemetry" : health];
   const critical = criticalityWord(node.criticality);
 
   if (critical) {

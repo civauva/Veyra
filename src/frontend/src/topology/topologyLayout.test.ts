@@ -158,13 +158,15 @@ describe("topologyLayout", () => {
 
   it("routeEdges_LongEdgeDroppingFar_BendsOverMoreThanItsOldStub", () => {
     const layout = layoutMap(shopTopology, "host");
-    const lane = layout.edges.find((placed) => placed.lane !== undefined && /C/.test(placed.path));
+    const lane = layout.edges.find((placed) => placed.lane !== undefined);
+    // The line's corners (ADR 0074): the last one is where it turns to run into the block.
+    const corners = [...(lane?.path.matchAll(/Q(-?[\d.]+) /g) ?? [])].map((one) => Number(one[1]));
     const numbers = lane?.path.match(/-?\d+(\.\d+)?/g)?.map(Number) ?? [];
-    const [c2x = 0, , ex = 0] = numbers.slice(-6);
+    const ex = numbers[numbers.length - 2] ?? 0;
 
-    // The bend into the block starts well before it, not 26 units out.
+    // The drop into the block runs well before it, not 26 units out.
     expect(lane).toBeDefined();
-    expect(ex - c2x).toBeGreaterThanOrEqual(23);
+    expect(ex - (corners[corners.length - 1] ?? ex)).toBeGreaterThanOrEqual(23);
   });
 
   it("layoutMap_ByHost_OneFramePerHost_AndTheHostsOwnBlockIsTheFrame", () => {
@@ -277,5 +279,48 @@ describe("topologyLayout", () => {
     expect(layout.band).not.toBeNull();
     expect(shopWeb?.x).toBeGreaterThan(layout.band?.x ?? Infinity);
     expect((shopWeb?.y ?? 0) + (shopWeb?.height ?? 0)).toBeLessThan((layout.band?.y ?? 0) + (layout.band?.height ?? 0));
+  });
+});
+
+describe("lines at right angles (ADR 0074)", () => {
+  /** The straight parts of a path made of moves, lines, and rounded corners. */
+  function straights(path: string): { x1: number; y1: number; x2: number; y2: number }[] {
+    const parts = path.match(/[MLQ][^MLQ]*/g) ?? [];
+    const lines: { x1: number; y1: number; x2: number; y2: number }[] = [];
+    let x = 0;
+    let y = 0;
+
+    for (const part of parts) {
+      const numbers = part
+        .slice(1)
+        .trim()
+        .split(/[\s,]+/)
+        .map(Number);
+      const [nx, ny] = numbers.slice(-2) as [number, number];
+
+      if (part[0] === "L") {
+        lines.push({ x1: x, y1: y, x2: nx, y2: ny });
+      }
+
+      x = nx;
+      y = ny;
+    }
+
+    return lines;
+  }
+
+  it("draws every line of the map in straight runs across and down, joined by rounded corners", () => {
+    for (const groupBy of ["system", "host", "environment"] as const) {
+      for (const placed of layoutMap(shopTopology, groupBy).edges) {
+        expect(placed.path).not.toMatch(/C/);
+
+        for (const line of straights(placed.path)) {
+          const across = Math.abs(line.y1 - line.y2) < 0.01;
+          const down = Math.abs(line.x1 - line.x2) < 0.01;
+
+          expect(across || down, `${placed.edge.id}: ${placed.path}`).toBe(true);
+        }
+      }
+    }
   });
 });

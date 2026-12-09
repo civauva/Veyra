@@ -46,6 +46,12 @@ export interface ZoomCanvasProps {
    * city fitted would be too small to read (ADR 0052). Fit and the other buttons work as ever.
    */
   opensAt?: { x: number; y: number } | null;
+  /**
+   * Whether the canvas takes all the height its holder gives it, with the fitted content in the middle, instead of
+   * being no taller than the content: the expanded dependency map fills the window (VEY-226). The holder gives the
+   * height, as a flex column does.
+   */
+  fill?: boolean;
   /** The content, or a function that draws it at a zoom when `size` is given. */
   children: ReactNode | ((zoom: number) => ReactNode);
 }
@@ -97,6 +103,7 @@ export function ZoomCanvas({
   zoom: given,
   className,
   opensAt = null,
+  fill = false,
   children,
 }: ZoomCanvasProps) {
   const own = useZoom();
@@ -159,7 +166,8 @@ export function ZoomCanvas({
 
     const read = () => {
       // The resolved max-height, which --zc-max sets: a custom property itself would come back unresolved.
-      const most = Number.parseFloat(getComputedStyle(box).maxHeight);
+      // Filling, the room is the height the holder gives the box.
+      const most = fill ? box.clientHeight : Number.parseFloat(getComputedStyle(box).maxHeight);
 
       setRoom((before) => {
         const next = { width: box.clientWidth, limit: Number.isFinite(most) && most > 0 ? most : Infinity };
@@ -187,7 +195,7 @@ export function ZoomCanvas({
       observer?.disconnect();
       window.removeEventListener("resize", read);
     };
-  }, [plain]);
+  }, [plain, fill]);
 
   // Measured content: its own size, which its scaling does not change.
   useLayoutEffect(() => {
@@ -244,7 +252,12 @@ export function ZoomCanvas({
     return <div className={["zc", "plain", className].filter(Boolean).join(" ")}>{children as ReactNode}</div>;
   }
 
-  const height = opensAt && Number.isFinite(room.limit) ? room.limit : boxHeight(natural, fit, room.limit);
+  // Filling, the stylesheet sets the box's height; otherwise it is the fitted content's, up to the most allowed.
+  const height = fill
+    ? 0
+    : opensAt && Number.isFinite(room.limit)
+      ? room.limit
+      : boxHeight(natural, fit, room.limit);
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)) {
       return;
@@ -350,7 +363,7 @@ export function ZoomCanvas({
   };
 
   return (
-    <div className={["zc", className].filter(Boolean).join(" ")}>
+    <div className={["zc", fill ? "fill" : "", className].filter(Boolean).join(" ")}>
       <div
         ref={(element) => {
           view.current = element;

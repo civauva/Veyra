@@ -147,6 +147,23 @@ internal sealed class TopologyReader(
     }
 
     /// <summary>
+    /// Whether the person sees a block by its ID, <c>kind:environment:name</c>: its environment, and the block itself
+    /// when their teams name blocks (ADR 0047). A block without an environment is seen by those who see every one.
+    /// </summary>
+    /// <param name="scope">What the person sees.</param>
+    /// <param name="id">The block's ID.</param>
+    /// <returns><see langword="true"/> when they see it.</returns>
+    public static bool Sees(ReadScope scope, string id)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(id);
+
+        var environment = id.Split(':', 3) is [_, { Length: > 0 } named, _] ? named : null;
+
+        return scope.Sees(environment) && (scope.Blocks is null || scope.SeesBlock(id));
+    }
+
+    /// <summary>
     /// The hand-made parts that name only blocks of the person's environments (ADR 0047). A block's ID names its
     /// environment second, <c>kind:environment:name</c>.
     /// </summary>

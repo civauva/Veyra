@@ -102,6 +102,15 @@ public class TopologyCatalogRulesTests
     }
 
     [Theory]
+    [InlineData("open")]
+    [InlineData("fixed")]
+    [InlineData("fixed-new")]
+    public void Problem_KnownLayout_IsNone(string layout)
+    {
+        Assert.Null(TopologyCatalogRules.Problem(_good with { Layout = layout }));
+    }
+
+    [Theory]
     [InlineData("empty system name")]
     [InlineData("duplicate system name")]
     [InlineData("unknown system")]
@@ -118,6 +127,7 @@ public class TopologyCatalogRulesTests
     [InlineData("smaller than a card")]
     [InlineData("larger than a card may be")]
     [InlineData("size not a number")]
+    [InlineData("unknown layout")]
     public void Problem_BadCatalog_SaysWhy(string bad)
     {
         var catalog = bad switch
@@ -156,6 +166,7 @@ public class TopologyCatalogRulesTests
             {
                 Nodes = [_good.Nodes[0] with { Size = new TopologySize(double.NaN, 80) }],
             },
+            "unknown layout" => _good with { Layout = "frozen" },
             _ => _good with { Edges = [_good.Edges[0] with { Note = new string('x', 501) }] },
         };
 

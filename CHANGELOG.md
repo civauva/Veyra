@@ -8,6 +8,24 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+## [0.6.9] - 2026-12-09
+
+The map keeps to the layout you choose, fills the window when expanded, and marks what is new and what went quiet.
+
+### Added
+
+- **Map layouts.** Admins choose how much telemetry may change the map and the city: **Fixed** keeps it as
+  arranged and lists what arrives since; **Fixed, new allowed** gives a new block a free place, marked New, to keep,
+  move, or hide; **Open** marks what is new in the last day.
+- **Quiet blocks.** A block with no calls in the range stays on its place, faded, saying how long it has been quiet,
+  for 7 days on an open map. A note above the map counts what is new and what went quiet.
+
+### Changed
+
+- **The expanded dependency map fills the window.** Its frame reaches the bottom of the screen, with the map fitted
+  and centred in it, instead of ending where a wide map did. While the map is edited its zoom holds still.
+- **Lines at right angles.** The map's lines run across and down with rounded corners.
+
 ## [0.6.8] - 2026-12-09
 
 The map and the city share one arrangement, and everything in them can be moved.

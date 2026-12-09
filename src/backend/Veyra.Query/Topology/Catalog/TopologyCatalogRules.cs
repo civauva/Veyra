@@ -54,6 +54,11 @@ internal static class TopologyCatalogRules
             return "The topology holds at most 200 systems, 2,000 blocks, and 2,000 dependencies.";
         }
 
+        if (!TopologyLayouts.All.Contains(catalog.Layout, StringComparer.Ordinal))
+        {
+            return "The map's layout is fixed, fixed-new, or open.";
+        }
+
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var ids = new HashSet<string>(StringComparer.Ordinal);
 

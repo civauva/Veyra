@@ -280,7 +280,7 @@ export const overviewAssistant: ReadingEntry<OverviewPage> = {
       {
         term: "Map and city",
         meaning:
-          "Two drawings of one arrangement: a group stands in the same place in both. Editors move blocks and groups, resize and rename groups, by dragging or with the arrow keys, and Save.",
+          "Two drawings of one arrangement: a group stands in the same place in both. Editors move blocks and groups, resize and rename groups, by dragging or with the arrow keys, and Save. Its Layout says whether telemetry may change it: Fixed, Fixed with new blocks allowed (marked New), or Open, where a quiet block fades for 7 days.",
       },
       {
         term: "Silent",

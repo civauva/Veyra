@@ -55,6 +55,118 @@ public class TopologyEndpointTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Get_BlockSeenBefore_IsAnsweredQuiet_InALaterWindowWithoutIt()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        var spans = DateTimeOffset.UtcNow.AddMinutes(-2);
+        await factory.Services.GetRequiredService<ISpanWriter>().WriteAsync(
+        [
+            Span("a1", null, "shop-web", SpanKind.Server, spans),
+            Span("a2", "a1", "shop-web", SpanKind.Client, spans, ("server.address", "orders-api")),
+        ], CancellationToken.None);
+
+        var first = await admin.GetFromJsonAsync<JsonElement>("/api/v1/topology");
+        await Task.Delay(TimeSpan.FromMilliseconds(1100));
+        var from = Uri.EscapeDataString(DateTimeOffset.UtcNow.AddMilliseconds(-500).ToString("O"));
+        var later = await admin.GetFromJsonAsync<JsonElement>($"/api/v1/topology?from={from}");
+        var simple = await admin.GetFromJsonAsync<JsonElement>($"/api/v1/topology?from={from}&view=simple");
+
+        var seen = first.GetProperty("nodes").EnumerateArray()
+            .Single(node => node.GetProperty("id").GetString() == "service:production:shop-web");
+        Assert.False(seen.GetProperty("quiet").GetBoolean());
+        Assert.Equal(JsonValueKind.String, seen.GetProperty("firstSeen").ValueKind);
+        var quiet = later.GetProperty("nodes").EnumerateArray()
+            .Single(node => node.GetProperty("id").GetString() == "service:production:shop-web");
+        Assert.True(quiet.GetProperty("quiet").GetBoolean());
+        Assert.Equal("quiet", quiet.GetProperty("state").GetString());
+        Assert.Empty(later.GetProperty("edges").EnumerateArray());
+        Assert.Empty(simple.GetProperty("nodes").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task Get_PathRead_KeepsQuietBlocks_AndSaysSinceWhenBlocksAreRemembered()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        var spans = DateTimeOffset.UtcNow.AddMinutes(-2);
+        await factory.Services.GetRequiredService<ISpanWriter>().WriteAsync(
+        [
+            Span("a1", null, "shop-web", SpanKind.Server, spans),
+        ], CancellationToken.None);
+
+        var first = await admin.GetFromJsonAsync<JsonElement>("/api/v1/topology");
+        await Task.Delay(TimeSpan.FromMilliseconds(1100));
+        var from = Uri.EscapeDataString(DateTimeOffset.UtcNow.AddMilliseconds(-500).ToString("O"));
+        var path = Uri.EscapeDataString("service:production:orders-api");
+        var later = await admin.GetFromJsonAsync<JsonElement>($"/api/v1/topology?from={from}&path={path}");
+
+        // The map always reads with the way of its first alert, so a path read is the whole map (ADR 0074).
+        Assert.Contains(
+            later.GetProperty("nodes").EnumerateArray(),
+            node => node.GetProperty("id").GetString() == "service:production:shop-web"
+                && node.GetProperty("quiet").GetBoolean());
+        Assert.Equal(JsonValueKind.String, first.GetProperty("seenSince").ValueKind);
+    }
+
+    [Fact]
+    public async Task Get_PastWindow_RecordsTheSightingAtItsEnd_NotNow()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        var now = DateTimeOffset.UtcNow;
+        await factory.Services.GetRequiredService<ISpanWriter>().WriteAsync(
+        [
+            Span("a1", null, "shop-web", SpanKind.Server, now.AddMinutes(-20)),
+        ], CancellationToken.None);
+        var end = now.AddMinutes(-15);
+
+        await admin.GetFromJsonAsync<JsonElement>(
+            $"/api/v1/topology?from={Uri.EscapeDataString(now.AddMinutes(-30).ToString("O"))}"
+            + $"&to={Uri.EscapeDataString(end.ToString("O"))}");
+        var live = await admin.GetFromJsonAsync<JsonElement>(
+            $"/api/v1/topology?from={Uri.EscapeDataString(now.AddMinutes(-10).ToString("O"))}");
+
+        // Seen last week is not seen now: in a later window without it, the block is quiet, not gone.
+        var quiet = live.GetProperty("nodes").EnumerateArray()
+            .Single(node => node.GetProperty("id").GetString() == "service:production:shop-web");
+        Assert.True(quiet.GetProperty("quiet").GetBoolean());
+        Assert.True(quiet.GetProperty("lastSeen").GetDateTimeOffset() <= end);
+    }
+
+    [Fact]
+    public async Task SaveCatalog_Layout_IsKept_AndTheMapAnswersIt()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        var before = await admin.GetFromJsonAsync<JsonElement>("/api/v1/topology");
+
+        using var saved = await admin.PutAsJsonAsync(
+            "/api/v1/topology/catalog",
+            Catalog(0L, "fixed-new"));
+        using var bad = await admin.PutAsJsonAsync(
+            "/api/v1/topology/catalog",
+            Catalog(1L, "frozen"));
+        var after = await admin.GetFromJsonAsync<JsonElement>("/api/v1/topology");
+        var catalog = await admin.GetFromJsonAsync<JsonElement>("/api/v1/topology/catalog");
+
+        Assert.Equal("open", before.GetProperty("layout").GetString());
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+        Assert.Equal("fixed-new", after.GetProperty("layout").GetString());
+        Assert.Equal("fixed-new", catalog.GetProperty("layout").GetString());
+    }
+
+    private static object Catalog(long version, string layout) => new
+    {
+        version,
+        systems = Array.Empty<object>(),
+        nodes = Array.Empty<object>(),
+        edges = Array.Empty<object>(),
+        layout,
+    };
+
+    [Fact]
     public async Task Get_WindowTooLong_Returns400()
     {
         await using var factory = await VeyraApiFactory.CreateAsync(postgres);

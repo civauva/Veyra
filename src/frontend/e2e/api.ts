@@ -34,6 +34,7 @@ import type {
   Team,
   TeamRequest,
   ThingListItem,
+  Topology,
   TopologyCatalog,
   Trace,
 } from "../src/api/types";
@@ -1068,6 +1069,11 @@ export async function answerApi(
     builds?: { version: string; build: string }[];
     /** The things the person follows at the start (ADR 0065), with their titles; none when left out, as for a new person. */
     follows?: FollowedThing[];
+    /**
+     * Whether the map has a block first seen an hour ago and a quiet one (ADR 0074), and, once its layout is fixed, a
+     * block that arrives after it was fixed.
+     */
+    mapChanges?: boolean;
   } = {},
 ): Promise<Request[]> {
   const searches: Request[] = [];
@@ -1296,7 +1302,7 @@ export async function answerApi(
         // The shop of the approved map (VEY-125) with the catalog as saved; a focus answers the block's two hops each
         // way, as the server does.
         const focus = url.searchParams.get("focus");
-        const map = applyCatalog(shopSeen, topologyCatalog);
+        const map = applyCatalog(options.mapChanges ? changedShop(topologyCatalog) : shopSeen, topologyCatalog);
 
         return route.fulfill({ json: focus ? focusOf(map, focus) : map });
       }
@@ -2786,3 +2792,43 @@ const assistantRelated: AssistantRelated = {
   ],
   fixes: [],
 };
+
+/**
+ * The shop with what changed in it (ADR 0074): inventory-api first seen an hour before the window's end, legacy-api
+ * quiet for three hours, and search-api, first seen once the map was fixed.
+ *
+ * @param catalog - The catalog as saved, for whether the map is fixed.
+ * @returns The map as the server reads it, before the catalog is applied.
+ */
+function changedShop(catalog: TopologyCatalog): Topology {
+  const at = (hours: number) => new Date(Date.parse(shopSeen.to) - hours * 3_600_000).toISOString();
+  const base = shopSeen.nodes.find((node) => node.name === "orders-api") as Topology["nodes"][number];
+  const block = (name: string, more: Partial<Topology["nodes"][number]>) => ({
+    ...base,
+    id: `service:production:${name}`,
+    name,
+    href: `/services/${name}`,
+    alerts: 0,
+    state: "ok" as const,
+    ...more,
+  });
+  const fixed = catalog.layout === "fixed" || catalog.layout === "fixed-new";
+
+  return {
+    ...shopSeen,
+    nodes: [
+      ...shopSeen.nodes.map((node) => ({ ...node, firstSeen: at(24 * 30) })),
+      block("inventory-api", { firstSeen: at(1), callsPerSecond: 4, errorRatio: 0, p95Ms: 60 }),
+      block("legacy-api", {
+        firstSeen: at(24 * 10),
+        lastSeen: at(4),
+        quiet: true,
+        state: "quiet",
+        callsPerSecond: null,
+        errorRatio: null,
+        p95Ms: null,
+      }),
+      ...(fixed ? [block("search-api", { firstSeen: at(0.5), callsPerSecond: 2, errorRatio: 0, p95Ms: 30 })] : []),
+    ],
+  };
+}

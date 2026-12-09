@@ -29,6 +29,13 @@ namespace Veyra.Query.Topology;
 /// The names of the blocks someone said are the same as this one (ADR 0055), whose calls it shows; empty for none.
 /// </param>
 /// <param name="Size">The size someone gave its card (VEY-169), or <see langword="null"/> for the card's own size.</param>
+/// <param name="FirstSeen">
+/// When it was first seen (ADR 0074), or <see langword="null"/> when not yet remembered.
+/// </param>
+/// <param name="Quiet">
+/// Whether it was seen before but not in the window (ADR 0074): drawn faded, with no figures and no lines.
+/// </param>
+/// <param name="LastSeen">When a quiet block was last seen; <see langword="null"/> for one seen in the window.</param>
 public sealed record TopologyNodeResponse(
     string Id,
     string Kind,
@@ -50,4 +57,7 @@ public sealed record TopologyNodeResponse(
     bool Declared = false,
     string? Check = null,
     IReadOnlyList<string>? StandsFor = null,
-    Catalog.TopologySize? Size = null);
+    Catalog.TopologySize? Size = null,
+    DateTimeOffset? FirstSeen = null,
+    bool Quiet = false,
+    DateTimeOffset? LastSeen = null);

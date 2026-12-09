@@ -144,6 +144,22 @@ const icons = {
     </>
   ),
   close: <path d="M4 4l8 8M12 4l-8 8" />,
+  // The map's layouts (ADR 0074): a lock for fixed, a lock with a plus for fixed with new allowed, a pulse for open.
+  fixed: (
+    <>
+      <rect x="3.5" y="7" width="9" height="7" rx="1.5" />
+      <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" />
+    </>
+  ),
+  fixedNew: (
+    <>
+      <rect x="2.5" y="7" width="8" height="7" rx="1.5" />
+      <path d="M4.5 7V5a2.5 2.5 0 0 1 4.6-1.4M13 9v5M10.5 11.5h5" />
+    </>
+  ),
+  open: <path d="M2 8h3l2-4 2 8 2-4h3" />,
+  chevron: <path d="M4 6l4 4 4-4" />,
+  tick: <path d="M3 8.5l3 3 7-7" />,
   minus: <path d="M3 8h10" />,
   plus: <path d="M8 3v10M3 8h10" />,
   fit: <path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" />,
@@ -658,8 +674,11 @@ export function onActivate(event: KeyboardEvent, action: (event: KeyboardEvent) 
 export interface CardBadge {
   /** Its words, such as "↑ would break". */
   text: string;
-  /** Its tone: amber for a caller that breaks, blue for a possible cause, red for an alert or Critical, muted for Low. */
-  tone: "blast" | "cause" | "alert" | "low";
+  /**
+   * Its tone: amber for a caller that breaks, blue for a possible cause, red for an alert or Critical, muted for Low,
+   * and the accent for a block new on the map (ADR 0074).
+   */
+  tone: "blast" | "cause" | "alert" | "low" | "new";
 }
 
 /** Props for {@link NodeCard}. */
@@ -693,6 +712,8 @@ export interface NodeCardProps {
   onResizeStart?: (id: string, event: PointerEvent<SVGRectElement>) => void;
   /** Whether it is the new block the open dialog would add, which no edge named before. */
   fresh?: boolean;
+  /** Whether it is new on the map (ADR 0074): outlined in the accent and marked New. */
+  isNew?: boolean;
   /** The number of its worst open alert, as Needs you and the bell count them (ADR 0052), or null. */
   number?: { n: number; severity: AlertSeverity } | null;
   /**
@@ -725,6 +746,7 @@ export function NodeCard({
   dragging = false,
   onResizeStart,
   fresh = false,
+  isNew = false,
   number = null,
   onOpen,
   children,
@@ -737,6 +759,8 @@ export function NodeCard({
     tint ?? "",
     node.declared ? "declared" : "",
     fresh ? "fresh" : "",
+    node.quiet ? "quiet" : "",
+    isNew ? "new" : "",
     selected ? "selected" : "",
     found ? "found" : "",
     dim ? "dim" : "",
@@ -749,9 +773,11 @@ export function NodeCard({
   const critical = criticalityWord(node.criticality);
   const shownBadge: CardBadge | null =
     badge ??
-    (critical && node.criticality !== "normal"
-      ? { text: critical, tone: node.criticality === "critical" ? "alert" : "low" }
-      : null);
+    (isNew
+      ? { text: "New", tone: "new" }
+      : critical && node.criticality !== "normal"
+        ? { text: critical, tone: node.criticality === "critical" ? "alert" : "low" }
+        : null);
   const badgeWidth = shownBadge ? Math.round(textWidth(shownBadge.text, 10.5) + 16) : 0;
   const kind = fresh ? "Declared · new" : node.declared ? "Declared" : node.label;
 
@@ -775,10 +801,12 @@ export function NodeCard({
       <text className="topo-kind" x={x + 28} y={y + 19.5}>
         {fitName(kind, width - 54, 10.5)}
       </text>
-      {!node.declared && node.state !== "ok" && (
+      {!node.declared && !node.quiet && node.state !== "ok" && (
         <circle className={`topo-halo ${node.state}`} cx={x + width - 13} cy={y + 15} r={7.5} />
       )}
-      {!node.declared && <circle className={`topo-dot ${node.state}`} cx={x + width - 13} cy={y + 15} r={4} />}
+      {!node.declared && !node.quiet && (
+        <circle className={`topo-dot ${node.state}`} cx={x + width - 13} cy={y + 15} r={4} />
+      )}
       <text className="topo-name" x={x + 10} y={y + 38}>
         {fitName(shownName, width - 20, 12.5)}
       </text>

@@ -441,6 +441,7 @@ test.describe("Topology (VEY-125)", () => {
 
     // Its corner resizes it; Alt and an arrow do it from the keyboard.
     const frame = map.locator(".topo-frame-resize").first();
+    await frame.scrollIntoViewIfNeeded();
     const corner = (await frame.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
     await page.mouse.move(corner.x + corner.width / 2, corner.y + corner.height / 2);
     await page.mouse.down();
@@ -469,5 +470,27 @@ test.describe("Topology (VEY-125)", () => {
 
     expect(place).toBeDefined();
     expect(place?.width ?? 0).toBeGreaterThan(160);
+  });
+  test("fills the window with the expanded map, however wide the drawing is", async ({ page }, testInfo) => {
+    await answerApi(page, { look: "console" });
+    await page.goto("/?expand=topology");
+
+    const map = page.getByRole("region", { name: "Topology map" });
+    const view = map.getByRole("group", { name: "Dependency map canvas" });
+    await expect(view).toBeVisible();
+    const window = page.viewportSize() ?? { width: 0, height: 0 };
+
+    // The frame reaches the bottom of the window, with only its legend and the page's margin under the canvas; a wide
+    // map is centred in it instead of leaving the bottom of the screen empty.
+    await expect
+      .poll(async () => {
+        const frame = await map.locator(".topo-canvas").boundingBox();
+
+        return frame ? window.height - (frame.y + frame.height) : Infinity;
+      })
+      .toBeLessThan(40);
+    await page.screenshot({ path: testInfo.outputPath("topology-full.png"), animations: "disabled" });
+    const canvas = (await view.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
+    expect(canvas.height).toBeGreaterThan(window.height * (onDesktop(testInfo) ? 0.5 : 0.3));
   });
 });

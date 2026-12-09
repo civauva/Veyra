@@ -86,6 +86,8 @@ Do not re-open these without a new ADR (see section 7).
 | Assistant guide | A miniature of the page, its parts, a walk; one line on how it stands; parts by one attribute | `docs/adr/0071` |
 | Display names | A label per thing, never a rename; Admins edit a thing's definitions in a sheet on its page | `docs/adr/0072` |
 | Map and city arrangement | One arrangement per grouping: group boxes and block places, moved and resized in both | `docs/adr/0073` |
+| Map layouts | Fixed, fixed with new blocks, or open; quiet blocks fade for 7 days; what is new is marked | `docs/adr/0074` |
+| Expanded map | The expanded map fills the window; its zoom holds while it is edited | `docs/adr/0075` |
 | Monitoring scope | Targets, supported versions, and retention | `docs/architecture/monitoring-scope.md` |
 | Tech stack | Libraries and tools beyond the ADRs | `docs/architecture/tech-stack.md` |
 

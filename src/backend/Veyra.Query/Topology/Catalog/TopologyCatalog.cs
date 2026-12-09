@@ -19,6 +19,10 @@ namespace Veyra.Query.Topology.Catalog;
 /// placed one, and the pictures then arrange them.
 /// </param>
 /// <param name="BlockPlaces">Where blocks stand inside their groups, per grouping (VEY-224).</param>
+/// <param name="Layout">
+/// How the map is laid out (ADR 0074): <c>open</c>, drawn from what arrives; <c>fixed</c>, as arranged and nothing
+/// added; or <c>fixed-new</c>, as arranged with new blocks taking a free place.
+/// </param>
 public sealed record TopologyCatalog(
     IReadOnlyList<TopologySystem> Systems,
     IReadOnlyList<TopologyNodeSetting> Nodes,
@@ -27,7 +31,8 @@ public sealed record TopologyCatalog(
     string? SavedBy = null,
     DateTimeOffset? SavedAt = null,
     IReadOnlyList<TopologyGroupPlace>? GroupPlaces = null,
-    IReadOnlyList<TopologyBlockPlace>? BlockPlaces = null)
+    IReadOnlyList<TopologyBlockPlace>? BlockPlaces = null,
+    string Layout = TopologyLayouts.Open)
 {
     /// <summary>An empty catalog, before anyone saved one.</summary>
     public static TopologyCatalog Empty { get; } = new([], [], []);

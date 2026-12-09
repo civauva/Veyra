@@ -38,6 +38,8 @@ public sealed class TopologyController : ControllerBase
 
     private readonly ICallCounts _calls;
 
+    private readonly TopologySeenStore _seen;
+
     /// <summary>Creates the controller. The Query module builds it, so its services can stay internal.</summary>
     /// <param name="reader">Reads the one model the map and the city share (ADR 0052).</param>
     /// <param name="catalog">What people set by hand.</param>
@@ -46,6 +48,7 @@ public sealed class TopologyController : ControllerBase
     /// <param name="audit">Where every save of the catalog is recorded (ADR 0041).</param>
     /// <param name="clock">The time of a save.</param>
     /// <param name="calls">The counted calls and sample calls a line of the map stands for (ADR 0069).</param>
+    /// <param name="seen">The blocks the map has seen, for quiet blocks (ADR 0074).</param>
     internal TopologyController(
         TopologyReader reader,
         TopologyCatalogStore catalog,
@@ -53,9 +56,11 @@ public sealed class TopologyController : ControllerBase
         ICallerAccess access,
         IAuditWriter audit,
         TimeProvider clock,
-        ICallCounts calls)
+        ICallCounts calls,
+        TopologySeenStore seen)
     {
         _calls = calls;
+        _seen = seen;
         _reader = reader;
         _catalog = catalog;
         _systems = systems;
@@ -87,16 +92,41 @@ public sealed class TopologyController : ControllerBase
         [FromQuery] string? view,
         CancellationToken cancellationToken)
     {
-        var model = await _reader.ReadAsync(
-            from,
-            to,
-            environment,
-            focus,
-            path,
-            _reader.IsSimple(view),
-            cancellationToken);
+        var simple = _reader.IsSimple(view);
+        var model = await _reader.ReadAsync(from, to, environment, focus, path, simple, cancellationToken);
 
-        return model is null ? Problem(title: TopologyReader.BadWindow, statusCode: 400) : Ok(model.Map);
+        if (model is null)
+        {
+            return Problem(title: TopologyReader.BadWindow, statusCode: 400);
+        }
+
+        // A focused read answers only part of the map: it neither records sightings nor shows quiet blocks.
+        if (focus is not null)
+        {
+            return Ok(model.Map);
+        }
+
+        // Remember what the map drew, and keep what was seen before but is quiet now (ADR 0074). A sighting is at the
+        // window's end, so looking at last week does not make a block seen now. Quiet blocks are history, which
+        // Simple leaves out; a path read is the whole map with a way drawn on it, so it keeps them.
+        var now = _clock.GetUtcNow();
+        var saved = await _catalog.GetAsync(cancellationToken);
+        var placed = (saved.BlockPlaces ?? []).Select(place => place.Id);
+        var seen = await _seen.KeepAsync(
+            model.Map.Nodes,
+            model.Map.To < now ? model.Map.To : now,
+            now,
+            placed,
+            cancellationToken);
+        var only = string.IsNullOrWhiteSpace(environment) ? null : environment.Trim();
+        var catalog = TopologyReader.Visible(saved, model.Scope);
+        bool Shows(string id) =>
+            !simple
+            && !model.Hidden.Contains(id)
+            && TopologyReader.Sees(model.Scope, id)
+            && (only is null || id.Split(':', 3) is [_, var named, _] && (named.Length == 0 || named == only));
+
+        return Ok(TopologyQuiet.Add(model.Map, seen.Blocks, catalog, Shows) with { SeenSince = seen.Since });
     }
 
     /// <summary>

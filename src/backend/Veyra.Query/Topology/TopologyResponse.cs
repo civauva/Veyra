@@ -19,6 +19,11 @@ namespace Veyra.Query.Topology;
 /// only those of the groups answered, and the blocks in no group or outside.
 /// </param>
 /// <param name="BlockPlaces">Where the blocks answered stand inside their groups, per grouping (VEY-224).</param>
+/// <param name="Layout">How the map is laid out: <c>open</c>, <c>fixed</c>, or <c>fixed-new</c> (ADR 0074).</param>
+/// <param name="SeenSince">
+/// Since when the map remembers blocks: the earliest first sighting, or null before any (ADR 0074). Blocks first seen
+/// in the day after it were there before Veyra remembered them, so the map does not mark them new.
+/// </param>
 public sealed record TopologyResponse(
     DateTimeOffset From,
     DateTimeOffset To,
@@ -31,4 +36,6 @@ public sealed record TopologyResponse(
     bool MayEdit = false,
     IReadOnlyList<string>? Path = null,
     IReadOnlyList<Catalog.TopologyGroupPlace>? GroupPlaces = null,
-    IReadOnlyList<Catalog.TopologyBlockPlace>? BlockPlaces = null);
+    IReadOnlyList<Catalog.TopologyBlockPlace>? BlockPlaces = null,
+    string Layout = Catalog.TopologyLayouts.Open,
+    DateTimeOffset? SeenSince = null);

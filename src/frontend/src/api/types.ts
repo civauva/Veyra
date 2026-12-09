@@ -6369,7 +6369,13 @@ export interface TopologySize {
 export type TopologyColumn = "entry" | "services" | "data";
 
 /** How a node of the topology map stands, from its worst open alert. */
-export type TopologyState = "ok" | "warning" | "critical";
+export type TopologyState = "ok" | "warning" | "critical" | "quiet";
+
+/**
+ * How the map is laid out (ADR 0074): `open`, drawn from what arrives; `fixed`, as arranged with nothing added; or
+ * `fixed-new`, as arranged with new blocks taking a free place.
+ */
+export type TopologyLayout = "open" | "fixed" | "fixed-new";
 
 /** One block on the topology map (ADR 0043). */
 export interface TopologyNode {
@@ -6415,6 +6421,12 @@ export interface TopologyNode {
   standsFor?: string[] | null;
   /** The size someone gave its card (VEY-169); null or left out for the card's own size. */
   size?: TopologySize | null;
+  /** When the map first saw it (ADR 0074); null or left out when not yet remembered. */
+  firstSeen?: string | null;
+  /** Whether it was seen before but not in the window (ADR 0074): drawn faded, with no figures or lines. */
+  quiet?: boolean;
+  /** When a quiet block was last seen. */
+  lastSeen?: string | null;
 }
 
 /**
@@ -6609,6 +6621,13 @@ export interface Topology {
   groupPlaces?: TopologyGroupPlace[];
   /** Where its blocks stand inside their groups, per grouping (VEY-224). */
   blockPlaces?: TopologyBlockPlace[];
+  /** How the map is laid out (ADR 0074); left out means `open`. */
+  layout?: TopologyLayout;
+  /**
+   * Since when the map remembers blocks (ADR 0074), or null before any. Blocks first seen in the day after it were there
+   * before Veyra remembered them, so they are not new.
+   */
+  seenSince?: string | null;
 }
 
 /**
@@ -6837,6 +6856,8 @@ export interface TopologyCatalog {
   groupPlaces?: TopologyGroupPlace[];
   /** Where blocks stand inside their groups, per grouping (VEY-224). */
   blockPlaces?: TopologyBlockPlace[];
+  /** How the map is laid out (ADR 0074), saved with the catalog; left out means `open`. */
+  layout?: TopologyLayout;
   /** When it was saved last, or null. */
   savedAt?: string | null;
 }

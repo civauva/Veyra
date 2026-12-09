@@ -9,7 +9,15 @@ import {
   type RefObject,
 } from "react";
 
-import type { Topology, TopologyDeclaredEdge, TopologyHiddenNode, TopologySize } from "../api/types";
+import { api, ApiError } from "../api/client";
+import type {
+  Topology,
+  TopologyCatalog,
+  TopologyDeclaredEdge,
+  TopologyHiddenNode,
+  TopologyLayout,
+  TopologySize,
+} from "../api/types";
 import { useShell } from "../app/shellContext";
 import { badgesOf, nodeOfAlert, type Badge } from "../city/iso";
 import { useIsAdmin } from "../session/useIsAdmin";
@@ -53,7 +61,10 @@ import {
   TopologyIcon,
   type CardBadge,
 } from "./TopologyParts";
+import { TopologyChanges } from "./TopologyChanges";
 import { TopologyGroupSide } from "./TopologyGroupSide";
+import { TopologyLayoutMenu } from "./TopologyLayoutMenu";
+import { placeBlocks, withLayout } from "./topologyLayoutMode";
 import { TopologySide } from "./TopologySide";
 import { FlowDetails } from "./TopologyDetails";
 import { useGroupBy } from "./useGroupBy";
@@ -244,6 +255,10 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
   const [box, setBox] = useState<BoxDrag | null>(null);
   const [resize, setResize] = useState<Resize | null>(null);
   const [preview, setPreview] = useState<TopologyDeclaredEdge | null>(null);
+  // The blocks the note above the map marks (ADR 0074), and a change of layout or place being saved.
+  const [marked, setMarked] = useState<string[]>([]);
+  const [placing, setPlacing] = useState(false);
+  const [placeError, setPlaceError] = useState<string | null>(null);
   // Counts the double clicks on a heading, so the side panel's name field takes the focus each time (VEY-224).
   const [renaming, setRenaming] = useState(0);
   const draft = edit.draft;
@@ -275,7 +290,11 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
       return data;
     }
 
-    const drawn = applyCatalog(data, adding ? addDependency(draft, adding, fresh?.node != null) : draft);
+    // Editing a fixed map shows the blocks left off it too, so an Admin can place them (ADR 0074).
+    const drawn = {
+      ...applyCatalog(data, adding ? addDependency(draft, adding, fresh?.node != null) : draft),
+      layout: data.layout === "fixed" ? ("fixed-new" as const) : data.layout,
+    };
     // While a drag goes on, the map draws the arrangement as it would be let go (VEY-224).
     const moving = dragChange(drag, resize);
     const placed = moving ? rearrange(draft, arrange(drawn, groupBy, { hostsAsFrames: true }), moving) : null;
@@ -302,6 +321,21 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
   useEffect(() => {
     onEditingChange?.(editing);
   }, [editing, onEditingChange]);
+
+  // While the map is edited its zoom holds still: the frame fills the window (VEY-226), so a group that grows under a
+  // drag would otherwise refit the drawing and move every card. Leaving edit mode fits it again, if it was fitted.
+  const heldFit = useRef(false);
+  const { fitted: zoomFitted, zoom: zoomNow, zoomTo, fit: refit } = zoom;
+
+  useEffect(() => {
+    if (editing && zoomFitted && !heldFit.current) {
+      heldFit.current = true;
+      zoomTo(zoomNow);
+    } else if (!editing && heldFit.current) {
+      heldFit.current = false;
+      refit();
+    }
+  }, [editing, zoomFitted, zoomNow, zoomTo, refit]);
 
   // "/" finds a block, as the approved map's search box shows, unless the person is typing somewhere.
   useEffect(() => {
@@ -576,8 +610,34 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
   const focus = !editing && highlight && focused.data?.focus?.node === selected ? focused.data.focus : null;
   const words = query.trim().toLowerCase();
   const found = new Set(
-    words ? shown.nodes.filter((one) => one.name.toLowerCase().includes(words)).map((one) => one.id) : [],
+    words ? shown.nodes.filter((one) => one.name.toLowerCase().includes(words)).map((one) => one.id) : marked,
   );
+  // A change made outside edit mode (ADR 0074): the catalog read as saved, changed, and saved for everyone at once.
+  const saveNow = (changeCatalog: (catalog: TopologyCatalog) => TopologyCatalog) => {
+    setPlacing(true);
+    setPlaceError(null);
+    void api
+      .topologyCatalog()
+      .then((catalog) => api.saveTopologyCatalog(changeCatalog(catalog)))
+      .then(
+        () => reload(),
+        (failure: unknown) =>
+          setPlaceError(failure instanceof ApiError || failure instanceof Error ? failure.message : String(failure)),
+      )
+      .finally(() => setPlacing(false));
+  };
+  const chooseLayout = (next: TopologyLayout) => {
+    setMarked([]);
+    saveNow((catalog) => withLayout(catalog, data, next));
+  };
+  const keepBlocks = (ids: string[]) => saveNow((catalog) => placeBlocks(catalog, data, ids));
+  const hideBlock = (id: string) => {
+    setSelected(null);
+    saveNow((catalog) => setNodes(catalog, [id], { hidden: true }));
+  };
+  const mapLayout: TopologyLayout = data.layout ?? "open";
+  const freshIds = [...layout.arrangement.fresh];
+  const quietIds = layout.nodes.filter((one) => one.node.quiet).map((one) => one.node.id);
   const connectFrom = (id: string) => {
     setTool("connect");
     setDialog(null);
@@ -690,7 +750,12 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
 
     event.stopPropagation();
     setSelection(editGroup(frame));
-    setResize({ start: toMap(event), blocks: [], by: { x: 0, y: 0 }, group: { id: frame.group, origin: frameBox(frame) } });
+    setResize({
+      start: toMap(event),
+      blocks: [],
+      by: { x: 0, y: 0 },
+      group: { id: frame.group, origin: frameBox(frame) },
+    });
   };
   const onResizeStart = (id: string, event: ReactPointerEvent<SVGRectElement>) => {
     if (!interactive || tool !== "select" || event.button !== 0) {
@@ -733,7 +798,7 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
     <section className={editing ? "topo editing" : "topo"} aria-label="Topology map">
       <div className="topo-tools">
         <p className="topo-count">
-          {shown.nodes.length - (fresh?.node ? 1 : 0)} blocks ·{" "}
+          {layout.nodes.filter((one) => !one.node.quiet).length - (fresh?.node ? 1 : 0)} blocks ·{" "}
           {shown.edges.filter((edge) => edge.kind === "calls" && edge.source !== "declared").length} calls
           <HelpTip label="the topology map">
             Every block seen in the time range and who depends on whom: calls from traces, what runs on which host from
@@ -741,6 +806,14 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
             (5% errors or more), amber ones degraded (1% or more). Select a block to see what would break if it fails.
           </HelpTip>
         </p>
+        {!editing && (
+          <TopologyLayoutMenu
+            layout={mapLayout}
+            mayChange={data.mayEdit && admin}
+            saving={placing}
+            onChoose={chooseLayout}
+          />
+        )}
         {data.mayEdit &&
           admin &&
           !editing &&
@@ -790,14 +863,27 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
         </label>
       </div>
 
-      {!editing && edit.error && (
+      {!editing && (edit.error ?? placeError) && (
         <p className="topo-message" role="alert">
-          {edit.error}
+          {edit.error ?? placeError}
         </p>
       )}
 
       <div className="topo-body">
         <div className="topo-canvas">
+          {!editing && (
+            <TopologyChanges
+              layout={mapLayout}
+              fresh={freshIds}
+              quiet={quietIds}
+              leftOut={layout.arrangement.leftOut}
+              mayAdd={data.mayEdit && admin}
+              saving={placing}
+              shown={marked}
+              onShow={setMarked}
+              onAdd={(id) => keepBlocks([id])}
+            />
+          )}
           {editing && (
             <TopologyEditBar
               tool={tool}
@@ -890,7 +976,7 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
                 size={{ width: layout.width, height: layout.height }}
                 pan={!interactive}
                 zoom={zoom}
-                className="topo-zoom-canvas"
+                fill
               >
                 {(zoom) => (
                   <MapDrawing
@@ -984,7 +1070,7 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
             <ZoomTools zoom={zoom} />
           </div>
 
-          <Legend map={shown} groupBy={groupBy} editing={editing} />
+          <Legend map={shown} groupBy={groupBy} editing={editing} fresh={layout.arrangement.fresh.size > 0} />
           <HiddenTray
             hidden={shown.hidden}
             onShow={
@@ -1033,6 +1119,16 @@ export function TopologyMap({ onEditingChange }: TopologyMapProps) {
             highlight={highlight}
             onHighlight={setHighlight}
             onSelect={setSelected}
+            newBlock={
+              node && data.mayEdit && admin && mapLayout !== "fixed" && layout.arrangement.fresh.has(node.id)
+                ? {
+                    onKeep: () => keepBlocks([node.id]),
+                    onMove: () => edit.start(),
+                    onHide: () => hideBlock(node.id),
+                    saving: placing,
+                  }
+                : null
+            }
           />
         )}
       </div>
@@ -1164,6 +1260,9 @@ export function MapDrawing({
   // The way's steps, one dependency from each block of it to the next.
   const steps = new Set(path.slice(1).map((to, at) => `${path[at] ?? ""}>${to}`));
   const names = new Map(map.nodes.map((node) => [node.id, node.name]));
+  const to = map.to;
+  // New on the map (ADR 0074): marked only outside edit mode, where the arrangement is the one saved.
+  const isNew = (id: string) => !edit && layout.arrangement.fresh.has(id);
   const related = (id: string) =>
     map.edges.filter(
       (edge) => (edge.kind === "runs-on" && edge.to === id) || (edge.kind === "reads" && edge.from === id),
@@ -1266,7 +1365,7 @@ export function MapDrawing({
           key={placed.node.id}
           node={placed.node}
           box={placed}
-          figures={nodeFigures(placed.node, related(placed.node.id))}
+          figures={nodeFigures(placed.node, related(placed.node.id), to)}
           selected={
             edit
               ? edit.nodes.has(placed.node.id) || pending?.node.id === placed.node.id
@@ -1282,6 +1381,7 @@ export function MapDrawing({
           dragging={edit?.dragging.has(placed.node.id) ?? false}
           onResizeStart={edit?.tool === "select" && edit.nodes.has(placed.node.id) ? edit.onResizeStart : undefined}
           fresh={fresh?.node === placed.node.id}
+          isNew={isNew(placed.node.id)}
         />
       ))}
       {edit?.box && (
@@ -1339,10 +1439,13 @@ interface LegendProps {
   groupBy: GroupBy;
   /** Whether edit mode is on, which explains every mark of editing. */
   editing: boolean;
+  /** Whether a block is drawn as new (ADR 0074). */
+  fresh: boolean;
 }
 
 /** The legend under the map: health, the kinds of edges, the blast radius's marks, and what was set by hand. */
-function Legend({ map, groupBy, editing }: LegendProps) {
+function Legend({ map, groupBy, editing, fresh }: LegendProps) {
+  const quiet = map.nodes.some((node) => node.quiet);
   const declared = editing || map.edges.some((edge) => edge.source === "declared");
   const critical = editing || map.nodes.some((node) => node.criticality === "critical" || node.criticality === "low");
 
@@ -1406,6 +1509,18 @@ function Legend({ map, groupBy, editing }: LegendProps) {
             <span className="topo-key-box cause" aria-hidden="true" />
             possible cause
           </li>
+          {fresh && (
+            <li>
+              <span className="topo-key-box new" aria-hidden="true" />
+              new on the map
+            </li>
+          )}
+          {quiet && (
+            <li>
+              <span className="topo-key-box quiet" aria-hidden="true" />
+              quiet · no calls now
+            </li>
+          )}
         </>
       )}
     </ul>

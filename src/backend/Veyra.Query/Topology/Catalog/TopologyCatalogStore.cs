@@ -30,9 +30,10 @@ internal sealed class TopologyCatalogStore(NpgsqlDataSource dataSource, TimeProv
         long version = 0;
         string? savedBy = null;
         DateTimeOffset? savedAt = null;
+        var layout = TopologyLayouts.Open;
 
         await using (var command = new NpgsqlCommand(
-            "SELECT version, saved_by, saved_at FROM query.topology_saved WHERE id = 1",
+            "SELECT version, saved_by, saved_at, layout FROM query.topology_saved WHERE id = 1",
             connection,
             transaction))
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
@@ -42,6 +43,7 @@ internal sealed class TopologyCatalogStore(NpgsqlDataSource dataSource, TimeProv
                 version = reader.GetInt64(0);
                 savedBy = reader.GetString(1);
                 savedAt = reader.GetFieldValue<DateTimeOffset>(2);
+                layout = reader.GetString(3);
             }
         }
 
@@ -151,7 +153,16 @@ internal sealed class TopologyCatalogStore(NpgsqlDataSource dataSource, TimeProv
             }
         }
 
-        return new TopologyCatalog(systems, nodes, edges, version, savedBy, savedAt, groupPlaces, blockPlaces);
+        return new TopologyCatalog(
+            systems,
+            nodes,
+            edges,
+            version,
+            savedBy,
+            savedAt,
+            groupPlaces,
+            blockPlaces,
+            layout);
     }
 
     /// <summary>
@@ -303,13 +314,15 @@ internal sealed class TopologyCatalogStore(NpgsqlDataSource dataSource, TimeProv
 
         batch.BatchCommands.Add(Command(
             """
-            INSERT INTO query.topology_saved (id, saved_at, saved_by, version) VALUES (1, $1, $2, $3)
+            INSERT INTO query.topology_saved (id, saved_at, saved_by, version, layout) VALUES (1, $1, $2, $3, $4)
             ON CONFLICT (id) DO UPDATE
-            SET saved_at = excluded.saved_at, saved_by = excluded.saved_by, version = excluded.version
+            SET saved_at = excluded.saved_at, saved_by = excluded.saved_by, version = excluded.version,
+                layout = excluded.layout
             """,
             now,
             savedBy,
-            before.Version + 1));
+            before.Version + 1,
+            catalog.Layout));
 
         await batch.ExecuteNonQueryAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

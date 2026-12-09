@@ -1,7 +1,8 @@
 # 0048. The map and the data flow fitted to their box, with zoom
 
 Date: 2026-12-01
-Status: Accepted; on phones, the map opens at 100 % on the first alert by [0052](0052-one-model-for-map-and-city.md)
+Status: Accepted; on phones, the map opens at 100 % on the first alert by [0052](0052-one-model-for-map-and-city.md); the
+expanded map's height superseded by [0075](0075-expanded-map-fills-the-window.md)
 
 ## Context
 

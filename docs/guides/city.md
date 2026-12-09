@@ -27,7 +27,8 @@ The city is drawn from the same model as the dependency map
 ([ADR 0052](../adr/0052-one-model-for-map-and-city.md)). It groups and connects things the same way the map does, and
 it stands as the map stands ([ADR 0073](../adr/0073-one-arrangement-for-map-and-city.md)): a district lies where the
 map's frame is, as large, and a building stands where the map's card is. Move one in either picture and the other
-follows.
+follows. The map's **Layout** holds for the city too ([ADR 0074](../adr/0074-map-layout-modes.md)): a fixed map
+builds nothing new, and on one that allows new blocks a new building takes a free lot.
 
 | What you see | What it means |
 | --- | --- |

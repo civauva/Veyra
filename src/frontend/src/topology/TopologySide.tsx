@@ -5,7 +5,8 @@ import type { Topology, TopologyEdge, TopologyFocus, TopologyNode } from "../api
 import { useMayView } from "../session/useMayView";
 import { carryTime } from "../time/carryTime";
 import { HelpTip } from "../ui/HelpTip";
-import { alertWords, edgeLabel, formatMs, formatRate, formatShare, shareTone } from "./topologyFormat";
+import { formatClockTime } from "../metrics/metricFormat";
+import { alertWords, edgeLabel, formatMs, formatRate, formatShare, quietFor, shareTone } from "./topologyFormat";
 import { iconOf, TopologyIcon } from "./TopologyParts";
 import { WatchBlock } from "./WatchBlock";
 import { exploreQuery } from "../explore/exploreAddress";
@@ -25,6 +26,11 @@ export interface TopologySideProps {
   onHighlight: (on: boolean) => void;
   /** Selects another block on the map. */
   onSelect: (id: string) => void;
+  /**
+   * What an Admin may do with a block new on the map (ADR 0074): keep it where it stands, move it in edit mode, or hide
+   * it. Left out when the block is not new or the person may not change the map.
+   */
+  newBlock?: { onKeep: () => void; onMove: () => void; onHide: () => void; saving: boolean } | null;
 }
 
 /**
@@ -35,7 +41,15 @@ export interface TopologySideProps {
  * @param props - The map, the selected block, its focus, and the switch.
  * @returns The panel.
  */
-export function TopologySide({ map, node, focus, highlight, onHighlight, onSelect }: TopologySideProps) {
+export function TopologySide({
+  map,
+  node,
+  focus,
+  highlight,
+  onHighlight,
+  onSelect,
+  newBlock = null,
+}: TopologySideProps) {
   const [params] = useSearchParams();
   const byId = new Map(map.nodes.map((one) => [one.id, one]));
   const alerts = node ? alertWords(node) : null;
@@ -68,6 +82,33 @@ export function TopologySide({ map, node, focus, highlight, onHighlight, onSelec
               )}
             </div>
           </div>
+
+          {node.quiet && (
+            <p className="topo-side-note quiet">
+              <b>{quietFor(node, map.to)}</b>
+              {node.lastSeen && <> · last call {formatClockTime(node.lastSeen)}</>}. It keeps its place and fades; an
+              open map lets it go after 7 days without calls.
+            </p>
+          )}
+          {newBlock && (
+            <div className="topo-side-note new">
+              <p>
+                <b>New on the map.</b> It took a free place without moving the others. Keep it there, move it, or hide
+                it.
+              </p>
+              <div className="topo-side-note-acts">
+                <button type="button" className="button primary" disabled={newBlock.saving} onClick={newBlock.onKeep}>
+                  Keep it here
+                </button>
+                <button type="button" className="button" disabled={newBlock.saving} onClick={newBlock.onMove}>
+                  Move it
+                </button>
+                <button type="button" className="button" disabled={newBlock.saving} onClick={newBlock.onHide}>
+                  Hide it
+                </button>
+              </div>
+            </div>
+          )}
 
           <dl className="topo-figures">
             <Figure

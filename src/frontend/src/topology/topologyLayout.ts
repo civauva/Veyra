@@ -419,27 +419,47 @@ export function routeEdges(placed: PlacedNode[], all: TopologyEdge[]): PlacedEdg
     // rather than on a kink (VEY-169). This is where the bend ends.
     const ex = side.to === "left" ? x2 - tip : side.to === "right" ? x2 + tip : x2;
     const ey = side.to === "top" ? y2 - tip : side.to === "bottom" ? y2 + tip : y2;
-    const end = `${ex} ${ey}L${x2} ${y2}`;
+    // Lines run across and down with rounded corners (ADR 0074), and end straight under the arrowhead.
+    const drawnAs = (points: Point[]) => `${elbows(points)}L${x2} ${y2}`;
+    const into = side.to === "top" || side.to === "bottom";
 
     if (side.from === "top" || side.from === "bottom") {
       const middle = (y1 + ey) / 2;
+      const points: Point[] = into
+        ? [
+            [x1, y1],
+            [x1, middle],
+            [ex, middle],
+            [ex, ey],
+          ]
+        : [
+            [x1, y1],
+            [x1, ey],
+            [ex, ey],
+          ];
 
       return {
         edge,
-        path: `M${x1} ${y1}C${x1} ${middle} ${x2} ${middle} ${end}`,
-        label: { x: (x1 + x2) / 2, y: (y1 + y2) / 2 },
-        along: alongCurve([x1, y1], [x1, middle], [x2, middle], [ex, ey]),
+        path: drawnAs(points),
+        label: { x: (x1 + x2) / 2, y: into ? middle : (y1 + y2) / 2 },
+        along: alongLine(points),
       };
     }
 
     if (side.from === "right" && side.to === "right") {
       const bow = Math.max(x1, ex) + 40;
+      const points: Point[] = [
+        [x1, y1],
+        [bow, y1],
+        [bow, ey],
+        [ex, ey],
+      ];
 
       return {
         edge,
-        path: `M${x1} ${y1}C${bow} ${y1} ${bow} ${y2} ${end}`,
-        label: { x: x1 + 30, y: (y1 + y2) / 2 },
-        along: alongCurve([x1, y1], [bow, y1], [bow, y2], [ex, ey]),
+        path: drawnAs(points),
+        label: { x: bow, y: (y1 + y2) / 2 },
+        along: alongLine(points),
       };
     }
 
@@ -450,49 +470,124 @@ export function routeEdges(placed: PlacedNode[], all: TopologyEdge[]): PlacedEdg
       const lane = to.slot >= from.slot ? from.y + from.height + 16 : from.y - 41;
       // Leaving, the old short bend keeps the lane long enough for the labels of the edges that share it.
       const out = 46;
-      const into = bendLength(ey - lane);
+      const bend = bendLength(ey - lane);
       const a = x1 + out;
-      const b = ex - into;
+      const b = ex - bend;
 
       return {
         edge,
-        path: `M${x1} ${y1}C${x1 + out / 2} ${y1} ${x1 + out / 2} ${lane} ${a} ${lane}L${b} ${lane}C${b + into / 2} ${lane} ${b + into / 2} ${ey} ${end}`,
+        path: drawnAs([
+          [x1, y1],
+          [x1 + out / 2, y1],
+          [x1 + out / 2, lane],
+          [b + bend / 2, lane],
+          [b + bend / 2, ey],
+          [ex, ey],
+        ]),
         label: { x: (a + b) / 2, y: lane },
         // A label may sit anywhere the line runs near the lane: its straight part and the first half of each bend.
-        lane: { from: x1 + out / 2, to: b + into / 2 },
+        lane: { from: x1 + out / 2, to: b + bend / 2 },
       };
     }
 
     const middle = (x1 + ex) / 2;
+    const points: Point[] = into
+      ? [
+          [x1, y1],
+          [ex, y1],
+          [ex, ey],
+        ]
+      : [
+          [x1, y1],
+          [middle, y1],
+          [middle, ey],
+          [ex, ey],
+        ];
 
     return {
       edge,
-      path: `M${x1} ${y1}C${middle} ${y1} ${middle} ${ey} ${end}`,
-      label: { x: middle, y: (y1 + y2) / 2 },
-      along: alongCurve([x1, y1], [middle, y1], [middle, ey], [ex, ey]),
+      path: drawnAs(points),
+      label: { x: into ? (x1 + ex) / 2 : middle, y: into ? y1 : (y1 + y2) / 2 },
+      along: alongLine(points),
     };
   });
 }
 
+/** A point on the map, in map units. */
+type Point = [number, number];
+
+/** How round a line's corners are, in map units, at most. */
+const cornerRadius = 10;
+
 /**
- * Places on a curve where an edge's label may sit instead of its middle, nearest the middle first and never in the
- * curve's first or last fifth, where the label would sit on a block.
+ * A line through points, each run straight across or down, its corners rounded (ADR 0074): a corner is as round as
+ * {@link cornerRadius}, or less where a run is too short for it.
  *
+ * @param points - The points, the first where the line starts; repeated points are left out.
+ * @returns The path, without the arrowhead's stub.
+ */
+function elbows(points: Point[]): string {
+  const at = points.filter(
+    (point, index) => index === 0 || point[0] !== points[index - 1]?.[0] || point[1] !== points[index - 1]?.[1],
+  );
+  const [first] = at as [Point];
+  let path = `M${first[0]} ${first[1]}`;
+
+  for (let index = 1; index < at.length - 1; index += 1) {
+    const [px, py] = at[index - 1] as Point;
+    const [cx, cy] = at[index] as Point;
+    const [nx, ny] = at[index + 1] as Point;
+    const before = Math.hypot(cx - px, cy - py);
+    const after = Math.hypot(nx - cx, ny - cy);
+    const r = Math.min(cornerRadius, before / 2, after / 2);
+    const inX = cx - ((cx - px) / before) * r;
+    const inY = cy - ((cy - py) / before) * r;
+    const outX = cx + ((nx - cx) / after) * r;
+    const outY = cy + ((ny - cy) / after) * r;
+
+    path += `L${inX} ${inY}Q${cx} ${cy} ${outX} ${outY}`;
+  }
+
+  const last = at[at.length - 1] as Point;
+
+  return at.length > 1 ? `${path}L${last[0]} ${last[1]}` : path;
+}
+
+/**
+ * Places along a line where an edge's label may sit instead of its middle, nearest the middle first and never in the
+ * line's first or last fifth, where the label would sit on a block.
+ *
+ * @param points - The line's points.
  * @returns The places, in map units.
  */
-function alongCurve(
-  start: [number, number],
-  first: [number, number],
-  second: [number, number],
-  end: [number, number],
-): EdgeLabelPlace[] {
-  const at = (t: number, axis: 0 | 1) =>
-    (1 - t) ** 3 * start[axis] +
-    3 * (1 - t) ** 2 * t * first[axis] +
-    3 * (1 - t) * t ** 2 * second[axis] +
-    t ** 3 * end[axis];
+function alongLine(points: Point[]): EdgeLabelPlace[] {
+  const runs = points.slice(1).map((point, index) => {
+    const from = points[index] as Point;
 
-  return [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8].map((t) => ({ x: at(t, 0), y: at(t, 1) }));
+    return { from, to: point, length: Math.hypot(point[0] - from[0], point[1] - from[1]) };
+  });
+  const total = runs.reduce((sum, run) => sum + run.length, 0);
+
+  return [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8].map((t) => {
+    let left = t * total;
+
+    for (const run of runs) {
+      if (left <= run.length && run.length > 0) {
+        const share = left / run.length;
+
+        return {
+          x: run.from[0] + (run.to[0] - run.from[0]) * share,
+          y: run.from[1] + (run.to[1] - run.from[1]) * share,
+        };
+      }
+
+      left -= run.length;
+    }
+
+    const [x, y] = points[points.length - 1] as Point;
+
+    return { x, y };
+  });
 }
 
 /**

@@ -149,10 +149,20 @@ export function CityHome() {
   const [renaming, setRenaming] = useState(0);
   const justDragged = useRef(false);
   // The model drawn, the edit copy's in edit mode, and the arrangement it shares with the map (VEY-224).
-  const model = useMemo(
-    () => (served ? (draft ? applyCatalog(served.model, draft) : served.model) : null),
-    [served, draft],
-  );
+  // Editing a fixed map shows the blocks left off it too, as the map does, so they can be placed (ADR 0074).
+  const model = useMemo(() => {
+    if (!served) {
+      return null;
+    }
+
+    if (!draft) {
+      return served.model;
+    }
+
+    const drawn = applyCatalog(served.model, draft);
+
+    return { ...drawn, layout: drawn.layout === "fixed" ? ("fixed-new" as const) : drawn.layout };
+  }, [served, draft]);
   const arrangement = useMemo(() => (model ? arrange(model, groupBy) : null), [model, groupBy]);
   // While a drag goes on, the city stands as it would when let go.
   const moving = cityChange(cityDrag, arrangement);
@@ -536,7 +546,17 @@ export function CityHome() {
                   setTool("connect");
                   setPendingFrom(id);
                 }}
-                arrangement={arrangement ?? { groupBy, groups: [], blocks: new Map(), width: 0, height: 0 }}
+                arrangement={
+                  arrangement ?? {
+                    groupBy,
+                    groups: [],
+                    blocks: new Map(),
+                    width: 0,
+                    height: 0,
+                    fresh: new Set(),
+                    leftOut: [],
+                  }
+                }
                 renaming={renaming}
                 picture="city"
               />
