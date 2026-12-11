@@ -438,6 +438,15 @@
   margin-top: 8px;
 }
 
+/* An outdated agent's update line, under its version notice (VEY-127). */
+.monitor-update {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+  min-width: 0;
+}
+
 .monitor-remove {
   display: flex;
   flex-direction: column;

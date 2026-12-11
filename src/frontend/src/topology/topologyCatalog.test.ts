@@ -1,16 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  applyCatalog,
-  emptyCatalog,
-  groupInto,
-  parseNodeId,
-  putEdge,
-  removeEdge,
-  removeSystem,
-  sameAsChoices,
-  setNode,
-} from "./topologyCatalog";
+import { applyCatalog, emptyCatalog, parseNodeId, removeSystem, sameAsChoices, setNode } from "./topologyCatalog";
 import { layoutMap } from "./topologyLayout";
 import { orderEventsId, shopCatalog, shopNodes, shopSeen, shopTopology } from "./testTopology";
 
@@ -60,26 +50,13 @@ describe("topologyCatalog", () => {
   it("sameAsChoices_ByKind_OffersOnlyBlocksItCanBe", () => {
     const { catalogDb, ordersDb, stripe, payments, orders, agent } = shopNodes;
 
-    expect(sameAsChoices(shopSeen, catalogDb.id).map((node) => node.id)).toEqual([ordersDb.id]);
-    expect(sameAsChoices(shopSeen, stripe.id).map((node) => node.kind)).not.toContain("database");
-    expect(sameAsChoices(shopSeen, stripe.id).map((node) => node.id)).toContain(payments.id);
-    expect(sameAsChoices(shopSeen, orders.id).every((node) => node.kind === "service" && node.id !== orders.id)).toBe(
-      true,
-    );
-    expect(sameAsChoices(shopSeen, agent.id)).toEqual([]);
-  });
-
-  it("groupInto_ExistingName_AddsToItAndANewNameMakesASystem", () => {
-    const joined = groupInto(shopCatalog, "billing", null, [shopNodes.app01.id]);
-
-    expect(joined.system).toBe("sys-2");
-    expect(joined.catalog.systems).toHaveLength(2);
-
-    const made = groupInto(shopCatalog, " Infrastructure ", "low", [shopNodes.app01.id]);
-
-    expect(made.system).toMatch(/^sys-[0-9a-f]{12}$/);
-    expect(made.system).not.toBe("sys-3");
-    expect(made.catalog.systems.at(-1)).toEqual({ id: made.system, name: "Infrastructure", criticality: "low" });
+    expect(sameAsChoices(shopSeen.nodes, catalogDb.id).map((node) => node.id)).toEqual([ordersDb.id]);
+    expect(sameAsChoices(shopSeen.nodes, stripe.id).map((node) => node.kind)).not.toContain("database");
+    expect(sameAsChoices(shopSeen.nodes, stripe.id).map((node) => node.id)).toContain(payments.id);
+    expect(
+      sameAsChoices(shopSeen.nodes, orders.id).every((node) => node.kind === "service" && node.id !== orders.id),
+    ).toBe(true);
+    expect(sameAsChoices(shopSeen.nodes, agent.id)).toEqual([]);
   });
 
   it("removeSystem_Members_StayInNoSystem", () => {
@@ -94,36 +71,18 @@ describe("topologyCatalog", () => {
     expect(removed.nodes.some((one) => one.id === shopNodes.stripe.id)).toBe(false);
   });
 
-  it("putEdgeAndRemoveEdge_ByFromToAndKind", () => {
-    const edge = {
-      from: shopNodes.payments.id,
-      to: "external::adyen.com",
-      kind: "calls" as const,
-      criticality: null,
-      note: null,
-    };
-    const added = putEdge(shopCatalog, edge);
-    const edited = putEdge(added, { ...edge, note: "Fallback" }, edge);
-
-    expect(edited.edges).toHaveLength(2);
-    expect(edited.edges[1]?.note).toBe("Fallback");
-    expect(removeEdge(edited, edge).edges).toEqual(shopCatalog.edges);
-  });
-
-  it("applyCatalog_Catalog_DrawsWhatWasSetByHand", () => {
+  it("applyCatalog_Catalog_DrawsItsSystemsAndHiddenBlocksButNothingDrawnByHand", () => {
     const map = applyCatalog(shopSeen, setNode(shopCatalog, shopNodes.sql01.id, { hidden: true }));
 
-    expect(map.nodes.find((node) => node.id === orderEventsId)).toMatchObject({
-      declared: true,
-      label: "Declared",
-      kind: "external",
-      system: "sys-2",
-    });
-    expect(map.edges.find((edge) => edge.to === orderEventsId)).toMatchObject({ source: "declared", kind: "writes" });
+    // Observed only (ADR 0078): the declared order-events and its line are on the topology maps, not here.
+    expect(map.nodes.some((node) => node.id === orderEventsId)).toBe(false);
+    expect(map.edges.some((edge) => edge.source === "declared")).toBe(false);
+    expect(map.nodes.every((node) => node.criticality === null && node.pinned === null)).toBe(true);
     expect(map.nodes.some((node) => node.id === shopNodes.sql01.id)).toBe(false);
     expect(map.edges.some((edge) => edge.to === shopNodes.sql01.id)).toBe(false);
     expect(map.hidden).toEqual([{ id: shopNodes.sql01.id, name: "sql-01", label: "Host" }]);
-    expect(map.groups.filter((group) => group.kind === "system").map((group) => group.nodeIds.length)).toEqual([7, 4]);
+    expect(map.groups.find((group) => group.id === "sys-1")?.nodeIds).toContain(shopNodes.catalog.id);
+    expect(map.layout).toBe("open");
   });
 
   it("applyCatalog_ShownAgain_ComesBackFromTheTray", () => {
@@ -154,8 +113,8 @@ describe("topologyCatalog", () => {
       );
     };
 
-    expect(shop).toMatchObject({ label: "Shop", group: "sys-1", kind: "system", criticality: "critical" });
-    expect(billing).toMatchObject({ label: "Billing", group: "sys-2", kind: "system", criticality: "normal" });
+    expect(shop).toMatchObject({ label: "Shop", group: "sys-1", kind: "system" });
+    expect(billing).toMatchObject({ label: "Billing", group: "sys-2", kind: "system" });
     // One frame per group of the arrangement, each around its own blocks (VEY-224).
     expect(shop?.members.every((id) => inside(id, shop))).toBe(true);
     expect(billing?.members.every((id) => inside(id, billing))).toBe(true);
@@ -165,10 +124,10 @@ describe("topologyCatalog", () => {
   });
 
   it("layoutMap_PlacedBlock_GoesWhereItWasPlacedInsideItsGroup", () => {
-    const map = applyCatalog(shopSeen, {
-      ...shopCatalog,
-      blockPlaces: [{ grouping: "system", id: shopNodes.stripe.id, group: "sys-2", x: 600, y: 320 }],
-    });
+    const map = {
+      ...shopTopology,
+      blockPlaces: [{ grouping: "system" as const, id: shopNodes.stripe.id, group: "sys-2", x: 600, y: 320 }],
+    };
     const layout = layoutMap(map, "system");
     const stripe = layout.nodes.find((placed) => placed.node.id === shopNodes.stripe.id);
     const billing = layout.frames.find((frame) => frame.systemId === "sys-2");

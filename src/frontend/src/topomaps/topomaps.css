@@ -1,0 +1,965 @@
+/*
+ * The topology maps (ADR 0078, VEY-228): a map people keep, in the Console look. Zones are named boxes (a network zone
+ * dashed teal), blocks are cards with a health border, and lines are curves with a pill of what was seen on them.
+ */
+
+.tm-page {
+  --tm-canvas: color-mix(in srgb, var(--panel) 72%, var(--bg));
+  --tm-dot: color-mix(in srgb, var(--muted) 22%, transparent);
+  --tm-teal: var(--metric-teal);
+  --tm-critical: var(--error-fg);
+  --tm-warning: var(--warning-fg);
+  --tm-seen: color-mix(in srgb, var(--muted) 70%, var(--panel));
+  --tm-drawn: color-mix(in srgb, var(--muted) 45%, var(--panel));
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  /* The screen scrolls beside the sidebar and its panels fill the width (ADR 0058), as the metrics screens do. */
+  padding: 22px clamp(12px, 3vw, 28px) 36px;
+  overflow-y: auto;
+}
+
+.tm-faint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.tm-error {
+  margin: 0;
+  color: var(--error-fg);
+}
+
+/* The head: the name, its chips, the facts under them, and the actions on the right. */
+.tm-head {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
+.tm-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tm-title h1 {
+  margin: 0;
+  font-size: var(--size-heading, 22px);
+  overflow-wrap: anywhere;
+}
+
+.tm-facts {
+  flex-basis: 100%;
+}
+
+.tm-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.tm-picker,
+.tm-toolbar select,
+.tm-fields input,
+.tm-fields select,
+.tm-fields textarea,
+.tm-new input {
+  min-height: var(--height-control, 32px);
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control, 7px);
+  background: var(--input);
+  color: var(--fg);
+  font: inherit;
+}
+
+.tm-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--chip);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tm-chip.critical {
+  background: var(--error-bg);
+  color: var(--error-fg);
+}
+
+.tm-chip.warning {
+  background: var(--warning-bg);
+  color: var(--warning-fg);
+}
+
+.tm-chip.ok {
+  background: var(--ok-bg);
+  color: var(--ok-fg);
+}
+
+.tm-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--height-control, 32px);
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control, 7px);
+  background: var(--panel);
+  color: var(--fg);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.tm-button:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.tm-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.tm-button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel));
+}
+
+.tm-button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.tm-button.danger {
+  color: var(--error-fg);
+}
+
+.tm-link-button {
+  padding: 2px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tm-close {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-left: auto;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--fg);
+  cursor: pointer;
+}
+
+.tm-dialog {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 5;
+  width: min(420px, 100%);
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel, 11px);
+  background: var(--popover, var(--panel));
+  box-shadow: var(--shadow-panel);
+}
+
+.tm-new {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.tm-new label {
+  display: grid;
+  flex: 1 1 180px;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.tm-new .tm-error {
+  flex-basis: 100%;
+}
+
+/* The suggestion banner: a soft blue strip across the page, as in the approved mockup. */
+.tm-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 10px 16px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line));
+  border-radius: var(--radius-panel, 11px);
+  background: color-mix(in srgb, var(--accent) 8%, var(--panel));
+}
+
+.tm-banner p {
+  flex: 1 1 260px;
+  margin: 0;
+}
+
+.tm-banner-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.tm-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control, 7px);
+  background: var(--ok-bg);
+  color: var(--ok-fg);
+}
+
+.tm-notice.failed {
+  background: var(--error-bg);
+  color: var(--error-fg);
+}
+
+.tm-note-line {
+  padding: 0 2px;
+}
+
+.tm-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel, 11px);
+  background: var(--panel);
+}
+
+.tm-toolbar-gap {
+  flex: 1;
+}
+
+/* The map and its side panel: side by side on a desktop, as wide as the person drags it. */
+.tm-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto min(var(--tm-side-width, 320px), 60%);
+  gap: 6px;
+  align-items: start;
+}
+
+.tm-canvas {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel, 11px);
+  background-color: var(--tm-canvas);
+  background-image: radial-gradient(circle, var(--tm-dot) 1px, transparent 1.4px);
+  background-size: 18px 18px;
+}
+
+.tm-zoom {
+  --zc-max: max(420px, calc(100vh - 290px));
+}
+
+.tm-stage {
+  position: relative;
+  flex: none;
+}
+
+.tm-plane {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  user-select: none;
+}
+
+.tm-plane.editing {
+  touch-action: none;
+}
+
+.tm-zone {
+  position: absolute;
+  border: 1.5px solid color-mix(in srgb, var(--muted) 30%, var(--panel));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--panel) 45%, transparent);
+}
+
+.tm-zone.network {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--tm-teal) 60%, var(--panel));
+  background: color-mix(in srgb, var(--tm-teal) 6%, transparent);
+}
+
+.tm-zone.environment,
+.tm-zone.system {
+  border-color: color-mix(in srgb, var(--muted) 40%, var(--panel));
+}
+
+.tm-zone.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+
+.tm-zone-name {
+  position: absolute;
+  top: -11px;
+  left: 14px;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  max-width: calc(100% - 28px);
+  padding: 1px 8px;
+  border: 1px solid color-mix(in srgb, var(--muted) 30%, var(--panel));
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--fg);
+  font: inherit;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.tm-zone.network .tm-zone-name {
+  color: var(--tm-teal);
+}
+
+.tm-zone-name span {
+  color: var(--muted);
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+button.tm-zone-name {
+  cursor: grab;
+}
+
+.tm-zone-corner {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 16px;
+  height: 16px;
+  border-right: 3px solid var(--accent);
+  border-bottom: 3px solid var(--accent);
+  border-radius: 0 0 10px;
+  cursor: nwse-resize;
+}
+
+.tm-lines {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.tm-lines marker path {
+  fill: var(--tm-seen);
+}
+
+.tm-line {
+  fill: none;
+  stroke: var(--tm-seen);
+  stroke-width: 1.6;
+}
+
+.tm-line.failing {
+  stroke: var(--tm-critical);
+  stroke-width: 2;
+}
+
+.tm-line.degraded {
+  stroke: var(--tm-warning);
+}
+
+.tm-line.drawn,
+.tm-line.none {
+  stroke: var(--tm-drawn);
+  stroke-dasharray: 5 4;
+}
+
+.tm-line.selected {
+  stroke: var(--accent);
+  stroke-width: 2.4;
+}
+
+.tm-pill {
+  position: absolute;
+  z-index: 1;
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill, 999px);
+  background: var(--panel);
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+  cursor: pointer;
+}
+
+.tm-pill.failing {
+  border-color: color-mix(in srgb, var(--tm-critical) 50%, var(--panel));
+  background: var(--error-bg);
+  color: var(--error-fg);
+}
+
+.tm-pill.degraded {
+  background: var(--warning-bg);
+  color: var(--warning-fg);
+}
+
+.tm-pill.selected,
+.tm-pill:focus-visible {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* A block's card: 170 by 90 map units, the size the server's seed places them at. */
+.tm-card {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 10px 12px;
+  border: 1.5px solid color-mix(in srgb, var(--muted) 30%, var(--panel));
+  border-radius: 9px;
+  background: var(--panel);
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--fg) 6%, transparent);
+  cursor: pointer;
+}
+
+.tm-plane.editing .tm-card {
+  cursor: grab;
+}
+
+.tm-card.dragging {
+  z-index: 3;
+  cursor: grabbing;
+  box-shadow: var(--shadow-panel);
+}
+
+.tm-card.critical {
+  border-color: var(--tm-critical);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--tm-critical) 18%, transparent);
+}
+
+.tm-card.warning {
+  border-color: var(--tm-warning);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--tm-warning) 18%, transparent);
+}
+
+.tm-card.drawn {
+  border-style: dashed;
+  background: color-mix(in srgb, var(--panel) 70%, transparent);
+}
+
+.tm-card.quiet,
+.tm-card.unseen {
+  opacity: 0.6;
+}
+
+.tm-card.hidden {
+  border-style: dotted;
+  color: var(--muted);
+}
+
+.tm-card.selected,
+.tm-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.tm-card.drawing {
+  outline: 2px dashed var(--accent);
+  outline-offset: 3px;
+}
+
+.tm-card-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+}
+
+.tm-card-icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  background: var(--metric-violet);
+  color: #fff;
+}
+
+.tm-card-icon svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+.tm-card-icon.service {
+  background: var(--accent);
+}
+
+.tm-card-icon.database {
+  background: var(--metric-teal);
+}
+
+.tm-card-icon.host,
+.tm-card-icon.other {
+  background: color-mix(in srgb, var(--fg) 60%, var(--panel));
+}
+
+.tm-card-icon.user {
+  background: var(--metric-pink);
+}
+
+.tm-card-icon.vendor,
+.tm-card-icon.outside {
+  background: color-mix(in srgb, var(--muted) 80%, var(--panel));
+}
+
+.tm-card-name {
+  overflow: hidden;
+  font-size: 13.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tm-card-kind,
+.tm-card-note {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tm-card-figures {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tm-card-tag {
+  position: absolute;
+  top: -10px;
+  right: 10px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--chip);
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.tm-card-badge {
+  position: absolute;
+  top: -9px;
+  right: -9px;
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: var(--tm-critical);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.tm-card-badge.warning {
+  background: var(--tm-warning);
+}
+
+.tm-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.tm-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill, 999px);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 12px;
+  list-style: none;
+}
+
+.tm-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tm-key {
+  display: inline-block;
+  width: 22px;
+  border-top: 2px solid var(--tm-seen);
+}
+
+.tm-key.failing {
+  border-color: var(--tm-critical);
+}
+
+.tm-key.drawn {
+  border-top-style: dashed;
+  border-color: var(--tm-drawn);
+}
+
+/* The side panel: what needs you, the selection, the suggestions, or the fields in edit mode. */
+.tm-side {
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel, 11px);
+  background: var(--panel);
+  overflow-x: hidden;
+  overflow-y: auto;
+  max-height: calc(100vh - 220px);
+}
+
+.tm-side-part {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tm-side-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tm-side-title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.tm-side-name {
+  margin: 0;
+  font-size: 19px;
+  overflow-wrap: anywhere;
+}
+
+.tm-linked {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--accent) 7%, var(--panel-2, var(--panel)));
+}
+
+.tm-linked > div {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tm-open {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.tm-open:hover {
+  text-decoration: underline;
+}
+
+.tm-drawn-note,
+.tm-calm {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.tm-note {
+  margin: 0;
+  font-size: 13px;
+  white-space: pre-wrap;
+}
+
+.tm-needs,
+.tm-rows,
+.tm-suggestions {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tm-need {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--warning-bg);
+}
+
+.tm-need.critical {
+  background: var(--error-bg);
+}
+
+.tm-need a,
+.tm-need b {
+  color: var(--fg);
+  font-weight: 700;
+}
+
+.tm-need-word {
+  color: var(--warning-fg);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.tm-need.critical .tm-need-word {
+  color: var(--error-fg);
+}
+
+.tm-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--fg);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tm-suggestion {
+  display: grid;
+  gap: 4px;
+  padding: 9px 10px;
+  border: 1px dashed color-mix(in srgb, var(--accent) 50%, var(--line));
+  border-radius: 8px;
+}
+
+.tm-new-word {
+  margin-left: 6px;
+  color: var(--accent);
+  font-size: 11.5px;
+}
+
+.tm-suggestion-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.tm-fields label {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+/* A phone: the map as a list by zone. */
+.tm-list {
+  display: grid;
+  gap: 14px;
+}
+
+.tm-list-zone ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tm-list-zone-name {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 11.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.tm-list-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1.5px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel);
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tm-list-row.critical {
+  border-color: var(--tm-critical);
+}
+
+.tm-list-row.warning {
+  border-color: var(--tm-warning);
+}
+
+.tm-list-row.drawn {
+  border-style: dashed;
+}
+
+.tm-list-row.quiet,
+.tm-list-row.unseen {
+  opacity: 0.7;
+}
+
+.tm-list-row[aria-pressed="true"] {
+  outline: 2px solid var(--accent);
+}
+
+.tm-list-main {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tm-list-lines {
+  padding: 2px 0 0 30px !important;
+}
+
+.tm-empty {
+  display: grid;
+  gap: 12px;
+  max-width: 720px;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel, 11px);
+  background: var(--panel);
+}
+
+.tm-empty h1 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: var(--size-heading, 22px);
+}
+
+.tm-empty p {
+  margin: 0;
+}
+
+.tm-empty-actions {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+
+/* Tablets: the side panel follows under the map, as wide as the page. */
+@media (max-width: 1199px) {
+  .tm-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tm-splitter {
+    display: none;
+  }
+
+  .tm-side {
+    max-height: none;
+  }
+
+  .tm-zoom {
+    --zc-max: 70vh;
+  }
+}
+
+@media (max-width: 719px) {
+  .tm-head-actions {
+    width: 100%;
+  }
+
+  .tm-dialog {
+    left: 0;
+    width: auto;
+  }
+
+  .tm-empty {
+    padding: 16px;
+  }
+}

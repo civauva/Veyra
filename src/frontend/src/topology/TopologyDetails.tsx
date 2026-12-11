@@ -372,7 +372,11 @@ interface FlowCallsProps {
   calls: TopologyFlowCall[];
 }
 
-/** A list of sample calls, each opening its trace at its time. */
+/**
+ * A list of sample calls, each a card opening its trace at its time (VEY-227): its time, how long it took, its short
+ * error type and the way to its trace on the first line, then its route and statement and, when it failed, why,
+ * wrapping rather than cut off. The whole of it, the full error type included, is the card's hint.
+ */
 function FlowCalls({ title, help, empty, calls }: FlowCallsProps) {
   return (
     <section className="topo-flow-calls" aria-label={title}>
@@ -384,25 +388,71 @@ function FlowCalls({ title, help, empty, calls }: FlowCallsProps) {
         <p className="topo-hint">{empty}</p>
       ) : (
         <ul>
-          {calls.map((call) => (
-            <li key={`${call.traceId}-${call.spanId}`} className={call.failed ? "topo-flow-failed" : undefined}>
-              <Link to={`/traces/${call.traceId}?${new URLSearchParams({ at: call.start }).toString()}`}>
-                <span className="topo-flow-time">{formatClock(call.start)}</span>
-                <span className="topo-flow-name">
-                  {call.route && <b>{call.route}</b>}
-                  <span>{call.name}</span>
-                </span>
-                <span className="topo-flow-status">{call.status ?? call.message ?? (call.failed ? "failed" : "")}</span>
-                <span className="topo-flow-ms">{formatMs(call.durationMs)}</span>
-                <span className="topo-flow-go">Trace →</span>
-              </Link>
-              {call.message && call.status && <p className="topo-flow-message">{call.message}</p>}
-            </li>
-          ))}
+          {calls.map((call) => {
+            const status = call.status ?? (call.failed && !call.message ? "failed" : null);
+
+            return (
+              <li key={`${call.traceId}-${call.spanId}`} className={call.failed ? "topo-flow-failed" : undefined}>
+                <Link
+                  to={`/traces/${call.traceId}?${new URLSearchParams({ at: call.start }).toString()}`}
+                  title={callHint(call)}
+                  aria-label={callName(call, status)}
+                >
+                  <span className="topo-flow-time">{formatClock(call.start)}</span>
+                  <span className="topo-flow-ms">{formatMs(call.durationMs)}</span>
+                  {status ? <span className="topo-flow-status">{shortType(status)}</span> : <span />}
+                  <span className="topo-flow-go">Trace →</span>
+                  <span className="topo-flow-name">
+                    {call.route && <b>{call.route}</b>}
+                    <code>{call.name}</code>
+                  </span>
+                  {call.message && <span className="topo-flow-message">{call.message}</span>}
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>
   );
+}
+
+/**
+ * An error type without its namespace, as people say it: "SqlException" for "Microsoft.Data.SqlClient.SqlException".
+ * An HTTP status or a phrase with spaces is kept whole.
+ */
+function shortType(status: string): string {
+  return /^[\w$]+(\.[\w$]+)+$/.test(status) ? (status.split(".").at(-1) ?? status) : status;
+}
+
+/**
+ * A call's name for assistive technology: short, as the card's first line and its route read, without the statement
+ * and the message the card shows and its hint holds.
+ */
+function callName(call: TopologyFlowCall, status: string | null): string {
+  return [
+    `${call.failed ? "Failed call" : "Call"} at ${formatClock(call.start)}`,
+    formatMs(call.durationMs),
+    status && shortType(status),
+    call.route,
+    "open its trace",
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+/** A call's hint: all of it, each part on its line, and what a click does. */
+function callHint(call: TopologyFlowCall): string {
+  return [
+    `${call.failed ? "Failed call" : "Call"} at ${formatClock(call.start)}, took ${formatMs(call.durationMs)}`,
+    call.status,
+    call.route && `Route: ${call.route}`,
+    call.name,
+    call.message,
+    "Click to open its trace.",
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
 
 /** What someone declared on a line no calls were seen on: its kind, criticality, and note. */

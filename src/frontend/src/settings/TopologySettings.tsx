@@ -1,26 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { api, ApiError } from "../api/client";
-import type {
-  TopologyCatalog,
-  TopologyCriticality,
-  TopologyDeclaredEdge,
-  TopologyEdgeKind,
-  TopologyNode,
-} from "../api/types";
+import type { TopologyCatalog, TopologyNode } from "../api/types";
 import { useAdminOnly } from "../session/useAdminOnly";
 import {
   changeSystem,
-  criticalities,
-  declaredKinds,
   emptyCatalog,
-  externalId,
   newSystemId,
   parseNodeId,
-  putEdge,
-  removeEdge,
   removeSystem,
-  sameEdge,
+  sameAsChoices,
   setNode,
 } from "../topology/topologyCatalog";
 import { HelpTip } from "../ui/HelpTip";
@@ -28,12 +17,11 @@ import { BusyBox } from "../ui/BusyBox";
 import "./topologySettings.css";
 
 /** The tables of the page. */
-type Part = "systems" | "connections" | "blocks" | "hidden";
+type Part = "systems" | "blocks" | "hidden";
 
 /** The tables in the order the page shows them, with their names. */
 const parts: { value: Part; label: string }[] = [
   { value: "systems", label: "Systems" },
-  { value: "connections", label: "Connections" },
   { value: "blocks", label: "Blocks" },
   { value: "hidden", label: "Hidden" },
 ];
@@ -63,9 +51,11 @@ function sameCatalog(one: TopologyCatalog, other: TopologyCatalog): boolean {
 }
 
 /**
- * Settings → Topology (ADR 0046): the whole topology catalog in tables, for the keyboard and a phone as much as for a
- * mouse. Systems group blocks, and decide what a team may see (ADR 0047); connections are the dependencies telemetry
- * cannot see; blocks carry their system, criticality, pin, and whether they are hidden. Only Admins change it; anyone
+ * Settings → Topology (ADR 0046, ADR 0078): what sorts and hides the dependency map, in tables, for the keyboard and a
+ * phone as much as for a mouse. Systems group blocks, and decide what a team may see (ADR 0047); blocks carry their
+ * system, whether they are hidden, and the block they are the same as. The dependency map is observed only, so what is
+ * drawn by hand (lines, criticality, places) is on the topology maps; declared connections saved before stay stored
+ * untouched, for the maps grown from them. Only Admins change it; anyone
  * else who opens Settings reads it. A search asks the server for the rows that match. Changes stay in a draft until
  * Save, which sends the version the page read: when someone saved since, from here or from the map, Save is refused
  * and says who, so neither overwrites the other.
@@ -157,10 +147,6 @@ export function TopologySettings() {
       found === null ||
       found.nodes.some((one) => one.id === id) ||
       fresh(id, (one) => one, saved?.nodes.map((one) => one.id) ?? []),
-    edge: (edge: TopologyDeclaredEdge) =>
-      found === null ||
-      found.edges.some((one) => sameEdge(one, edge)) ||
-      !(saved?.edges ?? []).some((one) => sameEdge(one, edge)),
   };
 
   const save = async () => {
@@ -210,7 +196,7 @@ export function TopologySettings() {
           <span className="visually-hidden">Search the topology</span>
           <input
             type="search"
-            placeholder="Find a system, block, or connection…"
+            placeholder="Find a system or block…"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
@@ -220,27 +206,18 @@ export function TopologySettings() {
       <p className="topo-set-note">
         {saved.savedBy ? `Version ${saved.version ?? 0}, saved by ${saved.savedBy}.` : "Nothing saved yet."}{" "}
         {mayChange
-          ? "Changes stay here until you save them for everyone. The map's edit mode changes the same catalog."
+          ? "Changes stay here until you save them for everyone. Hiding a block on the map changes the same catalog."
           : "Only Admins change the topology."}
         <HelpTip label="Settings → Topology">
-          Systems group blocks on the map, and teams can be limited to a system's blocks, so a system keeps its ID when
-          it is renamed. Connections are dependencies the traces cannot see; they count in every blast radius. A block
-          can have a system, a criticality, a pinned place on the map, or be hidden from it.
+          Systems group blocks on the dependency map, and teams can be limited to a system's blocks, so a system keeps
+          its ID when it is renamed. A block can have a system, be hidden from the map, or be the same as another. The
+          dependency map draws only what telemetry sees; lines and blocks drawn by hand, and how much each matters, are
+          on the topology maps.
         </HelpTip>
       </p>
 
       {part === "systems" && (
         <SystemsTable catalog={draft} shows={shows.system} mayChange={mayChange} onChange={setDraft} />
-      )}
-      {part === "connections" && (
-        <ConnectionsTable
-          catalog={draft}
-          blocks={blocks}
-          names={names}
-          shows={shows.edge}
-          mayChange={mayChange}
-          onChange={setDraft}
-        />
       )}
       {part === "blocks" && (
         <BlocksTable
@@ -287,42 +264,11 @@ function count(catalog: TopologyCatalog, part: Part): number {
   switch (part) {
     case "systems":
       return catalog.systems.length;
-    case "connections":
-      return catalog.edges.length;
     case "blocks":
       return catalog.nodes.length;
     case "hidden":
       return catalog.nodes.filter((one) => one.hidden).length;
   }
-}
-
-/** A criticality menu, with "None" for none. */
-function CriticalityMenu({
-  value,
-  label,
-  disabled,
-  onChange,
-}: {
-  value: TopologyCriticality | null;
-  label: string;
-  disabled: boolean;
-  onChange: (value: TopologyCriticality | null) => void;
-}) {
-  return (
-    <select
-      aria-label={label}
-      value={value ?? ""}
-      disabled={disabled}
-      onChange={(event) => onChange((event.target.value || null) as TopologyCriticality | null)}
-    >
-      <option value="">None</option>
-      {criticalities.map((one) => (
-        <option key={one.value} value={one.value}>
-          {one.label}
-        </option>
-      ))}
-    </select>
-  );
 }
 
 /** Props shared by the tables. */
@@ -335,7 +281,7 @@ interface TableProps {
   onChange: (catalog: TopologyCatalog) => void;
 }
 
-/** The systems: name, criticality, how many blocks, and remove; a new one by name. */
+/** The systems: name, how many blocks, and remove; a new one by name. */
 function SystemsTable({ catalog, shows, mayChange, onChange }: TableProps & { shows: (id: string) => boolean }) {
   const [name, setName] = useState("");
   const taken = catalog.systems.some((one) => one.name.toLowerCase() === name.trim().toLowerCase());
@@ -347,7 +293,6 @@ function SystemsTable({ catalog, shows, mayChange, onChange }: TableProps & { sh
         <thead>
           <tr>
             <th scope="col">System</th>
-            <th scope="col">Criticality</th>
             <th scope="col" className="num">
               Blocks
             </th>
@@ -371,14 +316,6 @@ function SystemsTable({ catalog, shows, mayChange, onChange }: TableProps & { sh
                       onChange(changeSystem(catalog, system.id, { name: next }));
                     }
                   }}
-                />
-              </td>
-              <td>
-                <CriticalityMenu
-                  value={system.criticality}
-                  label={`Criticality of ${system.name}`}
-                  disabled={!mayChange}
-                  onChange={(criticality) => onChange(changeSystem(catalog, system.id, { criticality }))}
                 />
               </td>
               <td className="num">{catalog.nodes.filter((one) => one.system === system.id).length}</td>
@@ -433,148 +370,9 @@ function SystemsTable({ catalog, shows, mayChange, onChange }: TableProps & { sh
   );
 }
 
-/** The connections: from, to, kind, criticality, note, and remove; a new one between two blocks. */
-function ConnectionsTable({
-  catalog,
-  blocks,
-  names,
-  shows,
-  mayChange,
-  onChange,
-}: TableProps & {
-  blocks: TopologyNode[];
-  names: Map<string, string>;
-  shows: (edge: TopologyDeclaredEdge) => boolean;
-}) {
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [kind, setKind] = useState<TopologyEdgeKind>("calls");
-  const rows = catalog.edges.filter(shows);
-  const target = blocks.some((one) => one.id === to) ? to : to.trim() ? externalId(to) : "";
-
-  return (
-    <div className="topo-set-table-wrap">
-      <table className="topo-set-table">
-        <thead>
-          <tr>
-            <th scope="col">From</th>
-            <th scope="col">Kind</th>
-            <th scope="col">To</th>
-            <th scope="col">Criticality</th>
-            <th scope="col">Note</th>
-            {mayChange && <th scope="col" aria-label="Actions" />}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((edge) => {
-            const words = `${blockName(edge.from, names)} ${edge.kind} ${blockName(edge.to, names)}`;
-
-            return (
-              <tr key={`${edge.from}|${edge.kind}|${edge.to}`}>
-                <td>{blockName(edge.from, names)}</td>
-                <td>{declaredKinds.find((one) => one.value === edge.kind)?.label ?? edge.kind}</td>
-                <td>{blockName(edge.to, names)}</td>
-                <td>
-                  <CriticalityMenu
-                    value={edge.criticality}
-                    label={`Criticality of ${words}`}
-                    disabled={!mayChange}
-                    onChange={(criticality) => onChange(putEdge(catalog, { ...edge, criticality }, edge))}
-                  />
-                </td>
-                <td>
-                  <input
-                    key={`${edge.from}|${edge.to}|${edge.note ?? ""}`}
-                    aria-label={`Note of ${words}`}
-                    defaultValue={edge.note ?? ""}
-                    disabled={!mayChange}
-                    maxLength={500}
-                    onBlur={(event) => {
-                      const note = event.target.value.trim() || null;
-
-                      if (note !== edge.note) {
-                        onChange(putEdge(catalog, { ...edge, note }, edge));
-                      }
-                    }}
-                  />
-                </td>
-                {mayChange && (
-                  <td className="topo-set-actions">
-                    <button
-                      type="button"
-                      className="button small quiet"
-                      aria-label={`Remove ${words}`}
-                      onClick={() => onChange(removeEdge(catalog, edge))}
-                    >
-                      Remove
-                    </button>
-                  </td>
-                )}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-      {rows.length === 0 && (
-        <p className="topo-set-note">No connection{catalog.edges.length > 0 ? " matches" : " declared yet"}.</p>
-      )}
-      {mayChange && (
-        <form
-          className="topo-set-add"
-          onSubmit={(event) => {
-            event.preventDefault();
-
-            if (from && target && from !== target) {
-              onChange(putEdge(catalog, { from, to: target, kind, criticality: null, note: null }));
-              setTo("");
-            }
-          }}
-        >
-          <select aria-label="New connection from" value={from} onChange={(event) => setFrom(event.target.value)}>
-            <option value="">From…</option>
-            {blocks.map((one) => (
-              <option key={one.id} value={one.id}>
-                {blockName(one.id, names)}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="New connection's kind"
-            value={kind}
-            onChange={(event) => setKind(event.target.value as TopologyEdgeKind)}
-          >
-            {declaredKinds.map((one) => (
-              <option key={one.value} value={one.value}>
-                {one.label}
-              </option>
-            ))}
-          </select>
-          <input
-            aria-label="New connection to"
-            list="topo-set-blocks"
-            placeholder="To a block, or an outside host"
-            value={to}
-            onChange={(event) => setTo(event.target.value)}
-          />
-          <datalist id="topo-set-blocks">
-            {blocks.map((one) => (
-              <option key={one.id} value={one.id}>
-                {blockName(one.id, names)}
-              </option>
-            ))}
-          </datalist>
-          <button type="submit" className="button" disabled={!from || !target || from === target}>
-            Add connection
-          </button>
-        </form>
-      )}
-    </div>
-  );
-}
-
 /**
- * The blocks with something set: system, criticality, pinned, hidden, or the block it is the same as (ADR 0055); and a
- * block to set something on.
+ * The blocks with something set: system, hidden, or the block it is the same as (ADR 0055); and a block to put in a
+ * system.
  */
 function BlocksTable({
   catalog,
@@ -585,6 +383,7 @@ function BlocksTable({
   onChange,
 }: TableProps & { blocks: TopologyNode[]; names: Map<string, string>; shows: (id: string) => boolean }) {
   const [adding, setAdding] = useState("");
+  const [into, setInto] = useState("");
   const rows = catalog.nodes.filter((one) => shows(one.id));
   const unset = blocks.filter((one) => !catalog.nodes.some((node) => node.id === one.id));
 
@@ -595,8 +394,6 @@ function BlocksTable({
           <tr>
             <th scope="col">Block</th>
             <th scope="col">System</th>
-            <th scope="col">Criticality</th>
-            <th scope="col">Pinned</th>
             <th scope="col">Hidden</th>
             <th scope="col">Same as</th>
           </tr>
@@ -624,32 +421,6 @@ function BlocksTable({
                   </select>
                 </td>
                 <td>
-                  <CriticalityMenu
-                    value={node.criticality}
-                    label={`Criticality of ${name}`}
-                    disabled={!mayChange}
-                    onChange={(criticality) => onChange(setNode(catalog, node.id, { criticality }))}
-                  />
-                </td>
-                <td>
-                  {node.pinned ? (
-                    mayChange ? (
-                      <button
-                        type="button"
-                        className="button small quiet"
-                        aria-label={`Unpin ${name}`}
-                        onClick={() => onChange(setNode(catalog, node.id, { pinned: null }))}
-                      >
-                        Unpin
-                      </button>
-                    ) : (
-                      "Pinned"
-                    )
-                  ) : (
-                    <span className="topo-set-dim">No</span>
-                  )}
-                </td>
-                <td>
                   <input
                     type="checkbox"
                     aria-label={`Hide ${name}`}
@@ -674,7 +445,21 @@ function BlocksTable({
                       )}
                     </span>
                   ) : (
-                    <span className="topo-set-dim">Itself</span>
+                    <select
+                      aria-label={`${name} is the same as`}
+                      value=""
+                      disabled={!mayChange}
+                      onChange={(event) =>
+                        event.target.value && onChange(setNode(catalog, node.id, { sameAs: event.target.value }))
+                      }
+                    >
+                      <option value="">Itself</option>
+                      {sameAsChoices(blocks, node.id).map((one) => (
+                        <option key={one.id} value={one.id}>
+                          {blockName(one.id, names)}
+                        </option>
+                      ))}
+                    </select>
                   )}
                 </td>
               </tr>
@@ -691,13 +476,17 @@ function BlocksTable({
           onSubmit={(event) => {
             event.preventDefault();
 
-            if (adding) {
-              onChange(setNode(catalog, adding, { criticality: "normal" }));
+            if (adding && into) {
+              onChange(setNode(catalog, adding, { system: into }));
               setAdding("");
             }
           }}
         >
-          <select aria-label="Block to set" value={adding} onChange={(event) => setAdding(event.target.value)}>
+          <select
+            aria-label="Block to put in a system"
+            value={adding}
+            onChange={(event) => setAdding(event.target.value)}
+          >
             <option value="">A block of the map…</option>
             {unset.map((one) => (
               <option key={one.id} value={one.id}>
@@ -705,8 +494,16 @@ function BlocksTable({
               </option>
             ))}
           </select>
-          <button type="submit" className="button" disabled={!adding}>
-            Set its system or criticality
+          <select aria-label="Its system" value={into} onChange={(event) => setInto(event.target.value)}>
+            <option value="">A system…</option>
+            {catalog.systems.map((one) => (
+              <option key={one.id} value={one.id}>
+                {one.name}
+              </option>
+            ))}
+          </select>
+          <button type="submit" className="button" disabled={!adding || !into}>
+            Put it in
           </button>
         </form>
       )}

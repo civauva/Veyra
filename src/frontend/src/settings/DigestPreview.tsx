@@ -41,8 +41,9 @@ export function DigestPreview() {
         </HelpTip>
       </header>
       <p>
-        Once a week, Veyra emails the week&apos;s alerts, job runs, and its own use to the email channels that receive
-        it. Turn it on for a channel on <Link to="/notifications">Notifications</Link>.
+        Once a week, Veyra emails how the week went: alerts, new issues, speed, job runs, hosts and databases, and its
+        own use, to the email channels that receive it. Turn it on for a channel on{" "}
+        <Link to="/notifications">Notifications</Link>.
       </p>
       <div>
         <button type="button" className="button" disabled={busy} onClick={() => void load()}>

@@ -343,6 +343,7 @@ internal static class NotificationMessages
         AlertRules.DatabaseLongQuery or AlertRules.DatabaseBackupAge => Duration(TimeSpan.FromSeconds(value)),
         AlertRules.DatabaseAgentJob => value >= 1 ? "failed" : "succeeded",
         AlertRules.AgentLoss => Count(value, "time"),
+        AlertRules.AgentOutdated => Count(value, "release") + " behind",
         AlertRules.UptimeDown => Duration(TimeSpan.FromSeconds(value)),
         AlertRules.CertificateExpiry => Days(value),
         AlertRules.NPlusOne => Count(value, "call") + " in one request",
@@ -411,6 +412,7 @@ internal static class NotificationMessages
         AlertRules.DatabaseWraparound =>
             $"{Server(alert.Subject.Name)}: {alert.Subject.Part} is at {Percent(value)} of transaction ID wraparound",
         AlertRules.AgentLoss => $"The Veyra agent on {alert.Subject.Name} is losing telemetry",
+        AlertRules.AgentOutdated => $"The Veyra agent on {alert.Subject.Name} is outdated",
         AlertRules.UptimeDown => value >= 60
             ? $"{alert.Subject.Name} is down, for {Duration(TimeSpan.FromSeconds(value))}"
             : $"{alert.Subject.Name} is down",
@@ -457,6 +459,7 @@ internal static class NotificationMessages
         AlertRules.DatabaseWraparound =>
             $"{Server(alert.Subject.Name)}: {alert.Subject.Part} is back to {Percent(value)} of transaction ID "
             + "wraparound",
+        AlertRules.AgentOutdated => $"The Veyra agent on {alert.Subject.Name} is updated, or removed",
         AlertRules.AgentLoss => $"The Veyra agent on {alert.Subject.Name} has lost nothing for 10 min",
         AlertRules.UptimeDown => value >= 60
             ? $"{alert.Subject.Name} is up again after {Duration(TimeSpan.FromSeconds(value))} down"
@@ -583,6 +586,9 @@ internal static class NotificationMessages
             case AlertRules.AgentLoss:
                 Line(body, "Lost:", $"{Measure(alert.Rule, alert.Value)} in {window}");
                 break;
+            case AlertRules.AgentOutdated:
+                Line(body, "Version:", Measure(alert.Rule, alert.Value));
+                break;
             case AlertRules.UptimeDown:
                 Line(body, "Down for:", Measure(alert.Rule, alert.Value));
                 break;
@@ -630,6 +636,7 @@ internal static class NotificationMessages
         AlertRules.DatabaseDeadlocks => "deadlocks",
         AlertRules.DatabaseAgentJob or AlertRules.JobFailed => "failed",
         AlertRules.AgentLoss => "times",
+        AlertRules.AgentOutdated => "releases",
         AlertRules.UptimeDown => "seconds",
         AlertRules.CertificateExpiry => "days",
         AlertRules.NPlusOne => "calls",

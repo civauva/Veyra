@@ -82,6 +82,7 @@ threshold does not open and close an alert every 30 seconds.
 | `db-connections` | Connections in use of a database server's maximum, now (PostgreSQL) | | 80 % | 90 % | 5 points below its threshold |
 | `db-wraparound` | Transaction ID age of a database, of the wraparound limit, now (PostgreSQL) | | 50 % | 75 % | Warning below 45 %; critical 5 points below |
 | `agent-loss` | Lines a host's Veyra agent wrote, last 10 minutes, that refused or dropped telemetry (ADR 0032) | | 1 | | 10 minutes without one |
+| `agent-outdated` | Releases a host's Veyra agent is behind the one this Veyra installs (VEY-127, ADR 0076) | 1 | | | Once it is updated or removed |
 | `uptime-down` | An uptime check failed as many times in a row as it allows, or its Windows service stopped (ADR 0049) | | | down | The check's first success |
 | `certificate-expiry` | Days before an HTTPS uptime check's certificate expires (ADR 0049) | 30 days | 14 days | 3 days | Valid beyond the advice days |
 | `new-issue` | An issue of a service first seen in the last day, or come back after it was resolved (ADR 0036) | | new or came back | | resolved, ignored, or a day old |
@@ -427,7 +428,7 @@ as the incident is for that team (ADR 0047). A channel may also take only some *
 | Containers | alerts on containers |
 | Uptime | `uptime-down` and `certificate-expiry` |
 | Jobs | `job-failed`, and SQL Agent jobs': `db-agent-job`, `db-job-overrun`, `db-job-late` |
-| Veyra | Veyra's own: `agent-loss` |
+| Veyra | Veyra's own: `agent-loss`, `agent-outdated` |
 
 Only the alerts that count for a channel decide what it hears: an incident opens for the channel when its first such
 alert joins, and becomes Critical for it when one of them is Critical. Admins manage every channel, team channels
@@ -492,13 +493,19 @@ its switch on Settings, under Notifications and email:
   and the five busiest of them, each with its errors of the week and a link to its page.
 - **Speed** (VEY-123): the five slowest services by p95 over the week, from the traced calls, each with its p95 the
   week before and a link to its page; a service needs 100 traced requests to count. Then the N+1s that began or came
-  back in the week (ADR 0039), the most calls in one request first. Routes are not ranked yet: the traced calls are
-  counted per service, not per route.
+  back in the week (ADR 0039), the most calls in one request first. Under each slow service, its slowest route with 100
+  requests or more in the week, chosen among all its routes, not only the busiest, with a link to the route's page; it
+  comes from the request durations the service's SDK sends, so a service that sends none has no route line.
 - **Job runs**: the jobs that failed, with their share of successful runs and a link to each job's page on the week,
-  and a count of the rest.
+  and a count of the rest. Then the SQL Agent jobs that ran late in the week: SQL Server says a job is late while it is
+  15 minutes or more past its schedule and not running. Ten are named, each linking to its server's Jobs, which shows
+  the jobs as they stand now, and the rest are counted. A traced job has no schedule, so it is never late.
 - **Hosts and databases** (VEY-123), as they stand at the week's end: the disks at least 80% full or full within 30
   days at the last day's pace, and the databases whose last full backup is over a day old, leaving out those the
-  backup-age rule ignores. At most five of each.
+  backup-age rule ignores. At most five of each. Then what each SQL Server waited on most over the week, idle
+  background waits left out: the five servers that waited longest, each with its time waited in all, its three top
+  wait types in words, and a link to its Waits on the week. The read takes every server's wait series for the week in
+  one go, up to 50,000 series, about a hundred servers; past that, the servers beyond the cut are left out.
 - **Veyra itself**: the disk the logs use against their budget, and the telemetry received.
 
 Lines link to the alert, the issue, the job, or the Alerts, Issues, and Jobs screens with the week as the time range,
@@ -738,9 +745,9 @@ SMTP server (`VEYRA_PUBLIC_URL`, `VEYRA_SMTP_*` in `deploy/.env`) as first value
 | `Veyra:Alerting:Digest:TimeZone` | `UTC` | The IANA time zone of the day and the hour, such as `Europe/Berlin` |
 | `Veyra:Alerting:Digest:Alerts` | `true` | Whether it counts the week's alerts |
 | `Veyra:Alerting:Digest:Issues` | `true` | Whether it counts the issues that began or came back |
-| `Veyra:Alerting:Digest:Speed` | `true` | Whether it names the slowest services and the N+1s that began or came back |
-| `Veyra:Alerting:Digest:Infrastructure` | `true` | Whether it names the disks filling and the old backups |
-| `Veyra:Alerting:Digest:Jobs` | `true` | Whether it counts each job's runs |
+| `Veyra:Alerting:Digest:Speed` | `true` | Whether it names the slowest services, their slowest routes, and the N+1s that began or came back |
+| `Veyra:Alerting:Digest:Infrastructure` | `true` | Whether it names the disks filling, the old backups, and the top waits |
+| `Veyra:Alerting:Digest:Jobs` | `true` | Whether it counts each job's runs and names the late SQL Agent jobs |
 | `Veyra:Alerting:Digest:Usage` | `true` | Whether it says what Veyra keeps and received |
 | `Veyra:Alerting:Notifications:SendTimeout` | `00:00:10` | How long one try may take |
 | `Veyra:Alerting:Notifications:Smtp:Host` | empty | The SMTP server; empty means email channels cannot send |

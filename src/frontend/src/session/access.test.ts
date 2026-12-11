@@ -26,6 +26,7 @@ describe("areaLevel", () => {
     expect(areaLevel({ role: "Editor" }, "alerts")).toBe("edit");
     expect(areaLevel({ role: "Editor" }, "settings")).toBe("none");
     expect(areaLevel({ role: "Editor" }, "topology")).toBe("view");
+    expect(areaLevel({ role: "Editor" }, "topology-maps")).toBe("view");
     expect(areaLevel({ role: "Viewer", mayReadAudit: true }, "audit-trail")).toBe("view");
     expect(areaLevel({ role: "Admin" }, "users")).toBe("edit");
     expect(isAdmin({ role: "Admin" })).toBe(true);

@@ -69,6 +69,9 @@ internal static class SqlServerNames
     /// <summary>The point attribute that names a SQL Agent job.</summary>
     public const string JobAttribute = "job_name";
 
+    /// <summary>1 while a SQL Agent job is 15 minutes or more past its schedule and not running, else 0.</summary>
+    public const string JobLate = "sqlserver.agent.job.late";
+
     /// <summary>The event of a request running now.</summary>
     public const string QuerySample = "db.server.query_sample";
 

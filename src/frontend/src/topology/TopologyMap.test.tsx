@@ -49,7 +49,7 @@ describe("TopologyMap", () => {
     );
     // One frame per group of the arrangement, shared with the city, in place of the column headings (VEY-224).
     expect(container.querySelector('[data-frame="group:sys-1"]')).toHaveTextContent(/^Shop 7 blocks/);
-    expect(container.querySelector('[data-frame="group:sys-2"]')).toHaveTextContent(/^Billing 4 blocks/);
+    expect(container.querySelector('[data-frame="group:sys-2"]')).toHaveTextContent(/^Billing 3 blocks/);
     expect(container.querySelector('[data-frame="group:none"]')).toHaveTextContent(/^No system 3 blocks/);
     expect(screen.getByText("140/s · 6.2% err")).toBeInTheDocument();
     expect(screen.getByText("12/s · 2.1%")).toBeInTheDocument();
@@ -126,7 +126,7 @@ describe("TopologyMap", () => {
     await user.click(await screen.findByRole("button", { name: /^orders-api,/ }));
 
     expect(await screen.findByRole("status")).toHaveTextContent(
-      "Blast radius of orders-api: 2 callers · 4 possible causes",
+      "Blast radius of orders-api: 2 callers · 3 possible causes",
     );
     expect(vi.mocked(api.topology).mock.calls.some(([params]) => params.get("focus") === shopNodes.orders.id)).toBe(
       true,
@@ -269,6 +269,61 @@ describe("TopologyMap", () => {
     // Selecting a block puts the block back in the side panel.
     await user.click(card("payments-api"));
     expect(screen.queryByRole("complementary", { name: "Selected flow" })).toBeNull();
+  });
+
+  it("TopologyMap_SelectedFlow_ShowsEachCallWholeWithAHintAndAResizablePanel", async () => {
+    vi.mocked(api.topologyFlow).mockResolvedValue({
+      edge: "x",
+      from: shopNodes.orders,
+      to: shopNodes.ordersDb,
+      kind: "calls",
+      source: "traces",
+      criticality: null,
+      note: null,
+      stepSeconds: 60,
+      calls: 469_810,
+      errors: 15,
+      p95Ms: 10,
+      health: "ok",
+      before: { calls: 0, errors: 0, p95Ms: null },
+      steps: [],
+      failed: [
+        {
+          start: "2026-12-10T13:40:00Z",
+          traceId: "t1",
+          spanId: "s1",
+          durationMs: 30_012,
+          failed: true,
+          name: "SELECT [g].[Id] FROM [GeneratorReadings] AS [g] WHERE [g].[SiteId] = @p0",
+          route: "api/v1/GeneratorReadings/{siteId}",
+          status: "Microsoft.Data.SqlClient.SqlException",
+          message: "Execution Timeout Expired. The timeout period elapsed prior to completion of the operation.",
+        },
+      ],
+      slowest: [],
+    });
+    const user = userEvent.setup();
+    renderMap();
+    await screen.findByRole("button", { name: /^orders-api,/ });
+    await user.click(screen.getByRole("button", { name: /^orders-api calls orders-db/ }));
+    const side = await screen.findByRole("complementary", { name: "Selected flow" });
+
+    // The short exception type, the duration, and the message are on the row; the whole of it is its hint.
+    const row = await within(side).findByRole("link", { name: /SqlException/ });
+    expect(within(row).getByText("SqlException")).toBeInTheDocument();
+    expect(within(row).getByText("30s")).toBeInTheDocument();
+    expect(within(row).getByText(/Execution Timeout Expired/)).toBeInTheDocument();
+    expect(row.getAttribute("title")).toContain("Microsoft.Data.SqlClient.SqlException");
+    expect(row.getAttribute("title")).toContain("api/v1/GeneratorReadings/{siteId}");
+    expect(row.getAttribute("title")).toContain("[GeneratorReadings]");
+    expect(row.getAttribute("title")).toContain("Click to open its trace");
+    // Its name is short; the statement and the message are on the card and in its hint, not read twice.
+    expect(row).toHaveAccessibleName(
+      "Failed call at 13:40, 30s, SqlException, api/v1/GeneratorReadings/{siteId}, open its trace",
+    );
+
+    // The panel beside the map can be made wider.
+    expect(screen.getByRole("separator", { name: "Resize the side panel" })).toBeInTheDocument();
   });
 
   it("TopologyMap_Zoom_ScalesTheDrawing", async () => {

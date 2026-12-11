@@ -71,6 +71,8 @@ const builtIn: Agent = {
   hostEnvironment: "production",
   expectedVersion: "0.140.1",
   versionState: "Current",
+  cpuCores: null,
+  memoryBytes: null,
 };
 
 const receiving: SqlServer = {
@@ -516,6 +518,14 @@ describe("Agents", () => {
     expect(within(agent).queryByRole("button", { name: "New code" })).toBeNull();
   });
 
+  it("says what the agent costs on its machine (VEY-135)", async () => {
+    vi.mocked(api.agents).mockResolvedValue([{ ...builtIn, cpuCores: 0.1, memoryBytes: 125_829_120 }]);
+    renderAt("/settings?section=Agents");
+
+    const agent = await screen.findByRole("article", { name: "Built-in agent" });
+    expect(within(agent).getByText("Uses 10% of one CPU core and 120 MB of memory")).toBeVisible();
+  });
+
   it("says what to check when the built-in agent never connected", async () => {
     vi.mocked(api.agents).mockResolvedValue([{ ...builtIn, state: "NotConnected", lastSeenAt: null, version: null }]);
     renderAt("/settings?section=Agents");
@@ -615,7 +625,7 @@ describe("Agents in other networks", () => {
     expect(api.addAgent).toHaveBeenCalledWith("Company network");
   });
 
-  it("marks an outdated agent with both versions and offers to install it again (VEY-127)", async () => {
+  it("marks an outdated agent with both versions and the line that updates it on its machine (VEY-127)", async () => {
     const user = userEvent.setup();
     const outdated: Agent = {
       ...remote,
@@ -624,25 +634,53 @@ describe("Agents in other networks", () => {
       version: "0.139.0",
       expectedVersion: "0.140.1",
       versionState: "Outdated",
+      operatingSystem: "Windows Server 2022 Datacenter",
       lastSeenAt: new Date().toISOString(),
     };
     vi.mocked(api.agents).mockResolvedValue([builtIn, outdated]);
-    vi.mocked(api.newAgentCode).mockResolvedValue({ code: "K7QM-4TWX-9PRA", expiresAt: "2026-11-13T19:23:00Z" });
     renderAt("/settings?section=Agents");
 
     const agent = await screen.findByRole("article", { name: "Company network" });
     expect(within(agent).getByText("Outdated")).toBeVisible();
     expect(within(agent).getByText(/0.139.0, Veyra expects 0.140.1/)).toBeVisible();
-    expect(within(agent).getByText(/settings and database servers stay; its key changes/)).toBeVisible();
+    expect(within(agent).getByText(/its key, settings, and database servers stay/)).toBeVisible();
+
+    // Its machine runs Windows, so only the PowerShell line, and how to run it on an Azure VM without signing in.
+    expect(within(agent).getByLabelText("Update on Windows")).toHaveTextContent(
+      `irm ${window.location.origin}/v1/agents/install.ps1 | iex; Update-VeyraAgent`,
+    );
+    expect(within(agent).queryByLabelText("Update on Linux")).toBeNull();
+    expect(within(agent).getByText(/Run command/)).toBeVisible();
+
+    // An update needs no new code, so the card offers none.
+    expect(within(agent).queryByRole("button", { name: "New code" })).toBeNull();
     await user.click(within(agent).getByRole("button", { name: "What Outdated means" }));
     expect(screen.getByRole("tooltip")).toHaveTextContent(/installed with an older Veyra/);
 
-    await user.click(within(agent).getByRole("button", { name: "New code" }));
-
-    expect(await screen.findByRole("region", { name: "Install Company network" })).toBeVisible();
     // The built-in agent matches, so it says nothing about its version.
     const builtInCard = screen.getByRole("article", { name: "Built-in agent" });
     expect(within(builtInCard).queryByText("Outdated")).toBeNull();
+  });
+
+  it("gives both update lines when the agent has not said its system (VEY-127)", async () => {
+    vi.mocked(api.agents).mockResolvedValue([
+      {
+        ...remote,
+        state: "Online",
+        installed: true,
+        version: "0.139.0",
+        expectedVersion: "0.140.1",
+        versionState: "Outdated",
+        lastSeenAt: new Date().toISOString(),
+      },
+    ]);
+    renderAt("/settings?section=Agents");
+
+    const agent = await screen.findByRole("article", { name: "Company network" });
+    expect(await within(agent).findByLabelText("Update on Windows")).toBeVisible();
+    expect(within(agent).getByLabelText("Update on Linux")).toHaveTextContent(
+      `curl -fsSL ${window.location.origin}/v1/agents/install.sh | sudo sh -s -- --update`,
+    );
   });
 
   it("marks an agent newer than Veyra expects (VEY-127)", async () => {

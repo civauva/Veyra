@@ -110,16 +110,16 @@ public sealed class TopologyController : ControllerBase
         // window's end, so looking at last week does not make a block seen now. Quiet blocks are history, which
         // Simple leaves out; a path read is the whole map with a way drawn on it, so it keeps them.
         var now = _clock.GetUtcNow();
-        var saved = await _catalog.GetAsync(cancellationToken);
-        var placed = (saved.BlockPlaces ?? []).Select(place => place.Id);
+        // The map places nothing by hand any more (ADR 0078), so no block is kept for a place of its own.
         var seen = await _seen.KeepAsync(
             model.Map.Nodes,
             model.Map.To < now ? model.Map.To : now,
             now,
-            placed,
+            [],
             cancellationToken);
         var only = string.IsNullOrWhiteSpace(environment) ? null : environment.Trim();
-        var catalog = TopologyReader.Visible(saved, model.Scope);
+        var saved = await _catalog.GetAsync(cancellationToken);
+        var catalog = ObservedCatalog.Of(TopologyReader.Visible(saved, model.Scope));
         bool Shows(string id) =>
             !simple
             && !model.Hidden.Contains(id)
@@ -239,8 +239,8 @@ public sealed class TopologyController : ControllerBase
             search);
 
     /// <summary>
-    /// Replaces the hand-made part of the topology at once, for everyone, from the map's edit mode or Settings →
-    /// Topology. Admins only (ADR 0046). The catalog names the version it was made from; a save from an older version
+    /// Replaces the hand-made part of the topology at once, for everyone, from Settings → Topology
+    /// or Hide on the dependency map. Admins only (ADR 0046). The catalog names the version it was made from; a save from an older version
     /// is refused, so neither place overwrites the other. Every save is recorded in the audit trail.
     /// </summary>
     /// <param name="catalog">The whole catalog, with the version it was made from.</param>

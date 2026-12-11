@@ -8,6 +8,53 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+## [0.6.10] - 2026-12-11
+
+Topology maps you draw and keep, the City drawn from one, a dependency map that shows only what Veyra sees, and
+agents you can update in place.
+
+### Added
+
+- **Topology maps.** Draw and keep maps of your systems apart from the dependency map: zones, blocks telemetry cannot
+  see, and the blocks Veyra sees, linked so they show their health. Maps → Topology holds them; a map never changes by
+  itself, and suggests the dependencies seen that it does not draw. The catalog kept on the dependency map becomes the
+  first map.
+- **The dependency map's own page.** Maps → Dependency map shows it filling the window, and **+ Add to topology** adds a
+  selected block or group, with what it calls or what calls it, to a topology map.
+- **A Topology tile** on the Overview draws a chosen topology map, in Simple and Advanced.
+- **Update an agent in place.** An outdated agent's card on Settings → Agents gives the line that updates it on its
+  machine, with no new code: its key, settings, and database servers stay, and if the new version does not keep
+  running, the previous one comes back. On an Azure VM, Run command runs it without signing in.
+- **Advice on outdated agents.** The Advice list and the host's page say when a Veyra agent runs an older release than
+  this Veyra installs, with how to update it. It is never sent as a message.
+- **What an agent costs.** Each agent's card on Settings → Agents says how much CPU and memory it uses on its machine,
+  measured by the agent itself every minute.
+- **A wider, clearer flow panel.** The panel beside the full map can be made wider by dragging its left edge, and a
+  selected flow's calls show their duration, short error type, route, statement, and message whole, with all of it on
+  hover.
+- **More in the weekly digest.** Each slow service's slowest route, what each SQL Server waited on most, and the SQL
+  Agent jobs that ran late, each linking to its page on the week.
+- **The City draws a topology map.** Its zones are districts and its blocks buildings, where the map puts them; a block
+  Veyra does not see stands as glass. **Map** above the city chooses which, and people who may edit topology maps move
+  buildings and districts there and save the map.
+- **A Topology maps area in Teams and access.** A team may view or edit the topology maps apart from the dependency
+  map. Teams that saw the dependency map can view the topology maps.
+- **Same as on Settings → Topology.** A block's row joins it to the block it really is.
+
+### Changed
+
+- **The dependency map is observed only.** It is laid out from telemetry and no longer edited: lines, blocks, and
+  criticality drawn by hand, places, and layouts are on the topology maps. Admins still hide blocks from its panel, and
+  set systems, hidden blocks, and same as on Settings → Topology, which no longer lists connections or criticality.
+- **Topology** in Teams and access is now called **Dependency map**.
+
+### Fixed
+
+- **Security:** .NET packages move to 10.0.16, past two denial-of-service advisories in 10.0.14
+  (CVE-2026-128145 and CVE-2026-136568).
+- **Agents no longer show as Newer than Veyra expects** when they run its release: OpenTelemetry's 0.140.0 Collector
+  reports 0.140.1, and versions now compare by release.
+
 ## [0.6.9] - 2026-12-09
 
 The map keeps to the layout you choose, fills the window when expanded, and marks what is new and what went quiet.

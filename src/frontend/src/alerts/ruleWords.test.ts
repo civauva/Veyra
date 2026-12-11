@@ -174,6 +174,23 @@ describe("the agent-loss rule (VEY-94)", () => {
   });
 });
 
+describe("the agent-outdated rule (VEY-127)", () => {
+  const host = { kind: "host" as const, name: "sqlprod-agent", part: null };
+
+  it("names the host's agent and how many releases it is behind", () => {
+    expect(ruleName("agent-outdated")).toBe("Agent outdated");
+    expect(formatMeasure("agent-outdated", 1)).toBe("1 release behind");
+    expect(formatMeasure("agent-outdated", 3)).toBe("3 releases behind");
+    expect(alertTitle("agent-outdated", host, 2, false)).toBe("The Veyra agent on sqlprod-agent is outdated");
+    expect(alertTitle("agent-outdated", host, 2, true)).toBe("The Veyra agent on sqlprod-agent was outdated");
+    expect(ruleSummary("agent-outdated", 1, 600)).toBe("Agent outdated · installed with an older Veyra");
+    expect(ruleSentence("agent-outdated", "Advice", 1, 600)).toBe(
+      "Built-in rule: advice when a Veyra agent runs an older release than this Veyra installs. It clears once the agent is updated.",
+    );
+    expect(ruleOrder).toContain("agent-outdated");
+  });
+});
+
 describe("container rules", () => {
   const container = { kind: "container" as const, name: "shop-api", part: "web-01" };
 

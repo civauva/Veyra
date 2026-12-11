@@ -129,6 +129,7 @@ public sealed class SettingDefinitionsTests
             "Veyra:Alerting:DatabaseAgentJob:Enabled",
             "Veyra:Alerting:NPlusOne:Enabled",
             "Veyra:Alerting:AgentLoss:Enabled",
+            "Veyra:Alerting:AgentOutdated:Enabled",
             "Veyra:Alerting:UptimeDown:Enabled",
             "Veyra:Alerting:CertificateExpiry:Enabled",
             "Veyra:Alerting:CertificateExpiry:AdviceDays",

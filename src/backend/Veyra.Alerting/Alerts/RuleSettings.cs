@@ -1,4 +1,5 @@
 using Veyra.Alerting.AgentLoss;
+using Veyra.Alerting.AgentOutdated;
 using Veyra.Alerting.Catalog;
 using Veyra.Alerting.Issues;
 using Veyra.Alerting.Jobs;
@@ -95,6 +96,9 @@ internal sealed record RuleSettings(double? Advice, double? Warning, double? Cri
 
             // One lost line is a warning; the alert closes once a window passes without one.
             AlertRules.AgentLoss => new(null, 1, null, 1, AgentLossRule.Window),
+
+            // Only advice, from one release behind: an older agent keeps reading.
+            AlertRules.AgentOutdated => new(1, null, null, 1, AgentOutdatedRule.Window),
 
             // Down is critical at once, in seconds down; the alert closes when the check is up.
             AlertRules.UptimeDown => new(null, null, 0, 0, UptimeAlertRules.DownWindow),

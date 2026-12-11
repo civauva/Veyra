@@ -89,10 +89,16 @@ public static class AgentsServiceCollectionExtensions
         services.AddHostedService<ProbeWorker>();
         services.AddSingleton<IntegrationService>();
 
+        // What each agent costs on its machine (ADR 0077) reaches the module from ingestion through Core's IAgentUsage,
+        // which wins over ingestion's stand-in, as probe answers do.
+        services.AddSingleton<AgentUsage>();
+        services.AddSingleton<IAgentUsage>(provider => provider.GetRequiredService<AgentUsage>());
+
         services.AddTransient(provider => new AgentsController(
             provider.GetRequiredService<AgentsOverview>(),
             provider.GetRequiredService<AgentEnrollment>(),
-            provider.GetRequiredService<AgentHostService>()));
+            provider.GetRequiredService<AgentHostService>(),
+            provider.GetRequiredService<AgentUsage>()));
         services.AddTransient(provider => new SqlServersController(
             provider.GetRequiredService<SqlServerService>(),
             provider.GetRequiredService<AgentsOverview>()));

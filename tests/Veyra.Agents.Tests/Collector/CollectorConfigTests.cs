@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Veyra.Agents.Collector;
 using Veyra.Agents.SqlServers;
+using Veyra.Core.Telemetry;
 using YamlDotNet.RepresentationModel;
 
 namespace Veyra.Agents.Tests.Collector;
@@ -162,6 +163,55 @@ public class CollectorConfigTests
 
         Assert.Equal("warn", Scalar(idle, "service", "telemetry", "logs", "level"));
         Assert.Equal("warn", Scalar(reading, "service", "telemetry", "logs", "level"));
+    }
+
+    [Fact]
+    public void Build_AnyAgent_SendsOnlyItsOwnCpuAndMemoryToVeyra()
+    {
+        // What the agent costs on its machine, for its card (VEY-135): two figures, once a minute, with its own key.
+        // The shape was checked against the 0.140 Collector, which sent only these two.
+        var root = Parse(CollectorConfig.Build(_connection, []));
+        var metrics = (YamlMappingNode)Node(root, "service", "telemetry", "metrics");
+        var otlp = (YamlMappingNode)Node(
+            (YamlMappingNode)((YamlSequenceNode)metrics["readers"]).Children.Single(),
+            "periodic",
+            "exporter",
+            "otlp");
+        var views = ((YamlSequenceNode)metrics["views"]).Children.Cast<YamlMappingNode>().ToList();
+
+        Assert.Equal("detailed", Scalar(metrics, "level"));
+        Assert.Equal("http://veyra:8080/v1/metrics", Scalar(otlp, "endpoint"));
+        Assert.Equal("http/protobuf", Scalar(otlp, "protocol"));
+        var header = (YamlMappingNode)((YamlSequenceNode)otlp["headers"]).Children.Single();
+        Assert.Equal(("Authorization", "Bearer vyk_agentkey"), (Text(header, "name"), Text(header, "value")));
+        Assert.Equal(
+            ["otelcol_process_cpu_seconds", "otelcol_process_memory_rss", "*"],
+            views.Select(view => Scalar(view, "selector", "instrument_name")));
+        Assert.True(((YamlMappingNode)Node(views[^1], "stream", "aggregation")).Children.ContainsKey(new YamlScalarNode("drop")));
+    }
+
+    [Fact]
+    public void Build_VeyraUnderAPath_SendsItsOwnCpuAndMemoryUnderThatPath()
+    {
+        // Behind a proxy under a path, the figures, with the key, must reach this Veyra, not the host's root.
+        var root = Parse(CollectorConfig.Build(new AgentConnection(new Uri("https://example.org/veyra/"), "vyk_k"), []));
+        var reader = (YamlMappingNode)((YamlSequenceNode)Node(root, "service", "telemetry", "metrics", "readers"))
+            .Children.Single();
+
+        Assert.Equal(
+            "https://example.org/veyra/v1/metrics",
+            Scalar(reader, "periodic", "exporter", "otlp", "endpoint"));
+    }
+
+    [Fact]
+    public void Build_AnyAgent_MarksItsOwnTelemetryAsAVeyraAgents()
+    {
+        // Only a Veyra agent's own CPU and memory go to its card; another Collector's stay stored (ADR 0077).
+        var text = CollectorConfig.Build(_connection, []);
+
+        Assert.Equal("true", Scalar(Parse(text), "service", "telemetry", "resource", AgentTelemetry.AgentMarker));
+        // Quoted: the Collector refuses a boolean as a resource value, as tried with 0.140.
+        Assert.Contains($"{AgentTelemetry.AgentMarker}: \"true\"", text, StringComparison.Ordinal);
     }
 
     [Fact]

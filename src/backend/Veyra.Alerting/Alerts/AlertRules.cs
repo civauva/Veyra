@@ -50,6 +50,9 @@ internal static class AlertRules
     /// <summary>A Veyra agent that refused or dropped telemetry in the last ten minutes (ADR 0032).</summary>
     public const string AgentLoss = "agent-loss";
 
+    /// <summary>A Veyra agent installed with an older Veyra, a release or more behind the version it expects (VEY-127).</summary>
+    public const string AgentOutdated = "agent-outdated";
+
     /// <summary>An uptime check that is down (ADR 0049).</summary>
     public const string UptimeDown = "uptime-down";
 
@@ -76,6 +79,7 @@ internal static class AlertRules
         ContainerRestarts,
         ContainerMemory,
         AgentLoss,
+        AgentOutdated,
         UptimeDown,
         CertificateExpiry,
         NewIssue,

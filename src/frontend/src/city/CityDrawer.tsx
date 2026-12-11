@@ -66,7 +66,9 @@ export function CityDrawer({ building, model, onClose }: CityDrawerProps) {
 
       {building.ghost || !node ? (
         <p className="cd-note">
-          Not seen in this range. It keeps its lot for 7 days after it was last seen, then frees it.
+          {node?.declared
+            ? "Drawn on the topology map: Veyra does not see it, so it stands as glass."
+            : "Not seen in this range. It keeps its lot for 7 days after it was last seen, then frees it."}
         </p>
       ) : (
         <dl className="cd-figures">

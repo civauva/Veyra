@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Options;
 using Veyra.Alerting.Advice;
 using Veyra.Alerting.AgentLoss;
+using Veyra.Alerting.AgentOutdated;
 using Veyra.Alerting.Alerts;
 using Veyra.Alerting.ErrorRates;
 using Veyra.Alerting.Ignores;
@@ -33,6 +34,9 @@ namespace Veyra.Alerting;
 /// rules.
 /// </param>
 /// <param name="logRules">The rules on log queries (ADR 0060); none in tests of the other rules.</param>
+/// <param name="agentOutdated">
+/// The rule for agents installed with an older Veyra (VEY-127); none in tests of the other rules.
+/// </param>
 internal sealed class AlertRuleRun(
     AlertStore store,
     ErrorRateEvaluator errorRates,
@@ -46,7 +50,8 @@ internal sealed class AlertRuleRun(
     UptimeEvaluator? uptime = null,
     JobFailedEvaluator? jobFailed = null,
     FindingStore? findings = null,
-    LogRuleEvaluator? logRules = null)
+    LogRuleEvaluator? logRules = null,
+    AgentOutdatedEvaluator? agentOutdated = null)
 {
     /// <summary>Runs every rule once.</summary>
     /// <remarks>
@@ -77,6 +82,11 @@ internal sealed class AlertRuleRun(
         if (agentLoss is not null)
         {
             await agentLoss.EvaluateAsync(cancellationToken);
+        }
+
+        if (agentOutdated is not null)
+        {
+            await agentOutdated.EvaluateAsync(cancellationToken);
         }
 
         if (nPlusOne is not null)

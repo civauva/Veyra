@@ -87,12 +87,12 @@ describe("TeamsList", () => {
     expect(rows[0]).toHaveTextContent("Built-in");
     expect(rows[0]).toHaveTextContent("All environments");
     expect(rows[0]).toHaveTextContent("All blocks");
-    expect(rows[0]).toHaveTextContent("11 areasas role allows");
+    expect(rows[0]).toHaveTextContent("12 areasas role allows");
     expect(rows[0]).toHaveTextContent("managed in Veyra");
     expect(rows[2]).toHaveTextContent("production");
     // The server enforces block scope and sensitive data (VEY-134 part 3), so both show.
     await waitFor(() => expect(rows[2]).toHaveTextContent("Billing system"));
-    expect(rows[2]).toHaveTextContent("10 areas1 can edit");
+    expect(rows[2]).toHaveTextContent("11 areas1 can edit");
     expect(rows[2]).toHaveTextContent("sg-veyra-payments");
     expect(rows[2]).toHaveTextContent("2 people");
     expect(rows[3]).toHaveTextContent("4 areasview only");

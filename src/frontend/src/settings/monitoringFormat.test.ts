@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
 
 import type { PostgresServer, SqlServer } from "../api/types";
-import { ago, checkLines, installCommand, newPassword, serverExplanation, uninstallCommand } from "./monitoringFormat";
+import {
+  agentUsage,
+  ago,
+  checkLines,
+  installCommand,
+  newPassword,
+  serverExplanation,
+  uninstallCommand,
+  updateCommand,
+} from "./monitoringFormat";
 
 const now = new Date("2026-11-13T12:00:00Z");
 
@@ -147,6 +156,17 @@ describe("installCommand and uninstallCommand", () => {
   });
 });
 
+describe("updateCommand (VEY-127)", () => {
+  it("writes the lines that update an installed agent in place, with no code", () => {
+    expect(updateCommand("Windows", "https://veyra.example.com")).toBe(
+      "irm https://veyra.example.com/v1/agents/install.ps1 | iex; Update-VeyraAgent",
+    );
+    expect(updateCommand("Linux", "https://veyra.example.com")).toBe(
+      "curl -fsSL https://veyra.example.com/v1/agents/install.sh | sudo sh -s -- --update",
+    );
+  });
+});
+
 describe("PostgreSQL servers", () => {
   const postgres: PostgresServer = { ...server, name: "pg-main", address: "10.0.0.5", port: 5432 };
 
@@ -174,5 +194,24 @@ describe("PostgreSQL servers", () => {
       passed: false,
       note: "wrong password, no such role, or pg_hba.conf turns the agent away",
     });
+  });
+});
+
+describe("agentUsage (VEY-135)", () => {
+  it("says the share of one core and the memory", () => {
+    expect(agentUsage(0.1, 125_829_120)).toBe("Uses 10% of one CPU core and 120 MB of memory");
+  });
+
+  it("says under 1% for an idle agent", () => {
+    expect(agentUsage(0.004, 52_428_800)).toBe("Uses under 1% of one CPU core and 50 MB of memory");
+  });
+
+  it("says what it has when the CPU is not measured yet", () => {
+    expect(agentUsage(null, 52_428_800)).toBe("Uses 50 MB of memory");
+    expect(agentUsage(1.5, null)).toBe("Uses 150% of one CPU core");
+  });
+
+  it("says nothing without figures", () => {
+    expect(agentUsage(null, null)).toBeNull();
   });
 });

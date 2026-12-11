@@ -2,8 +2,9 @@ namespace Veyra.Query.Topology.Catalog;
 
 /// <summary>
 /// The hand-made part of the topology (VEY-125, ADR 0043): systems, what someone set on a block, and dependencies
-/// telemetry cannot see. Saved whole, so an Admin's Save replaces it at once, and versioned (ADR 0046), so the map's
-/// edit mode and Settings → Topology never overwrite each other.
+/// telemetry cannot see. Saved whole, so an Admin's Save replaces it at once, and versioned (ADR 0046), so Hide on
+/// the dependency map and Settings → Topology never overwrite each other. The dependency map reads only its systems,
+/// hidden blocks, and blocks the same as another (ADR 0079); the rest is kept for the topology maps grown from it.
 /// </summary>
 /// <param name="Systems">The systems that group blocks.</param>
 /// <param name="Nodes">What someone set on a block; blocks with nothing set are left out.</param>

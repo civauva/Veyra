@@ -11,4 +11,11 @@ internal sealed record DigestServiceSpeed(
     string? Environment,
     double P95Milliseconds,
     double? PreviousP95Milliseconds,
-    long Requests);
+    long Requests)
+{
+    /// <summary>
+    /// Its slowest route with enough requests, from the request durations its SDK sends; <see langword="null"/> when
+    /// it sends none.
+    /// </summary>
+    public DigestRoute? SlowestRoute { get; init; }
+}

@@ -116,7 +116,20 @@ describe("TopologySettings", () => {
     expect(api.topologyCatalog).toHaveBeenLastCalledWith(expect.anything(), "bill");
   });
 
-  it("TopologySettings_ConnectionsAndHidden_ChangeTheDraft", async () => {
+  it("TopologySettings_ObservedOnly_HasNoConnectionsOrCriticality", async () => {
+    renderPage();
+    await screen.findByRole("textbox", { name: "Name of Shop" });
+
+    // What is drawn by hand is on the topology maps (ADR 0078); here only what sorts and hides what telemetry saw.
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent?.replace(/\d+$/, ""))).toEqual([
+      "Systems",
+      "Blocks",
+      "Hidden",
+    ]);
+    expect(screen.queryByRole("columnheader", { name: "Criticality" })).not.toBeInTheDocument();
+  });
+
+  it("TopologySettings_PutABlockInASystemAndBringOneBack_ChangeTheDraft", async () => {
     const user = userEvent.setup();
     vi.mocked(api.topologyCatalog).mockResolvedValue({
       ...saved,
@@ -128,16 +141,21 @@ describe("TopologySettings", () => {
     renderPage();
     await screen.findByRole("textbox", { name: "Name of Shop" });
 
-    await user.click(screen.getByRole("tab", { name: /^Connections/ }));
-    expect(screen.getByRole("textbox", { name: /^Note of orders-api/ })).toHaveValue("Order events for billing");
-    await user.click(screen.getByRole("button", { name: /^Remove orders-api/ }));
+    await user.click(screen.getByRole("tab", { name: /^Blocks/ }));
+    expect(screen.queryByRole("columnheader", { name: "Criticality" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "Pinned" })).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByRole("combobox", { name: "Block to put in a system" }), shopNodes.sql01.id);
+    await user.selectOptions(screen.getByRole("combobox", { name: "Its system" }), "sys-2");
+    await user.click(screen.getByRole("button", { name: "Put it in" }));
     await user.click(screen.getByRole("tab", { name: /^Hidden/ }));
     await user.click(screen.getByRole("button", { name: /^Bring back app-01/ }));
     await user.click(screen.getByRole("button", { name: "Save for everyone" }));
 
     const put = vi.mocked(api.saveTopologyCatalog).mock.calls[0]?.[0];
-    expect(put?.edges).toEqual([]);
+    expect(put?.nodes.find((one) => one.id === shopNodes.sql01.id)?.system).toBe("sys-2");
     expect(put?.nodes.some((one) => one.id === "host:production:app-01")).toBe(false);
+    // What was declared before stays stored, untouched, for the topology maps grown from it.
+    expect(put?.edges).toEqual(saved.edges);
   });
 
   it("TopologySettings_BlockSameAsAnother_SaysWhichAndCanBeDrawnAgain", async () => {
@@ -162,6 +180,34 @@ describe("TopologySettings", () => {
     // ADR 0055: undoing the join leaves nothing set on the block, so its entry goes.
     const put = vi.mocked(api.saveTopologyCatalog).mock.calls[0]?.[0];
     expect(put?.nodes.some((one) => one.id === catalogDb.id)).toBe(false);
+  });
+
+  it("TopologySettings_SameAs_JoinsABlockToAnotherOfItsKind", async () => {
+    const user = userEvent.setup();
+    const { catalogDb, ordersDb } = shopNodes;
+    vi.mocked(api.topologyCatalog).mockResolvedValue({
+      ...saved,
+      nodes: [
+        ...saved.nodes.filter((one) => one.id !== catalogDb.id),
+        { id: catalogDb.id, system: "sys-1", criticality: null, pinned: null, hidden: false },
+      ],
+    });
+    renderPage();
+    await screen.findByRole("textbox", { name: "Name of Shop" });
+
+    await user.click(screen.getByRole("tab", { name: /^Blocks/ }));
+    const same = screen.getByRole("combobox", { name: /^catalog-db.* is the same as$/ });
+    // ADR 0055: a database can only be another database.
+    expect(
+      within(same)
+        .getAllByRole("option")
+        .map((one) => one.textContent),
+    ).toEqual(["Itself", "orders-db · production"]);
+    await user.selectOptions(same, ordersDb.id);
+    await user.click(screen.getByRole("button", { name: "Save for everyone" }));
+
+    const put = vi.mocked(api.saveTopologyCatalog).mock.calls[0]?.[0];
+    expect(put?.nodes.find((one) => one.id === catalogDb.id)?.sameAs).toBe(ordersDb.id);
   });
 
   it("TopologySettings_NotAnAdmin_ReadsItWithoutChangingIt", async () => {

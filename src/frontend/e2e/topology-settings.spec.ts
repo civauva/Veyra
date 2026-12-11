@@ -8,7 +8,7 @@ async function scrollsSideways(page: Page) {
 }
 
 test.describe("Settings → Topology (ADR 0046)", () => {
-  test("adds and renames systems, removes a connection, and saves for everyone", async ({ page }) => {
+  test("adds and renames systems, puts a block in one, and saves for everyone", async ({ page }) => {
     await answerApi(page, { look: "console" });
     await page.goto("/settings?section=Topology");
 
@@ -21,8 +21,12 @@ test.describe("Settings → Topology (ADR 0046)", () => {
     const billing = topology.getByRole("textbox", { name: "Name of Billing" });
     await billing.fill("Payments");
     await billing.press("Tab");
-    await topology.getByRole("tab", { name: /^Connections/ }).click();
-    await topology.getByRole("button", { name: /^Remove orders-api/ }).click();
+    // What is drawn by hand is on the topology maps (ADR 0078): no Connections here.
+    await expect(topology.getByRole("tab", { name: /^Connections/ })).toHaveCount(0);
+    await topology.getByRole("tab", { name: /^Blocks/ }).click();
+    await topology.getByRole("combobox", { name: "Block to put in a system" }).selectOption({ index: 1 });
+    await topology.getByRole("combobox", { name: "Its system" }).selectOption({ label: "Infrastructure" });
+    await topology.getByRole("button", { name: "Put it in" }).click();
     await expect(topology.getByText("Unsaved changes")).toBeVisible();
     await topology.getByRole("button", { name: "Save for everyone" }).click();
 

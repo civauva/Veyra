@@ -38,6 +38,8 @@ export interface CityMapProps {
   onTip(tip: CityTip | null): void;
   /** Edit mode's handlers, where buildings and districts move and districts resize (VEY-224); null outside it. */
   edit?: CityEdit | null;
+  /** The topology map the city draws, for its name in words; the grouping speaks for it without one. */
+  title?: string | null;
 }
 
 /** What the city calls in edit mode, where it is arranged by hand as the map is (VEY-224). */
@@ -48,8 +50,8 @@ export interface CityEdit {
   onDistrictDown(groupId: string, event: PointerEvent<SVGGElement>): void;
   /** The pointer went down on a district's front corner, which starts resizing it. */
   onResizeDown(groupId: string, event: PointerEvent<SVGPathElement>): void;
-  /** A double click on a district's name, which renames it. */
-  onRename(groupId: string): void;
+  /** A double click on a district's name, which renames it, where the picture can. */
+  onRename?(groupId: string): void;
 }
 
 /** How a building stands in the drawing: its shape's parts, and the top of its roof for a badge. */
@@ -88,6 +90,7 @@ export function CityMap({
   selectedGroup = null,
   onSelectGroup,
   edit = null,
+  title = null,
 }: CityMapProps) {
   const id = useId().replaceAll(":", "");
   const blockName = useBlockName();
@@ -110,7 +113,7 @@ export function CityMap({
       height={bounds.height * zoom}
       viewBox={`${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height}`}
       role="group"
-      aria-label={`The city by ${city.group}: ${counts}`}
+      aria-label={title ? `The city of ${title}: ${counts}` : `The city by ${city.group}: ${counts}`}
     >
       <defs>
         <radialGradient id={`${id}-fire`}>
@@ -335,7 +338,7 @@ function Plot({ district, fire, glow, selected, onSelect, edit, named }: PlotPro
             aria-label={`${district.name}, ${district.kind} district${edit ? ". Arrow keys move it, Alt and arrow keys resize it" : ""}`}
             aria-pressed={selected}
             onClick={pick}
-            onDoubleClick={edit ? () => edit.onRename(district.id) : undefined}
+            onDoubleClick={edit?.onRename ? () => edit.onRename?.(district.id) : undefined}
             onPointerDown={edit ? (event) => edit.onDistrictDown(district.id, event) : undefined}
             onKeyDown={(event) => {
               if (event.key === "Enter" || event.key === " ") {

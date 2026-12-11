@@ -301,4 +301,30 @@ test.describe("Settings", () => {
       expect(await scrollsSideways(page)).toBe(false);
     }
   });
+
+  test("previews the digest's slowest routes, top waits, and late jobs (VEY-123)", async ({ page }, testInfo) => {
+    await answerApi(page, { look: "console" });
+    await page.route("**/api/v1/digest/preview", (route) =>
+      route.fulfill({
+        json: {
+          from: "2026-11-23T08:00:00Z",
+          to: "2026-11-30T08:00:00Z",
+          subject: "[Veyra] Weekly digest, 23 Nov to 30 Nov 2026: 1 job failing",
+          body: "Veyra's week from Mon 23 Nov 08:00 to Mon 30 Nov 08:00 (UTC).\n\nSpeed\nSlowest services by p95:\n- orders-api (production): 1.8 s, 1.2 s the week before, 120,000 requests: https://veyra.example.com/metrics/services/orders-api?from=2026-11-23T08%3A00%3A00.000Z&to=2026-11-30T08%3A00%3A00.000Z\n  slowest route GET /orders/{id}: 2.4 s, 3,200 requests: https://veyra.example.com/services/orders-api/routes/GET%20%2Forders%2F%7Bid%7D?from=2026-11-23T08%3A00%3A00.000Z&to=2026-11-30T08%3A00%3A00.000Z\n\nJob runs\nnightly-import on sql-01 (production): 5 of 7 runs succeeded (71%), 2 failed: https://veyra.example.com/jobs/abc?from=2026-11-23T08%3A00%3A00.000Z&to=2026-11-30T08%3A00%3A00.000Z\n1 SQL Agent job ran late, 15 minutes or more past its schedule:\n- Nightly ETL on sql-01 (production): https://veyra.example.com/databases/microsoft.sql_server/sql-01/jobs\n\nHosts and databases\n- web-01 /data: 81% full, full in 23 days.\nWaited on most:\n- sql-01 (production): 12 h in all, mostly Waiting for a lock (LCK_M_X) 8 h, Reading data pages from disk (PAGEIOLATCH_SH) 30 min: https://veyra.example.com/databases/microsoft.sql_server/sql-01/waits?from=2026-11-23T08%3A00%3A00.000Z&to=2026-11-30T08%3A00%3A00.000Z\n",
+          channels: ["On-call"],
+        },
+      }),
+    );
+    await page.goto("/settings?section=Email");
+
+    const panel = page.getByRole("region", { name: "Weekly digest preview" });
+    await panel.getByRole("button", { name: "Show the preview" }).click();
+
+    const text = panel.getByLabel("The digest's text");
+    await expect(text).toContainText("slowest route GET /orders/{id}: 2.4 s");
+    await expect(text).toContainText("1 SQL Agent job ran late");
+    await expect(text).toContainText("Waited on most:");
+    expect(await scrollsSideways(page)).toBe(false);
+    await panel.screenshot({ path: testInfo.outputPath("digest-preview.png") });
+  });
 });

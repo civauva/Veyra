@@ -98,7 +98,8 @@ internal sealed class TopologyReader(
                 && (only is null || alert.Environment is null || alert.Environment == only))
             .Where(alert => scope.Sees(alert.Environment))
             .ToList();
-        var settings = Visible(await catalog.GetAsync(cancellationToken), scope);
+        // Observed only (ADR 0078): of the catalog, only the systems, the hidden blocks, and the same blocks.
+        var settings = ObservedCatalog.Of(Visible(await catalog.GetAsync(cancellationToken), scope));
         var agentReads = (await reads.ListAsync(cancellationToken))
             .Where(read => only is null || read.Environment is null || read.Environment == only)
             .Where(read => scope.Sees(read.Environment))

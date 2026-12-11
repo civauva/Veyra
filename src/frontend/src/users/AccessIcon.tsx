@@ -10,6 +10,7 @@ export type AccessIconName =
   | "alerts"
   | "issues"
   | "topology"
+  | "topology-maps"
   | "data-flow"
   | "integrations"
   | "settings"
@@ -55,6 +56,7 @@ const paths: Record<AccessIconName, string> = {
     "M8.5 10a3.5 3.5 0 0 1 7 0v5a3.5 3.5 0 0 1-7 0zM10 6.5 9 5M14 6.5 15 5" +
     "M8.5 12H5M19 12h-3.5M8.5 16H5.5M18.5 16h-3M12 10v8",
   topology: "M4 4h6v6H4zM14 14h6v6h-6zM10 7h4a3 3 0 0 1 3 3v4M7 10v4a3 3 0 0 0 3 3h4",
+  "topology-maps": "M4 5.5 9 3.5l6 2 5-2v15l-5 2-6-2-5 2zM9 3.5v15M15 5.5v15",
   "data-flow": "M5 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM19 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM6.5 15.5 17.5 8.5",
   integrations: "M9 3.5v4.5M15 3.5v4.5M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0zM12 17v3.5",
   settings:

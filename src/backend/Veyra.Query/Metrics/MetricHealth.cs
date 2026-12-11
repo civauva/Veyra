@@ -5,6 +5,7 @@ using Veyra.Core.Metrics;
 using Veyra.Core.Metrics.Health;
 using Veyra.Core.Telemetry;
 using Veyra.Query.Live;
+using Veyra.Query.Systems;
 
 namespace Veyra.Query.Metrics;
 
@@ -44,6 +45,9 @@ internal sealed class MetricHealth(IMetricSearch search, IDatabaseActivitySearch
 
     // The deadlocks of both engines, counted over the last 30 minutes.
     private static readonly string[] _deadlocks = [SqlServerNames.DeadlockRate, MetricNames.PostgresDeadlocks];
+
+    // The weekly digest's reads of every server's waits or jobs over a period read no more series than this.
+    private const int _maxPeriodSeries = 50_000;
 
     // An alert's chart has no more points than this.
     private const int _maxPoints = 240;
@@ -479,6 +483,127 @@ internal sealed class MetricHealth(IMetricSearch search, IDatabaseActivitySearch
             .ToList();
 
         return new LatencyHistory(window.Bucket, points, routes);
+    }
+
+    /// <inheritdoc />
+    public async Task<SlowRoute?> ReadSlowestRouteAsync(
+        string service,
+        string? environment,
+        DateTimeOffset periodStart,
+        DateTimeOffset periodEnd,
+        long leastRequests,
+        CancellationToken cancellationToken)
+    {
+        var window = MetricWindow.Covering(periodStart, periodEnd, _maxPoints);
+        var series = await search.FindSeriesAsync(
+            new MetricSeriesQuery(
+                window.ReadStart,
+                Names: [MetricNames.RequestDuration],
+                ServiceName: service,
+                Environment: environment),
+            cancellationToken);
+
+        if (series.Count == 0)
+        {
+            return null;
+        }
+
+        var data = await _reader.ReadAsync(series, window, cancellationToken);
+
+        // Every route, not the ten busiest a page lists: a slow report is often among the least busy. The rate is
+        // the requests over the window's buckets, so the count comes back exactly by the same seconds.
+        return ServiceView.EveryRoute(data)
+            .Select(route => (Route: route, Requests: (long)Math.Round(route.RequestsPerSecond * data.Seconds)))
+            .Where(one => one.Route.P95Seconds is not null && one.Requests >= leastRequests)
+            .OrderByDescending(one => one.Route.P95Seconds)
+            .ThenByDescending(one => one.Requests)
+            .Select(one => new SlowRoute(one.Route.Method, one.Route.Route, one.Route.P95Seconds!.Value, one.Requests))
+            .FirstOrDefault();
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<DatabaseWaits>> ListTopWaitsAsync(
+        DateTimeOffset periodStart,
+        DateTimeOffset periodEnd,
+        int perServer,
+        CancellationToken cancellationToken)
+    {
+        var data = await ReadPeriodAsync(SqlServerNames.WaitTime, periodStart, periodEnd, cancellationToken);
+
+        // The seconds waited are what the running totals rose by (VEY-103); a fall, such as a restart of the server,
+        // starts the count again rather than taking it back (ADR 0033). The bucket read before the week only gives the
+        // first rise its baseline.
+        return data.Series
+            .Where(series => series.Block?.Kind == AlertBlockKind.Database)
+            .Select(series => (Series: series, Type: MetricNames.Attribute(series, "wait.type") ?? ""))
+            .Where(one => one.Type.Length > 0 && !SystemObjects.IsIdleWait(one.Type))
+            .GroupBy(one => (Server: one.Series.Block!, one.Series.Environment))
+            .Select(server =>
+            {
+                var types = server
+                    .GroupBy(one => one.Type, StringComparer.Ordinal)
+                    .Select(type => new WaitTotal(
+                        type.Key,
+                        SqlServerWaits.Explain(type.Key).Simple,
+                        data.Rises(type.Select(one => one.Series))
+                            .Where(rise => rise.Key >= data.Window.Start)
+                            .Sum(rise => Math.Max(0, rise.Value))))
+                    .Where(type => type.Seconds > 0)
+                    .OrderByDescending(type => type.Seconds)
+                    .ThenBy(type => type.Type, StringComparer.Ordinal)
+                    .ToList();
+
+                return new DatabaseWaits(
+                    server.Key.Server,
+                    server.Key.Environment,
+                    types.Sum(type => type.Seconds),
+                    types.Take(perServer).ToList());
+            })
+            .Where(server => server.Seconds > 0)
+            .OrderByDescending(server => server.Seconds)
+            .ThenBy(server => server.Server.Name, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<LateAgentJob>> ListLateJobsAsync(
+        DateTimeOffset periodStart,
+        DateTimeOffset periodEnd,
+        CancellationToken cancellationToken)
+    {
+        var data = await ReadPeriodAsync(SqlServerNames.JobLate, periodStart, periodEnd, cancellationToken);
+
+        // The receiver says 1 while a job is late; a bucket's average above 0 means it said so at least once in it. The
+        // bucket read before the week, for a baseline, is the week before.
+        return data.Series
+            .Where(series => series.Block?.Kind == AlertBlockKind.Database
+                && MetricNames.Attribute(series, SqlServerNames.JobAttribute) is { Length: > 0 }
+                && data.Buckets.TryGetValue(series.Id, out var buckets)
+                && buckets.Any(bucket => bucket.Start >= data.Window.Start && bucket.Average > 0))
+            .Select(series => new LateAgentJob(
+                series.Block!,
+                series.Environment,
+                MetricNames.Attribute(series, SqlServerNames.JobAttribute)!))
+            .Distinct()
+            .OrderBy(job => job.Server.Name, StringComparer.Ordinal)
+            .ThenBy(job => job.Job, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    // Every series of one metric over a period, read once for the weekly digest: a server sends one series per wait
+    // type or job, so the cap leaves room for well over a hundred servers.
+    private async Task<SeriesData> ReadPeriodAsync(
+        string name,
+        DateTimeOffset periodStart,
+        DateTimeOffset periodEnd,
+        CancellationToken cancellationToken)
+    {
+        var window = MetricWindow.Covering(periodStart, periodEnd, _maxPoints);
+        var series = await search.FindSeriesAsync(
+            new MetricSeriesQuery(window.ReadStart, Names: [name], Limit: _maxPeriodSeries),
+            cancellationToken);
+
+        return series.Count == 0 ? SeriesData.Empty(window) : await _reader.ReadAsync(series, window, cancellationToken);
     }
 
     private static double? RecentMax(SeriesData data, string database)

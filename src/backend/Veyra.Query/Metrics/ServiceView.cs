@@ -205,6 +205,11 @@ internal static class ServiceView
             .Take(_slowestRoutes),
     ];
 
+    /// <summary>Every route of a service over a window, unsorted and uncut, for reads that pick among them all.</summary>
+    /// <param name="recent">The service's request durations over the window.</param>
+    /// <returns>The routes.</returns>
+    public static IEnumerable<RouteResponse> EveryRoute(SeriesData recent) => AllRoutes(recent);
+
     private static IEnumerable<RouteResponse> AllRoutes(SeriesData recent)
     {
         ArgumentNullException.ThrowIfNull(recent);

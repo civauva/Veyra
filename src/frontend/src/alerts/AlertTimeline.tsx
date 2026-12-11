@@ -144,6 +144,8 @@ function eventMeasure(rule: AlertRule, value: number): string {
       return `last run ${formatMeasure(rule, value)}`;
     case "agent-loss":
       return `lost ${formatMeasure(rule, value)}`;
+    case "agent-outdated":
+      return formatMeasure(rule, value);
     case "uptime-down":
       return `down ${formatMeasure(rule, value)}`;
     case "certificate-expiry":

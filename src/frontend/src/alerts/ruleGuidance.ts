@@ -307,6 +307,29 @@ export function ruleGuidance(alert: GuidedAlert): Guidance | null {
           step("The alert closes once the check reads a certificate that expires beyond the advice days."),
         ],
       };
+    case "agent-outdated": {
+      const origin = globalThis.location?.origin ?? "";
+
+      return {
+        meaning:
+          `The Veyra agent on ${name} runs an older release than this Veyra installs and tests. It keeps reading, ` +
+          "but without what later releases fixed or added, and settings made here may need a newer agent.",
+        steps: [
+          step(
+            "Open Settings → Agents: the agent's card shows both versions and the line for its machine. Run it there " +
+              "as an administrator. Its key, settings, and database servers stay; if the new version does not keep " +
+              "running, the previous one comes back.",
+            `# Windows, in PowerShell\nirm ${origin}/v1/agents/install.ps1 | iex; Update-VeyraAgent\n\n` +
+              `# Linux\ncurl -fsSL ${origin}/v1/agents/install.sh | sudo sh -s -- --update`,
+          ),
+          step(
+            "On an Azure VM, Run command in the portal runs the line without signing in to the machine: " +
+              "RunPowerShellScript or RunShellScript.",
+          ),
+          step("The advice closes by itself once the agent reports the version this Veyra expects."),
+        ],
+      };
+    }
     case "agent-loss":
       return {
         meaning:

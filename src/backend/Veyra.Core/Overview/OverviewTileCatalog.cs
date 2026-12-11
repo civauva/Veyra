@@ -60,6 +60,11 @@ public static class OverviewTileCatalog
     public const string DataFlow = "dataFlow";
 
     /// <summary>
+    /// A topology map people keep (ADR 0078), read by its own endpoint; the tile remembers which map in the browser.
+    /// </summary>
+    public const string TopologyMap = "topologyMap";
+
+    /// <summary>
     /// A grouping of log lines pinned from Explore (ADR 0060 section 8), read by <c>GET /api/v1/logs/groups</c> with
     /// its query.
     /// </summary>
@@ -92,6 +97,7 @@ public static class OverviewTileCatalog
         // Fitted to their box and zoomed (VEY-138), so they come in half and two thirds as well.
         new(Topology, ["full", "medium", "wide", "large", "fullTall"], AdvancedOnly: true, Heights),
         new(DataFlow, ["full", "medium", "wide", "large", "fullTall"], AdvancedOnly: true, Heights),
+        new(TopologyMap, ["full", "medium", "wide", "large", "fullTall"], AdvancedOnly: false, Heights),
         new(LogGroups, ["medium", "small", "wide", "full"], AdvancedOnly: false, Heights, Pinned: true),
     ];
 
@@ -145,6 +151,7 @@ public static class OverviewTileCatalog
         {
             Applications or Infrastructure => AccessArea.Metrics,
             Topology => AccessArea.Topology,
+            TopologyMap => AccessArea.TopologyMaps,
             DataFlow => AccessArea.DataFlow,
             Uptime => AccessArea.Uptime,
             LogGroups => AccessArea.Logs,

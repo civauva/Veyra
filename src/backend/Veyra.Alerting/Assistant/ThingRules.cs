@@ -28,7 +28,7 @@ internal static class ThingRules
     public static IReadOnlyList<string> Of(string kind) => kind switch
     {
         ThingKinds.Database => _database,
-        ThingKinds.Host => [AlertRules.DiskSpace, AlertRules.DiskFilling, AlertRules.AgentLoss],
+        ThingKinds.Host => [AlertRules.DiskSpace, AlertRules.DiskFilling, AlertRules.AgentLoss, AlertRules.AgentOutdated],
         ThingKinds.Container => [AlertRules.ContainerRestarts, AlertRules.ContainerMemory],
         ThingKinds.Service =>
         [

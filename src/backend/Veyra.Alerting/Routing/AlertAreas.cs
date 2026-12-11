@@ -18,6 +18,7 @@ internal static class AlertAreas
         [AlertRules.UptimeDown] = AlertArea.Uptime,
         [AlertRules.CertificateExpiry] = AlertArea.Uptime,
         [AlertRules.AgentLoss] = AlertArea.Veyra,
+        [AlertRules.AgentOutdated] = AlertArea.Veyra,
     };
 
     /// <summary>Every area, in the order the Notifications screen lists them.</summary>

@@ -24,7 +24,7 @@ test.describe("City home (VEY-154, ADR 0052)", () => {
     await answerApi(page, { look: "city", home: shopStorm });
     await page.goto("/");
 
-    const city = page.getByRole("group", { name: /^The city by system:/ });
+    const city = page.getByRole("group", { name: /^The city of Production platform:/ });
     await expect(city).toBeVisible();
     await expect(page.getByRole("heading", { level: 1 })).toContainText("on fire");
     await expect(page.getByRole("region", { name: "Figures" })).toBeVisible();
@@ -41,7 +41,7 @@ test.describe("City home (VEY-154, ADR 0052)", () => {
 
     await page.getByRole("button", { name: /^orders-api, Service/ }).click();
     const drawer = page.getByRole("dialog", { name: /^orders-api/ });
-    await expect(drawer.getByRole("region", { name: "Depends on" })).toContainText("payments-api");
+    await expect(drawer.getByRole("region", { name: "Depends on" })).toContainText("orders-db");
     await expect(drawer.getByRole("region", { name: "If it fails" })).toContainText("shop-web");
     // What the person may set to watch it (ADR 0068).
     const watch = drawer.getByRole("region", { name: "Watch it" });
@@ -59,11 +59,10 @@ test.describe("City home (VEY-154, ADR 0052)", () => {
     await answerApi(page, { look: "city", home: shopStorm });
     await page.goto("/");
 
-    const name = page.getByRole("button", { name: "Billing, system district" });
+    const name = page.getByRole("button", { name: /^App tier, / });
     await name.focus();
     await page.keyboard.press("Enter");
-    const drawer = page.getByRole("dialog", { name: /^Billing/ });
-    await expect(drawer.getByText("System district")).toBeVisible();
+    const drawer = page.getByRole("dialog", { name: /^App tier/ });
     await expect(drawer.getByRole("region", { name: "If it fails" })).toBeVisible();
     expect(await overflows(page)).toBe(false);
     await page.screenshot({ path: testInfo.outputPath("city-district.png"), animations: "disabled" });
@@ -83,13 +82,14 @@ test.describe("City home (VEY-154, ADR 0052)", () => {
     await expect(page.getByRole("dialog", { name: /^shop-web/ })).toBeVisible();
   });
 
-  test("groups the districts by host in the Advanced view, with their health", async ({ page }, testInfo) => {
+  test("draws the map's zones as districts in the Advanced view, with their health, and opens the map", async ({
+    page,
+  }, testInfo) => {
     await answerApi(page, { look: "city", view: "advanced", home: shopStorm });
-    await page.goto("/");
+    await page.goto("/?range=24h");
 
-    await page.getByRole("group", { name: "Districts by" }).getByRole("button", { name: "Host" }).click();
-    await expect(page.getByRole("group", { name: /^The city by host:/ })).toBeVisible();
-    await expect(page.getByRole("region", { name: "Districts · by host" })).toContainText("No host");
+    await expect(page.getByRole("region", { name: "Districts" })).toContainText("App tier");
+    await expect(page.getByRole("combobox", { name: "Which topology map" })).toHaveValue("production");
     expect(await overflows(page)).toBe(false);
 
     await page.screenshot({
@@ -124,22 +124,19 @@ test.describe("City home (VEY-154, ADR 0052)", () => {
     });
   });
 
-  test("lets an Admin move and resize a district, saved for the map too (VEY-224)", async ({
-    page,
-  }, testInfo) => {
-    test.skip(testInfo.project.name === "phone", "The city is edited on larger screens, as the map is.");
+  test("lets an Admin move and resize a district, saved on the topology map (ADR 0078)", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === "phone", "The city is arranged on larger screens, as the map is.");
     await answerApi(page, { look: "city", view: "advanced", home: shopStorm });
     await page.goto("/");
 
     await page.getByRole("button", { name: "Edit", exact: true }).click();
-    const bar = page.getByRole("toolbar", { name: /^Edit the/ });
+    const bar = page.getByRole("group", { name: "Arrange the map" });
     const city = page.getByRole("region", { name: "The city" });
-    const district = city.locator(`[data-group="sys-1"]`);
-    const group = await district.getAttribute("data-group");
+    const district = city.locator(`[data-group="app"]`);
     const at = async () => (await district.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
 
     await district.scrollIntoViewIfNeeded();
-    // Dragging a district's name moves the district, its buildings with it.
+    // Dragging a district's name moves the zone, its buildings with it.
     const before = await at();
     await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
     await page.mouse.down();
@@ -151,21 +148,19 @@ test.describe("City home (VEY-154, ADR 0052)", () => {
     // The keyboard does it too: Alt and an arrow make the focused district larger.
     await district.focus();
     await page.keyboard.press("Alt+ArrowRight");
-    await expect(bar.getByText(/2 changes/)).toBeVisible();
+    await expect(bar.getByRole("button", { name: "Undo" })).toBeEnabled();
     await page.screenshot({ path: testInfo.outputPath("city-edit.png"), animations: "disabled" });
 
     const saved = page.waitForRequest(
-      (request) => request.method() === "PUT" && request.url().endsWith("/api/v1/topology/catalog"),
+      (request) => request.method() === "PUT" && request.url().endsWith("/api/v1/topology/maps/production"),
     );
-    await page.getByRole("button", { name: /^Save/ }).click();
-    const body = (await saved).postDataJSON() as {
-      groupPlaces?: { grouping: string; id: string; width: number }[];
-      blockPlaces?: { grouping: string; id: string }[];
-    };
+    await bar.getByRole("button", { name: "Save the map" }).click();
+    const body = (await saved).postDataJSON() as { zones: { id: string; x: number; width: number }[] };
 
-    // The first edit places every group and block, so the map draws the same city.
-    const place = body.groupPlaces?.find((one) => one.grouping === "system" && one.id === group);
-    expect(place).toBeDefined();
-    expect(body.blockPlaces?.length ?? 0).toBeGreaterThan(0);
+    // The zone moved right and grew, on the topology map itself.
+    const zone = body.zones.find((one) => one.id === "app");
+    expect(zone?.x ?? 0).toBeGreaterThan(528);
+    expect(zone?.width ?? 0).toBeGreaterThan(218);
+    await expect(bar).toBeHidden();
   });
 });

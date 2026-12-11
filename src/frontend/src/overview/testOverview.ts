@@ -160,6 +160,7 @@ export const overviewCatalog: OverviewTileKind[] = [
   { id: "collectors", sizes: ["small", "medium", "wide"], advancedOnly: true, heights: everyHeight },
   { id: "topology", sizes: ["full", "medium", "wide", "large", "fullTall"], advancedOnly: true, heights: everyHeight },
   { id: "dataFlow", sizes: ["full", "medium", "wide", "large", "fullTall"], advancedOnly: true, heights: everyHeight },
+  { id: "topologyMap", sizes: ["full", "medium", "wide", "large", "fullTall"], advancedOnly: false, heights: everyHeight },
   {
     id: "logGroups",
     sizes: ["medium", "small", "wide", "full"],

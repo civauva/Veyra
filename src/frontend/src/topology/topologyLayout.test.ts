@@ -267,7 +267,7 @@ describe("topologyLayout", () => {
     expect(middle).toEqual([shopNodes.storefront.id, shopNodes.orders.id, shopNodes.app01.id]);
     expect(layout.heads.find((head) => head.key === "0")?.text).toBe("Runs here · 2");
     expect(layout.heads.find((head) => head.key === "-1")?.text).toBe("Calls them · 2");
-    expect(layout.heads.find((head) => head.key === "1")?.text).toBe("They call · 4");
+    expect(layout.heads.find((head) => head.key === "1")?.text).toBe("They call · 3");
     expect(layout.bandLines.join(" ")).toBe("⚠ Would break if app-01 fails");
     expect(layout.nodes.every((placed) => placed.height < focusCardHeight)).toBe(true);
   });

@@ -11,7 +11,15 @@ import { BuiltInAgentGuide } from "./BuiltInAgentGuide";
 import { CommandBlock } from "../ui/CommandBlock";
 import { HostWatchForm } from "./HostWatchForm";
 import { InstallBox } from "./InstallBox";
-import { agentStateWords, ago, uninstallCommand, type StateWords } from "./monitoringFormat";
+import {
+  agentStateWords,
+  agentUsage,
+  ago,
+  uninstallCommand,
+  updateCommand,
+  type InstallPlatform,
+  type StateWords,
+} from "./monitoringFormat";
 import { StateChip } from "./StateChip";
 import "./monitoring.css";
 
@@ -119,6 +127,22 @@ interface VersionNoticeProps {
   agent: Agent;
   /** Its version state, outdated or newer. */
   state: "Outdated" | "Newer";
+  /** Veyra's address as the agent's machine reaches it. */
+  origin: string;
+}
+
+/**
+ * The systems an agent's update line is given for: the one its machine reports, or both while it has not said.
+ *
+ * @param agent - The agent.
+ * @returns Windows, Linux, or both.
+ */
+function platformsOf(agent: Agent): InstallPlatform[] {
+  if (!agent.operatingSystem) {
+    return ["Windows", "Linux"];
+  }
+
+  return agent.operatingSystem.toLowerCase().includes("windows") ? ["Windows"] : ["Linux"];
 }
 
 /**
@@ -128,7 +152,7 @@ interface VersionNoticeProps {
  * @param props - The agent and its version state.
  * @returns The line.
  */
-function VersionNotice({ agent, state }: VersionNoticeProps) {
+function VersionNotice({ agent, state, origin }: VersionNoticeProps) {
   const versions = `${state}: version ${agent.version ?? "unknown"}, Veyra expects ${agent.expectedVersion}.`;
 
   if (agent.placement === "BuiltIn") {
@@ -140,12 +164,23 @@ function VersionNotice({ agent, state }: VersionNoticeProps) {
     );
   }
 
+  const platforms = platformsOf(agent);
+
   return (
-    <span className="monitor-why wait">
-      {versions} {state === "Newer" && "This happens after Veyra was rolled back. "}
-      Install it again: <b>New code</b>, then run the install line on its machine. Its settings and database servers
-      stay; its key changes.
-    </span>
+    <div className="monitor-update">
+      <span className="monitor-why wait">
+        {versions} {state === "Newer" && "This happens after Veyra was rolled back. "}
+        Update it on its machine, as an administrator; its key, settings, and database servers stay, and if the new
+        version does not keep running, the previous one comes back:
+      </span>
+      {platforms.map((platform) => (
+        <CommandBlock key={platform} label={`Update on ${platform}`} text={updateCommand(platform, origin)} />
+      ))}
+      <span className="monitor-meta">
+        On an Azure VM, <b>Run command</b> in the portal runs it without signing in to the machine:{" "}
+        {platforms.map((platform) => (platform === "Windows" ? "RunPowerShellScript" : "RunShellScript")).join(" or ")}.
+      </span>
+    </div>
   );
 }
 
@@ -238,6 +273,7 @@ export function AgentsPanel() {
         const remote = agent.placement === "Remote";
         // An agent running another version than Veyra pins says so, with how to match them (VEY-127).
         const mismatch = agent.versionState === "Current" ? null : agent.versionState;
+        const usage = agentUsage(agent.cpuCores, agent.memoryBytes);
 
         return (
           <Fragment key={agent.id}>
@@ -251,8 +287,9 @@ export function AgentsPanel() {
               <div className="monitor-main">
                 <b>{remote ? agent.name : "Built-in agent"}</b>
                 <span className="monitor-meta">{agentLine(agent, now)}</span>
+                {usage && <span className="monitor-meta">{usage}</span>}
                 {agent.error && <span className="monitor-why bad">{agent.error}</span>}
-                {mismatch && <VersionNotice agent={agent} state={mismatch} />}
+                {mismatch && <VersionNotice agent={agent} state={mismatch} origin={origin} />}
                 {!remote && agent.state === "NotConnected" && (
                   <span className="monitor-why wait">
                     Its container starts with Veyra and connects within half a minute. If it stays like this, check that
@@ -290,7 +327,7 @@ export function AgentsPanel() {
                 )}
                 {mayChange &&
                   remote &&
-                  (!agent.installed || agent.state === "NotConnected" || agent.state === "Offline" || mismatch) && (
+                  (!agent.installed || agent.state === "NotConnected" || agent.state === "Offline") && (
                     <button type="button" className="button small" onClick={() => void newCode(agent)}>
                       New code
                     </button>

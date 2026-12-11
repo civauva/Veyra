@@ -177,8 +177,14 @@ see everything.
 | `GET /api/v1/topology` | Viewer | Who calls whom in a window, with health; with `focus`, a block's or host's hops and blast radius |
 | `GET /api/v1/city` | Viewer | The same model as the topology, laid out as a city: districts, lots, streets (ADR 0052) |
 | `GET /api/v1/topology/flow` | Viewer | One line of the map: its calls per step, the day before, failed and slowest calls (ADR 0069) |
-| `GET /api/v1/topology/catalog` | Viewer | The hand-made part of the topology: systems, blocks' settings, declared edges |
-| `PUT /api/v1/topology/catalog` | Admin | Replaces the hand-made part of the topology at once, from the version it read |
+| `GET /api/v1/topology/catalog` | Viewer | The dependency map's settings: systems, hidden blocks, same as; and what was drawn before |
+| `PUT /api/v1/topology/catalog` | Admin | Replaces the dependency map's settings at once, from the version it read |
+| `GET /api/v1/topology/maps` | Topology maps view | The topology maps by name (ADR 0078); the first read makes the catalog into the first map |
+| `POST /api/v1/topology/maps` | Topology maps edit | Makes an empty topology map with a name |
+| `GET /api/v1/topology/maps/{id}` | Topology maps view | A topology map with its linked blocks' health, its lines' calls, and suggestions |
+| `PUT /api/v1/topology/maps/{id}` | Topology maps edit | Saves a topology map whole, from the version it read |
+| `POST /api/v1/topology/maps/{id}/add` | Topology maps edit | Adds blocks and lines of the dependency map to a topology map, linked |
+| `DELETE /api/v1/topology/maps/{id}` | Topology maps edit | Deletes a topology map |
 | `GET /api/v1/data-flow` | Viewer | How telemetry moves through Veyra now: senders, queues, stores, readers, work |
 | `GET /api/v1/advice` | Viewer | Advice from alerts, N+1, SQL Server findings, and tuning, overall or for a thing |
 | `GET /api/v1/findings/n-plus-one` | Viewer | One service's stored N+1 findings: since when, still found, gone, or back |
@@ -1169,57 +1175,86 @@ who may view none of the sources gets an empty list.
 - A thing's summary (`GET /api/v1/things/{kind}/summary`) lists `{ "area": "advice", "health": "Advice",
   "alerts": 5 }`, the count of its rows, when it has any.
 
+## Topology maps: `/api/v1/topology/maps`
+
+Maps people draw and keep, apart from the dependency map (ADR 0078). Reading needs the Topology maps area's View
+(`topology-maps`, ADR 0079), which is apart from the dependency map's; every change needs its Edit and is written to the audit trail as `veyra.topology.map.saved` or `veyra.topology.map.deleted`.
+
+- `GET` lists `[{ id, name, zones, blocks, linked, version, savedBy, savedAt }]` by name. The first read ever makes the
+  catalog's systems, placed blocks, and declared dependencies into a map named "Topology", once.
+- `POST` with `{ "name": "Production platform" }` answers 201 with the empty map; 409 when the name is taken.
+- `GET /{id}` takes `from`, `to`, and `environment` as `GET /api/v1/topology` does, and answers
+  `{ map, blocks, lines, suggestions, from, to }`:
+  - `map`: `{ id, name, zones, blocks, lines, dismissed, version, savedBy, savedAt }`. A zone is
+    `{ id, name, kind (plain|environment|network|system), parent, x, y, width, height }`; a block
+    `{ id, name, kind, link, zone, x, y, criticality, note }`, where `link` is a dependency map node ID or null; a line
+    `{ id, from, to, kind (calls|reads|sends|depends), criticality, note }`. Places are absolute map units.
+  - `blocks`: per block `{ id, state, alerts, callsPerSecond, errorRatio, p95Ms, label, href, lastSeen }`, where
+    `state` is `ok`, `warning`, `critical`, `drawn` (not linked), `unseen` (linked, not seen in the range), `quiet`
+    (not seen for 7 days), or `hidden` (outside the person's teams; the block's name, link, and note are withheld).
+  - `lines`: per line `{ id, seen, edge, callsPerSecond, errorRatio, p95Ms, health }`.
+  - `suggestions`: at most 50 dependencies seen from a linked block that the map does not draw and has not dismissed,
+    busiest first: `{ edge, from, to, fromName, toName, fromBlock, toBlock, kind, callsPerSecond }`.
+- `PUT /{id}` takes the whole map with the `version` read. 400 names what is wrong (at most 200 zones, 1,000 blocks,
+  3,000 lines; unique IDs and links; lines between two different blocks on the map) or that another map has the name,
+  whatever its case; 409 when the map changed since it was read. Blocks linked outside the saver's teams keep their
+  name, link, and notes as kept, and the answer withholds them as the read does.
+- `POST /{id}/add` takes `{ version, zone, blocks: [{ link, name, x, y }], lines: [{ from, to, kind }] }`, lines named by
+  their dependency map ends, and answers `{ map, blocks, lines, already }`. Blocks already linked are skipped; a line is
+  added only between two blocks on the map not yet joined. Blocks outside the person's teams are neither added nor
+  counted.
+- `DELETE /{id}` answers 204.
+
 ## The topology: `GET /api/v1/topology`
 
 Who depends on whom in a window (VEY-125, ADR 0043), from the calls counted per minute when spans are stored, the
 hosts the spans and metrics name, the database servers added on Settings, and the open alerts. Takes `from` and `to`
 (the last hour by default, at most 7 days), `environment`, `focus`, a node's `id`, `path`, a node's `id`, and
 `view`. The map and the city read this one model
-(ADR 0052).
+(ADR 0052). The dependency map is observed only (ADR 0079): it draws nothing declared by hand, and is always
+laid out from telemetry.
 
 - `nodes`: `id` (`kind:environment:name`), `kind` (`service`, `database`, `external`, `host`, `container`, `agent`,
   `check`), `name`, `environment`, `host` (where it runs, one name per machine: ADR 0068), `column` (`entry`,
   `services`, `data`) and `row`, as the server lays the map out, `label` (Service,
-  PostgreSQL, SQL Server, HTTP host, Queue, Veyra agent, Declared), `state` (`ok`, `warning`, `critical`) and
+  PostgreSQL, SQL Server, HTTP host, Queue, Veyra agent), `state` (`ok`, `warning`, `critical`) and
   `alerts` from the open Warning and Critical alerts (advice counts on neither),
   `callsPerSecond`, `errorRatio`, and `p95Ms` of its incoming calls, `href`, its screen, and from the catalog its
-  `system`, `criticality`, `pinned` (`x`, `y`), `size` (`width`, `height`, or `null` for the card's own size), and
-  `declared` (only a declared edge names it). An uptime check shown
+  `system`. `criticality`, `pinned`, and `size` are always `null`, and `declared` always `false`. An uptime check shown
   on the map (ADR 0049) has `check`, its state (`up`, `down`, `waiting`, `paused`); a down check's `state` is
   `critical`. `check` is `null` for every other block. `firstSeen` is when the block was first seen (ADR 0074).
   A block seen before but not in the window is answered with `quiet` `true`, `state` `quiet`, `lastSeen`, no
-  figures and no edges: for 7 days after it was last seen, and while it has a place on a fixed map. Never a hidden
+  figures and no edges, for 7 days after it was last seen. Never a hidden
   block, one outside the person's scope or environment, in Simple, or with `focus`. A read records its blocks as
   seen at the window's end, so looking at a past range does not make a block seen now.
-- `layout`: how the map is laid out, from the catalog: `open`, `fixed`, or `fixed-new` (ADR 0074).
+- `layout`: always `open` (ADR 0074, ADR 0079); `groupPlaces` and `blockPlaces` are empty.
 - `seenSince`: since when the map remembers blocks, or `null` before any. A block first seen in the day after it
   was there before Veyra remembered it, so the map does not mark it new.
 - `edges`: `from` depends on `to`, with `kind` (`calls`, `reads`, `writes`, `runs-on`, `feeds`, and `watches` from an
   uptime check to the service it watches, ADR 0051),
   `callsPerSecond` (`null` without calls), `errorRatio`, `p95Ms`, `health` (`ok`, `degraded` from 1 % errors,
-  `failing` from 5 %), `source` (`traces`, `agents` for an agent reading a database, `uptime` for a check's line,
-  `declared`), and a declared
-  edge's `criticality` and `note`.
-- `groups`: one per host (`kind` `host`), one per system (`kind` `system`, with its `criticality`), and one per
+  `failing` from 5 %), and `source` (`traces`, `agents` for an agent reading a database, `uptime` for a check's
+  line).
+- `groups`: one per host (`kind` `host`), one per system (`kind` `system`), and one per
   environment (`kind` `environment`, `id` `environment:<name>`), each with the `nodeIds` in it and their health:
-  `criticals`, `warnings`, and `calm`. A host's `criticality` is the one set on its block, `host::<name>`. A host also
+  `criticals`, `warnings`, and `calm`. `criticality` is always `null`. A host also
   has its own `state` (`ok`, `warning`, `critical`) and `alerts`
   from the alerts open on the host itself; a host with an alert but no block on it has a group with no `nodeIds`.
 - `hidden`: the blocks someone hid (`id`, `name`, `label`), left out of `nodes` and `edges`.
-- `mayEdit`: whether the person may edit the topology (Editors and Admins).
+- `mayEdit`: whether the person may change the dependency map's settings, such as hiding a block.
 - `focus` (with `?focus=`): the `node`, its `members`, its `blastRadius` (the callers that would break if it
   fails, two hops up) and its `suspects` (what it calls, two hops down); `nodes` and `edges` are then that part of
   the map only. `members` is the block alone; a host, `?focus=host:<name>`, stands for the blocks that run on it,
-  by their own host or a declared `runs-on`, and its blast radius and suspects are theirs (VEY-125). A system, by its
+  by their own host, and its blast radius and suspects are theirs (VEY-125). A system, by its
   ID, stands for the blocks put in it, and `environment:<name>` for that environment's blocks (VEY-211). A block asked
   for without its environment, `kind::name`, is the block of that kind and name when only one environment has it,
   and `node` names it in full. `focus` is `null` when nothing on the map matches.
-- `path` (with `?path=`): the way of an alert on that node: the shortest chain of calls and declared dependencies
+- `path` (with `?path=`): the way of an alert on that node: the shortest chain of calls
   from an entry block (one nobody calls) to it, then on along its failing dependencies while one is failing. `null`
   without `path`, or for a node not on the map.
 - `summary`: `nodes`, `healthy`, `degradedEdges`, and `worstEdge` in words.
-- **The Simple view** (`view=simple`, and always for a person kept to Simple): no agents and none of their reads, no
-  declared blocks or declared edges, an empty `hidden`, and `mayEdit` `false`. The catalog endpoints stay Advanced.
+- **The Simple view** (`view=simple`, and always for a person kept to Simple): no agents and none of their reads, an empty
+  `hidden`, and `mayEdit` `false`. The catalog endpoints stay Advanced.
 - A window that is not positive or longer than 7 days answers `400`.
 
 ## A line of the map: `GET /api/v1/topology/flow`
@@ -1267,8 +1302,10 @@ Lots stay: `query.city_lot` keeps each block's lot per grouping and environment.
 of its district, a block that moved to another group takes one there, and a block unseen for 7 days frees its lot unless
 it is pinned. Lots are given under an advisory lock, and a read that moves nothing writes nothing.
 
-`GET /api/v1/topology/catalog` answers the hand-made part as saved: `systems` (`id`, `name`, `criticality`),
-`nodes` (`id`, `system`, `criticality`, `pinned`, `size`, `hidden`, and `cityPinned`, pinned to its lot in the city, which it
+`GET /api/v1/topology/catalog` answers the dependency map's settings as saved. The map reads only its systems, hidden
+blocks, and `sameAs` (ADR 0079); the rest was drawn by hand before topology maps, is kept untouched, and is no longer
+drawn. It holds `systems` (`id`, `name`, `criticality`),
+`nodes` (`id`, `system`, `criticality`, `pinned`, `size`, `hidden`, `sameAs`, and `cityPinned`, pinned to its lot in the city, which it
 then keeps for good; only blocks with something set), and `edges` (`from`,
 `to`, `kind`, `criticality`, `note`), with `version` (0 before anyone saved it, one more with every save), `savedBy`,
 and `savedAt`. `search` keeps only the rows that hold its words: systems by name, blocks by ID, and edges by their
@@ -1279,7 +1316,7 @@ and counts only while it is in that group (ADR 0073). `layout` is `open` (the de
 what telemetry may change on the map and the city (ADR 0074); any other value is `400`. `GET /api/v1/topology` and `GET /api/v1/city` answer the
 places of the groups and blocks they show. `PUT` takes the same document, with the `version` it was read
 at, and replaces the saved one in one transaction, Admins only (ADR 0046), and answers it back. It answers `409`
-when the catalog was saved since that version, saying who saved it and when, so the map's edit mode and Settings
+when the catalog was saved since that version, saying who saved it and when, so hiding a block on the map and Settings
 → Topology never overwrite each other. A system keeps its ID for life: a new system given the ID of one removed
 before is `400`, since teams scope by `system:<id>` (ADR 0047). Every save is recorded in the audit trail as
 `veyra.topology.catalog.saved`, with what it changed. It answers `400` with the reason as the problem's title
@@ -2429,7 +2466,7 @@ opened, a page at a time (ADR 0012).
 | `days` | `30` | How many days back, today counting as one; 1 to `Veyra:Alerting:HistoryDays` (90) |
 | `timeZone` | UTC | The viewer's IANA zone, such as `Europe/Berlin`, whose midnight starts each day; `400` when unknown |
 | `state` | `all` | `open`, `resolved`, or `all` |
-| `rule` | all | Only these rules; repeat for several: the built-in `error-rate`, `latency-p95`, `n-plus-one`, `disk-space`, `disk-filling`, `container-restarts`, `container-memory`, `agent-loss`, `uptime-down`, `certificate-expiry`, `new-issue`, `job-failed`, `db-blocking`, `db-deadlocks`, `db-long-query`, `db-backup-age`, `db-agent-job`, `db-connections`, `db-wraparound`, and the SQL Server catalog's rules, which `GET /api/v1/alerts/catalog` lists (see [the built-in rules](../architecture/alerting.md#the-built-in-rules)); an unknown one answers `400` naming them all |
+| `rule` | all | Only these rules; repeat for several: the built-in `error-rate`, `latency-p95`, `n-plus-one`, `disk-space`, `disk-filling`, `container-restarts`, `container-memory`, `agent-loss`, `agent-outdated`, `uptime-down`, `certificate-expiry`, `new-issue`, `job-failed`, `db-blocking`, `db-deadlocks`, `db-long-query`, `db-backup-age`, `db-agent-job`, `db-connections`, `db-wraparound`, and the SQL Server catalog's rules, which `GET /api/v1/alerts/catalog` lists (see [the built-in rules](../architecture/alerting.md#the-built-in-rules)); an unknown one answers `400` naming them all |
 | `severity` | all | Only alerts whose worst level was `Critical`, `Warning`, or `Advice` (ADR 0061) |
 | `environment` | all | Only alerts of this environment |
 | `kind` | all | Only alerts about a `service`, a `host`, a `database` server, or a `container` |
@@ -2458,7 +2495,7 @@ opened, a page at a time (ADR 0012).
 
 - `value`, `peak`, and `threshold` are in the rule's unit: a ratio from 0 to 1 for `error-rate` and `disk-space`,
   seconds for `latency-p95`, days until full for `disk-filling`, where 365 means not filling, and lines that lost
-  telemetry in 10 minutes for `agent-loss` (ADR 0032). `peak` is the worst
+  telemetry in 10 minutes for `agent-loss` (ADR 0032), the releases an agent is behind for `agent-outdated` (VEY-127). `peak` is the worst
   measurement: the highest, or for days until full the fewest.
 - `severity` is the level now, or the last one of a resolved alert, and `worst` the highest it ever had: `Advice`,
   `Warning`, or `Critical` (ADR 0061).
@@ -3386,7 +3423,11 @@ A SQL Server, as `POST` and `PUT` take it:
 - Each agent also has `expectedVersion`, the version of the Collector and the supervisor this Veyra installs and
   tests, and `versionState`: `Current`, `Outdated` (older, installed with an earlier Veyra), `Newer` (such as after
   Veyra was rolled back), or `null` until the agent says its version or when it says something not a version. Versions
-  are compared number by number, without a leading `v` or what follows `-` or `+` (VEY-127).
+  are compared by release, their first two numbers, without a leading `v` or what follows `-` or `+`, so 0.140.1 is the
+  same release as 0.140.0 (VEY-127, ADR 0076).
+- `cpuCores` is the CPU the agent's Collector used over its last minute, in cores (0.1 is a tenth of one core), and
+  `memoryBytes` its resident memory. Both are `null` until the agent has sent them, or when it sent none in the last
+  five minutes; `cpuCores` needs two of its one-minute measurements (VEY-135, ADR 0077).
 - `GET /api/v1/agents/summary` counts them for the Settings list (VEY-68): `{ "sqlServers": 2, "postgresServers": 1,
   "needLook": 1, "agents": 2, "agentsOnline": 1 }`. `needLook` counts the servers whose state is `AgentOffline`,
   `ConfigurationFailed`, `LoginFailed`, `Unreachable`, `CertificateRejected`, `GrantMissing`, or `Failing`.
@@ -3404,7 +3445,8 @@ Agents themselves talk to Veyra over OpAMP, at `POST /v1/opamp`, signed with the
 of the REST API; it follows the [OpAMP specification](https://opentelemetry.io/docs/specs/opamp/) over plain HTTP.
 Installers in other networks use `GET /v1/agents/install.ps1` and `/v1/agents/install.sh`, and exchange a code at
 `POST /v1/agents/enroll` with `{ "code", "platform": "Windows" | "Linux" }`, which answers the agent's start-up file as
-`text/yaml`, or `403` for a wrong, used, or expired code. See [`agents.md`](../integrations/agents.md).
+`text/yaml`, or `403` for a wrong, used, or expired code. The same scripts update an installed agent in place without a
+code, `Update-VeyraAgent` or `--update` (ADR 0076). See [`agents.md`](../integrations/agents.md).
 
 ## Integrations: `/api/v1/integrations`
 

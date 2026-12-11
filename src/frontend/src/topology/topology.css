@@ -60,6 +60,25 @@
   font-size: 12.5px;
 }
 
+/* The dependency map is laid out from telemetry and never edited (ADR 0078): a quiet chip says so. */
+.topo-observed {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px dashed var(--line);
+  border-radius: 999px;
+  color: var(--faint);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.topo-observed svg {
+  width: 13px;
+  height: 13px;
+}
+
 .topo-group {
   display: inline-flex;
   align-items: center;
@@ -145,21 +164,24 @@
   white-space: nowrap;
 }
 
-/* The frame is the body's height; the side panel beside it scrolls inside that height on large screens. */
+/* The frame is the body's height; the side panel beside it scrolls inside that height on large screens. The panel is
+   as wide as the person drags the splitter between them (VEY-227), and never more than 60% of the body. */
 .topo-body {
   flex: 1 1 0;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
+  grid-template-columns: minmax(0, 1fr) auto min(var(--topo-side-width, 300px), 60%);
   grid-template-rows: 100%;
-  gap: 14px;
+  gap: 6px;
   align-items: start;
 }
 
 .topo-body > .topo-side {
   max-height: 100%;
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
+  container-type: inline-size;
 }
 
 .topo-canvas {
@@ -1231,6 +1253,11 @@
     overflow-y: visible;
   }
 
+  /* The panel is under the map here, as wide as the page: nothing to resize. */
+  .topo-body > .topo-splitter {
+    display: none;
+  }
+
   .topo-actions {
     grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   }
@@ -1247,10 +1274,6 @@
 
   .topo-find {
     width: 100%;
-  }
-
-  .topo-scroll {
-    max-height: 64vh;
   }
 
   .topo-deps-graph {
@@ -1309,14 +1332,6 @@
 
 .topo-sub.faint {
   fill: var(--faint);
-}
-
-.topo-pin {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 
 .topo-badge.low rect {
@@ -1393,35 +1408,7 @@
   background: var(--topo-bad-tint);
 }
 
-/* ---- Edit mode on the map ---- */
-
-.topo-svg.editing .topo-node {
-  cursor: grab;
-  touch-action: none;
-}
-
-.topo-svg.editing.connect,
-.topo-svg.editing.connect .topo-node {
-  cursor: crosshair;
-}
-
-.topo-node.dragging {
-  cursor: grabbing;
-  opacity: 0.92;
-}
-
-.topo-node.dragging .topo-card {
-  stroke: var(--accent);
-}
-
-/* The corner of a selected card that resizes it (VEY-169). */
-.topo-resize {
-  fill: var(--accent);
-  stroke: var(--topo-canvas);
-  stroke-width: 2;
-  cursor: nwse-resize;
-  touch-action: none;
-}
+/* ---- A line selected on the map (VEY-214) ---- */
 
 .topo-edge-pick {
   cursor: pointer;
@@ -1449,231 +1436,6 @@
 
 .topo-edge.selected {
   stroke-width: 2.4;
-}
-
-.topo-edge.pending {
-  stroke: var(--accent);
-  stroke-width: 1.8;
-  stroke-dasharray: 6 4;
-  pointer-events: none;
-}
-
-.topo-arrow.pending {
-  fill: var(--accent);
-}
-
-.topo-select-box {
-  fill: color-mix(in srgb, var(--accent) 10%, transparent);
-  stroke: var(--accent);
-  stroke-dasharray: 4 3;
-  pointer-events: none;
-}
-
-/* The button that opens edit mode, beside the map's count. */
-.topo-edit-start {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 30px;
-  padding: 0 12px;
-  font-size: 12.5px;
-}
-
-/* The chip and the line in the screen's header while editing, as the approved mockup draws them. */
-.topo-editing {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 14px;
-  align-self: center;
-}
-
-.topo-editing-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 1px 10px;
-  border: 1px solid var(--accent);
-  border-radius: 999px;
-  background: var(--topo-accent-tint);
-  color: var(--accent);
-  font-size: 11.5px;
-  font-weight: 700;
-}
-
-.topo-editing-note {
-  color: var(--faint);
-  font-size: 12.5px;
-}
-
-/* ---- The edit bar ---- */
-
-.topo-editbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 4px;
-  margin-top: 6px;
-  padding: 5px 6px;
-  border: 1px solid color-mix(in srgb, var(--muted) 30%, var(--panel));
-  border-radius: 9px;
-  background: var(--panel);
-}
-
-.topo-edit-tools,
-.topo-edit-history {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-}
-
-.topo-edit-tool,
-.topo-edit-icon {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 30px;
-  padding: 0 10px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--fg);
-  font: inherit;
-  font-size: 12.5px;
-  cursor: pointer;
-}
-
-.topo-edit-tool > svg,
-.topo-edit-icon > svg {
-  color: var(--muted);
-}
-
-.topo-edit-icon {
-  justify-content: center;
-  min-width: 30px;
-  padding: 0;
-}
-
-.topo-edit-tool:hover:not(:disabled),
-.topo-edit-icon:hover:not(:disabled) {
-  background: var(--chip);
-}
-
-.topo-edit-tool[aria-pressed="true"] {
-  border-color: var(--topo-accent-line);
-  background: var(--topo-accent-tint);
-  color: var(--accent);
-  font-weight: 600;
-}
-
-.topo-edit-tool[aria-pressed="true"] > svg {
-  color: var(--accent);
-}
-
-.topo-edit-tool:disabled,
-.topo-edit-icon:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
-.topo-edit-tool:focus-visible,
-.topo-edit-icon:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 1px;
-}
-
-.topo-edit-sep {
-  width: 1px;
-  height: 22px;
-  margin: 0 4px;
-  background: color-mix(in srgb, var(--muted) 30%, var(--panel));
-}
-
-.topo-edit-end {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px 8px;
-  margin-left: auto;
-}
-
-.topo-edit-end .button {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 30px;
-  padding: 0 14px;
-  font-size: 12.5px;
-}
-
-.topo-edit-save {
-  min-width: 82px;
-  justify-content: center;
-}
-
-.topo-edit-count {
-  color: var(--faint);
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.topo-edit-count.some {
-  color: var(--warning-fg);
-}
-
-.topo-edit-error,
-.topo-edit-problem {
-  color: var(--error-fg);
-  font-size: 12px;
-}
-
-.topo-edit-problem {
-  margin: 0;
-}
-
-.topo-edit-ask {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 8px;
-  color: var(--fg);
-  font-size: 12.5px;
-}
-
-.topo-edit-narrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  margin: 0;
-  padding: 2px 4px;
-  color: var(--muted);
-  font-size: 12.5px;
-}
-
-.topo-edit-narrow.small {
-  font-size: 12px;
-}
-
-.topo-connect-hint {
-  margin: 0;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.topo-connect-hint b {
-  color: var(--fg);
-}
-
-.topo-connect-hint button {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--accent);
-  font: inherit;
-  text-decoration: underline;
-  cursor: pointer;
 }
 
 /* ---- The hidden blocks ---- */
@@ -1737,247 +1499,11 @@
   cursor: pointer;
 }
 
-/* ---- The edit panel and its dialogs ---- */
+/* ---- The hidden blocks and the reading panel ---- */
 
-.topo-side.topo-edit-side {
-  padding: 0;
-  border: 0;
-  background: none;
-}
-
-.topo-edit-card {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin: 0;
-  padding: 14px 16px 16px;
-  border: 1px solid var(--line);
-  border-radius: 11px;
-  background: var(--panel);
-}
-
-.topo-dialog {
-  border-color: var(--topo-accent-line);
-  box-shadow: 0 10px 30px color-mix(in srgb, #000 28%, transparent);
-}
-
-.topo-dialog-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.topo-dialog-head > div {
-  flex: 1;
-  min-width: 0;
-}
-
-.topo-dialog-head h2 {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 700;
-}
-
-.topo-dialog-head p {
-  margin: 3px 0 0;
-  color: var(--faint);
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-
-.topo-field {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.topo-field-label {
-  padding: 0;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.topo-field-help {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 8px;
-  margin: 0;
-  color: var(--faint);
-  font-size: 12px;
-}
-
-.topo-input {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  min-height: 34px;
-  margin: 0;
-  padding: 0 6px 0 10px;
-  border: 1px solid color-mix(in srgb, var(--muted) 30%, var(--panel));
-  border-radius: 7px;
-  background: var(--input);
-  color: var(--fg);
-  font-size: 13px;
-}
-
-.topo-input:focus-within {
+.topo-hidden button:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 1px;
-}
-
-.topo-input input {
-  flex: 1;
-  min-width: 0;
-  min-height: 32px;
-  padding: 0;
-  border: 0;
-  outline: none;
-  background: transparent;
-  color: var(--fg);
-  font: inherit;
-}
-
-.topo-input-fixed > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.topo-new {
-  flex: none;
-  padding: 1px 8px;
-  border: 1px solid var(--topo-accent-line);
-  border-radius: 999px;
-  background: var(--topo-accent-tint);
-  color: var(--accent);
-  font-size: 11px;
-  white-space: nowrap;
-}
-
-.topo-select {
-  min-height: 34px;
-  padding: 0 8px;
-  border: 1px solid color-mix(in srgb, var(--muted) 30%, var(--panel));
-  border-radius: 7px;
-  background: var(--input);
-  color: var(--fg);
-  font: inherit;
-  font-size: 13px;
-}
-
-.topo-kinds {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.topo-kinds button,
-.topo-edit-seg button {
-  min-height: 30px;
-  padding: 0 12px;
-  border: 1px solid color-mix(in srgb, var(--muted) 30%, var(--panel));
-  border-radius: 7px;
-  background: var(--input);
-  color: var(--muted);
-  font: inherit;
-  font-size: 12.5px;
-  cursor: pointer;
-}
-
-.topo-kinds button[aria-pressed="true"] {
-  border-color: var(--accent);
-  background: var(--topo-accent-tint);
-  color: var(--accent);
-  font-weight: 600;
-}
-
-.topo-edit-seg {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  padding: 2px;
-  border: 1px solid color-mix(in srgb, var(--muted) 30%, var(--panel));
-  border-radius: 8px;
-  background: var(--input);
-}
-
-.topo-edit-seg button {
-  border-color: transparent;
-  background: transparent;
-}
-
-.topo-edit-seg button[aria-pressed="true"] {
-  border-color: var(--topo-accent-line);
-  background: var(--topo-accent-tint);
-  color: var(--accent);
-  font-weight: 600;
-}
-
-.topo-edit-seg button.critical[aria-pressed="true"] {
-  border-color: var(--topo-bad-line);
-  background: var(--topo-bad-tint);
-  color: var(--error-fg);
-}
-
-.topo-edit-seg button.low[aria-pressed="true"] {
-  border-color: color-mix(in srgb, var(--muted) 40%, var(--panel));
-  background: var(--chip);
-  color: var(--fg);
-}
-
-.topo-kinds button:focus-visible,
-.topo-edit-seg button:focus-visible,
-.topo-hidden button:focus-visible,
-.topo-connect-hint button:focus-visible,
-.topo-select:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 1px;
-}
-
-.topo-dialog-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.topo-dialog-actions .button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  min-height: 34px;
-  padding: 0 14px;
-  font-size: 13px;
-}
-
-.topo-dialog .topo-dialog-actions .button {
-  flex: 1 1 auto;
-}
-
-.topo-dialog .topo-dialog-actions .button.primary {
-  flex: 2 1 auto;
-}
-
-.topo-edit-place {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 8px;
-  margin: 0;
-  color: var(--fg);
-  font-size: 12.5px;
-}
-
-.topo-edit-place .button,
-.topo-field-help .button {
-  margin-left: auto;
 }
 
 /* The names a block also arrives under (ADR 0055), in the reading panel. */
@@ -1986,208 +1512,6 @@
   color: var(--muted);
   font-size: 12px;
   overflow-wrap: anywhere;
-}
-
-/* The names a block stands for (ADR 0055), each with Draw it again. */
-.topo-stands-for {
-  display: grid;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.topo-stands-for li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 8px;
-  color: var(--fg);
-  font-size: 12.5px;
-  overflow-wrap: anywhere;
-}
-
-.topo-stands-for .button {
-  margin-left: auto;
-}
-
-.topo-edit-rename {
-  display: flex;
-  gap: 8px;
-}
-
-.topo-edit-rename .topo-input {
-  flex: 1;
-}
-
-.topo-edit-list {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.topo-edit-list li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 32px;
-  border-bottom: 1px solid var(--line);
-  font-size: 12.5px;
-}
-
-.topo-edit-list li > svg {
-  color: var(--muted);
-}
-
-.topo-edit-list li > span {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.topo-edit-sentence {
-  margin: 0;
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-
-.topo-two-kinds dl {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin: 0;
-}
-
-.topo-two-kinds dt {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.topo-two-kinds dt.declared {
-  color: var(--info-fg);
-}
-
-.topo-two-kinds dt .topo-key-line {
-  width: 26px;
-}
-
-.topo-two-kinds dd {
-  margin: 2px 0 0 36px;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-@media (max-width: 1199px) {
-  .topo-side.topo-edit-side {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-    align-items: start;
-  }
-}
-
-@media (max-width: 719px) {
-  .topo-side.topo-edit-side {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .topo-edit-end {
-    margin-left: 0;
-  }
-}
-
-/* What the open New dependency dialog would add, drawn before it is added, as the approved mockup shows it. */
-.topo-edge.pending ~ .topo-edge-hit {
-  pointer-events: none;
-}
-
-.topo-pill.pending rect {
-  fill: var(--topo-accent-tint);
-  stroke: var(--topo-accent-line);
-}
-
-.topo-pill.pending text {
-  fill: var(--accent);
-  font-weight: 600;
-}
-
-.topo-node.fresh .topo-card {
-  fill: color-mix(in srgb, var(--accent) 6%, var(--panel));
-  stroke: var(--accent);
-  stroke-dasharray: 5 4;
-}
-
-.topo-node.fresh .topo-kind {
-  fill: var(--accent);
-}
-
-.topo-node.fresh .topo-icon {
-  stroke: var(--accent);
-}
-
-/* ---- Arrange and its menu in the edit bar (VEY-169) ---- */
-
-.topo-arrange {
-  position: relative;
-}
-
-.topo-arrange > .topo-edit-tool[aria-expanded="true"] {
-  background: var(--chip);
-}
-
-.topo-arrange-menu {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  z-index: 30;
-  display: grid;
-  gap: 2px;
-  width: min(300px, calc(100vw - 32px));
-  padding: 5px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--panel);
-  box-shadow: 0 10px 28px color-mix(in srgb, var(--fg) 16%, transparent);
-}
-
-.topo-arrange-menu button {
-  display: grid;
-  gap: 2px;
-  padding: 7px 10px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--fg);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.topo-arrange-menu button:hover,
-.topo-arrange-menu button:focus-visible {
-  background: var(--chip);
-  outline: none;
-}
-
-.topo-arrange-menu button:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--focus);
-}
-
-.topo-arrange-menu strong {
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-.topo-arrange-menu small {
-  color: var(--muted);
-  font-size: 11.5px;
-  line-height: 1.35;
 }
 
 /* ---- Details of a selected block or flow (VEY-214, ADR 0069) ---- */
@@ -2277,23 +1601,33 @@
 }
 
 .topo-flow-calls li {
-  border-radius: 7px;
-  background: var(--chip);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel);
 }
 
 .topo-flow-calls li.topo-flow-failed {
+  border-color: color-mix(in srgb, var(--error-fg) 35%, var(--line));
+  border-left: 3px solid var(--error-fg);
   background: var(--topo-bad-tint);
 }
 
+/* A call's card (VEY-227): time, duration, error type and the way to its trace on top; what ran and why it failed
+   under it, wrapped, never cut off sideways. */
 .topo-flow-calls a {
   display: grid;
-  grid-template-columns: 3.2em minmax(0, 1fr) auto auto auto;
-  align-items: center;
-  gap: 10px;
-  padding: 7px 10px;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding: 8px 11px 9px;
   color: var(--fg);
-  font-size: 12.5px;
+  font-size: 13px;
+  line-height: 1.4;
   text-decoration: none;
+}
+
+.topo-flow-calls a:hover {
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
 }
 
 .topo-flow-calls a:hover .topo-flow-go,
@@ -2304,47 +1638,88 @@
 .topo-flow-calls a:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 1px;
-  border-radius: 7px;
+  border-radius: 9px;
 }
 
-.topo-flow-time,
-.topo-flow-ms {
+.topo-flow-time {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 
-.topo-flow-name {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.topo-flow-name > * {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.topo-flow-name b {
-  font-weight: 600;
+.topo-flow-ms {
+  color: var(--fg);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .topo-flow-status {
+  min-width: 0;
+  overflow: hidden;
   color: var(--error-fg);
+  font-weight: 600;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .topo-flow-go {
   color: var(--accent);
+  font-size: 12.5px;
   white-space: nowrap;
 }
 
-.topo-flow-message {
-  margin: 0;
-  padding: 0 10px 7px calc(3.2em + 20px);
+.topo-flow-name {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.topo-flow-name b {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* The statement in the code face, two lines at most; the card's hint holds the rest. */
+.topo-flow-name code {
+  display: -webkit-box;
+  overflow: hidden;
   color: var(--muted);
+  font-family: var(--mono);
   font-size: 12px;
   overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.topo-flow-message {
+  grid-column: 1 / -1;
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--fg);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+/* A wide panel shows more of each statement and message, and its four figures in one row. */
+@container (min-width: 460px) {
+  .topo-flow-name code {
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+  }
+
+  .topo-flow-message {
+    -webkit-line-clamp: 5;
+    line-clamp: 5;
+  }
+
+  .topo-details-flow .topo-figures {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 .topo-declared {
@@ -2394,19 +1769,6 @@
 }
 
 @media (max-width: 640px) {
-  .topo-flow-calls a {
-    grid-template-columns: 3.2em minmax(0, 1fr) auto;
-  }
-
-  .topo-flow-status,
-  .topo-flow-go {
-    display: none;
-  }
-
-  .topo-flow-message {
-    padding-left: 10px;
-  }
-
   .topo-details .topo-who {
     flex-wrap: wrap;
   }
@@ -2418,96 +1780,6 @@
   padding: 0;
   border: 0;
   background: none;
-}
-
-/* The Layout button and its menu (ADR 0074). */
-.topo-layout {
-  position: relative;
-}
-
-.topo-layout-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.topo-layout-what {
-  color: var(--muted);
-}
-
-.topo-layout-menu {
-  position: absolute;
-  z-index: 20;
-  top: calc(100% + 6px);
-  right: 0;
-  width: min(360px, calc(100vw - 32px));
-  padding: 10px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--panel);
-  box-shadow: 0 12px 32px color-mix(in srgb, #000 22%, transparent);
-}
-
-.topo-layout-menu > .topo-caps {
-  margin: 0 4px 6px;
-}
-
-.topo-layout-row {
-  display: grid;
-  grid-template-columns: 30px 1fr 16px;
-  gap: 10px;
-  align-items: start;
-  width: 100%;
-  padding: 9px 8px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: none;
-  color: var(--fg);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.topo-layout-row:hover:not([aria-disabled="true"]),
-.topo-layout-row:focus-visible {
-  background: color-mix(in srgb, var(--accent) 6%, var(--panel));
-}
-
-.topo-layout-row.on {
-  border-color: color-mix(in srgb, var(--accent) 40%, var(--panel));
-  background: color-mix(in srgb, var(--accent) 9%, var(--panel));
-}
-
-.topo-layout-row[aria-disabled="true"] {
-  cursor: default;
-}
-
-.topo-layout-row small {
-  display: block;
-  margin-top: 2px;
-  color: var(--muted);
-  line-height: 1.4;
-}
-
-.topo-layout-icon {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--accent) 10%, var(--panel));
-  color: var(--accent);
-}
-
-.topo-layout-tick {
-  margin-top: 3px;
-  color: var(--accent);
-}
-
-.topo-layout-foot {
-  margin: 8px 4px 0;
-  color: var(--faint);
-  font-size: 12px;
 }
 
 /* The note above the map: what changed, by layout (ADR 0074). */

@@ -27,10 +27,12 @@ export interface TopologySideProps {
   /** Selects another block on the map. */
   onSelect: (id: string) => void;
   /**
-   * What an Admin may do with a block new on the map (ADR 0074): keep it where it stands, move it in edit mode, or hide
-   * it. Left out when the block is not new or the person may not change the map.
+   * Hides the block from the dependency map, for Admins (ADR 0078): the one change the observed map still takes. Left
+   * out for everyone else.
    */
-  newBlock?: { onKeep: () => void; onMove: () => void; onHide: () => void; saving: boolean } | null;
+  hide?: { onHide: () => void; saving: boolean } | null;
+  /** What the page offers for the block, such as Add to topology (ADR 0078); shown under its name. */
+  action?: ReactNode;
 }
 
 /**
@@ -48,7 +50,8 @@ export function TopologySide({
   highlight,
   onHighlight,
   onSelect,
-  newBlock = null,
+  hide = null,
+  action = null,
 }: TopologySideProps) {
   const [params] = useSearchParams();
   const byId = new Map(map.nodes.map((one) => [one.id, one]));
@@ -82,6 +85,7 @@ export function TopologySide({
               )}
             </div>
           </div>
+          {action}
 
           {node.quiet && (
             <p className="topo-side-note quiet">
@@ -90,20 +94,14 @@ export function TopologySide({
               open map lets it go after 7 days without calls.
             </p>
           )}
-          {newBlock && (
-            <div className="topo-side-note new">
+          {hide && (
+            <div className="topo-side-note hide advanced-only">
               <p>
-                <b>New on the map.</b> It took a free place without moving the others. Keep it there, move it, or hide
-                it.
+                Hiding it takes it and its lines off the dependency map for everyone. It still sends telemetry and keeps
+                its alerts; Settings → Topology brings it back.
               </p>
               <div className="topo-side-note-acts">
-                <button type="button" className="button primary" disabled={newBlock.saving} onClick={newBlock.onKeep}>
-                  Keep it here
-                </button>
-                <button type="button" className="button" disabled={newBlock.saving} onClick={newBlock.onMove}>
-                  Move it
-                </button>
-                <button type="button" className="button" disabled={newBlock.saving} onClick={newBlock.onHide}>
+                <button type="button" className="button" disabled={hide.saving} onClick={hide.onHide}>
                   Hide it
                 </button>
               </div>

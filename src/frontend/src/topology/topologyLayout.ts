@@ -83,7 +83,7 @@ export function groupIdOf(frame: PlacedFrame): string | null {
 
 /**
  * A group of the map by its ID (VEY-211): as the server answered it, or for an environment the map was drawn without,
- * as in edit mode, made from the blocks of that environment and their health.
+ * made from the blocks of that environment and their health.
  *
  * @param map - The map.
  * @param id - The group's ID.

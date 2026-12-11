@@ -30,6 +30,7 @@ public sealed class OverviewTileCatalogTests
     [Theory]
     [InlineData("topology")]
     [InlineData("dataFlow")]
+    [InlineData("topologyMap")]
     public void Check_MapAndFlowAtHalfOrTwoThirds_IsAccepted(string tile)
     {
         // They are fitted to their box and zoom (VEY-138), so a small environment needs no full-width tile.
@@ -218,6 +219,7 @@ public sealed class OverviewTileCatalogTests
             (AccessArea.Overview, AreaLevel.View),
             (AccessArea.Metrics, AreaLevel.View),
             (AccessArea.Topology, AreaLevel.View),
+            (AccessArea.TopologyMaps, AreaLevel.View),
             (AccessArea.DataFlow, AreaLevel.View));
 
         var open = OverviewTileCatalog.Tiles
@@ -225,8 +227,20 @@ public sealed class OverviewTileCatalogTests
             .Select(tile => tile.Id);
 
         Assert.Equal(
-            ["figures", "needs", "activity", "applications", "infrastructure", "databases", "pipelines"],
+            ["figures", "needs", "activity", "applications", "infrastructure", "databases", "pipelines", "topologyMap"],
             open);
+    }
+
+    [Fact]
+    public void Opens_TopologyMapTile_NeedsTheTopologyMapsArea()
+    {
+        // A designed topology map (ADR 0078) is not Veyra's plumbing: Simple shows it to whoever may see topology maps,
+        // and the dependency map alone does not open it.
+        var without = Access(simpleOnly: true, (AccessArea.Overview, AreaLevel.View), (AccessArea.Topology, AreaLevel.View));
+        var with = Access(simpleOnly: true, (AccessArea.Overview, AreaLevel.View), (AccessArea.TopologyMaps, AreaLevel.View));
+
+        Assert.False(OverviewTileCatalog.Opens(without, OverviewTileCatalog.TopologyMap));
+        Assert.True(OverviewTileCatalog.Opens(with, OverviewTileCatalog.TopologyMap));
     }
 
     [Fact]

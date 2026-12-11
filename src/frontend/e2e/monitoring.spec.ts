@@ -85,7 +85,7 @@ test.describe("Database monitoring and agents", () => {
     expect(await scrollsSideways(page)).toBe(false);
   });
 
-  test("marks an outdated agent with both versions and installs it again from its card (VEY-127)", async ({
+  test("marks an outdated agent with both versions and the line that updates it on its machine (VEY-127)", async ({
     page,
   }, testInfo) => {
     await answerApi(page, { look: "console" });
@@ -109,9 +109,6 @@ test.describe("Database monitoring and agents", () => {
           })
         : route.fallback(),
     );
-    await page.route("**/api/v1/agents/a2/code", (route) =>
-      route.fulfill({ json: { code: "K7QM-4TWX-9PRA", expiresAt: "2026-11-13T19:23:00Z" } }),
-    );
     await page.goto("/settings?section=Agents");
 
     const agent = page.getByRole("article", { name: "Company network" });
@@ -124,10 +121,58 @@ test.describe("Database monitoring and agents", () => {
     await page.emulateMedia({ colorScheme: "dark" });
     await agent.screenshot({ path: testInfo.outputPath("outdated-agent-dark.png") });
 
-    // The keyboard reaches New code, which opens the install box with a fresh code.
-    await agent.getByRole("button", { name: "New code" }).focus();
-    await page.keyboard.press("Enter");
-    await expect(page.getByRole("region", { name: "Install Company network" })).toContainText("K7QM-4TWX-9PRA");
+    // Its machine runs Windows: the PowerShell line, and Copy reached by the keyboard. No new code is needed.
+    const line = agent.getByLabel("Update on Windows", { exact: true });
+    await expect(line).toContainText("Update-VeyraAgent");
+    await expect(agent.getByLabel("Update on Linux", { exact: true })).toHaveCount(0);
+    await expect(agent.getByRole("button", { name: "New code" })).toHaveCount(0);
+    await agent.getByRole("button", { name: /Copy/ }).first().focus();
+    await expect(agent.getByRole("button", { name: /Copy/ }).first()).toBeFocused();
+  });
+
+  test("says what each agent costs on its machine (VEY-135)", async ({ page }, testInfo) => {
+    await answerApi(page, { look: "console" });
+    await page.route("**/api/v1/agents", (route) =>
+      route.request().method() === "GET"
+        ? route.fulfill({
+            json: [
+              { ...builtInAgent, cpuCores: 0.004, memoryBytes: 52_428_800 },
+              {
+                ...builtInAgent,
+                id: "a2",
+                name: "Company network",
+                placement: "Remote",
+                hostName: "VPOWERWEB",
+                operatingSystem: "Windows Server 2022 Datacenter",
+                cpuCores: 0.1,
+                memoryBytes: 125_829_120,
+              },
+            ],
+          })
+        : route.fallback(),
+    );
+    await page.goto("/settings?section=Agents");
+
+    const agent = page.getByRole("article", { name: "Company network" });
+    await expect(agent).toContainText("Uses 10% of one CPU core and 120 MB of memory");
+    await expect(page.getByRole("article", { name: "Built-in agent" })).toContainText(
+      "Uses under 1% of one CPU core and 50 MB of memory",
+    );
+    expect(await scrollsSideways(page)).toBe(false);
+    await agent.screenshot({ path: testInfo.outputPath("agent-usage.png") });
+  });
+
+  test("explains the advice on an outdated agent and how to update it (VEY-127)", async ({ page }, testInfo) => {
+    await answerApi(page, { look: "console" });
+    await page.goto("/alerts/rules/agent-outdated?kind=host&name=sqlprod-agent");
+
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Agent outdated");
+    const fix = page.getByRole("region", { name: /How to fix/ });
+    await expect(fix).toContainText("Settings → Agents");
+    await expect(fix).toContainText("Update-VeyraAgent");
+    await expect(fix).toContainText("--update");
+    expect(await scrollsSideways(page)).toBe(false);
+    await page.screenshot({ path: testInfo.outputPath("agent-outdated-rule.png"), animations: "disabled" });
   });
 
   test("adds an agent for another network and shows the line that installs it", async ({ page }) => {

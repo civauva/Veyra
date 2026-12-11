@@ -6,6 +6,7 @@ import type {
   SqlServerPlatform,
   SqlServerState,
 } from "../api/types";
+import { formatBytes } from "../home/homeFormat";
 
 /** The colour a state is shown in: fine, needs someone, or not yet known. */
 export type Tone = "ok" | "bad" | "wait";
@@ -283,6 +284,20 @@ export function installCommand(platform: InstallPlatform, origin: string, code: 
 }
 
 /**
+ * The one line that updates an installed agent to the version this Veyra expects (VEY-127). It needs no code: its key,
+ * settings, and database servers stay, and its previous programs come back if the new ones do not keep running.
+ *
+ * @param platform - The machine's system.
+ * @param origin - Veyra's address as that machine reaches it.
+ * @returns The command.
+ */
+export function updateCommand(platform: InstallPlatform, origin: string): string {
+  return platform === "Windows"
+    ? `irm ${origin}/v1/agents/install.ps1 | iex; Update-VeyraAgent`
+    : `curl -fsSL ${origin}/v1/agents/install.sh | sudo sh -s -- --update`;
+}
+
+/**
  * The one line that removes an agent from its machine again.
  *
  * @param platform - The machine's system.
@@ -293,4 +308,27 @@ export function uninstallCommand(platform: InstallPlatform, origin: string): str
   return platform === "Windows"
     ? `irm ${origin}/v1/agents/install.ps1 | iex; Uninstall-VeyraAgent`
     : `curl -fsSL ${origin}/v1/agents/install.sh | sudo sh -s -- --uninstall`;
+}
+
+/**
+ * What an agent's Collector costs on its machine, in words (VEY-135, ADR 0077). CPU is a share of one core, as a
+ * process's own counter on the machine counts it.
+ *
+ * @param cpuCores - The cores it used over its last minute, or null when not measured yet.
+ * @param memoryBytes - Its resident memory in bytes, or null.
+ * @returns For example `Uses 10% of one CPU core and 120 MB of memory`, or null without figures.
+ */
+export function agentUsage(cpuCores: number | null, memoryBytes: number | null): string | null {
+  const parts: string[] = [];
+
+  if (cpuCores !== null) {
+    const percent = Math.round(cpuCores * 100);
+    parts.push(`${percent < 1 ? "under 1%" : `${percent}%`} of one CPU core`);
+  }
+
+  if (memoryBytes !== null) {
+    parts.push(`${formatBytes(memoryBytes)} of memory`);
+  }
+
+  return parts.length === 0 ? null : `Uses ${parts.join(" and ")}`;
 }

@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef } from "react";
+import { useId, useMemo } from "react";
 
 import type { Zoom } from "../ui/useZoom";
 import { ZoomCanvas } from "../ui/ZoomCanvas";
@@ -29,7 +29,6 @@ const none = new Set<string>();
 export function TopologyPreview({ zoom: control }: TopologyPreviewProps) {
   const { data, error } = useTopology();
   const layout = useMemo(() => (data ? layoutMap(data, "system") : null), [data]);
-  const svg = useRef<SVGSVGElement>(null);
   const markers = markerIds(useId());
 
   if (!data || !layout) {
@@ -62,7 +61,6 @@ export function TopologyPreview({ zoom: control }: TopologyPreviewProps) {
         // the blocks still moves the map.
         <div className="topo-preview-drawing" inert>
           <MapDrawing
-            svgRef={svg}
             map={data}
             layout={layout}
             zoom={zoom}
@@ -72,7 +70,6 @@ export function TopologyPreview({ zoom: control }: TopologyPreviewProps) {
             blast={none}
             causes={none}
             onSelect={() => undefined}
-            edit={null}
           />
         </div>
       )}

@@ -99,6 +99,42 @@ internal sealed class FakeMetricHealth : IMetricHealth
         return Task.FromResult(LatencyHistory);
     }
 
+    public Dictionary<string, SlowRoute> SlowRoutes { get; } = new(StringComparer.Ordinal);
+
+    public List<(string Service, string? Environment, DateTimeOffset Start, DateTimeOffset End, long Least)> RouteReads { get; } = [];
+
+    public Task<SlowRoute?> ReadSlowestRouteAsync(
+        string service,
+        string? environment,
+        DateTimeOffset periodStart,
+        DateTimeOffset periodEnd,
+        long leastRequests,
+        CancellationToken cancellationToken)
+    {
+        RouteReads.Add((service, environment, periodStart, periodEnd, leastRequests));
+
+        return Task.FromResult(SlowRoutes.GetValueOrDefault(service));
+    }
+
+    public IReadOnlyList<DatabaseWaits> Waits { get; set; } = [];
+
+    public IReadOnlyList<LateAgentJob> LateJobs { get; set; } = [];
+
+    public Task<IReadOnlyList<DatabaseWaits>> ListTopWaitsAsync(
+        DateTimeOffset periodStart,
+        DateTimeOffset periodEnd,
+        int perServer,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<DatabaseWaits>>(Waits
+            .Select(server => server with { Top = server.Top.Take(perServer).ToList() })
+            .ToList());
+
+    public Task<IReadOnlyList<LateAgentJob>> ListLateJobsAsync(
+        DateTimeOffset periodStart,
+        DateTimeOffset periodEnd,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(LateJobs);
+
     public IReadOnlyList<ServerError> ServerErrors { get; set; } = [];
 
     public List<(string Server, string Measure, DateTimeOffset Start, DateTimeOffset End)> ErrorReads { get; } = [];

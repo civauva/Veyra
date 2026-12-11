@@ -47,6 +47,12 @@ describe("DigestPreview", () => {
     expect(screen.getByRole("button", { name: "Build it again" })).toBeEnabled();
   });
 
+  it("says what the digest tells, part by part (VEY-123)", () => {
+    renderPanel();
+
+    expect(screen.getByText(/alerts, new issues, speed, job runs, hosts and databases, and its own use/)).toBeVisible();
+  });
+
   it("says when no channel receives it", async () => {
     const user = userEvent.setup();
     vi.mocked(api.digestPreview).mockResolvedValue({

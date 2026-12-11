@@ -4,28 +4,33 @@ import { Link, useSearchParams } from "react-router";
 import { alertFixPath } from "../../../alerts/rulePath";
 import { LevelMark } from "../../../alerts/LevelMark";
 import { formatMeasure, ruleSentence, ruleSummary, subjectLabel } from "../../../alerts/ruleWords";
-import type { AlertSeverity, City, CityDistrict, HomeAlert } from "../../../api/types";
+import type {
+  AlertSeverity,
+  City,
+  CityDistrict,
+  HomeAlert,
+  TopologyMapDocument,
+  TopologyMapSummary,
+} from "../../../api/types";
 import { useShell } from "../../../app/shellContext";
 import { CityDrawer } from "../../../city/CityDrawer";
 import { CityGroupDrawer } from "../../../city/CityGroupDrawer";
-import { cityOf, mapMoveOf } from "../../../city/cityArrangement";
+import { mapMoveOf } from "../../../city/cityArrangement";
 import { CityMap, rateWords, type CityEdit, type CityTip } from "../../../city/CityMap";
+import { cityNodeIds, cityOfMap } from "../../../city/cityOfMap";
 import { badgesOf, cityBounds, groundAt, nodeOfAlert, project, type Point } from "../../../city/iso";
-import { useCity } from "../../../city/useCity";
 import { useCityFigures } from "../../../city/useCityFigures";
 import { formatAge } from "../../../home/homeFormat";
 import { Figures } from "../../../overview/OverviewTiles";
 import "../../../overview/overview.css";
-import { useIsAdmin } from "../../../session/useIsAdmin";
+import { useMayEdit } from "../../../session/useMayEdit";
+import { useMayView } from "../../../session/useMayView";
 import { carryTime } from "../../../time/carryTime";
-import { groupOf, type GroupBy } from "../../../topology/topologyLayout";
-import { arrange, rearrange, type Arrangement, type Rearrangement } from "../../../topology/arrangement";
-import { arrangeCatalog } from "../../../topology/topologyArrange";
-import { applyCatalog, setNodes } from "../../../topology/topologyCatalog";
-import { TopologyEditBar, type EditTool } from "../../../topology/TopologyEditBar";
-import { TopologyEditSide, type EditDialog, type EditSelection } from "../../../topology/TopologyEditSide";
-import { useGroupBy } from "../../../topology/useGroupBy";
-import { useTopologyEdit } from "../../../topology/useTopologyEdit";
+import { groupOf } from "../../../topology/topologyLayout";
+import { moveBlock, moveZone, resizeZone } from "../../../topomaps/topologyMapModel";
+import { useDraft } from "../../../topomaps/useDraft";
+import { useSaveTopologyMap, useTopologyMaps } from "../../../topomaps/useTopologyMaps";
+import { useTopologyMapView } from "../../../topomaps/useTopologyMapView";
 import { HelpTip } from "../../../ui/HelpTip";
 import { incidentPath } from "../../../incidents/incidentShape";
 import { alertTarget } from "../../../overview/needsLines";
@@ -37,6 +42,9 @@ import { BusyBox } from "../../../ui/BusyBox";
 import { useConsoleForm } from "../useConsoleForm";
 import "./cityHome.css";
 
+/** Where the City keeps the topology map a person chose, in this browser (ADR 0078). */
+export const cityMapKey = "veyra.city.topologyMap";
+
 /** How far the pointer moves on the ground, in tiles, before a press becomes a drag. */
 const dragThreshold = 0.15;
 
@@ -45,9 +53,9 @@ const arrowStep = 0.5;
 
 /** A building or a district being dragged in the city's edit mode, or a district's corner (VEY-224). */
 interface CityDrag {
-  /** What moves: a block, a group, or a group's size. */
+  /** What moves: a block, a zone, or a zone's size. */
   kind: "block" | "group" | "resize";
-  /** The block's node ID or the group's ID. */
+  /** The building's node ID or the district's zone ID. */
   id: string;
   /** The city's drawing, for the pointer's place on the ground. */
   svg: SVGSVGElement | null;
@@ -60,76 +68,92 @@ interface CityDrag {
 }
 
 /**
- * What a drag in the city changes in the shared arrangement, in map units.
+ * The topology map with a drag in the city made on it, in map units: a building moves its block, a district's name
+ * its zone with what the zone holds, and a district's front corner the zone's size.
  *
- * @param drag - The drag.
- * @param arrangement - The arrangement before it.
- * @returns The change, or null when nothing moved.
+ * @param map - The map before the drag.
+ * @param drag - The drag, or null.
+ * @param blocks - Each building's block, by the building's node ID.
+ * @returns The map after it, or the same map when nothing moved.
  */
-function cityChange(drag: CityDrag | null, arrangement: Arrangement | null): Rearrangement | null {
-  if (!drag?.moved || !arrangement) {
-    return null;
+function draggedMap(
+  map: TopologyMapDocument,
+  drag: CityDrag | null,
+  blocks: ReadonlyMap<string, string>,
+): TopologyMapDocument {
+  if (!drag?.moved) {
+    return map;
   }
 
   const by = mapMoveOf(drag.by);
 
   if (drag.kind === "block") {
-    const block = arrangement.blocks.get(drag.id);
+    const block = blocks.get(drag.id);
 
-    return block ? { blocks: new Map([[drag.id, { x: block.x + by.x, y: block.y + by.y }]]) } : null;
+    return block ? moveBlock(map, block, by.x, by.y) : map;
   }
 
-  const group = arrangement.groups.find((one) => one.id === drag.id);
-
-  if (!group) {
-    return null;
+  if (drag.kind === "group") {
+    return moveZone(map, drag.id, by.x, by.y);
   }
+
+  const zone = map.zones.find((one) => one.id === drag.id);
+
+  return zone ? resizeZone(map, zone.id, zone.width + by.x, zone.height + by.y) : map;
+}
+
+/**
+ * The topology maps a person may see, and the one the City draws: the one they chose while it exists, or the first.
+ *
+ * @param enabled - Whether the person's teams open the topology maps (ADR 0079); without them nothing is read.
+ * @returns The maps, or null before they are read; why they could not be; the map drawn; and a way to choose.
+ */
+function useCityMap(enabled: boolean): {
+  maps: TopologyMapSummary[] | null;
+  failed: string | null;
+  id: string | null;
+  choose(id: string): void;
+} {
+  const { maps, failed } = useTopologyMaps(enabled);
+  const [chosen, setChosen] = useState(() => localStorage.getItem(cityMapKey) ?? "");
 
   return {
-    groups: new Map([
-      [
-        drag.id,
-        drag.kind === "group"
-          ? { ...group, x: group.x + by.x, y: group.y + by.y }
-          : { ...group, width: group.width + by.x, height: group.height + by.y },
-      ],
-    ]),
+    maps,
+    failed,
+    id: maps?.some((one) => one.id === chosen) ? chosen : (maps?.[0]?.id ?? null),
+    choose: (id) => {
+      localStorage.setItem(cityMapKey, id);
+      setChosen(id);
+    },
   };
 }
 
-/** The groupings of the districts, in words. */
-const groupings: { value: GroupBy; label: string }[] = [
-  { value: "system", label: "System" },
-  { value: "host", label: "Host" },
-  { value: "environment", label: "Environment" },
-];
-
 /**
- * City's home (VEY-154, ADR 0052): the estate as a city.
+ * City's home (VEY-154, ADR 0052, ADR 0078): a topology map drawn as a city.
  *
+ * - The City draws the topology map the person chose above it, kept in this browser: each zone a district and each
+ *   block a building at the map's place. A linked block stands as tall and as lit as its calls and burns or glows with
+ *   its alerts; a block only drawn stands as glass. "Open its page" opens the map.
  * - The header says how many blocks are on fire, glowing, and calm, with the Overview's figures: four in Simple and
  *   eight in Advanced.
- * - The city, on the zoom canvas, shows the selected alert's way from the users in red. Every building opens its
- *   drawer, and the pointer and the keyboard show its values.
+ * - The city, on the zoom canvas, shows the selected alert's way from the users in red, along the map's lines. Every
+ *   building opens its drawer, and the pointer and the keyboard show its values.
  * - Needs you lists the open alerts as the bell numbers them. Choosing one draws its way.
- * - Advanced adds the choice of districts (by system, host, or environment, shared with the map), the districts with
- *   their health, the streets' rates, and the legend.
+ * - Advanced adds the districts with their health, the streets' rates, and the legend.
  *
  * On a phone, Needs you comes first, and the city opens at 100% on the first alert's building.
  *
- * Admins edit the city in Advanced, on a desktop, with the map's own edit bar, panel, and draft (ADR 0052): put
- * buildings in systems, mark them critical, hide them, connect them, and move and resize buildings and districts on
- * the arrangement the map shares (VEY-224). One Save writes the
- * catalog for the map and the city alike, and the city is read again with the change in place.
+ * People whose teams edit topology maps move buildings and districts, and resize districts, in Advanced on a desktop:
+ * one Save writes the topology map, so its page shows the same. Everything else about a map is drawn on its page.
  */
 export function CityHome() {
   const { status } = useShell();
   const [mode] = useViewMode();
+  const [params] = useSearchParams();
   // An empty Districts panel is hidden unless the person shows them all; Needs you never is (ADR 0054).
   const { panels } = useEmptyPanels();
   const pane = useRef<HTMLElement>(null);
   const advanced = mode === "advanced";
-  const [groupBy, setGroupBy] = useGroupBy();
   const phone = useConsoleForm() === "drawer";
   const alerts = useMemo(
     () =>
@@ -142,56 +166,30 @@ export function CityHome() {
   const alert = alerts.find((one) => one.id === chosen) ?? alerts[0] ?? null;
   const pathNode = alert && alert.kind !== "host" ? nodeOfAlert(alert) : null;
   const [selected, setSelected] = useState<string | null>(null);
-  const { data: served, error, reload } = useCity({ group: groupBy, path: pathNode, focus: selected });
-  const edit = useTopologyEdit(reload);
-  const draft = edit.draft;
+  const mayViewMaps = useMayView("topology-maps");
+  const { maps, failed, id, choose } = useCityMap(mayViewMaps);
+  const { data: view, error: readError, reload } = useTopologyMapView(id);
+  const draft = useDraft();
+  const saveMap = useSaveTopologyMap();
   const [cityDrag, setCityDrag] = useState<CityDrag | null>(null);
-  const [renaming, setRenaming] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const justDragged = useRef(false);
-  // The model drawn, the edit copy's in edit mode, and the arrangement it shares with the map (VEY-224).
-  // Editing a fixed map shows the blocks left off it too, as the map does, so they can be placed (ADR 0074).
-  const model = useMemo(() => {
-    if (!served) {
-      return null;
-    }
-
-    if (!draft) {
-      return served.model;
-    }
-
-    const drawn = applyCatalog(served.model, draft);
-
-    return { ...drawn, layout: drawn.layout === "fixed" ? ("fixed-new" as const) : drawn.layout };
-  }, [served, draft]);
-  const arrangement = useMemo(() => (model ? arrange(model, groupBy) : null), [model, groupBy]);
+  const map = draft.map ?? view?.map ?? null;
+  const blocks = useMemo(
+    () => new Map([...cityNodeIds(map ?? { blocks: [] })].map(([block, node]) => [node, block])),
+    [map],
+  );
   // While a drag goes on, the city stands as it would when let go.
-  const moving = cityChange(cityDrag, arrangement);
-  const city = useMemo(() => {
-    if (!served || !model || !arrangement) {
-      return served;
-    }
-
-    const placed = moving && draft ? rearrange(draft, arrangement, moving) : null;
-    const drawn = placed ? { ...model, groupPlaces: placed.groupPlaces, blockPlaces: placed.blockPlaces } : model;
-
-    return cityOf(served, drawn, placed ? arrange(drawn, groupBy) : arrangement);
-  }, [served, model, arrangement, moving, draft, groupBy]);
-  const [tool, setTool] = useState<EditTool>("select");
-  const [selection, setSelection] = useState<EditSelection>(null);
-  const [dialog, setDialog] = useState<EditDialog>(null);
-  const [pendingFrom, setPendingFrom] = useState<string | null>(null);
-  const picked = selection?.kind === "nodes" ? selection.ids : [];
-  // Only Admins change the topology (ADR 0047), as on the map, whatever the server says the role may do.
-  const admin = useIsAdmin();
-  const mayEdit = admin && city?.model.mayEdit === true && advanced && !phone;
-  const anyPlaced = picked.some((id) => arrangement?.blocks.get(id)?.placed);
-  const leave = () => {
-    setSelection(null);
-    setDialog(null);
-    setPendingFrom(null);
-    setTool("select");
-  };
-  const pick = (id: string) => {
+  const city = useMemo(
+    () => (view && map ? cityOfMap({ ...view, map: draggedMap(map, cityDrag, blocks) }, pathNode, selected) : null),
+    [view, map, cityDrag, blocks, pathNode, selected],
+  );
+  // Teams that edit topology maps arrange them here too (ADR 0078), in Advanced on a desktop.
+  const mayEdit = useMayEdit("topology-maps") && advanced && !phone && view !== null;
+  const editing = draft.map !== null;
+  const error = failed ?? readError;
+  const pick = (node: string) => {
     setTip(null);
 
     if (justDragged.current) {
@@ -200,72 +198,50 @@ export function CityHome() {
       return;
     }
 
-    if (!draft) {
-      setSelected((now) => (now === id ? null : id));
-    } else if (tool === "connect" && pendingFrom === null) {
-      setPendingFrom(id);
-    } else if (tool === "connect" && pendingFrom !== null && pendingFrom !== id) {
-      setDialog({ kind: "dependency", from: pendingFrom, to: id, replacing: null });
-      setPendingFrom(null);
-      setTool("select");
-    } else {
-      setSelection({ kind: "nodes", ids: [id] });
-    }
+    setSelected((now) => (now === node ? null : node));
   };
-  // A district's name selects its group (VEY-211): its drawer, its blocks and blast radius lit; in edit mode, a system
-  // or a host to edit, or an environment's blocks.
-  const pickGroup = (id: string) => {
-    const district = city?.districts.find((one) => one.id === id);
-    setTip(null);
-
-    if (justDragged.current) {
-      justDragged.current = false;
-
-      return;
-    }
-
-    if (!draft) {
-      setSelected((now) => (now === id ? null : id));
-    } else {
-      setSelection(editGroupOf(id, district?.kind ?? null));
-    }
-  };
-  const editGroupOf = (id: string, kind: string | null): EditSelection =>
-    kind === "system"
-      ? { kind: "system", id }
-      : kind === "host"
-        ? { kind: "host", name: id.slice("host:".length) }
-        : { kind: "group", id };
-  const startDrag = (kind: CityDrag["kind"], id: string, event: ReactPointerEvent<SVGElement>) => {
+  const startDrag = (kind: CityDrag["kind"], target: string, event: ReactPointerEvent<SVGElement>) => {
     const svg = (event.currentTarget as SVGElement).ownerSVGElement;
     const start = groundAt(event, svg);
 
-    if (!draft || tool !== "select" || event.button !== 0 || !start) {
+    if (!editing || event.button !== 0 || !start) {
       return;
     }
 
     if (kind === "resize") {
       event.stopPropagation();
-      setSelection(editGroupOf(id, city?.districts.find((one) => one.id === id)?.kind ?? null));
     }
 
-    setCityDrag({ kind, id, svg, start, by: { x: 0, y: 0 }, moved: kind === "resize" });
+    setCityDrag({ kind, id: target, svg, start, by: { x: 0, y: 0 }, moved: kind === "resize" });
   };
-  const cityEdit: CityEdit | null = draft
+  const cityEdit: CityEdit | null = editing
     ? {
-        onBuildingDown: (id, event) => startDrag("block", id, event),
-        onDistrictDown: (id, event) => startDrag("group", id, event),
-        onResizeDown: (id, event) => startDrag("resize", id, event),
-        onRename: (id) => {
-          setSelection(editGroupOf(id, city?.districts.find((one) => one.id === id)?.kind ?? null));
-          setDialog(null);
-          setRenaming((now) => now + 1);
-        },
+        onBuildingDown: (node, event) => startDrag("block", node, event),
+        onDistrictDown: (zone, event) => startDrag("group", zone, event),
+        onResizeDown: (zone, event) => startDrag("resize", zone, event),
       }
     : null;
-  const { change, undo, redo } = edit;
+  const { change, undo, redo } = draft;
+  const save = async () => {
+    if (!draft.map) {
+      return;
+    }
 
-  // A drag follows the pointer on the ground, and is written to the edit copy when let go (VEY-224).
+    setSaving(true);
+    setSaveError(null);
+
+    const refused = await saveMap(draft.map);
+    setSaving(false);
+
+    if (refused) {
+      setSaveError(refused);
+    } else {
+      draft.start(null);
+      reload();
+    }
+  };
+
+  // A drag follows the pointer on the ground, and is written to the draft when let go (VEY-224).
   useEffect(() => {
     if (!cityDrag) {
       return undefined;
@@ -280,18 +256,12 @@ export function CityHome() {
       }
     };
     const up = () => {
-      const moved = cityChange(cityDrag, arrangement);
-
-      if (cityDrag.moved && moved && draft && arrangement) {
+      if (cityDrag.moved) {
         justDragged.current = cityDrag.kind !== "resize";
         window.setTimeout(() => {
           justDragged.current = false;
         }, 0);
-        change(rearrange(draft, arrangement, moved));
-
-        if (cityDrag.kind === "block") {
-          setSelection({ kind: "nodes", ids: [cityDrag.id] });
-        }
+        change((before) => draggedMap(before, cityDrag, blocks));
       }
 
       setCityDrag(null);
@@ -307,12 +277,12 @@ export function CityHome() {
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", cancel);
     };
-  }, [cityDrag, arrangement, draft, change]);
+  }, [cityDrag, blocks, change]);
 
-  // Edit mode's keys, as on the map: Ctrl+Z and Ctrl+Y, and the arrow keys move the focused building or district;
-  // with Alt they resize the district.
+  // Edit mode's keys, as on the map's page: Ctrl+Z and Ctrl+Y, and the arrow keys move the focused building or
+  // district; with Alt they resize the district.
   useEffect(() => {
-    if (!draft || !arrangement) {
+    if (!editing) {
       return undefined;
     }
 
@@ -352,31 +322,28 @@ export function CityHome() {
       }
 
       event.preventDefault();
-      const by = { x: step.x * arrowStep, y: step.y * arrowStep };
       const drag: CityDrag = {
         kind: nodeId ? "block" : event.altKey ? "resize" : "group",
         id: (nodeId ?? groupId) as string,
         svg: null,
         start: { x: 0, y: 0 },
-        by,
+        by: { x: step.x * arrowStep, y: step.y * arrowStep },
         moved: true,
       };
-      const moved = cityChange(drag, arrangement);
 
-      if (moved) {
-        change(rearrange(draft, arrangement, moved));
-      }
+      change((before) => draggedMap(before, drag, blocks));
     };
 
     document.addEventListener("keydown", onKey);
 
     return () => document.removeEventListener("keydown", onKey);
-  }, [draft, arrangement, change, undo, redo]);
+  }, [editing, blocks, change, undo, redo]);
   const figures = useCityFigures();
   const badges = useMemo(() => badgesOf(alerts), [alerts]);
   const [tip, setTip] = useState<CityTip | null>(null);
   const building = city?.buildings.find((one) => one.nodeId === selected) ?? null;
   const group = city && !building && selected ? groupOf(city.model, selected) : null;
+  const page = id ? `/topology/${encodeURIComponent(id)}` : "/topology";
 
   return (
     <main className="ch" data-view={mode} data-panels={panels}>
@@ -386,17 +353,18 @@ export function CityHome() {
       <header className="ch-head">
         <div className="ch-title">
           <p className="ch-where">
-            <b>{status.environment ?? "Every environment"}</b> · the city
+            <b>{status.environment ?? "Every environment"}</b> · {view ? view.map.name : "the city"}
           </p>
           <h1>
             <Count value={city?.criticals} words="on fire" tone="fire" />
             <Count value={city?.warnings} words="glowing" tone="glow" />
             <Count value={city?.calm} words="calm" tone="calm" />
             <HelpTip label="The city">
-              Every system is a building in its district: its shape is its kind, its height its calls, and its lit
-              windows how busy it is. A critical alert burns and a warning glows; advice leaves it calm. The calls
-              between districts run along the streets, and the red line is the way of the chosen alert from the users to
-              its cause.
+              The City draws a topology map: each zone is a district and each block a building, where the map places it.
+              A building&apos;s shape is its kind, its height its calls, and its lit windows how busy it is. A critical
+              alert burns and a warning glows; advice leaves it calm. A block only drawn on the map, which Veyra does
+              not see, stands as glass. The streets are the map&apos;s lines, and the red line is the way of the chosen
+              alert from the users to its cause.
             </HelpTip>
           </h1>
         </div>
@@ -405,54 +373,44 @@ export function CityHome() {
         </div>
       </header>
 
-      {draft && (
-        <div className="ch-editing">
-          <TopologyEditBar
-            tool={tool}
-            onTool={(next) => {
-              setTool(next);
-              setPendingFrom(null);
-            }}
-            selectedBlocks={picked.length}
-            anyPlaced={anyPlaced}
-            onGroup={() => setDialog({ kind: "group", ids: picked })}
-            onPutBack={() => {
-              if (arrangement) {
-                change(rearrange(draft, arrangement, { blocks: new Map(picked.map((id) => [id, null])) }));
-              }
-            }}
-            onArrange={(style) => {
-              if (model) {
-                change(arrangeCatalog(draft, model, groupBy, style, picked.length === 1 ? (picked[0] ?? null) : null));
-                setSelection(null);
-              }
-            }}
-            onHide={() => {
-              edit.change(setNodes(draft, picked, { hidden: true }));
-              setSelection(null);
-            }}
-            canUndo={edit.canUndo}
-            canRedo={edit.canRedo}
-            onUndo={edit.undo}
-            onRedo={edit.redo}
-            changes={edit.changes}
-            saving={edit.saving}
-            error={edit.error}
-            onCancel={() => {
-              edit.stop();
-              leave();
-            }}
-            onSave={() => {
-              void edit.save().then((saved) => saved && leave());
-            }}
-            narrow={false}
-          />
+      {editing && (
+        <div className="ch-editing" role="group" aria-label="Arrange the map">
+          <div className="ch-edit-tools">
+            <button type="button" className="button small" disabled={!draft.canUndo} onClick={undo}>
+              Undo
+            </button>
+            <button type="button" className="button small" disabled={!draft.canRedo} onClick={redo}>
+              Redo
+            </button>
+            <span className="ch-edit-gap" />
+            {saveError && (
+              <span className="ch-edit-error" role="alert">
+                {saveError}
+              </span>
+            )}
+            <button
+              type="button"
+              className="button small"
+              onClick={() => {
+                draft.start(null);
+                setSaveError(null);
+              }}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="button small primary"
+              disabled={!draft.dirty || saving}
+              onClick={() => void save()}
+            >
+              {saving ? "Saving…" : "Save the map"}
+            </button>
+          </div>
           <p className="ch-editing-note">
-            {tool === "connect"
-              ? pendingFrom
-                ? "Now choose the building it depends on."
-                : "Choose the building that depends on another."
-              : "Drag a building or a district's name to move it, and a district's front corner to resize it; the map shows the same. Choose a building to put it in a system, mark it critical, or hide it. Double-click a district's name to rename it."}
+            Drag a building or a district&apos;s name to move it, and a district&apos;s front corner to resize it; the
+            arrow keys move the focused one. Save writes {view?.map.name ?? "the map"}, so its page shows the same.
+            Everything else is drawn on <Link to={carryTime(page, params)}>its page</Link>.
           </p>
         </div>
       )}
@@ -460,29 +418,42 @@ export function CityHome() {
       <div className="ch-body">
         <section className="ch-city" aria-label="The city">
           <div className="ch-city-bar">
-            {mayEdit && !draft && (
+            {mayEdit && !editing && (
               <button
                 type="button"
                 className="button small ch-edit advanced-only"
-                disabled={edit.starting}
-                onClick={edit.start}
+                onClick={() => view && draft.start(view.map)}
               >
                 Edit
               </button>
             )}
-            <div className="ch-seg advanced-only" role="group" aria-label="Districts by">
-              <span className="ch-seg-label">Districts by</span>
-              {groupings.map((one) => (
-                <button
-                  key={one.value}
-                  type="button"
-                  aria-pressed={groupBy === one.value}
-                  onClick={() => setGroupBy(one.value)}
+            {maps && maps.length > 0 && id && (
+              <div className="ch-seg ch-map">
+                <label className="ch-seg-label" htmlFor="ch-map-pick">
+                  Map
+                </label>
+                <select
+                  id="ch-map-pick"
+                  className="ch-map-pick"
+                  aria-label="Which topology map"
+                  value={id}
+                  disabled={editing}
+                  onChange={(event) => {
+                    choose(event.target.value);
+                    setSelected(null);
+                  }}
                 >
-                  {one.label}
-                </button>
-              ))}
-            </div>
+                  {maps.map((one) => (
+                    <option key={one.id} value={one.id}>
+                      {one.name}
+                    </option>
+                  ))}
+                </select>
+                <Link className="ch-map-open" to={carryTime(page, params)}>
+                  Open its page<span aria-hidden="true"> →</span>
+                </Link>
+              </div>
+            )}
           </div>
           {city && city.buildings.length > 0 ? (
             <ZoomCanvas
@@ -490,77 +461,40 @@ export function CityHome() {
               size={cityBounds(city)}
               opensAt={phone ? firstAlertPoint(city, alerts) : null}
               className="ch-canvas"
-              pan={!draft}
+              pan={!editing}
             >
               {(zoom) => (
                 <CityMap
                   city={city}
                   zoom={zoom}
                   badges={badges}
-                  selected={draft ? (pendingFrom ?? picked[0] ?? null) : selected}
+                  selected={selected}
                   advanced={advanced}
                   onSelect={pick}
                   onTip={setTip}
                   edit={cityEdit}
-                  selectedGroup={
-                    draft
-                      ? selection?.kind === "system" || selection?.kind === "group"
-                        ? selection.id
-                        : selection?.kind === "host"
-                          ? `host:${selection.name}`
-                          : null
-                      : (group?.id ?? null)
-                  }
-                  onSelectGroup={pickGroup}
+                  title={view?.map.name ?? null}
+                  selectedGroup={group?.id ?? null}
+                  onSelectGroup={pick}
                 />
               )}
             </ZoomCanvas>
-          ) : !city && !error ? (
+          ) : !mayViewMaps ? (
+            <NoMap empty={false} closed />
+          ) : error ? (
+            <p className="ch-empty">The city cannot be read: {error}</p>
+          ) : maps === null || (id !== null && !city) ? (
             <BusyBox message="Reading the city…" />
           ) : (
-            <p className="ch-empty">
-              {error
-                ? `The city cannot be read: ${error}`
-                : "Nothing stands in the city yet: send traces or metrics, and every service, database, and host gets its building."}
-            </p>
+            <NoMap empty={id !== null} />
           )}
           <Legend />
           {tip && <Tip tip={tip} />}
-          {city && building && !draft && (
+          {city && building && !editing && (
             <CityDrawer building={building} model={city.model} onClose={() => setSelected(null)} />
           )}
-          {city && group && !draft && (
+          {city && group && !editing && (
             <CityGroupDrawer group={group} model={city.model} onPick={setSelected} onClose={() => setSelected(null)} />
-          )}
-          {city && draft && (
-            <aside className="ch-edit-side" aria-label="Edit the city">
-              <TopologyEditSide
-                map={model ?? city.model}
-                draft={draft}
-                selection={selection}
-                dialog={dialog}
-                onChange={edit.change}
-                onSelect={setSelection}
-                onDialog={setDialog}
-                onConnectFrom={(id) => {
-                  setTool("connect");
-                  setPendingFrom(id);
-                }}
-                arrangement={
-                  arrangement ?? {
-                    groupBy,
-                    groups: [],
-                    blocks: new Map(),
-                    width: 0,
-                    height: 0,
-                    fresh: new Set(),
-                    leftOut: [],
-                  }
-                }
-                renaming={renaming}
-                picture="city"
-              />
-            </aside>
           )}
         </section>
 
@@ -571,6 +505,56 @@ export function CityHome() {
         </aside>
       </div>
     </main>
+  );
+}
+
+/**
+ * What the City says without a map to draw, or with a map that has nothing on it: how to make one, for the people who
+ * may, as the approved sketch shows (VEY-229). The way from the dependency map is offered only to those who may open
+ * it, and a person whose teams do not open the topology maps is told so (ADR 0079).
+ *
+ * @param props - Whether the map drawn is empty, and whether the person's teams close the topology maps to them.
+ * @returns The note.
+ */
+function NoMap({ empty, closed = false }: { empty: boolean; closed?: boolean }) {
+  const [params] = useSearchParams();
+  const may = useMayEdit("topology-maps");
+  const mayDependencies = useMayView("topology");
+
+  if (closed) {
+    return (
+      <div className="ch-nomap" role="region" aria-label="No topology map">
+        <h2>No topology map to draw</h2>
+        <p className="ch-nomap-note">
+          The City draws a topology map. Your teams do not open the topology maps; ask an Admin for View on Topology
+          maps.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="ch-nomap" role="region" aria-label={empty ? "Nothing on the map" : "No topology map"}>
+      <h2>{empty ? "Nothing on this map yet" : "No topology map to draw yet"}</h2>
+      <p>
+        The City draws a topology map. Make one from the dependency map: choose a system or a block there and add it to
+        a map with its neighbours, linked live. Or draw one by hand, zones and blocks Veyra does not see included.
+      </p>
+      {may ? (
+        <p className="ch-nomap-actions">
+          {mayDependencies && (
+            <Link className="button primary" to={carryTime("/dependencies", params)}>
+              Make one from the dependency map
+            </Link>
+          )}
+          <Link className={mayDependencies ? "button" : "button primary"} to={carryTime("/topology", params)}>
+            Draw one by hand
+          </Link>
+        </p>
+      ) : (
+        <p className="ch-nomap-note">Ask an Admin, or someone whose team edits topology maps, to make one.</p>
+      )}
+    </div>
   );
 }
 
@@ -671,16 +655,15 @@ function Districts({ city }: { city: City }) {
   return (
     <section data-panel className="ch-panel ch-districts advanced-only" aria-labelledby="ch-districts-title">
       <div className="ch-panel-head">
-        <h2 id="ch-districts-title">Districts · by {city.group}</h2>
+        <h2 id="ch-districts-title">Districts</h2>
         <HelpTip label="Districts">
-          Each district is one {city.group === "system" ? "system" : city.group} of the estate, with how many of its
-          blocks are on fire, glowing, and calm. Choose how the city is grouped above it; the dependency map groups the
-          same way.
+          Each district is one zone of the topology map, with how many of its blocks are on fire, glowing, and calm.
+          Choose the map above the city; its page draws the same zones.
         </HelpTip>
       </div>
       {city.districts.length === 0 ? (
         <p className="ch-empty-line" data-panel-empty>
-          No district in this range: nothing stands in the city yet.
+          No district: the map has no zones yet.
         </p>
       ) : (
         <ul className="ch-district-list">

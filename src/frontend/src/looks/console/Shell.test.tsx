@@ -165,7 +165,7 @@ afterEach(() => {
 });
 
 describe("The Console shell", () => {
-  it("Shell_PersonChoseConsole_ListsOverviewInventoryPinnedExploreAndSettings", async () => {
+  it("Shell_PersonChoseConsole_ListsOverviewInventoryMapsPinnedExploreAndSettings", async () => {
     vi.mocked(api.currentSession).mockResolvedValue(sessionAs("Admin"));
     renderAt("/explore/logs");
 
@@ -174,7 +174,7 @@ describe("The Console shell", () => {
       .getAllByRole("region")
       .map((group) => group.getAttribute("aria-labelledby"));
 
-    expect(groups).toEqual(["cn-group-inventory", "cn-group-pinned"]);
+    expect(groups).toEqual(["cn-group-inventory", "cn-group-maps", "cn-group-pinned"]);
     // The alert counts arrive with the snapshot, after the menu.
     expect(await within(main).findByRole("link", { name: "Overview", description: /warning/ })).toBeVisible();
     expect(within(main).getByRole("link", { name: "Overview" })).toHaveAttribute("href", "/");

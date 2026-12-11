@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 
 import type { Topology, TopologyFocus, TopologyGroup, TopologyNode } from "../api/types";
@@ -23,6 +24,8 @@ export interface TopologyGroupSideProps {
   onHighlight: (on: boolean) => void;
   /** Selects a block on the map. */
   onSelect: (id: string) => void;
+  /** What the page offers for the group, such as Add to topology (ADR 0078); shown under its name. */
+  action?: ReactNode;
 }
 
 /** What each kind of group is called, as the panel names it. */
@@ -40,7 +43,15 @@ const kindWords: Record<TopologyGroup["kind"], string> = {
  * @param props - The map, the group, its focus, and the switch.
  * @returns The panel.
  */
-export function TopologyGroupSide({ map, group, focus, highlight, onHighlight, onSelect }: TopologyGroupSideProps) {
+export function TopologyGroupSide({
+  map,
+  group,
+  focus,
+  highlight,
+  onHighlight,
+  onSelect,
+  action = null,
+}: TopologyGroupSideProps) {
   const [params] = useSearchParams();
   const byId = new Map(map.nodes.map((one) => [one.id, one]));
   const host =
@@ -80,6 +91,7 @@ export function TopologyGroupSide({ map, group, focus, highlight, onHighlight, o
           <p>{kindWords[group.kind]}</p>
         </div>
       </div>
+      {action}
 
       <dl className="topo-figures">
         <Figure

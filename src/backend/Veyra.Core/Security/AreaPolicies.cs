@@ -60,11 +60,17 @@ public static class AreaPolicies
     /// <summary>Resolves, ignores, and reopens issues.</summary>
     public const string IssuesEdit = "veyra.area.issues.edit";
 
-    /// <summary>Opens the topology.</summary>
+    /// <summary>Opens the dependency map.</summary>
     public const string TopologyView = "veyra.area.topology.view";
 
-    /// <summary>Edits the topology.</summary>
+    /// <summary>Changes the dependency map's catalog: Admins only, since teams open it to View at most.</summary>
     public const string TopologyEdit = "veyra.area.topology.edit";
+
+    /// <summary>Opens the topology maps.</summary>
+    public const string TopologyMapsView = "veyra.area.topology-maps.view";
+
+    /// <summary>Makes, changes, and deletes topology maps.</summary>
+    public const string TopologyMapsEdit = "veyra.area.topology-maps.edit";
 
     /// <summary>Opens the data flow.</summary>
     public const string DataFlowView = "veyra.area.data-flow.view";

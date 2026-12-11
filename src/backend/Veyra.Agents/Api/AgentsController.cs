@@ -24,15 +24,23 @@ public sealed class AgentsController : ControllerBase
 
     private readonly AgentHostService _hosts;
 
+    private readonly AgentUsage _usage;
+
     /// <summary>Creates the controller. The Agents module builds it, so its services can stay internal.</summary>
     /// <param name="overview">Reads the agents with their states.</param>
     /// <param name="enrollment">Adds, installs, and removes agents for other networks.</param>
     /// <param name="hosts">Sets what an agent reads of its own host.</param>
-    internal AgentsController(AgentsOverview overview, AgentEnrollment enrollment, AgentHostService hosts)
+    /// <param name="usage">What each agent costs on its machine (ADR 0077).</param>
+    internal AgentsController(
+        AgentsOverview overview,
+        AgentEnrollment enrollment,
+        AgentHostService hosts,
+        AgentUsage usage)
     {
         _overview = overview;
         _enrollment = enrollment;
         _hosts = hosts;
+        _usage = usage;
     }
 
     /// <summary>Lists the active agents, the built-in one first.</summary>
@@ -158,9 +166,10 @@ public sealed class AgentsController : ControllerBase
     public async Task<IActionResult> DeleteAsync(Guid id, CancellationToken cancellationToken) =>
         await _enrollment.RemoveAsync(id, User, cancellationToken) ? NoContent() : NotFound();
 
-    private static AgentResponse ToResponse(AgentView view)
+    private AgentResponse ToResponse(AgentView view)
     {
         var report = view.Agent.Report;
+        var usage = view.Agent.IngestionKeyId is { } keyId ? _usage.Read(keyId) : null;
 
         return new AgentResponse(
             Id: view.Agent.Id,
@@ -189,6 +198,8 @@ public sealed class AgentsController : ControllerBase
             HostEnvironment = view.Agent.Watch.Environment,
             ExpectedVersion = AgentRelease.Version,
             VersionState = AgentVersions.Of(report.Version, AgentRelease.Version),
+            CpuCores = usage?.CpuCores,
+            MemoryBytes = usage?.MemoryBytes,
         };
     }
 }

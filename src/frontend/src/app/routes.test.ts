@@ -125,7 +125,7 @@ describe("the Console look's menu", () => {
     }));
   }
 
-  it("navFor_Admin_ListsOverviewInventoryPinnedExploreAndSettings", () => {
+  it("navFor_Admin_ListsOverviewInventoryMapsPinnedExploreAndSettings", () => {
     // ADR 0058: flat, one heading for the kinds, the pins, then Explore and Settings.
     expect(drawn(navFor(looks.console, byRole("Admin")))).toEqual([
       { title: null, all: null, pinned: false, items: ["Overview /"] },
@@ -142,6 +142,7 @@ describe("the Console look's menu", () => {
           "Checks /checks",
         ],
       },
+      { title: "Maps", all: null, pinned: false, items: ["Dependency map /dependencies", "Topology /topology"] },
       { title: "Pinned", all: null, pinned: true, items: [] },
       { title: null, all: null, pinned: false, items: ["Explore /explore/logs", "Settings /settings"] },
     ]);
@@ -189,6 +190,8 @@ describe("the Forecast look's menu", () => {
           "Databases /databases",
           "Jobs /jobs",
           "Uptime checks /checks",
+          "Dependency map /dependencies",
+          "Topology /topology",
           "Incidents /incidents",
           "Issues /issues",
           "Alerts /alerts",

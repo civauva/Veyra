@@ -22,7 +22,7 @@ which parts of Veyra they may open. See ADR 0047 for the design.
 
 A team can see less than whole environments: pick **systems** and single **blocks** under its scope.
 
-- A **system** is a group of blocks from the topology (the Overview's map, where Editors group blocks into systems).
+- A **system** is a group of blocks of the dependency map, set by Admins on Settings → Topology.
   A new block that joins the system joins the team's scope with it.
 - A **block** is one service, host, container, or database, named with its environment.
 - A team's blocks are seen **within the team's own environments** only. A team that sees an environment whole sees
@@ -73,8 +73,9 @@ switch is off.
 
 Nothing changes until you set up teams. Everyone who had an account is in the built-in team **Everyone (today's
 access)**, which sees every environment and block with nothing hidden, and opens the monitoring areas as their role
-allows. Integrations, Settings, Users, and the audit trail stay with the Admins, as before, and only Admins edit the
-topology.
+allows. Integrations, Settings, Users, and the audit trail stay with the Admins, as before, and only Admins change the
+dependency map's settings. Teams that saw the dependency map were given View on **Topology maps** when that area came
+(ADR 0079); give a team Edit there to let it draw them.
 
 **A new person starts in no team** and sees nothing until an Admin adds them to one, or their single sign-on group
 does. The People list warns about anyone in no team.
@@ -88,8 +89,10 @@ Open **Users & teams**, then **Teams**, and choose **New team**. Only Admins cha
   stay until an Admin removes them.
 - **Scope:** pick the environments the team sees, or all of them, including those that appear later, and the systems
   and blocks within them, or all blocks. See [Systems and blocks](#systems-and-blocks).
-- **Areas:** None, View, or Edit for each part of Veyra. Integrations, Settings, Users, the audit trail, Topology, and
-  Data flow open to View at most: only Admins change them, so nobody can widen their own access. People who may only
+- **Areas:** None, View, or Edit for each part of Veyra. **Dependency map** is the map Veyra draws from telemetry;
+  **Topology maps** are the maps people draw, so Edit there lets a team draw and arrange them, in the City too,
+  without any right on the dependency map. Integrations, Settings, Users, the audit trail, Dependency map, and Data
+  flow open to View at most: only Admins change them, so nobody can widen their own access. People who may only
   view Settings, Ingestion keys, Notifications, or Integrations see them read-only.
 - **Sensitive data:** show or hide SQL statement text, log message bodies, and request details. See
   [Sensitive data](#sensitive-data).

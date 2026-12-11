@@ -106,6 +106,49 @@ public class MetricHealthTests
     }
 
     [Fact]
+    public async Task ReadSlowestRouteAsync_SlowRouteOutsideTheBusiest_IsFoundWithItsExactRequests()
+    {
+        // Twelve busy fast routes, a slow one less busy than all of them, and a slower one with too few requests: the
+        // digest names the slow one, though a list of the ten busiest would not hold it (VEY-123).
+        var minute = new DateTimeOffset(2026, 11, 7, 7, 15, 0, TimeSpan.Zero);
+
+        for (var index = 0; index < 12; index++)
+        {
+            MetricTestData.Grow(_store, _store.Add(MetricTestData.Durations("shop", 200, _now, $"/busy/{index}")), minute, 15, [60, 0, 0]);
+        }
+
+        MetricTestData.Grow(_store, _store.Add(MetricTestData.Durations("shop", 200, _now, "/report")), minute, 15, [0, 0, 10]);
+        MetricTestData.Grow(_store, _store.Add(MetricTestData.Durations("shop", 200, _now, "/rare")), minute, 15, [0, 0, 5]);
+
+        var route = await new MetricHealth(_store).ReadSlowestRouteAsync(
+            "shop",
+            "production",
+            minute,
+            minute.AddMinutes(15),
+            100,
+            CancellationToken.None);
+
+        Assert.NotNull(route);
+        Assert.Equal(("GET", "/report", 140L), (route.Method, route.Route, route.Requests));
+        Assert.True(route.P95Seconds > 0);
+    }
+
+    [Fact]
+    public async Task ReadSlowestRouteAsync_NoRouteWithEnoughRequests_IsNull()
+    {
+        var minute = new DateTimeOffset(2026, 11, 7, 7, 15, 0, TimeSpan.Zero);
+        MetricTestData.Grow(_store, _store.Add(MetricTestData.Durations("shop", 200, _now, "/rare")), minute, 15, [0, 0, 5]);
+
+        Assert.Null(await new MetricHealth(_store).ReadSlowestRouteAsync(
+            "shop",
+            "production",
+            minute,
+            minute.AddMinutes(15),
+            100,
+            CancellationToken.None));
+    }
+
+    [Fact]
     public void Covering_PicksTheShortestBucketWithinThePointLimit()
     {
         var start = new DateTimeOffset(2026, 11, 7, 6, 28, 0, TimeSpan.Zero);

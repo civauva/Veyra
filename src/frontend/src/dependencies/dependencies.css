@@ -1,0 +1,119 @@
+/* The dependency map's own page (ADR 0078): the map fills the window under a short head. */
+
+.dm {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 8px clamp(12px, 2.4vw, 20px) 28px;
+  overflow-y: auto;
+}
+
+.dm-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px 32px;
+}
+
+.dm-head h1 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 22px;
+}
+
+.dm-head p {
+  margin: 4px 0 0;
+  color: var(--muted);
+}
+
+.dm-map {
+  flex: 1 0 auto;
+  min-height: 560px;
+  display: flex;
+  min-width: 0;
+}
+
+.dm-add-open {
+  align-self: flex-start;
+  margin: 4px 0 8px;
+}
+
+.dm-add {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 4px 0 12px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 6%, var(--panel));
+}
+
+.dm-add p {
+  margin: 0;
+}
+
+.dm-add-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dm-add-head h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.dm-add-field {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.dm-add-field span,
+.dm-add-reach legend {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.dm-add-field select,
+.dm-add-field input {
+  min-width: 0;
+}
+
+.dm-add-reach {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 13px;
+}
+
+.dm-add-reach label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dm-add-sum {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.dm-add-error {
+  color: var(--error-fg);
+  font-size: 13px;
+}
+
+.dm-add-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

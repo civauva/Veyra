@@ -12,6 +12,7 @@ import { environmentChoicesOf, stormSnapshot } from "../../../home/testSnapshots
 import { overview } from "../../../metrics/testMetrics";
 import { SessionProvider } from "../../../session/SessionProvider";
 import { shopTopology } from "../../../topology/testTopology";
+import { productionMap, productionView, summaryOf } from "../../../topomaps/testTopologyMaps";
 import { shopCity } from "../../../city/testCity";
 import { overview as overviewRead } from "../../../overview/testOverview";
 
@@ -29,6 +30,8 @@ vi.mock("../../../api/client", async (importOriginal) => {
       home: vi.fn(),
       topology: vi.fn(),
       city: vi.fn(),
+      topologyMaps: vi.fn(),
+      topologyMap: vi.fn(),
       overview: vi.fn(),
       homeEnvironments: vi.fn(),
       searchLogs: vi.fn(),
@@ -90,6 +93,8 @@ beforeEach(() => {
   vi.mocked(api.home).mockResolvedValue(stormSnapshot);
   vi.mocked(api.topology).mockResolvedValue(shopTopology);
   vi.mocked(api.city).mockResolvedValue(shopCity);
+  vi.mocked(api.topologyMaps).mockResolvedValue([summaryOf(productionMap)]);
+  vi.mocked(api.topologyMap).mockResolvedValue(productionView);
   vi.mocked(api.overview).mockResolvedValue(overviewRead);
   vi.mocked(api.alertIgnores).mockResolvedValue([]);
   vi.mocked(api.homeEnvironments).mockImplementation((search) =>
@@ -177,7 +182,7 @@ describe("The City shell", () => {
       within(main)
         .getAllByRole("button")
         .map((button) => button.firstChild?.textContent),
-    ).toEqual(["Inventory", "Pinned", "Explore", "Settings"]);
+    ).toEqual(["Inventory", "Maps", "Pinned", "Explore", "Settings"]);
 
     await userEvent.click(within(main).getByRole("button", { name: "Explore" }));
     const explore = screen.getByRole("dialog", { name: "Explore" });
@@ -236,7 +241,7 @@ describe("The City shell", () => {
   it("CityShell_TheCityItself_DrawsTheCityWithoutTheSkyline", async () => {
     renderAt("/");
 
-    expect(await screen.findByRole("group", { name: /^The city by system:/ })).toBeVisible();
+    expect(await screen.findByRole("group", { name: /^The city of Production platform:/ })).toBeVisible();
     expect(screen.queryByRole("link", { name: /^The city:/ })).not.toBeInTheDocument();
   });
 

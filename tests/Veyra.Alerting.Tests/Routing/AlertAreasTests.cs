@@ -20,6 +20,7 @@ public class AlertAreasTests
         { AlertRules.ContainerRestarts, AlertBlockKind.Container, AlertArea.Containers },
         { AlertRules.ContainerMemory, AlertBlockKind.Container, AlertArea.Containers },
         { AlertRules.AgentLoss, AlertBlockKind.Host, AlertArea.Veyra },
+        { AlertRules.AgentOutdated, AlertBlockKind.Host, AlertArea.Veyra },
         { AlertRules.UptimeDown, AlertBlockKind.Check, AlertArea.Uptime },
         { AlertRules.CertificateExpiry, AlertBlockKind.Check, AlertArea.Uptime },
         { AlertRules.JobFailed, AlertBlockKind.Service, AlertArea.Jobs },

@@ -24,6 +24,8 @@ const agent: Agent = {
   hostEnvironment: "production",
   expectedVersion: "0.140.0",
   versionState: "Current",
+  cpuCores: null,
+  memoryBytes: null,
 };
 
 const server = { name: "sql-office", address: "localhost", agentId: "a1" } as SqlServer;

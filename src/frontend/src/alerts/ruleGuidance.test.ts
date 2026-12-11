@@ -25,6 +25,7 @@ const builtIn: [AlertRule, AlertDetails["block"]["kind"], string, string | null]
   ["db-connections", "database", "postgresql pg-01", null],
   ["db-wraparound", "database", "postgresql pg-01", "orders"],
   ["agent-loss", "host", "web-01", null],
+  ["agent-outdated", "host", "sqlprod-agent", null],
   ["job-failed", "service", "CustomerSync", "Nightly sync"],
 ];
 
@@ -54,6 +55,7 @@ describe("ruleGuidance", () => {
       "db-connections",
       "db-wraparound",
       "agent-loss",
+      "agent-outdated",
       "job-failed",
     ];
 
@@ -68,6 +70,17 @@ describe("ruleGuidance", () => {
     expect(guidance?.meaning).toMatch(/gaps/);
     expect(guidance?.steps.map((step) => step.text).join(" ")).toMatch(/memory/);
     expect(guidance?.steps.some((step) => step.script?.includes("Restart-Service veyra-agent"))).toBe(true);
+  });
+
+  it("tells how to update an outdated agent on its machine, keeping its key (VEY-127)", () => {
+    const guidance = ruleGuidance(alertOf("agent-outdated", "host", "sqlprod-agent", null));
+    const steps = guidance?.steps.map((step) => step.text).join(" ") ?? "";
+
+    expect(guidance?.meaning).toContain("sqlprod-agent");
+    expect(steps).toMatch(/Settings → Agents/);
+    expect(steps).toMatch(/key/);
+    expect(guidance?.steps.some((step) => step.script?.includes("Update-VeyraAgent"))).toBe(true);
+    expect(guidance?.steps.some((step) => step.script?.includes("--update"))).toBe(true);
   });
 
   it("tells what a failed job means and leads to its failed run, its trace, and its logs", () => {

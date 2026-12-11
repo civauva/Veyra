@@ -32,7 +32,7 @@ internal static class TopologyLayout
     /// <param name="focus">A node to focus on, or <see langword="null"/> for the whole map.</param>
     /// <param name="catalog">What people set by hand: systems, blocks' settings, and declared dependencies.</param>
     /// <param name="reads">Which agent reads which database server.</param>
-    /// <param name="mayEdit">Whether the person asking may edit the topology.</param>
+    /// <param name="mayEdit">Whether the person asking may change the dependency map's settings.</param>
     /// <param name="sees">
     /// Whether the person sees a block, by its ID (ADR 0047); <see langword="null"/> for every one. A block they do not
     /// see is left out with its edges, and an agent shows only beside a database server they see.
@@ -613,7 +613,7 @@ internal static class TopologyLayout
         ];
     }
 
-    // How much a host matters, as set on its block (host::name) in edit mode (VEY-211).
+    // How much a host matters, as set on its block (host::name) (VEY-211); null on the observed map (ADR 0079).
     private static string? HostCriticality(TopologyCatalog catalog, string host) =>
         catalog.Nodes
             .Where(node => node.Criticality is not null

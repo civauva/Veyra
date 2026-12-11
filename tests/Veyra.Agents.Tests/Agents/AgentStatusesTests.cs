@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Time.Testing;
 using Veyra.Agents.Agents;
+using Veyra.Agents.Install;
 using Veyra.Testing;
 
 namespace Veyra.Agents.Tests.Agents;
@@ -19,7 +20,13 @@ public class AgentStatusesTests(PostgresFixture postgres)
         await store.InsertAsync(builtIn, CancellationToken.None);
         await store.SaveReportAsync(
             builtIn.Id,
-            AgentReport.None with { Version = "0.140.1", Healthy = true, LastSeenAt = _noon.AddSeconds(-20) },
+            AgentReport.None with
+            {
+                Version = "0.140.1",
+                HostName = "veyra-agent",
+                Healthy = true,
+                LastSeenAt = _noon.AddSeconds(-20),
+            },
             CancellationToken.None);
         var statuses = new AgentStatuses(store, new FakeTimeProvider(_noon));
 
@@ -28,6 +35,26 @@ public class AgentStatusesTests(PostgresFixture postgres)
         Assert.Equal(
             (builtIn.Name, "Online", (DateTimeOffset?)_noon.AddSeconds(-20), "0.140.1"),
             (agent.Name, agent.State, agent.LastSeenAt, agent.Version));
+    }
+
+    [Fact]
+    public async Task ListAsync_AgentInstalledWithAnOlderVeyra_SaysItsHostAndHowManyReleasesBehind()
+    {
+        await using var database = await AgentsDatabase.CreateAsync(postgres);
+        var store = new AgentStore(database);
+        var builtIn = AgentsDatabase.BuiltIn();
+        await store.InsertAsync(builtIn, CancellationToken.None);
+        await store.SaveReportAsync(
+            builtIn.Id,
+            AgentReport.None with { Version = "0.138.0", HostName = "sqlprod-agent", LastSeenAt = _noon },
+            CancellationToken.None);
+        var statuses = new AgentStatuses(store, new FakeTimeProvider(_noon));
+
+        var agent = Assert.Single(await statuses.ListAsync(CancellationToken.None));
+
+        Assert.Equal(
+            ("sqlprod-agent", AgentRelease.Version, 2),
+            (agent.HostName, agent.ExpectedVersion, agent.ReleasesBehind));
     }
 
     [Fact]

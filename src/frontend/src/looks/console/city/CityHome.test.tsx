@@ -13,8 +13,10 @@ import { overview } from "../../../metrics/testMetrics";
 import { SessionProvider } from "../../../session/SessionProvider";
 import { shopTopology } from "../../../topology/testTopology";
 import { shopCity } from "../../../city/testCity";
-import { shopCatalog } from "../../../topology/testTopology";
+import { productionMap, productionView, summaryOf } from "../../../topomaps/testTopologyMaps";
+import type { TopologyMapView } from "../../../api/types";
 import { overview as overviewRead } from "../../../overview/testOverview";
+import { supportAccess } from "../../../users/testAccess";
 
 vi.mock("../../../api/client", async (importOriginal) => {
   const original = await importOriginal<typeof client>();
@@ -35,8 +37,9 @@ vi.mock("../../../api/client", async (importOriginal) => {
       topology: vi.fn(),
       city: vi.fn(),
       overview: vi.fn(),
-      topologyCatalog: vi.fn(),
-      saveTopologyCatalog: vi.fn(),
+      topologyMaps: vi.fn(),
+      topologyMap: vi.fn(),
+      saveTopologyMap: vi.fn(),
       homeEnvironments: vi.fn(),
       searchLogs: vi.fn(),
       summarizeLogs: vi.fn(),
@@ -83,6 +86,10 @@ beforeEach(() => {
   vi.mocked(api.home).mockResolvedValue(stormSnapshot);
   vi.mocked(api.topology).mockResolvedValue(shopTopology);
   vi.mocked(api.city).mockResolvedValue(shopCity);
+  vi.mocked(api.topologyMaps).mockResolvedValue([summaryOf(productionMap), summaryOf(paymentsMap)]);
+  vi.mocked(api.topologyMap).mockImplementation((id) =>
+    Promise.resolve(id === paymentsMap.id ? { ...productionView, map: paymentsMap } : productionView),
+  );
   vi.mocked(api.overview).mockResolvedValue(overviewRead);
   vi.mocked(api.alertIgnores).mockResolvedValue([]);
   vi.mocked(api.homeEnvironments).mockImplementation((search) =>
@@ -150,57 +157,96 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** The last City read asked for, as its query. */
-function lastCityRead(): URLSearchParams {
-  const calls = vi.mocked(api.city).mock.calls;
+/** A second map, for choosing between maps. */
+const paymentsMap = { ...productionMap, id: "payments", name: "Payments", zones: [], blocks: [], lines: [] };
 
-  return calls[calls.length - 1]?.[0] ?? new URLSearchParams();
+/** The sample map with payments-api linked to the payments gateway, which the storm's first alert is about. */
+const gatewayView: TopologyMapView = {
+  ...productionView,
+  map: {
+    ...productionMap,
+    blocks: productionMap.blocks.map((one) =>
+      one.id === "payments" ? { ...one, link: "service:production:payments-gateway" } : one,
+    ),
+    lines: [
+      ...productionMap.lines,
+      { id: "l9", from: "lb", to: "payments", kind: "calls", criticality: null, note: null },
+    ],
+  },
+};
+
+/** The ID of the map read last. */
+function lastMapRead(): string | undefined {
+  return vi.mocked(api.topologyMap).mock.calls.at(-1)?.[0];
 }
 
 describe("City home", () => {
-  it("CityHome_Header_SaysHowManyBurnGlowAndAreCalm_WithTheFigures", async () => {
-    renderAt("/");
+  it("CityHome_Header_SaysHowManyBlocksOfTheMapBurnGlowAndAreCalm_WithTheFigures", async () => {
+    const { container } = renderAt("/");
 
     const heading = await screen.findByRole("heading", { level: 1 });
-    await waitFor(() => expect(heading).toHaveTextContent("2 on fire"));
-    expect(heading).toHaveTextContent("2 glowing");
+    await waitFor(() => expect(heading).toHaveTextContent("1 on fire"));
+    expect(heading).toHaveTextContent("1 glowing");
     expect(heading).toHaveTextContent(/\d+ calm/);
     expect(await screen.findByRole("region", { name: "Figures" })).toBeVisible();
+    expect(container.querySelector(".ch-where")).toHaveTextContent("Production platform");
   });
 
-  it("CityHome_NeedsYou_DrawsTheWayOfTheFirstAlert_AndAnotherWhenChosen", async () => {
-    renderAt("/");
+  it("CityHome_Map_DrawsTheFirstMap_AndAnotherWhenChosen_KeptForThePerson", async () => {
+    renderAt("/?range=1h");
+
+    expect(await screen.findByRole("group", { name: /^The city of Production platform:/ })).toBeVisible();
+    expect(lastMapRead()).toBe("production");
+    // Each zone a district and each block a building; a block only drawn stands as glass.
+    expect(screen.getByRole("button", { name: /^App tier, / })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Open its page/ })).toHaveAttribute(
+      "href",
+      "/topology/production?range=1h",
+    );
+
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Which topology map" }), "payments");
+
+    await waitFor(() => expect(lastMapRead()).toBe("payments"));
+    expect(localStorage.getItem("veyra.city.topologyMap")).toBe("payments");
+    expect(await screen.findByRole("region", { name: "Nothing on the map" })).toBeInTheDocument();
+  });
+
+  it("CityHome_NeedsYou_DrawsTheWayOfTheChosenAlertAlongTheMapsLines", async () => {
+    vi.mocked(api.topologyMap).mockResolvedValue(gatewayView);
+    const { container } = renderAt("/");
 
     const needs = await screen.findByRole("region", { name: "Needs you" });
-    await waitFor(() => expect(lastCityRead().get("path")).toBe("service:production:payments-gateway"));
+    // The storm's first alert is the payments gateway's, linked on this map: its way from the customers is red.
+    await waitFor(() => expect(container.querySelector(".cm-path-line")).not.toBeNull());
     expect(within(needs).getByRole("link", { name: "What it means and how to fix it" })).toHaveTextContent(
       "How to fix",
     );
-    // One look for every list of open alerts (VEY-218): each line starts with its level mark and number.
     expect(
       within(needs)
         .getAllByRole("listitem")
         .every((line) => line.querySelector(".level-mark") !== null),
     ).toBe(true);
 
+    // billing-worker is on no block of the map: no way to draw.
     await userEvent.click(within(needs).getByRole("button", { name: /^billing-worker/ }));
-    await waitFor(() => expect(lastCityRead().get("path")).toBe("service:production:billing-worker"));
     expect(within(needs).getByRole("button", { name: /^billing-worker/ })).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(container.querySelector(".cm-path-line")).toBeNull());
   });
 
-  it("CityHome_Building_OpensItsDrawerWithItsDependencies_AndEscapeClosesIt", async () => {
+  it("CityHome_Building_OpensItsDrawerWithTheMapsLines_AndEscapeClosesIt", async () => {
     renderAt("/");
 
     await userEvent.click(await screen.findByRole("button", { name: /^orders-api, Service/ }));
     const drawer = await screen.findByRole("dialog", { name: /^orders-api/ });
 
-    expect(within(drawer).getByRole("region", { name: "Depends on" })).toHaveTextContent("payments-api");
+    expect(within(drawer).getByRole("region", { name: "Depends on" })).toHaveTextContent("orders-db");
     expect(within(drawer).getByRole("region", { name: "Called by" })).toHaveTextContent("shop-web");
+    // What breaks with it, from the map's lines two hops up.
+    expect(within(drawer).getByRole("region", { name: "If it fails" })).toHaveTextContent("shop-web, lb-01");
     expect(within(drawer).getByRole("link", { name: "Open orders-api" })).toHaveAttribute(
       "href",
       "/services/orders-api?environment=production",
     );
-    await waitFor(() => expect(lastCityRead().get("focus")).toBe("service:production:orders-api"));
 
     fireEvent.keyDown(drawer, { key: "Escape" });
     expect(screen.queryByRole("dialog", { name: /^orders-api/ })).not.toBeInTheDocument();
@@ -209,85 +255,115 @@ describe("City home", () => {
   it("CityHome_District_OpensItsDrawerWithItsBlocks_AndABlockOpensItsOwn", async () => {
     renderAt("/");
 
-    await userEvent.click(await screen.findByRole("button", { name: "Billing, system district" }));
-    const drawer = await screen.findByRole("dialog", { name: /^Billing/ });
-
-    expect(within(drawer).getByText("System district")).toBeInTheDocument();
-    await waitFor(() => expect(lastCityRead().get("focus")).toBe("sys-2"));
-
+    await userEvent.click(await screen.findByRole("button", { name: /^App tier, / }));
+    const drawer = await screen.findByRole("dialog", { name: /^App tier/ });
     const blocks = within(drawer).getByRole("region", { name: "Blocks" });
     await userEvent.click(within(blocks).getByRole("button", { name: "payments-api" }));
 
     expect(await screen.findByRole("dialog", { name: /^payments-api/ })).toBeInTheDocument();
   });
 
-  it("CityHome_Simple_ReadsTheSimpleCity_AndMarksTheAdvancedParts", async () => {
+  it("CityHome_Simple_MarksTheAdvancedParts_AndHasNoGroupingChoice", async () => {
     const { container } = renderAt("/");
 
-    await screen.findByRole("group", { name: /^The city by system:/ });
-    expect(lastCityRead().get("view")).toBe("simple");
+    await screen.findByRole("group", { name: /^The city of Production platform:/ });
     expect(container.querySelector(".ch")).toHaveAttribute("data-view", "simple");
-    expect(screen.getByRole("group", { name: "Districts by" })).toHaveClass("advanced-only");
+    expect(screen.queryByRole("group", { name: "Districts by" })).not.toBeInTheDocument();
     expect(screen.getByRole("region", { name: /^Districts/ })).toHaveClass("advanced-only");
   });
 
-  it("CityHome_Advanced_GroupsByHost_ForTheMapToo", async () => {
-    localStorage.setItem("veyra.view", "advanced");
-    renderAt("/");
-
-    await userEvent.click(await screen.findByRole("button", { name: "Host" }));
-
-    await waitFor(() => expect(lastCityRead().get("group")).toBe("host"));
-    expect(lastCityRead().get("view")).toBe("advanced");
-    expect(localStorage.getItem("veyra.topology.groupBy")).toBe("host");
-  });
-
-  it("CityHome_Admin_MovesABuildingInEditMode_AndSaveWritesTheArrangementForMapAndCity", async () => {
+  it("CityHome_Admin_MovesABuildingInEditMode_AndSaveWritesTheTopologyMap", async () => {
     localStorage.setItem("veyra.view", "advanced");
     vi.mocked(api.currentSession).mockResolvedValue(sessionAs("Admin"));
-    vi.mocked(api.topologyCatalog).mockResolvedValue({ ...shopCatalog, version: 3 });
-    vi.mocked(api.saveTopologyCatalog).mockImplementation((catalog) => Promise.resolve(catalog));
+    vi.mocked(api.saveTopologyMap).mockImplementation((map) => Promise.resolve({ ...map, version: map.version + 1 }));
     renderAt("/");
 
     await userEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    expect(screen.getByRole("group", { name: "Arrange the map" })).toBeInTheDocument();
+    // The arrow keys move the focused building, as on the map's page.
     const building = await screen.findByRole("button", { name: /^orders-api, Service/ });
-    await userEvent.click(building);
-    expect(screen.getByRole("complementary", { name: "Edit the city" })).toBeInTheDocument();
-    // The arrow keys move the focused building, as on the map (VEY-224).
     building.focus();
     await userEvent.keyboard("{ArrowRight}");
-    const reads = vi.mocked(api.city).mock.calls.length;
+    const reads = vi.mocked(api.topologyMap).mock.calls.length;
 
-    await userEvent.click(screen.getByRole("button", { name: /^Save/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Save the map" }));
 
-    await waitFor(() => expect(api.saveTopologyCatalog).toHaveBeenCalled());
-    const saved = vi.mocked(api.saveTopologyCatalog).mock.calls[0]?.[0];
-    // One arrangement for both pictures: every group and block of the grouping is kept, the moved one included.
-    expect(saved?.blockPlaces).toContainEqual(
-      expect.objectContaining({ grouping: "system", id: "service:production:orders-api", group: "sys-1" }),
-    );
-    expect(saved?.groupPlaces?.map((one) => one.id)).toEqual(expect.arrayContaining(["sys-1", "sys-2"]));
-    await waitFor(() => expect(vi.mocked(api.city).mock.calls.length).toBeGreaterThan(reads));
-    expect(screen.queryByRole("complementary", { name: "Edit the city" })).not.toBeInTheDocument();
+    await waitFor(() => expect(api.saveTopologyMap).toHaveBeenCalled());
+    const saved = vi.mocked(api.saveTopologyMap).mock.calls[0]?.[0];
+    const orders = saved?.blocks.find((one) => one.id === "orders");
+    expect(saved?.id).toBe("production");
+    expect(orders?.x).toBeGreaterThan(552);
+    expect(orders?.y).toBe(200);
+    await waitFor(() => expect(vi.mocked(api.topologyMap).mock.calls.length).toBeGreaterThan(reads));
+    expect(screen.queryByRole("group", { name: "Arrange the map" })).not.toBeInTheDocument();
   });
 
   it("CityHome_Viewer_HasNoEdit", async () => {
     localStorage.setItem("veyra.view", "advanced");
     renderAt("/");
 
-    await screen.findByRole("group", { name: /^The city by system:/ });
+    await screen.findByRole("group", { name: /^The city of Production platform:/ });
     expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
   });
-  it("CityHome_NoDistricts_MarksTheDistrictsPanelEmpty_AndNeedsYouNever", async () => {
+
+  it("CityHome_NoMap_SaysHowToMakeOne_ToThoseWhoMay", async () => {
+    vi.mocked(api.topologyMaps).mockResolvedValue([]);
+    vi.mocked(api.currentSession).mockResolvedValue(sessionAs("Admin"));
+    renderAt("/");
+
+    const none = await screen.findByRole("region", { name: "No topology map" });
+
+    expect(within(none).getByRole("link", { name: "Make one from the dependency map" })).toHaveAttribute(
+      "href",
+      "/dependencies",
+    );
+    expect(within(none).getByRole("link", { name: "Draw one by hand" })).toHaveAttribute("href", "/topology");
+    expect(api.topologyMap).not.toHaveBeenCalled();
+  });
+
+  it("CityHome_NoMap_AsksAViewerToHaveOneMade", async () => {
+    vi.mocked(api.topologyMaps).mockResolvedValue([]);
+    renderAt("/");
+
+    const none = await screen.findByRole("region", { name: "No topology map" });
+
+    expect(within(none).queryByRole("link")).not.toBeInTheDocument();
+    expect(none).toHaveTextContent("Ask an Admin");
+  });
+
+  it("CityHome_NoTopologyMapsArea_SaysSo_WithoutReadingTheMaps", async () => {
+    // ADR 0079: the City draws topology maps, an area of its own; a team without it is told so, not refused.
+    vi.mocked(api.currentSession).mockResolvedValue({
+      ...sessionAs("Viewer"),
+      access: { ...supportAccess, areas: { ...supportAccess.areas, "topology-maps": "none", topology: "none" } },
+    });
+    renderAt("/");
+
+    const none = await screen.findByRole("region", { name: "No topology map" });
+
+    expect(none).toHaveTextContent("Your teams do not open the topology maps");
+    expect(within(none).queryByRole("link")).not.toBeInTheDocument();
+    expect(api.topologyMaps).not.toHaveBeenCalled();
+  });
+
+  it("CityHome_NoMap_EditorWithoutTheDependencyMap_IsOfferedOnlyToDrawOne", async () => {
+    vi.mocked(api.topologyMaps).mockResolvedValue([]);
+    vi.mocked(api.currentSession).mockResolvedValue({
+      ...sessionAs("Editor"),
+      access: { ...supportAccess, areas: { ...supportAccess.areas, "topology-maps": "edit", topology: "none" } },
+    });
+    renderAt("/");
+
+    const none = await screen.findByRole("region", { name: "No topology map" });
+
+    expect(within(none).queryByRole("link", { name: "Make one from the dependency map" })).not.toBeInTheDocument();
+    expect(within(none).getByRole("link", { name: "Draw one by hand" })).toHaveAttribute("href", "/topology");
+  });
+
+  it("CityHome_NoZones_MarksTheDistrictsPanelEmpty_AndNeedsYouNever", async () => {
     // Hide empty panels (ADR 0054): an empty Districts panel hides; Needs you is an answer, never hidden.
     localStorage.setItem("veyra.view", "advanced");
-    // The districts come from the arrangement of the model (VEY-224), so a city with no blocks or groups has none.
-    vi.mocked(api.city).mockResolvedValue({
-      ...shopCity,
-      districts: [],
-      buildings: [],
-      model: { ...shopCity.model, nodes: [], edges: [], groups: [] },
-    });
+    vi.mocked(api.topologyMap).mockResolvedValue({ ...productionView, map: { ...productionMap, zones: [] } });
     const { container } = renderAt("/");
 
     const districts = await screen.findByRole("region", { name: /Districts/ });

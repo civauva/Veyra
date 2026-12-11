@@ -80,6 +80,10 @@ supersedes the old one and update both status lines.
 | [0073](0073-one-arrangement-for-map-and-city.md) | One arrangement for the map and the city: groups and blocks placed once, moved and resized in both | Accepted |
 | [0074](0074-map-layout-modes.md) | Map layouts: fixed, fixed with new blocks, and open with quiet blocks and what is new | Accepted |
 | [0075](0075-expanded-map-fills-the-window.md) | The expanded map fills the window, its zoom held while it is edited | Accepted |
+| [0076](0076-updating-agents.md) | Agents updated by a line on their machine, keeping their key; advice on outdated agents | Accepted |
+| [0077](0077-agent-cost.md) | Agents send their own CPU and memory; kept in memory by key and shown on their card | Accepted |
+| [0078](0078-topology-maps-apart-from-the-dependency-map.md) | The dependency map is observed only; topology maps are designed, linked live, grown from it | Accepted |
+| [0079](0079-topology-maps-access-and-city.md) | Topology maps have their own access area; the City draws one; the dependency map is observed only | Accepted |
 
 ## Template
 

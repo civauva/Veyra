@@ -1095,3 +1095,29 @@ a.ov-thing:focus-visible {
   color: var(--muted);
   font-size: 0.8125rem;
 }
+
+/* The Topology tile (ADR 0078): a topology map fitted to the tile, its zoom under it. */
+.ov-tm {
+  flex: 1;
+  min-height: 280px;
+  display: flex;
+  flex-direction: column;
+  padding: 8px;
+}
+
+.ov-tm-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 6px;
+}
+
+.ov-tm-pick {
+  max-width: 14em;
+  font-size: 12px;
+}
+
+.ov-tm-note {
+  margin: 0;
+  padding: 18px 14px;
+  color: var(--muted);
+}

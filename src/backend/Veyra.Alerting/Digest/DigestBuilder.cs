@@ -53,6 +53,9 @@ internal sealed class DigestBuilder(
     /// <summary>A disk that fills within this many days is named.</summary>
     public const double FillsWithinDays = 30;
 
+    /// <summary>How many wait types the Hosts and databases part names per server.</summary>
+    public const int WaitTypes = 3;
+
     /// <summary>A full backup older than this is named.</summary>
     public static readonly TimeSpan OldBackup = TimeSpan.FromDays(1);
 
@@ -81,7 +84,12 @@ internal sealed class DigestBuilder(
         var speed = settings.Speed ? await SpeedAsync(week, cancellationToken) : null;
         var infrastructure = settings.Infrastructure ? await InfrastructureAsync(week, cancellationToken) : null;
 
-        return new DigestFacts(week, counts, open, runs, usage, arrived, speed, infrastructure);
+        // A SQL Agent job says when it is late; a traced job has no schedule, so it cannot be (VEY-123).
+        var late = settings.Jobs && health is not null
+            ? await health.ListLateJobsAsync(week.From, week.To, cancellationToken)
+            : null;
+
+        return new DigestFacts(week, counts, open, runs, usage, arrived, speed, infrastructure) { LateJobs = late };
     }
 
     // The slowest services by p95 over the week, each with the week before, from the traced calls; and the N+1s that
@@ -108,7 +116,40 @@ internal sealed class DigestBuilder(
                 entry.Value.Requests))
             .ToList();
 
+        for (var index = 0; index < slowest.Count; index++)
+        {
+            slowest[index] = slowest[index] with
+            {
+                SlowestRoute = await SlowestRouteAsync(slowest[index], week, cancellationToken),
+            };
+        }
+
         return new DigestSpeed(slowest, await nPlusOnes.ListFoundInAsync(week.From, week.To, Named, cancellationToken));
+    }
+
+    // A slow service's slowest route with enough requests over the week, among all its routes, from the request
+    // durations its SDK sends. One read per named service, so at most five.
+    private async Task<DigestRoute?> SlowestRouteAsync(
+        DigestServiceSpeed service,
+        DigestWeek week,
+        CancellationToken cancellationToken)
+    {
+        if (health is null)
+        {
+            return null;
+        }
+
+        var route = await health.ReadSlowestRouteAsync(
+            service.Service,
+            service.Environment,
+            week.From,
+            week.To,
+            LeastRequests,
+            cancellationToken);
+
+        return route is null
+            ? null
+            : new DigestRoute(route.Method, route.Route, route.P95Seconds * 1_000, route.Requests);
     }
 
     // Each service's own requests over a window, by service and environment.
@@ -150,7 +191,11 @@ internal sealed class DigestBuilder(
             .Take(Named)
             .ToList();
 
-        return new DigestInfrastructure(disks, backups);
+        var waits = (await health.ListTopWaitsAsync(week.From, week.To, WaitTypes, cancellationToken))
+            .Take(Named)
+            .ToList();
+
+        return new DigestInfrastructure(disks, backups) { Waits = waits };
     }
 
     private async Task<DigestUsage?> UsageAsync(DigestWeek week, CancellationToken cancellationToken)

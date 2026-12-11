@@ -27,7 +27,7 @@ test.describe("Teams and access (VEY-134, ADR 0047)", () => {
     await page.getByRole("tab", { name: /^Teams/ }).click();
     await expect(page).toHaveURL(/section=teams/);
     const payments = page.getByRole("row", { name: /^Payments/ });
-    await expect(payments).toContainText("10 areas");
+    await expect(payments).toContainText("11 areas");
     await expect(payments).toContainText("1 can edit");
     expect(await scrollsSideways(page)).toBe(false);
 

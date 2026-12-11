@@ -8,4 +8,17 @@ namespace Veyra.Core.Agents;
 /// </param>
 /// <param name="LastSeenAt">When it last polled; <see langword="null"/> for never.</param>
 /// <param name="Version">The Collector's version, once the agent has said.</param>
-public sealed record AgentStatus(string Name, string State, DateTimeOffset? LastSeenAt, string? Version);
+/// <param name="HostName">The machine or container it runs on, once it has said.</param>
+/// <param name="ExpectedVersion">The version this Veyra installs and tests (VEY-127).</param>
+/// <param name="ReleasesBehind">
+/// How many releases its version is behind the expected one: more than zero when it was installed with an older Veyra,
+/// below zero when newer, and <see langword="null"/> while it has not said a version (VEY-127).
+/// </param>
+public sealed record AgentStatus(
+    string Name,
+    string State,
+    DateTimeOffset? LastSeenAt,
+    string? Version,
+    string? HostName = null,
+    string? ExpectedVersion = null,
+    int? ReleasesBehind = null);

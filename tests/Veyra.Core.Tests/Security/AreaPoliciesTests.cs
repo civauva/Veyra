@@ -33,6 +33,13 @@ public sealed class AreaPoliciesTests
     }
 
     [Fact]
+    public void Name_TopologyMaps_IsHyphenatedApartFromTheDependencyMap()
+    {
+        Assert.Equal(("topology-maps", "topology"), (AccessAreas.Name(AccessArea.TopologyMaps), AccessAreas.Name(AccessArea.Topology)));
+        Assert.Equal("veyra.area.topology-maps.edit", AreaPolicies.TopologyMapsEdit);
+    }
+
+    [Fact]
     public void Sees_ListedEnvironments_SeesOnlyThoseAndNotRecordsWithoutOne()
     {
         var access = CallerAccess.Nobody with { Environments = new HashSet<string> { "production" } };

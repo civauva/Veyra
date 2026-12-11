@@ -126,6 +126,90 @@ public class DigestTextTests
     }
 
     [Fact]
+    public void Compose_Speed_NamesEachSlowServicesSlowestRouteWithItsPage()
+    {
+        var digest = DigestText.Compose(Busy(), _veyra, TimeZoneInfo.Utc);
+
+        Assert.Contains(
+            "  slowest route GET /orders/{id}: 2.4 s, 3,200 requests: "
+                + "https://veyra.example.com/services/orders-api/routes/GET%20%2Forders%2F%7Bid%7D"
+                + "?from=2026-11-23T08%3A00%3A00.000Z&to=2026-11-30T08%3A00%3A00.000Z\n",
+            digest.Body,
+            StringComparison.Ordinal);
+        Assert.True(
+            digest.Body.IndexOf("- orders-api", StringComparison.Ordinal)
+                < digest.Body.IndexOf("slowest route", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Compose_HostsAndDatabases_NamesWhatEachServerWaitedOnMost()
+    {
+        var digest = DigestText.Compose(Busy(), _veyra, TimeZoneInfo.Utc);
+
+        Assert.Contains("Waited on most:\n", digest.Body, StringComparison.Ordinal);
+        Assert.Contains(
+            "- sql-01 (production): 12 h in all, mostly Waiting for a lock (LCK_M_X) 8 h, "
+                + "Reading data pages from disk (PAGEIOLATCH_SH) 30 min: "
+                + "https://veyra.example.com/databases/microsoft.sql_server/sql-01/waits"
+                + "?from=2026-11-23T08%3A00%3A00.000Z&to=2026-11-30T08%3A00%3A00.000Z\n",
+            digest.Body,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Compose_Jobs_NamesTheLateSqlAgentJobsWithTheirServersJobs()
+    {
+        var digest = DigestText.Compose(Busy(), _veyra, TimeZoneInfo.Utc);
+
+        Assert.Contains("1 SQL Agent job ran late, 15 minutes or more past its schedule:\n", digest.Body, StringComparison.Ordinal);
+        Assert.Contains(
+            // Its server's Jobs shows them as they stand now: it takes no time range.
+            "- Nightly ETL on sql-01 (production): https://veyra.example.com/databases/microsoft.sql_server/sql-01/jobs\n",
+            digest.Body,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Compose_ManyLateJobs_NamesTenAndCountsTheRest()
+    {
+        var server = TelemetryBlock.Database("microsoft.sql_server", "sql-01");
+        var late = Enumerable.Range(1, 12)
+            .Select(number => new LateAgentJob(server, "production", $"job-{number:00}"))
+            .ToList();
+
+        var digest = DigestText.Compose(Busy() with { LateJobs = late }, _veyra, TimeZoneInfo.Utc);
+
+        Assert.Contains("12 SQL Agent jobs ran late, 15 minutes or more past their schedule:\n", digest.Body, StringComparison.Ordinal);
+        Assert.Contains("- job-10 on sql-01", digest.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("- job-11", digest.Body, StringComparison.Ordinal);
+        Assert.Contains("2 more SQL Agent jobs ran late.\n", digest.Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Compose_ServerNameWithASpaceOrBackslash_KeepsItsLinkWhole()
+    {
+        // A named instance, HOST\INSTANCE, and a space must stay escaped, or the link breaks.
+        var server = TelemetryBlock.Database("microsoft.sql_server", "SQL 01\\SALES");
+        var facts = Busy() with { LateJobs = [new LateAgentJob(server, null, "Nightly ETL")] };
+
+        var digest = DigestText.Compose(facts, _veyra, TimeZoneInfo.Utc);
+
+        Assert.Contains(
+            "https://veyra.example.com/databases/microsoft.sql_server/SQL%2001%5CSALES/jobs\n",
+            digest.Body,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Compose_LateJobsInAWeekWithoutRuns_StillNamesThem()
+    {
+        var digest = DigestText.Compose(Busy() with { Jobs = [] }, _veyra, TimeZoneInfo.Utc);
+
+        Assert.Contains("No job ran.", digest.Body, StringComparison.Ordinal);
+        Assert.Contains("- Nightly ETL on sql-01 (production):", digest.Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Compose_Usage_SaysWhatVeyraKeepsAndReceived()
     {
         var digest = DigestText.Compose(Busy(), _veyra, TimeZoneInfo.Utc);
@@ -168,7 +252,7 @@ public class DigestTextTests
     public void Compose_BlockSwitchedOff_LeavesItOut()
     {
         var digest = DigestText.Compose(
-            Busy() with { Jobs = null, Issues = null, Speed = null, Infrastructure = null },
+            Busy() with { Jobs = null, LateJobs = null, Issues = null, Speed = null, Infrastructure = null },
             _veyra,
             TimeZoneInfo.Utc);
 
@@ -223,7 +307,10 @@ public class DigestTextTests
             ]),
         new DigestSpeed(
             [
-                new DigestServiceSpeed("orders-api", "production", 1_800, 1_200, 120_000),
+                new DigestServiceSpeed("orders-api", "production", 1_800, 1_200, 120_000)
+                {
+                    SlowestRoute = new DigestRoute("GET", "/orders/{id}", 2_400, 3_200),
+                },
                 new DigestServiceSpeed("catalog-api", "production", 840, null, 3_000),
             ],
             new NPlusOneWeek(
@@ -248,7 +335,23 @@ public class DigestTextTests
                 new DiskHealth("web-01", "production", "/data", 81, 100, 0.81, 23),
                 new DiskHealth("db-01", "production", "/", 92, 100, 0.92, null),
             ],
-            [new DigestBackup("sql-01", "production", "orders", 9 * 86_400)]));
+            [new DigestBackup("sql-01", "production", "orders", 9 * 86_400)])
+        {
+            Waits =
+            [
+                new DatabaseWaits(
+                    TelemetryBlock.Database("microsoft.sql_server", "sql-01"),
+                    "production",
+                    12 * 3_600,
+                    [
+                        new WaitTotal("LCK_M_X", "Waiting for a lock", 8 * 3_600),
+                        new WaitTotal("PAGEIOLATCH_SH", "Reading data pages from disk", 1_800),
+                    ]),
+            ],
+        })
+    {
+        LateJobs = [new LateAgentJob(TelemetryBlock.Database("microsoft.sql_server", "sql-01"), "production", "Nightly ETL")],
+    };
 
     private static IssueListItem Item(long id, string type, string service, string? function, long errors, bool regressed = false) => new(
         new Issue(

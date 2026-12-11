@@ -22,6 +22,8 @@ export const builtInAgent: Agent = {
   hostEnvironment: "production",
   expectedVersion: "0.140.1",
   versionState: "Current",
+  cpuCores: null,
+  memoryBytes: null,
 };
 
 /** The three SQL Servers of the VEY-38 mockups: one receiving, one refusing the login, one just added. */

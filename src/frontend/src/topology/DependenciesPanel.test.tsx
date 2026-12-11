@@ -52,8 +52,7 @@ describe("DependenciesPanel on a host or a database (VEY-125)", () => {
     expect(within(graph).getByRole("button", { name: /^orders-api,/ })).not.toHaveClass("blast");
     expect(within(graph).getByRole("button", { name: /^storefront-api,/ })).toBeInTheDocument();
     expect(within(graph).getByRole("button", { name: /^shop-web,/ })).toHaveClass("blast");
-    // A declared edge no call was seen on names its kind instead of empty figures.
-    expect(within(graph).getByText("writes")).toBeInTheDocument();
+    // Only what telemetry saw (ADR 0078): every line has figures, none is empty.
     expect(within(graph).queryByText("— · —")).toBeNull();
   });
 
@@ -125,7 +124,7 @@ describe("DependenciesPanel", () => {
     const graph = await screen.findByRole("group", { name: "Dependencies of orders-api" });
     expect(within(graph).getByText("CALLS IT · 2")).toBeInTheDocument();
     expect(within(graph).getByText("THIS SERVICE")).toBeInTheDocument();
-    expect(within(graph).getByText("IT CALLS · 3")).toBeInTheDocument();
+    expect(within(graph).getByText("IT CALLS · 2")).toBeInTheDocument();
     expect(within(graph).getByText("2 HOPS DOWN")).toBeInTheDocument();
     expect(within(graph).getByText("⚠ Would break if")).toBeInTheDocument();
     expect(within(graph).getByText("140/s · 6.2%")).toBeInTheDocument();

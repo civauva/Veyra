@@ -12,6 +12,7 @@ export const areaNames: readonly AccessAreaName[] = [
   "alerts",
   "issues",
   "topology",
+  "topology-maps",
   "data-flow",
   "integrations",
   "settings",
@@ -21,7 +22,8 @@ export const areaNames: readonly AccessAreaName[] = [
 
 /**
  * The areas a team opens to view at most: only Admins change them, so nobody widens their own access, and only Admins
- * edit the topology (ADR 0047). The server answers 400 for edit there.
+ * change the dependency map's catalog (ADR 0047). Topology maps are not among them: teams design their own (ADR 0078,
+ * ADR 0079). The server answers 400 for edit there.
  */
 export const viewOnlyAreas: ReadonlySet<AccessAreaName> = new Set<AccessAreaName>([
   "topology",
@@ -98,6 +100,7 @@ function ownLevel(session: AccessHolder, area: AccessAreaName): AreaLevelName {
     case "audit-trail":
       return session.mayReadAudit ? "view" : "none";
     case "topology":
+    case "topology-maps":
     case "data-flow":
       return "view";
     default:

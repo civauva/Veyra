@@ -115,4 +115,48 @@ public interface IMetricHealth
         DateTimeOffset periodStart,
         DateTimeOffset periodEnd,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// What each database server waited on most over a period, idle background waits left out: the servers that
+    /// waited longest first, each with its top wait types (VEY-123).
+    /// </summary>
+    /// <param name="periodStart">The start of the period.</param>
+    /// <param name="periodEnd">The end of the period.</param>
+    /// <param name="perServer">The most wait types named per server.</param>
+    /// <param name="cancellationToken">Cancels the reads.</param>
+    /// <returns>The servers that waited, the longest first.</returns>
+    Task<IReadOnlyList<DatabaseWaits>> ListTopWaitsAsync(
+        DateTimeOffset periodStart,
+        DateTimeOffset periodEnd,
+        int perServer,
+        CancellationToken cancellationToken);
+
+    /// <summary>The SQL Agent jobs that were late at some time in a period (VEY-123).</summary>
+    /// <param name="periodStart">The start of the period.</param>
+    /// <param name="periodEnd">The end of the period.</param>
+    /// <param name="cancellationToken">Cancels the reads.</param>
+    /// <returns>The late jobs, by server and name.</returns>
+    Task<IReadOnlyList<LateAgentJob>> ListLateJobsAsync(
+        DateTimeOffset periodStart,
+        DateTimeOffset periodEnd,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// A service's slowest route over a period among every route it has, not only its busiest, that answered enough
+    /// requests to count (VEY-123).
+    /// </summary>
+    /// <param name="service">The service.</param>
+    /// <param name="environment">Its environment, or <see langword="null"/> for every environment.</param>
+    /// <param name="periodStart">The start of the period.</param>
+    /// <param name="periodEnd">The end of the period.</param>
+    /// <param name="leastRequests">The fewest requests a route needs in the period.</param>
+    /// <param name="cancellationToken">Cancels the reads.</param>
+    /// <returns>The route, or <see langword="null"/> when none has enough requests or durations are not sent.</returns>
+    Task<SlowRoute?> ReadSlowestRouteAsync(
+        string service,
+        string? environment,
+        DateTimeOffset periodStart,
+        DateTimeOffset periodEnd,
+        long leastRequests,
+        CancellationToken cancellationToken);
 }

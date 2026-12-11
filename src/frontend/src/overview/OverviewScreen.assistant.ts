@@ -280,7 +280,17 @@ export const overviewAssistant: ReadingEntry<OverviewPage> = {
       {
         term: "Map and city",
         meaning:
-          "Two drawings of one arrangement: a group stands in the same place in both. Editors move blocks and groups, resize and rename groups, by dragging or with the arrow keys, and Save. Its Layout says whether telemetry may change it: Fixed, Fixed with new blocks allowed (marked New), or Open, where a quiet block fades for 7 days.",
+          "The Dependency map tile is what Veyra sees, laid out from telemetry and never edited; a quiet block fades for 7 days. The City look draws a topology map instead: its zones are districts and its blocks buildings, where the map puts them, and people who may edit topology maps move them there and Save the map.",
+      },
+      {
+        term: "Topology tile",
+        meaning:
+          "A topology map your team keeps (Maps → Topology), drawn fitted to the tile with its linked blocks' health; pick which map beside its title. A block or a line opens the map with it selected. The Dependency map tile shows what Veyra sees instead, and its title opens its own page.",
+      },
+      {
+        term: "Selected flow",
+        meaning:
+          "Click a line on the expanded map to see its calls in the panel beside it: calls, failures, p95, a bar per minute, and its failed and slowest calls, each opening its trace. Hover a call for all of it. Drag the panel's left edge, or focus it and use the arrow keys, to make it wider; double-click it to put it back.",
       },
       {
         term: "Silent",

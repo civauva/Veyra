@@ -11,6 +11,7 @@ public static class AccessAreas
     /// <returns>Its name.</returns>
     public static string Name(AccessArea area) => area switch
     {
+        AccessArea.TopologyMaps => "topology-maps",
         AccessArea.DataFlow => "data-flow",
         AccessArea.AuditTrail => "audit-trail",
         _ => area.ToString().ToLowerInvariant(),

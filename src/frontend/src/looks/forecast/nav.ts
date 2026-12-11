@@ -14,6 +14,9 @@ export const forecastNav: NavGroup[] = [
       { route: "databases" },
       { route: "jobs", label: "Jobs" },
       { route: "uptime" },
+      // The observed dependency map and the topology maps people keep (ADR 0078).
+      { route: "dependencies" },
+      { route: "topology" },
       { route: "incidents" },
       { route: "issues" },
       { route: "alerts" },

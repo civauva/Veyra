@@ -4,6 +4,7 @@ using Veyra.Alerting.Issues;
 using Veyra.Alerting.Notifications;
 using Veyra.Core.Alerts;
 using Veyra.Core.Jobs;
+using Veyra.Core.Metrics.Health;
 
 namespace Veyra.Alerting.Digest;
 
@@ -57,9 +58,14 @@ internal static class DigestText
             AppendJobs(body, jobs, week, publicUrl);
         }
 
+        if (facts.LateJobs is { Count: > 0 } late)
+        {
+            AppendLateJobs(body, late, facts.Jobs is null, week, publicUrl);
+        }
+
         if (facts.Infrastructure is { } infrastructure)
         {
-            AppendInfrastructure(body, infrastructure);
+            AppendInfrastructure(body, infrastructure, week, publicUrl);
         }
 
         if (facts.Usage is { } usage)
@@ -277,6 +283,11 @@ internal static class DigestText
             body.Append(_words, $"- {service.Service}{where}: {Duration(service.P95Milliseconds)}{before}, ")
                 .Append(Count((int)Math.Min(service.Requests, int.MaxValue), "request"))
                 .Append(link is null ? ".\n" : $": {link}\n");
+
+            if (service.SlowestRoute is { } route)
+            {
+                AppendRoute(body, service.Service, route, week, publicUrl);
+            }
         }
 
         if (speed.NPlusOnes.Found > 0)
@@ -296,15 +307,17 @@ internal static class DigestText
     }
 
     // The disks nearly full or filling, and the databases whose last full backup is old, at the week's end (VEY-123).
-    private static void AppendInfrastructure(StringBuilder body, DigestInfrastructure infrastructure)
+    private static void AppendInfrastructure(
+        StringBuilder body,
+        DigestInfrastructure infrastructure,
+        DigestWeek week,
+        Uri? publicUrl)
     {
         body.Append("\nHosts and databases\n");
 
         if (infrastructure.Disks.Count == 0 && infrastructure.Backups.Count == 0)
         {
             body.Append("Every disk has room, and every database has a full backup from the last day.\n");
-
-            return;
         }
 
         foreach (var disk in infrastructure.Disks)
@@ -321,7 +334,111 @@ internal static class DigestText
             body.Append(_words, $"- {backup.Server} {backup.Database}: last full backup ")
                 .Append(_words, $"{Age(TimeSpan.FromSeconds(backup.AgeSeconds))} ago.\n");
         }
+
+        AppendWaits(body, infrastructure.Waits, week, publicUrl);
     }
+
+    // What each database server waited on most over the week, idle background waits left out, each linking to its
+    // Waits on the week (VEY-123): where a slow week's time went.
+    private static void AppendWaits(
+        StringBuilder body,
+        IReadOnlyList<DatabaseWaits> waits,
+        DigestWeek week,
+        Uri? publicUrl)
+    {
+        if (waits.Count == 0)
+        {
+            return;
+        }
+
+        body.Append("Waited on most:\n");
+
+        foreach (var server in waits)
+        {
+            var where = server.Environment is { } environment ? $" ({environment})" : string.Empty;
+            var types = string.Join(
+                ", ",
+                server.Top.Select(wait => $"{wait.Words} ({wait.Type}) {WaitTime(wait.Seconds)}"));
+            var link = ServerLink(publicUrl, server.Server, "waits", week)?.AbsoluteUri;
+
+            body.Append(_words, $"- {server.Server.Server}{where}: {WaitTime(server.Seconds)} in all")
+                .Append(types.Length > 0 ? $", mostly {types}" : string.Empty)
+                .Append(link is null ? ".\n" : $": {link}\n");
+        }
+    }
+
+    // A slow service's slowest route under its line, linking to the route's page on the week (VEY-123).
+    private static void AppendRoute(
+        StringBuilder body,
+        string service,
+        DigestRoute route,
+        DigestWeek week,
+        Uri? publicUrl)
+    {
+        var key = route.Method is { } method ? $"{method} {route.Route}" : route.Route;
+        var link = Link(
+            publicUrl,
+            $"services/{Uri.EscapeDataString(service)}/routes/{Uri.EscapeDataString(key)}",
+            week);
+
+        body.Append(_words, $"  slowest route {key}: {Duration(route.P95Milliseconds)}, ")
+            .Append(Count((int)Math.Min(route.Requests, int.MaxValue), "request"))
+            .Append(link is null ? ".\n" : $": {link.AbsoluteUri}\n");
+    }
+
+    // The SQL Agent jobs that were late in the week, ten at most, each linking to its server's Jobs (VEY-123). With the
+    // Jobs part's runs switched off, they stand under their own heading.
+    private static void AppendLateJobs(
+        StringBuilder body,
+        IReadOnlyList<LateAgentJob> late,
+        bool alone,
+        DigestWeek week,
+        Uri? publicUrl)
+    {
+        if (alone)
+        {
+            body.Append("\nJob runs\n");
+        }
+
+        body.Append(late.Count == 1
+                ? "1 SQL Agent job ran late, 15 minutes or more past its schedule:\n"
+                : string.Create(_words, $"{late.Count:N0} SQL Agent jobs ran late, 15 minutes or more past their schedule:\n"));
+
+        // Its server's Jobs shows the jobs as they stand now, so the link carries no week.
+        foreach (var job in late.Take(MaxJobs))
+        {
+            var where = job.Environment is { } environment ? $" ({environment})" : string.Empty;
+            var link = ServerLink(publicUrl, job.Server, "jobs", null)?.AbsoluteUri;
+
+            body.Append(_words, $"- {job.Job} on {job.Server.Server}{where}")
+                .Append(link is null ? ".\n" : $": {link}\n");
+        }
+
+        if (late.Count > MaxJobs)
+        {
+            var rest = late.Count - MaxJobs;
+
+            body.Append(rest == 1
+                ? "1 more SQL Agent job ran late.\n"
+                : string.Create(_words, $"{rest:N0} more SQL Agent jobs ran late.\n"));
+        }
+    }
+
+    // A database server's area, such as its Waits, on the week when the area takes one. Written with AbsoluteUri, which
+    // keeps a space or a named instance's backslash escaped.
+    private static Uri? ServerLink(Uri? publicUrl, Veyra.Core.Telemetry.TelemetryBlock server, string area, DigestWeek? week) =>
+        Link(
+            publicUrl,
+            $"databases/{Uri.EscapeDataString(server.Engine ?? "")}/{Uri.EscapeDataString(server.Server ?? "")}/{area}",
+            week);
+
+    // Time waited, in the largest unit that reads well: seconds, minutes, then hours.
+    private static string WaitTime(double seconds) => seconds switch
+    {
+        < 60 => string.Create(_words, $"{seconds:0} s"),
+        < 3_600 => string.Create(_words, $"{seconds / 60:0} min"),
+        _ => string.Create(_words, $"{seconds / 3_600:0.#} h"),
+    };
 
     // A request's time: milliseconds below a second, then seconds.
     private static string Duration(double milliseconds) => milliseconds < 1_000

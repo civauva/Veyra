@@ -33,6 +33,7 @@ import { useFitRows } from "./useFitRows";
 import { useTileAccess } from "./useTileAccess";
 import { usePageHeight } from "./usePageHeight";
 import { UptimeTile } from "./UptimeTile";
+import { TopologyMapTile } from "./TopologyMapTile";
 import { LogGroupsTile } from "./LogGroupsTile";
 import { explorePath } from "../explore/exploreAddress";
 
@@ -298,6 +299,8 @@ export function OverviewBoard({ tiles, alerts, tools, onExpand }: OverviewBoardP
         return <MapTile onExpand={() => onExpand?.("topology")} />;
       case "dataFlow":
         return <FlowTile onExpand={() => onExpand?.("dataFlow")} />;
+      case "topologyMap":
+        return <TopologyMapTile />;
       case "logGroups":
         return placed.query ? <LogGroupsTile query={placed.query} reading={key} /> : null;
     }
@@ -385,9 +388,9 @@ function MapTile({ onExpand }: { onExpand: () => void }) {
   return (
     <OverviewPanel
       title="Dependency map"
-      to="/?expand=topology"
+      to="/dependencies"
       whole
-      help="Every block of the range and who calls whom, from the traces, with each block's health and each call's errors. It opens fitted to the tile, never larger than its own size; zoom it with the buttons, Ctrl and the wheel, or a pinch, and drag it to move it. Open it to select a block and see what would break if it fails; Admins edit the map there."
+      help="Every block of the range and who calls whom, from the traces, with each block's health and each call's errors. It opens fitted to the tile, never larger than its own size; zoom it with the buttons, Ctrl and the wheel, or a pinch, and drag it to move it. Its title opens its own page, where a block can be selected, its blast radius read, and a part of the map added to a topology map."
       meta={
         <span className="ov-zoom-meta">
           <ZoomTools zoom={zoom} />

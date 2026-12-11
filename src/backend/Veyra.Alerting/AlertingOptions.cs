@@ -1,4 +1,5 @@
 using Veyra.Alerting.AgentLoss;
+using Veyra.Alerting.AgentOutdated;
 using Veyra.Alerting.Catalog;
 using Veyra.Alerting.Digest;
 using Veyra.Alerting.ErrorRates;
@@ -81,6 +82,12 @@ public sealed class AlertingOptions
     /// The built-in rule for a Veyra agent losing telemetry, bound from <c>Veyra:Alerting:AgentLoss</c> (ADR 0032).
     /// </summary>
     public AgentLossOptions AgentLoss { get; set; } = new();
+
+    /// <summary>
+    /// The built-in rule for a Veyra agent installed with an older Veyra, bound from
+    /// <c>Veyra:Alerting:AgentOutdated</c> (VEY-127).
+    /// </summary>
+    public AgentOutdatedOptions AgentOutdated { get; set; } = new();
 
     /// <summary>
     /// The rule for an uptime check that is down, bound from <c>Veyra:Alerting:UptimeDown</c> (ADR 0049).

@@ -36,7 +36,7 @@ test.describe("Topology (VEY-125)", () => {
     await expect(side.getByRole("heading", { name: "orders-api" })).toBeVisible();
     await expect(side.getByRole("link", { name: /1 critical open on orders-api/ })).toBeVisible();
     await expect(side.getByRole("link", { name: "Open orders-api" })).toBeVisible();
-    await expect(page.getByText("Blast radius of orders-api: 2 callers · 4 possible causes")).toBeVisible();
+    await expect(page.getByText("Blast radius of orders-api: 2 callers · 3 possible causes")).toBeVisible();
     await expect(map.getByRole("button", { name: /^shop-web,/ })).toHaveClass(/blast/);
     await expect(map.getByRole("button", { name: /^orders-db,/ })).toHaveClass(/cause/);
 
@@ -228,6 +228,60 @@ test.describe("Topology (VEY-125)", () => {
     await expect(page.getByRole("region", { name: "Selected flow" })).toBeVisible();
   });
 
+  test("shows a line's calls whole beside the full map, in a panel that can be made wider (VEY-227)", async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name === "phone", "A phone has the list, not the map.");
+    await answerApi(page, { look: "console" });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Expand Dependency map" }).click();
+    const map = page.getByRole("region", { name: "Topology map" });
+    await map.getByRole("button", { name: /^orders-api calls orders-db/ }).click();
+
+    const side = page.getByRole("complementary", { name: "Selected flow" });
+    const call = side.getByRole("link", { name: /SqlException/ });
+    await expect(call).toContainText("30s");
+    await expect(call).toContainText("Execution Timeout Expired. The timeout period elapsed");
+    await expect(call).toHaveAttribute("title", /Microsoft\.Data\.SqlClient\.SqlException/);
+
+    // Nothing in the panel runs out of it sideways.
+    const sideways = () => side.evaluate((panel) => panel.scrollWidth > panel.clientWidth + 1);
+    expect(await sideways()).toBe(false);
+    expect(await scrollsSideways(page)).toBe(false);
+
+    const splitter = page.getByRole("separator", { name: "Resize the side panel" });
+
+    if (testInfo.project.name === "tablet") {
+      // The panel is under the map: nothing to resize.
+      await expect(splitter).toBeHidden();
+
+      return;
+    }
+
+    const before = (await side.boundingBox())?.width ?? 0;
+    const handle = await splitter.boundingBox();
+
+    if (!handle) {
+      throw new Error("The splitter has no box.");
+    }
+
+    await page.mouse.move(handle.x + handle.width / 2, handle.y + 200);
+    await page.mouse.down();
+    await page.mouse.move(handle.x - 240, handle.y + 200, { steps: 6 });
+    await page.mouse.up();
+    await expect.poll(async () => (await side.boundingBox())?.width ?? 0).toBeGreaterThan(before + 200);
+    expect(await sideways()).toBe(false);
+    await side.screenshot({ path: testInfo.outputPath("flow-panel-wide.png") });
+
+    // The keyboard moves it too, and a double-click puts it back.
+    await splitter.focus();
+    await page.keyboard.press("Home");
+    await expect(splitter).toHaveAttribute("aria-valuenow", "280");
+    await side.screenshot({ path: testInfo.outputPath("flow-panel-narrow.png") });
+    await splitter.dblclick();
+    await expect(splitter).toHaveAttribute("aria-valuenow", "300");
+  });
+
   test("shows what runs on a host, who calls it, and what breaks if the host fails", async ({ page }, testInfo) => {
     await answerApi(page, { look: "console" });
     await page.goto("/hosts/app-01/dependencies?range=1h");
@@ -272,67 +326,33 @@ test.describe("Topology (VEY-125)", () => {
     expect(await scrollsSideways(page)).toBe(false);
   });
 
-  test("edits the map: connects two blocks with the dialog and saves it for everyone", async ({ page }, testInfo) => {
+  test("draws only what telemetry saw, and an Admin hides a block and shows it again (ADR 0078)", async ({
+    page,
+  }, testInfo) => {
     await answerApi(page, { look: "console" });
     await page.goto("/?tab=topology");
 
     const map = page.getByRole("region", { name: "Topology map" });
     await expect(map.getByRole("button", { name: /^orders-api,/ })).toBeVisible();
-    // What was set by hand shows in view mode too: the declared queue and its dashed edge, and the systems.
-    await expect(map.getByText("writes · declared")).toBeAttached();
-    await expect(map.getByRole("button", { name: /^order-events,/ })).toHaveClass(/declared/);
+    // Observed only: the systems frame the blocks, but nothing drawn by hand is drawn and nothing is edited here.
+    await expect(map.getByText("Laid out from telemetry")).toBeVisible();
     await expect(map.locator('[data-frame="group:sys-1"]')).toContainText("Shop");
+    await expect(map.getByRole("button", { name: /^order-events,/ })).toHaveCount(0);
+    await expect(map.getByText(/· declared/)).toHaveCount(0);
+    await expect(map.getByRole("button", { name: "Edit topology" })).toHaveCount(0);
+    expect(await scrollsSideways(page)).toBe(false);
 
     if (testInfo.project.name === "phone") {
-      // A phone keeps the map read only and says why, instead of an editor that does not fit.
-      await expect(map.getByText("Editing needs a wider screen")).toBeVisible();
-      await expect(map.getByRole("button", { name: "Edit topology" })).toHaveCount(0);
-      expect(await scrollsSideways(page)).toBe(false);
-
       return;
     }
 
-    await map.getByRole("button", { name: "Edit topology" }).click();
-    await expect(page.getByText("Only Admins can edit · Save applies it for everyone")).toBeVisible();
-    const bar = map.getByRole("toolbar", { name: "Edit the topology" });
-    await bar.getByRole("button", { name: "Connect" }).click();
-    await map.getByRole("button", { name: /^payments-api,/ }).click();
     await map.getByRole("button", { name: /^catalog-db,/ }).click();
+    const side = page.getByRole("complementary", { name: "Selected block" });
+    await side.getByRole("button", { name: "Hide it" }).click();
 
-    const dialog = page.getByRole("dialog", { name: "New dependency" });
-    await expect(dialog.getByRole("combobox")).toHaveValue("catalog-db");
-    await dialog.getByRole("button", { name: "reads" }).click();
-    await dialog.getByPlaceholder("Why it is there, such as a fallback").fill("Prices for refunds");
-    expect(await scrollsSideways(page)).toBe(false);
-    await dialog.getByRole("button", { name: "Add dependency" }).click();
-
-    await expect(bar.getByText("1 change")).toBeVisible();
-    await bar.getByRole("button", { name: "Save" }).click();
-
-    // Saved: edit mode ends, and the map read again draws the new dependency dashed.
-    await expect(bar).toBeHidden();
-    await expect(map.getByText("reads · declared")).toBeAttached();
-    await expect(map.locator('.topo-edge.declared[data-edge$="#reads"]')).toHaveCount(1);
-    expect(await scrollsSideways(page)).toBe(false);
-  });
-
-  test("joins a block to the one it really is, and draws it again (ADR 0055)", async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name === "phone", "The map is edited on larger screens.");
-    await answerApi(page, { look: "console" });
-    await page.goto("/?tab=topology");
-
-    const map = page.getByRole("region", { name: "Topology map" });
-    await map.getByRole("button", { name: "Edit topology" }).click();
-    await map.getByRole("button", { name: /^catalog-db,/ }).click();
-    await page.getByRole("combobox", { name: "Same as" }).selectOption({ label: "orders-db · production" });
-
-    // At once, as Hide is: catalog-db goes, and orders-db stands for it, with Draw it again.
     await expect(map.getByRole("button", { name: /^catalog-db,/ })).toHaveCount(0);
-    const standsFor = page.getByRole("list").filter({ hasText: "catalog-db" });
-    await expect(standsFor.getByRole("button", { name: "Draw it again" })).toBeVisible();
-    expect(await scrollsSideways(page)).toBe(false);
-
-    await standsFor.getByRole("button", { name: "Draw it again" }).click();
+    const tray = page.getByRole("region", { name: "Hidden blocks" });
+    await tray.getByRole("button", { name: "Show catalog-db" }).click();
     await expect(map.getByRole("button", { name: /^catalog-db,/ })).toBeVisible();
   });
 
@@ -351,126 +371,6 @@ test.describe("Topology (VEY-125)", () => {
     await expect(page.getByRole("button", { name: "Expand Dependency map" })).toBeVisible();
   });
 
-  test("moves several blocks at once, resizes a card, arranges the map, and saves it (VEY-169)", async ({
-    page,
-  }, testInfo) => {
-    test.skip(testInfo.project.name === "phone", "The map is edited on larger screens.");
-    await answerApi(page, { look: "console" });
-    await page.goto("/?tab=topology");
-
-    const map = page.getByRole("region", { name: "Topology map" });
-    await map.getByRole("button", { name: "Edit topology" }).click();
-    const bar = map.getByRole("toolbar", { name: "Edit the topology" });
-    const orders = map.getByRole("button", { name: /^orders-api,/ });
-    const payments = map.getByRole("button", { name: /^payments-api,/ });
-    const box = async (block: typeof orders) => (await block.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
-
-    // Shift adds payments-api to the selection; dragging orders-api carries both by the same distance.
-    await orders.click();
-    await payments.click({ modifiers: ["Shift"] });
-    const [ordersBefore, paymentsBefore] = [await box(orders), await box(payments)];
-    await page.mouse.move(ordersBefore.x + 40, ordersBefore.y + 30);
-    await page.mouse.down();
-    await page.mouse.move(ordersBefore.x + 100, ordersBefore.y + 70, { steps: 8 });
-    await page.mouse.up();
-    const [ordersAfter, paymentsAfter] = [await box(orders), await box(payments)];
-
-    expect(ordersAfter.x - ordersBefore.x).toBeGreaterThan(30);
-    expect(Math.abs(paymentsAfter.x - paymentsBefore.x - (ordersAfter.x - ordersBefore.x))).toBeLessThan(2);
-    expect(Math.abs(paymentsAfter.y - paymentsBefore.y - (ordersAfter.y - ordersBefore.y))).toBeLessThan(2);
-    await expect(bar.getByText("1 change")).toBeVisible();
-
-    // A selected card has a corner to drag; it grows, and the panel says its size.
-    const catalog = map.getByRole("button", { name: /^catalog-db,/ });
-    await catalog.click();
-    const catalogBefore = await box(catalog);
-    const corner = (await map.locator('[data-resize$=":catalog-db"]').boundingBox()) ?? {
-      x: 0,
-      y: 0,
-      width: 0,
-      height: 0,
-    };
-    await page.mouse.move(corner.x + corner.width / 2, corner.y + corner.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(corner.x + 80, corner.y + 40, { steps: 8 });
-    await page.mouse.up();
-
-    expect((await box(catalog)).width).toBeGreaterThan(catalogBefore.width + 20);
-    await expect(page.getByRole("button", { name: "Default size" })).toBeVisible();
-
-    // Arrange lays the whole map out again as one more change, from a menu the keyboard reaches.
-    await bar.getByRole("button", { name: "Arrange" }).click();
-    const menu = page.getByRole("menu", { name: "Arrange the map" });
-    await expect(menu.getByRole("menuitem")).toHaveCount(4);
-    await page.keyboard.press("ArrowDown");
-    await expect(menu.getByRole("menuitem", { name: /^Waterfall/ })).toBeFocused();
-    await page.keyboard.press("Enter");
-    await expect(menu).toBeHidden();
-    await expect(bar.getByText("3 changes")).toBeVisible();
-    expect(await scrollsSideways(page)).toBe(false);
-
-    // Saved for everyone: the map read again keeps the larger card.
-    await bar.getByRole("button", { name: "Save" }).click();
-    await expect(bar).toBeHidden();
-    expect((await box(catalog)).width).toBeGreaterThan(catalogBefore.width + 20);
-  });
-  test("moves, resizes, and renames a group, and the city keeps it where the map put it (VEY-224)", async ({
-    page,
-  }, testInfo) => {
-    test.skip(testInfo.project.name === "phone", "The map is edited on larger screens.");
-    await answerApi(page, { look: "console" });
-    await page.goto("/?tab=topology");
-
-    const map = page.getByRole("region", { name: "Topology map" });
-    await map.getByRole("button", { name: "Edit topology" }).click();
-    const bar = map.getByRole("toolbar", { name: "Edit the topology" });
-    const head = map.locator(`[data-group="sys-1"]`);
-    const group = await head.getAttribute("data-group");
-    const at = async () => (await head.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
-
-    await head.scrollIntoViewIfNeeded();
-    // Dragging the heading moves the group.
-    const before = await at();
-    await page.mouse.move(before.x + 30, before.y + before.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(before.x + 130, before.y + before.height / 2 + 80, { steps: 8 });
-    await page.mouse.up();
-    const after = await at();
-    expect(after.x - before.x).toBeGreaterThan(30);
-    await expect(bar.getByText("1 change")).toBeVisible();
-
-    // Its corner resizes it; Alt and an arrow do it from the keyboard.
-    const frame = map.locator(".topo-frame-resize").first();
-    await frame.scrollIntoViewIfNeeded();
-    const corner = (await frame.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
-    await page.mouse.move(corner.x + corner.width / 2, corner.y + corner.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(corner.x + 120, corner.y + 60, { steps: 8 });
-    await page.mouse.up();
-    await head.focus();
-    await page.keyboard.press("Alt+ArrowDown");
-    await expect(bar.getByText("3 changes")).toBeVisible();
-
-    // Double-clicking the heading puts its name in the panel, ready to type.
-    await head.dblclick();
-    await page.keyboard.press("ControlOrMeta+a");
-    await page.keyboard.type("Shop front");
-    await page.keyboard.press("Enter");
-    await expect(head).toHaveAttribute("aria-label", /^Shop front,/);
-    await page.screenshot({ path: testInfo.outputPath("topology-group-edit.png"), animations: "disabled" });
-
-    const saved = page.waitForRequest(
-      (request) => request.method() === "PUT" && request.url().endsWith("/api/v1/topology/catalog"),
-    );
-    await bar.getByRole("button", { name: "Save" }).click();
-    const body = (await saved).postDataJSON() as {
-      groupPlaces?: { grouping: string; id: string; width: number; height: number }[];
-    };
-    const place = body.groupPlaces?.find((one) => one.grouping === "system" && one.id === group);
-
-    expect(place).toBeDefined();
-    expect(place?.width ?? 0).toBeGreaterThan(160);
-  });
   test("fills the window with the expanded map, however wide the drawing is", async ({ page }, testInfo) => {
     await answerApi(page, { look: "console" });
     await page.goto("/?expand=topology");

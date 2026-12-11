@@ -63,6 +63,15 @@ public sealed class TeamRulesTests
     }
 
     [Fact]
+    public void Problem_EditOnTopologyMaps_IsNone()
+    {
+        // Topology maps are designed by teams (ADR 0078); only the observed dependency map stays view-only.
+        var team = _valid with { Areas = new Dictionary<AccessArea, AreaLevel> { [AccessArea.TopologyMaps] = AreaLevel.Edit } };
+
+        Assert.Null(TeamRules.Problem(team));
+    }
+
+    [Fact]
     public void Problem_EverythingOpen_IsNone()
     {
         Assert.Null(TeamRules.Problem(_valid with { Environments = null, Blocks = null, SingleSignOnGroup = null }));

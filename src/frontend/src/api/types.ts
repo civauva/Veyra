@@ -152,6 +152,7 @@ export type AccessAreaName =
   | "alerts"
   | "issues"
   | "topology"
+  | "topology-maps"
   | "data-flow"
   | "integrations"
   | "settings"
@@ -763,7 +764,8 @@ export type AlertSeverity = "Advice" | "Warning" | "Critical";
  * from 0 to 1, `db-blocking` sessions, `db-deadlocks` deadlocks, `db-long-query` and `db-backup-age` seconds,
  * `db-agent-job` 1 for a failed run, `db-connections` a share of the server's maximum connections from 0 to 1, and
  * `db-wraparound` a database's transaction ID age of the wraparound limit from 0 to 1, and `agent-loss` the times a
- * Veyra agent refused or dropped telemetry in 10 minutes (ADR 0032), `n-plus-one` the most calls of one database
+ * Veyra agent refused or dropped telemetry in 10 minutes (ADR 0032), `agent-outdated` the releases an agent is behind
+ * the one this Veyra installs (VEY-127), `n-plus-one` the most calls of one database
  * statement in one request of a route (ADR 0035), and `new-issue` 1 for a new issue or 2 for one that came back after
  * it was resolved (ADR 0036), `uptime-down` the seconds an uptime check has been down, and `certificate-expiry` the
  * days before an HTTPS check's certificate expires (ADR 0049), and `job-failed` 1 for a traced job whose latest
@@ -780,6 +782,7 @@ export type AlertRule =
   | "container-restarts"
   | "container-memory"
   | "agent-loss"
+  | "agent-outdated"
   | "uptime-down"
   | "certificate-expiry"
   | "new-issue"
@@ -3479,6 +3482,13 @@ export interface Agent {
   expectedVersion: string;
   /** How {@link Agent.version} stands against {@link Agent.expectedVersion}; null until the agent says (VEY-127). */
   versionState: AgentVersionState | null;
+  /**
+   * The CPU its Collector used over its last minute, in cores: 0.1 is a tenth of one core. Null until it sent two
+   * measurements, or when it sent none in the last five minutes (VEY-135, ADR 0077).
+   */
+  cpuCores: number | null;
+  /** Its Collector's resident memory, in bytes; null as {@link Agent.cpuCores} is. */
+  memoryBytes: number | null;
 }
 
 /** How an agent's version stands against the one Veyra pins (VEY-127): the same, older, or newer. */
@@ -5478,6 +5488,7 @@ export type OverviewTileId =
   | "collectors"
   | "topology"
   | "dataFlow"
+  | "topologyMap"
   | "logGroups";
 
 /**
@@ -6835,8 +6846,9 @@ export interface TopologyDeclaredEdge {
 }
 
 /**
- * The whole hand-made part of the topology (ADR 0043), read by `GET /api/v1/topology/catalog` and saved at once by
- * "Save" in edit mode with `PUT /api/v1/topology/catalog`, which replaces the saved one.
+ * The dependency map's settings (ADR 0043, ADR 0079), read by `GET /api/v1/topology/catalog` and saved at once by
+ * `PUT /api/v1/topology/catalog`, which replaces the saved one. The map reads only systems, hidden blocks, and same as;
+ * the rest was drawn by hand before topology maps and is kept.
  */
 export interface TopologyCatalog {
   /** The systems. */
@@ -7433,4 +7445,216 @@ export interface AssistantRelated {
   related: RelatedLink[];
   /** Per open alert on the thing, who may act on it. */
   fixes: RelatedFix[];
+}
+
+/** What a topology map's zone stands for (ADR 0078). */
+export type TopologyZoneKind = "plain" | "environment" | "network" | "system";
+
+/** A block's kind and icon on a topology map (ADR 0078). */
+export type TopologyMapBlockKind =
+  "service" | "database" | "host" | "outside" | "check" | "network" | "user" | "vendor" | "other";
+
+/** What a topology map's line stands for (ADR 0078). */
+export type TopologyMapLineKind = "calls" | "reads" | "sends" | "depends";
+
+/** A zone of a topology map: a named box, which may sit inside another. */
+export interface TopologyZone {
+  /** Its ID on the map. */
+  id: string;
+  /** Its name, such as "DMZ". */
+  name: string;
+  /** What it stands for. */
+  kind: TopologyZoneKind;
+  /** The zone it sits in, or null. */
+  parent: string | null;
+  /** Its left edge, in map units. */
+  x: number;
+  /** Its top edge, in map units. */
+  y: number;
+  /** Its width, in map units. */
+  width: number;
+  /** Its height, in map units. */
+  height: number;
+}
+
+/** A block of a topology map: linked to a real block, or drawn only. */
+export interface TopologyMapBlock {
+  /** Its ID on the map. */
+  id: string;
+  /** Its name on the map. */
+  name: string;
+  /** Its kind and icon. */
+  kind: TopologyMapBlockKind;
+  /** The dependency map's block it stands for, such as `service:production:orders-api`, or null when drawn only. */
+  link: string | null;
+  /** The zone it is in, or null. */
+  zone: string | null;
+  /** Its left edge, in map units. */
+  x: number;
+  /** Its top edge, in map units. */
+  y: number;
+  /** Its criticality, or null. */
+  criticality?: "critical" | "normal" | "low" | null;
+  /** Why it is there, or null. */
+  note?: string | null;
+}
+
+/** A line of a topology map between two of its blocks. */
+export interface TopologyMapLine {
+  /** Its ID on the map. */
+  id: string;
+  /** The block it starts from. */
+  from: string;
+  /** The block it goes to. */
+  to: string;
+  /** What it stands for. */
+  kind: TopologyMapLineKind;
+  /** Its criticality, or null. */
+  criticality?: "critical" | "normal" | "low" | null;
+  /** Why it is there, or null. */
+  note?: string | null;
+}
+
+/** A topology map as people keep it (ADR 0078), saved whole with a version. */
+export interface TopologyMapDocument {
+  /** Its ID. */
+  id: string;
+  /** Its name. */
+  name: string;
+  /** Its zones. */
+  zones: TopologyZone[];
+  /** Its blocks. */
+  blocks: TopologyMapBlock[];
+  /** Its lines. */
+  lines: TopologyMapLine[];
+  /** The suggestions dismissed on it, as dependency map line IDs. */
+  dismissed?: string[] | null;
+  /** The version read; a save from an older one is refused. */
+  version: number;
+  /** Who saved it last. */
+  savedBy?: string | null;
+  /** When it was saved last. */
+  savedAt?: string | null;
+}
+
+/** A topology map as the list of maps names it. */
+export interface TopologyMapSummary {
+  /** Its ID. */
+  id: string;
+  /** Its name. */
+  name: string;
+  /** How many zones it has. */
+  zones: number;
+  /** How many blocks it has. */
+  blocks: number;
+  /** How many of them are linked. */
+  linked: number;
+  /** Its version. */
+  version: number;
+  /** Who saved it last. */
+  savedBy: string;
+  /** When it was saved last. */
+  savedAt: string;
+}
+
+/** How a topology map's block stands now. */
+export interface TopologyMapBlockState {
+  /** The block's ID on the map. */
+  id: string;
+  /** From its open alerts, or why it has no figures. */
+  state: "ok" | "warning" | "critical" | "drawn" | "unseen" | "quiet" | "hidden";
+  /** Its open alerts. */
+  alerts: number;
+  /** Its requests or calls a second. */
+  callsPerSecond: number | null;
+  /** The share of them that failed. */
+  errorRatio: number | null;
+  /** Their 95th percentile. */
+  p95Ms: number | null;
+  /** What the dependency map calls its kind. */
+  label: string | null;
+  /** Its page. */
+  href: string | null;
+  /** When it was last seen, when not seen in the range. */
+  lastSeen: string | null;
+}
+
+/** What was seen on a topology map's line. */
+export interface TopologyMapLineState {
+  /** The line's ID on the map. */
+  id: string;
+  /** Whether calls were seen between its blocks in the range. */
+  seen: boolean;
+  /** The dependency map's line it matches, which opens its calls. */
+  edge: string | null;
+  /** Its calls a second. */
+  callsPerSecond: number | null;
+  /** The share of them that failed. */
+  errorRatio: number | null;
+  /** Their 95th percentile. */
+  p95Ms: number | null;
+  /** Its health, when seen. */
+  health: "ok" | "degraded" | "failing" | null;
+}
+
+/** A dependency seen that a topology map does not draw. */
+export interface TopologyMapSuggestion {
+  /** The dependency map's line ID. */
+  edge: string;
+  /** The calling block on the dependency map. */
+  from: string;
+  /** The called block on the dependency map. */
+  to: string;
+  /** The calling block's name. */
+  fromName: string;
+  /** The called block's name. */
+  toName: string;
+  /** The calling block on the topology map. */
+  fromBlock: string;
+  /** The called block on the topology map, or null when it is not on it. */
+  toBlock: string | null;
+  /** The line's kind on the dependency map. */
+  kind: string;
+  /** Its calls a second. */
+  callsPerSecond: number | null;
+}
+
+/** A topology map as its page reads it: the map, how it stands, and what it does not draw. */
+export interface TopologyMapView {
+  /** The map as kept. */
+  map: TopologyMapDocument;
+  /** How each block stands. */
+  blocks: TopologyMapBlockState[];
+  /** What was seen on each line. */
+  lines: TopologyMapLineState[];
+  /** The dependencies seen that it does not draw, busiest first. */
+  suggestions: TopologyMapSuggestion[];
+  /** The start of the range. */
+  from: string;
+  /** The end of the range. */
+  to: string;
+}
+
+/** Blocks and lines of the dependency map to add to a topology map. */
+export interface TopologyMapAddition {
+  /** The topology map's version read. */
+  version: number;
+  /** The zone they go in, or null. */
+  zone: string | null;
+  /** The blocks, each with its name and place. */
+  blocks: { link: string; name: string; x: number; y: number }[];
+  /** The lines, by their ends on the dependency map. */
+  lines: { from: string; to: string; kind: string }[];
+}
+
+/** What adding to a topology map came to. */
+export interface TopologyMapAdded {
+  /** The map as saved. */
+  map: TopologyMapDocument;
+  /** How many blocks were added. */
+  blocks: number;
+  /** How many lines were added. */
+  lines: number;
+  /** How many were on it already. */
+  already: number;
 }

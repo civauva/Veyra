@@ -21,6 +21,9 @@ public class TeamStoreTests(PostgresFixture postgres)
         Assert.Equal((Team.EveryoneId, true, null, null), (everyone.Id, everyone.BuiltIn, everyone.Environments, everyone.Blocks));
         Assert.Equal(AreaLevel.Edit, everyone.Areas[AccessArea.Alerts]);
         Assert.False(everyone.Areas.ContainsKey(AccessArea.Settings));
+
+        // Topology maps became their own area (ADR 0078): whoever viewed the topology keeps viewing its maps.
+        Assert.Equal((AreaLevel.View, AreaLevel.View), (everyone.Areas[AccessArea.Topology], everyone.Areas[AccessArea.TopologyMaps]));
         Assert.True(everyone.ShowSqlText);
     }
 

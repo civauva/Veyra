@@ -22,6 +22,11 @@ export const consoleNav: NavGroup[] = [
       { route: "uptime", label: "Checks" },
     ],
   },
+  // The observed dependency map and the topology maps people keep (ADR 0078).
+  {
+    title: "Maps",
+    entries: [{ route: "dependencies" }, { route: "topology" }],
+  },
   { title: "Pinned", entries: [], pinned: true },
   {
     title: null,

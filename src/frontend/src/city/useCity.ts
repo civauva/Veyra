@@ -31,7 +31,7 @@ export interface CityState {
   stale: boolean;
   /** Why the latest read failed, or null. */
   error: string | null;
-  /** Reads the city again now, as after a save in edit mode. */
+  /** Reads the city again now, as after a save. */
   reload: () => void;
 }
 

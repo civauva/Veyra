@@ -7,7 +7,7 @@ import type * as client from "../api/client";
 import type { Session } from "../api/types";
 import { api } from "../api/client";
 import { hostsList, servicesList } from "../resources/testResources";
-import { focusOf, shopCatalog, shopTopology } from "../topology/testTopology";
+import { focusOf, shopTopology } from "../topology/testTopology";
 import { busyFlow } from "../dataflow/testDataFlow";
 import { availabilityWords, OverviewScreen } from "./OverviewScreen";
 import { overview, overviewLayout } from "./testOverview";
@@ -358,25 +358,14 @@ describe("OverviewScreen", () => {
     expect(screen.getByRole("heading", { name: "Dependency map" })).toBeInTheDocument();
   });
 
-  it("OverviewScreen_EditingTheExpandedMap_MarksTheHeaderAndKeepsItOpen", async () => {
-    vi.mocked(api.topologyCatalog).mockResolvedValue(shopCatalog);
+  it("OverviewScreen_ExpandedMap_IsObservedOnly_WithNothingToEdit", async () => {
     localStorage.setItem("veyra.view", "advanced");
-    const user = userEvent.setup();
     renderOverview("/?expand=topology&range=1h");
 
-    expect(screen.queryByText("Editing")).not.toBeInTheDocument();
-
-    await user.click(await screen.findByRole("button", { name: "Edit topology" }));
-
-    expect(await screen.findByText("Editing")).toBeInTheDocument();
-    expect(screen.getByText("Only Admins can edit · Save applies it for everyone")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Close" })).toBeDisabled();
-    // Leaving through the trail would lose the changes, so while editing Overview is only a word.
-    expect(within(trail()).queryByRole("link", { name: "Overview" })).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
-
-    expect(screen.queryByText("Editing")).not.toBeInTheDocument();
+    // The dependency map is laid out from telemetry (ADR 0078): what people draw is on the topology maps.
+    expect(await screen.findByText("Laid out from telemetry")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit topology" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Close" })).toBeEnabled();
   });
 
   it.each(["topology", "dataFlow"])(

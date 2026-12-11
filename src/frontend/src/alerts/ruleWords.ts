@@ -42,6 +42,7 @@ export const ruleOrder: AlertRule[] = [
   "container-restarts",
   "container-memory",
   "agent-loss",
+  "agent-outdated",
   "uptime-down",
   "certificate-expiry",
   "new-issue",
@@ -182,6 +183,8 @@ export function ruleName(rule: AlertRule): string {
       return "SQL Agent job";
     case "agent-loss":
       return "Agent losing telemetry";
+    case "agent-outdated":
+      return "Agent outdated";
     case "uptime-down":
       return "Uptime check down";
     case "certificate-expiry":
@@ -272,6 +275,8 @@ export function formatMeasure(rule: AlertRule, value: number): string {
       return value >= 1 ? "failed" : "succeeded";
     case "agent-loss":
       return count(value, "time");
+    case "agent-outdated":
+      return `${count(value, "release")} behind`;
     case "uptime-down":
       return downFor(value);
     case "certificate-expiry":
@@ -349,6 +354,8 @@ export function alertTitle(rule: AlertRule, subject: Subject, value: number, res
       return `${server}: ${subject.part ?? "a database"} ${resolved ? "had" : "has"} no full backup for ${formatSpan(value)}`;
     case "agent-loss":
       return `The Veyra agent on ${subject.name} ${resolved ? "was" : "is"} losing telemetry`;
+    case "agent-outdated":
+      return `The Veyra agent on ${subject.name} ${resolved ? "was" : "is"} outdated`;
     case "uptime-down":
       return resolved
         ? `${subject.name} was down for ${downFor(value)}`
@@ -433,6 +440,8 @@ export function ruleSummary(rule: AlertRule, threshold: number, windowSeconds: n
       return "SQL Agent job · the last run failed";
     case "agent-loss":
       return `Agent losing telemetry · refused or dropped in ${minutes} min`;
+    case "agent-outdated":
+      return "Agent outdated · installed with an older Veyra";
     case "uptime-down":
       return "Uptime check down · failed as often in a row as it allows";
     case "certificate-expiry":
@@ -501,6 +510,8 @@ export function ruleSentence(
       return `Built-in rule: ${word} when the last run of a SQL Agent job failed. The next successful run clears it.`;
     case "agent-loss":
       return `Built-in rule: ${word} when a Veyra agent refuses or drops telemetry. It clears after ${minutes} minutes without a loss.`;
+    case "agent-outdated":
+      return `Built-in rule: ${word} when a Veyra agent runs an older release than this Veyra installs. It clears once the agent is updated.`;
     case "uptime-down":
       return "Built-in rule: critical when an uptime check fails as many times in a row as it allows, or its Windows service stops. It clears at the check's first success, and the notification says how long it was down.";
     case "certificate-expiry":
@@ -564,6 +575,8 @@ export function ruleMeasures(rule: AlertRule, windowSeconds: number): string {
       return "The last run of a SQL Agent job";
     case "agent-loss":
       return `Times a Veyra agent refused or dropped telemetry in ${minutes} minutes`;
+    case "agent-outdated":
+      return "Releases a Veyra agent is behind the one this Veyra installs";
     case "uptime-down":
       return "How long an uptime check has been down";
     case "certificate-expiry":

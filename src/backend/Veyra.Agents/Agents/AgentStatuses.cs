@@ -1,3 +1,4 @@
+using Veyra.Agents.Install;
 using Veyra.Core.Agents;
 
 namespace Veyra.Agents.Agents;
@@ -20,7 +21,10 @@ internal sealed class AgentStatuses(AgentStore agents, TimeProvider clock) : IAg
                 agent.Name,
                 AgentsOverview.StateOf(agent.Report, now).ToString(),
                 agent.Report.LastSeenAt,
-                agent.Report.Version))
+                agent.Report.Version,
+                agent.Report.HostName,
+                AgentRelease.Version,
+                AgentVersions.ReleasesBehind(agent.Report.Version, AgentRelease.Version)))
             .ToList();
     }
 }

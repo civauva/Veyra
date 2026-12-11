@@ -9,7 +9,7 @@ namespace Veyra.Query.Topology;
 /// <param name="Focus">With a focus, the block's blast radius and suspects; otherwise <see langword="null"/>.</param>
 /// <param name="Summary">The map in one line.</param>
 /// <param name="Hidden">Blocks someone hid: left out of the nodes and edges, listed for the screen's tray.</param>
-/// <param name="MayEdit">Whether the person asking may edit the topology: Editors and Admins.</param>
+/// <param name="MayEdit">Whether the person asking may change the dependency map's settings, such as hiding a block.</param>
 /// <param name="Path">
 /// With a path asked for, the chain from an entry block to the node and on along its failing dependencies (ADR 0052);
 /// otherwise <see langword="null"/>.

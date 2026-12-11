@@ -135,7 +135,7 @@ public class TopologyEndpointTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task SaveCatalog_Layout_IsKept_AndTheMapAnswersIt()
+    public async Task SaveCatalog_Layout_IsKept_ButTheMapIsLaidOutFromTelemetry()
     {
         await using var factory = await VeyraApiFactory.CreateAsync(postgres);
         using var admin = await factory.CreateAdminClientAsync();
@@ -153,7 +153,8 @@ public class TopologyEndpointTests(PostgresFixture postgres)
         Assert.Equal("open", before.GetProperty("layout").GetString());
         Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
-        Assert.Equal("fixed-new", after.GetProperty("layout").GetString());
+        // The dependency map is observed only (ADR 0078): it is always laid out from what telemetry shows.
+        Assert.Equal("open", after.GetProperty("layout").GetString());
         Assert.Equal("fixed-new", catalog.GetProperty("layout").GetString());
     }
 
@@ -180,7 +181,7 @@ public class TopologyEndpointTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task SaveCatalog_Admin_SavesIt_AndTheMapShowsIt()
+    public async Task SaveCatalog_Admin_SavesIt_AndTheMapShowsItsSystemsButNothingDrawnByHand()
     {
         await using var factory = await VeyraApiFactory.CreateAsync(postgres);
         using var admin = await factory.CreateAdminClientAsync();
@@ -218,18 +219,18 @@ public class TopologyEndpointTests(PostgresFixture postgres)
 
         Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
         Assert.Equal("Shop", back.GetProperty("systems")[0].GetProperty("name").GetString());
-        Assert.True(map.GetProperty("mayEdit").GetBoolean());
-        var edge = Assert.Single(map.GetProperty("edges").EnumerateArray().ToList());
-        Assert.Equal(
-            ("declared", "Fallback"),
-            (edge.GetProperty("source").GetString(), edge.GetProperty("note").GetString()));
-        var adyen = map.GetProperty("nodes")
-            .EnumerateArray()
-            .Single(node => node.GetProperty("id").GetString() == "external::adyen.com");
-        Assert.Equal(400, adyen.GetProperty("pinned").GetProperty("x").GetDouble());
-        Assert.Contains(
-            map.GetProperty("groups").EnumerateArray(),
+        Assert.Equal("critical", back.GetProperty("edges")[0].GetProperty("criticality").GetString());
+
+        // Observed only (ADR 0078): the declared dependency and the block only it names are on the topology maps, not
+        // here; the system stays, for grouping by system, without its criticality.
+        Assert.Empty(map.GetProperty("edges").EnumerateArray());
+        Assert.DoesNotContain(
+            map.GetProperty("nodes").EnumerateArray(),
+            node => node.GetProperty("id").GetString() == "external::adyen.com");
+        var shop = Assert.Single(
+            map.GetProperty("groups").EnumerateArray().ToList(),
             group => group.GetProperty("kind").GetString() == "system");
+        Assert.Equal(JsonValueKind.Null, shop.GetProperty("criticality").ValueKind);
     }
 
     [Fact]
@@ -289,7 +290,7 @@ public class TopologyEndpointTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task SaveCatalog_BlockWithASize_IsKept_AndTheMapDrawsItAtThatSize()
+    public async Task SaveCatalog_BlockWithASize_IsKept_ButTheMapDrawsItAtItsOwnSize()
     {
         await using var factory = await VeyraApiFactory.CreateAsync(postgres);
         using var admin = await factory.CreateAdminClientAsync();
@@ -319,14 +320,14 @@ public class TopologyEndpointTests(PostgresFixture postgres)
         var back = await admin.GetFromJsonAsync<JsonElement>("/api/v1/topology/catalog");
         var map = await admin.GetFromJsonAsync<JsonElement>("/api/v1/topology?environment=production");
 
-        // A block made larger, so its long name shows, keeps its size for everyone (VEY-169).
+        // The size stays in the catalog, but the observed map draws every block at its own size (ADR 0078).
         Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
         var size = back.GetProperty("nodes")[0].GetProperty("size");
         Assert.Equal((220d, 80d), (size.GetProperty("width").GetDouble(), size.GetProperty("height").GetDouble()));
         var orders = map.GetProperty("nodes")
             .EnumerateArray()
             .Single(node => node.GetProperty("id").GetString() == "service:production:orders-api");
-        Assert.Equal(220d, orders.GetProperty("size").GetProperty("width").GetDouble());
+        Assert.True(orders.TryGetProperty("size", out var drawn) is false || drawn.ValueKind == JsonValueKind.Null);
     }
 
     [Fact]

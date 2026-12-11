@@ -53,6 +53,7 @@ export const tileNames: Record<OverviewTileId, string> = {
   collectors: "Collector health",
   topology: "Dependency map",
   dataFlow: "Data flow",
+  topologyMap: "Topology",
   logGroups: "Log groups",
 };
 

@@ -88,6 +88,10 @@ Do not re-open these without a new ADR (see section 7).
 | Map and city arrangement | One arrangement per grouping: group boxes and block places, moved and resized in both | `docs/adr/0073` |
 | Map layouts | Fixed, fixed with new blocks, or open; quiet blocks fade for 7 days; what is new is marked | `docs/adr/0074` |
 | Expanded map | The expanded map fills the window; its zoom holds while it is edited | `docs/adr/0075` |
+| Updating agents | An update line on the machine keeps the key; previous version back on failure; advice when outdated | `docs/adr/0076` |
+| Agent cost | Agents send their own CPU and memory to their card; in memory by key, never stored as a service | `docs/adr/0077` |
+| Topology maps | The dependency map observed only; topology maps designed, linked live, grown from it | `docs/adr/0078` |
+| Topology map access | Topology maps an access area of their own; the City draws one; systems, hidden, same as on Settings | `docs/adr/0079` |
 | Monitoring scope | Targets, supported versions, and retention | `docs/architecture/monitoring-scope.md` |
 | Tech stack | Libraries and tools beyond the ADRs | `docs/architecture/tech-stack.md` |
 

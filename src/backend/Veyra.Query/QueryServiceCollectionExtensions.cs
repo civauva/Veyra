@@ -48,6 +48,7 @@ using Veyra.Query.Streams;
 using Veyra.Query.Things;
 using Veyra.Query.Topology;
 using Veyra.Query.Topology.Catalog;
+using Veyra.Query.Topology.Maps;
 using Veyra.Query.Waits;
 
 namespace Veyra.Query;
@@ -181,6 +182,13 @@ public static class QueryServiceCollectionExtensions
             provider.GetRequiredService<TimeProvider>(),
             provider.GetService<IUptimeHealth>()));
         services.AddSingleton<CityLotStore>();
+        services.AddSingleton<TopologyMapStore>();
+        services.AddTransient(provider => new TopologyMapsController(
+            provider.GetRequiredService<TopologyMapStore>(),
+            provider.GetRequiredService<TopologyReader>(),
+            provider.GetRequiredService<ICallerAccess>(),
+            provider.GetRequiredService<IAuditWriter>(),
+            provider.GetRequiredService<TimeProvider>()));
         services.AddTransient(provider => new TopologyController(
             provider.GetRequiredService<TopologyReader>(),
             provider.GetRequiredService<TopologyCatalogStore>(),

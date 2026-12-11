@@ -1,6 +1,7 @@
 using Veyra.Alerting.Issues;
 using Veyra.Core.Alerts;
 using Veyra.Core.Jobs;
+using Veyra.Core.Metrics.Health;
 
 namespace Veyra.Alerting.Digest;
 
@@ -21,4 +22,11 @@ internal sealed record DigestFacts(
     DigestUsage? Usage,
     NewAndRegressedIssues? Issues = null,
     DigestSpeed? Speed = null,
-    DigestInfrastructure? Infrastructure = null);
+    DigestInfrastructure? Infrastructure = null)
+{
+    /// <summary>
+    /// The SQL Agent jobs that ran late in the week, for the Jobs part; <see langword="null"/> when it is switched
+    /// off or the database servers cannot be read (VEY-123).
+    /// </summary>
+    public IReadOnlyList<LateAgentJob>? LateJobs { get; init; }
+}

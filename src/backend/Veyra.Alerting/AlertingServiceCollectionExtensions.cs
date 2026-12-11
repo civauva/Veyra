@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using Npgsql;
 using Veyra.Alerting.Advice;
 using Veyra.Alerting.AgentLoss;
+using Veyra.Alerting.AgentOutdated;
 using Veyra.Alerting.Alerts;
 using Veyra.Alerting.Api;
 using Veyra.Alerting.Assistant;
@@ -114,6 +115,7 @@ public static class AlertingServiceCollectionExtensions
         services.AddSingleton<ErrorRateEvaluator>();
         services.AddSingleton<MetricRuleEvaluator>();
         services.AddSingleton<AgentLossEvaluator>();
+        services.AddSingleton<AgentOutdatedEvaluator>();
         services.AddSingleton<UptimeEvaluator>();
         services.AddSingleton<NPlusOneFindingStore>();
         services.AddSingleton<NPlusOneEvaluator>();

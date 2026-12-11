@@ -1298,6 +1298,25 @@ export async function answerApi(
         board.fallback = (request.postDataJSON() as { tiles: OverviewTile[] }).tiles;
 
         return route.fulfill({ json: overviewLayout(board.own ?? board.fallback, board.own ? "own" : "default") });
+      case "/api/v1/topology/maps":
+      case "/api/v1/topology/maps/production":
+      case "/api/v1/topology/maps/payments":
+      case "/api/v1/topology/maps/production/add":
+      case "/api/v1/topology/maps/payments/add": {
+        // The topology maps (ADR 0078): the approved page's "Production platform", kept for the test's page as it saves
+        // them, with the version check of the server.
+        const { answerTopologyMaps } = await import("../src/topomaps/testTopologyMaps");
+        const answer = answerTopologyMaps(
+          page,
+          request.method(),
+          url.pathname,
+          request.postData() ? request.postDataJSON() : null,
+        );
+
+        return answer.json === undefined
+          ? route.fulfill({ status: answer.status })
+          : route.fulfill({ status: answer.status, json: answer.json });
+      }
       case "/api/v1/topology": {
         // The shop of the approved map (VEY-125) with the catalog as saved; a focus answers the block's two hops each
         // way, as the server does.
@@ -1345,8 +1364,33 @@ export async function answerApi(
                 status: "timeout",
                 message: "Execution Timeout Expired",
               },
+              {
+                // A .NET exception's full type and a long statement, which the panel wraps rather than cuts (VEY-227).
+                start: "2026-11-30T09:41:00Z",
+                traceId: "5c0a4688c4b84e6c9a1f0d0c2b6e7a11",
+                spanId: "11f067aa0ba902b8",
+                durationMs: 30_012,
+                failed: true,
+                name: "SELECT [g].[Id], [g].[SiteId], [g].[ReadAt], [g].[Value] FROM [GeneratorReadings] AS [g] WHERE [g].[SiteId] = @__siteId_0 ORDER BY [g].[ReadAt] DESC",
+                route: "GET api/v1/GeneratorReadings/{siteId}",
+                status: "Microsoft.Data.SqlClient.SqlException",
+                message:
+                  "Execution Timeout Expired. The timeout period elapsed prior to completion of the operation or the server is not responding.",
+              },
             ],
-            slowest: [],
+            slowest: [
+              {
+                start: "2026-11-30T09:44:00Z",
+                traceId: "6d1b5799d5c95f7dab2f1e1d3c7f8b22",
+                spanId: "22f067aa0ba902b9",
+                durationMs: 17_900,
+                failed: false,
+                name: "SELECT [g].[Id], [g].[SiteId], [g].[ReadAt], [g].[Value] FROM [GeneratorReadings] AS [g] WHERE [g].[SiteId] = @__siteId_0",
+                route: "GET api/v1/GeneratorReadings/{siteId}",
+                status: null,
+                message: null,
+              },
+            ],
           },
         });
       }

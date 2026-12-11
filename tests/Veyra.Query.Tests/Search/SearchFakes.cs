@@ -148,4 +148,26 @@ internal sealed class FakeMetricHealth : IMetricHealth
         DateTimeOffset periodEnd,
         CancellationToken cancellationToken) =>
         throw new NotSupportedException();
+
+    public Task<IReadOnlyList<DatabaseWaits>> ListTopWaitsAsync(
+        DateTimeOffset periodStart,
+        DateTimeOffset periodEnd,
+        int perServer,
+        CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+
+    public Task<IReadOnlyList<LateAgentJob>> ListLateJobsAsync(
+        DateTimeOffset periodStart,
+        DateTimeOffset periodEnd,
+        CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+
+    public Task<SlowRoute?> ReadSlowestRouteAsync(
+        string service,
+        string? environment,
+        DateTimeOffset periodStart,
+        DateTimeOffset periodEnd,
+        long leastRequests,
+        CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
 }

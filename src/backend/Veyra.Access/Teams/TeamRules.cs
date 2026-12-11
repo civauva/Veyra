@@ -22,8 +22,8 @@ internal static class TeamRules
 
     /// <summary>
     /// The areas where only Admins change anything, so a team opens them to View at most: nobody may widen their own
-    /// access through people, settings, or integrations. The topology catalog is edited by Admins only (ADR 0046), and the
-    /// data flow has nothing to change.
+    /// access through people, settings, or integrations. The dependency map's catalog is edited by Admins only (ADR 0046),
+    /// and the data flow has nothing to change. Topology maps are not here: teams design their own (ADR 0078).
     /// </summary>
     public static IReadOnlySet<AccessArea> ViewOnlyAreas { get; } = new HashSet<AccessArea>
     {

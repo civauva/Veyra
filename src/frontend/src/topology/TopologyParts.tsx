@@ -1,4 +1,4 @@
-import type { KeyboardEvent, PointerEvent, ReactNode } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 
 import type { AlertSeverity, TopologyEdge, TopologyNode } from "../api/types";
 import { criticalityWord, fitName, levelClass, nodeSentence, textWidth, type FigureTone } from "./topologyFormat";
@@ -276,8 +276,6 @@ export interface MarkerIds {
   runsOn: string;
   /** A dependency declared by hand. */
   declared: string;
-  /** The line drawn while connecting two blocks in edit mode. */
-  pending: string;
 }
 
 /**
@@ -296,7 +294,6 @@ export function markerIds(prefix: string): MarkerIds {
     reads: `${safe}-reads`,
     runsOn: `${safe}-runs-on`,
     declared: `${safe}-declared`,
-    pending: `${safe}-pending`,
   };
 }
 
@@ -314,7 +311,6 @@ export function Markers({ ids }: { ids: MarkerIds }) {
     [ids.reads, "reads"],
     [ids.runsOn, "runs-on"],
     [ids.declared, "declared"],
-    [ids.pending, "pending"],
   ];
 
   return (
@@ -374,16 +370,14 @@ export interface EdgeLineProps {
   /** Whether it is the selected edge. */
   selected?: boolean;
   /**
-   * Selects it: a wide band along the line takes the pointer. In edit mode a declared edge is reached by the keyboard
-   * too; in view mode the keyboard reaches the line by its pill (VEY-214). Without it the edge is a picture only.
+   * Selects it: a wide band along the line takes the pointer, and the keyboard reaches the line by its pill (VEY-214).
+   * Without it the edge is a picture only.
    */
   onSelect?: (id: string) => void;
   /**
    * Whether the keyboard reaches the line itself; by default a declared one does. Off where its pill is the button.
    */
   keyboard?: boolean;
-  /** Whether it is the dependency the open dialog would add, drawn as the line being connected. */
-  fresh?: boolean;
   /** Whether it is on the way of the first alert, drawn in red (ADR 0052). */
   onPath?: boolean;
 }
@@ -392,7 +386,7 @@ export interface EdgeLineProps {
  * One edge's line with its arrowhead and its sentence under the pointer: red when failing, amber when degraded,
  * dashed for an agent's read, faint and dashed for running on a host, and dashed blue when declared by hand.
  *
- * @param props - The edge, the arrowheads, its sentence, and in edit mode how to select it.
+ * @param props - The edge, the arrowheads, its sentence, and how to select it.
  * @returns The line.
  */
 export function EdgeLine({
@@ -403,26 +397,23 @@ export function EdgeLine({
   selected = false,
   onSelect,
   keyboard: reached,
-  fresh = false,
   onPath = false,
 }: EdgeLineProps) {
-  const tone = fresh ? "pending" : edgeTone(placed.edge);
+  const tone = edgeTone(placed.edge);
   const select = onSelect ? () => onSelect(placed.edge.id) : undefined;
   const keyboard = select !== undefined && (reached ?? placed.edge.source === "declared");
   const marker =
-    tone === "pending"
-      ? markers.pending
-      : tone === "declared"
-        ? markers.declared
-        : tone === "failing"
-          ? markers.failing
-          : tone === "degraded"
-            ? markers.degraded
-            : tone === "reads"
-              ? markers.reads
-              : tone === "runs-on"
-                ? markers.runsOn
-                : markers.ok;
+    tone === "declared"
+      ? markers.declared
+      : tone === "failing"
+        ? markers.failing
+        : tone === "degraded"
+          ? markers.degraded
+          : tone === "reads"
+            ? markers.reads
+            : tone === "runs-on"
+              ? markers.runsOn
+              : markers.ok;
 
   const line = (
     <path
@@ -542,16 +533,10 @@ export interface FrameBoxProps {
   frame: PlacedFrame;
   /** Selects the frame's group, from its heading by pointer or keyboard; without it the heading is only words. */
   onSelect?: (frame: PlacedFrame) => void;
-  /** The pointer went down on its heading, in edit mode, where a drag moves the whole group (VEY-211). */
-  onHeadDown?: (frame: PlacedFrame, event: PointerEvent<SVGGElement>) => void;
   /** Whether its group is the one selected. */
   selected?: boolean;
   /** Its group's health in words, such as "1 on fire · 2 glowing" (ADR 0052), and whether any burns; null when calm. */
   health?: { words: string; critical: boolean } | null;
-  /** The pointer went down on its corner, in edit mode, where a drag resizes the group (VEY-224). */
-  onResizeDown?: (frame: PlacedFrame, event: PointerEvent<SVGRectElement>) => void;
-  /** A double click on its heading, in edit mode, which renames the group (VEY-224). */
-  onRename?: (frame: PlacedFrame) => void;
 }
 
 /** How the frame of each kind of group is named to a screen reader. */
@@ -570,19 +555,10 @@ const frameKinds: Record<PlacedFrame["kind"], string> = {
  * @param props - The frame and what its heading does.
  * @returns The frame.
  */
-export function FrameBox({
-  frame,
-  onSelect,
-  onHeadDown,
-  selected = false,
-  health = null,
-  onResizeDown,
-  onRename,
-}: FrameBoxProps) {
+export function FrameBox({ frame, onSelect, selected = false, health = null }: FrameBoxProps) {
   const system = frame.systemId;
   const group = groupIdOf(frame);
-  // In edit mode every frame can be selected, moved, and resized, even the blocks in no group (VEY-224).
-  const select = (group !== null || onHeadDown) && onSelect ? () => onSelect(frame) : undefined;
+  const select = group !== null && onSelect ? () => onSelect(frame) : undefined;
   const kind = frameKinds[frame.kind];
   const critical = criticalityWord(frame.criticality);
   const healthWords = health ? ` · ${health.words}` : "";
@@ -615,16 +591,13 @@ export function FrameBox({
       <rect x={frame.x} y={frame.y} width={frame.width} height={frame.height} rx={10} />
       {select ? (
         <g
-          className={`topo-frame-head${onHeadDown ? " movable" : ""}`}
+          className="topo-frame-head"
           role="button"
           tabIndex={0}
-          data-group={onHeadDown ? frame.group : undefined}
-          aria-label={`${frame.label}, ${kind}${onHeadDown ? ". Arrow keys move it, Alt and arrow keys resize it" : ""}`}
+          aria-label={`${frame.label}, ${kind}`}
           aria-pressed={selected}
           onClick={select}
-          onDoubleClick={onRename ? () => onRename(frame) : undefined}
           onKeyDown={(event) => onActivate(event, select)}
-          onPointerDown={onHeadDown ? (event) => onHeadDown(frame, event) : undefined}
         >
           <rect
             className="topo-frame-hit"
@@ -638,20 +611,6 @@ export function FrameBox({
         </g>
       ) : (
         heading
-      )}
-      {onResizeDown && (
-        <rect
-          className="topo-frame-resize"
-          x={frame.x + frame.width - 14}
-          y={frame.y + frame.height - 14}
-          width={12}
-          height={12}
-          rx={3}
-          aria-hidden="true"
-          onPointerDown={(event) => onResizeDown(frame, event)}
-        >
-          <title>Drag to resize {frame.label}</title>
-        </rect>
       )}
     </g>
   );
@@ -699,19 +658,8 @@ export interface NodeCardProps {
   found?: boolean;
   /** Whether it is drawn faint, as when Find found other blocks. */
   dim?: boolean;
-  /**
-   * Selects it, by pointer or keyboard; without it the card is a picture only. `add` is true when Shift was held,
-   * which adds it to the selection in edit mode.
-   */
-  onSelect?: (id: string, add: boolean) => void;
-  /** Starts dragging it, in edit mode. */
-  onDragStart?: (id: string, event: PointerEvent<SVGGElement>) => void;
-  /** Whether it is being dragged. */
-  dragging?: boolean;
-  /** Starts resizing it from its corner, in edit mode while it is selected (VEY-169); without it there is no corner. */
-  onResizeStart?: (id: string, event: PointerEvent<SVGRectElement>) => void;
-  /** Whether it is the new block the open dialog would add, which no edge named before. */
-  fresh?: boolean;
+  /** Selects it, by pointer or keyboard; without it the card is a picture only. */
+  onSelect?: (id: string) => void;
   /** Whether it is new on the map (ADR 0074): outlined in the accent and marked New. */
   isNew?: boolean;
   /** The number of its worst open alert, as Needs you and the bell count them (ADR 0052), or null. */
@@ -742,10 +690,6 @@ export function NodeCard({
   found = false,
   dim = false,
   onSelect,
-  onDragStart,
-  dragging = false,
-  onResizeStart,
-  fresh = false,
   isNew = false,
   number = null,
   onOpen,
@@ -758,17 +702,15 @@ export function NodeCard({
     "topo-node",
     tint ?? "",
     node.declared ? "declared" : "",
-    fresh ? "fresh" : "",
     node.quiet ? "quiet" : "",
     isNew ? "new" : "",
     selected ? "selected" : "",
     found ? "found" : "",
     dim ? "dim" : "",
-    dragging ? "dragging" : "",
   ]
     .filter(Boolean)
     .join(" ");
-  const select = onSelect ? (event: { shiftKey: boolean }) => onSelect(node.id, event.shiftKey) : undefined;
+  const select = onSelect ? () => onSelect(node.id) : undefined;
   // The blast radius's mark wins over the block's criticality: it says more while a block is selected.
   const critical = criticalityWord(node.criticality);
   const shownBadge: CardBadge | null =
@@ -779,7 +721,7 @@ export function NodeCard({
         ? { text: critical, tone: node.criticality === "critical" ? "alert" : "low" }
         : null);
   const badgeWidth = shownBadge ? Math.round(textWidth(shownBadge.text, 10.5) + 16) : 0;
-  const kind = fresh ? "Declared · new" : node.declared ? "Declared" : node.label;
+  const kind = node.declared ? "Declared" : node.label;
 
   return (
     <g
@@ -792,7 +734,6 @@ export function NodeCard({
       onClick={select}
       onKeyDown={select ? (event) => onActivate(event, select) : undefined}
       onDoubleClick={onOpen ? () => onOpen(node.id) : undefined}
-      onPointerDown={onDragStart ? (event) => onDragStart(node.id, event) : undefined}
     >
       <title>{nodeSentence(node)}</title>
       <rect className="topo-ring" x={x - 4} y={y - 4} width={width + 8} height={height + 8} rx={11} />
@@ -822,23 +763,6 @@ export function NodeCard({
           </text>
         </g>
       )}
-      {onResizeStart && (
-        // The corner a pointer drags to resize the card; the keyboard resizes it with Alt and the arrows.
-        <rect
-          className="topo-resize"
-          data-resize={node.id}
-          x={x + width - 7}
-          y={y + height - 7}
-          width={14}
-          height={14}
-          rx={3}
-          aria-hidden="true"
-          onPointerDown={(event) => {
-            event.stopPropagation();
-            onResizeStart(node.id, event);
-          }}
-        />
-      )}
       {onOpen && selected && (
         <g
           className="topo-open-chip"
@@ -864,23 +788,5 @@ export function NodeCard({
         </g>
       )}
     </g>
-  );
-}
-
-/**
- * The mark in the expanded map's header while the topology is being edited (VEY-125 part 2), as the approved mockup
- * draws it: the "Editing" chip and who may edit and what Save does.
- *
- * @returns The chip and its line.
- */
-export function EditingNote() {
-  return (
-    <p className="topo-editing" role="status">
-      <span className="topo-editing-chip">
-        <TopologyIcon name="edit" size={12} />
-        Editing
-      </span>
-      <span className="topo-editing-note">Only Admins can edit · Save applies it for everyone</span>
-    </p>
   );
 }

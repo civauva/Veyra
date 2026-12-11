@@ -11,7 +11,6 @@ import { ScreenBar } from "../ui/ScreenBar";
 import { useZoom } from "../ui/useZoom";
 import { DataFlowTools, DataFlowView } from "../dataflow/DataFlowView";
 import { TopologyMap } from "../topology/TopologyMap";
-import { EditingNote } from "../topology/TopologyParts";
 import {
   addTile,
   moveTile,
@@ -116,13 +115,12 @@ interface ExpandedProps {
 }
 
 /**
- * A tile grown over the whole Overview (ADR 0046): the dependency map with its controls, side panel, and the Admins'
- * edit mode, or the data flow with its legend and Veyra's background work. Close, Escape, or the browser's Back return
+ * A tile grown over the whole Overview (ADR 0046): the dependency map with its controls and side panel, observed only
+ * (ADR 0078), or the data flow with its legend and Veyra's background work. Close, Escape, or the browser's Back return
  * to the board in the same range. Escape closes it from the page or the header; inside the map and the flow it stays
- * theirs, and edit mode keeps the view open.
+ * theirs.
  */
 function Expanded({ tile, onClose }: ExpandedProps) {
-  const [editing, setEditing] = useState(false);
   const [params] = useSearchParams();
   // The board in the same range, which the trail's Overview links to, as Close goes back to it (VEY-169).
   const board = useMemo(() => {
@@ -146,7 +144,6 @@ function Expanded({ tile, onClose }: ExpandedProps) {
       if (
         event.key === "Escape" &&
         !event.defaultPrevented &&
-        !editing &&
         (target === null || target === document.body || target.closest(".ov-head") !== null)
       ) {
         onClose();
@@ -156,19 +153,11 @@ function Expanded({ tile, onClose }: ExpandedProps) {
     document.addEventListener("keydown", onKey);
 
     return () => document.removeEventListener("keydown", onKey);
-  }, [editing, onClose]);
+  }, [onClose]);
 
   return (
     <main className="ov ov-expanded" data-view="advanced">
-      <ScreenBar
-        trail={[
-          // While the map is edited, leaving through the trail would lose the changes, as Close would.
-          { label: "Overview", to: editing ? undefined : board },
-          { label: name },
-          ...(map && editing ? [{ label: "Edit" }] : []),
-        ]}
-        view
-      />
+      <ScreenBar trail={[{ label: "Overview", to: board }, { label: name }]} view />
       <header className="ov-head">
         <div>
           <h1>{name}</h1>
@@ -178,13 +167,12 @@ function Expanded({ tile, onClose }: ExpandedProps) {
               : "How telemetry moves through Veyra itself."}
           </p>
         </div>
-        {map && editing && <EditingNote />}
         {!map && <DataFlowTools paused={paused} onPausedChange={setPaused} zoom={flowZoom} />}
-        <button type="button" className="button ov-close" disabled={editing} onClick={onClose}>
+        <button type="button" className="button ov-close" onClick={onClose}>
           Close
         </button>
       </header>
-      {map ? <TopologyMap onEditingChange={setEditing} /> : <DataFlowView paused={paused} zoom={flowZoom} />}
+      {map ? <TopologyMap /> : <DataFlowView paused={paused} zoom={flowZoom} />}
     </main>
   );
 }

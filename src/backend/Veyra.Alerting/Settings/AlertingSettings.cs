@@ -34,6 +34,7 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
         [AlertRules.ContainerRestarts] = "Container restarts",
         [AlertRules.ContainerMemory] = "Container memory",
         [AlertRules.AgentLoss] = "Agent losing telemetry",
+        [AlertRules.AgentOutdated] = "Agent outdated",
         [AlertRules.UptimeDown] = "Uptime check down",
         [AlertRules.CertificateExpiry] = "Certificate expiry",
         [AlertRules.NPlusOne] = "N+1 queries",
@@ -97,6 +98,7 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
         ["DatabaseConnections"] = "The connections rule",
         ["DatabaseWraparound"] = "The wraparound rule",
         ["AgentLoss"] = "The agent telemetry rule",
+        ["AgentOutdated"] = "The outdated-agent rule",
         ["UptimeDown"] = "The uptime rule",
         ["CertificateExpiry"] = "The certificate rule",
         ["NPlusOne"] = "The N+1 rule",
@@ -469,6 +471,11 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
                 "Agent losing telemetry",
                 "Whether the rule runs that warns when a Veyra agent refuses or drops telemetry, so you need not read "
                 + "the agent's own log."),
+            Switch(
+                "AgentOutdated",
+                "Agent outdated",
+                "Whether the rule runs that gives advice on an agent installed with an older Veyra, with the line that "
+                + "updates it on its machine."),
 
             Switch(
                 "UptimeDown",
@@ -727,12 +734,16 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
                 digest.TimeZone),
             DigestBlock("Alerts", "Alerts", "The alerts raised and resolved per environment, and the longest open."),
             DigestBlock("Issues", "Issues", "The issues that began or came back, and the busiest of them."),
-            DigestBlock("Speed", "Speed", "The slowest services by p95, and the N+1s that began or came back."),
+            DigestBlock(
+                "Speed",
+                "Speed",
+                "The slowest services by p95 with each one's slowest route, and the N+1s that began or came back."),
             DigestBlock(
                 "Infrastructure",
                 "Hosts and databases",
-                "The disks nearly full or filling, and the databases whose last full backup is old."),
-            DigestBlock("Jobs", "Job runs", "Each job's runs, the ones that failed first."),
+                "The disks nearly full or filling, the databases whose last full backup is old, and what each database "
+                    + "server waited on most."),
+            DigestBlock("Jobs", "Job runs", "Each job's runs, the ones that failed first, and the SQL Agent jobs that ran late."),
             DigestBlock("Usage", "Veyra itself", "How much disk the logs use, and how much telemetry arrived."),
         ];
     }

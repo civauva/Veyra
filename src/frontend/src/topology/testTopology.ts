@@ -200,7 +200,7 @@ export const shopSeen: Topology = {
 export const orderEventsId = "external::order-events";
 
 /**
- * The shop's catalog, as the approved edit mode draws it: the Shop system (critical) and Billing (normal),
+ * The shop's catalog as stored, with what was drawn by hand before topology maps (ADR 0079): the Shop system (critical) and Billing (normal),
  * orders-api, orders-db, and payments-api critical, billing-worker low, and orders-api writing to a queue telemetry
  * cannot see.
  */

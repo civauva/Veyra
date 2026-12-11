@@ -35,7 +35,7 @@ export interface TopologyState {
   data: Topology | null;
   /** Why the latest read failed, or null. */
   error: string | null;
-  /** Reads the map again now, as after a save in edit mode. */
+  /** Reads the map again now, as after hiding a block. */
   reload: () => void;
 }
 

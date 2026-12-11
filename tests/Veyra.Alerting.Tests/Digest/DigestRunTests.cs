@@ -87,6 +87,10 @@ public class DigestRunTests(PostgresFixture postgres)
                     []),
             ],
         };
+        health.SlowRoutes["orders-api"] = new SlowRoute("GET", "/orders/{id}", 2.4, 3_200);
+        var sql01 = TelemetryBlock.Database("microsoft.sql_server", "sql-01");
+        health.Waits = [new DatabaseWaits(sql01, "production", 600, [new WaitTotal("LCK_M_X", "Waiting for a lock", 600)])];
+        health.LateJobs = [new LateAgentJob(sql01, "production", "Nightly ETL")];
         var findings = new NPlusOneFindingStore(database);
         await findings.RecordAsync(
             "production",
@@ -126,6 +130,12 @@ public class DigestRunTests(PostgresFixture postgres)
         Assert.Equal("web-01", Assert.Single(facts.Infrastructure!.Disks).Host);
         var backup = Assert.Single(facts.Infrastructure.Backups);
         Assert.Equal(("sql-01", "orders"), (backup.Server, backup.Database));
+
+        // Each slow service's slowest route with enough requests, among all its routes, over the week.
+        Assert.Equal(new DigestRoute("GET", "/orders/{id}", 2_400, 3_200), orders.SlowestRoute);
+        Assert.Equal([("orders-api", "production", week.From, week.To, DigestBuilder.LeastRequests)], health.RouteReads);
+        Assert.Equal(sql01, Assert.Single(facts.Infrastructure.Waits).Server);
+        Assert.Equal("Nightly ETL", Assert.Single(facts.LateJobs!).Job);
     }
 
     [Fact]

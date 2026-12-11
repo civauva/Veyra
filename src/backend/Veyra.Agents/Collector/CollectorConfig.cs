@@ -4,6 +4,7 @@ using Veyra.Agents.Integrations;
 using Veyra.Agents.PostgresServers;
 using Veyra.Agents.Probes;
 using Veyra.Agents.SqlServers;
+using Veyra.Core.Telemetry;
 using YamlDotNet.Core;
 using YamlDotNet.RepresentationModel;
 
@@ -112,7 +113,7 @@ internal static partial class CollectorConfig
         probes ??= [];
 
         var root = servers.Count == 0 && host is null && postgres.Count == 0 && probes.Count == 0 && services is null
-            ? Idle()
+            ? Idle(connection)
             : ForServers(connection, servers, host, postgres, probes, services);
 
         var writer = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
@@ -302,23 +303,127 @@ internal static partial class CollectorConfig
             { "receivers", receivers },
             { "processors", processors },
             { "exporters", exporters },
-            { "service", Service(pipelines) },
+            { "service", Service(pipelines, connection) },
         };
     }
 
     /// <summary>
-    /// The <c>service</c> section: the pipelines, and the agent's own logs at Warn and worse (VEY-94). The agent sends
-    /// its own logs to Veyra (ADR 0019); its Info lines, such as "Memory usage after GC.", are nothing for people to act
-    /// on, while its warnings and errors tell when it loses telemetry or cannot read what it watches.
+    /// The <c>service</c> section: the pipelines, the agent's own logs at Warn and worse (VEY-94), and its own CPU and
+    /// memory (VEY-135). The agent sends its own logs to Veyra (ADR 0019); its Info lines, such as "Memory usage after
+    /// GC.", are nothing for people to act on, while its warnings and errors tell when it loses telemetry or cannot read
+    /// what it watches.
     /// </summary>
     /// <param name="pipelines">The pipelines.</param>
+    /// <param name="connection">Veyra's address and the agent's key, for its own CPU and memory.</param>
     /// <returns>The section.</returns>
-    private static YamlMappingNode Service(YamlMappingNode pipelines) =>
+    private static YamlMappingNode Service(YamlMappingNode pipelines, AgentConnection connection) =>
         new()
         {
-            { "telemetry", new YamlMappingNode { { "logs", new YamlMappingNode { { "level", "warn" } } } } },
+            {
+                "telemetry",
+                new YamlMappingNode
+                {
+                    { "logs", new YamlMappingNode { { "level", "warn" } } },
+                    { "metrics", OwnMetrics(connection) },
+
+                    // Marks the agent's own telemetry, so Veyra takes its CPU and memory to its card (ADR 0077). Quoted:
+                    // the Collector refuses a bare true, which YAML reads as a boolean, as a resource value.
+                    {
+                        "resource",
+                        new YamlMappingNode
+                        {
+                            {
+                                new YamlScalarNode(AgentTelemetry.AgentMarker),
+                                new YamlScalarNode("true") { Style = ScalarStyle.DoubleQuoted }
+                            },
+                        }
+                    },
+                }
+            },
             { "pipelines", pipelines },
         };
+
+    /// <summary>
+    /// The agent's own CPU and memory, sent to Veyra once a minute so its card says what it costs on its machine
+    /// (VEY-135, ADR 0077). The Collector measures every pipeline too; views keep only its process's CPU time and
+    /// resident memory, two series an agent, and views are allowed only at the detailed level.
+    /// </summary>
+    /// <param name="connection">Veyra's address and the agent's key.</param>
+    /// <returns>The <c>metrics</c> part of the Collector's own telemetry.</returns>
+    private static YamlMappingNode OwnMetrics(AgentConnection connection)
+    {
+        static YamlMappingNode Keep(string name) => new()
+        {
+            { "selector", new YamlMappingNode { { "instrument_name", name } } },
+            { "stream", new YamlMappingNode() },
+        };
+
+        // Under the path Veyra is served at, as the pipelines' exporters are: behind a proxy under a path, the host's
+        // root is another site, which must never get the agent's key.
+        var endpoint = connection.VeyraUrl.GetLeftPart(UriPartial.Authority)
+            + connection.VeyraUrl.AbsolutePath.TrimEnd('/')
+            + "/v1/metrics";
+
+        return new YamlMappingNode
+        {
+            { "level", "detailed" },
+            {
+                "views",
+                new YamlSequenceNode(
+                    Keep(AgentTelemetry.OwnCpuMetric),
+                    Keep(AgentTelemetry.OwnMemoryMetric),
+                    new YamlMappingNode
+                    {
+                        { "selector", new YamlMappingNode { { "instrument_name", "*" } } },
+                        {
+                            "stream",
+                            new YamlMappingNode
+                            {
+                                { "aggregation", new YamlMappingNode { { "drop", new YamlMappingNode() } } },
+                            }
+                        },
+                    })
+            },
+            {
+                "readers",
+                new YamlSequenceNode(
+                    new YamlMappingNode
+                    {
+                        {
+                            "periodic",
+                            new YamlMappingNode
+                            {
+                                { "interval", "60000" },
+                                {
+                                    "exporter",
+                                    new YamlMappingNode
+                                    {
+                                        {
+                                            "otlp",
+                                            new YamlMappingNode
+                                            {
+                                                { "protocol", "http/protobuf" },
+                                                { "endpoint", endpoint },
+                                                {
+                                                    // A list of names and values: the Collector refuses a map here.
+                                                    "headers",
+                                                    new YamlSequenceNode(
+                                                        new YamlMappingNode
+                                                        {
+                                                            { "name", "Authorization" },
+                                                            { "value", $"Bearer {connection.Key}" },
+                                                        })
+                                                },
+                                            }
+                                        },
+                                    }
+                                },
+                            }
+                        },
+                    })
+            },
+        };
+    }
 
     // One PostgreSQL server's reads from integrations/postgres (VEY-33): each receiver, processor that names the
     // server, and pipeline named after the server's ID, as a SQL Server's are. Its other processors and its exporter
@@ -503,7 +608,7 @@ internal static partial class CollectorConfig
 
     // A Collector needs at least one pipeline. With no server to read, a pipeline that does nothing keeps the agent
     // running and connected, ready for the first server.
-    private static YamlMappingNode Idle() =>
+    private static YamlMappingNode Idle(AgentConnection connection) =>
         new()
         {
             { "receivers", new YamlMappingNode { { "nop", new YamlMappingNode() } } },
@@ -521,7 +626,8 @@ internal static partial class CollectorConfig
                                 { "exporters", new YamlSequenceNode(new YamlScalarNode("nop")) },
                             }
                         },
-                    })
+                    },
+                    connection)
             },
         };
 

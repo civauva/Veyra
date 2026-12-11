@@ -1,12 +1,15 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Google.Protobuf;
 using Microsoft.Extensions.DependencyInjection;
 using OpAmp.Proto.V1;
 using Veyra.Agents.Agents;
+using Veyra.Core.Metrics;
 using Veyra.Core.Traces;
 using Veyra.Testing;
 
@@ -175,12 +178,52 @@ public sealed class AgentsEndpointTests(PostgresFixture postgres) : IDisposable
         var listed = Assert.Single((await admin.GetFromJsonAsync<JsonElement[]>("/api/v1/agents"))!);
         Assert.Equal("Online", listed.GetProperty("state").GetString());
         Assert.Equal("0.140.1", listed.GetProperty("version").GetString());
-        // The agent says a newer version than Veyra pins, so its card says so with both (VEY-127).
+        // The agent reports a patch of the release Veyra pins, which counts as the same release (VEY-127, ADR 0076).
         Assert.Equal("0.140.0", listed.GetProperty("expectedVersion").GetString());
-        Assert.Equal("Newer", listed.GetProperty("versionState").GetString());
+        Assert.Equal("Current", listed.GetProperty("versionState").GetString());
         Assert.Equal(1, listed.GetProperty("servers").GetInt32());
         var server = Assert.Single((await admin.GetFromJsonAsync<JsonElement[]>("/api/v1/sql-servers"))!);
         Assert.Equal("WaitingForData", server.GetProperty("state").GetString());
+    }
+
+    [Fact]
+    public async Task List_AgentSentItsOwnCpuAndMemory_ShowsThemAndStoresNoSeries()
+    {
+        // What the agent costs on its machine (VEY-135, ADR 0077): on its card, never as a service of its own.
+        await using var factory = await CreateAsync();
+        using var admin = await factory.CreateAdminClientAsync();
+        var (id, key) = await InstallAgentAsync(factory, admin, "Windows Server 2022 Datacenter");
+        using var agent = factory.CreateHttpsClient();
+        agent.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", key);
+        var now = DateTimeOffset.UtcNow;
+
+        foreach (var (at, cpu) in new[] { (now.AddSeconds(-60), 40.0), (now, 46.0) })
+        {
+            var nanos = ((at - DateTimeOffset.UnixEpoch).Ticks * 100).ToString(CultureInfo.InvariantCulture);
+            var json = $$$"""
+                {"resourceMetrics":[{"resource":{"attributes":[
+                   {"key":"service.name","value":{"stringValue":"otelcol-contrib"}},
+                   {"key":"host.name","value":{"stringValue":"web-01"}},
+                   {"key":"veyra.agent","value":{"stringValue":"true"}}]},
+                 "scopeMetrics":[{"metrics":[
+                   {"name":"otelcol_process_cpu_seconds","unit":"s","sum":{"aggregationTemporality":2,"isMonotonic":true,
+                     "dataPoints":[{"timeUnixNano":"{{{nanos}}}","asDouble":{{{cpu.ToString(CultureInfo.InvariantCulture)}}}}]}},
+                   {"name":"otelcol_process_memory_rss","unit":"By","gauge":{
+                     "dataPoints":[{"timeUnixNano":"{{{nanos}}}","asInt":"125829120"}]}}]}]}]}
+                """;
+            using var content = new StringContent(json, Encoding.UTF8, "application/json");
+            using var sent = await agent.PostAsync(new Uri("/v1/metrics", UriKind.Relative), content);
+            sent.EnsureSuccessStatusCode();
+        }
+
+        var listed = (await admin.GetFromJsonAsync<JsonElement[]>("/api/v1/agents"))!
+            .Single(one => one.GetProperty("id").GetString() == id);
+        Assert.Equal(0.1, listed.GetProperty("cpuCores").GetDouble(), 6);
+        Assert.Equal(125_829_120, listed.GetProperty("memoryBytes").GetInt64());
+        var series = await factory.Services.GetRequiredService<IMetricSearch>().FindSeriesAsync(
+            new MetricSeriesQuery(now.AddHours(-1), ServiceName: "otelcol-contrib"),
+            CancellationToken.None);
+        Assert.Empty(series);
     }
 
     [Fact]

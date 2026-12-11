@@ -17,6 +17,11 @@ import type {
   Topology,
   TopologyFlow,
   TopologyCatalog,
+  TopologyMapAdded,
+  TopologyMapAddition,
+  TopologyMapDocument,
+  TopologyMapSummary,
+  TopologyMapView,
   Tuning,
   WebVitals,
   SingleSignOnOffer,
@@ -1004,15 +1009,44 @@ export const api = {
     ),
 
   /**
-   * Replaces the hand-made part of the topology with this one, for everyone; Admins only (ADR 0046). The catalog
+   * Replaces the dependency map's settings with this one, for everyone; Admins only (ADR 0046). The catalog
    * carries the version it was read at. A refused save throws an {@link ApiError} with the problem's title, such as
    * two systems sharing a name, or 409 when someone saved the catalog since.
    *
-   * @param catalog - The whole catalog, as edit mode or Settings → Topology left it.
+   * @param catalog - The whole catalog, as Settings → Topology or Hide on the map left it.
    * @returns The catalog as saved.
    */
   saveTopologyCatalog: (catalog: TopologyCatalog) =>
     request<TopologyCatalog>("/api/v1/topology/catalog", { method: "PUT", body: catalog }),
+  /**
+   * The topology maps (ADR 0078), by name; the first read makes the catalog kept on the dependency map into the
+   * first map.
+   */
+  topologyMaps: (signal?: AbortSignal) => request<TopologyMapSummary[]>("/api/v1/topology/maps", { signal }),
+  /**
+   * A topology map with how it stands over a range: linked blocks' health and figures, calls on its lines, and the
+   * dependencies seen that it does not draw.
+   *
+   * @param id - The map's ID.
+   * @param params - The range and environment, as the shell's time carries them.
+   */
+  topologyMap: (id: string, params: URLSearchParams, signal?: AbortSignal) =>
+    request<TopologyMapView>(`/api/v1/topology/maps/${encodeURIComponent(id)}?${params.toString()}`, { signal }),
+  /** Makes an empty topology map; needs Edit on the Topology maps area. */
+  createTopologyMap: (name: string) =>
+    request<TopologyMapDocument>("/api/v1/topology/maps", { method: "POST", body: { name } }),
+  /** Saves a topology map whole, from the version read; 409 when it changed since. */
+  saveTopologyMap: (map: TopologyMapDocument) =>
+    request<TopologyMapDocument>(`/api/v1/topology/maps/${encodeURIComponent(map.id)}`, { method: "PUT", body: map }),
+  /** Adds blocks and lines selected on the dependency map to a topology map, linked to them. */
+  addToTopologyMap: (id: string, addition: TopologyMapAddition) =>
+    request<TopologyMapAdded>(`/api/v1/topology/maps/${encodeURIComponent(id)}/add`, {
+      method: "POST",
+      body: addition,
+    }),
+  /** Deletes a topology map. */
+  deleteTopologyMap: (id: string) =>
+    request<undefined>(`/api/v1/topology/maps/${encodeURIComponent(id)}`, { method: "DELETE" }),
 
   /**
    * How telemetry moves through Veyra itself (VEY-125 part 3): senders, the receiver and its queues, the stores, what

@@ -55,6 +55,11 @@ export const teamAssistant: AssistantEntry<null> = {
     terms: [
       { term: "Scope", meaning: "The environments and blocks members see; anything outside never leaves the server." },
       { term: "Area", meaning: "A part of Veyra, such as Logs or Settings, opened with None, View, or Edit." },
+      {
+        term: "Dependency map and Topology maps",
+        meaning:
+          "Two areas: the dependency map Veyra draws from telemetry, View at most; and the topology maps people draw, where Edit lets the team draw and arrange them, in the City too.",
+      },
     ],
     guide,
   },

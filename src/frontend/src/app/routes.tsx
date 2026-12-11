@@ -8,6 +8,9 @@ import type { NavIconName } from "../ui/NavIcon";
 /** Every destination in the app, by a name that does not change when its path or title does. */
 export type RouteId =
   | "home"
+  | "dependencies"
+  | "topology"
+  | "topology-map"
   | "logs"
   | "traces"
   | "trace"
@@ -82,6 +85,43 @@ export interface AppRoute {
  */
 export const routes: AppRoute[] = [
   { id: "home", path: "/", title: "Home", icon: "home", place: "menu", area: "overview" },
+  // The observed dependency map and the topology maps people keep, each with its own page (ADR 0078).
+  {
+    id: "dependencies",
+    path: "/dependencies",
+    title: "Dependency map",
+    icon: "metrics",
+    place: "menu",
+    area: "topology",
+    screen: lazyScreen(
+      () => import("../dependencies/DependencyMapScreen"),
+      (module) => module.DependencyMapScreen,
+    ),
+  },
+  {
+    id: "topology",
+    path: "/topology",
+    title: "Topology",
+    icon: "metrics",
+    place: "menu",
+    area: "topology-maps",
+    screen: lazyScreen(
+      () => import("../topomaps/TopologyMapsScreen"),
+      (module) => module.TopologyMapsScreen,
+    ),
+  },
+  {
+    id: "topology-map",
+    path: "/topology/:map",
+    title: "Topology map",
+    icon: "metrics",
+    place: "detail",
+    area: "topology-maps",
+    screen: lazyScreen(
+      () => import("../topomaps/TopologyMapScreen"),
+      (module) => module.TopologyMapScreen,
+    ),
+  },
   {
     id: "logs",
     path: "/explore/logs",

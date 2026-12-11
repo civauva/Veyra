@@ -80,15 +80,17 @@ describe("TeamScreen", () => {
     const areas = await screen.findByRole("region", { name: /^Areas/ });
     const groups = within(areas).getAllByRole("radiogroup");
 
-    expect(groups).toHaveLength(15);
+    expect(groups).toHaveLength(16);
     expect(within(areas).getByRole("radiogroup", { name: "Databases" })).toHaveTextContent("NoneViewEdit");
+    // Teams design their own topology maps (ADR 0078); the observed dependency map stays for Admins to change.
+    expect(within(areas).getByRole("radiogroup", { name: "Topology maps" })).toHaveTextContent("NoneViewEdit");
     expect(
       within(within(areas).getByRole("radiogroup", { name: "Alerts & incidents" })).getByRole("radio", {
         name: "Edit",
       }),
     ).toBeChecked();
 
-    for (const name of ["Topology", "Data flow", "Integrations", "Settings", "Users", "Audit trail"]) {
+    for (const name of ["Dependency map", "Data flow", "Integrations", "Settings", "Users", "Audit trail"]) {
       const group = within(areas).getByRole("radiogroup", { name });
 
       expect(within(group).queryByRole("radio", { name: "Edit" })).not.toBeInTheDocument();
@@ -96,7 +98,7 @@ describe("TeamScreen", () => {
     }
 
     expect(within(areas).getAllByText("only Admins change this")).toHaveLength(6);
-    expect(areas).toHaveTextContent("10 of 15 · 1 can edit");
+    expect(areas).toHaveTextContent("11 of 16 · 1 can edit");
   });
 
   it("TeamScreen_ChangingAnArea_ShowsTheUnsavedBarAndSavesTheTeam", async () => {

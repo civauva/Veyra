@@ -42,8 +42,24 @@ export const settingsAssistant: AssistantEntry<null> = {
     terms: [
       { term: "System", meaning: "What is set where Veyra is installed, in deploy/.env; it needs a restart." },
       {
-        term: "Map and city",
-        meaning: "The Topology section arranges both: move blocks and groups, resize and rename groups, then Save.",
+        term: "Topology",
+        meaning:
+          "The dependency map's settings: systems for Group by system and teams' scope, hidden blocks, and blocks that are the same as another. What is drawn by hand is on the topology maps.",
+      },
+      {
+        term: "Outdated agent",
+        meaning:
+          "An agent installed with an older Veyra. Its card on Agents gives the line that updates it on its machine, keeping its key and settings.",
+      },
+      {
+        term: "Weekly digest",
+        meaning:
+          "An email once a week: alerts, new issues, the slowest services and routes, N+1s, failed and late jobs, disks, old backups, what database servers waited on, and Veyra's own use. Each part has a switch under Notifications and email.",
+      },
+      {
+        term: "Agent usage",
+        meaning:
+          "What an agent's Collector uses on its machine over its last minute: CPU as a share of one core, and memory. The agent measures and sends it itself.",
       },
       { term: "Review", meaning: "What a change does, shown before it is saved." },
     ],

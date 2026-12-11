@@ -33,8 +33,14 @@ public enum AccessArea
     /// <summary>Issues: errors grouped as they arrive.</summary>
     Issues,
 
-    /// <summary>The topology map and its catalog.</summary>
+    /// <summary>
+    /// The dependency map: what telemetry shows calling what, observed only, with the catalog's systems on Settings
+    /// (ADR 0078). Its name stays <c>topology</c> so teams and links keep it.
+    /// </summary>
     Topology,
+
+    /// <summary>Topology maps: the maps people design, linked to the dependency map's blocks (ADR 0078).</summary>
+    TopologyMaps,
 
     /// <summary>The data flow into Veyra.</summary>
     DataFlow,

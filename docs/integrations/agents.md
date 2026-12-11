@@ -67,20 +67,48 @@ revoked. Files downloaded before are used again when they still match.
 
 Each Veyra release names the version of the Collector and the supervisor it installs and tests. The programs already
 on a machine stay at the version they were installed with, so after a release raises it, an agent's card on
-**Settings → Agents** says **Outdated** with both versions, for example "version 0.139.0, Veyra expects 0.140.0".
-To update it, press **New code** on its card and run the install line on its machine again: it installs the
-expected version in place, its settings and database servers stay, and it gets a new key.
+**Settings → Agents** says **Outdated** with both versions, for example "version 0.139.0, Veyra expects 0.140.0", and
+the **Advice** list holds advice on its host, **Agent outdated**, which is never sent as a message (ADR 0061). A
+release counts by its first two numbers, so 0.140.1 is the same release as 0.140.0.
+
+To update it, run the update line its card gives on its machine, as an administrator. It needs no code:
+
+```powershell
+irm https://veyra.example.com/v1/agents/install.ps1 | iex; Update-VeyraAgent
+```
+
+```bash
+curl -fsSL https://veyra.example.com/v1/agents/install.sh | sudo sh -s -- --update
+```
+
+It downloads the expected version, checks it against the SHA-256 values in Veyra's code, and runs the new Collector
+once before anything changes. It keeps the programs that ran beside the new ones as `*.previous` and restarts the
+agent. Its start-up file, its key, its settings, and its database servers stay. If the agent or its Collector does not
+keep running for 20 seconds, the previous programs come back, the agent starts again, and the line says so. On an Azure VM, **Run command** in the portal (`RunPowerShellScript` or
+`RunShellScript`), or `az vm run-command invoke`, runs the line without signing in to the machine. The advice closes
+once the agent reports the expected version.
 
 An agent **newer** than Veyra expects says so too; this happens after Veyra was rolled back to an earlier release, and
-installing it again the same way brings it back to the version Veyra tests.
+the same update line brings it back to the version Veyra tests.
+
+The update cannot be started from Veyra's screen: the OpAMP supervisor does not yet accept the packages OpAMP can offer
+(ADR 0076).
 
 The built-in agent's version moves with Veyra's containers, so it should never be outdated. If its card says so,
 deploy Veyra again so its agent container is rebuilt with it.
 
+### What an agent costs
+
+Every agent sends its Collector's own CPU time and memory to Veyra once a minute, with its own key, and its card says
+what it uses: for example "Uses 10% of one CPU core and 120 MB of memory". CPU is a share of one core, as a process's
+own counter on the machine counts it, so on a 2-core machine 10% of one core is 5% of the machine. The figures are kept
+in memory and never stored as a service; they show within two minutes of the agent connecting, or of Veyra restarting
+(ADR 0077).
+
 ### Change or remove an agent
 
-- **New code** on an agent that never connected, went offline, or runs another version than Veyra expects, installs
-  it again, on the same machine or another.
+- **New code** on an agent that never connected or went offline installs it again, on the same machine or another, with
+  a new key.
 - **Remove** revokes the agent's key, so it can no longer connect or send. An agent that still reads database servers
   cannot be removed; give them to another agent first. Then uninstall it on its machine:
 

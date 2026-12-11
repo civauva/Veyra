@@ -55,6 +55,7 @@ const notCharts: Record<string, string> = {
   "topology/TopologyMap.tsx": "the topology map's frame (ADR 0043)",
   "topology/TopologyParts.tsx": "the topology map's blocks and connections (ADR 0043)",
   "topology/DependenciesPanel.tsx": "a service's dependencies, drawn as the topology map (ADR 0043)",
+  "topomaps/TopologyMapCanvas.tsx": "a topology map's zones, blocks, and lines, as people draw them (ADR 0078)",
   "ui/ZoomCanvas.tsx": "the zoom canvas the maps are drawn on (ADR 0048)",
   // One event drawn as what took part in it, not values.
   "looks/console/explore/DeadlockGraph.tsx": "a deadlock's sessions and the tables they held and waited for (ADR 0062)",

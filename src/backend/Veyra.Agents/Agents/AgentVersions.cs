@@ -6,7 +6,11 @@ namespace Veyra.Agents.Agents;
 /// </summary>
 internal static class AgentVersions
 {
-    /// <summary>Compares the version an agent reports with the one Veyra expects, number by number.</summary>
+    /// <summary>
+    /// Compares the version an agent reports with the one Veyra expects, by release: the first two numbers. A
+    /// release's patches count as the same version, because OpenTelemetry's 0.140.0 release ships a Collector that
+    /// reports 0.140.1.
+    /// </summary>
     /// <param name="reported">What the agent's Collector reports, such as <c>0.140.0</c> or <c>v0.140.0-dev</c>.</param>
     /// <param name="expected">The version Veyra pins.</param>
     /// <returns>How it stands; <see langword="null"/> when the agent has not said, or said something not a version.</returns>
@@ -17,9 +21,31 @@ internal static class AgentVersions
             return null;
         }
 
-        var order = version.CompareTo(pinned);
+        var order = new Version(version.Major, version.Minor).CompareTo(new Version(pinned.Major, pinned.Minor));
 
         return order < 0 ? AgentVersionState.Outdated : order > 0 ? AgentVersionState.Newer : AgentVersionState.Current;
+    }
+
+    /// <summary>
+    /// Counts the releases an agent's version is behind the one Veyra expects, for the advice on an outdated agent: the
+    /// difference of the second numbers, or one either way when the first differ.
+    /// </summary>
+    /// <param name="reported">What the agent's Collector reports.</param>
+    /// <param name="expected">The version Veyra pins.</param>
+    /// <returns>
+    /// More than zero when older, zero for the same release, below zero when newer; <see langword="null"/> when the
+    /// agent has not said, or said something not a version.
+    /// </returns>
+    public static int? ReleasesBehind(string? reported, string expected)
+    {
+        if (Read(reported) is not { } version || Read(expected) is not { } pinned)
+        {
+            return null;
+        }
+
+        return version.Major == pinned.Major
+            ? pinned.Minor - version.Minor
+            : Math.Sign(pinned.Major - version.Major);
     }
 
     // The numbers of a version, without a leading "v" or what follows "-" or "+", such as a pre-release or a build.

@@ -57,6 +57,7 @@ public static class IngestionServiceCollectionExtensions
 
         // Probe answers go to the Agents module, whose registration wins over this stand-in in the same way.
         services.TryAddSingleton<IAgentProbeReports, NoAgentProbeReports>();
+        services.TryAddSingleton<IAgentUsage, NoAgentUsage>();
         services.AddSingleton<IngestionFlow>();
         services.AddSingleton<IIngestionFlow>(provider => provider.GetRequiredService<IngestionFlow>());
         services.AddSingleton<FailedKeyThrottle>();

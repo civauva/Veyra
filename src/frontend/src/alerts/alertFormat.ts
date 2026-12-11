@@ -114,6 +114,8 @@ export function headline(alert: AlertDetails): string {
         : `${alert.block.name}: job ${alert.block.part ?? ""} succeeded again`;
     case "agent-loss":
       return `The Veyra agent on ${alert.block.name} has lost nothing for 10 minutes`;
+    case "agent-outdated":
+      return `The Veyra agent on ${alert.block.name} is updated`;
     case "uptime-down":
       return `${alert.block.name} is up again after ${downFor(alert.value)} down`;
     case "certificate-expiry":
@@ -310,6 +312,11 @@ export function alertStory(alert: AlertDetails): string {
       return cleared
         ? `${soon} It cleared ${cleared}, once renewed.`
         : `${soon} It clears once the certificate is renewed.`;
+    }
+    case "agent-outdated": {
+      const behind = `The Veyra agent${where} was ${formatMeasure(alert.rule, alert.peak)} the release this Veyra installs.`;
+
+      return cleared ? `${behind} It cleared ${cleared}, once updated.` : `${behind} It clears once the agent is updated.`;
     }
     case "agent-loss": {
       const lost = `The Veyra agent${where} refused or dropped telemetry ${formatMeasure(alert.rule, alert.peak)} in ${minutes} minutes.`;

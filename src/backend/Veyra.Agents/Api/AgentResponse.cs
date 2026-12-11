@@ -58,4 +58,15 @@ public sealed record AgentResponse(
     /// says its version (VEY-127).
     /// </summary>
     public AgentVersionState? VersionState { get; init; }
+
+    /// <summary>
+    /// The CPU the agent's Collector used over its last minute, in cores: 0.1 is a tenth of one core. <see langword="null"/>
+    /// until it has sent two measurements, or when it sent none in the last five minutes (VEY-135, ADR 0077).
+    /// </summary>
+    public double? CpuCores { get; init; }
+
+    /// <summary>
+    /// The agent's Collector's resident memory, in bytes; <see langword="null"/> as <see cref="CpuCores"/> is.
+    /// </summary>
+    public long? MemoryBytes { get; init; }
 }
