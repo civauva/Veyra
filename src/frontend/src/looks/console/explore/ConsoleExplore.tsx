@@ -116,6 +116,8 @@ function ExploreScreen() {
   const shown = exploreSignals.filter(
     (each) => (each === "logs" && mayLogs) || (each === "traces" && mayTraces) || (each === "metrics" && mayMetrics),
   );
+  // The open tab puts its filters in the query's card, where they sit with the query they edit.
+  const [filterSlot, setFilterSlot] = useState<HTMLDivElement | null>(null);
   const [openCount, setOpenCount] = useState<{ for: string; count: TabCount }>({ for: "", count: "counting" });
   const timeKey = [query, params.get("range"), params.get("from"), params.get("to")].join("|");
   const tick = useRefreshTick(time, params.get("from") === null && params.get("to") === null);
@@ -197,6 +199,7 @@ function ExploreScreen() {
         terms={parse.terms}
         problem={parse.problem}
         window={window}
+        filtersRef={setFilterSlot}
       />
       {parse.problem && <QueryProblemLine problem={parse.problem} />}
 
@@ -214,7 +217,14 @@ function ExploreScreen() {
           onRemove={(refusal) => run(removeTerm(query, refusal))}
         />
       ) : signal === "logs" ? (
-        <ExploreLogs terms={parse.terms} plain={parse.plain} stage={parse.stage} run={run} onCount={tell} />
+        <ExploreLogs
+          terms={parse.terms}
+          plain={parse.plain}
+          stage={parse.stage}
+          run={run}
+          onCount={tell}
+          filterSlot={filterSlot}
+        />
       ) : signal === "traces" ? (
         <ConsoleTraces
           embedded

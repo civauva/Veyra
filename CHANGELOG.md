@@ -8,6 +8,12 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+### Changed
+
+- **Explore reads from the top down**: the filters sit under the query in its card, the levels are pills under the
+  log volume with their counts, each showing only its lines, and one card switches between the lines and their event
+  types, whose templates read as text, fold when long, and show a bar per hour that opens those lines.
+
 ## [0.6.11] - 2026-12-13
 
 The Overview opens with the answer, charts that are calm and say what they show, topology maps you can edit with

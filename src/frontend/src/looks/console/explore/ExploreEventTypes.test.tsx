@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type * as client from "../../../api/client";
 import { api, ApiError } from "../../../api/client";
-import type { LogQueryTerm } from "../../../api/types";
+import type { LogEventType, LogQueryTerm } from "../../../api/types";
 import { dayOfEventTypes } from "../../../logs/testEventTypes";
 import { expectNoDeadMarks } from "../../../ui/instruments";
 import { ExploreEventTypes, TemplateText } from "./ExploreEventTypes";
@@ -85,6 +85,52 @@ describe("ExploreEventTypes", () => {
     renderTypes();
 
     expect(await screen.findByText("Event types are counted by service.")).toBeVisible();
+  });
+
+  it("ExploreEventTypes_LongTemplate_FoldsAndShowAllOpensItWithoutLeavingTheRow", async () => {
+    const long = `Import of {Count} reports failed. ${"Processing the unhandled report from the file storage. ".repeat(4)}`;
+    const [first, ...rest] = dayOfEventTypes.items;
+    vi.mocked(api.logEventTypes).mockResolvedValue({
+      ...dayOfEventTypes,
+      items: [{ ...(first as LogEventType), template: long }, ...rest],
+    });
+    renderTypes();
+
+    await screen.findByText("Kept since", { exact: false });
+    const row = screen.getAllByRole("row")[1] as HTMLElement;
+    const template = row.querySelector(".ex-type-template");
+    expect(template).toHaveClass("folded");
+
+    await userEvent.click(within(row).getByRole("button", { name: "Show all" }));
+
+    const opened = screen.getAllByRole("row")[1] as HTMLElement;
+    expect(opened.querySelector(".ex-type-template")).not.toHaveClass("folded");
+    expect(within(opened).getByRole("button", { name: "Show less" })).toBeVisible();
+    expect(screen.getAllByRole("row")[2]?.querySelector(".ex-type-template button")).toBeNull();
+  });
+
+  it("ExploreEventTypes_Trend_IsBarsEachLeadingToTheTypesLinesInItsHour", async () => {
+    renderTypes();
+
+    await screen.findByText("Kept since", { exact: false });
+    const row = screen.getAllByRole("row")[2] as HTMLElement;
+    const trend = within(row).getByRole("application", { name: /^Lines of 5f1c2a9be03d4471 by hour/ });
+    const bars = within(trend).getAllByRole("link");
+    expect(bars).toHaveLength(24);
+
+    const href = bars[0]?.getAttribute("href") ?? "";
+    const params = new URLSearchParams(href.slice(href.indexOf("?") + 1));
+    expect(params.get("q")).toBe("type:5f1c2a9be03d4471");
+    expect(params.get("from")).toBe("2026-12-02T10:00:00Z");
+    expect(params.get("to")).toBe("2026-12-02T11:00:00.000Z");
+  });
+
+  it("ExploreEventTypes_Type_IsShortWithItsWholeIdInItsTitle", async () => {
+    renderTypes();
+
+    await screen.findByText("Kept since", { exact: false });
+    const row = screen.getAllByRole("row")[2] as HTMLElement;
+    expect(within(row).getByText("5f1c2a9b")).toHaveAttribute("title", "5f1c2a9be03d4471");
   });
 
   it("TemplateText_WithValues_MarksEachHoleWithItsValue", () => {

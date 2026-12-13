@@ -48,7 +48,7 @@ shorter range or a service, and where each property it compares stands: Veyra in
 queries ask for it on 2 days of a week, or 3 are refused in one day, and an Admin can pin one on **Settings → Logs**.
 **Narrow to the last …** runs it over the longest range that fits; Back widens it again. See
 [the query language](../api/rest.md#the-query-language) for every operator. With `OR`, `NOT`, or a comparison in the
-query, Advanced shows no chips under the lines: such a query is edited in the bar, where its shape shows.
+query, Advanced shows no chips under the bar: such a query is edited in the bar, where its shape shows.
 
 The bar colours the query as the server reads it: names, operators, values, words, and joints each in their own colour,
 and a term under `NOT` struck through. While you type a property's name, the names your logs carry are offered, most
@@ -100,11 +100,15 @@ tabs keeps the query and the range; each tab's own choices, such as a trace orde
   parent span, and the trace's records as a timeline from the first, this line marked; one the list does not hold opens
   under it. An attribute that only repeats the message, the trace, or the span is not listed again: the message names
   it, or the Trace card. A line written from a message template shows it in Advanced with
-  its values marked, and **Lines of this type** finds the others. Below the lines Advanced lists the **Event types**:
-  the templates the lines were written from, newest first or most lines first (the order is in the address), each
-  with its count and trend over the range, the ones first seen in the range marked **New**, and since when Veyra
-  keeps them; a row opens its lines, keeping the range. They are counted as lines arrive, by service, environment,
-  and level, so a query with words or properties says so instead. Then come the chips and the totals by level.
+  its values marked, and **Lines of this type** finds the others. In Advanced the chips sit under the query, in its
+  card: each shows a term the server found, to change or remove. Under the volume each level says its total of the
+  range, faint when it has none; choosing one shows only its lines. The list's card switches between **Lines** and
+  **Event types** (the choice is in the address as `list=types`): the templates the lines were written from, in the
+  normal font with their properties marked and a long one folded to two lines with **Show all**, newest first or most
+  lines first (the order is in the address), each with its count, a bar per hour of the range that opens the type's
+  lines in that hour, when it was first seen, the first 8 of its 16 digits, the ones first seen in the range marked
+  **New**, and since when Veyra keeps them; a row opens its lines, keeping the range. They are counted as lines arrive,
+  by service, environment, and level, so a query with words or properties says so instead.
   **Export** downloads every matching line. **Alert on this**, for Editors, opens a new alert rule on the query
   (ADR 0060): it previews the last day in windows and where the rule would have fired, and alerts when a window holds
   more or fewer lines. Veyra counts the rule's lines as they are written, so checking it costs no query.

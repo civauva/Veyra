@@ -37,15 +37,21 @@ export interface ExploreQueryBarProps {
   problem: QueryProblem | null;
   /** The window the query runs in, held for it, where suggestions are read. */
   window: { from: string; to: string };
+  /**
+   * Takes the place under the query where the open tab puts its filters, so they sit with the query they edit rather
+   * than below the tab's answer; left out for none.
+   */
+  filtersRef?: (element: HTMLDivElement | null) => void;
 }
 
 /**
  * Explore's one query bar (ADR 0058): the query as text the server parses for every signal (ADR 0024), the saved
  * views, which are the Log explorer's and run on any tab, and the logs' export. The time is the top bar's.
  *
- * @param props - The query, the open tab, how to run another query, its parse, and the window it runs in.
+ * @param props - The query, the open tab, how to run another query, its parse, the window it runs in, and where the
+ *   filters go.
  */
-export function ExploreQueryBar({ query, signal, run, terms, problem, window }: ExploreQueryBarProps) {
+export function ExploreQueryBar({ query, signal, run, terms, problem, window, filtersRef }: ExploreQueryBarProps) {
   const [params] = useSearchParams();
   const [mode] = useViewMode();
   const { status, time } = useShell();
@@ -70,6 +76,7 @@ export function ExploreQueryBar({ query, signal, run, terms, problem, window }: 
   return (
     <>
       <div className="ex-bar" data-assistant-part="query">
+        <div className="ex-bar-row">
         <form className="cn-query ex-query" role="search" aria-label="Query" onSubmit={submit}>
           <QueryInput
             value={text}
@@ -165,6 +172,8 @@ export function ExploreQueryBar({ query, signal, run, terms, problem, window }: 
             </Link>
           )}
         </div>
+        </div>
+        <div className="ex-filters" ref={filtersRef} />
       </div>
       {draftProblem && (
         <p id="ex-draft-problem" className="cn-query-problem" aria-live="polite">

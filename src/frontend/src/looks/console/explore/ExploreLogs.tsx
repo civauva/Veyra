@@ -1,13 +1,14 @@
-import { useEffect, useState } from "react";
-import { useLocation, useSearchParams } from "react-router";
+import { useEffect, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { Link, useLocation, useSearchParams } from "react-router";
 
-import type { LogEntry, LogQueryStage, LogQueryTerm, LogSummary } from "../../../api/types";
+import type { LogEntry, LogQueryStage, LogQueryTerm, LogSummary, Severity } from "../../../api/types";
 import { useShell } from "../../../app/shellContext";
 import { sliceHref } from "../../../time/sliceHref";
 import { logSentence, windowWords } from "../../../explore/sentences";
 import type { TabCount } from "../../../explore/useExploreCounts";
 import { formatClock, formatCount, formatTime } from "../../../logs/format";
-import { levelName } from "../../../logs/levelWords";
+import { levelName, levelWord } from "../../../logs/levelWords";
 import { bucketWindow, filtersFromUrl } from "../../../logs/logFilters";
 import { addTerm, replaceTerm, termText } from "../../../logs/queryText";
 import { narrowHref } from "../../../logs/queryRefusal";
@@ -16,9 +17,9 @@ import { useLogSearch } from "../../../logs/useLogSearch";
 import { useAssistantPage } from "../../../assistant";
 import { HelpTip } from "../../../ui/HelpTip";
 import { SensitiveText } from "../../../ui/HiddenValue";
-import type { LeadOf, TimeMoment } from "../../../ui/instruments";
+import type { Lead, LeadOf, TimeMoment } from "../../../ui/instruments";
 import { useKeptSimple, useViewMode } from "../../../ui/ViewToggle";
-import { ConsoleLogs, Volume } from "../ConsoleLogs";
+import { LogFilters, Volume } from "../ConsoleLogs";
 import { ExploreEventTypes } from "./ExploreEventTypes";
 import { ExploreGroups } from "./ExploreGroups";
 import { ExploreLine } from "./ExploreLine";
@@ -50,17 +51,20 @@ export interface ExploreLogsProps {
    * @param count - The count.
    */
   onCount(count: TabCount): void;
+  /** The place in the query's card where the filters go (VEY-238); null or left out to draw them first in the tab. */
+  filterSlot?: HTMLElement | null;
 }
 
 /**
  * Explore's Logs tab (ADR 0058). Simple says in one sentence how many lines match and how many are errors, shows the
  * volume, and lists the five newest, each opening where it stands. Advanced lists every line a page at a time in the
- * same place, each opening where it stands with everything it carries and its trace's records, and adds the chips and
- * the totals by level below. There is no inspector beside the list.
+ * same place, each opening where it stands with everything it carries and its trace's records; puts the chips in the
+ * query's card; and switches the list between the lines and their event types (VEY-238). The volume's legend is the
+ * levels, each opening its own. There is no inspector beside the list.
  *
- * @param props - The terms, how to run another query, and where the count goes.
+ * @param props - The terms, how to run another query, where the count goes, and where the filters go.
  */
-export function ExploreLogs({ terms, plain, stage = null, run, onCount }: ExploreLogsProps) {
+export function ExploreLogs({ terms, plain, stage = null, run, onCount, filterSlot = null }: ExploreLogsProps) {
   const [mode] = useViewMode();
   const [params, setParams] = useSearchParams();
   const { pathname } = useLocation();
@@ -103,6 +107,27 @@ export function ExploreLogs({ terms, plain, stage = null, run, onCount }: Explor
       : null;
   };
 
+  /** Where a level of the volume's legend leads: the query with that level in the place of the one it names. */
+  const level = (severity: Severity): Lead => {
+    const existing = terms.find((one) => one.field === "level");
+    const term = termText("level", levelWord[severity]);
+    const next = new URLSearchParams(params);
+    next.set("q", existing ? replaceTerm(filters.query, existing, term) : addTerm(filters.query, term));
+    next.delete("around");
+
+    return { href: `${pathname}?${next.toString()}`, says: `Click to show only ${levelName[severity].toLowerCase()} lines` };
+  };
+
+  // Advanced switches one card between the lines and the templates they were written from (ADR 0060 section 6).
+  const listed = !simple && !stage && !search.refusal;
+  const showTypes = listed && params.get("list") === "types";
+  const switcher = listed ? <ListSwitch types={showTypes} total={summary?.total ?? null} /> : undefined;
+  const chips = !simple && !search.refusal && (
+    <div className="as-part-frame" data-assistant-part="filters">
+      <LogFilters search={search} filters={filters} terms={terms} plain={plain} run={run} />
+    </div>
+  );
+
   function around(entry: LogEntry) {
     setParams(
       (current) => {
@@ -129,6 +154,9 @@ export function ExploreLogs({ terms, plain, stage = null, run, onCount }: Explor
 
   return (
     <section className="ex-logs" aria-label="Logs">
+      {/* The filters sit with the query they edit, in its card; drawn first here only when there is no card. */}
+      {chips && (filterSlot ? createPortal(chips, filterSlot) : chips)}
+
       {/* Simple says one thing: with a count, the groups' sentence is it, unless the lines themselves were refused. */}
       {!(stage && simple && !failed) && (
         <p className="ex-sentence" aria-live="polite">
@@ -162,13 +190,16 @@ export function ExploreLogs({ terms, plain, stage = null, run, onCount }: Explor
       {/* A refused query read nothing: no volume, no lines, and no totals stand for it. */}
       {!stage && !search.refusal && (
         <div className="as-part-frame" data-assistant-part="volume">
-          <Volume summary={search.summary} slice={slice} />
+          <Volume summary={search.summary} slice={slice} level={level} />
         </div>
       )}
 
       {/* Simple is short: with a count, the groups are its list, and each opens its lines. */}
-      {!search.refusal && !(stage && simple) && (
+      {showTypes && <ExploreEventTypes terms={terms} switcher={switcher} />}
+
+      {!search.refusal && !(stage && simple) && !showTypes && (
         <Lines
+          switcher={switcher}
           items={simple ? search.items.slice(0, shortList) : search.items}
           total={summary?.total ?? null}
           loading={search.loading}
@@ -187,14 +218,6 @@ export function ExploreLogs({ terms, plain, stage = null, run, onCount }: Explor
         />
       )}
 
-      {/* The message templates the lines were written from: Advanced, as Seq's event types (ADR 0060 section 6). */}
-      {!simple && !stage && !search.refusal && <ExploreEventTypes terms={terms} />}
-
-      {!simple && !search.refusal && (
-        <div className="as-part-frame" data-assistant-part="filters">
-          <ConsoleLogs search={search} filters={filters} terms={terms} plain={plain} run={run} />
-        </div>
-      )}
     </section>
   );
 }
@@ -223,6 +246,8 @@ interface LinesProps {
   onSearch(query: string): void;
   /** Narrows the query to a trace's records. */
   onTrace(traceId: string): void;
+  /** The switch to the event types, in the card's head in Advanced; left out for the plain heading. */
+  switcher?: ReactNode;
 }
 
 /**
@@ -230,7 +255,7 @@ interface LinesProps {
  * stands; in Advanced with everything it carries and its trace's records.
  */
 function Lines(props: LinesProps) {
-  const { items, total, loading, terms, simple, window, note, paging, onAround, onSearch, onTrace } = props;
+  const { items, total, loading, terms, simple, window, note, paging, onAround, onSearch, onTrace, switcher } = props;
   const [, setMode] = useViewMode();
   const kept = useKeptSimple();
   const [openId, setOpenId] = useState<number | null>(null);
@@ -250,7 +275,10 @@ function Lines(props: LinesProps) {
   return (
     <section className="cn-card ex-lines" aria-labelledby="ex-lines" data-assistant-part="lines">
       <header>
-        <h2 id="ex-lines">Lines</h2>
+        <h2 id="ex-lines" className={switcher ? "visually-hidden" : undefined}>
+          Lines
+        </h2>
+        {switcher}
         <HelpTip label="Lines">
           The newest lines the query matches. Open one to read it where it stands: what it says, what matters about it,
           its request, its service, and the lines around it. In Advanced every line is listed a page at a time, and an
@@ -372,5 +400,48 @@ function Lines(props: LinesProps) {
             </footer>
           )}
     </section>
+  );
+}
+
+/** Props for {@link ListSwitch}. */
+interface ListSwitchProps {
+  /** Whether the event types are the open list. */
+  types: boolean;
+  /** How many lines match, beside their name; null while counting. */
+  total: number | null;
+}
+
+/**
+ * Switches Advanced's one list card between the lines and the event types they were written from (VEY-238). The
+ * choice is in the address as `list=types`, so Back returns to it.
+ *
+ * @param props - Which list is open, and how many lines match.
+ */
+function ListSwitch({ types, total }: ListSwitchProps) {
+  const [params] = useSearchParams();
+  const { pathname } = useLocation();
+  const to = (list: string | null) => {
+    const next = new URLSearchParams(params);
+
+    if (list === null) {
+      next.delete("list");
+    } else {
+      next.set("list", list);
+    }
+
+    next.delete("typesAll");
+
+    return `${pathname}?${next.toString()}`;
+  };
+
+  return (
+    <nav className="ex-switch" aria-label="List">
+      <Link to={to(null)} aria-current={types ? undefined : "true"}>
+        Lines{total !== null && <small>{formatCount(total)}</small>}
+      </Link>
+      <Link to={to("types")} aria-current={types ? "true" : undefined}>
+        Event types
+      </Link>
+    </nav>
   );
 }

@@ -328,6 +328,57 @@
   font-variant-numeric: tabular-nums;
 }
 
+.chart-legend .quiet {
+  opacity: 0.5;
+}
+
+/* A legend whose entries are choices (VEY-238): pills with their counts, each opening its series. */
+.chart-legend.pills {
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.chart-legend.pills li {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 12.5px;
+}
+
+.chart-legend.pills li:has(.ins-legend-lead) {
+  padding: 0;
+}
+
+.chart-legend.pills .ins-legend-lead {
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+  padding: 0 11px;
+  border-radius: 8px;
+}
+
+.chart-legend.pills li:has(.ins-legend-lead:hover, .ins-legend-lead:focus-visible) {
+  border-color: var(--accent);
+}
+
+.chart-legend.pills .ins-legend-lead:hover,
+.chart-legend.pills .ins-legend-lead:focus-visible {
+  text-decoration: none;
+}
+
+.chart-legend.pills i {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+}
+
+.chart-legend.pills b {
+  margin-left: 4px;
+}
+
 .ins-legend-lead {
   border-radius: 4px;
   color: inherit;

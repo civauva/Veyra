@@ -28,11 +28,12 @@ test.describe("Console Log explorer (VEY-74)", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Explore" })).toBeVisible();
     await expect(page.getByRole("combobox", { name: "Query" })).toBeVisible();
 
-    for (const region of ["Log volume", "Lines", "By level"]) {
+    for (const region of ["Log volume", "Lines"]) {
       await expect(page.getByRole("region", { name: region, exact: true })).toBeVisible();
     }
 
-    const filters = page.getByRole("group", { name: "Filters" });
+    // The filters sit in the query's card, with the query they edit (VEY-238).
+    const filters = page.locator(".ex-bar").getByRole("group", { name: "Filters" });
     for (const chip of ["Level", "Service", "Environment", "Host", "Trace"]) {
       await expect(filters.getByRole("button", { name: new RegExp(`^${chip}:`) })).toBeVisible();
     }
@@ -45,7 +46,7 @@ test.describe("Console Log explorer (VEY-74)", () => {
     await expect(line).toContainText("System.TimeoutException");
     await expect(line.getByRole("region", { name: "Trace" })).toBeVisible();
     await expect(page.getByRole("region", { name: "Lines" })).toContainText("web-02");
-    await expect(page.getByRole("region", { name: "By level" })).toContainText("2,610");
+    await expect(page.getByRole("region", { name: "Log volume" }).getByRole("link", { name: /^Info 2,610/ })).toBeVisible();
 
     const sideways = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     expect(sideways).toBe(false);
@@ -100,13 +101,13 @@ test.describe("Console Log explorer (VEY-74)", () => {
     await expect(page.getByRole("combobox", { name: "Query" })).toHaveAttribute("aria-invalid", "true");
   });
 
-  test("filters by a level from By level, and opens a saved view", async ({ page }) => {
+  test("filters by a level from the volume's legend, and opens a saved view", async ({ page }) => {
     await answerApi(page, { look: "console" });
     await page.goto("/explore/logs");
 
     await page
-      .getByRole("region", { name: "By level" })
-      .getByRole("button", { name: /^Warning/ })
+      .getByRole("region", { name: "Log volume" })
+      .getByRole("link", { name: /^Warning/ })
       .click();
     await expect(page).toHaveURL(/q=level%3Awarning/);
 

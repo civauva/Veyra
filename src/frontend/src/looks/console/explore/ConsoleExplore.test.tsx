@@ -334,7 +334,7 @@ describe("ConsoleExplore", () => {
     expect(await within(volume).findByRole("application", { name: /^Log volume by level/ })).toBeInTheDocument();
     const bars = within(volume).getAllByRole("link", { name: /Click to show only this slice$/ });
     expect(bars).toHaveLength(2);
-    expect(bars[0]).toHaveAccessibleName(/Info 198, Warning 0, Error and fatal 2/);
+    expect(bars[0]).toHaveAccessibleName(/Info 198, Warning 0, Error 2, Fatal 0/);
 
     const href = bars[0]?.getAttribute("href") ?? "";
     const params = new URLSearchParams(href.slice(href.indexOf("?") + 1));
@@ -347,6 +347,66 @@ describe("ConsoleExplore", () => {
 
     await userEvent.setup().click(bars[1] as HTMLElement);
     expect(screen.getByRole("status", { name: "Address" })).toHaveTextContent(`from=${encodeURIComponent(second)}`);
+  });
+
+  it("ConsoleExplore_FiltersInAdvanced_SitInTheQueryCardAboveTheTabs", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    renderAt("/explore/logs?q=service%3Apayments");
+
+    const filters = await screen.findByRole("group", { name: "Filters" });
+    const card = screen.getByRole("search", { name: "Query" }).closest(".ex-bar");
+    expect(card).not.toBeNull();
+    expect(card).toContainElement(filters);
+    expect(screen.queryByRole("region", { name: "By level" })).not.toBeInTheDocument();
+  });
+
+  it("ConsoleExplore_LogVolumeLegend_IsTheLevelsEachLeadingToItsLevelAndQuietWhenNone", async () => {
+    const hour = 3_600_000;
+    const first = new Date(Math.floor(Date.now() / hour) * hour - 2 * hour).toISOString();
+    vi.mocked(api.summarizeLogs).mockResolvedValue({
+      bucketSeconds: 3600,
+      buckets: [{ start: first, total: 12, errors: 3, levels: { Information: 9, Error: 2, Fatal: 1 } }],
+      services: [{ name: "payments", count: 12 }],
+      levels: { Information: 9, Error: 2, Fatal: 1 },
+      total: 12,
+      errors: 3,
+    });
+    renderAt("/explore/logs?q=service%3Apayments&range=24h");
+
+    const volume = await screen.findByRole("region", { name: "Log volume" });
+    const error = await within(volume).findByRole("link", { name: /^Error 2/ });
+    const params = new URLSearchParams((error.getAttribute("href") ?? "").split("?")[1]);
+    expect(params.get("q")).toBe("service:payments AND level:error");
+    expect(params.get("range")).toBe("24h");
+    expect(within(volume).getByRole("link", { name: /^Fatal 1/ })).toBeVisible();
+    expect(within(volume).getByRole("link", { name: /^Warning 0/ }).closest("li")).toHaveClass("quiet");
+    expect(error.closest("li")).not.toHaveClass("quiet");
+  });
+
+  it("ConsoleExplore_ListSwitchInAdvanced_ShowsLinesOrEventTypesInOneCard", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    renderAt("/explore/logs?range=24h");
+
+    const lines = await screen.findByRole("region", { name: "Lines" });
+    expect(screen.queryByRole("region", { name: "Event types" })).not.toBeInTheDocument();
+    const switcher = within(lines).getByRole("navigation", { name: "List" });
+    expect(within(switcher).getByRole("link", { name: /^Lines/ })).toHaveAttribute("aria-current", "true");
+
+    await userEvent.setup().click(within(switcher).getByRole("link", { name: /^Event types/ }));
+
+    const types = await screen.findByRole("region", { name: "Event types" });
+    expect(screen.getByRole("status", { name: "Address" })).toHaveTextContent("list=types");
+    expect(screen.queryByRole("region", { name: "Lines" })).not.toBeInTheDocument();
+    expect(within(types).getByRole("link", { name: /^Event types/ })).toHaveAttribute("aria-current", "true");
+    expect(within(types).getByRole("link", { name: /^Lines/ }).getAttribute("href")).not.toContain("list=");
+  });
+
+  it("ConsoleExplore_ListSwitchInSimple_IsNotThere", async () => {
+    renderAt("/explore/logs?range=24h&list=types");
+
+    expect(await screen.findByRole("region", { name: "Lines" })).toBeVisible();
+    expect(screen.queryByRole("navigation", { name: "List" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Event types" })).not.toBeInTheDocument();
   });
 
   it("ConsoleExplore_LineOpened_ShowsWhatMattersItsRequestItsServiceAndTheLinesAround", async () => {

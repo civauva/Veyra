@@ -12,21 +12,21 @@ import type { useSavedViews } from "../../logs/useSavedViews";
 import { shortCount } from "../../resources/resourceFormat";
 import { useSensitiveShown } from "../../session/useSensitiveShown";
 import { HelpTip } from "../../ui/HelpTip";
-import { TimeChart, type LeadOf, type TimeMoment, type TimeSeries } from "../../ui/instruments";
+import { TimeChart, type Lead, type LeadOf, type TimeMoment, type TimeSeries } from "../../ui/instruments";
 import { ConsoleMenu } from "./ConsoleMenu";
 import "./consoleLogs.css";
 
-/** The colours of the levels, the same in the volume chart, the By level bars, and the table. */
+/** The colours of the levels, the same in the volume chart and its legend; fatal a deeper red than error. */
 const levelColor: Partial<Record<Severity, string>> = {
   Debug: "var(--faint)",
   Information: "var(--info-fg)",
   Warning: "var(--warning-fg)",
   Error: "var(--error-fg)",
-  Fatal: "var(--error-fg)",
+  Fatal: "color-mix(in srgb, var(--error-fg) 62%, #000)",
 };
 
-/** Props for {@link ConsoleLogs}. */
-export interface ConsoleLogsProps {
+/** Props for {@link LogFilters}. */
+export interface LogFiltersProps {
   /** The lines and their counts, read once by Explore for every part of its Logs tab. */
   search: LogSearch;
   /** The filters from the address: the query, the time, and a line's surroundings. */
@@ -47,14 +47,13 @@ export interface ConsoleLogsProps {
 }
 
 /**
- * Console's Log explorer (VEY-74, reference screenshot 6), what Advanced adds below the lines of Explore's Logs tab
- * (ADR 0058): the chips, which show the terms the server found and add or remove them, and the totals by level. Explore
- * draws the query bar, the saved views, the sentence, the volume, and the lines above it, and the time is the top
- * bar's.
+ * The filters of Explore's Logs tab in Advanced (VEY-238): chips under the query, in its card, which show the terms the
+ * server found and add or remove them. A query the chips cannot show is said to be edited in the bar. The levels are
+ * picked from the volume's legend, and the time is the top bar's.
  *
  * @param props - The search, the filters, the terms, and how to run another query.
  */
-export function ConsoleLogs({ search, filters, terms, plain = true, run }: ConsoleLogsProps) {
+export function LogFilters({ search, filters, terms, plain = true, run }: LogFiltersProps) {
   const { status } = useShell();
   const sensitive = useSensitiveShown();
   const query = filters.query;
@@ -85,7 +84,6 @@ export function ConsoleLogs({ search, filters, terms, plain = true, run }: Conso
         </p>
       )}
 
-      <ByLevel summary={search.summary} onPick={(level) => setTerm("level", termText("level", levelWord[level]))} />
     </div>
   );
 }
@@ -201,7 +199,6 @@ function Chips({ terms, summary, environment, mayFilterAttributes, onSet, onAdd,
           {(close) => <AttributeForm onAdd={onAdd} close={close} />}
         </ConsoleMenu>
       )}
-      <span className="cn-chips-note">Time from the top bar · counts and order from the server</span>
     </div>
   );
 }
@@ -472,16 +469,19 @@ export interface VolumeProps {
   summary: LogSummary | null;
   /** Where a bar leads: its slice of the window, with the query kept; null for a bar that leads nowhere. */
   slice: LeadOf<TimeMoment>;
+  /** Where a level's legend entry leads: the query of that level; left out for plain entries. */
+  level?: (level: Severity) => Lead | null;
 }
 
 /**
- * The volume over the window on the shared time chart (ADR 0058), stacked by level: debug, info, warning, and error
- * with fatal on top. The legend says each level's total of the window, as the server added it up. Each bar is a link
- * to its slice, so the pointer and the keyboard open it alike, and Back widens it again.
+ * The volume over the window on the shared time chart (ADR 0058), stacked by level: debug, info, warning, error, and
+ * fatal on top. The legend is the levels (VEY-238): each says its total of the window, as the server added it up, a
+ * level with none is faint, and each opens the query of its level. Each bar is a link to its slice, so the pointer and
+ * the keyboard open it alike, and Back widens it again.
  *
- * @param props - The counts and where a bar leads.
+ * @param props - The counts, where a bar leads, and where a level leads.
  */
-export function Volume({ summary, slice }: VolumeProps) {
+export function Volume({ summary, slice, level: levelLead }: VolumeProps) {
   const buckets = summary?.buckets ?? [];
   const count = (bucket: { levels?: Partial<Record<Severity, number>> }, levels: Severity[]) =>
     levels.reduce((sum, level) => sum + (bucket.levels?.[level] ?? 0), 0);
@@ -491,35 +491,32 @@ export function Volume({ summary, slice }: VolumeProps) {
     color: string,
     value: (bucket: LogSummary["buckets"][number]) => number,
     total: number,
-  ) => ({
+    level?: Severity,
+  ): TimeSeries => ({
     name,
     color,
     points: buckets.map((bucket) => ({ at: bucket.start, value: value(bucket) })),
     latest: total,
+    quiet: level !== undefined && total === 0,
+    lead: level === undefined ? null : (levelLead?.(level) ?? null),
   });
+  const one = (level: Severity, name: string, also: Severity[] = []) =>
+    layer(
+      name,
+      levelColor[level] ?? "",
+      (b) => count(b, [level, ...also]),
+      count(summary ?? {}, [level, ...also]),
+      level,
+    );
   const series: TimeSeries[] = !summary
     ? []
     : hasLevels
       ? [
-          layer(
-            "Debug",
-            levelColor.Debug ?? "",
-            (b) => count(b, ["Trace", "Debug"]),
-            count(summary, ["Trace", "Debug"]),
-          ),
-          layer(
-            "Info",
-            levelColor.Information ?? "",
-            (b) => count(b, ["Information", "Unspecified"]),
-            count(summary, ["Information", "Unspecified"]),
-          ),
-          layer("Warning", levelColor.Warning ?? "", (b) => count(b, ["Warning"]), count(summary, ["Warning"])),
-          layer(
-            "Error and fatal",
-            levelColor.Error ?? "",
-            (b) => count(b, ["Error", "Fatal"]),
-            count(summary, ["Error", "Fatal"]),
-          ),
+          one("Debug", "Debug", ["Trace"]),
+          one("Information", "Info", ["Unspecified"]),
+          one("Warning", "Warning"),
+          one("Error", "Error"),
+          one("Fatal", "Fatal"),
         ]
       : [
           layer("Below error", "var(--info-fg)", (b) => b.total - b.errors, summary.total - summary.errors),
@@ -532,9 +529,9 @@ export function Volume({ summary, slice }: VolumeProps) {
         <h2 id="cn-logs-volume">Log volume</h2>
         <HelpTip label="Log volume">
           How many matching records arrived in each step of the top bar&apos;s range, stacked by level: debug, info,
-          warning, and error with fatal on top. The server counts them, and the legend says each level&apos;s total.
-          Point at a bar, or Tab to the chart and use the arrows, for its counts. Click a bar, or press Enter, to show
-          only that slice; Back widens it again.
+          warning, error, and fatal on top. The server counts them. Under the chart each level says its total, faint when
+          it has none; choose one to show only its lines. Point at a bar, or Tab to the chart and use the arrows, for its
+          counts. Click a bar, or press Enter, to show only that slice; Back widens it again.
         </HelpTip>
         <span className="cn-meta">
           {summary ? `${formatCount(summary.total)} events · per ${stepWords(summary.bucketSeconds)}` : "Counting…"}
@@ -550,6 +547,7 @@ export function Volume({ summary, slice }: VolumeProps) {
             height={160}
             tallest={260}
             moment={slice}
+            legend={levelLead ? "pills" : "line"}
           />
         </div>
       )}
@@ -560,41 +558,4 @@ export function Volume({ summary, slice }: VolumeProps) {
 /** The step of the volume chart in words. */
 function stepWords(seconds: number): string {
   return seconds % 3600 === 0 ? `${seconds / 3600} h` : seconds % 60 === 0 ? `${seconds / 60} min` : `${seconds} s`;
-}
-
-/** The totals of the window per level; a click filters by that level. */
-function ByLevel({ summary, onPick }: { summary: LogSummary | null; onPick(level: Severity): void }) {
-  const counts = pickableLevels.map((level) => [level, summary?.levels?.[level] ?? 0] as const);
-  const most = Math.max(1, ...counts.map(([, count]) => count));
-
-  return (
-    <section className="cn-card" aria-labelledby="cn-logs-levels">
-      <header>
-        <h2 id="cn-logs-levels">By level</h2>
-        <HelpTip label="By level">
-          How many matching records of the range each level has, counted by the server. Choose a level to show only its
-          records.
-        </HelpTip>
-        <span className="cn-meta">Choose one to filter</span>
-      </header>
-      <div className="cn-levels">
-        {counts.map(([level, count]) => (
-          <button key={level} type="button" className="cn-level-row" onClick={() => onPick(level)}>
-            <span>
-              <b>{levelName[level]}</b>
-              <span className="mono">{summary?.levels ? shortCount(count) : "—"}</span>
-            </span>
-            <span className="cn-level-bar" aria-hidden="true">
-              <i
-                style={{
-                  width: `${Math.max(count > 0 ? 0.8 : 0, (count / most) * 100)}%`,
-                  background: levelColor[level],
-                }}
-              />
-            </span>
-          </button>
-        ))}
-      </div>
-    </section>
-  );
 }

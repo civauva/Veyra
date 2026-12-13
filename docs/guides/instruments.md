@@ -108,7 +108,8 @@ A legend entry "shows only its series" (ADR 0058) by leading somewhere: give the
 screen with the series in the address, as `?program=<name>` on a host's Programs, and have the screen show that series
 on its own. When the address names a series the screen's answer does not hold, as a link kept from another range, the
 screen says so and offers a link that clears it; it never shows an empty space. A series without a lead keeps a plain
-legend entry.
+legend entry. `legend="pills"` draws the legend as pills, for a legend whose entries are choices, as the levels under
+Explore's log volume; a series with `quiet` is drawn faint there, as a level with nothing in the range.
 
 ```tsx
 series={programs.map((program) => ({

@@ -57,6 +57,8 @@ export interface TimeSeries {
    * null, the entry is plain text: the chart never hides a series itself.
    */
   lead?: Lead | null;
+  /** Its legend entry drawn faint, as a level with nothing in the window; it still opens its lead. */
+  quiet?: boolean;
 }
 
 /** One moment of a time chart, as a mark's lead receives it. */
@@ -121,6 +123,11 @@ export interface TimeChartProps {
   marksPanel?: boolean;
   /** Where a moment leads, such as the logs of that minute; left out or null, moments only show their values. */
   moment?: LeadOf<TimeMoment>;
+  /**
+   * How the legend is drawn: a line of names, or pills, for a legend whose entries are choices, as the levels of the
+   * log volume, each opening its own (VEY-238). A line when left out.
+   */
+  legend?: "line" | "pills";
   /**
    * What a moment says in words, as `Now: 10,000 records, 5.8% errors`: it names the moment's bar and heads the
    * readout. Left out, the moment's time heads the readout and a bar is named by its time and each series' value.
@@ -192,6 +199,7 @@ export function TimeChart({
   tallest,
   marksPanel = false,
   moment,
+  legend = "line",
   momentWords,
   changes = [],
   pick = null,
@@ -802,7 +810,7 @@ export function TimeChart({
           />
         )}
       </div>
-      <ul className="chart-legend">
+      <ul className={legend === "pills" ? "chart-legend pills" : "chart-legend"}>
         {series.map((one, index) => {
           const latest = latestOf(one);
           const value = latest === null ? "—" : formatOf(one)(latest);
@@ -814,7 +822,7 @@ export function TimeChart({
           );
 
           return (
-            <li key={`${one.name}-${index}`}>
+            <li key={`${one.name}-${index}`} className={one.quiet ? "quiet" : undefined}>
               {one.lead ? (
                 <Mark kind="legend" lead={one.lead} label={`${one.name} ${value}`} className="ins-legend-lead">
                   {entry}

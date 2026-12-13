@@ -1,3 +1,4 @@
+import { useState, type ReactNode } from "react";
 import { useLocation, useSearchParams } from "react-router";
 
 import type { LogEventType, LogQueryTerm } from "../../../api/types";
@@ -9,16 +10,29 @@ import { templateParts } from "../../../logs/templateParts";
 import { useLogEventTypes, type EventTypeOrder } from "../../../logs/useLogEventTypes";
 import { formatClockTime } from "../../../metrics/metricFormat";
 import { HelpTip } from "../../../ui/HelpTip";
-import { DataTable, Spark, type LeadOf, type TableColumn, type TableSort } from "../../../ui/instruments";
+import { sliceHref } from "../../../time/sliceHref";
+import {
+  CountSpark,
+  DataTable,
+  type CountStep,
+  type LeadOf,
+  type TableColumn,
+  type TableSort,
+} from "../../../ui/instruments";
 
 /** How many types the card lists at first, and after "Every type". */
 const firstCount = 20;
 const everyCount = 200;
 
+/** How long a template may be before it is folded to two lines with Show all beside it. */
+const foldLength = 160;
+
 /** Props for {@link ExploreEventTypes}. */
 export interface ExploreEventTypesProps {
   /** The query's terms as the server parsed them: with a `type:` term the lines are of one type already. */
   terms: LogQueryTerm[];
+  /** The switch back to the lines, in the card's head; left out for the plain heading. */
+  switcher?: ReactNode;
 }
 
 /**
@@ -29,7 +43,7 @@ export interface ExploreEventTypesProps {
  *
  * @param props - The query's terms.
  */
-export function ExploreEventTypes({ terms }: ExploreEventTypesProps) {
+export function ExploreEventTypes({ terms, switcher }: ExploreEventTypesProps) {
   const [params, setParams] = useSearchParams();
   const { pathname } = useLocation();
   const { status } = useShell();
@@ -39,6 +53,20 @@ export function ExploreEventTypes({ terms }: ExploreEventTypesProps) {
   const oneType = terms.some((term) => term.field === "type");
   const read = useLogEventTypes(filters, status.environment, order, every ? everyCount : firstCount, !oneType);
   const types = read.types;
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
+
+  /** Opens or folds a long template again, in its row. */
+  function toggle(type: string) {
+    setUnfolded((current) => {
+      const next = new Set(current);
+
+      if (!next.delete(type)) {
+        next.add(type);
+      }
+
+      return next;
+    });
+  }
 
   /** Changes one of the card's own parameters, keeping the rest of the view. */
   function change(name: string, value: string | null) {
@@ -62,9 +90,29 @@ export function ExploreEventTypes({ terms }: ExploreEventTypesProps) {
     const next = new URLSearchParams(params);
     next.set("q", addTerm(filters.query, termText("type", type.type)));
     next.delete("typesAll");
+    next.delete("list");
 
     return { href: `${pathname}?${next.toString()}`, says: "Click to show this type's lines" };
   };
+
+  const stepMs = (types?.bucketSeconds ?? 3600) * 1000;
+  const stepName = stepMs === 3_600_000 ? "hour" : stepMs === 86_400_000 ? "day" : "step";
+
+  /** Where a bar of a type's trend leads: the type's lines in that step, with the rest of the view kept. */
+  const stepOf =
+    (type: LogEventType): LeadOf<CountStep> =>
+    (step) => {
+      const next = new URLSearchParams(params);
+      next.set("q", addTerm(filters.query, termText("type", type.type)));
+      next.delete("typesAll");
+      next.delete("list");
+      const until = new Date(Date.parse(step.at) + stepMs).toISOString();
+
+      return {
+        href: sliceHref(pathname, { from: step.at, to: until }, next),
+        says: "Click to show this type's lines in it",
+      };
+    };
 
   const columns: TableColumn<LogEventType>[] = [
     {
@@ -72,16 +120,26 @@ export function ExploreEventTypes({ terms }: ExploreEventTypesProps) {
       title: "Template",
       main: true,
       sortable: false,
-      cell: (type) => (
-        <span className="ex-type-template">
-          {type.new && <span className="ex-type-new">New</span>}
-          {type.template === null ? (
-            <span className="cn-meta">hidden for your teams</span>
-          ) : (
-            <TemplateText template={type.template} />
-          )}
-        </span>
-      ),
+      cell: (type) => {
+        const long = (type.template?.length ?? 0) > foldLength;
+        const folded = long && !unfolded.has(type.type);
+
+        return (
+          <span className={folded ? "ex-type-template folded" : "ex-type-template"}>
+            {type.new && <span className="ex-type-new">New</span>}
+            {type.template === null ? (
+              <span className="cn-meta">hidden for your teams</span>
+            ) : (
+              <TemplateText template={type.template} />
+            )}
+            {long && (
+              <button type="button" className="link-button ex-type-fold" onClick={() => toggle(type.type)}>
+                {folded ? "Show all" : "Show less"}
+              </button>
+            )}
+          </span>
+        );
+      },
     },
     {
       key: "count",
@@ -95,29 +153,34 @@ export function ExploreEventTypes({ terms }: ExploreEventTypesProps) {
       sortable: false,
       priority: 2,
       cell: (type) => (
-        <Spark
-          title={`Lines of ${type.type} over the range`}
-          points={type.buckets.map((value, index) => ({ at: types?.bucketStarts[index], value }))}
-          format={formatCount}
-          filled
-          height={20}
-          lead={row(type)}
-          className="ex-type-trend"
-        />
+        <div className="ex-type-trend">
+          <CountSpark
+            title={`Lines of ${type.type} by ${stepName}`}
+            steps={type.buckets.map((value, index) => ({ at: types?.bucketStarts[index] ?? "", value }))}
+            stepMs={stepMs}
+            format={(value) => `${formatCount(value)} lines`}
+            step={stepOf(type)}
+            height={22}
+          />
+        </div>
       ),
     },
     {
       key: "newest",
       title: "First seen",
       priority: 2,
-      cell: (type) => <span className="mono">{formatClockTime(type.firstSeen)}</span>,
+      cell: (type) => <span className="ex-type-when">{formatClockTime(type.firstSeen)}</span>,
     },
     {
       key: "type",
       title: "Type",
       sortable: false,
       priority: 3,
-      cell: (type) => <span className="mono">{type.type}</span>,
+      cell: (type) => (
+        <span className="mono ex-type-id" title={type.type}>
+          {type.type.slice(0, 8)}
+        </span>
+      ),
     },
   ];
 
@@ -126,7 +189,10 @@ export function ExploreEventTypes({ terms }: ExploreEventTypesProps) {
   return (
     <section className="cn-card ex-types advanced-only" aria-labelledby="ex-types" data-assistant-part="event-types">
       <header>
-        <h2 id="ex-types">Event types</h2>
+        <h2 id="ex-types" className={switcher ? "visually-hidden" : undefined}>
+          Event types
+        </h2>
+        {switcher}
         <HelpTip label="Event types">
           The message templates the lines were written from, as Serilog and .NET logging send them: one type for every
           template, whatever values fill it. Types first seen in the range are marked New, so a new kind of line stands

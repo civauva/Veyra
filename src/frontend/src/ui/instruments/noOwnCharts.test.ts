@@ -75,7 +75,6 @@ const meters: Record<string, string> = {
   "alerts/AlertsScreen.tsx": "where an alert was open within the range, inside its row, which is the link",
   "dataflow/DataFlowView.tsx": "how full a queue is, a meter with its value",
   "home/large/BlocksPanel.tsx": "how full a host's disk is, inside its tile, which is the link",
-  "looks/console/ConsoleLogs.tsx": "each level's count beside its name, inside its button, which filters by the level",
   "looks/console/city/CityHome.tsx":
     "one district's blocks split into on fire, glowing, and calm, each a share of that district alone, beside its count",
   "looks/console/traces/NPlusOneCards.tsx": "a repeated statement's share of the trace's time, beside it in words",
