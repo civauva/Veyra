@@ -38,6 +38,25 @@ test.describe("Uptime checks (ADR 0049)", () => {
     });
   }
 
+  test("the Overview's tile keeps its counts clear of its header", async ({ page }) => {
+    await answerApi(page, { look: "console", view: "advanced" });
+    await page.goto("/");
+    await page.evaluate(async () => {
+      await fetch("/api/v1/overview/layout", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tiles: [{ tile: "uptime", size: "tall" }] }),
+      });
+    });
+    await page.goto("/");
+
+    const tile = page.getByRole("region", { name: "Uptime checks" });
+    await expect(tile.getByText("Down", { exact: true })).toBeVisible();
+    const header = await tile.locator("header").first().boundingBox();
+    const counts = await tile.locator(".ov-up-counts").boundingBox();
+    expect(header && counts && counts.y - (header.y + header.height)).toBeGreaterThanOrEqual(10);
+  });
+
   test("narrows the list to the down checks on the server", async ({ page }) => {
     await answerApi(page, { look: "console" });
     await page.goto("/checks");

@@ -73,6 +73,11 @@ export interface TopologyMapCanvasProps {
   onMenu?: (target: MapSelection | null, at: { x: number; y: number }) => void;
   /** Keeps a dependency seen, drawn dashed, as a line. */
   onKeepSeen?: (suggestion: TopologyMapSuggestion) => void;
+  /**
+   * Whether the map is drawn in an Overview tile (VEY-239): it is then fitted into the height the tile allows, rather
+   * than the most the Topology page allows, which is taller than most tiles.
+   */
+  inTile?: boolean;
 }
 
 /** A drag going on: a selection moving, a handle resizing, or a box being drawn. */
@@ -227,6 +232,7 @@ export function TopologyMapCanvas({
   onResize,
   onMenu,
   onKeepSeen,
+  inTile = false,
 }: TopologyMapCanvasProps) {
   const [drag, setDrag] = useState<Drag | null>(null);
   // A drag that moved is not a click on what it started on.
@@ -473,7 +479,7 @@ export function TopologyMapCanvas({
       : null;
 
   return (
-    <ZoomCanvas label="Topology map" size={size} zoom={zoom} pan={!editing} className="tm-zoom">
+    <ZoomCanvas label="Topology map" size={size} zoom={zoom} pan={!editing} className={inTile ? undefined : "tm-zoom"}>
       {(scale) => {
         scaleNow.current = scale;
         const handleSize = 10 / Math.max(scale, 0.2);

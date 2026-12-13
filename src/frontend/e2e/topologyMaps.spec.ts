@@ -263,7 +263,7 @@ test.describe("Topology maps (VEY-228)", () => {
         body: JSON.stringify({
           tiles: [
             { tile: "figures", size: "full" },
-            { tile: "topologyMap", size: "full" },
+            { tile: "topologyMap", size: "full", height: "third" },
           ],
         }),
       });
@@ -273,6 +273,11 @@ test.describe("Topology maps (VEY-228)", () => {
     const tile = page.getByRole("region", { name: "Topology" });
     await expect(tile.getByRole("button", { name: /^orders-api,/ })).toBeVisible();
     expect(await scrollsSideways(page)).toBe(false);
+
+    // A tile with a height (ADR 0050) fits the whole map into it, so the tile cuts nothing off at the bottom.
+    const tileBox = await tile.boundingBox();
+    const canvas = await tile.getByLabel("Topology map canvas").boundingBox();
+    expect(canvas && tileBox && canvas.y + canvas.height <= tileBox.y + tileBox.height).toBe(true);
 
     await tile.getByRole("button", { name: /^orders-api,/ }).click();
     await expect(page).toHaveURL(/\/topology\/production\?block=[^&]+&range=1h/);

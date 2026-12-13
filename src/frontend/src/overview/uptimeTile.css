@@ -3,7 +3,7 @@
 .ov-up {
   display: grid;
   gap: 10px;
-  padding: 0 var(--pad-panel) 10px;
+  padding: 12px var(--pad-panel) 10px;
   min-width: 0;
 }
 

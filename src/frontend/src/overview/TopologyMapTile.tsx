@@ -136,6 +136,7 @@ function MapDrawing({ id }: { id: string }) {
         onSelectBox={still}
         onMove={still}
         onResize={still}
+        inTile
       />
       <div className="ov-tm-foot">
         <ZoomTools zoom={zoom} />

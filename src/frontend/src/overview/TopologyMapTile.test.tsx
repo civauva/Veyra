@@ -55,6 +55,14 @@ describe("TopologyMapTile", () => {
     );
   });
 
+  it("TopologyMapTile_Map_KeepsToTheTilesHeightNotThePages", async () => {
+    renderTile();
+
+    const canvas = await screen.findByLabelText("Topology map canvas");
+    // The Topology page's height rule would let the map grow past a tile with a height (ADR 0050), which cuts it off.
+    expect(canvas.closest(".zc")).not.toHaveClass("tm-zoom");
+  });
+
   it("TopologyMapTile_MapChosen_IsRememberedInThisBrowser", async () => {
     const user = userEvent.setup();
     renderTile();
