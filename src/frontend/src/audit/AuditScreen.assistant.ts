@@ -33,14 +33,13 @@ export function readAudit(check: AuditCheck): PageReading {
 }
 
 /**
- * The Assistant's entry for the audit trail (ADR 0071): who did what, as applications record it, the state of its
+ * The Assistant's entry for the audit trail (ADR 0071): who did what, as services record it, the state of its
  * chain, the filters, and the records.
  */
 export const auditAssistant: AssistantEntry<AuditCheck> = {
   route: "audit",
   name: "Audit trail",
-  purpose:
-    "Who did what, as applications record it, kept a year unchanged. For Admins and the people they let read it.",
+  purpose: "Who did what, as services record it, kept a year unchanged. For Admins and the people they let read it.",
   parts: [
     {
       id: "chain",

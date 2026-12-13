@@ -13,6 +13,8 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 - **Explore reads from the top down**: the filters sit under the query in its card, the levels are pills under the
   log volume with their counts, each showing only its lines, and one card switches between the lines and their event
   types, whose templates read as text, fold when long, and show a bar per hour that opens those lines.
+- **Services are called services everywhere**: the Overview tile that lists them is now **Services**, not
+  Applications, and the Audit trail names the sender a Service. The tile keeps its place on saved boards.
 
 ### Fixed
 

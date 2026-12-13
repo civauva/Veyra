@@ -74,7 +74,7 @@ export interface OverviewBoardProps {
  * order. Six columns on a tablet and one on a phone. Rows are at least 220 pixels high and share the screen's height,
  * so the board fills a large screen as it always did; a tile with a height takes that share of the visible page
  * instead (ADR 0050). One read builds the parts of the tiles on the board; the lists
- * of applications and infrastructure read their own pages.
+ * of services and infrastructure read their own pages.
  *
  * The board is laid out out of sight until those first reads answer, then shown in one go (VEY-171), so no tile grows
  * and pushes the others while the page opens; the busy box shows meanwhile when it takes longer than a moment.
@@ -220,7 +220,7 @@ export function OverviewBoard({ tiles, alerts, tools, onExpand }: OverviewBoardP
           </OverviewPanel>
         );
       case "applications":
-        return <ApplicationsTile page={data?.applications ?? null} bodyRef={fit.services.box} />;
+        return <ServicesTile page={data?.applications ?? null} bodyRef={fit.services.box} />;
       case "infrastructure":
         return (
           <InfrastructureTile page={data?.infrastructure ?? null} meta={data?.figures?.hosts} bodyRef={fit.hosts.box} />
@@ -426,19 +426,19 @@ function FlowTile({ onExpand }: { onExpand: () => void }) {
   );
 }
 
-/** Props for {@link ApplicationsTile}. */
-interface ApplicationsTileProps {
+/** Props for {@link ServicesTile}. */
+interface ServicesTileProps {
   /** The Services list's first page from the Overview's read; null until it answers. */
   page: Overview["applications"];
   /** The table's body, measured for how many rows fit. */
   bodyRef: RefObject<HTMLDivElement | null>;
 }
 
-/** The applications, worst first, as many as fit in the tile, from the Overview's one read (VEY-173). */
-function ApplicationsTile({ page, bodyRef }: ApplicationsTileProps) {
+/** The services, worst first, as many as fit in the tile, from the Overview's one read (VEY-173). */
+function ServicesTile({ page, bodyRef }: ServicesTileProps) {
   return (
     <OverviewPanel
-      title="Applications"
+      title="Services"
       to="/services"
       settled={page !== null}
       help="Services worst first: critical, warning, silent ones, then the rest, with their requests, p95, and errors."

@@ -87,6 +87,15 @@ describe("AuditScreen", () => {
     expect(screen.queryByRole("button", { name: "Check now" })).not.toBeInTheDocument();
   });
 
+  it("calls the sender a service, as everywhere else in Veyra (ADR 0051)", async () => {
+    show();
+    await screen.findByRole("row", { name: /ana\.k/ });
+
+    expect(screen.getByRole("columnheader", { name: "Service" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Service" })).toBeInTheDocument();
+    expect(screen.queryByText(/Application/)).not.toBeInTheDocument();
+  });
+
   it("filters on the server, and exports what the filter shows", async () => {
     const user = userEvent.setup();
     show();

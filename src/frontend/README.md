@@ -78,7 +78,7 @@ has no range in its top bar, so its screens keep their buttons, which set the sa
 Console's time button keeps the range in short, as `24h`, so it stays in sight there too.
 
 The Console look's home is the Overview (`overview/`, ADR 0023): the figures with their change against the period
-before, needs attention, request activity, telemetry ingestion, the applications, infrastructure, and databases worst
+before, needs attention, request activity, telemetry ingestion, the services, infrastructure, and databases worst
 first, the job runs, the hosts' resources, and the collectors, all from one read of `GET /api/v1/overview`.
 
 In the Advanced view the Overview has a second tab, Topology (VEY-125, ADR 0043, `topology/`): every block of the

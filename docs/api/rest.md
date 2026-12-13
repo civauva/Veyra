@@ -2275,9 +2275,10 @@ applications and infrastructure tables are the first pages of those same lists, 
   `Recovery pending`, `null` where it is not sent (PostgreSQL). `late` is a SQL Server database without a full
   backup within 26 hours, tempdb aside; `connections` is the database's connections now where the engine reports them
   per database (PostgreSQL), else `null`.
-- **Applications and infrastructure.** The first page of the Services list and of the Hosts and containers list, at
-  most `services` and `hosts` rows (8 by default), exactly as `GET /api/v1/resources/services` and
-  `GET /api/v1/resources/hosts` answer it with no filter: worst first, with the header and `next` to page on there.
+- **Services and infrastructure** (`applications`, `infrastructure`). The first page of the Services list and of
+  the Hosts and containers list, at most `services` and `hosts` rows (8 by default), exactly as
+  `GET /api/v1/resources/services` and `GET /api/v1/resources/hosts` answer it with no filter: worst first, with the
+  header and `next` to page on there.
 
 ## Overview layouts: `/api/v1/overview/layout`
 

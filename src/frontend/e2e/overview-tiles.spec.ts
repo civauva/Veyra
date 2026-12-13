@@ -33,7 +33,7 @@ test.describe("Overview tiles (ADR 0046)", () => {
     test.setTimeout(120_000);
     await answerApi(page, { look: "console" });
     await page.goto("/");
-    await expect(page.getByRole("region", { name: "Applications" })).toContainText("payments-gateway");
+    await expect(page.getByRole("region", { name: "Services" })).toContainText("payments-gateway");
 
     const sizes: OverviewTileSize[] = ["small", "medium", "wide", "full", "tall", "large"];
 
@@ -48,7 +48,7 @@ test.describe("Overview tiles (ADR 0046)", () => {
         }));
         await saveBoard(page, tiles);
         await page.reload();
-        await expect(page.getByRole("region", { name: "Applications" })).toContainText("payments-gateway");
+        await expect(page.getByRole("region", { name: "Services" })).toContainText("payments-gateway");
         await expect(page.getByRole("region", { name: "SQL Server databases" })).toContainText("Backup late");
 
         expect(await spills(page), `${size} tiles, ${scheme} theme`).toEqual({ page: false, tables: [], tiles: [] });
@@ -131,7 +131,7 @@ test.describe("Overview tiles (ADR 0046)", () => {
     const asked = page.waitForRequest((request) => request.url().includes("/api/v1/overview?"));
     await page.goto("/");
 
-    await expect(page.getByRole("region", { name: "Applications" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Services" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Customize" })).toHaveCount(0);
     await expect(page.getByRole("region", { name: "Pipeline executions" })).toHaveCount(0);
     expect(new URL((await asked).url()).searchParams.get("tiles")).toBe("databases,applications,infrastructure");
@@ -141,7 +141,7 @@ test.describe("Overview tiles (ADR 0046)", () => {
     test.skip(testInfo.project.name !== "phone", "The phone's single column.");
     await answerApi(page, { look: "console" });
     await page.goto("/");
-    await expect(page.getByRole("region", { name: "Applications" })).toContainText("payments-gateway");
+    await expect(page.getByRole("region", { name: "Services" })).toContainText("payments-gateway");
 
     await expect(page.getByRole("button", { name: "Customize" })).toBeHidden();
     const lefts = await page
@@ -156,7 +156,7 @@ test.describe("Overview tiles (ADR 0046)", () => {
     test.setTimeout(120_000);
     await answerApi(page, { look: "console" });
     await page.goto("/");
-    await expect(page.getByRole("region", { name: "Applications" })).toContainText("payments-gateway");
+    await expect(page.getByRole("region", { name: "Services" })).toContainText("payments-gateway");
 
     await saveBoard(page, [
       { tile: "figures", size: "full" },
@@ -167,7 +167,7 @@ test.describe("Overview tiles (ADR 0046)", () => {
       { tile: "topology", size: "wide", height: "twoThirds" },
     ]);
     await page.reload();
-    await expect(page.getByRole("region", { name: "Applications" })).toContainText("payments-gateway");
+    await expect(page.getByRole("region", { name: "Services" })).toContainText("payments-gateway");
 
     const measured = await page.evaluate(() => {
       const screen = document.querySelector<HTMLElement>(".ov");

@@ -71,7 +71,7 @@ async function openOverview(page: Page): Promise<Shift[]> {
   await page.goto("/");
   await expect(page.locator(".ov-board")).toBeVisible();
   await expect(page.locator(".ov-board")).not.toHaveAttribute("data-waiting");
-  await expect(page.getByRole("region", { name: "Applications" })).toContainText("orders-api");
+  await expect(page.getByRole("region", { name: "Services" })).toContainText("orders-api");
   // Long enough for a part that arrives late to move the page, were it to.
   await page.waitForTimeout(1500);
 

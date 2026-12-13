@@ -29,7 +29,7 @@ namespace Veyra.Query.Overview.Api;
 /// </param>
 /// <param name="Databases">One page of the databases of every server, worst first; null when no tile asked.</param>
 /// <param name="Applications">
-/// The first page of the Services list, as the list itself answers it, for the Applications tile; null when no tile
+/// The first page of the Services list, as the list itself answers it, for the Services tile; null when no tile
 /// asked (VEY-173).
 /// </param>
 /// <param name="Infrastructure">

@@ -120,7 +120,7 @@ export const traceAssistant: AssistantEntry<Trace> = {
   ],
   read: readTrace,
   more: {
-    flow: ["Applications, over OTLP", "Veyra stores each span", "The server puts the trace together"],
+    flow: ["Services, over OTLP", "Veyra stores each span", "The server puts the trace together"],
     terms: [
       { term: "Span", meaning: "One piece of work in the request, such as answering a call or running a query." },
       {

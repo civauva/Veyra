@@ -37,7 +37,7 @@ test.describe("Overview columns", () => {
     // Just under the breakpoint of twelve columns once the scrollbar takes its room, and short enough to scroll.
     await page.setViewportSize({ width: 1110, height: 520 });
     await page.goto("/");
-    await expect(page.getByRole("region", { name: "Applications" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Services" })).toBeVisible();
 
     const loaded = await board(page);
 

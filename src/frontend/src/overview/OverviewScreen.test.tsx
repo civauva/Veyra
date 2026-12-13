@@ -95,7 +95,7 @@ describe("OverviewScreen", () => {
   it("OverviewScreen_Tables_ListEachSetWorstFirstAsTheServerOrdersIt", async () => {
     renderOverview();
 
-    const applications = await screen.findByRole("region", { name: "Applications" });
+    const applications = await screen.findByRole("region", { name: "Services" });
     expect((await within(applications).findAllByRole("row"))[1]).toHaveTextContent("payments-gateway");
     const infrastructure = screen.getByRole("region", { name: "Infrastructure" });
     expect(within(infrastructure).getAllByRole("row")[1]).toHaveTextContent(hostsList.items[0]?.name ?? "");
@@ -198,7 +198,7 @@ describe("OverviewScreen", () => {
     expect(opens("Needs attention")).toBe("/alerts");
     expect(opens("Request activity")).toBe("/explore/traces");
     expect(opens("Telemetry ingestion")).toBe("/explore/logs");
-    expect(opens("Applications")).toBe("/services");
+    expect(opens("Services")).toBe("/services");
     expect(opens("Infrastructure")).toBe("/hosts");
     expect(opens("SQL Server databases")).toBe("/databases");
     expect(opens("Pipeline executions")).toBe("/jobs");
@@ -306,15 +306,21 @@ describe("OverviewScreen", () => {
     renderOverview();
 
     await screen.findByText("1.24M");
-    for (const name of ["Services", "Availability", "Request activity", "Telemetry ingestion", "Collector health"]) {
-      expect(screen.getByRole("button", { name: `What ${name} means` })).toBeInTheDocument();
+    const figures = screen.getByRole("region", { name: "Figures" });
+    for (const name of ["Services", "Availability"]) {
+      expect(within(figures).getByRole("button", { name: `What ${name} means` })).toBeInTheDocument();
+    }
+    // The Services figure counts them; the Services tile lists them. Each explains itself (ADR 0051 names both).
+    for (const name of ["Services", "Request activity", "Telemetry ingestion", "Collector health"]) {
+      const tile = screen.getByRole("region", { name });
+      expect(within(tile).getByRole("button", { name: `What ${name} means` })).toBeInTheDocument();
     }
   });
 
   it("OverviewScreen_Simple_ShowsNoTopologyAndReadsNoMap", async () => {
     renderOverview();
 
-    expect(await screen.findByRole("region", { name: "Applications" })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Services" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Topology" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Open the map/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
@@ -402,7 +408,7 @@ describe("OverviewScreen", () => {
   it("OverviewScreen_SimpleView_KeepsNoDataFlow", async () => {
     renderOverview("/?expand=dataFlow");
 
-    expect(await screen.findByRole("region", { name: "Applications" })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Services" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Data flow" })).not.toBeInTheDocument();
     expect(api.dataFlow).not.toHaveBeenCalled();
   });
@@ -524,7 +530,7 @@ describe("OverviewScreen and teams (ADR 0047)", () => {
     renderOverview("/", sessionWith("Viewer", access));
 
     expect(await screen.findByRole("region", { name: "Figures" })).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Applications" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Services" })).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Infrastructure" })).not.toBeInTheDocument();
     expect(vi.mocked(api.overview).mock.calls.at(-1)?.[4]).not.toContain("applications");
   });
@@ -533,7 +539,7 @@ describe("OverviewScreen and teams (ADR 0047)", () => {
     localStorage.setItem("veyra.view", "advanced");
     renderOverview();
 
-    const applications = await screen.findByRole("region", { name: "Applications" });
+    const applications = await screen.findByRole("region", { name: "Services" });
     expect((await within(applications).findAllByRole("row"))[1]).toHaveTextContent("payments-gateway");
 
     // One read answers the board (ADR 0023, VEY-173): the lists are not read again, and the rows that fit are asked.
@@ -549,7 +555,7 @@ describe("OverviewScreen tiles (ADR 0046)", () => {
   it("OverviewScreen_Simple_ShowsVeyrasShortBoardAndReadsOnlyItsTiles", async () => {
     renderOverview();
 
-    expect(await screen.findByRole("region", { name: "Applications" })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Services" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Collector health" })).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Pipeline executions" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Customize" })).not.toBeInTheDocument();
@@ -624,7 +630,7 @@ describe("OverviewScreen tiles (ADR 0046)", () => {
     const { container } = renderOverview();
 
     expect(await screen.findByRole("region", { name: "Pipeline executions" })).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Applications" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Services" })).not.toBeInTheDocument();
     expect(container.querySelector('[data-tile="activity"]')).toHaveAttribute("data-size", "wide");
     expect(vi.mocked(api.overview).mock.calls.at(-1)?.[4]).toEqual(["activity", "pipelines"]);
   });
@@ -767,7 +773,7 @@ describe("OverviewScreen tiles (ADR 0046)", () => {
     for (const name of [
       "Request activity",
       "Telemetry ingestion",
-      "Applications",
+      "Services",
       "Infrastructure",
       "SQL Server databases",
       "Pipeline executions",

@@ -17,11 +17,11 @@ const fields: [keyof AuditFilters, string, string][] = [
   ["actor", "Actor", "enduser.id, such as ana.k"],
   ["action", "Action", "audit.role.* or audit.signin"],
   ["target", "Target", "contains, such as marko"],
-  ["service", "Application", "service.name, such as vpower"],
+  ["service", "Service", "service.name, such as vpower"],
 ];
 
 /**
- * The audit trail (VEY-100, ADR 0041): what applications record about who did what, kept apart from the logs for a
+ * The audit trail (VEY-100, ADR 0041): what services record about who did what, kept apart from the logs for a
  * year, unchanged, and readable only by Admins and the people they let read it. Filters apply on the server; a record
  * opens whole with its hashes and its trace; the export gives the filter's records as CSV. Every read is recorded in
  * the trail itself.
@@ -51,9 +51,9 @@ export function AuditScreen() {
           <h1>
             Audit trail
             <HelpTip label="The audit trail">
-              Records whose event.name starts with audit., which applications send about who did what. They are kept
-              apart from the logs for a year, never changed or deleted, and only Admins and the people they let read
-              them see this screen. Every list, record, and export you open here is recorded in the trail too.
+              Records whose event.name starts with audit., which services send about who did what. They are kept apart
+              from the logs for a year, never changed or deleted, and only Admins and the people they let read them see
+              this screen. Every list, record, and export you open here is recorded in the trail too.
             </HelpTip>
           </h1>
           <p className="audit-lead">Who did what, kept a year, unchanged. Reading it is recorded too.</p>
@@ -91,8 +91,8 @@ export function AuditScreen() {
         <p>Reading the audit trail…</p>
       ) : trail.records.length === 0 ? (
         <p className="audit-empty">
-          No audit record matches in this range. Applications send them as log records whose event.name starts with
-          audit.; see the guide on the audit trail.
+          No audit record matches in this range. Services send them as log records whose event.name starts with audit.;
+          see the guide on the audit trail.
         </p>
       ) : (
         <table className="audit-table" data-assistant-part="records">
@@ -103,7 +103,7 @@ export function AuditScreen() {
               <th scope="col">Action</th>
               <th scope="col">Target</th>
               <th scope="col">Outcome</th>
-              <th scope="col">Application</th>
+              <th scope="col">Service</th>
             </tr>
           </thead>
           <tbody>
@@ -158,7 +158,7 @@ function RecordRow({
         <td data-label="Outcome" className={record.outcome === "failure" ? "audit-failure" : "audit-success"}>
           {record.outcome ?? "—"}
         </td>
-        <td data-label="Application">{own ? "Veyra" : record.service}</td>
+        <td data-label="Service">{own ? "Veyra" : record.service}</td>
       </tr>
       {opened && (
         <tr className="audit-detail-row">

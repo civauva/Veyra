@@ -179,7 +179,7 @@ long it has lasted, what it means, and, in Simple, the measure and the level it 
 alert's page. Its **Next step** is the first fix step, which opens how to fix it; beside it, who is on it, or
 **Take it** for an Editor, which acknowledges the incident, and the ignore menu. Anything else open is one row,
 **+ 3 more warnings**, which opens All alerts. Then **Everything**, the board of tiles: in Simple the databases,
-applications, and infrastructure, each worst first; in Advanced Veyra's board adds the map and the checks, and
+services, and infrastructure, each worst first; in Advanced Veyra's board adds the map and the checks, and
 **Customize** arranges it. Last, **Coming up**: a disk that will be full within two weeks at its pace, a certificate
 that expires within three weeks, each opening its host or check. In Advanced, **Veyra itself** opens the data flow.
 The City look shows the same cards under its skyline.

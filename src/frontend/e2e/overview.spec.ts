@@ -19,7 +19,7 @@ test.describe("Console Overview (VEY-73)", () => {
       "Needs attention",
       "Request activity",
       "Telemetry ingestion",
-      "Applications",
+      "Services",
       "Infrastructure",
       "SQL Server databases",
       "Pipeline executions",
@@ -41,7 +41,7 @@ test.describe("Console Overview (VEY-73)", () => {
     for (const width of [testInfo.project.name === "tablet" ? 1024 : 1440, 1920]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto("/");
-      await expect(page.getByRole("region", { name: "Applications" })).toContainText("payments-gateway");
+      await expect(page.getByRole("region", { name: "Services" })).toContainText("payments-gateway");
       await expect(page.getByRole("region", { name: "SQL Server databases" })).toContainText("Backup late");
 
       const cut = await page.evaluate(() =>
@@ -82,7 +82,7 @@ test.describe("Console Overview (VEY-73)", () => {
       });
     });
     await page.reload();
-    await expect(page.getByRole("region", { name: "Applications" })).toContainText("payments-gateway");
+    await expect(page.getByRole("region", { name: "Services" })).toContainText("payments-gateway");
 
     await expect
       .poll(() =>
@@ -141,7 +141,7 @@ test.describe("Console Overview (VEY-73)", () => {
     await expect(page).toHaveURL(/\/hosts\?range=7d$/);
 
     await page.goto("/?range=7d");
-    const applications = page.getByRole("region", { name: "Applications" });
+    const applications = page.getByRole("region", { name: "Services" });
     await applications
       .getByRole("row", { name: /payments-gateway/ })
       .locator("td")
@@ -191,7 +191,7 @@ test.describe("Console Overview (VEY-73)", () => {
   test("keeps Veyra's plumbing to the Advanced view, chosen from the lens (VEY-83)", async ({ page }) => {
     await answerApi(page, { look: "console", view: "simple" });
     await page.goto("/");
-    await expect(page.getByRole("region", { name: "Applications" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Services" })).toBeVisible();
     await expect(page.getByRole("region", { name: "Collector health" })).toBeHidden();
     await expect(page.getByRole("region", { name: "Telemetry ingestion" })).toBeHidden();
 

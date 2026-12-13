@@ -111,7 +111,7 @@ export const tracesAssistant: AssistantEntry<TracesSummary> = {
   ],
   read: readTraces,
   more: {
-    flow: ["Applications, over OTLP", "Veyra stores each span", "The server counts and orders the traces"],
+    flow: ["Services, over OTLP", "Veyra stores each span", "The server counts and orders the traces"],
     terms: [
       { term: "Trace", meaning: "One request or job, from its first span to its last." },
       { term: "p95", meaning: "95 of every 100 traces took this long or less; slower ones are marked slow." },

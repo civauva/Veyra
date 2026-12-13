@@ -640,7 +640,7 @@ function Table({ heads, children }: { heads: Head[]; children: ReactNode }) {
 }
 
 /**
- * The applications, worst first.
+ * The services, worst first.
  *
  * @param props - The services.
  * @returns The table.

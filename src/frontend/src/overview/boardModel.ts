@@ -35,7 +35,7 @@ export const tileNames: Record<OverviewTileId, string> = {
   needs: "Needs attention",
   activity: "Request activity",
   ingestion: "Telemetry ingestion",
-  applications: "Applications",
+  applications: "Services",
   infrastructure: "Infrastructure",
   databases: "SQL Server databases",
   pipelines: "Pipeline executions",

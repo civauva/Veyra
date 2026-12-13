@@ -123,7 +123,7 @@ export const logsAssistant: AssistantEntry<LogSummary> = {
   ],
   read: readLogs,
   more: {
-    flow: ["Applications, over OTLP", "Veyra stores each line", "The server reads the query"],
+    flow: ["Services, over OTLP", "Veyra stores each line", "The server reads the query"],
     terms: [
       { term: "Query", meaning: 'Terms joined by AND or a space, such as service:orders level>=warning "timed out".' },
       { term: "Error", meaning: "A line at Error or Fatal. The error-rate rule warns from 1% of a service's lines." },
