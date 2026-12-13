@@ -35,7 +35,7 @@ import { memoryHelp } from "../../../alerts/memoryWords";
 import { headlineParts } from "../../../alerts/headlineParts";
 import { isFlagRule } from "../../../alerts/ruleCatalog";
 import { ruleGuidance } from "../../../alerts/ruleGuidance";
-import { rulePath } from "../../../alerts/rulePath";
+import { rulePath, ruleSettingsPath } from "../../../alerts/rulePath";
 import { formatMeasure, formatThreshold, ruleName, subjectLabel } from "../../../alerts/ruleWords";
 import { useAlertContext } from "../../../alerts/useAlertContext";
 import { useAlertDetails } from "../../../alerts/useAlertDetails";
@@ -186,7 +186,7 @@ function AlertView({ alert, error }: { alert: AlertDetails; error: string | null
             </Link>
           ) : (
             admin && (
-              <Link className="cn-button advanced-only" to="/settings?section=Rules">
+              <Link className="cn-button" to={ruleSettingsPath(alert.rule)}>
                 <ConsoleIcon name="settings" />
                 Rule settings
               </Link>
@@ -274,7 +274,8 @@ function Chart({ alert }: { alert: AlertDetails }) {
           <HelpTip label="Request duration">
             How long the service took to answer HTTP requests, the median and the 95th percentile, with its requests
             below, from 30 minutes before the alert opened to 10 minutes after it resolved, or to now. The rule judges
-            the p95 against the dashed lines. A moment opens the service&apos;s traces of that minute in Explore.
+            the p95 against its levels, tinted amber from warning and red from critical. A moment opens the
+            service&apos;s traces of that minute in Explore.
           </HelpTip>
         </header>
         <div className="sq-chart">
@@ -294,8 +295,8 @@ function Chart({ alert }: { alert: AlertDetails }) {
           </h2>
           <HelpTip label="Lines of the rule">
             The lines the rule&apos;s query matched in its window, as it counted them, with the lines of each step
-            below, from 30 minutes before the alert opened to 10 minutes after it resolved, or to now. The dashed line
-            is the rule&apos;s count. A moment opens its lines in Explore.
+            below, from 30 minutes before the alert opened to 10 minutes after it resolved, or to now. The tinted zone
+            starts at the rule&apos;s count. A moment opens its lines in Explore.
           </HelpTip>
         </header>
         <div className="sq-chart">
@@ -317,7 +318,8 @@ function Chart({ alert }: { alert: AlertDetails }) {
         <HelpTip label="Error rate">
           The share of the service&apos;s log records at Error or worse over the rule&apos;s window, as the rule
           measured it, with its records below. It runs from 30 minutes before the alert opened to 10 minutes after it
-          resolved, or to now; the dashed lines are the thresholds. A moment opens its errors in Explore.
+          resolved, or to now; the plot is tinted amber from the warning threshold and red from the critical one. A
+          moment opens its errors in Explore.
         </HelpTip>
       </header>
       <div className="sq-chart">

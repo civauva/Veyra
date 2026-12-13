@@ -41,7 +41,14 @@ internal static class TopologyMapLive
         // A block the person may not see keeps its place, without its name, link, or notes.
         var shown = TopologyMapHidden.Hide(map, sees);
 
-        var states = map.Blocks.Select(block => State(block, hidden, nodes, lastSeen, now)).ToList();
+        // The system each block seen belongs to, by name, from the dependency map's system groups.
+        var systems = seen.Groups
+            .Where(group => group.Kind == "system")
+            .SelectMany(group => group.NodeIds.Select(node => (node, group.Name)))
+            .GroupBy(pair => pair.node, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First().Name, StringComparer.Ordinal);
+
+        var states = map.Blocks.Select(block => State(block, hidden, nodes, systems, lastSeen, now)).ToList();
 
         // The calls between two linked blocks, whichever line of the dependency map carries them.
         var edges = seen.Edges
@@ -60,10 +67,12 @@ internal static class TopologyMapLive
         var blockOf = linkOf.ToDictionary(pair => pair.Value, pair => pair.Key, StringComparer.Ordinal);
         var drawn = map.Lines.Select(line => (line.From, line.To)).ToHashSet();
         var dismissed = (map.Dismissed ?? []).ToHashSet(StringComparer.Ordinal);
+        // A dependency with at least one end on the map, not drawn, not dismissed, and not inside one block: from a block
+        // to anything, or from a caller not on the map to a block (ADR 0080).
         var suggestions = edges.Values
-            .Where(edge => blockOf.ContainsKey(edge.From) && !dismissed.Contains(edge.Id))
-            .Where(edge => !(blockOf.GetValueOrDefault(edge.To) is { } to && drawn.Contains((blockOf[edge.From], to))))
-            .Where(edge => blockOf.GetValueOrDefault(edge.To) != blockOf[edge.From])
+            .Where(edge => (blockOf.ContainsKey(edge.From) || blockOf.ContainsKey(edge.To)) && !dismissed.Contains(edge.Id))
+            .Where(edge => !(blockOf.GetValueOrDefault(edge.From) is { } from && blockOf.GetValueOrDefault(edge.To) is { } to && drawn.Contains((from, to))))
+            .Where(edge => blockOf.GetValueOrDefault(edge.To) != blockOf.GetValueOrDefault(edge.From))
             .OrderByDescending(edge => edge.CallsPerSecond ?? 0)
             .ThenBy(edge => edge.Id, StringComparer.Ordinal)
             .Take(MaxSuggestions)
@@ -73,19 +82,53 @@ internal static class TopologyMapLive
                 edge.To,
                 nodes.GetValueOrDefault(edge.From)?.Name ?? TopologyMapSeed.NameIn(edge.From),
                 nodes.GetValueOrDefault(edge.To)?.Name ?? TopologyMapSeed.NameIn(edge.To),
-                blockOf[edge.From],
+                blockOf.GetValueOrDefault(edge.From),
                 blockOf.GetValueOrDefault(edge.To),
                 edge.Kind,
                 edge.CallsPerSecond))
             .ToList();
 
-        return new TopologyMapResponse(shown, states, lines, suggestions, seen.From, seen.To);
+        var matches = Matches(map, nodes.Values, linkOf.Values.ToHashSet(StringComparer.Ordinal), sees);
+
+        return new TopologyMapResponse(shown, states, lines, suggestions, seen.From, seen.To, matches);
     }
+
+    // A drawn-only block whose name, without case, spaces, or punctuation, is the name of one block seen that the person
+    // sees and that no block on the map stands for. A name shared by two blocks seen is not matched, as it is a guess.
+    private static List<TopologyMapMatch> Matches(
+        TopologyMapDocument map,
+        IEnumerable<TopologyNodeResponse> nodes,
+        HashSet<string> linked,
+        Func<string, bool> sees)
+    {
+        var byName = nodes
+            .Where(node => !linked.Contains(node.Id) && sees(node.Id))
+            .GroupBy(node => Plain(node.Name), StringComparer.Ordinal)
+            .Where(group => group.Key.Length > 0 && group.Count() == 1)
+            .ToDictionary(group => group.Key, group => group.Single(), StringComparer.Ordinal);
+        var taken = new HashSet<string>(StringComparer.Ordinal);
+        var matches = new List<TopologyMapMatch>();
+
+        foreach (var block in map.Blocks.Where(block => block.Link is null))
+        {
+            if (byName.GetValueOrDefault(Plain(block.Name)) is { } node && taken.Add(node.Id))
+            {
+                matches.Add(new TopologyMapMatch(block.Id, node.Id, node.Name));
+            }
+        }
+
+        return matches;
+    }
+
+    // A name as compared: lower case, letters and digits only.
+    private static string Plain(string name) =>
+        string.Concat(name.Where(char.IsLetterOrDigit)).ToLowerInvariant();
 
     private static TopologyMapBlockState State(
         TopologyMapBlock block,
         HashSet<string> hidden,
         Dictionary<string, TopologyNodeResponse> nodes,
+        Dictionary<string, string> systems,
         IReadOnlyDictionary<string, DateTimeOffset> lastSeen,
         DateTimeOffset now)
     {
@@ -109,7 +152,10 @@ internal static class TopologyMapLive
                 node.ErrorRatio,
                 node.P95Ms,
                 node.Label,
-                node.Href);
+                node.Href,
+                System: systems.GetValueOrDefault(link),
+                Host: node.Host,
+                Environment: node.Environment);
         }
 
         var last = lastSeen.TryGetValue(link, out var at) ? at : (DateTimeOffset?)null;

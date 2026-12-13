@@ -26,6 +26,28 @@ public sealed class AlertingSettingsTests
         Assert.Empty(Settings().Validate(Configuration()));
     }
 
+    [Theory]
+    [InlineData("db-log-backup-age", "Log backup age")]
+    [InlineData("error-rate", "Error rate")]
+    [InlineData("disk-space", "Disk space")]
+    public void Definitions_RuleSettings_CarryTheirRule(string rule, string group)
+    {
+        // A link from an alert opens just its rule's settings, so each of them says which rule it is (VEY-235).
+        var own = Settings().Definitions.Where(definition => definition.Rule == rule).ToList();
+
+        Assert.Contains(own, definition => definition.Group == group && definition.Label == "On");
+        Assert.All(own, definition => Assert.Equal(SettingSection.Rules, definition.Section));
+        Assert.Contains(own, definition => definition.Group == "Runbooks");
+    }
+
+    [Fact]
+    public void Definitions_NotOfARule_CarryNone()
+    {
+        var smtp = Settings().Definitions.Single(definition => definition.Key.EndsWith(":Smtp:Host", StringComparison.Ordinal));
+
+        Assert.Null(smtp.Rule);
+    }
+
     [Fact]
     public void Definitions_SmtpPassword_IsASecret()
     {

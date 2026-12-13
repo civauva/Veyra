@@ -1,4 +1,5 @@
 using Veyra.Alerting.Alerts;
+using Veyra.Alerting.Api;
 using Veyra.Alerting.Catalog;
 using Veyra.Core.Alerts;
 
@@ -55,6 +56,31 @@ public class AlertSummariesTests
                 .. RuleCatalog.All.Select(rule => (rule.Id, 0)),
             ],
             summary.Rules.Select(rule => (rule.Rule, rule.Count)));
+    }
+
+    [Fact]
+    public void Summarise_Rules_SayHowManyOfTheirAlertsAreOpenNowAndHowBad()
+    {
+        // The rules' cards stress a rule with open alerts, by its worst open level (VEY-235).
+        var spans = new[]
+        {
+            Span(AlertRules.ErrorRate, AlertSeverity.Critical, AlertSeverity.Critical, _now.AddMinutes(-36), null),
+            Span(AlertRules.ErrorRate, AlertSeverity.Warning, AlertSeverity.Warning, _now.AddMinutes(-20), null),
+            Span(AlertRules.ErrorRate, AlertSeverity.Warning, AlertSeverity.Warning, _from.AddHours(3), 14),
+            Span(AlertRules.DiskFilling, AlertSeverity.Warning, AlertSeverity.Warning, _now.AddHours(-4), null),
+            Span(AlertRules.DiskSpace, AlertSeverity.Warning, AlertSeverity.Warning, _from.AddDays(1), 105),
+        };
+
+        var rules = AlertSummaries.Summarise(spans, _from, _now, new AlertingOptions()).Rules
+            .ToDictionary(rule => rule.Rule);
+
+        Assert.Equal((3, 2, 1, 1), Open(rules[AlertRules.ErrorRate]));
+        Assert.Equal((1, 1, 0, 1), Open(rules[AlertRules.DiskFilling]));
+        Assert.Equal((1, 0, 0, 0), Open(rules[AlertRules.DiskSpace]));
+        Assert.Equal((0, 0, 0, 0), Open(rules[AlertRules.LatencyP95]));
+
+        static (int, int, int, int) Open(RuleCountResponse rule) =>
+            (rule.Count, rule.Open, rule.OpenCritical, rule.OpenWarning);
     }
 
     [Fact]

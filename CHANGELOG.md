@@ -8,6 +8,65 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+## [0.6.11] - 2026-12-13
+
+The Overview opens with the answer, charts that are calm and say what they show, topology maps you can edit with
+proper tools, and a SQL Server Performance chart that leads into the moment.
+
+### Added
+
+- **The Overview opens with the answer**: one sentence says whether anything needs you, beside a ring of every thing
+  watched, with a line that says whether you can trust it; at most two cards, one per incident, with how long, what
+  it means, its figures or chart, who is on it, Take it, and the next step; the rest in one row; Coming up, a disk
+  filling or a certificate expiring, below everything; in Advanced, what changed since you last looked.
+
+- **An alert leads to its rule**: a card on the Overview, an alert's page, the ignore menu, and the rule's page open
+  Settings at just that rule, where Admins change when it warns and when it is critical; everyone else opens the
+  rule's page.
+
+- **Built-in rules show what is happening now**: a rule with alerts open now comes first, in the colour of its worst
+  one and with how many are open; rules with alerts earlier in the period follow; a rule that raised none fades.
+
+- **Performance on a SQL Server's Overview leads into the moment**: CPU, memory, and waits in short and in one chart,
+  waits on a scale of their own; the range's alerts and server events marked where they happened; a click on an hour
+  or a mark, or a drag, picks a window that says how it went, lists what went wrong in it, and opens its sessions,
+  statements, waits, blocking, and events.
+- **Topology map tools**: select many with Shift, Ctrl, a box, or Ctrl+A and move them together; resize blocks and
+  zones from eight handles; snap to a grid and to other blocks with guides; line up, spread, make the same size, put
+  in a zone, copy, paste, and duplicate from a strip, a right-click menu, or the keyboard; Find, a minimap, and a sheet
+  of shortcuts.
+- **Detect on topology maps**: calls seen between blocks on the map are drawn dashed while editing and kept with a
+  click; what calls a block is suggested as well as what it calls; Add all, Link for blocks named like one seen, Bring
+  in its neighbours, and a check for cards on one another, blocks outside their zone, and lines with no calls.
+- **Group and Arrange**: zones made by system, tier, call clusters, host, or environment, and the map laid out by its
+  calls, in a grid, or tidied, each shown Before and After first and applied as one Undo; blocks can be kept in place.
+
+### Changed
+
+- **Calmer charts that say what they show**: lines are smooth, and a line of more minutes than the chart has room for
+  is drawn through their average with a faint band for the lowest and highest; a rule's levels tint the chart amber
+  and red instead of dashed lines in the legend; an alert's chart says in one sentence where it stands now and how
+  long it was above its level; the readout sits beside the pointer; labels never cover one another.
+- **SQL Server Performance zooms**: drag across the chart, press + and −, or use Ctrl with the wheel; the zoom is in
+  the address and its chip takes it out. Its issues are one lane of dots, red when one is critical; waits are a line
+  of their own colour.
+- **The default Overview boards**: Simple lists the databases, applications, and infrastructure; Advanced adds the
+  map and the checks. The figures, Needs attention, the activity, and Veyra's own tiles stay in Customize.
+
+### Fixed
+
+- **A SQL Server's Server area no longer counts database alerts it never shows**: an integrity check overdue, a database
+  offline, and damaged pages light Storage, which shows each database's, instead of Server.
+- **The Performance chart no longer counts routine SQL Server events as issues**: system_health's heartbeat, network
+  records, and the agent's own logins, which the server rates ok, are left out; an event is named by what it means,
+  and the same event again within minutes is one issue that counts them.
+- **A SQL Server's Performance tile says more**: memory is what SQL Server has committed, so it no longer reads 0%
+  when the receiver answers 0 KB; the scale fits the values instead of always reaching 100%; and a gap in the data is
+  left empty instead of filled with a wedge, in every chart.
+- **Adding a suggestion while editing a topology map shows what it did**: it leaves the list, the page says it is
+  drawn until saved, the block it added comes into view in a place no other block covers, and a second click no
+  longer adds it twice.
+
 ## [0.6.10] - 2026-12-11
 
 Topology maps you draw and keep, the City drawn from one, a dependency map that shows only what Veyra sees, and

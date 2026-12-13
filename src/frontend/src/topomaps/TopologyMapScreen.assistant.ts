@@ -31,11 +31,15 @@ export function readTopologyMap(view: TopologyMapView): PageReading {
     };
   }
 
-  if (view.suggestions.length > 0) {
+  if (view.suggestions.length > 0 || view.matches.length > 0) {
+    const seen =
+      view.suggestions.length > 0 ? `${view.suggestions.length} dependencies seen that the map does not draw.` : "";
+    const link = view.matches.length > 0 ? `${view.matches.length} drawn-only blocks can be linked.` : "";
+
     return {
       verdict: {
         headline: "Healthy, and more was seen.",
-        text: `${view.suggestions.length} dependencies seen that the map does not draw.`,
+        text: [seen, link].filter(Boolean).join(" "),
         tone: "ok",
       },
       start: "suggestions",
@@ -74,13 +78,13 @@ export const topologyMapAssistant: AssistantEntry<TopologyMapView> = {
       id: "suggestions",
       icon: "alert",
       title: "Seen, not drawn",
-      says: "Dependencies telemetry saw that the map does not draw. Review lists them to add or dismiss; nothing is added by itself.",
+      says: "Dependencies telemetry saw that the map does not draw, and drawn-only blocks named like ones seen. Review (Detect while editing) adds, links, or dismisses them, one or all, and checks the map; nothing changes by itself.",
     },
     {
       id: "map",
       icon: "map",
       title: "Zones, blocks, and lines",
-      says: "A card is a block, red or amber from its alerts, dashed when drawn only. A card or a line selects it; on a phone it is a list.",
+      says: "A card is a block, red or amber from its alerts, dashed when drawn only. A card or a line selects it; on a phone it is a list. While editing: select many, drag to move with snapping, resize from handles, right-click for more, Group and Arrange with a preview, Find, a minimap, and ? for shortcuts.",
     },
     {
       id: "side",
@@ -99,7 +103,7 @@ export const topologyMapAssistant: AssistantEntry<TopologyMapView> = {
   read: readTopologyMap,
   more: {
     flow: [
-      "People draw the map",
+      "People draw the map, or Group and Arrange it",
       "Linked blocks read the dependency map over the range",
       "Open alerts colour the cards",
     ],
@@ -110,6 +114,7 @@ export const topologyMapAssistant: AssistantEntry<TopologyMapView> = {
       },
       { term: "Drawn only", meaning: "A block or line telemetry does not see, such as a firewall; dashed." },
       { term: "Quiet", meaning: "A linked block with no telemetry for 7 days." },
+      { term: "Pinned", meaning: "A block kept in place: Group and Arrange never move it." },
     ],
     guide,
   },

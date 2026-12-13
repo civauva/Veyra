@@ -222,7 +222,7 @@ export const sqlServerAssistant: ReadingEntry<SqlServerPage> = {
       id: "performance",
       icon: "chart",
       title: "Performance over the range",
-      says: "CPU, memory, and waits over the time range. A moment opens Live as it was then.",
+      says: "CPU, memory, and waits in short, then in one chart: CPU and memory in percent, waits on their own scale at the right. The alerts and server events of the range are dots in one lane above the chart, bigger for more and red when one is critical. Click an hour or a dot to see how that hour went; drag across the chart, press + and −, or use Ctrl with the wheel to zoom, kept in the address. The panel opens the window's sessions, statements, waits, blocking, and events.",
     },
   ],
   figures: [

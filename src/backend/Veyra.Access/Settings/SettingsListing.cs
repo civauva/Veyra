@@ -25,12 +25,17 @@ internal static class SettingsListing
     /// </param>
     /// <param name="section">The section, such as <c>Data</c>; an unknown one lists no settings.</param>
     /// <param name="advanced">Whether the Advanced view is chosen.</param>
+    /// <param name="rule">
+    /// An alert rule, such as <c>db-log-backup-age</c>: every setting of that rule, in either view, and no other. A link
+    /// from an alert opens it, so its levels are one step away. Null or blank lists the search or the section.
+    /// </param>
     /// <returns>The keys to show, in screen order, and the sections to list.</returns>
     public static SettingsListingResponse Build(
         IEnumerable<SettingDefinition> definitions,
         string? search,
         string? section,
-        bool advanced)
+        bool advanced,
+        string? rule = null)
     {
         ArgumentNullException.ThrowIfNull(definitions);
 
@@ -39,8 +44,12 @@ internal static class SettingsListing
             ' ',
             StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
+        var shown = string.IsNullOrWhiteSpace(rule)
+            ? Shown(all, words, section, advanced)
+            : all.Where(definition => string.Equals(definition.Rule, rule.Trim(), StringComparison.Ordinal));
+
         return new SettingsListingResponse(
-            [.. Shown(all, words, section, advanced).Select(definition => definition.Key)],
+            [.. shown.Select(definition => definition.Key)],
             [.. Sections(all, advanced)]);
     }
 

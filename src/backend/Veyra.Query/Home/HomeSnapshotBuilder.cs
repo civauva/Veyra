@@ -304,7 +304,13 @@ internal sealed class HomeSnapshotBuilder(
         _ => ServicesGroup,
     };
 
-    private static HomeAlertResponse Response(
+    /// <summary>An open or resolved alert as the home and the Overview's headline (ADR 0081) show it.</summary>
+    /// <param name="alert">The alert.</param>
+    /// <param name="number">Its place in the list, worst first; null for a resolved one.</param>
+    /// <param name="incident">The open incident it is in; null for none.</param>
+    /// <param name="checks">The checks, to name the thing of a check's alert.</param>
+    /// <returns>The alert.</returns>
+    internal static HomeAlertResponse Response(
         AlertState alert,
         int? number,
         Guid? incident,

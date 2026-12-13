@@ -50,6 +50,7 @@ beforeEach(() => {
     suggestions: [],
     from: "",
     to: "",
+    matches: [],
   });
   vi.mocked(api.addToTopologyMap).mockResolvedValue({ map: target, blocks: 3, lines: 2, already: 0 });
 });

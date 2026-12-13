@@ -69,9 +69,10 @@ internal sealed class SettingsService(
     /// <param name="search">Words a setting must all hold; null or blank lists the section.</param>
     /// <param name="section">The section, such as <c>Data</c>.</param>
     /// <param name="advanced">Whether the Advanced view is chosen.</param>
+    /// <param name="rule">An alert rule whose settings alone are listed; null for none.</param>
     /// <returns>The keys to show and the sections to list.</returns>
-    public SettingsListingResponse Listing(string? search, string? section, bool advanced) =>
-        SettingsListing.Build(_definitions.Values, search, section, advanced);
+    public SettingsListingResponse Listing(string? search, string? section, bool advanced, string? rule = null) =>
+        SettingsListing.Build(_definitions.Values, search, section, advanced, rule);
 
     /// <summary>Every setting in screen order, with its value, default, and who saved it.</summary>
     /// <param name="cancellationToken">Cancels the queries.</param>

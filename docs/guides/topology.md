@@ -50,18 +50,55 @@ make a new one, choose whether what it calls and what calls it come too, and a z
 the lines between them, below what the zone holds or to the right of the map, so nothing already placed moves. A block
 already on the map is not added twice.
 
-**Suggestions.** When a linked block calls something the map does not draw, a line above the map says how many such
-dependencies were seen. **Review** lists them, busiest first; **Add** draws the line (and the called block, linked, if
-it is not on the map), and **Dismiss** stops suggesting it on this map. Nothing is added without a click.
+**Suggestions.** When a linked block calls something the map does not draw, or something calls it, a line above the
+map says how many such dependencies were seen. **Review** (or **Detect** while editing) lists them, busiest first; **Add** draws the line (and the called block, linked, if
+it is not on the map), and **Dismiss** stops suggesting it on this map. Nothing is added without a click. Outside
+edit mode Add saves at once; in edit mode it joins the draft: the suggestion leaves the list, the page says it is drawn
+until you save, and the block it added comes into view in a place no other card covers.
+
+**Detect** (ADR 0080) gathers what the map can learn from telemetry:
+
+- **Seen between blocks on the map**: calls between two blocks the map has but does not join. While editing they are
+  drawn dashed on the map with a pill of their calls; a click on the pill keeps the line. **Draw all** keeps them all.
+- **Seen, not on this map**: calls to or from a block the map lacks. **Add** brings the block in beside the one it
+  calls or that calls it; **Add all** brings them all.
+- **Blocks to link**: blocks drawn only whose names match a block telemetry sees, such as "API.Stripe.com" and
+  `api.stripe.com`. **Link** links one; **Link all** links them all.
+- **Check the map**: cards on one another, blocks outside their zone, linked blocks that saw nothing in the range, and
+  lines between linked blocks with no calls. **Show them** selects them.
+
+Right-click a linked block while editing and choose **Bring in its neighbours** to add what it calls and what calls it.
 
 **How a linked block stands.** It takes its block's health: critical, warning, or well. A linked block not seen in the
 range says so; after 7 days without calls it fades as quiet. It is never removed by itself. A block your teams may not
 see keeps its place as "A block you cannot see", without its name or figures.
 
 **Editing.** People whose teams may edit the **Topology maps** area of Teams and access (Admins, unless teams say
-otherwise) edit a map with **Edit**: move blocks and zones, resize zones, add blocks, zones, and lines, rename, link, or delete them, with Undo
-and Redo. **Save** stores the whole map from the version read; if someone saved it since, Veyra says so and the map is
+otherwise) edit a map with **Edit**: move blocks and zones, resize them, add blocks, zones, and lines, rename, link, or delete
+them, with Undo and Redo. **Save** stores the whole map from the version read; if someone saved it since, Veyra says so and the map is
 read again. Every change is in the audit trail. On a phone a map is a list by zone, read only.
+
+**Editing tools** (ADR 0080):
+
+- **Select many**: Shift or Ctrl and a click adds to the selection, a box dragged on empty space selects what it
+  catches (blocks it touches, zones it holds whole), and Ctrl+A selects everything. Dragging one moves them all.
+- **Snap**: a moved selection snaps to an 8-unit grid and to the edges and centres of other blocks, with a guide drawn
+  where they line up. Hold Alt to move freely. The arrow keys move by 8, with Shift by 40.
+- **Resize**: a single selected block or zone has eight handles. Shift keeps its shape. Blocks are 120 to 600 wide and
+  60 to 400 high; **Standard size** puts one back to the usual card.
+- **The editing bar** holds, from the left: **Block** (by kind), **Zone**, and **Line**; **Group**, **Arrange**, and
+  **Detect**; and the selection's tools: **Line up** (edges and centres, spread three or more evenly, the size of the
+  first selected), put in a zone, fit a zone round what it holds, duplicate, paste, keep in place, and delete. Undo,
+  Redo, Cancel, and Save sit at the top right of the page while editing.
+- **Right-click** a block, a zone, or the map for what applies to it. Ctrl+C, Ctrl+V, and Ctrl+D copy, paste, and
+  duplicate; copies are drawn only, as two blocks cannot stand for one thing. Ctrl+G puts the selection in a zone.
+- **Find** (Ctrl+F) selects a block by name and brings it into view. **Minimap** shows the whole map small with the
+  part in view; a click there goes to it. **?** lists every shortcut.
+- **Group by** makes zones from the blocks' system, tier (from their kind), call clusters, host, or environment.
+  **Arrange** lays the map out: **Flow** by calls from left to right, zones laid out inside first; **Grid** in rows;
+  **Tidy** only snaps and pulls apart cards on one another. Both work on the selection when it holds two or more, else
+  on the whole map, and show a preview with **Before** and **After** first; **Apply** makes it one step of Undo.
+  Blocks kept in place (**Keep in place when arranging** on the block) never move.
 
 **The first map.** The first time the maps are read, the systems, settings, and declared dependencies kept on the
 dependency map's catalog become a map called "Topology", once. Deleted, it is not made again.

@@ -62,6 +62,24 @@ public class AlertHistoryEndpointTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task List_FromTo_ListsTheAlertsOpenedInThatWindowWhateverTheirDay()
+    {
+        // A chart's range, which is not whole days: a day of the zone would cut it at midnight (VEY-232).
+        var from = Uri.EscapeDataString(_fixedNow.AddHours(-30).ToString("O", CultureInfo.InvariantCulture));
+        var to = Uri.EscapeDataString(_fixedNow.AddHours(-1).ToString("O", CultureInfo.InvariantCulture));
+
+        var listed = await ListedAsync(
+            [
+                Opened("inside", _fixedNow.AddHours(-29)),
+                Opened("before", _fixedNow.AddHours(-31)),
+                Opened("after", _fixedNow.AddMinutes(-30)),
+            ],
+            $"/api/v1/alerts?from={from}&to={to}");
+
+        Assert.Equal(["inside"], listed[0]);
+    }
+
+    [Fact]
     public async Task List_DayInAZone_CountsTheDaysOfThatZone()
     {
         var auckland = TimeZoneInfo.FindSystemTimeZoneById("Pacific/Auckland");

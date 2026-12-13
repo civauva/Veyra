@@ -62,6 +62,11 @@ public class TopologyMapsEndpointTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
         Assert.Equal(version + 1, back.GetProperty("map").GetProperty("version").GetInt64());
         Assert.Equal(2, back.GetProperty("map").GetProperty("blocks").GetArrayLength());
+        // A block's size and pin are kept (ADR 0080); one saved without them reads as the standard card.
+        var firewall = back.GetProperty("map").GetProperty("blocks")[0];
+        Assert.Equal((240.0, 120.0, true), (firewall.GetProperty("width").GetDouble(), firewall.GetProperty("height").GetDouble(), firewall.GetProperty("pinned").GetBoolean()));
+        Assert.Equal(JsonValueKind.Null, back.GetProperty("map").GetProperty("blocks")[1].GetProperty("width").ValueKind);
+        Assert.Equal(0, back.GetProperty("matches").GetArrayLength());
         var states = back.GetProperty("blocks").EnumerateArray().ToDictionary(one => one.GetProperty("id").GetString()!, one => one.GetProperty("state").GetString());
         Assert.Equal("drawn", states["fw"]);
         Assert.Equal("unseen", states["orders"]);
@@ -290,7 +295,7 @@ public class TopologyMapsEndpointTests(PostgresFixture postgres)
         zones = new[] { new { id = "dmz", name = "DMZ", kind = "network", parent = (string?)null, x = 0.0, y = 0.0, width = 300.0, height = 200.0 } },
         blocks = new object[]
         {
-            new { id = "fw", name = "Edge firewall", kind = "network", link = (string?)null, zone = "dmz", x = 20.0, y = 40.0 },
+            new { id = "fw", name = "Edge firewall", kind = "network", link = (string?)null, zone = "dmz", x = 20.0, y = 40.0, width = 240.0, height = 120.0, pinned = true },
             new { id = "orders", name = "orders-api", kind = "service", link = "service:production:orders-api", zone = (string?)null, x = 400.0, y = 40.0 },
         },
         lines = new[] { new { id = "l1", from = "fw", to = "orders", kind = "calls" } },

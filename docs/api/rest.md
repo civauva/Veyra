@@ -127,6 +127,8 @@ see everything.
 | `PUT /api/v1/account/time-zone` | Viewer | Keeps the time zone your screens show times in, or clears it |
 | `PUT /api/v1/account/look` | Viewer | Keeps the look of the app you picked, or clears it |
 | `PUT /api/v1/account/panels` | Viewer | Hides the empty panels on your dashboards, or shows them all |
+| `GET /api/v1/account/overview-seen` | Viewer | When you last looked at the Overview, where its changes start; null when never |
+| `PUT /api/v1/account/overview-seen` | Viewer | Marks that you looked at the Overview now, by the server's clock |
 | `PUT /api/v1/account/only-item` | Viewer | Opens the only item of a list opened from the menu, or lists it |
 | `PUT /api/v1/account/pins/{thing}` | Viewer | Pins a thing to your menu, after your other pins; at most 10 |
 | `DELETE /api/v1/account/pins/{thing}` | Viewer | Unpins a thing from your menu |
@@ -181,7 +183,7 @@ see everything.
 | `PUT /api/v1/topology/catalog` | Admin | Replaces the dependency map's settings at once, from the version it read |
 | `GET /api/v1/topology/maps` | Topology maps view | The topology maps by name (ADR 0078); the first read makes the catalog into the first map |
 | `POST /api/v1/topology/maps` | Topology maps edit | Makes an empty topology map with a name |
-| `GET /api/v1/topology/maps/{id}` | Topology maps view | A topology map with its linked blocks' health, its lines' calls, and suggestions |
+| `GET /api/v1/topology/maps/{id}` | Topology maps view | A topology map with its linked blocks' health, its lines' calls, suggestions, and blocks to link |
 | `PUT /api/v1/topology/maps/{id}` | Topology maps edit | Saves a topology map whole, from the version it read |
 | `POST /api/v1/topology/maps/{id}/add` | Topology maps edit | Adds blocks and lines of the dependency map to a topology map, linked |
 | `DELETE /api/v1/topology/maps/{id}` | Topology maps edit | Deletes a topology map |
@@ -211,6 +213,7 @@ see everything.
 | `GET /api/v1/things/counts` | Viewer | How many things of each kind you see, for the menu |
 | `GET /api/v1/things/states` | Viewer | The health of up to 20 things, for the dots of your pins |
 | `GET /api/v1/overview` | Viewer | The Console Overview in one read: figures, activity, ingestion, jobs, collectors, lists |
+| `GET /api/v1/overview/headline` | Viewer | The Overview's opening: the verdict, ring, problem cards, changes, and Coming up |
 | `GET /api/v1/overview/layout` | Viewer | Your Overview board: your own, the default, or Veyra's, and the tiles it may hold |
 | `PUT /api/v1/overview/layout` | Viewer | Saves your own Overview board |
 | `DELETE /api/v1/overview/layout` | Viewer | Drops your own board, so you see the default again |
@@ -271,7 +274,7 @@ see everything.
 | `POST /api/v1/users/{id}/password` | Admin | Sets a new password; lifts a lock and ends every session |
 | `DELETE /api/v1/users/{id}/second-factor` | Admin | Removes a second factor, for a lost phone; ends every session |
 | `GET /api/v1/settings` | Admin | Every setting with its value, default, and who saved it |
-| `GET /api/v1/settings/listing` | Admin | Which settings and sections the screen lists for a search, section, and view |
+| `GET /api/v1/settings/listing` | Admin | Which settings and sections the screen lists for a search, section, view, or rule |
 | `POST /api/v1/settings/review` | Admin | Checks changes and says what they will do; saves nothing |
 | `PUT /api/v1/settings` | Admin | Saves changes, all or nothing, from a known version |
 | `GET /api/v1/settings/history` | Admin | Changes, newest first |
@@ -1184,19 +1187,25 @@ Maps people draw and keep, apart from the dependency map (ADR 0078). Reading nee
   catalog's systems, placed blocks, and declared dependencies into a map named "Topology", once.
 - `POST` with `{ "name": "Production platform" }` answers 201 with the empty map; 409 when the name is taken.
 - `GET /{id}` takes `from`, `to`, and `environment` as `GET /api/v1/topology` does, and answers
-  `{ map, blocks, lines, suggestions, from, to }`:
+  `{ map, blocks, lines, suggestions, matches, from, to }`:
   - `map`: `{ id, name, zones, blocks, lines, dismissed, version, savedBy, savedAt }`. A zone is
     `{ id, name, kind (plain|environment|network|system), parent, x, y, width, height }`; a block
-    `{ id, name, kind, link, zone, x, y, criticality, note }`, where `link` is a dependency map node ID or null; a line
+    `{ id, name, kind, link, zone, x, y, width, height, pinned, criticality, note }`, where `link` is a dependency map
+    node ID or null, `width` and `height` are null for the standard 170 by 90 card (ADR 0080), and `pinned` keeps the
+    block where it is when the map is grouped or arranged; a line
     `{ id, from, to, kind (calls|reads|sends|depends), criticality, note }`. Places are absolute map units.
-  - `blocks`: per block `{ id, state, alerts, callsPerSecond, errorRatio, p95Ms, label, href, lastSeen }`, where
+  - `blocks`: per block `{ id, state, alerts, callsPerSecond, errorRatio, p95Ms, label, href, lastSeen, system, host,
+    environment }`, the last three what telemetry knows of a linked block, for Group, where
     `state` is `ok`, `warning`, `critical`, `drawn` (not linked), `unseen` (linked, not seen in the range), `quiet`
     (not seen for 7 days), or `hidden` (outside the person's teams; the block's name, link, and note are withheld).
   - `lines`: per line `{ id, seen, edge, callsPerSecond, errorRatio, p95Ms, health }`.
-  - `suggestions`: at most 50 dependencies seen from a linked block that the map does not draw and has not dismissed,
-    busiest first: `{ edge, from, to, fromName, toName, fromBlock, toBlock, kind, callsPerSecond }`.
+  - `suggestions`: at most 50 dependencies seen from or to a linked block that the map does not draw and has not
+    dismissed, busiest first: `{ edge, from, to, fromName, toName, fromBlock, toBlock, kind, callsPerSecond }`.
+    `fromBlock` is null when the caller is not on the map, `toBlock` when the block called is not.
+  - `matches`: blocks drawn only whose name, letters and digits only and without case, is the name of exactly one
+    block the person sees that no block of the map is linked to: `{ block, link, name }`, each block seen once.
 - `PUT /{id}` takes the whole map with the `version` read. 400 names what is wrong (at most 200 zones, 1,000 blocks,
-  3,000 lines; unique IDs and links; lines between two different blocks on the map) or that another map has the name,
+  3,000 lines; blocks 120 to 600 wide and 60 to 400 high; unique IDs and links; lines between two different blocks on the map) or that another map has the name,
   whatever its case; 409 when the map changed since it was read. Blocks linked outside the saver's teams keep their
   name, link, and notes as kept, and the answer withholds them as the read does.
 - `POST /{id}/add` takes `{ version, zone, blocks: [{ link, name, x, y }], lines: [{ from, to, kind }] }`, lines named by
@@ -1669,7 +1678,8 @@ measured.
   against the equally long period before, as a share of what it was (`0.12` is 12 % more) or, for `cpu` and
   `volumeFree`, as a difference of shares; `null` without a period before. `lastFullBackupSeconds` has no line or
   change.
-- **`performance`**: `bucketSeconds`, `starts`, and per bucket `cpu`, `sqlMemoryRatio` (SQL memory of the machine's),
+- **`performance`**: `bucketSeconds`, `starts`, and per bucket `cpu`, `sqlMemoryRatio` (SQL memory of the machine's; the memory SQL Server has
+  committed, or the receiver's usage when the agent does not send it),
   and `waitMsPerSecond`.
 - **`counters`**: `batchRequests` and `compilations` (`per second`), `pageLife` (`seconds`), and `waits`
   (`ms per second`), each the average over the window with its `change`.
@@ -2311,6 +2321,39 @@ only (`403` for others). Each change joins the settings history (ADR 0017) as th
 `Default Overview board`, under Look and feel, with the tiles it holds in `fields`: `Changed` for a save, `Reset`
 for a drop.
 
+## Overview headline: `/api/v1/overview/headline`
+
+The opening of the Overview (ADR 0081), in one read for the person asking: only the blocks their teams see, the
+agents only for a person who sees every block, certificates only for those whose teams open Uptime, and disks only for
+those whose teams open Metrics. `GET` takes `environment` (every one the person sees when left out),
+`since` (the last look; at most a day back, and a day back when left out), and `view`, `simple` or `advanced`;
+any other view is refused with 400. A person kept to Simple always gets the Simple answer.
+
+```json
+{ "at": "2026-05-12T10:00:00Z", "since": "2026-05-11T18:40:00Z",
+  "verdict": { "level": "critical", "sentence": "Two things need you.",
+               "detail": "One is critical and nobody is on it yet." },
+  "ring": { "total": 14, "healthy": 12, "warning": 1, "critical": 1, "silent": 0, "things": [ … ] },
+  "trust": { "reporting": 14, "total": 14, "newestAt": "2026-05-12T09:59:52Z", "agentsUp": 6, "agents": 6 },
+  "problems": [ { "alert": { … }, "incidentId": "…", "incidentKey": "INC-7", "alerts": 2, "others": ["orders-api"],
+                  "acknowledgedBy": null, "acknowledgedAt": null } ],
+  "rest": { "count": 3, "critical": 0, "warning": 3, "things": ["web-01", "web-02", "nightly-batch"] },
+  "changes": [ { "at": "…", "kind": "opened", "level": "critical", "thingKind": "database", "thing": "VPower_2_DB",
+                 "rule": "db-log-full", "alertId": "…" } ],
+  "comingUp": [ { "kind": "disk", "thingKind": "host", "name": "sql-prod-01", "title": "Disk D: on sql-prod-01",
+                  "detail": "full in about 6 days at this pace", "days": 6 } ] }
+```
+
+- **`verdict.level`** is `ok`, `warning`, or `critical`: the worst open problem, or `warning` when something
+  stopped reporting.
+- **`problems`** holds at most two, one per incident or alert in none, at Warning or worse, worst first and unowned
+  first; advice never makes one. **`rest`** counts the others.
+- **`ring.things`** holds at most 120 things, worst first.
+- **`changes`** is null in Simple; in Advanced, at most 12 changes of state since `since`, newest first: `opened`,
+  `resolved`, `quiet`. A quiet thing carries its `thingId`, `kind:environment:name`.
+- **`comingUp`** holds disks full within 14 days and certificates expiring within 21 days that no open alert on the
+  same disk or certificate already names, nearest first: at most two in Simple and six in Advanced.
+
 ## Jobs: `/api/v1/jobs`
 
 Jobs and pipelines (ADR 0027): every job Veyra knows from SQL Server Agent's job history and from traces, whose root
@@ -2477,6 +2520,7 @@ opened, a page at a time (ADR 0012).
 | `limit` | `50` | The most alerts on the page, 1 to 200 |
 | `cursor` | none | The `next` of the previous page |
 | `day` | none | Only the alerts that opened on this day of `timeZone`, as `2026-11-10`: a day of the summary's `days` (ADR 0058). Alerts opened before the period count on its first day, as there; a day outside the period lists none; `400` when not a date |
+| `from`, `to` | none | Only the alerts that opened in this window, both ISO instants, as a chart's range marks them (VEY-232); `days` is then left aside. `400` when one is missing, the window is not positive, starts before the history kept, or comes with `day` |
 
 ```json
 {
@@ -2552,7 +2596,8 @@ The Alerts screen's counts and weather log over the same period as the list.
   "open": 3, "openCriticals": 1, "openWarnings": 1, "openAdvice": 1, "total": 23, "criticals": 5, "resolved": 20,
   "medianSeconds": 1080,
   "rules": [{ "rule": "error-rate", "count": 14, "enabled": true, "adviceThreshold": null,
-              "warningThreshold": 0.01, "criticalThreshold": 0.05, "windowSeconds": 300 }],
+              "warningThreshold": 0.01, "criticalThreshold": 0.05, "windowSeconds": 300,
+              "open": 2, "openCritical": 1, "openWarning": 1 }],
   "days": [{ "date": "2026-10-12", "count": 0, "worst": null }]
 }
 ```
@@ -2560,6 +2605,8 @@ The Alerts screen's counts and weather log over the same period as the list.
 - `open` counts the alerts open now, and `openCriticals`, `openWarnings`, and `openAdvice` those open at each level.
 - `total` counts every alert open at some time in the period, `criticals` those that were at critical at some time,
   and `medianSeconds` is the median time from opening to resolving of those that resolved.
+- `open`, `openCritical`, and `openWarning` say how many of a rule's alerts are open now, and how many of those are
+  critical or warnings, so the rules' cards can put them first (VEY-235).
 - `rules` lists every built-in rule, with this installation's thresholds in the rule's unit: `adviceThreshold`,
   `warningThreshold`, and `criticalThreshold`, each `null` for a level the rule does not raise (ADR 0061).
 - `days` has one entry per day in `timeZone`, oldest first: the alerts that opened that local day and the worst of
@@ -3265,7 +3312,9 @@ model it edits. `search` keeps the settings whose label, card, help, or key hold
 view; without it, `section` (such as `Data`) lists its basics in the Simple view, or all of it in `view=advanced`, or
 all of it when it has no basics. It answers `{ "keys": ["…"], "sections": ["Data", "Rules", "…"] }`: the keys in
 screen order, and the sections of the list: those with settings in the view, `Databases` and `Agents`, and `System`
-in the Advanced view. A `view` other than `simple` or `advanced` is `400`.
+in the Advanced view. `rule` (such as `db-log-backup-age`) keeps every setting of that alert rule, in either view, and
+no other: its switch, levels, and runbook link. A link from an alert opens Settings at it (VEY-235). A `view` other
+than `simple` or `advanced` is `400`.
 
 `POST /api/v1/settings/review` takes `{ "version": 7, "changes": [{ "key": "…", "value": "3" }] }`; a `null` value
 resets the setting to its default. It answers with `problems` (with the `key` to fix), `notes` (what each change will

@@ -73,7 +73,12 @@ internal static class AlertSummaries
                         thresholds.Advice,
                         thresholds.Warning,
                         thresholds.Critical,
-                        (int)thresholds.Window.TotalSeconds);
+                        (int)thresholds.Window.TotalSeconds,
+                        Open: spans.Count(span => span.Rule == rule && span.ResolvedAt is null),
+                        OpenCritical: spans.Count(span =>
+                            span.Rule == rule && span.ResolvedAt is null && span.Severity == AlertSeverity.Critical),
+                        OpenWarning: spans.Count(span =>
+                            span.Rule == rule && span.ResolvedAt is null && span.Severity == AlertSeverity.Warning));
                 })
                 .ToList(),
             Days: list);

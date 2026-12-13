@@ -158,6 +158,35 @@ describe("ConsoleAlerts on the instruments (ADR 0058)", () => {
     expect(bar("/alerts/rules/disk-filling")).toBe("44fr 44fr 8fr 4fr");
   });
 
+  it("ConsoleAlerts_Rules_StressOpenAlertsKeepPastOnesAndFadeQuietOnes", async () => {
+    // Disk filling has a warning open now; latency only had alerts earlier; disk space had none (VEY-235).
+    vi.mocked(api.alertSummary).mockResolvedValue({
+      ...historySummary,
+      rules: historySummary.rules.map((rule) =>
+        rule.rule === "disk-filling"
+          ? { ...rule, count: 2, open: 1, openCritical: 0, openWarning: 1 }
+          : rule.rule === "disk-space"
+            ? { ...rule, count: 0 }
+            : rule,
+      ),
+    });
+    renderAt("/alerts");
+
+    const rules = await screen.findByRole("region", { name: "Built-in rules" });
+    const cards = within(rules).getAllByRole("link");
+    // What is open now comes first, then the busiest, then the quiet.
+    expect(cards.map((card) => card.getAttribute("href"))).toEqual([
+      "/alerts/rules/disk-filling",
+      "/alerts/rules/error-rate",
+      "/alerts/rules/latency-p95",
+      "/alerts/rules/disk-space",
+    ]);
+    expect(cards.map((card) => card.getAttribute("data-state"))).toEqual(["open", "past", "past", "quiet"]);
+    expect(cards[0]).toHaveAttribute("data-tone", "warning");
+    expect(cards[0]).toHaveAccessibleName(/1 open now/);
+    expect(within(cards[0] as HTMLElement).getByText("1 open")).toBeVisible();
+  });
+
   it("ConsoleAlerts_RuleOff_SaysSoOnItsCard", async () => {
     vi.mocked(api.alertSummary).mockResolvedValue({
       ...historySummary,

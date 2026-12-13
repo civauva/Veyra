@@ -104,7 +104,7 @@ describe("IgnoreMenu", () => {
 
     expect(screen.getByRole("link", { name: /Turn off disk space everywhere/ })).toHaveAttribute(
       "href",
-      "/settings?section=Rules",
+      "/settings?section=Rules&rule=disk-space",
     );
   });
 

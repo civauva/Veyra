@@ -134,9 +134,7 @@ test.describe("Overview tiles (ADR 0046)", () => {
     await expect(page.getByRole("region", { name: "Applications" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Customize" })).toHaveCount(0);
     await expect(page.getByRole("region", { name: "Pipeline executions" })).toHaveCount(0);
-    expect(new URL((await asked).url()).searchParams.get("tiles")).toBe(
-      "figures,needs,activity,applications,infrastructure,databases",
-    );
+    expect(new URL((await asked).url()).searchParams.get("tiles")).toBe("databases,applications,infrastructure");
   });
 
   test("shows one column on a phone, in board order, without Customize", async ({ page }, testInfo) => {

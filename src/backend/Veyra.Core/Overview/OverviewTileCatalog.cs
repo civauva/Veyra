@@ -102,23 +102,18 @@ public static class OverviewTileCatalog
     ];
 
     /// <summary>
-    /// Veyra's own Advanced board, for anyone without a layout of their own when no Admin has set a default: the
-    /// Overview as it was before tiles, in its three rows, then the dependency map and the data flow.
+    /// Veyra's own Advanced board, for anyone without a layout of their own when no Admin has set a default, below the
+    /// headline (ADR 0081): what depends on what and the checks, then the three kinds of thing. Each tile answers a
+    /// question; the headline says what the figures, Needs attention, and the activity said, and Veyra's own tiles
+    /// fold below the board.
     /// </summary>
     public static IReadOnlyList<OverviewTile> VeyraBoard { get; } =
     [
-        new(Figures, "full"),
-        new(Needs, "small"),
-        new(Activity, "small"),
-        new(Ingestion, "small"),
+        new(Topology, "large"),
+        new(Uptime, "tall"),
+        new(Databases, "small"),
         new(Applications, "small"),
         new(Infrastructure, "small"),
-        new(Databases, "small"),
-        new(Pipelines, "small"),
-        new(HostTrends, "small"),
-        new(Collectors, "small"),
-        new(Topology, "fullTall"),
-        new(DataFlow, "full"),
     ];
 
     private static readonly Dictionary<string, OverviewTileKind> _byId =

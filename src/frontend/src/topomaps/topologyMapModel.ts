@@ -183,9 +183,29 @@ export function problemOf(map: TopologyMapDocument): string | null {
   return null;
 }
 
+/**
+ * A block's width: its own, or the standard card's (ADR 0080).
+ *
+ * @param block - The block.
+ * @returns Its width, in map units.
+ */
+export function widthOf(block: TopologyMapBlock): number {
+  return block.width ?? blockWidth;
+}
+
+/**
+ * A block's height: its own, or the standard card's (ADR 0080).
+ *
+ * @param block - The block.
+ * @returns Its height, in map units.
+ */
+export function heightOf(block: TopologyMapBlock): number {
+  return block.height ?? blockHeight;
+}
+
 /** A block's box on the map. */
 export function blockRect(block: TopologyMapBlock): Rect {
-  return { x: block.x, y: block.y, width: blockWidth, height: blockHeight };
+  return { x: block.x, y: block.y, width: widthOf(block), height: heightOf(block) };
 }
 
 /**
@@ -250,7 +270,7 @@ export function moveBlock(map: TopologyMapDocument, id: string, dx: number, dy: 
     const x = Math.max(0, Math.round(block.x + dx));
     const y = Math.max(0, Math.round(block.y + dy));
 
-    return { ...block, x, y, zone: zoneAt(map, { x: x + blockWidth / 2, y: y + blockHeight / 2 }) };
+    return { ...block, x, y, zone: zoneAt(map, { x: x + widthOf(block) / 2, y: y + heightOf(block) / 2 }) };
   });
 
   return { ...map, blocks };
@@ -314,7 +334,7 @@ function rightEdge(map: TopologyMapDocument): number {
   return Math.max(
     0,
     ...map.zones.map((zone) => zone.x + zone.width),
-    ...map.blocks.map((block) => block.x + blockWidth),
+    ...map.blocks.map((block) => block.x + widthOf(block)),
   );
 }
 
@@ -504,39 +524,154 @@ function lineKindOf(kind: string): TopologyMapLineKind {
 }
 
 /**
- * Draws a suggested dependency on the map: a line between the two blocks, and when the called block is not on the map,
- * a block linked to it, to the right of the caller, so the person sees where it went and can move it.
+ * The block one end of a suggestion stands as on the map: the one the server named, or one linked to it since, as a
+ * block added from another suggestion in the same edit.
+ *
+ * @param map - The map.
+ * @param named - The block the server named for this end, or null when it was not on the map.
+ * @param link - The dependency map's block of this end.
+ * @returns The block's ID, or null when it is not on the map.
+ */
+export function endBlockOf(map: TopologyMapDocument, named: string | null, link: string): string | null {
+  if (named && map.blocks.some((block) => block.id === named)) {
+    return named;
+  }
+
+  return map.blocks.find((block) => block.link === link)?.id ?? null;
+}
+
+/**
+ * Whether the map draws a suggested dependency already: a line from the caller's block to the called block's. A draft
+ * that added it is no longer offered it.
  *
  * @param map - The map.
  * @param suggestion - The dependency seen.
- * @returns The map with it drawn.
+ * @returns Whether it is drawn.
  */
-export function acceptSuggestion(map: TopologyMapDocument, suggestion: TopologyMapSuggestion): TopologyMapDocument {
-  let next = map;
-  let to = suggestion.toBlock;
+export function drawnIn(map: TopologyMapDocument, suggestion: TopologyMapSuggestion): boolean {
+  const from = endBlockOf(map, suggestion.fromBlock, suggestion.from);
+  const to = endBlockOf(map, suggestion.toBlock, suggestion.to);
 
-  if (!to) {
-    const from = map.blocks.find((block) => block.id === suggestion.fromBlock);
-    const id = nextId("b", idsOf(map));
-    const x = (from?.x ?? rightEdge(map)) + blockWidth + 60;
-    const y = from?.y ?? margin;
-    const block: TopologyMapBlock = {
-      id,
-      name: suggestion.toName,
-      kind: kindOfLink(suggestion.to),
-      link: suggestion.to,
-      zone: zoneAt(map, { x: x + blockWidth / 2, y: y + blockHeight / 2 }),
-      x,
-      y,
-      criticality: null,
-      note: null,
-    };
+  return from !== null && to !== null && map.lines.some((line) => line.from === from && line.to === to);
+}
 
-    next = { ...map, blocks: [...map.blocks, block] };
-    to = id;
+/**
+ * Whether a suggestion is still offered on a draft: not drawn, and the block it was seen from, the caller or the
+ * called block on the map, not deleted since.
+ *
+ * @param map - The draft.
+ * @param suggestion - The dependency seen.
+ * @returns Whether to offer it.
+ */
+export function offered(map: TopologyMapDocument, suggestion: TopologyMapSuggestion): boolean {
+  const anchor = suggestion.fromBlock ?? suggestion.toBlock;
+
+  return !drawnIn(map, suggestion) && (anchor === null || map.blocks.some((block) => block.id === anchor));
+}
+
+/**
+ * A free place for a new standard card near a point: the point itself, or the first place below it that no block
+ * covers, with a gap, so a block added from a suggestion is never hidden under another.
+ *
+ * @param map - The map.
+ * @param x - The place wanted, left.
+ * @param y - The place wanted, top.
+ * @returns The free place.
+ */
+export function freePlace(map: TopologyMapDocument, x: number, y: number): { x: number; y: number } {
+  const gap = 16;
+  const left = Math.max(0, x);
+  const covered = (top: number) =>
+    map.blocks.some(
+      (block) =>
+        left < block.x + widthOf(block) + gap &&
+        block.x < left + blockWidth + gap &&
+        top < block.y + heightOf(block) + gap &&
+        block.y < top + blockHeight + gap,
+    );
+  let top = Math.max(0, y);
+
+  // One card and a gap at a time; there are finitely many blocks, so this ends.
+  while (covered(top)) {
+    top += blockHeight + gap;
   }
 
-  const added = addLine(next, suggestion.fromBlock, to, lineKindOf(suggestion.kind));
+  return { x: left, y: top };
+}
+
+/**
+ * A block linked to one end of a suggestion, placed beside the block on the other end: right of a caller, left of a
+ * block called, in the first free place.
+ */
+function endBlock(
+  map: TopologyMapDocument,
+  link: string,
+  name: string,
+  beside: TopologyMapBlock | undefined,
+  side: "right" | "left",
+): TopologyMapBlock {
+  const step = blockWidth + 60;
+  const wanted = beside
+    ? { x: side === "right" ? beside.x + widthOf(beside) + 60 : beside.x - step, y: beside.y }
+    : { x: rightEdge(map) + 60, y: margin };
+  const { x, y } = freePlace(map, wanted.x, wanted.y);
+
+  return {
+    id: nextId("b", idsOf(map)),
+    name,
+    kind: kindOfLink(link),
+    link,
+    zone: zoneAt(map, { x: x + blockWidth / 2, y: y + blockHeight / 2 }),
+    x,
+    y,
+    criticality: null,
+    note: null,
+  };
+}
+
+/**
+ * Draws a suggested dependency on the map: a line between the two blocks, and when one end is not on the map, a block
+ * linked to it beside the other, in the first free place, so the person sees where it went and can move it. Drawing
+ * it twice changes nothing, and neither does drawing it when the draft deleted the block it was seen from.
+ *
+ * @param map - The map.
+ * @param suggestion - The dependency seen.
+ * @returns The map with it drawn, or the same map when it is drawn already or no longer offered.
+ */
+export function acceptSuggestion(map: TopologyMapDocument, suggestion: TopologyMapSuggestion): TopologyMapDocument {
+  if (!offered(map, suggestion)) {
+    return map;
+  }
+
+  let next = map;
+  let from = endBlockOf(map, suggestion.fromBlock, suggestion.from);
+  let to = endBlockOf(map, suggestion.toBlock, suggestion.to);
+
+  if (!to) {
+    const block = endBlock(
+      next,
+      suggestion.to,
+      suggestion.toName,
+      next.blocks.find((one) => one.id === from),
+      "right",
+    );
+    next = { ...next, blocks: [...next.blocks, block] };
+    to = block.id;
+  }
+
+  if (!from) {
+    const block = endBlock(
+      next,
+      suggestion.from,
+      suggestion.fromName,
+      next.blocks.find((one) => one.id === to),
+      "left",
+    );
+    next = { ...next, blocks: [...next.blocks, block] };
+    from = block.id;
+  }
+
+  const added = addLine(next, from, to, lineKindOf(suggestion.kind));
 
   return "map" in added ? added.map : next;
 }
@@ -565,12 +700,12 @@ export function extentOf(map: TopologyMapDocument): { width: number; height: num
   const right = Math.max(
     blockWidth,
     ...map.zones.map((z) => z.x + z.width),
-    ...map.blocks.map((b) => b.x + blockWidth),
+    ...map.blocks.map((b) => b.x + widthOf(b)),
   );
   const bottom = Math.max(
     blockHeight,
     ...map.zones.map((z) => z.y + z.height),
-    ...map.blocks.map((b) => b.y + blockHeight),
+    ...map.blocks.map((b) => b.y + heightOf(b)),
   );
 
   return { width: right + margin, height: bottom + margin };

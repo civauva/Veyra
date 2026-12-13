@@ -83,6 +83,101 @@ test.describe("Topology maps (VEY-228)", () => {
     expect(await scrollsSideways(page)).toBe(false);
   });
 
+  test("adds a suggestion while editing: its block comes into view and leaves the list", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === "phone", "Editing is not offered on a phone.");
+
+    await answerApi(page, { look: "console" });
+    await page.goto("/topology/production?range=1h&edit=1&review=1");
+
+    const review = page.getByRole("complementary", { name: "Suggestions" });
+    await review.getByRole("button", { name: "Add shop-web to catalog-api" }).click();
+
+    await expect(page.getByText("shop-web → catalog-api is drawn. Save keeps it.")).toBeVisible();
+    await expect(review.getByRole("button", { name: "Add shop-web to catalog-api" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^catalog-api,/ })).toBeInViewport();
+    expect(await scrollsSideways(page)).toBe(false);
+  });
+
+  test("map tools: selects many, drags them, resizes, and arranges with a preview (VEY-231)", async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name === "phone", "Editing is not offered on a phone.");
+
+    await answerApi(page, { look: "console" });
+    await page.goto("/topology/production?range=1h&edit=1");
+
+    const web = page.getByRole("button", { name: /^shop-web,/ });
+    const orders = page.getByRole("button", { name: /^orders-api,/ });
+    await web.click();
+    await orders.click({ modifiers: ["Shift"] });
+    const strip = page.getByRole("group", { name: "What is selected" });
+    await expect(strip).toContainText("2 selected");
+
+    // Dragging one moves both by the same distance.
+    const webBefore = await web.boundingBox();
+    const ordersBefore = await orders.boundingBox();
+    if (!webBefore || !ordersBefore) {
+      throw new Error("The cards are not drawn.");
+    }
+    await page.mouse.move(webBefore.x + 40, webBefore.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(webBefore.x + 40, webBefore.y + 90, { steps: 6 });
+    await page.mouse.up();
+    const webAfter = await web.boundingBox();
+    const ordersAfter = await orders.boundingBox();
+    expect(Math.round((webAfter?.y ?? 0) - webBefore.y)).toBe(Math.round((ordersAfter?.y ?? 0) - ordersBefore.y));
+    expect((webAfter?.y ?? 0) - webBefore.y).toBeGreaterThan(20);
+
+    // One block has handles; its corner makes it bigger.
+    await page.getByRole("button", { name: /^Stripe,/ }).click();
+    const stripe = page.getByRole("button", { name: /^Stripe,/ });
+    const small = await stripe.boundingBox();
+    const corner = page.locator('[data-handle="se"]');
+    const handle = await corner.boundingBox();
+    if (!small || !handle) {
+      throw new Error("The handle is not drawn.");
+    }
+    await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(handle.x + 60, handle.y + 30, { steps: 6 });
+    await page.mouse.up();
+    expect((await stripe.boundingBox())?.width ?? 0).toBeGreaterThan(small.width + 20);
+
+    // Right-click opens what applies to the block.
+    await stripe.click({ button: "right" });
+    await expect(page.getByRole("menu", { name: "The block" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+
+    // Arrange shows a preview first, then Apply keeps it as one Undo.
+    await page.getByRole("button", { name: "Arrange" }).click();
+    await page.getByRole("menuitem", { name: /^Flow, by calls/ }).click();
+    const preview = page.getByRole("region", { name: "Preview" });
+    await expect(preview).toContainText("Arrange the whole map");
+    if (testInfo.project.name === "desktop") {
+      await page.screenshot({ path: testInfo.outputPath("topology-map-arrange-preview.png") });
+    }
+    await preview.getByRole("button", { name: "Apply" }).click();
+    await expect(preview).toHaveCount(0);
+    expect(await scrollsSideways(page)).toBe(false);
+  });
+
+  test("detect: seen lines are drawn dashed while editing and kept with a click", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === "phone", "Editing is not offered on a phone.");
+
+    await answerApi(page, { look: "console" });
+    await page.goto("/topology/production?range=1h&edit=1&review=1");
+
+    const keep = page.getByRole("button", { name: /^Keep payments-api calls orders-db/ });
+    await expect(keep).toBeVisible();
+    await expect(page.getByRole("complementary").getByText("Check the map")).toBeVisible();
+    if (testInfo.project.name === "desktop") {
+      await page.screenshot({ path: testInfo.outputPath("topology-map-detect.png") });
+    }
+    await keep.click();
+    await expect(keep).toHaveCount(0);
+  });
+
   test("edits the map: adds a block, moves it, and saves", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name === "phone", "Editing is not offered on a phone.");
 
@@ -93,8 +188,8 @@ test.describe("Topology maps (VEY-228)", () => {
     await expect(page).toHaveURL(/edit=1/);
     const toolbar = page.getByRole("toolbar", { name: "Edit the map" });
 
-    await toolbar.getByRole("combobox", { name: "Kind of the new block" }).selectOption("vendor");
-    await toolbar.getByRole("button", { name: "Add block" }).click();
+    await toolbar.getByRole("button", { name: "Block" }).click();
+    await toolbar.getByRole("menuitem", { name: "Vendor" }).click();
     const name = page.getByRole("textbox", { name: "Name" });
     await name.fill("Twilio");
 
@@ -103,7 +198,7 @@ test.describe("Topology maps (VEY-228)", () => {
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("ArrowDown");
 
-    await toolbar.getByRole("button", { name: "Draw line" }).click();
+    await toolbar.getByRole("button", { name: "Line" }).click();
     await page.getByRole("button", { name: /^payments-api,/ }).click();
     await block.click();
     await expect(page.getByRole("button", { name: "payments-api calls Twilio, drawn only" })).toBeAttached();
@@ -117,7 +212,8 @@ test.describe("Topology maps (VEY-228)", () => {
     const saved = page.waitForRequest(
       (request) => request.method() === "PUT" && request.url().includes("/api/v1/topology/maps/production"),
     );
-    await toolbar.getByRole("button", { name: "Save" }).click();
+    // Save sits in the map's header since the tools moved to their strip (VEY-231).
+    await page.getByRole("button", { name: "Save", exact: true }).click();
     const sent = (await saved).postDataJSON() as {
       version: number;
       blocks: { name: string; y: number; kind: string }[];
@@ -143,7 +239,10 @@ test.describe("Topology maps (VEY-228)", () => {
       return;
     }
 
-    await page.getByRole("region", { name: "Topology map" }).getByRole("button", { name: /^payments-api,/ }).click();
+    await page
+      .getByRole("region", { name: "Topology map" })
+      .getByRole("button", { name: /^payments-api,/ })
+      .click();
     await page.getByRole("button", { name: "+ Add to topology" }).click();
     await expect(page.getByRole("combobox", { name: "Map" })).toHaveValue("production");
     await page.getByRole("checkbox", { name: "What it calls" }).uncheck();
@@ -161,7 +260,12 @@ test.describe("Topology maps (VEY-228)", () => {
       await fetch("/api/v1/overview/layout", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tiles: [{ tile: "figures", size: "full" }, { tile: "topologyMap", size: "full" }] }),
+        body: JSON.stringify({
+          tiles: [
+            { tile: "figures", size: "full" },
+            { tile: "topologyMap", size: "full" },
+          ],
+        }),
       });
     });
     await page.goto("/?range=1h");

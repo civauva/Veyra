@@ -60,6 +60,20 @@ internal sealed partial class UserService(
     public Task<bool> SetShowEmptyPanelsAsync(Guid id, bool showEmpty, CancellationToken cancellationToken) =>
         store.SetShowEmptyPanelsAsync(id, showEmpty, cancellationToken);
 
+    /// <summary>When a person last looked at the Overview (ADR 0081).</summary>
+    /// <param name="id">The person's ID.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The time; null when they never looked.</returns>
+    public Task<DateTimeOffset?> GetOverviewSeenAsync(Guid id, CancellationToken cancellationToken) =>
+        store.GetOverviewSeenAsync(id, cancellationToken);
+
+    /// <summary>Marks that a person looked at the Overview now (ADR 0081).</summary>
+    /// <param name="id">The person's ID.</param>
+    /// <param name="cancellationToken">Cancels the update.</param>
+    /// <returns>Whether the person exists.</returns>
+    public Task<bool> MarkOverviewSeenAsync(Guid id, CancellationToken cancellationToken) =>
+        store.MarkOverviewSeenAsync(id, cancellationToken);
+
     /// <summary>
     /// Sets whether a list opened from the menu that holds only one item opens that item's page instead (VEY-202).
     /// </summary>

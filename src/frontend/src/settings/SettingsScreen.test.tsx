@@ -109,6 +109,22 @@ describe("SettingsScreen", () => {
     expect(within(sections).queryByRole("link", { name: /Data/ })).not.toBeInTheDocument();
   });
 
+  it("opens just one rule's settings from an alert's link, and leads back to every rule (VEY-235)", async () => {
+    vi.mocked(api.settingsListing).mockResolvedValue({
+      keys: ["Veyra:Alerting:ErrorRate:Enabled", "Veyra:Alerting:ErrorRate:WarningRatio"],
+      sections: ["Rules", "Ingestion"],
+    });
+    renderAt("/settings?section=Rules&rule=error-rate");
+
+    expect(await screen.findByRole("heading", { level: 2, name: "The error rate rule" })).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "Error rate, Warning from" })).toBeVisible();
+    expect(api.settingsListing).toHaveBeenLastCalledWith(
+      { search: "", section: "Rules", view: "simple", rule: "error-rate" },
+      expect.any(AbortSignal),
+    );
+    expect(screen.getByRole("link", { name: "Every rule" })).toHaveAttribute("href", "/settings?section=Rules");
+  });
+
   it("says how many rules are on from the server's count, not from the settings it lists", async () => {
     vi.mocked(api.settings).mockResolvedValue({ ...settingsPage, rules: 30, rulesOn: 12 });
     renderAt("/settings?section=Rules");

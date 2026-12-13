@@ -149,7 +149,7 @@ describe("AlertScreen", () => {
     });
     // The summary screen readers hear names the levels and the time the alert has been open.
     expect(chart.querySelector("svg")?.getAttribute("aria-label")).toMatch(
-      /^Error rate: error rate .*, critical 5%, warning 1%\. Since the alert opened from 06:58 to .*\.$/,
+      /^Error rate: error rate [^,]*\. Since the alert opened from 06:58 to .*\. warning 1%\. critical 5%\.$/,
     );
     expect(chart.querySelector(".ins-shade")).not.toBeNull();
   });

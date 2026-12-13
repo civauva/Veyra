@@ -139,6 +139,26 @@ describe("times in the person's zone (VEY-22)", () => {
     expect(String(fetchMock.mock.calls[1]?.[0])).toContain("timeZone=Asia%2FTokyo");
   });
 
+  it("asks for the alerts that opened in a window with from and to", async () => {
+    const fetchMock = mockFetch(json({ items: [], next: null }));
+
+    await api.alerts(
+      {
+        days: 1,
+        window: { from: "2026-11-25T14:00:00.000Z", to: "2026-11-26T14:00:00.000Z" },
+        state: "all",
+        rules: [],
+        text: "",
+        environment: null,
+      },
+      null,
+    );
+
+    const asked = new URL(String(fetchMock.mock.calls[0]?.[0]), "http://localhost").searchParams;
+    expect(asked.get("from")).toBe("2026-11-25T14:00:00.000Z");
+    expect(asked.get("to")).toBe("2026-11-26T14:00:00.000Z");
+  });
+
   it("keeps the zone on the account, or clears it with null", async () => {
     const fetchMock = mockFetch(new Response(null, { status: 204 }));
 

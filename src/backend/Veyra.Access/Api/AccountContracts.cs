@@ -163,6 +163,10 @@ public sealed record TimeZoneRequest([StringLength(64)] string? TimeZone);
 /// </param>
 public sealed record LookRequest(string? Look);
 
+/// <summary>When the person last looked at the Overview (ADR 0081), where its timeline of changes starts.</summary>
+/// <param name="SeenAt">The time; null when they never looked.</param>
+public sealed record OverviewSeenResponse(DateTimeOffset? SeenAt);
+
 /// <summary>Whether dashboards show the panels that have nothing in the range (ADR 0054).</summary>
 /// <param name="ShowEmpty">True to show every panel, false to hide the empty ones.</param>
 public sealed record EmptyPanelsRequest(bool ShowEmpty);

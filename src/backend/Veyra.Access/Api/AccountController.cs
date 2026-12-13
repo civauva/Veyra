@@ -114,6 +114,27 @@ public sealed class AccountController : ControllerBase
     }
 
     /// <summary>
+    /// When the person last looked at the Overview (ADR 0081): the Overview reads it as it opens, so its timeline shows
+    /// what changed since then, and marks the new look once the person has stayed a while.
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The time, null when they never looked.</returns>
+    /// <response code="200">The last look.</response>
+    [HttpGet("overview-seen")]
+    [ProducesResponseType<OverviewSeenResponse>(StatusCodes.Status200OK)]
+    public async Task<OverviewSeenResponse> GetOverviewSeenAsync(CancellationToken cancellationToken) =>
+        new(await _users.GetOverviewSeenAsync(User.UserId(), cancellationToken));
+
+    /// <summary>Marks that the person looked at the Overview now (ADR 0081), by the server's clock.</summary>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>No content.</returns>
+    /// <response code="204">The look is kept.</response>
+    [HttpPut("overview-seen")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> MarkOverviewSeenAsync(CancellationToken cancellationToken) =>
+        await _users.MarkOverviewSeenAsync(User.UserId(), cancellationToken) ? NoContent() : Unauthorized();
+
+    /// <summary>
     /// Sets whether a list opened from the menu that holds only one item, such as the only database server, opens that
     /// item's page instead (VEY-202). One choice for every list, so it follows the person to any browser.
     /// </summary>

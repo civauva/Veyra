@@ -28,7 +28,7 @@ export const settingsAssistant: AssistantEntry<null> = {
       id: "content",
       icon: "settings",
       title: "The section's settings",
-      says: "Each setting with what it does beside its control. Some sections hold their own pages, such as agents, databases, or log properties.",
+      says: "Each setting with what it does beside its control. Some sections hold their own pages, such as agents, databases, or log properties. Opened from an alert, it shows just that alert's rule; Every rule shows them all.",
     },
     {
       id: "save",

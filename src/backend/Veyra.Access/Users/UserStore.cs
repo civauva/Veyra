@@ -256,6 +256,34 @@ internal sealed class UserStore(NpgsqlDataSource dataSource)
         return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
     }
 
+    /// <summary>When a person last looked at the Overview (ADR 0081).</summary>
+    /// <param name="id">The user's ID.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The time; null when they never looked or do not exist.</returns>
+    public async Task<DateTimeOffset?> GetOverviewSeenAsync(Guid id, CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand(
+            "SELECT overview_seen_at FROM access.user_account WHERE id = $1");
+        command.Parameters.AddWithValue(id);
+
+        return await command.ExecuteScalarAsync(cancellationToken) is DateTime at
+            ? new DateTimeOffset(DateTime.SpecifyKind(at, DateTimeKind.Utc))
+            : null;
+    }
+
+    /// <summary>Marks that a person looked at the Overview now (ADR 0081), by the database's clock.</summary>
+    /// <param name="id">The user's ID.</param>
+    /// <param name="cancellationToken">Cancels the update.</param>
+    /// <returns>Whether the user exists.</returns>
+    public async Task<bool> MarkOverviewSeenAsync(Guid id, CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand(
+            "UPDATE access.user_account SET overview_seen_at = now() WHERE id = $1");
+        command.Parameters.AddWithValue(id);
+
+        return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
+    }
+
     /// <summary>
     /// Sets whether a list opened from the menu that holds only one item opens that item's page instead (VEY-202).
     /// </summary>

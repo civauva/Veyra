@@ -40,6 +40,11 @@ export interface PendingReview {
 export interface SettingsEditor {
   /** The section the address names, the first when it names none. */
   section: SectionId;
+  /**
+   * The alert rule the address names, such as `db-log-backup-age`, when a link from an alert opened just its settings;
+   * null otherwise (VEY-235).
+   */
+  rule: string | null;
   /** Whether the address names a section, as when one was picked on a phone. */
   chosen: boolean;
   /** Every setting with the value in effect, the model the screen edits; null before it arrives. */
@@ -146,6 +151,7 @@ export interface SettingsEditor {
 export function useSettingsEditor(): SettingsEditor {
   const [params] = useSearchParams();
   const section = sectionFrom(params.get("section"));
+  const rule = params.get("rule")?.trim() || null;
   const chosen = params.has("section");
   const [page, setPage] = useState<SettingsPage | null>(null);
   const [listing, setListing] = useState<SettingsListing | null>(null);
@@ -181,7 +187,7 @@ export function useSettingsEditor(): SettingsEditor {
     const controller = new AbortController();
 
     api
-      .settingsListing({ search: query, section, view }, controller.signal)
+      .settingsListing({ search: query, section, view, ...(rule ? { rule } : {}) }, controller.signal)
       .then(setListing)
       .catch((failure: unknown) => {
         if (!controller.signal.aborted) {
@@ -190,7 +196,7 @@ export function useSettingsEditor(): SettingsEditor {
       });
 
     return () => controller.abort();
-  }, [query, section, view]);
+  }, [query, section, view, rule]);
 
   // The servers and agents give the Database monitoring and Agents sections their lines in the list. Refreshed when
   // the section changes, so a server just added is counted on the way back.
@@ -352,6 +358,7 @@ export function useSettingsEditor(): SettingsEditor {
     byKey,
     shown,
     listed,
+    rule,
     editList,
     groups: [...new Set(shown.map((setting) => setting.group))],
     counts: (id) => editList.filter((change) => byKey.get(change.key)?.section === id).length,

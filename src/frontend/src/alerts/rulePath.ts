@@ -67,3 +67,14 @@ export function newLogRulePath(query: string, environment: string | null): strin
 
   return `/alerts/log-rules/new?${params.toString()}`;
 }
+
+/**
+ * Where a rule's levels are changed (VEY-235): Settings opened at just that rule, for Admins; a rule on a log query is
+ * changed on its own page.
+ *
+ * @param rule - The rule.
+ * @returns The path, such as `/settings?section=Rules&rule=db-log-backup-age`.
+ */
+export function ruleSettingsPath(rule: AlertRule): string {
+  return rule.startsWith("log:") ? rulePath(rule) : `/settings?section=Rules&rule=${encodeURIComponent(rule)}`;
+}

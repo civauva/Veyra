@@ -17,7 +17,7 @@ import { thingOf } from "./alertLeads";
 import { levelMeaning, levelThresholds, levelTone } from "./alertLevels";
 import { IgnoredRows } from "./IgnoredRows";
 import { ruleGuidance } from "./ruleGuidance";
-import { alertFixPath, rulePath } from "./rulePath";
+import { alertFixPath, rulePath, ruleSettingsPath } from "./rulePath";
 import { formatThreshold, ruleMeasures, ruleName, ruleOrder, subjectLabel, titleOnScreen } from "./ruleWords";
 import { useIgnores } from "./useIgnores";
 import { ruleAssistant } from "./RuleScreen.assistant";
@@ -182,7 +182,7 @@ export function RuleScreen() {
         )}
       </section>
       {rule && <Ignored rule={rule} />}
-      <RulesLink />
+      <RulesLink rule={rule} />
     </main>
   );
 }
@@ -209,13 +209,13 @@ function Ignored({ rule }: { rule: AlertRule }) {
   );
 }
 
-/** For Admins, where the thresholds are changed. */
-function RulesLink() {
+/** For Admins, where the rule's levels are changed: Settings opened at just this rule (VEY-235). */
+function RulesLink({ rule }: { rule: AlertRule }) {
   const { state } = useSession();
 
   return state.status === "signedIn" && isAdmin(state.session) ? (
     <p className="ru-quiet">
-      <Link to="/settings?section=Rules">Change the thresholds in Settings → Alert rules</Link>
+      <Link to={ruleSettingsPath(rule)}>Change when it warns and when it is critical in Settings</Link>
     </p>
   ) : null;
 }

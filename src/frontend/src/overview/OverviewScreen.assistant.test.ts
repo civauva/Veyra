@@ -122,7 +122,8 @@ describe("overviewAssistant", () => {
   it("says a tile the person took off can come back with Customize", () => {
     const reading = read({ ...page(), tiles: ["figures"] });
 
-    expect(reading.parts.needs).toBe("Not on your board. In Advanced, Customize adds it.");
+    // What needs you is the cards above the board (ADR 0081), never a tile to take off.
+    expect(reading.parts.needs).toBe("Nothing is open, so there is no card.");
     expect(reading.parts.activity).toBe("Not on your board. In Advanced, Customize adds it.");
   });
 
@@ -135,7 +136,7 @@ describe("overviewAssistant", () => {
   it("does not offer Customize to a person kept to Simple", () => {
     const reading = read({ ...page(), tiles: ["figures"], mayCustomize: false });
 
-    expect(reading.parts.needs).toBe("Not on your board.");
+    expect(reading.parts.activity).toBe("Not on your board.");
   });
 
   it("reads nothing while the figures are not read", () => {

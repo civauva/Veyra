@@ -473,42 +473,64 @@ function BuiltInRules({ summary }: { summary: AlertSummary }) {
         </h2>
         <HelpTip label="Built-in rules">
           The rules Veyra checks every 30 seconds, with their advice, warning, and critical thresholds as this
-          installation sets them, and how many alerts each raised in the period.
+          installation sets them, and how many alerts each raised in the period. A rule with alerts open now comes
+          first, marked in the colour of its worst one; a rule that raised none fades.
         </HelpTip>
       </div>
       <ul>
-        {summary.rules.map((rule) => (
-          <li key={rule.rule} className={rule.enabled ? "built-in-rule" : "built-in-rule off"}>
-            <span className="rule-icon" aria-hidden="true">
-              <RuleIcon rule={rule.rule} size={18} />
-            </span>
-            <b>
-              <Link to={rulePath(rule.rule)}>{ruleName(rule.rule)}</Link>
-            </b>
-            <span className="rule-count">
-              {rule.count}
-              <small>{summary.days.length} days</small>
-            </span>
-            <p>
-              {rule.enabled ? (
-                <>
-                  {ruleMeasures(rule.rule, rule.windowSeconds)}:{" "}
-                  {levelThresholds(rule).map(({ severity, threshold }, index) => (
-                    <span key={severity}>
-                      {index > 0 && ", "}
-                      <span className={severityWord(severity)}>
-                        {severityWord(severity)} {formatThreshold(rule.rule, threshold)}
+        {[...summary.rules]
+          .sort(
+            (one, other) =>
+              (other.openCritical ?? 0) - (one.openCritical ?? 0) ||
+              (other.open ?? 0) - (one.open ?? 0) ||
+              other.count - one.count,
+          )
+          .map((rule) => (
+            <li
+              key={rule.rule}
+              className={rule.enabled ? "built-in-rule" : "built-in-rule off"}
+              data-state={(rule.open ?? 0) > 0 ? "open" : rule.count > 0 ? "past" : "quiet"}
+              data-tone={
+                (rule.open ?? 0) === 0
+                  ? undefined
+                  : (rule.openCritical ?? 0) > 0
+                    ? "critical"
+                    : (rule.openWarning ?? 0) > 0
+                      ? "warning"
+                      : "advice"
+              }
+            >
+              <span className="rule-icon" aria-hidden="true">
+                <RuleIcon rule={rule.rule} size={18} />
+              </span>
+              <b>
+                <Link to={rulePath(rule.rule)}>{ruleName(rule.rule)}</Link>
+              </b>
+              <span className="rule-count">
+                {(rule.open ?? 0) > 0 && <em>{rule.open} open</em>}
+                {rule.count}
+                <small>{summary.days.length} days</small>
+              </span>
+              <p>
+                {rule.enabled ? (
+                  <>
+                    {ruleMeasures(rule.rule, rule.windowSeconds)}:{" "}
+                    {levelThresholds(rule).map(({ severity, threshold }, index) => (
+                      <span key={severity}>
+                        {index > 0 && ", "}
+                        <span className={severityWord(severity)}>
+                          {severityWord(severity)} {formatThreshold(rule.rule, threshold)}
+                        </span>
                       </span>
-                    </span>
-                  ))}
-                  .
-                </>
-              ) : (
-                "Switched off for this installation."
-              )}
-            </p>
-          </li>
-        ))}
+                    ))}
+                    .
+                  </>
+                ) : (
+                  "Switched off for this installation."
+                )}
+              </p>
+            </li>
+          ))}
       </ul>
       <p className="fine">
         Thresholds and how long resolved alerts are kept are settings of the installation, which Admins change.{" "}

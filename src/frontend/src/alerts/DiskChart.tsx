@@ -2,7 +2,7 @@ import type { AlertDetails, AlertDisk } from "../api/types";
 import { shortDate } from "../time/zone";
 import { TimeChart, type LeadOf, type TimeMoment, type TimeSeries } from "../ui/instruments";
 import { around, hostResources, stepStartingAt, withWindow } from "./alertLeads";
-import { alertChanges, openShade, thresholdSeries } from "./alertMarks";
+import { alertChanges, levelStory, openShade, thresholdGuides } from "./alertMarks";
 import { formatDiskShare } from "./ruleWords";
 
 /** Props for {@link DiskChart}. */
@@ -11,6 +11,8 @@ interface DiskChartProps {
   alert: AlertDetails;
   /** Its disk, with the week of use. */
   disk: AlertDisk;
+  /** Whether it is drawn small, as on an Overview card (ADR 0081): the main chart only, at a fixed height. */
+  compact?: boolean;
 }
 
 /** The forecast is drawn at most this far ahead; a disk full later is not soon. */
@@ -21,10 +23,10 @@ const dayMilliseconds = 86_400_000;
 /**
  * The share of a disk in use over the week before the alert and since, on the shared time chart (ADR 0058), with,
  * while it fills, the forecast at the pace of the last day until it is full, dashed. Disk-space alerts show their
- * levels as dashed lines; both shade the time the alert was open and mark its changes. A measured moment and a
+ * levels as tinted zones; both shade the time the alert was open and mark its changes. A measured moment and a
  * change open the host's resources at that time; the forecast stands for nothing more yet.
  */
-export function DiskChart({ alert, disk }: DiskChartProps) {
+export function DiskChart({ alert, disk, compact = false }: DiskChartProps) {
   const stepMs = Math.max(60, disk.bucketSeconds) * 1000;
   const days = disk.daysUntilFull !== null && disk.daysUntilFull <= forecastLimitDays ? disk.daysUntilFull : null;
   const lastAt = Date.parse(disk.points.at(-1)?.at ?? disk.to);
@@ -60,9 +62,9 @@ export function DiskChart({ alert, disk }: DiskChartProps) {
     });
   }
 
-  if (alert.rule === "disk-space") {
-    series.push(...thresholdSeries(alert, moments));
-  }
+  // Disk space alerts at shares in use: those levels are zones. Disk filling alerts at days left, not a share here.
+  const spaceRule = alert.rule === "disk-space";
+  const story = spaceRule ? levelStory(alert, used.points.slice(0, measured), formatDiskShare) : null;
 
   const lead: LeadOf<TimeMoment> = (moment) => {
     const point = moment.index < measured ? disk.points[moment.index] : undefined;
@@ -86,16 +88,18 @@ export function DiskChart({ alert, disk }: DiskChartProps) {
 
   return (
     <div className="alert-instruments">
+      {story && <p className="alert-chart-says">{story}</p>}
       <TimeChart
         title={`Disk ${disk.mountpoint} in use`}
         format={formatDiskShare}
         max={1}
         series={series}
+        guides={spaceRule ? thresholdGuides(alert, formatDiskShare) : []}
         moment={lead}
         changes={changes}
         shade={openShade(alert, { from: disk.from, to: disk.to })}
-        height={210}
-        tallest={380}
+        height={compact ? 140 : 210}
+        tallest={compact ? 140 : 380}
       />
     </div>
   );

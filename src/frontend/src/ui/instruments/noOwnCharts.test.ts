@@ -51,11 +51,14 @@ const notCharts: Record<string, string> = {
   "twofactor/QrCode.tsx": "the QR code of the authenticator's secret, a code rather than a chart",
   // Maps: places and connections, not values; each has its own keyboard and leads to the thing drawn.
   "city/CityMap.tsx": "the City's lots and roads (ADR 0052)",
+  "overview/HeadlineHero.tsx": "the ring of every thing watched, a segment per thing that opens it (ADR 0081)",
   "city/Skyline.tsx": "the City's skyline band (ADR 0053)",
   "topology/TopologyMap.tsx": "the topology map's frame (ADR 0043)",
   "topology/TopologyParts.tsx": "the topology map's blocks and connections (ADR 0043)",
   "topology/DependenciesPanel.tsx": "a service's dependencies, drawn as the topology map (ADR 0043)",
   "topomaps/TopologyMapCanvas.tsx": "a topology map's zones, blocks, and lines, as people draw them (ADR 0078)",
+  "topomaps/TopologyMapEditTools.tsx":
+    "the minimap: a topology map drawn small with the part in view (ADR 0080), and the align pictures",
   "ui/ZoomCanvas.tsx": "the zoom canvas the maps are drawn on (ADR 0048)",
   // One event drawn as what took part in it, not values.
   "looks/console/explore/DeadlockGraph.tsx": "a deadlock's sessions and the tables they held and waited for (ADR 0062)",

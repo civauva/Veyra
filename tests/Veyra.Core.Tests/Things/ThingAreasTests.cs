@@ -112,8 +112,10 @@ public sealed class ThingAreasTests
     [InlineData("db-memory-error", "events")]
     [InlineData("db-login-failures", "events")]
     [InlineData("db-memory-dump", "events")]
-    [InlineData("db-offline", "server")]
-    [InlineData("db-checkdb-age", "server")]
+    [InlineData("db-offline", "storage")]
+    [InlineData("db-checkdb-age", "storage")]
+    [InlineData("db-damaged-pages", "storage")]
+    [InlineData("db-cpu-other", "server")]
     [InlineData("db-connections", "server")]
     [InlineData("agent-loss", "server")]
     public void AreaOf_SqlServerRule_IsItsArea(string rule, string area)

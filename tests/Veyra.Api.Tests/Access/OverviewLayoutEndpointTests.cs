@@ -37,8 +37,8 @@ public class OverviewLayoutEndpointTests(PostgresFixture postgres)
         var layout = await admin.GetFromJsonAsync<Layout>(_path);
 
         Assert.Equal("veyra", layout!.Source);
-        Assert.Equal(12, layout.Tiles.Count);
-        Assert.Equal(new Placed("figures", "full"), layout.Tiles[0]);
+        Assert.Equal(5, layout.Tiles.Count);
+        Assert.Equal(new Placed("topology", "large"), layout.Tiles[0]);
         Assert.Equal(16, layout.Most);
         var activity = Assert.Single(layout.Catalog, tile => tile.Id == "activity");
         Assert.Equal(["small", "medium", "wide", "full", "large"], activity.Sizes);
@@ -204,7 +204,7 @@ public class OverviewLayoutEndpointTests(PostgresFixture postgres)
             layout.Tiles,
             tile => tile.Tile is "applications" or "infrastructure" or "topology" or "dataFlow");
         Assert.DoesNotContain(layout.Catalog, kind => kind.Id is "applications" or "topology");
-        Assert.Contains(layout.Tiles, tile => tile.Tile == "collectors");
+        Assert.Contains(layout.Tiles, tile => tile.Tile == "databases");
     }
 
     [Fact]
@@ -223,7 +223,7 @@ public class OverviewLayoutEndpointTests(PostgresFixture postgres)
         var layout = await ana.GetFromJsonAsync<Layout>(_path);
 
         Assert.Equal(
-            ["figures", "needs", "activity", "applications", "infrastructure", "databases", "pipelines"],
+            ["databases", "applications", "infrastructure"],
             layout!.Tiles.Select(tile => tile.Tile));
     }
 

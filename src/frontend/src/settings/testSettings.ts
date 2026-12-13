@@ -306,9 +306,13 @@ export const settingsHistory: SettingsHistory = {
   next: null,
 };
 
+/** The cards of the rules in {@link settingsPage}, by rule, as the server tags each setting with its rule (VEY-235). */
+const ruleCards: Record<string, string> = { "error-rate": "Error rate", "latency-p95": "Latency" };
+
 /**
  * What the server lists for these choices, by the server's own rule (VEY-67), so the screen tests answer as it does: a
- * search looks through every setting in either view; a section shows its basics in the Simple view unless it has none.
+ * search looks through every setting in either view; a section shows its basics in the Simple view unless it has none;
+ * a rule shows just its card.
  *
  * @param page - Every setting.
  * @param choices - The search, the section, and the view asked for.
@@ -319,8 +323,10 @@ export function listingOf(page: SettingsPage, choices: SettingsListingChoices): 
   const advanced = choices.view === "advanced";
   const inSection = page.settings.filter((setting) => setting.section === choices.section);
   const basics = inSection.filter((setting) => !setting.advanced);
-  const shown =
-    words.length > 0
+  const card = choices.rule ? ruleCards[choices.rule] : undefined;
+  const shown = choices.rule
+    ? page.settings.filter((setting) => setting.section === "Rules" && setting.group === card)
+    : words.length > 0
       ? page.settings.filter((setting) => {
           const haystack = `${setting.label} ${setting.group} ${setting.help} ${setting.key}`.toLowerCase();
 

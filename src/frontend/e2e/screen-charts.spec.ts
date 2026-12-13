@@ -12,6 +12,8 @@ interface ChartScreen {
   says: string;
   open?: (page: Page) => Promise<void>;
   key?: "Home" | "End";
+  /** Only in Advanced: the screen's Simple view draws no chart. */
+  advancedOnly?: boolean;
 }
 
 /**
@@ -63,6 +65,8 @@ const screens: readonly ChartScreen[] = [
     path: "/",
     chart: /^Request activity: use the arrow keys/,
     says: "Click to list the requests of this step",
+    // The Simple Overview opens with its verdict and lists, without a chart (ADR 0081).
+    advancedOnly: true,
   },
   {
     name: "console-issue",
@@ -107,6 +111,7 @@ test.describe("Charts on the instruments", () => {
   for (const screen of screens) {
     for (const view of ["simple", "advanced"] as const) {
       test(`${screen.name} in ${view}: every mark leads somewhere, in light and dark`, async ({ page }, testInfo) => {
+        test.skip(screen.advancedOnly === true && view === "simple", "Its Simple view draws no chart.");
         await answerApi(page, { look: screen.look, view });
 
         for (const scheme of ["light", "dark"] as const) {

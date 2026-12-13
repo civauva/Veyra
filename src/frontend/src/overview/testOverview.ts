@@ -1,4 +1,6 @@
 import type {
+  Headline,
+  HomeAlert,
   ActivityPoint,
   HostTrendPoint,
   IngestionPoint,
@@ -8,7 +10,6 @@ import type {
   OverviewTileKind,
 } from "../api/types";
 import { hostsList, servicesList } from "../resources/testResources";
-import { veyraBoard } from "./boardModel";
 
 /** Twenty-four hourly steps ending at 07:00 UTC on 9 November 2026, as the server answers them. */
 const hours = Array.from({ length: 24 }, (_, index) => new Date(Date.UTC(2026, 10, 8, 8 + index)).toISOString());
@@ -160,7 +161,12 @@ export const overviewCatalog: OverviewTileKind[] = [
   { id: "collectors", sizes: ["small", "medium", "wide"], advancedOnly: true, heights: everyHeight },
   { id: "topology", sizes: ["full", "medium", "wide", "large", "fullTall"], advancedOnly: true, heights: everyHeight },
   { id: "dataFlow", sizes: ["full", "medium", "wide", "large", "fullTall"], advancedOnly: true, heights: everyHeight },
-  { id: "topologyMap", sizes: ["full", "medium", "wide", "large", "fullTall"], advancedOnly: false, heights: everyHeight },
+  {
+    id: "topologyMap",
+    sizes: ["full", "medium", "wide", "large", "fullTall"],
+    advancedOnly: false,
+    heights: everyHeight,
+  },
   {
     id: "logGroups",
     sizes: ["medium", "small", "wide", "full"],
@@ -171,6 +177,46 @@ export const overviewCatalog: OverviewTileKind[] = [
 ];
 
 /**
+ * A board with every tile the screen tests read, as a person may have arranged it: the figures, what needs attention,
+ * the activity, the lists, Veyra's own plumbing, the map, and the flow. Veyra's own default is shorter (ADR 0081).
+ */
+export const everyTileBoard: OverviewTile[] = [
+  { tile: "figures", size: "full" },
+  { tile: "needs", size: "small" },
+  { tile: "activity", size: "small" },
+  { tile: "ingestion", size: "small" },
+  { tile: "applications", size: "small" },
+  { tile: "infrastructure", size: "small" },
+  { tile: "databases", size: "small" },
+  { tile: "pipelines", size: "small" },
+  { tile: "hostTrends", size: "small" },
+  { tile: "collectors", size: "small" },
+  { tile: "topology", size: "fullTall" },
+  { tile: "dataFlow", size: "full" },
+];
+
+/**
+ * A headline with nothing open (ADR 0081): fourteen things, all healthy, nothing coming.
+ *
+ * @param change - What to change in it.
+ * @returns The headline.
+ */
+export function quietHeadline(change: Partial<Headline> = {}): Headline {
+  return {
+    at: "2026-05-12T10:00:00Z",
+    since: "2026-05-11T18:40:00Z",
+    verdict: { level: "ok", sentence: "All 14 are healthy.", detail: null },
+    ring: { total: 14, healthy: 14, warning: 0, critical: 0, silent: 0, things: [] },
+    trust: { reporting: 14, total: 14, newestAt: "2026-05-12T09:59:52Z", agentsUp: 6, agents: 6 },
+    problems: [],
+    rest: { count: 0, critical: 0, warning: 0, things: [] },
+    changes: null,
+    comingUp: [],
+    ...change,
+  };
+}
+
+/**
  * A layout as the server answers it: the person's own board when given, else Veyra's.
  *
  * @param tiles - The board's tiles; Veyra's board when left out.
@@ -178,8 +224,162 @@ export const overviewCatalog: OverviewTileKind[] = [
  * @returns The layout.
  */
 export function overviewLayout(
-  tiles: OverviewTile[] = veyraBoard,
+  tiles: OverviewTile[] = everyTileBoard,
   source: OverviewLayout["source"] = "veyra",
 ): OverviewLayout {
   return { tiles, source, catalog: overviewCatalog, most: 16 };
+}
+
+/** An alert as the headline's cards carry it, open in production since the morning. */
+function cardAlert(alert: Partial<HomeAlert> & Pick<HomeAlert, "id" | "kind" | "name" | "rule">): HomeAlert {
+  return {
+    n: 1,
+    block: `${alert.kind}:production/${alert.name}`,
+    service: alert.kind === "service" ? alert.name : null,
+    part: null,
+    environment: "production",
+    severity: "Warning",
+    value: 0.08,
+    peak: 0.08,
+    threshold: 0.05,
+    windowSeconds: 300,
+    since: "2026-05-11T00:00:00Z",
+    resolvedAt: null,
+    incidentId: null,
+    thing: null,
+    ...alert,
+  };
+}
+
+/**
+ * A headline with two problems and three more (ADR 0081): a critical full log on a SQL Server that nobody took, a
+ * warning error rate on checkout that Ana took, changes since the evening before, and a disk and a certificate coming.
+ *
+ * @returns The headline.
+ */
+export function troubledHeadline(): Headline {
+  return quietHeadline({
+    verdict: {
+      level: "critical",
+      sentence: "Two things need you.",
+      detail: "One is critical and nobody is on it yet.",
+    },
+    ring: {
+      total: 14,
+      healthy: 12,
+      warning: 1,
+      critical: 1,
+      silent: 0,
+      things: [
+        ...["critical", "warning", ...Array.from({ length: 12 }, () => "ok")].map((health, index) => ({
+          id: `service:production:thing-${index}`,
+          kind: "service" as const,
+          name: `thing-${index}`,
+          label: `thing-${index}`,
+          detail: null,
+          environment: "production",
+          health: health === "critical" ? "Critical" : health === "warning" ? "Warning" : "Ok",
+          silent: false,
+          criticals: health === "critical" ? 1 : 0,
+          warnings: health === "warning" ? 1 : 0,
+          rule: null,
+          area: null,
+          lastSeen: "2026-05-12T09:59:52Z",
+        })),
+      ] as Headline["ring"]["things"],
+    },
+    problems: [
+      {
+        alert: cardAlert({
+          id: "alert-log",
+          kind: "database",
+          name: "microsoft.sql_server VPower_2_DB",
+          part: "VPower2_0",
+          rule: "db-log-full",
+          severity: "Critical",
+          value: 0.99,
+          peak: 0.99,
+          threshold: 0.95,
+          since: "2026-05-11T00:00:00Z",
+          incidentId: "inc-7",
+        }),
+        incidentId: "inc-7",
+        incidentKey: "INC-7",
+        alerts: 2,
+        others: ["orders-api"],
+        acknowledgedBy: null,
+        acknowledgedAt: null,
+      },
+      {
+        alert: cardAlert({ id: "alert-checkout", kind: "service", name: "checkout", rule: "error-rate" }),
+        incidentId: "inc-8",
+        incidentKey: "INC-8",
+        alerts: 1,
+        others: [],
+        acknowledgedBy: "Ana",
+        acknowledgedAt: "2026-05-12T08:42:00Z",
+      },
+    ],
+    rest: { count: 3, critical: 0, warning: 3, things: ["web-01", "web-02", "nightly-batch"] },
+    changes: [
+      {
+        at: "2026-05-11T20:10:00Z",
+        kind: "opened",
+        level: "critical",
+        thingKind: "database",
+        thing: "VPower_2_DB",
+        rule: "db-log-full",
+        alertId: "alert-log",
+      },
+      {
+        at: "2026-05-12T02:30:00Z",
+        kind: "resolved",
+        level: "warning",
+        thingKind: "database",
+        thing: "orders-db",
+        rule: "latency-p95",
+        alertId: "alert-orders",
+      },
+      {
+        at: "2026-05-12T07:50:00Z",
+        kind: "opened",
+        level: "warning",
+        thingKind: "service",
+        thing: "checkout",
+        rule: "error-rate",
+        alertId: "alert-checkout",
+      },
+      {
+        at: "2026-05-12T09:10:00Z",
+        kind: "quiet",
+        level: null,
+        thingKind: "job",
+        thing: "nightly-batch",
+        rule: null,
+        alertId: null,
+      },
+    ],
+    comingUp: [
+      {
+        kind: "disk",
+        thingKind: "host",
+        name: "sql-prod-01",
+        environment: null,
+        checkId: null,
+        title: "Disk D: on sql-prod-01",
+        detail: "full in about 6 days at this pace",
+        days: 6,
+      },
+      {
+        kind: "certificate",
+        thingKind: "check",
+        name: "shop",
+        environment: "production",
+        checkId: "check-shop",
+        title: "Certificate of shop.example.com",
+        detail: "expires in 19 days",
+        days: 19,
+      },
+    ],
+  });
 }

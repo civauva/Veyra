@@ -16,6 +16,9 @@ namespace Veyra.Query.Topology.Maps;
 /// <param name="Y">Its top edge, in map units.</param>
 /// <param name="Criticality"><c>critical</c>, <c>normal</c>, <c>low</c>, or null.</param>
 /// <param name="Note">Why it is there, or null.</param>
+/// <param name="Width">Its width in map units, or null for the standard card (ADR 0080).</param>
+/// <param name="Height">Its height in map units, or null for the standard card.</param>
+/// <param name="Pinned">Whether Arrange and Group leave it where it is.</param>
 public sealed record TopologyMapBlock(
     string Id,
     string Name,
@@ -25,4 +28,7 @@ public sealed record TopologyMapBlock(
     double X,
     double Y,
     string? Criticality = null,
-    string? Note = null);
+    string? Note = null,
+    double? Width = null,
+    double? Height = null,
+    bool Pinned = false);

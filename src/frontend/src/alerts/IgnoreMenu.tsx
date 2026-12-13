@@ -9,7 +9,7 @@ import { NavIcon, type NavIconName } from "../ui/NavIcon";
 import { usePopover } from "../ui/usePopover";
 import { announceAlertsChanged } from "./alertsChanged";
 import { isLogRule } from "./logRules";
-import { rulePath } from "./rulePath";
+import { rulePath, ruleSettingsPath } from "./rulePath";
 import { type IgnoreLine, ignoreChoices, ignoreDurations, ruleEverywhere, ruleEverywhereDetail } from "./ignoreWords";
 import "./ignoreMenu.css";
 
@@ -47,7 +47,7 @@ export function IgnoreMenu({ line, onIgnored }: IgnoreMenuProps) {
   const mayEdit = useMayEdit("alerts");
   const admin = useIsAdmin();
   // A rule on a log query is switched off on its own page, by Editors; a built-in rule on Settings, by Admins.
-  const everywhere = isLogRule(line.rule) ? rulePath(line.rule) : admin ? "/settings?section=Rules" : null;
+  const everywhere = isLogRule(line.rule) ? rulePath(line.rule) : admin ? ruleSettingsPath(line.rule) : null;
   const { open, toggle, close, rootRef, buttonRef } = usePopover();
   const [hours, setHours] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);

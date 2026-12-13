@@ -5,6 +5,7 @@ import { LookPreview } from "../../../account/LookPreview";
 import { lookOptions, useLookChoice, type LookOption } from "../../../account/useLookChoice";
 import type { Setting } from "../../../api/types";
 import { useAssistantPage } from "../../../assistant";
+import { RuleOnly, ruleOnlyTitle } from "../../../settings/RuleOnly";
 import { AgentsPanel } from "../../../settings/AgentsPanel";
 import { ClearTelemetry } from "../../../settings/ClearTelemetry";
 import { BrowserApps } from "../../../settings/BrowserApps";
@@ -154,8 +155,8 @@ export function ConsoleSettings() {
 
           <div className="st-content" data-assistant-part="content">
             <p className="st-intro">
-              <b>{query ? `Settings matching “${query}”` : title.title}</b>
-              {!query && <span>{title.intro}</span>}
+              <b>{editor.rule ? ruleOnlyTitle(editor.groups) : query ? `Settings matching “${query}”` : title.title}</b>
+              {editor.rule ? <RuleOnly groups={editor.groups} /> : !query && <span>{title.intro}</span>}
             </p>
             <Notices editor={editor} />
             <SectionBody editor={editor} />

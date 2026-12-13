@@ -8,10 +8,64 @@ import { renderArea, testServerPath } from "./testRender";
 
 /** Renders the Now area with the fixtures. */
 function renderNow() {
-  return renderArea(<SqlOverviewTab overview={serverOverview} backups={serverBackups} alerts={[]} />);
+  return renderArea(
+    <SqlOverviewTab
+      overview={serverOverview}
+      backups={serverBackups}
+      alerts={[]}
+      issues={{ alerts: [], events: [] }}
+    />,
+  );
 }
 
 describe("SqlOverviewTab", () => {
+  it("SqlOverviewTab_Performance_SaysCpuMemoryAndWaitsInShortAndEachOpensItsArea", () => {
+    renderNow();
+
+    const short = screen.getByRole("list", { name: "Performance in short" });
+    const cpu = within(short).getByRole("link", { name: /^CPU/ });
+    const memory = within(short).getByRole("link", { name: /^Memory/ });
+    const waits = within(short).getByRole("link", { name: /^Waits/ });
+
+    expect(cpu).toHaveTextContent(/average \d+% · peak \d+%/);
+    expect(memory).toHaveTextContent("36 GB · 57% of 64 GB");
+    expect(waits).toHaveTextContent(/\d+ ms\/s · mostly LCK_M_X/);
+    expect(cpu).toHaveAttribute("href", `${testServerPath}/queries?range=7d`);
+    expect(memory).toHaveAttribute("href", `${testServerPath}/server?range=7d`);
+    expect(waits).toHaveAttribute("href", `${testServerPath}/waits?range=7d`);
+  });
+
+  it("SqlOverviewTab_PerformanceOfAQuietServer_ScalesToItsValuesNotToAHundredPercent", () => {
+    const quiet = {
+      ...serverOverview,
+      performance: {
+        ...serverOverview.performance,
+        cpu: serverOverview.performance.cpu.map((_, index) => 0.02 + (index % 4) * 0.02),
+        sqlMemoryRatio: serverOverview.performance.cpu.map(() => 0.12),
+      },
+    };
+
+    renderArea(<SqlOverviewTab overview={quiet} backups={serverBackups} alerts={[]} />);
+
+    const chart =
+      screen.getByRole("application", { name: /^CPU, memory, and waits/ }).closest("figure") ?? document.body;
+
+    expect(within(chart as HTMLElement).queryByText("100%")).toBeNull();
+    expect(within(chart as HTMLElement).getByText("20%")).toBeInTheDocument();
+  });
+
+  it("SqlOverviewTab_PerformanceChart_ReadsCpuMemoryAndWaitsEachInItsUnit", () => {
+    renderNow();
+
+    const chart = screen.getByRole("application", { name: /^CPU, memory, and waits/ });
+    fireEvent.focus(chart);
+    fireEvent.keyDown(chart, { key: "Home" });
+
+    const tip = screen.getAllByRole("status").find((one) => /Waits/.test(one.textContent ?? ""));
+    expect(tip?.textContent).toMatch(/CPU \(instance\)\d+%/);
+    expect(tip?.textContent).toMatch(/Waits\d+ ms\/s/);
+  });
+
   it("SqlOverviewTab_Fixtures_LeadsFromEveryMark", () => {
     const { container } = renderNow();
 
@@ -93,24 +147,94 @@ describe("SqlOverviewTab", () => {
       "href",
       `${testServerPath}/jobs?range=7d`,
     );
-    expect(screen.getByRole("link", { name: /Wait time per second/ })).toHaveAttribute(
-      "href",
-      `${testServerPath}/waits?range=7d`,
-    );
   });
 
-  it("SqlOverviewTab_PerformanceMoment_OpensLiveAtThatMoment", () => {
+  it("SqlOverviewTab_PerformanceMoment_PicksItsHourAndOpensItsSessionsStatementsAndWaits", () => {
     renderNow();
 
-    const chart = screen.getByRole("application", { name: /^CPU and memory/ });
+    const chart = screen.getByRole("application", { name: /^CPU, memory, and waits/ });
 
     fireEvent.keyDown(chart, { key: "End" });
     fireEvent.keyDown(chart, { key: "Enter" });
 
     const last = serverOverview.performance.starts.at(-1) ?? "";
+    const panel = screen.getByRole("region", { name: "The window picked" });
+    const address = decodeURIComponent(screen.getByRole("status", { name: "Address" }).textContent ?? "");
 
-    expect(screen.getByRole("status", { name: "Address" })).toHaveTextContent(
+    expect(address).toContain(`when=${last}`);
+    expect(within(panel).getByRole("link", { name: /^Sessions at / })).toHaveAttribute(
+      "href",
       `${testServerPath}/live?at=${encodeURIComponent(last)}&range=7d`,
     );
+    expect(within(panel).getByRole("link", { name: "Statements" }).getAttribute("href")).toMatch(
+      new RegExp(`^${testServerPath}/queries\\?from=`),
+    );
+    expect(within(panel).getByRole("link", { name: "Waits" }).getAttribute("href")).toContain(
+      `${testServerPath}/waits?`,
+    );
+    expect(
+      within(panel).getByText("No alerts opened and the server reported nothing that needs you in this window."),
+    ).toBeVisible();
+  });
+
+  it("SqlOverviewTab_PerformanceZoom_NarrowsTheChartInTheAddressAndTheChipTakesItOut", () => {
+    renderNow();
+
+    const chart = screen.getByRole("application", { name: /^CPU, memory, and waits/ });
+    const firstHour = () => {
+      fireEvent.keyDown(chart, { key: "Home" });
+
+      return screen.getByRole("status", { name: "" }).textContent ?? "";
+    };
+    fireEvent.focus(chart);
+    const before = firstHour();
+
+    // Zoomed in around the latest hour, the chart no longer starts where the range does.
+    fireEvent.keyDown(chart, { key: "End" });
+    fireEvent.keyDown(chart, { key: "+" });
+
+    const address = () => decodeURIComponent(screen.getByRole("status", { name: "Address" }).textContent ?? "");
+    expect(address()).toMatch(/zoom=[^&]+~/);
+    // The chart now starts later: it shows only the window zoomed into.
+    expect(firstHour()).not.toBe(before);
+
+    fireEvent.click(screen.getByRole("button", { name: /^Clear the pick Zoomed: / }));
+    expect(address()).not.toContain("zoom=");
+  });
+
+  it("SqlOverviewTab_IssueMark_PicksItsHourAndListsWhatWentWrongThen", () => {
+    const at = serverOverview.performance.starts[3] as string;
+
+    renderArea(
+      <SqlOverviewTab
+        overview={serverOverview}
+        backups={serverBackups}
+        alerts={[]}
+        issues={{
+          alerts: [],
+          events: [
+            {
+              at,
+              name: "Deadlock",
+              severity: "warning",
+              words: "",
+              error: 1205,
+              errorSeverity: 13,
+              wait: "",
+              message: "",
+            },
+          ],
+        }}
+      />,
+    );
+
+    // Issues are one lane of dots above the chart, never labels over one another (VEY-236).
+    const lane = screen.getByRole("list", { name: "Issues" });
+    fireEvent.click(within(lane).getByRole("button", { name: /^Deadlock at / }));
+
+    const panel = screen.getByRole("region", { name: "The window picked" });
+    const deadlock = within(panel).getByRole("link", { name: /Deadlock/ });
+
+    expect(deadlock.getAttribute("href")).toMatch(new RegExp(`^${testServerPath}/events\\?from=`));
   });
 });

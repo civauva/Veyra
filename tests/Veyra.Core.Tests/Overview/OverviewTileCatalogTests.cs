@@ -179,14 +179,13 @@ public sealed class OverviewTileCatalogTests
     }
 
     [Fact]
-    public void VeyraBoard_HasEveryTileOfToday_InTheirRows()
+    public void VeyraBoard_EachTileAnswersAQuestion_TheMapAndChecksThenTheThreeKinds()
     {
+        // The headline answers what the figures, Needs attention, and the activity said, and Veyra's own tiles fold
+        // below the board (ADR 0081).
         Assert.Equal(
-            [
-                "figures", "needs", "activity", "ingestion", "applications", "infrastructure", "databases",
-                "pipelines", "hostTrends", "collectors", "topology", "dataFlow",
-            ],
-            OverviewTileCatalog.VeyraBoard.Select(tile => tile.Tile));
+            [("topology", "large"), ("uptime", "tall"), ("databases", "small"), ("applications", "small"), ("infrastructure", "small")],
+            OverviewTileCatalog.VeyraBoard.Select(tile => (tile.Tile, tile.Size)));
     }
 
     [Fact]

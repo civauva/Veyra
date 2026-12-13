@@ -483,7 +483,7 @@ function AlertChart({ alert }: { alert: AlertDetails }) {
             <HelpTip label="Request duration">
               How long the service took to answer HTTP requests: the median (p50) and the 95th percentile (p95), with
               its requests below, from 30 minutes before the alert opened to 10 minutes after it resolved, or to now.
-              The rule judges the p95 against the dashed warning and critical lines.
+              The rule judges the p95 against its levels: the plot is tinted amber from warning and red from critical.
             </HelpTip>
           </div>
         </div>
@@ -504,7 +504,8 @@ function AlertChart({ alert }: { alert: AlertDetails }) {
             <HelpTip label="Lines of the rule">
               The lines the rule's query matched in its {Math.round(alert.windowSeconds / 60)}-minute window, as it
               counted them, with the lines of each step below, from 30 minutes before the alert opened to 10 minutes
-              after it resolved, or to now. The dashed line is the rule's count. A moment opens its lines in Explore.
+              after it resolved, or to now. The tinted zone starts at the rule's count. A moment opens its lines in
+              Explore.
             </HelpTip>
           </div>
         </div>
@@ -529,8 +530,8 @@ function AlertChart({ alert }: { alert: AlertDetails }) {
           <HelpTip label="Error rate">
             The share of the service&apos;s log records at Error or worse over the rule&apos;s{" "}
             {Math.round(alert.windowSeconds / 60)}-minute window, as the rule measured it, with its records below. It
-            runs from 30 minutes before the alert opened to 10 minutes after it resolved, or to now; the dashed lines
-            are the warning (amber) and critical (red) thresholds.
+            runs from 30 minutes before the alert opened to 10 minutes after it resolved, or to now; the plot is tinted
+            amber from the warning threshold and red from the critical one.
           </HelpTip>
         </div>
       </div>

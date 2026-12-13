@@ -17,6 +17,10 @@ public class TopologyMapRulesTests
     [Fact]
     public void Problem_WholeMap_IsNull() => Assert.Null(TopologyMapRules.Problem(_good));
 
+    [Fact]
+    public void Problem_BlockWithASizeAndAPin_IsNull() =>
+        Assert.Null(TopologyMapRules.Problem(_good with { Blocks = [_good.Blocks[0] with { Width = 240, Height = 120, Pinned = true }, _good.Blocks[1]] }));
+
     [Theory]
     [InlineData("name")]
     [InlineData("zone kind")]
@@ -28,6 +32,9 @@ public class TopologyMapRulesTests
     [InlineData("line kind")]
     [InlineData("criticality")]
     [InlineData("size")]
+    [InlineData("block too small")]
+    [InlineData("block too big")]
+    [InlineData("block size not finite")]
     public void Problem_BrokenMap_SaysWhatIsWrong(string broken)
     {
         var map = broken switch
@@ -41,6 +48,9 @@ public class TopologyMapRulesTests
             "line end" => _good with { Lines = [_good.Lines[0] with { To = "gone" }] },
             "line kind" => _good with { Lines = [_good.Lines[0] with { Kind = "teleports" }] },
             "criticality" => _good with { Lines = [_good.Lines[0] with { Criticality = "urgent" }] },
+            "block too small" => _good with { Blocks = [_good.Blocks[0] with { Width = 50 }, _good.Blocks[1]] },
+            "block too big" => _good with { Blocks = [_good.Blocks[0] with { Height = 900 }, _good.Blocks[1]] },
+            "block size not finite" => _good with { Blocks = [_good.Blocks[0] with { Width = double.NaN }, _good.Blocks[1]] },
             _ => _good with { Blocks = [.. Enumerable.Range(0, TopologyMapRules.MaxBlocks + 1).Select(index => new TopologyMapBlock($"x{index}", "x", "other", null, null, 0, 0))] },
         };
 

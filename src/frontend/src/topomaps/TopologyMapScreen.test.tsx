@@ -292,13 +292,13 @@ describe("TopologyMapScreen", () => {
     const user = userEvent.setup();
     renderAt("/topology/production?edit=1");
 
-    await user.selectOptions(await screen.findByRole("combobox", { name: "Kind of the new block" }), "vendor");
-    await user.click(screen.getByRole("button", { name: "Add block" }));
+    await user.click(await screen.findByRole("button", { name: "Block" }));
+    await user.click(screen.getByRole("menuitem", { name: "Vendor" }));
     const name = screen.getByRole("textbox", { name: "Name" });
     await user.clear(name);
     await user.type(name, "Twilio");
 
-    await user.click(screen.getByRole("button", { name: "Draw line" }));
+    await user.click(screen.getByRole("button", { name: "Line" }));
     await user.click(card("payments-api"));
     await user.click(card("Twilio"));
     await user.click(screen.getByRole("button", { name: "Save" }));
@@ -320,6 +320,306 @@ describe("TopologyMapScreen", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
     const sent = vi.mocked(api.saveTopologyMap).mock.calls[0]?.[0];
     expect(sent?.lines.some((one) => one.to === "stripe")).toBe(false);
+  });
+
+  it("TopologyMapScreen_EditShiftClickTwo_MovesAndDeletesBoth", async () => {
+    const user = userEvent.setup();
+    renderAt("/topology/production?edit=1");
+
+    await user.click(await screen.findByRole("button", { name: /^shop-web,/ }));
+    await user.keyboard("{Shift>}");
+    await user.click(card("orders-api"));
+    await user.keyboard("{/Shift}");
+
+    expect(screen.getByRole("heading", { name: "2 selected" })).toBeInTheDocument();
+    expect(card("shop-web")).toHaveAttribute("aria-pressed", "true");
+    expect(card("orders-api")).toHaveAttribute("aria-pressed", "true");
+
+    await user.keyboard("{ArrowRight}");
+    expect(card("shop-web")).toHaveStyle({ left: "560px" });
+    expect(card("orders-api")).toHaveStyle({ left: "560px" });
+
+    await user.keyboard("{Delete}");
+    expect(screen.queryByRole("button", { name: /^shop-web,/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^orders-api,/ })).toBeNull();
+  });
+
+  it("TopologyMapScreen_EditCtrlA_SelectsEveryBlockAndZone", async () => {
+    const user = userEvent.setup();
+    renderAt("/topology/production?edit=1");
+
+    await user.click(await screen.findByRole("button", { name: /^shop-web,/ }));
+    await user.keyboard("{Control>}a{/Control}");
+
+    const all = productionMap.blocks.length + productionMap.zones.length;
+    expect(screen.getByRole("heading", { name: `${all} selected` })).toBeInTheDocument();
+  });
+
+  it("TopologyMapScreen_EditDragACornerHandle_ResizesTheBlock", async () => {
+    const user = userEvent.setup();
+    const { container } = renderAt("/topology/production?edit=1");
+
+    await user.click(await screen.findByRole("button", { name: /^shop-web,/ }));
+    const corner = container.querySelector('[data-handle="se"]') as HTMLElement;
+    expect(corner).not.toBeNull();
+
+    fireEvent.pointerDown(corner, { pointerId: 1, button: 0, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(corner, { pointerId: 1, clientX: 170, clientY: 140 });
+    fireEvent.pointerUp(corner, { pointerId: 1, clientX: 170, clientY: 140 });
+
+    expect(card("shop-web")).toHaveStyle({ width: "240px", height: "130px" });
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    const sent = vi.mocked(api.saveTopologyMap).mock.calls[0]?.[0];
+    expect(sent?.blocks.find((one) => one.id === "web")).toMatchObject({ width: 240, height: 130 });
+  });
+
+  it("TopologyMapScreen_EditLineUpTwo_PutsThemOnOneLeftEdgeAsOneUndo", async () => {
+    const user = userEvent.setup();
+    renderAt("/topology/production?edit=1");
+
+    await user.click(await screen.findByRole("button", { name: /^customers,/i }));
+    await user.keyboard("{Shift>}");
+    await user.click(card("shop-web"));
+    await user.keyboard("{/Shift}");
+    await user.click(screen.getByRole("button", { name: "Line up" }));
+    await user.click(screen.getByRole("menuitem", { name: "Line up the left edges" }));
+
+    expect(card("shop-web")).toHaveStyle({ left: "24px" });
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(card("shop-web")).toHaveStyle({ left: "552px" });
+  });
+
+  it("TopologyMapScreen_EditCopyAndPaste_AddsADrawnOnlyCopySelected", async () => {
+    const user = userEvent.setup();
+    renderAt("/topology/production?edit=1");
+
+    await user.click(await screen.findByRole("button", { name: /^Stripe,/ }));
+    await user.keyboard("{Control>}c{/Control}{Control>}v{/Control}");
+
+    const stripes = screen.getAllByRole("button", { name: /^Stripe,/ });
+    expect(stripes).toHaveLength(2);
+    expect(stripes[1]).toHaveAttribute("aria-pressed", "true");
+    expect(stripes[1]?.getAttribute("aria-label")).toContain("Stripe,");
+  });
+
+  it("TopologyMapScreen_EditRightClickKeepInPlace_PinsTheBlock", async () => {
+    const user = userEvent.setup();
+    renderAt("/topology/production?edit=1");
+
+    fireEvent.contextMenu(await screen.findByRole("button", { name: /^orders-api,/ }), { clientX: 200, clientY: 200 });
+    const menu = screen.getByRole("menu", { name: "The block" });
+    await user.click(within(menu).getByRole("menuitem", { name: "Keep in place when arranging" }));
+
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(card("orders-api")).toHaveClass("pinned");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    const sent = vi.mocked(api.saveTopologyMap).mock.calls[0]?.[0];
+    expect(sent?.blocks.find((one) => one.id === "orders")?.pinned).toBe(true);
+  });
+
+  it("TopologyMapScreen_FindByName_SelectsTheBlock", async () => {
+    const user = userEvent.setup();
+    renderAt("/topology/production");
+
+    await user.click(await screen.findByRole("button", { name: "Find" }));
+    await user.type(screen.getByRole("textbox", { name: "Find a block by name" }), "pay{Enter}");
+
+    await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent("block=payments"));
+  });
+
+  it("TopologyMapScreen_QuestionMark_ListsTheShortcuts", async () => {
+    const user = userEvent.setup();
+    renderAt("/topology/production?edit=1");
+
+    await user.click(await screen.findByRole("button", { name: /^shop-web,/ }));
+    await user.keyboard("?");
+
+    const sheet = screen.getByRole("dialog", { name: "Shortcuts" });
+    expect(within(sheet).getByText("Ctrl + D")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Shortcuts" })).toBeNull();
+  });
+
+  it("TopologyMapScreen_EditSeenLineOnTheCanvas_IsKeptWithAClick", async () => {
+    const user = userEvent.setup();
+    renderAt("/topology/production?edit=1");
+
+    await user.click(await screen.findByRole("button", { name: /^Keep payments-api calls orders-db/ }));
+
+    expect(screen.queryByRole("button", { name: /^Keep payments-api/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    const sent = vi.mocked(api.saveTopologyMap).mock.calls[0]?.[0];
+    expect(sent?.lines.at(-1)).toMatchObject({ from: "payments", to: "ordersdb" });
+  });
+
+  it("TopologyMapScreen_DetectAddAllInEditMode_DrawsEveryOneAsOneUndo", async () => {
+    const user = userEvent.setup();
+    const twoMissing: TopologyMapView = {
+      ...productionView,
+      suggestions: [
+        ...productionView.suggestions,
+        {
+          edge: "service:production:checkout->service:production:orders-api",
+          from: "service:production:checkout",
+          to: "service:production:orders-api",
+          fromName: "checkout",
+          toName: "orders-api",
+          fromBlock: null,
+          toBlock: "orders",
+          kind: "calls",
+          callsPerSecond: 8,
+        },
+      ],
+    };
+    vi.mocked(api.topologyMap).mockResolvedValue(twoMissing);
+    renderAt("/topology/production?edit=1&review=1");
+
+    await user.click(await screen.findByRole("button", { name: "Add all 2" }));
+
+    expect(card("catalog-api")).toBeInTheDocument();
+    expect(card("checkout")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(screen.queryByRole("button", { name: /^checkout,/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^catalog-api,/ })).toBeNull();
+  });
+
+  it("TopologyMapScreen_DetectLink_SavesTheBlockLinked", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.topologyMap).mockResolvedValue({
+      ...productionView,
+      matches: [{ block: "stripe", link: "vendor:api.stripe.com", name: "api.stripe.com" }],
+    });
+    renderAt("/topology/production?review=1");
+
+    await user.click(await screen.findByRole("button", { name: "Link Stripe to api.stripe.com" }));
+
+    const sent = vi.mocked(api.saveTopologyMap).mock.calls[0]?.[0];
+    expect(sent?.blocks.find((one) => one.id === "stripe")?.link).toBe("vendor:api.stripe.com");
+  });
+
+  it("TopologyMapScreen_DetectCheckShowThem_SelectsTheSilentLine", async () => {
+    const user = userEvent.setup();
+    renderAt("/topology/production?review=1");
+
+    const check = await screen.findByText(/saw no calls in this range, such as orders-api → reports-db/);
+    await user.click(within(check.closest("li") as HTMLElement).getByRole("button", { name: "Show them" }));
+
+    await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent("line=l6"));
+  });
+
+  it("TopologyMapScreen_EditBringInNeighbours_DrawsWhatTheBlockCalls", async () => {
+    const user = userEvent.setup();
+    renderAt("/topology/production?edit=1");
+
+    fireEvent.contextMenu(await screen.findByRole("button", { name: /^shop-web,/ }), { clientX: 100, clientY: 100 });
+    await user.click(screen.getByRole("menuitem", { name: "Bring in its neighbours" }));
+
+    expect(card("catalog-api")).toBeInTheDocument();
+    expect(screen.getByText("1 neighbour is drawn beside shop-web. Save keeps it.")).toBeInTheDocument();
+  });
+
+  it("TopologyMapScreen_EditArrangeFlow_PreviewsThenAppliesAsOneUndo", async () => {
+    const user = userEvent.setup();
+    renderAt("/topology/production?edit=1");
+
+    const before = (await screen.findByRole("button", { name: /^Stripe,/ })).style.top;
+    await user.click(screen.getByRole("button", { name: "Arrange" }));
+    await user.click(screen.getByRole("menuitem", { name: /^Flow, by calls/ }));
+
+    const preview = screen.getByRole("region", { name: "Preview" });
+    expect(preview).toHaveTextContent("Arrange the whole map: Flow, by calls");
+    const after = card("Stripe").style.top;
+    await user.click(within(preview).getByRole("button", { name: "Before" }));
+    expect(card("Stripe").style.top).toBe(before);
+    await user.click(within(preview).getByRole("button", { name: "After" }));
+    expect(card("Stripe").style.top).toBe(after);
+
+    await user.click(within(preview).getByRole("button", { name: "Apply" }));
+    expect(screen.queryByRole("region", { name: "Preview" })).toBeNull();
+    expect(card("Stripe").style.top).toBe(after);
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(card("Stripe").style.top).toBe(before);
+  });
+
+  it("TopologyMapScreen_EditGroupByTierCancelled_ChangesNothing", async () => {
+    const user = userEvent.setup();
+    renderAt("/topology/production?edit=1");
+
+    await user.click(await screen.findByRole("button", { name: "Group" }));
+    await user.click(screen.getByRole("menuitem", { name: /^By tier/ }));
+    expect(screen.getByRole("region", { name: "Preview" })).toHaveTextContent("Group the whole map by tier");
+    expect(screen.getByRole("button", { name: /^Stripe, .*in Users and outside/ })).toBeInTheDocument();
+
+    await user.click(within(screen.getByRole("region", { name: "Preview" })).getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("button", { name: /^Stripe, .*in Internet/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
+  });
+
+  it("TopologyMapScreen_EditWhilePreviewing_ChangesNothingUnderIt", async () => {
+    const user = userEvent.setup();
+    renderAt("/topology/production?edit=1");
+
+    await user.click(await screen.findByRole("button", { name: /^Stripe,/ }));
+    await user.click(screen.getByRole("button", { name: "Arrange" }));
+    await user.click(screen.getByRole("menuitem", { name: /^Grid/ }));
+    await user.keyboard("{Delete}");
+
+    expect(screen.getByRole("button", { name: /^Stripe,/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Duplicate" })).toBeNull();
+  });
+
+  it("TopologyMapScreen_EditClickAfterAResize_SelectsAtOnce", async () => {
+    const user = userEvent.setup();
+    const { container } = renderAt("/topology/production?edit=1");
+
+    await user.click(await screen.findByRole("button", { name: /^shop-web,/ }));
+    const corner = container.querySelector('[data-handle="se"]') as HTMLElement;
+    fireEvent.pointerDown(corner, { pointerId: 1, button: 0, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(corner, { pointerId: 1, clientX: 140, clientY: 120 });
+    fireEvent.pointerUp(corner, { pointerId: 1, clientX: 140, clientY: 120 });
+
+    await user.click(card("orders-api"));
+    expect(card("orders-api")).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("TopologyMapScreen_EditBoxDrawnInsideAZone_SelectsTheBlocksItCatches", async () => {
+    const { container } = renderAt("/topology/production?edit=1");
+
+    await screen.findByRole("button", { name: /^shop-web,/ });
+    const zone = container.querySelector('[data-zone="app"]') as HTMLElement;
+    fireEvent.pointerDown(zone, { pointerId: 1, button: 0, clientX: 540, clientY: 50 });
+    fireEvent.pointerMove(zone, { pointerId: 1, clientX: 740, clientY: 300 });
+    fireEvent.pointerUp(zone, { pointerId: 1, clientX: 740, clientY: 300 });
+
+    expect(screen.getByRole("heading", { name: "2 selected" })).toBeInTheDocument();
+  });
+
+  it("TopologyMapScreen_EditUndoADuplicate_LetsTheGoneCopiesGo", async () => {
+    const user = userEvent.setup();
+    renderAt("/topology/production?edit=1");
+
+    await user.click(await screen.findByRole("button", { name: /^shop-web,/ }));
+    await user.keyboard("{Shift>}");
+    await user.click(card("orders-api"));
+    await user.keyboard("{/Shift}");
+    await user.keyboard("{Control>}d{/Control}");
+    expect(screen.getAllByRole("button", { name: /^shop-web,/ })).toHaveLength(2);
+
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(screen.getByRole("group", { name: "What is selected" })).toHaveTextContent("Nothing selected");
+  });
+
+  it("TopologyMapScreen_EditNeighboursAfterDismissing_BringsNothingBack", async () => {
+    const user = userEvent.setup();
+    renderAt("/topology/production?edit=1&review=1");
+
+    await user.click(await screen.findByRole("button", { name: "Dismiss shop-web to catalog-api" }));
+    fireEvent.contextMenu(card("shop-web"), { clientX: 100, clientY: 100 });
+    await user.click(screen.getByRole("menuitem", { name: "Bring in its neighbours" }));
+
+    expect(screen.queryByRole("button", { name: /^catalog-api,/ })).toBeNull();
   });
 
   it("TopologyMapScreen_EditSaveRefusedAsChanged_SaysSoAndKeepsTheDraft", async () => {
@@ -461,6 +761,31 @@ describe("TopologyMapScreen after review", () => {
     } finally {
       confirm.mockRestore();
     }
+  });
+
+  it("TopologyMapScreen_AddSuggestionWhileEditing_DrawsItLeavesTheListAndSavesWithTheDraft", async () => {
+    const user = userEvent.setup();
+    renderAt("/topology/production?edit=1&review=1");
+
+    const side = await screen.findByRole("complementary", { name: "Suggestions" });
+    await user.click(within(side).getByRole("button", { name: "Add shop-web to catalog-api" }));
+
+    // Added to the draft: gone from the list, said in words, and on the map before it is saved.
+    expect(within(side).queryByRole("button", { name: "Add shop-web to catalog-api" })).toBeNull();
+    expect(screen.getByText("shop-web → catalog-api is drawn. Save keeps it.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^catalog-api,/ })).toBeInTheDocument();
+    expect(api.saveTopologyMap).not.toHaveBeenCalled();
+
+    // Undo takes it back to the list, and the page no longer says it is drawn.
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(within(side).getByRole("button", { name: "Add shop-web to catalog-api" })).toBeInTheDocument();
+    expect(screen.queryByText("shop-web → catalog-api is drawn. Save keeps it.")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Redo" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    const sent = vi.mocked(api.saveTopologyMap).mock.calls[0]?.[0];
+    expect(sent?.blocks.filter((block) => block.link === "service:production:catalog-api")).toHaveLength(1);
   });
 
   it("TopologyMapScreen_AddSuggestionTwiceQuickly_SavesOnce", async () => {

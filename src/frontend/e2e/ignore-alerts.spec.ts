@@ -19,10 +19,10 @@ test.describe("Ignoring an alert (ADR 0031)", () => {
       .click();
     const menu = page.getByRole("dialog", { name: "Ignore this alert" });
     await expect(menu).toBeVisible();
-    // An Admin may also turn the rule off everywhere, on the Settings screen.
+    // An Admin may also turn the rule off everywhere, on the Settings screen opened at just that rule (VEY-235).
     await expect(menu.getByRole("link", { name: /Turn off error rate everywhere/ })).toHaveAttribute(
       "href",
-      "/settings?section=Rules",
+      "/settings?section=Rules&rule=error-rate",
     );
     // The menu stays on the screen, even on a phone.
     const box = await menu.boundingBox();

@@ -91,6 +91,10 @@ public static class ThingAreas
         ["db-log-backup-age"] = "backups",
         ["db-log-chain"] = "backups",
 
+        // A database's state, its integrity check, and its damaged pages are each database's, as Storage shows them.
+        ["db-offline"] = "storage",
+        ["db-checkdb-age"] = "storage",
+        ["db-damaged-pages"] = "storage",
         ["db-volume-space"] = "storage",
         ["db-log-full"] = "storage",
         ["db-vlf-count"] = "storage",

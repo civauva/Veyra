@@ -35,6 +35,22 @@ export function isErrorRate(alert: AlertDetails): alert is ErrorRateAlert {
  * critical (red), warning (amber), and advice (blue) (ADR 0061).
  */
 
+/** The units a figure is written with, which must not be split from their number. */
+const units = "d|h|min|s|ms|%|B|KB|MB|GB|TB|KiB|MiB|GiB|TiB";
+
+/**
+ * A text whose figures stay whole when it wraps: a number and its unit, and the parts of a length of time, are joined
+ * by non-breaking spaces, so a title never ends a line with "1 d 23" and starts the next with "h".
+ *
+ * @param text - The text, for example an alert's title.
+ * @returns The same words, with the spaces inside its figures kept from breaking.
+ */
+export function keepUnits(text: string): string {
+  return text
+    .replace(new RegExp(`(\\d) (?=(?:${units})(?![\\w]))`, "g"), "$1\u00a0")
+    .replace(/(?<=\d\u00a0(?:d|h|min)) (?=\d)/g, "\u00a0");
+}
+
 /**
  * A length of time the way people say it.
  *
@@ -316,7 +332,9 @@ export function alertStory(alert: AlertDetails): string {
     case "agent-outdated": {
       const behind = `The Veyra agent${where} was ${formatMeasure(alert.rule, alert.peak)} the release this Veyra installs.`;
 
-      return cleared ? `${behind} It cleared ${cleared}, once updated.` : `${behind} It clears once the agent is updated.`;
+      return cleared
+        ? `${behind} It cleared ${cleared}, once updated.`
+        : `${behind} It clears once the agent is updated.`;
     }
     case "agent-loss": {
       const lost = `The Veyra agent${where} refused or dropped telemetry ${formatMeasure(alert.rule, alert.peak)} in ${minutes} minutes.`;

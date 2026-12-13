@@ -6,6 +6,7 @@ import type {
   TopologyMapDocument,
   TopologyMapLine,
   TopologyMapLineState,
+  TopologyMapMatch,
   TopologyMapSuggestion,
   TopologyZone,
 } from "../api/types";
@@ -15,7 +16,9 @@ import { formatMs, formatRate, formatShare, shareTone } from "../topology/topolo
 import { TopologyIcon } from "../topology/TopologyParts";
 import { Figure } from "../topology/TopologySide";
 import { HelpTip } from "../ui/HelpTip";
-import { blockKinds, lineKinds, zoneKinds } from "./topologyMapModel";
+import type { Finding, SeenLine } from "./topologyMapDetect";
+import { blockKinds, heightOf, lineKinds, widthOf, zoneKinds } from "./topologyMapModel";
+import type { Picked } from "./topologyMapTools";
 import {
   blockKindWords,
   iconOfKind,
@@ -310,84 +313,240 @@ export function LinePanel({ map, line, states, onClose }: LinePanelProps) {
   );
 }
 
-/** Props for {@link SuggestionsPanel}. */
-export interface SuggestionsPanelProps {
-  /** The dependencies seen that the map does not draw. */
-  suggestions: TopologyMapSuggestion[];
-  /** Whether the person may change the map; others only read the list. */
+/** Props for {@link DetectPanel}. */
+export interface DetectPanelProps {
+  /** The map or its draft, for its blocks' names. */
+  map: TopologyMapDocument;
+  /** Dependencies seen between two blocks the map has, that it does not draw. */
+  seen: SeenLine[];
+  /** Dependencies seen whose other end is not on the map. */
+  missing: TopologyMapSuggestion[];
+  /** Drawn-only blocks named like a block seen, to link. */
+  matches: TopologyMapMatch[];
+  /** What looks wrong on the map. */
+  findings: Finding[];
+  /** Whether the person may change the map; others only read the lists. */
   mayEdit: boolean;
   /** Whether a save is going on, so nothing is sent twice. */
   busy: boolean;
   /** Draws one on the map. */
   onAdd: (suggestion: TopologyMapSuggestion) => void;
+  /** Draws all of a list as one change. */
+  onAddAll: (suggestions: TopologyMapSuggestion[]) => void;
   /** Dismisses one for this map. */
   onDismiss: (suggestion: TopologyMapSuggestion) => void;
-  /** Closes the list. */
+  /** Links blocks to what they were matched to, as one change. */
+  onLink: (matches: TopologyMapMatch[]) => void;
+  /** Selects what a finding is about. */
+  onShow: (picked: Picked) => void;
+  /** Closes the panel. */
   onClose: () => void;
 }
 
-/**
- * The dependencies seen that the map does not draw (ADR 0078): each with its two ends and its calls, to add or
- * dismiss. Nothing is added without a click.
- *
- * @param props - The suggestions and what Add and Dismiss do.
- * @returns The list.
- */
-export function SuggestionsPanel({ suggestions, mayEdit, busy, onAdd, onDismiss, onClose }: SuggestionsPanelProps) {
+/** One dependency seen, with Add and Dismiss. */
+function SuggestionRow({
+  suggestion,
+  mayEdit,
+  busy,
+  onAdd,
+  onDismiss,
+}: Pick<DetectPanelProps, "mayEdit" | "busy" | "onAdd" | "onDismiss"> & { suggestion: TopologyMapSuggestion }) {
   return (
-    <section className="tm-side-part" aria-labelledby="tm-review" data-assistant-part="side">
-      <div className="tm-side-head">
-        <span className="tm-side-title" id="tm-review">
-          Seen, not on this map
-          <HelpTip label="Seen, not on this map">
-            Dependencies telemetry saw from a linked block that this map does not draw. Add draws the line, and the
-            block it goes to when it is not on the map; Dismiss stops suggesting it for this map.
-          </HelpTip>
+    <li className="tm-suggestion">
+      <span>
+        <b>{suggestion.fromName}</b> → <b>{suggestion.toName}</b>
+        {(suggestion.toBlock === null || suggestion.fromBlock === null) && (
+          <span className="tm-new-word">not on the map</span>
+        )}
+      </span>
+      <span className="tm-faint">
+        {suggestion.kind} · {formatRate(suggestion.callsPerSecond)}
+      </span>
+      {mayEdit && (
+        <span className="tm-suggestion-actions">
+          <button
+            type="button"
+            className="tm-button primary"
+            disabled={busy}
+            aria-label={`Add ${suggestion.fromName} to ${suggestion.toName}`}
+            onClick={() => onAdd(suggestion)}
+          >
+            Add
+          </button>
+          <button
+            type="button"
+            className="tm-button"
+            disabled={busy}
+            aria-label={`Dismiss ${suggestion.fromName} to ${suggestion.toName}`}
+            onClick={() => onDismiss(suggestion)}
+          >
+            Dismiss
+          </button>
         </span>
+      )}
+    </li>
+  );
+}
+
+/**
+ * What the map can learn from telemetry (ADR 0078, ADR 0080): the dependencies seen between its blocks that it does not
+ * draw, those whose other end is not on it, the blocks drawn only that are named like a block seen, and a check of
+ * what looks wrong. Each is added, linked, or shown with a click, one at a time or all at once; nothing changes by
+ * itself.
+ *
+ * @param props - The lists and what each button does.
+ * @returns The panel.
+ */
+export function DetectPanel({
+  map,
+  seen,
+  missing,
+  matches,
+  findings,
+  mayEdit,
+  busy,
+  onAdd,
+  onAddAll,
+  onDismiss,
+  onLink,
+  onShow,
+  onClose,
+}: DetectPanelProps) {
+  const names = new Map(map.blocks.map((one) => [one.id, one.name]));
+  const row = (suggestion: TopologyMapSuggestion) => (
+    <SuggestionRow
+      key={suggestion.edge}
+      suggestion={suggestion}
+      mayEdit={mayEdit}
+      busy={busy}
+      onAdd={onAdd}
+      onDismiss={onDismiss}
+    />
+  );
+  const all = (list: TopologyMapSuggestion[], words: string) =>
+    mayEdit &&
+    list.length > 1 && (
+      <button type="button" className="tm-link-button" disabled={busy} onClick={() => onAddAll(list)}>
+        {words}
+      </button>
+    );
+
+  return (
+    <section className="tm-side-part tm-detect" aria-label="Detect" data-assistant-part="side">
+      <div className="tm-side-head">
+        <h2 className="tm-side-title">
+          Detect
+          <HelpTip label="Detect">
+            What telemetry saw that the map does not draw, blocks named like ones seen, and what looks wrong. Nothing
+            changes until you click; in edit mode it joins the draft, so Undo takes it back.
+          </HelpTip>
+        </h2>
         <button type="button" className="tm-close" aria-label="Close the list" onClick={onClose}>
           <TopologyIcon name="close" size={12} />
         </button>
       </div>
-      {suggestions.length === 0 ? (
-        <p className="tm-calm">The map draws every dependency seen.</p>
-      ) : (
-        <ul className="tm-suggestions">
-          {suggestions.map((suggestion) => (
-            <li key={suggestion.edge} className="tm-suggestion">
-              <span>
-                <b>{suggestion.fromName}</b> → <b>{suggestion.toName}</b>
-                {suggestion.toBlock === null && <span className="tm-new-word">not on the map</span>}
-              </span>
-              <span className="tm-faint">
-                {suggestion.kind} · {formatRate(suggestion.callsPerSecond)}
-              </span>
-              {mayEdit && (
+
+      {seen.length > 0 && (
+        <div className="tm-detect-part">
+          <div className="tm-detect-head">
+            <span className="tm-side-title">Seen between blocks on the map</span>
+            {all(
+              seen.map((one) => one.suggestion),
+              `Draw all ${seen.length}`,
+            )}
+          </div>
+          <ul className="tm-suggestions">{seen.map((one) => row(one.suggestion))}</ul>
+        </div>
+      )}
+
+      <div className="tm-detect-part">
+        <div className="tm-detect-head">
+          <span className="tm-side-title" id="tm-review">
+            Seen, not on this map
+            <HelpTip label="Seen, not on this map">
+              Dependencies telemetry saw from or to a linked block whose other end this map does not have. Add draws the
+              line and the block; Dismiss stops suggesting it for this map.
+            </HelpTip>
+          </span>
+          {all(missing, `Add all ${missing.length}`)}
+        </div>
+        {missing.length === 0 && seen.length === 0 ? (
+          <p className="tm-calm">The map draws every dependency seen.</p>
+        ) : missing.length === 0 ? (
+          <p className="tm-faint">Every block they reach is on the map.</p>
+        ) : (
+          <ul className="tm-suggestions">{missing.map(row)}</ul>
+        )}
+      </div>
+
+      {matches.length > 0 && (
+        <div className="tm-detect-part">
+          <div className="tm-detect-head">
+            <span className="tm-side-title">
+              Blocks to link
+              <HelpTip label="Blocks to link">
+                Blocks drawn only whose names match a block telemetry sees. Linking them shows their health and calls.
+              </HelpTip>
+            </span>
+            {mayEdit && matches.length > 1 && (
+              <button type="button" className="tm-link-button" disabled={busy} onClick={() => onLink(matches)}>
+                Link all {matches.length}
+              </button>
+            )}
+          </div>
+          <ul className="tm-suggestions">
+            {matches.map((match) => (
+              <li key={match.block} className="tm-suggestion">
+                <span>
+                  <b>{names.get(match.block)}</b> looks like <b>{match.name}</b>
+                </span>
+                <span className="tm-faint">{match.link}</span>
+                {mayEdit && (
+                  <span className="tm-suggestion-actions">
+                    <button
+                      type="button"
+                      className="tm-button primary"
+                      disabled={busy}
+                      aria-label={`Link ${names.get(match.block)} to ${match.name}`}
+                      onClick={() => onLink([match])}
+                    >
+                      Link
+                    </button>
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {!mayEdit && <p className="tm-faint">Adding them needs Edit on the Topology maps area.</p>}
+
+      <div className="tm-detect-part">
+        <span className="tm-side-title">
+          Check the map
+          <HelpTip label="Check the map">
+            Cards on one another, blocks outside their zone, linked blocks that saw nothing, and lines with no calls in
+            the range. Show them selects them on the map.
+          </HelpTip>
+        </span>
+        {findings.length === 0 ? (
+          <p className="tm-calm">Nothing looks wrong.</p>
+        ) : (
+          <ul className="tm-suggestions">
+            {findings.map((finding) => (
+              <li key={finding.kind} className="tm-suggestion">
+                <span>{finding.text}</span>
                 <span className="tm-suggestion-actions">
-                  <button
-                    type="button"
-                    className="tm-button primary"
-                    disabled={busy}
-                    aria-label={`Add ${suggestion.fromName} to ${suggestion.toName}`}
-                    onClick={() => onAdd(suggestion)}
-                  >
-                    Add
-                  </button>
-                  <button
-                    type="button"
-                    className="tm-button"
-                    disabled={busy}
-                    aria-label={`Dismiss ${suggestion.fromName} to ${suggestion.toName}`}
-                    onClick={() => onDismiss(suggestion)}
-                  >
-                    Dismiss
+                  <button type="button" className="tm-button" onClick={() => onShow(finding.picked)}>
+                    Show them
                   </button>
                 </span>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      {!mayEdit && <p className="tm-faint">Adding them needs Edit on the Topology maps area.</p>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </section>
   );
 }
@@ -479,6 +638,22 @@ export function BlockFields({ map, block, onChange, onDelete }: BlockFieldsProps
           onChange={(event) => onChange({ note: event.target.value || null })}
         />
       </label>
+      <label className="tm-check">
+        <input
+          type="checkbox"
+          checked={block.pinned ?? false}
+          onChange={(event) => onChange({ pinned: event.target.checked })}
+        />
+        Keep in place when arranging
+      </label>
+      {(block.width || block.height) && (
+        <p className="tm-faint tm-size-line">
+          {Math.round(widthOf(block))} × {Math.round(heightOf(block))}{" "}
+          <button type="button" className="tm-link-button" onClick={() => onChange({ width: null, height: null })}>
+            Standard size
+          </button>
+        </p>
+      )}
       <button type="button" className="tm-button danger" onClick={onDelete}>
         Delete block
       </button>

@@ -10,7 +10,9 @@ namespace Veyra.Alerting.Tests.Catalog;
 /// </summary>
 public class ThingAreasInStepTests
 {
-    private static readonly string[] _databasesSplit = ["backups", "storage", "server"];
+    // A database's own rules are on Backups or Storage, which show each database; the Server tab shows the instance
+    // and never lists them, so one filed there lights a count the tab cannot explain (VEY-234).
+    private static readonly string[] _databasesSplit = ["backups", "storage"];
 
     [Fact]
     public void AreaOf_EveryDatabaseRule_MatchesTheServerScreensArea()

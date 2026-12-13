@@ -89,7 +89,7 @@ export const alertsAssistant: AssistantEntry<AlertSummary> = {
       id: "rules",
       icon: "alert",
       title: "Built-in rules",
-      says: "Each rule as a card, the busiest first, with its levels as a bar from fine to critical. A card opens the rule.",
+      says: "Each rule as a card with its levels as a bar from fine to critical. Rules with alerts open now come first, in the colour of the worst; then the busiest; a rule with none in the period fades. A card opens the rule.",
       advanced: true,
     },
     {

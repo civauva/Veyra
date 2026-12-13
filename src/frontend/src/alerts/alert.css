@@ -233,6 +233,14 @@
 }
 
 /* An alert's chart and the counts under it, both drawn by the shared time chart (ADR 0058). */
+/* What the chart says in one sentence: where the value is now against the levels, and for how long it was above. */
+.alert-chart-says {
+  margin: 0 0 2px;
+  color: var(--muted);
+  font-size: 12.5px;
+  text-wrap: pretty;
+}
+
 .alert-instruments {
   display: grid;
   gap: 10px;
@@ -392,13 +400,6 @@
   background: transparent;
   box-shadow: inset 0 0 0 1px var(--line);
   font-weight: 500;
-}
-
-/* ---- Disk and latency charts (VEY-21) ---- */
-
-.alert-screen {
-  --chart-p95: #7c5cd6;
-  --chart-p50: #3f7fe0;
 }
 
 /* ---- Disks of a host and slow routes ---- */

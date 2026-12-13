@@ -1,0 +1,893 @@
+/*
+ * The opening of the Overview (ADR 0081): the hero with the verdict, the problem cards with their next step, Coming
+ * up, and the row to Veyra itself. Colours come from the look's tokens, so light and dark both apply; the hero's edge
+ * and each card's border take the level's colour.
+ */
+
+/* ---- Hero ---- */
+
+.hl-hero {
+  --hl-tone: var(--ok-fg);
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.05fr);
+  align-items: center;
+  gap: 18px clamp(18px, 3vw, 40px);
+  padding: 20px clamp(18px, 2.6vw, 32px) 20px clamp(22px, 2.8vw, 36px);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background:
+    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--hl-tone) 11%, transparent), transparent 55%),
+    linear-gradient(90deg, var(--panel), var(--panel-2));
+}
+
+.hl-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 6px;
+  background: var(--hl-tone);
+}
+
+.hl-hero[data-level="warning"] {
+  --hl-tone: var(--warning-fg);
+}
+
+.hl-hero[data-level="critical"] {
+  --hl-tone: var(--error-fg);
+}
+
+.hl-hero:not(:has(.hl-timeline)) {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.hl-ring {
+  position: relative;
+  width: clamp(104px, 9vw, 136px);
+  margin: 0;
+}
+
+.hl-ring svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.hl-ring-track {
+  fill: none;
+  stroke: var(--chip);
+}
+
+.hl-seg {
+  fill: none;
+  stroke: var(--ok-fg);
+  opacity: 0.85;
+  transition: opacity 0.15s;
+}
+
+.hl-seg.warn {
+  stroke: var(--warning-fg);
+  opacity: 1;
+}
+
+.hl-seg.bad {
+  stroke: var(--error-fg);
+  opacity: 1;
+}
+
+.hl-seg.silent {
+  stroke: var(--faint);
+  stroke-dasharray: 3 3;
+  opacity: 1;
+}
+
+.hl-ring a:hover .hl-seg,
+.hl-ring a:focus-visible .hl-seg {
+  opacity: 0.6;
+}
+
+.hl-ring a:focus-visible {
+  outline: none;
+}
+
+.hl-ring a:focus-visible .hl-seg {
+  stroke: var(--focus);
+}
+
+.hl-ring figcaption {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  justify-content: center;
+  line-height: 1.05;
+  pointer-events: none;
+}
+
+.hl-ring figcaption b {
+  font-size: clamp(24px, 2.2vw, 32px);
+}
+
+.hl-ring figcaption span {
+  align-self: flex-end;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.hl-ring figcaption small {
+  flex-basis: 100%;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 11px;
+  text-align: center;
+}
+
+.hl-say {
+  min-width: 0;
+}
+
+.hl-where {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  color: var(--faint);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.hl-say h1 {
+  margin: 0;
+  font-size: clamp(24px, 2.4vw, 34px);
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+
+.hl-detail {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: clamp(14px, 1.1vw, 16px);
+}
+
+.hl-trust {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0 0;
+  color: var(--faint);
+  font-size: 13px;
+}
+
+.hl-dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--ok-fg);
+}
+
+.hl-trust[data-whole="no"] .hl-dot {
+  background: var(--warning-fg);
+}
+
+/* ---- Since you looked ---- */
+
+.hl-timeline {
+  position: relative;
+  min-width: 0;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  padding-left: clamp(0px, 1.6vw, 24px);
+  border-left: 1px solid var(--line);
+}
+
+.hl-timeline h2 {
+  margin: 0;
+  color: var(--faint);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.hl-quiet {
+  margin: auto 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* The line from the last look to now, with a mark where changes happened. Marks close together are one, with their
+   count, so a burst never piles up. */
+/* The marks, the lines and the rows share one box, which the lines are measured in. */
+.hl-since {
+  position: relative;
+  margin: 12px 0 0;
+}
+
+/* The lines from the marks to the rows: thin, in each change's colour, under the marks and the rows. */
+.hl-wires {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.hl-wires path {
+  --pin: var(--warning-fg);
+  fill: none;
+  stroke: var(--pin);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.5;
+  transition:
+    opacity 0.15s ease,
+    stroke-width 0.15s ease;
+}
+
+.hl-wires path.bad {
+  --pin: var(--error-fg);
+}
+
+.hl-wires path.ok {
+  --pin: var(--ok-fg);
+}
+
+.hl-wires path.silent {
+  --pin: var(--faint);
+  stroke-dasharray: 3 3;
+}
+
+/* Pointing at a row lights its line and dims the others. */
+.hl-since:has(.hl-changes.lit) .hl-wires path {
+  opacity: 0.18;
+}
+
+.hl-since:has(.hl-changes.lit) .hl-wires path.on {
+  opacity: 1;
+  stroke-width: 2.25;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hl-wires path {
+    transition: none;
+  }
+}
+
+/* The marks keep inside the box at both ends, so a mark at "now" is never cut; the line runs on to the edges. */
+.hl-marks {
+  position: relative;
+  z-index: 1;
+  height: 22px;
+  margin: 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.hl-marks::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: -12px;
+  left: -12px;
+  height: 2px;
+  background: var(--line-2, var(--line));
+  transform: translateY(-50%);
+}
+
+.hl-mark {
+  --pin: var(--warning-fg);
+  position: absolute;
+  top: 50%;
+  width: 0;
+}
+
+.hl-mark.bad,
+.hl-changes .bad {
+  --pin: var(--error-fg);
+}
+
+.hl-mark.ok,
+.hl-changes .ok {
+  --pin: var(--ok-fg);
+}
+
+.hl-mark.silent,
+.hl-changes .silent {
+  --pin: var(--faint);
+}
+
+.hl-mark button {
+  position: absolute;
+  top: 0;
+  left: 0;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--pin);
+  box-shadow: 0 0 0 3px var(--panel);
+  color: var(--panel);
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 14px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transform: translate(-50%, -50%);
+}
+
+/* A mark of several changes carries its count, so it is a little larger. */
+.hl-mark button:not(:empty) {
+  min-width: 20px;
+  height: 18px;
+  line-height: 18px;
+}
+
+.hl-mark button:hover,
+.hl-mark.on button,
+.hl-mark button[aria-pressed="true"] {
+  box-shadow:
+    0 0 0 3px var(--panel),
+    0 0 0 5px color-mix(in srgb, var(--pin) 45%, transparent);
+}
+
+.hl-mark button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.hl-axis {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 2px;
+  color: var(--faint);
+  font-size: 11px;
+}
+
+/* The changes as rows, newest first: the time, a dot of the change's colour, the thing and what happened. */
+.hl-changes {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 2px;
+  margin: calc(var(--lanes, 1) * 6px + 10px) 0 0;
+  padding: 0 0 0 calc(var(--lanes, 1) * 6px + 12px);
+  list-style: none;
+}
+
+.hl-changes li {
+  --pin: var(--warning-fg);
+  min-width: 0;
+}
+
+.hl-changes a {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 3px 6px 3px 0;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 12.5px;
+  text-decoration: none;
+}
+
+.hl-changes a:hover,
+.hl-changes a:focus-visible {
+  color: var(--fg);
+}
+
+.hl-changes a:hover .hl-change-text,
+.hl-changes a:focus-visible .hl-change-text {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--pin) 60%, transparent);
+  text-underline-offset: 3px;
+}
+
+.hl-changes time {
+  color: var(--faint);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.hl-change-mark {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--pin);
+  box-shadow: 0 0 0 2px var(--panel);
+}
+
+.hl-changes li.on .hl-change-mark {
+  box-shadow:
+    0 0 0 2px var(--panel),
+    0 0 0 4px color-mix(in srgb, var(--pin) 40%, transparent);
+}
+
+.hl-changes .silent .hl-change-mark {
+  border: 1.5px dashed var(--pin);
+  background: transparent;
+}
+
+.hl-change-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hl-change-text b {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.hl-earlier {
+  padding-left: calc(var(--lanes, 1) * 6px + 12px);
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  margin: 4px 0 0;
+  color: var(--faint);
+  font-size: 11.5px;
+}
+
+.hl-earlier button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.hl-earlier button:hover {
+  text-decoration: underline;
+}
+
+/* ---- Problem cards ---- */
+
+.hl-problems {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.hl-cards {
+  display: grid;
+  align-items: start;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
+  gap: 14px;
+}
+
+/* One card does not stretch over a wide screen: it keeps a readable width beside the rest of the page. */
+.hl-cards[data-count="1"] {
+  grid-template-columns: minmax(0, 900px);
+}
+
+.hl-card {
+  --hl-tone: var(--warning-fg);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 18px 20px 0;
+  border: 1px solid color-mix(in srgb, var(--hl-tone) 50%, var(--line));
+  border-radius: 16px;
+  background: var(--panel);
+}
+
+.hl-card[data-tone="bad"] {
+  --hl-tone: var(--error-fg);
+}
+
+.hl-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  font-size: 13px;
+}
+
+.hl-level {
+  padding: 3px 11px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--hl-tone) 15%, transparent);
+  color: var(--hl-tone);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.hl-card-where {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hl-for {
+  margin-left: auto;
+  color: var(--hl-tone);
+  white-space: nowrap;
+}
+
+.hl-card-title {
+  margin: 4px 0 0;
+  text-wrap: pretty;
+  font-size: clamp(18px, 1.5vw, 22px);
+  line-height: 1.25;
+}
+
+.hl-card-title a {
+  color: var(--fg);
+  text-decoration: none;
+}
+
+.hl-card-title a:hover {
+  text-decoration: underline;
+}
+
+.hl-means {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.hl-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 40px;
+  margin: 6px 0 4px;
+}
+
+.hl-figures dt {
+  color: var(--faint);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.hl-figures dd {
+  margin: 2px 0 0;
+  font-size: clamp(26px, 2.4vw, 34px);
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.hl-figures div:first-child dd {
+  color: var(--hl-tone);
+}
+
+.hl-chart {
+  min-height: 150px;
+}
+
+.hl-others {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.hl-chip {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--fg);
+  text-decoration: none;
+}
+
+.hl-chip:hover {
+  background: var(--selected);
+}
+
+/* The next step: what to do as a sentence, who is on it, and the rest behind ⋯. No row of buttons. */
+.hl-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 6px -20px 0;
+  padding: 12px 20px 14px;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 16px 16px;
+  background: var(--panel-2);
+}
+
+/* Who is on it, the rule, and the ignore button stay together on the right, also when the footer wraps. */
+.hl-tools {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 10px;
+  margin-left: auto;
+}
+
+/* The rule that raised it, beside the ignore button and shaped like it, with its name in words. */
+.hl-rule {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 12.5px;
+  text-decoration: none;
+}
+
+.hl-rule:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.hl-rule:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.hl-next-label {
+  flex-basis: 100%;
+  color: var(--faint);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.hl-step {
+  display: inline-flex;
+  flex: 1 1 260px;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  color: var(--accent);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.hl-step-mark::before {
+  content: "→";
+}
+
+.hl-step:hover {
+  text-decoration: underline;
+}
+
+.hl-owner {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.hl-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ok-fg) 18%, transparent);
+  color: var(--ok-fg);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.hl-take {
+  padding: 3px 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.hl-take:hover:not(:disabled) {
+  background: var(--selected);
+}
+
+.hl-take:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.hl-failed {
+  color: var(--error-fg);
+  white-space: normal;
+}
+
+.hl-rest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin: 0;
+  padding: 11px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  font-size: 13px;
+}
+
+.hl-rest span {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hl-rest a {
+  margin-left: auto;
+}
+
+/* ---- Everything, Coming up, Veyra itself ---- */
+
+/* Everything below the verdict, laid out out of sight until the verdict first answers, so its arrival moves nothing. */
+.hl-below {
+  /* It takes the rest of the screen, so the board's stage below can grow into it as before (VEY-81). */
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.hl-below > * {
+  flex-shrink: 0;
+}
+
+.hl-below[data-waiting] {
+  visibility: hidden;
+}
+
+.hl-section {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.hl-section h2 {
+  margin: 0;
+  color: var(--faint);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.hl-coming h2 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 8px;
+  color: var(--faint);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.hl-coming ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hl-coming a {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  height: 100%;
+  padding: 12px 16px;
+  border: 1px dashed var(--line-2, var(--line));
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--fg);
+  text-decoration: none;
+}
+
+.hl-coming a:hover {
+  border-style: solid;
+  border-color: var(--accent);
+}
+
+.hl-coming b {
+  font-size: 14px;
+}
+
+.hl-coming span {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.hl-coming li[data-near="yes"] span {
+  color: var(--warning-fg);
+}
+
+.hl-veyra {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel-2);
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hl-veyra:hover {
+  color: var(--fg);
+  border-color: var(--accent);
+}
+
+[data-view="simple"] .hl-veyra,
+[data-view="simple"] .hl-timeline {
+  display: none;
+}
+
+/* ---- Narrower screens ---- */
+
+@container overview (max-width: 1100px) {
+  .hl-hero,
+  .hl-hero:not(:has(.hl-timeline)) {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .hl-timeline {
+    grid-column: 1 / -1;
+    padding: 12px 0 0;
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+}
+
+@container overview (max-width: 560px) {
+  .hl-hero,
+  .hl-hero:not(:has(.hl-timeline)) {
+    grid-template-columns: 1fr;
+    justify-items: start;
+  }
+
+  .hl-ring {
+    width: 96px;
+  }
+
+  .hl-for {
+    margin-left: 0;
+  }
+
+  .hl-card {
+    padding: 16px 16px 0;
+  }
+
+  .hl-next {
+    margin: 6px -16px 0;
+    padding: 12px 16px 14px;
+  }
+}

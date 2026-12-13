@@ -34,6 +34,9 @@ import { useTopologyMapView } from "../../../topomaps/useTopologyMapView";
 import { HelpTip } from "../../../ui/HelpTip";
 import { incidentPath } from "../../../incidents/incidentShape";
 import { alertTarget } from "../../../overview/needsLines";
+import { ProblemCards } from "../../../overview/ProblemCards";
+import { useHeadline } from "../../../overview/useHeadline";
+import "../../../overview/headline.css";
 import { ScreenBar } from "../../../ui/ScreenBar";
 import { ZoomCanvas } from "../../../ui/ZoomCanvas";
 import { useViewMode } from "../../../ui/ViewToggle";
@@ -149,6 +152,8 @@ function useCityMap(enabled: boolean): {
 export function CityHome() {
   const { status } = useShell();
   const [mode] = useViewMode();
+  // What needs you, as the Overview's cards say it, under the skyline (ADR 0081).
+  const { headline, refresh } = useHeadline(status.environment, mode);
   const [params] = useSearchParams();
   // An empty Districts panel is hidden unless the person shows them all; Needs you never is (ADR 0054).
   const { panels } = useEmptyPanels();
@@ -504,6 +509,7 @@ export function CityHome() {
           <HiddenPanels root={pane} />
         </aside>
       </div>
+      {headline && <ProblemCards headline={headline} advanced={mode === "advanced"} onChanged={refresh} />}
     </main>
   );
 }

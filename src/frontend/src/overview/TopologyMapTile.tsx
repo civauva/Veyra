@@ -5,6 +5,7 @@ import { api } from "../api/client";
 import type { TopologyMapSummary } from "../api/types";
 import { carryTime } from "../time/carryTime";
 import { TopologyMapCanvas, type MapSelection } from "../topomaps/TopologyMapCanvas";
+import { noneSelected } from "../topomaps/topologyMapTools";
 import { useTopologyMapView } from "../topomaps/useTopologyMapView";
 import { BusyBox } from "../ui/BusyBox";
 import { useZoom } from "../ui/useZoom";
@@ -126,14 +127,15 @@ function MapDrawing({ id }: { id: string }) {
         map={data.map}
         blocks={states.blocks}
         lines={states.lines}
-        selection={null}
+        picked={noneSelected}
         editing={false}
+        drawing={false}
         drawingFrom={null}
         zoom={zoom}
         onSelect={open}
-        onMoveBlock={still}
-        onMoveZone={still}
-        onResizeZone={still}
+        onSelectBox={still}
+        onMove={still}
+        onResize={still}
       />
       <div className="ov-tm-foot">
         <ZoomTools zoom={zoom} />

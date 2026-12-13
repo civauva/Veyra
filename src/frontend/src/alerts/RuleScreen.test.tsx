@@ -65,9 +65,10 @@ describe("RuleScreen", () => {
     expect(await screen.findByText("5%")).toBeVisible();
     // The count is of 30 days, so its alerts open over the same 30 days, whatever range was chosen before.
     expect(screen.getByRole("link", { name: "14" })).toHaveAttribute("href", "/alerts?rule=error-rate&range=30d");
-    expect(await screen.findByRole("link", { name: /Change the thresholds/ })).toHaveAttribute(
+    // Settings opens at just this rule, where its levels change (VEY-235).
+    expect(await screen.findByRole("link", { name: /Change when it warns/ })).toHaveAttribute(
       "href",
-      "/settings?section=Rules",
+      "/settings?section=Rules&rule=error-rate",
     );
   });
 

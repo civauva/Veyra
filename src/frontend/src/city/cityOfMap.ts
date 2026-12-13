@@ -19,7 +19,7 @@ import type {
   TopologyState,
   TopologyZoneKind,
 } from "../api/types";
-import { blockHeight, blockWidth } from "../topomaps/topologyMapModel";
+import { heightOf, widthOf } from "../topomaps/topologyMapModel";
 import { unitX, unitY } from "./cityArrangement";
 
 /** The kind of building a block stands as: what the city has a shape for. */
@@ -282,8 +282,8 @@ export function cityOfMap(view: TopologyMapView, path: string | null = null, foc
       district: block.zone ?? "",
       lot: index,
       // The lot's corner, so the building stands in the middle of where the card stands.
-      x: (block.x + blockWidth / 2) / unitX - 1,
-      y: (block.y + blockHeight / 2) / unitY - 1,
+      x: (block.x + widthOf(block) / 2) / unitX - 1,
+      y: (block.y + heightOf(block) / 2) / unitY - 1,
       floors: floorsOf(calls),
       lit: litOf(calls, busiest),
       ghost: block.link === null || state?.state === "drawn" || state?.state === "hidden",

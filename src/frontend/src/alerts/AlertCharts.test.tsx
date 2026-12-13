@@ -105,7 +105,8 @@ describe("alert charts on the shared time chart (ADR 0058)", () => {
     const status = screen.getByRole("status");
     expect(status).toHaveTextContent("07:34");
     expect(status).toHaveTextContent("error rate");
-    expect(status).toHaveTextContent("critical");
+    // The levels are zones on the chart, not values of a moment (VEY-236).
+    expect(status).not.toHaveTextContent("critical");
     expect(status).toHaveTextContent("Click for its errors in Explore");
 
     fireEvent.keyDown(chart, { key: "Home" });
@@ -149,7 +150,9 @@ describe("alert charts on the shared time chart (ADR 0058)", () => {
     expect(opened.from).toBe("2026-11-10T06:57:00.000Z");
     expect(screen.getByRole("link", { name: /^peak .* at 07:12/ })).toBeInTheDocument();
     expect(container.querySelector(".ins-shade")).not.toBeNull();
-    expect(screen.getByRole("img", { name: /Since the alert opened from 06:58 to 07:34\.$/ })).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", { name: /Since the alert opened from 06:58 to 07:34\. warning 1%\. critical 5%\.$/ }),
+    ).toBeInTheDocument();
   });
 
   it("ErrorRateChart_ChangeLabel_OpensItsOwnLeadNotTheMomentUnderIt", async () => {
@@ -209,7 +212,7 @@ describe("alert charts on the shared time chart (ADR 0058)", () => {
     const tip = screen.getByRole("status");
     expect(tip).toHaveTextContent("p95");
     expect(tip).toHaveTextContent("p50");
-    expect(tip).toHaveTextContent("warning");
+    expect(tip).not.toHaveTextContent("warning");
 
     const resolved = explored(screen.getByRole("link", { name: /^resolved at 22:05/ }).getAttribute("href"));
     expect(resolved.path).toBe("/explore/traces");

@@ -166,7 +166,6 @@
   padding: 12px 14px;
 }
 
-.sq-waitline,
 .sq-subline {
   display: flex;
   align-items: center;
@@ -176,7 +175,6 @@
   font-size: 11.5px;
 }
 
-.sq-waitline-line,
 .sq-blocked-line {
   flex: 1;
   height: 28px;
@@ -186,19 +184,67 @@
   padding: 8px 14px 6px;
 }
 
+/* Performance in words over its chart: CPU, memory, and waits, each a link to the area behind it (VEY-232). */
+.sq-short {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 12px 14px 0;
+  list-style: none;
+}
+
+.sq-short a {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  height: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--fg);
+  text-decoration: none;
+}
+
+.sq-short a:hover {
+  border-color: var(--accent);
+}
+
+.sq-short a:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.sq-short small {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.sq-short span {
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 640px) {
+  .sq-short {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* The wait line and the blocked line are links to the area behind them (ADR 0058). */
-a.sq-waitline,
 a.sq-subline {
   border-radius: 7px;
   text-decoration: none;
 }
 
-a.sq-waitline:hover,
 a.sq-subline:hover {
   color: var(--accent);
 }
 
-a.sq-waitline:focus-visible,
 a.sq-subline:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
@@ -544,4 +590,156 @@ a.sq-subline:focus-visible {
 .sq-card-go:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
+}
+
+/* ---- Performance: the window picked on the chart and what went wrong in it (VEY-232) ---- */
+.sq-window-hint {
+  margin: 0;
+  padding: 0 14px 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.sq-window {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0 14px 14px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 4%, var(--panel));
+}
+
+.sq-window-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 20px;
+}
+
+.sq-window-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin: 0;
+}
+
+.sq-window-figures div {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+
+.sq-window-figures dt {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.sq-window-figures dd {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.sq-window-body {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 16px;
+}
+
+.sq-window-body p {
+  margin: 0;
+  text-align: left;
+}
+
+.sq-window-body h3 {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.sq-window-issues,
+.sq-window-open {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sq-issue {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: baseline;
+  padding: 5px 8px;
+  border-left: 3px solid var(--muted);
+  border-radius: 6px;
+  color: var(--fg);
+  font-size: 12.5px;
+  text-decoration: none;
+}
+
+.sq-issue.bad {
+  border-left-color: var(--error-fg);
+}
+
+.sq-issue.warn {
+  border-left-color: var(--warning-fg);
+}
+
+.sq-issue.advice {
+  border-left-color: var(--info-fg);
+}
+
+.sq-issue:hover,
+.sq-window-open a:hover {
+  background: var(--chip);
+}
+
+.sq-issue time,
+.sq-issue small {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.sq-issue span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sq-window-open a {
+  display: block;
+  padding: 5px 8px;
+  border-radius: 6px;
+  color: var(--accent);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.sq-window-open a::after {
+  content: " →";
+}
+
+.sq-issue:focus-visible,
+.sq-window-open a:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+@media (max-width: 720px) {
+  .sq-window-body {
+    grid-template-columns: 1fr;
+  }
 }

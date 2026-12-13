@@ -36,6 +36,7 @@ using Veyra.Query.Live;
 using Veyra.Query.Logs.Lines;
 using Veyra.Query.Metrics;
 using Veyra.Query.Overview;
+using Veyra.Query.Overview.Headline;
 using Veyra.Query.Queries;
 using Veyra.Query.Resources;
 using Veyra.Query.Routes;
@@ -276,6 +277,19 @@ public static class QueryServiceCollectionExtensions
                 provider.GetRequiredService<IAuthorizationService>(),
                 provider.GetRequiredService<TimeProvider>(),
                 provider.GetRequiredService<ICallerAccess>()));
+
+        // The Overview's opening (ADR 0081): incidents, checks, and agents only when their modules are hosted.
+        services.AddSingleton(provider => new HeadlineBuilder(
+            provider.GetRequiredService<ThingReader>(),
+            provider.GetRequiredService<IAlertStates>(),
+            provider.GetRequiredService<IMetricSearch>(),
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetService<IIncidentReader>(),
+            provider.GetService<IUptimeHealth>(),
+            provider.GetService<IAgentStatuses>()));
+        services.AddTransient(provider => new HeadlineController(
+            provider.GetRequiredService<HeadlineBuilder>(),
+            provider.GetRequiredService<ICallerAccess>()));
 
         services.AddTransient(provider =>
             new IncidentContextController(

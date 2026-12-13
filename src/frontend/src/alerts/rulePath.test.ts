@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { alertFixPath, newLogRulePath, rulePath } from "./rulePath";
+import { alertFixPath, newLogRulePath, rulePath, ruleSettingsPath } from "./rulePath";
 
 describe("rulePath", () => {
   it("rulePath_NoSubject_IsTheRuleAlone", () => {
@@ -35,5 +35,15 @@ describe("rulePath for a rule on a log query", () => {
     expect(rulePath("log:0b6a2c1e-8f1d-4c3a-9a77-2d5d7f8e9a10")).toBe(
       "/alerts/log-rules/0b6a2c1e-8f1d-4c3a-9a77-2d5d7f8e9a10",
     );
+  });
+});
+
+describe("ruleSettingsPath", () => {
+  it("ruleSettingsPath_BuiltInRule_OpensSettingsAtJustThatRule", () => {
+    expect(ruleSettingsPath("db-log-backup-age")).toBe("/settings?section=Rules&rule=db-log-backup-age");
+  });
+
+  it("ruleSettingsPath_LogRule_OpensTheRulesOwnPage", () => {
+    expect(ruleSettingsPath("log:7f2")).toBe("/alerts/log-rules/7f2");
   });
 });

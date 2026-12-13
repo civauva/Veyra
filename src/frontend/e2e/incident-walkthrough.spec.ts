@@ -17,7 +17,8 @@ test.describe("An incident in a thing's shape (ADR 0058)", () => {
       await page.emulateMedia({ colorScheme: scheme });
       await answerApi(page, {
         look: "console",
-        view: "simple",
+        // Needs attention is a tile people may put on their Advanced board; Simple opens with the cards (ADR 0081).
+        view: "advanced",
         home: { ...stormSnapshot, alerts: checkoutHomeAlerts },
       });
       await page.goto("/");
@@ -70,7 +71,8 @@ test.describe("An incident in a thing's shape (ADR 0058)", () => {
   test("opens a thing of the incident straight from the Overview's line", async ({ page }) => {
     await answerApi(page, {
       look: "console",
-      view: "simple",
+      // Needs attention is a tile people may put on their Advanced board; Simple opens with the cards (ADR 0081).
+      view: "advanced",
       home: { ...stormSnapshot, alerts: checkoutHomeAlerts },
     });
     await page.goto("/");

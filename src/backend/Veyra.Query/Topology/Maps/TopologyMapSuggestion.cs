@@ -9,7 +9,7 @@ namespace Veyra.Query.Topology.Maps;
 /// <param name="To">The called block's ID on the dependency map.</param>
 /// <param name="FromName">The calling block's name.</param>
 /// <param name="ToName">The called block's name.</param>
-/// <param name="FromBlock">The calling block on the topology map.</param>
+/// <param name="FromBlock">The calling block on the topology map, or null when the caller is not on it (ADR 0080).</param>
 /// <param name="ToBlock">The called block on the topology map, or null when it is not on it.</param>
 /// <param name="Kind">The line's kind on the dependency map.</param>
 /// <param name="CallsPerSecond">Its calls a second.</param>
@@ -19,7 +19,7 @@ public sealed record TopologyMapSuggestion(
     string To,
     string FromName,
     string ToName,
-    string FromBlock,
+    string? FromBlock,
     string? ToBlock,
     string Kind,
     double? CallsPerSecond);

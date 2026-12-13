@@ -77,10 +77,15 @@ public sealed class AlertsController : ControllerBase
     /// Only the alerts that opened on this day of the viewer's zone, as <c>2026-11-10</c>: the day's slice of the
     /// summary's days (ADR 0058). Alerts opened before the period count on its first day, as there.
     /// </param>
+    /// <param name="from">
+    /// With <paramref name="to"/>, only the alerts that opened in this window, as a chart's range marks them
+    /// (VEY-232); it replaces <paramref name="days"/> and cannot go with <paramref name="day"/>.
+    /// </param>
+    /// <param name="to">The end of the window, with <paramref name="from"/>.</param>
     /// <param name="cancellationToken">Cancels the query when the client goes away.</param>
     /// <returns>The page.</returns>
     /// <response code="200">The page.</response>
-    /// <response code="400">A filter, the day, the limit, or the cursor is not valid.</response>
+    /// <response code="400">A filter, the day, the window, the limit, or the cursor is not valid.</response>
     [HttpGet]
     [ProducesResponseType<AlertListResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -99,6 +104,8 @@ public sealed class AlertsController : ControllerBase
         [FromQuery] int? limit,
         [FromQuery] string? cursor,
         [FromQuery] string? day,
+        [FromQuery(Name = "from")] DateTimeOffset? from,
+        [FromQuery(Name = "to")] DateTimeOffset? to,
         CancellationToken cancellationToken)
     {
         if (!ZoneOf(timeZone, out var zone))
@@ -106,7 +113,21 @@ public sealed class AlertsController : ControllerBase
             return ZoneProblem();
         }
 
-        if (Period(days, zone) is not { } from)
+        var windowed = from is not null || to is not null;
+
+        if (windowed
+            && (from is not { } windowStart
+                || to is not { } windowEnd
+                || windowStart >= windowEnd
+                || windowStart < _clock.GetUtcNow().AddDays(-_options.CurrentValue.HistoryDays)
+                || !string.IsNullOrEmpty(day)))
+        {
+            return Problem(
+                title: "Give both from and to, a positive window within the history kept, and no day with them.",
+                statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        if ((windowed ? from : Period(days, zone)) is not { } periodStart)
         {
             return DaysProblem();
         }
@@ -211,7 +232,7 @@ public sealed class AlertsController : ControllerBase
             var back = TimeZones.LocalDay(now, zone).DayNumber - wanted.DayNumber;
 
             // A day outside the period has no alerts of the period.
-            if (back < 0 || TimeZones.LocalMidnight(now, zone, back) < from)
+            if (back < 0 || TimeZones.LocalMidnight(now, zone, back) < periodStart)
             {
                 return Ok(new AlertListResponse([], null));
             }
@@ -219,14 +240,20 @@ public sealed class AlertsController : ControllerBase
             var start = TimeZones.LocalMidnight(now, zone, back);
 
             // The period's first day also holds the alerts opened before the period, as the summary counts them.
-            openedFrom = start > from ? start : null;
+            openedFrom = start > periodStart ? start : null;
             openedBefore = TimeZones.LocalMidnight(now, zone, back - 1);
+        }
+
+        if (windowed)
+        {
+            openedFrom = from;
+            openedBefore = to;
         }
 
         var page = await _store.ListPageAsync(
             new AlertListQuery(
-                From: from,
-                To: now,
+                From: periodStart,
+                To: windowed && to is { } end ? end : now,
                 Limit: pageSize,
                 Open: open,
                 Rules: rule,

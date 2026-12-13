@@ -10,7 +10,7 @@ import { hostsList, servicesList } from "../resources/testResources";
 import { focusOf, shopTopology } from "../topology/testTopology";
 import { busyFlow } from "../dataflow/testDataFlow";
 import { availabilityWords, OverviewScreen } from "./OverviewScreen";
-import { overview, overviewLayout } from "./testOverview";
+import { everyTileBoard, overview, overviewLayout, quietHeadline } from "./testOverview";
 import { SignedIn } from "../test/signedIn";
 import { expectNoDeadMarks } from "../ui/instruments";
 import { adminAccess, sessionWith, supportAccess } from "../users/testAccess";
@@ -31,6 +31,9 @@ vi.mock("../api/client", async (importOriginal) => {
       topology: vi.fn(),
       topologyCatalog: vi.fn(),
       dataFlow: vi.fn(),
+      overviewHeadline: vi.fn(),
+      overviewSeen: vi.fn(),
+      markOverviewSeen: vi.fn(),
     },
   };
 });
@@ -54,6 +57,9 @@ beforeEach(() => {
     return Promise.resolve(focus ? focusOf(shopTopology, focus) : shopTopology);
   });
   vi.mocked(api.dataFlow).mockResolvedValue(busyFlow);
+  vi.mocked(api.overviewHeadline).mockResolvedValue(quietHeadline());
+  vi.mocked(api.overviewSeen).mockResolvedValue({ seenAt: null });
+  vi.mocked(api.markOverviewSeen).mockResolvedValue(undefined);
   localStorage.clear();
 });
 
@@ -76,6 +82,7 @@ function trail(): HTMLElement {
 
 describe("OverviewScreen", () => {
   it("OverviewScreen_Figures_ShowTheServersFiguresAndChanges", async () => {
+    localStorage.setItem("veyra.view", "advanced");
     renderOverview();
 
     const figures = await screen.findByRole("region", { name: "Figures" });
@@ -135,6 +142,7 @@ describe("OverviewScreen", () => {
   });
 
   it("OverviewScreen_ServicesAndHosts_SayWhichNumberIsWhich", async () => {
+    localStorage.setItem("veyra.view", "advanced");
     renderOverview();
 
     const figures = await screen.findByRole("region", { name: "Figures" });
@@ -157,6 +165,7 @@ describe("OverviewScreen", () => {
   });
 
   it("OverviewScreen_Figures_OpenTheWorstThingWhenRedOrTheirListWhenFine", async () => {
+    localStorage.setItem("veyra.view", "advanced");
     renderOverview();
 
     const figures = await screen.findByRole("region", { name: "Figures" });
@@ -305,7 +314,7 @@ describe("OverviewScreen", () => {
   it("OverviewScreen_Simple_ShowsNoTopologyAndReadsNoMap", async () => {
     renderOverview();
 
-    expect(await screen.findByRole("region", { name: "Figures" })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Applications" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Topology" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Open the map/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
@@ -393,11 +402,97 @@ describe("OverviewScreen", () => {
   it("OverviewScreen_SimpleView_KeepsNoDataFlow", async () => {
     renderOverview("/?expand=dataFlow");
 
-    expect(await screen.findByRole("region", { name: "Figures" })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Applications" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Data flow" })).not.toBeInTheDocument();
     expect(api.dataFlow).not.toHaveBeenCalled();
   });
 });
+
+describe("OverviewScreen opens with the answer (ADR 0081)", () => {
+  it("OverviewScreen_Opens_WithTheVerdictAboveEverything", async () => {
+    renderOverview();
+
+    expect(await screen.findByRole("heading", { level: 1, name: "All 14 are healthy." })).toBeVisible();
+    expect(screen.getByRole("heading", { level: 2, name: "Everything" })).toBeVisible();
+    expect(vi.mocked(api.overviewHeadline).mock.calls.at(-1)?.[0]).toEqual({
+      environment: null,
+      since: null,
+      view: "simple",
+    });
+  });
+
+  it("OverviewScreen_LookedBefore_AsksForWhatChangedSinceThen", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    vi.mocked(api.overviewSeen).mockResolvedValue({ seenAt: "2026-05-11T18:40:00Z" });
+    renderOverview();
+
+    await vi.waitFor(() =>
+      expect(vi.mocked(api.overviewHeadline).mock.calls.at(-1)?.[0]).toEqual({
+        environment: null,
+        since: "2026-05-11T18:40:00Z",
+        view: "advanced",
+      }),
+    );
+  });
+
+  it("OverviewScreen_ComingUp_ComesAfterEverything", async () => {
+    vi.mocked(api.overviewHeadline).mockResolvedValue(
+      quietHeadline({
+        comingUp: [
+          {
+            kind: "disk",
+            thingKind: "host",
+            name: "sql-prod-01",
+            environment: null,
+            checkId: null,
+            title: "Disk D: on sql-prod-01",
+            detail: "full in about 6 days at this pace",
+            days: 6,
+          },
+        ],
+      }),
+    );
+    renderOverview();
+
+    const coming = await screen.findByRole("region", { name: /Coming up/ });
+    const everything = screen.getByRole("heading", { level: 2, name: "Everything" });
+    expect(everything.compareDocumentPosition(coming) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("OverviewScreen_StayedHalfAMinute_MarksTheLook", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+
+    try {
+      renderOverview();
+      await screen.findByRole("heading", { level: 1, name: "All 14 are healthy." });
+      expect(api.markOverviewSeen).not.toHaveBeenCalled();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(31_000);
+      });
+
+      expect(api.markOverviewSeen).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("OverviewScreen_Advanced_OffersVeyraItselfAsOneRow", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    vi.mocked(api.overviewLayout).mockResolvedValue(overviewLayout(veyraBoardOf()));
+    const user = userEvent.setup();
+    renderOverview();
+
+    await user.click(await screen.findByRole("button", { name: /Veyra itself/ }));
+
+    expect(await screen.findByRole("region", { name: "Data flow" })).toBeInTheDocument();
+  });
+});
+
+/** Veyra's own Advanced board, without the plumbing tiles the other tests read. */
+function veyraBoardOf() {
+  return everyTileBoard.filter((tile) => tile.tile === "databases");
+}
 
 describe("OverviewScreen and teams (ADR 0047)", () => {
   it("OverviewScreen_TopologyAndDataFlowClosed_LeavesOutTheirTilesAndTheStrip", async () => {
@@ -459,14 +554,7 @@ describe("OverviewScreen tiles (ADR 0046)", () => {
     expect(screen.queryByRole("region", { name: "Pipeline executions" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Customize" })).not.toBeInTheDocument();
     expect(api.overviewLayout).not.toHaveBeenCalled();
-    expect(vi.mocked(api.overview).mock.calls.at(-1)?.[4]).toEqual([
-      "figures",
-      "needs",
-      "activity",
-      "applications",
-      "infrastructure",
-      "databases",
-    ]);
+    expect(vi.mocked(api.overview).mock.calls.at(-1)?.[4]).toEqual(["databases", "applications", "infrastructure"]);
   });
 
   it("OverviewScreen_FirstLoad_NeverDrawsVeyrasBoardBeforeThePersons (VEY-171)", async () => {
@@ -476,7 +564,7 @@ describe("OverviewScreen tiles (ADR 0046)", () => {
     const { container } = renderOverview();
 
     // Until the person's board is known, no board is drawn and nothing is read for one.
-    expect(screen.getByRole("status")).toHaveTextContent("Opening the overview…");
+    expect(screen.getByText("Opening the overview…")).toBeInTheDocument();
     expect(container.querySelector(".ov-board")).toBeNull();
     expect(api.overview).not.toHaveBeenCalled();
 
@@ -513,7 +601,7 @@ describe("OverviewScreen tiles (ADR 0046)", () => {
     const board = container.querySelector(".ov-board");
     expect(board).toHaveAttribute("data-waiting", "true");
     expect(board).toHaveAttribute("aria-hidden", "true");
-    expect(screen.getByRole("status")).toHaveTextContent("Reading the overview…");
+    expect(screen.getByText("Reading the overview…")).toBeInTheDocument();
 
     await act(async () => answer(overview));
 

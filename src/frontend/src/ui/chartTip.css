@@ -1,8 +1,8 @@
 /* The moment under the pointer on a chart and its values (VEY-83), shared by every chart that shows them. */
 
+/* A faint solid hairline, so the moment is marked without cutting the chart (VEY-236). */
 .chart-hover line {
-  stroke: var(--muted);
-  stroke-dasharray: 3 3;
+  stroke: color-mix(in srgb, var(--fg) 30%, transparent);
   stroke-width: 1;
 }
 

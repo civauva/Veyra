@@ -55,7 +55,7 @@ test.describe("Console Overview (VEY-73)", () => {
 
   test("fills a large screen and asks for as many rows as fit (VEY-81)", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop", "The large screens are set here; tablets and phones scroll.");
-    await answerApi(page, { look: "console" });
+    await answerApi(page, { look: "console", view: "advanced" });
     await page.setViewportSize({ width: 2560, height: 2160 });
     const asked: string[] = [];
     page.on("request", (request) => asked.push(request.url()));
@@ -99,13 +99,19 @@ test.describe("Console Overview (VEY-73)", () => {
 
     const band = await page.evaluate(() => {
       const screen = document.querySelector(".ov");
-      const last = screen?.querySelector(":scope > .ov-stage > .ov-board");
+      const stage = screen?.querySelector(".hl-below > .ov-stage");
+      const last = stage?.querySelector(":scope > .ov-board");
 
-      if (!screen || !last) {
+      if (!screen || !stage || !last) {
         return Number.POSITIVE_INFINITY;
       }
 
-      const foot = screen.getBoundingClientRect().bottom - parseFloat(getComputedStyle(screen).paddingBottom);
+      // The board reaches the foot of the screen, less what follows it: Coming up and Veyra itself (ADR 0081).
+      const below = stage.parentElement;
+      const after = [...(below?.children ?? [])].slice([...(below?.children ?? [])].indexOf(stage) + 1);
+      const gap = below ? parseFloat(getComputedStyle(below).rowGap) || 0 : 0;
+      const rest = after.reduce((sum, part) => sum + part.getBoundingClientRect().height + gap, 0);
+      const foot = screen.getBoundingClientRect().bottom - parseFloat(getComputedStyle(screen).paddingBottom) - rest;
 
       return foot - last.getBoundingClientRect().bottom;
     });
@@ -165,6 +171,8 @@ test.describe("Console Overview (VEY-73)", () => {
     const activity = page.getByRole("region", { name: "Request activity" });
     const plot = activity.locator(".line-chart-plot");
     await expect(plot).toBeVisible();
+    // The verdict comes first (ADR 0081), so the chart may start below the fold.
+    await plot.scrollIntoViewIfNeeded();
 
     const box = await plot.boundingBox();
     expect(box).not.toBeNull();

@@ -39,6 +39,9 @@ internal sealed class ServerOverviewBuilder(
 
     private const string _osMemory = "sqlserver.os.memory.total";
 
+    // The memory SQL Server holds, in bytes, read by the agent itself; the receiver's usage may answer 0 KB.
+    private const string _committed = "sqlserver.memory.committed";
+
     private const string _info = "sqlserver.server.info";
 
     private const string _compilations = "sqlserver.batch.sql_compilation.rate";
@@ -66,14 +69,14 @@ internal sealed class ServerOverviewBuilder(
 
     private static readonly string[] _lineNames =
     [
-        _cpu, SqlServerNames.Memory, _osMemory, SqlServerNames.Connections, SqlServerNames.Blocked,
+        _cpu, SqlServerNames.Memory, _committed, _osMemory, SqlServerNames.Connections, SqlServerNames.Blocked,
         SqlServerNames.DatabaseSize, SqlServerNames.BatchRequests, _compilations, SqlServerNames.PageLife,
         SqlServerNames.WaitTime, _io, _volumeSize, _volumeFree, SqlServerNames.DeadlockRate,
     ];
 
     private static readonly string[] _recentNames =
     [
-        _cpu, SqlServerNames.Memory, _osMemory, SqlServerNames.Connections, SqlServerNames.Blocked,
+        _cpu, SqlServerNames.Memory, _committed, _osMemory, SqlServerNames.Connections, SqlServerNames.Blocked,
         SqlServerNames.DatabaseSize, SqlServerNames.BackupAge, SqlServerNames.BatchRequests, _volumeSize, _volumeFree,
         _info, SqlServerNames.Cpus, _state, PermissionsViewBuilder.MissingName,
     ];
@@ -177,7 +180,13 @@ internal sealed class ServerOverviewBuilder(
         var recent = reads.Recent;
 
         var cpu = Positive(lines.Levels(lines.Named(_cpu)));
+        // Committed memory where the agent sent it, the receiver's usage in the buckets before it did.
         var memory = Scaled(lines.Levels(lines.Named(SqlServerNames.Memory)), 1024);
+
+        foreach (var (start, bytes) in lines.Levels(lines.Named(_committed)))
+        {
+            memory[start] = bytes;
+        }
         var machineMemory = lines.Levels(lines.Named(_osMemory));
         var sessions = lines.Levels(lines.Named(SqlServerNames.Connections));
         var blocked = lines.Levels(lines.Named(SqlServerNames.Blocked));
@@ -191,7 +200,7 @@ internal sealed class ServerOverviewBuilder(
             1000);
         var volumeFree = FullestFree(lines);
 
-        var memoryNow = Latest(recent, SqlServerNames.Memory) * 1024;
+        var memoryNow = Latest(recent, _committed) ?? Latest(recent, SqlServerNames.Memory) * 1024;
         var machineMemoryNow = Latest(recent, _osMemory);
         var memoryRatio = memory
             .Select(pair => (

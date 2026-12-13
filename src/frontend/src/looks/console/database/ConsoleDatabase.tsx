@@ -21,6 +21,7 @@ import { useWatchMachine } from "../../../metrics/database/useWatchMachine";
 import { WaitsArea } from "../../../metrics/database/WaitsArea";
 import { WatchMachine } from "../../../metrics/database/WatchMachine";
 import { useOpenAlerts } from "../../../metrics/database/useOpenAlerts";
+import { useServerIssues } from "../../../metrics/database/useServerIssues";
 import { useServerBackups, useServerOverview } from "../../../metrics/database/useServerOverview";
 import { rangeOf } from "../../../metrics/metricRange";
 import { OwnPageOnly, PageRoot, usePageParams } from "../../../ui/embedded";
@@ -104,6 +105,13 @@ function SqlServerScreen() {
   // The strip's states follow the open alerts, which the shell's live snapshot counts.
   const summary = useThingSummary("database", `${engine} ${server}`, null, status.snapshot?.counts);
   const backups = useServerBackups(engine, server, range, system);
+  // The range's alerts and events, which the Performance chart marks where they happened (VEY-232).
+  const issues = useServerIssues(
+    engine,
+    server,
+    range,
+    tab === "overview" && overview.data ? { from: overview.data.from, to: overview.data.to } : null,
+  );
   const permissions = usePermissions(engine, server);
   // Admins may watch the server's machine in one click, through the agent already on it (VEY-107).
   const machine = useWatchMachine(server);
@@ -195,7 +203,7 @@ function SqlServerScreen() {
       {tab === "overview" && <IgnoredHere kind="database" name={`${engine} ${server}`} className="advanced-only" />}
 
       {tab === "overview" && overview.data && (
-        <SqlOverviewTab overview={overview.data} backups={backups.data} alerts={alerts} />
+        <SqlOverviewTab overview={overview.data} backups={backups.data} alerts={alerts} issues={issues} />
       )}
       {/* Who calls the server and what breaks if it fails (VEY-125); the overview read names no environment. */}
       {tab === "overview" && advanced && overview.data && (

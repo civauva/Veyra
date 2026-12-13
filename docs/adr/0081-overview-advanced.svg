@@ -1,0 +1,167 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 1360" font-family="Segoe UI, Inter, Arial, sans-serif">
+  <defs>
+    <linearGradient id="logfill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff5d5d" stop-opacity="0.42"/><stop offset="1" stop-color="#ff5d5d" stop-opacity="0"/></linearGradient>
+    <linearGradient id="errfill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f5b942" stop-opacity="0.38"/><stop offset="1" stop-color="#f5b942" stop-opacity="0"/></linearGradient>
+    <linearGradient id="hero" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#1a1424"/><stop offset="0.5" stop-color="#111a2c"/><stop offset="1" stop-color="#0f1a2c"/></linearGradient>
+  </defs>
+  <rect width="1400" height="1360" fill="#0b1525"/>
+  <rect width="1400" height="52" fill="#08101d"/>
+  <text x="28" y="33" font-size="18" font-weight="700" fill="#05d8f4">Veyra</text>
+  <text x="104" y="33" font-size="14" fill="#cfe0f5">Overview</text>
+  <rect x="1150" y="14" width="140" height="26" rx="13" fill="#16233a"/><rect x="1218" y="16" width="70" height="22" rx="11" fill="#05d8f4"/>
+  <text x="1166" y="32" font-size="12" fill="#7f93ad">Simple</text><text x="1226" y="32" font-size="12" font-weight="700" fill="#0b1525">Advanced</text>
+  <text x="1306" y="33" font-size="13" fill="#7f93ad">Production ▾</text>
+
+  <!-- HERO with timeline -->
+  <rect x="32" y="72" width="1336" height="176" rx="18" fill="url(#hero)" stroke="#24324a"/>
+  <rect x="32" y="72" width="6" height="176" fill="#ff5d5d"/>
+  <g transform="translate(128,160)">
+    <circle r="58" fill="none" stroke="#1c2a40" stroke-width="12"/>
+    <g fill="none" stroke-width="12">
+      <circle r="58" stroke="#34d399" stroke-dasharray="25 4.6" pathLength="414.4" transform="rotate(-90)" opacity="0.9"/>
+      <circle r="58" stroke="#ff5d5d" stroke-dasharray="25 389.4" pathLength="414.4" transform="rotate(-90)"/>
+      <circle r="58" stroke="#f5b942" stroke-dasharray="25 389.4" stroke-dashoffset="-29.6" pathLength="414.4" transform="rotate(-90)"/>
+    </g>
+    <text y="6" text-anchor="middle" font-size="30" font-weight="700" fill="#fff">12<tspan font-size="16" fill="#7f93ad">/14</tspan></text>
+    <text y="26" text-anchor="middle" font-size="11" fill="#7f93ad">healthy</text>
+  </g>
+  <text x="222" y="138" font-size="32" font-weight="700" fill="#fff">Two things need you.</text>
+  <text x="222" y="170" font-size="16" fill="#a9bad0">One is critical and nobody is on it yet.</text>
+  <circle cx="228" cy="204" r="4" fill="#34d399"/>
+  <text x="240" y="208" font-size="13" fill="#7f93ad">All 14 reporting · newest data 8 s ago · 6 agents up</text>
+  <g transform="translate(860,96)">
+    <text x="0" y="10" font-size="11" letter-spacing="1.2" fill="#7f93ad">SINCE YOU LOOKED · YESTERDAY 18:40</text>
+    <line x1="0" y1="72" x2="470" y2="72" stroke="#2a3a55" stroke-width="2"/>
+    <text x="0" y="132" font-size="11" fill="#5f7390">18:40</text><text x="444" y="132" font-size="11" fill="#5f7390">now</text>
+    <line x1="70" y1="72" x2="70" y2="42" stroke="#ff5d5d"/><circle cx="70" cy="72" r="6" fill="#ff5d5d"/><text x="52" y="36" font-size="11" fill="#ff8a8a">log full</text>
+    <line x1="220" y1="72" x2="220" y2="102" stroke="#34d399"/><circle cx="220" cy="72" r="6" fill="#34d399"/><text x="178" y="116" font-size="11" fill="#7fe3bb">orders-db ok</text>
+    <line x1="318" y1="72" x2="318" y2="42" stroke="#05d8f4"/><rect x="312" y="66" width="12" height="12" rx="2" fill="#05d8f4"/><text x="282" y="36" font-size="11" fill="#7fe8f8">checkout 2.14</text>
+    <line x1="352" y1="72" x2="352" y2="102" stroke="#f5b942"/><circle cx="352" cy="72" r="6" fill="#f5b942"/><text x="320" y="116" font-size="11" fill="#f8cf7a">errors ×4</text>
+    <circle cx="420" cy="72" r="6" fill="none" stroke="#7f93ad" stroke-width="2" stroke-dasharray="3 2"/><text x="392" y="36" font-size="11" fill="#9fb0c6">batch quiet</text>
+  </g>
+
+  <!-- CARD 1 with chart -->
+  <g transform="translate(32,268)">
+    <rect width="660" height="300" rx="16" fill="#111c2f" stroke="#ff5d5d" stroke-opacity="0.55"/>
+    <rect x="20" y="20" width="80" height="24" rx="12" fill="#ff5d5d" fill-opacity="0.16"/><text x="32" y="37" font-size="12" font-weight="700" fill="#ff8a8a">CRITICAL</text>
+    <text x="112" y="37" font-size="13" fill="#7f93ad">SQL Server · VPower_2_DB</text>
+    <text x="540" y="37" font-size="13" fill="#ff8a8a">for 34 h 12 m</text>
+    <text x="20" y="76" font-size="22" font-weight="700" fill="#fff">VPower2_0's log is full</text>
+    <text x="20" y="100" font-size="14" fill="#a9bad0">Writes stop when it can't grow. No log backup since yesterday 02:04.</text>
+    <g transform="translate(20,116)">
+      <line x1="0" y1="8" x2="590" y2="8" stroke="#ff5d5d" stroke-dasharray="4 4" stroke-opacity="0.7"/><text x="594" y="12" font-size="10" fill="#ff8a8a">100%</text>
+      <path d="M0,72 L90,66 L180,56 L260,42 L340,28 L420,16 L500,9 L590,8 L590,84 L0,84 Z" fill="url(#logfill)"/>
+      <path d="M0,72 L90,66 L180,56 L260,42 L340,28 L420,16 L500,9 L590,8" fill="none" stroke="#ff5d5d" stroke-width="2.5"/>
+      <line x1="120" y1="0" x2="120" y2="84" stroke="#7f93ad" stroke-dasharray="2 3"/><text x="124" y="80" font-size="10" fill="#7f93ad">last log backup</text>
+      <text x="0" y="98" font-size="10" fill="#5f7390">log used · 36 h</text>
+    </g>
+    <text x="20" y="232" font-size="12" fill="#7f93ad">Also in this incident</text>
+    <rect x="140" y="219" width="96" height="20" rx="10" fill="#1a2740"/><text x="151" y="233" font-size="12" fill="#cfe0f5">orders-worker</text>
+    <rect x="244" y="219" width="62" height="20" rx="10" fill="#1a2740"/><text x="256" y="233" font-size="12" fill="#cfe0f5">billing</text>
+    <path d="M0,248 H660 V284 A16,16 0 0 1 644,300 H16 A16,16 0 0 1 0,284 Z" fill="#0d1626"/>
+    <line x1="0" y1="248" x2="660" y2="248" stroke="#22314a"/>
+    <circle cx="31" cy="274" r="11" fill="#05d8f4" fill-opacity="0.15"/><path d="M27,269 L34,274 L27,279" fill="none" stroke="#05d8f4" stroke-width="2"/>
+    <text x="50" y="279" font-size="15" font-weight="600" fill="#05d8f4">Back up the log of VPower2_0</text>
+    <text x="290" y="279" font-size="13" fill="#7f93ad">· Runbook</text>
+    <circle cx="456" cy="274" r="5" fill="#ff8a8a"/><text x="468" y="279" font-size="13" fill="#ff8a8a">Nobody on it</text>
+    <rect x="556" y="260" width="64" height="28" rx="14" fill="none" stroke="#3a4d6b"/><text x="569" y="279" font-size="13" fill="#cfe0f5">Take it</text>
+    <text x="630" y="280" font-size="16" fill="#7f93ad">⋯</text>
+  </g>
+
+  <!-- CARD 2 with chart -->
+  <g transform="translate(708,268)">
+    <rect width="660" height="300" rx="16" fill="#111c2f" stroke="#f5b942" stroke-opacity="0.45"/>
+    <rect x="20" y="20" width="84" height="24" rx="12" fill="#f5b942" fill-opacity="0.16"/><text x="32" y="37" font-size="12" font-weight="700" fill="#f8cf7a">WARNING</text>
+    <text x="116" y="37" font-size="13" fill="#7f93ad">Service · checkout-api</text>
+    <text x="566" y="37" font-size="13" fill="#f8cf7a">for 25 m</text>
+    <text x="20" y="76" font-size="22" font-weight="700" fill="#fff">Errors 4× the usual</text>
+    <text x="20" y="100" font-size="14" fill="#a9bad0">1 in 30 requests fails, since 9 min after release 2.14.</text>
+    <g transform="translate(20,116)">
+      <rect x="0" y="54" width="590" height="18" fill="#34d399" fill-opacity="0.08"/><text x="594" y="67" font-size="10" fill="#5fae8d">usual</text>
+      <line x1="350" y1="0" x2="350" y2="84" stroke="#05d8f4" stroke-dasharray="3 3"/><text x="356" y="10" font-size="10" fill="#7fe8f8">2.14</text>
+      <path d="M0,63 L60,61 L120,65 L180,59 L240,63 L300,61 L350,63 L380,32 L420,20 L460,26 L500,14 L540,22 L590,16 L590,84 L0,84 Z" fill="url(#errfill)"/>
+      <path d="M0,63 L60,61 L120,65 L180,59 L240,63 L300,61 L350,63 L380,32 L420,20 L460,26 L500,14 L540,22 L590,16" fill="none" stroke="#f5b942" stroke-width="2.5"/>
+      <text x="0" y="98" font-size="10" fill="#5f7390">error rate · 1 h</text>
+    </g>
+    <text x="20" y="232" font-size="12" fill="#7f93ad">Top error</text>
+    <text x="84" y="232" font-size="12" fill="#cfe0f5">PaymentTimeoutException · 412×</text>
+    <path d="M0,248 H660 V284 A16,16 0 0 1 644,300 H16 A16,16 0 0 1 0,284 Z" fill="#0d1626"/>
+    <line x1="0" y1="248" x2="660" y2="248" stroke="#22314a"/>
+    <circle cx="31" cy="274" r="11" fill="#05d8f4" fill-opacity="0.15"/><path d="M27,269 L34,274 L27,279" fill="none" stroke="#05d8f4" stroke-width="2"/>
+    <text x="50" y="279" font-size="15" font-weight="600" fill="#05d8f4">See what fails since 2.14</text>
+    <text x="246" y="279" font-size="13" fill="#7f93ad">· Compare with 2.13</text>
+    <circle cx="462" cy="270" r="11" fill="#2b6b55"/><text x="457" y="274" font-size="11" font-weight="700" fill="#d9fff0">A</text>
+    <text x="480" y="279" font-size="13" fill="#7fe3bb">Ana is on it · 10:42</text>
+    <text x="630" y="280" font-size="16" fill="#7f93ad">⋯</text>
+  </g>
+
+  <!-- overflow -->
+  <rect x="32" y="584" width="1336" height="42" rx="12" fill="#0f1828" stroke="#22314a"/>
+  <text x="54" y="610" font-size="14" fill="#cfe0f5">+ 3 more warnings</text>
+  <text x="200" y="610" font-size="13" fill="#7f93ad">disk 81% on app-02 · 2 integrity checks overdue</text>
+  <text x="1250" y="610" font-size="13" fill="#05d8f4">All alerts</text>
+
+  <!-- EVERYTHING advanced default -->
+  <text x="32" y="660" font-size="11" letter-spacing="1.2" fill="#7f93ad">EVERYTHING · WORST FIRST</text>
+  <!-- map -->
+  <rect x="32" y="672" width="886" height="250" rx="14" fill="#101a2b" stroke="#22314a"/>
+  <text x="52" y="702" font-size="15" font-weight="700" fill="#fff">Map</text><text x="96" y="702" font-size="12" fill="#7f93ad">who depends on whom</text>
+  <g stroke="#2e4262" stroke-width="2" fill="none">
+    <path d="M200,780 C300,780 300,760 400,760"/><path d="M200,780 C300,780 300,840 400,840"/><path d="M500,760 C580,760 600,800 680,800"/><path d="M500,840 C580,840 600,800 680,800"/>
+  </g>
+  <path d="M500,760 C580,760 600,800 680,800" fill="none" stroke="#ff5d5d" stroke-width="2.5"/>
+  <g font-size="12">
+    <rect x="110" y="762" width="90" height="36" rx="8" fill="#16233a" stroke="#2e4262"/><text x="128" y="785" fill="#cfe0f5">web</text>
+    <rect x="400" y="742" width="100" height="36" rx="8" fill="#2a1d14" stroke="#f5b942"/><text x="412" y="765" fill="#f8cf7a">checkout-api</text>
+    <rect x="400" y="822" width="100" height="36" rx="8" fill="#16233a" stroke="#2e4262"/><text x="412" y="845" fill="#cfe0f5">orders-worker</text>
+    <rect x="680" y="782" width="120" height="36" rx="8" fill="#2a1416" stroke="#ff5d5d"/><text x="692" y="805" fill="#ff8a8a">VPower_2_DB</text>
+  </g>
+  <!-- jobs & checks -->
+  <rect x="932" y="672" width="436" height="250" rx="14" fill="#101a2b" stroke="#22314a"/>
+  <text x="952" y="702" font-size="15" font-weight="700" fill="#fff">Jobs and checks</text>
+  <g font-size="13">
+    <circle cx="958" cy="732" r="4" fill="#34d399"/><text x="972" y="736" fill="#cfe0f5">nightly-billing</text><text x="1210" y="736" fill="#7f93ad">ok · 02:10</text>
+    <circle cx="958" cy="762" r="4" fill="#f5b942"/><text x="972" y="766" fill="#cfe0f5">log backup VPower2_0</text><text x="1210" y="766" fill="#f8cf7a">late 34 h</text>
+    <circle cx="958" cy="792" r="4" fill="#34d399"/><text x="972" y="796" fill="#cfe0f5">shop.example.com</text><text x="1210" y="796" fill="#7f93ad">up · 99.98%</text>
+    <circle cx="958" cy="822" r="4" fill="#34d399"/><text x="972" y="826" fill="#cfe0f5">api /health</text><text x="1210" y="826" fill="#7f93ad">up · 120 ms</text>
+  </g>
+  <!-- three kind tiles with sparklines -->
+  <g font-size="13">
+    <rect x="32" y="936" width="436" height="170" rx="14" fill="#101a2b" stroke="#22314a"/>
+    <text x="52" y="966" font-size="15" font-weight="700" fill="#fff">Databases</text><text x="390" y="966" font-size="12" fill="#ff8a8a">1 critical</text>
+    <circle cx="58" cy="996" r="4" fill="#ff5d5d"/><text x="72" y="1000" fill="#cfe0f5">VPower_2_DB</text><polyline points="230,1002 250,998 270,996 290,990 310,986 330,980" fill="none" stroke="#ff5d5d" stroke-width="1.5"/><text x="350" y="1000" fill="#ff8a8a">log full</text>
+    <circle cx="58" cy="1026" r="4" fill="#34d399"/><text x="72" y="1030" fill="#cfe0f5">orders-db</text><polyline points="230,1030 250,1028 270,1031 290,1027 310,1029 330,1028" fill="none" stroke="#34d399" stroke-width="1.5"/><text x="350" y="1030" fill="#7f93ad">CPU 18%</text>
+    <circle cx="58" cy="1056" r="4" fill="#34d399"/><text x="72" y="1060" fill="#cfe0f5">sql-prod-01</text><polyline points="230,1060 250,1058 270,1056 290,1059 310,1057 330,1058" fill="none" stroke="#34d399" stroke-width="1.5"/><text x="350" y="1060" fill="#7f93ad">CPU 41%</text>
+
+    <rect x="482" y="936" width="436" height="170" rx="14" fill="#101a2b" stroke="#22314a"/>
+    <text x="502" y="966" font-size="15" font-weight="700" fill="#fff">Applications</text><text x="836" y="966" font-size="12" fill="#f8cf7a">1 warning</text>
+    <circle cx="508" cy="996" r="4" fill="#f5b942"/><text x="522" y="1000" fill="#cfe0f5">checkout-api</text><polyline points="680,1002 700,1002 720,1001 740,990 760,986 780,988" fill="none" stroke="#f5b942" stroke-width="1.5"/><text x="796" y="1000" fill="#f8cf7a">3.1% err</text>
+    <circle cx="508" cy="1026" r="4" fill="#34d399"/><text x="522" y="1030" fill="#cfe0f5">orders-worker</text><polyline points="680,1030 700,1028 720,1031 740,1029 760,1030 780,1029" fill="none" stroke="#34d399" stroke-width="1.5"/><text x="796" y="1030" fill="#7f93ad">p95 140 ms</text>
+    <text x="522" y="1080" fill="#7f93ad">+ 3 more, all fine</text>
+
+    <rect x="932" y="936" width="436" height="170" rx="14" fill="#101a2b" stroke="#22314a"/>
+    <text x="952" y="966" font-size="15" font-weight="700" fill="#fff">Infrastructure</text><text x="1296" y="966" font-size="12" fill="#7fe3bb">all fine</text>
+    <circle cx="958" cy="996" r="4" fill="#34d399"/><text x="972" y="1000" fill="#cfe0f5">app-02</text><polyline points="1130,1002 1150,1000 1170,998 1190,996 1210,994 1230,992" fill="none" stroke="#f5b942" stroke-width="1.5"/><text x="1246" y="1000" fill="#7f93ad">disk 81%</text>
+    <circle cx="958" cy="1026" r="4" fill="#34d399"/><text x="972" y="1030" fill="#cfe0f5">sql-host-01</text><polyline points="1130,1030 1150,1026 1170,1031 1190,1027 1210,1029 1230,1028" fill="none" stroke="#34d399" stroke-width="1.5"/><text x="1246" y="1030" fill="#7f93ad">CPU 22%</text>
+    <text x="972" y="1080" fill="#7f93ad">+ 4 more, all fine</text>
+  </g>
+
+  <!-- COMING UP -->
+  <text x="32" y="1142" font-size="11" letter-spacing="1.2" fill="#7f93ad">COMING UP · NOT YET A PROBLEM</text>
+  <g font-size="13">
+    <rect x="32" y="1154" width="436" height="54" rx="12" fill="#0f1828" stroke="#22314a"/>
+    <text x="52" y="1178" fill="#cfe0f5">Disk D: on sql-prod-01</text><text x="52" y="1196" font-size="12" fill="#f8cf7a">full in about 6 days at this pace</text>
+    <rect x="482" y="1154" width="436" height="54" rx="12" fill="#0f1828" stroke="#22314a"/>
+    <text x="502" y="1178" fill="#cfe0f5">Certificate shop.example.com</text><text x="502" y="1196" font-size="12" fill="#f8cf7a">expires in 9 days</text>
+    <rect x="932" y="1154" width="436" height="54" rx="12" fill="#0f1828" stroke="#22314a"/>
+    <text x="952" y="1178" fill="#cfe0f5">SQL Server 2016 on legacy-db</text><text x="952" y="1196" font-size="12" fill="#9fb0c6">support ends in 7 months</text>
+  </g>
+
+  <!-- Veyra itself -->
+  <rect x="32" y="1226" width="1336" height="40" rx="12" fill="none" stroke="#2a3a55" stroke-dasharray="6 5"/>
+  <text x="52" y="1251" font-size="13" fill="#7f93ad">›  Veyra itself: ingestion, collectors, data flow</text>
+  <text x="1170" y="1251" font-size="13" fill="#05d8f4">Customize board</text>
+
+  <text x="32" y="1300" font-size="12" fill="#5f7390">Advanced adds: the timeline, a chart per card, related things and top error, map, jobs and checks, sparklines, all coming-up lines, Veyra itself.</text>
+  <text x="32" y="1320" font-size="12" fill="#5f7390">Names and numbers made up · light theme gets the same layout.</text>
+</svg>

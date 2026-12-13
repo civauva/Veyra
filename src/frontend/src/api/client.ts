@@ -2,6 +2,7 @@ import type {
   AlertLimit,
   AssistantRelated,
   AdviceList,
+  Headline,
   AdviceQuery,
   ExploreCount,
   ExploreParse,
@@ -1352,6 +1353,11 @@ export const api = {
       params.set("environment", query.environment);
     }
 
+    if (query.window) {
+      params.set("from", query.window.from);
+      params.set("to", query.window.to);
+    }
+
     // A block's own screen asks for exactly its alerts, so the server keeps them before the page's limit (VEY-68).
     for (const key of ["severity", "kind", "block", "part", "order", "day"] as const) {
       const value = query[key];
@@ -1496,6 +1502,31 @@ export const api = {
 
     return request<SearchResults>(`/api/v1/search?${params.toString()}`, { signal });
   },
+
+  /** The opening of the Overview (ADR 0081): the verdict, ring, problems, changes since a time, and Coming up. */
+  overviewHeadline: (
+    query: { environment: string | null; since: string | null; view: "simple" | "advanced" },
+    signal?: AbortSignal,
+  ) => {
+    const params = new URLSearchParams({ view: query.view });
+
+    if (query.environment) {
+      params.set("environment", query.environment);
+    }
+
+    if (query.since) {
+      params.set("since", query.since);
+    }
+
+    return request<Headline>(`/api/v1/overview/headline?${params.toString()}`, { signal });
+  },
+
+  /** When the person last looked at the Overview (ADR 0081); null when never. */
+  overviewSeen: (signal?: AbortSignal) =>
+    request<{ seenAt: string | null }>("/api/v1/account/overview-seen", { signal }),
+
+  /** Marks that the person looked at the Overview now (ADR 0081). */
+  markOverviewSeen: () => request<undefined>("/api/v1/account/overview-seen", { method: "PUT" }),
 
   /**
    * The Overview: the whole environment in one answer, every figure worked out on the server (ADR 0023), with as many
@@ -1763,6 +1794,10 @@ export const api = {
 
     if (choices.search.trim()) {
       params.set("search", choices.search.trim());
+    }
+
+    if (choices.rule) {
+      params.set("rule", choices.rule);
     }
 
     return request<SettingsListing>(`/api/v1/settings/listing?${params.toString()}`, { signal });

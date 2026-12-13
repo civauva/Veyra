@@ -22,6 +22,9 @@ vi.mock("../../../api/client", async (importOriginal) => {
   return {
     ...original,
     api: {
+      overviewHeadline: vi.fn(() => new Promise(() => {})),
+      overviewSeen: vi.fn(() => Promise.resolve({ seenAt: null })),
+      markOverviewSeen: vi.fn(() => Promise.resolve()),
       alertIgnores: vi.fn(),
       setupStatus: vi.fn(),
       currentSession: vi.fn(),

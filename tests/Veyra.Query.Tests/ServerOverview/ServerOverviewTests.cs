@@ -63,6 +63,37 @@ public class ServerOverviewTests
     }
 
     [Fact]
+    public void Build_MemoryWithCommittedSent_IsTheCommittedBytesNotTheReceiversUsage()
+    {
+        // A receiver may answer 0 KB for its usage; the agent's own committed memory is what SQL Server holds.
+        _lines.Level("sqlserver.memory.usage", 0);
+        _lines.Level("sqlserver.memory.committed", 4d * 1024 * 1024 * 1024);
+        _lines.Level("sqlserver.os.memory.total", 16d * 1024 * 1024 * 1024);
+        _recent.Level("sqlserver.memory.usage", 0);
+        _recent.Level("sqlserver.memory.committed", 4d * 1024 * 1024 * 1024);
+
+        var view = Build();
+
+        Assert.Equal(4d * 1024 * 1024 * 1024, view.Figures.SqlMemory.Value);
+        Assert.All(view.Performance.SqlMemoryRatio, ratio => Assert.Equal(0.25, ratio));
+    }
+
+    [Fact]
+    public void Build_MemoryWithCommittedFromMidRange_KeepsTheUsageBeforeIt()
+    {
+        // An agent updated mid-range starts sending committed memory; the hours before still have the receiver's usage.
+        var half = _window.Starts[_window.Starts.Count / 2];
+        _lines.Level("sqlserver.memory.usage", 8 * 1024 * 1024);
+        _lines.Levels("sqlserver.memory.committed", start => start >= half ? 16d * 1024 * 1024 * 1024 : null);
+        _lines.Level("sqlserver.os.memory.total", 32d * 1024 * 1024 * 1024);
+
+        var ratios = Build().Performance.SqlMemoryRatio;
+
+        Assert.Equal(0.25, ratios[0]);
+        Assert.Equal(0.5, ratios[^1]);
+    }
+
+    [Fact]
     public void Build_Machine_NamesTheInstanceItsOperatingSystemAndWhenItStarted()
     {
         _recent.Level(

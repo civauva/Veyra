@@ -7,35 +7,26 @@ import type {
 } from "../api/types";
 
 /**
- * The Simple view's board (ADR 0046): Veyra's own, never arranged. The figures, what needs you, one chart, and the
- * three lists, as AGENTS.md asks of Simple; no tile about Veyra's own plumbing.
+ * The Simple view's board (ADR 0046, ADR 0081): Veyra's own, never arranged, below the headline that already says what
+ * needs you. The three kinds of thing, each listing its own worst first; no chart and no tile about Veyra itself.
  */
 export const simpleBoard: OverviewTile[] = [
-  { tile: "figures", size: "full" },
-  { tile: "needs", size: "small" },
-  { tile: "activity", size: "wide" },
+  { tile: "databases", size: "small" },
   { tile: "applications", size: "small" },
   { tile: "infrastructure", size: "small" },
-  { tile: "databases", size: "small" },
 ];
 
 /**
- * Veyra's own Advanced board, the server's too: the Overview as it was before tiles, then the dependency map and the
- * data flow. Shown until the layout arrives, and if it cannot be read, so the Overview never waits on its arrangement.
+ * Veyra's own Advanced board, the server's too (ADR 0081): what depends on what and the checks, then the three kinds of
+ * thing. Each tile answers a question; the headline says what the figures, Needs attention, and the activity said.
+ * Shown until the layout arrives, and if it cannot be read, so the Overview never waits on its arrangement.
  */
 export const veyraBoard: OverviewTile[] = [
-  { tile: "figures", size: "full" },
-  { tile: "needs", size: "small" },
-  { tile: "activity", size: "small" },
-  { tile: "ingestion", size: "small" },
+  { tile: "topology", size: "large" },
+  { tile: "uptime", size: "tall" },
+  { tile: "databases", size: "small" },
   { tile: "applications", size: "small" },
   { tile: "infrastructure", size: "small" },
-  { tile: "databases", size: "small" },
-  { tile: "pipelines", size: "small" },
-  { tile: "hostTrends", size: "small" },
-  { tile: "collectors", size: "small" },
-  { tile: "topology", size: "fullTall" },
-  { tile: "dataFlow", size: "full" },
 ];
 
 /** Each tile's name, as its heading says it, for Customize and Add a tile. */

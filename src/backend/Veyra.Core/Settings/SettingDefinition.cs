@@ -54,4 +54,10 @@ public sealed record SettingDefinition(
     /// one.
     /// </summary>
     public bool Optional { get; init; }
+
+    /// <summary>
+    /// The alert rule these settings tune, such as <c>db-log-backup-age</c>; null for a setting of no one rule. A link
+    /// from an alert opens just its rule's settings by it.
+    /// </summary>
+    public string? Rule { get; init; }
 }

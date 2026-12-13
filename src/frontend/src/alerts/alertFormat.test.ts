@@ -10,6 +10,7 @@ import {
   eventTitle,
   formatDuration,
   headline,
+  keepUnits,
   stateLine,
 } from "./alertFormat";
 import { openCritical, resolvedWarning } from "./testAlerts";
@@ -235,5 +236,16 @@ describe("a failed job (ADR 0059)", () => {
     expect(alertStory(gone)).toMatch(
       /^The latest finished run of job Nightly sync .*failed\. The job had no run in 30 days, so the alert closed (at|on) /,
     );
+  });
+});
+
+describe("keepUnits", () => {
+  it("keepUnits_Duration_JoinsNumbersToTheirUnitsWithoutBreaks", () => {
+    expect(keepUnits("no log backup for 1 d 23 h")).toBe("no log backup for 1 d 23 h");
+    expect(keepUnits("Disk D: at 91 % and 4.2 GB free")).toBe("Disk D: at 91 % and 4.2 GB free");
+  });
+
+  it("keepUnits_Words_LeavesOrdinarySpacesAlone", () => {
+    expect(keepUnits("checkout had 3 errors in 5 min")).toBe("checkout had 3 errors in 5 min");
   });
 });

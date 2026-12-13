@@ -884,3 +884,9 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+/* Settings opened at one alert rule (VEY-235): the line that says so, and the way back to every rule. */
+.settings-rule-only a {
+  margin-left: 4px;
+  font-weight: 600;
+}

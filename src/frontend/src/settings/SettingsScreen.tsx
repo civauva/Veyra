@@ -17,6 +17,7 @@ import { LogProperties } from "./LogProperties";
 import { TopologySettings } from "./TopologySettings";
 import { DatabaseMonitoring } from "./DatabaseMonitoring";
 import { ReviewDialog } from "./ReviewDialog";
+import { RuleOnly, ruleOnlyTitle } from "./RuleOnly";
 import { SettingCard } from "./SettingCard";
 import { sectionInfo, sectionSummary } from "./settingSections";
 import { SettingsHistoryPanel } from "./SettingsHistoryPanel";
@@ -54,6 +55,7 @@ export function SettingsScreen() {
     byKey,
     shown,
     listed,
+    rule,
     editList,
     groups,
     counts,
@@ -174,8 +176,16 @@ export function SettingsScreen() {
 
           <section className="settings-content" aria-labelledby="settings-content-title">
             <div className="settings-content-head">
-              <h2 id="settings-content-title">{query ? `Settings matching “${query}”` : title.title}</h2>
-              {!query && <p>{title.intro}</p>}
+              <h2 id="settings-content-title">
+                {rule ? ruleOnlyTitle(groups) : query ? `Settings matching “${query}”` : title.title}
+              </h2>
+              {rule ? (
+                <p>
+                  <RuleOnly groups={groups} />
+                </p>
+              ) : (
+                !query && <p>{title.intro}</p>
+              )}
             </div>
 
             {status && (

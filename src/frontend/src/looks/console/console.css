@@ -1825,6 +1825,83 @@ button.cn-pill {
   background: var(--chip);
 }
 
+/* A rule with alerts open now stands out in the colour of its worst one; a rule that raised none in the period fades,
+   and comes back when pointed at (VEY-235). */
+.cn-rule-card[data-state="open"] {
+  --tone: var(--warning-fg);
+  border-color: color-mix(in srgb, var(--tone) 55%, var(--line));
+  background: color-mix(in srgb, var(--tone) 7%, transparent);
+  box-shadow: inset 3px 0 0 var(--tone);
+}
+
+.cn-rule-card[data-tone="critical"] {
+  --tone: var(--error-fg);
+}
+
+.cn-rule-card[data-tone="advice"] {
+  --tone: var(--accent);
+}
+
+.cn-rule-card[data-state="open"]:hover {
+  background: color-mix(in srgb, var(--tone) 12%, transparent);
+}
+
+.cn-rule-card[data-state="quiet"] {
+  opacity: 0.5;
+  transition: opacity 0.15s ease;
+}
+
+.cn-rule-card[data-state="quiet"] .cn-rule-bar {
+  filter: saturate(0.35);
+}
+
+.cn-rule-card[data-state="quiet"]:hover,
+.cn-rule-card[data-state="quiet"]:focus-visible {
+  opacity: 1;
+}
+
+.cn-rule-card[data-state="quiet"]:hover .cn-rule-bar,
+.cn-rule-card[data-state="quiet"]:focus-visible .cn-rule-bar {
+  filter: none;
+}
+
+.cn-rule-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tone) 16%, transparent);
+  color: var(--tone);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.cn-rule-open i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tone);
+  animation: cn-rule-open-pulse 2s ease-in-out infinite;
+}
+
+@keyframes cn-rule-open-pulse {
+  50% {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--tone) 25%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cn-rule-open i {
+    animation: none;
+  }
+
+  .cn-rule-card[data-state="quiet"] {
+    transition: none;
+  }
+}
+
 .cn-rule-card:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;

@@ -584,9 +584,15 @@ function stepsOf(rule: RuleCount): RuleStep[] {
  * rule's page. A rule that is off says so instead.
  */
 function Rules({ summary }: { summary: AlertSummary }) {
+  // What is open now first, the worst of it first; then the busiest; the quiet last (VEY-235).
   const shown = summary.rules
     .filter((rule) => rule.count > 0 || rule.enabled)
-    .sort((one, other) => other.count - one.count);
+    .sort(
+      (one, other) =>
+        (other.openCritical ?? 0) - (one.openCritical ?? 0) ||
+        (other.open ?? 0) - (one.open ?? 0) ||
+        other.count - one.count,
+    );
 
   return (
     <section className="cn-card cn-rules advanced-only" aria-labelledby="cn-alert-rules" data-assistant-part="rules">
@@ -596,7 +602,8 @@ function Rules({ summary }: { summary: AlertSummary }) {
           The rules Veyra checks every 30 seconds, the busiest first: how many alerts each raised in the period, and its
           levels from fine to critical with the value where each starts, as this installation sets them. Each part of
           the bar is as wide as the values it spans. A card opens the rule: what its alerts mean and how to fix them.
-          Admins change the levels in Settings → Alert rules.
+          Admins change the levels in Settings → Alert rules. A rule with alerts open now comes first, marked in the
+          colour of its worst one; a rule that raised none in the period fades.
         </HelpTip>
       </header>
       <ul className="cn-rule-cards">
@@ -613,7 +620,18 @@ function Rules({ summary }: { summary: AlertSummary }) {
 /** One built-in rule as a card: its name and count, then its scale of levels, or that it is off. */
 function RuleCard({ rule }: { rule: RuleCount }) {
   const name = ruleName(rule.rule);
-  const alerts = `${formatCount(rule.count)} ${rule.count === 1 ? "alert" : "alerts"}`;
+  const open = rule.open ?? 0;
+  const alerts = `${formatCount(rule.count)} ${rule.count === 1 ? "alert" : "alerts"}${open > 0 ? `, ${formatCount(open)} open now` : ""}`;
+  // Open now stands out in the colour of its worst level; alerts earlier stay as they are; a rule that raised none fades.
+  const state = open > 0 ? "open" : rule.count > 0 ? "past" : "quiet";
+  const tone =
+    open === 0
+      ? undefined
+      : (rule.openCritical ?? 0) > 0
+        ? "critical"
+        : (rule.openWarning ?? 0) > 0
+          ? "warning"
+          : "advice";
   const steps = stepsOf(rule);
   const levels = steps.filter((step) => step.threshold !== null);
   const says = rule.enabled
@@ -621,12 +639,24 @@ function RuleCard({ rule }: { rule: RuleCount }) {
     : `${name}, ${alerts}, off`;
 
   return (
-    <Link className={rule.enabled ? "cn-rule-card" : "cn-rule-card off"} to={rulePath(rule.rule)} aria-label={says}>
+    <Link
+      className={rule.enabled ? "cn-rule-card" : "cn-rule-card off"}
+      to={rulePath(rule.rule)}
+      aria-label={says}
+      data-state={state}
+      data-tone={tone}
+    >
       <span className="cn-rule-head">
         <span className="cn-rule-name" title={ruleMeasures(rule.rule, rule.windowSeconds)}>
           {name}
         </span>
         <span className="cn-rule-count">
+          {open > 0 && (
+            <span className="cn-rule-open">
+              <i aria-hidden="true" />
+              {formatCount(open)} open
+            </span>
+          )}
           <b>{formatCount(rule.count)}</b> {rule.count === 1 ? "alert" : "alerts"}
         </span>
       </span>

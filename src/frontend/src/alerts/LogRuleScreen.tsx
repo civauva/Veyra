@@ -650,7 +650,7 @@ function Preview({ form, state, ready }: PreviewProps) {
         </h2>
         <HelpTip label="Preview">
           The lines your query matched in the last 24 hours, in windows of the rule&apos;s length. A bar in the
-          level&apos;s colour is a window where the rule would have alerted; the dashed line is its count. Each bar
+          level&apos;s colour is a window where the rule would have alerted; the line across is its count. Each bar
           opens its lines in Explore. It is counted as Explore counts, within the same budget.
         </HelpTip>
       </header>

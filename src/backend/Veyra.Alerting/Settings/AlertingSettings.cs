@@ -113,6 +113,7 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
             // Runbook links are set once, when an installation writes its runbooks, not tuned like a rule.
             Advanced = _advanced.Contains(definition.Key)
                 || definition.Key.StartsWith(_runbooks, StringComparison.Ordinal),
+            Rule = RuleOf(definition),
         })
         .ToList();
 
@@ -761,6 +762,32 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
     {
         Optional = true,
     };
+
+    // The alert rule a setting tunes, so a link from an alert can open just its settings: a catalog rule by its key,
+    // a runbook by the rule its key names, a built-in rule by its card; null for every other setting.
+    private static string? RuleOf(SettingDefinition definition)
+    {
+        if (definition.Section != SettingSection.Rules)
+        {
+            return null;
+        }
+
+        if (definition.Key.StartsWith(_runbooks, StringComparison.Ordinal))
+        {
+            return definition.Key[_runbooks.Length..];
+        }
+
+        var catalog = RuleCatalog.All.FirstOrDefault(rule => definition.Key.StartsWith(
+            $"{_prefix}{RuleCatalog.Section}:{rule.Setting}:",
+            StringComparison.Ordinal));
+
+        if (catalog is not null)
+        {
+            return catalog.Id;
+        }
+
+        return _ruleLabels.FirstOrDefault(label => label.Value == definition.Group).Key;
+    }
 
     // A built-in rule's name in sentences, by the section of its settings; catalog rules sit under Catalog.
     private static string? RuleName(string section) =>

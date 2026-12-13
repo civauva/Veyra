@@ -416,6 +416,38 @@
   border-top: 0;
 }
 
+/* Open now stands out in the colour of its worst alert; a rule that raised none fades until pointed at (VEY-235). */
+.built-in-rule[data-state="open"] {
+  --tone: var(--warning-fg, #b45309);
+  box-shadow: inset 3px 0 0 var(--tone);
+  background: color-mix(in srgb, var(--tone) 7%, transparent);
+}
+
+.built-in-rule[data-tone="critical"] {
+  --tone: var(--error-fg, #dc2626);
+}
+
+.built-in-rule[data-tone="advice"] {
+  --tone: var(--accent);
+}
+
+.built-in-rule[data-state="open"] .rule-count em {
+  margin-right: 6px;
+  color: var(--tone);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 600;
+}
+
+.built-in-rule[data-state="quiet"] {
+  opacity: 0.5;
+}
+
+.built-in-rule[data-state="quiet"]:hover,
+.built-in-rule[data-state="quiet"]:focus-within {
+  opacity: 1;
+}
+
 .built-in-rule.off {
   opacity: 0.6;
 }

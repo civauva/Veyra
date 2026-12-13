@@ -122,7 +122,7 @@ series={programs.map((program) => ({
 | Prop | What it is |
 | --- | --- |
 | `title` | What the chart shows; names it and heads the summary. |
-| `series` | `TimeSeries[]`: `name`, `color`, `points` (`{ at, value, color? }`, `null` for a gap; a point's `color` tints its bar, as the wall tints an hour by its weather), `latest`, `dashed`, `filled`, and an optional `lead` for its legend entry. Every series has the same moments. |
+| `series` | `TimeSeries[]`: `name`, `color`, `points` (`{ at, value, color? }`, `null` for a gap; a point's `color` tints its bar, as the wall tints an hour by its weather), `latest`, `dashed`, `filled`, `right` (`{ format }`: drawn on a scale of its own at the right, read in its own unit, as waits in ms/s beside CPU in %; lines only), and an optional `lead` for its legend entry. A filled series is filled per run of values, so a gap stays empty. Every series has the same moments. |
 | `format` | Formats values for the axis, the legend, and the readout. |
 | `kind` | `"lines"` (default) or `"bars"`. |
 | `max` | The top of the scale; a round number above the highest value when left out. |
@@ -130,9 +130,17 @@ series={programs.map((program) => ({
 | `marksPanel` | The chart is all its panel holds, so a range without data empties the panel (ADR 0054). |
 | `moment` | `LeadOf<TimeMoment>`: where a moment leads (`index`, `at`, `until`, `values`). |
 | `momentWords` | Names a moment in words, as `14:00: 10,000 records, 5.8% errors`; it names the bar and heads the readout. Left out, the time and each series' value. |
-| `changes` | `TimeChange[]`: `at`, `label`, and an optional `lead`. A label opens its own lead by a click or Enter; the moment under it does not open. |
+| `changes` | `TimeChange[]`: `at`, `label`, and an optional `lead`. A label opens its own lead by a click or Enter; the moment under it does not open. Labels are small rounded tags over a faint hairline, moved apart so none covers another and kept inside the chart. |
+| `events` | `TimeEvent[]`: `at`, `count`, `tone` (`bad`, `warn`, `advice`), `label`, and an optional `lead`. One lane of dots above the plot, as the issues of an hour: a dot grows with its count and shows it from 3, never text, so dots never cover one another. Its label joins the readout of its moment. |
+| `guides` | `TimeGuide[]`: `value`, `label`, `tone`, and `zone` (`above` by default, `below` for a rule on too little). A guide with a tone tints the plot from its level to the next one, as a rule's warning and critical levels; its label sits at the right in a halo, beside the one below when they are close. Levels are drawn, never series: the legend and the readout name only what was measured. |
+| `onZoom` | Called with a window half or twice as wide when the person presses + or − on the plot or turns the wheel with Ctrl, around the moment under the pointer or the cursor. The caller keeps the zoom in the address. |
 | `pick`, `onPick` | The picked window (`TimePick`) and the callback for a new one; without `onPick`, dragging does nothing. |
-| `shade` | A window shaded behind the series, as the time an alert was open (`from`, `to`, `label`); drawn only, never a mark. The chart's summary says it, as "label from 06:58 to 07:34". |
+| `shade` | A window marked as a thin bar under the plot, as the time an alert was open (`from`, `to`, `label`); drawn only, never a mark. The chart's summary says it, as "label from 06:58 to 07:34". |
+
+Lines are drawn as smooth monotone curves through their values, so a line never swings past the values beside it. A
+line with more moments than the plot has room for (more than one per 2 px) is drawn through the mean of each few
+moments, with their lowest and highest values as a faint band around it; the readout still reads every moment exactly.
+The readout sits beside the pointer at its height and flips to the other side at the edge (VEY-236).
 
 A moment usually leads to its slice: `sliceHref(target, { from: moment.at, to: moment.until }, params)`
 (`src/time/sliceHref.ts`) gives the target narrowed to that step, the preset and `around` dropped. Pass the address's

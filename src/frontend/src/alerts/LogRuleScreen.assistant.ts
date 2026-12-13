@@ -31,7 +31,7 @@ export const logRuleAssistant: AssistantEntry<LogRule> = {
       id: "preview",
       icon: "chart",
       title: "Preview",
-      says: "The lines the query matched in the last 24 hours, in windows of the rule's length, with its count dashed. A bar opens its lines in Explore.",
+      says: "The lines the query matched in the last 24 hours, in windows of the rule's length, with its count as a line across. A bar opens its lines in Explore.",
     },
     {
       id: "cost",

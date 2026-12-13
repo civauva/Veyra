@@ -91,6 +91,58 @@ public class TopologyMapLiveTests
     }
 
     [Fact]
+    public void Build_CallerNotOnTheMap_IsSuggestedToTheBlockItCalls()
+    {
+        const string checkout = "service:production:checkout";
+        var seen = _seen with
+        {
+            Nodes = [.. _seen.Nodes, Node(checkout, "ok", 0)],
+            Edges = [.. _seen.Edges, Edge(checkout, _web, 7), Edge(_secret, _web, 2)],
+        };
+
+        var map = TopologyMapLive.Build(_map, seen, link => link != _secret, new Dictionary<string, DateTimeOffset>(), _now);
+
+        // A caller not on the map comes in on its own side; one the person may not see is never suggested.
+        var caller = map.Suggestions.Single(one => one.From == checkout);
+        Assert.Equal((null, "web", "checkout", "shop-web"), (caller.FromBlock, caller.ToBlock, caller.FromName, caller.ToName));
+        Assert.DoesNotContain(map.Suggestions, one => one.From == _secret);
+    }
+
+    [Fact]
+    public void Build_DrawnOnlyBlockNamedLikeABlockSeen_IsMatchedToIt()
+    {
+        var map = Build(_map with
+        {
+            Blocks =
+            [
+                .. _map.Blocks,
+                new TopologyMapBlock("stripe", "API.Stripe.com", "vendor", null, null, 800, 0),
+                new TopologyMapBlock("again", "Orders API", "service", null, null, 800, 200),
+            ],
+        });
+
+        // Names match without case, spaces, or punctuation; a block another one on the map stands for is not offered.
+        var match = Assert.Single(map.Matches);
+        Assert.Equal(("stripe", "http::api.stripe.com", "api.stripe.com"), (match.Block, match.Link, match.Name));
+    }
+
+    [Fact]
+    public void Build_LinkedBlocks_SayTheirSystemHostAndEnvironment()
+    {
+        var seen = _seen with
+        {
+            Nodes = [.. _seen.Nodes.Select(node => node.Id == _pay ? node with { Host = "app-02" } : node)],
+            Groups = [new TopologyGroupResponse("system:payments", "system", "Payments", [_pay])],
+        };
+
+        var map = TopologyMapLive.Build(_map, seen, link => link != _secret, new Dictionary<string, DateTimeOffset>(), _now);
+
+        var pay = State(map, "pay");
+        Assert.Equal(("Payments", "app-02", "production"), (pay.System, pay.Host, pay.Environment));
+        Assert.Null(State(map, "fw").Environment);
+    }
+
+    [Fact]
     public void Build_BlockThePersonMayNotSee_KeepsItsPlaceWithoutItsNameOrFigures()
     {
         var map = Build(_map);

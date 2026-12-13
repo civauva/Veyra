@@ -102,7 +102,10 @@ describe("ConsoleAlert", () => {
       "/services/payments-gateway",
     );
     expect(screen.getByRole("link", { name: "Incident INC-42" })).toHaveAttribute("href", "/incidents/inc-42");
-    expect(screen.getByRole("link", { name: "Rule settings" })).toHaveAttribute("href", "/settings?section=Rules");
+    expect(screen.getByRole("link", { name: "Rule settings" })).toHaveAttribute(
+      "href",
+      "/settings?section=Rules&rule=error-rate",
+    );
   });
 
   it("ConsoleAlert_LowMemory_ShowsWhatVeyraSawWithTheFixInBothViews", async () => {

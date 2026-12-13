@@ -6,13 +6,15 @@ import { levelTone } from "../../../alerts/alertLevels";
 import type { AlertListItem, BackupType, ServerArea, ServerBackups, ServerOverview } from "../../../api/types";
 import { formatBytes } from "../../../home/homeFormat";
 import { databaseDetailId } from "../../../metrics/database/drill";
-import { areaHref, liveAtHref, waitsHref } from "../../../metrics/database/leads";
+import { areaHref, waitsHref } from "../../../metrics/database/leads";
 import { formatAmount } from "../../../metrics/metricFormat";
 import { MiniLine } from "../../../resources/MiniLine";
 import { HelpTip } from "../../../ui/HelpTip";
-import { DataTable, DayGrid, RankedBars, TimeChart, type TableColumn } from "../../../ui/instruments";
+import { DataTable, DayGrid, RankedBars, type TableColumn } from "../../../ui/instruments";
+import type { ServerIssues } from "../../../metrics/database/useServerIssues";
 import { backupGridDays, utcDay } from "./backupDays";
-import { CardGo, CardTitle, Change, growthWords, seriesOver, SqlFigure, timeWords, waitClock } from "./sqlParts";
+import { PerformanceCard } from "./PerformanceCard";
+import { CardGo, CardTitle, Change, growthWords, SqlFigure, timeWords, waitClock } from "./sqlParts";
 
 /** Props for {@link SqlOverviewTab}. */
 export interface SqlOverviewTabProps {
@@ -22,6 +24,8 @@ export interface SqlOverviewTabProps {
   backups: ServerBackups | null;
   /** The server's open alerts, or null while they are read. */
   alerts: AlertListItem[] | null;
+  /** The server's alerts and events of the range, for the Performance chart to mark, or null while they are read. */
+  issues?: ServerIssues | null;
 }
 
 /** The names of the core counters, as reference screenshot 1 words them. */
@@ -83,7 +87,7 @@ type AreaLink = (area: string, extra?: { query?: Record<string, string>; hash?: 
  * databases and what is monitored. Every number comes from the server (ADR 0025). Every figure, bar, day, row, and
  * moment leads to what it sums up (ADR 0058), keeping the range.
  */
-export function SqlOverviewTab({ overview, backups, alerts }: SqlOverviewTabProps) {
+export function SqlOverviewTab({ overview, backups, alerts, issues = null }: SqlOverviewTabProps) {
   const { engine = "", server = "" } = usePageParams();
   const [params] = useSearchParams();
   const area: AreaLink = (name, extra) => areaHref(engine, server, name, params, extra);
@@ -195,48 +199,14 @@ export function SqlOverviewTab({ overview, backups, alerts }: SqlOverviewTabProp
       </section>
 
       <div className="sq-row sq-row-main">
-        <section data-panel className="cn-card" aria-labelledby="sq-performance" data-assistant-part="performance">
-          <header>
-            <CardTitle id="sq-performance" icon="activity" title="Performance" subtitle="CPU, memory & waits" />
-            <HelpTip label="Instance performance">
-              SQL Server&apos;s share of the CPU and of the machine&apos;s memory over the range, and the time sessions
-              spent waiting each second, idle waits left out. A moment opens Live as it was then.
-            </HelpTip>
-          </header>
-          <div className="sq-chart">
-            <TimeChart
-              title="CPU and memory"
-              marksPanel={overview.performance.waitMsPerSecond.every((value) => value === null)}
-              format={(value) => `${Math.round(value * 100)}%`}
-              max={1}
-              height={200}
-              tallest={360}
-              series={[
-                seriesOver(
-                  "CPU (instance)",
-                  "var(--accent)",
-                  overview.performance.cpu,
-                  { from: overview.from, to: overview.to, starts: overview.performance.starts },
-                  true,
-                ),
-                seriesOver("Memory (SQL)", "var(--info-fg)", overview.performance.sqlMemoryRatio, {
-                  from: overview.from,
-                  to: overview.to,
-                  starts: overview.performance.starts,
-                }),
-              ]}
-              moment={(moment) => ({
-                href: liveAtHref(engine, server, moment.at, params),
-                says: "Click to see the sessions at that moment",
-              })}
-            />
-            <Link className="sq-waitline" to={area("waits")}>
-              <span>Wait time per second</span>
-              <MiniLine values={overview.performance.waitMsPerSecond} tone="bad" className="sq-waitline-line" />
-              <b>{lastOf(overview.performance.waitMsPerSecond)}</b>
-            </Link>
-          </div>
-        </section>
+        <PerformanceCard
+          overview={overview}
+          memoryShare={memoryShare}
+          issues={issues}
+          engine={engine}
+          server={server}
+          area={area}
+        />
         <section data-panel className="cn-card advanced-only" aria-labelledby="sq-counters">
           <header>
             <h2 id="sq-counters">Core counters</h2>
@@ -304,13 +274,6 @@ function counterValue(counter: ServerOverview["counters"][number]): string {
   }
 
   return Math.round(counter.value).toLocaleString("en");
-}
-
-/** The latest value of a line in milliseconds. */
-function lastOf(values: (number | null)[]): string {
-  const last = values.filter((value): value is number => value !== null).at(-1);
-
-  return last === undefined ? "—" : `${Math.round(last)} ms`;
 }
 
 /** When a volume fills, in words. */

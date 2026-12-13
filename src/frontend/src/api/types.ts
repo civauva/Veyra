@@ -1735,6 +1735,12 @@ export interface AlertSummary {
     warningThreshold: number | null;
     criticalThreshold: number | null;
     windowSeconds: number;
+    /** How many of its alerts are open now, so its card stands out (VEY-235); none when left out. */
+    open?: number;
+    /** How many of those are critical. */
+    openCritical?: number;
+    /** How many of those are warnings. */
+    openWarning?: number;
   }[];
   /** One entry per day in the zone the request named, oldest first. */
   days: { date: string; count: number; worst: AlertSeverity | null }[];
@@ -1769,6 +1775,11 @@ export interface AlertQuery {
    * day (ADR 0058). Alerts opened before the period count on its first day.
    */
   day?: string;
+  /**
+   * Only the alerts that opened in this window, as a chart's range marks them (VEY-232); the server then leaves
+   * `days` aside.
+   */
+  window?: { from: string; to: string };
 }
 
 /** A channel's deliveries on one UTC day. */
@@ -3345,6 +3356,8 @@ export interface SettingsListingChoices {
   section: string;
   /** The view: the Simple view keeps a section to its basics. */
   view: "simple" | "advanced";
+  /** An alert rule, such as `db-log-backup-age`: only its settings, in either view (VEY-235). */
+  rule?: string;
 }
 
 /** What the Settings screen lists, from `GET /api/v1/settings/listing` (VEY-67). */
@@ -7497,6 +7510,12 @@ export interface TopologyMapBlock {
   criticality?: "critical" | "normal" | "low" | null;
   /** Why it is there, or null. */
   note?: string | null;
+  /** Its width in map units, or null for the standard card (ADR 0080). */
+  width?: number | null;
+  /** Its height in map units, or null for the standard card. */
+  height?: number | null;
+  /** Whether Arrange and Group leave it where it is. */
+  pinned?: boolean;
 }
 
 /** A line of a topology map between two of its blocks. */
@@ -7577,6 +7596,12 @@ export interface TopologyMapBlockState {
   href: string | null;
   /** When it was last seen, when not seen in the range. */
   lastSeen: string | null;
+  /** The system of the block it stands for, by name, for Group (ADR 0080). */
+  system?: string | null;
+  /** The host it runs on, for Group. */
+  host?: string | null;
+  /** Its environment, for Group. */
+  environment?: string | null;
 }
 
 /** What was seen on a topology map's line. */
@@ -7609,8 +7634,8 @@ export interface TopologyMapSuggestion {
   fromName: string;
   /** The called block's name. */
   toName: string;
-  /** The calling block on the topology map. */
-  fromBlock: string;
+  /** The calling block on the topology map, or null when the caller is not on it (ADR 0080). */
+  fromBlock: string | null;
   /** The called block on the topology map, or null when it is not on it. */
   toBlock: string | null;
   /** The line's kind on the dependency map. */
@@ -7633,6 +7658,18 @@ export interface TopologyMapView {
   from: string;
   /** The end of the range. */
   to: string;
+  /** Blocks drawn only that a block seen is named like, to link them (ADR 0080). */
+  matches: TopologyMapMatch[];
+}
+
+/** A block drawn only, and a block seen with the same name that it could be linked to (ADR 0080). */
+export interface TopologyMapMatch {
+  /** The block on the map. */
+  block: string;
+  /** The dependency map's block it could stand for. */
+  link: string;
+  /** That block's name. */
+  name: string;
 }
 
 /** Blocks and lines of the dependency map to add to a topology map. */
@@ -7657,4 +7694,110 @@ export interface TopologyMapAdded {
   lines: number;
   /** How many were on it already. */
   already: number;
+}
+
+/** How the environment stands, in words, at the top of the Overview (ADR 0081). */
+export interface HeadlineVerdict {
+  /** The colour of the hero: `ok`, `warning`, or `critical`. */
+  level: "ok" | "warning" | "critical";
+  /** The verdict, such as `Two things need you.`. */
+  sentence: string;
+  /** The worst of it in a second sentence; null when there is nothing to add. */
+  detail: string | null;
+}
+
+/** A problem card on the Overview (ADR 0081): an open incident or an alert in none, led by its worst alert. */
+export interface HeadlineProblem {
+  /** The worst alert, which the card is about. */
+  alert: HomeAlert;
+  /** The incident; null for an alert in none. */
+  incidentId: string | null;
+  /** The incident's key, such as `INC-12`; null for an alert in none. */
+  incidentKey: string | null;
+  /** How many alerts are open in the problem. */
+  alerts: number;
+  /** The other things in the problem, by name. */
+  others: string[];
+  /** Who is on it; null when nobody is. */
+  acknowledgedBy: string | null;
+  /** Since when someone is on it. */
+  acknowledgedAt: string | null;
+}
+
+/** A change of state since the last look (ADR 0081), a pin on the hero's timeline. */
+export interface HeadlineChange {
+  /** When it changed. */
+  at: string;
+  /** An alert opened or resolved, or a thing went quiet. */
+  kind: "opened" | "resolved" | "quiet";
+  /** The alert's level; null for a thing that went quiet. */
+  level: "critical" | "warning" | null;
+  /** The kind of block it is about, such as `service`. */
+  thingKind: string;
+  /** The block's name. */
+  thing: string;
+  /** The alert's rule; null for a thing that went quiet. */
+  rule: AlertRule | null;
+  /** The alert the pin opens; null for a thing that went quiet. */
+  alertId: string | null;
+  /** A thing that went quiet, `kind:environment:name`, whose page the pin opens; null for an alert. */
+  thingId?: string | null;
+}
+
+/** Something not a problem yet but coming (ADR 0081). */
+export interface HeadlineComing {
+  /** What it is. */
+  kind: "disk" | "certificate";
+  /** The kind of thing it is on. */
+  thingKind: "host" | "check";
+  /** The host or check, as named. */
+  name: string;
+  /** A check's environment; null for a host. */
+  environment: string | null;
+  /** A check's id; null for a disk. */
+  checkId: string | null;
+  /** What it is, such as `Disk D: on sql-prod-01`. */
+  title: string;
+  /** When it becomes a problem, such as `full in about 6 days at this pace`. */
+  detail: string;
+  /** Days until then. */
+  days: number;
+}
+
+/** The opening of the Overview in one read (ADR 0081). */
+export interface Headline {
+  /** When it was read. */
+  at: string;
+  /** Where the changes start: the last look, at most a day ago. */
+  since: string;
+  /** How things stand. */
+  verdict: HeadlineVerdict;
+  /** Every thing watched, for the ring. */
+  ring: {
+    total: number;
+    healthy: number;
+    warning: number;
+    critical: number;
+    silent: number;
+    /** The things, worst first, at most 120. */
+    things: ThingListItem[];
+  };
+  /** Whether the verdict can be trusted. */
+  trust: {
+    reporting: number;
+    total: number;
+    /** When the newest data arrived; null when none has. */
+    newestAt: string | null;
+    /** Agents online; null for a person who sees only some blocks. */
+    agentsUp: number | null;
+    agents: number | null;
+  };
+  /** The problem cards, worst first, at most two. */
+  problems: HeadlineProblem[];
+  /** The problems beyond the cards. */
+  rest: { count: number; critical: number; warning: number; things: string[] };
+  /** What changed since the last look, newest first; null in Simple. */
+  changes: HeadlineChange[] | null;
+  /** What is coming, nearest first. */
+  comingUp: HeadlineComing[];
 }

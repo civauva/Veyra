@@ -18,6 +18,18 @@ internal static class TopologyMapRules
     /// <summary>The longest note.</summary>
     public const int MaxNote = 1_000;
 
+    /// <summary>The smallest a block may be drawn, in map units (ADR 0080).</summary>
+    public const double MinBlockWidth = 120;
+
+    /// <summary>The lowest a block may be drawn, in map units.</summary>
+    public const double MinBlockHeight = 60;
+
+    /// <summary>The widest a block may be drawn, in map units.</summary>
+    public const double MaxBlockWidth = 600;
+
+    /// <summary>The tallest a block may be drawn, in map units.</summary>
+    public const double MaxBlockHeight = 400;
+
     /// <summary>The kinds a zone may have.</summary>
     public static readonly IReadOnlySet<string> ZoneKinds = new HashSet<string>(
         ["plain", "environment", "network", "system"],
@@ -120,6 +132,11 @@ internal static class TopologyMapRules
                 return $"The block '{block.Name}' needs a place.";
             }
 
+            if (!Within(block.Width, MinBlockWidth, MaxBlockWidth) || !Within(block.Height, MinBlockHeight, MaxBlockHeight))
+            {
+                return $"The block '{block.Name}' must be {MinBlockWidth} to {MaxBlockWidth} wide and {MinBlockHeight} to {MaxBlockHeight} high.";
+            }
+
             if (Settled(block.Criticality, block.Note, block.Name) is { } detail)
             {
                 return detail;
@@ -180,6 +197,10 @@ internal static class TopologyMapRules
                 : null;
 
     private static bool Finite(double one, double other) => double.IsFinite(one) && double.IsFinite(other);
+
+    // A size not given is the standard card's; one given must be a number between the bounds.
+    private static bool Within(double? size, double least, double most) =>
+        size is not { } value || (double.IsFinite(value) && value >= least && value <= most);
 
     // Whether following a zone's parents comes back to it.
     private static bool Circular(IReadOnlyList<TopologyZone> zones, TopologyZone start)

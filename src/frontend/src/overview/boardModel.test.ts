@@ -10,6 +10,7 @@ import {
   sameBoard,
   setTileHeight,
   simpleBoard,
+  veyraBoard,
   tilesToAdd,
 } from "./boardModel";
 
@@ -103,14 +104,19 @@ describe("sameBoard", () => {
 });
 
 describe("simpleBoard", () => {
-  it("holds no Advanced tile and at most one chart", () => {
-    expect(simpleBoard.map((tile) => tile.tile)).toEqual([
-      "figures",
-      "needs",
-      "activity",
-      "applications",
-      "infrastructure",
-      "databases",
+  it("holds the three kinds of thing, worst first in each, under the headline (ADR 0081)", () => {
+    expect(simpleBoard.map((tile) => tile.tile)).toEqual(["databases", "applications", "infrastructure"]);
+  });
+});
+
+describe("veyraBoard", () => {
+  it("opens with the map and the checks, then the three kinds of thing (ADR 0081)", () => {
+    expect(veyraBoard.map((tile) => [tile.tile, tile.size])).toEqual([
+      ["topology", "large"],
+      ["uptime", "tall"],
+      ["databases", "small"],
+      ["applications", "small"],
+      ["infrastructure", "small"],
     ]);
   });
 });

@@ -5,12 +5,15 @@ import {
   acceptSuggestion,
   addBlock,
   addLine,
+  blockRect,
   curveBetween,
   dismissSuggestion,
+  drawnIn,
   extentOf,
   kindOfLink,
   moveBlock,
   moveZone,
+  offered,
   problemOf,
   removeBlock,
   removeZone,
@@ -108,10 +111,94 @@ describe("topologyMapModel", () => {
       kind: "service",
       link: "service:production:catalog-api",
       x: 552 + 170 + 60,
-      y: 64,
-      zone: "data",
+      // Below the last card it would cover, out of the Data tier: in no zone until it is moved.
+      y: 594,
+      zone: null,
     });
     expect(accepted.lines.at(-1)).toMatchObject({ from: "web", to: added?.id });
+  });
+
+  it("acceptSuggestion_ToABlockNotOnTheMap_TakesAPlaceNoBlockCovers", () => {
+    const accepted = acceptSuggestion(productionMap, first(productionView.suggestions.slice(1)));
+    const added = accepted.blocks.at(-1);
+    const place = blockRect(first(added ? [added] : []));
+    const covered = productionMap.blocks.some((one) => {
+      const other = blockRect(one);
+
+      return (
+        place.x < other.x + other.width &&
+        other.x < place.x + place.width &&
+        place.y < other.y + other.height &&
+        other.y < place.y + place.height
+      );
+    });
+
+    expect(covered).toBe(false);
+  });
+
+  it("acceptSuggestion_Twice_DrawsItOnce", () => {
+    const suggestion = first(productionView.suggestions.slice(1));
+    const once = acceptSuggestion(productionMap, suggestion);
+
+    expect(acceptSuggestion(once, suggestion)).toBe(once);
+  });
+
+  it("acceptSuggestion_ToALinkAnotherBlockStandsFor_JoinsThatBlock", () => {
+    const suggestion = first(productionView.suggestions.slice(1));
+    const linked = {
+      ...productionMap,
+      blocks: [
+        ...productionMap.blocks,
+        { ...first(productionMap.blocks), id: "cat", name: "Catalog", link: suggestion.to },
+      ],
+    };
+    const accepted = acceptSuggestion(linked, suggestion);
+
+    expect(accepted.blocks).toHaveLength(linked.blocks.length);
+    expect(accepted.lines.at(-1)).toMatchObject({ from: "web", to: "cat" });
+  });
+
+  it("acceptSuggestion_CallerDeletedInTheDraft_ChangesNothing", () => {
+    const suggestion = first(productionView.suggestions.slice(1));
+    const without = removeBlock(productionMap, "web");
+
+    expect(acceptSuggestion(without, suggestion)).toBe(without);
+  });
+
+  it("acceptSuggestion_CallerNotOnTheMap_AddsItLinkedLeftOfTheBlockItCalls", () => {
+    const caller = {
+      ...first(productionView.suggestions),
+      edge: "service:production:checkout->service:production:orders-api",
+      from: "service:production:checkout",
+      to: "service:production:orders-api",
+      fromName: "checkout",
+      toName: "orders-api",
+      fromBlock: null,
+      toBlock: "orders",
+    };
+    const accepted = acceptSuggestion(productionMap, caller);
+    const added = accepted.blocks.at(-1);
+
+    expect(added).toMatchObject({ name: "checkout", link: "service:production:checkout", kind: "service" });
+    expect(added?.x).toBeLessThan(552);
+    expect(accepted.lines.at(-1)).toMatchObject({ from: added?.id, to: "orders" });
+    expect(drawnIn(accepted, caller)).toBe(true);
+    expect(offered(removeBlock(productionMap, "orders"), caller)).toBe(false);
+  });
+
+  it("blockRect_BlockWithItsOwnSize_UsesIt", () => {
+    const wide = { ...first(productionMap.blocks), width: 260, height: 120 };
+
+    expect(blockRect(wide)).toMatchObject({ width: 260, height: 120 });
+    expect(blockRect(first(productionMap.blocks))).toMatchObject({ width: 170, height: 90 });
+    expect(extentOf({ ...productionMap, blocks: [{ ...wide, x: 900 }] }).width).toBe(900 + 260 + 40);
+  });
+
+  it("drawnIn_BeforeAndAfterAccepting_SaysWhetherTheMapDrawsIt", () => {
+    const suggestion = first(productionView.suggestions.slice(1));
+
+    expect(drawnIn(productionMap, suggestion)).toBe(false);
+    expect(drawnIn(acceptSuggestion(productionMap, suggestion), suggestion)).toBe(true);
   });
 
   it("dismissSuggestion_KeepsTheEdgeOnce", () => {

@@ -46,6 +46,7 @@ public sealed class SettingsController : ControllerBase
     /// <param name="search">Words a setting's label, card, help, or key must all hold, in any case.</param>
     /// <param name="section">The section, such as <c>Data</c>; ignored while searching.</param>
     /// <param name="view"><c>simple</c> (the default) or <c>advanced</c>.</param>
+    /// <param name="rule">An alert rule, such as <c>db-log-backup-age</c>: only its settings, in either view.</param>
     /// <returns>The keys to show, in screen order, and the sections to list.</returns>
     /// <response code="200">The listing.</response>
     /// <response code="400">The view is neither simple nor advanced.</response>
@@ -55,7 +56,8 @@ public sealed class SettingsController : ControllerBase
     public IActionResult Listing(
         [FromQuery] string? search,
         [FromQuery] string? section,
-        [FromQuery] string? view)
+        [FromQuery] string? view,
+        [FromQuery] string? rule = null)
     {
         if (view is not null
             && !view.Equals("simple", StringComparison.OrdinalIgnoreCase)
@@ -72,7 +74,7 @@ public sealed class SettingsController : ControllerBase
             return Problem(statusCode: StatusCodes.Status403Forbidden, title: "Your teams keep you to the Simple view.");
         }
 
-        return Ok(_settings.Listing(search, section, advanced));
+        return Ok(_settings.Listing(search, section, advanced, rule));
     }
 
     /// <summary>Checks changes and says what they would do, without saving anything.</summary>

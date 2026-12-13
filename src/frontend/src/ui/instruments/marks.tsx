@@ -1,4 +1,4 @@
-import { useCallback, useContext, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useContext, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { UNSAFE_NavigationContext } from "react-router";
 
 /**
@@ -81,6 +81,8 @@ export interface MarkProps {
   label?: string;
   /** Classes for the mark. */
   className?: string;
+  /** Inline style, for a size or a place the drawing sets, as an event dot's size. */
+  style?: CSSProperties;
   /** The ID, for an instrument whose surface points at its active mark. */
   id?: string;
   /** Whether the mark can be reached with Tab; instruments with one Tab stop leave it at -1. */
@@ -107,6 +109,7 @@ export function Mark({
   kind,
   label,
   className,
+  style,
   id,
   tabIndex,
   pressed,
@@ -120,6 +123,8 @@ export function Mark({
     return (
       <span
         className={className}
+        style={style}
+        title={label}
         data-mark={kind}
         data-lead="none"
         id={id}
@@ -136,6 +141,7 @@ export function Mark({
     return (
       <a
         className={className}
+        style={style}
         data-mark={kind}
         data-lead="href"
         id={id}
@@ -167,6 +173,7 @@ export function Mark({
     <button
       type="button"
       className={className}
+      style={style}
       data-mark={kind}
       data-lead="action"
       id={id}

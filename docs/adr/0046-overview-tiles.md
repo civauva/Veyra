@@ -2,7 +2,8 @@
 
 Date: 2026-11-30
 Status: Accepted; the map's and the data flow's sizes superseded by [0048](0048-map-and-flow-zoom.md); tile heights
-added by [0050](0050-overview-tile-heights.md)
+added by [0050](0050-overview-tile-heights.md); the default boards and the opening superseded by
+[0081](0081-overview-opens-with-the-answer.md)
 
 ## Context
 

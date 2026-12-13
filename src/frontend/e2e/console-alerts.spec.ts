@@ -107,7 +107,9 @@ test.describe("Console Alerts (VEY-73)", () => {
     await page.mouse.move((box?.x ?? 0) + (box?.width ?? 0) * 0.6, (box?.y ?? 0) + 100);
     const tip = page.getByRole("status").filter({ hasText: "error rate" });
     await expect(tip).toBeVisible();
-    await expect(tip).toContainText("critical");
+    // The levels are zones labelled on the chart, not values of the moment (VEY-236).
+    await expect(tip).not.toContainText("critical");
+    await expect(page.locator(".ins-guide-label").filter({ hasText: "critical 5%" }).first()).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("alert-pointer.png") });
 
     // The alert lies outside the last hour: the screen says so and offers the alert's own time.

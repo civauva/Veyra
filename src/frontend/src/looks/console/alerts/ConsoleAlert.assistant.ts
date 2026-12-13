@@ -62,7 +62,7 @@ export const alertAssistant: AssistantEntry<AlertDetails> = {
       id: "chart",
       icon: "chart",
       title: "Chart",
-      says: "The measure around the alert, with the thresholds dashed. A moment opens that minute in Explore.",
+      says: "The measure around the alert in one sentence and a chart: now against the levels and how long it was above them; the levels tint the plot amber and red. A moment opens that minute in Explore.",
     },
     {
       id: "fix",

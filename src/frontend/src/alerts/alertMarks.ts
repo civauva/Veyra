@@ -1,12 +1,13 @@
-import type { AlertDetails, AlertEvent, AlertSeverity } from "../api/types";
-import type { Lead, TimeChange, TimePick, TimePoint, TimeSeries } from "../ui/instruments";
+import type { AlertDetails, AlertEvent } from "../api/types";
+import type { Lead, TimeChange, TimeGuide, TimePick } from "../ui/instruments";
 import { severityWord } from "../home/homeFormat";
-import { levelThresholds } from "./alertLevels";
+import { formatDuration } from "./alertFormat";
+import { levelThresholds, levelTone } from "./alertLevels";
 
 /*
  * What the three alert charts share on the shared time chart (ADR 0058): the alert's changes and its peak as marked
  * changes, each leading where it stands for more; the time it was open as a shaded window; and its thresholds as
- * dashed lines whose values the readout shows.
+ * zones tinted from each level up, labelled on the chart (VEY-236).
  */
 
 /** A window of the chart, as ISO instants. */
@@ -120,28 +121,68 @@ export function openShade(alert: AlertDetails, window: ChartWindow): (TimePick &
 }
 
 /**
- * The rule's levels as dashed lines along the chart's moments, so the readout says them too: critical red, warning
- * amber, and advice blue for a rule that has it (ADR 0061).
+ * A rule's levels as zones of a time chart (VEY-236): each tints the plot from it up to the next, labelled with its word
+ * and value, lowest first. They are drawn, not series, so the legend and the readout name only what was measured.
  *
- * @param alert - The alert, with its levels.
- * @param moments - The chart's moments.
- * @returns The critical line, then the warning line, then the advice line.
+ * @param alert - The alert, whose rule's thresholds they are.
+ * @param format - Formats a threshold in the chart's unit.
+ * @param below - Whether the rule alerts below its levels, as a log rule on fewer lines does: each zone then runs
+ *   down from its level.
+ * @returns The guides, lowest level first.
  */
-export function thresholdSeries(alert: AlertDetails, moments: string[]): TimeSeries[] {
-  const flat = (value: number): TimePoint[] => moments.map((at) => ({ at, value }));
-
-  const colors: Record<AlertSeverity, string> = {
-    Critical: "var(--error-fg)",
-    Warning: "var(--warning-fg)",
-    Advice: "var(--advice-fg)",
-  };
-
+export function thresholdGuides(alert: AlertDetails, format: (value: number) => string, below = false): TimeGuide[] {
   return levelThresholds(alert)
-    .reverse()
+    .sort((one, other) => one.threshold - other.threshold)
     .map(({ severity, threshold }) => ({
-      name: severityWord(severity),
-      color: colors[severity],
-      dashed: true,
-      points: flat(threshold),
+      value: threshold,
+      label: `${severityWord(severity)} ${format(threshold)}`,
+      tone: levelTone(severity),
+      ...(below ? { zone: "below" as const } : {}),
     }));
+}
+
+/**
+ * What an alert's chart says, in one sentence (VEY-236): where the value is now against the rule's levels, and how long
+ * it was above the worst level it reached in the time shown. Null without values, or for a rule whose levels fall, as
+ * the sentence reads them rising.
+ *
+ * @param alert - The alert, whose rule's thresholds they are.
+ * @param points - The chart's moments, oldest first, evenly apart.
+ * @param format - Formats a value in the chart's unit.
+ * @returns The sentence, or null.
+ */
+export function levelStory(
+  alert: AlertDetails,
+  points: { at: string; value: number | null }[],
+  format: (value: number) => string,
+): string | null {
+  const measured = points.flatMap((point) => (point.value === null ? [] : [point.value]));
+  const now = measured.at(-1);
+  const levels = levelThresholds(alert);
+  const lowest = levels[0];
+
+  if (
+    now === undefined ||
+    !lowest ||
+    levels.some((level, index) => index > 0 && level.threshold < (levels[index - 1]?.threshold ?? 0))
+  ) {
+    return null;
+  }
+
+  const step = points.length > 1 ? Date.parse(points[1]?.at ?? "") - Date.parse(points[0]?.at ?? "") : 60_000;
+  const shown = formatDuration(points.length * step);
+  const word = (level: { severity: AlertDetails["severity"]; threshold: number }) =>
+    `${severityWord(level.severity)} ${format(level.threshold)}`;
+  const nowAt = [...levels].reverse().find((level) => now >= level.threshold);
+  const worst = [...levels].reverse().find((level) => measured.some((value) => value >= level.threshold));
+  const head = `Now ${format(now)}, ${nowAt ? `above ${word(nowAt)}` : `under ${word(lowest)}`}`;
+
+  if (!worst) {
+    return `${head} the whole time shown.`;
+  }
+
+  const above = measured.filter((value) => value >= worst.threshold).length * step;
+  const which = nowAt === worst ? "it" : severityWord(worst.severity);
+
+  return `${head}. Above ${which} for ${formatDuration(above)} of the ${shown} shown.`;
 }

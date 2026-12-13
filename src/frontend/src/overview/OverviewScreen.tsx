@@ -27,6 +27,11 @@ import { OverviewBoard } from "./OverviewBoard";
 import { useExpanded, type ExpandedTile } from "./useExpanded";
 import { useOverviewLayout } from "./useOverviewLayout";
 import { useTileAccess } from "./useTileAccess";
+import { ComingUp } from "./ComingUp";
+import { HeadlineHero } from "./HeadlineHero";
+import { ProblemCards } from "./ProblemCards";
+import { useHeadline } from "./useHeadline";
+import "./headline.css";
 import "./overview.css";
 
 export { availabilityWords } from "./OverviewTiles";
@@ -47,7 +52,6 @@ export function OverviewScreen() {
   const environment = status.environment;
   // Kept between renders while the snapshot stands, so what reads it, such as the Assistant, sees one list.
   const alerts = useMemo(() => (status.snapshot?.alerts ?? []).filter((alert) => alert.n !== null), [status.snapshot]);
-  const title = environment ? `${environment[0]?.toUpperCase() ?? ""}${environment.slice(1)} overview` : "Overview";
   const layouts = useOverviewLayout(mode === "advanced");
   // A tile whose area the person's teams do not open is left out, and reads nothing (ADR 0047).
   const may = useTileAccess();
@@ -58,6 +62,10 @@ export function OverviewScreen() {
   const customizing = draft !== null && mode === "advanced" && open === null;
   const { panels } = useEmptyPanels();
   const page = useRef<HTMLElement>(null);
+  const { headline, error: headlineError, refresh, answered } = useHeadline(environment, mode, true);
+  // Until the verdict first answers, what lies below it is laid out out of sight, so the verdict arriving moves
+  // nothing (VEY-171).
+  const opening = !customizing && !answered;
 
   if (open) {
     return <Expanded tile={open} onClose={close} />;
@@ -68,39 +76,60 @@ export function OverviewScreen() {
       <ScreenBar trail={[{ label: "Overview" }, ...(customizing ? [{ label: "Customize" }] : [])]} view>
         {!customizing && <PanelsToggle />}
       </ScreenBar>
-      <header className="ov-head" data-assistant-part="state">
-        <div>
-          <h1>
-            {title}
-            {alerts.length > 0 && <AlertsPill alerts={alerts} />}
-          </h1>
-          <p>Every service, host, container, and database in this environment, worst first.</p>
+      {customizing ? null : headline ? (
+        <>
+          <HeadlineHero headline={headline} environment={environment} />
+          <ProblemCards headline={headline} advanced={mode === "advanced"} onChanged={refresh} />
+        </>
+      ) : headlineError ? (
+        <p className="cn-error" role="alert">
+          The verdict could not be read: {headlineError}
+        </p>
+      ) : (
+        <BusyBox message="Reading how things stand…" />
+      )}
+
+      <div className="hl-below" data-waiting={opening ? "true" : undefined} aria-hidden={opening ? true : undefined}>
+        <div className="hl-section">
+          <h2>{customizing ? "Arrange the board" : "Everything"}</h2>
+          {mode === "advanced" && !customizing && (
+            <button
+              type="button"
+              className="button ov-customize"
+              onClick={() => setDraft((layouts.layout?.tiles ?? veyraBoard).filter((tile) => may(tile.tile)))}
+            >
+              Customize
+            </button>
+          )}
         </div>
-        {mode === "advanced" && !customizing && (
-          <button
-            type="button"
-            className="button ov-customize"
-            onClick={() => setDraft((layouts.layout?.tiles ?? veyraBoard).filter((tile) => may(tile.tile)))}
-          >
-            Customize
+
+        {!layouts.answered ? (
+          // A first visit waits for the person's board, so no other board is drawn and then swapped (VEY-171).
+          <BusyBox message="Opening the overview…" />
+        ) : customizing ? (
+          <Arranging
+            draft={draft}
+            onChange={setDraft}
+            onDone={() => setDraft(null)}
+            alerts={alerts}
+            layouts={layouts}
+          />
+        ) : (
+          <OverviewBoard
+            tiles={(mode === "simple" ? simpleBoard : (layouts.layout?.tiles ?? veyraBoard)).filter((tile) =>
+              may(tile.tile),
+            )}
+            alerts={alerts}
+            onExpand={expand}
+          />
+        )}
+        {!customizing && headline && <ComingUp items={headline.comingUp} />}
+        {mode === "advanced" && !customizing && may("dataFlow") && (
+          <button type="button" className="hl-veyra advanced-only" onClick={() => expand("dataFlow")}>
+            <span aria-hidden="true">›</span> Veyra itself: ingestion, collectors, and the data flow
           </button>
         )}
-      </header>
-
-      {!layouts.answered ? (
-        // A first visit waits for the person's board, so no other board is drawn and then swapped (VEY-171).
-        <BusyBox message="Opening the overview…" />
-      ) : customizing ? (
-        <Arranging draft={draft} onChange={setDraft} onDone={() => setDraft(null)} alerts={alerts} layouts={layouts} />
-      ) : (
-        <OverviewBoard
-          tiles={(mode === "simple" ? simpleBoard : (layouts.layout?.tiles ?? veyraBoard)).filter((tile) =>
-            may(tile.tile),
-          )}
-          alerts={alerts}
-          onExpand={expand}
-        />
-      )}
+      </div>
       {!customizing && <HiddenPanels root={page} />}
     </main>
   );
@@ -259,20 +288,4 @@ function Arranging({ draft, onChange, onDone, alerts, layouts }: ArrangingProps)
       </div>
     </>
   );
-}
-
-/** The state beside the name: open critical alerts, warnings, and advice. */
-function AlertsPill({ alerts }: { alerts: HomeAlert[] }) {
-  const criticals = alerts.filter((alert) => alert.severity === "Critical").length;
-  const warnings = alerts.filter((alert) => alert.severity === "Warning").length;
-  const advice = alerts.length - criticals - warnings;
-  const words = [
-    criticals > 0 ? `${criticals} critical` : "",
-    warnings > 0 ? `${warnings} ${warnings === 1 ? "warning" : "warnings"}` : "",
-    advice > 0 ? `${advice} advice` : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
-
-  return <span className={`ov-pill ${criticals > 0 ? "bad" : warnings > 0 ? "warn" : "advice"}`}>{words}</span>;
 }

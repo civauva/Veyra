@@ -1,8 +1,17 @@
-import { useId, useRef, useState, type PointerEvent, type SyntheticEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type PointerEvent,
+  type SyntheticEvent,
+} from "react";
 
 import { anchorOf, axisOf, clockOf, momentOf } from "./format";
 import { Mark, SvgMark, useOpenLead, type Lead, type LeadOf } from "./marks";
-import { gappedPath, tickIndexes } from "./plot";
+import { smoothPath, thinned, tickIndexes, type Thinned } from "./plot";
 import type { TimePick } from "./picks";
 import { Readout } from "./Readout";
 import { useBoxSize, useInstrumentHeight } from "./size";
@@ -37,6 +46,11 @@ export interface TimeSeries {
   /** Filled below the line. */
   filled?: boolean;
   /**
+   * Drawn against a scale of its own at the right, in its own unit, as waits in milliseconds beside CPU in percent:
+   * lines only. Its readout, legend, and summary use this format instead of the chart's.
+   */
+  right?: { format: (value: number) => string };
+  /**
    * Where the series' legend entry leads (ADR 0058, "a legend entry shows only its series"): usually the same screen
    * with the series in the address, as `?program=<name>`, where the screen shows that series on its own. When the
    * address names a series the screen's answer does not hold, the screen says so and offers to clear it. Left out or
@@ -64,6 +78,23 @@ export interface TimeChange {
   /** What it was, short, as "v2.4.1". */
   label: string;
   /** Where its mark leads, as the release's page; null or left out for a change that stands for nothing more. */
+  lead?: Lead | null;
+}
+
+/**
+ * Something that happened, drawn as a dot in one lane above the plot (VEY-236), as the issues of an hour: dots never
+ * carry text, so they never cover one another. Its words join the readout of its moment.
+ */
+export interface TimeEvent {
+  /** When it happened, as an ISO instant; it belongs to the moment it falls in. */
+  at: string;
+  /** How many it stands for; the dot grows with it and shows it from 3. */
+  count: number;
+  /** Red for something critical, amber for a warning, blue for advice. */
+  tone: "bad" | "warn" | "advice";
+  /** What it was, short, as "3 issues" or "Log backup late": its name and its line in the readout. */
+  label: string;
+  /** Where the dot leads; null or left out for a dot that only shows. */
   lead?: Lead | null;
 }
 
@@ -112,6 +143,13 @@ export interface TimeChartProps {
    * the chart's summary; drawn only, never a mark. Left out for none.
    */
   guides?: TimeGuide[];
+  /** Things that happened, as one lane of dots above the plot (VEY-236); left out for none. */
+  events?: TimeEvent[];
+  /**
+   * Called with a narrower or a wider window when the person zooms (VEY-236): + and − on the plot, or Ctrl with the
+   * wheel, around the moment under the pointer or the cursor. Without it, the chart does not zoom.
+   */
+  onZoom?: (window: TimePick) => void;
 }
 
 /** A level drawn across a time chart, such as the count a rule alerts at. */
@@ -122,10 +160,17 @@ export interface TimeGuide {
   label: string;
   /** Its colour: red for a critical level, amber for a warning, blue for advice; the muted line when left out. */
   tone?: "bad" | "warn" | "advice";
+  /**
+   * Which side of the level its zone tints (VEY-236): above it up to the next level, or below it down to the next
+   * lower one, for a rule that alerts on too little. Only a level with a tone has a zone; above when left out.
+   */
+  zone?: "above" | "below";
 }
 
 const left = 48;
 const right = 8;
+// Room at the right for the labels of a series drawn on its own scale there.
+const rightRoom = 56;
 const axis = 20;
 
 /**
@@ -153,6 +198,8 @@ export function TimeChart({
   onPick,
   shade = null,
   guides = [],
+  events = [],
+  onZoom,
 }: TimeChartProps) {
   const plot = useRef<HTMLDivElement>(null);
   const size = useBoxSize(plot);
@@ -161,20 +208,33 @@ export function TimeChart({
   const height = Math.max(grown, size.height);
   const gradient = useId();
   const [drag, setDrag] = useState<{ x0: number; x1: number; moved: boolean } | null>(null);
+  // Where the pointer is down the plot, so the readout sits beside it rather than pinned to the top.
+  const [pointerY, setPointerY] = useState<number | null>(null);
   const swallowClick = useRef(false);
   const open = useOpenLead();
   const points = series[0]?.points ?? [];
   const count = points.length;
-  const values = series.flatMap((one) => one.points.flatMap((point) => (point.value === null ? [] : [point.value])));
+  const valuesOf = (some: TimeSeries[]) =>
+    some.flatMap((one) => one.points.flatMap((point) => (point.value === null ? [] : [point.value])));
+  const values = valuesOf(series);
+  const lefts = series.filter((one) => !one.right);
+  const rights = series.filter((one) => one.right);
+  const rightFormat = rights[0]?.right?.format ?? format;
+  const highestRight = Math.max(0, ...valuesOf(rights));
+  const rightTop = highestRight > 0 ? niceTop(highestRight * 1.1) : 1;
+  const labelledRight = valueLabels(rightTop, rightFormat, highestRight === 0);
+  const formatOf = (one: TimeSeries) => one.right?.format ?? format;
   const highest = Math.max(
-    kind === "bars" ? Math.max(0, ...points.map((_, index) => stackAt(series, index))) : Math.max(0, ...values),
+    kind === "bars"
+      ? Math.max(0, ...points.map((_, index) => stackAt(series, index)))
+      : Math.max(0, ...valuesOf(lefts)),
     ...guides.map((guide) => guide.value),
   );
   const scaleTop = max ?? (highest > 0 ? niceTop(highest * 1.1) : 1);
   const labelled = valueLabels(scaleTop, format, max === undefined && highest === 0);
-  const top = changes.length > 0 ? 22 : 8;
+  const top = changes.length > 0 || events.length > 0 ? 24 : 8;
   const plotBottom = height - axis;
-  const plotRight = width - right;
+  const plotRight = width - (rights.length > 0 ? rightRoom : right);
   const plotWidth = Math.max(1, plotRight - left);
   const band = plotWidth / Math.max(1, count);
   const first = Date.parse(points[0]?.at ?? "");
@@ -196,7 +256,30 @@ export function TimeChart({
     return left + (count > 1 ? (share / (count - 1)) * plotWidth : 0);
   };
   const y = (value: number) => plotBottom - (Math.min(value, scaleTop) / scaleTop) * (plotBottom - top);
+  const yRight = (value: number) => plotBottom - (Math.min(value, rightTop) / rightTop) * (plotBottom - top);
+  const yOf = (one: TimeSeries) => (one.right ? yRight : y);
   const ticks = tickIndexes(count, width - left, 7);
+  // More moments than the plot has room for are drawn calm: one point per few pixels, through their mean, with their
+  // range as a faint band. The readout still reads each moment exactly.
+  const per = kind === "lines" && count > plotWidth / 2 ? Math.ceil(count / Math.max(1, plotWidth / 3)) : 1;
+  // Each level tints the plot from it up to the next level, so where the values sit says how they stand.
+  const rising = [...guides].sort((one, other) => one.value - other.value);
+  const ups = rising.filter((guide) => guide.zone !== "below");
+  const downs = rising.filter((guide) => guide.zone === "below").reverse();
+  const zones = [
+    ...ups.flatMap((guide, index) => {
+      const upTo = Math.min(scaleTop, ups[index + 1]?.value ?? scaleTop);
+
+      return guide.tone && guide.value < upTo ? [{ guide, from: y(upTo), to: y(guide.value) }] : [];
+    }),
+    ...downs.flatMap((guide, index) => {
+      const downTo = downs[index + 1]?.value ?? 0;
+
+      return guide.tone && guide.value > downTo
+        ? [{ guide, from: y(Math.min(scaleTop, guide.value)), to: y(downTo) }]
+        : [];
+    }),
+  ];
   const moments = points.map((_, index) => momentAt(series, index, stepMs));
   const leads = moments.map((one) => moment?.(one) ?? null);
   const cursor = useMarkCursor({
@@ -211,6 +294,82 @@ export function TimeChart({
     },
   });
   const shown = cursor.active;
+  const lastUntil = moments.at(-1)?.until ?? "";
+  // Each event belongs to the moment it falls in, so its words join that moment's readout.
+  const eventsAt = (index: number) => {
+    const moment = moments[index];
+
+    return moment
+      ? events.filter(
+          (one) => Date.parse(one.at) >= Date.parse(moment.at) && Date.parse(one.at) < Date.parse(moment.until),
+        )
+      : [];
+  };
+
+  /** Asks for a window half or twice as wide, around a moment, kept inside the chart's own span when narrower. */
+  function zoom(around: number, inward: boolean) {
+    if (!onZoom || count < 2) {
+      return;
+    }
+
+    const from = Date.parse(points[0]?.at ?? "");
+    const to = Date.parse(lastUntil);
+    const centre = Date.parse(moments[around]?.at ?? "") + stepMs / 2;
+    const span = (to - from) * (inward ? 0.5 : 2);
+    let start = centre - span / 2;
+
+    if (inward) {
+      start = Math.min(Math.max(from, start), to - span);
+    }
+
+    onZoom({ from: new Date(start).toISOString(), to: new Date(start + span).toISOString() });
+  }
+
+  const zoomRef = useRef(zoom);
+
+  // The wheel listener lives across renders; it reads the latest zoom through the ref.
+  useEffect(() => {
+    zoomRef.current = zoom;
+  });
+
+  // Ctrl with the wheel zooms; the listener is not passive so the browser does not zoom the page as well.
+  useEffect(() => {
+    const target = plot.current;
+
+    if (!target || !onZoom) {
+      return;
+    }
+
+    const wheel = (event: WheelEvent) => {
+      if (!event.ctrlKey || event.deltaY === 0) {
+        return;
+      }
+
+      event.preventDefault();
+
+      const box = target.getBoundingClientRect();
+      const offset = event.clientX - box.left - left;
+      const index = Math.min(count - 1, Math.max(0, Math.round((offset / plotWidth) * (count - 1))));
+
+      zoomRef.current(index, event.deltaY < 0);
+    };
+
+    target.addEventListener("wheel", wheel, { passive: false });
+
+    return () => target.removeEventListener("wheel", wheel);
+  }, [onZoom, count, plotWidth]);
+
+  function keyed(event: KeyboardEvent<HTMLDivElement>) {
+    if (onZoom && (event.key === "+" || event.key === "=" || event.key === "-")) {
+      event.preventDefault();
+      zoom(shown ?? count - 1, event.key !== "-");
+
+      return;
+    }
+
+    setPointerY(null);
+    cursor.surface.onKeyDown(event);
+  }
   // A shaded window is part of what the picture says, as a shape inside it is never read out.
   const firstAt = points[0]?.at ?? 0;
   const lastAt = points.at(-1)?.at ?? 0;
@@ -218,7 +377,7 @@ export function TimeChart({
     ? ` ${shade.label} from ${momentOf(shade.from, firstAt, lastAt)} to ${momentOf(shade.to, firstAt, lastAt)}.`
     : "";
   const summary = `${title}: ${series
-    .map((one) => `${one.name} ${latestOf(one) === null ? "no data" : format(latestOf(one) as number)}`)
+    .map((one) => `${one.name} ${latestOf(one) === null ? "no data" : formatOf(one)(latestOf(one) as number)}`)
     .join(", ")}.${shaded}${guides.map((guide) => ` ${guide.label}.`).join("")}`;
 
   /** The moment nearest a place across the plot. */
@@ -253,6 +412,9 @@ export function TimeChart({
 
   function moved(event: PointerEvent<HTMLDivElement>) {
     const index = nearest(event.clientX);
+    const box = plot.current?.getBoundingClientRect();
+
+    setPointerY(event.clientY - (box?.top ?? 0));
 
     if (values.length > 0 && index !== null) {
       cursor.show(index, event.pointerType);
@@ -308,6 +470,7 @@ export function TimeChart({
         {...cursor.surface}
         tabIndex={values.length > 0 ? 0 : undefined}
         aria-activedescendant={kind === "bars" && shown !== null ? cursor.idOf(shown) : undefined}
+        onKeyDown={keyed}
         onPointerDown={pressed}
         onPointerMove={moved}
         onPointerUp={released}
@@ -334,12 +497,6 @@ export function TimeChart({
         }}
       >
         <svg width={width} height={height} role="img" aria-label={summary}>
-          <defs>
-            <linearGradient id={gradient} x1="0" x2="0" y1="0" y2="1">
-              <stop offset="0" stopColor="currentColor" stopOpacity="0.25" />
-              <stop offset="1" stopColor="currentColor" stopOpacity="0" />
-            </linearGradient>
-          </defs>
           {[0, 0.25, 0.5, 0.75, 1].map((share) => (
             <g key={share}>
               <line className="chart-grid" x1={left} x2={plotRight} y1={y(scaleTop * share)} y2={y(scaleTop * share)} />
@@ -348,19 +505,36 @@ export function TimeChart({
                   {share === 0 ? "0" : format(scaleTop * share)}
                 </text>
               )}
+              {rights.length > 0 && labelledRight.has(share) && share > 0 && (
+                <text className="chart-axis value" x={plotRight + 6} y={y(scaleTop * share) + 4} textAnchor="start">
+                  {rightFormat(rightTop * share)}
+                </text>
+              )}
             </g>
+          ))}
+          {zones.map(({ guide, from, to }) => (
+            <rect
+              key={`zone-${guide.label}`}
+              className={`ins-zone ${guide.tone ?? ""}`}
+              aria-hidden="true"
+              x={left}
+              y={from}
+              width={Math.max(0, plotRight - left)}
+              height={Math.max(0, to - from)}
+            />
           ))}
           {shade && (
             <rect
               className="ins-shade"
               aria-hidden="true"
               x={Math.max(left, xAt(Date.parse(shade.from)))}
-              y={top}
+              y={plotBottom + 1}
+              rx={1.5}
               width={Math.max(
                 0,
                 Math.min(plotRight, xAt(Date.parse(shade.to))) - Math.max(left, xAt(Date.parse(shade.from))),
               )}
-              height={plotBottom - top}
+              height={3}
             />
           )}
           {pick && (
@@ -378,30 +552,74 @@ export function TimeChart({
           )}
           {kind === "lines" &&
             series.map((one, index) => {
-              const path = gappedPath(
-                one.points.map((point, index) => (point.value === null ? null : [[x(index), y(point.value)]])),
+              const yOne = yOf(one);
+              const runs = runsOf(
+                thinned(
+                  one.points.map((point) => point.value),
+                  per,
+                ),
               );
+              const through = (run: Thinned[], value: (group: Thinned) => number) =>
+                run.map((group): [number, number] => [x(group.at), yOne(value(group))]);
+              const path = runs.map((run) => smoothPath(through(run, (group) => group.mean))).join(" ");
+              const band =
+                per > 1 && !one.dashed
+                  ? runs
+                      .filter((run) => run.length > 1)
+                      .map(
+                        (run) =>
+                          `${smoothPath(through(run, (group) => group.high))} ${smoothPath(
+                            through([...run].reverse(), (group) => group.low),
+                            "L",
+                          )} Z`,
+                      )
+                      .join(" ")
+                  : "";
+              const area = one.filled
+                ? runs
+                    .map((run) => {
+                      const first = run[0] as Thinned;
+                      const last = run.at(-1) as Thinned;
+
+                      return `${smoothPath(through(run, (group) => group.mean))} L${x(last.at).toFixed(1)} ${plotBottom} L${x(first.at).toFixed(1)} ${plotBottom} Z`;
+                    })
+                    .join(" ")
+                : "";
 
               return (
                 <g key={`${one.name}-${index}`} style={{ color: one.color }}>
-                  {one.filled && path && <path d={areaPath(one, x, y, plotBottom)} fill={`url(#${gradient})`} />}
+                  {area && (
+                    // Each fill has its own gradient inside the series' group, so it fades from the series' colour.
+                    <>
+                      <defs>
+                        <linearGradient id={`${gradient}-${index}`} x1="0" x2="0" y1="0" y2="1">
+                          <stop offset="0" stopColor={one.color} stopOpacity="0.2" />
+                          <stop offset="1" stopColor={one.color} stopOpacity="0" />
+                        </linearGradient>
+                      </defs>
+                      <path d={area} fill={`url(#${gradient}-${index})`} />
+                    </>
+                  )}
+                  {band && <path className="ins-range" d={band} />}
                   {path && (
                     <path
+                      className="ins-series"
                       d={path}
                       fill="none"
                       stroke="currentColor"
-                      strokeWidth={one.dashed ? 1.5 : 2}
-                      strokeDasharray={one.dashed ? "5 4" : undefined}
+                      strokeWidth={one.dashed ? 1.5 : 1.75}
+                      strokeDasharray={one.dashed ? "4 4" : undefined}
                       strokeLinejoin="round"
+                      strokeLinecap="round"
                     />
                   )}
                 </g>
               );
             })}
-          {guides.map((guide) => (
+          {guideLabels(rising, y, plotRight).map(({ guide, x: labelX, y: labelY }) => (
             <g key={guide.label} className={`ins-guide ${guide.tone ?? ""}`} aria-hidden="true">
               <line x1={left} x2={plotRight} y1={y(guide.value)} y2={y(guide.value)} />
-              <text className="ins-guide-label" x={plotRight - 4} y={y(guide.value) - 4} textAnchor="end">
+              <text className="ins-guide-label" x={labelX} y={labelY} textAnchor="end">
                 {guide.label}
               </text>
             </g>
@@ -438,7 +656,7 @@ export function TimeChart({
                 const value = one.points[shown]?.value ?? null;
 
                 return value === null ? null : (
-                  <circle key={index} cx={x(shown)} cy={y(value)} r={3.5} style={{ fill: one.color }} />
+                  <circle key={index} cx={x(shown)} cy={yOf(one)(value)} r={4} style={{ fill: one.color }} />
                 );
               })}
             </g>
@@ -514,8 +732,11 @@ export function TimeChart({
             onPointerDown={stopHere}
             onFocus={stopHere}
           >
-            {changes.map((change) => (
-              <li key={`${change.at}-${change.label}`} style={{ left: xAt(Date.parse(change.at)) }}>
+            {labelPlaces(
+              changes.map((change) => ({ change, at: xAt(Date.parse(change.at)) })),
+              width,
+            ).map(({ change, at }) => (
+              <li key={`${change.at}-${change.label}`} style={{ left: at }}>
                 <Mark
                   kind="change"
                   lead={change.lead ?? null}
@@ -523,6 +744,33 @@ export function TimeChart({
                   className="ins-change-label"
                 >
                   {change.label}
+                </Mark>
+              </li>
+            ))}
+          </ul>
+        )}
+        {events.length > 0 && (
+          // One lane of dots above the plot: marks of their own, like the change labels, so the plot under them
+          // neither opens a moment nor takes Enter from them.
+          <ul
+            className="ins-events"
+            aria-label="Issues"
+            style={{ left, width: plotWidth }}
+            onClick={stopHere}
+            onKeyDown={stopHere}
+            onPointerDown={stopHere}
+            onFocus={stopHere}
+          >
+            {events.map((event) => (
+              <li key={`${event.at}-${event.label}`} style={{ left: xAt(Date.parse(event.at)) - left }}>
+                <Mark
+                  kind="change"
+                  lead={event.lead ?? null}
+                  label={`${event.label} at ${clockOf(event.at)}`}
+                  className={`ins-event ${event.tone}`}
+                  style={{ "--size": `${Math.round(8 + Math.min(8, event.count * 1.5))}px` } as CSSProperties}
+                >
+                  {event.count >= 3 ? event.count : ""}
                 </Mark>
               </li>
             ))}
@@ -539,13 +787,17 @@ export function TimeChart({
               momentWords?.(moments[shown] as TimeMoment) ??
               momentOf(points[shown].at, points[0]?.at ?? "", points.at(-1)?.at ?? "")
             }
-            lines={series.map((one) => {
-              const value = one.points[shown]?.value ?? null;
+            lines={[
+              ...series.map((one) => {
+                const value = one.points[shown]?.value ?? null;
 
-              return { name: one.name, value: value === null ? "no data" : format(value), color: one.color };
-            })}
+                return { name: one.name, value: value === null ? "no data" : formatOf(one)(value), color: one.color };
+              }),
+              ...eventsAt(shown).map((one) => ({ name: one.label, value: "" })),
+            ]}
             says={leads[shown]?.says}
             x={x(shown)}
+            y={Math.min(height - 90, pointerY ?? yOf(series[0] as TimeSeries)(series[0]?.points[shown]?.value ?? 0))}
             width={width}
           />
         )}
@@ -553,7 +805,7 @@ export function TimeChart({
       <ul className="chart-legend">
         {series.map((one, index) => {
           const latest = latestOf(one);
-          const value = latest === null ? "—" : format(latest);
+          const value = latest === null ? "—" : formatOf(one)(latest);
           const entry = (
             <>
               <i style={{ background: one.color }} aria-hidden="true" />
@@ -648,25 +900,89 @@ function niceTop(value: number): number {
   return step * magnitude;
 }
 
-function areaPath(
-  series: TimeSeries,
-  x: (index: number) => number,
-  y: (value: number) => number,
-  bottom: number,
-): string {
-  const present = series.points
-    .map((point, index) => ({ index, value: point.value }))
-    .filter((point) => point.value !== null);
-  const first = present[0];
-  const last = present.at(-1);
+/**
+ * The runs of a thinned series between its gaps, so a line or a fill stops where there was no data and never joins
+ * across it.
+ *
+ * @param groups - The thinned groups, null for a gap.
+ * @returns The runs, each in order.
+ */
+function runsOf(groups: (Thinned | null)[]): Thinned[][] {
+  const runs: Thinned[][] = [];
+  let run: Thinned[] = [];
 
-  if (!first || !last) {
-    return "";
+  for (const group of groups) {
+    if (group === null) {
+      run = [];
+    } else {
+      if (run.length === 0) {
+        runs.push(run);
+      }
+
+      run.push(group);
+    }
   }
 
-  const top = present.map((point) => `L${x(point.index).toFixed(1)} ${y(point.value ?? 0).toFixed(1)}`).join(" ");
+  return runs;
+}
 
-  return `M${x(first.index).toFixed(1)} ${bottom} ${top} L${x(last.index).toFixed(1)} ${bottom} Z`;
+/**
+ * Where each level's label sits: at the right above its line, or, when it would cover the label of the level below,
+ * beside that label to its left, so close levels such as 1% and 5% both stay readable.
+ *
+ * @param rising - The levels, lowest first.
+ * @param y - The y of a value.
+ * @param right - The plot's right edge.
+ * @returns Each level with its label's place.
+ */
+function guideLabels(rising: TimeGuide[], y: (value: number) => number, right: number) {
+  const placed: { guide: TimeGuide; x: number; y: number }[] = [];
+
+  for (const guide of rising) {
+    const below = placed.at(-1);
+    const own = y(guide.value) - 5;
+
+    if (below && Math.abs(below.y - own) < 13) {
+      // About 6.2 px a character at the label's size, and a gap.
+      placed.push({ guide, x: below.x - below.guide.label.length * 6.2 - 12, y: below.y });
+    } else {
+      placed.push({ guide, x: right - 5, y: own });
+    }
+  }
+
+  return placed;
+}
+
+/**
+ * Where each change label's middle sits along the top (VEY-236): at its change where there is room, pushed aside just
+ * enough that no label covers another, and kept inside the chart at both ends. Its line stays at the change itself.
+ *
+ * @param labels - The changes with the x of each, in time order.
+ * @param width - The chart's width.
+ * @returns The changes with the x of each label's middle.
+ */
+function labelPlaces<T extends { change: TimeChange; at: number }>(labels: T[], width: number): T[] {
+  // About 6 px a character at the label's size, its dot, and its padding.
+  const half = (label: TimeChange) => (Math.min(140, label.label.length * 6 + 24) + 4) / 2;
+  const placed = labels.map((one) => ({ ...one }));
+
+  for (let index = 0; index < placed.length; index += 1) {
+    const one = placed[index] as T;
+    const before = placed[index - 1];
+    const least = before ? before.at + half(before.change) + half(one.change) : half(one.change);
+
+    one.at = Math.max(one.at, least);
+  }
+
+  for (let index = placed.length - 1; index >= 0; index -= 1) {
+    const one = placed[index] as T;
+    const after = placed[index + 1];
+    const most = after ? after.at - half(after.change) - half(one.change) : width - half(one.change);
+
+    one.at = Math.min(one.at, most);
+  }
+
+  return placed;
 }
 
 /** Keeps an event of a change label from reaching the plot under it, whose own handlers would open a moment. */

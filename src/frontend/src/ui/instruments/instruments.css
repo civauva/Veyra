@@ -184,9 +184,39 @@
   stroke-dasharray: 4 3;
 }
 
-/* A window the chart shades behind its series, such as the time an alert was open. */
+/* A window the chart marks, such as the time an alert was open: a thin bar under the plot, so it never tints the
+   values themselves (VEY-236). */
 .ins-shade {
-  fill: color-mix(in srgb, var(--warning-fg) 9%, transparent);
+  fill: color-mix(in srgb, var(--error-fg) 55%, transparent);
+}
+
+/* A level's zone: from the level up to the next, tinted in its colour, so where the line sits says how it stands. */
+.ins-zone {
+  fill: transparent;
+  pointer-events: none;
+}
+
+.ins-zone.bad {
+  fill: color-mix(in srgb, var(--error-fg) 6%, transparent);
+}
+
+.ins-zone.warn {
+  fill: color-mix(in srgb, var(--warning-fg) 7%, transparent);
+}
+
+.ins-zone.advice {
+  fill: color-mix(in srgb, var(--advice-fg) 5%, transparent);
+}
+
+/* The lowest and highest values of minutes drawn as one point: a faint band around the calm line. */
+.ins-range {
+  fill: currentColor;
+  opacity: 0.13;
+  pointer-events: none;
+}
+
+.ins-series {
+  pointer-events: none;
 }
 
 .ins-drag {
@@ -262,6 +292,8 @@
 
 .chart-grid {
   stroke: var(--line);
+  stroke-width: 1;
+  opacity: 0.8;
 }
 
 .chart-axis {
@@ -318,20 +350,26 @@
 }
 
 /* A level drawn across the plot, such as the count a rule alerts at, with its label at the right. */
+/* A level drawn across the plot: a hairline at the foot of its zone, its label in a halo so a line under it never cuts
+   through the words (VEY-236). */
 .ins-guide line {
-  stroke: var(--muted);
-  stroke-width: 1.25;
-  stroke-dasharray: 5 4;
+  stroke: color-mix(in srgb, var(--muted) 45%, transparent);
+  stroke-width: 1;
 }
 
 .ins-guide-label {
   fill: var(--muted);
-  font-size: 11px;
+  font-size: 10.5px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
+  paint-order: stroke;
+  stroke: var(--panel);
+  stroke-width: 3px;
+  stroke-linejoin: round;
 }
 
 .ins-guide.bad line {
-  stroke: var(--error-fg);
+  stroke: color-mix(in srgb, var(--error-fg) 45%, transparent);
 }
 
 .ins-guide.bad .ins-guide-label {
@@ -339,7 +377,7 @@
 }
 
 .ins-guide.warn line {
-  stroke: var(--warning-fg);
+  stroke: color-mix(in srgb, var(--warning-fg) 45%, transparent);
 }
 
 .ins-guide.warn .ins-guide-label {
@@ -347,17 +385,17 @@
 }
 
 .ins-guide.advice line {
-  stroke: var(--advice-fg);
+  stroke: color-mix(in srgb, var(--advice-fg) 45%, transparent);
 }
 
 .ins-guide.advice .ins-guide-label {
   fill: var(--advice-fg);
 }
 
+/* A change across the plot: a faint hairline under its label, never a dashed bar of colour (VEY-236). */
 .ins-change {
-  stroke: var(--warning-fg);
+  stroke: color-mix(in srgb, var(--fg) 14%, transparent);
   stroke-width: 1;
-  stroke-dasharray: 3 3;
 }
 
 .ins-changes {
@@ -380,19 +418,99 @@
 }
 
 .ins-change-label {
-  display: inline-block;
-  max-width: 120px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 140px;
   overflow: hidden;
-  padding: 0 5px;
-  border-radius: 5px;
-  background: var(--warning-bg);
-  color: var(--warning-fg);
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--muted);
   font-size: 10.5px;
   font-weight: 600;
   line-height: 16px;
   text-decoration: none;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.ins-change-label::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warning-fg);
+}
+
+a.ins-change-label:hover,
+button.ins-change-label:hover {
+  border-color: color-mix(in srgb, var(--fg) 25%, transparent);
+  color: var(--fg);
+}
+
+/* Things that happened, as one lane of dots above the plot: a dot grows with how many it stands for and never
+   carries text beyond a count, so none covers another (VEY-236). */
+.ins-events {
+  position: absolute;
+  top: 2px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  pointer-events: none;
+}
+
+.ins-events::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 0;
+  left: 0;
+  border-top: 1px solid var(--line);
+}
+
+.ins-events li {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+}
+
+.ins-event {
+  --tone: var(--warning-fg);
+  display: grid;
+  place-items: center;
+  width: var(--size, 10px);
+  height: var(--size, 10px);
+  padding: 0;
+  border: 1.25px solid var(--tone);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--tone) 22%, var(--panel));
+  color: var(--tone);
+  font-family: inherit;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.ins-event.bad {
+  --tone: var(--error-fg);
+}
+
+.ins-event.advice {
+  --tone: var(--advice-fg);
+}
+
+.ins-event:hover,
+.ins-event:focus-visible {
+  background: color-mix(in srgb, var(--tone) 40%, var(--panel));
+  outline: 2px solid color-mix(in srgb, var(--tone) 35%, transparent);
+  outline-offset: 1px;
 }
 
 /* ---- Dot chart: time against duration ---- */
@@ -1629,4 +1747,9 @@ a.ins-wf-pick {
   background: var(--chip);
   color: var(--muted);
   font-size: 11.5px;
+}
+
+/* A drag across a chart that picks a window never selects its words: axis, readout, or marks. */
+.ins-pickable .ins-plot {
+  user-select: none;
 }

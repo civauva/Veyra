@@ -92,6 +92,8 @@ Do not re-open these without a new ADR (see section 7).
 | Agent cost | Agents send their own CPU and memory to their card; in memory by key, never stored as a service | `docs/adr/0077` |
 | Topology maps | The dependency map observed only; topology maps designed, linked live, grown from it | `docs/adr/0078` |
 | Topology map access | Topology maps an access area of their own; the City draws one; systems, hidden, same as on Settings | `docs/adr/0079` |
+| Topology map tools | Select many, resize, snap; detect, group, arrange with a preview; block sizes and pins | `docs/adr/0080` |
+| Overview opening | A verdict, ring, and trust line; two problem cards; Coming up below; new default boards | `docs/adr/0081` |
 | Monitoring scope | Targets, supported versions, and retention | `docs/architecture/monitoring-scope.md` |
 | Tech stack | Libraries and tools beyond the ADRs | `docs/architecture/tech-stack.md` |
 

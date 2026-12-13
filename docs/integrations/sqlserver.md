@@ -669,6 +669,26 @@ database server on the same tab, and the alert banner closes with ×. Tiles that
 who blocks whom, the longest request and the oldest open transaction open their session, the Waits tab's Blocked and
 Deadlocks open the Blocking tab, and a finding under Needs doing opens its database.
 
+### Performance
+
+The Overview's **Performance** card (VEY-232) opens with three lines in words, each a link to the area behind it: CPU's
+average and peak over the range (Queries), the memory SQL Server has committed with its share of the machine (Server),
+and the wait time per second with the wait type most of it went to (Waits). Memory is `sqlserver.memory.committed`,
+falling back to the receiver's `sqlserver.memory.usage` for an agent that does not send it.
+
+One chart follows: CPU and memory on a percent scale that fits their values, and waits dashed on a scale of their own
+at the right; the readout names each in its unit. The alerts that opened on the server and the events that need something over the range are marks above the chart,
+one per hour, the issue's own words or how many there were. Events are read as Simple's Events area reads them: what
+the server rates ok, as system_health's heartbeat, network records, and the agent's own logins, is never an issue.
+The same event again within minutes is one issue that counts them, as `9 × A login or permission check failed`. A gap in the
+lines means no data came.
+
+Click an hour, a mark, or drag across the chart to pick a window. The pick stays in the address (`when=`) as a chip
+that clears it, with **Use as range**. Under the chart the window's CPU, memory, and waits are summed up, **What went
+wrong** lists its alerts (each opening its page) and events (each opening **Events** around it), and **Look into it**
+opens the sessions at its start on **Live**, and the **Statements**, **Waits**, **Blocking**, and **Events** of exactly
+that window.
+
 ### Waits
 
 The **Waits** area says what the server waited for over the range (ADR 0058). Simple has one sentence: the kind of
@@ -694,7 +714,8 @@ the range:
 
 - A statement, wherever it is named, opens its page under the server (`/databases/<engine>/<server>/queries/<hash>`);
   a plan opens that page on the plan (`?plan=`).
-- A moment of a server's chart (CPU, sessions, blocked sessions) opens **Live** as it was then (`live?at=`).
+- A moment of a server's chart (CPU, sessions, blocked sessions) opens **Live** as it was then (`live?at=`); on the
+  Overview's Performance chart it picks that hour instead, and the window's panel opens Live and the other areas.
 - A wait type opens **Waits** with that type picked. A day of the backups' grid lists that day's backups below,
   read from the server for that day (`day=`), with a chip that clears it.
 - A database opens its details under **Storage**, scrolled to and pulsed; a volume short of space opens its rule's

@@ -23,6 +23,47 @@ function Where() {
 }
 
 describe("TimeChart", () => {
+  it("TimeChart_SeriesOnTheRight_HasItsOwnScaleAndReadsInItsOwnUnit", () => {
+    render(
+      <MemoryRouter>
+        <TimeChart
+          title="Performance"
+          format={(value) => `${Math.round(value * 100)}%`}
+          series={[
+            seriesOf("CPU", [0.02, 0.04, 0.08]),
+            { ...seriesOf("Waits", [10, 40, 19]), right: { format: (value) => `${Math.round(value)} ms/s` } },
+          ]}
+        />
+      </MemoryRouter>,
+    );
+
+    // The left scale fits CPU alone, the right one the waits.
+    expect(screen.getByText("10%")).toBeInTheDocument();
+    expect(screen.getByText("50 ms/s")).toBeInTheDocument();
+
+    const plot = screen.getByRole("application", { name: /^Performance/ });
+    fireEvent.focus(plot);
+    const tip = screen.getByRole("status");
+    expect(within(tip).getByText("8%")).toBeInTheDocument();
+    expect(within(tip).getByText("19 ms/s")).toBeInTheDocument();
+  });
+
+  it("TimeChart_FilledSeriesWithAGap_FillsEachRunAloneNeverAcrossTheGap", () => {
+    const { container } = render(
+      <MemoryRouter>
+        <TimeChart
+          title="CPU"
+          format={(value) => `${value}`}
+          series={[{ ...seriesOf("CPU", [1, 2, null, null, 3, 4]), filled: true }]}
+        />
+      </MemoryRouter>,
+    );
+
+    const fill = [...container.querySelectorAll("path")].find((path) => path.getAttribute("fill")?.startsWith("url("));
+    // One closed shape per run of values, so nothing is drawn where there was no data.
+    expect(fill?.getAttribute("d")?.match(/Z/g)).toHaveLength(2);
+  });
+
   it("TimeChart_Keyboard_ReadsEachMomentAndSaysWhatAClickOpens", () => {
     render(
       <MemoryRouter>
@@ -156,6 +197,179 @@ describe("TimeChart", () => {
     expect(screen.getByRole("img", { name: "Error rate: rate 3. open from 10:01 to 10:02." })).toBeInTheDocument();
     expect(container.querySelector(".ins-picked")).toBeNull();
     expectNoDeadMarks(container);
+  });
+
+  it("TimeChart_Lines_AreSmoothCurves", () => {
+    const { container } = render(
+      <MemoryRouter>
+        <TimeChart title="CPU" format={String} series={[seriesOf("CPU", [1, 4, 2, 5])]} />
+      </MemoryRouter>,
+    );
+
+    const line = [...container.querySelectorAll("path")].find((path) => path.getAttribute("fill") === "none");
+    expect(line?.getAttribute("d")).toMatch(/C/);
+  });
+
+  it("TimeChart_Guides_TintTheZoneFromEachLevelUpToTheNext", () => {
+    const { container } = render(
+      <MemoryRouter>
+        <TimeChart
+          title="Errors"
+          format={String}
+          series={[seriesOf("errors", [1, 2, 3])]}
+          guides={[
+            { value: 6, label: "critical 6", tone: "bad" },
+            { value: 4, label: "warning 4", tone: "warn" },
+          ]}
+        />
+      </MemoryRouter>,
+    );
+
+    const warn = container.querySelector(".ins-zone.warn");
+    const bad = container.querySelector(".ins-zone.bad");
+    expect(warn).toHaveAttribute("aria-hidden", "true");
+    expect(bad).not.toBeNull();
+    // The warning zone ends where the critical one starts, so the two never overlap.
+    const warnTop = Number(warn?.getAttribute("y"));
+    const badBottom = Number(bad?.getAttribute("y")) + Number(bad?.getAttribute("height"));
+    expect(warnTop).toBeCloseTo(badBottom, 3);
+    expect(Number(warn?.getAttribute("height"))).toBeGreaterThan(0);
+  });
+
+  it("TimeChart_Pointer_PutsTheReadoutBesideItAtItsHeight", () => {
+    render(<TimeChart title="CPU" format={String} series={[seriesOf("CPU", [1, 2, 3])]} />);
+
+    const plot = screen.getByRole("application", { name: "CPU: use the arrow keys to read each moment" });
+    fireEvent.pointerMove(plot, { clientX: 300, clientY: 60 });
+
+    // Not pinned to the top: the readout follows the pointer down the plot.
+    expect(screen.getByRole("status").style.top).toBe("48px");
+  });
+
+  it("TimeChart_Events_AreOneLaneOfDotsThatOpenAndJoinTheReadout", async () => {
+    const at = (minute: number) => new Date(Date.UTC(2026, 10, 26, 10, minute)).toISOString();
+    const { container } = render(
+      <MemoryRouter>
+        <TimeChart
+          title="CPU"
+          format={String}
+          series={[seriesOf("CPU", [1, 2, 3])]}
+          events={[
+            {
+              at: at(1),
+              count: 3,
+              tone: "bad",
+              label: "3 issues",
+              lead: { href: "/events?at=1", says: "Click for them" },
+            },
+          ]}
+        />
+        <Where />
+      </MemoryRouter>,
+    );
+
+    const lane = screen.getByRole("list", { name: "Issues" });
+    const dot = within(lane).getByRole("link", { name: /3 issues/ });
+    expect(container.querySelector(".ins-changes")).toBeNull();
+
+    const plot = screen.getByRole("application", { name: "CPU: use the arrow keys to read each moment" });
+    fireEvent.focus(plot);
+    fireEvent.keyDown(plot, { key: "ArrowLeft" });
+    expect(screen.getByRole("status")).toHaveTextContent("3 issues");
+
+    await userEvent.click(dot);
+    expect(screen.getByTestId("address")).toHaveTextContent("/events?at=1");
+    expectNoDeadMarks(container);
+  });
+
+  it("TimeChart_Zoom_KeysAndCtrlWheelAskForANarrowerOrWiderWindow", () => {
+    const onZoom = vi.fn();
+    render(
+      <TimeChart title="CPU" format={String} series={[seriesOf("CPU", [1, 2, 3, 4, 5, 6, 7, 8, 9])]} onZoom={onZoom} />,
+    );
+
+    const plot = screen.getByRole("application", { name: "CPU: use the arrow keys to read each moment" });
+    fireEvent.focus(plot);
+    fireEvent.keyDown(plot, { key: "+" });
+    const narrower = onZoom.mock.calls[0]?.[0] as { from: string; to: string };
+    const span = (window: { from: string; to: string }) => Date.parse(window.to) - Date.parse(window.from);
+    expect(span(narrower)).toBeLessThan(9 * 60_000);
+
+    fireEvent.wheel(plot, { deltaY: 100, ctrlKey: true, clientX: 100 });
+    const wider = onZoom.mock.calls[1]?.[0] as { from: string; to: string };
+    expect(span(wider)).toBeGreaterThan(9 * 60_000);
+
+    // A wheel without Ctrl scrolls the page as ever.
+    fireEvent.wheel(plot, { deltaY: 100 });
+    expect(onZoom).toHaveBeenCalledTimes(2);
+  });
+
+  it("TimeChart_GuideBelow_TintsDownToTheNextLowerLevel", () => {
+    const { container } = render(
+      <TimeChart
+        title="Lines"
+        format={String}
+        series={[seriesOf("lines", [10, 20])]}
+        guides={[
+          { value: 5, label: "warning 5", tone: "warn", zone: "below" },
+          { value: 2, label: "critical 2", tone: "bad", zone: "below" },
+        ]}
+      />,
+    );
+
+    const warn = container.querySelector(".ins-zone.warn");
+    const bad = container.querySelector(".ins-zone.bad");
+    // Warning runs from 5 down to 2, where critical starts and runs down to 0.
+    expect(Number(warn?.getAttribute("y")) + Number(warn?.getAttribute("height"))).toBeCloseTo(
+      Number(bad?.getAttribute("y")),
+      3,
+    );
+    expect(Number(bad?.getAttribute("height"))).toBeGreaterThan(0);
+  });
+
+  it("TimeChart_ChangesCloseTogether_LabelsMoveApartAndStayInside", () => {
+    const at = (minute: number) => new Date(Date.UTC(2026, 10, 26, 10, minute)).toISOString();
+    const { container } = render(
+      <MemoryRouter>
+        <TimeChart
+          title="CPU"
+          format={String}
+          series={[seriesOf("CPU", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10])]}
+          changes={[
+            { at: at(5), label: "critical" },
+            { at: at(5), label: "peak 3.4 s" },
+            { at: at(9), label: "resolved" },
+          ]}
+        />
+      </MemoryRouter>,
+    );
+
+    const places = [...container.querySelectorAll<HTMLElement>(".ins-changes li")].map((one) =>
+      Number.parseFloat(one.style.left),
+    );
+    // Two changes at the same minute: their labels sit side by side, not on top of each other.
+    expect((places[1] as number) - (places[0] as number)).toBeGreaterThan(60);
+    // The last stays inside the chart (600 px in tests) rather than running past its edge.
+    expect(places[2]).toBeLessThanOrEqual(600 - 30);
+  });
+
+  it("TimeChart_GuidesCloseTogether_LabelsSitSideBySide", () => {
+    const { container } = render(
+      <TimeChart
+        title="Errors"
+        format={String}
+        series={[seriesOf("errors", [0.3, 0.5])]}
+        guides={[
+          { value: 0.01, label: "warning 1%", tone: "warn" },
+          { value: 0.05, label: "critical 5%", tone: "bad" },
+        ]}
+      />,
+    );
+
+    const [warning, critical] = [...container.querySelectorAll(".ins-guide-label")];
+    // Too close to stack, so the higher one moves left of the lower one instead of covering it.
+    expect(Number(critical?.getAttribute("x"))).toBeLessThan(Number(warning?.getAttribute("x")) - 50);
+    expect(critical?.getAttribute("y")).toBe(warning?.getAttribute("y"));
   });
 
   it("TimeChart_Guide_DrawsALabelledLineInTheScaleAndSaysIt", () => {

@@ -168,7 +168,23 @@ The open part is in the address, such as `/incidents/<id>/timeline` or
 
 ## The Overview's lines
 
-On the Overview, the alerts of one open incident are one line of **Needs attention**: its title, how many things it
+The Overview opens with the answer (ADR 0081). The **verdict** says in one sentence whether anything needs you, beside
+a ring of every thing watched, one segment each, worst first, each opening its thing. Under it, a line says whether
+you can trust that: how many things are reporting, how fresh the newest data is, and how many agents are up. In
+Advanced, **Since you looked** pins what changed since your last visit, at most the last day: alerts opened and
+resolved, things that went quiet; each pin opens its alert or its thing. A visit counts once you stayed half a minute.
+
+Below it, at most two **cards**, one per incident or alert in none, worst first. Each says its level, its thing, how
+long it has lasted, what it means, and, in Simple, the measure and the level it crossed; in Advanced, the chart of its
+alert's page. Its **Next step** is the first fix step, which opens how to fix it; beside it, who is on it, or
+**Take it** for an Editor, which acknowledges the incident, and the ignore menu. Anything else open is one row,
+**+ 3 more warnings**, which opens All alerts. Then **Everything**, the board of tiles: in Simple the databases,
+applications, and infrastructure, each worst first; in Advanced Veyra's board adds the map and the checks, and
+**Customize** arranges it. Last, **Coming up**: a disk that will be full within two weeks at its pace, a certificate
+that expires within three weeks, each opening its host or check. In Advanced, **Veyra itself** opens the data flow.
+The City look shows the same cards under its skyline.
+
+On a board that has it, the alerts of one open incident are one line of **Needs attention**: its title, how many things it
 holds and its likely cause, and the things, each opening under the incident's strip. The line opens the incident.
 Every other red or amber line and figure opens the thing it is about, never a list: an alert its thing's page,
 **Services** the worst service, **Hosts** the first silent host, **Error rate** the service with the

@@ -183,8 +183,8 @@ export const overviewAssistant: ReadingEntry<OverviewPage> = {
     {
       id: "state",
       icon: "state",
-      title: "Its state",
-      says: "The pill beside the title counts the open alerts by level; none means nothing is open.",
+      title: "The verdict",
+      says: "The ring holds every thing watched, a segment each, worst first. The sentence says whether anything needs you; the line under it whether you can trust that: how many things report and how fresh the data is. In Advanced, Since you looked pins what changed since your last visit.",
     },
     {
       id: "figures",
@@ -195,8 +195,14 @@ export const overviewAssistant: ReadingEntry<OverviewPage> = {
     {
       id: "needs",
       icon: "alert",
-      title: "Needs attention",
-      says: "The open alerts, worst first. Each line opens what it is about, and how to fix it.",
+      title: "What needs you",
+      says: "At most two cards, one per incident, worst first: how long it has lasted, what it means, its figures or its chart, who is on it, and the next step. The rest is one row that opens All alerts.",
+    },
+    {
+      id: "coming",
+      icon: "chart",
+      title: "Coming up",
+      says: "Below everything: a disk full within two weeks at its pace, a certificate expiring within three weeks.",
     },
     {
       id: "activity",
@@ -257,18 +263,16 @@ export const overviewAssistant: ReadingEntry<OverviewPage> = {
 
     return {
       verdict,
-      start: worstAlert && onBoard.has("needs") ? "needs" : undefined,
+      start: worstAlert ? "needs" : undefined,
       parts: {
         state:
           levels.length === 0
-            ? "No critical or warning alert is open, so the title has no pill asking anything of you."
-            : `The pill counts ${levels.join(" and ")}. Needs attention lists them, worst first.`,
+            ? "No critical or warning alert is open: the verdict says all is healthy, unless something stopped reporting."
+            : `The verdict counts the problems behind ${levels.join(" and ")}, an incident's alerts as one.`,
         ...(onBoard.has("figures") ? {} : { figures: notOnBoard("figures", page) }),
-        needs: !onBoard.has("needs")
-          ? notOnBoard("needs", page)
-          : worstAlert
-            ? `First: ${titleOf(worstAlert)}. Its line opens it, with what it means and how to fix it.`
-            : "Nothing is open, so the list is empty.",
+        needs: worstAlert
+          ? `First: ${titleOf(worstAlert)}. Its card says what it means; its next step opens how to fix it.`
+          : "Nothing is open, so there is no card.",
         ...(onBoard.has("activity") ? {} : { activity: notOnBoard("activity", page) }),
       },
       figures,

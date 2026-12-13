@@ -99,7 +99,12 @@ import { channels, emailServer } from "../src/notifications/testChannels";
 import type { ChannelInput, Follow, FollowedThing, MyNotifications, NotificationChannel } from "../src/api/types";
 import { dayOfEventTypes, orderTemplate, orderType } from "../src/logs/testEventTypes";
 import { tenantGroups } from "../src/logs/testGroups";
-import { overview as overviewAnswer, overviewLayout } from "../src/overview/testOverview";
+import {
+  overview as overviewAnswer,
+  overviewLayout,
+  quietHeadline,
+  troubledHeadline,
+} from "../src/overview/testOverview";
 import { cartIssue, pspIssue, pspIssueDetails } from "../src/issues/testIssues";
 import { diskAdvice, indexAdvice, memoryFinding, nPlusOneAdvice } from "../src/advice/testAdvice";
 import type { AdviceRow, AlertLimit, AssistantRelated } from "../src/api/types";
@@ -1064,6 +1069,8 @@ export async function answerApi(
     openOnlyItem?: boolean;
     /** Whether the newest line is a deadlock victim's, which the server explains (ADR 0062). */
     deadlock?: boolean;
+    /** Whether the Overview opens on two problems and three more (ADR 0081); all healthy when left out. */
+    troubled?: boolean;
     as?: "limited" | "hidden" | "settings-viewer";
     /** The builds the server answers, one a read and then the last for good, for the notice of a newer one (VEY-82). */
     builds?: { version: string; build: string }[];
@@ -1277,6 +1284,52 @@ export async function answerApi(
             infrastructure: rowsOf(hostsList, url.searchParams.get("hosts")),
           },
         });
+      case "/api/v1/overview/headline": {
+        // Simple has no timeline and at most two lines coming; Advanced has both (ADR 0081).
+        const headline = options.troubled ? troubledHeadline() : quietHeadline();
+        const advanced = url.searchParams.get("view") === "advanced";
+        // The last look was 15 hours ago; the changes fall along the time since, as a real day would spread them.
+        const now = Date.now();
+        const since = now - 15 * 3_600_000;
+        const spread = [0.08, 0.36, 0.62, 0.9];
+        const spaced = (headline.changes ?? []).map((change, index) => ({
+          ...change,
+          at: new Date(since + (spread[index] ?? 0.5) * (now - since)).toISOString(),
+        }));
+        // And a burst in the last minutes, of servers with long names, as a flapping alert makes one.
+        const burst = options.troubled
+          ? Array.from({ length: 6 }, (_, index) => ({
+              at: new Date(now - (12 - index * 2) * 60_000).toISOString(),
+              kind: index % 2 === 0 ? "opened" : "resolved",
+              level: "warning",
+              thingKind: "database",
+              thing: "microsoft-sql-server-vpower-2",
+              rule: "db-blocking",
+              alertId: `burst-${index}`,
+            }))
+          : [];
+        const changes = [...spaced, ...burst];
+
+        return route.fulfill({
+          json: {
+            ...headline,
+            at: new Date(now).toISOString(),
+            since: new Date(since).toISOString(),
+            trust: { ...headline.trust, newestAt: new Date(Date.now() - 8000).toISOString() },
+            changes: advanced ? changes : null,
+            // The full log has lasted a day and a half, the errors two hours.
+            problems: headline.problems.map((problem, index) => ({
+              ...problem,
+              alert: { ...problem.alert, since: new Date(now - (index === 0 ? 34 : 2) * 3_600_000).toISOString() },
+            })),
+            comingUp: advanced ? headline.comingUp : headline.comingUp.slice(0, 2),
+          },
+        });
+      }
+      case "/api/v1/account/overview-seen":
+        return request.method() === "PUT"
+          ? route.fulfill({ status: 204 })
+          : route.fulfill({ json: { seenAt: options.troubled ? "2026-05-11T18:40:00Z" : null } });
       case "/api/v1/overview/layout":
         // The person's own board as the test saves it (ADR 0046), else the default, else Veyra's.
         if (request.method() === "PUT") {
@@ -1769,6 +1822,7 @@ export async function answerApi(
             search: url.searchParams.get("search") ?? "",
             section: url.searchParams.get("section") ?? "Data",
             view: url.searchParams.get("view") === "advanced" ? "advanced" : "simple",
+            ...(url.searchParams.get("rule") ? { rule: url.searchParams.get("rule") ?? "" } : {}),
           }),
         });
       case "/api/v1/settings/review": {

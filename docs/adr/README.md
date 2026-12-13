@@ -84,6 +84,8 @@ supersedes the old one and update both status lines.
 | [0077](0077-agent-cost.md) | Agents send their own CPU and memory; kept in memory by key and shown on their card | Accepted |
 | [0078](0078-topology-maps-apart-from-the-dependency-map.md) | The dependency map is observed only; topology maps are designed, linked live, grown from it | Accepted |
 | [0079](0079-topology-maps-access-and-city.md) | Topology maps have their own access area; the City draws one; the dependency map is observed only | Accepted |
+| [0080](0080-topology-map-tools.md) | Topology map tools: select, resize, detect, group, arrange, with block sizes and pins | Accepted |
+| [0081](0081-overview-opens-with-the-answer.md) | The Overview opens with the answer: a hero, problem cards, and what is coming | Accepted |
 
 ## Template
 
