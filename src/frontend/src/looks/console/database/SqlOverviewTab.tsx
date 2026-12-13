@@ -223,8 +223,8 @@ export function SqlOverviewTab({ overview, backups, alerts, issues = null }: Sql
                   <Link to={area(counterAreas[counter.name])}>{counterNames[counter.name]}</Link>
                 </dt>
                 <dd>
-                  <b>{counterValue(counter)}</b>
-                  <Change change={counter.change} upIsBad={counterUpIsBad[counter.name]} />
+                  <b className="sq-counter-value">{counterValue(counter)}</b>
+                  <Change change={counter.change} upIsBad={counterUpIsBad[counter.name]} short />
                 </dd>
               </div>
             ))}
@@ -320,6 +320,7 @@ function Waits({ overview, area }: CardProps & { overview: ServerOverview }) {
         <div className="sq-pad">
           <p className="sq-muted sq-small">{timeWords(overview.waits.totalSeconds)} waited in the range</p>
           <RankedBars
+            mono
             title="Top wait types"
             items={types.map((one) => ({
               key: one.type,
@@ -549,7 +550,7 @@ function StoragePanel({ overview, area }: CardProps & { overview: ServerOverview
           items={storage.largest.slice(0, 5).map((one) => ({
             key: one.database,
             label: one.database,
-            detail: `${growthWords(one.growth24hBytes, formatBytes)} in 24 h`,
+            detail: `${growthWords(one.growth24hBytes, formatBytes)} in 24\u00a0h`,
             value: one.bytes,
           }))}
           format={formatBytes}

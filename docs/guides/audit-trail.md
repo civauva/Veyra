@@ -72,8 +72,9 @@ Scopes become attributes when the exporter is set up with `IncludeScopes = true`
 
 ## Reading the audit trail
 
-**Settings → Audit trail**, for Admins and auditors; an auditor's Settings opens on it. It filters by actor, action, target, and application in the
-shared time range; an action ending in `*` matches every action that starts so (`audit.role.*`). A record opens with
+**Settings → Audit trail**, for Admins and auditors; an auditor's Settings opens on it. The chain's badge and **Check
+now** sit beside the title; the filters and the records share one **Records** card. It filters by actor, action,
+target, and service in the shared time range; an action ending in `*` matches every action that starts so (`audit.role.*`). A record opens with
 every attribute, its hash and the previous record's, and its trace. **Export CSV** gives the records of the filter,
 at most 100,000.
 

@@ -8,6 +8,7 @@ import { formatClockTime } from "../metrics/metricFormat";
 import { useIsAdmin } from "../session/useIsAdmin";
 import { HelpTip } from "../ui/HelpTip";
 import { ScreenBar } from "../ui/ScreenBar";
+import { ScreenHead } from "../ui/ScreenHead";
 import { auditAssistant } from "./AuditScreen.assistant";
 import { noFilters, useAuditTrail, type AuditFilters } from "./useAuditTrail";
 import "./audit.css";
@@ -37,6 +38,22 @@ export function AuditScreen() {
 
   useAssistantPage(auditAssistant, trail.check, null);
 
+  // Admins check the chain now; its badge then says what the check found.
+  const admin = useIsAdmin();
+  const [checking, setChecking] = useState(false);
+  const [checkError, setCheckError] = useState<string | null>(null);
+
+  function checkNow() {
+    setChecking(true);
+    setCheckError(null);
+    api
+      .checkAudit()
+      .then(trail.setCheck, (failure: unknown) =>
+        setCheckError(failure instanceof Error ? failure.message : String(failure)),
+      )
+      .finally(() => setChecking(false));
+  }
+
   function apply(event: FormEvent) {
     event.preventDefault();
     setOpened(null);
@@ -46,84 +63,104 @@ export function AuditScreen() {
   return (
     <main className="audit">
       <ScreenBar trail={[{ label: "Audit trail" }]} />
-      <div className="audit-head">
-        <div>
-          <h1>
-            Audit trail
+      <ScreenHead
+        title="Audit trail"
+        beside={
+          <>
+            <ChainBadge check={trail.check} error={checkError} />
             <HelpTip label="The audit trail">
               Records whose event.name starts with audit., which services send about who did what. They are kept apart
               from the logs for a year, never changed or deleted, and only Admins and the people they let read them see
               this screen. Every list, record, and export you open here is recorded in the trail too.
             </HelpTip>
-          </h1>
-          <p className="audit-lead">Who did what, kept a year, unchanged. Reading it is recorded too.</p>
-        </div>
-        <ChainBadge check={trail.check} onCheck={trail.setCheck} now={now} />
-      </div>
+          </>
+        }
+        sentence="Who did what, kept a year, unchanged. Reading it is recorded too."
+        actions={
+          <>
+            {admin && (
+              <button type="button" className="audit-button" onClick={checkNow} disabled={checking}>
+                {checking ? "Checking…" : "Check now"}
+              </button>
+            )}
+            <a className="audit-button" href={api.auditExportUrl(trail.params)} download>
+              Export CSV
+            </a>
+          </>
+        }
+      />
 
-      <form className="audit-filters" onSubmit={apply} aria-label="Filters" data-assistant-part="filters">
-        {fields.map(([key, label, hint]) => (
-          <label key={key}>
-            {label}
-            <input
-              value={draft[key]}
-              placeholder={hint}
-              onChange={(event) => setDraft({ ...draft, [key]: event.target.value })}
-            />
-          </label>
-        ))}
-        <div className="audit-actions">
-          <button type="submit" className="audit-button primary">
-            Apply
-          </button>
-          <a className="audit-button" href={api.auditExportUrl(trail.params)} download>
-            Export CSV
-          </a>
-        </div>
-      </form>
-
-      {trail.error && (
-        <p className="audit-error" role="alert">
-          Could not read the audit trail: {trail.error}
-        </p>
-      )}
-      {trail.records === null ? (
-        <p>Reading the audit trail…</p>
-      ) : trail.records.length === 0 ? (
-        <p className="audit-empty">
-          No audit record matches in this range. Services send them as log records whose event.name starts with audit.;
-          see the guide on the audit trail.
-        </p>
-      ) : (
-        <table className="audit-table" data-assistant-part="records">
-          <thead>
-            <tr>
-              <th scope="col">Time</th>
-              <th scope="col">Actor</th>
-              <th scope="col">Action</th>
-              <th scope="col">Target</th>
-              <th scope="col">Outcome</th>
-              <th scope="col">Service</th>
-            </tr>
-          </thead>
-          <tbody>
-            {trail.records.map((record) => (
-              <RecordRow
-                key={record.sequence}
-                record={record}
-                now={now}
-                opened={opened === record.sequence}
-                onOpen={() => setOpened(opened === record.sequence ? null : record.sequence)}
+      {/* The filters, the records, and older ones in one card, as every list in Veyra (VEY-241). */}
+      <section className="audit-card" aria-labelledby="audit-records">
+        <header>
+          <h2 id="audit-records">Records</h2>
+          {trail.check && (
+            <span className="audit-meta">
+              {trail.check.records.toLocaleString("en")} records · checked {formatClockTime(trail.check.at, now)}
+            </span>
+          )}
+        </header>
+        <form className="audit-filters" onSubmit={apply} aria-label="Filters" data-assistant-part="filters">
+          {fields.map(([key, label, hint]) => (
+            <label key={key}>
+              {label}
+              <input
+                value={draft[key]}
+                placeholder={hint}
+                onChange={(event) => setDraft({ ...draft, [key]: event.target.value })}
               />
-            ))}
-          </tbody>
-        </table>
-      )}
-      {trail.more && (
-        <button type="button" className="audit-button" onClick={trail.loadMore}>
-          Load older records
-        </button>
-      )}
+            </label>
+          ))}
+          <div className="audit-actions">
+            <button type="submit" className="audit-button primary">
+              Apply
+            </button>
+          </div>
+        </form>
+
+        {trail.error && (
+          <p className="audit-error" role="alert">
+            Could not read the audit trail: {trail.error}
+          </p>
+        )}
+        {trail.records === null ? (
+          <p>Reading the audit trail…</p>
+        ) : trail.records.length === 0 ? (
+          <p className="audit-empty">
+            No audit record matches in this range. Services send them as log records whose event.name starts with
+            audit.; see the guide on the audit trail.
+          </p>
+        ) : (
+          <table className="audit-table" data-assistant-part="records">
+            <thead>
+              <tr>
+                <th scope="col">Time</th>
+                <th scope="col">Actor</th>
+                <th scope="col">Action</th>
+                <th scope="col">Target</th>
+                <th scope="col">Outcome</th>
+                <th scope="col">Service</th>
+              </tr>
+            </thead>
+            <tbody>
+              {trail.records.map((record) => (
+                <RecordRow
+                  key={record.sequence}
+                  record={record}
+                  now={now}
+                  opened={opened === record.sequence}
+                  onOpen={() => setOpened(opened === record.sequence ? null : record.sequence)}
+                />
+              ))}
+            </tbody>
+          </table>
+        )}
+        {trail.more && (
+          <button type="button" className="audit-button" onClick={trail.loadMore}>
+            Load older records
+          </button>
+        )}
+      </section>
     </main>
   );
 }
@@ -243,61 +280,33 @@ function RecordDetail({ sequence }: { sequence: number }) {
 }
 
 /**
- * The state of the chain on top of the screen: when it was checked, how many records, and whether it is intact, with
- * Check now for Admins.
+ * Whether the chain holds, as a badge beside the title (VEY-241): intact, broken at a record, or not checked yet, with
+ * how it is checked and the latest hash in its help.
  */
-function ChainBadge({
-  check,
-  onCheck,
-  now,
-}: {
-  check: AuditCheck | null;
-  onCheck: (check: AuditCheck) => void;
-  now: Date;
-}) {
-  const admin = useIsAdmin();
-  const [checking, setChecking] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  function checkNow() {
-    setChecking(true);
-    setError(null);
-    api
-      .checkAudit()
-      .then(onCheck, (failure: unknown) => setError(failure instanceof Error ? failure.message : String(failure)))
-      .finally(() => setChecking(false));
-  }
-
+function ChainBadge({ check, error }: { check: AuditCheck | null; error: string | null }) {
   const state = check === null ? "unchecked" : check.intact ? "intact" : "broken";
 
   return (
     <section className={`audit-chain ${state}`} aria-label="Chain" data-assistant-part="chain">
-      <div>
-        <b>
-          {state === "unchecked"
-            ? "Not checked yet"
-            : state === "intact"
-              ? "Chain intact"
-              : `Chain broken at record ${check?.firstBad ?? "?"}`}
-        </b>
-        <HelpTip label="The chain">
-          Each record carries a SHA-256 hash of the record before it and its own content. Every night Veyra recomputes
-          the chain from its start: a record changed, removed, or inserted afterwards breaks it. Copy the latest hash
-          somewhere else now and then to rule out a rewrite of the whole chain.
-        </HelpTip>
-        {check && (
-          <small>
-            checked {formatClockTime(check.at, now)} · {check.records} records
-            {check.lastSequence !== null && ` · latest ${check.lastSequence} ${check.lastHash?.slice(0, 12)}…`}
-          </small>
+      <b>
+        {state === "unchecked"
+          ? "Not checked yet"
+          : state === "intact"
+            ? "Chain intact"
+            : `Chain broken at record ${check?.firstBad ?? "?"}`}
+      </b>
+      <HelpTip label="The chain">
+        Each record carries a SHA-256 hash of the record before it and its own content. Every night Veyra recomputes the
+        chain from its start: a record changed, removed, or inserted afterwards breaks it. Copy the latest hash
+        somewhere else now and then to rule out a rewrite of the whole chain.
+        {check?.lastSequence !== null && check?.lastSequence !== undefined && (
+          <>
+            {" "}
+            The latest is record {check.lastSequence}, hash {check.lastHash}.
+          </>
         )}
-        {error && <small role="alert">Could not check: {error}</small>}
-      </div>
-      {admin && (
-        <button type="button" className="audit-button" onClick={checkNow} disabled={checking}>
-          {checking ? "Checking…" : "Check now"}
-        </button>
-      )}
+      </HelpTip>
+      {error && <small role="alert">Could not check: {error}</small>}
     </section>
   );
 }

@@ -689,6 +689,10 @@ i.ins-heat-6 {
   list-style: none;
 }
 
+.ins-day-list-week {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
 .ins-day {
   position: relative;
   min-width: 0;
@@ -769,6 +773,11 @@ button.ins-day-mark {
 }
 
 /* ---- Ranked bars: largest first ---- */
+
+/* In a narrow card the bars stack: the name and value on a line, its detail under, the bar under that (VEY-241). */
+.ins-ranked {
+  container-type: inline-size;
+}
 
 .ins-ranked-list {
   display: grid;
@@ -880,6 +889,42 @@ button.ins-ranked-mark:hover,
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   text-align: right;
+  white-space: nowrap;
+}
+
+.ins-ranked-mono .ins-ranked-name b {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+@container (max-width: 440px) {
+  .ins-ranked-mark {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 12px;
+  }
+
+  .ins-ranked-name {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  /* The whole name on its own line, wrapping where it must, never cut. */
+  .ins-ranked-name b {
+    overflow: visible;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .ins-ranked-value {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: start;
+  }
+
+  .ins-ranked-track {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
 }
 
 /* ---- Data table: every column sorts on the server; low priorities go on narrow screens ---- */

@@ -10,6 +10,7 @@ import { useMayEdit } from "../session/useMayEdit";
 import { useOpenOnlyItem } from "../session/useOpenOnlyItem";
 import { carryTime } from "../time/carryTime";
 import { HelpTip } from "../ui/HelpTip";
+import { ScreenHead } from "../ui/ScreenHead";
 import { DataTable, type TableColumn } from "../ui/instruments";
 import { ScreenBar } from "../ui/ScreenBar";
 import { useViewMode } from "../ui/ViewToggle";
@@ -94,22 +95,25 @@ export function UptimeScreen() {
           />
         )}
       </ScreenBar>
-      <header className="up-head" data-assistant-part="state">
-        <div>
-          <h1>Uptime checks</h1>
-          <p className="up-lead">
-            Tests Veyra runs from outside: it calls your web addresses, opens ports, resolves names, and pings hosts,
-            and the Veyra agent on a host watches its Windows services. Each check can name the service or host it
-            watches, whose page then shows it. A check that goes down raises an alert, and its first success resolves
-            it.
-          </p>
-        </div>
-        {mayEdit && (
-          <button type="button" className="button primary" onClick={() => setAdding(true)}>
-            Add a check
-          </button>
-        )}
-      </header>
+      <ScreenHead
+        part="state"
+        title="Uptime checks"
+        beside={
+          <HelpTip label="Uptime checks">
+            Veyra calls your web addresses, opens ports, resolves names, and pings hosts, and the Veyra agent on a host
+            watches its Windows services. Each check can name the service or host it watches, whose page then shows it.
+            A check that goes down raises an alert, and its first success resolves it.
+          </HelpTip>
+        }
+        sentence="Tests Veyra runs from outside, and the agent watches Windows services."
+        actions={
+          mayEdit && (
+            <button type="button" className="button primary" onClick={() => setAdding(true)}>
+              Add a check
+            </button>
+          )
+        }
+      />
 
       <section className="up-figures" aria-label="Figures" data-assistant-part="figures">
         {figures.map(({ state, help }) => (
@@ -130,29 +134,6 @@ export function UptimeScreen() {
         ))}
       </section>
 
-      <div className="up-filters" data-assistant-part="filters">
-        <input
-          type="search"
-          className="up-find"
-          aria-label="Find a check"
-          placeholder="Find a check by name or target"
-          value={choices.text}
-          onChange={(event) => choices.setText(event.target.value)}
-        />
-        <div className="up-seg" role="group" aria-label="State">
-          {stateChoices.map(([value, label]) => (
-            <button
-              key={label}
-              type="button"
-              aria-pressed={choices.state === value}
-              onClick={() => choices.setState(value)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
-
       {error && (
         <p className="up-error" role="alert">
           Could not refresh: {error}
@@ -167,6 +148,28 @@ export function UptimeScreen() {
             how long its target took to answer last. Uptime is the share of the range the check was not down.
           </HelpTip>
         </header>
+        <div className="up-filters" data-assistant-part="filters">
+          <input
+            type="search"
+            className="up-find"
+            aria-label="Find a check"
+            placeholder="Find a check by name or target"
+            value={choices.text}
+            onChange={(event) => choices.setText(event.target.value)}
+          />
+          <div className="up-seg" role="group" aria-label="State">
+            {stateChoices.map(([value, label]) => (
+              <button
+                key={label}
+                type="button"
+                aria-pressed={choices.state === value}
+                onClick={() => choices.setState(value)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
         {list === null ? (
           <p className="up-empty">Reading the checks…</p>
         ) : list.checks.length === 0 ? (

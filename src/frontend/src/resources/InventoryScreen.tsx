@@ -54,13 +54,13 @@ const filters: ResourceFilter[] = [
   {
     name: "health",
     label: "Health",
+    // Four choices side by side; an address that names critical or warning alone is still asked of the server.
+    switch: true,
     options: [
       { value: "", label: "Any" },
       { value: "critical,warning", label: "Needs you" },
-      { value: "critical", label: "Critical" },
-      { value: "warning", label: "Warning" },
-      { value: "ok", label: "Healthy" },
       { value: "silent", label: "Silent" },
+      { value: "ok", label: "Healthy" },
     ],
   },
 ];

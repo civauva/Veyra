@@ -87,7 +87,7 @@ export const tracesAssistant: AssistantEntry<TracesSummary> = {
       id: "filters",
       icon: "filter",
       title: "Filters",
-      says: "What to show, the service, and the order; Advanced adds the duration and attributes. The box opens a pasted trace ID.",
+      says: "In Explore, under the query in its card: what to show, the service, and the order; Advanced adds the duration and attributes. The box opens a pasted trace ID.",
     },
     {
       id: "chart",

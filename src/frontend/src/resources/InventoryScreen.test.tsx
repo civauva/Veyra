@@ -1,4 +1,5 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -121,6 +122,26 @@ describe("InventoryScreen", () => {
       health: "silent",
     });
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Inventory: Hosts");
+  });
+
+  it("InventoryScreen_Health_IsASwitchInTheListsCardAskedOfTheServer", async () => {
+    renderAt("/inventory?health=silent");
+
+    const list = await screen.findByRole("region", { name: "Every thing" });
+    const health = within(list).getByRole("group", { name: "Health" });
+    expect(within(health).getAllByRole("button").map((one) => one.textContent)).toEqual([
+      "Any",
+      "Needs you",
+      "Silent",
+      "Healthy",
+    ]);
+    expect(within(health).getByRole("button", { name: "Silent" })).toHaveAttribute("aria-pressed", "true");
+
+    await userEvent.click(within(health).getByRole("button", { name: "Needs you" }));
+
+    await waitFor(() =>
+      expect(vi.mocked(api.thingList).mock.calls.at(-1)?.[0].filters).toEqual({ health: "critical,warning" }),
+    );
   });
 
   it("InventoryScreen_Simple_AsksForWhatNeedsYouAndSaysHowManyMoreAreFine", async () => {

@@ -35,6 +35,8 @@ export interface ResourceFilter {
   label: string;
   /** The choices, the first being the one when the address names none. */
   options: { value: string; label: string }[];
+  /** Whether its few choices show side by side as a switch instead of a select (VEY-241); false when left out. */
+  switch?: boolean;
 }
 
 /** A column of the list. */
@@ -172,41 +174,6 @@ export function ResourceScreen<TItem>(props: ResourceScreenProps<TItem>) {
         ))}
       </section>
 
-      <div className="rs-filters" data-assistant-part="filters">
-        {props.filters.map((filter) => {
-          const first = filter.options[0]?.value ?? "";
-
-          return (
-            <label key={filter.name} className="rs-chip">
-              <span>{filter.label}:</span>
-              <select
-                value={params.get(filter.name) ?? first}
-                onChange={(event) => choose(filter.name, event.target.value, first)}
-              >
-                {filter.options.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          );
-        })}
-        <input
-          type="search"
-          className="rs-find"
-          aria-label={props.find}
-          placeholder={props.find}
-          defaultValue={params.get("search") ?? ""}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              choose("search", event.currentTarget.value.trim(), "");
-            }
-          }}
-          onBlur={(event) => choose("search", event.currentTarget.value.trim(), "")}
-        />
-      </div>
-
       <section className="rs-panel" aria-labelledby="rs-list-title" data-assistant-part="list">
         <header>
           <h2 id="rs-list-title">{props.listName}</h2>
@@ -215,6 +182,59 @@ export function ResourceScreen<TItem>(props: ResourceScreenProps<TItem>) {
             {props.loading && props.items.length === 0 ? "Loading…" : `${props.total.toLocaleString("en")} in all`}
           </span>
         </header>
+        {/* The filters sit in the list they narrow, under its title (VEY-241). */}
+        <div className="rs-filters" data-assistant-part="filters">
+          {props.filters.map((filter) => {
+            const first = filter.options[0]?.value ?? "";
+            const chosen = params.get(filter.name) ?? first;
+
+            if (filter.switch) {
+              return (
+                <div key={filter.name} className="rs-seg" role="group" aria-label={filter.label}>
+                  {filter.options.map((option) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      aria-pressed={chosen === option.value}
+                      onClick={() => choose(filter.name, option.value, first)}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+              );
+            }
+
+            return (
+              <label key={filter.name} className="rs-chip">
+                <span>{filter.label}:</span>
+                <select
+                  value={chosen}
+                  onChange={(event) => choose(filter.name, event.target.value, first)}
+                >
+                  {filter.options.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            );
+          })}
+          <input
+            type="search"
+            className="rs-find"
+            aria-label={props.find}
+            placeholder={props.find}
+            defaultValue={params.get("search") ?? ""}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                choose("search", event.currentTarget.value.trim(), "");
+              }
+            }}
+            onBlur={(event) => choose("search", event.currentTarget.value.trim(), "")}
+          />
+        </div>
         {props.error && (
           <p className="rs-error" role="alert">
             {props.error}

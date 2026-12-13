@@ -4,7 +4,8 @@ import type { IssueItem } from "../../../api/types";
 import { useAssistantPage } from "../../../assistant";
 import { IssueTrend } from "../../../issues/IssueTrend";
 import { issueTitle, useIssue, useIssueRecords, useMayChangeIssues } from "../../../issues/useIssues";
-import { formatCount, formatTime } from "../../../logs/format";
+import { formatCount } from "../../../logs/format";
+import { formatClockTime } from "../../../metrics/metricFormat";
 import { levelName } from "../../../logs/levelWords";
 import { HelpTip } from "../../../ui/HelpTip";
 import { ScreenBar } from "../../../ui/ScreenBar";
@@ -123,13 +124,13 @@ export function ConsoleIssue() {
         />
         <SqlFigure
           label="First seen"
-          value={formatTime(issue.firstSeen)}
+          value={formatClockTime(issue.firstSeen)}
           detail={issue.firstVersion ? `in ${issue.firstVersion}` : "no release sent"}
           help="When the first error of this issue happened, and in which release (service.version)."
         />
         <SqlFigure
           label="Last seen"
-          value={formatTime(issue.lastSeen)}
+          value={formatClockTime(issue.lastSeen)}
           detail={issue.lastVersion ? `in ${issue.lastVersion}` : "no release sent"}
           help="When its latest error happened, and in which release."
         />
@@ -156,7 +157,7 @@ export function ConsoleIssue() {
               The stack trace of the latest error, with the framework&apos;s frames folded away. A frame of the
               service&apos;s own opens the code around it when its code source is set on Settings.
             </HelpTip>
-            <span className="cn-meta">{formatTime(latest.timestamp)}</span>
+            <span className="cn-meta">{formatClockTime(latest.timestamp)}</span>
           </header>
           <div className="is-body">
             <ConsoleStackTrace text={stack} skip={null} labelledBy="is-stack" />
@@ -190,7 +191,7 @@ export function ConsoleIssue() {
                       <code>{route.route}</code>
                     </td>
                     <td className="num">{formatCount(route.count)}</td>
-                    <td className="wide">{formatTime(route.lastSeen)}</td>
+                    <td className="wide">{formatClockTime(route.lastSeen)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -217,7 +218,7 @@ export function ConsoleIssue() {
           <ul className="is-records">
             {records.map((record) => (
               <li key={record.id}>
-                <span className="mono">{formatTime(record.timestamp)}</span>
+                <span className="mono">{formatClockTime(record.timestamp)}</span>
                 <span className={`cn-level ${record.severity.toLowerCase()}`}>{levelName[record.severity]}</span>
                 <span className="is-record-text">
                   <SensitiveText value={record.body} />
@@ -236,7 +237,7 @@ function StateLine({ issue }: { issue: IssueItem }) {
   if (issue.regressedAt && issue.state === "Open") {
     return (
       <p className="is-state bad">
-        Came back {formatTime(issue.regressedAt)}
+        Came back {formatClockTime(issue.regressedAt)}
         {issue.regressedVersion ? ` in ${issue.regressedVersion}` : ""} after it was resolved
         {issue.resolvedVersion ? ` in ${issue.resolvedVersion}` : ""}.
       </p>
@@ -247,7 +248,7 @@ function StateLine({ issue }: { issue: IssueItem }) {
     return (
       <p className="is-state">
         {issue.state} by {issue.stateChangedBy ?? "someone"}
-        {issue.stateChangedAt ? ` ${formatTime(issue.stateChangedAt)}` : ""}.
+        {issue.stateChangedAt ? ` ${formatClockTime(issue.stateChangedAt)}` : ""}.
       </p>
     );
   }

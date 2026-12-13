@@ -95,7 +95,8 @@ What it watches shows in four places:
 
 - **Uptime checks** lists the checks, down first. The figures count each state; a click narrows the list to it. Each
   row says what the check checks and watches, since when it is as it is, its uptime over the time range, and its last
-  response time.
+  response time. The search and the state switch sit in the list's card, under its title; the screen's `?` explains
+  what Veyra checks.
 - **A check's page** shows its state, uptime, response time, and certificate, and a chart of its response time over
   the range, and links to what it watches. A check that is down says what its last run found and how to fix it. The
   Advanced view adds its outages, its recent runs, and its settings.

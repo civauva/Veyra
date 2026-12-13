@@ -379,7 +379,11 @@ describe("ConsoleExplore", () => {
     expect(params.get("q")).toBe("service:payments AND level:error");
     expect(params.get("range")).toBe("24h");
     expect(within(volume).getByRole("link", { name: /^Fatal 1/ })).toBeVisible();
-    expect(within(volume).getByRole("link", { name: /^Warning 0/ }).closest("li")).toHaveClass("quiet");
+    expect(
+      within(volume)
+        .getByRole("link", { name: /^Warning 0/ })
+        .closest("li"),
+    ).toHaveClass("quiet");
     expect(error.closest("li")).not.toHaveClass("quiet");
   });
 
@@ -398,7 +402,11 @@ describe("ConsoleExplore", () => {
     expect(screen.getByRole("status", { name: "Address" })).toHaveTextContent("list=types");
     expect(screen.queryByRole("region", { name: "Lines" })).not.toBeInTheDocument();
     expect(within(types).getByRole("link", { name: /^Event types/ })).toHaveAttribute("aria-current", "true");
-    expect(within(types).getByRole("link", { name: /^Lines/ }).getAttribute("href")).not.toContain("list=");
+    expect(
+      within(types)
+        .getByRole("link", { name: /^Lines/ })
+        .getAttribute("href"),
+    ).not.toContain("list=");
   });
 
   it("ConsoleExplore_ListSwitchInSimple_IsNotThere", async () => {
@@ -487,6 +495,21 @@ describe("ConsoleExplore", () => {
 
     expectNoDeadMarks(chart.parentElement as HTMLElement);
     expect(container.querySelector("[data-instrument=dot-chart]")).not.toBeNull();
+  });
+
+  it("ConsoleExplore_TracesFilters_SitInTheQueryCard", async () => {
+    renderAt("/explore/traces?q=service%3Apayments");
+
+    const filters = await screen.findByRole("group", { name: "Filters" });
+    expect(screen.getByRole("search", { name: "Query" }).closest(".ex-bar")).toContainElement(filters);
+    expect(within(filters).getByRole("combobox", { name: "Order" })).toBeVisible();
+  });
+
+  it("ConsoleExplore_MetricsFind_SitsInTheQueryCard", async () => {
+    renderAt("/explore/metrics");
+
+    const find = await screen.findByRole("searchbox", { name: "Find a host or service" });
+    expect(screen.getByRole("search", { name: "Query" }).closest(".ex-bar")).toContainElement(find);
   });
 
   it("ConsoleExplore_TracesTab_ReadsTheQueryWorstFirstWithItsSentence", async () => {

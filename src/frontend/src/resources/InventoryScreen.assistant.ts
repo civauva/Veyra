@@ -65,7 +65,7 @@ export const inventoryAssistant: AssistantEntry<InventoryPage> = {
       id: "filters",
       icon: "filter",
       title: "Find and filter",
-      says: "Find a thing by name. Advanced adds the health to list, such as only critical or only silent.",
+      says: "In the list's card, under its title: find a thing by name. Advanced adds the health to list, such as only critical or only silent.",
     },
     {
       id: "list",

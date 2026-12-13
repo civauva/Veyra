@@ -9,35 +9,11 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: min(16px, var(--gap-panel));
+  gap: 14px;
   width: 100%;
   /* Scrolls across the whole width, its scrollbar at the window's edge; the content keeps to 1180 px in the middle. */
-  padding: 24px max(clamp(16px, 4vw, 40px), calc((100% - 1180px) / 2)) 40px;
+  padding: 8px max(clamp(12px, 2.4vw, 20px), calc((100% - 1180px) / 2)) 28px;
   overflow-y: auto;
-}
-
-.notifications-head {
-  display: flex;
-  align-items: flex-end;
-  gap: 16px;
-}
-
-.notifications-head > div {
-  flex: 1;
-}
-
-.notifications-head h1 {
-  margin: 0;
-  font-size: var(--size-heading);
-  font-weight: 600;
-  letter-spacing: -0.02em;
-}
-
-.notifications-head p {
-  max-width: 640px;
-  margin: 4px 0 0;
-  color: var(--muted);
-  line-height: 1.45;
 }
 
 .notifications-error,
@@ -687,15 +663,6 @@
 /* ---- Phone ---- */
 
 @media (max-width: 767px) {
-  .notifications-head {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .notifications-head h1 {
-    font-size: min(26px, var(--size-heading));
-  }
-
   .channel-cards {
     grid-template-columns: minmax(0, 1fr);
   }

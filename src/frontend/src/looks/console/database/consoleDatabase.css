@@ -259,9 +259,11 @@ a.sq-subline:focus-visible {
   padding: 12px 14px;
 }
 
+/* A counter's name and value on one line, its change under the value (VEY-241). */
 .sq-counters > div {
   display: flex;
   justify-content: space-between;
+  align-items: baseline;
   gap: 10px;
 }
 
@@ -282,10 +284,20 @@ a.sq-subline:focus-visible {
 }
 
 .sq-counters dd {
-  display: flex;
-  gap: 10px;
+  display: grid;
+  justify-items: end;
+  gap: 1px;
   margin: 0;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sq-counter-value {
+  font-weight: 650;
+}
+
+.sq-counters .sq-change {
+  font-size: 11.5px;
 }
 
 .sq-io {

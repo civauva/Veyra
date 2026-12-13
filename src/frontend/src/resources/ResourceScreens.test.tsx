@@ -113,6 +113,15 @@ describe("Services", () => {
     );
   });
 
+  it("ServicesScreen_Filters_SitInTheListCardUnderItsTitle", async () => {
+    renderAt("/services", <ServicesScreen />);
+    await screen.findByText("CustomerSync");
+
+    const list = document.querySelector("[data-assistant-part='list']") as HTMLElement;
+    expect(within(list).getByRole("combobox", { name: /Health/ })).toBeVisible();
+    expect(within(list).getByRole("searchbox")).toBeVisible();
+  });
+
   it("ServicesScreen_LoadMore_AddsTheNextPage", async () => {
     vi.mocked(api.resourceServices).mockImplementation((query) =>
       Promise.resolve(

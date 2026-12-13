@@ -8,6 +8,7 @@ import { ReadOnlyNotice } from "../session/ReadOnlyNotice";
 import { useAdminOnly } from "../session/useAdminOnly";
 import { HelpTip } from "../ui/HelpTip";
 import { ScreenBar } from "../ui/ScreenBar";
+import { ScreenHead } from "../ui/ScreenHead";
 import { ChannelCard } from "./ChannelCard";
 import { ChannelEditor } from "./ChannelEditor";
 import { notificationsAssistant } from "./NotificationsScreen.assistant";
@@ -51,20 +52,18 @@ export function NotificationsScreen() {
   return (
     <main className="notifications">
       <ScreenBar trail={[{ label: "Notifications" }]} />
-      <div className="notifications-head" data-assistant-part="head">
-        <div>
-          <h1>Notifications</h1>
-          <p>
-            Where Veyra tells people about alerts: when one opens, gets worse, or clears. Each channel chooses which
-            severities it wants.
-          </p>
-        </div>
-        {mayChange && (
-          <button type="button" className="button primary" onClick={() => setEditing({ channel: null })}>
-            + Add channel
-          </button>
-        )}
-      </div>
+      <ScreenHead
+        part="head"
+        title="Notifications"
+        sentence="Where Veyra tells people about alerts: when one opens, gets worse, or clears. Each channel chooses which severities it wants."
+        actions={
+          mayChange && (
+            <button type="button" className="button primary" onClick={() => setEditing({ channel: null })}>
+              + Add channel
+            </button>
+          )
+        }
+      />
 
       <ReadOnlyNotice />
 

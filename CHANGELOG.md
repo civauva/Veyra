@@ -15,9 +15,19 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
   types, whose templates read as text, fold when long, and show a bar per hour that opens those lines.
 - **Services are called services everywhere**: the Overview tile that lists them is now **Services**, not
   Applications, and the Audit trail names the sender a Service. The tile keeps its place on saved boards.
+- **Filters sit in the card they narrow, and screens share one head** (VEY-241): Explore's trace filters sit under
+  the query, as its log filters do, and its Metrics find box too; the search and switches of Uptime checks, Inventory,
+  Services, Hosts, and Databases sit in their list's card under its title; selects read as pills everywhere. Uptime
+  checks, Notifications, and the Audit trail open with the same head as Explore and Jobs: the name with its badges, one
+  sentence, and the actions at the right; the Audit trail's records and their filters share one card.
+- **Times say the day first** (VEY-241): an issue's first and last seen, its routes and samples, and an alert's Logs
+  around this read as `Today 07:34` or `Nov 9 07:34`, without milliseconds.
 
 ### Fixed
 
+- **No glued or cut words** (VEY-241): an N+1 finding shows its route with its environment on one line and the
+  statement under it; SQL Server's Core counters keep each change under its value; Waits and Storage stack their bars
+  in a narrow card, with whole wait names in mono; the week of backups sits in one row.
 - **The Topology tile fits its map into the tile.** On an Overview tile with a height, the topology map was drawn as
   tall as the Topology page allows and the tile cut off its bottom; it is now fitted into the tile, as the Dependency
   map tile is (VEY-239).

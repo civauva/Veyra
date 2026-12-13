@@ -2,9 +2,9 @@ import { useSearchParams } from "react-router";
 
 import type { AlertContext, AlertDetails, AlertDisk, AlertLatency, ServerError } from "../api/types";
 import { formatRatio } from "../home/homeFormat";
-import { formatClock, formatCount, formatTime } from "../logs/format";
+import { formatClock, formatCount } from "../logs/format";
 import { levelName } from "../logs/levelWords";
-import { formatRate, formatSeconds } from "../metrics/metricFormat";
+import { formatClockTime, formatRate, formatSeconds } from "../metrics/metricFormat";
 import { carryTime } from "../time/carryTime";
 import { SensitiveText } from "../ui/HiddenValue";
 import { isHidden } from "../ui/hidden";
@@ -224,7 +224,7 @@ export function ContextLogTable({ context }: ContextPartProps) {
     <DataTable
       label="Logs around this"
       columns={[
-        { key: "time", title: "Time", sortable: false, cell: (line: Line) => formatTime(line.timestamp) },
+        { key: "time", title: "Time", sortable: false, cell: (line: Line) => formatClockTime(line.timestamp) },
         {
           key: "level",
           title: "Level",

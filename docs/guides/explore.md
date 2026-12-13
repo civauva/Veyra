@@ -112,7 +112,9 @@ tabs keeps the query and the range; each tab's own choices, such as a trace orde
   **Export** downloads every matching line. **Alert on this**, for Editors, opens a new alert rule on the query
   (ADR 0060): it previews the last day in windows and where the rule would have fired, and alerts when a window holds
   more or fewer lines. Veyra counts the rule's lines as they are written, so checking it costs no query.
-- **Traces** says how many requests match and how many failed, then lists them worst first. On the duration chart a
+- **Traces** says how many requests match and how many failed, then lists them worst first. Its filters (what to
+  show, the service, the order, and in Advanced the duration and attributes) sit under the query in its card, as the
+  log filters do; on **Metrics** the box that finds a host or service sits there too. On the duration chart a
   dot is a link to its request, keeping the range, and a box dragged across it keeps the list to that time and band
   of durations (`?box=`), read on the server; the chart and the range stay as they are, and **Use as range** makes
   the box's time the range. Simple lists the five worst, with plain headings; **Every trace** opens Advanced, with the

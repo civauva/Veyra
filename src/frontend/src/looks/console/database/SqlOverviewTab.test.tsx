@@ -103,6 +103,22 @@ describe("SqlOverviewTab", () => {
     expect(within(backups).getAllByRole("link", { name: /^2026-11-\d\d: / })).toHaveLength(7);
   });
 
+  it("SqlOverviewTab_Cards_ReadWithoutGluedOrCutWords", () => {
+    renderNow();
+
+    // Wait types keep their whole names, in mono; the week of backups sits in one row (VEY-241).
+    const waits = screen.getByRole("region", { name: /^Waitss*– Where the time goes/ });
+    expect(waits.querySelector(".ins-ranked")).toHaveClass("ins-ranked-mono");
+    const backups = screen.getByRole("region", { name: /^Backupss*– History/ });
+    expect(backups.querySelector(".ins-day-list")).toHaveClass("ins-day-list-week");
+
+    // A counter's name and value on one line, the change under the value.
+    const counter = document.querySelector(".sq-counters > div") as HTMLElement;
+    const value = counter.querySelector("dd") as HTMLElement;
+    expect(value.querySelector(".sq-counter-value")).not.toBeNull();
+    expect(value.lastElementChild).toHaveClass("sq-change");
+  });
+
   it("SqlOverviewTab_Database_OpensItsDetailsInStorage", () => {
     renderNow();
 

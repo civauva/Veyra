@@ -1422,6 +1422,28 @@ div.metrics-empty b {
   font-weight: 400;
 }
 
+/* A finding's route and environment on one line, the statement it repeats under it (VEY-241). */
+.n-plus-one-what {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.n-plus-one-route {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.n-plus-one-env {
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--chip);
+  color: var(--muted);
+  font-size: 11px;
+}
+
 .n-plus-one-statement {
   color: var(--muted);
   font-size: 12px;

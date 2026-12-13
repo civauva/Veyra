@@ -287,7 +287,7 @@ last.
 | `day` | `LeadOf<GridDay>`: the day's slice. |
 | `label` | A cell's small label; the day of the month, and "Now" for today, when left out. |
 | `art` | A drawing for a cell, such as its weather. |
-| `className` | More classes for the list, to set how many cells a row holds. |
+| `className` | More classes for the list, to set how many cells a row holds. A week or less always sits in one row. |
 | `selected` | The picked day, as `2026-11-10`, whose slice the area below lists; outlined, `aria-current`, and "picked" in its readout. |
 
 `WeatherDays` (`alerts/WeatherDays.tsx`) is a thin wrapper; a day opens the Alerts screen's slice of that day.
@@ -305,6 +305,10 @@ instrument draws them in the order given.
 | `max` | The value of a full bar; the largest value or usual when left out. |
 | `bar` | `LeadOf<RankedItem>`: the dependency, statement, or file. |
 | `shares` | Whether the readout says each bar's share of all of them; true when left out, false for values that are not parts of a whole, as a volume's fullness. |
+| `mono` | Whether the names are code, as SQL Server's wait types, drawn in mono; false when left out. |
+
+In a card narrower than 440 px the bars stack: the name and value on one line, the detail under it, and the bar
+under that; a long name wraps instead of being cut.
 
 ### DataTable
 

@@ -1658,17 +1658,18 @@ button.cn-pill {
   font-style: normal;
 }
 
+/* A select as a soft pill (VEY-241), like Explore's log filters: outlined while open, filled once it narrows. */
 .cn-filter {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   height: 30px;
-  padding: 0 4px 0 10px;
+  padding: 0 6px 0 12px;
   border: 1px solid var(--cn-line-2);
-  border-radius: 7px;
-  background: var(--panel-2);
+  border-radius: 999px;
+  background: transparent;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 12.5px;
 }
 
 .cn-filter select {
@@ -1685,9 +1686,9 @@ button.cn-pill {
   min-width: 0;
   flex: 1 1 200px;
   height: 30px;
-  padding: 0 10px;
+  padding: 0 12px;
   border: 1px solid var(--cn-line-2);
-  border-radius: 7px;
+  border-radius: 999px;
   background: var(--panel-2);
   color: var(--fg);
   font: inherit;

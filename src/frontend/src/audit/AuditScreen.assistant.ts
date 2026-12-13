@@ -45,13 +45,13 @@ export const auditAssistant: AssistantEntry<AuditCheck> = {
       id: "chain",
       icon: "state",
       title: "The chain",
-      says: "Whether the records still match their hashes, from the last nightly check. Admins run Check now.",
+      says: "Beside the title: whether the records still match their hashes, from the last nightly check. Admins run Check now.",
     },
     {
       id: "filters",
       icon: "filter",
       title: "Filters",
-      says: "Actor, action, target, and application, applied on the server. Export CSV gives the records the filters find.",
+      says: "At the top of the Records card: actor, action, target, and service, applied on the server. Export CSV gives the records the filters find.",
     },
     {
       id: "records",

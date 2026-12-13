@@ -43,6 +43,8 @@ export interface RankedBarsProps {
    * for values that add up to nothing, such as how full each volume is.
    */
   shares?: boolean;
+  /** Whether the names are code, as SQL Server's wait types, drawn in mono; false when left out. */
+  mono?: boolean;
 }
 
 /**
@@ -50,7 +52,7 @@ export interface RankedBarsProps {
  * A bar opens what it stands for. The list is one Tab stop: the arrow keys move between the bars, the readout says each
  * one's value, its usual, and what a click opens, Enter opens it, and Escape hides the readout.
  */
-export function RankedBars({ title, items, format, max, bar, shares = true }: RankedBarsProps) {
+export function RankedBars({ title, items, format, max, bar, shares = true, mono = false }: RankedBarsProps) {
   const open = useOpenLead();
   const leads = useMemo(() => items.map((item) => bar(item)), [items, bar]);
   const top = max ?? Math.max(0, ...items.map((item) => Math.max(item.value, item.usual ?? 0)));
@@ -67,7 +69,7 @@ export function RankedBars({ title, items, format, max, bar, shares = true }: Ra
   });
 
   return (
-    <div className="ins-ranked" data-instrument="ranked-bars">
+    <div className={mono ? "ins-ranked ins-ranked-mono" : "ins-ranked"} data-instrument="ranked-bars">
       <div
         className="ins-plot"
         role="group"

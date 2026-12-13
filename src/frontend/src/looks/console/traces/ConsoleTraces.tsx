@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Link, useNavigate, useSearchParams } from "react-router";
 
 import type { TraceItem, TraceService, TracesSummary } from "../../../api/types";
@@ -64,6 +65,8 @@ export interface ConsoleTracesProps {
    * @param failed - Whether the read failed, so the tab stops counting.
    */
   onSummary?(summary: TracesSummary | null, failed: boolean): void;
+  /** Inside Explore, the place in the query's card where the filters go (VEY-241); null or left out to draw them here. */
+  filterSlot?: HTMLElement | null;
 }
 
 /**
@@ -75,7 +78,7 @@ export interface ConsoleTracesProps {
  *
  * @param props - Whether it sits inside Explore, its sentence, and where its count goes.
  */
-export function ConsoleTraces({ embedded = false, sentence, onSummary }: ConsoleTracesProps) {
+export function ConsoleTraces({ embedded = false, sentence, onSummary, filterSlot = null }: ConsoleTracesProps) {
   const [params, setParams] = useSearchParams();
   const filters = filtersFromSearch(params, consoleOrder);
   const { status } = useShell();
@@ -125,6 +128,16 @@ export function ConsoleTraces({ embedded = false, sentence, onSummary }: Console
   useEffect(() => {
     onSummary?.(summary, failed);
   }, [onSummary, summary, failed]);
+
+  const chips = (
+    <Filters
+      filters={filters}
+      services={list.services}
+      advanced={advanced}
+      onChange={apply}
+      onTrace={(traceId) => void navigate(`/traces/${traceId}`)}
+    />
+  );
 
   return (
     <TracesFrame embedded={embedded} mode={mode}>
@@ -215,13 +228,8 @@ export function ConsoleTraces({ embedded = false, sentence, onSummary }: Console
         />
       </section>
 
-      <Filters
-        filters={filters}
-        services={list.services}
-        advanced={advanced}
-        onChange={apply}
-        onTrace={(traceId) => void navigate(`/traces/${traceId}`)}
-      />
+      {/* Inside Explore the filters sit with the query they narrow, in its card (VEY-241). */}
+      {filterSlot && embedded ? createPortal(chips, filterSlot) : chips}
 
       {list.error && (
         <p className="cn-error" role="alert">

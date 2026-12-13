@@ -6,7 +6,8 @@ import { useAssistantPage } from "../../../assistant";
 import { useShell } from "../../../app/shellContext";
 import { IssueTrend } from "../../../issues/IssueTrend";
 import { issueTitle, useIssues } from "../../../issues/useIssues";
-import { formatCount, formatTime } from "../../../logs/format";
+import { formatCount } from "../../../logs/format";
+import { formatClockTime } from "../../../metrics/metricFormat";
 import { HelpTip } from "../../../ui/HelpTip";
 import { ScreenBar } from "../../../ui/ScreenBar";
 import { useViewMode } from "../../../ui/ViewToggle";
@@ -143,8 +144,8 @@ function IssueRow({ issue }: { issue: IssueItem }) {
           lead={{ href: `/issues/${issue.id}`, says: "Click to open the issue" }}
         />
       </td>
-      <td className="wide">{formatTime(issue.lastSeen)}</td>
-      <td className="wide advanced-only">{formatTime(issue.firstSeen)}</td>
+      <td className="wide">{formatClockTime(issue.lastSeen)}</td>
+      <td className="wide advanced-only">{formatClockTime(issue.firstSeen)}</td>
     </tr>
   );
 }

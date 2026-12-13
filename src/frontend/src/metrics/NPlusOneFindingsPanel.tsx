@@ -38,12 +38,15 @@ export function NPlusOneFindingsPanel({ service, findings, error, now = new Date
       title: "Route and statement",
       main: true,
       cell: (finding) => (
+        // The route with its environment on one line, the statement it repeats under it (VEY-241).
         <span className="n-plus-one-what">
-          <code>{routeKey(finding)}</code>
+          <span className="n-plus-one-route">
+            <code>{routeKey(finding)}</code>
+            {finding.environment && <small className="n-plus-one-env">{finding.environment}</small>}
+          </span>
           <SensitiveText value={finding.statement} className="n-plus-one-statement">
             <code className="n-plus-one-statement">{finding.statement}</code>
           </SensitiveText>
-          {finding.environment && <small>{finding.environment}</small>}
         </span>
       ),
     },

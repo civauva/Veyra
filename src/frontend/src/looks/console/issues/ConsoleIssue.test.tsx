@@ -49,3 +49,21 @@ describe("ConsoleIssue", () => {
     expect(params.get("range")).toBe("7d");
   });
 });
+
+describe("ConsoleIssue times", () => {
+  it("ConsoleIssue_FirstAndLastSeen_ReadDayFirstWithoutMilliseconds", async () => {
+    render(
+      <SignedIn session={viewer}>
+        <MemoryRouter initialEntries={["/issues/42"]}>
+          <Routes>
+            <Route path="/issues/:id" element={<ConsoleIssue />} />
+          </Routes>
+        </MemoryRouter>
+      </SignedIn>,
+    );
+
+    // A day and a clock, as "Nov 9 07:34", never "07:34:12.000" (VEY-241).
+    expect((await screen.findAllByText(/^Nov 9 07:34$/))[0]).toBeVisible();
+    expect(screen.queryByText(/\d\d:\d\d:\d\d\.\d{3}/)).toBeNull();
+  });
+});

@@ -81,6 +81,17 @@ describe("UptimeScreen", () => {
     ).toHaveTextContent("1");
   });
 
+  it("UptimeScreen_Filters_SitInTheChecksCardUnderOneSentenceHead", async () => {
+    renderAt("/checks");
+
+    const list = await screen.findByRole("region", { name: "Checks" });
+    expect(within(list).getByRole("searchbox", { name: "Find a check" })).toBeVisible();
+    expect(within(list).getByRole("group", { name: "State" })).toBeVisible();
+    const head = screen.getByRole("heading", { level: 1, name: /Uptime checks/ }).closest("header");
+    expect(head).toHaveClass("screen-head");
+    expect(head?.querySelector("p")?.textContent).toMatch(/^[^.]+\.$/);
+  });
+
   it("UptimeScreen_DownFigure_AsksTheServerForTheDownChecks", async () => {
     const user = userEvent.setup();
     renderAt("/checks");

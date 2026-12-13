@@ -88,7 +88,12 @@ export function DayGrid({ title, days, day, label, art, className, selected = nu
         {...cursor.surface}
         onPointerLeave={() => cursor.setActive(null)}
       >
-        <ol className={className ? `ins-day-list ${className}` : "ins-day-list"}>
+        {/* A week or less sits in one row, so today never falls to a row of its own (VEY-241). */}
+        <ol
+          className={["ins-day-list", days.length <= 7 ? "ins-day-list-week" : "", className ?? ""]
+            .filter(Boolean)
+            .join(" ")}
+        >
           {days.map((one, index) => {
             const words = `${one.date}: ${one.words}`;
 

@@ -83,8 +83,19 @@ describe("AuditScreen", () => {
     expect(within(row).getByText("user marko.p")).toBeInTheDocument();
     expect(screen.getByRole("row", { name: /veyra\.audit\.read/ })).toHaveTextContent("Veyra");
     expect(screen.getByRole("region", { name: "Chain" })).toHaveTextContent("Chain intact");
-    expect(screen.getByRole("region", { name: "Chain" })).toHaveTextContent("41208 records");
+    // The chain is a badge by the title; how many records and when they were checked is the Records card's line.
+    expect(screen.getByRole("region", { name: "Chain" }).closest("h1")).not.toBeNull();
+    expect(screen.getByRole("region", { name: "Records" })).toHaveTextContent(/41,208 records · checked /);
     expect(screen.queryByRole("button", { name: "Check now" })).not.toBeInTheDocument();
+  });
+
+  it("puts the filters and the records in one card under the common head (VEY-241)", async () => {
+    show();
+
+    const records = await screen.findByRole("region", { name: "Records" });
+    expect(within(records).getByRole("form", { name: "Filters" })).toBeVisible();
+    expect(within(records).getByRole("row", { name: /ana\.k/ })).toBeVisible();
+    expect(screen.getByRole("heading", { level: 1, name: /Audit trail/ }).closest("header")).toHaveClass("screen-head");
   });
 
   it("calls the sender a service, as everywhere else in Veyra (ADR 0051)", async () => {

@@ -1,0 +1,40 @@
+/*
+ * The head every screen opens with (VEY-241): the name, one sentence, and the actions at the right, in the sizes of
+ * Console's screens, so a screen of its own reads like Explore and Jobs.
+ */
+
+.screen-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px 16px;
+}
+
+.screen-head-text {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.screen-head h1 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.2px;
+}
+
+.screen-head-text > p {
+  margin: 3px 0 0;
+  color: var(--muted);
+}
+
+.screen-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}

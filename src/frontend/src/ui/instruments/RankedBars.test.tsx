@@ -36,6 +36,16 @@ function draw() {
 }
 
 describe("RankedBars", () => {
+  it("RankedBars_Mono_DrawsTheNamesInMono", () => {
+    const { container } = render(
+      <MemoryRouter>
+        <RankedBars title="Top wait types" items={items} format={String} bar={() => null} mono />
+      </MemoryRouter>,
+    );
+
+    expect(container.querySelector(".ins-ranked")).toHaveClass("ins-ranked-mono");
+  });
+
   it("RankedBars_Items_KeepTheServersOrderAndLeadWhereTheyStandFor", () => {
     const { container } = draw();
 

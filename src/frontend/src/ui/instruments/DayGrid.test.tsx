@@ -40,6 +40,12 @@ describe("DayGrid", () => {
     expectNoDeadMarks(container);
   });
 
+  it("DayGrid_AWeekOrLess_SitsInOneRow", () => {
+    const { container } = draw();
+
+    expect(container.querySelector(".ins-day-list")).toHaveClass("ins-day-list-week");
+  });
+
   it("DayGrid_Selected_MarksThePickedDay", () => {
     render(
       <MemoryRouter>

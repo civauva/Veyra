@@ -228,6 +228,7 @@ function ExploreScreen() {
       ) : signal === "traces" ? (
         <ConsoleTraces
           embedded
+          filterSlot={filterSlot}
           onSummary={tellTraces}
           sentence={(summary, from, to) =>
             summary
@@ -242,7 +243,7 @@ function ExploreScreen() {
           }
         />
       ) : (
-        <ConsoleMetrics embedded scope={metricScope(parse.terms)} />
+        <ConsoleMetrics embedded scope={metricScope(parse.terms)} filterSlot={filterSlot} />
       )}
     </main>
   );

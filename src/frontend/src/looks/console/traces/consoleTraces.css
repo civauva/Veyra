@@ -14,8 +14,8 @@
 }
 
 .cn-filter.on {
-  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
-  background: var(--selected);
+  border-color: transparent;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
 .tr-attribute b {
@@ -58,8 +58,8 @@
 
 .tr-search .cn-find,
 .tr-attribute-form .cn-find {
-  font-family: var(--mono);
-  font-size: 12px;
+  border-radius: 999px;
+  font-size: 12.5px;
 }
 
 /* ---- The chart beside the slowest services ---- */

@@ -61,7 +61,7 @@ export const uptimeAssistant: AssistantEntry<UptimeCheckList> = {
       id: "filters",
       icon: "filter",
       title: "Find and filter",
-      says: "A search by name or target, and the state. The server filters.",
+      says: "In the Checks card, under its title: a search by name or target, and the state. The server filters.",
     },
     {
       id: "list",

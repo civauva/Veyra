@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Link, useLocation, useSearchParams } from "react-router";
 
 import { rulePath } from "../../../alerts/rulePath";
@@ -58,6 +59,8 @@ export interface ConsoleMetricsProps {
   embedded?: boolean;
   /** What Explore's query keeps the metrics to; null outside Explore, or when the query names none. */
   scope?: MetricScope | null;
+  /** Inside Explore, the place in the query's card where the find box goes (VEY-241); null or left out to draw it here. */
+  filterSlot?: HTMLElement | null;
 }
 
 /**
@@ -69,7 +72,7 @@ export interface ConsoleMetricsProps {
  *
  * @param props - Whether it sits inside Explore, and what Explore's query keeps it to.
  */
-export function ConsoleMetrics({ embedded = false, scope = null }: ConsoleMetricsProps) {
+export function ConsoleMetrics({ embedded = false, scope = null, filterSlot = null }: ConsoleMetricsProps) {
   const [params, setParams] = useSearchParams();
   const range = rangeOf(params);
   const explorer = params.get("tab") === "all";
@@ -133,7 +136,7 @@ export function ConsoleMetrics({ embedded = false, scope = null }: ConsoleMetric
       {explorer ? (
         <Explorer range={range} scope={scope} />
       ) : (
-        <Overview range={range} advanced={advanced} scope={scope} />
+        <Overview range={range} advanced={advanced} scope={scope} filterSlot={embedded ? filterSlot : null} />
       )}
     </MetricsFrame>
   );
@@ -163,10 +166,12 @@ interface OverviewProps {
   advanced: boolean;
   /** What Explore's query keeps the metrics to, or null. */
   scope: MetricScope | null;
+  /** Where the find box goes instead of above the tables, as Explore's query card; null to draw it here. */
+  filterSlot: HTMLElement | null;
 }
 
 /** The figures, the search, and a table per kind of block, as the server found and counted them. */
-function Overview({ range, advanced, scope }: OverviewProps) {
+function Overview({ range, advanced, scope, filterSlot }: OverviewProps) {
   const admin = useIsAdmin();
   const [params, setParams] = useSearchParams();
   // A service or host Explore's query names keeps the cards to exactly it, on the server; the find box then shows the
@@ -193,6 +198,21 @@ function Overview({ range, advanced, scope }: OverviewProps) {
     setParams(next, { replace: true });
   }
 
+  const findBox = (
+    <div className="mx-find" data-assistant-part="find">
+      <input
+        type="search"
+        className="cn-find"
+        aria-label="Find a host or service"
+        placeholder="Find a host or service"
+        value={named ?? search}
+        readOnly={named !== null}
+        title={named !== null ? "From the query" : undefined}
+        onChange={(event) => find(event.target.value)}
+      />
+    </div>
+  );
+
   return (
     <>
       {error && (
@@ -201,18 +221,8 @@ function Overview({ range, advanced, scope }: OverviewProps) {
         </p>
       )}
       {data && <OverviewFigures overview={data} advanced={advanced} />}
-      <div className="mx-find" data-assistant-part="find">
-        <input
-          type="search"
-          className="cn-find"
-          aria-label="Find a host or service"
-          placeholder="Find a host or service"
-          value={named ?? search}
-          readOnly={named !== null}
-          title={named !== null ? "From the query" : undefined}
-          onChange={(event) => find(event.target.value)}
-        />
-      </div>
+      {/* Inside Explore the find box sits with the query, in its card, not between the figures and the tables. */}
+      {filterSlot ? createPortal(findBox, filterSlot) : findBox}
       {!data ? (
         !error && <BusyBox message="Reading the metrics…" />
       ) : !data.summary.anySent ? (

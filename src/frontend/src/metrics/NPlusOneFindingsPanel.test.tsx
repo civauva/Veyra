@@ -72,6 +72,19 @@ describe("NPlusOneFindingsPanel", () => {
     expectNoDeadMarks(document.body);
   });
 
+  it("puts the route and its environment on one line and the statement under it (VEY-241)", () => {
+    show({ kept: true, findings: [orders] });
+
+    const what = document.querySelector(".n-plus-one-what") as HTMLElement;
+    const line = what.querySelector(".n-plus-one-route") as HTMLElement;
+    expect(line).toHaveTextContent("GET /orders");
+    expect(line.querySelector(".n-plus-one-env")).toHaveTextContent("production");
+    expect(line).not.toHaveTextContent("SELECT customers");
+    expect(what.querySelector(":scope > .n-plus-one-statement, :scope > * > .n-plus-one-statement")).toHaveTextContent(
+      "SELECT customers",
+    );
+  });
+
   it("says where to turn the findings on when they are not kept", () => {
     show({ kept: false, findings: [] });
 
