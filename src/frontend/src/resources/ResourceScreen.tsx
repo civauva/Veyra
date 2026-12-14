@@ -208,10 +208,7 @@ export function ResourceScreen<TItem>(props: ResourceScreenProps<TItem>) {
             return (
               <label key={filter.name} className="rs-chip">
                 <span>{filter.label}:</span>
-                <select
-                  value={chosen}
-                  onChange={(event) => choose(filter.name, event.target.value, first)}
-                >
+                <select value={chosen} onChange={(event) => choose(filter.name, event.target.value, first)}>
                   {filter.options.map((option) => (
                     <option key={option.value} value={option.value}>
                       {option.label}

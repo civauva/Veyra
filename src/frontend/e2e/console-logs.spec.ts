@@ -46,7 +46,9 @@ test.describe("Console Log explorer (VEY-74)", () => {
     await expect(line).toContainText("System.TimeoutException");
     await expect(line.getByRole("region", { name: "Trace" })).toBeVisible();
     await expect(page.getByRole("region", { name: "Lines" })).toContainText("web-02");
-    await expect(page.getByRole("region", { name: "Log volume" }).getByRole("link", { name: /^Info 2,610/ })).toBeVisible();
+    await expect(
+      page.getByRole("region", { name: "Log volume" }).getByRole("link", { name: /^Info 2,610/ }),
+    ).toBeVisible();
 
     const sideways = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     expect(sideways).toBe(false);

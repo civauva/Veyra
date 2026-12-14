@@ -83,7 +83,6 @@ export function LogFilters({ search, filters, terms, plain = true, run }: LogFil
           shows. The chips show a query whose terms are only joined with AND.
         </p>
       )}
-
     </div>
   );
 }
@@ -529,9 +528,9 @@ export function Volume({ summary, slice, level: levelLead }: VolumeProps) {
         <h2 id="cn-logs-volume">Log volume</h2>
         <HelpTip label="Log volume">
           How many matching records arrived in each step of the top bar&apos;s range, stacked by level: debug, info,
-          warning, error, and fatal on top. The server counts them. Under the chart each level says its total, faint when
-          it has none; choose one to show only its lines. Point at a bar, or Tab to the chart and use the arrows, for its
-          counts. Click a bar, or press Enter, to show only that slice; Back widens it again.
+          warning, error, and fatal on top. The server counts them. Under the chart each level says its total, faint
+          when it has none; choose one to show only its lines. Point at a bar, or Tab to the chart and use the arrows,
+          for its counts. Click a bar, or press Enter, to show only that slice; Back widens it again.
         </HelpTip>
         <span className="cn-meta">
           {summary ? `${formatCount(summary.total)} events · per ${stepWords(summary.bucketSeconds)}` : "Counting…"}

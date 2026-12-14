@@ -253,11 +253,7 @@ export function ZoomCanvas({
   }
 
   // Filling, the stylesheet sets the box's height; otherwise it is the fitted content's, up to the most allowed.
-  const height = fill
-    ? 0
-    : opensAt && Number.isFinite(room.limit)
-      ? room.limit
-      : boxHeight(natural, fit, room.limit);
+  const height = fill ? 0 : opensAt && Number.isFinite(room.limit) ? room.limit : boxHeight(natural, fit, room.limit);
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)) {
       return;

@@ -77,101 +77,103 @@ export function ExploreQueryBar({ query, signal, run, terms, problem, window, fi
     <>
       <div className="ex-bar" data-assistant-part="query">
         <div className="ex-bar-row">
-        <form className="cn-query ex-query" role="search" aria-label="Query" onSubmit={submit}>
-          <QueryInput
-            value={text}
-            onChange={(next) => setDraft({ for: query, text: next })}
-            parsed={parsed}
-            invalid={invalid}
-            scope={{ from: window.from, to: window.to, environment: status.environment }}
-            placeholder={
-              sensitive.logBodies
-                ? 'service:orders AND level>=warning "timed out"'
-                : "service:orders AND level>=warning"
-            }
-            describedBy={
-              [
-                invalid ? "cn-query-problem" : null,
-                draftProblem ? "ex-draft-problem" : null,
-                sensitive.logBodies ? null : "cn-query-off",
-              ]
-                .filter(Boolean)
-                .join(" ") || undefined
-            }
-          />
-          <button type="submit" className="cn-button primary">
-            ▶ Run
-          </button>
-          <HelpTip label="Query">
-            One query for every tab, its terms joined with AND or a space: <code>service:</code>, <code>env:</code>,{" "}
-            <code>host:</code>, <code>trace:</code>
-            {sensitive.requestDetails && (
-              <>
-                , any attribute as <code>key:value</code>
-              </>
-            )}
-            , and words or &quot;quoted phrases&quot;. Logs also read <code>level:</code>, <code>level&gt;=</code>,{" "}
-            <code>span:</code>, and <code>stack:</code>
-            {sensitive.requestDetails && (
-              <>
-                , and more: <code>OR</code>, <code>NOT</code> or <code>-</code>, brackets, <code>Elapsed&gt;2000</code>,{" "}
-                <code>Tenant!=acme</code>, <code>Tenant in [acme, initech]</code>, <code>Tenant:ac*</code>, and{" "}
-                <code>has:Tenant</code>. While you type a property, its names and recent values are offered
-              </>
-            )}
-            ; traces match words in the request&apos;s name; metrics keep to one <code>service:</code>,{" "}
-            <code>host:</code>, or <code>env:</code>. A tab that cannot use a term is greyed and says why. A query that
-            would test too many lines one by one is refused with how to ask instead. The time comes from the top bar.
-          </HelpTip>
-        </form>
-        <div className="cn-head-actions ex-actions">
-          {time?.live && (
-            <span className="cn-live-pill">
-              <span className="cn-dot ok" aria-hidden="true" />
-              Live
-            </span>
-          )}
-          <ViewsMenu
-            views={views.views}
-            current={currentView?.id ?? null}
-            onOpen={(viewQuery) => run(viewQuery)}
-            onDelete={preview ? undefined : (id) => void views.remove(id)}
-          />
-          {!preview && <SaveViewMenu query={query} onSave={views.save} />}
-          {signal === "logs" && (
-            <ConsoleMenu button={<>Export ▾</>} buttonClass="cn-button" menuLabel="Export" menuClass="cn-menu-export">
-              {(close) => (
+          <form className="cn-query ex-query" role="search" aria-label="Query" onSubmit={submit}>
+            <QueryInput
+              value={text}
+              onChange={(next) => setDraft({ for: query, text: next })}
+              parsed={parsed}
+              invalid={invalid}
+              scope={{ from: window.from, to: window.to, environment: status.environment }}
+              placeholder={
+                sensitive.logBodies
+                  ? 'service:orders AND level>=warning "timed out"'
+                  : "service:orders AND level>=warning"
+              }
+              describedBy={
+                [
+                  invalid ? "cn-query-problem" : null,
+                  draftProblem ? "ex-draft-problem" : null,
+                  sensitive.logBodies ? null : "cn-query-off",
+                ]
+                  .filter(Boolean)
+                  .join(" ") || undefined
+              }
+            />
+            <button type="submit" className="cn-button primary">
+              ▶ Run
+            </button>
+            <HelpTip label="Query">
+              One query for every tab, its terms joined with AND or a space: <code>service:</code>, <code>env:</code>,{" "}
+              <code>host:</code>, <code>trace:</code>
+              {sensitive.requestDetails && (
                 <>
-                  <p className="cn-menu-cap">Every matching line · from the server</p>
-                  {(["ndjson", "csv"] as const).map((format) => (
-                    <button
-                      key={format}
-                      type="button"
-                      className="cn-menu-option"
-                      onClick={() => {
-                        exportLogs(filtersFromUrl(params), status.environment, format, mode === "simple");
-                        close();
-                      }}
-                    >
-                      {format === "ndjson" ? "NDJSON, one record a line" : "CSV, for a spreadsheet"}
-                    </button>
-                  ))}
-                  <p className="cn-menu-note">Up to the export limit an Admin sets in Settings.</p>
+                  , any attribute as <code>key:value</code>
                 </>
               )}
-            </ConsoleMenu>
-          )}
-          {signal === "logs" && mayAlert && query.trim() !== "" && !invalid && (
-            // A rule on the query, counted as lines are written (ADR 0060), starts from the query and its environment.
-            <Link
-              className="cn-button"
-              to={newLogRulePath(query, status.environment)}
-              title="Alert when this query matches too many or too few lines"
-            >
-              Alert on this
-            </Link>
-          )}
-        </div>
+              , and words or &quot;quoted phrases&quot;. Logs also read <code>level:</code>, <code>level&gt;=</code>,{" "}
+              <code>span:</code>, and <code>stack:</code>
+              {sensitive.requestDetails && (
+                <>
+                  , and more: <code>OR</code>, <code>NOT</code> or <code>-</code>, brackets,{" "}
+                  <code>Elapsed&gt;2000</code>, <code>Tenant!=acme</code>, <code>Tenant in [acme, initech]</code>,{" "}
+                  <code>Tenant:ac*</code>, and <code>has:Tenant</code>. While you type a property, its names and recent
+                  values are offered
+                </>
+              )}
+              ; traces match words in the request&apos;s name; metrics keep to one <code>service:</code>,{" "}
+              <code>host:</code>, or <code>env:</code>. A tab that cannot use a term is greyed and says why. A query
+              that would test too many lines one by one is refused with how to ask instead. The time comes from the top
+              bar.
+            </HelpTip>
+          </form>
+          <div className="cn-head-actions ex-actions">
+            {time?.live && (
+              <span className="cn-live-pill">
+                <span className="cn-dot ok" aria-hidden="true" />
+                Live
+              </span>
+            )}
+            <ViewsMenu
+              views={views.views}
+              current={currentView?.id ?? null}
+              onOpen={(viewQuery) => run(viewQuery)}
+              onDelete={preview ? undefined : (id) => void views.remove(id)}
+            />
+            {!preview && <SaveViewMenu query={query} onSave={views.save} />}
+            {signal === "logs" && (
+              <ConsoleMenu button={<>Export ▾</>} buttonClass="cn-button" menuLabel="Export" menuClass="cn-menu-export">
+                {(close) => (
+                  <>
+                    <p className="cn-menu-cap">Every matching line · from the server</p>
+                    {(["ndjson", "csv"] as const).map((format) => (
+                      <button
+                        key={format}
+                        type="button"
+                        className="cn-menu-option"
+                        onClick={() => {
+                          exportLogs(filtersFromUrl(params), status.environment, format, mode === "simple");
+                          close();
+                        }}
+                      >
+                        {format === "ndjson" ? "NDJSON, one record a line" : "CSV, for a spreadsheet"}
+                      </button>
+                    ))}
+                    <p className="cn-menu-note">Up to the export limit an Admin sets in Settings.</p>
+                  </>
+                )}
+              </ConsoleMenu>
+            )}
+            {signal === "logs" && mayAlert && query.trim() !== "" && !invalid && (
+              // A rule on the query, counted as lines are written (ADR 0060), starts from the query and its environment.
+              <Link
+                className="cn-button"
+                to={newLogRulePath(query, status.environment)}
+                title="Alert when this query matches too many or too few lines"
+              >
+                Alert on this
+              </Link>
+            )}
+          </div>
         </div>
         <div className="ex-filters" ref={filtersRef} />
       </div>

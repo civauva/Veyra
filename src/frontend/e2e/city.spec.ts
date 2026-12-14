@@ -33,7 +33,8 @@ test.describe("City frame (VEY-153, ADR 0053)", () => {
 
     await expect(page).toHaveURL(/\/databases\?range=24h$/);
     await expect(main.locator(".ct-group.on")).toHaveText("Inventory");
-    expect(await overflows(page)).toBe(false);
+    // Once the screen has settled: while its data arrives the layout may briefly be wider (VEY-243).
+    await expect.poll(() => overflows(page)).toBe(false);
 
     await main.getByRole("button", { name: "Explore" }).click();
     await page.screenshot({ path: testInfo.outputPath("city-frame-menu.png"), animations: "disabled" });

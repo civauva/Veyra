@@ -63,7 +63,8 @@ for (const scheme of ["light", "dark"] as const) {
       await page.goto(path);
       await page.locator("main").first().waitFor();
       await page.waitForLoadState("networkidle");
-      expect(await scrollsSideways(page)).toBe(false);
+      // Once the screen has settled: on a busy machine the layout may still move after the network is idle (VEY-243).
+      await expect.poll(() => scrollsSideways(page)).toBe(false);
 
       const buttons = page.getByRole("button", { name: /^What .* means$/ });
       // Screens draw their tiles once their data has loaded.

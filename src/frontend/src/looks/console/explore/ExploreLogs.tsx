@@ -115,7 +115,10 @@ export function ExploreLogs({ terms, plain, stage = null, run, onCount, filterSl
     next.set("q", existing ? replaceTerm(filters.query, existing, term) : addTerm(filters.query, term));
     next.delete("around");
 
-    return { href: `${pathname}?${next.toString()}`, says: `Click to show only ${levelName[severity].toLowerCase()} lines` };
+    return {
+      href: `${pathname}?${next.toString()}`,
+      says: `Click to show only ${levelName[severity].toLowerCase()} lines`,
+    };
   };
 
   // Advanced switches one card between the lines and the templates they were written from (ADR 0060 section 6).
@@ -217,7 +220,6 @@ export function ExploreLogs({ terms, plain, stage = null, run, onCount, filterSl
           onTrace={toTrace}
         />
       )}
-
     </section>
   );
 }

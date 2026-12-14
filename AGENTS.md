@@ -181,12 +181,16 @@ folders without updating this map.
 To be kept current as the solution grows. Run from the repository root.
 
 ```
+bash scripts/check.sh --e2e
 dotnet build src/Veyra.sln
 dotnet test  src/Veyra.sln
 dotnet format src/Veyra.sln --verify-no-changes
-cd src/frontend && npm ci && npm run lint && npm test && npm run build && npm run test:e2e
+cd src/frontend && npm ci && npm run lint && npm run format:check && npm test && npm run build && npm run test:e2e
 docker compose -f deploy/docker-compose.yml up
 ```
+
+`scripts/check.sh` runs CI's Backend and Frontend jobs here, formatting first; `--e2e` adds the end-to-end tests.
+Nothing is pushed until it passes: a push that CI fails is not done.
 
 ## 7. Decisions and documentation
 

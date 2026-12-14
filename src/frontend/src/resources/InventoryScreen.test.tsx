@@ -129,12 +129,11 @@ describe("InventoryScreen", () => {
 
     const list = await screen.findByRole("region", { name: "Every thing" });
     const health = within(list).getByRole("group", { name: "Health" });
-    expect(within(health).getAllByRole("button").map((one) => one.textContent)).toEqual([
-      "Any",
-      "Needs you",
-      "Silent",
-      "Healthy",
-    ]);
+    expect(
+      within(health)
+        .getAllByRole("button")
+        .map((one) => one.textContent),
+    ).toEqual(["Any", "Needs you", "Silent", "Healthy"]);
     expect(within(health).getByRole("button", { name: "Silent" })).toHaveAttribute("aria-pressed", "true");
 
     await userEvent.click(within(health).getByRole("button", { name: "Needs you" }));
