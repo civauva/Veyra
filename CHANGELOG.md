@@ -8,6 +8,12 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+### Fixed
+
+- **The lists open again in Simple**: Services, Databases, Hosts, and Containers crashed with a page error when
+  something needed you; the Assistant took each fresh copy of a list's reading as a change and drew the page
+  without end.
+
 ## [0.6.15] - 2026-12-15
 
 Old AI agent calls are cleaned up again.

@@ -157,10 +157,47 @@ export function useAssistantPage<D>(own: AssistantEntry<D> | null, data: D | nul
   useEffect(() => {
     const page = state.page;
 
-    if (entry && page?.entry === entry && page.thing === thing && page.data !== data) {
+    if (entry && page?.entry === entry && page.thing === thing && !sameData(page.data, data)) {
       set({ page: { ...page, data } });
     }
   }, [entry, data, thing]);
+}
+
+/**
+ * Whether a screen's data is what the page holds already. A screen may build its data anew on every draw, and the
+ * Assistant draws the shell, and so the screen, again on every change: taking an equal object as new data would set it
+ * again without end (VEY-260). Plain objects and arrays are compared by their contents; anything else by identity.
+ */
+function sameData(held: unknown, data: unknown): boolean {
+  if (Object.is(held, data)) {
+    return true;
+  }
+
+  if (Array.isArray(held) && Array.isArray(data)) {
+    return held.length === data.length && held.every((value, index) => sameData(value, data[index]));
+  }
+
+  if (!isPlain(held) || !isPlain(data)) {
+    return false;
+  }
+
+  const keys = Object.keys(held);
+
+  return (
+    keys.length === Object.keys(data).length &&
+    keys.every((key) => Object.prototype.hasOwnProperty.call(data, key) && sameData(held[key], data[key]))
+  );
+}
+
+/** Whether a value is a plain object, as a screen's reading is, rather than a class instance or a date. */
+function isPlain(value: unknown): value is Record<string, unknown> {
+  if (value === null || typeof value !== "object") {
+    return false;
+  }
+
+  const prototype: unknown = Object.getPrototypeOf(value);
+
+  return prototype === Object.prototype || prototype === null;
 }
 
 /** Resets the state, for tests. */

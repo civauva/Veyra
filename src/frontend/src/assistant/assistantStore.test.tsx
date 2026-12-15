@@ -58,6 +58,22 @@ describe("useAssistantPage", () => {
     expect(result.current.tip).toBe("state");
   });
 
+  it("takes data equal to what it holds as the same, so a screen that builds it anew on every draw does not loop", () => {
+    // As the Services list in Simple: the screen reads the shell, which the Assistant draws again on every change, and
+    // builds its reading anew each time. Taking an equal reading as new would draw it again, without end (VEY-260).
+    const { result } = renderHook(() => {
+      useAssistantPage(
+        entry as unknown as AssistantEntry<{ total: number; fine: number }>,
+        { total: 3, fine: 2 },
+        null,
+      );
+
+      return useAssistant();
+    });
+
+    expect(result.current.page?.data).toEqual({ total: 3, fine: 2 });
+  });
+
   it("forgets the limits and the walk when the page turns to another thing", () => {
     const { result, rerender } = renderPage({ data: 1, thing: "database::a" });
 
