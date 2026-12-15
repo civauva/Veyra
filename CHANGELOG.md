@@ -8,6 +8,10 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+## [0.6.15] - 2026-12-15
+
+Old AI agent calls are cleaned up again.
+
 ### Fixed
 
 - **AI agent calls are cleaned up**: answers older than 7 days and calls older than 90 are removed every day, as
