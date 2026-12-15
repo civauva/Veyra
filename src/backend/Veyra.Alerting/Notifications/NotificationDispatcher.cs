@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Veyra.Alerting.Incidents;
 using Veyra.Alerting.Routing;
+using Veyra.Core.Things;
 
 namespace Veyra.Alerting.Notifications;
 
@@ -22,6 +23,10 @@ namespace Veyra.Alerting.Notifications;
 /// Who each channel is for as it is now (ADR 0065), read when a message goes; <see langword="null"/> where every
 /// channel is for everyone, as in tests of sending alone.
 /// </param>
+/// <param name="thingNames">
+/// The display names (ADR 0072), read once a run, which the words of messages use; <see langword="null"/> where there
+/// are none, as in tests of sending alone.
+/// </param>
 internal sealed partial class NotificationDispatcher(
     DeliveryStore deliveries,
     ChannelSender sender,
@@ -29,7 +34,8 @@ internal sealed partial class NotificationDispatcher(
     TimeProvider clock,
     ILogger<NotificationDispatcher> logger,
     IncidentSweep? sweep = null,
-    ChannelRouting? routing = null)
+    ChannelRouting? routing = null,
+    IThingNames? thingNames = null)
 {
     /// <summary>
     /// The waits between tries. After the last one fails, the message has failed for good: six tries over about
@@ -65,6 +71,7 @@ internal sealed partial class NotificationDispatcher(
         var batch = settings.Notifications.BatchSize;
         var lease = (settings.Notifications.SendTimeout * (batch + 1)) + TimeSpan.FromMinutes(1);
         var due = await deliveries.ClaimDueAsync(now, batch, now + lease, cancellationToken);
+        var names = due.Count == 0 ? ThingNames.None : await ReadNamesAsync(cancellationToken);
 
         foreach (var delivery in due)
         {
@@ -87,7 +94,7 @@ internal sealed partial class NotificationDispatcher(
 
             if (sending.Notice is { } notice)
             {
-                await DispatchIncidentAsync(sending, notice, route, settings.PublicBaseUri(), cancellationToken);
+                await DispatchIncidentAsync(sending, notice, route, settings.PublicBaseUri(), names, cancellationToken);
 
                 continue;
             }
@@ -113,7 +120,8 @@ internal sealed partial class NotificationDispatcher(
                         delivery.IncidentId is { } incident && delivery.IncidentNumber is { } number
                             ? (incident, number)
                             : null,
-                        delivery.FirstNotice),
+                        delivery.FirstNotice,
+                        names),
                     cancellationToken)
                 : SendResult.Failed("The channel was switched off before the message went out.");
 
@@ -130,6 +138,7 @@ internal sealed partial class NotificationDispatcher(
         IncidentNotice notice,
         ChannelRoute? route,
         Uri? publicUrl,
+        ThingNames names,
         CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
@@ -167,11 +176,33 @@ internal sealed partial class NotificationDispatcher(
                     delivery.Channel.Id,
                     delivery.Id,
                     publicUrl,
-                    now),
+                    now,
+                    names),
                 cancellationToken)
             : SendResult.Failed("The channel was switched off before the message went out.");
 
         await SettleAsync(delivery, result, delivery.Channel.Enabled, cancellationToken);
+    }
+
+    // The display names for this run's words. A failed read costs only the names: the messages go out with the names in
+    // telemetry rather than late.
+    private async Task<ThingNames> ReadNamesAsync(CancellationToken cancellationToken)
+    {
+        if (thingNames is null)
+        {
+            return ThingNames.None;
+        }
+
+        try
+        {
+            return await thingNames.ReadAsync(cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            LogNamesUnread(exception);
+
+            return ThingNames.None;
+        }
     }
 
     private async Task SettleAsync(
@@ -211,6 +242,11 @@ internal sealed partial class NotificationDispatcher(
             LogGaveUp(delivery.Channel.Name, subject, delivery.Attempt, error);
         }
     }
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Display names could not be read; this run of notifications uses the names in telemetry")]
+    private partial void LogNamesUnread(Exception exception);
 
     [LoggerMessage(
         Level = LogLevel.Information,

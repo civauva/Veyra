@@ -86,6 +86,32 @@ export function forgetDisplayNames(): void {
 }
 
 /**
+ * Puts a list in place without reading it, as if the server had answered: for tests of the words that name things.
+ *
+ * @param list - The display names.
+ */
+export function seedDisplayNames(list: readonly DisplayName[]): void {
+  publish({
+    owner: null,
+    names: new Map(list.map((one) => [keyOf(one.kind, one.name), one.displayName])),
+    error: null,
+  });
+}
+
+/**
+ * A thing's display name as last read, for the words that name things outside a component: alert titles, what an
+ * alert means, a server's or a container's name (VEY-256). The app re-renders when the list arrives or changes, so
+ * these words follow it.
+ *
+ * @param kind - The thing's kind.
+ * @param name - Its name in telemetry; a container's is its host and its name, `web-01/shop-api`.
+ * @returns The display name, or null when it has none.
+ */
+export function displayNameOf(kind: DisplayNameKind, name: string): string | null {
+  return state.names.get(keyOf(kind, name)) ?? null;
+}
+
+/**
  * Whether a thing's kind takes a display name: an uptime check has a name of its own, and a job none to label.
  *
  * @param kind - The kind, as a thing id names it.

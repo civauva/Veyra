@@ -32,6 +32,7 @@ using Veyra.Core.Maintenance;
 using Veyra.Core.Schema;
 using Veyra.Core.Security;
 using Veyra.Core.Settings;
+using Veyra.Core.Things;
 using Veyra.Core.Uptime;
 
 namespace Veyra.Alerting;
@@ -194,7 +195,8 @@ public static class AlertingServiceCollectionExtensions
             provider.GetRequiredService<TimeProvider>(),
             provider.GetRequiredService<ILogger<NotificationDispatcher>>(),
             provider.GetRequiredService<IncidentSweep>(),
-            provider.GetRequiredService<ChannelRouting>()));
+            provider.GetRequiredService<ChannelRouting>(),
+            provider.GetService<IThingNames>()));
         services.AddHostedService<NotificationDispatch>();
 
         services.AddSingleton<DigestStore>();

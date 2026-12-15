@@ -11,6 +11,7 @@ import {
   catalogValue,
   isCatalogRule,
 } from "./ruleCatalog";
+import { displayNameOf, takesDisplayName } from "../things/useDisplayNames";
 import {
   comparisonWords,
   findLogRule,
@@ -59,12 +60,18 @@ export const ruleOrder: AlertRule[] = [
 ];
 
 /**
- * A database server the way people say it.
+ * A database server the way people say it: its display name when it has one (ADR 0072).
  *
  * @param block - The server's block name, its engine and server, such as `microsoft.sql_server sql-prod-01`.
  * @returns For example `SQL Server sql-prod-01`.
  */
 export function serverName(block: string): string {
+  const shown = displayNameOf("database", block);
+
+  if (shown !== null) {
+    return shown;
+  }
+
   const [engine = "", ...server] = block.split(" ");
 
   return [engineName(engine), ...server].join(" ");
@@ -89,7 +96,27 @@ export function databasePath(block: string): string {
  * @returns For example `Container shop-api on web-01`.
  */
 export function containerName(subject: Subject): string {
-  return subject.part ? `Container ${subject.name} on ${subject.part}` : `Container ${subject.name}`;
+  const shown = subject.part ? displayNameOf("container", `${subject.part}/${subject.name}`) : null;
+  const where = subject.part ? ` on ${spokenName("host", subject.part)}` : "";
+
+  return shown !== null ? `${shown}${where}` : `Container ${subject.name}${where}`;
+}
+
+/**
+ * A service's or a host's name the way people say it: its display name when it has one (ADR 0072), else its name in
+ * telemetry. Only for words: paths, links, and commands keep the name in telemetry.
+ *
+ * @param kind - What the name names.
+ * @param name - The name in telemetry.
+ * @param host - For a container, the host it runs on, which its display name is filed under with it.
+ * @returns For example `Checkout` for `checkout-web`.
+ */
+export function spokenName(kind: string, name: string, host?: string | null): string {
+  if (kind === "container") {
+    return (host ? displayNameOf("container", `${host}/${name}`) : null) ?? name;
+  }
+
+  return (takesDisplayName(kind) ? displayNameOf(kind, name) : null) ?? name;
 }
 
 /**
@@ -303,7 +330,7 @@ export function formatMeasure(rule: AlertRule, value: number): string {
  * @returns For example `payments-gateway`, `web-01 · /var/log`, or `SQL Server sql-prod-01 · shop`.
  */
 export function subjectLabel(subject: Subject): string {
-  const name = subject.kind === "database" ? serverName(subject.name) : subject.name;
+  const name = subject.kind === "database" ? serverName(subject.name) : spokenName(subject.kind, subject.name);
 
   return subject.part ? `${name} · ${subject.part}` : name;
 }
@@ -324,16 +351,18 @@ function count(value: number, noun: string): string {
  * @param resolved - Whether the alert resolved.
  * @returns For example `Disk / on web-01 is full in 9 days` or `checkout-web answered slowly: p95 3.4 s`.
  */
-export function alertTitle(rule: AlertRule, subject: Subject, value: number, resolved: boolean): string {
+export function alertTitle(rule: AlertRule, named: Subject, value: number, resolved: boolean): string {
+  // A container is named by containerName, with its host; everything else by its display name, if it has one.
+  const subject = named.kind === "container" ? named : { ...named, name: spokenName(named.kind, named.name) };
   const disk = `Disk ${subject.part ?? ""} on ${subject.name}`;
-  const server = serverName(subject.name);
+  const server = serverName(named.name);
 
   if (isLogRule(rule)) {
     return logRuleTitle(rule, value, resolved);
   }
 
   if (isCatalogRule(rule)) {
-    return catalogTitle(rule, subject, server, value, resolved);
+    return catalogTitle(rule, named, server, value, resolved);
   }
 
   switch (rule) {
@@ -346,9 +375,9 @@ export function alertTitle(rule: AlertRule, subject: Subject, value: number, res
     case "error-rate":
       return `${subject.name} ${resolved ? "logged" : "logs"} ${formatRatio(value)} errors`;
     case "container-restarts":
-      return `${containerName(subject)} restarted ${count(value, "time")} in 15 minutes`;
+      return `${containerName(named)} restarted ${count(value, "time")} in 15 minutes`;
     case "container-memory":
-      return `${containerName(subject)} ${resolved ? "used" : "uses"} ${formatDiskShare(value)} of its memory limit`;
+      return `${containerName(named)} ${resolved ? "used" : "uses"} ${formatDiskShare(value)} of its memory limit`;
     case "db-blocking":
       return `${server}: ${count(value, "session")} ${resolved ? "were" : "are"} blocked`;
     case "db-deadlocks":

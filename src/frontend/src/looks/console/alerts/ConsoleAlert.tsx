@@ -37,7 +37,7 @@ import { headlineParts } from "../../../alerts/headlineParts";
 import { isFlagRule } from "../../../alerts/ruleCatalog";
 import { ruleGuidance } from "../../../alerts/ruleGuidance";
 import { rulePath, ruleSettingsPath } from "../../../alerts/rulePath";
-import { formatMeasure, formatThreshold, ruleName, subjectLabel } from "../../../alerts/ruleWords";
+import { formatMeasure, formatThreshold, ruleName, spokenName, subjectLabel } from "../../../alerts/ruleWords";
 import { useAlertContext } from "../../../alerts/useAlertContext";
 import { useAlertDetails } from "../../../alerts/useAlertDetails";
 import "../../../alerts/alert.css";
@@ -282,7 +282,7 @@ function Chart({ alert }: { alert: AlertDetails }) {
     return (
       <section className="cn-card" aria-labelledby="al-chart" data-assistant-part="chart">
         <header>
-          <h2 id="al-chart">Request duration · {alert.block.name}</h2>
+          <h2 id="al-chart">Request duration · {spokenName(alert.block.kind, alert.block.name)}</h2>
           <HelpTip label="Request duration">
             How long the service took to answer HTTP requests, the median and the 95th percentile, with its requests
             below, from 30 minutes before the alert opened to 10 minutes after it resolved, or to now. The rule judges

@@ -1,7 +1,7 @@
 import type { AlertDetails, FixStep } from "../api/types";
 import { isLogRule, logRuleGuidance } from "./logRules";
 import { catalogGuidance, isCatalogRule } from "./ruleCatalog";
-import { containerName, serverName } from "./ruleWords";
+import { containerName, serverName, spokenName } from "./ruleWords";
 
 /*
  * What an alert means and how to resolve it (VEY-60), for its details. Catalog rules bring theirs from the API, with
@@ -41,6 +41,8 @@ export function ruleGuidance(alert: GuidedAlert): Guidance | null {
   }
 
   const name = block.name;
+  // Words name it as people do (ADR 0072); commands and scripts keep the name in telemetry.
+  const who = spokenName(block.kind, name);
   const part = block.part ?? "";
   const server = serverName(name);
   const postgres = name.startsWith("postgresql ");
@@ -49,7 +51,7 @@ export function ruleGuidance(alert: GuidedAlert): Guidance | null {
     case "error-rate":
       return {
         meaning:
-          `${name} logs a large share of errors among its log records. Something in it, or something it depends ` +
+          `${who} logs a large share of errors among its log records. Something in it, or something it depends ` +
           "on, is failing for its users.",
         steps: [
           step(
@@ -68,7 +70,7 @@ export function ruleGuidance(alert: GuidedAlert): Guidance | null {
     case "latency-p95":
       return {
         meaning:
-          `One in twenty of ${name}'s requests takes longer than the threshold. Users find the application slow, and ` +
+          `One in twenty of ${who}'s requests takes longer than the threshold. Users find the application slow, and ` +
           "slow requests can pile up until it times out.",
         steps: [
           step(
@@ -84,14 +86,14 @@ export function ruleGuidance(alert: GuidedAlert): Guidance | null {
     case "disk-space":
       return {
         meaning:
-          `Disk ${part} on ${name} is nearly full. When it is full, programs cannot write: databases stop, logs are ` +
+          `Disk ${part} on ${who} is nearly full. When it is full, programs cannot write: databases stop, logs are ` +
           "lost, and services can crash.",
         steps: diskSteps(part),
       };
     case "disk-filling":
       return {
         meaning:
-          `At the pace of its last day, disk ${part} on ${name} is full within the threshold. Nothing has failed ` +
+          `At the pace of its last day, disk ${part} on ${who} is full within the threshold. Nothing has failed ` +
           "yet; this is the time to act.",
         steps: [
           step(
@@ -126,7 +128,10 @@ export function ruleGuidance(alert: GuidedAlert): Guidance | null {
           `${containerName(block)} uses most of its memory limit. At the limit the kernel kills it, and it ` +
           "restarts.",
         steps: [
-          step(`See its memory now, on ${part || "its host"}.`, `docker stats --no-stream ${name}`),
+          step(
+            `See its memory now, on ${part ? spokenName("host", part) : "its host"}.`,
+            `docker stats --no-stream ${name}`,
+          ),
           step(
             "If its memory grows and never falls, it leaks: restart it to buy time and report it to its owners. If " +
               "it needs the memory, raise its limit (mem_limit in its compose file).",
@@ -243,7 +248,7 @@ export function ruleGuidance(alert: GuidedAlert): Guidance | null {
     case "n-plus-one":
       return {
         meaning:
-          `${name} runs the same database statement many times in one request: ${part}. It is the N+1 pattern, ` +
+          `${who} runs the same database statement many times in one request: ${part}. It is the N+1 pattern, ` +
           "usually a lazy load inside a loop, and each extra round trip makes the route slower as the data grows.",
         steps: [
           step("Open the service's traces of this route: the trace screen names the repeats and marks them."),
@@ -257,7 +262,7 @@ export function ruleGuidance(alert: GuidedAlert): Guidance | null {
     case "new-issue":
       return {
         meaning:
-          `${name} logs an error that Veyra had not seen before in the last day, or one that came back after someone ` +
+          `${who} logs an error that Veyra had not seen before in the last day, or one that came back after someone ` +
           "resolved it: issue " +
           part +
           ". A new release often brings both.",
@@ -341,7 +346,7 @@ export function ruleGuidance(alert: GuidedAlert): Guidance | null {
 
       return {
         meaning:
-          `The Veyra agent on ${name} runs an older release than this Veyra installs and tests. It keeps reading, ` +
+          `The Veyra agent on ${who} runs an older release than this Veyra installs and tests. It keeps reading, ` +
           "but without what later releases fixed or added, and settings made here may need a newer agent.",
         steps: [
           step(
@@ -362,7 +367,7 @@ export function ruleGuidance(alert: GuidedAlert): Guidance | null {
     case "agent-loss":
       return {
         meaning:
-          `The Veyra agent on ${name} turned away or dropped some of what it read in the last 10 minutes. What it lost ` +
+          `The Veyra agent on ${who} turned away or dropped some of what it read in the last 10 minutes. What it lost ` +
           "never reached Veyra, so this host's charts and alerts may have gaps for that time.",
         steps: [
           step(
@@ -405,7 +410,7 @@ export function ruleGuidance(alert: GuidedAlert): Guidance | null {
     case "job-failed":
       return {
         meaning:
-          `The latest finished run of job ${part} of ${name} failed. Whatever it does, such as a sync, an import, or ` +
+          `The latest finished run of job ${part} of ${who} failed. Whatever it does, such as a sync, an import, or ` +
           "an export, did not finish, and the next run may fail the same way.",
         steps: [
           step(

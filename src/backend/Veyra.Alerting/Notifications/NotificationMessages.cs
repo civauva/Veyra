@@ -1,12 +1,14 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Veyra.Alerting.Alerts;
 using Veyra.Alerting.Catalog;
 using Veyra.Alerting.Incidents;
 using Veyra.Alerting.LogRules;
 using Veyra.Alerting.MetricRules;
 using Veyra.Core.Alerts;
+using Veyra.Core.Things;
 
 namespace Veyra.Alerting.Notifications;
 
@@ -31,13 +33,17 @@ internal static class NotificationMessages
     /// Whether this is the first the channels hear of the alert, as when it climbs from advice, which is never sent
     /// (ADR 0061): the message then says what opened, as for an alert that opens at its level.
     /// </param>
+    /// <param name="names">
+    /// The display names (ADR 0072), which the words use; the document keeps the names in telemetry. None when left out.
+    /// </param>
     /// <returns>The message.</returns>
     public static NotificationMessage For(
         AlertEvent alertEvent,
         AlertState alert,
         Uri? publicUrl,
         (Guid Id, long Number)? incident = null,
-        bool firstNotice = false)
+        bool firstNotice = false,
+        ThingNames? names = null)
     {
         ArgumentNullException.ThrowIfNull(alertEvent);
         ArgumentNullException.ThrowIfNull(alert);
@@ -72,7 +78,7 @@ internal static class NotificationMessages
                 publicUrl is null ? null : new Uri(publicUrl, $"incidents/{member.Id}"))
             : null;
 
-        return new NotificationMessage(name, text, notice, grouped);
+        return new NotificationMessage(name, Speak(text, [alert.Subject], names), notice, grouped);
     }
 
     /// <summary>
@@ -85,6 +91,10 @@ internal static class NotificationMessages
     /// <param name="deliveryId">The delivery, which makes a later message's <c>Message-ID</c> its own.</param>
     /// <param name="publicUrl">Veyra's public address, for the links; <see langword="null"/> for none.</param>
     /// <param name="now">The current time, for how long nobody acknowledged it.</param>
+    /// <param name="names">
+    /// The display names (ADR 0072), which the words and the title use; the alerts keep the names in telemetry. None when
+    /// left out.
+    /// </param>
     /// <returns>The message.</returns>
     public static IncidentMessage ForIncident(
         IncidentNotice notice,
@@ -92,11 +102,19 @@ internal static class NotificationMessages
         Guid channelId,
         long deliveryId,
         Uri? publicUrl,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        ThingNames? names = null)
     {
         ArgumentNullException.ThrowIfNull(incident);
 
-        var current = incident.Incident;
+        // The stored titles were worded with the names in telemetry; people read them with their display names.
+        var subjects = incident.Alerts.Select(alert => alert.Subject).ToList();
+        string Spoken(string text) => Speak(text, subjects, names);
+        var current = incident.Incident with
+        {
+            Title = Spoken(incident.Incident.Title),
+            FirstTitle = incident.Incident.FirstTitle is { } firstTitle ? Spoken(firstTitle) : null,
+        };
         var open = incident.Alerts.Where(alert => alert.ResolvedAt is null).ToList();
         var listed = open.Count > 0 ? open : incident.Alerts;
         var level = SeverityName(AtLeastWarning(current.Severity));
@@ -149,8 +167,8 @@ internal static class NotificationMessages
             opening,
             [
                 .. listed.Select(alert => alert.ResolvedAt is null
-                    ? $"{Capitalise(SeverityName(AtLeastWarning(alert.Severity)))}: {Headline(alert)}"
-                    : $"Ended: {Recovery(alert, alert.Value)}"),
+                    ? Spoken($"{Capitalise(SeverityName(AtLeastWarning(alert.Severity)))}: {Headline(alert)}")
+                    : Spoken($"Ended: {Recovery(alert, alert.Value)}")),
             ],
             notice == IncidentNotice.Opened ? thread : own,
             notice == IncidentNotice.Opened ? null : thread);
@@ -374,6 +392,69 @@ internal static class NotificationMessages
         };
 
         return parts.Length == 2 ? $"{engine} {parts[1]}" : engine;
+    }
+
+    /// <summary>
+    /// Words about things with their display names (ADR 0072, VEY-256): each subject's name, as the words spell it, is
+    /// replaced by its display name, wherever it stands as a whole name, not inside another, longer one. Words are built
+    /// with the names in telemetry, and incident titles are stored so; this is how people read them.
+    /// </summary>
+    /// <param name="text">The words.</param>
+    /// <param name="subjects">What the words are about.</param>
+    /// <param name="names">The display names; <see langword="null"/> or empty leaves the words as they are.</param>
+    /// <returns>The words with the display names.</returns>
+    public static string Speak(string text, IEnumerable<AlertSubject> subjects, ThingNames? names)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(subjects);
+
+        if (names is null || names.IsEmpty)
+        {
+            return text;
+        }
+
+        var swaps = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        foreach (var subject in subjects)
+        {
+            switch (subject.Kind)
+            {
+                case AlertBlockKind.Database when names.Of(subject.Kind, subject.Name) is { } server:
+                    swaps.TryAdd(Server(subject.Name), server);
+                    break;
+                case AlertBlockKind.Container:
+                    if (subject.Part is { } host)
+                    {
+                        if (names.Of(subject.Kind, $"{host}/{subject.Name}") is { } container)
+                        {
+                            swaps.TryAdd($"Container {subject.Name}", container);
+                        }
+
+                        if (names.Of(AlertBlockKind.Host, host) is { } machine)
+                        {
+                            swaps.TryAdd(host, machine);
+                        }
+                    }
+
+                    break;
+                case AlertBlockKind.Service or AlertBlockKind.Host when names.Of(subject.Kind, subject.Name) is { } shown:
+                    swaps.TryAdd(subject.Name, shown);
+                    break;
+            }
+        }
+
+        // The longest first, so a server's whole name goes before a shorter name inside it.
+        foreach (var (spelled, shown) in swaps.OrderByDescending(pair => pair.Key.Length))
+        {
+            text = Regex.Replace(
+                text,
+                $@"(?<![\w.-]){Regex.Escape(spelled)}(?![\w-]|\.\w)",
+                shown.Replace("$", "$", StringComparison.Ordinal),
+                RegexOptions.CultureInvariant,
+                TimeSpan.FromMilliseconds(100));
+        }
+
+        return text;
     }
 
     /// <summary>

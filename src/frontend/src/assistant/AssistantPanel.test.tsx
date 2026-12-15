@@ -138,6 +138,8 @@ describe("the Assistant", () => {
 
     const panel = await openPanel(user);
     const list = within(panel).getByRole("list", { name: /Its parts/ });
+    // A part is marked missing once the panel has measured the page, which may come a moment after it opens.
+    await waitFor(() => expect(within(list).getByText(/not on the page now/)).toBeInTheDocument());
     const parts = within(list).getAllByRole("button");
 
     expect(parts.map((part) => part.querySelector("b")?.textContent)).toEqual([

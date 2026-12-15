@@ -4,6 +4,7 @@ import { Navigate, Route, Routes } from "react-router";
 import { SetupScreen } from "../auth/SetupScreen";
 import { SignInScreen } from "../auth/SignInScreen";
 import { useSession } from "../session/useSession";
+import { useDisplayNames } from "../things/useDisplayNames";
 import { mayOpen, navFor, screenOf, titleIn } from "./look";
 import { currentLook } from "./looks";
 import { PreviewBanner } from "./PreviewBanner";
@@ -21,6 +22,10 @@ import { Moved, movedRoutes } from "./moved";
  */
 export function App() {
   const { state } = useSession();
+
+  // Alert titles and other words name things by their display names, read outside any component (VEY-256): the whole
+  // app draws again when the names arrive or change, so the words follow them.
+  useDisplayNames();
 
   switch (state.status) {
     case "loading":

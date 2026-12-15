@@ -44,6 +44,7 @@ import {
   ruleSentence,
   serverName,
   whoChangesIt,
+  spokenName,
 } from "./ruleWords";
 import { ServerErrors } from "./ServerErrors";
 import { SlowRoutes } from "./SlowRoutes";
@@ -489,7 +490,7 @@ function AlertChart({ alert }: { alert: AlertDetails }) {
         <div className="alert-chart-head">
           <div className="alert-name">
             <h2 id="alert-chart" className="cap">
-              {alert.block.name} · request duration, per{" "}
+              {spokenName(alert.block.kind, alert.block.name)} · request duration, per{" "}
               {alert.latency.bucketSeconds === 60 ? "minute" : `${alert.latency.bucketSeconds / 60} min`}
             </h2>
             <HelpTip label="Request duration">

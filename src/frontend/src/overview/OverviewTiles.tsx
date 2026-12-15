@@ -6,7 +6,15 @@ import { LevelMark } from "../alerts/LevelMark";
 import { FigureTag } from "../assistant";
 import { levelTone } from "../alerts/alertLevels";
 import { alertFixPath } from "../alerts/rulePath";
-import { containerPath, formatMeasure, ruleName, ruleSentence, ruleSummary, subjectLabel } from "../alerts/ruleWords";
+import {
+  containerPath,
+  formatMeasure,
+  ruleName,
+  ruleSentence,
+  ruleSummary,
+  spokenName,
+  subjectLabel,
+} from "../alerts/ruleWords";
 import type { AgentState, HomeAlert, HostRow, IncidentSummary, Overview, ServiceRow } from "../api/types";
 import { formatAge, formatBytes, formatRatio } from "../home/homeFormat";
 import { formatSeconds, formatSpan } from "../metrics/metricFormat";
@@ -661,7 +669,7 @@ export function ServicesTable({ rows }: { rows: ServiceRow[] }) {
         <tr key={`${row.environment ?? ""}/${row.name}`}>
           <td>
             <Link className="ov-name" to={`/services/${encodeURIComponent(row.name)}`}>
-              {row.name}
+              {spokenName("service", row.name)}
             </Link>
           </td>
           <td>
@@ -698,7 +706,7 @@ export function HostsTable({ rows }: { rows: HostRow[] }) {
         <tr key={`${row.kind}/${row.name}`}>
           <td>
             <Link className="ov-name" to={hostPath(row)}>
-              {row.name}
+              {spokenName(row.kind, row.name, row.parent)}
             </Link>
           </td>
           <td>

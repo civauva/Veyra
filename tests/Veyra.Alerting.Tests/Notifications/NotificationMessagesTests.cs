@@ -3,6 +3,7 @@ using Veyra.Alerting.Alerts;
 using Veyra.Alerting.Incidents;
 using Veyra.Alerting.Notifications;
 using Veyra.Core.Alerts;
+using Veyra.Core.Things;
 
 namespace Veyra.Alerting.Tests.Notifications;
 
@@ -628,6 +629,81 @@ public class NotificationMessagesTests
         Assert.Equal("incident.resolved", message.Event);
         Assert.StartsWith("Resolved: INC-42", message.Text, StringComparison.Ordinal);
         Assert.StartsWith("Ended: ", Assert.Single(message.Email.AlertLines), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void For_ThingWithADisplayName_NamesItByItInWordsAndKeepsItsNameInTheDocument()
+    {
+        var names = new ThingNames([new ThingName(AlertBlockKind.Service, "Payments-Gateway", "Payments")]);
+
+        var message = NotificationMessages.For(Event(AlertEventKind.Opened, 0.0624), Alert(), _site, names: names);
+        var body = NotificationMessages.ToEmailBody(message, "On-call");
+
+        Assert.Equal("Critical: Payments logs 6.2% errors (production)", message.Text);
+        Assert.Equal("payments-gateway", message.Alert!.Block.Name);
+        // The details under the first line keep the name in telemetry, which says exactly what is meant.
+        Assert.StartsWith("Critical: Payments logs", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void For_ServerHostAndContainerWithDisplayNames_NameThemByThem()
+    {
+        var names = new ThingNames(
+        [
+            new ThingName(AlertBlockKind.Database, "microsoft.sql_server sql01", "Orders database"),
+            new ThingName(AlertBlockKind.Host, "web-01", "Web server"),
+            new ThingName(AlertBlockKind.Container, "web-01/shop-api", "Shop API"),
+        ]);
+        var server = Alert() with { Rule = "db-deadlocks", Subject = AlertSubject.Database("microsoft.sql_server sql01") };
+        var disk = Alert() with { Rule = "disk-space", Subject = AlertSubject.Host("web-01", "/"), Value = 0.95 };
+        var container = Alert() with { Rule = "container-restarts", Subject = AlertSubject.Container("shop-api", "web-01") };
+
+        Assert.StartsWith(
+            "Critical: Orders database: 3 deadlocks",
+            NotificationMessages.For(Event(AlertEventKind.Opened, 3), server, _site, names: names).Text,
+            StringComparison.Ordinal);
+        Assert.StartsWith(
+            "Critical: disk / on Web server is 95% full",
+            NotificationMessages.For(Event(AlertEventKind.Opened, 0.95), disk, _site, names: names).Text,
+            StringComparison.Ordinal);
+        Assert.StartsWith(
+            "Critical: Shop API on Web server restarted",
+            NotificationMessages.For(Event(AlertEventKind.Opened, 4), container, _site, names: names).Text,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ForIncident_ThingWithADisplayName_NamesItByItInTheTextTitleSubjectAndLines()
+    {
+        var names = new ThingNames([new ThingName(AlertBlockKind.Service, "payments-gateway", "Payments")]);
+
+        var message = NotificationMessages.ForIncident(
+            IncidentNotice.Opened,
+            Snapshot(Alert()),
+            _channel,
+            7,
+            _site,
+            _opened,
+            names);
+
+        Assert.Equal("Critical: INC-42 Payments logs 21.6% errors (production)", message.Text);
+        Assert.Equal("Payments logs 21.6% errors", message.Incident.Title);
+        Assert.Equal("[Veyra] INC-42: Payments logs 21.6% errors", message.Email.Subject);
+        Assert.Equal("Critical: Payments logs 21.6% errors", Assert.Single(message.Email.AlertLines));
+        Assert.Equal("payments-gateway", Assert.Single(message.Alerts).Block.Name);
+    }
+
+    [Fact]
+    public void Speak_NameInsideAnotherName_IsLeftAlone()
+    {
+        var names = new ThingNames([new ThingName(AlertBlockKind.Service, "checkout", "Checkout")]);
+
+        var words = NotificationMessages.Speak(
+            "checkout-web calls checkout",
+            [AlertSubject.Service("checkout")],
+            names);
+
+        Assert.Equal("checkout-web calls Checkout", words);
     }
 
     [Theory]

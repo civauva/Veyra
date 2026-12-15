@@ -2,6 +2,7 @@ using Veyra.Alerting.Alerts;
 using Veyra.Alerting.Api;
 using Veyra.Alerting.Incidents;
 using Veyra.Core.Alerts;
+using Veyra.Core.Things;
 
 namespace Veyra.Alerting.Tests.Incidents;
 
@@ -42,6 +43,30 @@ public sealed class IncidentItemResponseTests
         Assert.Equal(
             [("host", (string?)null), ("container", "web-01"), ("container", "web-02")],
             item.Blocks.Select(block => (block.Kind, block.Part)));
+    }
+
+    [Fact]
+    public void Of_HostWithADisplayName_TitlesTheIncidentWithIt()
+    {
+        var incident = new Incident(
+            Guid.CreateVersion7(),
+            44,
+            "production",
+            "disk / on web-01 is 92% full",
+            AlertSeverity.Warning,
+            IncidentStatus.Open,
+            _noon,
+            null,
+            null,
+            null,
+            null,
+            _noon);
+        var names = new ThingNames([new ThingName(AlertBlockKind.Host, "web-01", "Web server")]);
+
+        var item = IncidentItemResponse.Of(incident, [Entry(AlertSubject.Host("web-01", "/"))], 1, _quiet, names);
+
+        Assert.Equal("disk / on Web server is 92% full", item.Title);
+        Assert.Equal("web-01", Assert.Single(item.Blocks).Name);
     }
 
     [Fact]

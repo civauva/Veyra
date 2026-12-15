@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
   alertTitle,
+  containerName,
   containerPath,
   databasePath,
   formatDays,
@@ -16,6 +17,7 @@ import {
   serverName,
   subjectLabel,
 } from "./ruleWords";
+import { forgetDisplayNames, seedDisplayNames } from "../things/useDisplayNames";
 import { setLogRules } from "./logRules";
 import { importerRule } from "./testLogRules";
 
@@ -282,5 +284,39 @@ describe("the not-reporting rule (VEY-249)", () => {
         "stay open.",
     );
     expect(ruleOrder).toContain("not-reporting");
+  });
+});
+
+describe("display names in alert words (VEY-256)", () => {
+  beforeEach(() =>
+    seedDisplayNames([
+      { kind: "service", name: "checkout-web", displayName: "Checkout" },
+      { kind: "host", name: "web-01", displayName: "Web server" },
+      { kind: "database", name: "microsoft.sql_server sql01", displayName: "Orders database" },
+      { kind: "container", name: "web-01/shop-api", displayName: "Shop API" },
+    ]),
+  );
+
+  afterEach(() => forgetDisplayNames());
+
+  it("names a service, a host, a server, and a container by their display names", () => {
+    expect(alertTitle("error-rate", service, 0.318, false)).toBe("Checkout logs 31.8% errors");
+    expect(alertTitle("disk-space", disk, 0.95, false)).toBe("Disk / on Web server is 95% full");
+    expect(
+      alertTitle("not-reporting", { kind: "database", name: "microsoft.sql_server sql01", part: null }, 7, false),
+    ).toBe("Orders database stopped reporting");
+    expect(containerName({ kind: "container", name: "shop-api", part: "web-01" })).toBe("Shop API on Web server");
+    expect(subjectLabel(service)).toBe("Checkout");
+    expect(subjectLabel(disk)).toBe("Web server · /");
+    expect(serverName("microsoft.sql_server sql01")).toBe("Orders database");
+  });
+
+  it("matches the name in telemetry without regard to case, as the rest of the app does", () => {
+    expect(subjectLabel({ kind: "service", name: "Checkout-Web", part: null })).toBe("Checkout");
+  });
+
+  it("keeps the name in telemetry for a thing without a display name, and in paths", () => {
+    expect(subjectLabel({ kind: "service", name: "vpower2-api", part: null })).toBe("vpower2-api");
+    expect(databasePath("microsoft.sql_server sql01")).toBe("/databases/microsoft.sql_server/sql01");
   });
 });

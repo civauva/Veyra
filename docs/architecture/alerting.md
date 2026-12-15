@@ -569,6 +569,10 @@ is not set.
 
 - `block` says what the alert is about. `service` is the service name for service alerts and null for host
   alerts; it stays so that receivers written for the first version keep working.
+- Words name things as people do (ADR 0072, VEY-256): in `text`, an incident's `title`, an email's subject and
+  lines, a service, host, database server, or container with a display name is called by it. `block` and `service`
+  keep the names in telemetry, which say exactly what is meant; so do the details of an email's body. The Incidents
+  screens title incidents the same way.
 - `unit` is the unit of `value`, `threshold`, and `peak`: `ratio` from 0 to 1 for `error-rate` and `disk-space`,
   `seconds` for `latency-p95`, and `days` for `disk-filling`, where 365 means not filling. For days, `peak` is the
   fewest.

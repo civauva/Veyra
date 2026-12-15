@@ -11,7 +11,7 @@ import { isHidden } from "../ui/hidden";
 import { DataTable, RankedBars, type RankedItem, type TableColumn } from "../ui/instruments";
 import { atMoment } from "./alertFormat";
 import { around, errorQuery, exploreLogs, hostResources, messagePhrase, routePath, thingOf } from "./alertLeads";
-import { formatDays, formatDiskShare, subjectLabel } from "./ruleWords";
+import { formatDays, formatDiskShare, spokenName, subjectLabel } from "./ruleWords";
 
 /*
  * The breakdowns behind an alert, drawn by the shared instruments (ADR 0058) for every look: its most frequent errors
@@ -153,7 +153,7 @@ export function DiskBars({ alert, disk }: DiskBarsProps) {
 
   return (
     <RankedBars
-      title={`Disks of ${alert.block.name}`}
+      title={`Disks of ${spokenName("host", alert.block.name)}`}
       items={items}
       format={formatDiskShare}
       max={1}

@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import type { AlertDetails, AlertRule } from "../api/types";
+import { forgetDisplayNames, seedDisplayNames } from "../things/useDisplayNames";
 import { catalogRuleIds, setRuleCatalog } from "./ruleCatalog";
 import { ruleGuidance } from "./ruleGuidance";
 import { integrityRule, openIntegrity, openCritical } from "./testAlerts";
@@ -124,5 +125,25 @@ describe("ruleGuidance", () => {
     setRuleCatalog([]);
 
     expect(ruleGuidance(openIntegrity)).toBeNull();
+  });
+});
+
+describe("display names in guidance (VEY-256)", () => {
+  afterEach(() => forgetDisplayNames());
+
+  it("says what an alert means with the display name, and keeps the name in telemetry in commands", () => {
+    seedDisplayNames([
+      { kind: "service", name: "vpower2-api", displayName: "VPower API" },
+      { kind: "host", name: "web-01", displayName: "Web server" },
+    ]);
+
+    expect(ruleGuidance(alertOf("error-rate", "service", "vpower2-api", null))?.meaning).toMatch(
+      /^VPower API logs a large share of errors/,
+    );
+
+    const restarts = ruleGuidance(alertOf("container-restarts", "container", "shop-api", "web-01"));
+
+    expect(restarts?.meaning).toMatch(/^Container shop-api on Web server keeps restarting/);
+    expect(restarts?.steps.some((one) => one.script?.includes("docker logs --tail 100 shop-api"))).toBe(true);
   });
 });

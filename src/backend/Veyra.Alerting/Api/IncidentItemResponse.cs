@@ -2,6 +2,7 @@ using Veyra.Alerting.Alerts;
 using Veyra.Alerting.Incidents;
 using Veyra.Alerting.Notifications;
 using Veyra.Core.Alerts;
+using Veyra.Core.Things;
 
 namespace Veyra.Alerting.Api;
 
@@ -49,12 +50,16 @@ public sealed record IncidentItemResponse(
     /// <param name="alerts">The alerts of it the person sees (ADR 0047), in the order they joined.</param>
     /// <param name="total">How many alerts it has; when the person sees fewer, its title and times are theirs.</param>
     /// <param name="quiet">How long a quiet incident waits before it resolves, which says when it resolves.</param>
+    /// <param name="names">
+    /// The display names (ADR 0072), which its title uses; its blocks keep the names in telemetry. None when left out.
+    /// </param>
     /// <returns>The item.</returns>
     internal static IncidentItemResponse Of(
         Incident incident,
         IReadOnlyList<AlertListEntry> alerts,
         int total,
-        TimeSpan quiet)
+        TimeSpan quiet,
+        ThingNames? names = null)
     {
         ArgumentNullException.ThrowIfNull(incident);
         ArgumentNullException.ThrowIfNull(alerts);
@@ -73,7 +78,7 @@ public sealed record IncidentItemResponse(
             incident.Id,
             incident.Number,
             incident.Key,
-            head.Title,
+            NotificationMessages.Speak(head.Title, alerts.Select(entry => entry.Alert.Subject), names),
             incident.Environment,
             head.Severity,
             IncidentStates.NameOf(state),

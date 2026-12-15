@@ -2,7 +2,7 @@ import { Link } from "react-router";
 
 import type { BlockHealth, HealthCounts, HomeHostTile, HomeSnapshot } from "../../api/types";
 import { HelpTip } from "../../ui/HelpTip";
-import { databasePath, formatDays, formatDiskShare, serverName } from "../../alerts/ruleWords";
+import { databasePath, formatDays, formatDiskShare, serverName, spokenName } from "../../alerts/ruleWords";
 import { explorePath, exploreWith } from "../../explore/exploreAddress";
 import { defaultFilters, filtersToUrl } from "../../logs/logFilters";
 import { formatRatio } from "../homeFormat";
@@ -70,7 +70,7 @@ export function BlocksPanel({ snapshot, limit }: BlocksPanelProps) {
               >
                 <WeatherIcon kind={weatherOf(block.health)} />
                 <span className="lg-tile-what">
-                  <b>{block.name}</b>
+                  <b>{spokenName("service", block.name)}</b>
                   <small>
                     {compact && `${formatRatio(block.errorRatio)} · `}
                     {block.records.toLocaleString("en-US")} records

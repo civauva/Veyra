@@ -26,6 +26,10 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 - **Explore keeps its cards apart**: on the Traces and Metrics tabs the figures, the charts, and the list no
   longer touch; they keep the gap they have on their own pages.
+- **Alerts name things by their display names**: a service, host, database server, or container with a display name
+  is called by it in alert titles, in what an alert means, on the Overview's problem cards and tiles, on the alert
+  and incident pages, in incident titles, and in notifications: webhook text, incident documents, and emails. Links,
+  commands, scripts, and a webhook document's `block` keep the name in telemetry.
 
 ## [0.6.13] - 2026-12-15
 

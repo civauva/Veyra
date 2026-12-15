@@ -48,6 +48,28 @@ public class IncidentEndpointTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task List_ThingsWithDisplayNames_TitlesTheIncidentWithThem()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        await OpenHostIncidentAsync(factory);
+        (await admin.PutAsJsonAsync(
+            "/api/v1/display-names",
+            new { kind = "container", name = "web-01/shop-api", displayName = "Shop API" })).EnsureSuccessStatusCode();
+        (await admin.PutAsJsonAsync(
+            "/api/v1/display-names",
+            new { kind = "host", name = "web-01", displayName = "Web server" })).EnsureSuccessStatusCode();
+
+        var list = await admin.GetFromJsonAsync<JsonElement>("/api/v1/incidents?state=all&days=7&limit=10");
+
+        var incident = Assert.Single(list.GetProperty("items").EnumerateArray());
+        Assert.Equal("Shop API on Web server uses 95% of its memory limit", incident.GetProperty("title").GetString());
+        Assert.Equal(
+            ["host:production/web-01", "container:production/shop-api"],
+            incident.GetProperty("blocks").EnumerateArray().Select(block => block.GetProperty("id").GetString()));
+    }
+
+    [Fact]
     public async Task Get_Incident_HasItsAlertsFiguresTimelineAndRunbooks()
     {
         await using var factory = await VeyraApiFactory.CreateAsync(

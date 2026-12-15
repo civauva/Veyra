@@ -9,7 +9,7 @@ import { deliveryAt, deliveryNote, deliveryTag } from "../../../alerts/alertForm
 import { levelTone } from "../../../alerts/alertLevels";
 import { alertFixPath } from "../../../alerts/rulePath";
 import { ruleGuidance } from "../../../alerts/ruleGuidance";
-import { alertTitle, formatMeasure, formatThreshold, ruleName } from "../../../alerts/ruleWords";
+import { alertTitle, formatMeasure, formatThreshold, ruleName, subjectLabel } from "../../../alerts/ruleWords";
 import type {
   AlertBlock,
   AlertDelivery,
@@ -541,7 +541,7 @@ function Timeline({ details, context }: { details: IncidentDetails; context: Inc
       title: signal.title,
       detail: isHidden(signal.detail) ? (
         <>
-          {signal.block.name} · <HiddenValue />
+          {subjectLabel(signal.block)} · <HiddenValue />
         </>
       ) : (
         [signal.block.name, signal.detail].filter(Boolean).join(" · ")
@@ -601,17 +601,17 @@ function ChartCard({ chart }: { chart: IncidentChart }) {
   const colors = ["var(--accent)", "var(--info-fg)", "var(--warning-fg)", "var(--error-fg)"];
 
   return (
-    <section className="cn-card" aria-label={`${chart.title}, ${chart.block.name}`}>
+    <section className="cn-card" aria-label={`${chart.title}, ${subjectLabel(chart.block)}`}>
       <header>
         <h2>{chart.title}</h2>
         <HelpTip label={chart.title}>
-          {chart.title} of {chart.block.name} around the incident, from 30 minutes before it opened.
+          {chart.title} of {subjectLabel(chart.block)} around the incident, from 30 minutes before it opened.
         </HelpTip>
-        <span className="cn-meta">{chart.block.name}</span>
+        <span className="cn-meta">{subjectLabel(chart.block)}</span>
       </header>
       <div className="sq-chart">
         <LineChart
-          title={`${chart.title}, ${chart.block.name}`}
+          title={`${chart.title}, ${subjectLabel(chart.block)}`}
           format={format}
           height={170}
           series={chart.lines.map((line, index) => ({
@@ -724,7 +724,7 @@ function HowToFix({ details, summary }: { details: IncidentDetails; summary: Inc
           What the alert of the likely cause means and what to do first, from its rule&apos;s own guidance. Fixing the
           cause usually ends the rest of the incident. Its alert says more.
         </HelpTip>
-        <span className="cn-meta">{alert.block.name}</span>
+        <span className="cn-meta">{subjectLabel(alert.block)}</span>
       </header>
       <div className="sq-pad in-guidance">
         <b>{ruleName(alert.rule)}</b>
@@ -788,7 +788,7 @@ function Investigation({ details, context }: { details: IncidentDetails; context
             {context.components.map((component) => (
               <div key={component.block.id}>
                 <dt>
-                  <Link to={blockLink(component.block).to}>{component.block.name}</Link>
+                  <Link to={blockLink(component.block).to}>{subjectLabel(component.block)}</Link>
                   <small>
                     {component.block.kind}
                     {component.relation === "host"

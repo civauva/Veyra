@@ -73,3 +73,19 @@ test.describe("The Overview opens with the answer (ADR 0081)", () => {
     await expect(page).toHaveURL(/\/settings\?section=Rules&rule=/);
   });
 });
+
+test.describe("Problem cards name things as people do (VEY-256)", () => {
+  test("a service with a display name is named by it in its card's head, title, and meaning", async ({ page }) => {
+    await answerApi(page, { look: "console", troubled: true });
+    await page.route("**/api/v1/display-names", (route) =>
+      route.fulfill({ json: { items: [{ kind: "service", name: "checkout", displayName: "Checkout API" }] } }),
+    );
+    await page.goto("/");
+
+    const card = page.getByRole("article").filter({ hasText: "Checkout API" });
+    await expect(card.getByRole("link", { name: "Service · Checkout API" })).toBeVisible();
+    await expect(card.getByRole("heading", { level: 2 })).toHaveText(/^Checkout API logs /);
+    await expect(card).toContainText("Checkout API logs a large share of errors");
+    await expect(card).not.toContainText("checkout logs");
+  });
+});

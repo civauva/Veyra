@@ -20,6 +20,7 @@ using Veyra.Core.Schema;
 using Veyra.Core.Security;
 using Veyra.Core.Settings;
 using Veyra.Core.Telemetry;
+using Veyra.Core.Things;
 using Veyra.Core.Topology;
 using Veyra.Core.Uptime;
 using Veyra.Query.Advice;
@@ -382,6 +383,7 @@ public static class QueryServiceCollectionExtensions
         // Display names (ADR 0072): labels people give things, kept apart from the names everything is filed under.
         services.AddSingleton<DisplayNameStore>();
         services.AddSingleton<DisplayNameService>();
+        services.AddSingleton<IThingNames, DisplayNameReader>();
         services.AddTransient(provider => new DisplayNamesController(
             provider.GetRequiredService<DisplayNameService>(),
             provider.GetRequiredService<ICallerAccess>(),

@@ -3,6 +3,7 @@ using Veyra.Alerting.Alerts;
 using Veyra.Alerting.Api;
 using Veyra.Alerting.Notifications;
 using Veyra.Core.Security;
+using Veyra.Core.Things;
 
 namespace Veyra.Alerting.Incidents;
 
@@ -16,12 +17,16 @@ namespace Veyra.Alerting.Incidents;
 /// <param name="deliveries">The notifications about them.</param>
 /// <param name="options">The Alerting settings with the runbook links.</param>
 /// <param name="clock">The current time, which ends an open incident's duration.</param>
+/// <param name="thingNames">
+/// The display names (ADR 0072), which incident titles use; <see langword="null"/> where there are none.
+/// </param>
 internal sealed class IncidentDetailsBuilder(
     IncidentStore incidents,
     AlertStore alerts,
     DeliveryStore deliveries,
     IOptionsMonitor<AlertingOptions> options,
-    TimeProvider clock)
+    TimeProvider clock,
+    IThingNames? thingNames = null)
 {
     /// <summary>Builds the item of one incident, as the list shows it.</summary>
     /// <param name="incident">The incident.</param>
@@ -41,7 +46,8 @@ internal sealed class IncidentDetailsBuilder(
             incident,
             Seen(members.Select(member => member.Entry), scope),
             members.Count,
-            Quiet);
+            Quiet,
+            await NamesAsync(cancellationToken));
     }
 
     /// <summary>Builds the items of a page of incidents, reading the alerts of all of them at once.</summary>
@@ -58,6 +64,7 @@ internal sealed class IncidentDetailsBuilder(
 
         var members = (await alerts.ListForIncidentsAsync([.. page.Select(incident => incident.Id)], cancellationToken))
             .ToLookup(member => member.IncidentId, member => member.Entry);
+        var names = await NamesAsync(cancellationToken);
 
         return
         [
@@ -65,7 +72,8 @@ internal sealed class IncidentDetailsBuilder(
                 incident,
                 Seen(members[incident.Id], scope),
                 members[incident.Id].Count(),
-                Quiet)),
+                Quiet,
+                names)),
         ];
     }
 
@@ -120,7 +128,7 @@ internal sealed class IncidentDetailsBuilder(
             .ToLookup(delivery => delivery.EventId);
         var acknowledgements = await incidents.ListEventsAsync(id, cancellationToken);
         var messages = await deliveries.ListMessagesOfIncidentAsync(id, viewer, cancellationToken);
-        var item = IncidentItemResponse.Of(incident, members, all.Count, Quiet);
+        var item = IncidentItemResponse.Of(incident, members, all.Count, Quiet, await NamesAsync(cancellationToken));
         var byId = members.ToDictionary(member => member.Alert.Id);
 
         var timeline = events
@@ -217,5 +225,24 @@ internal sealed class IncidentDetailsBuilder(
                 leading.Alert.Threshold,
                 leading.Alert.Peak,
                 leading.PeakAt));
+    }
+
+    // The display names for the titles; a failed read leaves the titles with the names in telemetry rather than failing
+    // the page.
+    private async Task<ThingNames?> NamesAsync(CancellationToken cancellationToken)
+    {
+        if (thingNames is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await thingNames.ReadAsync(cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return null;
+        }
     }
 }

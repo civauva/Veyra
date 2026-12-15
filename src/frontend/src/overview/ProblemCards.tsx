@@ -8,7 +8,7 @@ import { LatencyChart } from "../alerts/LatencyChart";
 import { ruleGuidance } from "../alerts/ruleGuidance";
 import { alertFixPath, rulePath, ruleSettingsPath } from "../alerts/rulePath";
 import { keepUnits } from "../alerts/alertFormat";
-import { alertTitle, formatMeasure, ruleName, serverName, subjectLabel } from "../alerts/ruleWords";
+import { alertTitle, formatMeasure, ruleName, serverName, spokenName, subjectLabel } from "../alerts/ruleWords";
 import { useAlertDetails } from "../alerts/useAlertDetails";
 import { api } from "../api/client";
 import type { Headline, HeadlineProblem, HomeAlert } from "../api/types";
@@ -122,7 +122,9 @@ function ProblemCard({
       <header className="hl-card-head">
         <span className="hl-level">{critical ? "Critical" : "Warning"}</span>
         <Link className="hl-card-where" to={carryTime(alertTarget(alert), params)}>
-          {alert.kind === "database" ? serverName(alert.name) : `${kindWord(alert)} · ${alert.name}`}
+          {alert.kind === "database"
+            ? serverName(alert.name)
+            : `${kindWord(alert)} · ${spokenName(alert.kind, alert.name, alert.part)}`}
         </Link>
         <span className="hl-for">for {keepUnits(formatAge(alert.since, now))}</span>
       </header>

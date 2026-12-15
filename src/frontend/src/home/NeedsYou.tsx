@@ -9,6 +9,7 @@ import {
   ruleSummary,
   serverName,
   subjectLabel,
+  spokenName,
 } from "../alerts/ruleWords";
 import type { HomeAlert, HomeSnapshot } from "../api/types";
 import { HelpTip } from "../ui/HelpTip";
@@ -172,7 +173,7 @@ function AlertSteps({ alert }: { alert: HomeAlert }) {
         {alert.kind === "container" && (
           <>
             <li>
-              <span>See {alert.name} beside the other containers of its host</span>
+              <span>See {spokenName("container", alert.name, alert.part)} beside the other containers of its host</span>
               <Link className="step-button primary" to={containerPath(alert)}>
                 Open metrics
               </Link>
@@ -197,7 +198,7 @@ function AlertSteps({ alert }: { alert: HomeAlert }) {
         )}
         {alert.kind === "host" && (
           <li>
-            <span>See the disks of {alert.name} in Metrics</span>
+            <span>See the disks of {spokenName("host", alert.name)} in Metrics</span>
             <Link className="step-button primary" to={`/hosts/${encodeURIComponent(alert.name)}`}>
               Open metrics
             </Link>
