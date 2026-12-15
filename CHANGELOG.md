@@ -8,6 +8,10 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+## [0.6.14] - 2026-12-15
+
+See where a click's time went, layer by layer; alerts, incidents, and notifications call things by their display names.
+
 ### Added
 
 - **Where the time went** (ADR 0086): a trace opens with one bar of its time by layer — the browser, the network, the
