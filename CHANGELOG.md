@@ -8,6 +8,11 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+### Fixed
+
+- **AI agent calls are cleaned up**: answers older than 7 days and calls older than 90 are removed every day, as
+  ADR 0084 says. Since 0.6.12 the cleanup failed and kept them.
+
 ## [0.6.14] - 2026-12-15
 
 See where a click's time went, layer by layer; alerts, incidents, and notifications call things by their display names.

@@ -178,15 +178,19 @@ internal sealed class AgentCallStore(NpgsqlDataSource dataSource)
     /// <returns>A task that ends once done.</returns>
     public async Task CleanAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
-        await using var command = dataSource.CreateCommand(
-            """
-            UPDATE mcp.agent_call SET answer = NULL WHERE answer IS NOT NULL AND at < $1;
-            DELETE FROM mcp.agent_call WHERE at < $2;
-            """);
-        command.Parameters.AddWithValue(now - AnswerDays);
-        command.Parameters.AddWithValue(now - CallDays);
+        // Two statements with positional parameters must be two commands of a batch: PostgreSQL refuses them as one.
+        await using var batch = dataSource.CreateBatch();
 
-        await command.ExecuteNonQueryAsync(cancellationToken);
+        var forget = new NpgsqlBatchCommand(
+            "UPDATE mcp.agent_call SET answer = NULL WHERE answer IS NOT NULL AND at < $1");
+        forget.Parameters.AddWithValue(now - AnswerDays);
+        batch.BatchCommands.Add(forget);
+
+        var delete = new NpgsqlBatchCommand("DELETE FROM mcp.agent_call WHERE at < $1");
+        delete.Parameters.AddWithValue(now - CallDays);
+        batch.BatchCommands.Add(delete);
+
+        await batch.ExecuteNonQueryAsync(cancellationToken);
     }
 
     private static async Task<IReadOnlyList<AgentCallGroup>> GroupsAsync(
