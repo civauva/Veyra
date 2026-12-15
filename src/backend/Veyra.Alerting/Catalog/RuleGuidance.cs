@@ -383,7 +383,7 @@ internal static class RuleGuidance
                 new("Start it now if it must run.", "EXEC msdb.dbo.sp_start_job @job_name = N'{part}';"),
             ]),
         ["db-severe-error"] = new(
-            "SQL Server recorded errors of severity 20 or above, or errors 823, 824, or 825 about pages it could not "
+            "SQL Server recorded errors of severity 20 or above, or errors 823 or 824 about pages it could not "
             + "read. They come from damaged data, failing storage, or serious internal faults, and the session that "
             + "hit them was ended. A client's connection that broke while it logged in, such as error 17830, is not "
             + "counted.",
@@ -407,9 +407,38 @@ internal static class RuleGuidance
                     ORDER BY at_utc DESC;
                     """),
                 new(
-                    "Errors 823, 824, or 825: run DBCC CHECKDB on the database they name, and check the disks and "
+                    "Errors 823 or 824: run DBCC CHECKDB on the database they name, and check the disks and "
                     + "their drivers."),
                 new("Other errors: look the number up in Microsoft's documentation; many are fixed by an update."),
+            ]),
+        ["db-read-retry"] = new(
+            "SQL Server had to read a page again before the read succeeded: error 825. The data came back whole, but "
+            + "the disk, its controller, or its driver failed at least once. It is the warning before error 823 or "
+            + "824, when a page cannot be read at all and a query fails.",
+            [
+                new(
+                    "Read each retried read below: its message names the database file and the offset of the page."),
+                new(
+                    "Ask whoever runs the storage to check the disk, its controller, and its driver, and the Windows "
+                    + "System log of the machine for disk errors around the same time."),
+                new(
+                    "Check the database the file belongs to for damage, with its name in place of <database>. On a "
+                    + "large database, run it at a quiet hour.",
+                    "DBCC CHECKDB (N'<database>') WITH NO_INFOMSGS, ALL_ERRORMSGS;"),
+                new("Make sure its backups are recent and restore: a disk that retries reads may soon fail."),
+            ]),
+        ["db-slow-io"] = new(
+            "SQL Server waited more than 15 seconds for some reads or writes: error 833. Queries that touched those "
+            + "files stalled for as long. It comes from storage that is overloaded, failing, or far away over a "
+            + "network.",
+            [
+                new("Read each warning below: its message names the file and the database."),
+                new(
+                    "See the file's waits on the server's Storage area: a file with high latency at the same time "
+                    + "shows which disk."),
+                new(
+                    "Ask whoever runs the storage what else uses that disk, and whether it reports errors or a "
+                    + "failing path."),
             ]),
         ["db-memory-error"] = new(
             "SQL Server could not get memory for some work, such as error 701: there is insufficient system memory "

@@ -113,6 +113,60 @@ public class AlertIgnoreEndpointTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
+    [Fact]
+    public async Task Ignore_EditorWhoSeesOneEnvironment_IsForbiddenToSetOrUndoIt()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        using var made = await admin.PostAsJsonAsync(
+            "/api/v1/alerts/ignores",
+            new { rule = "disk-space", kind = "host", name = "web-01" });
+        var id = (await made.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        using var editor = await StagingEditorAsync(factory, admin);
+
+        // An ignore silences its rule on the target in every environment, so a staging Editor may not set one.
+        using var set = await editor.PostAsJsonAsync(
+            "/api/v1/alerts/ignores",
+            new { rule = "error-rate", kind = "service", name = "payments" });
+        using var undo = await editor.DeleteAsync(new Uri($"/api/v1/alerts/ignores/{id}", UriKind.Relative));
+
+        Assert.Equal(HttpStatusCode.Forbidden, set.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, undo.StatusCode);
+    }
+
+    private static async Task<HttpClient> StagingEditorAsync(VeyraApiFactory factory, HttpClient admin)
+    {
+        using var team = await admin.PostAsJsonAsync(
+            "/api/v1/teams",
+            new
+            {
+                name = "Staging",
+                areas = new Dictionary<string, string> { ["alerts"] = "edit" },
+                simpleOnly = false,
+                showSqlText = true,
+                showLogBodies = true,
+                showRequestDetails = true,
+                environments = new[] { "staging" },
+                blocks = (string[]?)null,
+            });
+        team.EnsureSuccessStatusCode();
+        var teamId = (await team.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
+
+        using var user = await admin.PostAsJsonAsync(
+            "/api/v1/users",
+            new
+            {
+                email = "stella@example.com",
+                displayName = "Stella",
+                role = "Editor",
+                password = _password,
+                teams = new[] { teamId },
+            });
+        user.EnsureSuccessStatusCode();
+
+        return await factory.CreateSignedInClientAsync("stella@example.com", _password);
+    }
+
     private static async Task<AlertState> OpenDiskAlertAsync(VeyraApiFactory factory, string part)
     {
         var now = DateTimeOffset.UtcNow;

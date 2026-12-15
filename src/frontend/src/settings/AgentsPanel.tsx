@@ -9,6 +9,7 @@ import { useAdminOnly } from "../session/useAdminOnly";
 import { AddAgentCard } from "./AddAgentCard";
 import { BuiltInAgentGuide } from "./BuiltInAgentGuide";
 import { CommandBlock } from "../ui/CommandBlock";
+import { ShowInAdvanced, useViewMode } from "../ui/ViewToggle";
 import { HostWatchForm } from "./HostWatchForm";
 import { InstallBox } from "./InstallBox";
 import {
@@ -81,6 +82,17 @@ function agentLine(agent: Agent, now: Date): string {
  */
 function wordsOf(agent: Agent): StateWords {
   return agent.installed ? agentStateWords(agent.state) : { label: "Not installed yet", tone: "wait" };
+}
+
+/**
+ * Whether an agent needs someone: it is not installed, does not run as it should, or runs another version than Veyra
+ * expects. Simple shows only these (VEY-242).
+ *
+ * @param agent - The agent.
+ * @returns True when it needs you.
+ */
+function needsYou(agent: Agent): boolean {
+  return wordsOf(agent).tone !== "ok" || agent.versionState !== "Current";
 }
 
 /** What each state of an installed agent means, behind the question mark beside its chip (VEY-60). */
@@ -187,7 +199,9 @@ function VersionNotice({ agent, state, origin }: VersionNoticeProps) {
 /**
  * Settings → Agents (ADR 0019): Veyra's agents, each the official OpenTelemetry Collector that Veyra configures. The
  * built-in agent comes with Veyra; agents for other networks are added here and installed with a one-time code. Only
- * Admins add, install, change, or remove one; anyone else who opens Settings reads them (ADR 0047).
+ * Admins add, install, change, or remove one; anyone else who opens Settings reads them (ADR 0047). Simple says in one
+ * line how many agents there are and how many need you, and shows only those, with what to do, how the built-in agent
+ * runs while it does not, and Add; Advanced adds the agents that run as they should (VEY-242).
  *
  * @returns The page's content, inside the Settings screen.
  */
@@ -198,6 +212,7 @@ export function AgentsPanel() {
   const [install, setInstall] = useState<OpenInstall | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const { mayChange } = useAdminOnly();
+  const [mode] = useViewMode();
 
   const load = useCallback(
     () =>
@@ -248,6 +263,14 @@ export function AgentsPanel() {
 
   const builtIn = agents?.find((agent) => agent.placement === "BuiltIn");
   const origin = window.location.origin;
+  const needing = agents?.filter(needsYou) ?? [];
+  // Red when one is broken; amber when the rest wait to be installed, to connect, or to be updated.
+  const summaryTone = needing.some((agent) => wordsOf(agent).tone === "bad")
+    ? "bad"
+    : needing.length > 0
+      ? "wait"
+      : "ok";
+  const guideOpen = builtIn === undefined || builtIn.state !== "Online";
 
   const installBox = (agentId: string) =>
     install?.agentId === agentId && (
@@ -261,7 +284,16 @@ export function AgentsPanel() {
     );
 
   return (
-    <div className="monitor">
+    <div className="monitor" data-view={mode}>
+      {agents && agents.length > 0 && (
+        <p className={`monitor-summary ${summaryTone}`}>
+          {agents.length} {agents.length === 1 ? "agent" : "agents"} ·{" "}
+          {needing.length > 0 ? `${needing.length} ${needing.length === 1 ? "needs" : "need"} you` : "all online"}
+          {" · "}
+          <ShowInAdvanced>Show them</ShowInAdvanced>
+        </p>
+      )}
+
       {error && (
         <p className="settings-error" role="alert">
           {error}
@@ -278,7 +310,14 @@ export function AgentsPanel() {
         return (
           <Fragment key={agent.id}>
             <article
-              className={`monitor-card monitor-server${words.tone === "bad" ? " bad" : ""}`}
+              className={[
+                "monitor-card monitor-server",
+                words.tone === "bad" && "bad",
+                // The list is Advanced; Simple says how many need you and offers them (VEY-242).
+                "advanced-only",
+              ]
+                .filter(Boolean)
+                .join(" ")}
               aria-label={remote ? agent.name : "Built-in agent"}
             >
               <span className="monitor-icon">
@@ -355,8 +394,11 @@ export function AgentsPanel() {
         );
       })}
 
+      {/* How the built-in agent runs is Veyra's plumbing while it runs; it shows in Simple when it does not. */}
       {agents && (
-        <BuiltInAgentGuide exists={builtIn !== undefined} open={builtIn === undefined || builtIn.state !== "Online"} />
+        <div className={guideOpen ? undefined : "advanced-only"}>
+          <BuiltInAgentGuide exists={builtIn !== undefined} open={guideOpen} />
+        </div>
       )}
 
       {install && !agents?.some((agent) => agent.id === install.agentId) && installBox(install.agentId)}

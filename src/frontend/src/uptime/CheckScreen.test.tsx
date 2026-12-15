@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as client from "../api/client";
 import { api } from "../api/client";
 import { SignedIn } from "../test/signedIn";
+import { inSimple } from "../test/simpleView";
 import { expectNoDeadMarks } from "../ui/instruments";
 import { adminAccess, sessionWith } from "../users/testAccess";
 import { CheckScreen } from "./CheckScreen";
@@ -97,6 +98,38 @@ describe("CheckScreen instruments", () => {
 
     fireEvent.focus(chart);
     expect(within(chart).getByRole("status")).not.toHaveTextContent("Enter opens");
+  });
+
+  it("CheckScreen_Simple_ShowsAtMostFourFiguresAndLeavesTheLastRunToAdvanced", async () => {
+    vi.mocked(api.uptimeCheck).mockResolvedValue({
+      ...shopDetail,
+      check: { ...shopCheck, certificateExpiresAt: null },
+    });
+    const { container } = renderAt(`${page}?range=6h`);
+
+    await screen.findByRole("application", { name: /^Response time of Shop/ });
+    const shown = inSimple(container);
+
+    expect(shown.figures.map((figure) => figure.querySelector("h2")?.textContent)).toEqual([
+      "State",
+      "Uptime",
+      "Response",
+    ]);
+    expect(shown.charts).toHaveLength(1);
+    expect(screen.getByRole("heading", { name: "Last run" }).closest(".advanced-only")).not.toBeNull();
+  });
+
+  it("CheckScreen_Simple_ShowsTheCertificateAsItsFourthFigure", async () => {
+    const { container } = renderAt(`${page}?range=6h`);
+
+    await screen.findByRole("application", { name: /^Response time of Shop/ });
+
+    expect(inSimple(container).figures.map((figure) => figure.querySelector("h2")?.textContent)).toEqual([
+      "State",
+      "Uptime",
+      "Response",
+      "Certificate",
+    ]);
   });
 
   it("CheckScreen_SimpleOutagesArea_SaysItIsAdvancedAndReadsNothing", async () => {

@@ -131,11 +131,35 @@ test.describe("Overview tiles (ADR 0046)", () => {
     const asked = page.waitForRequest((request) => request.url().includes("/api/v1/overview?"));
     await page.goto("/");
 
-    await expect(page.getByRole("region", { name: "Services" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "What needs you" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Customize" })).toHaveCount(0);
     await expect(page.getByRole("region", { name: "Pipeline executions" })).toHaveCount(0);
-    expect(new URL((await asked).url()).searchParams.get("tiles")).toBe("databases,applications,infrastructure");
+    expect(new URL((await asked).url()).searchParams.get("tiles")).toBe("needsYou");
   });
+
+  for (const scheme of ["light", "dark"] as const) {
+    test(`lists what needs you on Simple, in ${scheme}, each row opening its thing in the range (ADR 0082)`, async ({
+      page,
+    }) => {
+      await answerApi(page, { look: "console", view: "simple" });
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto("/?range=7d");
+
+      const list = page.getByRole("region", { name: "What needs you" });
+      await expect(list).toContainText("payments-gateway");
+      for (const table of ["Services", "Infrastructure", "SQL Server databases"]) {
+        await expect(page.getByRole("region", { name: table, exact: true })).toHaveCount(0);
+      }
+      await expect(list).toContainText("more are fine");
+      const sideways = await page.evaluate(() =>
+        [...document.querySelectorAll(".ov-scroll")].some((box) => box.scrollWidth > box.clientWidth + 1),
+      );
+      expect(sideways).toBe(false);
+
+      await list.getByRole("link", { name: "payments-gateway" }).click();
+      await expect(page).toHaveURL(/\/services\/payments-gateway\?environment=production&range=7d/);
+    });
+  }
 
   test("shows one column on a phone, in board order, without Customize", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "phone", "The phone's single column.");

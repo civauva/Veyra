@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Veyra.Alerting.Alerts;
+using Veyra.Alerting.Issues;
 using Veyra.Alerting.NPlusOne;
 using Veyra.Core.Activity;
 using Veyra.Core.Alerts;
@@ -53,10 +54,13 @@ public class SensitiveDataEndpointTests(PostgresFixture postgres)
         var alert = await FirstIdAsync(admin, "/api/v1/alerts");
         var incident = await FirstIdAsync(admin, "/api/v1/incidents?state=all");
         var job = await FirstIdAsync(admin, "/api/v1/jobs?range=24h");
+        var issue = await FirstIdAsync(admin, "/api/v1/issues");
 
         string[] urls =
         [
             "/api/v1/logs",
+            "/api/v1/issues",
+            $"/api/v1/issues/{issue}",
             $"/api/v1/traces/{_trace}",
             "/api/v1/traces",
             "/api/v1/traces/routes?service=checkout",
@@ -95,6 +99,8 @@ public class SensitiveDataEndpointTests(PostgresFixture postgres)
         string[] marked =
         [
             "/api/v1/logs",
+            "/api/v1/issues",
+            $"/api/v1/issues/{issue}",
             $"/api/v1/traces/{_trace}",
             "/api/v1/traces/routes?service=checkout",
             $"/api/v1/alerts/{alert}",
@@ -262,6 +268,26 @@ public class SensitiveDataEndpointTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Code_PersonWhoseTeamsHideRequestDetails_IsNotFoundBeforeAnyRead()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        var hidden = await TeamAsync(admin, "Hidden", sql: true, bodies: true, details: false);
+        using var member = await PersonAsync(factory, admin, "sanja@example.com", hidden);
+        const string url = "/api/v1/code?service=checkout&file=src/Pay.cs&line=12";
+
+        // A stack frame is a request detail, so its code is too (VEY-245): the person is told nothing about the source.
+        using var adminAnswer = await admin.GetAsync(new Uri(url, UriKind.Relative));
+        using var memberAnswer = await member.GetAsync(new Uri(url, UriKind.Relative));
+        var adminProblem = await adminAnswer.Content.ReadFromJsonAsync<JsonElement>();
+        var memberProblem = await memberAnswer.Content.ReadFromJsonAsync<JsonElement>();
+
+        Assert.Equal("NoSource", adminProblem.GetProperty("outcome").GetString());
+        Assert.Equal(HttpStatusCode.NotFound, memberAnswer.StatusCode);
+        Assert.False(memberProblem.TryGetProperty("outcome", out _));
+    }
+
+    [Fact]
     public async Task Answers_Admin_HoldEveryValueAsBefore()
     {
         await using var factory = await VeyraApiFactory.CreateAsync(postgres);
@@ -417,6 +443,7 @@ public class SensitiveDataEndpointTests(PostgresFixture postgres)
         await factory.Services.GetRequiredService<ILogWriter>().WriteAsync(
             [Log(now.AddMinutes(-2))],
             CancellationToken.None);
+        await factory.Services.GetRequiredService<IssueTracker>().RunAsync(CancellationToken.None);
         await factory.Services.GetRequiredService<ISpanWriter>().WriteAsync(
             Spans(now.AddMinutes(-2)),
             CancellationToken.None);

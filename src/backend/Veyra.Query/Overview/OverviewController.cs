@@ -60,9 +60,14 @@ public sealed class OverviewController : ControllerBase
     /// <param name="hosts">
     /// The most hosts and containers Infrastructure lists, from 1 to 50: as many as fit in the tile. 8 when omitted.
     /// </param>
+    /// <param name="things">
+    /// The most things What needs you lists, from 1 to 50: as many as fit in the Simple board's tile (ADR 0082). 8 when
+    /// omitted.
+    /// </param>
     /// <param name="tiles">
     /// The tiles on the board, comma-separated, such as <c>figures,activity,pipelines</c> (ADR 0046): only their
-    /// parts are built, and the others are null. Every part when omitted.
+    /// parts are built, and the others are null. Every part when omitted. <c>needsYou</c> names the Simple board's
+    /// list of what needs you, which no saved board holds (ADR 0082).
     /// </param>
     /// <param name="cancellationToken">Cancels the reads when the client goes away.</param>
     /// <returns>The Overview.</returns>
@@ -84,6 +89,7 @@ public sealed class OverviewController : ControllerBase
         [FromQuery] int? pipelines,
         [FromQuery] int? services,
         [FromQuery] int? hosts,
+        [FromQuery] int? things,
         [FromQuery] string? tiles,
         CancellationToken cancellationToken)
     {
@@ -101,7 +107,7 @@ public sealed class OverviewController : ControllerBase
                 statusCode: StatusCodes.Status400BadRequest);
         }
 
-        if (new[] { databases, pipelines, services, hosts }.Any(rows => rows is < 1 or > OverviewRows.Most))
+        if (new[] { databases, pipelines, services, hosts, things }.Any(rows => rows is < 1 or > OverviewRows.Most))
         {
             return Problem(
                 title: $"The number of rows must be between 1 and {OverviewRows.Most}.",
@@ -112,7 +118,8 @@ public sealed class OverviewController : ControllerBase
             databases ?? OverviewRows.Default.Databases,
             pipelines ?? OverviewRows.Default.Pipelines,
             services ?? OverviewRows.Default.Services,
-            hosts ?? OverviewRows.Default.Hosts);
+            hosts ?? OverviewRows.Default.Hosts,
+            things ?? OverviewRows.Default.Things);
 
         var admin = (await _authorization.AuthorizeAsync(User, VeyraPolicies.Admin)).Succeeded;
 
@@ -121,7 +128,7 @@ public sealed class OverviewController : ControllerBase
             span,
             admin,
             rows,
-            _access.Current.Scope,
+            _access.Current,
             parts,
             cancellationToken));
     }

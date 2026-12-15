@@ -154,7 +154,7 @@ test.describe("Topology (VEY-125)", () => {
     await answerApi(page, { look: "console", view: "simple" });
     await page.goto("/");
 
-    await expect(page.getByRole("region", { name: "Services" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "What needs you" })).toBeVisible();
     await expect(page.getByRole("region", { name: "Topology" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /Open the map/ })).toHaveCount(0);
     expect(await scrollsSideways(page)).toBe(false);

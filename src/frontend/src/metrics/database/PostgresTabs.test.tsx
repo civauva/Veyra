@@ -7,6 +7,7 @@ import type * as client from "../../api/client";
 import { api } from "../../api/client";
 import { App } from "../../app/App";
 import { SessionProvider } from "../../session/SessionProvider";
+import { inSimple } from "../../test/simpleView";
 import { expectNoDeadMarks } from "../../ui/instruments";
 import { overviewWithPostgres, postgresMetrics } from "../testMetrics";
 
@@ -147,8 +148,39 @@ describe("PostgreSQL server screen", () => {
     expect(within(now).queryByRole("button", { name: /^Commits:/ })).not.toBeInTheDocument();
   });
 
+  it("keeps Simple's Overview to the two rings, blocked sessions, and deadlocks", async () => {
+    const { container } = renderAt(path);
+
+    const now = await screen.findByRole("region", { name: "Now" });
+    const shown = inSimple(container);
+    expect(shown.figures.map((figure) => figure.textContent)).toEqual([
+      expect.stringContaining("Connections"),
+      expect.stringContaining("Wraparound"),
+      expect.stringContaining("Blocked"),
+      expect.stringContaining("Deadlocks"),
+    ]);
+    expect(shown.charts.length).toBeLessThanOrEqual(1);
+    for (const name of ["Longest query", "Commits", "Rollbacks"]) {
+      expect(within(now).getByText(name).closest(".advanced-only")).not.toBeNull();
+    }
+  });
+
+  it("says in Simple how many databases there are and which need a look, and leaves the lists to Advanced", async () => {
+    const { container } = renderAt(`${path}?tab=databases`);
+
+    const line = await screen.findByText(/^3 databases;/);
+    expect(line).toHaveTextContent("3 databases; shop needs a look");
+    expect(line.closest(".advanced-only")).toBeNull();
+    expect(screen.getByRole("region", { name: "Databases" })).toHaveClass("advanced-only");
+    expect(screen.getByRole("region", { name: "Dead rows" })).toHaveClass("advanced-only");
+    const shown = inSimple(container);
+    expect(shown.figures).toHaveLength(0);
+    expect(shown.charts).toHaveLength(0);
+  });
+
   it("lists each database with its size and wraparound, and ranks the tables with the most dead rows", async () => {
     const user = userEvent.setup();
+    localStorage.setItem("veyra.view", "advanced");
     const { container } = renderAt(path);
 
     await user.click(await screen.findByRole("button", { name: "Databases" }));
@@ -164,8 +196,8 @@ describe("PostgreSQL server screen", () => {
     const tables = screen.getByRole("region", { name: "Dead rows" });
     const carts = within(tables).getByRole("link", { name: /^public\.carts: 2\.8M\. Click to see shop in the list/ });
     expect(carts).toHaveAttribute("href", "/databases/postgresql/pg-main/storage#database-row-shop");
-    expect(within(tables).getAllByRole("link")).toHaveLength(3);
-    expect(within(tables).queryByRole("table")).not.toBeInTheDocument();
+    expect(within(tables).getByRole("table", { name: "Tables with dead rows" })).toBeInTheDocument();
+    expect(screen.queryByText(/^3 databases;/)).not.toBeInTheDocument();
     expectNoDeadMarks(container);
   });
 

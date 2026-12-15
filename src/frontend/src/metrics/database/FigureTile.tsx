@@ -67,7 +67,7 @@ export function FigureTile({
   );
 
   return (
-    <div className={className} data-assistant-figure={assistant}>
+    <div className={className} data-figure data-assistant-figure={assistant}>
       {assistant && <FigureTag figure={assistant} />}
       <TileName name={label} help={help} />
       <b>

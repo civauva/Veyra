@@ -5,6 +5,7 @@ import type { Account, Role } from "../api/types";
 import { useAssistantPage } from "../assistant";
 import { HelpTip } from "../ui/HelpTip";
 import { ScreenBar } from "../ui/ScreenBar";
+import { useViewMode } from "../ui/ViewToggle";
 import { RecoveryCodeList } from "../twofactor/RecoveryCodeList";
 import { SetupSteps } from "../twofactor/SetupSteps";
 import { Avatar } from "../users/Avatar";
@@ -49,14 +50,14 @@ type Dialog = "setup" | "codes" | "off" | null;
 
 /**
  * The signed-in person's own account (ADR 0011): who they are and how far in they reach, their password, their second
- * factor and recovery codes, their own emails and what they follow (ADR 0065), where they are signed in, and their
- * latest sign-ins. The avatar in the top bar leads
- * here.
+ * factor and recovery codes, their own emails and what they follow (ADR 0065), where they are signed in, and, in
+ * Advanced, their latest sign-ins, a history (VEY-242). The avatar in the top bar leads here.
  */
 export function AccountScreen() {
   const [account, setAccount] = useState<Account | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
+  const [mode] = useViewMode();
   const now = new Date();
 
   useAssistantPage(accountAssistant, null, null);
@@ -92,8 +93,8 @@ export function AccountScreen() {
   }
 
   return (
-    <main className="account">
-      <ScreenBar trail={[{ label: "Your account" }]} />
+    <main className="account" data-view={mode}>
+      <ScreenBar trail={[{ label: "Your account" }]} view />
       <div className="people-head">
         <div>
           <h1>Your account</h1>
@@ -147,7 +148,11 @@ export function AccountScreen() {
             )}
           </section>
 
-          <section className="account-panel" aria-labelledby="account-signins" data-assistant-part="signins">
+          <section
+            className="account-panel advanced-only"
+            aria-labelledby="account-signins"
+            data-assistant-part="signins"
+          >
             <div className="account-panel-head">
               <h2 id="account-signins">Recent sign-ins</h2>
               <HelpTip label="Recent sign-ins">

@@ -10,6 +10,16 @@ internal static class CodePaths
     /// <summary>The longest path the server reads; longer ones are not real files.</summary>
     public const int MaxLength = 1_000;
 
+    // The source files the OpenTelemetry SDKs' stack frames name, in the languages they cover.
+    private static readonly HashSet<string> _codeExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".cs", ".vb", ".fs", ".cshtml", ".razor",
+        ".java", ".kt", ".kts", ".scala", ".groovy",
+        ".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx", ".vue", ".svelte",
+        ".py", ".rb", ".php", ".go", ".rs", ".swift", ".m", ".mm",
+        ".c", ".cc", ".cpp", ".cxx", ".h", ".hpp", ".ex", ".exs", ".erl", ".dart", ".lua", ".pl",
+    };
+
     /// <summary>Turns a frame's file into a path in the repository.</summary>
     /// <param name="file">The file as the trace names it, such as <c>D:\Build\src\Settings.cs</c>.</param>
     /// <param name="method">
@@ -65,6 +75,13 @@ internal static class CodePaths
         if (steps.Any(step => step is "" or "." or ".."))
         {
             throw new CodeValidationException($"The file {file} does not name a plain path in the repository.");
+        }
+
+        // A stack frame is always in code, never in settings, keys, or environment files, so only code is read: the
+        // path comes from telemetry, and the server reads with the code source's token (VEY-245).
+        if (!_codeExtensions.Contains(Path.GetExtension(joined)))
+        {
+            throw new CodeValidationException($"The file {file} is not code, so Veyra does not read it.");
         }
 
         return joined;

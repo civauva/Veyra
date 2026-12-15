@@ -35,6 +35,14 @@ describe("an incident's reading", () => {
     expect(readIncident(details({ state: "resolved" })).verdict.tone).toBe("ok");
   });
 
+  it("says how to fix it in Simple and leaves Timeline to Advanced", () => {
+    const fix = incidentAssistant.parts.find((part) => part.id === "fix");
+
+    expect(fix?.advanced).toBeUndefined();
+    expect(fix?.says).toContain("likely cause");
+    expect(incidentAssistant.parts.find((part) => part.id === "strip")?.says).toContain("in Advanced Timeline");
+  });
+
   it("asks its question by the incident's key", () => {
     expect(incidentAssistant.question?.(details({ key: "INC-42" }))).toBe(
       "What spreads where in INC-42, and what ends it?",

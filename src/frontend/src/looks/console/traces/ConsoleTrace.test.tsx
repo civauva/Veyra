@@ -13,6 +13,7 @@ import {
   customerRuns,
   pspLog,
 } from "../../../traces/testTraces";
+import { inSimple } from "../../../test/simpleView";
 import { expectNoDeadMarks } from "../../../ui/instruments";
 import { ConsoleTrace } from "./ConsoleTrace";
 
@@ -248,6 +249,19 @@ describe("ConsoleTrace", () => {
       "/services/psp-client?range=1h",
     );
     expectNoDeadMarks(container);
+  });
+
+  it("ConsoleTrace_Simple_ShowsFourFiguresTheWaterfallAndLeavesLogsAndServicesToAdvanced", async () => {
+    localStorage.setItem("veyra.view", "simple");
+    const { container } = renderAt(`/traces/${checkoutId}`);
+
+    await screen.findByRole("list", { name: "Spans" });
+    const shown = inSimple(container);
+
+    expect(shown.figures).toHaveLength(4);
+    expect(shown.charts.map((chart) => chart.dataset.instrument)).toEqual(["waterfall"]);
+    expect(screen.getByRole("tab", { name: /Logs of this trace/ })).toHaveClass("advanced-only");
+    expect(screen.getByRole("table", { name: "Services in this trace" }).closest(".advanced-only")).not.toBeNull();
   });
 
   it("ConsoleTrace_Unknown_SaysItIsNotKept", async () => {

@@ -290,10 +290,14 @@ encrypted while it runs and deleted when it finishes.
 
 ### Template versions, Update, and Roll back
 
-The template carries its version in its header, such as `# veyra-template: sqlserver 0.3.2`, with the Collector it is
+The template carries its version in its header, such as `# veyra-template: sqlserver 0.3.3`, with the Collector it is
 tested with and the oldest SQL Server it reads. Veyra ships the current version and the one before it
-(`integrations/sqlserver/collector.0.3.1.yaml`). A new server takes the current version. A server still on a version
-Veyra no longer ships, 0.3.0 or older, reads with 0.3.1.
+(`integrations/sqlserver/collector.0.3.2.yaml`). A new server takes the current version. A server still on a version
+Veyra no longer ships, 0.3.1 or older, reads with 0.3.2.
+
+0.3.3 reads the error watch (ADR 0083): whether the `veyra_errors` session runs, and once a minute the errors 825 and
+833 it kept, as events like those of `system_health`. A server rolled back to 0.3.2 reads neither, and its Coverage
+says the error watch is not set up.
 
 0.3.2 sends the plans without the values they were compiled with (VEY-126): each `ParameterCompiledValue` and
 `ParameterRuntimeValue` reads `(removed)`. The reads are the same as 0.3.1's. A server rolled back to 0.3.1 sends the
@@ -371,6 +375,15 @@ GRANT SELECT ON dbo.sysschedules TO veyra_monitor;
 GRANT SELECT ON dbo.suspect_pages TO veyra_monitor;
 GRANT SELECT ON dbo.log_shipping_monitor_primary TO veyra_monitor;
 GRANT SELECT ON dbo.log_shipping_monitor_secondary TO veyra_monitor;
+GO
+
+-- The error watch: errors 825 and 833 about the disks, which SQL Server writes only to its error log.
+USE master;
+IF NOT EXISTS (SELECT 1 FROM sys.server_event_sessions WHERE name = N'veyra_errors')
+  CREATE EVENT SESSION [veyra_errors] ON SERVER ADD EVENT sqlserver.error_reported (WHERE ([error_number] = (825) OR [error_number] = (833))) ADD TARGET package0.ring_buffer (SET max_memory = 1024) WITH (STARTUP_STATE = ON);
+IF NOT EXISTS (SELECT 1 FROM sys.dm_xe_sessions WHERE name = N'veyra_errors')
+  ALTER EVENT SESSION [veyra_errors] ON SERVER STATE = START;
+GO
 ```
 
 - `VIEW SERVER STATE` reads performance counters, waits, and running requests.
@@ -379,6 +392,11 @@ GRANT SELECT ON dbo.log_shipping_monitor_secondary TO veyra_monitor;
   and index names there (ADR 0020). It grants nothing inside the databases: no data of any table is readable.
 - The `msdb` grants read backups and their destinations, damaged pages, SQL Agent jobs with their steps, schedules,
   and runs, and log shipping's state. A login created before ADR 0020 keeps working; run the new lines to add them.
+- The **error watch** (ADR 0083) is a small Extended Events session, `veyra_errors`, that keeps only errors 825 (a
+  read that succeeded after retries) and 833 (an I/O that took longer than 15 seconds) in 1 MB of memory and starts
+  with the server. They warn of a failing disk before error 823 or 824 does. It is the one object the script creates;
+  running the script again leaves it as it is and starts it if it was stopped. Without it, the server's Coverage says
+  **Error watch · Not set up**. Azure SQL Database has no server sessions, so it is left out there.
 
 The login can see query text, which may hold values from your applications. Treat Veyra's access like any other
 reader of the server.
@@ -473,6 +491,7 @@ part of a connection string; `p@ss` becomes `p%40ss`.
 | Query Store: each plan per interval, with waits; whether each database keeps it | `sqlserver.querystore` rows (`sqlquery/querystore`) | 15 min |
 | Deadlocks with their graphs, from `system_health` | `sqlserver.deadlock` rows (`sqlquery/events`), each once | 60 s |
 | Errors of severity 20 and above, memory errors, long waits, non-yielding schedulers, security and connectivity records, from `system_health` | `sqlserver.event` rows (`sqlquery/events`), each once | 60 s |
+| Errors 825 and 833, from the error watch `veyra_errors`, and whether it runs | `sqlserver.event` rows (`sqlquery/events`), each once; `sqlserver.error_watch.running` (`sqlquery`) | 60 s |
 | Plans of the 10 busiest statements, once per plan | `sqlserver.plan` rows (`sqlquery/plans`) | 15 min |
 | The live view: busy sessions and blocking | `sqlserver.session` rows (`sqlquery/live`), kept as database activity | 30 s |
 | Top queries over the range, per database | `sqlserver.statement.elapsed`, `.cpu`, `.executions`, `.logical_reads` (`sqlquery`) | 60 s |
@@ -525,8 +544,9 @@ part of a connection string; `p@ss` becomes `p%40ss`.
 - **Errors and events (ADR 0020).** `sqlquery/events` also sends every other event `system_health` keeps in its
   event files, each once: errors of severity 20 and above and errors 823 and 824, memory errors, lock waits
   over 30 seconds and latch waits over 15, non-yielding schedulers, and security and connectivity records. The Events
-  tab words them. Errors below severity 20, such as 825 and failed SQL logins (18456), are only in SQL Server's error
-  log. Reading it needs an agent on the server's own machine, and Veyra does not read it yet.
+  tab words them. Errors 825 and 833 come from the error watch (ADR 0083) and raise `db-read-retry` and `db-slow-io`.
+  Other errors below severity 20, such as failed SQL logins (18456), are only in SQL Server's error log. Reading it
+  needs an agent on the server's own machine, and Veyra does not read it yet.
 - **Availability (ADR 0020).** `sqlquery/server` also reads each Availability Group replica's role and health, each
   database's send and redo queues, lag, and synchronization, log shipping's delay against its own thresholds, and
   which cluster node runs the instance. A failover shows as a change of the primary within 15 minutes. Servers
@@ -704,7 +724,10 @@ cells, to pick them: the pick stays in the address (`cells=`) as a chip that cle
 **Use as range** does that on purpose. A pick the range no longer holds, after a narrower range, leaves the address. Below, **Statements that waited** ranks on the server the statements the live
 view saw waiting in the pick (the whole range without one), with their runs, average and longest wait, the session
 that blocked them most, their plans, and the tuning advisor's advice. Every heading sorts on the server, in an order
-of its own (`waitsSort=`), so Queries' order never reaches it. A picked category is read as its wait types once the
+of its own (`waitsSort=`), so Queries' order never reaches it. Work SQL Server gives no query hash, such as a backup,
+RESTORE, or DBCC, is a row of its own command with the program that ran it; a backup opens the server's backups. The
+heat map counts every wait while the live view reads sessions every 30 seconds, so the waits of SQL Server's own work,
+or of work shorter than one read, are on the map but not in the list. A picked category is read as its wait types once the
 heat map has answered. In Advanced, **Wait types** below lists each type explained, and opens it picked on the map.
 
 ### Where each mark leads
@@ -818,5 +841,5 @@ logical reads (see [What each read costs](#what-each-read-costs)). It takes abou
 
 ```bash
 bash integrations/sqlserver/test/measure.sh                           # the current version
-bash integrations/sqlserver/test/measure.sh ../collector.0.3.1.yaml   # the previous one
+bash integrations/sqlserver/test/measure.sh ../collector.0.3.2.yaml   # the previous one
 ```

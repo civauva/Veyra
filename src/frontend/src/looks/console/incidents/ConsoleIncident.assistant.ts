@@ -14,7 +14,11 @@ const guide = "https://github.com/civauva/Veyra/blob/main/docs/architecture/aler
 export function readIncident({ incident }: IncidentDetails): PageReading {
   if (incident.state === "resolved") {
     return {
-      verdict: { headline: "Resolved.", text: "Every alert of it resolved; Timeline tells what happened.", tone: "ok" },
+      verdict: {
+        headline: "Resolved.",
+        text: "Every alert of it resolved; Advanced's Timeline tells what happened.",
+        tone: "ok",
+      },
     };
   }
 
@@ -68,13 +72,19 @@ export const incidentAssistant: AssistantEntry<IncidentDetails> = {
       id: "strip",
       icon: "list",
       title: "Now, its things, Timeline",
-      says: "Now, then the things in it with the likely cause first, then Timeline. Each opens below the strip.",
+      says: "Now, then the things in it with the likely cause first, and in Advanced Timeline. Each opens below the strip.",
     },
     {
       id: "now",
       icon: "chart",
       title: "Now",
       says: "One sentence on what spreads where, the things together in one chart, and how it spreads.",
+    },
+    {
+      id: "fix",
+      icon: "action",
+      title: "How to fix it",
+      says: "What the alert of the likely cause means and the first steps to fix it, from its rule. Its alert says more.",
     },
     {
       id: "figures",
@@ -101,7 +111,7 @@ export const incidentAssistant: AssistantEntry<IncidentDetails> = {
       id: "opened",
       icon: "link",
       title: "Opened from the strip",
-      says: "A thing shows the area its alert is about, as its own page draws it; its page is one click further. Timeline tells what happened, in order.",
+      says: "A thing shows the area its alert is about, as its own page draws it; its page is one click further. In Advanced, Timeline tells what happened, in order.",
     },
   ],
   read: readIncident,

@@ -104,8 +104,17 @@ describe("sameBoard", () => {
 });
 
 describe("simpleBoard", () => {
-  it("holds the three kinds of thing, worst first in each, under the headline (ADR 0081)", () => {
-    expect(simpleBoard.map((tile) => tile.tile)).toEqual(["databases", "applications", "infrastructure"]);
+  it("holds one list of what needs you across every kind, the whole width, under the headline (ADR 0082)", () => {
+    expect(simpleBoard).toEqual([{ tile: "needsYou", size: "full" }]);
+  });
+
+  it("leaves the three inventory tables to the Advanced board (ADR 0082)", () => {
+    const simple = simpleBoard.map((tile) => tile.tile);
+
+    for (const table of ["applications", "infrastructure", "databases"] as const) {
+      expect(simple).not.toContain(table);
+      expect(veyraBoard.map((tile) => tile.tile)).toContain(table);
+    }
   });
 });
 

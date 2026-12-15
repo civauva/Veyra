@@ -17,8 +17,13 @@ Everything except the endpoints marked **open** requires a session (ADR 0008):
 3. `GET /api/v1/session/antiforgery` returns `{"token"}`.
 4. Every request that changes something sends that token in the `X-Veyra-Antiforgery` header.
 
-Wrong codes count toward the account lock like wrong passwords. Every sign-in is a session that the Account page and
-the Users screen list and can end; an ended session is refused on its next request.
+Wrong codes count toward the account lock like wrong passwords, and an account takes at most five codes a minute,
+whatever addresses they come from. A wrong password on the endpoints that ask for it again,
+`PUT /api/v1/session/password`, `POST /api/v1/account/second-factor/off`, and `.../recovery-codes`, counts toward the
+lock too, and they share sign-in's limit of ten attempts a minute per address, or per IPv6 /64 network, answering
+`429` beyond it. Every sign-in is a session that the Account page and the Users screen list and can end; an ended
+session is refused on its next request, as is one idle longer than **End idle sessions after** or older than **End
+every session after** (30 days by default), however busy.
 
 Sign-in needs HTTPS outside development, because the cookies are `Secure`. Over plain HTTP, `POST /api/v1/session`
 and `GET /api/v1/session/antiforgery` answer `400` with a problem that says so, before the password is checked.
@@ -820,7 +825,8 @@ data: {"count":37}
   ordinary words.
 
 At most `Veyra:Query:LiveListeners` streams (50 by default, both kinds together) are open on one instance; one more
-is answered `503` with a problem body until another closes. The setting is on the Settings screen under Advanced and
+is answered `503` with a problem body until another closes. One person may hold at most 10; one more of theirs is
+answered `429`. The setting is on the Settings screen under Advanced and
 applies to the next stream that opens. `400` when an `attribute` is not `key:value`, or `q` does not parse.
 
 ## Search: `GET /api/v1/search`
@@ -1347,7 +1353,9 @@ It covers every environment, so a person who does not see every environment is a
 - `senders`: one per kind, `sdk`, `collector`, `agent`, `browser`, with `label`, `count`, up to five `names`,
   `signals`, `perSecond`, `refusedPerMinute`, `state` (`caution` when refused or an agent is not connected,
   `unknown` when none sent), and `href`.
-- `receiver`: `endpoints` (the OTLP ports, or `null`) and `keysRefusedLastHour`.
+- `receiver`: `endpoints` (the OTLP ports, or `null`), `keysRefusedLastHour`, and `forbiddenLastHour`, the records
+  refused because their key may not send them (audit or agent records from a browser key, or a probe's answer from a
+  key that is no agent's).
 - `queues`: `logs`, `metrics`, `traces`, each with `queued`, `capacity`, `ratio`, `inPerSecond`, `outPerSecond`,
   `droppedLastHour`, and `state`: `caution` from 80 % full or a drop in the last hour, `warning` from 95 % or a
   drop in the last minute; and `ruleDroppedLastHour`, the lines drop rules and keys' lowest levels removed before
@@ -1786,7 +1794,9 @@ in the reads read; `limit` is 1–100, 20 by default. Each has `queryHash` (it o
 reported its runs, `longestWaitMs`, `waitTypes`, `plans` (plan hashes, each opening its plan), `blockedBy` (the
 session that blocked it most often, with its program, host, and statement), and the plan's `findings` and the tuning
 advisor's `advice` where there is data (ADR 0044). A person whose teams hide SQL text gets "hidden for your teams" in
-`text` and the blocker's `text` (ADR 0047).
+`text` and the blocker's `text` (ADR 0047). SQL Server gives some work no query hash, such as BACKUP, RESTORE, and
+DBCC; such work is a row of its own command (VEY-244): `queryHash` is empty, `command` names it (`BACKUP DATABASE`),
+and it has no runs, plans, or advice. Every row has `program`, the program that ran it most often.
 
 ### `GET /api/v1/metrics/databases/{engine}/{server}/storage`
 
@@ -2179,15 +2189,16 @@ Admins only; anyone else is `403`. The body names the thing and its display name
 The Console look's Overview (ADR 0023) in one read, so every figure comes from the same moment and a refresh is one
 request. Any signed-in role may read it. It takes `environment` (all when omitted) and the window as the resource
 lists do: `range`, or `from` and `to`, 6 hours by default, `400` beyond 31 days or when `from` is not before `to`.
-`databases`, `pipelines`, `services`, and `hosts` say how many rows of each table to answer, from 1 to 50, 12, 8, 8,
-and 8 when omitted, `400` outside that: the screen asks for as many as fit in their tiles, so a tall screen shows more
-(VEY-81, VEY-173).
+`databases`, `pipelines`, `services`, `hosts`, and `things` say how many rows of each table to answer, from 1 to 50,
+12, 8, 8, 8, and 8 when omitted, `400` outside that: the screen asks for as many as fit in their tiles, so a tall
+screen shows more (VEY-81, VEY-173).
 
 `tiles` names the tiles on the board, comma-separated, such as `figures,activity,pipelines` (ADR 0046): only their
 parts are read and built, and every other part of the answer is `null`. `figures` builds the figures; `activity`,
 `ingestion`, `hostTrends`, `pipelines`, `collectors`, `databases`, `applications`, and `infrastructure` build the
 part of that name; `needs`, `uptime`, `topology`, and `dataFlow` read their own endpoints and build nothing here. A
-name the catalogue does not know is `400`. Without `tiles` every part is built, as before tiles.
+name the catalogue does not know is `400`. `needsYou` builds the Simple board's list, What needs you (ADR 0082): it
+is a part of the read, not a tile a board can hold. Without `tiles` every part is built, as before tiles.
 
 Nothing is worked out twice: the figures for services, hosts, and databases are the headers of the three resource
 lists, read whole with no filter, and the request activity and host trends are the buckets those lists read. The
@@ -2279,6 +2290,10 @@ applications and infrastructure tables are the first pages of those same lists, 
   the Hosts and containers list, at most `services` and `hosts` rows (8 by default), exactly as
   `GET /api/v1/resources/services` and `GET /api/v1/resources/hosts` answer it with no filter: worst first, with the
   header and `next` to page on there.
+- **What needs you** (`needsYou`, ADR 0082). Every thing of any kind with an open critical alert or warning, or gone
+  silent, as `GET /api/v1/things?health=critical,warning,silent` answers it within your teams' access: `total`, the
+  worst `items` (at most `things`, 8 by default) in that list's row shape, and `fine`, how many more of each kind are
+  fine in the shape of `GET /api/v1/things/counts`, with `null` for a kind your teams do not open.
 
 ## Overview layouts: `/api/v1/overview/layout`
 
@@ -2510,7 +2525,7 @@ opened, a page at a time (ADR 0012).
 | `days` | `30` | How many days back, today counting as one; 1 to `Veyra:Alerting:HistoryDays` (90) |
 | `timeZone` | UTC | The viewer's IANA zone, such as `Europe/Berlin`, whose midnight starts each day; `400` when unknown |
 | `state` | `all` | `open`, `resolved`, or `all` |
-| `rule` | all | Only these rules; repeat for several: the built-in `error-rate`, `latency-p95`, `n-plus-one`, `disk-space`, `disk-filling`, `container-restarts`, `container-memory`, `agent-loss`, `agent-outdated`, `uptime-down`, `certificate-expiry`, `new-issue`, `job-failed`, `db-blocking`, `db-deadlocks`, `db-long-query`, `db-backup-age`, `db-agent-job`, `db-connections`, `db-wraparound`, and the SQL Server catalog's rules, which `GET /api/v1/alerts/catalog` lists (see [the built-in rules](../architecture/alerting.md#the-built-in-rules)); an unknown one answers `400` naming them all |
+| `rule` | all | Only these rules; repeat for several: the built-in `error-rate`, `latency-p95`, `n-plus-one`, `disk-space`, `disk-filling`, `container-restarts`, `container-memory`, `not-reporting`, `agent-loss`, `agent-outdated`, `uptime-down`, `certificate-expiry`, `new-issue`, `job-failed`, `db-blocking`, `db-deadlocks`, `db-long-query`, `db-backup-age`, `db-agent-job`, `db-connections`, `db-wraparound`, and the SQL Server catalog's rules, which `GET /api/v1/alerts/catalog` lists (see [the built-in rules](../architecture/alerting.md#the-built-in-rules)); an unknown one answers `400` naming them all |
 | `severity` | all | Only alerts whose worst level was `Critical`, `Warning`, or `Advice` (ADR 0061) |
 | `environment` | all | Only alerts of this environment |
 | `kind` | all | Only alerts about a `service`, a `host`, a `database` server, or a `container` |
@@ -2865,7 +2880,12 @@ around the alert, as described below, which suits a link from a notification. Wh
 - `incidentId` and `incidentKey` name the alert's incident, as on the list; `null` when it belongs to none.
 - Each rule fills its own part and leaves the others `null` (or `topErrors` empty): `series` and `topErrors` for
   `error-rate`, `latency` for `latency-p95`, `disk` for `disk-space` and `disk-filling`, `serverErrors` for
-  `db-severe-error`, `db-memory-error`, and `db-login-failures`, and `memory` for `db-os-memory-low`.
+  `db-severe-error`, `db-memory-error`, `db-login-failures`, `db-read-retry`, and `db-slow-io`, `memory` for
+  `db-os-memory-low`, and `silence` for `not-reporting`.
+- `silence` says why a block stopped reporting, as its agent sees it (ADR 0083): `lastFiguresAt` (null when none
+  ever arrived), `cause` (`no-figures`, `unreachable`, `refused`, `agent-stopped`, or `not-set-up`), `detail` (the
+  agent's own error, or null), `agent` and `agentLastSeenAt` (the agent that reads it and when it last polled), and
+  `servers` (for a host whose agent stopped, the database servers that went silent with it).
 - `jobId` is, for a `job-failed` alert, the id the Jobs list gives the job, so a screen opens `/jobs/<jobId>/runs`
   (ADR 0059); `null` for any other rule.
 - `serverErrors` lists the errors the rule counted, from 15 minutes before the alert opened to its end or now, newest
@@ -3757,3 +3777,78 @@ repository: a path outside the prefix, absolute, or with `..` is refused.
 | `422` | `TooLarge` | The file is larger than 1 MB. |
 | `502` | `Refused` | The provider refused the token, or there is none for a private repository. |
 | `502` | `Failed` | The provider failed or did not answer within five seconds. |
+
+## AI agent keys: `/api/v1/agent-keys`
+
+An agent key lets one AI agent read Veyra over MCP (ADR 0084) as one team. Admins only. The key works only at
+`/mcp`; sent straight to this API, it is refused.
+
+```json
+{
+  "id": "0194a1c2-…",
+  "name": "Claude Code · Ana",
+  "teamId": "0193f6c2-…",
+  "showSqlText": true,
+  "showLogBodies": false,
+  "showRequestDetails": false,
+  "showSourceCode": false,
+  "allowedNetworks": ["10.0.0.0/8"],
+  "expiresAt": "2027-01-14T09:00:00+00:00",
+  "displayPrefix": "vya_Qm3kT9xW",
+  "createdAt": "2026-12-15T09:00:00+00:00",
+  "lastUsedAt": "2026-12-15T09:30:05+00:00",
+  "revokedAt": null,
+  "state": "active"
+}
+```
+
+- `GET` lists the keys, newest first. `state` is `active`, `expired`, or `revoked`.
+- `POST` takes `name`, `teamId`, the four `show…` switches, `expiresInDays` (1 to 90, default 30), and
+  `allowedNetworks` (at most 20 addresses or networks in CIDR form; empty for any). It answers
+  `{ "key": {…}, "secret": "vya_…" }`; the secret is shown this once, and only its hash is stored.
+- `DELETE /api/v1/agent-keys/{id}` revokes a key at once.
+
+**Errors.** `400` when a field breaks a rule, with the rule as the title; `404` on `DELETE` for an unknown or already
+revoked key.
+
+## What AI agents did: `/api/v1/agent-activity`
+
+Every call an agent made over MCP, kept 90 days, with the answer it got kept 7 days (ADR 0084). Admins only.
+
+| Route | Answers |
+| --- | --- |
+| `GET totals?days&key` | `calls`, `refused`, `failed`, `rows`, `bytes`, `masked`, and `agents`, `tools`, and `hours`: the calls by key, by tool, and by hour, the most first. |
+| `GET calls?days&key&tool&outcome&cursor&limit` | `{ "items": [call…], "nextCursor": "…" }`, newest first; `limit` up to 200, 50 by default. |
+| `GET calls/{id}` | One call with its `answer`, or `404`. |
+| `GET live` | Server-Sent Events: each new call as an event named `call`, without its answer; a comment every 15 seconds. |
+
+`days` is 1 to 90, 7 by default. `outcome` is `answered`, `refused`, or `failed`; another value is `400`.
+
+```json
+{
+  "id": "0194a1d0-…",
+  "at": "2026-12-15T09:30:05+00:00",
+  "keyId": "0194a1c2-…",
+  "keyName": "Claude Code · Ana",
+  "tool": "search_logs",
+  "arguments": "{\"query\":\"service:checkout level>=error\",\"range\":\"1h\"}",
+  "outcome": "answered",
+  "status": 200,
+  "rows": 200,
+  "bytes": 65536,
+  "masked": 7,
+  "truncated": true,
+  "durationMs": 132,
+  "answer": null
+}
+```
+
+## The MCP server: `/mcp`
+
+The Model Context Protocol endpoint for AI agents, over Streamable HTTP without sessions (ADR 0084). It answers only
+when AI access is on in Settings, and only to `Authorization: Bearer vya_…` with an active agent key, from an allowed
+address; anything else is `401`. A key may make 120 calls a minute; past that, `429`.
+
+Every tool is read-only and reads one route of this API as the key's own identity. Every answer is masked, wrapped
+in an envelope that marks it as data, cut at 64 KB, and recorded under `/api/v1/agent-activity` and in the audit trail
+as `veyra.mcp.call`. The tools are listed in [the guide to AI agents](../guides/ai-agents.md).

@@ -17,6 +17,17 @@ internal sealed class AuditStore(NpgsqlDataSource dataSource, TimeProvider clock
     /// <summary>The fewest days a record is kept, whatever the setting says.</summary>
     public const int MinimumRetentionDays = 90;
 
+    /// <summary>
+    /// How far ahead of Veyra's clock a record's own time may be, for senders whose clock runs a little fast.
+    /// </summary>
+    public static readonly TimeSpan AllowedSkew = TimeSpan.FromMinutes(5);
+
+    /// <summary>The attribute that keeps the time a record claimed when it was further ahead than that.</summary>
+    public const string ClaimedTimeAttribute = "audit.claimed_time";
+
+    // PostgreSQL's error code for a violated check, raised when the default partition already holds rows for a month.
+    private const string _checkViolation = "23514";
+
     private const string _columns =
         "sequence, chained_at, time, service_name, environment, action, actor, target, outcome, body, trace_id, "
         + "span_id, attributes, resource_attributes, previous_hash, hash";
@@ -56,8 +67,9 @@ internal sealed class AuditStore(NpgsqlDataSource dataSource, TimeProvider clock
         var chainedAt = AuditChain.ToMicroseconds(clock.GetUtcNow());
         await using var batch = new NpgsqlBatch(connection, transaction);
 
-        foreach (var record in records)
+        foreach (var sent in records)
         {
+            var record = Clamp(sent, chainedAt);
             var previous = hash;
             sequence++;
             hash = AuditChain.Hash(previous, sequence, chainedAt, record);
@@ -175,6 +187,24 @@ internal sealed class AuditStore(NpgsqlDataSource dataSource, TimeProvider clock
             }
         }
 
+        // The records' own links cannot show that the newest ones were removed: the chain's head, which every write
+        // advances, still names the last record written, so a shorter tail is caught here (VEY-247).
+        await using (var head = new NpgsqlCommand(
+            "SELECT head_sequence, head_hash FROM storage.audit_chain WHERE id = 1",
+            connection,
+            transaction))
+        await using (var reader = await head.ExecuteReaderAsync(cancellationToken))
+        {
+            await reader.ReadAsync(cancellationToken);
+            var headSequence = reader.GetInt64(0);
+            var headHash = reader.GetString(1);
+
+            if (firstBad is null && (expected - 1 != headSequence || previous != headHash))
+            {
+                firstBad = expected;
+            }
+        }
+
         var check = new AuditCheck(
             AuditChain.ToMicroseconds(clock.GetUtcNow()),
             records,
@@ -230,12 +260,18 @@ internal sealed class AuditStore(NpgsqlDataSource dataSource, TimeProvider clock
     }
 
     /// <summary>Creates the partitions of this month and the next, if they do not exist.</summary>
+    /// <remarks>
+    /// PostgreSQL refuses a month's partition while the default partition holds rows of that month, which only a clock
+    /// that jumped ahead leaves there. The month then stays in the default partition, as logs do, and the caller is
+    /// told; refusing would stop every later maintenance and the day's check of the chain (VEY-247).
+    /// </remarks>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>A task that completes when both exist.</returns>
-    public async Task EnsurePartitionsAsync(CancellationToken cancellationToken)
+    /// <returns>The months that stay in the default partition; empty when both exist.</returns>
+    public async Task<IReadOnlyList<DateOnly>> EnsurePartitionsAsync(CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow().UtcDateTime;
         var month = new DateOnly(now.Year, now.Month, 1);
+        var stayed = new List<DateOnly>();
 
         foreach (var start in new[] { month, month.AddMonths(1) })
         {
@@ -246,8 +282,18 @@ internal sealed class AuditStore(NpgsqlDataSource dataSource, TimeProvider clock
                     PARTITION OF storage.audit_record
                     FOR VALUES FROM ('{Day(start)} 00:00:00+00') TO ('{Day(start.AddMonths(1))} 00:00:00+00')
                 """);
-            await command.ExecuteNonQueryAsync(cancellationToken);
+
+            try
+            {
+                await command.ExecuteNonQueryAsync(cancellationToken);
+            }
+            catch (PostgresException exception) when (exception.SqlState == _checkViolation)
+            {
+                stayed.Add(start);
+            }
         }
+
+        return stayed;
     }
 
     /// <summary>
@@ -341,6 +387,25 @@ internal sealed class AuditStore(NpgsqlDataSource dataSource, TimeProvider clock
         }
 
         return [.. months.Order()];
+    }
+
+    /// <summary>
+    /// Keeps a record's time no later than shortly after it arrived. A sender's wrong clock, or a forged record, would
+    /// otherwise sit on top of the newest-first screen for years. The time it claimed is kept beside it.
+    /// </summary>
+    private static AuditRecord Clamp(AuditRecord record, DateTimeOffset arrived)
+    {
+        if (record.Time <= arrived + AllowedSkew)
+        {
+            return record;
+        }
+
+        var attributes = new Dictionary<string, string>(record.Attributes, StringComparer.Ordinal)
+        {
+            [ClaimedTimeAttribute] = record.Time.ToString("O", CultureInfo.InvariantCulture),
+        };
+
+        return record with { Time = arrived, Attributes = attributes };
     }
 
     private static string Name(DateOnly month) =>

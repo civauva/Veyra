@@ -1,0 +1,506 @@
+/* Settings → AI access (ADR 0084): the switch, the AI agent keys, and what every key did. */
+
+.ai-access {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* A wide table scrolls in its card; it never widens the page. */
+.ai-access > * {
+  min-width: 0;
+}
+
+.ai-switch {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 14px;
+  align-items: start;
+}
+
+.ai-switch p {
+  margin: 4px 0 0;
+  color: var(--muted);
+}
+
+.ai-toggle {
+  position: relative;
+  width: 38px;
+  height: 22px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--line);
+  cursor: pointer;
+}
+
+.ai-toggle::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--panel);
+  transition: left 0.15s ease;
+}
+
+.ai-toggle.on {
+  background: var(--accent);
+}
+
+.ai-toggle.on::after {
+  left: 19px;
+}
+
+.ai-toggle:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.ai-toggle:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.ai-state {
+  margin-left: 8px;
+  padding: 1px 9px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--chip);
+  color: var(--muted);
+}
+
+.ai-state.ok {
+  background: var(--ok-bg);
+  color: var(--ok-fg);
+}
+
+.ai-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.ai-tabs button {
+  padding: 8px 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.ai-tabs button[aria-selected="true"] {
+  border-color: var(--accent);
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.ai-tabs small {
+  margin-left: 6px;
+  padding: 0 7px;
+  border-radius: var(--radius-pill);
+  background: var(--chip);
+}
+
+.ai-intro {
+  margin: 0;
+  color: var(--muted);
+}
+
+.ai-table-card {
+  padding: 0;
+  overflow-x: auto;
+}
+
+.ai-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.ai-table th,
+.ai-table td {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.ai-table thead th {
+  color: var(--faint);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ai-table tbody th {
+  font-weight: 400;
+}
+
+.ai-table tbody th .ai-mono {
+  display: block;
+}
+
+.ai-mono {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.ai-faint {
+  color: var(--faint);
+}
+
+.ai-faded {
+  opacity: 0.55;
+}
+
+.ai-chip {
+  display: inline-block;
+  margin: 0 4px 2px 0;
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--chip);
+  font-size: 12px;
+}
+
+.ai-actions {
+  white-space: nowrap;
+  text-align: right;
+}
+
+.ai-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.ai-filters select {
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--input, var(--panel));
+  color: var(--fg);
+  font: inherit;
+}
+
+.ai-live {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  margin-left: auto;
+  color: var(--ok-fg);
+  font-weight: 600;
+}
+
+.ai-live.paused {
+  color: var(--muted);
+}
+
+.ai-pulse {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentcolor;
+}
+
+.ai-live:not(.paused) .ai-pulse {
+  animation: ai-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes ai-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-live:not(.paused) .ai-pulse {
+    animation: none;
+  }
+}
+
+.ai-figures {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.ai-figure {
+  position: relative;
+  display: grid;
+  gap: 2px;
+}
+
+.ai-figure-help {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+}
+
+.ai-figure-open {
+  display: grid;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ai-figure-label {
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.ai-figure b {
+  font-size: 24px;
+}
+
+.ai-figure b.wait {
+  color: var(--warning-fg);
+}
+
+.ai-figure small {
+  color: var(--faint);
+}
+
+.ai-breakdowns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.ai-breakdowns header {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.ai-breakdowns h3 {
+  margin: 0;
+  white-space: nowrap;
+  color: var(--faint);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.ai-calls tr.ai-new td:first-child {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.ai-calls tr.ai-open td {
+  background: var(--selected);
+}
+
+.ai-outcome {
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--chip);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ai-outcome.answered {
+  background: var(--ok-bg);
+  color: var(--ok-fg);
+}
+
+.ai-outcome.refused {
+  background: var(--warning-bg);
+  color: var(--warning-fg);
+}
+
+.ai-outcome.failed {
+  background: var(--error-bg);
+  color: var(--error-fg);
+}
+
+.ai-more {
+  margin: 8px 12px;
+}
+
+.ai-form,
+.ai-call {
+  gap: 14px;
+}
+
+/* The sheets list their fields at their own height; Settings fields elsewhere grow to share a row. */
+.ai-form > *,
+.ai-form > .monitor-field.wide,
+.ai-call > * {
+  flex: none;
+}
+
+.ai-form fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ai-form legend {
+  margin-bottom: 6px;
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.ai-lifetimes {
+  display: flex;
+  gap: 8px;
+}
+
+.ai-lifetimes label {
+  padding: 3px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+}
+
+.ai-lifetimes label.on {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.ai-lifetimes input {
+  position: absolute;
+  opacity: 0;
+}
+
+.ai-lifetimes label:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+}
+
+.ai-sensitive label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.ai-sensitive small,
+.ai-form .monitor-field small {
+  color: var(--faint);
+}
+
+.ai-kv {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 6px 12px;
+  margin: 0;
+}
+
+.ai-kv dt {
+  color: var(--faint);
+}
+
+.ai-kv dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ai-answer-title {
+  margin: 4px 0 -6px;
+  color: var(--faint);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.ai-answer {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  background: var(--chip);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  white-space: pre-wrap;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1023px) {
+  .ai-figures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ai-breakdowns {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 767px) {
+  .ai-switch {
+    grid-template-columns: auto 1fr;
+  }
+
+  .ai-live {
+    margin-left: 0;
+  }
+
+  /* On a phone a key is a card: its name, team, what it may see, use, and buttons. */
+  .ai-table:not(.ai-calls) thead {
+    display: none;
+  }
+
+  .ai-table:not(.ai-calls) tr {
+    display: grid;
+    gap: 4px;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .ai-table:not(.ai-calls) th,
+  .ai-table:not(.ai-calls) td {
+    padding: 0;
+    border: 0;
+  }
+
+  .ai-table:not(.ai-calls) td[data-label]::before {
+    content: attr(data-label) " · ";
+    color: var(--faint);
+    font-family: inherit;
+  }
+
+  .ai-table:not(.ai-calls) .ai-actions {
+    text-align: left;
+  }
+
+  .monitor-install pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  /* On a phone a call is a card: its time, tool, and outcome. */
+  .ai-calls thead {
+    display: none;
+  }
+
+  .ai-calls tr {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 4px 10px;
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .ai-calls td {
+    padding: 0;
+    border: 0;
+  }
+
+  .ai-calls td:nth-child(2),
+  .ai-calls td:nth-child(5),
+  .ai-calls td:nth-child(6),
+  .ai-calls td:nth-child(7) {
+    display: none;
+  }
+}

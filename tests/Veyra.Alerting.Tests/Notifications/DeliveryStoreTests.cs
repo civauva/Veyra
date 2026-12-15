@@ -63,6 +63,29 @@ public class DeliveryStoreTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task ClaimDueAsync_TriedTooOftenWithoutEverSettling_FailsItForGood()
+    {
+        await using var database = await AlertingDatabase.CreateAsync(postgres);
+        await new ChannelStore(database).InsertAsync(Channels.Webhook("ops"), CancellationToken.None);
+        var alert = await OpenAsync(database);
+        var store = new DeliveryStore(database);
+
+        // Each claim whose sending never ends, as when Veyra stops mid-send or the message cannot be built, counts a
+        // try; the lease runs out and the delivery is claimed again.
+        for (var attempt = 0; attempt < DeliveryStore.MaxAttempts; attempt++)
+        {
+            Assert.Single(await store.ClaimDueAsync(_noon.AddHours(attempt), 10, _noon.AddHours(attempt), default));
+        }
+
+        var claimed = await store.ClaimDueAsync(_noon.AddDays(1), 10, _noon.AddDays(1), default);
+
+        Assert.Empty(claimed);
+        var delivery = Assert.Single(await store.ListForAlertAsync(alert.Id, null, default));
+        Assert.Equal(DeliveryState.Failed, delivery.State);
+        Assert.Contains("never finished", delivery.LastError, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task ClaimDueAsync_NotDueYet_ClaimsNothing()
     {
         await using var database = await AlertingDatabase.CreateAsync(postgres);

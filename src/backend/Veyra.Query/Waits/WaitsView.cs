@@ -102,14 +102,15 @@ internal static class WaitsView
 
         var rows = waited.Statements.Select(statement =>
         {
-            var known = advised.GetValueOrDefault(statement.QueryHash);
+            var known = statement.QueryHash.Length == 0 ? null : advised.GetValueOrDefault(statement.QueryHash);
             long? runs = known?.Statement.Runs is > 0 and var count ? count : null;
             var blocker = statement.BlockedBy;
 
             return new WaitedStatementResponse(
                 statement.QueryHash,
                 statement.Database,
-                StatementNames.Describe(statement.Text),
+                // A command has no statement to name; its command says what it is.
+                statement.Command.Length > 0 ? statement.Command : StatementNames.Describe(statement.Text),
                 SensitiveData.Text(statement.Text, access.ShowSqlText)!,
                 statement.Waited.TotalSeconds,
                 statement.Samples,
@@ -130,7 +131,9 @@ internal static class WaitsView
                         SensitiveData.Text(blocker.Text, access.ShowSqlText)!,
                         blocker.Samples),
                 known?.Row.Findings ?? [],
-                known?.Advice ?? []);
+                known?.Advice ?? [],
+                statement.Command,
+                statement.Program);
         });
 
         return [.. sort.Apply(rows).Take(limit)];

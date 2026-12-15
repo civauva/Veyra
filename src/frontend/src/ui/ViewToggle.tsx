@@ -1,4 +1,4 @@
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore, type ReactNode } from "react";
 
 import { usePopover } from "./usePopover";
 
@@ -84,6 +84,28 @@ export function useKeptSimple(): boolean {
 }
 
 /**
+ * A button that shows what only Advanced lists by switching to it (VEY-242): a Simple page says how many there are and
+ * offers them here, rather than hiding some rows in the browser. Drawn in Simple only, and never for a person kept to
+ * Simple, who cannot switch.
+ *
+ * @param props.children - What the button says, such as "Show them".
+ */
+export function ShowInAdvanced({ children }: { children: ReactNode }) {
+  const [mode, setMode] = useViewMode();
+  const kept = useKeptSimple();
+
+  if (mode !== "simple" || kept) {
+    return null;
+  }
+
+  return (
+    <button type="button" className="link-button" onClick={() => setMode("advanced")}>
+      {children}
+    </button>
+  );
+}
+
+/**
  * The app-wide Simple or Advanced choice. Settings and the monitoring screens show their fundamentals in Simple and
  * everything, the fundamentals included, in Advanced (VEY-37). Simple until the person chooses.
  *
@@ -161,6 +183,7 @@ export function ViewSwitch({ className }: ViewToggleProps) {
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={`${viewWords[mode].name} view`}
+        title={`${viewWords[mode].name} view`}
         onClick={toggle}
       >
         <svg className="view-lens-eye" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">

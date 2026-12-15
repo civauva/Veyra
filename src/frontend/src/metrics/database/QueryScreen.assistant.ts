@@ -79,6 +79,13 @@ export const queryAssistant: AssistantEntry<DatabaseQuery> = {
       advanced: true,
     },
     {
+      id: "history",
+      icon: "chart",
+      title: "History from Query Store",
+      says: "The time per run as Query Store kept it inside the database, over restarts, and what it waited on most.",
+      advanced: true,
+    },
+    {
       id: "callers",
       icon: "people",
       title: "Who runs it",

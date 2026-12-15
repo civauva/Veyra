@@ -64,6 +64,12 @@ export const sections: SectionInfo[] = [
       "The agents that read your databases for Veyra: the official OpenTelemetry Collector, set up and configured by Veyra.",
   },
   {
+    id: "AiAccess",
+    title: "AI access",
+    intro:
+      "Whether AI agents may read Veyra over MCP, the keys they read with, and exactly what each key did, live and added up.",
+  },
+  {
     id: "Code",
     title: "Code sources",
     intro:
@@ -180,6 +186,8 @@ export function sectionSummary(id: SectionId, page: SettingsPage, watched: Watch
       return "Repositories behind stack traces";
     case "Browser":
       return "Send keys, sites, and limits";
+    case "AiAccess":
+      return value("Veyra:Access:AiAccessEnabled")?.value === "true" ? "On · keys and activity" : "Off";
     case "Topology":
       return "Systems, connections, and blocks";
     case "Email":

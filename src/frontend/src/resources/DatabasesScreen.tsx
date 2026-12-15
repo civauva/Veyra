@@ -11,6 +11,8 @@ import { HealthPill, ResourceScreen, Share, type ResourceColumn, type ResourceFi
 import { ThingName } from "../things/ThingName";
 import { listQuery } from "./listQuery";
 import { useResourcePages } from "./useResourcePages";
+import { fineOf, needYouFigure, useNeedsYou, withNeedsYou } from "./needsYou";
+import { useThingCounts } from "../things/useThingCounts";
 import { databasesAssistant } from "./DatabasesScreen.assistant";
 
 const filters: ResourceFilter[] = [
@@ -138,13 +140,22 @@ const columns: ResourceColumn<DatabaseServerRow>[] = [
 export function DatabasesScreen() {
   const [params] = useSearchParams();
   const { status, time } = useShell();
+  const needs = useNeedsYou(params);
   const query = listQuery(params, time, status.environment, ["engine", "health", "sort", "system", "search"]);
-  const list = useResourcePages(query.key, (cursor, signal) =>
-    api.resourceDatabases({ ...query.request(), cursor }, signal),
+  const list = useResourcePages(`${query.key}|${needs ? "needs-you" : "every"}`, (cursor, signal) =>
+    api.resourceDatabases({ ...withNeedsYou(query.request(), needs), cursor }, signal),
   );
+  const counts = useThingCounts(status.environment).counts;
   const header = list.header;
   const admin = useIsAdmin();
-  useAssistantPage(databasesAssistant, header, null);
+  // The menu counts every server the person sees; an engine or a search narrows the list but not the count.
+  const fine = needs && !params.get("engine") && !params.get("search") ? fineOf(counts?.databases ?? null, list) : null;
+  // In Simple the header counts what needs you; the fine servers are added back, so the reading knows every one.
+  useAssistantPage(
+    databasesAssistant,
+    !needs ? header : header && fine !== null ? { ...header, servers: header.servers + fine } : null,
+    null,
+  );
 
   const findings = header ? header.lateBackups + (header.blockingChains > 0 ? 1 : 0) : 0;
   // The header names a server, not its engine; the list knows it, and backups are SQL Server's alone.
@@ -159,7 +170,9 @@ export function DatabasesScreen() {
 
   return (
     <ResourceScreen
-      openOnlyItem
+      // In Simple one item is one that needs you, not the only server.
+      openOnlyItem={!needs}
+      fine={fine}
       title="Databases"
       intro="Every database server Veyra watches, with its databases, size, backups, and blocking."
       state={
@@ -180,57 +193,70 @@ export function DatabasesScreen() {
         ) : undefined
       }
       figures={
-        header
-          ? [
-              {
-                label: "Servers",
-                value: header.servers,
-                detail: header.silent > 0 ? `${header.silent} silent` : "all reporting",
-                tone: header.silent > 0 ? "warn" : undefined,
-                help: "Database servers Veyra watches through its agents, and how many sent nothing lately.",
-                to: header.silent > 0 ? "/databases?health=silent" : undefined,
-              },
-              {
-                advanced: true,
-                label: "Databases",
-                value: header.databases,
-                detail: params.get("system") === "true" ? "system databases counted" : "system databases left out",
-                help: "Databases on those servers. System databases such as master and msdb are left out unless the filter counts them.",
-                to: "/#databases",
-              },
-              {
-                advanced: true,
-                label: "Data size",
-                value: bytes(header.dataBytes),
-                detail:
-                  header.growthBytes === null ? "growth not known" : `+${formatBytes(header.growthBytes)} per day`,
-                help: "The size of every database together, data and log, and how much they grow per day together.",
-                to: "/#databases",
-              },
-              {
-                label: "Backups late",
-                value: header.lateBackups,
-                detail: header.lateBackupFirst
-                  ? `${header.lateBackupFirst.database} on ${header.lateBackupFirst.server}`
-                  : "every database backed up in time",
-                tone: header.lateBackups > 0 ? "warn" : undefined,
-                help: "Databases whose last full backup is older than the backup rule allows.",
-                to: lateTab,
-              },
-              {
-                label: "Blocking now",
-                value: header.blockingChains,
-                detail: header.blockingServer ? `chains on ${header.blockingServer}` : "nothing blocked",
-                tone: header.blockingChains > 0 ? "warn" : undefined,
-                help: "Sessions that hold locks others wait for, now, across the servers.",
-                to: blockingTab,
-              },
-            ]
-          : []
+        // Simple lists what needs you, so its figures over the list would leave the rest out: it says how many need
+        // you and how many more are fine instead (VEY-242).
+        needs
+          ? header
+            ? [
+                needYouFigure(
+                  list.total,
+                  fine,
+                  "Database servers with an open critical alert or warning, such as a late backup or blocking, or that sent nothing lately. Advanced lists every server with its size, backups, and blocking.",
+                ),
+              ]
+            : []
+          : header
+            ? [
+                {
+                  label: "Servers",
+                  value: header.servers,
+                  detail: header.silent > 0 ? `${header.silent} silent` : "all reporting",
+                  tone: header.silent > 0 ? "warn" : undefined,
+                  help: "Database servers Veyra watches through its agents, and how many sent nothing lately.",
+                  to: header.silent > 0 ? "/databases?health=silent" : undefined,
+                },
+                {
+                  advanced: true,
+                  label: "Databases",
+                  value: header.databases,
+                  detail: params.get("system") === "true" ? "system databases counted" : "system databases left out",
+                  help: "Databases on those servers. System databases such as master and msdb are left out unless the filter counts them.",
+                  to: "/#databases",
+                },
+                {
+                  advanced: true,
+                  label: "Data size",
+                  value: bytes(header.dataBytes),
+                  detail:
+                    header.growthBytes === null ? "growth not known" : `+${formatBytes(header.growthBytes)} per day`,
+                  help: "The size of every database together, data and log, and how much they grow per day together.",
+                  to: "/#databases",
+                },
+                {
+                  label: "Backups late",
+                  value: header.lateBackups,
+                  detail: header.lateBackupFirst
+                    ? `${header.lateBackupFirst.database} on ${header.lateBackupFirst.server}`
+                    : "every database backed up in time",
+                  tone: header.lateBackups > 0 ? "warn" : undefined,
+                  help: "Databases whose last full backup is older than the backup rule allows.",
+                  to: lateTab,
+                },
+                {
+                  label: "Blocking now",
+                  value: header.blockingChains,
+                  detail: header.blockingServer ? `chains on ${header.blockingServer}` : "nothing blocked",
+                  tone: header.blockingChains > 0 ? "warn" : undefined,
+                  help: "Sessions that hold locks others wait for, now, across the servers.",
+                  to: blockingTab,
+                },
+              ]
+            : []
       }
-      filters={filters}
+      // Simple lists what needs you, worst first, so it has nothing to choose but the search.
+      filters={needs ? [] : filters}
       find="Find a server"
-      listName="Database servers"
+      listName={needs ? "Database servers that need you" : "Database servers"}
       listHelp="Every database server, worst first. Open one for its live sessions, queries, waits, blocking, storage, and jobs."
       columns={columns}
       items={list.items}

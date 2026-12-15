@@ -316,25 +316,38 @@ internal sealed class UserStore(NpgsqlDataSource dataSource)
         return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
     }
 
-    /// <summary>Records a failed sign-in, and a lockout when the threshold is reached.</summary>
+    /// <summary>
+    /// Counts a failed sign-in, and locks the account when the count reaches the threshold. The count starts again
+    /// after a lockout, so the next one needs another full series of failures.
+    /// </summary>
+    /// <remarks>
+    /// One UPDATE counts on the stored value. Attempts at the same moment each read the count before the others wrote
+    /// it, so counting in the application let any number of them through as the first failure.
+    /// </remarks>
     /// <param name="id">The user's ID.</param>
-    /// <param name="failedSignIns">The new number of failures in a row.</param>
-    /// <param name="lockedUntil">When the lockout ends, or <see langword="null"/> for no lockout.</param>
+    /// <param name="threshold">How many failures in a row lock the account.</param>
+    /// <param name="lockedUntil">When a lockout this failure starts ends.</param>
     /// <param name="cancellationToken">Cancels the update.</param>
-    /// <returns>A task that completes when the failure is recorded.</returns>
-    public async Task RecordFailedSignInAsync(
+    /// <returns><see langword="true"/> when this failure locked the account.</returns>
+    public async Task<bool> RecordFailedSignInAsync(
         Guid id,
-        int failedSignIns,
-        DateTimeOffset? lockedUntil,
+        int threshold,
+        DateTimeOffset lockedUntil,
         CancellationToken cancellationToken)
     {
         await using var command = dataSource.CreateCommand(
-            "UPDATE access.user_account SET failed_sign_ins = $2, locked_until = $3 WHERE id = $1");
+            """
+            UPDATE access.user_account
+            SET failed_sign_ins = CASE WHEN failed_sign_ins + 1 >= $2 THEN 0 ELSE failed_sign_ins + 1 END,
+                locked_until = CASE WHEN failed_sign_ins + 1 >= $2 THEN $3 ELSE locked_until END
+            WHERE id = $1
+            RETURNING failed_sign_ins = 0
+            """);
         command.Parameters.AddWithValue(id);
-        command.Parameters.AddWithValue(failedSignIns);
-        command.Parameters.AddWithValue(NpgsqlTypes.NpgsqlDbType.TimestampTz, (object?)lockedUntil ?? DBNull.Value);
+        command.Parameters.AddWithValue(threshold);
+        command.Parameters.AddWithValue(lockedUntil);
 
-        await command.ExecuteNonQueryAsync(cancellationToken);
+        return await command.ExecuteScalarAsync(cancellationToken) is true;
     }
 
     /// <summary>Records a successful sign-in and clears failures and lockout.</summary>

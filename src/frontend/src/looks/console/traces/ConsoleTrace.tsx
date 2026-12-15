@@ -200,7 +200,7 @@ function TraceView({ trace, root, at, error, errorsOnly, onErrorsOnly }: TraceVi
     });
 
   return (
-    <main className="cn-screen sq tr" ref={screen}>
+    <main className="cn-screen sq tr" ref={screen} data-view={mode}>
       <ScreenBar
         trail={[
           { label: "Traces", to: carryTime(explorePath("traces"), params) },
@@ -315,7 +315,14 @@ function TraceView({ trace, root, at, error, errorsOnly, onErrorsOnly }: TraceVi
         <button type="button" role="tab" aria-selected={tab === "spans"} onClick={() => setTab("spans")}>
           Spans
         </button>
-        <button type="button" role="tab" aria-selected={tab === "logs"} onClick={() => setTab("logs")}>
+        {/* The trace's log lines are a listing, so Simple leaves them to Advanced (VEY-242). */}
+        <button
+          type="button"
+          role="tab"
+          className="advanced-only"
+          aria-selected={tab === "logs"}
+          onClick={() => setTab("logs")}
+        >
           Logs of this trace{records.logs !== null && <small>{formatCount(records.logs.length)}</small>}
         </button>
         {advanced && (
@@ -325,7 +332,8 @@ function TraceView({ trace, root, at, error, errorsOnly, onErrorsOnly }: TraceVi
         )}
       </div>
 
-      {(tab === "spans" || (tab === "attributes" && !advanced)) && (
+      {/* Simple has only the Spans tab, so a tab Advanced left open shows the spans there. */}
+      {(tab === "spans" || !advanced) && (
         <div className="sq-row tr-main" role="tabpanel" aria-label="Spans">
           <TraceWaterfall
             trace={trace}
@@ -381,7 +389,7 @@ function TraceView({ trace, root, at, error, errorsOnly, onErrorsOnly }: TraceVi
         </div>
       )}
 
-      {tab === "logs" && (
+      {tab === "logs" && advanced && (
         <section className="cn-card" role="tabpanel" aria-labelledby="tr-records">
           <header>
             <h2 id="tr-records">Logs of this trace</h2>
@@ -631,10 +639,13 @@ const serviceColumns: TableColumn<Trace["summary"]["services"][number]>[] = [
   { key: "spans", title: "Spans", align: "end", cell: (share) => formatCount(share.spans) },
 ];
 
-/** The services of the trace with their spans, most first, as the server counted them; each opens its page. */
+/**
+ * The services of the trace with their spans, most first, as the server counted them; each opens its page. It is an
+ * inventory, so only Advanced shows it (VEY-242); the head already names the services the request passed.
+ */
 function Services({ trace, params }: { trace: Trace; params: URLSearchParams }) {
   return (
-    <section className="cn-card" aria-labelledby="tr-trace-services">
+    <section className="cn-card advanced-only" aria-labelledby="tr-trace-services">
       <header>
         <h2 id="tr-trace-services">Services in this trace</h2>
         <HelpTip label="Services in this trace">

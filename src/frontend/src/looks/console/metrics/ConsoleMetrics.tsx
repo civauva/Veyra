@@ -4,7 +4,7 @@ import { Link, useLocation, useSearchParams } from "react-router";
 
 import { rulePath } from "../../../alerts/rulePath";
 import { containerPath, databasePath, engineName } from "../../../alerts/ruleWords";
-import type { MetricChart, MetricRange, MetricsOverview } from "../../../api/types";
+import type { BlockHealth, MetricChart, MetricRange, MetricsOverview } from "../../../api/types";
 import { useShell } from "../../../app/shellContext";
 import { showPart } from "../../../metrics/database/drill";
 import { LineChart } from "../../../metrics/LineChart";
@@ -30,7 +30,7 @@ import { HelpTip } from "../../../ui/HelpTip";
 import { partOfVeyraWords } from "../../../ui/hidden";
 import { useIsAdmin } from "../../../session/useIsAdmin";
 import { ScreenBar } from "../../../ui/ScreenBar";
-import { useViewMode } from "../../../ui/ViewToggle";
+import { useViewMode, type ViewMode } from "../../../ui/ViewToggle";
 import { ConsoleIcon } from "../ConsoleIcon";
 import { SqlFigure } from "../database/sqlParts";
 import { BusyBox } from "../../../ui/BusyBox";
@@ -40,6 +40,10 @@ import "./consoleMetrics.css";
 import { exploreWith } from "../../../explore/exploreAddress";
 import { termText } from "../../../logs/queryText";
 import { carryTime } from "../../../time/carryTime";
+import { FineLine, useNeedsYou } from "../../../resources/needsYou";
+import { shortCount } from "../../../resources/resourceFormat";
+import { useNeedsYouLists } from "../../../resources/useNeedsYouLists";
+import type { ResourcePages } from "../../../resources/useResourcePages";
 
 /** The colours of the chart's lines in Console, in the order the server sends the lines. */
 const lineColors = [
@@ -97,7 +101,7 @@ export function ConsoleMetrics({ embedded = false, scope = null, filterSlot = nu
   }
 
   return (
-    <MetricsFrame embedded={embedded}>
+    <MetricsFrame embedded={embedded} mode={mode}>
       {!embedded && <ScreenBar trail={[{ label: "Metrics" }]} view />}
       <div className={embedded ? "cn-head mx-embedded-head" : "cn-head"}>
         <div>
@@ -145,16 +149,19 @@ export function ConsoleMetrics({ embedded = false, scope = null, filterSlot = nu
 /**
  * The screen around the metrics: a screen of its own, or a part of Explore's.
  *
- * @param props.embedded - Whether it sits inside Explore.
+ * @param props.embedded - Whether it sits inside Explore, whose root says the view.
+ * @param props.mode - The view, said on the screen of its own so its Advanced parts stay out of Simple (VEY-242).
  * @param props.children - The metrics.
  */
-function MetricsFrame({ embedded, children }: { embedded: boolean; children: ReactNode }) {
+function MetricsFrame({ embedded, mode, children }: { embedded: boolean; mode: ViewMode; children: ReactNode }) {
   return embedded ? (
     <section className="sq mx" aria-label="Metrics">
       {children}
     </section>
   ) : (
-    <main className="cn-screen sq mx">{children}</main>
+    <main className="cn-screen sq mx" data-view={mode}>
+      {children}
+    </main>
   );
 }
 
@@ -179,6 +186,7 @@ function Overview({ range, advanced, scope, filterSlot }: OverviewProps) {
   const named = scope?.service ?? scope?.host ?? null;
   const search = named === null ? (params.get("search") ?? "") : "";
   const { status } = useShell();
+  const needs = useNeedsYou(params);
   const { data, error } = useMetricsOverview(
     range,
     search,
@@ -238,7 +246,14 @@ function Overview({ range, advanced, scope, filterSlot }: OverviewProps) {
           )}
         </p>
       ) : (
-        <OverviewTables overview={data} search={search} />
+        <OverviewTables
+          overview={data}
+          search={search}
+          // Simple lists the hosts and services that need you (VEY-242); a service or host the query names is shown
+          // whatever its health, as are the tables of Advanced.
+          needs={needs && named === null}
+          environment={scope?.environment ?? status.environment}
+        />
       )}
     </>
   );
@@ -282,7 +297,9 @@ function OverviewFigures({ overview, advanced }: { overview: MetricsOverview; ad
         detail={summary.restarting === 0 ? "none restarting" : `${summary.restarting} restarting`}
         tone={summary.restarting > 0 ? "warn" : undefined}
         help="Docker containers from the Collector's docker_stats receiver, and how many restarted in the range."
-        onOpen={() => showPart("mx-containers-card")}
+        // Simple draws no table of containers (VEY-242), so there the figure opens their own list.
+        href={advanced ? undefined : "/containers"}
+        onOpen={advanced ? () => showPart("mx-containers-card") : undefined}
       />
       {advanced && (
         <>
@@ -319,7 +336,6 @@ function OverviewFigures({ overview, advanced }: { overview: MetricsOverview; ad
   );
 }
 
-/** One table per kind of block, in the order the server sent them. */
 /**
  * A figure's explanation, with why it is missing when the server left it out: storage figures cover the whole
  * installation, so a person whose teams see only part of it gets none (ADR 0047).
@@ -328,17 +344,31 @@ function leftOut(value: number | null, help: string): string {
   return value === null ? `${help} ${partOfVeyraWords}` : help;
 }
 
-function OverviewTables({ overview, search }: { overview: MetricsOverview; search: string }) {
+/** Props for {@link OverviewTables}. */
+interface OverviewTablesProps {
+  /** The overview, whose tables Advanced shows in full. */
+  overview: MetricsOverview;
+  /** The words the find box keeps the tables to. */
+  search: string;
+  /** Whether the hosts and services are those that need you, read from their lists, as Simple shows them (VEY-242). */
+  needs: boolean;
+  /** The environment the lists keep to, or null for all. */
+  environment: string | null;
+}
+
+/** One table per kind of block, in the order the server sent them; in Simple, the hosts and services that need you. */
+function OverviewTables({ overview, search, needs, environment }: OverviewTablesProps) {
   const [params] = useSearchParams();
   const { hosts, services, databases, containers } = overview;
 
-  if (hosts.length + services.length + databases.length + containers.length === 0) {
+  if (!needs && hosts.length + services.length + databases.length + containers.length === 0) {
     return <p className="cn-empty">No host or service matches “{search}”.</p>;
   }
 
   return (
     <div className="mx-tables" data-assistant-part="tables">
-      {hosts.length > 0 && (
+      {needs && <NeedsYouTables search={search} environment={environment} />}
+      {!needs && hosts.length > 0 && (
         <Table
           id="mx-hosts"
           title="Hosts"
@@ -375,7 +405,7 @@ function OverviewTables({ overview, search }: { overview: MetricsOverview; searc
           ))}
         </Table>
       )}
-      {services.length > 0 && (
+      {!needs && services.length > 0 && (
         <Table
           id="mx-services"
           title="Services"
@@ -408,7 +438,7 @@ function OverviewTables({ overview, search }: { overview: MetricsOverview; searc
           ))}
         </Table>
       )}
-      {databases.length > 0 && (
+      {!needs && databases.length > 0 && (
         <Table
           id="mx-databases"
           title="Database servers"
@@ -439,7 +469,7 @@ function OverviewTables({ overview, search }: { overview: MetricsOverview; searc
           ))}
         </Table>
       )}
-      {containers.length > 0 && (
+      {!needs && containers.length > 0 && (
         <Table
           id="mx-containers"
           title="Containers"
@@ -495,10 +525,12 @@ interface TableProps {
   heads: string[];
   /** The rows. */
   children: ReactNode;
+  /** What follows the table, such as how many more are fine in Simple. */
+  after?: ReactNode;
 }
 
 /** A panel with a table of blocks, its first column the block and the rest its numbers. */
-function Table({ id, title, help, heads, children }: TableProps) {
+function Table({ id, title, help, heads, children, after }: TableProps) {
   return (
     <section id={`${id}-card`} className="cn-card" aria-labelledby={id} tabIndex={-1}>
       <header>
@@ -519,8 +551,175 @@ function Table({ id, title, help, heads, children }: TableProps) {
           <tbody>{children}</tbody>
         </table>
       </div>
+      {after}
     </section>
   );
+}
+
+/** Props for {@link NeedsYouTables}. */
+interface NeedsYouTablesProps {
+  /** The words the find box keeps the lists to. */
+  search: string;
+  /** The environment the lists keep to, or null for all. */
+  environment: string | null;
+}
+
+/**
+ * The hosts and the services that need you, as Simple shows them (VEY-242): the server's Hosts and Services lists,
+ * asked for only what is critical, warning, or silent, worst first, each with how many more are fine and a way to show
+ * them all. The menu's counts say how many there are; a search narrows the lists but not the counts, so then the line
+ * is left out.
+ */
+function NeedsYouTables({ search, environment }: NeedsYouTablesProps) {
+  const needs = useNeedsYouLists(search, environment);
+  const hosts = needs.hosts.list;
+  const services = needs.services.list;
+  const databases = needs.databases.list;
+  const fineHosts = needs.hosts.fine;
+  const fineServices = needs.services.fine;
+  const fineDatabases = needs.databases.fine;
+
+  return (
+    <>
+      <Table
+        id="mx-hosts"
+        title="Hosts that need you"
+        help="Hosts with an open critical alert or warning, or that reported nothing for 5 minutes, worst first: CPU, memory, and the fullest disk over the range. Advanced lists every host. Open one for its charts."
+        heads={["Host", "CPU", "Memory", "Fullest disk", "Health"]}
+        after={<NeedsYouFoot list={hosts} fine={fineHosts} />}
+      >
+        {hosts.items.map((host) => (
+          <tr key={host.name}>
+            <td>
+              <Link className="cn-table-name" to={`/hosts/${encodeURIComponent(host.name)}`}>
+                {host.name}
+              </Link>
+              <span className="cn-table-sub">{host.os ?? "—"}</span>
+            </td>
+            <td className="num">{formatShare(host.cpuRatio)}</td>
+            <td className="num">{formatShare(host.memoryRatio)}</td>
+            <td className="num">{formatShare(host.fullestDiskRatio)}</td>
+            <td className="num">
+              <HealthWord health={host.health} silent={host.silent} name={host.name} />
+            </td>
+          </tr>
+        ))}
+      </Table>
+      <Table
+        id="mx-services"
+        title="Services that need you"
+        help="Services with an open critical alert or warning, or that sent nothing for 2 hours, worst first: requests per minute, the 95th percentile of their duration, and the share of server errors over the range. Advanced lists every service."
+        heads={["Service", "Req / min", "p95", "Errors", "Health"]}
+        after={<NeedsYouFoot list={services} fine={fineServices} />}
+      >
+        {services.items.map((service) => (
+          <tr key={`${service.name}-${service.environment ?? ""}`}>
+            <td>
+              <Link className="cn-table-name" to={`/services/${encodeURIComponent(service.name)}`}>
+                {service.name}
+              </Link>
+              <span className="cn-table-sub">{service.environment ?? "—"}</span>
+            </td>
+            <td className="num">{shortCount(service.requestsPerMinute)}</td>
+            <td className="num">{formatSeconds(service.p95Seconds)}</td>
+            <td className="num">{formatShare(service.errorRatio)}</td>
+            <td className="num">
+              <HealthWord health={service.health} silent={service.silent} name={service.name} />
+            </td>
+          </tr>
+        ))}
+      </Table>
+      <Table
+        id="mx-databases"
+        title="Database servers that need you"
+        help="Database servers with an open critical alert or warning, or that reported nothing for 5 minutes, worst first: sessions blocked now, databases without a recent full backup, and CPU. Advanced lists every server. Open one for its own screen."
+        heads={["Server", "Blocked", "Late backups", "CPU", "Health"]}
+        after={<NeedsYouFoot list={databases} fine={fineDatabases} />}
+      >
+        {databases.items.map((database) => (
+          <tr key={`${database.engine}-${database.server}`}>
+            <td>
+              <Link className="cn-table-name" to={databasePath(`${database.engine} ${database.server}`)}>
+                {database.server}
+              </Link>
+              <span className="cn-table-sub">{engineName(database.engine)}</span>
+            </td>
+            <td className="num">{database.blockingChains ?? "—"}</td>
+            <td className="num">{database.lateBackups ?? "—"}</td>
+            <td className="num">{formatShare(database.cpuRatio)}</td>
+            <td className="num">
+              <HealthWord health={database.health} silent={database.silent} name={database.server} />
+            </td>
+          </tr>
+        ))}
+      </Table>
+    </>
+  );
+}
+
+/** Props for {@link NeedsYouFoot}. */
+interface NeedsYouFootProps {
+  /** The list of what needs you, as far as it is loaded. */
+  list: ResourcePages<unknown, unknown>;
+  /** How many more are fine, or null when not known. */
+  fine: number | null;
+}
+
+/** Under a table of what needs you: that nothing does, how many more are fine, and the next page. */
+function NeedsYouFoot({ list, fine }: NeedsYouFootProps) {
+  return (
+    <>
+      {list.error && (
+        <p className="cn-error mx-needs-note" role="alert">
+          {list.error}
+        </p>
+      )}
+      {!list.loading && !list.error && list.items.length === 0 && (
+        <p className="cn-empty mx-needs-note">Nothing needs you.</p>
+      )}
+      {(fine !== null || list.more) && (
+        <footer className="mx-needs-foot">
+          <FineLine fine={fine} className="mx-fine" />
+          {list.more && (
+            <button type="button" className="link-button" disabled={list.loading} onClick={list.loadMore}>
+              Load more
+            </button>
+          )}
+        </footer>
+      )}
+    </>
+  );
+}
+
+/** Props for {@link HealthWord}. */
+interface HealthWordProps {
+  /** The health from the alert rules. */
+  health: BlockHealth;
+  /** Whether nothing arrived for a while, which says more than the health. */
+  silent: boolean;
+  /** The block's name, as its alerts name it. */
+  name: string;
+}
+
+/** A block's health in a word; critical or warning opens its open alerts, with what each means and how to fix it. */
+function HealthWord({ health, silent, name }: HealthWordProps) {
+  if (silent) {
+    return <span className="cn-pill">Silent</span>;
+  }
+
+  if (health === "Critical" || health === "Warning") {
+    return (
+      <Link
+        className={`cn-pill ${health === "Critical" ? "bad" : "warn"}`}
+        to={`/alerts?${new URLSearchParams({ state: "open", q: name }).toString()}`}
+        title={`Open alerts of ${name}`}
+      >
+        {health}
+      </Link>
+    );
+  }
+
+  return <span className="cn-pill">{health === "Ok" ? "Healthy" : "Unknown"}</span>;
 }
 
 /** The metric names beside the chosen metric's chart and its lines' figures. */

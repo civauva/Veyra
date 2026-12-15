@@ -260,6 +260,84 @@ public class SignInServiceTests(PostgresFixture postgres)
         Assert.Empty(await access.SignInEvents.ListAsync(user!.Id, 10, CancellationToken.None));
     }
 
+    [Fact]
+    public async Task SignInAsync_WrongPasswordsAtTheSameTime_StillLockTheAccount()
+    {
+        var access = await CreateWithUserAsync();
+
+        // Each attempt read the count before the others wrote it, so every one of them used to write 1.
+        await Task.WhenAll(Enumerable.Range(0, 10).Select(_ => access.SignIn.SignInAsync(
+            "ana@example.com",
+            "wrong password!",
+            SignInClient.Unknown,
+            CancellationToken.None)));
+
+        var result = await access.SignIn.SignInAsync(
+            "ana@example.com",
+            _password,
+            SignInClient.Unknown,
+            CancellationToken.None);
+
+        Assert.False(result.Succeeded);
+    }
+
+    [Fact]
+    public async Task ConfirmPasswordAsync_WrongPasswords_CountTowardTheLockout()
+    {
+        var access = await CreateWithUserAsync();
+        var user = (await access.Store.FindByEmailAsync("ana@example.com", CancellationToken.None))!;
+
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            Assert.False(await access.SignIn.ConfirmPasswordAsync(
+                user.Id,
+                "wrong password!",
+                _laptop,
+                CancellationToken.None));
+        }
+
+        Assert.False(await access.SignIn.ConfirmPasswordAsync(user.Id, _password, _laptop, CancellationToken.None));
+        var again = await access.SignIn.SignInAsync("ana@example.com", _password, _laptop, CancellationToken.None);
+        Assert.False(again.Succeeded);
+    }
+
+    [Fact]
+    public async Task ConfirmPasswordAsync_RightPassword_IsConfirmed()
+    {
+        var access = await CreateWithUserAsync();
+        var user = (await access.Store.FindByEmailAsync("ana@example.com", CancellationToken.None))!;
+
+        Assert.True(await access.SignIn.ConfirmPasswordAsync(user.Id, _password, _laptop, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task SecondStepAsync_TooManyCodesInAMinute_RefusesTheAccountUntilTheMinuteIsOver()
+    {
+        var access = await CreateWithUserAsync(new AccessOptions { LockoutThreshold = 100 });
+        var secret = await SwitchOnSecondFactorAsync(access);
+        var first = await access.SignIn.SignInAsync("ana@example.com", _password, _laptop, CancellationToken.None);
+
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            await access.SignIn.SecondStepAsync(first.User!.Id, "000000", _laptop, CancellationToken.None);
+        }
+
+        _clock.Advance(TimeSpan.FromSeconds(31));
+        var refused = await access.SignIn.SecondStepAsync(
+            first.User!.Id,
+            access.CodeFor(secret),
+            _laptop,
+            CancellationToken.None);
+        _clock.Advance(TimeSpan.FromSeconds(30));
+        var allowed = await access.SignIn.SecondStepAsync(
+            first.User!.Id,
+            access.CodeFor(secret),
+            _laptop,
+            CancellationToken.None);
+
+        Assert.Equal((false, true), (refused.Succeeded, allowed.Succeeded));
+    }
+
 
     private static async Task<string> SwitchOnSecondFactorAsync(AccessServices access)
     {
@@ -270,10 +348,10 @@ public class SignInServiceTests(PostgresFixture postgres)
         return setup.Secret;
     }
 
-    private async Task<AccessServices> CreateWithUserAsync()
+    private async Task<AccessServices> CreateWithUserAsync(AccessOptions? settings = null)
     {
         var database = await AccessDatabase.CreateAsync(postgres);
-        var access = new AccessServices(database, _clock);
+        var access = new AccessServices(database, _clock, settings);
 
         await access.Users.CreateAsync(
             "ana@example.com",

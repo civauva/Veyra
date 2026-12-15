@@ -8,6 +8,7 @@ using Veyra.Agents;
 using Veyra.Alerting;
 using Veyra.Api;
 using Veyra.Ingestion;
+using Veyra.Mcp;
 using Veyra.Query;
 using Veyra.Storage;
 using Veyra.Uptime;
@@ -25,7 +26,8 @@ builder.Services
     .AddVeyraAlerting(builder.Configuration)
     .AddVeyraAccess(builder.Configuration)
     .AddVeyraAgents(builder.Configuration)
-    .AddVeyraUptime(builder.Configuration);
+    .AddVeyraUptime(builder.Configuration)
+    .AddVeyraMcp();
 
 // Errors are answered as problem details (RFC 9457).
 builder.Services.AddProblemDetails();
@@ -40,20 +42,18 @@ builder.Services
     .AddApplicationPart(typeof(QueryServiceCollectionExtensions).Assembly)
     .AddApplicationPart(typeof(AgentsServiceCollectionExtensions).Assembly)
     .AddApplicationPart(typeof(UptimeServiceCollectionExtensions).Assembly)
+    .AddApplicationPart(typeof(McpServiceCollectionExtensions).Assembly)
     .AddControllersAsServices()
     .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
 // The antiforgery filter above lives in MVC's view features. Veyra renders no views; this only registers the filter.
 builder.Services.AddMvcCore().AddViews();
 
-// Behind Caddy, the client address and the original scheme arrive in X-Forwarded-* headers. Veyra is published on
-// 127.0.0.1 and inside the Compose network only, so every request it receives came through the reverse proxy.
+// Behind Caddy, the client address and the original scheme arrive in X-Forwarded-* headers. They are believed only
+// from the reverse proxy: by default loopback and the private networks, where Caddy reaches Veyra from; a proxy
+// elsewhere is named in VEYRA_TRUSTED_PROXIES. Read once at startup, as the proxy is part of the installation.
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
-{
-    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-    options.KnownIPNetworks.Clear();
-    options.KnownProxies.Clear();
-});
+    TrustedProxies.Configure(options, builder.Configuration[TrustedProxies.ConfigurationKey]));
 
 // The built frontend is sent compressed (VEY-119): its code is hundreds of kilobytes as text and about a quarter of
 // that compressed. Only the app's own files are compressed, never the API's answers, so a secret in an answer can never be
@@ -125,6 +125,9 @@ app.MapVeyraOtlp();
 
 // OpAMP, where Veyra's agents poll for their configuration. It checks agent keys itself (ADR 0019).
 app.MapVeyraAgents();
+
+// MCP, where AI agents read Veyra with their agent keys; every tool only reads (ADR 0084).
+app.MapVeyraMcp();
 
 // Every other path is a route of the single-page app, except the API and OTLP for servers and browsers, which answer
 // 404 for unknown paths.

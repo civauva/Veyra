@@ -138,7 +138,8 @@ internal sealed class WaitsViewBuilder(
             block,
             window,
             totals,
-            [.. statements.Statements.Select(statement => statement.QueryHash)],
+            // A command has no query hash, so no runs or advice.
+            [.. statements.Statements.Select(statement => statement.QueryHash).Where(hash => hash.Length > 0)],
             cancellationToken);
 
         return new WaitedStatementsResponse(

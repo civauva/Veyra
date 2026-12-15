@@ -94,6 +94,36 @@ a service's Routes in Simple lists its five busiest routes and says whether its 
 adds a heat map of every request's time, every route in a table the server sorts, what each request called, and the
 N+1 findings.
 
+A list in Simple shows only what needs you, critical, warning, or silent, as the server sends it, and says how many
+more are fine: **Show them all** switches to Advanced, which lists everything (ADR 0082). Page by page, Simple shows:
+
+- **Overview:** the head, the problem cards, one list of what needs you, and Coming up.
+- **Services, Hosts, Containers, Databases, Inventory:** what needs you, with one figure and how many more are fine.
+- **Jobs:** Failed, Success, and Running, and only the jobs whose latest run failed. **Incidents:** Open,
+  Acknowledged, and the alerts in them; the totals of 30 days and the time to resolve are Advanced.
+- **Explore Metrics:** four figures and the hosts, services, and database servers that need you.
+- **A service:** three figures, or a browser app's four Web Vitals in their place, and its slowest routes; the Logs,
+  Runtime, and Dependencies areas are Advanced.
+- **A host:** its CPU, memory, and fullest disk; recent errors and the Programs, Containers, and Dependencies areas
+  are Advanced.
+- **A SQL Server:** what needs you with how to fix each, four figures, and the Performance chart; the Jobs, Events,
+  and Server areas, the short performance list, and the largest databases are Advanced.
+- **A PostgreSQL server:** the Connections and Wraparound rings, Blocked, and Deadlocks; its Databases area says how
+  many there are and names those past amber, and the lists are Advanced.
+- **A SQL statement:** what is wrong, its time per run, how to fix it, who runs it, and the statement; the Query
+  Store history is Advanced.
+- **A trace:** four figures, what failed, the N+1 cards, and the waterfall; its logs and services are Advanced.
+- **An incident:** what spreads where, one chart, and **How to fix it** for the likely cause; the Timeline and the
+  full investigation are Advanced.
+- **An issue:** four figures, the trend, and the stack trace; the latest errors are Advanced.
+- **A job:** four figures, the run durations, and the last run; the Runs area is Advanced.
+- **A check:** up to four figures, the certificate the fourth when it has one; the last run is Advanced.
+- **A route:** the sentence and four figures, each opening the route's traces.
+- **A rule:** what it measures, means, and how to fix it, and its open alerts; what is ignored is Advanced.
+- **A SQL Server integration:** one sentence of state, what needs you with each fix, validation, and one chart.
+- **Settings:** each list of database servers, agents, browser apps, and code sources says how many there are and how
+  many need you, with **Show them**; the lists are Advanced. **Account:** the recent sign-ins are Advanced.
+
 ### A service's routes
 
 In a service's **Routes** area, Advanced maps every request's time: when it started across, how long it took up, and
@@ -178,11 +208,13 @@ Below it, at most two **cards**, one per incident or alert in none, worst first.
 long it has lasted, what it means, and, in Simple, the measure and the level it crossed; in Advanced, the chart of its
 alert's page. Its **Next step** is the first fix step, which opens how to fix it; beside it, who is on it, or
 **Take it** for an Editor, which acknowledges the incident, and the ignore menu. Anything else open is one row,
-**+ 3 more warnings**, which opens All alerts. Then **Everything**, the board of tiles: in Simple the databases,
-services, and infrastructure, each worst first; in Advanced Veyra's board adds the map and the checks, and
-**Customize** arranges it. Last, **Coming up**: a disk that will be full within two weeks at its pace, a certificate
-that expires within three weeks, each opening its host or check. In Advanced, **Veyra itself** opens the data flow.
-The City look shows the same cards under its skyline.
+**+ 3 more warnings**, which opens All alerts. Then **Everything**, the board of tiles: in Simple one list,
+**What needs you**: every service, host, container, database server, job, or check with an open critical alert or
+warning or gone silent, worst first, each opening its thing and the area that says how to fix it, with how many more
+are fine (ADR 0082); in Advanced the databases, services, and infrastructure, each worst first, the map and the
+checks, and **Customize** arranges it. Last, **Coming up**: a disk that will be full within two weeks at its pace, a
+certificate that expires within three weeks, each opening its host or check. In Advanced, **Veyra itself** opens the
+data flow. The City look shows the same cards under its skyline.
 
 On a board that has it, the alerts of one open incident are one line of **Needs attention**: its title, how many things it
 holds and its likely cause, and the things, each opening under the incident's strip. The line opens the incident.

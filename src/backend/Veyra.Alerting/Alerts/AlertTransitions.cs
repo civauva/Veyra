@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using Veyra.Alerting.Ignores;
+using Veyra.Alerting.NotReporting;
 using Veyra.Core.Alerts;
 
 namespace Veyra.Alerting.Alerts;
@@ -13,10 +14,14 @@ namespace Veyra.Alerting.Alerts;
 /// <param name="ignores">
 /// The ignores that hold (ADR 0031): a line they cover opens no alert, and its open alert ends as ignored.
 /// </param>
+/// <param name="silent">
+/// The servers and hosts that stopped reporting (VEY-249): their alerts are held open instead of closing.
+/// </param>
 internal sealed partial class AlertTransitions(
     AlertStore store,
     ILogger<AlertTransitions> logger,
-    AlertIgnores? ignores = null)
+    AlertIgnores? ignores = null,
+    SilentBlocks? silent = null)
 {
     /// <summary>Brings the subject's alert in line with the rule's verdict.</summary>
     /// <param name="verdict">What the rule decided.</param>
@@ -74,6 +79,12 @@ internal sealed partial class AlertTransitions(
 
         if (verdict.Severity is null)
         {
+            // A rule that reads nothing from a silent block sees nothing wrong; what it saw last still stands.
+            if (silent?.Holds(verdict.Rule, verdict.Subject) == true)
+            {
+                return;
+            }
+
             var value = verdict.Value ?? current.Value;
 
             await store.ResolveAsync(current.Id, value, now, cancellationToken);

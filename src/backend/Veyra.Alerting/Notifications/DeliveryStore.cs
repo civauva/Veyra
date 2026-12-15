@@ -13,6 +13,16 @@ namespace Veyra.Alerting.Notifications;
 /// <param name="dataSource">The PostgreSQL connection pool.</param>
 internal sealed class DeliveryStore(NpgsqlDataSource dataSource)
 {
+    /// <summary>
+    /// The most times a delivery is claimed. A send that fails is retried a few times and then given up on by the
+    /// dispatcher; one whose send never ends, because Veyra stopped mid-send or the message cannot be built, would
+    /// otherwise be claimed again after every lease for ever (VEY-247). It is failed for good instead.
+    /// </summary>
+    public const int MaxAttempts = 10;
+
+    /// <summary>The error a delivery failed for good by <see cref="MaxAttempts"/> shows.</summary>
+    public static readonly string TooManyAttempts =
+        $"Veyra stopped trying: the message was tried {MaxAttempts} times and never finished.";
     // Who a claimed message's channel is for (ADR 0065), read from the channel joined as c.
     private static readonly string _routingColumns = string.Join(
         ", ",
@@ -42,6 +52,19 @@ internal sealed class DeliveryStore(NpgsqlDataSource dataSource)
         CancellationToken cancellationToken)
     {
         var claimed = new List<DueDelivery>();
+
+        await using (var giveUp = dataSource.CreateCommand(
+            """
+            UPDATE alerting.delivery
+            SET state = 2, last_attempt_at = $1, last_error = $3
+            WHERE state = 0 AND next_attempt_at <= $1 AND attempts >= $2
+            """))
+        {
+            giveUp.Parameters.AddWithValue(now);
+            giveUp.Parameters.AddWithValue(MaxAttempts);
+            giveUp.Parameters.AddWithValue(TooManyAttempts);
+            await giveUp.ExecuteNonQueryAsync(cancellationToken);
+        }
 
         await using (var command = dataSource.CreateCommand(
             $"""

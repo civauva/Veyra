@@ -1,5 +1,6 @@
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Authorization;
@@ -16,6 +17,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Veyra.Access.About;
+using Veyra.Access.Agents;
 using Veyra.Access.Api;
 using Veyra.Access.History;
 using Veyra.Access.Keys;
@@ -153,6 +155,11 @@ public static class AccessServiceCollectionExtensions
         services.AddSingleton<IBrowserAppKeys>(provider => provider.GetRequiredService<BrowserAppKeys>());
         services.AddSingleton<BrowserAppService>();
 
+        // Agent keys for AI agents over MCP (ADR 0084), and the secret that marks the MCP server's own reads.
+        services.AddSingleton<AgentKeyStore>();
+        services.AddSingleton<AgentKeyService>();
+        services.TryAddSingleton<AgentCalls>();
+
         // The Ingestion module counts what browser apps send; its registration wins over this stand-in whichever
         // module is added first.
         services.TryAddSingleton<IBrowserTraffic, NoBrowserTraffic>();
@@ -214,11 +221,15 @@ public static class AccessServiceCollectionExtensions
         services.AddTransient(provider => new AccountController(
             provider.GetRequiredService<UserDirectory>(),
             provider.GetRequiredService<UserService>(),
+            provider.GetRequiredService<SignInService>(),
             provider.GetRequiredService<SecondFactorService>(),
             provider.GetRequiredService<SessionService>(),
             provider.GetRequiredService<PinStore>()));
         services.AddTransient(provider =>
             new IngestionKeysController(provider.GetRequiredService<IngestionKeyService>()));
+        services.AddTransient(provider => new AgentKeysController(
+            provider.GetRequiredService<AgentKeyService>(),
+            provider.GetRequiredService<TimeProvider>()));
         services.AddTransient(provider => new BrowserAppsController(
             provider.GetRequiredService<BrowserAppService>(),
             provider.GetRequiredService<IBrowserTraffic>()));
@@ -253,6 +264,10 @@ public static class AccessServiceCollectionExtensions
                 options.Events.OnRedirectToAccessDenied = context =>
                     WriteStatusAsync(context, StatusCodes.Status403Forbidden);
                 options.Events.OnValidatePrincipal = SessionPrincipal.ValidateAsync;
+
+                // A request with an agent key is the agent's, never a session's (ADR 0084).
+                options.ForwardDefaultSelector = context =>
+                    AgentAuthentication.Presents(context) ? AgentAuthentication.SchemeName : null;
             })
             .AddCookie(SessionPrincipal.PendingScheme, options =>
             {
@@ -282,7 +297,8 @@ public static class AccessServiceCollectionExtensions
                 options.Events.OnRedirectToAccessDenied = context =>
                     WriteStatusAsync(context, StatusCodes.Status403Forbidden);
             })
-            .AddOpenIdConnect(SingleSignOnSetup.Scheme, _ => { });
+            .AddOpenIdConnect(SingleSignOnSetup.Scheme, _ => { })
+            .AddScheme<AuthenticationSchemeOptions, AgentAuthentication>(AgentAuthentication.SchemeName, _ => { });
 
         // The session lasts as long as the idle timeout on the Settings screen. The cookie options are built again
         // whenever the Access section reloads, so a saved change applies to the next request (ADR 0017). They read
@@ -376,10 +392,10 @@ public static class AccessServiceCollectionExtensions
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
 
-            // Ten attempts per minute per client address. Lockout protects each account; this protects Veyra from
-            // one address trying many accounts.
+            // Ten attempts per minute per client address, or per IPv6 network (SignInRateLimit). Lockout protects
+            // each account; this protects Veyra from one address trying many accounts.
             options.AddPolicy(SignInRateLimitPolicy, context => RateLimitPartition.GetFixedWindowLimiter(
-                context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                SignInRateLimit.Partition(context.Connection.RemoteIpAddress),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
         });
     }

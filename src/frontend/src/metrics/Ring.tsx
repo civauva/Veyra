@@ -61,6 +61,7 @@ export function Ring({ share, label, detail, tone, to, says, assistant }: RingPr
     return (
       <Link
         className="ring-box ring-link"
+        data-figure
         data-assistant-figure={assistant}
         to={to}
         aria-label={`${label} ${formatShare(share)}${detail ? `, ${detail}` : ""}: ${says ?? "Open it"}`}
@@ -72,7 +73,7 @@ export function Ring({ share, label, detail, tone, to, says, assistant }: RingPr
   }
 
   return (
-    <div className="ring-box" data-assistant-figure={assistant}>
+    <div className="ring-box" data-figure data-assistant-figure={assistant}>
       {body}
     </div>
   );

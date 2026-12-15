@@ -70,6 +70,7 @@ remote "cd '$dir' && $compose up -d --no-build --remove-orphans"
 # proxy on its old configuration.
 site="# Veyra ($dir), written by scripts/deploy.sh.
 $domain {
+	header Strict-Transport-Security "max-age=31536000"
 	@otlp path /v1/logs /v1/metrics /v1/traces
 	reverse_proxy @otlp veyra-web:4318
 	@otlpgrpc path /opentelemetry.proto.collector.*

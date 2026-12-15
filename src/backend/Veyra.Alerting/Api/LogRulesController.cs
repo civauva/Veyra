@@ -79,7 +79,10 @@ public sealed class LogRulesController : ControllerBase
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The rule as saved.</returns>
     /// <response code="201">The rule was saved.</response>
-    /// <response code="400">A field is wrong, named in <c>errors</c>, or Veyra keeps the most rules already.</response>
+    /// <response code="400">
+    /// A field is wrong, named in <c>errors</c>, such as an environment, block, or field the person's teams do not see;
+    /// or Veyra keeps the most rules already.
+    /// </response>
     /// <response code="403">The person is not an Editor.</response>
     /// <response code="404">The person's teams do not see the service or host.</response>
     /// <response code="409">Another rule has the name.</response>
@@ -103,6 +106,11 @@ public sealed class LogRulesController : ControllerBase
         if (!Sees(draft.Subject))
         {
             return NotFound();
+        }
+
+        if (Refused(draft) is { } refused)
+        {
+            return refused;
         }
 
         var state = await _rules.CreateAsync(draft, Actor(), cancellationToken);
@@ -145,6 +153,11 @@ public sealed class LogRulesController : ControllerBase
             || !Sees(draft.Subject))
         {
             return NotFound();
+        }
+
+        if (Refused(draft) is { } refused)
+        {
+            return refused;
         }
 
         if (await _rules.UpdateAsync(id, draft, Actor(), cancellationToken) is not { } state)
@@ -197,6 +210,22 @@ public sealed class LogRulesController : ControllerBase
         return ValidationProblem(new ValidationProblemDetails(errors.ToDictionary())
         {
             Title = "The rule cannot be saved as it is.",
+            Status = StatusCodes.Status400BadRequest,
+        });
+    }
+
+    // A rule counts what its environment, query, and fields find, so it keeps to what the person may read (VEY-245).
+    private ActionResult? Refused(LogRuleDraft draft)
+    {
+        if (LogRuleAccess.Problem(draft, _access.Current) is not { } problem)
+        {
+            return null;
+        }
+
+        return ValidationProblem(new ValidationProblemDetails(
+            new Dictionary<string, string[]>(StringComparer.Ordinal) { [problem.Field] = [problem.Message] })
+        {
+            Title = "Your teams cannot count this.",
             Status = StatusCodes.Status400BadRequest,
         });
     }

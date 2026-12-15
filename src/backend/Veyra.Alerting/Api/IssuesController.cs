@@ -212,7 +212,9 @@ public sealed class IssuesController : ControllerBase
 
     private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
-    private static IssueResponse Respond(
+    // An issue's message is an exception's message or, without one, a line's body (ADR 0036): it shows only to someone
+    // whose teams show both, as the logs that made it do (ADR 0047, VEY-245).
+    private IssueResponse Respond(
         Issue issue,
         long inRange,
         int users,
@@ -224,7 +226,7 @@ public sealed class IssuesController : ControllerBase
             issue.Service,
             issue.Type,
             issue.Function,
-            issue.Message,
+            SensitiveData.Text(issue.Message, _access.Current.ShowLogBodies && _access.Current.ShowRequestDetails),
             issue.State.ToString(),
             inRange,
             issue.Occurrences,

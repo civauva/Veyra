@@ -74,6 +74,7 @@ threshold does not open and close an alert every 30 seconds.
 | `disk-filling` | Days until a disk is full at the pace of the last day | 14 days | 3 days | 1 day | Past 1.5 times its threshold, or not filling |
 | `container-restarts` | Restarts of a Docker container in the last 15 minutes | | 2 | 5 | No restart for 15 minutes |
 | `container-memory` | Memory a Docker container uses of its limit, now | | 90 % | 95 % | 5 points below its threshold |
+| `not-reporting` | Minutes a database server or host has sent nothing (ADR 0083) | | refused or not set up | 5 min | Figures at most 2 minutes old |
 | `db-blocking` | Sessions of a database server blocked throughout the last 5 minutes | | 1 | 5 | No session blocked for 5 minutes |
 | `db-deadlocks` | Deadlocks on a database server in the last 15 minutes | | 1 | | No deadlock for 30 minutes |
 | `db-long-query` | The longest running query of a database, now | 5 min | 30 min | | No query past the advice level for 5 minutes |
@@ -127,8 +128,16 @@ threshold does not open and close an alert every 30 seconds.
   changes: no alert opens, and an open one keeps its last measurement. One error in a quiet service is not a 100 %
   error rate worth an alert.
 - **Silence is no sign of recovery.** A service that stops sending, a host that goes away, or a disk that is no
-  longer reported keeps its open alert as it is. It resolves once its figures show it clear again. Marking blocks
-  `unknown` when data stops is planned.
+  longer reported keeps its open alert as it is. It resolves once its figures show it clear again. While a database
+  server or host is silent, its other alerts are held open on purpose (ADR 0083).
+- **Not reporting (ADR 0083).** `not-reporting` judges every database server and host Veyra knows, from when it last
+  sent figures. After 5 minutes without any it opens a Critical alert; once figures are again at most 2 minutes old it
+  resolves. A server set up on Settings takes its cause from its agent: it cannot reach the server, the server refuses
+  the agent (a Warning: the login or certificate needs a person), the agent never connected (a Warning), or the agent
+  stopped. When an agent stops, one alert goes on its host, naming the servers that went silent with it. No alert opens
+  in the first 10 minutes after a block is first seen or a server added, nor for a block silent for more than a day.
+  The alert's value is the minutes silent; its details carry `silence`. `Veyra:Alerting:NotReporting:Enabled`
+  switches it.
 - **Which disks.** The disk rules read the Collector's `system.filesystem.usage`. Pseudo file systems such as
   `tmpfs` and `overlay`, and read-only ones, are left out, and a device mounted at several places counts once, under
   its shortest mount point, exactly as on the Metrics screens.
@@ -170,7 +179,9 @@ threshold does not open and close an alert every 30 seconds.
   reached in every minute of the hold, and an open alert lasts while the newest reading still reaches it (VEY-106).
   Their settings live under `Veyra:Alerting:Catalog:{Setting}` (`Enabled`, `Warning`, `Critical`, and `HoldMinutes`
   for a rule with a hold), and screens word their alerts from `GET /api/v1/alerts/catalog`. The first are
-  `db-head-blocker`, `db-open-transaction`, and `db-tempdb-session`, from the live view.
+  `db-head-blocker`, `db-open-transaction`, and `db-tempdb-session`, from the live view. `db-read-retry` (error 825,
+  Critical at 1 in a day) and `db-slow-io` (error 833, Warning at 1 and Critical at 10 in an hour) count the errors
+  the error watch keeps (ADR 0083); `db-severe-error` counts 823 and 824.
 - **Rules on your own log queries (ADR 0060 section 5).** Editors write rules such as "warning when more than 5
   lines match `service:billing AND level>=error` in 5 minutes", or "when fewer than 1 line matches `"Import
   finished"` in 60 minutes", from Explore's **Alert on this** or **New rule** under **Your rules** on the Alerts
@@ -468,6 +479,9 @@ dispatcher sends them:
 - Each try has 10 seconds. A webhook counts as delivered on any 2xx answer; redirects are not followed.
 - A failed try is retried after 30 s, 1, 2, 5, and 15 minutes: six tries over about 25 minutes. After that the
   delivery has failed for good.
+- A delivery claimed 10 times without ever being settled, because Veyra stopped while sending it or the message
+  could not be built, has failed for good too, with the error saying so. The weekly digest's deliveries follow the
+  same limit.
 - A queued message is due after its channel's wait. A message that is no longer needed when it is due, such as an
   opened message of an incident that resolved within the wait, is **skipped** with the reason and never sent.
 - Before each batch the same run resolves the incidents whose quiet period ended and queues the reminders that are
@@ -658,8 +672,9 @@ last check carry their date, in the sentence under the title, the peak, and the 
 
 When the database cannot be reached, or storage is not configured, the rule run and dispatching fail. The first
 failure in a row is logged as a warning and later ones at Debug, so an outage does not fill the log. Both continue on
-the next tick; open alerts and queued messages stay as they were. The error-rate rule runs before the metric rules,
-so a failing metric read does not hold it back.
+the next tick; open alerts and queued messages stay as they were. Each rule runs on its own: one whose read fails, or
+whose data breaks it, is logged as `Alert rule {Rule} failed` and the rules after it still run, so one broken rule
+never silences the others. A run in which any rule failed is reported as failed on the Data flow screen (ADR 0045).
 
 ## Configuration
 

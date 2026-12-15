@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -106,6 +106,31 @@ describe("IgnoreMenu", () => {
       "href",
       "/settings?section=Rules&rule=disk-space",
     );
+  });
+
+  it("IgnoreMenu_LateScrollThatLeavesTheButtonWhereItWas_StaysOpen", async () => {
+    // A phone scrolls the button into view before the tap, and that scroll's event can arrive after the menu opened.
+    signIn("Editor");
+    renderMenu();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Ignore this alert" }));
+
+    fireEvent.scroll(document);
+
+    expect(screen.getByRole("dialog", { name: "Ignore this alert" })).toBeVisible();
+  });
+
+  it("IgnoreMenu_ScrollThatMovesTheButton_Closes", async () => {
+    signIn("Editor");
+    renderMenu();
+    const user = userEvent.setup();
+    const button = await screen.findByRole("button", { name: "Ignore this alert" });
+    await user.click(button);
+
+    vi.spyOn(button, "getBoundingClientRect").mockReturnValue(new DOMRect(0, -120, 40, 40));
+    fireEvent.scroll(document);
+
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Ignore this alert" })).not.toBeInTheDocument());
   });
 
   it("IgnoreMenu_Viewer_ShowsNothing", async () => {

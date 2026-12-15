@@ -19,7 +19,7 @@ import { formatAgo, formatAmount, formatRate, formatSeconds, formatShare } from 
 import { parentCrumbs, rangeOf, rangeWords, withRange } from "./metricRange";
 import { RangePicker } from "./RangePicker";
 import { ServiceLogs } from "./ServiceLogs";
-import { WebVitalsPanel } from "./WebVitalsPanel";
+import { isBrowserApp, useWebVitals, WebVitalsPanel } from "./WebVitalsPanel";
 import { PanelName } from "./TileName";
 import { FigureTile } from "./database/FigureTile";
 import { useMetricData } from "./useMetricData";
@@ -46,15 +46,16 @@ import { serviceAssistant } from "./ServiceScreen.assistant";
  * A service's page (ADR 0058): its row, with its name, state, the line saying what needs the person, and its pin;
  * the strip of its areas; and the open area under it, over the chosen range.
  *
- * - **Now**: how it is. Simple shows requests, p95 latency, server errors, and its slowest routes; Advanced adds request
- *   durations by percentile and requests by status class (VEY-37), and how its pages feel to visitors (ADR 0042). A
- *   figure opens the area it sums up; a moment of a chart opens the routes in it.
+ * - **Now**: how it is. Simple shows requests, p95 latency, server errors, and its slowest routes; a browser app shows
+ *   its Web Vitals (ADR 0042) in place of those three figures, so Simple keeps to four (VEY-242). Advanced shows both,
+ *   and adds request durations by percentile and requests by status class (VEY-37). A figure opens the area it sums
+ *   up; a moment of a chart opens the routes in it.
  * - **Routes**: the busiest routes, each opening its own page; Advanced adds every request's time as a heat map and
  *   every route in a table the server sorts (sketch a1), what each request called from its traces (VEY-99), and its
  *   N+1 findings (ADR 0039).
  * - **Runtime**, Advanced: CPU, memory, and the runtime, where the SDK sends them.
  * - **Dependencies**, Advanced: who calls it, what it calls, and what breaks if it fails (VEY-125).
- * - **Logs**: its logs in the range.
+ * - **Logs**, Advanced: its logs in the range.
  * - **Checks**: the uptime checks that watch it (VEY-150).
  */
 export function ServiceScreen() {
@@ -82,6 +83,10 @@ export function ServiceScreen() {
   const calls = useRouteCalls(service, environment, traced);
   // What the reads every five minutes kept, since when and whether it is gone (ADR 0039).
   const findings = useNPlusOneFindings(service, environment, traced);
+  // How a browser app's pages feel to its visitors (ADR 0042), read only on Now, where they show. In Simple they take
+  // the place of the request figures, so Simple keeps to four figures (VEY-242).
+  const vitals = useWebVitals(service, environment, range, area.id !== "now");
+  const browserApp = isBrowserApp(vitals);
   const thing = useServiceThing(service, environment);
   const { alerts, base } = thing;
   const explained = useMemo(() => (data ? { service, metrics: data, alerts } : null), [service, data, alerts]);
@@ -126,9 +131,7 @@ export function ServiceScreen() {
       >
         {area.id === "now" && mode === "advanced" && <IgnoredHere kind="service" name={service} />}
         {/* A browser app measures how its pages feel to visitors (ADR 0042); a server sends none of these. */}
-        {area.id === "now" && (
-          <WebVitalsPanel service={service} environment={environment} range={range} advanced={mode === "advanced"} />
-        )}
+        {area.id === "now" && <WebVitalsPanel vitals={vitals} advanced={mode === "advanced"} />}
 
         {error && (
           <p className="metrics-error" role="alert">
@@ -137,7 +140,12 @@ export function ServiceScreen() {
         )}
         {/* A service that sends only logs is told from them, rather than shown empty (VEY-112). */}
         {((area.id === "now" && notFound) || area.id === "logs") && (
-          <ServiceLogs service={service} environment={environment} range={range} />
+          <ServiceLogs
+            service={service}
+            environment={environment}
+            range={range}
+            figures={area.id === "logs" || !browserApp}
+          />
         )}
         {area.id === "now" &&
           data &&
@@ -146,7 +154,7 @@ export function ServiceScreen() {
           ) : (
             <>
               <NPlusOneNote calls={calls.data} findings={findings.data?.findings} />
-              <ServiceBasics service={data} />
+              <ServiceBasics service={data} figures={!browserApp} />
             </>
           ))}
         {(area.id === "routes" || area.id === "runtime") && data && (
@@ -373,15 +381,23 @@ function ServiceFigures({ service, advanced }: ServiceFiguresProps) {
   );
 }
 
-/** The Simple view: three figures and the five slowest routes. */
-function ServiceBasics({ service }: { service: ServiceMetrics }) {
+/** Props for {@link ServiceBasics}. */
+interface ServiceBasicsProps {
+  /** The service's metrics. */
+  service: ServiceMetrics;
+  /** False for a browser app, whose Web Vitals are its figures in Simple; its request figures stay in Advanced. */
+  figures: boolean;
+}
+
+/** The Simple view: three figures, or a browser app's Web Vitals above it, and the five slowest routes. */
+function ServiceBasics({ service, figures }: ServiceBasicsProps) {
   const { card } = service;
   // The server picks them from every route, not only the busiest it lists (VEY-68).
   const slowest = service.slowestRoutes;
 
   return (
     <>
-      <ServiceFigures service={service} advanced={false} />
+      {figures && <ServiceFigures service={service} advanced={false} />}
       <div className="metric-panels">
         <section data-panel className="metric-panel wide" aria-labelledby="service-slowest">
           <div className="metric-panel-head">
@@ -401,7 +417,8 @@ function ServiceBasics({ service }: { service: ServiceMetrics }) {
           )}
         </section>
         <p className="metric-more">
-          p50 and p99, requests by status class, every route, CPU and memory, and the runtime are in the Advanced view.
+          {figures ? "p50 and p99" : "Requests, latency, and 5xx answers as figures"}, requests by status class, every
+          route, CPU and memory, and the runtime are in the Advanced view.
         </p>
       </div>
     </>

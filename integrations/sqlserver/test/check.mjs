@@ -164,6 +164,7 @@ for (const name of [
   "sqlserver.statement.cpu",
   "sqlserver.statement.executions",
   "sqlserver.statement.logical_reads",
+  "sqlserver.error_watch.running",
 ]) {
   expect(names.has(name), `${name} never arrived`);
 }

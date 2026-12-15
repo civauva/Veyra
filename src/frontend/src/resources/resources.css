@@ -435,6 +435,16 @@ a.rs-pill:hover {
   margin-left: auto;
 }
 
+/* In Simple, how many more are fine, after the note (VEY-242); its button shows them all. */
+.rs-panel > footer .rs-fine {
+  margin: 0 0 0 auto;
+  color: var(--muted);
+}
+
+.rs-panel > footer .rs-fine .link-button {
+  margin-left: 0;
+}
+
 .rs-empty,
 .rs-error {
   margin: 0;

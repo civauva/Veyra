@@ -915,3 +915,26 @@
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+
+/*
+ * A page's state in one line (VEY-242): how many there are and how many need you. It leads the page in Simple, where
+ * only what needs you follows; Advanced lists the rest below it. Long words wrap on a phone.
+ */
+.monitor-summary {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.monitor-summary.ok {
+  color: var(--fg);
+}
+
+.monitor-summary.wait {
+  color: var(--amber);
+}
+
+.monitor-summary.bad {
+  color: var(--red);
+}

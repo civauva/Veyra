@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as client from "../../api/client";
 import { api } from "../../api/client";
 import type { DatabaseQuery } from "../../api/types";
+import { inSimple } from "../../test/simpleView";
 import { expectNoDeadMarks } from "../../ui/instruments";
 import { QueryScreen } from "./QueryScreen";
 import { monthlyReportHash, queryView } from "./testDatabase";
@@ -99,6 +100,33 @@ describe("QueryScreen", () => {
     expect(container.querySelector("[data-instrument]")).not.toBeNull();
     expect(screen.queryByRole("table", { name: /Operators/ })).not.toBeInTheDocument();
     expectNoDeadMarks(container);
+  });
+
+  it("leaves the Query Store history to Advanced, so Simple draws one chart", async () => {
+    const interval = {
+      plan: "0xA1",
+      runs: 4,
+      perRunSeconds: 1.2,
+      cpuPerRunSeconds: 0.8,
+      readsPerRun: 9_000,
+      topWait: "Buffer IO",
+      waitSeconds: 2,
+    };
+    vi.mocked(api.databaseQuery).mockResolvedValue({
+      ...twoPlans,
+      history: [
+        { ...interval, start: "2026-11-09T08:00:00Z", end: "2026-11-09T08:15:00Z" },
+        { ...interval, start: "2026-11-09T08:15:00Z", end: "2026-11-09T08:30:00Z" },
+      ],
+    });
+    const { container } = renderPage();
+
+    await screen.findByRole("heading", { level: 1, name: "Monthly sales by region" });
+    const shown = inSimple(container);
+
+    expect(shown.figures.length).toBeLessThanOrEqual(4);
+    expect(shown.charts).toHaveLength(1);
+    expect(screen.getByRole("heading", { name: "History from Query Store" }).closest(".advanced-only")).not.toBeNull();
   });
 
   it("opens the plan the address names, so a link and Back open the same plan", async () => {

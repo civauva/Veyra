@@ -189,8 +189,8 @@ export function ConsoleIncident() {
 }
 
 /**
- * Now: the sentence, the chart of the things together, and how it spreads; Advanced adds the figures, the failing path,
- * every chart and log of the things, and what to check for each rule.
+ * Now: the sentence, the chart of the things together, how it spreads, and how to fix its likely cause; Advanced adds
+ * the figures, the failing path, every chart and log of the things, and what to check for each rule.
  */
 function NowPart({
   details,
@@ -211,6 +211,10 @@ function NowPart({
     <>
       <div className="as-part-frame" data-assistant-part="now">
         {summary ? <IncidentNow summary={summary} context={context} /> : <BusyBox message="Reading what is in it…" />}
+      </div>
+
+      <div className="as-part-frame" data-assistant-part="fix">
+        <HowToFix details={details} summary={summary} />
       </div>
 
       <section className="sq-figures in-figures advanced-only" aria-label="Figures" data-assistant-part="figures">
@@ -691,6 +695,47 @@ function Logs({ context }: { context: IncidentContext | null }) {
           </Link>
         </footer>
       )}
+    </section>
+  );
+}
+
+/**
+ * How to fix the incident's likely cause (VEY-242): what its alert means and the first steps of its rule's guidance,
+ * with its alert one click further. Simple shows it, as Simple says what needs you and how to fix it; Advanced adds
+ * what to check for every alert in the investigation below. Until the summary names the cause, it is the leading alert.
+ *
+ * @param props.details - The incident with its alerts.
+ * @param props.summary - Its summary, which names the likely cause; null until read.
+ */
+function HowToFix({ details, summary }: { details: IncidentDetails; summary: IncidentSummary | null }) {
+  const alertId = summary?.things[0]?.alertId ?? details.figures.leading.alertId;
+  const alert = details.alerts.find((one) => one.id === alertId);
+  const guidance = alert ? ruleGuidance(alert) : null;
+
+  if (!alert || !guidance) {
+    return null;
+  }
+
+  return (
+    <section className="cn-card" aria-labelledby="in-how-to-fix">
+      <header>
+        <h2 id="in-how-to-fix">How to fix it</h2>
+        <HelpTip label="How to fix it">
+          What the alert of the likely cause means and what to do first, from its rule&apos;s own guidance. Fixing the
+          cause usually ends the rest of the incident. Its alert says more.
+        </HelpTip>
+        <span className="cn-meta">{alert.block.name}</span>
+      </header>
+      <div className="sq-pad in-guidance">
+        <b>{ruleName(alert.rule)}</b>
+        <small>{guidance.meaning}</small>
+        <FixSteps steps={guidance.steps.slice(0, 4)} />
+      </div>
+      <footer>
+        <Link className="link-button" to={alertFixPath(alert.id)}>
+          Everything about this alert →
+        </Link>
+      </footer>
     </section>
   );
 }

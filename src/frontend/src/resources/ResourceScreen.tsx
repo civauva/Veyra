@@ -7,6 +7,7 @@ import { HelpTip } from "../ui/HelpTip";
 import { useViewMode } from "../ui/ViewToggle";
 import { ScreenBar } from "../ui/ScreenBar";
 import { useOpenOnlyItem } from "../session/useOpenOnlyItem";
+import { FineLine } from "./needsYou";
 import "./resources.css";
 
 /** A figure of the header strip. */
@@ -102,6 +103,11 @@ export interface ResourceScreenProps<TItem> {
    * Inventory, a list of every kind, leaves it out.
    */
   openOnlyItem?: boolean;
+  /**
+   * How many more are fine, when the list keeps to what needs you in Simple (VEY-242); a line under the list then says
+   * so and shows them all. Null or left out for a list of everything.
+   */
+  fine?: number | null;
 }
 
 /**
@@ -157,6 +163,7 @@ export function ResourceScreen<TItem>(props: ResourceScreenProps<TItem>) {
           <div
             key={figure.label}
             className={["rs-figure", figure.tone, figure.advanced ? "advanced-only" : ""].filter(Boolean).join(" ")}
+            data-figure
           >
             <div className="rs-figure-name">
               {figure.to ? (
@@ -291,6 +298,7 @@ export function ResourceScreen<TItem>(props: ResourceScreenProps<TItem>) {
         </div>
         <footer>
           <span>{props.note}</span>
+          <FineLine fine={props.fine ?? null} className="rs-fine" />
           {props.more && (
             <button type="button" className="link-button" disabled={props.loading} onClick={props.onMore}>
               Load more

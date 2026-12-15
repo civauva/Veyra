@@ -30,6 +30,23 @@
   align-items: start;
 }
 
+/* In Simple, under the hosts and services that need you (VEY-242): that nothing does, and how many more are fine. */
+.mx-needs-note {
+  margin: 0;
+  padding: 12px 14px;
+}
+
+.cn-card > footer.mx-needs-foot {
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.mx-fine {
+  margin: 0;
+}
+
 /* ---- The Explorer ---- */
 
 .mx-explorer {

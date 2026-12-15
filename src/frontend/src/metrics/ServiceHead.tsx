@@ -12,7 +12,7 @@ export const serviceAreas: AreaChoice[] = [
   { id: "routes", label: "Routes" },
   { id: "runtime", label: "Runtime", advanced: true },
   { id: "dependencies", label: "Dependencies", advanced: true },
-  { id: "logs", label: "Logs" },
+  { id: "logs", label: "Logs", advanced: true },
   { id: "checks", label: "Checks" },
 ];
 

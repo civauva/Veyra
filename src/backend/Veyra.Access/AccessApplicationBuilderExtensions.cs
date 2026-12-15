@@ -13,5 +13,5 @@ public static class AccessApplicationBuilderExtensions
     /// <param name="app">The application.</param>
     /// <returns>The application.</returns>
     public static IApplicationBuilder UseVeyraAccessPreview(this IApplicationBuilder app) =>
-        app.UseMiddleware<PreviewGuard>();
+        app.UseMiddleware<PreviewGuard>().UseMiddleware<Agents.AgentGuard>();
 }

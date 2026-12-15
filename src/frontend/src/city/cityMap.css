@@ -155,6 +155,16 @@
   opacity: 0.45;
 }
 
+/* A building that stopped reporting (VEY-249): dark, its windows out, its outline dashed in red. */
+.cm-bld.silent {
+  --light: transparent;
+}
+
+.cm-bld.silent :is(.cm-top, .cm-left, .cm-right, .cm-drum) {
+  stroke: var(--red);
+  stroke-dasharray: 4 3;
+}
+
 .cm-bld.ghost :is(.cm-top, .cm-left, .cm-right, .cm-drum) {
   stroke-dasharray: 3 3;
 }

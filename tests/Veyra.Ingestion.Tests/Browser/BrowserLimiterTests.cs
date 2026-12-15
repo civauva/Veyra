@@ -74,6 +74,33 @@ public class BrowserLimiterTests
         Assert.True(limiter.TryTake(App(visitor: 10, app: 10), "10.0.0.1", 10, out _));
     }
 
+    [Fact]
+    public void TryTake_OneAppFullOfVisitors_LeavesRoomForAnotherAppsVisitors()
+    {
+        var limiter = new BrowserLimiter(_clock);
+        var busy = App(visitor: 10, app: int.MaxValue);
+        var quiet = App(visitor: 10, app: 100);
+
+        for (var index = 0; index < BrowserLimiter.MaxVisitorsPerApp; index++)
+        {
+            limiter.TryTake(busy, $"10.{index >> 16 & 255}.{index >> 8 & 255}.{index & 255}", 1, out _);
+        }
+
+        Assert.False(limiter.TryTake(busy, "192.168.0.1", 1, out _));
+        Assert.True(limiter.TryTake(quiet, "192.168.0.1", 1, out _));
+    }
+
+    [Fact]
+    public void TryTake_IPv6AddressesOfOneNetwork_CountAsOneVisitor()
+    {
+        var limiter = new BrowserLimiter(_clock);
+        var app = App(visitor: 10, app: 100);
+        limiter.TryTake(app, "2001:db8:1:2::1", 8, out _);
+
+        Assert.False(limiter.TryTake(app, "2001:db8:1:2:ffff::9", 3, out _));
+        Assert.True(limiter.TryTake(app, "2001:db8:1:3::1", 3, out _));
+    }
+
     private static BrowserAppCheck App(int visitor, int app) =>
         new(Guid.CreateVersion7(), "web", "production", ["https://app.example.com"], visitor, app);
 }

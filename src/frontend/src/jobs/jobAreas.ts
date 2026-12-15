@@ -1,10 +1,13 @@
 import type { AlertRule } from "../api/types";
 import type { AreaChoice } from "../things/ThingParts";
 
-/** A job's areas (ADR 0058), in their own order, as the server ranks them; what needs the person is on Now. */
+/**
+ * A job's areas (ADR 0058), in their own order, as the server ranks them; what needs the person is on Now. Runs is a
+ * history, so only Advanced offers it (VEY-242); a dot on Now still opens its run there.
+ */
 export const jobAreas: AreaChoice[] = [
   { id: "now", label: "Now" },
-  { id: "runs", label: "Runs" },
+  { id: "runs", label: "Runs", advanced: true },
 ];
 
 /**

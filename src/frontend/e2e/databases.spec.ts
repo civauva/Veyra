@@ -249,6 +249,12 @@ test.describe("Database servers", () => {
     expect(await scrollsSideways(page)).toBe(false);
 
     await openTab(page, "Databases");
+    // Simple says how many databases there are and which need a look; the lists are Advanced (VEY-242).
+    await expect(page.locator(".pg-need-a-look")).toContainText("databases");
+    await expect(page.getByRole("table", { name: "Databases" })).toBeHidden();
+    expect(await scrollsSideways(page)).toBe(false);
+
+    await page.getByRole("group", { name: "View" }).getByRole("button", { name: "Advanced" }).click();
     await expect(page.getByRole("table", { name: "Databases" }).getByRole("row", { name: /^shop / })).toContainText(
       "52%",
     );
@@ -260,7 +266,6 @@ test.describe("Database servers", () => {
     await expect(page).toHaveURL(/#database-row-shop$/);
     await expect(page.locator("#database-row-shop")).toBeInViewport();
 
-    await page.getByRole("group", { name: "View" }).getByRole("button", { name: "Advanced" }).click();
     // Live rows show only in the Advanced view: 1.2M in public.carts.
     await expect(deadRows.getByRole("table", { name: "Tables with dead rows" })).toContainText("1.2M");
     await expect(page.getByRole("region", { name: "Transaction ID age" })).toContainText("shop");

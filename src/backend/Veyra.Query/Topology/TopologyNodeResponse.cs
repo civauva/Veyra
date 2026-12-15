@@ -36,6 +36,10 @@ namespace Veyra.Query.Topology;
 /// Whether it was seen before but not in the window (ADR 0074): drawn faded, with no figures and no lines.
 /// </param>
 /// <param name="LastSeen">When a quiet block was last seen; <see langword="null"/> for one seen in the window.</param>
+/// <param name="SilentSince">
+/// Since when a block that stopped reporting has sent nothing, while its not-reporting alert is open (VEY-249); otherwise
+/// <see langword="null"/>.
+/// </param>
 public sealed record TopologyNodeResponse(
     string Id,
     string Kind,
@@ -60,4 +64,5 @@ public sealed record TopologyNodeResponse(
     Catalog.TopologySize? Size = null,
     DateTimeOffset? FirstSeen = null,
     bool Quiet = false,
-    DateTimeOffset? LastSeen = null);
+    DateTimeOffset? LastSeen = null,
+    DateTimeOffset? SilentSince = null);

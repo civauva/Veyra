@@ -341,6 +341,15 @@ export function listingOf(page: SettingsPage, choices: SettingsListingChoices): 
 
   return {
     keys: shown.map((setting) => setting.key),
-    sections: [...withSettings, "Logs", "Databases", "Agents", "Code", "Browser", ...(advanced ? ["System"] : [])],
+    sections: [
+      ...withSettings,
+      "Logs",
+      "Databases",
+      "Agents",
+      "AiAccess",
+      "Code",
+      "Browser",
+      ...(advanced ? ["System"] : []),
+    ],
   };
 }

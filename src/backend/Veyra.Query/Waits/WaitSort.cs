@@ -103,7 +103,7 @@ internal sealed class WaitSort
         return [.. ordered.ThenBy(hash => hash, StringComparer.Ordinal).Take(limit)];
     }
 
-    /// <summary>Orders rows: those without the figure last either way, then by the query hash.</summary>
+    /// <summary>Orders rows: those without the figure last either way, then by the query hash or command.</summary>
     /// <param name="rows">The rows.</param>
     /// <returns>The rows in order.</returns>
     public IEnumerable<WaitedStatementResponse> Apply(IEnumerable<WaitedStatementResponse> rows)
@@ -112,6 +112,8 @@ internal sealed class WaitSort
         var withFigure = rows.OrderBy(row => key(row) is null);
         var ordered = Descending ? withFigure.ThenByDescending(key) : withFigure.ThenBy(key);
 
-        return ordered.ThenBy(row => row.QueryHash, StringComparer.Ordinal);
+        return ordered
+            .ThenBy(row => row.QueryHash, StringComparer.Ordinal)
+            .ThenBy(row => row.Command, StringComparer.Ordinal);
     }
 }

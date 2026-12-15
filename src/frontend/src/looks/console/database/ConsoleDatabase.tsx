@@ -4,6 +4,7 @@ import { useLocation, useNavigate, useSearchParams } from "react-router";
 import type { ServerMachine } from "../../../api/types";
 import { formatBytes } from "../../../home/homeFormat";
 import { DatabaseScreen } from "../../../metrics/DatabaseScreen";
+import { NeedsYou } from "../../../metrics/NeedsYou";
 import { BlockingTab } from "../../../metrics/database/BlockingTab";
 import { EventsTab } from "../../../metrics/database/EventsTab";
 import { JobsTab } from "../../../metrics/database/JobsTab";
@@ -35,6 +36,7 @@ import { SqlStorageTab } from "./SqlStorageTab";
 import { productName, timeWords } from "./sqlParts";
 import "./consoleDatabase.css";
 import { IgnoredHere } from "../../../alerts/IgnoredHere";
+import { SilentBanner } from "../../../alerts/SilentBanner";
 import { DependenciesPanel } from "../../../topology/DependenciesPanel";
 import { useShell } from "../../../app/shellContext";
 import { adviceArea, AreaStrip, keepView, ThingLine } from "../../../things/ThingParts";
@@ -57,9 +59,9 @@ const tabs = [
   { id: "live", label: "Live" },
   { id: "queries", label: "Queries" },
   { id: "waits", label: "Waits" },
-  { id: "jobs", label: "Jobs" },
-  { id: "events", label: "Events" },
-  { id: "server", label: "Server" },
+  { id: "jobs", label: "Jobs", advanced: true },
+  { id: "events", label: "Events", advanced: true },
+  { id: "server", label: "Server", advanced: true },
 ] as const;
 
 /** One of {@link tabs}, or the Advice area, which the strip shows only when the server has advice (ADR 0067). */
@@ -71,7 +73,8 @@ type TabId = (typeof tabs)[number]["id"] | "advice";
  * from one overview read and the backup history (ADR 0025), and the areas every look shares for Live, Queries, Waits,
  * Jobs, Events, and Server. The open area is in the address. A PostgreSQL server keeps the shared screen. A tab the
  * monitoring login may not read says so above it, with the grant that fixes it, instead of claiming all is well (VEY-58).
- * Advanced ends the Overview with the server's dependencies (VEY-125).
+ * Advanced ends the Overview with the server's dependencies (VEY-125). Under the head, what needs you lists the open
+ * alerts with how to fix each (VEY-242); Jobs, Events, and Server are areas only Advanced shows.
  */
 export function ConsoleDatabase() {
   const { engine = "" } = usePageParams();
@@ -183,14 +186,35 @@ function SqlServerScreen() {
 
         <WatchMachine state={machine} />
 
+        {/* While the server sends nothing, its page says since when, and leads to why (VEY-249). */}
+        <SilentBanner alerts={alerts} />
+
         <div data-assistant-part="areas" className="as-part-frame">
           <AreaStrip
-            areas={shown.map((one) => ({ id: one.id === "overview" ? "now" : one.id, label: one.label }))}
+            areas={shown.map((one) => ({
+              id: one.id === "overview" ? "now" : one.id,
+              label: one.label,
+              advanced: "advanced" in one,
+            }))}
             open={tab === "overview" ? "now" : tab}
             summary={summary}
             pathOf={pathOf}
           />
         </div>
+
+        {/* What needs you, under the head in both views: each open alert of the open area leads to what it means
+            and how to fix it (VEY-242); Now lists them all. Inside an incident the incident lists them. */}
+        {alerts && alerts.length > 0 && (
+          <div data-assistant-part="needs" className="as-part-frame">
+            <NeedsYou
+              kind="database"
+              name={`${engine} ${server}`}
+              alerts={alerts}
+              area={tab === "overview" ? "now" : tab}
+              areaLabel={tab === "advice" ? adviceArea.label : (tabs.find((one) => one.id === tab)?.label ?? tab)}
+            />
+          </div>
+        )}
       </OwnPageOnly>
 
       {overview.error && (
@@ -236,7 +260,9 @@ function SqlServerScreen() {
         />
       )}
       {tab === "queries" && <QueriesTab engine={engine} server={server} range={range} advanced={advanced} />}
-      {tab === "waits" && <WaitsArea engine={engine} server={server} range={range} advanced={advanced} />}
+      {tab === "waits" && (
+        <WaitsArea engine={engine} server={server} range={range} advanced={advanced} backupsArea="backups" />
+      )}
       {tab === "jobs" && <JobsTab engine={engine} server={server} advanced={advanced} blind={blind} />}
       {tab === "events" && <EventsTab engine={engine} server={server} range={range} advanced={advanced} />}
       {tab === "server" && (

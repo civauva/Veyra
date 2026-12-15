@@ -116,7 +116,7 @@ function TraceView({ trace, root, error, errorsOnly, onErrorsOnly }: TraceViewPr
   const spanLogItems = records.spanLogs;
 
   return (
-    <main className={selectedSpan ? "trace-view has-span" : "trace-view"}>
+    <main className={selectedSpan ? "trace-view has-span" : "trace-view"} data-view={mode}>
       <ScreenBar trail={[{ label: "Traces", to: "/explore/traces" }, { label: root.name }]} view />
       <section className="trace-main">
         <header className="trace-header">

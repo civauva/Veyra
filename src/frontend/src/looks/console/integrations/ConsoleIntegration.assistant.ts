@@ -25,7 +25,7 @@ export function readIntegration(details: IntegrationDetails): PageReading {
         text: `Nothing of ${integration.name} is read until the agent's Collector runs again.`,
         tone: "bad",
       },
-      start: "status",
+      start: "needs",
     };
   }
 
@@ -47,7 +47,7 @@ export function readIntegration(details: IntegrationDetails): PageReading {
         text: `${failingChecks.map((check) => check.name).join(", ")} ${failingChecks.length === 1 ? "reads" : "read"} nothing.`,
         tone: "bad",
       },
-      start: "checks",
+      start: "needs",
     };
   }
 
@@ -55,10 +55,10 @@ export function readIntegration(details: IntegrationDetails): PageReading {
     return {
       verdict: {
         headline: "The login lacks a permission.",
-        text: `${pack.login} lacks ${pack.loginLacks.join(", ")}; Permissions has the script that grants it.`,
+        text: `${pack.login} lacks ${pack.loginLacks.join(", ")}; What needs you leads to the script that grants it.`,
         tone: "warn",
       },
-      start: "setup",
+      start: "needs",
     };
   }
 
@@ -75,7 +75,8 @@ export function readIntegration(details: IntegrationDetails): PageReading {
 
 /**
  * The Assistant's entry for a SQL Server integration's package page (ADR 0071): how its installation, Collector, and
- * validation stand, what each module collected, the checks, the server's health, and the actions.
+ * validation stand, what each module collected, the checks, the server's health, and the actions. Simple shows the
+ * state in a sentence, what needs you with how to fix it, the validation, and the CPU chart (VEY-242).
  */
 export const integrationAssistant: AssistantEntry<IntegrationDetails> = {
   route: "integration",
@@ -89,11 +90,18 @@ export const integrationAssistant: AssistantEntry<IntegrationDetails> = {
       id: "state",
       icon: "state",
       title: "The integration",
-      says: "Its template and version, the agent that reads it, the modules on, and its state. Edit opens Configuration.",
+      says: "Its template and version, the agent that reads it, and its state in one sentence. Advanced adds the modules on and Edit, which opens Configuration.",
+    },
+    {
+      id: "needs",
+      icon: "state",
+      title: "What needs you",
+      says: "Only when something is wrong: a stopped Collector, a refused configuration, a failed test, failing checks, or a missing permission, each with how to fix it.",
     },
     {
       id: "tabs",
       icon: "list",
+      advanced: true,
       title: "Tabs",
       says: "Overview, Configuration with the modules and the connection, Permissions with the grants script, and History.",
     },
@@ -101,17 +109,19 @@ export const integrationAssistant: AssistantEntry<IntegrationDetails> = {
       id: "status",
       icon: "state",
       title: "Installation, Collector, validation",
-      says: "Whether the template is installed, the Collector runs, and the agent applied its settings. Validate now tests the login again.",
+      says: "Whether the agent applied its settings; Validate now tests the login again. Advanced adds whether the template is installed and the Collector runs.",
     },
     {
       id: "collected",
       icon: "chart",
+      advanced: true,
       title: "Collected metrics",
       says: "The series each module wrote over the range. A tile opens what its module reads on the server's page.",
     },
     {
       id: "checks",
       icon: "list",
+      advanced: true,
       title: "Active checks",
       says: "Each read with the time SQL Server spends on it. A red dot is a read that fails.",
     },
@@ -119,11 +129,12 @@ export const integrationAssistant: AssistantEntry<IntegrationDetails> = {
       id: "health",
       icon: "chart",
       title: "Key SQL Server health",
-      says: "CPU, waits, and size over the range. A moment of a chart opens the server then.",
+      says: "CPU over the range, which also shows whether data arrives; Advanced adds waits and size. A moment of a chart opens the server then.",
     },
     {
       id: "setup",
       icon: "settings",
+      advanced: true,
       title: "Package, actions, next steps",
       says: "The package's facts and login; Update, Roll back, and Remove for Admins; and what the installation still lacks, each a link.",
     },

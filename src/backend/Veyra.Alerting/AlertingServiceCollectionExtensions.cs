@@ -19,6 +19,7 @@ using Veyra.Alerting.Jobs;
 using Veyra.Alerting.LogRules;
 using Veyra.Alerting.MetricRules;
 using Veyra.Alerting.Notifications;
+using Veyra.Alerting.NotReporting;
 using Veyra.Alerting.NPlusOne;
 using Veyra.Alerting.Routing;
 using Veyra.Alerting.Settings;
@@ -116,6 +117,8 @@ public static class AlertingServiceCollectionExtensions
         services.AddSingleton<MetricRuleEvaluator>();
         services.AddSingleton<AgentLossEvaluator>();
         services.AddSingleton<AgentOutdatedEvaluator>();
+        services.AddSingleton<SilentBlocks>();
+        services.AddSingleton<NotReportingEvaluator>();
         services.AddSingleton<UptimeEvaluator>();
         services.AddSingleton<NPlusOneFindingStore>();
         services.AddSingleton<NPlusOneEvaluator>();

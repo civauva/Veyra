@@ -8,6 +8,7 @@ import { api } from "../api/client";
 import type { ChartLine, HostProgram } from "../api/types";
 import { App } from "../app/App";
 import { SessionProvider } from "../session/SessionProvider";
+import { inSimple } from "../test/simpleView";
 import { expectNoDeadMarks } from "../ui/instruments";
 import { hostMetrics } from "./testMetrics";
 
@@ -98,6 +99,46 @@ beforeEach(() => {
 });
 
 describe("HostScreen", () => {
+  it("HostScreen_SimpleNow_KeepsToTheRingsAndLeavesProgramsContainersAndLogsToAdvanced", async () => {
+    vi.mocked(api.searchLogs).mockResolvedValue({
+      items: [
+        {
+          id: 7,
+          timestamp: "2026-11-10T06:58:00Z",
+          observedTimestamp: "2026-11-10T06:58:01Z",
+          severity: "Error",
+          severityText: "ERROR",
+          body: "The Veyra agent service terminated unexpectedly.",
+          serviceName: "web-01",
+          environment: "production",
+          traceId: null,
+          spanId: null,
+          attributes: {},
+          resourceAttributes: { "host.name": "web-01" },
+        },
+      ],
+      nextCursor: null,
+    });
+    const { container } = renderAt("/hosts/web-01");
+
+    await screen.findByRole("region", { name: "Now" });
+    // The host's recent errors are its logs, which Simple leaves to Advanced (VEY-242).
+    expect(await screen.findByRole("region", { name: "Recent errors" })).toHaveClass("advanced-only");
+    const shown = inSimple(container);
+    expect(shown.figures).toHaveLength(3);
+    expect(shown.charts.length).toBeLessThanOrEqual(1);
+
+    const strip = screen.getByRole("navigation", { name: "Areas" });
+    const item = (name: string) =>
+      within(strip)
+        .getByRole("link", { name: new RegExp(`^${name}`) })
+        .closest("li");
+    expect(item("Programs")).toHaveClass("advanced-only");
+    expect(item("Containers")).toHaveClass("advanced-only");
+    expect(item("Resources")).not.toHaveClass("advanced-only");
+    expect(item("Checks")).not.toHaveClass("advanced-only");
+  });
+
   it("HostScreen_NowRings_OpenTheAreasTheySumUp", async () => {
     renderAt("/hosts/web-01?range=7d");
 

@@ -10,6 +10,7 @@ import { AgentsPanel } from "./AgentsPanel";
 import { ClearTelemetry } from "./ClearTelemetry";
 import { DigestPreview } from "./DigestPreview";
 import { SingleSignOnTest } from "./SingleSignOnTest";
+import { AiAccess } from "./AiAccess";
 import { BrowserApps } from "./BrowserApps";
 import { CodeSources } from "./CodeSources";
 import { LogKeeping } from "./LogKeeping";
@@ -212,6 +213,8 @@ export function SettingsScreen() {
               <DatabaseMonitoring />
             ) : section === "Agents" && !query ? (
               <AgentsPanel />
+            ) : section === "AiAccess" && !query ? (
+              <AiAccess />
             ) : section === "Browser" && !query ? (
               <BrowserApps />
             ) : section === "Logs" && !query ? (

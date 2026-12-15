@@ -136,6 +136,28 @@ public class SessionServiceTests(PostgresFixture postgres)
         Assert.NotNull(await access.Sessions.ValidateAsync(session.Id, CancellationToken.None));
     }
 
+    [Fact]
+    public async Task ValidateAsync_OlderThanTheLifetimeThoughInUse_IsRefused()
+    {
+        var (access, user) = await CreateAsync();
+        var session = await access.Sessions.StartAsync(
+            user.Id,
+            SessionMethod.Password,
+            _firefox,
+            CancellationToken.None);
+
+        // Used every few hours, so it is never idle, for just under thirty days.
+        while (_clock.GetUtcNow() < session.StartedAt + TimeSpan.FromDays(30) - TimeSpan.FromHours(4))
+        {
+            _clock.Advance(TimeSpan.FromHours(4));
+            Assert.NotNull(await access.Sessions.ValidateAsync(session.Id, CancellationToken.None));
+        }
+
+        _clock.Advance(TimeSpan.FromHours(5));
+
+        Assert.Null(await access.Sessions.ValidateAsync(session.Id, CancellationToken.None));
+    }
+
     private async Task<(AccessServices Access, Access.Users.AccessUser User)> CreateAsync()
     {
         var database = await AccessDatabase.CreateAsync(postgres);

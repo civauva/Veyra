@@ -38,8 +38,9 @@ function toChart(id: string): Lead {
 
 /**
  * A PostgreSQL server's Overview tab (VEY-33): its connections of the maximum and the database closest to transaction
- * ID wraparound as rings, then blocked sessions, deadlocks, the longest running query, and transactions now. The
- * Advanced view adds connections against the maximum and transactions over the range. The wraparound ring leads to
+ * ID wraparound as rings, then blocked sessions and deadlocks, the four figures that say whether it is healthy. The
+ * Advanced view adds the longest running query and transactions now, and connections against the maximum and
+ * transactions over the range (VEY-242). The wraparound ring leads to
  * the database's row on the Databases tab, and in the Advanced view the connections ring and the transaction figures
  * lead to their charts (ADR 0058). The server has no Live area, so the charts' moments lead nowhere.
  */
@@ -139,42 +140,45 @@ export function PostgresOverview({ engine, server, database, advanced }: Postgre
               warn={card.deadlocks !== null && card.deadlocks > 0}
               lead={null}
             />
-            <FigureTile
-              label="Longest query"
-              help={
-                "The longest active query of the applications now, from pg_stat_activity, read " +
-                "every 30 seconds; autovacuum and the agent's own session are left out. Amber " +
-                "from 5 minutes."
-              }
-              value={card.longestQuerySeconds === null ? "–" : formatClock(card.longestQuerySeconds)}
-              unit={card.longestQuerySeconds !== null && card.longestQuerySeconds >= 60 ? "min" : "s"}
-              line={database.longestQuery}
-              warn={card.longestQuerySeconds !== null && card.longestQuerySeconds >= 300}
-              lead={null}
-            />
-            <FigureTile
-              label="Commits"
-              help={
-                "Transactions committed a second, from pg_stat_database, read every 30 seconds. " +
-                "It is the server's workload; read it against its usual."
-              }
-              value={formatRate(card.commitsPerSecond)}
-              unit="/s"
-              line={database.commits ?? database.requests}
-              lead={advanced ? toChart(transactionsPanel) : null}
-            />
-            <FigureTile
-              label="Rollbacks"
-              help={
-                "Transactions rolled back a second, from pg_stat_database, read every 30 seconds. " +
-                "A few are normal. A rise means the applications run into errors, such as " +
-                "deadlocks, timeouts, or broken constraints."
-              }
-              value={formatRate(card.rollbacksPerSecond)}
-              unit="/s"
-              line={database.rollbacks ?? database.requests}
-              lead={advanced ? toChart(transactionsPanel) : null}
-            />
+            {/* The server's workload and its longest query say less about its health; Simple keeps to four figures. */}
+            <div className="advanced-only pg-tiles-more">
+              <FigureTile
+                label="Longest query"
+                help={
+                  "The longest active query of the applications now, from pg_stat_activity, read " +
+                  "every 30 seconds; autovacuum and the agent's own session are left out. Amber " +
+                  "from 5 minutes."
+                }
+                value={card.longestQuerySeconds === null ? "–" : formatClock(card.longestQuerySeconds)}
+                unit={card.longestQuerySeconds !== null && card.longestQuerySeconds >= 60 ? "min" : "s"}
+                line={database.longestQuery}
+                warn={card.longestQuerySeconds !== null && card.longestQuerySeconds >= 300}
+                lead={null}
+              />
+              <FigureTile
+                label="Commits"
+                help={
+                  "Transactions committed a second, from pg_stat_database, read every 30 seconds. " +
+                  "It is the server's workload; read it against its usual."
+                }
+                value={formatRate(card.commitsPerSecond)}
+                unit="/s"
+                line={database.commits ?? database.requests}
+                lead={advanced ? toChart(transactionsPanel) : null}
+              />
+              <FigureTile
+                label="Rollbacks"
+                help={
+                  "Transactions rolled back a second, from pg_stat_database, read every 30 seconds. " +
+                  "A few are normal. A rise means the applications run into errors, such as " +
+                  "deadlocks, timeouts, or broken constraints."
+                }
+                value={formatRate(card.rollbacksPerSecond)}
+                unit="/s"
+                line={database.rollbacks ?? database.requests}
+                lead={advanced ? toChart(transactionsPanel) : null}
+              />
+            </div>
           </div>
         </div>
       </section>
@@ -266,11 +270,12 @@ function deadTone(ratio: number | null): "ok" | "warn" | "bad" {
 }
 
 /**
- * A PostgreSQL server's Databases tab (VEY-33): each database with its size and growth, how far its oldest
- * transaction ID is to wraparound, and its dead rows; then the tables with the most dead rows, which a vacuum clears,
- * as ranked bars. The Advanced view adds connections per database, manual vacuums, each database's transaction ID age
- * as bars, and every dead-row figure of the tables. A database named anywhere on the tab leads to its row, which an
- * address naming it scrolls to and pulses (ADR 0058, "Drilling in").
+ * A PostgreSQL server's Databases tab (VEY-33). Simple says in a line how many databases there are and names those that
+ * need a look (VEY-242); the server read has no way to list only those, so the lists are Advanced. Advanced shows each
+ * database with its size and growth, how far its oldest transaction ID is to wraparound, and its dead rows; then the
+ * tables with the most dead rows, which a vacuum clears, as ranked bars. It adds connections per database, manual
+ * vacuums, each database's transaction ID age as bars, and every dead-row figure of the tables. A database named
+ * anywhere on the tab leads to its row, which an address naming it scrolls to and pulses (ADR 0058, "Drilling in").
  */
 export function PostgresDatabases({ database, advanced }: PostgresTabProps) {
   const location = useLocation();
@@ -349,7 +354,8 @@ export function PostgresDatabases({ database, advanced }: PostgresTabProps) {
 
   return (
     <div className="metric-panels pg-panels">
-      <section className="metric-panel" aria-labelledby="pg-databases">
+      {!advanced && <NeedALook databases={listed} />}
+      <section className="metric-panel advanced-only" aria-labelledby="pg-databases">
         <PanelHead
           id="pg-databases"
           name="Databases"
@@ -381,6 +387,34 @@ export function PostgresDatabases({ database, advanced }: PostgresTabProps) {
       <Tables tables={database.tables} hidden={database.hiddenTables} advanced={advanced} toDatabase={toDatabase} />
     </div>
   );
+}
+
+/**
+ * Simple's line on the databases: how many there are, and which need a look because their transaction ID age or their
+ * dead rows are past amber. It counts the rows the server sent and hides none.
+ */
+function NeedALook({ databases }: { databases: DatabasePart[] }) {
+  const count = databases.length === 1 ? "1 database" : `${databases.length} databases`;
+  const needy = databases
+    .filter((part) => wraparoundTone(part.wraparoundRatio) !== "ok" || deadTone(part.deadRowsRatio) !== "ok")
+    .map((part) => part.name);
+  const verb = needy.length === 1 ? "needs" : "need";
+  const says =
+    needy.length === 0
+      ? `${count}, none near wraparound or behind on vacuums.`
+      : `${count}; ${listWords(needy)} ${verb} a look: transaction ID age or dead rows are past amber.`;
+
+  return (
+    <p className="metric-more pg-need-a-look">
+      {says} Advanced lists each database, its size, growth, and transaction ID age, and the tables with the most dead
+      rows.
+    </p>
+  );
+}
+
+/** Names as words: `shop`, `shop and reporting`, `shop, reporting, and sales`. */
+function listWords(names: string[]): string {
+  return names.length <= 2 ? names.join(" and ") : `${names.slice(0, -1).join(", ")}, and ${names.at(-1)}`;
 }
 
 /** Props for {@link Wraparound}. */
@@ -497,7 +531,7 @@ function Tables({ tables, hidden, advanced, toDatabase }: TablesProps) {
   ];
 
   return (
-    <section className="metric-panel" aria-labelledby="pg-tables">
+    <section className="metric-panel advanced-only" aria-labelledby="pg-tables">
       <PanelHead
         id="pg-tables"
         name="Dead rows"

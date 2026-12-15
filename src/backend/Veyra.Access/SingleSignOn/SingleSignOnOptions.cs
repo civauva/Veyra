@@ -48,9 +48,9 @@ public sealed class SingleSignOnOptions
 
     /// <summary>
     /// Whether a person's first sign-in through the provider takes over the Veyra account with the same email, which
-    /// then signs in through the provider too. Off by default: only for a provider that checks its people's emails, as
-    /// Entra ID does for the accounts of its own tenant. When off, such a person is refused until an Admin removes the
-    /// account.
+    /// then signs in through the provider too. Off by default. Even when on, only an email the provider marks as
+    /// verified (<c>email_verified</c>) matches, and never an Admin's account or one with a second factor, which a
+    /// takeover would bypass (VEY-246). Otherwise such a person is refused until an Admin removes the account.
     /// </summary>
     public bool MatchByEmail { get; set; }
 

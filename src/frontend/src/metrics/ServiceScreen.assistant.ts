@@ -128,13 +128,17 @@ export const serviceAssistant: ReadingEntry<ServicePage> = {
       id: "areas",
       icon: "list",
       title: "Its areas",
-      says: "Each area of the service, lit by its own alerts. Open one to see its details.",
+      says:
+        "Each area of the service, lit by its own alerts. Open one to see its details. Simple offers Now, Routes, and " +
+        "Checks; the runtime, dependencies, and logs are in Advanced.",
     },
     {
       id: "figures",
       icon: "figures",
       title: "Key figures",
-      says: "How many requests it answers, how fast, and how many fail. Each opens the routes behind it.",
+      says:
+        "How many requests it answers, how fast, and how many fail. Each opens the routes behind it. A browser app " +
+        "shows its Web Vitals in their place in Simple; Advanced shows both.",
     },
     {
       id: "charts",

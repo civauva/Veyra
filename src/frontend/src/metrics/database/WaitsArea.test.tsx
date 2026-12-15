@@ -3,7 +3,13 @@ import { MemoryRouter, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type * as client from "../../api/client";
-import { instrumentsApi, type WaitedStatements, type WaitRow, type WaitsByHour } from "../../api/client";
+import {
+  instrumentsApi,
+  type WaitedStatement,
+  type WaitedStatements,
+  type WaitRow,
+  type WaitsByHour,
+} from "../../api/client";
 import { deadMarks, expectNoDeadMarks } from "../../ui/instruments";
 import { WaitsArea } from "./WaitsArea";
 
@@ -90,9 +96,53 @@ const statements: WaitedStatements = {
           index: null,
         },
       ],
+      command: "",
+      program: "",
     },
   ],
 };
+
+/** Work SQL Server gives no query hash (VEY-244): a nightly backup, and a consistency check run by hand. */
+const commands: WaitedStatement[] = [
+  {
+    queryHash: "",
+    database: "Shop",
+    name: "BACKUP DATABASE",
+    text: "BACKUP DATABASE [Shop] TO DISK = N'D:\\backup\\shop.bak'",
+    waitedSeconds: 1_980,
+    samples: 66,
+    sessions: 1,
+    runs: null,
+    averageWaitMs: null,
+    longestWaitMs: 30_000,
+    waitTypes: ["ASYNC_IO_COMPLETION"],
+    plans: [],
+    blockedBy: null,
+    findings: [],
+    advice: [],
+    command: "BACKUP DATABASE",
+    program: "SQLAgent - TSQL JobStep (Job 0x1F)",
+  },
+  {
+    queryHash: "",
+    database: "Shop",
+    name: "DBCC",
+    text: "DBCC CHECKDB (Shop)",
+    waitedSeconds: 30,
+    samples: 1,
+    sessions: 1,
+    runs: null,
+    averageWaitMs: null,
+    longestWaitMs: 4_000,
+    waitTypes: ["ASYNC_IO_COMPLETION"],
+    plans: [],
+    blockedBy: null,
+    findings: [],
+    advice: [],
+    command: "DBCC",
+    program: "Microsoft SQL Server Management Studio - Query",
+  },
+];
 
 /** The address the router is at, for a test to read after a mark opens. */
 function Where() {
@@ -101,12 +151,18 @@ function Where() {
   return <p data-testid="address">{decodeURIComponent(`${location.pathname}${location.search}`)}</p>;
 }
 
-/** Renders the Waits area of sql-01 over the last 24 hours. */
-function renderArea(advanced: boolean, search = "range=24h") {
+/** Renders the Waits area of sql-01 over the last 24 hours, in the look whose backups are in the given area. */
+function renderArea(advanced: boolean, search = "range=24h", backupsArea?: string) {
   return render(
     <MemoryRouter initialEntries={[`/databases/microsoft.sql_server/sql-01/waits?${search}`]}>
       <div data-view={advanced ? "advanced" : "simple"}>
-        <WaitsArea engine="microsoft.sql_server" server="sql-01" range="24h" advanced={advanced} />
+        <WaitsArea
+          engine="microsoft.sql_server"
+          server="sql-01"
+          range="24h"
+          advanced={advanced}
+          backupsArea={backupsArea}
+        />
       </div>
       <Where />
     </MemoryRouter>,
@@ -267,6 +323,46 @@ describe("WaitsArea", () => {
       "/databases/microsoft.sql_server/sql-01/queries/0xA1?plan=0xP2&range=24h",
     );
     expect(within(table).getByText("Index would help")).toBeVisible();
+  });
+
+  it("WaitsArea_CommandWithoutAQueryHash_IsListedByItsCommand_ABackupLeadingToTheBackups", async () => {
+    vi.mocked(instrumentsApi.waitedStatements).mockResolvedValue({ ...statements, statements: commands });
+    renderArea(true, "range=24h", "backups");
+
+    const table = await screen.findByRole("table", { name: "Statements that waited" });
+
+    // A backup opens the server's backups, in the area the look keeps them in.
+    expect(within(table).getByRole("link", { name: /^BACKUP DATABASE/ })).toHaveAttribute(
+      "href",
+      "/databases/microsoft.sql_server/sql-01/backups?range=24h",
+    );
+    expect(within(table).getByText(/SQLAgent - TSQL JobStep/)).toBeVisible();
+    // A consistency check has no page of its own: its row says what ran it and leads nowhere.
+    const dbcc = within(table).getByText("DBCC").closest("tr");
+    expect(dbcc).not.toBeNull();
+    expect(within(dbcc as HTMLElement).queryByRole("link")).toBeNull();
+    expect(within(dbcc as HTMLElement).getByText(/Management Studio/)).toBeVisible();
+  });
+
+  it("WaitsArea_BackupInTheForecastLook_LeadsToItsDatabasesArea", async () => {
+    vi.mocked(instrumentsApi.waitedStatements).mockResolvedValue({ ...statements, statements: commands });
+    renderArea(true);
+
+    const table = await screen.findByRole("table", { name: "Statements that waited" });
+
+    expect(within(table).getByRole("link", { name: /^BACKUP DATABASE/ })).toHaveAttribute(
+      "href",
+      "/databases/microsoft.sql_server/sql-01/storage?range=24h",
+    );
+  });
+
+  it("WaitsArea_NothingSeenWaiting_SaysWhyTheMapCanStillShowWaits", async () => {
+    vi.mocked(instrumentsApi.waitedStatements).mockResolvedValue({ ...statements, statements: [] });
+    renderArea(true);
+
+    expect(await screen.findByText(/The live view saw no statement waiting/)).toHaveTextContent(
+      /SQL Server's own work.*shorter than one read/,
+    );
   });
 
   it("WaitsArea_Categories_AskForCategoryRows_AndDropThePick", async () => {

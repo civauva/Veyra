@@ -59,6 +59,17 @@ describe("single sign-on on the sign-in page (VEY-13)", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("no role in Veyra");
   });
 
+  it("sends a person whose email is taken to an Admin, not to matching by email (VEY-246)", async () => {
+    window.history.replaceState(null, "", "/?sso=email-taken");
+    showSignIn();
+
+    const alert = await screen.findByRole("alert");
+
+    expect(alert).toHaveTextContent("Ask an Admin to remove it");
+    expect(alert).toHaveTextContent("only when the provider has verified your email");
+    expect(alert).not.toHaveTextContent("turn on Match accounts by email");
+  });
+
   it("shows the password form only when single sign-on is off", async () => {
     vi.mocked(api.singleSignOnOffer).mockResolvedValue({ enabled: false, name: "Microsoft" });
     showSignIn();

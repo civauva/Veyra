@@ -51,6 +51,7 @@ export const issueAssistant: AssistantEntry<IssueDetails> = {
       icon: "text",
       title: "Latest errors",
       says: "Its latest log records in the range. Show all opens them in Explore.",
+      advanced: true,
     },
   ],
   more: {

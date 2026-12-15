@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -41,6 +42,14 @@ internal sealed partial class SignInService(
     // A real hash of a random password, verified when the email is unknown, so that path takes as long as a real one.
     private static readonly Lazy<string> _decoyHash = new(() =>
         new PasswordHasher<AccessUser>().HashPassword(null!, Guid.NewGuid().ToString("N")));
+
+    // Second-step attempts per account and minute. Lockout counts wrong codes, but attempts sent at the same moment are
+    // all checked before the first is counted; this caps them per account, whichever addresses they come from.
+    private static readonly TimeSpan _codeWindow = TimeSpan.FromMinutes(1);
+
+    private const int _codesPerWindow = 5;
+
+    private readonly ConcurrentDictionary<Guid, (DateTimeOffset Start, int Count)> _codeAttempts = new();
 
     /// <summary>
     /// The first step: checks the password. An account with a second factor, or one that must set one up, does not
@@ -134,6 +143,13 @@ internal sealed partial class SignInService(
             return SignInResult.Failed;
         }
 
+        if (TooManyCodes(user.Id, now))
+        {
+            LogRejected("too many codes in a minute", user.Id);
+
+            return SignInResult.Failed;
+        }
+
         if (await secondFactor.VerifyAsync(user.Id, typed, cancellationToken) is not { } method)
         {
             await RecordFailureAsync(user, now, SignInOutcome.WrongCode, client, cancellationToken);
@@ -142,6 +158,45 @@ internal sealed partial class SignInService(
         }
 
         return await FinishAsync(user, method, client, null, cancellationToken);
+    }
+
+    /// <summary>
+    /// Checks the password of a signed-in person again, before a change that needs it, such as switching off the second
+    /// factor or setting a new password. A wrong one counts toward the lockout as at sign-in, so a stolen session is no
+    /// way to guess the password without it.
+    /// </summary>
+    /// <param name="userId">The signed-in person.</param>
+    /// <param name="password">The password as typed.</param>
+    /// <param name="client">Where the attempt comes from.</param>
+    /// <param name="cancellationToken">Cancels the check.</param>
+    /// <returns>
+    /// <see langword="true"/> when it is right; <see langword="false"/> when it is wrong, the account has no password,
+    /// or it is locked or switched off.
+    /// </returns>
+    public async Task<bool> ConfirmPasswordAsync(
+        Guid userId,
+        string password,
+        SignInClient client,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+
+        var user = await store.FindByIdAsync(userId, cancellationToken);
+        var now = clock.GetUtcNow();
+
+        if (user?.PasswordHash is null || await RefuseAsync(user, now, client, cancellationToken))
+        {
+            return false;
+        }
+
+        if (hasher.VerifyHashedPassword(user, user.PasswordHash, password) == PasswordVerificationResult.Failed)
+        {
+            await RecordFailureAsync(user, now, SignInOutcome.WrongPassword, client, cancellationToken);
+
+            return false;
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -228,21 +283,44 @@ internal sealed partial class SignInService(
         CancellationToken cancellationToken)
     {
         var settings = options.CurrentValue;
-        var failures = user.FailedSignIns + 1;
 
         await signIns.RecordAsync(user.Id, now, outcome, client.Address, client.UserAgent, cancellationToken);
 
-        if (failures >= settings.LockoutThreshold)
+        if (await store.RecordFailedSignInAsync(
+            user.Id,
+            settings.LockoutThreshold,
+            now + settings.LockoutDuration,
+            cancellationToken))
         {
-            // The count starts again after the lockout, so the next lockout needs another full series of failures.
-            await store.RecordFailedSignInAsync(user.Id, 0, now + settings.LockoutDuration, cancellationToken);
             LogLockedOut(user.Id, settings.LockoutDuration);
 
             return;
         }
 
-        await store.RecordFailedSignInAsync(user.Id, failures, null, cancellationToken);
         LogRejected(outcome == SignInOutcome.WrongCode ? "wrong code" : "wrong password", user.Id);
+    }
+
+    // Counts a second-step attempt of an account in the current window, and says whether it is over the limit.
+    private bool TooManyCodes(Guid userId, DateTimeOffset now)
+    {
+        var window = _codeAttempts.AddOrUpdate(
+            userId,
+            _ => (now, 1),
+            (_, current) => now - current.Start >= _codeWindow ? (now, 1) : (current.Start, current.Count + 1));
+
+        // Forget windows that are over, so the map holds only accounts tried within the last minute.
+        if (_codeAttempts.Count > 1_000)
+        {
+            foreach (var (key, value) in _codeAttempts)
+            {
+                if (now - value.Start >= _codeWindow)
+                {
+                    _codeAttempts.TryRemove(key, out _);
+                }
+            }
+        }
+
+        return window.Count > _codesPerWindow;
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Security: user {UserId} signed in")]

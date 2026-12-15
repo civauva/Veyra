@@ -24,4 +24,10 @@ public sealed record IngestionFlowSnapshot(
     /// 7), most first.
     /// </summary>
     public IReadOnlyList<LogRuleDrops> RuleDrops { get; init; } = [];
+
+    /// <summary>
+    /// Records refused in the last hour because their key may not send them: audit or agent records from a browser
+    /// key, or a probe's answer from a key that is no agent's.
+    /// </summary>
+    public long ForbiddenLastHour { get; init; }
 }

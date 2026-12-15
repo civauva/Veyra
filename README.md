@@ -118,6 +118,8 @@ beyond those decisions are listed in [`docs/architecture/tech-stack.md`](docs/ar
   plan, with index scripts that widen an existing index rather than add a copy (ADR 0044)
 - [x] Uptime checks: web addresses, ports, names, and hosts checked by Veyra itself, Windows services watched through
   the agent, with alerts when one is down and when its certificate expires (ADR 0049)
+- [x] An MCP server for AI agents: read-only keys per agent with a team of their own, answers masked and fenced, and
+  every call watched live under Settings → AI access (ADR 0084)
 
 ### Later milestones
 

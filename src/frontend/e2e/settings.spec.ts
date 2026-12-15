@@ -110,6 +110,37 @@ test.describe("Settings", () => {
     }
   });
 
+  test("shows AI access: keys, a new key, and the calls live with what the agent got (ADR 0084)", async ({ page }) => {
+    for (const look of ["console", "forecast"] as const) {
+      await answerApi(page, { look });
+      await page.addInitScript(() => localStorage.setItem("veyra.view", "advanced"));
+      await page.goto("/settings?section=AiAccess");
+
+      await expect(page.getByRole("switch", { name: "Let AI agents read Veyra" })).toBeVisible();
+      const row = page.getByRole("row", { name: /Claude Code · Ana/ });
+      await expect(row).toContainText("SQL text");
+      await expect(row).toContainText("412");
+      expect(await scrollsSideways(page)).toBe(false);
+      // A phone widens its window to fit a page too wide, which scrollsSideways cannot see.
+      expect(await page.evaluate(() => window.innerWidth)).toBe(page.viewportSize()?.width);
+
+      await page.getByRole("button", { name: "+ New key" }).click();
+      const sheet = page.getByRole("dialog", { name: "New AI agent key" });
+      await expect(sheet.getByText("masked in every answer")).toBeVisible();
+      expect(await scrollsSideways(page)).toBe(false);
+      await page.keyboard.press("Escape");
+
+      await page.getByRole("tab", { name: /Activity/ }).click();
+      await expect(page).toHaveURL(/tab=activity/);
+      await expect(page.getByText("Live · new calls appear as they happen")).toBeVisible();
+      await page.getByRole("button", { name: /Open the call to search_logs/ }).click();
+      const call = page.getByRole("dialog", { name: /search_logs/ });
+      await expect(call).toContainText("Payment declined for [masked email]");
+      await expect(page).toHaveURL(/call=c1/);
+      expect(await scrollsSideways(page)).toBe(false);
+    }
+  });
+
   test("asks the server which settings to list for the section, the search, and the view", async ({ page }) => {
     // The server decides what is listed (VEY-67), so each choice must reach it.
     await answerApi(page, { look: "forecast" });

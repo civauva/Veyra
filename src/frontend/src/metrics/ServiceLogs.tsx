@@ -27,6 +27,11 @@ export interface ServiceLogsProps {
   environment: string | null;
   /** The range the screen shows. */
   range: MetricRange;
+  /**
+   * False to keep its figures to Advanced, as for a browser app, whose Web Vitals are its figures in Simple (VEY-242).
+   * True by default.
+   */
+  figures?: boolean;
 }
 
 /**
@@ -35,7 +40,7 @@ export interface ServiceLogsProps {
  * The Advanced view adds its records per level. The server counts everything (VEY-68); the screen only shows it. A
  * moment of the chart opens the logs of that step, and a level its records (ADR 0058).
  */
-export function ServiceLogs({ service, environment, range }: ServiceLogsProps) {
+export function ServiceLogs({ service, environment, range, figures = true }: ServiceLogsProps) {
   const [mode] = useViewMode();
   const { data, error } = useMetricData(`service-logs-${service}-${environment ?? ""}-${range}`, (signal) =>
     api.summarizeLogs(summaryParams(service, environment, range, Date.now()), signal),
@@ -70,7 +75,7 @@ export function ServiceLogs({ service, environment, range }: ServiceLogsProps) {
         {service} sends logs, but no HTTP or runtime metrics {rangeWords(range, "within")}, so its figures come from its
         logs. Requests, latency, CPU, and memory show here once its OpenTelemetry SDK sends metrics too.
       </p>
-      <section className="database-tiles" aria-label="Key figures">
+      <section className={figures ? "database-tiles" : "database-tiles advanced-only"} aria-label="Key figures">
         <FigureTile
           label="Log records"
           help={`The log records the service wrote ${rangeWords(range, "over")}, at every level.`}

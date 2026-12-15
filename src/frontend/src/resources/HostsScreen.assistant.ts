@@ -70,19 +70,19 @@ function partsOf(kind: Kind): AssistantPartSpec[] {
       id: "figures",
       icon: "figures",
       title: "Figures",
-      says: `Online, average CPU, and disks filling; Advanced adds containers and memory. Each opens what it names: the silent ${many}, the busiest one, the disk's rule.`,
+      says: `Simple says how many ${many} need you and how many more are fine. Advanced: online, containers, average CPU and memory, and disks filling; each opens what it names: the silent ${many}, the busiest one, the disk's rule.`,
     },
     {
       id: "filters",
       icon: "filter",
       title: "Find and filter",
-      says: "Health, online or silent, the order, and a search by name. The server filters, so a link keeps the list.",
+      says: "A search by name; Advanced adds health, online or silent, and the order. The server filters, so a link keeps the list.",
     },
     {
       id: "list",
       icon: "table",
       title: kind === "host" ? "The hosts" : "The containers",
-      says: `Worst first: critical, warning, silent, then the rest. A row opens its page; a red health opens its open alerts${kind === "host" ? ", and a service opens its own page" : ""}. A name an Admin gave it shows first, with its name in telemetry under it.`,
+      says: `Simple lists only the ${many} that need you, critical, warning, or silent, and says how many more are fine; Show them all switches to Advanced, which lists every one. Worst first: critical, warning, silent, then the rest. A row opens its page; a red health opens its open alerts${kind === "host" ? ", and a service opens its own page" : ""}. A name an Admin gave it shows first, with its name in telemetry under it.`,
     },
   ];
 }

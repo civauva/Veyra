@@ -37,6 +37,11 @@ The record's own time, its trace and span, `service.name`, and `deployment.envir
 every other attribute, as it arrives. Do not put passwords, tokens, or the content of personal records in an audit
 record: it is kept for a year and cannot be removed before then.
 
+A record whose own time is more than 5 minutes ahead of Veyra's clock is kept at the time it was chained, with the
+time it claimed in the attribute `audit.claimed_time`, so a sender's wrong clock cannot hold a record on top of the
+screen. A record keeps at most 128 attributes of up to 4 KB each and a text of up to 64 KB. Browser apps' keys cannot
+send audit records: anyone who opens the page has that key.
+
 Suggested names: `audit.signin`, `audit.signout`, `audit.user.created`, `audit.role.granted`, `audit.role.revoked`,
 `audit.user.login_as`, `audit.record.deleted`, `audit.export`, and `audit.message.sent`.
 
@@ -92,10 +97,15 @@ Each record carries a SHA-256 hash of the previous record's hash and its own con
 chain from its start; the badge on top of the screen says when, how many records, and whether it is intact. An Admin
 checks it now with **Check now**. A record whose hash does not match is named, with the records around it.
 
-The chain shows a record that was changed, removed, or inserted after it was chained. Someone with full access to
+The chain shows a record that was changed, removed, or inserted after it was chained. Removing the newest records is
+caught too: the check compares the last record with the chain's head, which every write moves on. Someone with full access to
 the database could rewrite the whole chain; to rule that out too, copy the latest sequence number and its whole hash
 (`GET /api/v1/audit/check`, or the record's details) somewhere else each day, such as a ticket or another system's
 log. A later chain that does not lead through that hash was rewritten.
 
 When retention drops a month, the last sequence number and hash before the new first record are kept as the chain's
 start, so the rest stays checkable.
+
+The nightly check runs even when the hourly upkeep of the month partitions fails, and a month that cannot get its own
+partition, because Veyra's clock once jumped ahead and records of it landed in the catch-all partition, stays there
+with a warning in Veyra's log instead of stopping the upkeep.

@@ -31,11 +31,17 @@ services:
       Veyra__Storage__DatabaseSessionRetentionDays: ${VEYRA_DATABASE_SESSION_RETENTION_DAYS:-7}
       Veyra__Storage__DatabaseRecordRetentionDays: ${VEYRA_DATABASE_RECORD_RETENTION_DAYS:-90}
       Veyra__Storage__JobRunRetentionDays: ${VEYRA_JOB_RUN_RETENTION_DAYS:-30}
+      # The audit trail (ADR 0041): days kept, never fewer than 90.
+      Veyra__Storage__AuditRetentionDays: ${VEYRA_AUDIT_RETENTION_DAYS:-365}
       # Sign-in attempts and ended sessions, with addresses, are kept this many days (ADR 0011).
       Veyra__Access__SignInHistoryDays: ${VEYRA_SIGN_IN_HISTORY_DAYS:-90}
       # The last way back in for an Admin who lost phone and recovery codes. Empty almost always; see
       # docs/guides/deployment.md, Troubleshooting.
       Veyra__Access__RemoveSecondFactor: ${VEYRA_REMOVE_SECOND_FACTOR:-}
+      # Whose X-Forwarded-* headers Veyra believes. Empty: loopback and the private networks, where Caddy is.
+      Veyra__TrustedProxies: ${VEYRA_TRUSTED_PROXIES:-}
+      # Single sign-on's client secret, when it is not set on the Settings screen. A secret.
+      Veyra__Access__SingleSignOn__ClientSecret: ${VEYRA_OIDC_CLIENT_SECRET:-}
       # Alert notifications (docs/architecture/alerting.md). Links in messages use the public address; without it
       # they carry none. Without an SMTP host, email channels cannot send.
       Veyra__Alerting__PublicUrl: ${VEYRA_PUBLIC_URL:-}

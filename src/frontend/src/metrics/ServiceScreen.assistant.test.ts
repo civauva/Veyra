@@ -185,4 +185,11 @@ describe("the service's Assistant entry", () => {
       "memory",
     ]);
   });
+
+  it("says Simple offers the short areas, and that a browser app's vitals take the figures' place", () => {
+    const says = (id: string) => serviceAssistant.parts.find((part) => part.id === id)?.says;
+
+    expect(says("areas")).toContain("logs are in Advanced");
+    expect(says("figures")).toContain("Web Vitals in their place in Simple");
+  });
 });

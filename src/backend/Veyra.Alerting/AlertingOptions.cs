@@ -8,6 +8,7 @@ using Veyra.Alerting.Issues;
 using Veyra.Alerting.Jobs;
 using Veyra.Alerting.MetricRules;
 using Veyra.Alerting.Notifications;
+using Veyra.Alerting.NotReporting;
 using Veyra.Alerting.NPlusOne;
 using Veyra.Alerting.Uptime;
 
@@ -88,6 +89,12 @@ public sealed class AlertingOptions
     /// <c>Veyra:Alerting:AgentOutdated</c> (VEY-127).
     /// </summary>
     public AgentOutdatedOptions AgentOutdated { get; set; } = new();
+
+    /// <summary>
+    /// The built-in rule for a database server or host that stopped reporting, bound from
+    /// <c>Veyra:Alerting:NotReporting</c> (VEY-249).
+    /// </summary>
+    public NotReportingOptions NotReporting { get; set; } = new();
 
     /// <summary>
     /// The rule for an uptime check that is down, bound from <c>Veyra:Alerting:UptimeDown</c> (ADR 0049).

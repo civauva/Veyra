@@ -95,7 +95,7 @@ internal sealed partial class SecondFactorService(
         if (!await store.EnableAsync(
             user.Id,
             step.Value,
-            [.. codes.Select(RecoveryCodes.Hash)],
+            [.. codes.Select(code => RecoveryCodes.Hash(user.Id, code))],
             now,
             cancellationToken))
         {
@@ -131,7 +131,9 @@ internal sealed partial class SecondFactorService(
 
         if (RecoveryCodes.LooksLikeOne(typed))
         {
-            if (!await store.UseRecoveryCodeAsync(userId, RecoveryCodes.Hash(typed), now, cancellationToken))
+            // Codes made before they were salted keep working until the person replaces the set.
+            if (!await store.UseRecoveryCodeAsync(userId, RecoveryCodes.Hash(userId, typed), now, cancellationToken)
+                && !await store.UseRecoveryCodeAsync(userId, RecoveryCodes.UnsaltedHash(typed), now, cancellationToken))
             {
                 return null;
             }
@@ -172,7 +174,10 @@ internal sealed partial class SecondFactorService(
         var codes = RecoveryCodes.Generate();
         var now = clock.GetUtcNow();
 
-        await store.ReplaceRecoveryCodesAsync(user.Id, [.. codes.Select(RecoveryCodes.Hash)], cancellationToken);
+        await store.ReplaceRecoveryCodesAsync(
+            user.Id,
+            [.. codes.Select(code => RecoveryCodes.Hash(user.Id, code))],
+            cancellationToken);
         await sessions.EndAllAsync(user.Id, currentSessionId, now, cancellationToken);
         await events.RecordAsync(user.Id, now, UserEventKind.RecoveryCodesReplaced, user.Id, null, cancellationToken);
 

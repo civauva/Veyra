@@ -35,6 +35,7 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
         [AlertRules.ContainerMemory] = "Container memory",
         [AlertRules.AgentLoss] = "Agent losing telemetry",
         [AlertRules.AgentOutdated] = "Agent outdated",
+        [AlertRules.NotReporting] = "Not reporting",
         [AlertRules.UptimeDown] = "Uptime check down",
         [AlertRules.CertificateExpiry] = "Certificate expiry",
         [AlertRules.NPlusOne] = "N+1 queries",
@@ -99,6 +100,7 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
         ["DatabaseWraparound"] = "The wraparound rule",
         ["AgentLoss"] = "The agent telemetry rule",
         ["AgentOutdated"] = "The outdated-agent rule",
+        ["NotReporting"] = "The not-reporting rule",
         ["UptimeDown"] = "The uptime rule",
         ["CertificateExpiry"] = "The certificate rule",
         ["NPlusOne"] = "The N+1 rule",
@@ -477,6 +479,11 @@ internal sealed class AlertingSettings(IEnumerable<IValidateOptions<AlertingOpti
                 "Agent outdated",
                 "Whether the rule runs that gives advice on an agent installed with an older Veyra, with the line that "
                 + "updates it on its machine."),
+            Switch(
+                "NotReporting",
+                "Not reporting",
+                "Whether the rule runs that alerts when a database server or host has sent nothing for 5 minutes, "
+                + "with the reason the Veyra agent gives. While one is silent, its other alerts stay open."),
 
             Switch(
                 "UptimeDown",

@@ -12,6 +12,9 @@ import { billingRule, billingWindows, importerRule } from "../src/alerts/testLog
 import type { LookId } from "../src/api/looks";
 import type {
   AuditPage,
+  AgentActivityTotals,
+  AgentCall,
+  AgentKey,
   BrowserApp,
   WebVitals,
   HostPrograms,
@@ -393,6 +396,82 @@ const shopWebVitals: WebVitals = {
       vitals: [{ name: "LCP", unit: "ms", p75: 1200, rating: "Good", count: 1712 }],
     },
   ],
+};
+
+/** The AI agent key Settings → AI access lists (ADR 0084). */
+const agentKeys: AgentKey[] = [
+  {
+    id: "k1",
+    name: "Claude Code · Ana",
+    teamId: "00000000-0000-0000-0000-000000000001",
+    showSqlText: true,
+    showLogBodies: true,
+    showRequestDetails: false,
+    showSourceCode: false,
+    allowedNetworks: [],
+    expiresAt: "2027-01-14T09:00:00Z",
+    displayPrefix: "vya_Qm3kT9xW",
+    createdAt: "2026-12-15T09:00:00Z",
+    lastUsedAt: "2026-12-15T09:30:00Z",
+    revokedAt: null,
+    state: "active",
+  },
+];
+
+/** A call the AI agent made, and what it got. */
+const agentCall: AgentCall = {
+  id: "c1",
+  at: "2026-12-15T09:30:05Z",
+  keyId: "k1",
+  keyName: "Claude Code · Ana",
+  tool: "search_logs",
+  arguments: '{"query":"service:checkout level>=error","range":"1h"}',
+  outcome: "answered",
+  status: 200,
+  rows: 200,
+  bytes: 65_536,
+  masked: 7,
+  truncated: true,
+  durationMs: 132,
+  answer: null,
+};
+
+/** What the AI agents did, added up. */
+const agentTotals: AgentActivityTotals = {
+  calls: 412,
+  refused: 6,
+  failed: 0,
+  rows: 18_240,
+  bytes: 3_100_000,
+  masked: 57,
+  agents: [
+    {
+      key: "k1",
+      name: "Claude Code · Ana",
+      calls: 412,
+      refused: 6,
+      bytes: 3_100_000,
+      masked: 57,
+      lastAt: agentCall.at,
+    },
+  ],
+  tools: [
+    {
+      key: "search_logs",
+      name: "search_logs",
+      calls: 121,
+      refused: 0,
+      bytes: 1_900_000,
+      masked: 40,
+      lastAt: agentCall.at,
+    },
+    { key: "get_trace", name: "get_trace", calls: 64, refused: 2, bytes: 400_000, masked: 3, lastAt: agentCall.at },
+  ],
+  hours: Array.from({ length: 24 }, (_, index) => ({
+    hour: new Date(Date.UTC(2026, 11, 14, 10 + index)).toISOString(),
+    calls: [2, 0, 1, 3, 9, 14, 22, 18, 12, 30, 41, 26, 17, 8, 12, 22, 35, 52, 48, 31, 12, 9, 4, 2][index] ?? 0,
+    refused: index === 17 ? 3 : 0,
+  })),
 };
 
 /** The browser apps Settings lists (ADR 0038). */
@@ -1028,6 +1107,32 @@ function rowsOf<T extends { items: unknown[] }>(page: T, rows: string | null): T
   return rows ? { ...page, items: page.items.slice(0, Number(rows)) } : page;
 }
 
+/**
+ * What needs you on the Simple Overview (ADR 0082), from Inventory's list as the server splits it: the critical,
+ * warning, and silent things worst first, and the rest counted per kind as fine.
+ *
+ * @param rows - How many rows were asked for; all of them when null.
+ * @returns The Overview's part.
+ */
+function needsYouOf(rows: string | null) {
+  const needing = inventoryThings.filter((thing) => thing.health !== "Ok" || thing.silent);
+  const fine = (kind: string) =>
+    inventoryThings.filter((thing) => thing.kind === kind && thing.health === "Ok" && !thing.silent).length;
+
+  return {
+    total: needing.length,
+    items: rows ? needing.slice(0, Number(rows)) : needing,
+    fine: {
+      services: fine("service"),
+      databases: fine("database"),
+      hosts: fine("host"),
+      containers: fine("container"),
+      jobs: fine("job"),
+      checks: fine("check"),
+    },
+  };
+}
+
 function limited<T extends { items: unknown[] }>(page: T, url: URL): T {
   const limit = Number(url.searchParams.get("limit"));
 
@@ -1276,12 +1381,14 @@ export async function answerApi(
           },
         });
       case "/api/v1/overview":
-        // The two list tiles get as many rows as they ask for, as the server cuts them (VEY-173).
+        // The two list tiles get as many rows as they ask for, as the server cuts them (VEY-173); What needs you is
+        // Inventory's list split as the server splits it (ADR 0082).
         return route.fulfill({
           json: {
             ...overviewAnswer,
             applications: rowsOf(servicesList, url.searchParams.get("services")),
             infrastructure: rowsOf(hostsList, url.searchParams.get("hosts")),
+            needsYou: needsYouOf(url.searchParams.get("things")),
           },
         });
       case "/api/v1/overview/headline": {
@@ -1610,6 +1717,22 @@ export async function answerApi(
         return route.fulfill({ json: logKeeping });
       case "/api/v1/log-properties":
         return route.fulfill({ json: logProperties });
+      case "/api/v1/agent-keys":
+        return route.fulfill({ json: agentKeys });
+      case "/api/v1/agent-activity/totals":
+        return route.fulfill({ json: agentTotals });
+      case "/api/v1/agent-activity/calls":
+        return route.fulfill({ json: { items: [agentCall], nextCursor: null } });
+      case "/api/v1/agent-activity/calls/c1":
+        return route.fulfill({
+          json: {
+            ...agentCall,
+            answer:
+              '{"veyra":{"tool":"search_logs","masked":7},"data":{"items":[{"body":"Payment declined for [masked email]"}]}}',
+          },
+        });
+      case "/api/v1/agent-activity/live":
+        return route.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: ": open\n\n" });
       case "/api/v1/browser-apps":
         return route.fulfill({ json: browserApps });
       case "/api/v1/logs/line":
@@ -2739,6 +2862,8 @@ export const instrumentWaited: WaitedStatements = {
       },
       findings: [],
       advice: [],
+      command: "",
+      program: "",
     },
   ],
 };

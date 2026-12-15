@@ -19,13 +19,21 @@ namespace Veyra.Query.Streams;
 /// </para>
 /// <para>
 /// The number of listeners on the instance is capped by <c>Veyra:Query:LiveListeners</c>, read as each one opens, so a
-/// change on the Settings screen applies to the next browser.
+/// change on the Settings screen applies to the next browser. One person may hold at most
+/// <see cref="ListenersPerPerson"/> of them, so a single account, or a script with its cookie, cannot take every place
+/// and lock everyone else out of Live (VEY-247).
 /// </para>
 /// </remarks>
 internal sealed class LiveTelemetryHub : BackgroundService, ILiveTelemetry
 {
     /// <summary>The most written batches that wait to be matched against listeners.</summary>
     public const int PendingBatches = 64;
+
+    /// <summary>
+    /// The most live streams one person may hold at once: several tabs of Live and the top bar's rates, with room to
+    /// spare.
+    /// </summary>
+    public const int ListenersPerPerson = 10;
 
     private readonly IOptionsMonitor<QueryOptions> _options;
     private readonly LiveRates _rates;
@@ -34,6 +42,7 @@ internal sealed class LiveTelemetryHub : BackgroundService, ILiveTelemetry
 
     // Replaced, never changed, so the loop can read it without the lock.
     private LiveLogListener[] _logListeners = [];
+    private readonly Dictionary<string, int> _perPerson = new(StringComparer.Ordinal);
     private int _listeners;
     private long _sequence;
 
@@ -84,42 +93,54 @@ internal sealed class LiveTelemetryHub : BackgroundService, ILiveTelemetry
     /// <returns>Events per second.</returns>
     public LiveRate RatesOf(IReadOnlyCollection<string>? environments) => _rates.Read(environments);
 
-    /// <summary>Opens a stream of rates, when there is room for one more listener.</summary>
+    /// <summary>Opens a stream of rates for no one in particular, when there is room for one more listener.</summary>
     /// <returns>Its place, to dispose when the stream ends; <see langword="null"/> when the instance is full.</returns>
-    public LiveLease? TryOpenRates()
+    public LiveLease? TryOpenRates() => TryOpenRates(null, out _);
+
+    /// <summary>Opens a stream of rates, when there is room for one more listener and the person has a place left.</summary>
+    /// <param name="person">Who opens it; <see langword="null"/> counts only against the instance.</param>
+    /// <param name="personFull">Whether it was refused because the person already holds their share.</param>
+    /// <returns>Its place, to dispose when the stream ends; <see langword="null"/> when refused.</returns>
+    public LiveLease? TryOpenRates(string? person, out bool personFull)
     {
         lock (_lock)
         {
-            if (!HasRoom())
+            if (!TryTakePlace(person, out personFull))
             {
                 return null;
             }
-
-            _listeners++;
         }
 
-        return new LiveLease(Release);
+        return new LiveLease(() => Release(person));
     }
 
-    /// <summary>Opens a stream of new log records, when there is room for one more listener.</summary>
+    /// <summary>Opens a stream of new log records for no one in particular, when there is room for one more.</summary>
     /// <param name="filter">Which records it wants.</param>
     /// <returns>
     /// The listener, to dispose when the stream ends; <see langword="null"/> when the instance is full.
     /// </returns>
-    public LiveLogListener? TryOpenLogs(LiveLogFilter filter)
+    public LiveLogListener? TryOpenLogs(LiveLogFilter filter) => TryOpenLogs(filter, null, out _);
+
+    /// <summary>
+    /// Opens a stream of new log records, when there is room for one more listener and the person has a place left.
+    /// </summary>
+    /// <param name="filter">Which records it wants.</param>
+    /// <param name="person">Who opens it; <see langword="null"/> counts only against the instance.</param>
+    /// <param name="personFull">Whether it was refused because the person already holds their share.</param>
+    /// <returns>The listener, to dispose when the stream ends; <see langword="null"/> when refused.</returns>
+    public LiveLogListener? TryOpenLogs(LiveLogFilter filter, string? person, out bool personFull)
     {
         ArgumentNullException.ThrowIfNull(filter);
 
-        var listener = new LiveLogListener(filter, Close);
+        var listener = new LiveLogListener(filter, closed => Close(closed, person));
 
         lock (_lock)
         {
-            if (!HasRoom())
+            if (!TryTakePlace(person, out personFull))
             {
                 return null;
             }
 
-            _listeners++;
             _logListeners = [.. _logListeners, listener];
         }
 
@@ -163,7 +184,44 @@ internal sealed class LiveTelemetryHub : BackgroundService, ILiveTelemetry
         }
     }
 
-    private bool HasRoom() => _listeners < _options.CurrentValue.LiveListeners;
+    // Under the lock. The person's share is checked first, so one who holds theirs hears so even on a full instance.
+    private bool TryTakePlace(string? person, out bool personFull)
+    {
+        var held = person is null ? 0 : _perPerson.GetValueOrDefault(person);
+        personFull = held >= ListenersPerPerson;
+
+        if (personFull || _listeners >= _options.CurrentValue.LiveListeners)
+        {
+            return false;
+        }
+
+        _listeners++;
+
+        if (person is not null)
+        {
+            _perPerson[person] = held + 1;
+        }
+
+        return true;
+    }
+
+    // Under the lock.
+    private void GiveBack(string? person)
+    {
+        _listeners--;
+
+        if (person is not null && _perPerson.TryGetValue(person, out var held))
+        {
+            if (held <= 1)
+            {
+                _perPerson.Remove(person);
+            }
+            else
+            {
+                _perPerson[person] = held - 1;
+            }
+        }
+    }
 
     private void Deliver(IReadOnlyList<LogRecord> batch)
     {
@@ -219,19 +277,19 @@ internal sealed class LiveTelemetryHub : BackgroundService, ILiveTelemetry
         }
     }
 
-    private void Release()
+    private void Release(string? person)
     {
         lock (_lock)
         {
-            _listeners--;
+            GiveBack(person);
         }
     }
 
-    private void Close(LiveLogListener listener)
+    private void Close(LiveLogListener listener, string? person)
     {
         lock (_lock)
         {
-            _listeners--;
+            GiveBack(person);
             _logListeners = _logListeners.Where(other => !ReferenceEquals(other, listener)).ToArray();
         }
     }

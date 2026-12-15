@@ -113,14 +113,70 @@ public class LogRuleEndpointTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
     }
 
+    [Fact]
+    public async Task Create_EditorOfStagingOnProductionOrHiddenText_IsRefusedByTheField()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        using var editor = await StagingEditorAsync(factory, admin);
+
+        using var production = await editor.PostAsJsonAsync(_rules, Rule());
+        using var text = await editor.PostAsJsonAsync(
+            _rules,
+            Rule(query: "service:billing AND \"reset token\"", environment: "staging"));
+        using var staging = await editor.PostAsJsonAsync(_rules, Rule(environment: "staging"));
+        var refused = await production.Content.ReadFromJsonAsync<JsonElement>();
+        var hidden = await text.Content.ReadFromJsonAsync<JsonElement>();
+
+        Assert.Equal(HttpStatusCode.BadRequest, production.StatusCode);
+        Assert.True(refused.GetProperty("errors").TryGetProperty("environment", out _));
+        Assert.Equal(HttpStatusCode.BadRequest, text.StatusCode);
+        Assert.True(hidden.GetProperty("errors").TryGetProperty("query", out _));
+        Assert.Equal(HttpStatusCode.Created, staging.StatusCode);
+    }
+
+    private static async Task<HttpClient> StagingEditorAsync(VeyraApiFactory factory, HttpClient admin)
+    {
+        using var team = await admin.PostAsJsonAsync(
+            "/api/v1/teams",
+            new
+            {
+                name = "Staging",
+                areas = new Dictionary<string, string> { ["logs"] = "view", ["alerts"] = "edit" },
+                simpleOnly = false,
+                showSqlText = true,
+                showLogBodies = false,
+                showRequestDetails = true,
+                environments = new[] { "staging" },
+                blocks = (string[]?)null,
+            });
+        team.EnsureSuccessStatusCode();
+        var id = (await team.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
+
+        using var user = await admin.PostAsJsonAsync(
+            "/api/v1/users",
+            new
+            {
+                email = "stella@example.com",
+                displayName = "Stella",
+                role = "Editor",
+                password = _password,
+                teams = new[] { id },
+            });
+        user.EnsureSuccessStatusCode();
+
+        return await factory.CreateSignedInClientAsync("stella@example.com", _password);
+    }
+
     private static object Rule(
         string name = "Billing charges failing",
-        string query = "service:billing AND level>=error") =>
+        string query = "service:billing AND level>=error",
+        string environment = "production") =>
         new
         {
             name,
             query,
-            environment = "production",
+            environment,
             subjectKind = "service",
             subjectName = "billing",
             windowMinutes = 5,

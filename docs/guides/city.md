@@ -87,7 +87,7 @@ Everything else about a map, its blocks, lines, zones, names, and links, is edit
 ## Simple and Advanced
 
 - **Simple** shows:
-  - how many systems are on fire, glowing, and calm;
+  - one sentence: how many systems are on fire, glowing, and calm;
   - four figures from the Overview;
   - the city, without the streets' rates;
   - Needs you.

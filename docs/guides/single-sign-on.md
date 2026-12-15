@@ -16,8 +16,13 @@ ASP.NET Core's own OpenID Connect handler. Password sign-in keeps working beside
   nothing**, so tie at least one team to a group, or add people by hand. See
   [`teams-and-access.md`](teams-and-access.md).
 - **An existing account with the same email** is not taken over, because not every provider checks emails. An Admin
-  either removes that account first or switches on **Match accounts by email**, which is safe for Entra ID's own
-  tenant accounts.
+  either removes that account first or switches on **Match accounts by email**. Even then, an account is matched only
+  when the provider says it checked the address (`email_verified` is `true` in the token; `preferred_username` never
+  counts), and **never an Admin's account or one with a second factor**: those keep answering "a Veyra account with
+  the email exists" (VEY-246). Entra ID sends no `email_verified` claim by default, so for Entra ID remove the account
+  and let the person's first sign-in create it.
+- **The provider cannot remove the last Admin.** When it takes the Admin role from the only active Admin, they stay
+  Admin and the security log says so; give the role to someone else first.
 - **The second factor is the provider's**: a person who signs in through it is never asked for a Veyra code
   (ADR 0011). Their sessions and sign-ins show under **Users** as for everyone else.
 
@@ -57,7 +62,7 @@ The sign-in page says why:
 | Reason | What to do |
 | --- | --- |
 | No role in Veyra | Assign the person a mapped role at the provider, or set **Anyone else** to a role |
-| A Veyra account with the email exists | Remove that account, or switch on **Match accounts by email** |
+| A Veyra account with the email exists | Remove that account. **Match accounts by email** links it only for a verified email, and never an Admin or an account with a second factor |
 | Account switched off | An Admin switches it on under **Users** |
 | No email from the provider | Add the `email` claim to the token, or `preferred_username` for Entra ID |
 | Single sign-on is switched off | Sign in with a password |

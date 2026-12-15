@@ -31,6 +31,7 @@ import { LatencyChart } from "./LatencyChart";
 import { LogRuleChart } from "./LogRuleChart";
 import { MemorySeen } from "./MemorySeen";
 import { memoryHelp } from "./memoryWords";
+import { SilenceSeen, silenceHelp } from "./SilenceSeen";
 import {
   containerPath,
   databasePath,
@@ -106,7 +107,7 @@ export function AlertScreen() {
   }
 
   return (
-    <main className="home alert-screen">
+    <main className="home alert-screen" data-view={mode}>
       <ScreenBar trail={[{ label: "Alerts", to: "/alerts" }, { label: ruleName(alert.rule) }]} view />
       <div className="alert-page">
         {error && (
@@ -117,6 +118,17 @@ export function AlertScreen() {
         )}
         <AlertHero alert={alert} />
         <AlertFacts alert={alert} />
+        {alert.silence && (
+          <section className="glass alert-panel" aria-labelledby="alert-silence">
+            <div className="alert-name">
+              <h2 id="alert-silence" className="cap">
+                Why, as the agent sees it
+              </h2>
+              <HelpTip label="Why, as the agent sees it">{silenceHelp}</HelpTip>
+            </div>
+            <SilenceSeen silence={alert.silence} />
+          </section>
+        )}
         {alert.memory && (
           <section className="glass alert-panel" aria-labelledby="alert-memory">
             <div className="alert-name">

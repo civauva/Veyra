@@ -88,6 +88,7 @@ export const ruleAssistant: AssistantEntry<RulePageData> = {
       icon: "settings",
       title: "Ignored",
       says: "Lines and targets someone ignored, with when it ends. Stop ignoring alerts on them again.",
+      advanced: true,
     },
   ],
   read: readRule,

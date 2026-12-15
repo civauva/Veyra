@@ -8,6 +8,7 @@ import { databaseDetailId, showPart } from "../../../metrics/database/drill";
 import { areaHref } from "../../../metrics/database/leads";
 import { formatAmount } from "../../../metrics/metricFormat";
 import { HelpTip } from "../../../ui/HelpTip";
+import { useViewMode } from "../../../ui/ViewToggle";
 import { DataTable, RankedBars, TimeChart, type TableColumn } from "../../../ui/instruments";
 import { growthWords, seriesOver, SqlFigure, timeWords } from "./sqlParts";
 
@@ -24,8 +25,9 @@ const volumeLevels = { bad: 0.15, warn: 0.25 };
 
 /**
  * A SQL Server's storage (VEY-75, reference screenshots 3 and 8): size and its growth over 24 hours, 7 days, and 30
- * days, the total over 30 days, the volumes, and the largest databases. Files, settings, and checks per database
- * follow below, from the area every look shares; a database here opens its details there.
+ * days, the total over 30 days, the volumes, and the largest databases. Simple keeps the figures that say whether it
+ * has room and the volumes; the growth chart and the largest databases are Advanced (VEY-242). Files, settings, and
+ * checks per database follow below, from the area every look shares; a database here opens its details there.
  *
  * The growth chart's moments are days of the last 30, a size each: nothing more stands behind one, so they show their
  * value and lead nowhere. A volume running out leads to what it means and how to fix it.
@@ -33,7 +35,10 @@ const volumeLevels = { bad: 0.15, warn: 0.25 };
 export function SqlStorageTab({ overview, block }: SqlStorageTabProps) {
   const { engine = "", server = "" } = usePageParams();
   const [params] = useSearchParams();
+  const [mode] = useViewMode();
   const storage = overview.storage;
+  // The sizes open the largest databases, which Advanced lists; Simple opens the volumes they fill instead.
+  const sizesPart = mode === "advanced" ? "sq-largest-card" : "sq-volumes-card";
   const fullest = [...storage.volumes].sort((a, b) => a.freeRatio - b.freeRatio)[0];
   const monthStart = new Date(Date.parse(overview.to) - 30 * 86_400_000).toISOString();
   const columns: TableColumn<ServerOverview["storage"]["largest"][number]>[] = [
@@ -64,7 +69,7 @@ export function SqlStorageTab({ overview, block }: SqlStorageTabProps) {
           detail={`${overview.inventory.length} databases`}
           line={storage.line}
           help="Data and log files of every database together."
-          onOpen={() => showPart("sq-largest-card")}
+          onOpen={() => showPart(sizesPart)}
         />
         <SqlFigure
           icon="growth"
@@ -72,7 +77,7 @@ export function SqlStorageTab({ overview, block }: SqlStorageTabProps) {
           value={growthWords(storage.growth24hBytes, formatBytes)}
           detail="since yesterday"
           help="How much the databases grew in the last 24 hours."
-          onOpen={() => showPart("sq-largest-card")}
+          onOpen={() => showPart(sizesPart)}
         />
         <SqlFigure
           advanced
@@ -181,7 +186,8 @@ export function SqlStorageTab({ overview, block }: SqlStorageTabProps) {
         </section>
       </div>
 
-      <section id="sq-largest-card" className="cn-card" aria-labelledby="sq-largest" tabIndex={-1}>
+      {/* An inventory of databases, Advanced (VEY-242): Simple keeps the figures, the volumes, and the findings. */}
+      <section id="sq-largest-card" className="cn-card advanced-only" aria-labelledby="sq-largest" tabIndex={-1}>
         <header>
           <h2 id="sq-largest">Largest databases</h2>
           <HelpTip label="Largest databases">

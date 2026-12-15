@@ -1,0 +1,36 @@
+/* Why a server or host is silent (VEY-249): the cause first, the agent's error in code, then when. */
+.silence-seen {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.silence-seen p {
+  margin: 0;
+}
+
+.silence-cause strong {
+  color: var(--red);
+}
+
+.silence-meaning,
+.silence-when {
+  color: var(--muted);
+}
+
+.silence-detail {
+  display: block;
+  padding: 0.45rem 0.6rem;
+  border-radius: 6px;
+  background: rgb(127 127 127 / 12%);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.silence-servers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

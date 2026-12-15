@@ -123,6 +123,18 @@ describe("AccountScreen", () => {
     expect(screen.getByRole("region", { name: "Two-factor sign-in" })).toHaveTextContent("9 of 10 recovery codes left");
   });
 
+  it("leaves the recent sign-ins to Advanced, under a root that says the view", async () => {
+    localStorage.setItem("veyra.view", "simple");
+    const { container } = renderAccount();
+
+    const signIns = await screen.findByRole("list", { name: "Recent sign-ins" });
+
+    expect(container.querySelector("main.account")).toHaveAttribute("data-view", "simple");
+    expect(signIns.closest(".advanced-only")).not.toBeNull();
+    expect(screen.getByRole("list", { name: "Sessions" }).closest(".advanced-only")).toBeNull();
+    localStorage.removeItem("veyra.view");
+  });
+
   it("offers the person's own emails at the account's address, and what they follow (ADR 0065)", async () => {
     renderAccount();
 

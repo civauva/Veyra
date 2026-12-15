@@ -13,6 +13,10 @@ flowchart LR
   VEYRA -- "5432" --> PG[(postgres<br/>volume postgres-data)]
 ```
 
+Caddy tells browsers to keep to HTTPS for the host for a year (`Strict-Transport-Security`), except on `localhost`.
+Veyra believes the client address and scheme in `X-Forwarded-For` and `X-Forwarded-Proto` only from loopback and the
+private networks, where Caddy reaches it from; a proxy elsewhere is named in `VEYRA_TRUSTED_PROXIES`.
+
 ## What you need
 
 - A Linux server with Docker Engine and the Docker Compose plugin.
@@ -229,6 +233,7 @@ DEPLOY_HOST=my-server bash scripts/deploy.sh [branch-or-tag]
   that port speaks HTTP/2 only. Once the site answers, the script sends an export without a key over gRPC and expects
   gRPC's own answer; a proxy that sends gRPC to the web port answers `426 Upgrade Required`, and the script stops
   with exit code 4 (VEY-110).
+- The site sends `Strict-Transport-Security`, so browsers keep to HTTPS for the host for a year.
 - The server's `.env` lives in `/opt/veyra` (`DEPLOY_DIR`) and never leaves it. On the first run the script puts
   `deploy/.env.example` there and stops; fill it in on the server and run the script again.
 
@@ -247,6 +252,18 @@ Copy backups off the server. Restoring uses `pg_restore` into an empty database.
 The `veyra-keys` volume holds the keys that encrypt session cookies, stored webhook URLs, and the secrets of second
 factors. Losing it signs everyone out, every webhook channel needs its URL entered again, and everyone with a second
 factor sets it up again (an Admin removes the old ones); it holds no telemetry. Back it up with the database.
+
+The keys in it are stored **unencrypted**: ASP.NET Core's Data Protection writes them as plain XML files, and Veyra
+does not wrap them with a certificate or a key vault. Anyone who can read the volume, or a backup of it, can forge a
+session cookie and decrypt the stored webhook URLs, SMTP and single sign-on secrets, and second factors. Protect them
+as you protect the database password:
+
+- Keep the volume readable only by the container's user and root; do not mount it into other containers.
+- Keep the server's disk encrypted, and encrypt backups of the volume, or store them where only administrators read.
+- Never back up the volume and the database dump to the same place without encryption: together they reveal every
+  stored secret.
+- After a suspected leak, stop Veyra, delete the volume, and start again: everyone signs in again, and webhook URLs,
+  the SMTP and single sign-on secrets, and second factors are entered again.
 
 ## Troubleshooting
 
@@ -304,6 +321,7 @@ The variables marked *first value* can be changed later on the Settings screen, 
 | `VEYRA_JOB_RUN_RETENTION_DAYS` | veyra | *First value.* Days of job runs, traced and SQL Server Agent, to keep. Default `30`. |
 | `VEYRA_SIGN_IN_HISTORY_DAYS` | veyra | *First value.* Days of sign-in attempts and ended sessions to keep. |
 | `VEYRA_REMOVE_SECOND_FACTOR` | veyra | Empty. Only for the lost-phone case above. |
+| `VEYRA_TRUSTED_PROXIES` | veyra | Networks or addresses, comma-separated, whose `X-Forwarded-For` and `X-Forwarded-Proto` Veyra believes. Empty: loopback and the private networks, where Caddy reaches it from. Name a proxy that reaches Veyra from a public address. |
 | `VEYRA_MAX_METRIC_SERIES` | veyra | *First value.* Most metric series accepted. Default `50000`. |
 | `VEYRA_PUBLIC_URL` | veyra | *First value.* Public address, for links in alert notifications. |
 | `VEYRA_SMTP_HOST` | veyra | *First value.* SMTP server for email channels. Empty: email cannot send. |

@@ -184,6 +184,33 @@ internal sealed class MetricHealth(IMetricSearch search, IDatabaseActivitySearch
                 null,
                 events.Count(one => Server.EventsViewBuilder.Counts("login-failures", one))));
 
+            // The disk rules count over a day and an hour (VEY-249): only their two errors are read that far back.
+            var disk = (await activity!.ListRecordsMatchingAsync(
+                    read.Block,
+                    Server.EventsViewBuilder.EventKind,
+                    now - Server.EventsViewBuilder.ReadRetryWindow,
+                    now,
+                    Server.EventsViewBuilder.DiskErrors,
+                    1_000,
+                    cancellationToken))
+                .GroupBy(record => record.Key)
+                .Select(group => Server.EventsViewBuilder.Event(group.First()))
+                .ToList();
+
+            measures.Add(new DatabaseMeasure(
+                server,
+                read.Environment,
+                "read-retries",
+                null,
+                disk.Count(one => Server.EventsViewBuilder.Counts("read-retries", one))));
+            measures.Add(new DatabaseMeasure(
+                server,
+                read.Environment,
+                "slow-io",
+                null,
+                disk.Count(one => one.At > now - Server.EventsViewBuilder.SlowIoWindow
+                    && Server.EventsViewBuilder.Counts("slow-io", one))));
+
             measures.Add(new DatabaseMeasure(
                 new Core.Telemetry.TelemetryBlock(AlertBlockKind.Database, read.Block),
                 read.Environment,

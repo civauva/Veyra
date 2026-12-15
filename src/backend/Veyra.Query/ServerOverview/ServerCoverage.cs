@@ -41,6 +41,9 @@ internal static class ServerCoverage
             "sqlserver.logshipping.behind",
             "sqlserver.cluster.node.owner",
         ],
+
+        // One point a minute while the login script's veyra_errors session runs, for errors 825 and 833 (VEY-249).
+        ["error-watch"] = ["sqlserver.error_watch.running"],
     };
 
     /// <summary>Every metric name coverage reads, for the series lookup.</summary>
@@ -66,6 +69,9 @@ internal static class ServerCoverage
                 "SELECT ON msdb.dbo.sysschedules",
             ]),
         ("events", ["VIEW SERVER STATE"]),
+
+        // No permission sets it up: the login script's session does, so a silent watch names none (VEY-249).
+        ("error-watch", []),
         ("configuration", ["VIEW ANY DEFINITION", "VIEW SERVER STATE"]),
         (
             "availability",

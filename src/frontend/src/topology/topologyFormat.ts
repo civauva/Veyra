@@ -224,6 +224,14 @@ export function nodeFigures(node: TopologyNode, related = 0, to?: string): { tex
     return { text: "no telemetry", tone: "ok" };
   }
 
+  // A block that stopped reporting has no figures to show; how long it has been silent is what matters (VEY-249).
+  if (node.silentSince) {
+    const end = to ? new Date(to).getTime() : Date.now();
+    const minutes = Math.max(0, Math.round((end - new Date(node.silentSince).getTime()) / 60_000));
+
+    return { text: minutes < 120 ? `silent ${minutes} min` : `silent ${Math.round(minutes / 60)} h`, tone: "bad" };
+  }
+
   if (node.kind === "check") {
     switch (node.check) {
       case "down":
@@ -316,7 +324,11 @@ export function levelClass(severity: AlertSeverity): "critical" | "warning" | "a
  * @returns The words.
  */
 export function nodeSentence(node: TopologyNode): string {
-  const health = node.quiet ? "quiet: no calls in this window" : (alertWords(node) ?? "healthy");
+  const health = node.quiet
+    ? "quiet: no calls in this window"
+    : node.silentSince
+      ? "stopped reporting"
+      : (alertWords(node) ?? "healthy");
   const parts = [node.name, node.label, node.declared ? "no telemetry" : health];
   const critical = criticalityWord(node.criticality);
 

@@ -783,6 +783,7 @@ export type AlertRule =
   | "container-memory"
   | "agent-loss"
   | "agent-outdated"
+  | "not-reporting"
   | "uptime-down"
   | "certificate-expiry"
   | "new-issue"
@@ -1430,6 +1431,11 @@ export interface AlertDetails {
    * null or absent (VEY-106).
    */
   memory?: MemoryDetails | null;
+  /**
+   * For a database server or host that stopped reporting, why, as the Veyra agent tells it now; otherwise null or
+   * absent (VEY-249).
+   */
+  silence?: SilenceDetails | null;
   /**
    * For a failed traced job, the job's id as the Jobs list gives it, so the alert opens the job's own page (ADR 0059);
    * otherwise null or absent.
@@ -3251,7 +3257,8 @@ export interface NPlusOneFindings {
 }
 
 /** The sections of the Settings screen, in the order it shows them (ADR 0017). */
-export type SettingSection = "Data" | "Appearance" | "Rules" | "Email" | "Security" | "Ingestion" | "Advanced";
+export type SettingSection =
+  "Data" | "Appearance" | "Rules" | "Email" | "Security" | "Ingestion" | "Advanced" | "AiAccess";
 
 /** How a setting is edited. */
 export type SettingKind = "WholeNumber" | "Number" | "Ratio" | "Duration" | "Switch" | "Text" | "Choice" | "Secret";
@@ -5484,12 +5491,31 @@ export interface Overview {
   applications: ResourcePage<ServicesHeader, ServiceRow> | null;
   /** The Hosts and containers list's first page, for Infrastructure; null when no tile asked (VEY-173). */
   infrastructure: ResourcePage<HostsHeader, HostRow> | null;
+  /**
+   * What needs you across every kind, as Inventory lists it in Simple, and how many are fine: the Simple board's one
+   * list (ADR 0082); null when the board did not name `needsYou`.
+   */
+  needsYou: OverviewNeedsYou | null;
 }
 
-/** A tile of the Overview board (ADR 0046). */
+/** What needs you on the Simple Overview (ADR 0082), worked out on the server from Inventory's list (ADR 0058). */
+export interface OverviewNeedsYou {
+  /** How many things need you: an open critical alert or warning, or silence. */
+  total: number;
+  /** The worst of them, worst first, as many as the tile asked for. */
+  items: ThingListItem[];
+  /** How many things of each kind are fine; null for a kind whose area the person may not view. */
+  fine: ThingCounts;
+}
+
+/**
+ * A tile of the Overview board (ADR 0046). `needsYou` is the Simple board's own list (ADR 0082): the read builds it,
+ * but no saved board holds it.
+ */
 export type OverviewTileId =
   | "figures"
   | "needs"
+  | "needsYou"
   | "activity"
   | "ingestion"
   | "applications"
@@ -5609,9 +5635,40 @@ export interface ServerBlockingChain {
   blocked: { sessionId: number; waitType: string | null; waitSeconds: number | null }[];
 }
 
-/** A monitoring area of a SQL Server (ADR 0025). */
+/** A monitoring area of a SQL Server (ADR 0025); `error-watch` is the login script's veyra_errors session (VEY-249). */
 export type ServerArea =
-  "activity" | "waits" | "queries" | "storage" | "backups" | "jobs" | "events" | "configuration" | "availability";
+  | "activity"
+  | "waits"
+  | "queries"
+  | "storage"
+  | "backups"
+  | "jobs"
+  | "events"
+  | "error-watch"
+  | "configuration"
+  | "availability";
+
+/**
+ * Why a database server or host stopped reporting (VEY-249): the agent cannot reach the server, the server refuses the
+ * agent, the agent stopped, the agent never connected, or nothing is known.
+ */
+export type SilenceCause = "unreachable" | "refused" | "agent-stopped" | "not-set-up" | "no-figures";
+
+/** Why a database server or host stopped reporting, told now from the Veyra agent's state (VEY-249). */
+export interface SilenceDetails {
+  /** When its figures last arrived; null for never, or long ago. */
+  lastFiguresAt: string | null;
+  /** Why, as far as Veyra can tell. */
+  cause: SilenceCause;
+  /** The error the agent logged, such as `connection refused`; otherwise null. */
+  detail: string | null;
+  /** The agent that reads it or runs on the host; null when none does. */
+  agent: string | null;
+  /** When that agent last connected to Veyra. */
+  agentLastSeenAt: string | null;
+  /** For a host whose agent stopped, the database servers it reads, as blocks; otherwise empty. */
+  servers: string[];
+}
 
 /** A monitoring area of a SQL Server and whether its data arrives (ADR 0025). */
 export interface ServerCoverage {
@@ -6451,6 +6508,11 @@ export interface TopologyNode {
   quiet?: boolean;
   /** When a quiet block was last seen. */
   lastSeen?: string | null;
+  /**
+   * Since when a block that stopped reporting has sent nothing, while its not-reporting alert is open (VEY-249); null
+   * or left out otherwise.
+   */
+  silentSince?: string | null;
 }
 
 /**
@@ -7800,4 +7862,144 @@ export interface Headline {
   changes: HeadlineChange[] | null;
   /** What is coming, nearest first. */
   comingUp: HeadlineComing[];
+}
+
+/** An AI agent key (ADR 0084): one agent reads Veyra over MCP as one team, for at most 90 days. */
+export interface AgentKey {
+  /** Its ID. */
+  id: string;
+  /** Its name, such as the agent and its person. */
+  name: string;
+  /** The team whose access the agent gets. */
+  teamId: string;
+  /** Whether it may see SQL text and plans, if its team may. */
+  showSqlText: boolean;
+  /** Whether it may see log message bodies, if its team may. */
+  showLogBodies: boolean;
+  /** Whether it may see request details, if its team may. */
+  showRequestDetails: boolean;
+  /** Whether it may read source code. */
+  showSourceCode: boolean;
+  /** The networks it may connect from; empty for any. */
+  allowedNetworks: string[];
+  /** When it stops. */
+  expiresAt: string;
+  /** The start of its secret, to tell keys apart. */
+  displayPrefix: string;
+  /** When it was made. */
+  createdAt: string;
+  /** When it was last used, or null. */
+  lastUsedAt: string | null;
+  /** When it was revoked, or null. */
+  revokedAt: string | null;
+  /** Whether it works. */
+  state: "active" | "expired" | "revoked";
+}
+
+/** What a new AI agent key is made with. */
+export interface AgentKeyInput {
+  /** Its name. */
+  name: string;
+  /** The team whose access the agent gets. */
+  teamId: string;
+  /** Whether it may see SQL text and plans. */
+  showSqlText: boolean;
+  /** Whether it may see log message bodies. */
+  showLogBodies: boolean;
+  /** Whether it may see request details. */
+  showRequestDetails: boolean;
+  /** Whether it may read source code. */
+  showSourceCode: boolean;
+  /** How many days it lasts, 1 to 90. */
+  expiresInDays: number;
+  /** The networks it may connect from; empty for any. */
+  allowedNetworks: string[];
+}
+
+/** A new AI agent key and its secret, shown once. */
+export interface AgentKeyCreated {
+  /** The key. */
+  key: AgentKey;
+  /** The full secret, for the agent's configuration. */
+  secret: string;
+}
+
+/** One call an AI agent made to a tool (ADR 0084). */
+export interface AgentCall {
+  /** Its ID. */
+  id: string;
+  /** When. */
+  at: string;
+  /** The agent key. */
+  keyId: string;
+  /** The key's name. */
+  keyName: string;
+  /** The tool. */
+  tool: string;
+  /** The arguments the agent gave, as JSON text. */
+  arguments: string;
+  /** How it ended. */
+  outcome: "answered" | "refused" | "failed";
+  /** The HTTP status of the read behind it. */
+  status: number;
+  /** The rows of the answer's longest list. */
+  rows: number;
+  /** The size of what the agent got. */
+  bytes: number;
+  /** How many values were masked. */
+  masked: number;
+  /** Whether the answer was cut to fit. */
+  truncated: boolean;
+  /** How long it took. */
+  durationMs: number;
+  /** Exactly what the agent got: only when one call is opened, and only for 7 days. */
+  answer: string | null;
+}
+
+/** A page of calls, newest first. */
+export interface AgentCallPage {
+  /** The calls. */
+  items: AgentCall[];
+  /** The cursor of the next page, or null on the last. */
+  nextCursor: string | null;
+}
+
+/** The calls of one agent key or one tool over a window. */
+export interface AgentActivityGroup {
+  /** The key's ID, or the tool's name. */
+  key: string;
+  /** The key's name, or the tool's name. */
+  name: string;
+  /** Calls made. */
+  calls: number;
+  /** Calls refused or failed. */
+  refused: number;
+  /** Bytes the agent got. */
+  bytes: number;
+  /** Values masked. */
+  masked: number;
+  /** The latest call. */
+  lastAt: string;
+}
+
+/** What AI agents did over a window, added up. */
+export interface AgentActivityTotals {
+  /** Calls made. */
+  calls: number;
+  /** Calls refused. */
+  refused: number;
+  /** Calls Veyra could not answer. */
+  failed: number;
+  /** Rows the agents got. */
+  rows: number;
+  /** Bytes the agents got. */
+  bytes: number;
+  /** Values masked. */
+  masked: number;
+  /** Per agent key, the most calls first. */
+  agents: AgentActivityGroup[];
+  /** Per tool, the most calls first. */
+  tools: AgentActivityGroup[];
+  /** Calls per hour with calls, oldest first. */
+  hours: { hour: string; calls: number; refused: number }[];
 }

@@ -6,8 +6,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as client from "../api/client";
 import { api } from "../api/client";
 import type { Agent, PostgresServer, SqlServer } from "../api/types";
+import type { ReactElement } from "react";
+
 import { App } from "../app/App";
 import { SessionProvider } from "../session/SessionProvider";
+import { inSimple } from "../test/simpleView";
+import { AgentsPanel } from "./AgentsPanel";
+import { DatabaseMonitoring } from "./DatabaseMonitoring";
 import { sessionWith, settingsViewerAccess } from "../users/testAccess";
 import { listingOf, settingsPage } from "./testSettings";
 import { clearSnapshot } from "../home/testSnapshots";
@@ -815,5 +820,89 @@ describe("Database monitoring and agents for a person who may only read Settings
     expect(within(report).getByRole("button", { name: "Remove" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "+ Add SQL Server" })).toBeEnabled();
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
+  });
+});
+
+/** Whether a part shows in Simple: it sits under no Advanced-only part (VEY-242). */
+function inSimpleView(part: HTMLElement): boolean {
+  return part.closest(".advanced-only") === null;
+}
+
+/** Renders one page of Settings by itself, in the view kept in the browser, which is Simple until chosen. */
+function renderPage(page: ReactElement) {
+  return render(<MemoryRouter>{page}</MemoryRouter>);
+}
+
+describe("Database monitoring and agents in Simple (VEY-242)", () => {
+  const offline: Agent = {
+    ...builtIn,
+    id: "a2",
+    name: "Company network",
+    placement: "Remote",
+    state: "Offline",
+    installed: true,
+  };
+
+  it("DatabaseMonitoring_Simple_SaysHowManyNeedYouAndOffersTheListInAdvanced", async () => {
+    const { container } = renderPage(<DatabaseMonitoring />);
+
+    const report = await screen.findByRole("article", { name: "sql-report-02" });
+    const counts = inSimple(container);
+
+    expect(counts.figures.length).toBeLessThanOrEqual(4);
+    expect(counts.charts.length).toBeLessThanOrEqual(1);
+    expect(container.querySelector(".monitor-summary")).toHaveTextContent(
+      "2 database servers · 1 needs you · Show them",
+    );
+    // The list of servers is Advanced, the one that needs you too: Simple counts, the browser hides no row (VEY-242).
+    expect(inSimpleView(report)).toBe(false);
+    expect(inSimpleView(screen.getByRole("article", { name: "sql-prod-01" }))).toBe(false);
+    expect(inSimpleView(screen.getByRole("button", { name: "+ Add SQL Server" }))).toBe(true);
+    // The quiet line of a running agent, and the rules, are Veyra's plumbing and configuration.
+    expect(inSimpleView(screen.getByRole("status", { name: "Agent" }))).toBe(false);
+    expect(inSimpleView(screen.getByRole("link", { name: "Alert rules ›" }))).toBe(false);
+  });
+
+  it("DatabaseMonitoring_SimpleAgentDown_ShowsTheAgentNotice", async () => {
+    vi.mocked(api.agents).mockResolvedValue([{ ...builtIn, state: "Offline" }]);
+    renderPage(<DatabaseMonitoring />);
+
+    await screen.findByRole("article", { name: "sql-report-02" });
+
+    expect(inSimpleView(screen.getByRole("status", { name: "Agent" }))).toBe(true);
+  });
+
+  it("DatabaseMonitoring_SimpleAllWell_SaysSo", async () => {
+    vi.mocked(api.sqlServers).mockResolvedValue([receiving]);
+    renderPage(<DatabaseMonitoring />);
+
+    expect(await screen.findByText(/^1 database server · all receiving/)).toBeInTheDocument();
+  });
+
+  it("AgentsPanel_Simple_SaysHowManyNeedYouAndOffersTheListInAdvanced", async () => {
+    vi.mocked(api.agents).mockResolvedValue([builtIn, offline]);
+    const { container } = renderPage(<AgentsPanel />);
+
+    const down = await screen.findByRole("article", { name: "Company network" });
+    const counts = inSimple(container);
+
+    expect(counts.figures.length).toBeLessThanOrEqual(4);
+    expect(counts.charts.length).toBeLessThanOrEqual(1);
+    expect(container.querySelector(".monitor-summary")).toHaveTextContent("2 agents · 1 needs you · Show them");
+    expect(inSimpleView(down)).toBe(false);
+    expect(inSimpleView(screen.getByRole("article", { name: "Built-in agent" }))).toBe(false);
+    // How the built-in agent runs is plumbing while it runs.
+    expect(inSimpleView(screen.getByRole("group", { name: "How the built-in agent runs" }))).toBe(false);
+    expect(inSimpleView(screen.getByRole("button", { name: "Add an agent" }))).toBe(true);
+  });
+
+  it("AgentsPanel_SimpleOutdated_CountsItAsNeedingYou", async () => {
+    vi.mocked(api.agents).mockResolvedValue([{ ...offline, state: "Online", versionState: "Outdated" }]);
+    renderPage(<AgentsPanel />);
+
+    const outdated = await screen.findByRole("article", { name: "Company network" });
+
+    expect(inSimpleView(outdated)).toBe(false);
+    expect(screen.getByText(/^1 agent · 1 needs you/)).toBeInTheDocument();
   });
 });

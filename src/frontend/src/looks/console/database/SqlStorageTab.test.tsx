@@ -2,6 +2,7 @@ import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { serverOverview } from "../../../metrics/database/testServerOverview";
+import { inSimple } from "../../../test/simpleView";
 import { expectNoDeadMarks } from "../../../ui/instruments";
 import { SqlStorageTab } from "./SqlStorageTab";
 import { renderArea, testServerPath } from "./testRender";
@@ -35,6 +36,21 @@ describe("SqlStorageTab", () => {
     // A volume with room to spare stands for nothing more: it is drawn, but it is no link.
     expect(within(volumes).queryByRole("link", { name: /^E:/ })).not.toBeInTheDocument();
     expect(volumes).toHaveTextContent("29% used");
+  });
+
+  it("SqlStorageTab_Simple_KeepsTheLargestDatabasesToAdvanced", () => {
+    const { container } = renderArea(
+      <div data-view="simple">
+        <SqlStorageTab overview={serverOverview} block="microsoft.sql_server sql-prod-01" />
+      </div>,
+      `${testServerPath}/storage?range=7d`,
+    );
+    const simple = inSimple(container);
+
+    expect(simple.figures.length).toBeLessThanOrEqual(4);
+    expect(simple.charts.length).toBeLessThanOrEqual(1);
+    expect(screen.getByRole("region", { name: "Largest databases" })).toHaveClass("advanced-only");
+    expect(screen.getByRole("region", { name: "Volume capacity" }).closest(".advanced-only")).toBeNull();
   });
 
   it("SqlStorageTab_LargestDatabase_OpensItsDetails", () => {

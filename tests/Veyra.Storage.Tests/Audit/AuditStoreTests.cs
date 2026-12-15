@@ -148,6 +148,72 @@ public class AuditStoreTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task CheckAsync_NewestRecordRemovedBehindVeyrasBack_NamesTheMissingTail()
+    {
+        await using var database = await CreateAsync();
+        var store = Store(database);
+        await store.WriteAsync([Record("ana.k"), Record("ivan.r"), Record("marko.p")], default);
+
+        await ExecuteAsync(
+            database,
+            """
+            ALTER TABLE storage.audit_record DISABLE TRIGGER USER;
+            DELETE FROM storage.audit_record WHERE sequence = 3;
+            ALTER TABLE storage.audit_record ENABLE TRIGGER USER;
+            """);
+        var check = await store.CheckAsync(default);
+
+        Assert.False(check.Intact);
+        Assert.Equal(3, check.FirstBad);
+    }
+
+    [Fact]
+    public async Task WriteAsync_RecordFromTheFuture_IsKeptAtTheTimeItArrivedWithTheTimeItClaimed()
+    {
+        await using var database = await CreateAsync();
+        var store = Store(database);
+        var claimed = _now.AddYears(5);
+
+        await store.WriteAsync([Record("ana.k") with { Time = claimed }], default);
+
+        var record = Assert.Single(await store.ListAsync(Query(), default)).Record;
+        Assert.Equal(_now, record.Time);
+        Assert.Equal(claimed.ToString("O"), record.Attributes["audit.claimed_time"]);
+        Assert.True((await store.CheckAsync(default)).Intact);
+    }
+
+    [Fact]
+    public async Task WriteAsync_RecordAFewMinutesAhead_KeepsItsOwnTime()
+    {
+        await using var database = await CreateAsync();
+        var store = Store(database);
+
+        await store.WriteAsync([Record("ana.k") with { Time = _now.AddMinutes(2) }], default);
+
+        Assert.Equal(_now.AddMinutes(2), Assert.Single(await store.ListAsync(Query(), default)).Record.Time);
+    }
+
+    [Fact]
+    public async Task EnsurePartitionsAsync_DefaultPartitionHoldsNextMonth_LeavesThatMonthThereAndGoesOn()
+    {
+        await using var database = await CreateAsync();
+        var store = Store(database);
+        await ExecuteAsync(
+            database,
+            """
+            ALTER TABLE storage.audit_record DISABLE TRIGGER USER;
+            INSERT INTO storage.audit_record (sequence, chained_at, time, service_name, action, body, attributes,
+                resource_attributes, previous_hash, hash)
+            VALUES (99, '2026-12-15 00:00:00+00', '2026-12-15 00:00:00+00', 'old', 'audit.x', '', '{}', '{}', 'a', 'b');
+            ALTER TABLE storage.audit_record ENABLE TRIGGER USER;
+            """);
+
+        var stayed = await store.EnsurePartitionsAsync(default);
+
+        Assert.Equal([new DateOnly(2026, 12, 1)], stayed);
+    }
+
+    [Fact]
     public async Task ApplyRetentionAsync_OldMonth_IsDroppedAndTheChainStaysCheckable()
     {
         await using var database = await CreateAsync();

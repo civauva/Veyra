@@ -28,7 +28,7 @@ export const settingsAssistant: AssistantEntry<null> = {
       id: "content",
       icon: "settings",
       title: "The section's settings",
-      says: "Each setting with what it does beside its control. Some sections hold their own pages, such as agents, databases, or log properties. Opened from an alert, it shows just that alert's rule; Every rule shows them all.",
+      says: "Each setting with what it does beside its control. Some sections hold their own pages, such as agents, databases, or log properties. Opened from an alert, it shows just that alert's rule; Every rule shows them all. In Simple, Database monitoring, Agents, Browser apps, and Code sources say in one line how many there are and how many need you, and show only those, with how to fix them, and Add; Advanced lists them all.",
     },
     {
       id: "save",
@@ -60,6 +60,16 @@ export const settingsAssistant: AssistantEntry<null> = {
         term: "Agent usage",
         meaning:
           "What an agent's Collector uses on its machine over its last minute: CPU as a share of one core, and memory. The agent measures and sends it itself.",
+      },
+      {
+        term: "Sessions",
+        meaning:
+          "Under Sign-in and security. End idle sessions after signs out a browser nobody used for that long; End every session after (30 days by default) ends a session that old however busy, so a stolen cookie does not last.",
+      },
+      {
+        term: "AI access",
+        meaning:
+          "Admins only. A switch lets AI agents read Veyra over MCP; Keys makes an AI agent key per agent, reading as one team, for at most 90 days, with SQL text, log bodies, request details, and source code off unless allowed, and its secret shown once. Activity shows every call live and added up: calls, refused, data read, masked values; in Advanced also calls per hour, by key, and by tool. A call opens to show exactly what the agent got, kept 7 days.",
       },
       { term: "Review", meaning: "What a change does, shown before it is saved." },
     ],

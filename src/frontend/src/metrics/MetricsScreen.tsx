@@ -53,7 +53,7 @@ export function MetricsScreen() {
   }
 
   return (
-    <main className="metrics">
+    <main className="metrics" data-view={mode}>
       <ScreenBar trail={[{ label: "Metrics" }]} view>
         <RangePicker value={range} onChange={(next) => setParams(withRange(params, next), { replace: true })} />
       </ScreenBar>

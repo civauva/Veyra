@@ -76,7 +76,7 @@ export function LogExplorer() {
   }, [filtersOpen]);
 
   return (
-    <main className={selected ? "explorer has-detail" : "explorer"}>
+    <main className={selected ? "explorer has-detail" : "explorer"} data-view={mode}>
       <ScreenBar trail={[{ label: "Logs" }]} view />
       <h1 className="visually-hidden">Logs</h1>
 

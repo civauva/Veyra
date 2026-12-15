@@ -5,6 +5,7 @@ using Veyra.Alerting.Issues;
 using Veyra.Alerting.Jobs;
 using Veyra.Alerting.LogRules;
 using Veyra.Alerting.MetricRules;
+using Veyra.Alerting.NotReporting;
 using Veyra.Alerting.NPlusOne;
 using Veyra.Alerting.Uptime;
 using Veyra.Core.Alerts;
@@ -96,6 +97,14 @@ internal sealed record RuleSettings(double? Advice, double? Warning, double? Cri
 
             // One lost line is a warning; the alert closes once a window passes without one.
             AlertRules.AgentLoss => new(null, 1, null, 1, AgentLossRule.Window),
+
+            // Minutes without a figure: a warning when the server refuses the agent, critical otherwise (VEY-249).
+            AlertRules.NotReporting => new(
+                null,
+                NotReportingRule.OpenAfter.TotalMinutes,
+                NotReportingRule.OpenAfter.TotalMinutes,
+                NotReportingRule.ClearWithin.TotalMinutes,
+                NotReportingRule.OpenAfter),
 
             // Only advice, from one release behind: an older agent keeps reading.
             AlertRules.AgentOutdated => new(1, null, null, 1, AgentOutdatedRule.Window),

@@ -4,7 +4,7 @@ import { rulePath } from "../alerts/rulePath";
 import { containerPath } from "../alerts/ruleWords";
 import { api } from "../api/client";
 import { useAssistantPage } from "../assistant";
-import type { HostRow, ResourceQuery } from "../api/types";
+import type { HostRow, ResourceQuery, ThingCounts } from "../api/types";
 import { useShell } from "../app/shellContext";
 import { useIsAdmin } from "../session/useIsAdmin";
 import { formatRatio } from "../home/homeFormat";
@@ -13,6 +13,8 @@ import { HealthPill, ResourceScreen, Share, type ResourceColumn, type ResourceFi
 import { ThingName } from "../things/ThingName";
 import { listQuery } from "./listQuery";
 import { useResourcePages } from "./useResourcePages";
+import { fineOf, needYouFigure, useNeedsYou, withNeedsYou } from "./needsYou";
+import { useThingCounts } from "../things/useThingCounts";
 import { containersAssistant, hostsAssistant } from "./HostsScreen.assistant";
 import { explorePath } from "../explore/exploreAddress";
 
@@ -147,6 +149,29 @@ function oneKind(request: Omit<ResourceQuery, "cursor">, kind: HostsScreenProps[
   return { ...request, filters: kind ? { ...request.filters, kind } : request.filters, cursor };
 }
 
+/**
+ * How many hosts, containers, or both the menu counts for a list, before its health (ADR 0058), for how many more are
+ * fine in Simple. A state or a search narrows the list but not the counts, so then the number is not known.
+ *
+ * @param counts - The menu's counts, or null before they arrive.
+ * @param kind - The kind the screen lists, or undefined for both.
+ * @param params - The address's query, whose kind narrows a list of both.
+ * @returns The count, or null when it is not known.
+ */
+function everyOne(counts: ThingCounts | null, kind: HostsScreenProps["kind"], params: URLSearchParams) {
+  if (!counts || params.get("state") || params.get("search")) {
+    return null;
+  }
+
+  const chosen = kind ?? params.get("kind");
+
+  if (chosen === "host" || chosen === "container") {
+    return counts[chosen === "host" ? "hosts" : "containers"];
+  }
+
+  return counts.hosts === null || counts.containers === null ? null : counts.hosts + counts.containers;
+}
+
 /** The hosts alone, as the menu's Hosts entry lists them (ADR 0058). */
 export function HostsOnlyScreen() {
   return <HostsScreen kind="host" />;
@@ -167,22 +192,36 @@ export function ContainersScreen() {
 export function HostsScreen({ kind }: HostsScreenProps = {}) {
   const [params] = useSearchParams();
   const { status, time } = useShell();
+  const needs = useNeedsYou(params);
   const query = listQuery(params, time, status.environment, ["kind", "health", "state", "sort", "search"]);
   // The menu lists hosts and containers apart (ADR 0058), so a list of one kind asks only for it.
-  const list = useResourcePages(`${kind ?? ""}|${query.key}`, (cursor, signal) =>
-    api.resourceHosts(oneKind(query.request(), kind, cursor), signal),
+  const list = useResourcePages(`${kind ?? ""}|${query.key}|${needs ? "needs-you" : "every"}`, (cursor, signal) =>
+    api.resourceHosts(oneKind(withNeedsYou(query.request(), needs), kind, cursor), signal),
   );
+  const counts = useThingCounts(status.environment).counts;
   const admin = useIsAdmin();
   const header = list.header;
   const silent = header ? header.known - header.online : 0;
+  const fine = needs ? fineOf(everyOne(counts, kind, params), list) : null;
 
-  // The menu lists hosts and containers apart (ADR 0058); each list has its own entry.
-  useAssistantPage(kind === "container" ? containersAssistant : hostsAssistant, header, null);
+  // The menu lists hosts and containers apart (ADR 0058); each list has its own entry. In Simple the header counts
+  // what needs you; the fine ones, online, are added back, so the reading knows every one.
+  useAssistantPage(
+    kind === "container" ? containersAssistant : hostsAssistant,
+    !needs
+      ? header
+      : header && fine !== null
+        ? { ...header, known: header.known + fine, online: header.online + fine }
+        : null,
+    null,
+  );
   const [now] = [Date.parse(time?.window().to ?? new Date(0).toISOString())];
 
   return (
     <ResourceScreen
-      openOnlyItem
+      // In Simple one item is one that needs you, not the only host.
+      openOnlyItem={!needs}
+      fine={fine}
       title={kind ? kindWords[kind].title : "Hosts & containers"}
       actions={
         // Agents watch hosts and their containers; Admins set them up on Settings → Agents (VEY-83).
@@ -205,63 +244,76 @@ export function HostsScreen({ kind }: HostsScreenProps = {}) {
           : null
       }
       figures={
-        header
-          ? [
-              {
-                label: "Hosts online",
-                value: (
-                  <>
-                    {header.online} <small>/ {header.known}</small>
-                  </>
+        // Simple lists what needs you, so its figures over the list would leave the rest out: it says how many need
+        // you and how many more are fine instead (VEY-242).
+        needs
+          ? header
+            ? [
+                needYouFigure(
+                  list.total,
+                  fine,
+                  "Hosts and containers with an open critical alert or warning, or that reported nothing for 5 minutes. Advanced lists every one with its CPU, memory, and disks.",
                 ),
-                detail: silent > 0 ? `${silent} silent` : "all reporting",
-                tone: silent > 0 ? "warn" : undefined,
-                help: "Hosts and containers that reported in the last 5 minutes, of every one Veyra has seen while its metrics are kept.",
-                to: silent > 0 ? "/hosts?state=silent" : undefined,
-              },
-              {
-                advanced: true,
-                label: "Containers",
-                value: header.containers,
-                detail: "among them",
-                help: "Containers, as their runtime reports them through the agent's Docker receiver.",
-                to: "/containers",
-              },
-              {
-                label: "CPU, average",
-                value: formatRatio(header.cpuAverage),
-                detail: header.cpuBusiest
-                  ? `busiest ${header.cpuBusiest.name} ${formatRatio(header.cpuBusiest.ratio)}`
-                  : "no CPU reported",
-                help: "The average CPU use across the hosts and containers in the time range, and the busiest one.",
-                to: header.cpuBusiest ? hostPath(header.cpuBusiest.name) : undefined,
-              },
-              {
-                advanced: true,
-                label: "Memory, average",
-                value: formatRatio(header.memoryAverage),
-                detail: header.memoryFullest
-                  ? `fullest ${header.memoryFullest.name} ${formatRatio(header.memoryFullest.ratio)}`
-                  : "no memory reported",
-                help: "The average memory use across the hosts and containers, and the fullest one.",
-                to: header.memoryFullest ? hostPath(header.memoryFullest.name) : undefined,
-              },
-              {
-                label: "Disks filling",
-                value: header.disksFilling,
-                detail: header.disksFillingFirst
-                  ? `${header.disksFillingFirst.host} ${header.disksFillingFirst.mount} full in ~${header.disksFillingFirst.hoursLeft} h`
-                  : "none fills within 30 days",
-                tone: header.disksFilling > 0 ? "bad" : undefined,
-                help: "Disks whose growth fills them within 30 days, worked out from their last hours; the first to fill is named. Open it for what it means and how to fix it.",
-                to: header.disksFillingFirst ? fillingRule(header.disksFillingFirst) : undefined,
-              },
-            ]
-          : []
+              ]
+            : []
+          : header
+            ? [
+                {
+                  label: "Hosts online",
+                  value: (
+                    <>
+                      {header.online} <small>/ {header.known}</small>
+                    </>
+                  ),
+                  detail: silent > 0 ? `${silent} silent` : "all reporting",
+                  tone: silent > 0 ? "warn" : undefined,
+                  help: "Hosts and containers that reported in the last 5 minutes, of every one Veyra has seen while its metrics are kept.",
+                  to: silent > 0 ? "/hosts?state=silent" : undefined,
+                },
+                {
+                  advanced: true,
+                  label: "Containers",
+                  value: header.containers,
+                  detail: "among them",
+                  help: "Containers, as their runtime reports them through the agent's Docker receiver.",
+                  to: "/containers",
+                },
+                {
+                  label: "CPU, average",
+                  value: formatRatio(header.cpuAverage),
+                  detail: header.cpuBusiest
+                    ? `busiest ${header.cpuBusiest.name} ${formatRatio(header.cpuBusiest.ratio)}`
+                    : "no CPU reported",
+                  help: "The average CPU use across the hosts and containers in the time range, and the busiest one.",
+                  to: header.cpuBusiest ? hostPath(header.cpuBusiest.name) : undefined,
+                },
+                {
+                  advanced: true,
+                  label: "Memory, average",
+                  value: formatRatio(header.memoryAverage),
+                  detail: header.memoryFullest
+                    ? `fullest ${header.memoryFullest.name} ${formatRatio(header.memoryFullest.ratio)}`
+                    : "no memory reported",
+                  help: "The average memory use across the hosts and containers, and the fullest one.",
+                  to: header.memoryFullest ? hostPath(header.memoryFullest.name) : undefined,
+                },
+                {
+                  label: "Disks filling",
+                  value: header.disksFilling,
+                  detail: header.disksFillingFirst
+                    ? `${header.disksFillingFirst.host} ${header.disksFillingFirst.mount} full in ~${header.disksFillingFirst.hoursLeft} h`
+                    : "none fills within 30 days",
+                  tone: header.disksFilling > 0 ? "bad" : undefined,
+                  help: "Disks whose growth fills them within 30 days, worked out from their last hours; the first to fill is named. Open it for what it means and how to fix it.",
+                  to: header.disksFillingFirst ? fillingRule(header.disksFillingFirst) : undefined,
+                },
+              ]
+            : []
       }
-      filters={kind ? filters.filter((filter) => filter.name !== "kind") : filters}
+      // Simple lists what needs you, worst first, so it has nothing to choose but the search.
+      filters={needs ? [] : kind ? filters.filter((filter) => filter.name !== "kind") : filters}
       find="Find a host or container"
-      listName="Hosts & containers"
+      listName={needs ? `${kind ? kindWords[kind].title : "Hosts & containers"} that need you` : "Hosts & containers"}
       listHelp="Every host and container, worst first: critical, warning, silent ones, then the rest. Open one for its charts and disks."
       columns={columnsAt(now)}
       items={list.items}

@@ -36,6 +36,24 @@ describe("CityMap", () => {
     ).toBeVisible();
   });
 
+  it("CityMap_SilentBuilding_IsDarkAndSaysItStoppedReporting", () => {
+    // A building whose block stopped reporting is drawn dark, its windows out (VEY-249).
+    const city: City = {
+      ...shopCity,
+      model: {
+        ...shopCity.model,
+        nodes: shopCity.model.nodes.map((node) =>
+          node.name === "orders-api" ? { ...node, silentSince: "2026-12-15T10:40:00Z" } : node,
+        ),
+      },
+    };
+
+    renderCity({}, city);
+
+    const building = screen.getByRole("button", { name: /^orders-api, Service, dark: it stopped reporting/ });
+    expect(building).toHaveClass("silent");
+  });
+
   it("CityMap_Building_ClickedOrPressed_OpensItsDrawer", async () => {
     const { onSelect } = renderCity();
 

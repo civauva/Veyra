@@ -83,6 +83,15 @@ describe("ConsoleSettings", () => {
     expect(within(logs).getByText("Default 14 days, from VEYRA_LOG_RETENTION_DAYS")).toBeVisible();
   });
 
+  it("ConsoleSettings_View_SaysTheViewOnItsRootSoAdvancedPartsHideInSimple", async () => {
+    localStorage.setItem("veyra.view", "simple");
+    renderAt("/settings");
+
+    await screen.findByRole("navigation", { name: "Settings sections" });
+
+    expect(screen.getByRole("main")).toHaveAttribute("data-view", "simple");
+  });
+
   it("ConsoleSettings_Edit_ShowsTheSaveBarThatDiscardsOrReviewsAndSaves", async () => {
     const user = userEvent.setup();
     renderAt("/settings");

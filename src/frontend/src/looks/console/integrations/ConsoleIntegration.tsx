@@ -33,9 +33,10 @@ import { ScreenBar } from "../../../ui/ScreenBar";
 import { BlockArt } from "../../../ui/BlockArt";
 import { lineOver } from "../database/sqlParts";
 import { ConsoleIcon, type ConsoleIconName } from "../ConsoleIcon";
-import { integrationAssistant } from "./ConsoleIntegration.assistant";
+import { integrationAssistant, readIntegration } from "./ConsoleIntegration.assistant";
 import { BigState, ModuleRows, PlanValuesSwitch, ScriptBlock } from "./integrationParts";
 import { BusyBox } from "../../../ui/BusyBox";
+import { useViewMode } from "../../../ui/ViewToggle";
 import "./consoleIntegrations.css";
 
 /** The package page's tabs. */
@@ -86,6 +87,10 @@ const moduleAreas: Record<string, string> = {
  * collected, the checks with the time SQL Server spends on each, the server's key health, the package's facts, Update,
  * Roll back, Remove, and the next steps; then Configuration, Permissions, and History. Only Admins change anything
  * here; anyone else whose teams open Integrations reads it all (ADR 0047).
+ *
+ * Simple (VEY-242) is short: the name and its state in one sentence, what is broken with how to fix it, the validation
+ * with Validate now, and one chart, the server's CPU, which also says whether data arrives. The modules, the tabs, the
+ * installation, the Collector, the checks, the package, its actions, and the other charts are Advanced.
  */
 export function ConsoleIntegration() {
   const { id = "" } = useParams();
@@ -136,6 +141,8 @@ function PackagePage({ view, details, trail }: PackagePageProps) {
   const pack = details.package;
   const tab: TabId = tabs.find((one) => one.id === params.get("tab"))?.id ?? "overview";
   const state = serverStateWords(integration.state);
+  const [mode] = useViewMode();
+  const reading = readIntegration(details);
   const enabled = details.modules.filter((module) => module.enabled);
 
   function go(next: TabId) {
@@ -162,8 +169,8 @@ function PackagePage({ view, details, trail }: PackagePageProps) {
   }
 
   return (
-    <main className="cn-screen ig">
-      <ScreenBar trail={trail} />
+    <main className="cn-screen ig" data-view={mode}>
+      <ScreenBar trail={trail} view />
       <div className="cn-head" data-assistant-part="state">
         <BlockArt kind="integration" tone={collector.healthy ? "ok" : "bad"} size="medium" />
         <div className="ig-head-text">
@@ -174,7 +181,10 @@ function PackagePage({ view, details, trail }: PackagePageProps) {
           <p>
             {integration.name} · read by {readerWords(collector.agentName)} · {integration.environment}
           </p>
-          <ul className="ig-chips" aria-label="Modules on">
+          <p className="ig-state-line">
+            <b>{reading.verdict.headline}</b> {reading.verdict.text}
+          </p>
+          <ul className="ig-chips advanced-only" aria-label="Modules on">
             {enabled.map((module) => (
               <li key={module.id}>{module.name.replace(/ and blocking$/, "")}</li>
             ))}
@@ -186,7 +196,7 @@ function PackagePage({ view, details, trail }: PackagePageProps) {
             {integration.state === "Receiving" ? `Installed · ${pack.version} active` : state.label}
           </span>
           {mayChange && (
-            <button type="button" className="cn-button" onClick={() => go("configuration")}>
+            <button type="button" className="cn-button advanced-only" onClick={() => go("configuration")}>
               <ConsoleIcon name="settings" size={14} />
               Edit
             </button>
@@ -194,7 +204,8 @@ function PackagePage({ view, details, trail }: PackagePageProps) {
         </div>
       </div>
 
-      <nav className="cn-tabs sq-tabs" aria-label="Integration" data-assistant-part="tabs">
+      {/* The tabs are the configuration, the grants, and the history: Advanced (VEY-242). */}
+      <nav className="cn-tabs sq-tabs advanced-only" aria-label="Integration" data-assistant-part="tabs">
         {tabs.map((one) => (
           <button
             key={one.id}
@@ -253,8 +264,10 @@ function Overview({ view, details, onRemove }: TabProps & { onRemove(): void }) 
 
   return (
     <>
+      <NeedsYou details={details} probe={probe} />
+
       <div className="ig-row-three" data-assistant-part="status">
-        <section className="cn-card" aria-labelledby="ig-installation">
+        <section className="cn-card advanced-only" aria-labelledby="ig-installation">
           <header>
             <ConsoleIcon name="check" size={15} />
             <h2 id="ig-installation">Installation</h2>
@@ -272,7 +285,7 @@ function Overview({ view, details, onRemove }: TabProps & { onRemove(): void }) 
             <span className="cn-pill off mono">{pack.version}</span>
           </div>
         </section>
-        <section className="cn-card" aria-labelledby="ig-collector">
+        <section className="cn-card advanced-only" aria-labelledby="ig-collector">
           <header>
             <ConsoleIcon name="metrics" size={15} />
             <h2 id="ig-collector">Collector service</h2>
@@ -339,7 +352,7 @@ function Overview({ view, details, onRemove }: TabProps & { onRemove(): void }) 
         </section>
       </div>
 
-      <div className="ig-row-main">
+      <div className="ig-row-main advanced-only">
         <section className="cn-card" aria-labelledby="ig-collected" data-assistant-part="collected">
           <header>
             <ConsoleIcon name="metrics" size={15} />
@@ -409,7 +422,7 @@ function Overview({ view, details, onRemove }: TabProps & { onRemove(): void }) 
 
       <Health name={integration.name} />
 
-      <div className="ig-row-three" data-assistant-part="setup">
+      <div className="ig-row-three advanced-only" data-assistant-part="setup">
         <section className="cn-card" aria-labelledby="ig-package">
           <header>
             <ConsoleIcon name="help" size={15} />
@@ -514,6 +527,133 @@ function Overview({ view, details, onRemove }: TabProps & { onRemove(): void }) 
   );
 }
 
+/** One thing that keeps the server from being read well, with how to fix it. */
+interface Problem {
+  /** A key for the list. */
+  id: string;
+  /** What is wrong, in a few words. */
+  title: string;
+  /** What to do about it. */
+  fix: string;
+  /** Where the fix is, when it is a page away. */
+  link?: { to: string; label: string };
+}
+
+/**
+ * What keeps the server from being read well, the worst first: a stopped Collector, a configuration the agent refused,
+ * a failed test of the login, failing checks, and permissions the login lacks. A newer template is not a problem.
+ *
+ * @param details - The integration.
+ * @param probe - The newest test of the login, run here or stored.
+ * @returns The problems, none when all is well.
+ */
+function problemsOf(details: IntegrationDetails, probe: Probe | null): Problem[] {
+  const { collector } = details;
+  const pack = details.package;
+  const failing = details.checks.filter((check) => !check.ok);
+  const problems: Problem[] = [];
+
+  if (!collector.healthy) {
+    problems.push({
+      id: "collector",
+      title: "The Collector is not running",
+      fix: `Nothing is read until it runs again. Start the service or container of ${collector.agentName}.`,
+      link: { to: "/settings?section=Agents", label: "Open the agents" },
+    });
+  }
+
+  if (collector.configState === "failed") {
+    problems.push({
+      id: "config",
+      title: "The agent refused the configuration",
+      fix: collector.configError ?? "Validate now tests it again and says why.",
+    });
+  }
+
+  if (probe?.state === "failed" && probe.error) {
+    const words = probeFailureWords(probe.error.reason);
+
+    problems.push({ id: "probe", title: words.title, fix: words.fix });
+  }
+
+  if (failing.length > 0) {
+    const names = failing.map((check) => check.name).join(", ");
+
+    problems.push({
+      id: "checks",
+      title: `${failing.length === 1 ? "One check fails" : `${failing.length} checks fail`}: ${names}`,
+      fix: "Veyra reads nothing there. The login most often lacks a permission; Validate now tests it again.",
+    });
+  }
+
+  if (pack.loginLacks.length > 0) {
+    problems.push({
+      id: "permissions",
+      title: `${pack.login} lacks ${pack.loginLacks.join(", ")}`,
+      fix: "Run the grants script as an administrator of the server; it changes nothing the login already has.",
+      link: { to: "?tab=permissions", label: "Open the grants script" },
+    });
+  }
+
+  return problems;
+}
+
+/** Props for {@link NeedsYou}. */
+interface NeedsYouProps {
+  /** The integration. */
+  details: IntegrationDetails;
+  /** The newest test of the login, run here or stored, or null when none ran. */
+  probe: Probe | null;
+}
+
+/**
+ * What needs you on the package page (VEY-242): each problem with how to fix it, in Simple and Advanced alike. Nothing
+ * is drawn while the server is read as it should be.
+ *
+ * @param props - The integration and its newest test of the login.
+ * @returns The card, or nothing.
+ */
+function NeedsYou({ details, probe }: NeedsYouProps) {
+  const problems = problemsOf(details, probe);
+
+  if (problems.length === 0) {
+    return null;
+  }
+
+  return (
+    <section className="cn-card ig-needs" aria-labelledby="ig-needs-title" data-assistant-part="needs">
+      <header>
+        <ConsoleIcon name="alerts" size={15} />
+        <h2 id="ig-needs-title">
+          {problems.length} {problems.length === 1 ? "needs" : "need"} you
+        </h2>
+        <HelpTip label="what needs you">
+          What keeps Veyra from reading the server well, the worst first, each with how to fix it. A line goes once its
+          cause is fixed; Validate now tests the login again at once.
+        </HelpTip>
+      </header>
+      <ul className="ig-needs-list">
+        {problems.map((problem) => (
+          <li key={problem.id}>
+            <b>{problem.title}</b>
+            <span>
+              {problem.fix}
+              {problem.link && (
+                <>
+                  {" "}
+                  <Link className="ig-link" to={problem.link.to}>
+                    {problem.link.label} →
+                  </Link>
+                </>
+              )}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /**
  * The server's page in Veyra.
  *
@@ -569,7 +709,7 @@ function Health({ name }: { name: string }) {
               moment={moment}
             />
           </div>
-          <div>
+          <div className="advanced-only">
             <TimeChart
               title="Waits"
               format={(value) => `${Math.round(value).toLocaleString("en")} ms/s`}
@@ -583,7 +723,7 @@ function Health({ name }: { name: string }) {
               moment={moment}
             />
           </div>
-          <div>
+          <div className="advanced-only">
             <TimeChart
               title="Size"
               format={(value) => formatBytes(value)}

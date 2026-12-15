@@ -66,6 +66,34 @@ public class AlertRuleRunTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task RunAsync_OneRuleFails_TheOtherRulesStillRunAndTheRunFails()
+    {
+        await using var database = await AlertingDatabase.CreateAsync(postgres);
+        _rates.Fails = true;
+        _health.Disks = [new DiskHealth("web-01", "production", "/", 96, 100, 0.96, null)];
+        var jobs = new FakeJobOutcomes();
+        jobs.Traced("CustomerSync", "Nightly sync", [JobRunStatus.Failed]);
+
+        var failure = await Assert.ThrowsAsync<AlertRulesFailedException>(
+            () => Run(database, jobs: jobs).RunAsync(CancellationToken.None));
+
+        var open = await new AlertStore(database).ListAsync(_noon, CancellationToken.None);
+        Assert.Equal([AlertRules.DiskSpace, AlertRules.JobFailed], open.Select(alert => alert.Rule).Order());
+        Assert.Equal(["error-rate"], failure.Rules);
+    }
+
+    [Fact]
+    public async Task RunAsync_Cancelled_StopsWithoutRunningTheOtherRules()
+    {
+        await using var database = await AlertingDatabase.CreateAsync(postgres);
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => Run(database).RunAsync(cancelled.Token));
+    }
+
+    [Fact]
     public async Task RunAsync_TracedJobFailed_OpensTheJobRulesAlert()
     {
         await using var database = await AlertingDatabase.CreateAsync(postgres);

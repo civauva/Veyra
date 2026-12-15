@@ -95,7 +95,7 @@ export const checkAssistant: AssistantEntry<CheckPage> = {
       id: "figures",
       icon: "figures",
       title: "Figures",
-      says: "State, uptime, response, and the certificate or the last run. In Advanced, uptime opens the outages and the last run the runs.",
+      says: "State, uptime, response, and the certificate when it has one. Advanced shows the last run otherwise; there uptime opens the outages and the last run the runs.",
     },
     {
       id: "response",

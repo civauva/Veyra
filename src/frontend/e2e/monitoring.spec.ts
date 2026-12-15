@@ -14,6 +14,12 @@ test.describe("Database monitoring and agents", () => {
     await page.goto("/settings?section=Databases");
 
     await expect(page.getByRole("heading", { name: "Database monitoring" })).toBeVisible();
+    // Simple says how many need you; Show them opens the list, which is Advanced (VEY-242).
+    await expect(page.locator(".monitor-summary")).toHaveText("4 database servers · 2 need you · Show them");
+    await expect(page.getByRole("article", { name: "sql-report-02" })).toBeHidden();
+    expect(await scrollsSideways(page)).toBe(false);
+    await page.getByRole("button", { name: "Show them" }).click();
+
     const refused = page.getByRole("article", { name: "sql-report-02" });
     await expect(refused).toContainText("Login failed");
     await expect(refused).toContainText("SQL Server refused the login veyra_monitor");

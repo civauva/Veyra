@@ -36,7 +36,7 @@ export const metricsAssistant: AssistantEntry<null> = {
       id: "tables",
       icon: "table",
       title: "Hosts, services, databases, containers",
-      says: "A table per kind, with how each is doing now. A row opens its page and its charts.",
+      says: "A table per kind, with how each is doing now. Simple lists only the hosts and services that need you, critical, warning, or silent, and says how many more are fine; Show them all switches to Advanced, which lists every one. A row opens its page and its charts.",
     },
     {
       id: "names",

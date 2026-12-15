@@ -68,8 +68,21 @@ internal static class OtlpValues
         AnyValue.ValueOneofCase.DoubleValue => value.DoubleValue,
         AnyValue.ValueOneofCase.BytesValue => value.BytesValue.ToBase64(),
         AnyValue.ValueOneofCase.ArrayValue => value.ArrayValue.Values.Select(ToJson).ToList(),
-        AnyValue.ValueOneofCase.KvlistValue =>
-            value.KvlistValue.Values.ToDictionary(pair => pair.Key, pair => ToJson(pair.Value)),
+        AnyValue.ValueOneofCase.KvlistValue => ToJson(value.KvlistValue),
         _ => null,
     };
+
+    // A map with the same key twice is invalid OTLP, but one bad value must not fail the whole request: the last one
+    // wins, as it does for attributes (VEY-247).
+    private static Dictionary<string, object?> ToJson(KeyValueList list)
+    {
+        var result = new Dictionary<string, object?>(StringComparer.Ordinal);
+
+        foreach (var pair in list.Values)
+        {
+            result[pair.Key] = ToJson(pair.Value);
+        }
+
+        return result;
+    }
 }

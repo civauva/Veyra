@@ -332,6 +332,13 @@ internal static class TopologyLayout
                 && node.Name.Equals(alert.Subject.Name, StringComparison.OrdinalIgnoreCase)
                 && (alert.Environment is null || node.Environment is null || node.Environment == alert.Environment));
             match?.Alert(alert.Severity);
+
+            // A block that stopped reporting is drawn silent since its last figures (VEY-249): the alert measures the
+            // minutes it has been silent as of its last evaluation. The rule's name is Alerting's not-reporting.
+            if (match is not null && alert.Rule == "not-reporting")
+            {
+                match.SilentSince = alert.UpdatedAt.AddMinutes(-alert.Value);
+            }
         }
 
         // An agent reading a database neither breaks when it fails nor may be its cause.
@@ -1069,6 +1076,9 @@ internal static class TopologyLayout
             _standsFor.AddRange(other._standsFor);
         }
 
+        // Since when it has sent nothing, while its not-reporting alert is open (VEY-249).
+        public DateTimeOffset? SilentSince { get; set; }
+
         public void Alert(AlertSeverity severity)
         {
             _alerts++;
@@ -1100,7 +1110,8 @@ internal static class TopologyLayout
             IsDeclared,
             Check?.ToString().ToLowerInvariant(),
             _standsFor.Count == 0 ? null : _standsFor,
-            setting?.Size);
+            setting?.Size,
+            SilentSince: SilentSince);
     }
 
     // An edge as it is gathered from the calls of one caller to one target.

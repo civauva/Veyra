@@ -38,6 +38,9 @@ public sealed class AccessOptionsRules : OptionsRules<AccessOptions>
         yield return (options.LockoutDuration >= TimeSpan.Zero, "Veyra:Access:LockoutDuration must not be negative.");
         yield return (options.MinimumPasswordLength >= 12, "Veyra:Access:MinimumPasswordLength must be at least 12.");
         yield return (options.SessionIdleTimeout > TimeSpan.Zero, "Veyra:Access:SessionIdleTimeout must be positive.");
+        yield return (
+            options.SessionLifetime >= options.SessionIdleTimeout,
+            "Veyra:Access:SessionLifetime must be at least as long as Veyra:Access:SessionIdleTimeout.");
         yield return (options.KeyCacheDuration >= TimeSpan.Zero, "Veyra:Access:KeyCacheDuration must not be negative.");
         yield return (options.SetupTokenLifetime > TimeSpan.Zero, "Veyra:Access:SetupTokenLifetime must be positive.");
         yield return (

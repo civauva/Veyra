@@ -8,6 +8,7 @@ import { api, ApiError } from "../../../api/client";
 import type { Role, Session } from "../../../api/types";
 import { checkoutContext, checkoutDetails, checkoutSummary, incidentMessage } from "../../../incidents/testIncidents";
 import { SignedIn } from "../../../test/signedIn";
+import { inSimple } from "../../../test/simpleView";
 import { setDisplayZone } from "../../../time/zone";
 import { usePageParams } from "../../../ui/embedded";
 import { ConsoleIncident } from "./ConsoleIncident";
@@ -195,6 +196,30 @@ describe("ConsoleIncident", () => {
 
     expect(await screen.findByText(/Your teams do not let you see sql-01/)).toBeVisible();
     expect(screen.queryByRole("link", { name: "sql-01's page ›" })).toBeNull();
+  });
+
+  it("shows in Simple how to fix the likely cause, and leaves Timeline and the investigation to Advanced", async () => {
+    const { container } = renderAt("/incidents/inc-51");
+
+    const fix = await screen.findByRole("region", { name: "How to fix it" });
+
+    expect(fix.closest(".advanced-only")).toBeNull();
+    expect(within(fix).getByText(/Sessions on .*sql-01.* wait for locks/)).toBeVisible();
+    expect(within(fix).getAllByRole("listitem").length).toBeGreaterThan(0);
+    expect(within(fix).getByRole("link", { name: /Everything about this alert/ })).toHaveAttribute(
+      "href",
+      "/alerts/alert-sql-01#fix",
+    );
+
+    const strip = screen.getByRole("navigation", { name: "In the incident" });
+
+    expect(within(strip).getByRole("link", { name: "Timeline" }).closest("li")).toHaveClass("advanced-only");
+    expect(screen.getByRole("region", { name: "Investigation context" }).closest(".advanced-only")).not.toBeNull();
+
+    const shown = inSimple(container);
+
+    expect(shown.figures.length).toBeLessThanOrEqual(4);
+    expect(shown.charts.length).toBeLessThanOrEqual(1);
   });
 
   it("tells the short story on Timeline", async () => {

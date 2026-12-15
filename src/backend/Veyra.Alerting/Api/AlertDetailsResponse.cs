@@ -65,6 +65,10 @@ namespace Veyra.Alerting.Api;
 /// For an alert on a log query, its rule and the lines it matched around the alert (ADR 0060); otherwise
 /// <see langword="null"/>.
 /// </param>
+/// <param name="Silence">
+/// For a server or host that stopped reporting, why, as the Veyra agent tells it (VEY-249); otherwise
+/// <see langword="null"/>.
+/// </param>
 public sealed record AlertDetailsResponse(
     Guid Id,
     string Rule,
@@ -98,7 +102,8 @@ public sealed record AlertDetailsResponse(
     string? IncidentKey = null,
     MemoryDetailsResponse? Memory = null,
     string? JobId = null,
-    LogRuleDetailsResponse? LogRule = null)
+    LogRuleDetailsResponse? LogRule = null,
+    SilenceDetailsResponse? Silence = null)
 {
     /// <summary>
     /// The details as a person may see them (ADR 0047): the top errors are log message bodies, and SQL Server's error

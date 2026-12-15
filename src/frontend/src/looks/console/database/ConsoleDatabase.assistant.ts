@@ -204,13 +204,24 @@ export const sqlServerAssistant: ReadingEntry<SqlServerPage> = {
       title: "Its state, and what needs you",
       says:
         "The pill says how the server is; the line under its name says what needs you, if anything. A display name " +
-        "an Admin gave it heads the page, with its name in telemetry under it; Admins edit both from Edit (key E).",
+        "an Admin gave it heads the page, with its name in telemetry under it; Admins edit both from Edit (key E). " +
+        "When the server stops reporting, a band under it says since when, and leads to why.",
     },
     {
       id: "areas",
       icon: "list",
       title: "Its areas",
-      says: "Each area of the server, lit by its own alerts. Open one to see its details.",
+      says:
+        "Each area of the server, lit by its own alerts. Open one to see its details. Jobs, Events, and Server are " +
+        "in Advanced.",
+    },
+    {
+      id: "needs",
+      icon: "alert",
+      title: "What needs you",
+      says:
+        "The server's open alerts, the worst first, each leading to what it means and how to fix it. Nothing is " +
+        "drawn when none is open.",
     },
     {
       id: "figures",
@@ -222,7 +233,7 @@ export const sqlServerAssistant: ReadingEntry<SqlServerPage> = {
       id: "performance",
       icon: "chart",
       title: "Performance over the range",
-      says: "CPU, memory, and waits in short, then in one chart: CPU and memory in percent, waits on their own scale at the right. The alerts and server events of the range are dots in one lane above the chart, bigger for more and red when one is critical. Click an hour or a dot to see how that hour went; drag across the chart, press + and −, or use Ctrl with the wheel to zoom, kept in the address. The panel opens the window's sessions, statements, waits, blocking, and events.",
+      says: "CPU, memory, and waits in one chart, said in short above it in Advanced: CPU and memory in percent, waits on their own scale at the right. The alerts and server events of the range are dots in one lane above the chart, bigger for more and red when one is critical. Click an hour or a dot to see how that hour went; drag across the chart, press + and −, or use Ctrl with the wheel to zoom, kept in the address. The panel opens the window's sessions, statements, waits, blocking, and events.",
     },
   ],
   figures: [
@@ -249,8 +260,15 @@ export const sqlServerAssistant: ReadingEntry<SqlServerPage> = {
       .filter((figure): figure is FigureReading => figure !== undefined);
     const worstFigure = shownTones.find((figure) => figure.tone === "bad") ?? shownTones.find((f) => f.tone === "warn");
 
-    const verdict =
-      critical > 0 && worst
+    // A server that stopped reporting comes first: every figure on the page is as old as its last read (VEY-249).
+    const silent = open.find((alert) => alert.rule === "not-reporting");
+    const verdict = silent
+      ? {
+          headline: "Not reporting.",
+          text: `${titleOf(silent)}: the figures here are the last that arrived. Its alert says why, and how to fix it.`,
+          tone: "bad" as const,
+        }
+      : critical > 0 && worst
         ? { headline: "Needs you now.", text: `${titleOf(worst)}.`, tone: "bad" as const }
         : warnings > 0 && worst
           ? {
@@ -274,12 +292,16 @@ export const sqlServerAssistant: ReadingEntry<SqlServerPage> = {
 
     return {
       verdict,
-      start: open.length > 0 ? "state" : undefined,
+      start: open.length > 0 ? "needs" : undefined,
       parts: {
         state:
           open.length === 0
             ? `${server} has no open alert, so the pill says OK and the line has nothing to ask of you.`
             : `${open.length === 1 ? "One open alert" : `${open.length} open alerts`}: ${titleOf(open[0] as AlertListItem)}. The line under the name leads to it.`,
+        needs:
+          open.length === 0
+            ? "Nothing needs you, so the list is not drawn."
+            : `${open.length === 1 ? "One alert needs" : `${open.length} alerts need`} you, the worst first: ${titleOf(open[0] as AlertListItem)}. Each opens what it means and how to fix it.`,
         figures:
           shownTones.length === 0
             ? "The figures arrive with the agent's next read, every minute."
@@ -294,6 +316,18 @@ export const sqlServerAssistant: ReadingEntry<SqlServerPage> = {
       {
         term: "Blocked session",
         meaning: "A session waiting for a lock another session holds. A short wait is normal; a long one stalls users.",
+      },
+      {
+        term: "Not reporting",
+        meaning:
+          "No figures arrived for 5 minutes. The server, the way to it, or the agent that reads it stopped; its alert " +
+          "says which, and its other alerts stay open until it reports again.",
+      },
+      {
+        term: "Error watch",
+        meaning:
+          "A small session the login script adds, veyra_errors, that keeps errors 825 and 833 about failing disks for " +
+          "the agent to read. Coverage in Advanced says whether it is set up.",
       },
       {
         term: "Full backup",

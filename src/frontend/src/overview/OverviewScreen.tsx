@@ -38,12 +38,12 @@ export { availabilityWords } from "./OverviewTiles";
 
 /**
  * The Overview (VEY-69, reference screenshot 5; ADR 0023): the whole environment on one screen, as a board of tiles
- * (ADR 0046). The Simple view shows Veyra's own short board: the figures, what needs attention, the request activity,
- * and the three lists. The Advanced view shows the person's own board, the default an Admin set, or Veyra's, and
- * Customize arranges all of it: which tiles, their sizes from those each is made for, and their order. It is one
- * page: the dependency map and the data flow are tiles too, and expand over it in place. The server works out every
- * figure, order, and filter; the screen lays them out. Tiles with nothing in the range are hidden unless the person
- * shows them all (ADR 0054); Customize shows every tile, so each can be arranged.
+ * (ADR 0046). The Simple view shows Veyra's own board of one list: every thing that needs you, of any kind, and how
+ * many more are fine (ADR 0082). The Advanced view shows the person's own board, the default an Admin set, or
+ * Veyra's, and Customize arranges all of it: which tiles, their sizes from those each is made for, and their order.
+ * It is one page: the dependency map and the data flow are tiles too, and expand over it in place. The server works
+ * out every figure, order, and filter; the screen lays them out. Tiles with nothing in the range are hidden unless
+ * the person shows them all (ADR 0054); Customize shows every tile, so each can be arranged.
  */
 export function OverviewScreen() {
   const { status } = useShell();

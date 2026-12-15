@@ -59,7 +59,9 @@ public sealed class CodeController : ControllerBase
         CancellationToken cancellationToken)
     {
         // A service the person does not see, in any environment they see, is not found (ADR 0047).
-        if (!_access.Current.Scope.SeesBlockAnywhere(AlertBlockKind.Service, service))
+        // A stack frame is a request detail, so its code shows only to someone who sees request details (VEY-245).
+        if (!_access.Current.ShowRequestDetails
+            || !_access.Current.Scope.SeesBlockAnywhere(AlertBlockKind.Service, service))
         {
             return Problem(title: "Not found.", statusCode: StatusCodes.Status404NotFound);
         }

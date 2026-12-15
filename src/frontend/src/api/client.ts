@@ -1,4 +1,10 @@
 import type {
+  AgentActivityTotals,
+  AgentCall,
+  AgentCallPage,
+  AgentKey,
+  AgentKeyCreated,
+  AgentKeyInput,
   AlertLimit,
   AssistantRelated,
   AdviceList,
@@ -1530,14 +1536,14 @@ export const api = {
 
   /**
    * The Overview: the whole environment in one answer, every figure worked out on the server (ADR 0023), with as many
-   * databases, pipelines, services, and hosts as fit in their tiles (VEY-81, VEY-173); the server's own numbers when
-   * left out. A board names its tiles, and only their parts are read (ADR 0046).
+   * databases, pipelines, services, hosts, and things that need you as fit in their tiles (VEY-81, VEY-173, ADR 0082);
+   * the server's own numbers when left out. A board names its tiles, and only their parts are read (ADR 0046).
    */
   overview: (
     window: { from: string; to: string },
     environment: string | null,
     signal?: AbortSignal,
-    rows?: { databases: number; pipelines: number; services: number; hosts: number },
+    rows?: { databases: number; pipelines: number; services: number; hosts: number; things: number },
     tiles?: OverviewTileId[],
   ) => {
     const params = new URLSearchParams(window);
@@ -1551,6 +1557,7 @@ export const api = {
       params.set("pipelines", String(rows.pipelines));
       params.set("services", String(rows.services));
       params.set("hosts", String(rows.hosts));
+      params.set("things", String(rows.things));
     }
 
     if (tiles) {
@@ -1959,6 +1966,29 @@ export const api = {
   allowLogProperty: (name: string) =>
     request<undefined>(`/api/v1/log-properties/forbidden?name=${encodeURIComponent(name)}`, { method: "DELETE" }),
 
+  /** Every AI agent key, newest first, without secrets (ADR 0084); Admins only. */
+  agentKeys: (signal?: AbortSignal) => request<AgentKey[]>("/api/v1/agent-keys", { signal }),
+
+  /** Makes an AI agent key; the answer holds its secret, shown once. */
+  createAgentKey: (input: AgentKeyInput) =>
+    request<AgentKeyCreated>("/api/v1/agent-keys", { method: "POST", body: input }),
+
+  /** Revokes an AI agent key; it stops at once. */
+  revokeAgentKey: (id: string) =>
+    request<undefined>(`/api/v1/agent-keys/${encodeURIComponent(id)}`, { method: "DELETE" }),
+
+  /** What AI agents did over a window, added up per key, per tool, and per hour (ADR 0084). */
+  agentActivityTotals: (params: URLSearchParams, signal?: AbortSignal) =>
+    request<AgentActivityTotals>(`/api/v1/agent-activity/totals?${params}`, { signal }),
+
+  /** A page of the calls AI agents made, newest first, without what they answered. */
+  agentCalls: (params: URLSearchParams, signal?: AbortSignal) =>
+    request<AgentCallPage>(`/api/v1/agent-activity/calls?${params}`, { signal }),
+
+  /** One AI agent call with exactly what the agent got, kept 7 days. */
+  agentCall: (id: string, signal?: AbortSignal) =>
+    request<AgentCall>(`/api/v1/agent-activity/calls/${encodeURIComponent(id)}`, { signal }),
+
   /** Every browser app, by service and environment, without keys (ADR 0038); Admins only. */
   browserApps: (signal?: AbortSignal) => request<BrowserApp[]>("/api/v1/browser-apps", { signal }),
 
@@ -2294,11 +2324,11 @@ export interface WaitBlocker {
 
 /** A statement that waited in the pick. */
 export interface WaitedStatement {
-  /** Its query hash, which opens it on the Queries tab. */
+  /** Its query hash, which opens it on the Queries tab; empty for a command SQL Server gives none, as a backup. */
   queryHash: string;
   /** Its database. */
   database: string;
-  /** What it does, in words. */
+  /** What it does, in words; for a command, the command itself. */
   name: string;
   /** Its text, or "hidden for your teams". */
   text: string;
@@ -2324,6 +2354,10 @@ export interface WaitedStatement {
   findings: PlanWarning[];
   /** The tuning advisor's advice. */
   advice: Advice[];
+  /** The command, such as `BACKUP DATABASE`, when SQL Server gives the work no query hash; empty for a statement. */
+  command: string;
+  /** The program that ran it most often, such as SQL Server Agent's job step. */
+  program: string;
 }
 
 /** The statements that waited in a pick of the waits heat map. */

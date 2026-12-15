@@ -117,6 +117,18 @@ export function sqlServerScript(request: SqlServerScriptRequest): string {
     `GRANT CONNECT ANY DATABASE TO ${name};`,
     "GO",
     "",
+    // Errors 825 and 833 warn of failing disks before a page is lost, but SQL Server records them only in its error log
+    // (VEY-249): a small session of Veyra's own keeps them in memory for the agent to read. It runs on, and after a
+    // restart; Veyra changes nothing on the server by itself.
+    "-- The error watch: errors 825 and 833 about the disks, which SQL Server writes only to its error log.",
+    "IF NOT EXISTS (SELECT 1 FROM sys.server_event_sessions WHERE name = N'veyra_errors')",
+    "  CREATE EVENT SESSION [veyra_errors] ON SERVER ADD EVENT sqlserver.error_reported " +
+      "(WHERE ([error_number] = (825) OR [error_number] = (833))) " +
+      "ADD TARGET package0.ring_buffer (SET max_memory = 1024) WITH (STARTUP_STATE = ON);",
+    "IF NOT EXISTS (SELECT 1 FROM sys.dm_xe_sessions WHERE name = N'veyra_errors')",
+    "  ALTER EVENT SESSION [veyra_errors] ON SERVER STATE = START;",
+    "GO",
+    "",
     "USE msdb;",
     `IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = ${where})`,
     `  CREATE USER ${name} FOR LOGIN ${name};`,

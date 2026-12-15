@@ -17,6 +17,7 @@ export interface HostIssuesProps {
 /**
  * The host's errors of the last day from its own logs, newest first, such as Windows Event Log errors read by its
  * agent (VEY-35, ADR 0018). Shows nothing when the host sent none, so a host without them keeps its screen as it was.
+ * They are logs, so only Advanced shows them (VEY-242).
  *
  * @returns The panel, or null.
  */
@@ -43,7 +44,7 @@ export function HostIssues({ host }: HostIssuesProps) {
   const all = filtersToUrl({ ...defaultFilters, range: "24h", minimumSeverity: "Error", services: [host] });
 
   return (
-    <section className="metric-panel wide" aria-labelledby="host-issues">
+    <section className="metric-panel wide advanced-only" aria-labelledby="host-issues">
       <div className="metric-panel-head">
         <PanelName id="host-issues" name="Recent errors">
           The newest errors of the last day in the host&apos;s own logs, such as the Windows Event Log errors its agent

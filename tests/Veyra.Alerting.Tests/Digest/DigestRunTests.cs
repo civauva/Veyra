@@ -28,6 +28,28 @@ public class DigestRunTests(PostgresFixture postgres)
     private readonly FakeTimeProvider _clock = new(_due);
 
     [Fact]
+    public async Task ClaimDueAsync_DigestClaimedTooOftenWithoutEverSettling_FailsItForGood()
+    {
+        await using var database = await AlertingDatabase.CreateAsync(postgres);
+        await AddAsync(database, Channels.Email("Team") with { SendDigest = true });
+        await Run(database).RunAsync(default);
+        var store = new DigestStore(database);
+
+        for (var attempt = 1; attempt < DeliveryStore.MaxAttempts; attempt++)
+        {
+            var at = _due.AddDays(attempt);
+            Assert.Single(await store.ClaimDueAsync(at, 10, at, default));
+        }
+
+        var claimed = await store.ClaimDueAsync(_due.AddDays(30), 10, _due.AddDays(30), default);
+
+        Assert.Empty(claimed);
+        var delivery = Assert.Single(await store.ListDeliveriesAsync(_due.AddMinutes(-5), default));
+        Assert.Equal(DeliveryState.Failed, delivery.State);
+        Assert.Equal(DeliveryStore.TooManyAttempts, delivery.LastError);
+    }
+
+    [Fact]
     public async Task RunAsync_Due_QueuesOneDigestForEachEmailChannelThatWantsIt_EvenFromTwoInstances()
     {
         await using var database = await AlertingDatabase.CreateAsync(postgres);

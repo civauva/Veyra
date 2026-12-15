@@ -134,6 +134,22 @@ describe("the SQL Server's Assistant entry", () => {
     });
   });
 
+  it("starts at what needs you when an alert is open, and says the list is not drawn when none is", () => {
+    const open = read(page({}, [alert("Critical")]));
+
+    expect(open.start).toBe("needs");
+    expect(open.parts.needs).toMatch(/^One alert needs you, the worst first: .+ Each opens what it means/);
+    expect(read(page({})).start).toBeUndefined();
+    expect(read(page({})).parts.needs).toBe("Nothing needs you, so the list is not drawn.");
+    expect(sqlServerAssistant.parts.map((part) => part.id)).toEqual([
+      "state",
+      "areas",
+      "needs",
+      "figures",
+      "performance",
+    ]);
+  });
+
   it("names a figure past its limit when no alert is open yet", () => {
     const reading = read(page({ blocked: 3 }));
 
@@ -145,5 +161,23 @@ describe("the SQL Server's Assistant entry", () => {
     const reading = read(page({ cpu: 0.99 }), new Limits());
 
     expect(reading.figures.cpu).toMatchObject({ tone: "none", says: "SQL Server's share of the machine's CPU." });
+  });
+});
+
+describe("sqlServerAssistant, a server that stopped reporting (VEY-249)", () => {
+  it("read_NotReportingAlert_SaysTheFiguresAreTheLastThatArrived", () => {
+    const silent: AlertListItem = {
+      ...alert("Critical"),
+      rule: "not-reporting",
+      value: 7,
+      block: { ...alert("Critical").block, part: null },
+    };
+
+    const reading = sqlServerAssistant.read(page({}, [alert("Warning"), silent]), limits);
+
+    expect(reading.verdict.headline).toBe("Not reporting.");
+    expect(reading.verdict.text).toContain("SQL Server sql-prod-01 stopped reporting");
+    expect(reading.verdict.text).toContain("the last that arrived");
+    expect(reading.verdict.tone).toBe("bad");
   });
 });

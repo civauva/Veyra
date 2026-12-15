@@ -25,7 +25,8 @@ On **Settings → Browser apps**, an Admin adds the app:
   service of its own next to its API, such as `shop-web` next to `shop-api`.
 - **Sites**: the origins the app runs on, such as `https://shop.example.com`, one per line. A page on any other site
   cannot send with the key from a browser.
-- **Limits**: records a minute per visitor (600 by default) and for the whole app (20,000 by default).
+- **Limits**: records a minute per visitor (600 by default) and for the whole app (20,000 by default). A visitor is
+  one IPv4 address or one IPv6 /64 network; at most 50,000 visitors of one app are counted in a minute.
 
 Veyra shows the **send key**, `vbk_…`, once. It belongs in the app's configuration, built into the page; it can only
 send, only from the app's sites. **New key** replaces it, and the old key stops at once.

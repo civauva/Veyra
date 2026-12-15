@@ -100,6 +100,20 @@ internal sealed class DigestStore(NpgsqlDataSource dataSource)
         DateTimeOffset leaseUntil,
         CancellationToken cancellationToken)
     {
+        // A digest whose send never ends is failed for good after as many claims as a message (VEY-247).
+        await using (var giveUp = dataSource.CreateCommand(
+            """
+            UPDATE alerting.digest_delivery
+            SET state = 2, last_attempt_at = $1, last_error = $3
+            WHERE state = 0 AND next_attempt_at <= $1 AND attempts >= $2
+            """))
+        {
+            giveUp.Parameters.AddWithValue(now);
+            giveUp.Parameters.AddWithValue(DeliveryStore.MaxAttempts);
+            giveUp.Parameters.AddWithValue(DeliveryStore.TooManyAttempts);
+            await giveUp.ExecuteNonQueryAsync(cancellationToken);
+        }
+
         await using var command = dataSource.CreateCommand(
             """
             WITH claimed AS (

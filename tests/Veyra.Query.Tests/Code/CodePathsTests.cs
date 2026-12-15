@@ -55,4 +55,28 @@ public class CodePathsTests
 
         Assert.False(string.IsNullOrWhiteSpace(error.Message));
     }
+
+    [Theory]
+    [InlineData("appsettings.Production.json")]
+    [InlineData("deploy/.env")]
+    [InlineData(".env.sample")]
+    [InlineData("config/secrets.yaml")]
+    [InlineData("id_rsa")]
+    [InlineData("web.config")]
+    public void InRepository_FileThatIsNotCode_IsRefused(string file)
+    {
+        // A frame is always in code: a stack never points into settings, keys, or environment files (VEY-245).
+        Assert.Throws<CodeValidationException>(() => CodePaths.InRepository(file, null, "", ""));
+    }
+
+    [Theory]
+    [InlineData("src/Orders/OrderService.cs")]
+    [InlineData("orders/views.py")]
+    [InlineData("web/src/checkout.tsx")]
+    [InlineData("cmd/server/main.go")]
+    [InlineData("Pages/Index.cshtml")]
+    public void InRepository_CodeFile_IsTaken(string file)
+    {
+        Assert.Equal(file, CodePaths.InRepository(file, null, "", ""));
+    }
 }

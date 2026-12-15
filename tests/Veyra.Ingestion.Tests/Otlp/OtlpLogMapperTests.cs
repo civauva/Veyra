@@ -33,6 +33,20 @@ public class OtlpLogMapperTests
     }
 
     [Fact]
+    public void Map_MapWithTheSameKeyTwice_KeepsTheLastAndNeverThrows()
+    {
+        var body = new AnyValue { KvlistValue = new KeyValueList() };
+        body.KvlistValue.Values.Add(new KeyValue { Key = "a", Value = new AnyValue { StringValue = "first" } });
+        body.KvlistValue.Values.Add(new KeyValue { Key = "a", Value = new AnyValue { StringValue = "last" } });
+        var record = Record("x");
+        record.Body = body;
+
+        var mapped = Assert.Single(OtlpLogMapper.Map(Single("payments", null, record), _receivedAt));
+
+        Assert.Equal("""{"a":"last"}""", mapped.Body);
+    }
+
+    [Fact]
     public void Map_MessageTemplate_BecomesTheEventTypeAndLeavesTheAttributes()
     {
         // Microsoft.Extensions.Logging sends its template as {OriginalFormat} (ADR 0060, section 6).

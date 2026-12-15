@@ -2,6 +2,7 @@ import { fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { serverBackups, serverOverview } from "../../../metrics/database/testServerOverview";
+import { inSimple } from "../../../test/simpleView";
 import { expectNoDeadMarks } from "../../../ui/instruments";
 import { SqlOverviewTab } from "./SqlOverviewTab";
 import { renderArea, testServerPath } from "./testRender";
@@ -33,6 +34,26 @@ describe("SqlOverviewTab", () => {
     expect(cpu).toHaveAttribute("href", `${testServerPath}/queries?range=7d`);
     expect(memory).toHaveAttribute("href", `${testServerPath}/server?range=7d`);
     expect(waits).toHaveAttribute("href", `${testServerPath}/waits?range=7d`);
+  });
+
+  it("SqlOverviewTab_Simple_ShowsFourFiguresAndThePerformanceChartOnly", () => {
+    const { container } = renderArea(
+      <div data-view="simple">
+        <SqlOverviewTab overview={serverOverview} backups={serverBackups} alerts={[]} issues={null} />
+      </div>,
+    );
+    const simple = inSimple(container);
+
+    expect(simple.figures.map((one) => one.textContent)).toEqual([
+      expect.stringContaining("Instance CPU"),
+      expect.stringContaining("Blocked sessions"),
+      expect.stringContaining("Last full backup"),
+      expect.stringMatching(/Volume .* free/),
+    ]);
+    expect(simple.charts).toHaveLength(1);
+    expect(simple.charts[0]?.closest("#sq-performance, .sq-performance")).not.toBeNull();
+    // Three more figures in words are Advanced; Simple's one chart says the same over the range.
+    expect(screen.getByRole("list", { name: "Performance in short" })).toHaveClass("advanced-only");
   });
 
   it("SqlOverviewTab_PerformanceOfAQuietServer_ScalesToItsValuesNotToAHundredPercent", () => {

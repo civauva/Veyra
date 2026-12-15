@@ -10,8 +10,9 @@ import { hostsList, servicesList } from "../resources/testResources";
 import { focusOf, shopTopology } from "../topology/testTopology";
 import { busyFlow } from "../dataflow/testDataFlow";
 import { availabilityWords, OverviewScreen } from "./OverviewScreen";
-import { everyTileBoard, overview, overviewLayout, quietHeadline } from "./testOverview";
+import { everyTileBoard, needsYou, overview, overviewLayout, quietHeadline } from "./testOverview";
 import { SignedIn } from "../test/signedIn";
+import { inSimple } from "../test/simpleView";
 import { expectNoDeadMarks } from "../ui/instruments";
 import { adminAccess, sessionWith, supportAccess } from "../users/testAccess";
 
@@ -93,6 +94,8 @@ describe("OverviewScreen", () => {
   });
 
   it("OverviewScreen_Tables_ListEachSetWorstFirstAsTheServerOrdersIt", async () => {
+    // The three tables are on the Advanced board; Simple lists what needs you instead (ADR 0082).
+    localStorage.setItem("veyra.view", "advanced");
     renderOverview();
 
     const applications = await screen.findByRole("region", { name: "Services" });
@@ -320,7 +323,7 @@ describe("OverviewScreen", () => {
   it("OverviewScreen_Simple_ShowsNoTopologyAndReadsNoMap", async () => {
     renderOverview();
 
-    expect(await screen.findByRole("region", { name: "Services" })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "What needs you" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Topology" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Open the map/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
@@ -408,7 +411,7 @@ describe("OverviewScreen", () => {
   it("OverviewScreen_SimpleView_KeepsNoDataFlow", async () => {
     renderOverview("/?expand=dataFlow");
 
-    expect(await screen.findByRole("region", { name: "Services" })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "What needs you" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Data flow" })).not.toBeInTheDocument();
     expect(api.dataFlow).not.toHaveBeenCalled();
   });
@@ -555,12 +558,95 @@ describe("OverviewScreen tiles (ADR 0046)", () => {
   it("OverviewScreen_Simple_ShowsVeyrasShortBoardAndReadsOnlyItsTiles", async () => {
     renderOverview();
 
-    expect(await screen.findByRole("region", { name: "Services" })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "What needs you" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Collector health" })).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Pipeline executions" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Customize" })).not.toBeInTheDocument();
     expect(api.overviewLayout).not.toHaveBeenCalled();
-    expect(vi.mocked(api.overview).mock.calls.at(-1)?.[4]).toEqual(["databases", "applications", "infrastructure"]);
+    expect(vi.mocked(api.overview).mock.calls.at(-1)?.[4]).toEqual(["needsYou"]);
+  });
+
+  it("OverviewScreen_Simple_ListsWhatNeedsYouInsteadOfTheThreeTables (ADR 0082)", async () => {
+    const { container } = renderOverview();
+
+    const list = await screen.findByRole("region", { name: "What needs you" });
+    // One list across every kind, the inventory tables left to Advanced.
+    for (const table of ["Services", "Infrastructure", "SQL Server databases"]) {
+      expect(screen.queryByRole("region", { name: table })).not.toBeInTheDocument();
+    }
+    expect(within(list).getByRole("button", { name: "What What needs you means" })).toBeInTheDocument();
+    const rows = within(list).getAllByRole("row").slice(1);
+    expect(rows.map((row) => within(row).getAllByRole("cell")[0]?.textContent)).toEqual([
+      "payments-gateway",
+      "sql-prod-01",
+      "web-03",
+    ]);
+    expect(rows[0]).toHaveTextContent("Error rate");
+    expect(rows[2]).toHaveTextContent("Silent");
+    // Simple asks the server for the rows that fit; it filters nothing itself.
+    expect(vi.mocked(api.overview).mock.calls.at(-1)?.[3]).toMatchObject({ things: expect.any(Number) });
+    expect(inSimple(container).charts).toEqual([]);
+  });
+
+  it("OverviewScreen_WhatNeedsYou_EachRowOpensItsThingInTheRange (ADR 0082)", async () => {
+    renderOverview("/?range=7d");
+
+    const list = await screen.findByRole("region", { name: "What needs you" });
+    const href = (name: string) => within(list).getByRole("link", { name }).getAttribute("href");
+
+    expect(href("payments-gateway")).toBe("/services/payments-gateway?environment=production&range=7d");
+    expect(href("sql-prod-01")).toBe("/databases/microsoft.sql_server/sql-prod-01?range=7d");
+    expect(href("web-03")).toBe("/hosts/web-03?range=7d");
+    // What is wrong opens the area of the thing's page it lights, with what it means and how to fix it.
+    expect(href("Error rate")).toBe("/services/payments-gateway/routes?environment=production&range=7d");
+  });
+
+  it("OverviewScreen_WhatNeedsYou_SaysHowManyMoreAreFineAndLeadsToTheirLists (ADR 0082)", async () => {
+    renderOverview("/?range=7d");
+
+    const list = await screen.findByRole("region", { name: "What needs you" });
+
+    expect(list).toHaveTextContent("1 more needs you");
+    expect(within(list).getByRole("link", { name: /1 more needs you/ })).toHaveAttribute("href", "/inventory?range=7d");
+    expect(list).toHaveTextContent("15 more are fine");
+    expect(within(list).getByRole("link", { name: "5 services" })).toHaveAttribute("href", "/services?range=7d");
+    expect(within(list).getByRole("link", { name: "1 database server" })).toHaveAttribute(
+      "href",
+      "/databases?range=7d",
+    );
+    expect(within(list).getByRole("link", { name: "5 hosts and containers" })).toHaveAttribute(
+      "href",
+      "/hosts?range=7d",
+    );
+    expect(within(list).getByRole("link", { name: "4 jobs" })).toHaveAttribute("href", "/jobs?range=7d");
+    // A kind the person's teams do not open is neither counted nor offered.
+    expect(within(list).queryByRole("link", { name: /check/ })).not.toBeInTheDocument();
+  });
+
+  it("OverviewScreen_NothingNeedsYou_SaysSoAndHowManyAreFine (ADR 0082)", async () => {
+    vi.mocked(api.overview).mockResolvedValue({
+      ...overview,
+      needsYou: { total: 0, items: [], fine: { ...needsYou.fine, checks: 3 } },
+    });
+    renderOverview();
+
+    const list = await screen.findByRole("region", { name: "What needs you" });
+
+    expect(list).toHaveTextContent("Nothing needs you.");
+    expect(list).toHaveTextContent("All 18 are fine");
+    expect(within(list).queryByRole("table")).not.toBeInTheDocument();
+    expect(within(list).getByRole("link", { name: "3 uptime checks" })).toHaveAttribute("href", "/uptime");
+  });
+
+  it("OverviewScreen_Advanced_KeepsTheThreeTablesAndNoNeedsYouList (ADR 0082)", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    renderOverview();
+
+    expect(await screen.findByRole("region", { name: "Services" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Infrastructure" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "SQL Server databases" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "What needs you" })).not.toBeInTheDocument();
+    expect(vi.mocked(api.overview).mock.calls.at(-1)?.[4]).not.toContain("needsYou");
   });
 
   it("OverviewScreen_FirstLoad_NeverDrawsVeyrasBoardBeforeThePersons (VEY-171)", async () => {

@@ -200,7 +200,8 @@ export function ConsoleIssue() {
         </section>
       )}
 
-      <section className="cn-card" aria-labelledby="is-records" data-assistant-part="errors">
+      {/* A listing of records, so only Advanced shows it (VEY-242); the stack and the trend say what it is. */}
+      <section className="cn-card advanced-only" aria-labelledby="is-records" data-assistant-part="errors">
         <header>
           <h2 id="is-records">Latest errors</h2>
           <HelpTip label="Latest errors">

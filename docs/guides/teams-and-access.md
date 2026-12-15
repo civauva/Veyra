@@ -68,6 +68,14 @@ switch is off.
   search does not count log matches, and a query with words is refused. With request details hidden, filtering by an
   attribute outside the list above, and by a stack frame, is off and refused the same way. With SQL text hidden,
   filtering by a statement's text, and splitting a metric chart by it, is refused too.
+- An issue's message is an exception's message or a line's body, so it is hidden when either log bodies or request
+  details are. A stack frame's code is a request detail: with request details hidden, the inspector reads no code.
+  Veyra reads only source files for a frame, never settings, keys, or environment files.
+- An alert rule on a log query keeps to what its author may read, since its alert says whether lines came: a person
+  who sees only some environments must give it one of them; one who sees only some blocks must keep its query to the
+  rule's service or host (`service:billing AND …`); and its query may not search what their teams hide.
+- An ignore silences its rule on a target in every environment, so only someone whose teams see every environment and
+  block may set or undo one.
 
 ## After the upgrade
 

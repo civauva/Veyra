@@ -171,7 +171,7 @@ export function CityMap({
         return (
           <g
             key={building.nodeId}
-            className={`cm-bld ${state}${related}${selected === building.nodeId ? " selected" : ""}${edit && !building.ghost ? " movable" : ""}`}
+            className={`cm-bld ${state}${node?.silentSince ? " silent" : ""}${related}${selected === building.nodeId ? " selected" : ""}${edit && !building.ghost ? " movable" : ""}`}
             role="button"
             tabIndex={0}
             data-node={building.ghost ? undefined : building.nodeId}
@@ -721,7 +721,14 @@ export function buildingWords(building: CityBuilding, node: TopologyNode | null)
     return `${building.name}, not seen in this range`;
   }
 
-  const state = node.state === "critical" ? "on fire" : node.state === "warning" ? "glowing" : "calm";
+  // A building that stopped reporting is dark, not on fire: nothing it says is current (VEY-249).
+  const state = node.silentSince
+    ? "dark: it stopped reporting"
+    : node.state === "critical"
+      ? "on fire"
+      : node.state === "warning"
+        ? "glowing"
+        : "calm";
   const calls = node.callsPerSecond === null ? "" : `, ${rateWords(node.callsPerSecond)} calls per second`;
 
   return `${node.name}, ${node.label}, ${state}${calls}${building.pinned ? ", pinned to its lot" : ""}`;

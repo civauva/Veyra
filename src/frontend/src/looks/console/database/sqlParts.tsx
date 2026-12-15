@@ -80,6 +80,7 @@ export function SqlFigure({
   return (
     <div
       className={["cn-figure", "sq-figure", tone, advanced ? "advanced-only" : ""].filter(Boolean).join(" ")}
+      data-figure
       data-assistant-figure={assistant}
     >
       <div className="cn-figure-name">

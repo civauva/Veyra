@@ -206,6 +206,7 @@ describe("SettingsScreen", () => {
       expect.stringContaining("Alert rules"),
       expect.stringContaining("Database monitoring"),
       expect.stringContaining("Agents"),
+      expect.stringContaining("AI access"),
       expect.stringContaining("Code sources"),
       expect.stringContaining("Browser apps"),
       expect.stringContaining("Notifications and email"),

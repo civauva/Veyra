@@ -1,11 +1,11 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type * as client from "../api/client";
 import { api } from "../api/client";
 import type { WebVitals } from "../api/types";
-import { formatVital, WebVitalsPanel } from "./WebVitalsPanel";
+import { formatVital, isBrowserApp, useWebVitals, WebVitalsPanel } from "./WebVitalsPanel";
 
 vi.mock("../api/client", async (importOriginal) => {
   const original = await importOriginal<typeof client>();
@@ -37,37 +37,52 @@ describe("WebVitalsPanel", () => {
     vi.mocked(api.webVitals).mockResolvedValue(vitals);
   });
 
-  it("shows the app's four vitals at the 75th percentile, rated, and no pages in Simple", async () => {
-    render(<WebVitalsPanel service="shop-web" environment="production" range="1h" advanced={false} />);
+  it("shows the app's four vitals at the 75th percentile, rated, and no pages in Simple", () => {
+    render(<WebVitalsPanel vitals={vitals} advanced={false} />);
 
-    const panel = await screen.findByRole("region", { name: /Web Vitals/ });
+    const panel = screen.getByRole("region", { name: /Web Vitals/ });
     expect(panel).toHaveTextContent("LCP p75");
     expect(panel).toHaveTextContent("1.9 s good");
     expect(panel).toHaveTextContent("320 ms needs improvement");
     expect(panel).toHaveTextContent("0.31 poor");
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
-    expect(api.webVitals).toHaveBeenCalledWith("shop-web", "production", "1h", expect.anything());
+    // Each vital is a figure, so Simple counts it among its four (VEY-242).
+    expect(panel.querySelectorAll("[data-figure]")).toHaveLength(4);
   });
 
-  it("lists each page with its vitals in Advanced, leaving out what it did not send", async () => {
+  it("reads the vitals of a service in its environment over the range", async () => {
+    const { result } = renderHook(() => useWebVitals("shop-web", "production", "1h"));
+
+    await waitFor(() => expect(result.current).toEqual(vitals));
+    expect(api.webVitals).toHaveBeenCalledWith("shop-web", "production", "1h", expect.anything());
+    expect(isBrowserApp(result.current)).toBe(true);
+  });
+
+  it("does not ask while it waits, and calls a service without vitals no browser app", () => {
+    renderHook(() => useWebVitals("orders", null, "1h", true));
+
+    expect(api.webVitals).not.toHaveBeenCalled();
+    expect(isBrowserApp(null)).toBe(false);
+    expect(isBrowserApp({ app: [], pages: [] })).toBe(false);
+  });
+
+  it("lists each page with its vitals in Advanced, leaving out what it did not send", () => {
     render(
       <MemoryRouter>
-        <WebVitalsPanel service="shop-web" environment={null} range="1h" advanced />
+        <WebVitalsPanel vitals={vitals} advanced />
       </MemoryRouter>,
     );
 
-    const row = await screen.findByRole("row", { name: /\/vehicles\/\{id\}/ });
+    const row = screen.getByRole("row", { name: /\/vehicles\/\{id\}/ });
     const cells = within(row)
       .getAllByRole("cell")
       .map((cell) => cell.textContent);
     expect(cells).toEqual(["/vehicles/{id}", "3,100", "2.7 s", "—", "0.02", "—"]);
   });
 
-  it("shows nothing for a service that sends no vitals", async () => {
-    vi.mocked(api.webVitals).mockResolvedValue({ app: [], pages: [] });
-    const { container } = render(<WebVitalsPanel service="orders" environment={null} range="1h" advanced />);
+  it("shows nothing for a service that sends no vitals", () => {
+    const { container } = render(<WebVitalsPanel vitals={{ app: [], pages: [] }} advanced />);
 
-    await vi.waitFor(() => expect(api.webVitals).toHaveBeenCalled());
     expect(container).toBeEmptyDOMElement();
   });
 

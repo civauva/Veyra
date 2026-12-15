@@ -89,7 +89,7 @@ export const routeAssistant: AssistantEntry<RoutePage> = {
       id: "figures",
       icon: "figures",
       title: "Calls, errors, p95, waiting",
-      says: "Each against usual. In Advanced each opens what it sums up: the requests, the failed ones, the dots, or where the time goes.",
+      says: "Each against usual. In Simple each opens the route's traces, the failed or the slowest first; in Advanced what it sums up: the requests, the failed ones, the dots, or where the time goes.",
     },
     {
       id: "dots",

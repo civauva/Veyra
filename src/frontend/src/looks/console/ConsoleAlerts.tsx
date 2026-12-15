@@ -370,7 +370,7 @@ interface FigureProps {
 /** One figure: its name with its question mark, the figure, and a line under it. The whole tile shows its alerts. */
 function Figure({ label, onOpen, value, detail, help, tone }: FigureProps) {
   return (
-    <div className={["cn-figure", tone].filter(Boolean).join(" ")}>
+    <div className={["cn-figure", tone].filter(Boolean).join(" ")} data-figure>
       <div className="cn-figure-name">
         <button type="button" className="cn-figure-link" onClick={onOpen}>
           {label}

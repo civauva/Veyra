@@ -1,7 +1,7 @@
 /*
- * City's home (VEY-154): the header's counts and figures, the city beside Needs you and the districts on desktops,
- * under each other on tablets, and Needs you first on phones. Console's type and shapes; the city's colours are the
- * --city-* tokens of city.css.
+ * City's home (VEY-154): the header's sentence of state and figures, the city beside Needs you and the districts on
+ * desktops, under each other on tablets, and Needs you first on phones. Console's type and shapes; the city's colours
+ * are the --city-* tokens of city.css.
  */
 
 .ch {
@@ -31,37 +31,28 @@
   font-weight: 600;
 }
 
-.ch-title h1 {
+/* One sentence of state (VEY-242), with the help beside it; it wraps on a phone. */
+.ch-state {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 6px 14px;
-  margin: 2px 0 0;
-  font-size: 13px;
-  font-weight: 500;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
 }
 
-.ch-count {
-  color: var(--muted);
-  white-space: nowrap;
+.ch-state h1 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--fg);
 }
 
-.ch-count b {
-  font-size: var(--size-figure, 23px);
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-}
-
-.ch-count.fire b {
+.ch-state-fire {
   color: var(--error-fg);
 }
 
-.ch-count.glow b {
+.ch-state-glow {
   color: var(--warning-fg);
-}
-
-.ch-count.calm b {
-  color: var(--fg);
 }
 
 .ch-body {

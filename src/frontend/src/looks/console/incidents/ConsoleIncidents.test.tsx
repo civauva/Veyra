@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as client from "../../../api/client";
 import { api } from "../../../api/client";
 import { openIncident, quietIncident, resolvedIncident } from "../../../incidents/testIncidents";
+import { inSimple } from "../../../test/simpleView";
 import { setDisplayZone } from "../../../time/zone";
 import { ConsoleIncidents } from "./ConsoleIncidents";
 
@@ -45,5 +46,21 @@ describe("ConsoleIncidents", () => {
     // An incident with an open alert, and one that resolved, are not quiet.
     expect(within(rowOf("INC-42")).queryByText(/^Quiet/)).not.toBeInTheDocument();
     expect(within(rowOf("INC-39")).queryByText(/^Quiet/)).not.toBeInTheDocument();
+  });
+
+  it("ConsoleIncidents_Simple_ShowsAtMostFourFiguresLeavingTheHistoryToAdvanced", async () => {
+    localStorage.setItem("veyra.view", "simple");
+    const { container } = render(
+      <MemoryRouter>
+        <ConsoleIncidents />
+      </MemoryRouter>,
+    );
+
+    await screen.findByRole("link", { name: "pg-01 disk 91% used" });
+    const shown = inSimple(container).figures.map((figure) => figure.textContent ?? "");
+
+    expect(shown.length).toBeLessThanOrEqual(4);
+    expect(shown.some((words) => words.includes("Last 30 days"))).toBe(false);
+    expect(shown.some((words) => words.includes("Time to resolve"))).toBe(false);
   });
 });

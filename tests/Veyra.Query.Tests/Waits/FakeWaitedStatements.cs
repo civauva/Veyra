@@ -34,9 +34,9 @@ internal sealed class FakeWaitedStatements : IWaitedStatements
             WaitedColumn.Plans => statement => statement.PlanHashes.Count,
             _ => statement => statement.Waited.TotalMilliseconds,
         };
-        var kept = Statements.Where(statement => queryHashes is null || queryHashes.Contains(statement.QueryHash));
+        var kept = Statements.Where(statement => queryHashes is null || queryHashes.Contains(statement.Key));
         var sorted = (order.Descending ? kept.OrderByDescending(key) : kept.OrderBy(key))
-            .ThenBy(statement => statement.QueryHash, StringComparer.Ordinal);
+            .ThenBy(statement => statement.Key, StringComparer.Ordinal);
 
         return Task.FromResult(new WaitedStatements(
             Statements.Sum(statement => statement.Samples),
@@ -54,6 +54,6 @@ internal sealed class FakeWaitedStatements : IWaitedStatements
         Asked = (block, periodStart, periodEnd, waitTypes);
 
         return Task.FromResult<IReadOnlyDictionary<string, TimeSpan>>(
-            Statements.ToDictionary(statement => statement.QueryHash, statement => statement.Waited, StringComparer.Ordinal));
+            Statements.ToDictionary(statement => statement.Key, statement => statement.Waited, StringComparer.Ordinal));
     }
 }

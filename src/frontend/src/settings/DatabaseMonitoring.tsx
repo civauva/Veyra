@@ -8,6 +8,7 @@ import { integrationPath } from "../integrations/integrationWords";
 import { HelpTip } from "../ui/HelpTip";
 import { DatabaseIcon } from "../metrics/MetricCards";
 import { useAdminOnly } from "../session/useAdminOnly";
+import { ShowInAdvanced, useViewMode } from "../ui/ViewToggle";
 import { AgentStrip } from "./AgentStrip";
 import { platformLabels, readerOf, serverExplanation, serverStateWords, type ServerEngine } from "./monitoringFormat";
 import { PostgresServerPanel } from "./PostgresServerPanel";
@@ -43,6 +44,8 @@ interface ServerCardProps {
   removing: boolean;
   /** Whether the person may change or remove it: only Admins (ADR 0047). */
   mayChange: boolean;
+  /** Whether only Advanced shows it: the list of servers is Advanced, and Simple says how many need you (VEY-242). */
+  advanced: boolean;
   /** Opens the panel to change or fix it. */
   onEdit: () => void;
   /** Asks for the second click, or takes it back with null. */
@@ -65,6 +68,7 @@ function ServerCard({
   now,
   removing,
   mayChange,
+  advanced,
   onEdit,
   onAskRemove,
   onRemove,
@@ -74,7 +78,10 @@ function ServerCard({
   const block = `${engine === "PostgreSQL" ? "postgresql" : "microsoft.sql_server"} ${server.name}`;
 
   return (
-    <article className={`monitor-card monitor-server${words.tone === "bad" ? " bad" : ""}`} aria-label={server.name}>
+    <article
+      className={`monitor-card monitor-server${words.tone === "bad" ? " bad" : ""}${advanced ? " advanced-only" : ""}`}
+      aria-label={server.name}
+    >
       <span className="monitor-icon">
         <DatabaseIcon />
       </span>
@@ -129,6 +136,9 @@ function ServerCard({
  * Settings → Database monitoring (ADR 0019): the SQL Servers and PostgreSQL servers (VEY-33) Veyra's agents read,
  * each with its state in words, and the panels to add or change one. Nothing else needs editing: Veyra sends each
  * agent its settings. Only Admins add, change, or remove a server; anyone else who opens Settings reads them (ADR 0047).
+ * Simple says in one line how many servers there are and how many need you, with Show them, the agent's notice when
+ * it does not run, and Add; the list of servers and the rules are Advanced, so no row is hidden in the browser
+ * (VEY-242).
  *
  * @returns The page's content, inside the Settings screen.
  */
@@ -142,6 +152,7 @@ export function DatabaseMonitoring() {
   const [now, setNow] = useState(() => new Date());
   const addHelpId = useId();
   const { mayChange } = useAdminOnly();
+  const [mode] = useViewMode();
 
   const load = useCallback(
     () =>
@@ -192,15 +203,37 @@ export function DatabaseMonitoring() {
       now={now}
       removing={removing === server.id}
       mayChange={mayChange}
+      advanced
       onEdit={edit}
       onAskRemove={(asking) => setRemoving(asking ? server.id : null)}
       onRemove={() => void remove(engine, server.id)}
     />
   );
 
+  // The agent the strip names; while it runs its line is plumbing, so only Advanced shows it.
+  const reader = agents.find((one) => one.placement === "BuiltIn") ?? agents[0];
+  const listed = [...(servers ?? []), ...postgres];
+  const tones = listed.map((server) => serverStateWords(server.state).tone);
+  const needing = tones.filter((tone) => tone !== "ok").length;
+  // Red when one is broken; amber when the rest only wait for their first figures.
+  const summaryTone = tones.includes("bad") ? "bad" : needing > 0 ? "wait" : "ok";
+
   return (
-    <div className="monitor">
-      {loaded && <AgentStrip agents={agents} now={now} />}
+    <div className="monitor" data-view={mode}>
+      {loaded && (
+        <div className={reader?.state === "Online" ? "advanced-only" : undefined}>
+          <AgentStrip agents={agents} now={now} />
+        </div>
+      )}
+
+      {loaded && listed.length > 0 && (
+        <p className={`monitor-summary ${summaryTone}`}>
+          {listed.length} {listed.length === 1 ? "database server" : "database servers"} ·{" "}
+          {needing > 0 ? `${needing} ${needing === 1 ? "needs" : "need"} you` : "all receiving"}
+          {" · "}
+          <ShowInAdvanced>Show them</ShowInAdvanced>
+        </p>
+      )}
 
       <div className="monitor-bar">
         <div className="monitor-kinds">
@@ -270,7 +303,7 @@ export function DatabaseMonitoring() {
         card(server, "PostgreSQL", "PostgreSQL", () => setEditing({ engine: "PostgreSQL", server })),
       )}
 
-      <div className="monitor-card monitor-rules">
+      <div className="monitor-card monitor-rules advanced-only">
         <div>
           <b>Alerts for these servers</b>
           <HelpTip label="Alerts for these servers">

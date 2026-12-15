@@ -103,7 +103,7 @@ export const traceAssistant: AssistantEntry<Trace> = {
       id: "tabs",
       icon: "link",
       title: "Spans, logs, attributes",
-      says: "Switch between the waterfall, the log lines of this trace, and, in Advanced, what sent it.",
+      says: "The waterfall of the spans; in Advanced also the log lines of this trace and what sent it.",
     },
     {
       id: "waterfall",
@@ -115,7 +115,7 @@ export const traceAssistant: AssistantEntry<Trace> = {
       id: "span",
       icon: "text",
       title: "Selected span",
-      says: "The span picked: its service, how it ended, its attributes and exception. Its links open its logs, its route, and traces like it.",
+      says: "The span picked: its service, how it ended, its attributes and exception. Its links open its logs, its route, and traces like it. Advanced also lists the services in the trace.",
     },
   ],
   read: readTrace,

@@ -8,6 +8,7 @@ import { useAssistantPage } from "../../../assistant";
 import { RuleOnly, ruleOnlyTitle } from "../../../settings/RuleOnly";
 import { AgentsPanel } from "../../../settings/AgentsPanel";
 import { ClearTelemetry } from "../../../settings/ClearTelemetry";
+import { AiAccess } from "../../../settings/AiAccess";
 import { BrowserApps } from "../../../settings/BrowserApps";
 import { CodeSources } from "../../../settings/CodeSources";
 import { LogKeeping } from "../../../settings/LogKeeping";
@@ -28,6 +29,7 @@ import "../../../settings/settings.css";
 import { useSettingsEditor, type SettingsEditor } from "../../../settings/useSettingsEditor";
 import { HelpTip } from "../../../ui/HelpTip";
 import { ScreenBar } from "../../../ui/ScreenBar";
+import { useViewMode } from "../../../ui/ViewToggle";
 import { ConsoleIcon } from "../ConsoleIcon";
 import { settingsAssistant } from "./ConsoleSettings.assistant";
 import "./consoleSettings.css";
@@ -46,11 +48,13 @@ export function ConsoleSettings() {
   const navigate = useNavigate();
   const importer = useRef<HTMLInputElement>(null);
   const title = sectionInfo(section);
+  // The root says the view, so the parts of a section that only Advanced shows hide in Simple (VEY-242).
+  const [mode] = useViewMode();
 
   useAssistantPage(settingsAssistant, null, null);
 
   return (
-    <main className="cn-screen sq st">
+    <main className="cn-screen sq st" data-view={mode}>
       <ScreenBar trail={[{ label: "Settings", to: "/settings" }, { label: title.title }]} view />
       <div className="cn-head">
         <div>
@@ -228,6 +232,10 @@ function SectionBody({ editor }: { editor: SettingsEditor }) {
 
   if (plain && section === "Agents") {
     return <AgentsPanel />;
+  }
+
+  if (plain && section === "AiAccess") {
+    return <AiAccess />;
   }
 
   if (plain && section === "Browser") {

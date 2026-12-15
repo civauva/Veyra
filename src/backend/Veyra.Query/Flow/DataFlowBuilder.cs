@@ -93,7 +93,7 @@ internal static class DataFlowBuilder
                 lost is null ? null : Name(lost.Signal),
                 Lag(queues)),
             senders,
-            new DataFlowReceiverResponse(endpoints, flow.KeysRefusedLastHour),
+            new DataFlowReceiverResponse(endpoints, flow.KeysRefusedLastHour, flow.ForbiddenLastHour),
             [.. queues.Select(Queue)],
             new DataFlowWritersResponse(flow.Writers, flow.MaxBatch),
             new DataFlowStorageResponse(

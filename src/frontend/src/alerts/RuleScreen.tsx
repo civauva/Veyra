@@ -11,6 +11,7 @@ import { FixSteps } from "../ui/FixSteps";
 import { HelpTip } from "../ui/HelpTip";
 import { ScreenBar } from "../ui/ScreenBar";
 import { useHashPulse } from "../ui/useHashPulse";
+import { useViewMode } from "../ui/ViewToggle";
 import { carryTime } from "../time/carryTime";
 import { severityWord } from "../home/homeFormat";
 import { thingOf } from "./alertLeads";
@@ -30,8 +31,9 @@ const kinds: BlockKind[] = ["service", "host", "database", "container"];
  * A rule and how to fix what it finds (VEY-83): the page a warning leads to when it has no alert of its own to open,
  * such as a late backup in a list. It says what the rule measures and where its thresholds stand, what a finding
  * means and the steps to fix it, named for the subject the address gives, and the subject's open alerts of the rule,
- * each a click from its own page; the subject opens its own page and the count lists the rule's alerts. The address may point at `#fix`, which scrolls to the steps and pulses them. What
- * people ignored of the rule is listed under them, with Stop ignoring (ADR 0031).
+ * each a click from its own page; the subject opens its own page and the count lists the rule's alerts. The address
+ * may point at `#fix`, which scrolls to the steps and pulses them. What people ignored of the rule is listed under
+ * them, with Stop ignoring (ADR 0031); that is configuration, so only Advanced shows it (VEY-242).
  */
 export function RuleScreen() {
   const { rule: named = "" } = useParams();
@@ -45,6 +47,7 @@ export function RuleScreen() {
   const [summary, setSummary] = useState<AlertSummary | null>(null);
   const [open, setOpen] = useState<AlertListItem[] | null>(null);
   const fix = useRef<HTMLElement>(null);
+  const [mode] = useViewMode();
 
   useEffect(() => {
     if (!rule) {
@@ -105,8 +108,8 @@ export function RuleScreen() {
   const thresholds = summary?.rules.find((one) => one.rule === rule) ?? null;
 
   return (
-    <main className="ru">
-      <ScreenBar trail={[{ label: "Alerts", to: "/alerts" }, { label: "Rules" }, { label: ruleName(rule) }]} />
+    <main className="ru" data-view={mode}>
+      <ScreenBar trail={[{ label: "Alerts", to: "/alerts" }, { label: "Rules" }, { label: ruleName(rule) }]} view />
       <header className="ru-head" data-assistant-part="head">
         <h1>{ruleName(rule)}</h1>
         <p>
@@ -187,7 +190,7 @@ export function RuleScreen() {
   );
 }
 
-/** What people ignored of the rule (ADR 0031); nothing while nothing is. */
+/** What people ignored of the rule (ADR 0031), in Advanced only; nothing while nothing is. */
 function Ignored({ rule }: { rule: AlertRule }) {
   const { ignores, stop } = useIgnores({ rule });
 
@@ -196,7 +199,7 @@ function Ignored({ rule }: { rule: AlertRule }) {
   }
 
   return (
-    <section className="ru-card" aria-labelledby="ru-ignored" data-assistant-part="ignored">
+    <section className="ru-card advanced-only" aria-labelledby="ru-ignored" data-assistant-part="ignored">
       <h2 id="ru-ignored">
         Ignored
         <HelpTip label="Ignored">

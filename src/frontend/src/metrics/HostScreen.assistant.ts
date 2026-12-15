@@ -147,19 +147,24 @@ export const hostAssistant: ReadingEntry<HostPage> = {
       title: "Its state, and what needs you",
       says:
         "The pill says how the host is; the line under its name says what needs you, if anything. A display name " +
-        "an Admin gave it heads the page, with its name in telemetry under it; Admins edit both from Edit (key E).",
+        "an Admin gave it heads the page, with its name in telemetry under it; Admins edit both from Edit (key E). " +
+        "When the host stops reporting, a band under it says since when, and leads to why.",
     },
     {
       id: "areas",
       icon: "list",
       title: "Its areas",
-      says: "Each area of the host, lit by its own alerts. Open one to see its details.",
+      says:
+        "Each area of the host, lit by its own alerts. Open one to see its details. Simple offers Now, Resources, " +
+        "and Checks; its programs, containers, and dependencies are in Advanced.",
     },
     {
       id: "now",
       icon: "figures",
       title: "Now",
-      says: "CPU, memory, and the fullest disk in use now. Each ring opens its chart over the range.",
+      says:
+        "CPU, memory, and the fullest disk in use now. Each ring opens its chart over the range. Advanced adds the " +
+        "host's recent errors from its logs.",
     },
   ],
   figures: [

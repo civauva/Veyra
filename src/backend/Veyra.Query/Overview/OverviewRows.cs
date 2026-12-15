@@ -8,15 +8,16 @@ namespace Veyra.Query.Overview;
 /// <param name="Pipelines">The most pipelines to list.</param>
 /// <param name="Services">The most services Applications lists (VEY-173).</param>
 /// <param name="Hosts">The most hosts and containers Infrastructure lists (VEY-173).</param>
-internal sealed record OverviewRows(int Databases, int Pipelines, int Services, int Hosts)
+/// <param name="Things">The most things What needs you lists (ADR 0082).</param>
+internal sealed record OverviewRows(int Databases, int Pipelines, int Services, int Hosts, int Things)
 {
     /// <summary>The most rows a table may ask for: a tall screen's worth, and a bound on the answer's size.</summary>
     public const int Most = 50;
 
-    // The services or hosts a laptop's tile has room for, as the screen's own least.
+    // The services, hosts, or things a laptop's tile has room for, as the screen's own least.
     private const int _listRows = 8;
 
     /// <summary>The rows when the screen asks for none: what fits a laptop.</summary>
     public static OverviewRows Default { get; } =
-        new(OverviewDatabases.MaxItems, OverviewJobs.MaxPipelines, _listRows, _listRows);
+        new(OverviewDatabases.MaxItems, OverviewJobs.MaxPipelines, _listRows, _listRows, _listRows);
 }

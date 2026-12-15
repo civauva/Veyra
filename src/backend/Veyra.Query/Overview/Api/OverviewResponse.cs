@@ -36,6 +36,10 @@ namespace Veyra.Query.Overview.Api;
 /// The first page of the Hosts and containers list, as the list itself answers it, for the Infrastructure tile; null
 /// when no tile asked (VEY-173).
 /// </param>
+/// <param name="NeedsYou">
+/// What needs you across every kind, worst first, as Inventory lists it in Simple, and how many of each kind are fine:
+/// the Simple board's one list (ADR 0082); null when the board did not name <c>needsYou</c>.
+/// </param>
 public sealed record OverviewResponse(
     DateTimeOffset From,
     DateTimeOffset To,
@@ -47,4 +51,5 @@ public sealed record OverviewResponse(
     IReadOnlyList<CollectorResponse>? Collectors,
     OverviewDatabasesResponse? Databases,
     ServiceListResponse? Applications,
-    HostListResponse? Infrastructure);
+    HostListResponse? Infrastructure,
+    OverviewNeedsYouResponse? NeedsYou);

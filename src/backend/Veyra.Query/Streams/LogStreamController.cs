@@ -77,10 +77,12 @@ public sealed class LogStreamController : ControllerBase
     /// <response code="400">
     /// An attribute filter is not written <c>key:value</c>, or the query does not parse.
     /// </response>
+    /// <response code="429">The person already holds as many live streams as one person may.</response>
     /// <response code="503">As many live streams are open as <c>Veyra:Query:LiveListeners</c> allows.</response>
     [HttpGet]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> StreamAsync(
         [FromQuery] LogSeverity? severity,
@@ -117,11 +119,11 @@ public sealed class LogStreamController : ControllerBase
 
         var filter = LiveLogFilter.From(query!);
 
-        using var listener = _hub.TryOpenLogs(filter);
+        using var listener = _hub.TryOpenLogs(filter, LiveStreams.Person(this), out var personFull);
 
         if (listener is null)
         {
-            return LiveStreams.Full(this);
+            return personFull ? LiveStreams.TooManyForPerson(this) : LiveStreams.Full(this);
         }
 
         try

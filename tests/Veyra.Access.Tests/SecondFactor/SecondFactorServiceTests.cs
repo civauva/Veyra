@@ -96,6 +96,42 @@ public class SecondFactorServiceTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task VerifyAsync_RecoveryCodeStoredBeforeTheyWereSalted_StillWorksOnce()
+    {
+        var (access, user) = await CreateAsync();
+        var setup = (await access.SecondFactor.StartSetupAsync(user, CancellationToken.None))!;
+        await access.SecondFactor.ConfirmSetupAsync(user, access.CodeFor(setup.Secret), null, CancellationToken.None);
+        await access.SecondFactorStore.ReplaceRecoveryCodesAsync(
+            user.Id,
+            [RecoveryCodes.UnsaltedHash("K7QF-29XM")],
+            CancellationToken.None);
+
+        var first = await access.SecondFactor.VerifyAsync(user.Id, "K7QF-29XM", CancellationToken.None);
+        var again = await access.SecondFactor.VerifyAsync(user.Id, "K7QF-29XM", CancellationToken.None);
+
+        Assert.Equal((SessionMethod.RecoveryCode, (SessionMethod?)null), (first, again));
+    }
+
+    [Fact]
+    public async Task ConfirmSetupAsync_RecoveryCodes_AreNotStoredAsTheirPlainHash()
+    {
+        var (access, user) = await CreateAsync();
+        var setup = (await access.SecondFactor.StartSetupAsync(user, CancellationToken.None))!;
+        var codes = (await access.SecondFactor.ConfirmSetupAsync(
+            user,
+            access.CodeFor(setup.Secret),
+            null,
+            CancellationToken.None))!;
+
+        // A stolen table must not be searchable by hashing every possible code once for all accounts.
+        Assert.False(await access.SecondFactorStore.UseRecoveryCodeAsync(
+            user.Id,
+            RecoveryCodes.UnsaltedHash(codes[0]),
+            DateTimeOffset.UtcNow,
+            CancellationToken.None));
+    }
+
+    [Fact]
     public async Task ReplaceRecoveryCodesAsync_OldCodesStopWorking()
     {
         var (access, user) = await CreateAsync();

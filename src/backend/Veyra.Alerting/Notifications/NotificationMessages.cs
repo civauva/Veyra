@@ -344,6 +344,7 @@ internal static class NotificationMessages
         AlertRules.DatabaseAgentJob => value >= 1 ? "failed" : "succeeded",
         AlertRules.AgentLoss => Count(value, "time"),
         AlertRules.AgentOutdated => Count(value, "release") + " behind",
+        AlertRules.NotReporting => Count(value, "minute"),
         AlertRules.UptimeDown => Duration(TimeSpan.FromSeconds(value)),
         AlertRules.CertificateExpiry => Days(value),
         AlertRules.NPlusOne => Count(value, "call") + " in one request",
@@ -374,6 +375,14 @@ internal static class NotificationMessages
 
         return parts.Length == 2 ? $"{engine} {parts[1]}" : engine;
     }
+
+    /// <summary>
+    /// Names what stopped reporting (VEY-249): a database server as "SQL Server sql01", a host by its name.
+    /// </summary>
+    /// <param name="subject">The alert's subject.</param>
+    /// <returns>The words.</returns>
+    private static string Reporter(AlertSubject subject) =>
+        subject.Kind == AlertBlockKind.Database ? Server(subject.Name) : subject.Name;
 
     /// <summary>
     /// What is wrong, in a few words, at the alert's latest measurement: "orders logs 6.2% errors". An incident is
@@ -413,6 +422,7 @@ internal static class NotificationMessages
             $"{Server(alert.Subject.Name)}: {alert.Subject.Part} is at {Percent(value)} of transaction ID wraparound",
         AlertRules.AgentLoss => $"The Veyra agent on {alert.Subject.Name} is losing telemetry",
         AlertRules.AgentOutdated => $"The Veyra agent on {alert.Subject.Name} is outdated",
+        AlertRules.NotReporting => $"{Reporter(alert.Subject)} stopped reporting",
         AlertRules.UptimeDown => value >= 60
             ? $"{alert.Subject.Name} is down, for {Duration(TimeSpan.FromSeconds(value))}"
             : $"{alert.Subject.Name} is down",
@@ -460,6 +470,7 @@ internal static class NotificationMessages
             $"{Server(alert.Subject.Name)}: {alert.Subject.Part} is back to {Percent(value)} of transaction ID "
             + "wraparound",
         AlertRules.AgentOutdated => $"The Veyra agent on {alert.Subject.Name} is updated, or removed",
+        AlertRules.NotReporting => $"{Reporter(alert.Subject)} reports again",
         AlertRules.AgentLoss => $"The Veyra agent on {alert.Subject.Name} has lost nothing for 10 min",
         AlertRules.UptimeDown => value >= 60
             ? $"{alert.Subject.Name} is up again after {Duration(TimeSpan.FromSeconds(value))} down"
@@ -589,6 +600,9 @@ internal static class NotificationMessages
             case AlertRules.AgentOutdated:
                 Line(body, "Version:", Measure(alert.Rule, alert.Value));
                 break;
+            case AlertRules.NotReporting:
+                Line(body, "Silent for:", Measure(alert.Rule, alert.Value));
+                break;
             case AlertRules.UptimeDown:
                 Line(body, "Down for:", Measure(alert.Rule, alert.Value));
                 break;
@@ -637,6 +651,7 @@ internal static class NotificationMessages
         AlertRules.DatabaseAgentJob or AlertRules.JobFailed => "failed",
         AlertRules.AgentLoss => "times",
         AlertRules.AgentOutdated => "releases",
+        AlertRules.NotReporting => "minutes",
         AlertRules.UptimeDown => "seconds",
         AlertRules.CertificateExpiry => "days",
         AlertRules.NPlusOne => "calls",

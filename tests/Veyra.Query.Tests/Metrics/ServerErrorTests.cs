@@ -59,6 +59,49 @@ public class ServerErrorTests
     }
 
     [Fact]
+    public async Task ListDatabaseMeasuresAsync_ReadRetried_CountsOverTheLastDayAndIsNoSevereError()
+    {
+        // Error 825 is SQL Server's warning before a page cannot be read at all (VEY-249): severity 10, so only the
+        // veyra_errors session records it, and it counts for a day, not for 15 minutes.
+        _activity.Error(_now.AddHours(-20), 825, 10, "A read of the file 'D:\\data\\sales.mdf' at offset ... succeeded after failing 1 time(s)");
+        _activity.Error(_now.AddMinutes(-3), 825, 10, "A read of the file 'D:\\data\\sales.mdf' succeeded after failing 2 time(s)");
+        _activity.Error(_now.AddHours(-25), 825, 10, "Too old to count");
+
+        var measures = await Health().ListDatabaseMeasuresAsync(_now, CancellationToken.None);
+
+        Assert.Equal(2, measures.Single(measure => measure.Measure == "read-retries").Value);
+        Assert.Equal(0, measures.Single(measure => measure.Measure == "severe-errors").Value);
+    }
+
+    [Fact]
+    public async Task ListDatabaseMeasuresAsync_SlowIo_CountsOverTheLastHour()
+    {
+        _activity.Error(_now.AddMinutes(-50), 833, 10, "SQL Server has encountered 1 occurrence(s) of I/O requests taking longer than 15 seconds");
+        _activity.Error(_now.AddMinutes(-70), 833, 10, "Too old to count");
+
+        var measures = await Health().ListDatabaseMeasuresAsync(_now, CancellationToken.None);
+
+        Assert.Equal(1, measures.Single(measure => measure.Measure == "slow-io").Value);
+    }
+
+    [Fact]
+    public async Task ListServerErrorsAsync_ReadRetries_ListsThemWithTheirFiles()
+    {
+        _activity.Error(_now.AddHours(-20), 825, 10, "A read of the file 'D:\\data\\sales.mdf' succeeded after failing 1 time(s)");
+        _activity.Error(_now.AddMinutes(-2), 833, 10, "I/O requests taking longer than 15 seconds");
+
+        var error = Assert.Single(await Health().ListServerErrorsAsync(
+            _server,
+            "read-retries",
+            _now.AddDays(-1),
+            _now,
+            CancellationToken.None));
+
+        Assert.Equal(825, error.Error);
+        Assert.Contains("sales.mdf", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task ListDatabaseMeasuresAsync_TheAgentsOwnLogin_IsNoFailedLogin()
     {
         // Each of the agent's own logins records Windows error 5023 (VEY-97). The agent marks the records of its own

@@ -38,4 +38,10 @@ describe("a route's reading", () => {
   it("asks its question about the route and its service", () => {
     expect(routeAssistant.question?.(page({}))).toBe("Is POST /orders of checkout answering as usual?");
   });
+
+  it("says the figures open the route's traces in Simple", () => {
+    expect(routeAssistant.parts.find((part) => part.id === "figures")?.says).toContain(
+      "In Simple each opens the route's traces",
+    );
+  });
 });

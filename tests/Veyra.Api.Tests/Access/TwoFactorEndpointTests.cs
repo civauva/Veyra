@@ -201,6 +201,51 @@ public class TwoFactorEndpointTests(PostgresFixture postgres)
         return (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
     }
 
+    [Fact]
+    public async Task ChangePassword_WrongCurrentPasswords_LockTheAccount()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+
+        // A stolen session must not be a way to guess the password without the lockout.
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            using var wrong = await admin.PutAsJsonAsync(
+                "/api/v1/session/password",
+                new { currentPassword = "a wrong password", newPassword = "a brand new password" });
+            Assert.Equal(HttpStatusCode.BadRequest, wrong.StatusCode);
+        }
+
+        using var anonymous = factory.CreateHttpsClient();
+        using var signIn = await anonymous.PostAsJsonAsync(
+            "/api/v1/session",
+            new { email = VeyraApiFactory.AdminEmail, password = VeyraApiFactory.AdminPassword });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, signIn.StatusCode);
+    }
+
+    [Fact]
+    public async Task SwitchOff_WrongPasswords_LockTheAccount()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        await SwitchOnAsync(admin);
+
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            using var wrong = await admin.PostAsJsonAsync(
+                "/api/v1/account/second-factor/off",
+                new { password = "a wrong password" });
+            Assert.Equal(HttpStatusCode.BadRequest, wrong.StatusCode);
+        }
+
+        using var right = await admin.PostAsJsonAsync(
+            "/api/v1/account/second-factor/off",
+            new { password = VeyraApiFactory.AdminPassword });
+
+        Assert.Equal(HttpStatusCode.BadRequest, right.StatusCode);
+    }
+
     private static async Task<IReadOnlyList<string>> SwitchOnAsync(HttpClient admin)
     {
         using var start = await admin.PostAsync(new Uri("/api/v1/account/second-factor", UriKind.Relative), null);

@@ -47,6 +47,7 @@ import { ServerAlerts, SystemHidden, SystemTag, SystemToggle, useSystemShown } f
 import { useWatchMachine } from "./database/useWatchMachine";
 import { WaitsArea } from "./database/WaitsArea";
 import { WatchMachine } from "./database/WatchMachine";
+import { SilentBanner } from "../alerts/SilentBanner";
 import { DependenciesPanel } from "../topology/DependenciesPanel";
 import { alertState } from "../things/heroState";
 import { ThingHero, type HeroFact } from "../things/ThingHero";
@@ -154,7 +155,7 @@ export function DatabaseScreen() {
   }
 
   return (
-    <PageRoot ref={page} className="metrics" data-panels={panels}>
+    <PageRoot ref={page} className="metrics" data-view={mode} data-panels={panels}>
       <ScreenBar
         trail={[
           ...parentCrumbs(trailParents?.database, range, "Database servers", "metrics-databases"),
@@ -231,6 +232,7 @@ export function DatabaseScreen() {
           {leftOut && <p className="metrics-empty">{leftOut.reason}</p>}
           {note && <p className="metrics-empty">{note}</p>}
           <WatchMachine state={machine} />
+          <SilentBanner alerts={alerts} />
           <PermissionNotice permissions={permissions} tab={tab} server={server} />
           {!postgres && tab === "overview" && (
             <OverviewTab database={data} states={areaStates} range={range} onOpen={open} />

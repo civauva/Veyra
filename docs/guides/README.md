@@ -26,3 +26,5 @@ Written pages:
   one goes down and when it is back.
 - [`teams-and-access.md`](teams-and-access.md) — set up teams: what each person sees and may open, single sign-on
   groups, and View as.
+- [`ai-agents.md`](ai-agents.md) — let an AI agent read Veyra over MCP: keys, connecting Claude Code and others,
+  what stays safe, and watching what agents do.

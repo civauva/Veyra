@@ -12,6 +12,7 @@ internal static class ThingRules
 {
     private static readonly IReadOnlyList<string> _database =
     [
+        AlertRules.NotReporting,
         AlertRules.DatabaseBlocking,
         AlertRules.DatabaseDeadlocks,
         AlertRules.DatabaseLongQuery,
@@ -28,7 +29,7 @@ internal static class ThingRules
     public static IReadOnlyList<string> Of(string kind) => kind switch
     {
         ThingKinds.Database => _database,
-        ThingKinds.Host => [AlertRules.DiskSpace, AlertRules.DiskFilling, AlertRules.AgentLoss, AlertRules.AgentOutdated],
+        ThingKinds.Host => [AlertRules.NotReporting, AlertRules.DiskSpace, AlertRules.DiskFilling, AlertRules.AgentLoss, AlertRules.AgentOutdated],
         ThingKinds.Container => [AlertRules.ContainerRestarts, AlertRules.ContainerMemory],
         ThingKinds.Service =>
         [

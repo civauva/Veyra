@@ -41,6 +41,7 @@ internal static partial class PlatformReads
 
     private static readonly HashSet<string> _databaseQueries = new(StringComparer.Ordinal)
     {
+        "error watch running",
         "database size",
         "backup age",
         "job last run",

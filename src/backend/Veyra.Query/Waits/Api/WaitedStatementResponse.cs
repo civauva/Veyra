@@ -3,7 +3,9 @@ using Veyra.Query.Queries.Api;
 namespace Veyra.Query.Waits.Api;
 
 /// <summary>A statement that waited in the pick, with its blocker, plans, and the advisor's advice.</summary>
-/// <param name="QueryHash">The statement's query hash, which opens its page.</param>
+/// <param name="QueryHash">
+/// The statement's query hash, which opens its page; empty for a command SQL Server gives none, such as a backup.
+/// </param>
 /// <param name="Database">The database it ran in.</param>
 /// <param name="Name">The name Veyra gives it, such as <c>Select of Invoices by CustomerId</c>.</param>
 /// <param name="Text">Its text; masked when the person's teams hide SQL text (ADR 0047).</param>
@@ -20,6 +22,11 @@ namespace Veyra.Query.Waits.Api;
 /// <param name="BlockedBy">The session it waited for most often; null when no read saw it blocked.</param>
 /// <param name="Findings">The findings of its newest plan, as the Queries tab lists them.</param>
 /// <param name="Advice">The tuning advisor's advice (ADR 0044), the worst first.</param>
+/// <param name="Command">
+/// The command, such as <c>BACKUP DATABASE</c>, when SQL Server gives the work no query hash; empty for a statement
+/// (VEY-244).
+/// </param>
+/// <param name="Program">The program that ran it most often, such as SQL Server Agent's job step.</param>
 public sealed record WaitedStatementResponse(
     string QueryHash,
     string Database,
@@ -35,4 +42,6 @@ public sealed record WaitedStatementResponse(
     IReadOnlyList<string> Plans,
     WaitBlockerResponse? BlockedBy,
     IReadOnlyList<PlanWarningResponse> Findings,
-    IReadOnlyList<AdviceResponse> Advice);
+    IReadOnlyList<AdviceResponse> Advice,
+    string Command,
+    string Program);

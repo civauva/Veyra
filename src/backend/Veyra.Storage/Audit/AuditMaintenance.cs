@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.ExceptionServices;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -28,11 +29,36 @@ internal sealed partial class AuditMaintenance(
     private DateOnly? _checked;
 
     /// <summary>Runs one round: partitions, retention, and the day's check when it is due.</summary>
+    /// <remarks>
+    /// The day's check runs even when the partitions or the retention failed (VEY-247): the check is what tells an
+    /// Admin the trail was tampered with, so a stuck partition must not silence it. The failure is thrown after it.
+    /// </remarks>
     /// <param name="cancellationToken">Cancels the round.</param>
     /// <returns>A task that completes when the round is done.</returns>
     public async Task RunOnceAsync(CancellationToken cancellationToken)
     {
-        await store.EnsurePartitionsAsync(cancellationToken);
+        ExceptionDispatchInfo? failure = null;
+
+        try
+        {
+            await KeepAsync(cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            failure = ExceptionDispatchInfo.Capture(exception);
+        }
+
+        await CheckWhenDueAsync(cancellationToken);
+
+        failure?.Throw();
+    }
+
+    private async Task KeepAsync(CancellationToken cancellationToken)
+    {
+        foreach (var month in await store.EnsurePartitionsAsync(cancellationToken))
+        {
+            LogMonthStaysInDefault(month);
+        }
 
         var days = Math.Max(options.CurrentValue.AuditRetentionDays, AuditStore.MinimumRetentionDays);
         var applied = await store.AppliedRetentionAsync(cancellationToken);
@@ -44,7 +70,10 @@ internal sealed partial class AuditMaintenance(
         }
 
         await store.ApplyRetentionAsync(days, cancellationToken);
+    }
 
+    private async Task CheckWhenDueAsync(CancellationToken cancellationToken)
+    {
         var now = clock.GetUtcNow().UtcDateTime;
         var today = DateOnly.FromDateTime(now);
 
@@ -105,6 +134,11 @@ internal sealed partial class AuditMaintenance(
             },
             new Dictionary<string, string> { ["service.name"] = VeyraAudit.Service });
     }
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Audit partition for {Month} not created: the default partition already holds records of that month")]
+    private partial void LogMonthStaysInDefault(DateOnly month);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Audit trail maintenance failed; retrying in an hour")]
     private partial void LogFailed(Exception exception);

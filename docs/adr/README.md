@@ -85,7 +85,10 @@ supersedes the old one and update both status lines.
 | [0078](0078-topology-maps-apart-from-the-dependency-map.md) | The dependency map is observed only; topology maps are designed, linked live, grown from it | Accepted |
 | [0079](0079-topology-maps-access-and-city.md) | Topology maps have their own access area; the City draws one; the dependency map is observed only | Accepted |
 | [0080](0080-topology-map-tools.md) | Topology map tools: select, resize, detect, group, arrange, with block sizes and pins | Accepted |
-| [0081](0081-overview-opens-with-the-answer.md) | The Overview opens with the answer: a hero, problem cards, and what is coming | Accepted |
+| [0081](0081-overview-opens-with-the-answer.md) | The Overview opens with the answer: a hero, problem cards, and what is coming | Accepted; its Simple board superseded by 0082 |
+| [0082](0082-simple-shows-what-needs-you.md) | Simple shows what needs you: lists ask the server, one list on the Overview | Accepted |
+| [0083](0083-silent-servers-and-the-error-watch.md) | Silent servers and the error watch: alert when a block stops reporting; catch errors 825 and 833 | Accepted |
+| [0084](0084-mcp-server-for-ai-agents.md) | An MCP server for AI agents: read-only tools through the public API, agent keys, masking, audit | Accepted |
 
 ## Template
 

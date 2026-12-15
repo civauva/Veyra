@@ -191,7 +191,7 @@ test.describe("Console Overview (VEY-73)", () => {
   test("keeps Veyra's plumbing to the Advanced view, chosen from the lens (VEY-83)", async ({ page }) => {
     await answerApi(page, { look: "console", view: "simple" });
     await page.goto("/");
-    await expect(page.getByRole("region", { name: "Services" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "What needs you" })).toBeVisible();
     await expect(page.getByRole("region", { name: "Collector health" })).toBeHidden();
     await expect(page.getByRole("region", { name: "Telemetry ingestion" })).toBeHidden();
 

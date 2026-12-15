@@ -19,6 +19,7 @@ import { useIsAdmin } from "../../../session/useIsAdmin";
 import { useAssistantPage } from "../../../assistant";
 import { ScreenBar } from "../../../ui/ScreenBar";
 import { useViewMode } from "../../../ui/ViewToggle";
+import { FineLine, useNeedsYou } from "../../../resources/needsYou";
 import { SqlFigure } from "../database/sqlParts";
 import { jobsAssistant } from "./ConsoleJobs.assistant";
 import { RunStrip, StatusPill, successFrame } from "./jobParts";
@@ -33,10 +34,14 @@ export function ConsoleJobs() {
   const [viewMode] = useViewMode();
   const controls = useJobChoices();
   const admin = useIsAdmin();
-  const { list, error } = useJobs(controls.choices);
   const [params] = useSearchParams();
+  // Simple lists the jobs whose latest run failed, asked of the server, while the address chooses no status (VEY-242).
+  const needs = useNeedsYou(params, "status");
+  const { list, error } = useJobs(needs ? { ...controls.choices, status: "failing" } : controls.choices);
   const figures = list?.figures ?? null;
   const filtered = controls.choices.q !== "" || controls.choices.status !== "all" || controls.choices.source !== null;
+  // The figures count every job the search and source keep, whatever its status, so the rest are fine.
+  const fine = needs && list && figures ? Math.max(0, figures.jobs - list.items.length) : null;
 
   useAssistantPage(jobsAssistant, figures, null);
 
@@ -72,6 +77,7 @@ export function ConsoleJobs() {
       <section className="sq-figures sq-figures-five" aria-label="Figures" data-assistant-part="figures">
         <SqlFigure
           label="Jobs"
+          advanced
           onOpen={() => controls.setStatus("all")}
           value={figures?.jobs ?? "—"}
           detail={filtered ? "matching the filters" : "listed below"}
@@ -79,6 +85,7 @@ export function ConsoleJobs() {
         />
         <SqlFigure
           label="Runs"
+          advanced
           value={figures ? figures.runs.toLocaleString("en") : "—"}
           detail="in the time range"
           help="Runs of these jobs that started in the time range, finished or still running."
@@ -115,12 +122,13 @@ export function ConsoleJobs() {
 
       <section className="cn-card" aria-labelledby="jb-list" data-assistant-part="list">
         <header>
-          <h2 id="jb-list">Jobs</h2>
+          <h2 id="jb-list">{needs ? "Jobs that need you" : "Jobs"}</h2>
           <HelpTip label="Jobs">
-            Every job with its last run, how long runs usually take, the share that succeeded, and its latest 20 runs
-            from oldest to newest. Failing jobs come first, then by name. Open one for its runs and their steps.
+            {needs
+              ? "The jobs whose latest run failed, with how long runs usually take, the share that succeeded, and their latest 20 runs from oldest to newest. Advanced lists every job. Open one for its runs and their steps."
+              : "Every job with its last run, how long runs usually take, the share that succeeded, and its latest 20 runs from oldest to newest. Failing jobs come first, then by name. Open one for its runs and their steps."}
           </HelpTip>
-          {figures && (
+          {figures && !needs && (
             <span className="cn-meta">
               {figures.jobs} {figures.jobs === 1 ? "job" : "jobs"}
             </span>
@@ -135,18 +143,21 @@ export function ConsoleJobs() {
             value={controls.text}
             onChange={(event) => controls.setText(event.target.value)}
           />
-          <div className="cn-seg" role="group" aria-label="Status">
-            {statusChoices.map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={controls.choices.status === value}
-                onClick={() => controls.setStatus(value)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          {/* Simple lists the failing jobs, so it has no status to choose. */}
+          {!needs && (
+            <div className="cn-seg" role="group" aria-label="Status">
+              {statusChoices.map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={controls.choices.status === value}
+                  onClick={() => controls.setStatus(value)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="cn-seg" role="group" aria-label="Source">
             {sourceChoices.map(([value, label]) => (
               <button
@@ -164,9 +175,11 @@ export function ConsoleJobs() {
           <p className="cn-empty">Reading the jobs…</p>
         ) : list.items.length === 0 ? (
           <p className="cn-empty">
-            {filtered
-              ? "No job matches the filters in the time range."
-              : "No job ran in the time range. Jobs show once a root span carries job.name or cicd.pipeline.name, or a SQL Server is monitored."}
+            {needs && (figures?.jobs ?? 0) > 0
+              ? "No job needs you: every latest run succeeded or is going on."
+              : filtered
+                ? "No job matches the filters in the time range."
+                : "No job ran in the time range. Jobs show once a root span carries job.name or cicd.pipeline.name, or a SQL Server is monitored."}
           </p>
         ) : (
           <div className="cn-table-scroll">
@@ -208,6 +221,11 @@ export function ConsoleJobs() {
               </tbody>
             </table>
           </div>
+        )}
+        {fine !== null && (
+          <footer>
+            <FineLine fine={fine} className="jb-fine" />
+          </footer>
         )}
       </section>
     </main>

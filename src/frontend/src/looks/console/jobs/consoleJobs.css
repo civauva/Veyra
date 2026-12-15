@@ -364,3 +364,10 @@
     animation: none;
   }
 }
+
+/* In Simple, under the jobs that need you: how many more are fine, and a way to show them all (VEY-242). */
+.jb-fine {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}

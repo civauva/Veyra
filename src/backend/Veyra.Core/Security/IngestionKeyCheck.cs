@@ -23,6 +23,13 @@ public sealed record IngestionKeyCheck(bool IsValid, Guid? KeyId, IReadOnlyList<
     public bool FromBrowser { get; init; }
 
     /// <summary>
+    /// Whether the key belongs to one of Veyra's own agents (ADR 0019). Only an agent's key may answer a connection
+    /// probe (ADR 0028): a probe's answer tells an Admin whether a server can be read, so no other sender may
+    /// give one.
+    /// </summary>
+    public bool FromAgent { get; init; }
+
+    /// <summary>
     /// The level below which the key's log lines are dropped as they arrive, before any drop rule (ADR 0060 section
     /// 7); <see langword="null"/> keeps every level.
     /// </summary>

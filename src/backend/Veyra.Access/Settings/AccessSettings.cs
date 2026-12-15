@@ -51,6 +51,13 @@ internal sealed class AccessSettings(IEnumerable<IValidateOptions<AccessOptions>
             "A session nobody used for this long ends, and its browser has to sign in again.",
             _defaults.SessionIdleTimeout,
             "h"),
+        Duration(
+            nameof(AccessOptions.SessionLifetime),
+            "Sessions",
+            "End every session after",
+            "However much it is used, a session this old ends, and its browser has to sign in again.",
+            _defaults.SessionLifetime,
+            "days"),
         Whole(
             nameof(AccessOptions.MinimumPasswordLength),
             "Passwords",
@@ -95,6 +102,16 @@ internal sealed class AccessSettings(IEnumerable<IValidateOptions<AccessOptions>
         {
             Choices = Looks.All,
         },
+        new SettingDefinition(
+            _prefix + nameof(AccessOptions.AiAccessEnabled),
+            SettingSection.AiAccess,
+            "AI access",
+            "Let AI agents read Veyra",
+            "Whether AI agents may read Veyra over MCP with the agent keys made on Settings → AI access. Each key reads "
+            + "only what its team allows, never changes anything, and every call is recorded. Turning it off stops "
+            + "every key at once.",
+            SettingKind.Switch,
+            "false"),
         new SettingDefinition(
             _prefix + nameof(AccessOptions.PeopleChooseLook),
             SettingSection.Appearance,
@@ -246,8 +263,8 @@ internal sealed class AccessSettings(IEnumerable<IValidateOptions<AccessOptions>
             SettingSection.Security,
             "Single sign-on",
             "Match accounts by email",
-            "Whether a person's first sign-in takes over the Veyra account with the same email. Only for a provider "
-            + "that checks emails, as Entra ID does for its own tenant's accounts.",
+            "Whether a person's first sign-in takes over the Veyra account with the same email. Only when the provider "
+            + "says it checked the email, and never an Admin's account or one with a second factor.",
             SettingKind.Switch,
             "false"),
     ]);

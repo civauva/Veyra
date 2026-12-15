@@ -15,6 +15,10 @@ namespace Veyra.Query.Overview;
 /// <param name="Databases">The databases of every server.</param>
 /// <param name="Applications">The first rows of the Services list, from the services (VEY-173).</param>
 /// <param name="Infrastructure">The first rows of the Hosts and containers list, from the hosts (VEY-173).</param>
+/// <param name="NeedsYou">
+/// What needs you across every kind, from Inventory's list (ADR 0082): the Simple board's own list, not a tile of the
+/// catalogue, since Simple's board is Veyra's and never saved.
+/// </param>
 internal sealed record OverviewParts(
     bool Figures,
     bool Activity,
@@ -24,10 +28,17 @@ internal sealed record OverviewParts(
     bool Collectors,
     bool Databases,
     bool Applications,
-    bool Infrastructure)
+    bool Infrastructure,
+    bool NeedsYou)
 {
+    /// <summary>
+    /// The name of the Simple board's list of what needs you (ADR 0082). The read builds it, but no saved board
+    /// holds it: it is not in the catalogue of tiles people arrange.
+    /// </summary>
+    public const string NeedsYouTile = "needsYou";
+
     /// <summary>Every part, for a caller that names no tiles, as before tiles.</summary>
-    public static OverviewParts All { get; } = new(true, true, true, true, true, true, true, true, true);
+    public static OverviewParts All { get; } = new(true, true, true, true, true, true, true, true, true, true);
 
     /// <summary>Whether the services list must be read.</summary>
     public bool Services => Figures || Activity || Applications;
@@ -60,7 +71,7 @@ internal sealed record OverviewParts(
 
         foreach (var name in names)
         {
-            if (OverviewTileCatalog.Find(name) is null)
+            if (name != NeedsYouTile && OverviewTileCatalog.Find(name) is null)
             {
                 parts = All;
 
@@ -79,7 +90,8 @@ internal sealed record OverviewParts(
             Has(OverviewTileCatalog.Collectors),
             Has(OverviewTileCatalog.Databases),
             Has(OverviewTileCatalog.Applications),
-            Has(OverviewTileCatalog.Infrastructure));
+            Has(OverviewTileCatalog.Infrastructure),
+            Has(NeedsYouTile));
 
         return null;
     }

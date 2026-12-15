@@ -65,6 +65,7 @@ export const accountAssistant: AssistantEntry<null> = {
       icon: "table",
       title: "Recent sign-ins",
       says: "Every attempt to sign in as you, newest first, with how it ended and where it came from.",
+      advanced: true,
     },
   ],
   more: {

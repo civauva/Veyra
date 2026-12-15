@@ -76,7 +76,7 @@ export const incidentsAssistant: AssistantEntry<IncidentItem[]> = {
       id: "figures",
       icon: "figures",
       title: "Figures",
-      says: "Open, acknowledged, the last 30 days, the alerts in them, and the time to resolve. Most set the list to what they count.",
+      says: "Open, acknowledged, and the alerts in them; Advanced adds the last 30 days and the time to resolve. Most set the list to what they count.",
     },
     {
       id: "states",

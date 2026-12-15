@@ -81,8 +81,10 @@ export function ConsoleIncidents() {
             help="Open incidents someone said they work on. Acknowledging does not stop notifications yet."
             onOpen={() => setState("acknowledged")}
           />
+          {/* The history is Advanced; Simple keeps to what is open now (VEY-242). */}
           <SqlFigure
             label="Last 30 days"
+            advanced
             value={items.length}
             detail={`${resolved.length} resolved`}
             help="Every incident that was open at some time in the last 30 days."
@@ -96,6 +98,7 @@ export function ConsoleIncidents() {
           />
           <SqlFigure
             label="Time to resolve"
+            advanced
             value={timeWords(medianResolve)}
             detail="median"
             help="Half of the resolved incidents closed faster than this."

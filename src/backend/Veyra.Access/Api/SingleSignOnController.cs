@@ -191,13 +191,16 @@ public sealed class SingleSignOnController : ControllerBase
             principal.FindAll(rolesClaim).Select(claim => claim.Value).ToList())
         {
             Groups = [.. principal.FindAll(groupsClaim).Select(claim => claim.Value).Distinct(StringComparer.Ordinal)],
+
+            // preferred_username names a new person who has no email claim; it never vouches for an address.
+            EmailVerified = EmailVerified(principal),
         };
     }
 
-    // Only a path inside Veyra: never another site, so a link cannot use the sign-in to send someone elsewhere.
-    private static string Local(string? returnUrl) =>
-        returnUrl is { Length: > 0 } path && path[0] == '/' && !path.StartsWith("//", StringComparison.Ordinal)
-            && !path.StartsWith("/\\", StringComparison.Ordinal)
-            ? path
-            : "/";
+    // Only a provider's own word that the person owns the email lets it match an account (see ProviderSignIn).
+    private static bool EmailVerified(ClaimsPrincipal principal) =>
+        principal.FindFirstValue("email") is { Length: > 0 }
+        && string.Equals(principal.FindFirstValue("email_verified"), "true", StringComparison.OrdinalIgnoreCase);
+
+    private static string Local(string? returnUrl) => ReturnPaths.Local(returnUrl);
 }

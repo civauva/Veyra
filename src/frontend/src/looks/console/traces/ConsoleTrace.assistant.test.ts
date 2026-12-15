@@ -38,4 +38,8 @@ describe("a trace's reading", () => {
     expect(reading.start).toBeUndefined();
     expect(traceAssistant.question?.(trace)).toBe("Where did POST /api/checkout spend its time?");
   });
+
+  it("says the logs of the trace are Advanced", () => {
+    expect(traceAssistant.parts.find((part) => part.id === "tabs")?.says).toContain("in Advanced also the log lines");
+  });
 });

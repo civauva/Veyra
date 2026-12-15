@@ -7,6 +7,7 @@ import { api } from "../../../api/client";
 import type { Session } from "../../../api/types";
 import { pspIssueDetails } from "../../../issues/testIssues";
 import { SignedIn } from "../../../test/signedIn";
+import { inSimple } from "../../../test/simpleView";
 import { ConsoleIssue } from "./ConsoleIssue";
 
 vi.mock("../../../api/client", async (importOriginal) => {
@@ -29,17 +30,35 @@ beforeEach(() => {
   vi.mocked(api.searchLogs).mockResolvedValue({ items: [], nextCursor: null });
 });
 
+/** Renders the issue page at an address. */
+function renderAt(path: string) {
+  return render(
+    <SignedIn session={viewer}>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/issues/:id" element={<ConsoleIssue />} />
+        </Routes>
+      </MemoryRouter>
+    </SignedIn>,
+  );
+}
+
 describe("ConsoleIssue", () => {
+  it("ConsoleIssue_Simple_ShowsAtMostFourFiguresOneChartAndLeavesTheLatestErrorsToAdvanced", async () => {
+    localStorage.setItem("veyra.view", "simple");
+    const { container } = renderAt("/issues/42");
+
+    const records = await screen.findByRole("heading", { name: "Latest errors" });
+    const shown = inSimple(container);
+
+    expect(shown.figures.length).toBeLessThanOrEqual(4);
+    expect(shown.charts.length).toBeLessThanOrEqual(1);
+    expect(records.closest(".advanced-only")).not.toBeNull();
+    localStorage.removeItem("veyra.view");
+  });
+
   it("ConsoleIssue_LinksToItsErrors_KeepTheRangeOfTheAddress", async () => {
-    render(
-      <SignedIn session={viewer}>
-        <MemoryRouter initialEntries={["/issues/42?range=7d"]}>
-          <Routes>
-            <Route path="/issues/:id" element={<ConsoleIssue />} />
-          </Routes>
-        </MemoryRouter>
-      </SignedIn>,
-    );
+    renderAt("/issues/42?range=7d");
 
     const all = await screen.findByRole("link", { name: "Show all →" });
     const params = new URLSearchParams(all.getAttribute("href")?.split("?")[1]);

@@ -98,8 +98,26 @@ describe("RouteScreen", () => {
     expect(within(figures).getByText("Waiting on payments-api")).toBeVisible();
     expect(figures).toHaveTextContent("82%");
     expect(figures).toHaveTextContent("usual");
-    // Simple has not the instruments they open, so they lead nowhere.
-    expect(within(figures).queryAllByRole("link")).toHaveLength(0);
+    // Simple has not the instruments they sum up, so each leads to the route's traces, in the same time.
+    const leads = within(figures)
+      .getAllByRole("link")
+      .map((link) => new URLSearchParams((link.getAttribute("href") ?? "").split("?")[1]));
+
+    expect(
+      within(figures)
+        .getAllByRole("link")
+        .map((link) => link.getAttribute("href")?.split("?")[0]),
+    ).toEqual(["/explore/traces", "/explore/traces", "/explore/traces", "/explore/traces"]);
+    expect(
+      leads.map((lead) => [lead.get("service"), lead.getAll("attribute"), lead.get("from"), lead.get("to")]),
+    ).toEqual(Array(4).fill(["checkout", ["http.route:/orders"], hourFrom, hourTo]));
+    expect(leads.map((lead) => lead.get("environment"))).toEqual(Array(4).fill("production"));
+    expect(leads.map((lead) => [lead.get("show"), lead.get("order")])).toEqual([
+      [null, null],
+      ["failed", null],
+      [null, "-duration"],
+      [null, "-duration"],
+    ]);
     expect(screen.queryByRole("region", { name: "Each request" })).not.toBeInTheDocument();
     expect(instrumentsApi.serviceRoute).toHaveBeenCalledWith(
       "checkout",

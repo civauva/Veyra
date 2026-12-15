@@ -5,6 +5,10 @@ namespace Veyra.Access.Tests.SecondFactor;
 
 public partial class RecoveryCodesTests
 {
+    private static readonly Guid _ana = Guid.Parse("0193a7a2-1f00-7000-8000-000000000001");
+
+    private static readonly Guid _ben = Guid.Parse("0193a7a2-1f00-7000-8000-000000000002");
+
     [Fact]
     public void Generate_TenCodes_AreDistinctAndReadable()
     {
@@ -21,13 +25,25 @@ public partial class RecoveryCodesTests
     [InlineData(" K7QF 29XM ")]
     public void Hash_SameCodeTypedDifferently_IsTheSameHash(string typed)
     {
-        Assert.Equal(RecoveryCodes.Hash("K7QF-29XM"), RecoveryCodes.Hash(typed));
+        Assert.Equal(RecoveryCodes.Hash(_ana, "K7QF-29XM"), RecoveryCodes.Hash(_ana, typed));
     }
 
     [Fact]
     public void Hash_DifferentCodes_Differ()
     {
-        Assert.NotEqual(RecoveryCodes.Hash("K7QF-29XM"), RecoveryCodes.Hash("K7QF-29XN"));
+        Assert.NotEqual(RecoveryCodes.Hash(_ana, "K7QF-29XM"), RecoveryCodes.Hash(_ana, "K7QF-29XN"));
+    }
+
+    [Fact]
+    public void Hash_SameCodeOfTwoPeople_Differs()
+    {
+        Assert.NotEqual(RecoveryCodes.Hash(_ana, "K7QF-29XM"), RecoveryCodes.Hash(_ben, "K7QF-29XM"));
+    }
+
+    [Fact]
+    public void Hash_IsNotTheUnsaltedHash()
+    {
+        Assert.NotEqual(RecoveryCodes.UnsaltedHash("K7QF-29XM"), RecoveryCodes.Hash(_ana, "K7QF-29XM"));
     }
 
     [Theory]

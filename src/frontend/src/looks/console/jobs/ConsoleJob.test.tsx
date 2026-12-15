@@ -7,6 +7,7 @@ import type * as client from "../../../api/client";
 import { api } from "../../../api/client";
 import { customerSyncDetails } from "../../../jobs/testJobs";
 import { SignedIn } from "../../../test/signedIn";
+import { inSimple } from "../../../test/simpleView";
 import { expectNoDeadMarks } from "../../../ui/instruments";
 import { adminAccess, sessionWith } from "../../../users/testAccess";
 import { ConsoleJob } from "./ConsoleJob";
@@ -60,6 +61,19 @@ describe("ConsoleJob", () => {
     fireEvent.click(chart.querySelectorAll("[data-mark=dot]")[94] as Element);
     expect(screen.getByTestId("address")).toHaveTextContent("/jobs/job-customersync/runs?run=run-94&range=24h#jb-run");
     expect(await screen.findByRole("heading", { name: /^Run .*14:30$/ })).toBeInTheDocument();
+  });
+
+  it("ConsoleJob_Simple_ShowsFourFiguresOneChartAndLeavesRunsToAdvanced", async () => {
+    localStorage.setItem("veyra.view", "simple");
+    const { container } = renderAt("/jobs/job-customersync?range=24h");
+
+    await screen.findByRole("application", { name: /^Run durations/ });
+    const shown = inSimple(container);
+    const strip = within(container).getByRole("link", { name: /^Runs/ });
+
+    expect(shown.figures).toHaveLength(4);
+    expect(shown.charts).toHaveLength(1);
+    expect(strip.closest("li")).toHaveClass("advanced-only");
   });
 
   it("ConsoleJob_Runs_AreATableWhoseRowsPickTheRun", async () => {

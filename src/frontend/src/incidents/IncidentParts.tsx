@@ -181,6 +181,7 @@ export interface IncidentStripProps {
 /**
  * An incident's strip (ADR 0058): Now, then the things in it with the likely cause first, then Timeline, each with its
  * state's dot, said in words for screen readers too. The open part is marked; every link keeps the time range.
+ * Timeline is a history, so only Advanced offers it: its item carries `advanced-only` (VEY-242).
  *
  * @param props - The incident, its summary, and the open part.
  */
@@ -188,7 +189,15 @@ export function IncidentStrip({ id, summary, open }: IncidentStripProps) {
   const [params] = useSearchParams();
   const described = useId();
   const things = summary?.things ?? [];
-  const items: { key: string; to: string; label: ReactNode; words: string; tone: string; on: boolean }[] = [
+  const items: {
+    key: string;
+    to: string;
+    label: ReactNode;
+    words: string;
+    tone: string;
+    on: boolean;
+    advanced?: boolean;
+  }[] = [
     {
       key: "now",
       to: incidentPath(id),
@@ -217,6 +226,8 @@ export function IncidentStrip({ id, summary, open }: IncidentStripProps) {
       words: "what happened in order",
       tone: "",
       on: open.kind === "timeline",
+      // A history, so only Advanced offers it (VEY-242); Simple says what spreads and how to fix it.
+      advanced: true,
     },
   ];
 
@@ -227,7 +238,7 @@ export function IncidentStrip({ id, summary, open }: IncidentStripProps) {
       </span>
       <ul>
         {items.map((item) => (
-          <li key={item.key}>
+          <li key={item.key} className={item.advanced ? "advanced-only" : undefined}>
             <Link
               to={carryTime(item.to, incidentTime(summary, params))}
               className={item.on ? "thing-area on" : "thing-area"}

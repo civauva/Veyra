@@ -31,6 +31,7 @@ import { LatencyChart } from "../../../alerts/LatencyChart";
 import { LogRuleChart } from "../../../alerts/LogRuleChart";
 import { comparisonWords, formatLines, isLogRule } from "../../../alerts/logRules";
 import { MemorySeen } from "../../../alerts/MemorySeen";
+import { SilenceSeen, silenceHelp } from "../../../alerts/SilenceSeen";
 import { memoryHelp } from "../../../alerts/memoryWords";
 import { headlineParts } from "../../../alerts/headlineParts";
 import { isFlagRule } from "../../../alerts/ruleCatalog";
@@ -218,6 +219,17 @@ function AlertView({ alert, error }: { alert: AlertDetails; error: string | null
       <div className="sq-row tr-main">
         <div className="tr-side">
           <Chart alert={alert} />
+          {alert.silence && (
+            <section className="cn-card" aria-labelledby="al-silence">
+              <header>
+                <h2 id="al-silence">Why, as the agent sees it</h2>
+                <HelpTip label="Why, as the agent sees it">{silenceHelp}</HelpTip>
+              </header>
+              <div className="sq-pad">
+                <SilenceSeen silence={alert.silence} />
+              </div>
+            </section>
+          )}
           {alert.memory && (
             <section className="cn-card" aria-labelledby="al-memory">
               <header>

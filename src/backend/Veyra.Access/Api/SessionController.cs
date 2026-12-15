@@ -278,15 +278,28 @@ public sealed class SessionController : ControllerBase
     /// <returns>No content.</returns>
     /// <response code="204">The password was changed.</response>
     /// <response code="400">The current password is wrong, or the new one is not acceptable.</response>
+    /// <response code="429">Too many attempts from this address. Wait a minute.</response>
     [HttpPut("password")]
+    [EnableRateLimiting(AccessServiceCollectionExtensions.SignInRateLimitPolicy)]
     [Consumes("application/json")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> ChangePasswordAsync(
         ChangePasswordRequest request,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
+
+        // A wrong current password counts toward the lockout, as at sign-in.
+        if (!await _signIn.ConfirmPasswordAsync(
+            User.UserId(),
+            request.CurrentPassword,
+            SignInClient.From(HttpContext),
+            cancellationToken))
+        {
+            return Problem(title: "The current password is wrong.", statusCode: StatusCodes.Status400BadRequest);
+        }
 
         var changed = await _users.ChangePasswordAsync(
             User.UserId(),

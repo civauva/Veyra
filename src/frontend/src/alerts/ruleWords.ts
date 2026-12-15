@@ -41,6 +41,7 @@ export const ruleOrder: AlertRule[] = [
   "disk-filling",
   "container-restarts",
   "container-memory",
+  "not-reporting",
   "agent-loss",
   "agent-outdated",
   "uptime-down",
@@ -185,6 +186,8 @@ export function ruleName(rule: AlertRule): string {
       return "Agent losing telemetry";
     case "agent-outdated":
       return "Agent outdated";
+    case "not-reporting":
+      return "Not reporting";
     case "uptime-down":
       return "Uptime check down";
     case "certificate-expiry":
@@ -277,6 +280,8 @@ export function formatMeasure(rule: AlertRule, value: number): string {
       return count(value, "time");
     case "agent-outdated":
       return `${count(value, "release")} behind`;
+    case "not-reporting":
+      return count(value, "minute");
     case "uptime-down":
       return downFor(value);
     case "certificate-expiry":
@@ -356,6 +361,11 @@ export function alertTitle(rule: AlertRule, subject: Subject, value: number, res
       return `The Veyra agent on ${subject.name} ${resolved ? "was" : "is"} losing telemetry`;
     case "agent-outdated":
       return `The Veyra agent on ${subject.name} ${resolved ? "was" : "is"} outdated`;
+    case "not-reporting": {
+      const who = subject.kind === "database" ? server : subject.name;
+
+      return resolved ? `${who} was silent for ${count(value, "minute")}` : `${who} stopped reporting`;
+    }
     case "uptime-down":
       return resolved
         ? `${subject.name} was down for ${downFor(value)}`
@@ -442,6 +452,8 @@ export function ruleSummary(rule: AlertRule, threshold: number, windowSeconds: n
       return `Agent losing telemetry · refused or dropped in ${minutes} min`;
     case "agent-outdated":
       return "Agent outdated · installed with an older Veyra";
+    case "not-reporting":
+      return `Not reporting · no figures for ${minutes} min`;
     case "uptime-down":
       return "Uptime check down · failed as often in a row as it allows";
     case "certificate-expiry":
@@ -512,6 +524,12 @@ export function ruleSentence(
       return `Built-in rule: ${word} when a Veyra agent refuses or drops telemetry. It clears after ${minutes} minutes without a loss.`;
     case "agent-outdated":
       return `Built-in rule: ${word} when a Veyra agent runs an older release than this Veyra installs. It clears once the agent is updated.`;
+    case "not-reporting":
+      return (
+        `Built-in rule: critical when a database server or host sends no figures for ${minutes} minutes, a warning ` +
+        "when the server answers but refuses Veyra's agent. It clears once figures arrive again; until then, its " +
+        "other alerts stay open."
+      );
     case "uptime-down":
       return "Built-in rule: critical when an uptime check fails as many times in a row as it allows, or its Windows service stops. It clears at the check's first success, and the notification says how long it was down.";
     case "certificate-expiry":
@@ -577,6 +595,8 @@ export function ruleMeasures(rule: AlertRule, windowSeconds: number): string {
       return `Times a Veyra agent refused or dropped telemetry in ${minutes} minutes`;
     case "agent-outdated":
       return "Releases a Veyra agent is behind the one this Veyra installs";
+    case "not-reporting":
+      return "Minutes a database server or host has sent no figures";
     case "uptime-down":
       return "How long an uptime check has been down";
     case "certificate-expiry":

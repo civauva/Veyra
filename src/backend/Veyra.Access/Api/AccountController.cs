@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Veyra.Access.Pins;
 using Veyra.Access.SecondFactor;
 using Veyra.Access.Sessions;
@@ -24,6 +25,7 @@ public sealed class AccountController : ControllerBase
 
     private readonly UserDirectory _directory;
     private readonly UserService _users;
+    private readonly SignInService _signIn;
     private readonly SecondFactorService _secondFactor;
     private readonly SessionService _sessions;
     private readonly PinStore _pins;
@@ -31,12 +33,14 @@ public sealed class AccountController : ControllerBase
     internal AccountController(
         UserDirectory directory,
         UserService users,
+        SignInService signIn,
         SecondFactorService secondFactor,
         SessionService sessions,
         PinStore pins)
     {
         _directory = directory;
         _users = users;
+        _signIn = signIn;
         _secondFactor = secondFactor;
         _sessions = sessions;
         _pins = pins;
@@ -305,7 +309,9 @@ public sealed class AccountController : ControllerBase
     /// <response code="200">The new codes.</response>
     /// <response code="400">The password is wrong.</response>
     /// <response code="409">Two-factor sign-in is not on.</response>
+    /// <response code="429">Too many password attempts from this address. Wait a minute.</response>
     [HttpPost("second-factor/recovery-codes")]
+    [EnableRateLimiting(AccessServiceCollectionExtensions.SignInRateLimitPolicy)]
     [Consumes("application/json")]
     [ProducesResponseType<RecoveryCodesResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -321,7 +327,11 @@ public sealed class AccountController : ControllerBase
             return Unauthorized();
         }
 
-        if (!_users.PasswordMatches(user, request.Password))
+        if (!await _signIn.ConfirmPasswordAsync(
+            user.Id,
+            request.Password,
+            SignInClient.From(HttpContext),
+            cancellationToken))
         {
             return WrongPassword();
         }
@@ -338,7 +348,9 @@ public sealed class AccountController : ControllerBase
     /// <response code="204">It is off.</response>
     /// <response code="400">The password is wrong.</response>
     /// <response code="409">An Admin requires a second factor of this account.</response>
+    /// <response code="429">Too many password attempts from this address. Wait a minute.</response>
     [HttpPost("second-factor/off")]
+    [EnableRateLimiting(AccessServiceCollectionExtensions.SignInRateLimitPolicy)]
     [Consumes("application/json")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -354,7 +366,11 @@ public sealed class AccountController : ControllerBase
             return Unauthorized();
         }
 
-        if (!_users.PasswordMatches(user, request.Password))
+        if (!await _signIn.ConfirmPasswordAsync(
+            user.Id,
+            request.Password,
+            SignInClient.From(HttpContext),
+            cancellationToken))
         {
             return WrongPassword();
         }

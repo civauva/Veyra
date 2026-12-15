@@ -311,7 +311,8 @@ function PerformanceShort({ overview, memoryShare, area }: PerformanceShortProps
   const machine = overview.machine.memoryBytes;
 
   return (
-    <ul className="sq-short" aria-label="Performance in short">
+    // Three more figures in words, so Advanced only (VEY-242): Simple keeps its four figures and the chart.
+    <ul className="sq-short advanced-only" aria-label="Performance in short">
       <li>
         <Link to={area("queries")}>
           <small>CPU</small>

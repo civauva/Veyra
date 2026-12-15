@@ -195,6 +195,49 @@ public class WaitedStatementStoreTests(PostgresFixture postgres)
             waited);
     }
 
+    [Fact]
+    public async Task ListAsync_ACommandWithoutAQueryHash_ListsItByItsCommand()
+    {
+        await using var database = await CreateAsync();
+
+        // SQL Server gives a backup no query hash: at 02:00 one backs up shop while a statement waits on the disk.
+        await new ActivityStore(database).WriteAsync(
+        [
+            Server(_now),
+            Waiter(61, _now, "ASYNC_IO_COMPLETION", 40_000, "") with
+            {
+                Command = "BACKUP DATABASE",
+                Program = "SQLAgent - TSQL JobStep (Job 0x1F)",
+                PlanHash = "",
+                Text = "BACKUP DATABASE [shop] TO DISK = N'D:\\backup\\shop.bak'",
+            },
+            Waiter(62, _now, "ASYNC_IO_COMPLETION", 2_000, "0xA1"),
+        ],
+        default);
+        var store = new WaitedStatementStore(database);
+
+        var listed = await store.ListAsync(_server, _now, _now.AddMinutes(30), null, 1_000, WaitedOrder.MostWaited, null, 10, default);
+        var waited = await store.WaitedAsync(_server, _now, _now.AddMinutes(30), null, 1_000, default);
+        var kept = await store.ListAsync(_server, _now, _now.AddMinutes(30), null, 1_000, WaitedOrder.MostWaited, ["command:BACKUP DATABASE"], 10, default);
+
+        var backup = listed.Statements[0];
+        Assert.Equal(
+            ("", "BACKUP DATABASE", "SQLAgent - TSQL JobStep (Job 0x1F)", "shop", TimeSpan.FromSeconds(30)),
+            (backup.QueryHash, backup.Command, backup.Program, backup.Database, backup.Waited));
+        Assert.Empty(backup.PlanHashes);
+        Assert.Equal(("0xA1", ""), (listed.Statements[1].QueryHash, listed.Statements[1].Command));
+        Assert.Equal(TimeSpan.FromSeconds(30), waited["command:BACKUP DATABASE"]);
+        Assert.Equal("BACKUP DATABASE", Assert.Single(kept.Statements).Command);
+    }
+
+    [Fact]
+    public void KeyOf_AStatementOrACommand_IsItsQueryHashOrItsCommand()
+    {
+        Assert.Equal(
+            ("0xA1", "command:BACKUP DATABASE"),
+            (WaitedStatement.KeyOf("0xA1", "SELECT"), WaitedStatement.KeyOf("", "BACKUP DATABASE")));
+    }
+
     // One read: 0xA1 waited 30 s in one session, 0xB2 20 s in one, and 0xC3 1 s in each of three sessions on two plans.
     private static async Task<WaitedStatementStore> ThreeStatementsAsync(NpgsqlDataSource database)
     {

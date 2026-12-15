@@ -24,6 +24,8 @@ internal sealed class AccessServices(NpgsqlDataSource database, FakeTimeProvider
     // One key ring for the whole test, as one Veyra installation has.
     private readonly IDataProtectionProvider _protection = new EphemeralDataProtectionProvider();
 
+    private SignInService? _signIn;
+
     public UserStore Store { get; } = new(database);
 
     public SessionStore SessionStore { get; } = new(database);
@@ -57,7 +59,8 @@ internal sealed class AccessServices(NpgsqlDataSource database, FakeTimeProvider
         clock,
         NullLogger<UserService>.Instance);
 
-    public SignInService SignIn => new(
+    // One for the whole test, as the module registers one: it keeps each account's recent second-factor attempts.
+    public SignInService SignIn => _signIn ??= new(
         Store,
         SignInEvents,
         SecondFactor,

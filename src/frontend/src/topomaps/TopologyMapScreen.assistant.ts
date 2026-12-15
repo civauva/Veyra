@@ -84,7 +84,7 @@ export const topologyMapAssistant: AssistantEntry<TopologyMapView> = {
       id: "map",
       icon: "map",
       title: "Zones, blocks, and lines",
-      says: "A card is a block, red or amber from its alerts, dashed when drawn only. A card or a line selects it; on a phone it is a list. While editing: select many, drag to move with snapping, resize from handles, right-click for more, Group and Arrange with a preview, Find, a minimap, and ? for shortcuts.",
+      says: "A card is a block, red or amber from its alerts, dashed when drawn only, dashed in red with how long it has been silent when it stopped reporting. A card or a line selects it; on a phone it is a list. While editing: select many, drag to move with snapping, resize from handles, right-click for more, Group and Arrange with a preview, Find, a minimap, and ? for shortcuts.",
     },
     {
       id: "side",

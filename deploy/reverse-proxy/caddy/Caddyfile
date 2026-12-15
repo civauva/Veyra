@@ -4,6 +4,11 @@
 	# Compress responses for browsers that accept it.
 	encode zstd gzip
 
+	# Browsers keep to HTTPS for this host for a year, so a network cannot strip it on a later visit. Not for localhost,
+	# where it would hold every port of the machine, development servers too.
+	@public not host localhost
+	header @public Strict-Transport-Security "max-age=31536000"
+
 	# OTLP/gRPC: Caddy forwards gRPC calls to Veyra's HTTP/2 port. Senders use https://<host> as their gRPC endpoint.
 	@otlpgrpc path /opentelemetry.proto.collector.*
 	reverse_proxy @otlpgrpc h2c://veyra:4317

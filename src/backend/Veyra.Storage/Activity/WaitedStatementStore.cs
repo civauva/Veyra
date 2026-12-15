@@ -19,17 +19,20 @@ internal sealed class WaitedStatementStore(NpgsqlDataSource dataSource) : IWaite
     public static readonly TimeSpan ReadEvery = TimeSpan.FromSeconds(30);
 
     /// <summary>
-    /// The server's waiting sessions of the period with a statement, newest first and bounded, each counting at most the
-    /// time between reads; both reads start from it, so they see the same sessions.
+    /// The server's waiting sessions of the period with a statement, or with a command SQL Server gives no query hash
+    /// (BACKUP, RESTORE, DBCC; VEY-244), newest first and bounded, each counting at most the time between reads and keyed
+    /// as <see cref="WaitedStatement.KeyOf"/> keys it; both reads start from it, so they see the same sessions.
     /// </summary>
     private static readonly string _waitedReads =
         $"""
         waited AS (
             SELECT sampled_at, session_id, query_hash, plan_hash, database_name, text, wait_type, wait_ms,
-                   least(wait_ms, $5) AS counted_ms, blocked_by
+                   least(wait_ms, $5) AS counted_ms, blocked_by, command, program,
+                   CASE WHEN query_hash <> '' THEN query_hash
+                        ELSE '{WaitedStatement.CommandKey}' || command END AS statement_key
             FROM storage.{ActivityTables.Sessions}
             WHERE block_name = $1 AND sampled_at >= $2 AND sampled_at < $3
-              AND session_id <> 0 AND wait_type <> '' AND query_hash <> ''
+              AND session_id <> 0 AND wait_type <> '' AND (query_hash <> '' OR command <> '')
               AND ($4::text[] IS NULL OR wait_type = ANY($4))
             ORDER BY sampled_at DESC
             LIMIT $6)
@@ -88,7 +91,9 @@ internal sealed class WaitedStatementStore(NpgsqlDataSource dataSource) : IWaite
                         reader.GetString(12),
                         reader.GetString(13),
                         reader.GetString(14),
-                        reader.GetInt32(15))));
+                        reader.GetInt32(15)),
+                reader.GetString(16),
+                reader.GetString(17)));
         }
 
         return new WaitedStatements(read, statements);
@@ -106,9 +111,9 @@ internal sealed class WaitedStatementStore(NpgsqlDataSource dataSource) : IWaite
         await using var command = dataSource.CreateCommand(
             $"""
             WITH {_waitedReads}
-            SELECT query_hash, sum(counted_ms)::bigint
+            SELECT statement_key, sum(counted_ms)::bigint
             FROM waited
-            GROUP BY query_hash
+            GROUP BY statement_key
             """);
         AddReadParameters(command, block, periodStart, periodEnd, waitTypes, maxSamples);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
@@ -124,7 +129,7 @@ internal sealed class WaitedStatementStore(NpgsqlDataSource dataSource) : IWaite
 
     /// <summary>
     /// Builds the read: the server's waiting reads; the session each waited for in the same read; added up per
-    /// statement, then sorted by the order asked for and cut, ties by query hash, so the cut keeps the true top.
+    /// statement or command, then sorted by the order asked for and cut, ties by key, so the cut keeps the true top.
     /// </summary>
     /// <param name="block">The server's block.</param>
     /// <param name="periodStart">The start of the period.</param>
@@ -132,7 +137,7 @@ internal sealed class WaitedStatementStore(NpgsqlDataSource dataSource) : IWaite
     /// <param name="waitTypes">Only these wait types; every type when null.</param>
     /// <param name="maxSamples">The most waiting session reads.</param>
     /// <param name="order">The order before the cut.</param>
-    /// <param name="queryHashes">Only these statements; every statement when null.</param>
+    /// <param name="queryHashes">Only the statements and commands of these keys; every one when null.</param>
     /// <param name="limit">The most statements.</param>
     /// <returns>The command; the caller disposes it.</returns>
     internal NpgsqlCommand CreateCommand(
@@ -161,7 +166,7 @@ internal sealed class WaitedStatementStore(NpgsqlDataSource dataSource) : IWaite
             $"""
             WITH {_waitedReads},
             blockers AS (
-                SELECT w.query_hash, b.session_id, b.program, b.host, b.query_hash AS blocker_hash,
+                SELECT w.statement_key, b.session_id, b.program, b.host, b.query_hash AS blocker_hash,
                        b.text AS blocker_text, count(*)::int AS seen
                 FROM waited w
                 JOIN storage.{ActivityTables.Sessions} b
@@ -170,27 +175,29 @@ internal sealed class WaitedStatementStore(NpgsqlDataSource dataSource) : IWaite
                 WHERE w.blocked_by > 0
                 GROUP BY 1, 2, 3, 4, 5, 6),
             blocker AS (
-                SELECT DISTINCT ON (query_hash) *
+                SELECT DISTINCT ON (statement_key) *
                 FROM blockers
-                ORDER BY query_hash, seen DESC, session_id),
+                ORDER BY statement_key, seen DESC, session_id),
             statements AS (
-                SELECT query_hash, max(database_name) AS database_name, max(text) AS text, count(*)::int AS samples,
+                SELECT statement_key, max(query_hash) AS query_hash,
+                       CASE WHEN max(query_hash) = '' THEN max(command) ELSE '' END AS command,
+                       mode() WITHIN GROUP (ORDER BY program) AS program, max(database_name) AS database_name, max(text) AS text, count(*)::int AS samples,
                        count(DISTINCT session_id)::int AS sessions, sum(counted_ms)::bigint AS waited_ms,
                        max(wait_ms) AS longest_ms, array_agg(DISTINCT plan_hash) AS plans,
                        cardinality(array_remove(array_agg(DISTINCT plan_hash), ''))::int AS plan_count,
                        array_agg(DISTINCT wait_type) AS types
                 FROM waited
-                WHERE $8::text[] IS NULL OR query_hash = ANY($8)
-                GROUP BY query_hash
-                ORDER BY {column} {direction}, query_hash
+                WHERE $8::text[] IS NULL OR statement_key = ANY($8)
+                GROUP BY statement_key
+                ORDER BY {column} {direction}, statement_key
                 LIMIT $7)
             SELECT (SELECT count(*)::int FROM waited), s.query_hash, s.database_name, s.text, s.samples, s.sessions,
                    s.waited_ms, s.longest_ms, s.plans, s.types, b.session_id, b.program, b.host, b.blocker_hash,
-                   b.blocker_text, b.seen
+                   b.blocker_text, b.seen, s.command, s.program
             FROM (SELECT 1) AS one
             LEFT JOIN statements s ON true
-            LEFT JOIN blocker b ON b.query_hash = s.query_hash
-            ORDER BY s.{column} {direction} NULLS LAST, s.query_hash
+            LEFT JOIN blocker b ON b.statement_key = s.statement_key
+            ORDER BY s.{column} {direction} NULLS LAST, s.statement_key
             """);
         AddReadParameters(command, block, periodStart, periodEnd, waitTypes, maxSamples);
         command.Parameters.AddWithValue(limit);

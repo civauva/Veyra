@@ -101,7 +101,7 @@ public class ServerOverviewEndpointTests(PostgresFixture postgres)
         Assert.Equal(("activity", true), (
             activity.GetProperty("area").GetString(),
             activity.GetProperty("delivering").GetBoolean()));
-        Assert.Equal(9, view.GetProperty("coverage").GetArrayLength());
+        Assert.Equal(10, view.GetProperty("coverage").GetArrayLength());
     }
 
     private static async Task<JsonDocument> GetAsync(HttpClient client, string path)

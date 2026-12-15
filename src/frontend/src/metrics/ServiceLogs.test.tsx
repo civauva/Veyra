@@ -27,12 +27,12 @@ const summary: LogSummary = {
   levels: { Information: 3000, Warning: 200, Error: 800 },
 };
 
-function renderLogs(view: "simple" | "advanced") {
+function renderLogs(view: "simple" | "advanced", figures = true) {
   localStorage.setItem("veyra.view", view);
 
   return render(
     <MemoryRouter>
-      <ServiceLogs service="vpower2-api" environment="Development" range="24h" />
+      <ServiceLogs service="vpower2-api" environment="Development" range="24h" figures={figures} />
     </MemoryRouter>,
   );
 }
@@ -66,6 +66,15 @@ describe("ServiceLogs", () => {
     const levels = await screen.findByRole("region", { name: "Records per level" });
     const rows = within(levels).getAllByRole("row").slice(1);
     expect(rows.map((row) => row.textContent)).toEqual(["Error800", "Warning200", "Info3,000"]);
+  });
+
+  it("ServiceLogs_WithoutFigures_KeepsItsFiguresToAdvanced", async () => {
+    renderLogs("simple", false);
+
+    // A browser app's Web Vitals are its figures in Simple (VEY-242); its log figures stay in Advanced.
+    const figures = await screen.findByRole("region", { name: "Key figures" });
+    expect(figures).toHaveClass("advanced-only");
+    expect(screen.getByRole("region", { name: "Records and errors" })).not.toHaveClass("advanced-only");
   });
 
   it("ServiceLogs_NoLogsEither_SaysItSentNothing", async () => {

@@ -10,7 +10,8 @@ export const singleSignOnProblems: Record<string, string> = {
     "let everyone in as a Viewer.",
   "switched-off": "Your Veyra account is switched off. Ask an Admin.",
   "email-taken":
-    "A Veyra account with your email exists already. Ask an Admin to remove it, or to turn on Match accounts by " +
-    "email under single sign-on.",
+    "A Veyra account with your email exists already. Ask an Admin to remove it; your next sign-in makes a new one. " +
+    "Veyra joins it to your provider account only when the provider has verified your email, and never an Admin's " +
+    "account or one with a second factor.",
   "no-email": "The provider sent no email for you, which Veyra needs for a new account.",
 };

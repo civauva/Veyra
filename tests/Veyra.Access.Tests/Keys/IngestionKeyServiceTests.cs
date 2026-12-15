@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Npgsql;
 using Veyra.Access.Keys;
+using Veyra.Core.Topology;
 using Veyra.Testing;
 
 namespace Veyra.Access.Tests.Keys;
@@ -38,6 +39,35 @@ public class IngestionKeyServiceTests(PostgresFixture postgres)
         Assert.True(check.IsValid);
         Assert.Equal(created.Key.Id, check.KeyId);
         Assert.Equal(["production"], check.AllowedEnvironments);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_KeyOfAnAgent_IsMarkedAsAnAgentsKey()
+    {
+        await using var database = await AccessDatabase.CreateAsync(postgres);
+        var admin = await AccessDatabase.SeedAdminAsync(database);
+        var agentKey = await Service(database).CreateAsync("Agent: web-01", null, null, admin, CancellationToken.None);
+        var otherKey = await Service(database).CreateAsync("api", null, null, admin, CancellationToken.None);
+        var validator = Validator(database, new FakeAgentReads(agentKey.Key.Id));
+
+        var agent = await validator.ValidateAsync(agentKey.Secret, CancellationToken.None);
+        var other = await validator.ValidateAsync(otherKey.Secret, CancellationToken.None);
+
+        Assert.True(agent.FromAgent);
+        Assert.False(other.FromAgent);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_WithoutTheAgentsModule_NoKeyIsAnAgentsKey()
+    {
+        await using var database = await AccessDatabase.CreateAsync(postgres);
+        var admin = await AccessDatabase.SeedAdminAsync(database);
+        var created = await Service(database).CreateAsync("api", null, null, admin, CancellationToken.None);
+
+        var check = await Validator(database).ValidateAsync(created.Secret, CancellationToken.None);
+
+        Assert.True(check.IsValid);
+        Assert.False(check.FromAgent);
     }
 
     [Fact]
@@ -163,8 +193,12 @@ public class IngestionKeyServiceTests(PostgresFixture postgres)
     private IngestionKeyService Service(NpgsqlDataSource database) =>
         new(new IngestionKeyStore(database), _clock, NullLogger<IngestionKeyService>.Instance);
 
-    private IngestionKeyValidator Validator(NpgsqlDataSource database) =>
-        new(new IngestionKeyStore(database), _clock, new TestOptionsMonitor<AccessOptions>(new AccessOptions()));
+    private IngestionKeyValidator Validator(NpgsqlDataSource database, IAgentReads? agents = null) =>
+        new(
+            new IngestionKeyStore(database),
+            _clock,
+            new TestOptionsMonitor<AccessOptions>(new AccessOptions()),
+            agents);
 
     // Proves the secret is not stored anywhere in the key table, in any text form.
     private static async Task<bool> AnyColumnContainsAsync(NpgsqlDataSource database, string secret)
@@ -175,5 +209,14 @@ public class IngestionKeyServiceTests(PostgresFixture postgres)
         command.Parameters.AddWithValue(Encoding.UTF8.GetBytes(secret));
 
         return (long)(await command.ExecuteScalarAsync())! > 0;
+    }
+
+    private sealed class FakeAgentReads(Guid agentKey) : IAgentReads
+    {
+        public Task<IReadOnlyList<AgentRead>> ListAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<AgentRead>>([]);
+
+        public Task<IReadOnlyDictionary<Guid, string>> KeysAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyDictionary<Guid, string>>(new Dictionary<Guid, string> { [agentKey] = "web-01" });
     }
 }

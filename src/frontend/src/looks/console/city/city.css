@@ -314,6 +314,12 @@
   .ct .cn-search {
     flex-basis: 200px;
   }
+
+  /* The view switch shows its eye alone, as on a phone, so the bar fits where fonts run wider, as on Linux (VEY-243);
+     the button keeps its name for screen readers and its tooltip. */
+  .ct .view-lens-words {
+    display: none;
+  }
 }
 
 /* ---- Smaller screens: the menu behind its button, Console's sidebar as the drawer ---- */

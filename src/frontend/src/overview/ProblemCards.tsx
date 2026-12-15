@@ -46,7 +46,7 @@ export function ProblemCards({ headline, advanced, onChanged }: ProblemCardsProp
   }
 
   return (
-    <section className="hl-problems" aria-label="What needs you" data-assistant-part="needs">
+    <section className="hl-problems" aria-label="Problems now" data-assistant-part="needs">
       <div className="hl-cards" data-count={problems.length}>
         {problems.map((problem) => (
           <ProblemCard

@@ -161,6 +161,13 @@ describe("the host's Assistant entry", () => {
     expect(read(page({ fullest: null })).figures.disk).toBeUndefined();
   });
 
+  it("says Simple offers the short areas and leaves the host's logs to Advanced", () => {
+    const says = (id: string) => hostAssistant.parts.find((part) => part.id === id)?.says;
+
+    expect(says("areas")).toContain("programs, containers, and dependencies are in Advanced");
+    expect(says("now")).toContain("Advanced adds the host's recent errors");
+  });
+
   it("keeps Simple to at most four figures", () => {
     expect(hostAssistant.figures.filter((figure) => !figure.advanced).length).toBeLessThanOrEqual(4);
   });

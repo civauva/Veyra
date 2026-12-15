@@ -81,7 +81,7 @@ export function AlertsScreen() {
   }
 
   return (
-    <main className="home alert-screen alerts-screen">
+    <main className="home alert-screen alerts-screen" data-view={mode}>
       <ScreenBar trail={[{ label: "Alerts" }]} view />
       <div className="alert-page">
         <AlertsHero

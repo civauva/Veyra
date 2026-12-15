@@ -7,14 +7,12 @@ import type {
 } from "../api/types";
 
 /**
- * The Simple view's board (ADR 0046, ADR 0081): Veyra's own, never arranged, below the headline that already says what
- * needs you. The three kinds of thing, each listing its own worst first; no chart and no tile about Veyra itself.
+ * The Simple view's board (ADR 0046, ADR 0081, ADR 0082): Veyra's own, never arranged nor saved, below the headline.
+ * One list, the whole width: every thing of any kind that is critical, warning, or silent, worst first, as the server
+ * filters it, and how many more are fine. The inventories of each kind are Advanced; no chart and no tile about Veyra
+ * itself.
  */
-export const simpleBoard: OverviewTile[] = [
-  { tile: "databases", size: "small" },
-  { tile: "applications", size: "small" },
-  { tile: "infrastructure", size: "small" },
-];
+export const simpleBoard: OverviewTile[] = [{ tile: "needsYou", size: "full" }];
 
 /**
  * Veyra's own Advanced board, the server's too (ADR 0081): what depends on what and the checks, then the three kinds of
@@ -33,6 +31,7 @@ export const veyraBoard: OverviewTile[] = [
 export const tileNames: Record<OverviewTileId, string> = {
   figures: "Figures",
   needs: "Needs attention",
+  needsYou: "What needs you",
   activity: "Request activity",
   ingestion: "Telemetry ingestion",
   applications: "Services",

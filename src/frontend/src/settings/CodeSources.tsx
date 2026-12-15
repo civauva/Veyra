@@ -4,6 +4,7 @@ import { api } from "../api/client";
 import type { CodeProvider, CodeSource, CodeSourceInput } from "../api/types";
 import { useAdminOnly } from "../session/useAdminOnly";
 import { HelpTip } from "../ui/HelpTip";
+import { ShowInAdvanced, useViewMode } from "../ui/ViewToggle";
 
 /** The providers, with their names and how each names a repository. */
 const providers: Record<CodeProvider, { label: string; repository: string; server: string }> = {
@@ -46,7 +47,9 @@ function messageOf(failure: unknown): string {
 /**
  * Settings → Code sources (ADR 0034): the repository of each service, so a stack frame in the Logs inspector shows the
  * code around its line. Admins add, change, and remove them; a token goes in and never comes back. Anyone else who
- * opens Settings reads them (ADR 0047).
+ * opens Settings reads them (ADR 0047). Simple says in one line how many services show their code, with Add; Veyra
+ * learns of no broken source until a frame is opened, so the list of sources, their configuration, is Advanced
+ * (VEY-242).
  *
  * @returns The page's content, inside the Settings screen.
  */
@@ -56,6 +59,7 @@ export function CodeSources() {
   const [removing, setRemoving] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { mayChange } = useAdminOnly();
+  const [mode] = useViewMode();
 
   const load = useCallback(
     () =>
@@ -84,7 +88,15 @@ export function CodeSources() {
   }
 
   return (
-    <div className="monitor">
+    <div className="monitor" data-view={mode}>
+      {sources && sources.length > 0 && (
+        <p className="monitor-summary ok">
+          {sources.length} {sources.length === 1 ? "service shows its" : "services show their"} code in stack traces
+          {" · "}
+          <ShowInAdvanced>Show them</ShowInAdvanced>
+        </p>
+      )}
+
       <div className="monitor-bar">
         <div className="monitor-kinds">
           <span className="monitor-kind on">
@@ -122,7 +134,7 @@ export function CodeSources() {
       )}
 
       {sources?.map((source) => (
-        <article key={source.id} className="monitor-card monitor-server" aria-label={source.service}>
+        <article key={source.id} className="monitor-card monitor-server advanced-only" aria-label={source.service}>
           <span className="monitor-icon">
             <CodeIcon />
           </span>

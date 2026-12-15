@@ -12,6 +12,8 @@ using Veyra.Query.Resources;
 using Veyra.Query.Resources.Api;
 using Veyra.Query.Server;
 using Veyra.Query.Systems;
+using Veyra.Query.Things;
+using Veyra.Query.Things.Api;
 
 namespace Veyra.Query.Overview;
 
@@ -40,6 +42,7 @@ namespace Veyra.Query.Overview;
 /// <param name="jobs">The job runs of every source.</param>
 /// <param name="search">The stored metrics, for the jobs that run now.</param>
 /// <param name="agents">Veyra's agents, for the collector health.</param>
+/// <param name="things">Inventory's things (ADR 0058), for what needs you on the Simple board (ADR 0082).</param>
 /// <param name="clock">The clock that decides what now is.</param>
 /// <param name="uptime">
 /// The uptime checks, which name a check alert's thing; null when the Uptime module is not part of the host.
@@ -54,18 +57,23 @@ internal sealed class OverviewBuilder(
     IJobRuns jobs,
     IMetricSearch search,
     IAgentStatuses agents,
+    ThingReader things,
     TimeProvider clock,
     IUptimeHealth? uptime = null)
 {
+    // Every thing, not a page of them: what needs you shows the worst, and the fine are counted per kind.
+    private const int _allThings = 10_000;
+
     private readonly RunningJobs _running = new(search);
 
     /// <summary>Builds the Overview of one environment, or of all of them.</summary>
     /// <param name="environment">The environment chosen in the top bar; all when null or blank.</param>
     /// <param name="span">The window; the controller has refused one that is too long.</param>
     /// <param name="collectors">Whether the agents are told, which only Admins may see (ADR 0019).</param>
-    /// <param name="rows">How many databases and pipelines the screen's tables have room for.</param>
-    /// <param name="scope">
-    /// The environments the person sees (ADR 0047): every figure, chart, and row counts only theirs.
+    /// <param name="rows">How many rows the screen's tables have room for.</param>
+    /// <param name="access">
+    /// The person's access (ADR 0047): every figure, chart, and row counts only the environments and blocks they see,
+    /// and what needs you only the kinds whose areas they may view.
     /// </param>
     /// <param name="parts">The parts the board's tiles need (ADR 0046); the others are not read and stay null.</param>
     /// <param name="cancellationToken">Cancels the reads.</param>
@@ -75,15 +83,16 @@ internal sealed class OverviewBuilder(
         MetricSpan span,
         bool collectors,
         OverviewRows rows,
-        ReadScope scope,
+        CallerAccess access,
         OverviewParts parts,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(span);
         ArgumentNullException.ThrowIfNull(rows);
-        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(access);
         ArgumentNullException.ThrowIfNull(parts);
 
+        var scope = access.Scope;
         var now = clock.GetUtcNow();
         var window = MetricWindow.Card(span, now);
         var query = new ResourceListQuery(
@@ -119,6 +128,17 @@ internal sealed class OverviewBuilder(
         var readingAlerts = parts.Figures ? alerts.ListAsync(now, cancellationToken) : null;
         var readingAgents = collectors && parts.Collectors ? agents.ListAsync(cancellationToken) : null;
         var readingJobs = parts.Jobs ? JobsAsync(window, chosen, scope, cancellationToken) : null;
+        // What needs you is Inventory's list (ADR 0058, ADR 0082): health is of now, so it takes no window.
+        var readingThings = parts.NeedsYou
+            ? things.ListAsync(
+                chosen,
+                null,
+                new ThingListFilter(new HashSet<string>(StringComparer.Ordinal), ResourceHealthFilter.Parse(null)!),
+                null,
+                _allThings,
+                access,
+                cancellationToken)
+            : null;
 
         await Task.WhenAll(new Task?[]
         {
@@ -130,6 +150,7 @@ internal sealed class OverviewBuilder(
             readingAlerts,
             readingAgents,
             readingJobs,
+            readingThings,
         }.OfType<Task>());
 
         var serviceList = readingServices is null ? null : await readingServices;
@@ -167,8 +188,15 @@ internal sealed class OverviewBuilder(
                     null))],
             parts.Databases ? OverviewDatabases.List(databaseList!.Servers, rows.Databases) : null,
             parts.Applications ? Applications(serviceList!, rows.Services) : null,
-            parts.Infrastructure ? Infrastructure(hostList!, rows.Hosts) : null);
+            parts.Infrastructure ? Infrastructure(hostList!, rows.Hosts) : null,
+            readingThings is null ? null : NeedsYou(await readingThings, rows.Things));
     }
+
+    // A first page always answers, so the list is there; an empty one when it is not, as nothing then needs you.
+    private static OverviewNeedsYouResponse NeedsYou(ThingListResponse? every, int rows) =>
+        OverviewNeedsYou.Of(
+            every ?? new ThingListResponse(new(null, null, null, null, null, null), 0, [], null),
+            rows);
 
     // The Services list's first page, as the list answers it, so the tile shows what the list shows (VEY-173).
     private static ServiceListResponse Applications(ServiceListing listing, int rows)

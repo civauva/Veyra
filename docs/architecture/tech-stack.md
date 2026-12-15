@@ -42,6 +42,9 @@ Status: agreed. A choice that is hard to reverse has an ADR in
   `Google.Protobuf` and `Grpc.Tools`, the versions Ingestion already uses. Each agent's Collector configuration is
   built from the tested templates in `integrations/`, read and written with `YamlDotNet` (MIT): .NET has no YAML
   reader of its own. The agent itself is the official Collector and OpAMP supervisor images, unchanged.
+- **MCP server (ADR 0084).** `ModelContextProtocol.AspNetCore`, the MCP C# SDK the protocol's maintainers publish,
+  serves `/mcp` over Streamable HTTP without sessions. Each tool reads the public API through a named loopback
+  `HttpClient`, so the API's own checks decide what an agent sees.
 
 ## Security
 
@@ -49,6 +52,7 @@ Status: agreed. A choice that is hard to reverse has an ADR in
   Single sign-on uses `Microsoft.AspNetCore.Authentication.OpenIdConnect`, Microsoft's handler (code flow, PKCE, nonce
   and state, the provider's keys), the one package outside the shared framework the Access module needs (VEY-13).
 - **Ingestion.** API keys per sender. Browser apps get separate write-only keys bound to their allowed origins.
+- **AI agents.** Agent keys per agent, read-only, with a team of their own, accepted only at `/mcp` (ADR 0084).
 - **TLS.** Terminated by a reverse proxy. Caddy is the documented default because it obtains certificates
   automatically. nginx and Traefik examples follow.
 - **ADRs.** Authentication, roles, and ingestion keys are decided in

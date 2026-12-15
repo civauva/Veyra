@@ -1,9 +1,11 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Veyra.Access.History;
+using Veyra.Access.SecondFactor;
 using Veyra.Access.Sessions;
 using Veyra.Access.Teams;
 using Veyra.Access.Users;
+using Veyra.Core.Security;
 
 namespace Veyra.Access.SingleSignOn;
 
@@ -14,6 +16,7 @@ namespace Veyra.Access.SingleSignOn;
 /// </summary>
 /// <param name="store">The users.</param>
 /// <param name="signIns">The sign-in history.</param>
+/// <param name="secondFactors">Whether an account has a second factor, which an email match must not bypass.</param>
 /// <param name="teams">The teams, which follow the person's single sign-on groups (ADR 0047).</param>
 /// <param name="options">The single sign-on settings, read on every sign-in.</param>
 /// <param name="clock">The time of a sign-in.</param>
@@ -21,6 +24,7 @@ namespace Veyra.Access.SingleSignOn;
 internal sealed partial class ProviderSignIn(
     UserStore store,
     SignInEventStore signIns,
+    SecondFactorStore secondFactors,
     TeamService teams,
     IOptionsMonitor<AccessOptions> options,
     TimeProvider clock,
@@ -71,7 +75,16 @@ internal sealed partial class ProviderSignIn(
 
             if (stored is not null && stored.Role != user.Role)
             {
-                await store.UpdateAsync(user.Id, user.Role, null, null, cancellationToken);
+                if (await IsLastActiveAdminAsync(stored, user.Role, cancellationToken))
+                {
+                    // The provider must not leave Veyra without an Admin, as an Admin on the Users screen cannot.
+                    LogKeptLastAdmin(user.Id, user.Role);
+                    user = user with { Role = VeyraRole.Admin };
+                }
+                else
+                {
+                    await store.UpdateAsync(user.Id, user.Role, null, null, cancellationToken);
+                }
             }
         }
 
@@ -119,9 +132,7 @@ internal sealed partial class ProviderSignIn(
 
             if (sameEmail is not null)
             {
-                // Only a provider that checks emails may take over an account by its email; it must not be tied to
-                // another identity already.
-                if (!settings.MatchByEmail || await store.HasProviderAsync(sameEmail.Id, cancellationToken))
+                if (!await MayTakeOverAsync(sameEmail, identity, settings, cancellationToken))
                 {
                     return new ProviderSignInResult(null, "email-taken", false);
                 }
@@ -167,6 +178,33 @@ internal sealed partial class ProviderSignIn(
 
         return new ProviderSignInResult(user, null, true);
     }
+
+    // Taking over an account by its email trusts the provider with it: only when the Admin said the provider checks
+    // emails and the provider vouched for this one. Never an account tied to another identity already, never an
+    // Admin's, and never one with a second factor, which the takeover would silently bypass.
+    private async Task<bool> MayTakeOverAsync(
+        AccessUser account,
+        ProviderIdentity identity,
+        SingleSignOnOptions settings,
+        CancellationToken cancellationToken) =>
+        settings.MatchByEmail
+            && identity.EmailVerified
+            && account.Role != VeyraRole.Admin
+            && !await store.HasProviderAsync(account.Id, cancellationToken)
+            && await secondFactors.FindAsync(account.Id, cancellationToken) is not { Enabled: true };
+
+    private async Task<bool> IsLastActiveAdminAsync(
+        AccessUser stored,
+        VeyraRole newRole,
+        CancellationToken cancellationToken) =>
+        stored is { Role: VeyraRole.Admin, Disabled: false }
+            && newRole != VeyraRole.Admin
+            && await store.CountActiveAdminsAsync(cancellationToken) <= 1;
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Security: single sign-on kept user {UserId} Admin, not {Role}: they are the last active Admin")]
+    private partial void LogKeptLastAdmin(Guid userId, VeyraRole role);
 
     [LoggerMessage(
         Level = LogLevel.Information,

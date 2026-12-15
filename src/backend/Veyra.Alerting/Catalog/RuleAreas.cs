@@ -46,6 +46,8 @@ internal static class RuleAreas
         ["db-job-late"] = "jobs",
 
         ["db-severe-error"] = "events",
+        ["db-read-retry"] = "events",
+        ["db-slow-io"] = "events",
         ["db-memory-error"] = "events",
         ["db-login-failures"] = "events",
         ["db-memory-dump"] = "events",

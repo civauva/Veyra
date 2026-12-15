@@ -181,7 +181,7 @@ public class OverviewEndpointTests(PostgresFixture postgres, ITestOutputHelper o
             new[]
             {
                 "figures", "activity", "ingestion", "hostTrends", "pipelines", "collectors", "databases",
-                "applications", "infrastructure",
+                "applications", "infrastructure", "needsYou",
             },
             part => Assert.Equal(JsonValueKind.Null, json.GetProperty(part).ValueKind));
         Assert.Equal(JsonValueKind.String, json.GetProperty("to").ValueKind);
@@ -262,7 +262,65 @@ public class OverviewEndpointTests(PostgresFixture postgres, ITestOutputHelper o
         Assert.Equal(JsonValueKind.Null, json.GetProperty("figures").ValueKind);
     }
 
+    [Fact]
+    public async Task Overview_NeedsYou_ListsInventorysSimpleListAndCountsTheFine()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        await SeedAsync(factory);
+
+        // The Simple board's one list (ADR 0082) is Inventory's Simple list, read in the Overview's one read.
+        var json = await admin.GetFromJsonAsync<JsonElement>(
+            "/api/v1/overview?environment=production&range=1h&tiles=needsYou&things=5");
+        var inventory = await admin.GetFromJsonAsync<JsonElement>(
+            "/api/v1/things?environment=production&health=critical,warning,silent&limit=5");
+        var counts = await admin.GetFromJsonAsync<JsonElement>("/api/v1/things/counts?environment=production");
+
+        var needsYou = json.GetProperty("needsYou");
+        Assert.Equal(
+            (inventory.GetProperty("total").GetInt32(), inventory.GetProperty("items").GetRawText()),
+            (needsYou.GetProperty("total").GetInt32(), needsYou.GetProperty("items").GetRawText()));
+        Assert.Contains(
+            needsYou.GetProperty("items").EnumerateArray(),
+            item => item.GetProperty("id").GetString() == "host::web-01"
+                && item.GetProperty("health").GetString() == "Warning");
+
+        // The fine of each kind and those that need you add up to the kind's count, as Inventory's line says.
+        var fine = needsYou.GetProperty("fine");
+        var needing = inventory.GetProperty("counts");
+        foreach (var kind in new[] { "services", "databases", "hosts", "containers", "jobs", "checks" })
+        {
+            Assert.Equal(
+                counts.GetProperty(kind).GetInt32(),
+                fine.GetProperty(kind).GetInt32() + needing.GetProperty(kind).GetInt32());
+        }
+
+        Assert.Equal(JsonValueKind.Null, json.GetProperty("figures").ValueKind);
+        Assert.Equal(JsonValueKind.Null, json.GetProperty("applications").ValueKind);
+    }
+
+    [Fact]
+    public async Task Overview_NeedsYouRowsAsked_ShowsTheWorstAndCountsThemAll()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        await SeedAsync(factory);
+        await factory.Services.GetRequiredService<AlertStore>().InsertAsync(
+            Alert(AlertSubject.Service("orders"), AlertSeverity.Critical, _now.AddMinutes(-5)),
+            CancellationToken.None);
+
+        var json = await admin.GetFromJsonAsync<JsonElement>(
+            "/api/v1/overview?environment=production&range=1h&tiles=needsYou&things=1");
+
+        var needsYou = json.GetProperty("needsYou");
+        var only = Assert.Single(needsYou.GetProperty("items").EnumerateArray());
+        Assert.Equal("service:production:orders", only.GetProperty("id").GetString());
+        Assert.True(needsYou.GetProperty("total").GetInt32() >= 2);
+    }
+
     [Theory]
+    [InlineData("things=0")]
+    [InlineData("things=51")]
     [InlineData("databases=0")]
     [InlineData("databases=51")]
     [InlineData("pipelines=0")]

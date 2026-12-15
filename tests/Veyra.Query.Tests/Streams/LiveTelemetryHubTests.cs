@@ -113,6 +113,40 @@ public sealed class LiveTelemetryHubTests : IDisposable
     }
 
     [Fact]
+    public void TryOpen_OnePersonBeyondTheirShare_IsRefusedWhileOthersStillOpen()
+    {
+        _options.CurrentValue = new QueryOptions { LiveListeners = 100 };
+        var leases = Enumerable.Range(0, LiveTelemetryHub.ListenersPerPerson)
+            .Select(index => _hub.TryOpenRates("ana", out _)!)
+            .ToList();
+
+        var refused = _hub.TryOpenLogs(LiveLogFilter.All, "ana", out var personFull);
+        using var other = _hub.TryOpenRates("ivan", out _);
+        leases[0].Dispose();
+        using var again = _hub.TryOpenRates("ana", out _);
+
+        Assert.Null(refused);
+        Assert.True(personFull);
+        Assert.NotNull(other);
+        Assert.NotNull(again);
+
+        foreach (var lease in leases)
+        {
+            lease.Dispose();
+        }
+    }
+
+    [Fact]
+    public void TryOpen_InstanceFull_IsNotThePersonsFault()
+    {
+        using var first = _hub.TryOpenRates("ana", out _);
+        using var second = _hub.TryOpenRates("ivan", out _);
+
+        Assert.Null(_hub.TryOpenRates("marko", out var personFull));
+        Assert.False(personFull);
+    }
+
+    [Fact]
     public void TryOpen_SettingRaised_TakesMoreWithoutRestart()
     {
         using var first = _hub.TryOpenRates();

@@ -7,6 +7,7 @@ using Veyra.Core.LogRules;
 using Veyra.Core.Security;
 using Veyra.Core.Telemetry;
 using Veyra.Core.Uptime;
+using Veyra.Ingestion.Flow;
 using Veyra.Ingestion.Pipeline;
 using Veyra.Testing;
 using static Veyra.Ingestion.Tests.Otlp.OtlpRequests;
@@ -16,6 +17,11 @@ namespace Veyra.Ingestion.Tests.Pipeline;
 public class LogPipelineTests
 {
     private static readonly IngestionKeyCheck _anyEnvironment = new(true, Guid.NewGuid(), null);
+
+    private static readonly IngestionKeyCheck _agent = new(true, Guid.NewGuid(), null) { FromAgent = true };
+
+    private static readonly IngestionKeyCheck _browser =
+        new(true, Guid.NewGuid(), ["production"]) { FromBrowser = true };
 
     [Fact]
     public void Accept_KeyForAllEnvironments_QueuesEveryRecord()
@@ -43,6 +49,45 @@ public class LogPipelineTests
         Assert.Equal(1, result.Accepted);
         Assert.Equal(1, result.Rejected);
         Assert.Contains("production", result.RejectionReason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Accept_HugeLine_IsCutToTheLimitsOfALogLine()
+    {
+        var queue = Queue(capacity: 10);
+        var huge = Record(new string('x', LogLimits.MaxBodyLength + 10));
+        huge.Attributes.Add(Attribute("payload", new string('y', LogLimits.MaxValueLength + 10)));
+        huge.Attributes.Add(Attribute("exception.stacktrace", new string('z', LogLimits.MaxStackTraceLength + 10)));
+
+        for (var index = 0; index < LogLimits.MaxAttributes + 10; index++)
+        {
+            huge.Attributes.Add(Attribute($"extra.{index:D3}", "v"));
+        }
+
+        new LogPipeline(queue, Activity(10), Audit(10), new RecordingProbes(), TimeProvider.System)
+            .Accept(Single("payments", null, huge), _anyEnvironment);
+
+        Assert.True(queue.TryRead(out var batch));
+        var line = Assert.Single(batch);
+        Assert.Equal(LogLimits.MaxBodyLength, line.Body.Length);
+        Assert.Equal(LogLimits.MaxValueLength, line.Attributes["payload"].Length);
+        Assert.Equal(LogLimits.MaxStackTraceLength, line.Attributes["exception.stacktrace"].Length);
+        Assert.Equal(LogLimits.MaxAttributes, line.Attributes.Count);
+    }
+
+    [Fact]
+    public void Accept_QueryPlanOfTheAgentsReads_IsKeptWhole()
+    {
+        var activity = Activity(10);
+        var plan = Record(new string('p', LogLimits.MaxBodyLength * 4));
+        plan.Attributes.Add(Attribute("veyra_record", "sqlserver.plan"));
+
+        new LogPipeline(Queue(10), activity, Audit(10), new RecordingProbes(), TimeProvider.System)
+            .Accept(Single("sql-prod-01", null, plan), _agent);
+
+        Assert.True(activity.TryRead(out var batch));
+        var row = Assert.IsType<Core.Activity.ActivityRecord>(Assert.Single(batch));
+        Assert.Equal(LogLimits.MaxBodyLength * 4, row.Body.Length);
     }
 
     [Fact]
@@ -196,12 +241,12 @@ public class LogPipelineTests
         row.Attributes.Add(Attribute("probe", "0195a000000070008000000000000001"));
 
         var result = new LogPipeline(queue, Activity(10), Audit(10), probes, TimeProvider.System)
-            .Accept(Single("otelcol-contrib", null, row, Record("a")), _anyEnvironment);
+            .Accept(Single("otelcol-contrib", null, row, Record("a")), _agent);
 
         Assert.Equal(2, result.Accepted);
         Assert.Equal(1, queue.QueuedRecords);
         var report = Assert.Single(probes.Reports);
-        Assert.Equal(_anyEnvironment.KeyId, report.KeyId);
+        Assert.Equal(_agent.KeyId, report.KeyId);
         Assert.Equal("0195a000000070008000000000000001", report.Attributes["probe"]);
     }
 
@@ -213,10 +258,77 @@ public class LogPipelineTests
         row.Attributes.Add(Attribute("veyra_record", "sqlserver.probe"));
 
         var result = new LogPipeline(queue, Activity(10), Audit(10), new RecordingProbes { Full = true }, TimeProvider.System)
-            .Accept(Single("otelcol-contrib", null, row, Record("a")), _anyEnvironment);
+            .Accept(Single("otelcol-contrib", null, row, Record("a")), _agent);
 
         Assert.True(result.QueueFull);
         Assert.Equal(0, queue.QueuedRecords);
+    }
+
+    [Fact]
+    public void Accept_ProbeAnswerFromAKeyThatIsNoAgents_IsRefusedAndCounted()
+    {
+        var queue = Queue(capacity: 10);
+        var probes = new RecordingProbes();
+        var flow = Flow(queue);
+        var row = Record("probe");
+        row.Attributes.Add(Attribute("veyra_record", "sqlserver.probe"));
+        row.Attributes.Add(Attribute("probe", "0195a000000070008000000000000001"));
+
+        var result = new LogPipeline(queue, Activity(10), Audit(10), probes, TimeProvider.System, flow)
+            .Accept(Single("otelcol-contrib", null, row, Record("a")), _anyEnvironment);
+
+        Assert.Empty(probes.Reports);
+        Assert.Equal((1, 1), (result.Accepted, result.Rejected));
+        Assert.Equal(1, queue.QueuedRecords);
+        Assert.Equal(1, flow.Snapshot().ForbiddenLastHour);
+    }
+
+    [Fact]
+    public void Accept_AuditRecordFromABrowserKey_NeverReachesTheAuditTrailOrTheLogs()
+    {
+        var queue = Queue(capacity: 10);
+        var audit = Audit(10);
+        var flow = Flow(queue);
+        var forged = Record("Gave mallory the Admin role");
+        forged.EventName = "audit.role.granted";
+
+        var result = new LogPipeline(queue, Activity(10), audit, new RecordingProbes(), TimeProvider.System, flow)
+            .Accept(Single("shop-web", "production", forged, Record("a")), _browser);
+
+        Assert.Equal(0, audit.QueuedRecords);
+        Assert.Equal(1, queue.QueuedRecords);
+        Assert.Equal((1, 1), (result.Accepted, result.Rejected));
+        Assert.Contains("audit", result.RejectionReason, StringComparison.Ordinal);
+        Assert.Equal(1, flow.Snapshot().ForbiddenLastHour);
+    }
+
+    [Theory]
+    [InlineData("sqlserver.session")]
+    [InlineData("sqlserver.bookmark")]
+    [InlineData("windows.service")]
+    public void Accept_AgentRecordFromABrowserKey_IsRefused(string kind)
+    {
+        var queue = Queue(capacity: 10);
+        var activity = Activity(10);
+        var events = new RecordingServiceEvents();
+        var row = Record("forged");
+        row.Attributes.Add(Attribute("veyra_record", kind));
+        row.Attributes.Add(Attribute("session_id", "57"));
+
+        var result = new LogPipeline(
+                queue,
+                activity,
+                Audit(10),
+                new RecordingProbes(),
+                TimeProvider.System,
+                null,
+                events)
+            .Accept(Single("shop-web", "production", row), _browser);
+
+        Assert.Equal((0, 1), (result.Accepted, result.Rejected));
+        Assert.Equal(0, activity.QueuedRecords);
+        Assert.Equal(0, queue.QueuedRecords);
+        Assert.Empty(events.Reports);
     }
 
     [Fact]
@@ -316,6 +428,13 @@ public class LogPipelineTests
 
         Assert.True(result.QueueFull);
     }
+
+    private static IngestionFlow Flow(LogQueue logs) =>
+        new(
+            logs,
+            new SpanQueue(new TestOptionsMonitor<IngestionOptions>(new IngestionOptions())),
+            new MetricQueue(new TestOptionsMonitor<IngestionOptions>(new IngestionOptions())),
+            TimeProvider.System);
 
     private static AuditQueue Audit(int capacity) =>
         new(new TestOptionsMonitor<IngestionOptions>(new IngestionOptions { MaxQueueLength = capacity }));

@@ -8,6 +8,31 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+## [0.6.12] - 2026-12-15
+
+AI agents read Veyra over MCP, safely and watched live; a server that goes silent raises an alert.
+
+### Added
+
+- **An alert when a server or host stops reporting** (ADR 0083): after 5 minutes without figures, a database server
+  or host raises **Not reporting**, saying why as its agent sees it: it cannot reach the server, the server refuses
+  its login or certificate, or the agent stopped, with the agent's own error. When an agent stops, one alert goes on
+  its host and names the servers that went silent with it. While a block is silent its other alerts stay open, and
+  the maps, the City, and its page show it silent and since when.
+- **Errors 825 and 833 are caught** (ADR 0083): the login script adds a small error watch, `veyra_errors`, which the
+  agent reads with template 0.3.3. **Disk read retried** (825) is Critical at once; **Slow disk I/O** (833) warns at
+  one an hour. A server's Coverage says **Error watch · Not set up** until the login script is run again.
+- **AI agents can read Veyra over MCP** (ADR 0084). An Admin turns on **Settings → AI access** and makes a key per
+  agent: the team it reads as, what sensitive data it may see, how long it lasts, and where it may connect from.
+  Claude Code, Claude Desktop, Cursor, and VS Code connect to `/mcp` and get thirty read-only tools over alerts,
+  incidents, issues, logs, traces, services, hosts, databases, metrics, advice, jobs, and checks, to find a cause
+  and propose a fix. Agents never change anything; Settings, keys, users, and the audit trail are out of reach;
+  every answer is masked, marked as data, and cut at 64 KB. See `docs/guides/ai-agents.md`.
+- **See what each agent did, live** (ADR 0084). **Activity**, beside the keys, adds up the calls by hour, key, and
+  tool, with what was refused, read, and masked, and lists every call as it happens; a call opens with its
+  arguments and the exact answer the agent got. Calls are kept 90 days, answers 7 days, and each is in the audit
+  trail.
+
 ### Changed
 
 - **Explore reads from the top down**: the filters sit under the query in its card, the levels are pills under the
@@ -22,17 +47,54 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
   sentence, and the actions at the right; the Audit trail's records and their filters share one card.
 - **Times say the day first** (VEY-241): an issue's first and last seen, its routes and samples, and an alert's Logs
   around this read as `Today 07:34` or `Nov 9 07:34`, without milliseconds.
+- **Simple shows what needs you, on every page** (ADR 0082). The Overview's Simple board is one list, **What needs
+  you**: every service, host, container, database server, job, or check in trouble, worst first, each opening the
+  fix, with how many more are fine. The Services, Hosts, Containers, Databases, Jobs, and Metrics lists show what
+  needs you in Simple, with **Show them all**. Every page keeps Simple to four figures and one chart: histories,
+  logs, inventories, and settings moved to Advanced, such as a job's Runs, an incident's Timeline, a host's Programs,
+  a service's Logs, and a SQL Server's Jobs, Events, and Server areas.
+- **What fixes it comes into Simple**: an incident says how to fix its likely cause, a SQL Server lists its open
+  alerts with their fixes, and the SQL Server integration page says what is broken and how to fix it.
 
 ### Fixed
 
+- **The City look's top bar fits on Linux.** Where fonts run wider, as on Linux, the bar ran 52 px past a 1440 px
+  window; below 1680 px the view switch now shows its eye alone, with its name in a tooltip, as on a phone (VEY-243).
+- **Teams keep to what they may read everywhere** (VEY-245): an alert rule on a log query keeps to its author's
+  environments, blocks, and visible fields; only someone who sees every environment and block sets or undoes an
+  ignore, which silences a rule everywhere; an issue's message is hidden with log bodies or request details; and the
+  code inspector reads only source files, and only for people who see request details.
+- **Keys send only what is theirs, and one broken rule no longer stops the others** (VEY-247): a browser app's key can
+  no longer write to the audit trail or send the agents' records, and only an agent's key answers a connection probe;
+  such records are refused and counted on Data flow. Each alert rule runs on its own, so one that fails is logged and
+  the rest still run. The audit trail catches removed newest records, keeps a record from the future at its arrival
+  time, and its nightly check runs even when partition upkeep fails. Log lines are capped like spans (128 attributes,
+  4 KB values, 64 KB body), a map with a repeated key no longer fails a request, uptime checks refuse cloud metadata
+  addresses written in IPv6 too, browser visitors are counted per app and per IPv6 /64, one person may hold at most
+  10 live streams, and a notification claimed 10 times without finishing fails for good. Docker Compose now passes
+  `VEYRA_AUDIT_RETENTION_DAYS` and `VEYRA_OIDC_CLIENT_SECRET` on, and the deployment guide says how to protect the
+  unencrypted Data Protection keys.
 - **No glued or cut words** (VEY-241): an N+1 finding shows its route with its environment on one line and the
   statement under it; SQL Server's Core counters keep each change under its value; Waits and Storage stack their bars
   in a narrow card, with whole wait names in mono; the week of backups sits in one row.
+- **Advanced parts no longer show in Simple** on a trace, a PostgreSQL server, a SQL statement, the Metrics, and
+  the Forecast look's alert, log, and trace screens, which did not say the view on their page.
+- **A backup's waits have a row under Statements that waited.** SQL Server gives BACKUP, RESTORE, and DBCC no query
+  hash, so a dark cell of Waits by hour could list nothing; such work is now a row of its own command with the program
+  that ran it, and a backup opens the server's backups. An empty pick says why the map can still show waits (VEY-244).
 - **The Topology tile fits its map into the tile.** On an Overview tile with a height, the topology map was drawn as
   tall as the Topology page allows and the tile cut off its bottom; it is now fitted into the tile, as the Dependency
   map tile is (VEY-239).
 - **The Uptime tile's counts stand clear of its header.** Down, Waiting, Up, and Paused sat right on the line under
   the tile's title; they now have the same room above them as below the list (VEY-239).
+- **Sign-in, single sign-on, and sessions are harder to abuse** (VEY-246): single sign-on matches an account by email
+  only when the provider verified it, and never an Admin's or one with a second factor; it can no longer take the
+  Admin role from the last Admin; wrong passwords sent at once all count toward the lock, and so do wrong passwords
+  when changing the password or the second factor; an account takes at most five codes a minute; an IPv6 network
+  shares one sign-in limit; a sign-in can no longer be sent to another site; recovery codes are stored salted and
+  slow to search; a session ends after 30 days however busy (**End every session after** on Settings); Veyra believes
+  forwarded addresses only from its proxy's networks (`VEYRA_TRUSTED_PROXIES`); and Caddy sends
+  `Strict-Transport-Security`.
 
 ## [0.6.11] - 2026-12-13
 

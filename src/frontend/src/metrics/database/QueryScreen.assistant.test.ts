@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { readQuery } from "./QueryScreen.assistant";
+import { queryAssistant, readQuery } from "./QueryScreen.assistant";
 import { queryView } from "./testDatabase";
 
 describe("a statement's reading", () => {
@@ -24,5 +24,9 @@ describe("a statement's reading", () => {
 
     expect(reading.verdict).toMatchObject({ headline: "Nothing wrong shows.", tone: "ok" });
     expect(reading.start).toBeUndefined();
+  });
+
+  it("leaves the Query Store history to Advanced", () => {
+    expect(queryAssistant.parts.find((part) => part.id === "history")?.advanced).toBe(true);
   });
 });

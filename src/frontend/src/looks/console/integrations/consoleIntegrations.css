@@ -48,6 +48,19 @@
   font-size: 12px;
 }
 
+/* How the integration stands, in one sentence under its name (VEY-242). */
+.ig-state-line {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.ig-state-line b {
+  color: var(--fg);
+  font-weight: 600;
+}
+
 .ig-status {
   gap: 6px;
   padding: 4px 10px;
@@ -713,6 +726,42 @@ p.ig-found {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
   gap: 14px;
+}
+
+/* What needs you: each problem with how to fix it, red at its edge (VEY-242). */
+.ig-needs {
+  border-left: 3px solid var(--error-fg);
+}
+
+.ig-needs-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 12px 14px 14px;
+  list-style: none;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.ig-needs-list li {
+  display: grid;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.ig-needs-list b {
+  color: var(--error-fg);
+  font-weight: 600;
+}
+
+.ig-needs-list span {
+  color: var(--muted);
+}
+
+/* Simple keeps one card of a row and one chart of the health: they take the row's whole width. */
+[data-view="simple"] .ig-row-three:has(> .advanced-only),
+[data-view="simple"] .ig-health {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .ig-big-row {

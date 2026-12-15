@@ -8,6 +8,7 @@ import { api } from "../api/client";
 import type { BrowserApp } from "../api/types";
 import { SignedIn } from "../test/signedIn";
 import { sessionWith, settingsViewerAccess } from "../users/testAccess";
+import { inSimple } from "../test/simpleView";
 import { BrowserApps } from "./BrowserApps";
 
 vi.mock("../api/client", async (importOriginal) => {
@@ -187,5 +188,44 @@ describe("BrowserApps", () => {
     // The question mark of its last hour still explains it.
     expect(within(card).getByRole("button", { name: /Last hour/ })).toBeEnabled();
     expect(screen.queryByRole("button", { name: "+ Add browser app" })).not.toBeInTheDocument();
+  });
+});
+
+describe("BrowserApps in Simple (VEY-242)", () => {
+  /** Whether a part shows in Simple: it sits under no Advanced-only part. */
+  const inSimpleView = (part: HTMLElement) => part.closest(".advanced-only") === null;
+
+  const refused: BrowserApp = {
+    ...shop,
+    id: "b2",
+    name: "Admin web app",
+    service: "admin-web",
+    lastHour: { taken: 40, refusedByOrigin: 12, refusedByLimit: 0 },
+  };
+
+  beforeEach(() => {
+    localStorage.clear();
+    vi.mocked(api.browserApps).mockResolvedValue([shop, refused]);
+  });
+
+  it("BrowserApps_Simple_SaysHowManyHadRefusedAndOffersTheListInAdvanced", async () => {
+    const { container } = render(
+      <MemoryRouter>
+        <BrowserApps />
+      </MemoryRouter>,
+    );
+
+    const admin = await screen.findByRole("article", { name: "Admin web app" });
+    const counts = inSimple(container);
+
+    expect(counts.figures.length).toBeLessThanOrEqual(4);
+    expect(counts.charts.length).toBeLessThanOrEqual(1);
+    expect(container.querySelector(".monitor-summary")).toHaveTextContent(
+      "2 browser apps · 1 had requests refused in the last hour · Show them",
+    );
+    // The list is Advanced; Simple counts, so no row is hidden in the browser by its figures (VEY-242).
+    expect(inSimpleView(admin)).toBe(false);
+    expect(inSimpleView(screen.getByRole("article", { name: "Shop web app" }))).toBe(false);
+    expect(inSimpleView(screen.getByRole("button", { name: "+ Add browser app" }))).toBe(true);
   });
 });

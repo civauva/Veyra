@@ -12,7 +12,7 @@ import { ThingName } from "../things/ThingName";
 import { takesDisplayName } from "../things/useDisplayNames";
 import { countAll, useThingCounts } from "../things/useThingCounts";
 import { carryTime } from "../time/carryTime";
-import { useViewMode } from "../ui/ViewToggle";
+import { fineOf, needYouFigure, useNeedsYou, withNeedsYou } from "./needsYou";
 import {
   HealthPill,
   ResourceScreen,
@@ -46,9 +46,6 @@ const kinds: Kind[] = [
   { id: "job", key: "jobs", label: "Jobs", one: "Job", help: "Jobs that ran in the last 6 hours." },
   { id: "check", key: "checks", label: "Checks", one: "Uptime check", help: "Uptime checks Veyra runs itself." },
 ];
-
-/** What Simple lists when the address chooses no health: what needs you, silent things included. */
-const needsYou = "critical,warning,silent";
 
 const filters: ResourceFilter[] = [
   {
@@ -183,17 +180,11 @@ const columns: ResourceColumn<ThingListItem>[] = [
 export function InventoryScreen() {
   const [params] = useSearchParams();
   const { status, time } = useShell();
-  const [mode] = useViewMode();
-  const simple = mode === "simple" && !params.get("health");
+  const simple = useNeedsYou(params);
   const query = listQuery(params, time, status.environment, ["kind", "health", "search"]);
-  const list = useResourcePages(`${query.key}|${simple ? "simple" : "every"}`, (cursor, signal) => {
-    const request = query.request();
-
-    return api.thingList(
-      { ...request, filters: simple ? { ...request.filters, health: needsYou } : request.filters, cursor },
-      signal,
-    );
-  });
+  const list = useResourcePages(`${query.key}|${simple ? "simple" : "every"}`, (cursor, signal) =>
+    api.thingList({ ...withNeedsYou(query.request(), simple), cursor }, signal),
+  );
   const everything = useThingCounts(status.environment).counts;
   const chosen = kinds.find((kind) => kind.id === params.get("kind")) ?? null;
   const counts = list.header;
@@ -201,7 +192,7 @@ export function InventoryScreen() {
   // How many more are fine in Simple: every thing of the kind the menu counts, less those that need you. A search
   // narrows the list but not the menu's counts, so then the number is left out.
   const all = everything ? (chosen ? everything[chosen.key] : countAll(everything)) : null;
-  const fine = simple && !params.get("search") && all !== null && !list.loading ? Math.max(0, all - list.total) : null;
+  const fine = simple && !params.get("search") ? fineOf(all, list) : null;
   // Simple lists what needs you, so its count is the reading; Advanced lists every thing and leaves the line out.
   const needYou = simple && !params.get("search") && !list.loading && list.error === null ? list.total : null;
   const reading = useMemo<InventoryPage | null>(() => (needYou === null ? null : { needYou, fine }), [needYou, fine]);
@@ -216,13 +207,11 @@ export function InventoryScreen() {
       figures={[
         ...(fine !== null
           ? [
-              {
-                label: "Need you",
-                value: list.total.toLocaleString("en"),
-                detail: `${fine.toLocaleString("en")} more ${fine === 1 ? "is" : "are"} fine`,
-                tone: list.total > 0 ? ("warn" as const) : undefined,
-                help: "Things with an open critical alert or warning, or that went silent. Advice needs nobody. Advanced lists every thing.",
-              },
+              needYouFigure(
+                list.total,
+                fine,
+                "Things with an open critical alert or warning, or that went silent. Advice needs nobody. Advanced lists every thing.",
+              ),
             ]
           : []),
         ...kindFigures(counts, chosen, params),
@@ -237,6 +226,7 @@ export function InventoryScreen() {
       keyOf={(item) => `${item.id}|${item.detail ?? ""}`}
       linkOf={(item) => carryTime(thingItemPath(item), params)}
       total={list.total}
+      fine={fine}
       note={
         simple
           ? "Only what needs you; switch to Advanced for every thing."

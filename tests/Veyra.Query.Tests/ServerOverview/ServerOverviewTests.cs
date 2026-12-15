@@ -325,7 +325,19 @@ public class ServerOverviewTests
     }
 
     [Fact]
+    public void Build_Coverage_ErrorWatchRunning_Delivers()
+    {
+        // The error watch sends one point a minute while the login script's veyra_errors session runs (VEY-249).
+        var coverage = Build(series: [Seen("sqlserver.error_watch.running", _now.AddMinutes(-1))])
+            .Coverage
+            .ToDictionary(area => area.Area);
+
+        Assert.True(coverage["error-watch"].Delivering);
+    }
+
+    [Fact]
     public void Build_Coverage_SaysWhichAreasDeliverAndThePermissionAQuietOneLacks()
+
     {
         _recent.Level(
             "sqlserver.login.permission.missing",
@@ -353,8 +365,21 @@ public class ServerOverviewTests
             .ToDictionary(area => area.Area);
 
         Assert.Equal(
-            ["activity", "waits", "queries", "storage", "backups", "jobs", "events", "configuration", "availability"],
+            [
+                "activity",
+                "waits",
+                "queries",
+                "storage",
+                "backups",
+                "jobs",
+                "events",
+                "error-watch",
+                "configuration",
+                "availability",
+            ],
             coverage.Keys);
+        Assert.False(coverage["error-watch"].Delivering);
+        Assert.Null(coverage["error-watch"].MissingPermission);
         Assert.True(coverage["activity"].Delivering);
         Assert.Equal(LiveSamples.At, coverage["activity"].LastSeen);
         Assert.True(coverage["waits"].Delivering);

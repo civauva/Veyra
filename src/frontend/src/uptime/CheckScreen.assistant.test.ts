@@ -33,4 +33,8 @@ describe("an uptime check's reading", () => {
     expect(readCheck(page({ state: "paused", certificateExpiresAt: null })).verdict.tone).toBe("none");
     expect(checkAssistant.question?.(page())).toBe("Is Shop up?");
   });
+
+  it("says Advanced shows the last run", () => {
+    expect(checkAssistant.parts.find((part) => part.id === "figures")?.says).toContain("Advanced shows the last run");
+  });
 });

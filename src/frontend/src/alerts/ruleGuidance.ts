@@ -307,6 +307,35 @@ export function ruleGuidance(alert: GuidedAlert): Guidance | null {
           step("The alert closes once the check reads a certificate that expires beyond the advice days."),
         ],
       };
+    case "not-reporting": {
+      const who = block.kind === "database" ? server : name;
+
+      return {
+        meaning:
+          `${who} has sent no figures for 5 minutes or more. Nothing about it is watched now and its own alerts cannot ` +
+          "fire; those already open stay open until it reports again. Why it is silent, as the Veyra agent sees it, " +
+          "is above.",
+        steps: [
+          step(
+            "Cannot reach the server: check that the machine and the database service run, then that its port is " +
+              "open from the agent's machine. A firewall, a changed port, or a changed name are the usual causes.",
+          ),
+          step(
+            "The server refuses the agent: the login, its password, a grant, or the certificate changed. Open the " +
+              "server on Settings → Database monitoring, test its connection, and run the login script again.",
+          ),
+          step(
+            "The Veyra agent stopped: on its machine, start the Veyra agent service, or see whether the machine itself " +
+              "is down. One alert opens on that machine for every server it reads.",
+          ),
+          step(
+            "A host, or a server read by a Collector of its own: check that the machine runs and that its Collector " +
+              "still sends to Veyra.",
+          ),
+          step("The alert closes by itself once figures arrive again."),
+        ],
+      };
+    }
     case "agent-outdated": {
       const origin = globalThis.location?.origin ?? "";
 

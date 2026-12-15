@@ -107,6 +107,31 @@ describe("RuleScreen", () => {
     );
   });
 
+  it("RuleScreen_Simple_LeavesTheIgnoredListToAdvancedAndOffersTheViewToggle", async () => {
+    localStorage.setItem("veyra.view", "simple");
+    vi.mocked(api.alertIgnores).mockResolvedValue([
+      {
+        id: "i1",
+        rule: "error-rate",
+        kind: "service",
+        name: "payments-gateway",
+        part: null,
+        until: null,
+        at: "2026-11-27T10:00:00Z",
+        by: "Ana",
+      },
+    ]);
+    const { container } = renderAt("/alerts/rules/error-rate?kind=service&name=payments-gateway");
+
+    const ignored = await screen.findByRole("heading", { name: /^Ignored/ });
+
+    expect(container.querySelector("[data-view='simple']")).not.toBeNull();
+    expect(ignored.closest(".advanced-only")).not.toBeNull();
+    expect(screen.getByRole("region", { name: /How to fix/ }).closest(".advanced-only")).toBeNull();
+    expect(screen.getByRole("group", { name: "View" })).toBeInTheDocument();
+    localStorage.removeItem("veyra.view");
+  });
+
   it("RuleScreen_UnknownRule_SaysSo", async () => {
     renderAt("/alerts/rules/no-such-rule");
 

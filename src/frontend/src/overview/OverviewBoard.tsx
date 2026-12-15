@@ -35,6 +35,7 @@ import { usePageHeight } from "./usePageHeight";
 import { UptimeTile } from "./UptimeTile";
 import { TopologyMapTile } from "./TopologyMapTile";
 import { LogGroupsTile } from "./LogGroupsTile";
+import { NeedsYouTile } from "./NeedsYouTile";
 import { explorePath } from "../explore/exploreAddress";
 
 /** The window outside a shell, as in a component test: the last 24 hours. */
@@ -46,7 +47,7 @@ function outsideWindow(): { from: string; to: string } {
  * The fewest rows each list asks for, what fits a laptop; a list in a taller tile asks for as many as fit (VEY-81).
  * The full lists are a click away.
  */
-const least = { services: 8, hosts: 8, databases: 12, pipelines: 8, alerts: 5 };
+const least = { services: 8, hosts: 8, databases: 12, pipelines: 8, alerts: 5, things: 8 };
 
 /**
  * The longest the board stays out of sight waiting for its first reads (VEY-171): a slow part then fills in where it
@@ -95,12 +96,14 @@ export function OverviewBoard({ tiles, alerts, tools, onExpand }: OverviewBoardP
     databases: useFitRows("tbody > tr", least.databases),
     pipelines: useFitRows("tbody > tr", least.pipelines),
     alerts: useFitRows(".ov-needs > li", least.alerts),
+    things: useFitRows("tbody > tr", least.things),
   };
   const rows = {
     databases: fit.databases.rows,
     pipelines: fit.pipelines.rows,
     services: fit.services.rows,
     hosts: fit.hosts.rows,
+    things: fit.things.rows,
   };
   const { data, error } = useMetricData(
     `overview-${key}`,
@@ -170,6 +173,8 @@ export function OverviewBoard({ tiles, alerts, tools, onExpand }: OverviewBoardP
         );
       case "needs":
         return <NeedsAttention alerts={alerts} shownAtMost={fit.alerts.rows} bodyRef={fit.alerts.box} />;
+      case "needsYou":
+        return <NeedsYouTile needs={data?.needsYou ?? null} bodyRef={fit.things.box} />;
       case "activity":
         return (
           <OverviewPanel

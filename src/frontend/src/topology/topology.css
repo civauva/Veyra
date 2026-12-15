@@ -1358,6 +1358,13 @@
   fill: var(--muted);
 }
 
+/* A block that stopped reporting (VEY-249): its card dashed in red, as nothing it says is current. */
+.topo-node.silent .topo-card {
+  stroke: var(--red);
+  stroke-width: 1.6;
+  stroke-dasharray: 6 4;
+}
+
 .topo-node.new .topo-card {
   stroke: var(--accent);
   stroke-width: 1.6;

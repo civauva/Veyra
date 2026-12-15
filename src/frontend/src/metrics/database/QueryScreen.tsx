@@ -52,7 +52,7 @@ export function QueryScreen() {
   useAssistantPage(queryAssistant, data ?? null, null);
 
   return (
-    <main className="metrics">
+    <main className="metrics" data-view={mode}>
       <ScreenBar
         trail={[
           ...parentCrumbs(trailParents?.database, range, "Database servers", "metrics-databases"),
@@ -305,15 +305,16 @@ function Body({ query, range, advanced, engine, server, planHash, current }: Bod
         </section>
       )}
 
+      {/* A second chart and a history, so only Advanced shows it; Simple keeps the time per run (VEY-242). */}
       {query.history.length > 0 && (
-        <section className="metric-panel" aria-labelledby="query-history">
+        <section className="metric-panel advanced-only" aria-labelledby="query-history" data-assistant-part="history">
           <PanelHead
             id="query-history"
             name="History from Query Store"
             help={
               "The statement's time per run as Query Store kept it inside the database, over " +
-              "restarts and after its plan left the cache, read every 15 minutes. Advanced " +
-              "lists what it waited on most. A step up in the line is the moment to look at."
+              "restarts and after its plan left the cache, read every 15 minutes, with what it " +
+              "waited on most. A step up in the line is the moment to look at."
             }
           >
             <span>kept by SQL Server over restarts</span>
@@ -333,7 +334,7 @@ function Body({ query, range, advanced, engine, server, planHash, current }: Bod
             // Query Store keeps intervals, not runs or plans by moment, so a moment stands for nothing more.
             moment={() => null}
           />
-          {advanced && query.waits.length > 0 && (
+          {query.waits.length > 0 && (
             <ul className="live-plain">
               {query.waits.map((wait) => (
                 <li key={wait.category}>

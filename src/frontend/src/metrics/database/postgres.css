@@ -38,6 +38,11 @@
   margin-bottom: 0;
 }
 
+/* The figures only Advanced shows (VEY-242) sit in the grid as if they were not wrapped. */
+.pg-tiles-more {
+  display: contents;
+}
+
 /* The databases and the tables each take the whole width: their columns need it. */
 .metric-panels.pg-panels {
   grid-template-columns: minmax(0, 1fr);

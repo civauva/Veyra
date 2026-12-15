@@ -13,7 +13,10 @@ public interface IWaitedStatements
     /// <param name="waitTypes">Only waits of these types, such as <c>LCK_M_U</c>; every type when null.</param>
     /// <param name="maxSamples">The most waiting session reads read, the newest first, so the cost is bounded.</param>
     /// <param name="order">The order the statements are sorted by before the cut.</param>
-    /// <param name="queryHashes">Only these statements, of the same reads; every statement when null.</param>
+    /// <param name="queryHashes">
+    /// Only the statements and commands of these keys (<see cref="WaitedStatement.KeyOf"/>), of the same reads; every one
+    /// when null.
+    /// </param>
     /// <param name="limit">The most statements.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>The statements and how many reads were read.</returns>
@@ -38,7 +41,7 @@ public interface IWaitedStatements
     /// <param name="waitTypes">Only waits of these types; every type when null.</param>
     /// <param name="maxSamples">The most waiting session reads read, the newest first.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
-    /// <returns>Per query hash, the time waited.</returns>
+    /// <returns>Per key (<see cref="WaitedStatement.KeyOf"/>), the time waited.</returns>
     Task<IReadOnlyDictionary<string, TimeSpan>> WaitedAsync(
         string block,
         DateTimeOffset periodStart,

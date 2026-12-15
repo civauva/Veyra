@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { AlertListItem } from "../api/types";
-import { readRule } from "./RuleScreen.assistant";
+import { readRule, ruleAssistant } from "./RuleScreen.assistant";
 import { historyItems } from "./testAlertHistory";
 
 /** An open alert of the rule at the level given. */
@@ -33,5 +33,9 @@ describe("a rule's reading", () => {
 
   it("says nothing is open when none is", () => {
     expect(readRule({ rule: "error-rate", open: [] }).verdict.text).toBe("No alert of this rule is open.");
+  });
+
+  it("leaves the ignored list to Advanced", () => {
+    expect(ruleAssistant.parts.find((part) => part.id === "ignored")?.advanced).toBe(true);
   });
 });

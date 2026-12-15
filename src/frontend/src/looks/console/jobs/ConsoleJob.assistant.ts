@@ -70,7 +70,7 @@ export const jobAssistant: AssistantEntry<JobDetails> = {
       id: "areas",
       icon: "list",
       title: "Its areas",
-      says: "Now and Runs, each lit by its own alerts. Open one to see it.",
+      says: "Now, and in Advanced Runs, each lit by its own alerts. Open one to see it.",
     },
     {
       id: "figures",
@@ -89,6 +89,7 @@ export const jobAssistant: AssistantEntry<JobDetails> = {
       icon: "table",
       title: "Runs",
       says: "On Runs: every run newest first. A row picks its run, shown beside the table.",
+      advanced: true,
     },
     {
       id: "run",

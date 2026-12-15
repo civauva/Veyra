@@ -104,7 +104,9 @@ test.describe("Overview load (VEY-171)", () => {
 
     const shifts = await page.reload().then(() => openOverview(page));
 
-    expect(shifts).toEqual([]);
+    // Nothing moves that anyone could see. A font arriving may nudge a glyph by a fraction of a pixel, as Linux's do
+    // (VEY-243): shifts below a thousandth of what counts as a good page (0.1) are not movement.
+    expect(shifts.filter((shift) => shift.value >= 0.0001)).toEqual([]);
     expect(reads.filter((read) => read.startsWith("/api/v1/overview "))).toEqual(["/api/v1/overview production"]);
   });
 

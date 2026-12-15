@@ -15,4 +15,10 @@ internal sealed record ProviderIdentity(
 {
     /// <summary>The groups the provider says the person is in, which teams can follow (ADR 0047).</summary>
     public IReadOnlyList<string> Groups { get; init; } = [];
+
+    /// <summary>
+    /// Whether the provider vouched that the person owns <see cref="Email"/>, through its <c>email_verified</c> claim.
+    /// Only a verified email may take over an existing account: anyone can type any email into some providers.
+    /// </summary>
+    public bool EmailVerified { get; init; }
 }

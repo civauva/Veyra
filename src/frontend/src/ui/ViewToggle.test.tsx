@@ -2,7 +2,7 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { keepToSimple, useViewMode, ViewSwitch, ViewToggle } from "./ViewToggle";
+import { keepToSimple, ShowInAdvanced, useViewMode, ViewSwitch, ViewToggle } from "./ViewToggle";
 
 /** Shows the mode a component sees, as a screen would. */
 function Reader() {
@@ -122,5 +122,38 @@ describe("keepToSimple", () => {
 
     expect(screen.getByRole("button", { name: "Advanced" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("Showing advanced")).toBeVisible();
+  });
+});
+
+describe("ShowInAdvanced", () => {
+  afterEach(() => keepToSimple(false, true));
+
+  /** Shows the view, so a test can see the button switch it. */
+  function Mode() {
+    const [mode] = useViewMode();
+
+    return <output aria-label="View">{mode}</output>;
+  }
+
+  it("ShowInAdvanced_Simple_SwitchesToAdvancedAndThenDrawsNothing", async () => {
+    localStorage.setItem("veyra.view", "simple");
+    render(
+      <>
+        <ShowInAdvanced>Show them</ShowInAdvanced>
+        <Mode />
+      </>,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Show them" }));
+
+    expect(screen.getByRole("status", { name: "View" })).toHaveTextContent("advanced");
+    expect(screen.queryByRole("button", { name: "Show them" })).not.toBeInTheDocument();
+  });
+
+  it("ShowInAdvanced_KeptToSimple_DrawsNothing", () => {
+    keepToSimple(true, false);
+    render(<ShowInAdvanced>Show them</ShowInAdvanced>);
+
+    expect(screen.queryByRole("button", { name: "Show them" })).not.toBeInTheDocument();
   });
 });

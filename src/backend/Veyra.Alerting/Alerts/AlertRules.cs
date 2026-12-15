@@ -53,6 +53,9 @@ internal static class AlertRules
     /// <summary>A Veyra agent installed with an older Veyra, a release or more behind the version it expects (VEY-127).</summary>
     public const string AgentOutdated = "agent-outdated";
 
+    /// <summary>A database server or host that has sent no figure for five minutes (VEY-249).</summary>
+    public const string NotReporting = "not-reporting";
+
     /// <summary>An uptime check that is down (ADR 0049).</summary>
     public const string UptimeDown = "uptime-down";
 
@@ -78,6 +81,7 @@ internal static class AlertRules
         DiskFilling,
         ContainerRestarts,
         ContainerMemory,
+        NotReporting,
         AgentLoss,
         AgentOutdated,
         UptimeDown,

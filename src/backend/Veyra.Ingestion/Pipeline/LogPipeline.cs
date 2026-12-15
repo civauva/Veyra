@@ -18,6 +18,12 @@ namespace Veyra.Ingestion.Pipeline;
 /// connection probes go to the Agents module (ADR 0028), Windows service events to the Uptime module (ADR 0049), and
 /// audit records to the audit trail only (ADR 0041); every other record is a log record.
 /// </summary>
+/// <remarks>
+/// Those destinations are not open to every key (VEY-247). A browser key (ADR 0038) is published in a web page, so
+/// anyone can send with it: it may send neither audit records nor the agents' records, which would forge the audit
+/// trail, a server's activity, or a service's state. A probe's answer only comes from an agent's key. Such records are
+/// refused, counted on the Data flow screen, and told to the sender as rejected.
+/// </remarks>
 /// <param name="queue">The bounded queue to the log writer.</param>
 /// <param name="activity">The bounded queue to the database activity writer.</param>
 /// <param name="audit">The bounded queue to the audit trail.</param>
@@ -82,10 +88,15 @@ internal sealed class LogPipeline(
         var events = new List<ServiceEventReport>();
         var audits = new List<AuditRecord>();
         var prefix = audit.Prefix;
+        var forbidden = 0;
 
         foreach (var record in accepted)
         {
-            if (IsProbeAnswer(record))
+            if (!MaySend(key, record, prefix))
+            {
+                forbidden++;
+            }
+            else if (IsProbeAnswer(record))
             {
                 answers.Add(new AgentProbeReport(key.KeyId, record.Attributes, record.Timestamp));
             }
@@ -108,11 +119,11 @@ internal sealed class LogPipeline(
             else if (AuditRecordMapper.IsAudit(record, prefix))
             {
                 // Only to the audit trail: the Logs screen, its export, and its Viewers never see it (ADR 0041).
-                audits.Add(AuditRecordMapper.Map(record));
+                audits.Add(AuditRecordMapper.Map(LogLimits.Apply(record)));
             }
             else
             {
-                logs.Add(record);
+                logs.Add(LogLimits.Apply(record));
             }
         }
 
@@ -149,6 +160,7 @@ internal sealed class LogPipeline(
         }
 
         flow?.Accepted(IngestSignal.Logs, key, logs, Origin);
+        flow?.Forbidden(forbidden);
 
         // Last, so a request the sender retries because the audit queue was full stores its audit records once; its
         // log records may then be stored twice, which a log tolerates and an audit trail should not.
@@ -157,7 +169,42 @@ internal sealed class LogPipeline(
             return new IngestResult(0, 0, null, QueueFull: true);
         }
 
-        return new IngestResult(accepted.Count, records.Count - accepted.Count, reason, QueueFull: false);
+        if (forbidden > 0)
+        {
+            var refusal = key.FromBrowser
+                ? "A browser key may not send audit records or the records of Veyra's agents."
+                : "Only the key of a Veyra agent may send a probe's answer.";
+
+            reason = reason is null ? refusal : $"{reason} {refusal}";
+        }
+
+        return new IngestResult(
+            accepted.Count - forbidden,
+            records.Count - accepted.Count + forbidden,
+            reason,
+            QueueFull: false);
+    }
+
+    /// <summary>
+    /// Whether the key may send the record: a browser key nothing that goes elsewhere than the logs, any key but an
+    /// agent's no probe's answer.
+    /// </summary>
+    private static bool MaySend(IngestionKeyCheck key, LogRecord record, string prefix)
+    {
+        if (IsProbeAnswer(record))
+        {
+            return key.FromAgent;
+        }
+
+        if (!key.FromBrowser)
+        {
+            return true;
+        }
+
+        return !IsServiceEvent(record)
+            && !ActivityRecordMapper.IsBookmark(record)
+            && !ActivityRecordMapper.IsActivity(record)
+            && !AuditRecordMapper.IsAudit(record, prefix);
     }
 
     /// <summary>

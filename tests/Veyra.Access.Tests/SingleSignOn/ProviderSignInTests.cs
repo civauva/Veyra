@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using Npgsql;
 using Veyra.Access.History;
+using Veyra.Access.SecondFactor;
 using Veyra.Access.Sessions;
 using Veyra.Access.SingleSignOn;
 using Veyra.Access.Teams;
@@ -71,7 +72,7 @@ public class ProviderSignInTests(PostgresFixture postgres)
             Guid.CreateVersion7(),
             "ana@example.com",
             "Ana",
-            VeyraRole.Admin,
+            VeyraRole.Viewer,
             false,
             "a-password-hash",
             0,
@@ -87,6 +88,72 @@ public class ProviderSignInTests(PostgresFixture postgres)
         Assert.Equal("email-taken", refused.Problem);
         Assert.Equal(local.Id, matched.User!.Id);
         Assert.False(matched.Created);
+    }
+
+    [Fact]
+    public async Task SignInAsync_EmailNotVerifiedByTheProvider_DoesNotTakeOverTheAccount()
+    {
+        await using var database = await CreateAsync();
+        var local = await InsertLocalAsync(database, VeyraRole.Viewer);
+        _options.SingleSignOn.MatchByEmail = true;
+
+        var result = await Service(database).SignInAsync(Identity("ana") with { EmailVerified = false }, Client, default);
+
+        Assert.Equal(("email-taken", (AccessUser?)null), (result.Problem, result.User));
+        Assert.False(await new UserStore(database).HasProviderAsync(local.Id, default));
+    }
+
+    [Fact]
+    public async Task SignInAsync_EmailOfAnAdmin_IsNeverMatched()
+    {
+        await using var database = await CreateAsync();
+        await InsertLocalAsync(database, VeyraRole.Admin);
+        _options.SingleSignOn.MatchByEmail = true;
+
+        var result = await Service(database).SignInAsync(Identity("ana"), Client, default);
+
+        Assert.Equal("email-taken", result.Problem);
+    }
+
+    [Fact]
+    public async Task SignInAsync_EmailOfAnAccountWithASecondFactor_IsNeverMatched()
+    {
+        await using var database = await CreateAsync();
+        var local = await InsertLocalAsync(database, VeyraRole.Viewer);
+        var secondFactor = new SecondFactorStore(database);
+        await secondFactor.StartSetupAsync(local.Id, "protected-secret", _clock.GetUtcNow(), default);
+        await secondFactor.EnableAsync(local.Id, 1, [], _clock.GetUtcNow(), default);
+        _options.SingleSignOn.MatchByEmail = true;
+
+        var result = await Service(database).SignInAsync(Identity("ana"), Client, default);
+
+        Assert.Equal("email-taken", result.Problem);
+    }
+
+    [Fact]
+    public async Task SignInAsync_ProviderDropsTheLastAdminsRole_KeepsThemAdmin()
+    {
+        await using var database = await CreateAsync();
+        var service = Service(database);
+        var first = await service.SignInAsync(Identity("ana", roles: ["Veyra.Admin"]), Client, default);
+
+        var second = await service.SignInAsync(Identity("ana", roles: ["Veyra.Viewer"]), Client, default);
+
+        Assert.Equal(VeyraRole.Admin, second.User!.Role);
+        Assert.Equal(VeyraRole.Admin, (await new UserStore(database).FindByIdAsync(first.User!.Id, default))!.Role);
+    }
+
+    [Fact]
+    public async Task SignInAsync_ProviderDropsAnAdminsRoleWhileAnotherAdminRemains_FollowsTheProvider()
+    {
+        await using var database = await CreateAsync();
+        await InsertLocalAsync(database, VeyraRole.Admin, "ben@example.com");
+        var service = Service(database);
+        await service.SignInAsync(Identity("ana", roles: ["Veyra.Admin"]), Client, default);
+
+        var second = await service.SignInAsync(Identity("ana", roles: ["Veyra.Viewer"]), Client, default);
+
+        Assert.Equal(VeyraRole.Viewer, second.User!.Role);
     }
 
     [Fact]
@@ -154,11 +221,12 @@ public class ProviderSignInTests(PostgresFixture postgres)
     private static SignInClient Client => new("192.0.2.10", "test");
 
     private static ProviderIdentity Identity(string subject, string[]? roles = null) =>
-        new(_issuer, subject, $"{subject}@example.com", "Ana K", roles ?? []);
+        new(_issuer, subject, $"{subject}@example.com", "Ana K", roles ?? []) { EmailVerified = true };
 
     private ProviderSignIn Service(NpgsqlDataSource database) => new(
         new UserStore(database),
         new SignInEventStore(database),
+        new SecondFactorStore(database),
         new TeamService(
             new TeamStore(database),
             new UserStore(database),
@@ -168,6 +236,27 @@ public class ProviderSignInTests(PostgresFixture postgres)
         new TestOptionsMonitor<AccessOptions>(_options),
         _clock,
         NullLogger<ProviderSignIn>.Instance);
+
+    private async Task<AccessUser> InsertLocalAsync(
+        NpgsqlDataSource database,
+        VeyraRole role,
+        string email = "ana@example.com")
+    {
+        var local = new AccessUser(
+            Guid.CreateVersion7(),
+            email,
+            "Local",
+            role,
+            false,
+            "a-password-hash",
+            0,
+            null,
+            _clock.GetUtcNow(),
+            null);
+        await new UserStore(database).InsertAsync(local, default);
+
+        return local;
+    }
 
     private Task<NpgsqlDataSource> CreateAsync() => postgres.CreateMigratedDatabaseAsync(new AccessMigrations());
 }

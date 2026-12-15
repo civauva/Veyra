@@ -175,7 +175,15 @@ export function RouteScreen() {
           {!figures.data && !figures.notFound && !figures.error && (
             <BusyBox variant="inline" message="Reading the route…" />
           )}
-          {figures.data && <RouteFiguresStrip figures={figures.data} time={time.data} advanced={advanced} />}
+          {figures.data && (
+            <RouteFiguresStrip
+              service={service}
+              name={name}
+              figures={figures.data}
+              time={time.data}
+              advanced={advanced}
+            />
+          )}
 
           {advanced && (
             <RouteInstruments service={service} name={name} environment={environment} range={range} time={time.data} />
@@ -188,6 +196,10 @@ export function RouteScreen() {
 
 /** Props for {@link RouteFiguresStrip}. */
 interface RouteFiguresStripProps {
+  /** The service. */
+  service: string;
+  /** The route, for the traces a figure opens in Simple. */
+  name: RouteName;
   /** The route's figures. */
   figures: RouteFigures;
   /** Where its time goes, for the fourth figure; null while read. */
@@ -196,8 +208,12 @@ interface RouteFiguresStripProps {
   advanced: boolean;
 }
 
-/** The route's four figures, each against usual; in Advanced each opens the instrument it sums up. */
-function RouteFiguresStrip({ figures, time, advanced }: RouteFiguresStripProps) {
+/**
+ * The route's four figures, each against usual. In Advanced each opens the instrument it sums up; Simple has not those
+ * instruments, so each opens the route's traces in Explore instead (VEY-242), the failed or the slowest first where
+ * that is what the figure is about, in the same time and environment.
+ */
+function RouteFiguresStrip({ service, name, figures, time, advanced }: RouteFiguresStripProps) {
   const [params] = useSearchParams();
   const { row, usualErrorRatio } = figures;
   const waiting = waitingFigure(time);
@@ -210,8 +226,19 @@ function RouteFiguresStrip({ figures, time, advanced }: RouteFiguresStripProps) 
 
     return `?${next.toString()}#${anchor}`;
   };
-  // Simple has not the instruments the figures sum up, so there they lead nowhere (ADR 0058).
-  const lead = (href: string, says: string) => (advanced ? { href, says } : null);
+  const traces = (extra: Record<string, string>) => {
+    const [path, query = ""] = exploreTraces({ service, route: name }, params).split("?");
+    const next = new URLSearchParams(query);
+
+    for (const [key, value] of Object.entries(extra)) {
+      next.set(key, value);
+    }
+
+    return `${path}?${next.toString()}`;
+  };
+  // Every figure opens what is behind it (ADR 0058): its instrument in Advanced, the route's traces in Simple.
+  const lead = (href: string, says: string, simple: { extra: Record<string, string>; says: string }) =>
+    advanced ? { href, says } : { href: traces(simple.extra), says: simple.says };
   const slow = row.p95Ms !== null && row.usualP95Ms !== null && row.p95Ms >= row.usualP95Ms * 1.5;
 
   return (
@@ -221,7 +248,7 @@ function RouteFiguresStrip({ figures, time, advanced }: RouteFiguresStripProps) 
         help="Requests per minute the route answered over the range, against the period of equal length before."
         value={`${formatPerMinute(row.requestsPerMinute)}/min`}
         note={`usual ${formatPerMinute(row.usualRequestsPerMinute)}`}
-        lead={lead(to("requests", "newest"), "See its requests")}
+        lead={lead(to("requests", "newest"), "See its requests", { extra: {}, says: "See its traces" })}
       />
       <FigureTile
         label="Errors"
@@ -229,7 +256,10 @@ function RouteFiguresStrip({ figures, time, advanced }: RouteFiguresStripProps) 
         value={formatShare(row.errorRatio)}
         note={`usual ${formatShare(usualErrorRatio)}`}
         bad={row.errorRatio !== null && row.errorRatio >= 0.01}
-        lead={lead(to("requests", "failed"), "See the failed ones")}
+        lead={lead(to("requests", "failed"), "See the failed ones", {
+          extra: { show: "failed" },
+          says: "See the failed ones",
+        })}
       />
       <FigureTile
         label="p95"
@@ -237,14 +267,20 @@ function RouteFiguresStrip({ figures, time, advanced }: RouteFiguresStripProps) 
         value={row.p95Ms === null ? "—" : formatMs(row.p95Ms)}
         note={`usual ${row.usualP95Ms === null ? "—" : formatMs(row.usualP95Ms)}`}
         warn={slow}
-        lead={lead(to("each-request"), "See each request")}
+        lead={lead(to("each-request"), "See each request", {
+          extra: { order: "-duration" },
+          says: "See the slowest",
+        })}
       />
       <FigureTile
         label={waiting?.label ?? "Waiting on calls"}
         help="The share of an average request's time spent waiting on what it calls most, from its newest traces, against the period before."
         value={waiting ? formatShare(waiting.share) : "—"}
         note={`usual ${waiting ? formatShare(waiting.usual) : "—"}`}
-        lead={lead(to("time"), "See where its time goes")}
+        lead={lead(to("time"), "See where its time goes", {
+          extra: { order: "-duration" },
+          says: "See its slowest traces",
+        })}
       />
     </section>
   );

@@ -268,14 +268,14 @@ public class SqlServerIntegrationTests(PostgresFixture postgres)
         var added = await service.AddAsync(Input(), _by, default);
         _clock.Advance(TimeSpan.FromHours(1));
 
-        var moved = await service.SetVersionAsync(added.Id, "0.3.1", _by, default);
+        var moved = await service.SetVersionAsync(added.Id, "0.3.2", _by, default);
 
         var stored = (await service.FindAsync(added.Id, default))!;
-        Assert.Equal(("0.3.1", (DateTimeOffset?)_clock.GetUtcNow()), (stored.Version, stored.TemplateSetAt));
-        Assert.Equal("0.3.1", moved!.Version);
+        Assert.Equal(("0.3.2", (DateTimeOffset?)_clock.GetUtcNow()), (stored.Version, stored.TemplateSetAt));
+        Assert.Equal("0.3.2", moved!.Version);
         var change = _history.Changes[^1].Change;
         Assert.Equal(["version"], change.Fields);
-        Assert.Equal(("0.3.2", "0.3.1"), (change.From, change.To));
+        Assert.Equal(("0.3.3", "0.3.2"), (change.From, change.To));
     }
 
     [Fact]

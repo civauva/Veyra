@@ -8,8 +8,73 @@ import type {
   OverviewLayout,
   OverviewTile,
   OverviewTileKind,
+  ThingListItem,
 } from "../api/types";
 import { hostsList, servicesList } from "../resources/testResources";
+
+/**
+ * A thing on Inventory's list, healthy and seen a minute ago unless told otherwise.
+ *
+ * @param thing - Its id, kind, names, and what differs.
+ * @returns The row as the server answers it.
+ */
+export function needThing(
+  thing: Partial<ThingListItem> & Pick<ThingListItem, "id" | "kind" | "name" | "label">,
+): ThingListItem {
+  return {
+    detail: null,
+    environment: null,
+    health: "Ok",
+    silent: false,
+    criticals: 0,
+    warnings: 0,
+    rule: null,
+    area: null,
+    lastSeen: "2026-11-09T07:59:00.000Z",
+    ...thing,
+  };
+}
+
+/**
+ * What needs you on the Simple board (ADR 0082): a critical service, a database server with a warning, and a silent
+ * host, worst first, of four; the fine counted per kind.
+ */
+export const needsYou: NonNullable<Overview["needsYou"]> = {
+  total: 4,
+  items: [
+    needThing({
+      id: "service:production:payments-gateway",
+      kind: "service",
+      name: "payments-gateway",
+      label: "payments-gateway",
+      environment: "production",
+      health: "Critical",
+      criticals: 1,
+      rule: "error-rate",
+      area: "routes",
+    }),
+    needThing({
+      id: "database::microsoft.sql_server sql-prod-01",
+      kind: "database",
+      name: "microsoft.sql_server sql-prod-01",
+      label: "sql-prod-01",
+      detail: "microsoft.sql_server",
+      health: "Warning",
+      warnings: 2,
+      rule: "db-backup-age",
+      area: "backups",
+    }),
+    needThing({
+      id: "host::web-03",
+      kind: "host",
+      name: "web-03",
+      label: "web-03",
+      detail: "Ubuntu 24.04",
+      silent: true,
+    }),
+  ],
+  fine: { services: 5, databases: 1, hosts: 2, containers: 3, jobs: 4, checks: null },
+};
 
 /** Twenty-four hourly steps ending at 07:00 UTC on 9 November 2026, as the server answers them. */
 const hours = Array.from({ length: 24 }, (_, index) => new Date(Date.UTC(2026, 10, 8, 8 + index)).toISOString());
@@ -141,6 +206,7 @@ export const overview: Overview = {
   },
   applications: servicesList,
   infrastructure: hostsList,
+  needsYou,
 };
 
 /** The heights every tile but the figures may have, as a share of the page (ADR 0050). */

@@ -3,9 +3,12 @@ using Veyra.Alerting.Api;
 using Veyra.Alerting.Catalog;
 using Veyra.Alerting.LogRules;
 using Veyra.Alerting.Notifications;
+using Veyra.Alerting.NotReporting;
+using Veyra.Core.Agents;
 using Veyra.Core.Alerts;
 using Veyra.Core.Jobs;
 using Veyra.Core.LogRules;
+using Veyra.Core.Metrics;
 using Veyra.Core.Metrics.Health;
 using Veyra.Core.Telemetry;
 
@@ -24,6 +27,8 @@ namespace Veyra.Alerting.Alerts;
 /// <param name="clock">The current time, which ends the chart of an open alert.</param>
 /// <param name="logRules">The rules on log queries, for their alerts' details; none in other tests.</param>
 /// <param name="ruleCounts">The lines each rule on a log query matched per minute.</param>
+/// <param name="blocks">The inventory of blocks, for when a silent one last sent (VEY-249).</param>
+/// <param name="servers">The database servers agents read, for why one is silent (VEY-249).</param>
 internal sealed class AlertDetailsBuilder(
     AlertStore alerts,
     DeliveryStore deliveries,
@@ -32,7 +37,9 @@ internal sealed class AlertDetailsBuilder(
     IOptionsMonitor<AlertingOptions> options,
     TimeProvider clock,
     LogRuleStore? logRules = null,
-    ILogRuleCounts? ruleCounts = null)
+    ILogRuleCounts? ruleCounts = null,
+    IMetricSearch? blocks = null,
+    IDatabaseServerStatuses? servers = null)
 {
     /// <summary>How many error messages the details show.</summary>
     public const int TopErrorCount = 5;
@@ -49,7 +56,21 @@ internal sealed class AlertDetailsBuilder(
 
     // The catalog rules that count a server's errors, whose details list the errors they counted (VEY-61).
     private static readonly HashSet<string> _errorRules =
-        new(StringComparer.Ordinal) { "db-severe-error", "db-memory-error", "db-login-failures" };
+        new(StringComparer.Ordinal)
+        {
+            "db-severe-error",
+            "db-memory-error",
+            "db-login-failures",
+            "db-read-retry",
+            "db-slow-io",
+        };
+
+    // The disk rules count over a day and an hour (VEY-249); the others over 15 minutes.
+    private static readonly Dictionary<string, TimeSpan> _errorWindows = new(StringComparer.Ordinal)
+    {
+        ["db-read-retry"] = TimeSpan.FromDays(1),
+        ["db-slow-io"] = TimeSpan.FromHours(1),
+    };
 
     // The catalog rule whose details show the machine's and SQL Server's memory (VEY-106).
     private const string _memoryRule = "db-os-memory-low";
@@ -126,6 +147,7 @@ internal sealed class AlertDetailsBuilder(
         IReadOnlyList<ServerErrorResponse>? serverErrors = null;
         MemoryDetailsResponse? memory = null;
         LogRuleDetailsResponse? logDetails = null;
+        SilenceDetailsResponse? silence = null;
 
         switch (alert.Rule)
         {
@@ -134,7 +156,7 @@ internal sealed class AlertDetailsBuilder(
                 serverErrors = (await metrics.ListServerErrorsAsync(
                         alert.Subject.Name,
                         errorRule.Measure,
-                        alert.OpenedAt - _errorWindow,
+                        alert.OpenedAt - _errorWindows.GetValueOrDefault(rule, _errorWindow),
                         alert.ResolvedAt ?? now,
                         cancellationToken))
                     .Select(error => new ServerErrorResponse(error.At, error.Error, error.Severity, error.Message))
@@ -189,6 +211,9 @@ internal sealed class AlertDetailsBuilder(
                         Hosts: [alert.Subject.Name]),
                     TopErrorCount,
                     cancellationToken);
+                break;
+            case AlertRules.NotReporting:
+                silence = await SilenceAsync(alert, now, cancellationToken);
                 break;
             case AlertRules.ContainerRestarts or AlertRules.ContainerMemory:
                 // The host screen lists its containers with their memory and restarts; the details link to it.
@@ -256,7 +281,8 @@ internal sealed class AlertDetailsBuilder(
             IncidentKey: incident is { } member ? IncidentState.KeyOf(member.Number) : null,
             Memory: memory,
             JobId: alert.Rule == AlertRules.JobFailed ? JobIdOf(alert) : null,
-            LogRule: logDetails);
+            LogRule: logDetails,
+            Silence: silence);
     }
 
     // A failed job's alert names the service that runs it and the job (ADR 0059): the key of its runs, so the ID is
@@ -268,6 +294,52 @@ internal sealed class AlertDetailsBuilder(
             new TelemetryBlock(alert.Subject.Kind, alert.Subject.Name),
             name))
         : null;
+
+    // Why a server or host stopped reporting (VEY-249), told now from the agents' state, as the Settings screen tells
+    // it: the reason may have changed since the alert opened, and the page says what holds.
+    private async Task<SilenceDetailsResponse> SilenceAsync(
+        AlertState alert,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var kinds = new[] { alert.Subject.Kind };
+        var lastFigures = blocks is null
+            ? null
+            : (await blocks.ListBlocksAsync(kinds, now, cancellationToken))
+                .Where(block => block.Block.Name == alert.Subject.Name)
+                .Select(block => (DateTimeOffset?)block.LastSeen)
+                .Max();
+        var statuses = servers is null ? [] : await servers.ListAsync(cancellationToken);
+
+        if (alert.Subject.Kind == AlertBlockKind.Database
+            && statuses.FirstOrDefault(status => status.Block.Name == alert.Subject.Name) is { } server)
+        {
+            return new SilenceDetailsResponse(
+                lastFigures,
+                NotReportingCauses.Name(NotReportingEvaluator.CauseOf(server.Reach)),
+                server.Detail,
+                server.AgentName,
+                server.AgentLastSeenAt,
+                []);
+        }
+
+        var carried = alert.Subject.Kind == AlertBlockKind.Host
+            ? statuses
+                .Where(status => status.Reach == DatabaseServerReach.AgentOffline
+                    && string.Equals(status.AgentHost, alert.Subject.Name, StringComparison.Ordinal))
+                .ToList()
+            : [];
+
+        return carried.Count == 0
+            ? new SilenceDetailsResponse(lastFigures, NotReportingCauses.Name(NotReportingCause.NoFigures), null, null, null, [])
+            : new SilenceDetailsResponse(
+                lastFigures,
+                NotReportingCauses.Name(NotReportingCause.AgentStopped),
+                null,
+                carried[0].AgentName,
+                carried[0].AgentLastSeenAt,
+                [.. carried.Select(status => status.Block.Name).Order(StringComparer.Ordinal)]);
+    }
 
     private async Task<DiskDetailsResponse> DiskAsync(
         AlertState alert,

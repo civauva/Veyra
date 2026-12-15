@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Veyra.Alerting.Advice;
 using Veyra.Alerting.AgentLoss;
@@ -9,6 +11,7 @@ using Veyra.Alerting.Issues;
 using Veyra.Alerting.Jobs;
 using Veyra.Alerting.LogRules;
 using Veyra.Alerting.MetricRules;
+using Veyra.Alerting.NotReporting;
 using Veyra.Alerting.NPlusOne;
 using Veyra.Alerting.Uptime;
 
@@ -37,7 +40,12 @@ namespace Veyra.Alerting;
 /// <param name="agentOutdated">
 /// The rule for agents installed with an older Veyra (VEY-127); none in tests of the other rules.
 /// </param>
-internal sealed class AlertRuleRun(
+/// <param name="notReporting">
+/// The rule for database servers and hosts that stopped reporting (VEY-249); none in tests of the other rules. It runs
+/// first, so the other rules see what is silent before they close an alert.
+/// </param>
+/// <param name="logger">Receives each rule's failure; none in tests.</param>
+internal sealed partial class AlertRuleRun(
     AlertStore store,
     ErrorRateEvaluator errorRates,
     MetricRuleEvaluator metrics,
@@ -51,15 +59,22 @@ internal sealed class AlertRuleRun(
     JobFailedEvaluator? jobFailed = null,
     FindingStore? findings = null,
     LogRuleEvaluator? logRules = null,
-    AgentOutdatedEvaluator? agentOutdated = null)
+    AgentOutdatedEvaluator? agentOutdated = null,
+    NotReportingEvaluator? notReporting = null,
+    ILogger<AlertRuleRun>? logger = null)
 {
+    private readonly ILogger _logger = logger ?? NullLogger<AlertRuleRun>.Instance;
+
     /// <summary>Runs every rule once.</summary>
     /// <remarks>
-    /// The error-rate rule runs before the metric rules, so a failing metric read does not hold it back; the failure
-    /// still ends the run and is logged by <see cref="AlertEvaluation"/>.
+    /// Each rule runs on its own (VEY-247): one whose read fails, or whose data breaks it, is logged and the rules
+    /// after it still run, so a single broken rule never silences every alert. Should any fail, the run throws
+    /// <see cref="AlertRulesFailedException"/> at the end, and <see cref="AlertEvaluation"/> reports the run as failed.
+    /// Cancellation stops the run at once.
     /// </remarks>
     /// <param name="cancellationToken">Cancels the run.</param>
     /// <returns>A task that completes when every alert is up to date.</returns>
+    /// <exception cref="AlertRulesFailedException">One rule or more failed; the others ran.</exception>
     public async Task RunAsync(CancellationToken cancellationToken)
     {
         var history = TimeSpan.FromDays(options.CurrentValue.HistoryDays);
@@ -76,42 +91,49 @@ internal sealed class AlertRuleRun(
             await ignores.RefreshAsync(cancellationToken);
         }
 
-        await errorRates.EvaluateAsync(cancellationToken);
-        await metrics.EvaluateAsync(cancellationToken);
+        var failed = new List<string>();
+        Exception? first = null;
 
-        if (agentLoss is not null)
+        // Each rule's name says in the log which one broke; the evaluators share no interface, so each is a lambda.
+        (string Name, Func<CancellationToken, Task>? Evaluate)[] rules =
+        [
+            ("not-reporting", notReporting is null ? null : notReporting.EvaluateAsync),
+            ("error-rate", errorRates.EvaluateAsync),
+            ("metrics", metrics.EvaluateAsync),
+            ("agent-loss", agentLoss is null ? null : agentLoss.EvaluateAsync),
+            ("agent-outdated", agentOutdated is null ? null : agentOutdated.EvaluateAsync),
+            ("n-plus-one", nPlusOne is null ? null : nPlusOne.EvaluateAsync),
+            ("new-issues", newIssues is null ? null : newIssues.EvaluateAsync),
+            ("uptime", uptime is null ? null : uptime.EvaluateAsync),
+            ("job-failed", jobFailed is null ? null : jobFailed.EvaluateAsync),
+            ("log-rules", logRules is null ? null : logRules.EvaluateAsync),
+        ];
+
+        foreach (var (name, evaluate) in rules)
         {
-            await agentLoss.EvaluateAsync(cancellationToken);
+            if (evaluate is null)
+            {
+                continue;
+            }
+
+            try
+            {
+                await evaluate(cancellationToken);
+            }
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                LogRuleFailed(exception, name);
+                failed.Add(name);
+                first ??= exception;
+            }
         }
 
-        if (agentOutdated is not null)
+        if (first is not null)
         {
-            await agentOutdated.EvaluateAsync(cancellationToken);
-        }
-
-        if (nPlusOne is not null)
-        {
-            await nPlusOne.EvaluateAsync(cancellationToken);
-        }
-
-        if (newIssues is not null)
-        {
-            await newIssues.EvaluateAsync(cancellationToken);
-        }
-
-        if (uptime is not null)
-        {
-            await uptime.EvaluateAsync(cancellationToken);
-        }
-
-        if (jobFailed is not null)
-        {
-            await jobFailed.EvaluateAsync(cancellationToken);
-        }
-
-        if (logRules is not null)
-        {
-            await logRules.EvaluateAsync(cancellationToken);
+            throw new AlertRulesFailedException(failed, first);
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Alert rule {Rule} failed; the other rules still ran")]
+    private partial void LogRuleFailed(Exception exception, string rule);
 }

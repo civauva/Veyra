@@ -62,6 +62,24 @@ public sealed class SettingDefinitionsTests
     }
 
     [Fact]
+    public void Definitions_EnvironmentVariable_IsPassedOnByTheComposeFile()
+    {
+        var compose = File.ReadAllText(Path.Combine(RepositoryRoot(), "deploy", "docker-compose.yml"));
+
+        // The Settings screen says a value came from deploy/.env only when the Compose file passes it on to its key.
+        var missing = Definitions()
+            .Where(definition => definition.EnvironmentVariable is not null)
+            .Select(definition => (
+                Line: $"{definition.Key.Replace(":", "__", StringComparison.Ordinal)}: ${{{definition.EnvironmentVariable}",
+                definition.Key))
+            .Where(expected => !compose.Contains(expected.Line, StringComparison.Ordinal))
+            .Select(expected => expected.Key)
+            .ToList();
+
+        Assert.Empty(missing);
+    }
+
+    [Fact]
     public void Definitions_Default_IsTheValueInCode()
     {
         var inCode = BoundOptions().ToDictionary(option => option.Key, option => option.Default);
@@ -127,6 +145,7 @@ public sealed class SettingDefinitionsTests
             "Veyra:Alerting:DatabaseBackupAge:WarningHours",
             "Veyra:Alerting:DatabaseBackupAge:CriticalHours",
             "Veyra:Alerting:DatabaseAgentJob:Enabled",
+            "Veyra:Alerting:NotReporting:Enabled",
             "Veyra:Alerting:NPlusOne:Enabled",
             "Veyra:Alerting:AgentLoss:Enabled",
             "Veyra:Alerting:AgentOutdated:Enabled",
@@ -157,10 +176,12 @@ public sealed class SettingDefinitionsTests
             "Veyra:Alerting:Digest:Hour",
             "Veyra:Alerting:Digest:TimeZone",
             "Veyra:Access:SessionIdleTimeout",
+            "Veyra:Access:SessionLifetime",
             "Veyra:Access:MinimumPasswordLength",
             "Veyra:Access:LockoutThreshold",
             "Veyra:Access:LockoutDuration",
             "Veyra:Access:SignInHistoryDays",
+            "Veyra:Access:AiAccessEnabled",
             "Veyra:Access:DefaultLook",
             "Veyra:Access:PeopleChooseLook",
             "Veyra:Access:SingleSignOn:Enabled",
@@ -282,4 +303,16 @@ public sealed class SettingDefinitionsTests
         IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
         _ => value.ToString(),
     };
+
+    private static string RepositoryRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "AGENTS.md")))
+        {
+            directory = directory.Parent;
+        }
+
+        return directory?.FullName ?? throw new InvalidOperationException("The repository root was not found.");
+    }
 }

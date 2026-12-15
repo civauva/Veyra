@@ -180,6 +180,34 @@ public class WaitsViewBuilderTests
         Assert.Equal(1_000_000L, rows[0].Runs);
     }
 
+    [Theory]
+    [InlineData("-waited")]
+    [InlineData("-runs")]
+    public async Task StatementsAsync_ACommandWithoutAQueryHash_IsListedByItsCommand(string order)
+    {
+        // A backup has no query hash, so it has no runs, plans, or advice, but it waited the most.
+        _waited.Statements.Add(Waited("", "BACKUP DATABASE [shop] TO DISK = N'D:\\backup\\shop.bak'", waitedSeconds: 600) with
+        {
+            Command = "BACKUP DATABASE",
+            Program = "SQLAgent - TSQL JobStep (Job 0x1F)",
+            PlanHashes = [],
+        });
+        _waited.Statements.Add(Waited("0xA1", "SELECT 1", waitedSeconds: 3));
+        AddStatement("0xA1", runs: 60);
+        Assert.True(WaitSort.TryParse(order, out var sort));
+
+        var rows = (await StatementsAsync(_baseline, _now, null, sort!, CallerAccess.Everything)).Statements;
+
+        var backup = Assert.Single(rows, row => row.QueryHash.Length == 0);
+        Assert.Equal(
+            ("BACKUP DATABASE", "BACKUP DATABASE", "SQLAgent - TSQL JobStep (Job 0x1F)", 600d),
+            (backup.Name, backup.Command, backup.Program, backup.WaitedSeconds));
+        Assert.Null(backup.Runs);
+        Assert.Empty(backup.Advice);
+        // Most waited, the backup is first; by runs, it has none, so it is last.
+        Assert.Equal(order == "-waited" ? ("", "0xA1") : ("0xA1", ""), (rows[0].QueryHash, rows[1].QueryHash));
+    }
+
     [Fact]
     public async Task StatementsAsync_TeamsHideSqlText_HidesTheTextOfStatementAndBlocker()
     {

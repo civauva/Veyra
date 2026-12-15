@@ -40,6 +40,7 @@ public class AlertSummariesTests
                 (AlertRules.DiskFilling, 1),
                 (AlertRules.ContainerRestarts, 0),
                 (AlertRules.ContainerMemory, 0),
+                (AlertRules.NotReporting, 0),
                 (AlertRules.AgentLoss, 0),
                 (AlertRules.AgentOutdated, 0),
                 (AlertRules.UptimeDown, 0),

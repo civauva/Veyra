@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { HomeAlert, OverviewFigures } from "../api/types";
 import { emptyLimits } from "../assistant/entry";
 import { overviewAssistant, type OverviewPage } from "./OverviewScreen.assistant";
-import { overview } from "./testOverview";
+import { needsYou, overview } from "./testOverview";
 
 /** All is well: every service healthy, every host reporting, errors steady, nothing failed. */
 const calm: OverviewFigures = {
@@ -144,6 +144,33 @@ describe("overviewAssistant", () => {
 
     expect(reading.figures).toEqual({});
     expect(reading.verdict.tone).toBe("ok");
+  });
+
+  it("says what Simple's one list holds: what needs you across every kind, and how many are fine (ADR 0082)", () => {
+    const reading = read({ ...page(), tiles: ["needsYou"], allowed: ["needsYou"] });
+
+    expect(overviewAssistant.parts.map((part) => part.id)).toContain("needsYou");
+    expect(reading.parts.needsYou).toBe(
+      "4 things need you, the worst payments-gateway: a row opens it, what is wrong opens how to fix it. 15 more are fine.",
+    );
+  });
+
+  it("says nothing needs you on Simple's list when all is fine (ADR 0082)", () => {
+    const reading = read({
+      ...page(),
+      overview: { ...overview, needsYou: { total: 0, items: [], fine: needsYou.fine } },
+      tiles: ["needsYou"],
+    });
+
+    expect(reading.parts.needsYou).toBe("Nothing needs you: all 15 are fine.");
+  });
+
+  it("leaves the list to Simple and the tables to Advanced (ADR 0082)", () => {
+    const reading = read(page());
+
+    expect(reading.parts.needsYou).toBe(
+      "Simple's board lists what needs you; Advanced lists every thing of each kind in its own table.",
+    );
   });
 
   it("has a tag for every figure, the Simple four without Advanced", () => {

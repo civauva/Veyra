@@ -540,6 +540,11 @@ a.sq-subline:focus-visible {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+/* A row whose every part is Advanced leaves no empty band between the parts Simple shows (VEY-242). */
+[data-view="simple"] .sq-row:not(:has(> :not(.advanced-only))) {
+  display: none;
+}
+
 [data-view="simple"] .sq-row-main:has(> .advanced-only) {
   grid-template-columns: minmax(0, 1fr);
 }

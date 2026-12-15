@@ -50,6 +50,8 @@ internal sealed class IngestionFlow(LogQueue logs, SpanQueue spans, MetricQueue 
 
     private readonly RollingCount _keysRefused = new(60, _minute);
 
+    private readonly RollingCount _forbidden = new(60, _minute);
+
     // Lines dropped by a rule or a key's minimum level, by rule and key; the empty ID stands for none.
     private readonly Dictionary<(Guid Rule, Guid Key), RollingCount> _ruleDrops = [];
 
@@ -134,6 +136,26 @@ internal sealed class IngestionFlow(LogQueue logs, SpanQueue spans, MetricQueue 
         }
     }
 
+    /// <summary>
+    /// Counts records a key may not send (VEY-247): audit or agent records from a browser key, or a probe's answer from
+    /// a key that is no agent's. Many of them mean someone is trying to forge what Veyra keeps.
+    /// </summary>
+    /// <param name="records">How many records were refused.</param>
+    public void Forbidden(int records)
+    {
+        if (records == 0)
+        {
+            return;
+        }
+
+        var now = clock.GetUtcNow();
+
+        lock (_gate)
+        {
+            _forbidden.Add(now, records);
+        }
+    }
+
     /// <summary>Counts a request refused for a missing or wrong ingestion key.</summary>
     public void KeyRefused()
     {
@@ -194,6 +216,7 @@ internal sealed class IngestionFlow(LogQueue logs, SpanQueue spans, MetricQueue 
                 MaxBatch: 10_000)
             {
                 RuleDrops = ruleDrops,
+                ForbiddenLastHour = _forbidden.Sum(now, 60),
             };
         }
     }

@@ -129,7 +129,7 @@ describe("the Assistant", () => {
 
     await user.click(within(panel).getByRole("button", { name: /More about this page/ }));
 
-    expect(within(panel).getByRole("button", { name: /Instance CPU/ })).toHaveTextContent("3a");
+    expect(within(panel).getByRole("button", { name: /Instance CPU/ })).toHaveTextContent("4a");
   });
 
   it("lists the parts in order, each with its number, name, and what it shows", async () => {
@@ -143,8 +143,9 @@ describe("the Assistant", () => {
     expect(parts.map((part) => part.querySelector("b")?.textContent)).toEqual([
       "1. Its state, and what needs you",
       "2. Its areas",
-      "3. Health figures",
-      "4. Performance over the range",
+      "3. What needs you · not on the page now",
+      "4. Health figures",
+      "5. Performance over the range",
     ]);
     expect(parts[0]).toHaveTextContent("The pill says how the server is");
     expect(parts[0]?.querySelector(".as-part-icon")).not.toBeNull();
@@ -162,8 +163,9 @@ describe("the Assistant", () => {
     expect(drawn.map((part) => [part.getAttribute("data-part"), part.textContent])).toEqual([
       ["state", "1"],
       ["areas", "2"],
-      ["figures", "3"],
-      ["performance", "4"],
+      // What needs you is not on this page, as no alert is open, so the map leaves out its number 3.
+      ["figures", "4"],
+      ["performance", "5"],
     ]);
   });
 
@@ -177,7 +179,7 @@ describe("the Assistant", () => {
     const figures = document.querySelector<HTMLElement>('[data-assistant-part="figures"]');
 
     expect(figures).toHaveClass("as-lit");
-    expect(figures?.dataset.assistantNumber).toBe("3");
+    expect(figures?.dataset.assistantNumber).toBe("4");
     expect(figures?.style.getPropertyValue("--as-part")).not.toBe("");
 
     await user.unhover(within(panel).getByRole("button", { name: /Health figures/ }));
@@ -195,7 +197,7 @@ describe("the Assistant", () => {
 
     const walk = within(panel).getByRole("region", { name: "Walk-through" });
 
-    expect(walk).toHaveTextContent("1 of 4");
+    expect(walk).toHaveTextContent("1 of 5");
     expect(walk).toHaveTextContent("Its state");
     expect(document.querySelector('[data-assistant-part="state"]')).toHaveClass("as-lit");
     expect(within(walk).getByRole("button", { name: /Back/ })).toBeDisabled();
@@ -306,7 +308,7 @@ describe("the Assistant", () => {
     const cpu = document.querySelector<HTMLElement>('[data-assistant-figure="cpu"]');
 
     expect(cpu).toHaveClass("as-lit");
-    expect(cpu && within(cpu).getByText("3a")).toHaveClass("as-tag");
+    expect(cpu && within(cpu).getByText("4a")).toHaveClass("as-tag");
   });
 
   it("opens and closes with the key A, and Esc gives focus back to the icon", async () => {

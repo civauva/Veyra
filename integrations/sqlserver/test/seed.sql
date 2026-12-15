@@ -22,6 +22,14 @@ GRANT SELECT ON dbo.log_shipping_monitor_primary TO veyra_monitor;
 GRANT SELECT ON dbo.log_shipping_monitor_secondary TO veyra_monitor;
 GO
 
+-- The error watch (ADR 0083), as the login script creates it.
+USE master;
+IF NOT EXISTS (SELECT 1 FROM sys.server_event_sessions WHERE name = N'veyra_errors')
+  CREATE EVENT SESSION [veyra_errors] ON SERVER ADD EVENT sqlserver.error_reported (WHERE ([error_number] = (825) OR [error_number] = (833))) ADD TARGET package0.ring_buffer (SET max_memory = 1024) WITH (STARTUP_STATE = ON);
+IF NOT EXISTS (SELECT 1 FROM sys.dm_xe_sessions WHERE name = N'veyra_errors')
+  ALTER EVENT SESSION [veyra_errors] ON SERVER STATE = START;
+GO
+
 CREATE DATABASE shop;
 -- reporting has a collation of its own, as databases restored from elsewhere often do: reads that combine every
 -- database's names must still work (VEY-102).

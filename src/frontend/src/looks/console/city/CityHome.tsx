@@ -137,8 +137,8 @@ function useCityMap(enabled: boolean): {
  * - The City draws the topology map the person chose above it, kept in this browser: each zone a district and each
  *   block a building at the map's place. A linked block stands as tall and as lit as its calls and burns or glows with
  *   its alerts; a block only drawn stands as glass. "Open its page" opens the map.
- * - The header says how many blocks are on fire, glowing, and calm, with the Overview's figures: four in Simple and
- *   eight in Advanced.
+ * - The header says in one sentence how many blocks of the map are on fire, glowing, and calm, with the Overview's
+ *   figures: four in Simple and eight in Advanced. The sentence is words, so Simple shows no more than four figures.
  * - The city, on the zoom canvas, shows the selected alert's way from the users in red, along the map's lines. Every
  *   building opens its drawer, and the pointer and the keyboard show its values.
  * - Needs you lists the open alerts as the bell numbers them. Choosing one draws its way.
@@ -360,10 +360,11 @@ export function CityHome() {
           <p className="ch-where">
             <b>{status.environment ?? "Every environment"}</b> · {view ? view.map.name : "the city"}
           </p>
-          <h1>
-            <Count value={city?.criticals} words="on fire" tone="fire" />
-            <Count value={city?.warnings} words="glowing" tone="glow" />
-            <Count value={city?.calm} words="calm" tone="calm" />
+          <div className="ch-state">
+            {/* One sentence of state (VEY-242): the counts are words, so the strip's four stay the only figures. */}
+            <h1>
+              <StateSentence city={city} />
+            </h1>
             <HelpTip label="The city">
               The City draws a topology map: each zone is a district and each block a building, where the map places it.
               A building&apos;s shape is its kind, its height its calls, and its lit windows how busy it is. A critical
@@ -371,7 +372,7 @@ export function CityHome() {
               not see, stands as glass. The streets are the map&apos;s lines, and the red line is the way of the chosen
               alert from the users to its cause.
             </HelpTip>
-          </h1>
+          </div>
         </div>
         <div className="ch-figures">
           <Figures overview={figures} />
@@ -564,12 +565,30 @@ function NoMap({ empty, closed = false }: { empty: boolean; closed?: boolean }) 
   );
 }
 
-/** One of the header's counts. */
-function Count({ value, words, tone }: { value: number | undefined; words: string; tone: string }) {
-  return (
-    <span className={`ch-count ${tone}`}>
-      <b>{value ?? "–"}</b> {words}
+/**
+ * How the map stands, in one sentence (VEY-242): how many of its blocks burn, glow, and are calm, as words rather
+ * than three more figures beside the strip's four. A count above nothing takes its colour, so fire still reads red.
+ *
+ * @param props.city - The city drawn, while it is read null.
+ * @returns The sentence.
+ */
+function StateSentence({ city }: { city: City | null }) {
+  if (!city) {
+    return <>Reading the map…</>;
+  }
+
+  const total = city.criticals + city.warnings + city.calm;
+  const toned = (count: number, words: string, tone: string) => (
+    <span className={count > 0 ? `ch-state-${tone}` : undefined}>
+      {count} {words}
     </span>
+  );
+
+  return (
+    <>
+      {total} {total === 1 ? "block" : "blocks"} on the map: {toned(city.criticals, "on fire", "fire")},{" "}
+      {toned(city.warnings, "glowing", "glow")}, and {city.calm} calm.
+    </>
   );
 }
 

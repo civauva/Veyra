@@ -23,4 +23,7 @@ public enum SettingSection
 
     /// <summary>Settings most installations never change.</summary>
     Advanced,
+
+    /// <summary>Whether AI agents may read Veyra over MCP (ADR 0084); its page also holds the keys and activity.</summary>
+    AiAccess,
 }

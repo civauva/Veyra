@@ -57,19 +57,21 @@ public sealed class LiveController : ControllerBase
     /// <param name="cancellationToken">Ends the stream when the browser goes away.</param>
     /// <returns>The stream, or <c>503</c> when the instance already serves as many streams as allowed.</returns>
     /// <response code="200">The stream, <c>text/event-stream</c>.</response>
+    /// <response code="429">The person already holds as many live streams as one person may.</response>
     /// <response code="503">As many live streams are open as <c>Veyra:Query:LiveListeners</c> allows.</response>
     [HttpGet]
     [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> StreamAsync(
         [FromQuery] string[]? environment,
         CancellationToken cancellationToken)
     {
-        using var lease = _hub.TryOpenRates();
+        using var lease = _hub.TryOpenRates(LiveStreams.Person(this), out var personFull);
 
         if (lease is null)
         {
-            return LiveStreams.Full(this);
+            return personFull ? LiveStreams.TooManyForPerson(this) : LiveStreams.Full(this);
         }
 
         // The person's environments are read once, as the stream opens (ADR 0047). The rates are counted per

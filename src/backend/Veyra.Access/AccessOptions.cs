@@ -11,8 +11,20 @@ public sealed class AccessOptions
     /// </summary>
     public bool LocalSignInEnabled { get; set; } = true;
 
+    /// <summary>
+    /// Whether AI agents may read Veyra over MCP with their agent keys (ADR 0084). Off until an Admin turns it on;
+    /// turning it off refuses every key at once.
+    /// </summary>
+    public bool AiAccessEnabled { get; set; }
+
     /// <summary>How long a session stays valid without activity.</summary>
     public TimeSpan SessionIdleTimeout { get; set; } = TimeSpan.FromHours(8);
+
+    /// <summary>
+    /// How long a session lasts at most, however active (ADR 0011). A stolen session cookie that is kept busy would
+    /// otherwise never end.
+    /// </summary>
+    public TimeSpan SessionLifetime { get; set; } = TimeSpan.FromDays(30);
 
     /// <summary>The shortest password a local account may have.</summary>
     public int MinimumPasswordLength { get; set; } = 12;

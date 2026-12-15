@@ -1,5 +1,5 @@
 import { api } from "../api/client";
-import type { MetricRange, WebVitalsPage, WebVital, WebVitalRating } from "../api/types";
+import type { MetricRange, WebVitals, WebVitalsPage, WebVital, WebVitalRating } from "../api/types";
 import { DataTable, type TableColumn } from "../ui/instruments";
 import { formatSeconds } from "./metricFormat";
 import { FigureName, PanelName } from "./TileName";
@@ -61,30 +61,59 @@ const pageColumns: TableColumn<WebVitalsPage>[] = [
   })),
 ];
 
+/**
+ * Reads a service's Web Vitals (ADR 0042) and keeps them fresh. The service's page reads them once, for the panel and
+ * to know whether the service is a browser app, whose vitals take the place of its request figures in Simple.
+ *
+ * @param service - The service.
+ * @param environment - Its environment, or null for every one.
+ * @param range - The range the screen shows.
+ * @param waiting - True to not ask, as while an area that shows no vitals is open.
+ * @returns The vitals; null until read. A service that sends none has an empty list for the app.
+ */
+export function useWebVitals(
+  service: string,
+  environment: string | null,
+  range: MetricRange,
+  waiting = false,
+): WebVitals | null {
+  const { data } = useMetricData(
+    `web-vitals-${service}-${environment ?? ""}-${range}`,
+    (signal) => api.webVitals(service, environment, range, signal),
+    { waiting },
+  );
+
+  return data;
+}
+
+/**
+ * Whether a service is a browser app: it sends Web Vitals.
+ *
+ * @param vitals - Its vitals, or null while they are read.
+ * @returns True once it has sent any.
+ */
+export function isBrowserApp(vitals: WebVitals | null): boolean {
+  return (vitals?.app.length ?? 0) > 0;
+}
+
 /** Props for {@link WebVitalsPanel}. */
 export interface WebVitalsPanelProps {
-  /** The browser app's service. */
-  service: string;
-  /** Its environment, or null for every one. */
-  environment: string | null;
-  /** The range the screen shows. */
-  range: MetricRange;
+  /** The browser app's vitals, from {@link useWebVitals}; null while they are read. */
+  vitals: WebVitals | null;
   /** Advanced shows each page; Simple only the app's four figures. */
   advanced: boolean;
 }
 
 /**
  * A browser app's Core Web Vitals (ADR 0042): LCP, INP, CLS, and TTFB at the 75th percentile, rated as Google rates a
- * site, for the whole app, and in Advanced per page. Shows nothing for a service that sends none.
+ * site, for the whole app, and in Advanced per page. Shows nothing for a service that sends none. Each vital is a
+ * figure, so Simple counts it among its four.
  *
+ * @param props - The vitals, and whether the view is Advanced.
  * @returns The figures, and the pages in Advanced.
  */
-export function WebVitalsPanel({ service, environment, range, advanced }: WebVitalsPanelProps) {
-  const { data } = useMetricData(`web-vitals-${service}-${environment ?? ""}-${range}`, (signal) =>
-    api.webVitals(service, environment, range, signal),
-  );
-
-  if (!data || data.app.length === 0) {
+export function WebVitalsPanel({ vitals: data, advanced }: WebVitalsPanelProps) {
+  if (!data || !isBrowserApp(data)) {
     return null;
   }
 
@@ -104,7 +133,7 @@ export function WebVitalsPanel({ service, environment, range, advanced }: WebVit
             const rating = vital?.rating ? ratings[vital.rating] : null;
 
             return (
-              <div key={name}>
+              <div key={name} data-figure>
                 <FigureName name={`${name} p75`}>{explanations[name]}</FigureName>
                 <dd className={rating?.tone}>
                   {formatVital(vital)} {rating && <small>{rating.words}</small>}

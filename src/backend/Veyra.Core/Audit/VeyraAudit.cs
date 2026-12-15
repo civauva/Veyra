@@ -92,4 +92,13 @@ public static class VeyraAudit
 
     /// <summary>An Admin saved the log keep rules, which keep some lines past the retention (ADR 0060).</summary>
     public const string KeepRulesChanged = "veyra.logs.keep-rules.changed";
+
+    /// <summary>An Admin created an agent key for an AI agent (ADR 0084).</summary>
+    public const string AgentKeyCreated = "veyra.access.agent-key.created";
+
+    /// <summary>An Admin revoked an agent key, which stops it at once (ADR 0084).</summary>
+    public const string AgentKeyRevoked = "veyra.access.agent-key.revoked";
+
+    /// <summary>An AI agent called one of Veyra's MCP tools, answered or refused (ADR 0084).</summary>
+    public const string McpCall = "veyra.mcp.call";
 }

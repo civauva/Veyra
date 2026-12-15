@@ -22,6 +22,7 @@ import { RangePicker } from "./RangePicker";
 import { Ring } from "./Ring";
 import { PanelName } from "./TileName";
 import { useOpenAlerts } from "./database/useOpenAlerts";
+import { SilentBanner } from "../alerts/SilentBanner";
 import { useMetricData } from "./useMetricData";
 import "./metrics.css";
 import { IgnoredHere } from "../alerts/IgnoredHere";
@@ -44,8 +45,8 @@ import { hostAssistant } from "./HostScreen.assistant";
 const hostAreas: AreaChoice[] = [
   { id: "now", label: "Now" },
   { id: "resources", label: "Resources" },
-  { id: "programs", label: "Programs" },
-  { id: "containers", label: "Containers" },
+  { id: "programs", label: "Programs", advanced: true },
+  { id: "containers", label: "Containers", advanced: true },
   { id: "dependencies", label: "Dependencies", advanced: true },
   { id: "checks", label: "Checks" },
 ];
@@ -54,11 +55,11 @@ const hostAreas: AreaChoice[] = [
  * A host's page (ADR 0058): its row, with its name, state, the line saying what needs the person, and its pin; the
  * strip of its areas; and the open area under it, over the chosen range. A host serves every environment.
  *
- * - **Now**: its rings now, CPU, memory, and the fullest disk, and its issues.
+ * - **Now**: its rings now, CPU, memory, and the fullest disk; Advanced adds its recent errors from its logs.
  * - **Resources**: Simple shows CPU, memory, and its disks; Advanced adds CPU by state and load, cache, network, and
  *   disk I/O (VEY-37).
- * - **Programs**: what runs on it, added up per program (ADR 0040).
- * - **Containers**: its Docker containers (ADR 0018); a container's link opens its row.
+ * - **Programs**, Advanced: what runs on it, added up per program (ADR 0040).
+ * - **Containers**, Advanced: its Docker containers (ADR 0018); a container's link opens its row.
  * - **Dependencies**, Advanced: what runs on it, who calls that, and what breaks if the host fails (VEY-125).
  * - **Checks**: the uptime checks that watch it, such as its Windows services (VEY-150).
  */
@@ -135,6 +136,8 @@ export function HostScreen() {
           </OwnPageOnly>
         }
       >
+        {/* While the host sends nothing, its page says since when, and leads to why (VEY-249). */}
+        <SilentBanner alerts={alerts} />
         {error && (
           <p className="metrics-error" role="alert">
             {data ? `Could not refresh: ${error}.` : `The host could not be loaded: ${error}`}

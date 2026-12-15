@@ -51,6 +51,11 @@ export interface WaitsAreaProps {
   range: MetricRange;
   /** Whether the Advanced view is on: it adds the heat map and the statements, read only then. */
   advanced: boolean;
+  /**
+   * The area of the server that holds its backups, where a backup that waited leads: `backups` in Console, and the
+   * Databases area (`storage`) when left out, as in Forecast.
+   */
+  backupsArea?: string;
 }
 
 /**
@@ -60,7 +65,7 @@ export interface WaitsAreaProps {
  * the address as a chip, never changing the range, and ranks on the server the statements that waited in them, with
  * their blocker, plans, and advice, each leading to its statement's page.
  */
-export function WaitsArea({ engine, server, range, advanced }: WaitsAreaProps) {
+export function WaitsArea({ engine, server, range, advanced, backupsArea = "storage" }: WaitsAreaProps) {
   const { now, before } = useWaitShares(engine, server, range);
   const shares = now.data ? categoryShares(now.data.rows, before.data?.rows ?? null) : [];
   const during = isPreset(range) ? `Over ${rangeWords(range)}` : capitalize(rangeWords(range));
@@ -96,7 +101,7 @@ export function WaitsArea({ engine, server, range, advanced }: WaitsAreaProps) {
           </>
         )}
       </section>
-      {advanced && <AdvancedWaits engine={engine} server={server} range={range} />}
+      {advanced && <AdvancedWaits engine={engine} server={server} range={range} backupsArea={backupsArea} />}
     </div>
   );
 }
@@ -179,7 +184,7 @@ interface FigureProps {
  */
 function Figure({ label, value, detail, help, href, says, warn = false }: FigureProps) {
   return (
-    <li className={warn ? "wt-figure warn" : "wt-figure"}>
+    <li className={warn ? "wt-figure warn" : "wt-figure"} data-figure>
       <span className="wt-figure-name">
         <small>{label}</small>
         <HelpTip label={label}>{help}</HelpTip>
@@ -236,10 +241,12 @@ interface AdvancedWaitsProps {
   server: string;
   /** The shared range. */
   range: MetricRange;
+  /** The area that holds the server's backups. */
+  backupsArea: string;
 }
 
 /** The heat map of waits by SQL Server's own names and the statements that waited in the cells picked. */
-function AdvancedWaits({ engine, server, range }: AdvancedWaitsProps) {
+function AdvancedWaits({ engine, server, range, backupsArea }: AdvancedWaitsProps) {
   const [params, setParams] = useSearchParams();
   const { ref, steps, width, measured } = useSteps<HTMLDivElement>();
   const [system] = useSystemShown();
@@ -292,6 +299,12 @@ function AdvancedWaits({ engine, server, range }: AdvancedWaitsProps) {
         <span className="wt-statement">
           <b>{row.name}</b>
           <code>{row.text}</code>
+          {row.command && (
+            // SQL Server gives such work no query hash, so it has no statement page, runs, or advice (VEY-244).
+            <small className="wt-command">
+              SQL Server's own command{row.program ? ` · run by ${row.program}` : ""}
+            </small>
+          )}
         </span>
       ),
     },
@@ -408,17 +421,22 @@ function AdvancedWaits({ engine, server, range }: AdvancedWaitsProps) {
               label="Statements that waited"
               columns={columns}
               rows={statements.data.statements}
-              rowKey={(row) => `${row.queryHash}-${row.database}`}
-              row={(row) => ({
-                href: statementHref(engine, server, row.queryHash, params),
-                says: "Click to open the statement",
-              })}
+              rowKey={(row) => `${row.queryHash || row.command}-${row.database}`}
+              row={(row) => {
+                const lead = commandLead(row, engine, server, backupsArea, params);
+
+                return lead !== undefined
+                  ? lead
+                  : { href: statementHref(engine, server, row.queryHash, params), says: "Click to open the statement" };
+              }}
               sort={shown}
               onSort={setSort}
               sortHref={sortHref}
               empty={
                 <p className="metrics-empty">
                   The live view saw no statement waiting {pick ? "in the picked cells" : rangeWords(range, "within")}.
+                  The heat map counts every wait, while the live view reads the sessions every 30 seconds: waits of SQL
+                  Server's own work, or of work shorter than one read, are on the map but not here.
                 </p>
               }
             />
@@ -558,4 +576,32 @@ function count(value: number | null): string {
 /** A phrase with its first letter in capitals, to start a sentence. */
 function capitalize(words: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/**
+ * Where the row of work SQL Server gives no query hash leads (VEY-244): a backup or a restore to the area that holds
+ * the server's backups; anything else, such as DBCC, nowhere, as it has no page of its own. A statement's row is
+ * left to the caller.
+ *
+ * @param row - The row.
+ * @param engine - The engine.
+ * @param server - The server.
+ * @param backupsArea - The area that holds the server's backups in this look.
+ * @param params - The address's query, whose range the lead keeps.
+ * @returns The lead, null for a command with nowhere to go, or undefined for a statement.
+ */
+function commandLead(
+  row: WaitedStatement,
+  engine: string,
+  server: string,
+  backupsArea: string,
+  params: URLSearchParams,
+): { href: string; says: string } | null | undefined {
+  if (!row.command) {
+    return undefined;
+  }
+
+  return /^(BACKUP|RESTORE)\b/i.test(row.command)
+    ? { href: areaHref(engine, server, backupsArea, params), says: "Click to open the server's backups" }
+    : null;
 }

@@ -61,6 +61,7 @@ function Figure({ label, to, value, detail, help, tone, line, advanced = false, 
   return (
     <div
       className={["ov-figure", tone, advanced ? "advanced-only" : ""].filter(Boolean).join(" ")}
+      data-figure
       data-assistant-figure={assistant}
     >
       <div className="ov-figure-name">

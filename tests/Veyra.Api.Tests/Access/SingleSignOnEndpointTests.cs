@@ -43,6 +43,25 @@ public class SingleSignOnEndpointTests(PostgresFixture postgres)
             (session.GetProperty("email").GetString(), session.GetProperty("role").GetString()));
     }
 
+    [Theory]
+    [InlineData("%2F%09%2Fevil.example")]
+    [InlineData("%2F%5Cevil.example")]
+    [InlineData("https%3A%2F%2Fevil.example")]
+    public async Task SignIn_ReturnUrlToAnotherSite_EndsInsideVeyra(string returnUrl)
+    {
+        await using var veyra = await VeyraApiFactory.CreateAsync(postgres, FakeIdentityProvider.Settings());
+        var provider = new FakeIdentityProvider();
+        await using var factory = provider.Serve(veyra);
+        using var browser = FakeIdentityProvider.Client(factory);
+
+        using var start = await browser.GetAsync(
+            new Uri($"/api/v1/session/provider/start?returnUrl={returnUrl}", UriKind.Relative));
+        using var callback = await provider.AnswerAsync(browser, start);
+        using var complete = await browser.GetAsync(callback.Headers.Location);
+
+        Assert.Equal("/", complete.Headers.Location!.ToString());
+    }
+
     [Fact]
     public async Task SignIn_NoRoleAndNoDefault_GoesBackToTheSignInPageWithTheReason()
     {

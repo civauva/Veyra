@@ -1,9 +1,9 @@
-# veyra-template: sqlserver 0.3.2
+# veyra-template: sqlserver 0.3.3
 # veyra-collector: otelcol-contrib 0.140
 # veyra-sql-server: SQL Server 2019
 #
 # The lines above are the template's version, the Collector it is tested with, and the oldest SQL Server it reads
-# (ADR 0028). Veyra ships this version and the one before it (collector.0.3.1.yaml); a change to the reads below
+# (ADR 0028). Veyra ships this version and the one before it (collector.0.3.2.yaml); a change to the reads below
 # needs a new version, and the old file kept as the previous one.
 #
 # OpenTelemetry Collector (contrib distribution) for one SQL Server instance (2019, 2022, or 2025): requests, waits,
@@ -84,6 +84,19 @@ receivers:
     # Ends a metrics read that runs this long, so one that hangs never runs into the next (VEY-96).
     timeout: 30s
     queries:
+      # Whether the error watch runs (0.3.3, VEY-249): one point while the veyra_errors session runs, none without it,
+      # so the server's coverage says whether the login script's error watch is set up.
+      - sql: >-
+          /* veyra-agent: error watch running */
+          SET NOCOUNT ON; SET LOCK_TIMEOUT 5000; SET DEADLOCK_PRIORITY LOW;
+          SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
+          SELECT 1 AS running FROM sys.dm_xe_sessions WHERE name = 'veyra_errors'
+        metrics:
+          - metric_name: sqlserver.error_watch.running
+            value_column: running
+            value_type: int
+            data_type: gauge
+
       # Data and log files per database. Veyra shows the size and its growth per day.
       - sql: >-
           /* veyra-agent: database size */
@@ -642,6 +655,43 @@ receivers:
           ORDER BY last, sample
         tracking_column: bookmark
         tracking_start_value: ""
+        logs:
+          - body_column: body
+            attribute_columns:
+              [veyra_record, sample, key, event_name, severity, error_number, wait_type, duration, own]
+
+      # Errors 825 and 833 from veyra_errors (0.3.3, VEY-249), the session of Veyra's own the login script creates: a
+      # read SQL Server had to retry, the warning before a page is lost, and I/O that took longer than 15 seconds. Both
+      # are severity 10, so system_health never records them and SQL Server writes them only to its error log. The
+      # session keeps them in a ring buffer of 1 MB; each read takes the last five minutes, sent as events like
+      # system_health's and keyed by their XML, so Veyra keeps each once. A server without the session sends nothing.
+      - sql: >-
+          /* veyra-agent: error watch */
+          SET NOCOUNT ON; SET LOCK_TIMEOUT 5000; SET DEADLOCK_PRIORITY LOW;
+          SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;
+          WITH ring AS (
+            SELECT CAST(t.target_data AS xml) AS data
+            FROM sys.dm_xe_session_targets AS t
+            JOIN sys.dm_xe_sessions AS s ON s.address = t.event_session_address
+            WHERE s.name = 'veyra_errors' AND t.target_name = 'ring_buffer'
+          ),
+          found AS (
+            SELECT x.e.value('@timestamp', 'datetime2') AS at,
+                   ISNULL(x.e.value('(data[@name="severity"]/value)[1]', 'int'), 0) AS severity,
+                   ISNULL(x.e.value('(data[@name="error_number"]/value)[1]', 'int'), 0) AS error_number,
+                   LEFT(ISNULL(x.e.value('(data[@name="message"]/value)[1]', 'nvarchar(2000)'), ''), 2000) AS message,
+                   CONVERT(nvarchar(max), x.e.query('.')) AS xml
+            FROM ring
+            CROSS APPLY ring.data.nodes('RingBufferTarget/event[@name="error_reported"]') AS x(e)
+          )
+          SELECT 'sqlserver.event' AS veyra_record,
+                 CONVERT(varchar(30), DATEDIFF_BIG(MILLISECOND, '1970-01-01', at)) AS sample,
+                 CONVERT(varchar(64), HASHBYTES('SHA2_256', xml), 2) AS [key],
+                 'error_reported' AS event_name, CONVERT(varchar(10), severity) AS severity,
+                 CONVERT(varchar(10), error_number) AS error_number, '' AS wait_type, '0' AS duration,
+                 message AS body, '0' AS own
+          FROM found
+          WHERE DATEADD(MINUTE, 5, at) > SYSUTCDATETIME()
         logs:
           - body_column: body
             attribute_columns:

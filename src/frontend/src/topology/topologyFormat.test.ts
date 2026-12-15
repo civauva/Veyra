@@ -96,3 +96,15 @@ describe("quiet blocks (ADR 0074)", () => {
     expect(nodeSentence(quiet("2026-12-09T07:00:00Z"))).toBe("orders-api, Service, quiet: no calls in this window");
   });
 });
+
+describe("a block that stopped reporting (VEY-249)", () => {
+  const silent = { ...shopNodes.catalogDb, state: "critical" as const, silentSince: "2026-12-15T10:40:00Z" };
+
+  it("nodeFigures_SilentServer_SaysForHowLongInRed", () => {
+    expect(nodeFigures(silent, 0, "2026-12-15T10:47:00Z")).toEqual({ text: "silent 7 min", tone: "bad" });
+  });
+
+  it("nodeSentence_SilentServer_SaysItStoppedReporting", () => {
+    expect(nodeSentence(silent)).toContain("stopped reporting");
+  });
+});

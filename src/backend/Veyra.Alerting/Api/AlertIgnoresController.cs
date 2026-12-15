@@ -71,7 +71,9 @@ public sealed class AlertIgnoresController : ControllerBase
     /// <returns>The ignore.</returns>
     /// <response code="201">The ignore.</response>
     /// <response code="400">The rule, the kind, the name, or the hours are not valid.</response>
-    /// <response code="403">The signed-in person is not an Editor or Admin.</response>
+    /// <response code="403">
+    /// The signed-in person is not an Editor or Admin, or their teams see only some environments or blocks.
+    /// </response>
     /// <response code="404">The person's teams do not see the target (ADR 0047).</response>
     [HttpPost]
     [Authorize(Policy = AreaPolicies.AlertsEdit)]
@@ -108,6 +110,11 @@ public sealed class AlertIgnoresController : ControllerBase
             return NotFound();
         }
 
+        if (Limited() is { } limited)
+        {
+            return limited;
+        }
+
         var now = _clock.GetUtcNow();
         var (userId, by) = Actor();
         var ignore = new AlertIgnore(
@@ -131,7 +138,9 @@ public sealed class AlertIgnoresController : ControllerBase
     /// <param name="cancellationToken">Cancels the delete when the client goes away.</param>
     /// <returns>No content.</returns>
     /// <response code="204">The ignore is undone.</response>
-    /// <response code="403">The signed-in person is not an Editor or Admin.</response>
+    /// <response code="403">
+    /// The signed-in person is not an Editor or Admin, or their teams see only some environments or blocks.
+    /// </response>
     /// <response code="404">No ignore has this ID.</response>
     [HttpDelete("{id:guid}")]
     [Authorize(Policy = AreaPolicies.AlertsEdit)]
@@ -149,8 +158,23 @@ public sealed class AlertIgnoresController : ControllerBase
             return NotFound();
         }
 
+        if (Limited() is { } limited)
+        {
+            return limited;
+        }
+
         return await _ignores.StopAsync(id, cancellationToken) ? NoContent() : NotFound();
     }
+
+    // An ignore has no environment, so it silences its rule on the target in every one (ADR 0031): only someone whose
+    // teams see every environment and block may set or undo one, or a staging Editor could mute production (VEY-245).
+    private ObjectResult? Limited() =>
+        _access.Current.Scope.IsLimited
+            ? Problem(
+                title: "An ignore silences the rule in every environment.",
+                detail: "Your teams see only some environments or blocks, so ask someone who sees all of them.",
+                statusCode: StatusCodes.Status403Forbidden)
+            : null;
 
     // An ignore has no environment: its target is seen when it is one of the person's blocks in an environment they
     // see (ADR 0047).

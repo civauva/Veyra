@@ -61,6 +61,7 @@ const areaNames: Record<ServerArea, string> = {
   backups: "Backups",
   jobs: "Jobs",
   events: "Events",
+  "error-watch": "Error watch",
   configuration: "Configuration",
   availability: "Availability",
 };
@@ -74,6 +75,7 @@ const coverageAreas: Record<ServerArea, string> = {
   backups: "backups",
   jobs: "jobs",
   events: "events",
+  "error-watch": "events",
   configuration: "server",
   availability: "server",
 };
@@ -671,6 +673,13 @@ function CoverageAndAlerts({
               {areaNames[one.area]}: the login needs {one.missingPermission}.
             </p>
           ))}
+        {overview.coverage.some((one) => one.area === "error-watch" && !one.delivering) && (
+          <p className="sq-muted sq-small">
+            Error watch: not set up, so errors 825 and 833 about failing disks go unseen. Run the login script again
+            from <Link to="/settings?section=Databases">Settings → Database monitoring</Link>; it adds the veyra_errors
+            session.
+          </p>
+        )}
       </div>
     </section>
   );

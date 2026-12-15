@@ -23,7 +23,7 @@ export const dependencyMapAssistant: AssistantEntry<DependencyMapPage> = {
       id: "map",
       icon: "chart",
       title: "The map",
-      says: "Blocks by health, lines by the calls seen. Select a block or a group's heading to see its figures, what calls it, and what would break if it failed; select a line to see its calls. Admins hide a noisy block from its panel; the Hidden tray under the map shows it again.",
+      says: "Blocks by health, lines by the calls seen; one that stopped reporting is dashed in red and says how long it has been silent. Select a block or a group's heading to see its figures, what calls it, and what would break if it failed; select a line to see its calls. Admins hide a noisy block from its panel; the Hidden tray under the map shows it again.",
     },
     {
       id: "add",

@@ -9,12 +9,20 @@ internal sealed class FakeLogRates : ILogRates
 
     public (DateTimeOffset Start, DateTimeOffset End)? LastWindow { get; private set; }
 
+    /// <summary>Makes every read fail, as a broken query would.</summary>
+    public bool Fails { get; set; }
+
     public Task<IReadOnlyList<ServiceLogRate>> GetServiceRatesAsync(
         DateTimeOffset windowStart,
         DateTimeOffset windowEnd,
         CancellationToken cancellationToken)
     {
         LastWindow = (windowStart, windowEnd);
+
+        if (Fails)
+        {
+            throw new InvalidOperationException("The rates could not be read.");
+        }
 
         return Task.FromResult(Rates);
     }

@@ -11,7 +11,12 @@ const port = Number(process.env.E2E_PORT ?? 4174);
 export default defineConfig({
   testDir: "e2e",
   fullyParallel: true,
-  reporter: "list",
+  // On CI each failure is also an annotation on the job (VEY-243): its test, place, and error, readable by anyone,
+  // while the job's log needs a signed-in GitHub account.
+  reporter: process.env.CI ? [["list"], ["github"]] : "list",
+  // A CI runner has two cores for every worker's browser: a test that fails once there and passes again is reported as
+  // flaky, still named in its annotation, instead of failing the run (VEY-243). Here a failure fails at once.
+  retries: process.env.CI ? 1 : 0,
   // A CI runner starting every worker at once can take more than the default 5 seconds to load the app; a wrong
   // screen still fails, only later.
   expect: { timeout: 10_000 },

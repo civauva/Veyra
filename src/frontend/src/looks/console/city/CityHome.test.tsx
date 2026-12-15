@@ -17,6 +17,7 @@ import { productionMap, productionView, summaryOf } from "../../../topomaps/test
 import type { TopologyMapView } from "../../../api/types";
 import { overview as overviewRead } from "../../../overview/testOverview";
 import { supportAccess } from "../../../users/testAccess";
+import { inSimple } from "../../../test/simpleView";
 
 vi.mock("../../../api/client", async (importOriginal) => {
   const original = await importOriginal<typeof client>();
@@ -272,6 +273,25 @@ describe("City home", () => {
     await screen.findByRole("group", { name: /^The city of Production platform:/ });
     expect(container.querySelector(".ch")).toHaveAttribute("data-view", "simple");
     expect(screen.queryByRole("group", { name: "Districts by" })).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: /^Districts/ })).toHaveClass("advanced-only");
+  });
+
+  it("CityHome_Simple_SaysTheStateInOneSentence_WithAtMostFourFiguresAndOneChart", async () => {
+    const { container } = renderAt("/");
+
+    await screen.findByRole("group", { name: /^The city of Production platform:/ });
+    const heading = await screen.findByRole("heading", { level: 1 });
+    await waitFor(() => expect(heading).toHaveTextContent("1 on fire"));
+
+    // The counts are one sentence of state, not three more figures beside the strip's four.
+    expect(heading).toHaveTextContent(/^\d+ blocks? on the map: 1 on fire, 1 glowing, and \d+ calm\.$/);
+    expect(container.querySelectorAll(".ch-count")).toHaveLength(0);
+    await screen.findByRole("region", { name: "Figures" });
+
+    const shown = inSimple(container);
+
+    expect(shown.figures.length).toBeLessThanOrEqual(4);
+    expect(shown.charts.length).toBeLessThanOrEqual(1);
     expect(screen.getByRole("region", { name: /^Districts/ })).toHaveClass("advanced-only");
   });
 

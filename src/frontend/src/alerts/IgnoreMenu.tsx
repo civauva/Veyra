@@ -80,14 +80,26 @@ export function IgnoreMenu({ line, onIgnored }: IgnoreMenuProps) {
     setPlace({ top, left });
   }, [open, buttonRef]);
 
-  // The panel stays where it opened, so a scroll of the page closes it rather than leaving it behind.
+  // The panel stays where it opened, so a scroll that moves the button closes it rather than leaving it behind. A
+  // scroll that leaves the button where it was keeps it open: a phone scrolls the button into view before the tap,
+  // and that scroll's event can arrive after the panel opened.
   useEffect(() => {
-    if (!open) {
+    const button = buttonRef.current;
+
+    if (!open || !button) {
       return undefined;
     }
 
+    const opened = button.getBoundingClientRect();
+
     const scrolled = (event: Event) => {
-      if (!panelRef.current?.contains(event.target as Node)) {
+      if (event.target instanceof Node && panelRef.current?.contains(event.target)) {
+        return;
+      }
+
+      const now = button.getBoundingClientRect();
+
+      if (event.type === "resize" || Math.abs(now.top - opened.top) > 1 || Math.abs(now.left - opened.left) > 1) {
         close();
       }
     };
@@ -99,7 +111,7 @@ export function IgnoreMenu({ line, onIgnored }: IgnoreMenuProps) {
       window.removeEventListener("scroll", scrolled, true);
       window.removeEventListener("resize", scrolled);
     };
-  }, [open, close]);
+  }, [open, close, buttonRef]);
 
   if (!mayEdit) {
     return null;

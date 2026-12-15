@@ -36,18 +36,19 @@ test.describe("The Assistant (ADR 0070)", () => {
       // The page in small, with every part the page shows drawn on it.
       const drawn = panel.locator("[data-assistant-map] [data-part]");
       await expect(drawn.first()).toBeVisible();
-      expect(await drawn.count()).toBe(4);
+      // What needs you is a part too, as sql-prod-01 has open alerts (VEY-242).
+      expect(await drawn.count()).toBe(5);
 
       // Pointing at a part in the list outlines it on the page, in its number.
       await panel.getByRole("button", { name: /Health figures/ }).hover();
       await expect(page.locator('[data-assistant-part="figures"]')).toHaveClass(/as-lit/);
-      await expect(page.locator('[data-assistant-part="figures"]')).toHaveAttribute("data-assistant-number", "3");
+      await expect(page.locator('[data-assistant-part="figures"]')).toHaveAttribute("data-assistant-number", "4");
 
       await page.screenshot({ path: testInfo.outputPath(`assistant-${view}-${scheme}.png`) });
 
       await panel.getByRole("button", { name: "Walk me through it" }).click();
       const walk = page.getByRole("region", { name: "Walk-through" });
-      await expect(walk).toContainText("1 of 4");
+      await expect(walk).toContainText("1 of 5");
       await expect(page.locator('[data-assistant-part="state"]')).toHaveClass(/as-lit/);
 
       const sideways = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);

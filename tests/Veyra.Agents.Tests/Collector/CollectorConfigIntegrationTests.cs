@@ -92,14 +92,11 @@ public partial class CollectorConfigIntegrationTests
             _connection,
             [new SqlServerTarget(_prod with { TemplateVersion = SqlServerTemplates.Previous.Version }, "a")]);
 
-        // 0.3.2 removes the parameter values from plans before they leave (VEY-126); 0.3.1 sent them as they came. The
-        // processor is shared, so it is defined either way; only the current version's pipeline uses it.
-        var pipeline = $"logs/live/{_suffix}";
+        // 0.3.3 reads the error watch, errors 825 and 833 (VEY-249); 0.3.2 did not.
         Assert.NotEqual(current, previous);
-        Assert.Contains("transform/plans", Sequence(Parse(current), "service", "pipelines", pipeline, "processors"));
-        Assert.DoesNotContain(
-            "transform/plans",
-            Sequence(Parse(previous), "service", "pipelines", pipeline, "processors"));
+        Assert.Contains("veyra-agent: error watch */", current, StringComparison.Ordinal);
+        Assert.Contains("sqlserver.error_watch.running", current, StringComparison.Ordinal);
+        Assert.DoesNotContain("veyra-agent: error watch", previous, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -312,8 +309,8 @@ public partial class CollectorConfigIntegrationTests
     [Fact]
     public void Templates_CurrentAndPrevious_StateTheirVersionCollectorAndSqlServer()
     {
-        Assert.Equal("0.3.2", SqlServerTemplates.Current.Version);
-        Assert.Equal("0.3.1", SqlServerTemplates.Previous.Version);
+        Assert.Equal("0.3.3", SqlServerTemplates.Current.Version);
+        Assert.Equal("0.3.2", SqlServerTemplates.Previous.Version);
         Assert.Equal("otelcol-contrib 0.140", SqlServerTemplates.Current.CollectorCompatibility);
         Assert.Equal("SQL Server 2019", SqlServerTemplates.Current.MinimumSqlServer);
         Assert.Null(SqlServerTemplates.Find("0.0.9"));

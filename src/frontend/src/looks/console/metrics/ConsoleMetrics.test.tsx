@@ -7,13 +7,25 @@ import type * as client from "../../../api/client";
 import { api } from "../../../api/client";
 import { durationChart, names, overviewWithDatabase } from "../../../metrics/testMetrics";
 import type { MetricScope } from "../../../metrics/useMetricExplorer";
+import { inSimple } from "../../../test/simpleView";
 import { expectNoDeadMarks } from "../../../ui/instruments";
 import { ConsoleMetrics } from "./ConsoleMetrics";
 
 vi.mock("../../../api/client", async (importOriginal) => {
   const original = await importOriginal<typeof client>();
 
-  return { ...original, api: { metricsOverview: vi.fn(), metricNames: vi.fn(), metricChart: vi.fn() } };
+  return {
+    ...original,
+    api: {
+      metricsOverview: vi.fn(),
+      metricNames: vi.fn(),
+      metricChart: vi.fn(),
+      resourceHosts: vi.fn(),
+      resourceServices: vi.fn(),
+      resourceDatabases: vi.fn(),
+      thingCounts: vi.fn(),
+    },
+  };
 });
 
 /** Shows the address, so a test can check what the screen keeps in it. */
@@ -48,6 +60,132 @@ beforeEach(() => {
   vi.mocked(api.metricsOverview).mockResolvedValue(overviewWithDatabase);
   vi.mocked(api.metricNames).mockResolvedValue(names);
   vi.mocked(api.metricChart).mockResolvedValue(durationChart);
+  vi.mocked(api.thingCounts).mockResolvedValue({
+    services: 7,
+    databases: 1,
+    hosts: 4,
+    containers: 2,
+    jobs: 0,
+    checks: null,
+  });
+  vi.mocked(api.resourceHosts).mockResolvedValue({
+    header: {
+      known: 1,
+      online: 0,
+      containers: 0,
+      cpuAverage: null,
+      cpuBusiest: null,
+      memoryAverage: null,
+      memoryFullest: null,
+      disksFilling: 0,
+      disksFillingFirst: null,
+    },
+    items: [
+      {
+        name: "branch-01",
+        kind: "host",
+        os: "Linux",
+        parent: null,
+        health: "Ok",
+        silent: true,
+        cpuRatio: null,
+        memoryRatio: null,
+        fullestDiskRatio: 0.4,
+        runs: [],
+        runsCount: 0,
+        lastSeenAt: "2026-11-26T08:54:00Z",
+      },
+    ],
+    total: 1,
+    next: null,
+  });
+  vi.mocked(api.resourceServices).mockResolvedValue({
+    header: {
+      total: 0,
+      healthy: 0,
+      critical: 0,
+      warning: 0,
+      silent: 0,
+      requests: null,
+      requestsChange: null,
+      errorRatio: null,
+      errorRatioChange: null,
+      p95Seconds: null,
+      p95Change: null,
+      instances: 0,
+      hosts: 0,
+    },
+    items: [],
+    total: 0,
+    next: null,
+  });
+  vi.mocked(api.resourceDatabases).mockResolvedValue({
+    // The Simple table reads only the rows; the header's figures belong to the Databases list, not tested here.
+    header: {} as never,
+    items: [
+      {
+        engine: "sqlserver",
+        server: "sql-01",
+        version: null,
+        health: "Critical",
+        silent: false,
+        databases: 4,
+        sizeBytes: null,
+        growthBytesPerDay: null,
+        lastFullBackupAgeSeconds: null,
+        lateBackups: 1,
+        blockingChains: 2,
+        cpuRatio: 0.5,
+      },
+    ],
+    total: 1,
+    next: null,
+  });
+});
+
+describe("ConsoleMetrics in Simple (VEY-242)", () => {
+  beforeEach(() => {
+    localStorage.setItem("veyra.view", "simple");
+  });
+
+  it("ConsoleMetrics_Simple_AsksForTheHostsAndServicesThatNeedYou", async () => {
+    const { container } = renderAt("/metrics");
+
+    const hosts = await screen.findByRole("region", { name: "Hosts that need you" });
+    expect(await within(hosts).findByText(/^3 more are fine/)).toBeVisible();
+    expect(within(hosts).getByRole("link", { name: "branch-01" })).toHaveAttribute("href", "/hosts/branch-01");
+    const services = screen.getByRole("region", { name: "Services that need you" });
+    expect(await within(services).findByText(/^7 more are fine/)).toBeVisible();
+    expect(within(services).getByText("Nothing needs you.")).toBeVisible();
+    expect(vi.mocked(api.resourceHosts).mock.calls[0]?.[0].filters).toEqual({
+      health: "critical,warning,silent",
+      kind: "host",
+    });
+    expect(vi.mocked(api.resourceServices).mock.calls[0]?.[0].filters).toEqual({ health: "critical,warning,silent" });
+    expect(inSimple(container).figures.length).toBeLessThanOrEqual(4);
+  });
+
+  it("ConsoleMetrics_Simple_ListsTheDatabaseServersThatNeedYouAndLeavesTheFullTablesToAdvanced", async () => {
+    renderAt("/metrics");
+
+    const databases = await screen.findByRole("region", { name: "Database servers that need you" });
+    expect(await within(databases).findByRole("link", { name: "sql-01" })).toBeVisible();
+    expect(vi.mocked(api.resourceDatabases).mock.calls[0]?.[0].filters).toEqual({ health: "critical,warning,silent" });
+    expect(screen.queryByRole("region", { name: "Database servers" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Containers" })).not.toBeInTheDocument();
+    // Simple draws no containers table, so its figure opens their own list.
+    expect(screen.getByRole("link", { name: "Containers" })).toHaveAttribute("href", "/containers");
+  });
+
+  it("ConsoleMetrics_Advanced_ShowsEveryHostAndServiceFromTheOverview", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    renderAt("/metrics");
+
+    expect(await screen.findByRole("region", { name: "Hosts" })).toHaveTextContent("web-01");
+    expect(api.resourceHosts).not.toHaveBeenCalled();
+    expect(api.resourceServices).not.toHaveBeenCalled();
+    expect(screen.queryByText(/more are fine/)).not.toBeInTheDocument();
+  });
 });
 
 describe("ConsoleMetrics", () => {

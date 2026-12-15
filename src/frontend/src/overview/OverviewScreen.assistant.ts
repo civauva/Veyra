@@ -160,6 +160,29 @@ function readFigures(figures: OverviewFigures): Record<string, FigureReading> {
 }
 
 /**
+ * Reads Simple's one list (ADR 0082): how many things need you and the worst, and how many more are fine.
+ *
+ * @param needs - What needs you, or null when the board does not have the list: the Advanced board, or before it is
+ * read.
+ * @returns The part's sentence.
+ */
+function readNeedsYou(needs: Overview["needsYou"]): string {
+  if (!needs) {
+    return "Simple's board lists what needs you; Advanced lists every thing of each kind in its own table.";
+  }
+
+  const { services, databases, hosts, containers, jobs, checks } = needs.fine;
+  const fine = [services, databases, hosts, containers, jobs, checks].reduce<number>((sum, n) => sum + (n ?? 0), 0);
+  const worst = needs.items[0];
+
+  if (needs.total === 0 || !worst) {
+    return `Nothing needs you: all ${fine} are fine.`;
+  }
+
+  return `${needs.total === 1 ? "1 thing needs" : `${needs.total} things need`} you, the worst ${worst.label}: a row opens it, what is wrong opens how to fix it. ${fine} more ${fine === 1 ? "is" : "are"} fine.`;
+}
+
+/**
  * The Assistant's entry for the Overview (ADR 0070): is everything working, and what needs you. The verdict names the
  * worst open alert first, then the worst of the Simple figures. A part whose tile is not on the person's board says
  * so instead of describing it.
@@ -197,6 +220,12 @@ export const overviewAssistant: ReadingEntry<OverviewPage> = {
       icon: "alert",
       title: "What needs you",
       says: "At most two cards, one per incident, worst first: how long it has lasted, what it means, its figures or its chart, who is on it, and the next step. The rest is one row that opens All alerts.",
+    },
+    {
+      id: "needsYou",
+      icon: "list",
+      title: "The list of what needs you",
+      says: "In Simple, the board is one list: every service, host, container, database server, job, and check that is critical, warning, or silent, worst first. A row opens the thing; what is wrong opens the part of its page that says how to fix it. The line under it counts the things that are fine and opens their lists. Advanced lists every thing of each kind in its own table instead.",
     },
     {
       id: "coming",
@@ -274,6 +303,7 @@ export const overviewAssistant: ReadingEntry<OverviewPage> = {
           ? `First: ${titleOf(worstAlert)}. Its card says what it means; its next step opens how to fix it.`
           : "Nothing is open, so there is no card.",
         ...(onBoard.has("activity") ? {} : { activity: notOnBoard("activity", page) }),
+        needsYou: readNeedsYou(onBoard.has("needsYou") ? overview.needsYou : null),
       },
       figures,
     };

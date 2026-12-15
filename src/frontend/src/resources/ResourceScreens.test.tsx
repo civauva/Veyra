@@ -2,14 +2,23 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type * as client from "../api/client";
 import { api } from "../api/client";
-import type { DatabaseServerRow, HostRow, ResourcePage, ServiceRow, ServicesHeader } from "../api/types";
+import type {
+  DatabaseServerRow,
+  DatabasesHeader,
+  HostRow,
+  HostsHeader,
+  ResourcePage,
+  ServiceRow,
+  ServicesHeader,
+} from "../api/types";
 import { DatabasesScreen } from "./DatabasesScreen";
 import { HostsScreen } from "./HostsScreen";
 import { ServicesScreen } from "./ServicesScreen";
+import { inSimple } from "../test/simpleView";
 import { SignedIn } from "../test/signedIn";
 import { fromMenu } from "../ui/wayBack";
 
@@ -18,9 +27,12 @@ vi.mock("../api/client", async (importOriginal) => {
 
   return {
     ...original,
-    api: { resourceServices: vi.fn(), resourceHosts: vi.fn(), resourceDatabases: vi.fn() },
+    api: { resourceServices: vi.fn(), resourceHosts: vi.fn(), resourceDatabases: vi.fn(), thingCounts: vi.fn() },
   };
 });
+
+/** What Simple asks the server for: what needs you. */
+const needsYou = "critical,warning,silent";
 
 function service(name: string, health: ServiceRow["health"], silent = false): ServiceRow {
   return {
@@ -54,6 +66,32 @@ const servicesHeader: ServicesHeader = {
   hosts: 9,
 };
 
+/** The hosts' figures, for every host the filters keep. */
+const hostsHeader: HostsHeader = {
+  known: 1,
+  online: 1,
+  containers: 0,
+  cpuAverage: 0.31,
+  cpuBusiest: null,
+  memoryAverage: 0.58,
+  memoryFullest: null,
+  disksFilling: 0,
+  disksFillingFirst: null,
+};
+
+/** The database servers' figures, for every server the filters keep. */
+const databasesHeader: DatabasesHeader = {
+  servers: 0,
+  silent: 0,
+  databases: 0,
+  dataBytes: null,
+  growthBytes: null,
+  lateBackups: 0,
+  lateBackupFirst: null,
+  blockingChains: 0,
+  blockingServer: null,
+};
+
 function servicesPage(items: ServiceRow[], next: string | null = null): ResourcePage<ServicesHeader, ServiceRow> {
   return { header: servicesHeader, items, total: 12, next };
 }
@@ -63,7 +101,89 @@ function renderAt(path: string, element: ReactNode) {
 }
 
 beforeEach(() => {
+  localStorage.setItem("veyra.view", "advanced");
   vi.mocked(api.resourceServices).mockResolvedValue(servicesPage([service("CustomerSync", "Critical")], "page-2"));
+  vi.mocked(api.thingCounts).mockResolvedValue({
+    services: 12,
+    databases: 6,
+    hosts: 9,
+    containers: 3,
+    jobs: 7,
+    checks: null,
+  });
+});
+
+afterEach(() => {
+  localStorage.clear();
+});
+
+describe("Simple lists what needs you (VEY-242)", () => {
+  beforeEach(() => {
+    localStorage.setItem("veyra.view", "simple");
+  });
+
+  it("ServicesScreen_Simple_AsksForWhatNeedsYouAndSaysHowManyMoreAreFine", async () => {
+    vi.mocked(api.resourceServices).mockResolvedValue({
+      ...servicesPage([service("CustomerSync", "Critical"), service("Import.Worker", "Ok", true)]),
+      total: 2,
+    });
+    const { container } = renderAt("/services", <ServicesScreen />);
+
+    expect(await screen.findByText(/^10 more are fine/, { selector: "p" })).toBeVisible();
+    expect(vi.mocked(api.resourceServices).mock.calls[0]?.[0].filters).toEqual({ health: needsYou });
+    expect(inSimple(container).figures.length).toBeLessThanOrEqual(4);
+    expect(screen.queryByRole("combobox", { name: /Health/ })).not.toBeInTheDocument();
+  });
+
+  it("ServicesScreen_ShowThemAll_SwitchesToAdvancedAndAsksForEvery", async () => {
+    vi.mocked(api.resourceServices).mockResolvedValue({
+      ...servicesPage([service("CustomerSync", "Critical")]),
+      total: 1,
+    });
+    renderAt("/services", <ServicesScreen />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Show them all" }));
+
+    await waitFor(() => expect(vi.mocked(api.resourceServices).mock.calls.at(-1)?.[0].filters).toEqual({}));
+    expect(localStorage.getItem("veyra.view")).toBe("advanced");
+  });
+
+  it("ServicesScreen_SimpleWithAHealthInTheAddress_AsksForIt", async () => {
+    renderAt("/services?health=silent", <ServicesScreen />);
+
+    await screen.findByText("CustomerSync");
+
+    expect(vi.mocked(api.resourceServices).mock.calls[0]?.[0].filters).toEqual({ health: "silent" });
+    expect(screen.queryByText(/more are fine/)).not.toBeInTheDocument();
+  });
+
+  it("HostsScreen_SimpleHosts_AsksForTheHostsThatNeedYou", async () => {
+    vi.mocked(api.resourceHosts).mockResolvedValue({ header: hostsHeader, items: [], total: 1, next: null });
+    const { container } = renderAt("/hosts", <HostsScreen kind="host" />);
+
+    expect(await screen.findByText(/^8 more are fine/, { selector: "p" })).toBeVisible();
+    expect(vi.mocked(api.resourceHosts).mock.calls[0]?.[0].filters).toEqual({ health: needsYou, kind: "host" });
+    expect(inSimple(container).figures.length).toBeLessThanOrEqual(4);
+  });
+
+  it("DatabasesScreen_Simple_AsksForTheServersThatNeedYou", async () => {
+    vi.mocked(api.resourceDatabases).mockResolvedValue({ header: databasesHeader, items: [], total: 0, next: null });
+    const { container } = renderAt("/databases", <DatabasesScreen />);
+
+    expect(await screen.findByText(/^6 more are fine/, { selector: "p" })).toBeVisible();
+    expect(vi.mocked(api.resourceDatabases).mock.calls[0]?.[0].filters).toEqual({ health: needsYou });
+    expect(inSimple(container).figures.length).toBeLessThanOrEqual(4);
+  });
+
+  it("DatabasesScreen_Advanced_AsksForEveryServer", async () => {
+    localStorage.setItem("veyra.view", "advanced");
+    vi.mocked(api.resourceDatabases).mockResolvedValue({ header: databasesHeader, items: [], total: 0, next: null });
+    renderAt("/databases", <DatabasesScreen />);
+
+    expect(await screen.findByText("every database backed up in time")).toBeInTheDocument();
+    expect(vi.mocked(api.resourceDatabases).mock.calls[0]?.[0].filters).toEqual({});
+    expect(screen.queryByText(/more are fine/)).not.toBeInTheDocument();
+  });
 });
 
 describe("Services", () => {

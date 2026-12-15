@@ -30,4 +30,8 @@ describe("a job's reading", () => {
     expect(readJob(details).verdict).toMatchObject({ headline: "Every run succeeded.", tone: "ok" });
     expect(jobAssistant.question?.(details)).toBe(`Does ${details.job.name} run well?`);
   });
+
+  it("leaves Runs to Advanced", () => {
+    expect(jobAssistant.parts.find((part) => part.id === "runs")?.advanced).toBe(true);
+  });
 });

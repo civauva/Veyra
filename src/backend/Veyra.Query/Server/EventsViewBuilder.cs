@@ -20,10 +20,26 @@ internal sealed class EventsViewBuilder(IDatabaseActivitySearch activity, TimePr
     public static readonly IReadOnlySet<int> MemoryErrors =
         new HashSet<int> { 701, 802, 8645, 8651, 8657, 8902, 17803 };
 
+    /// <summary>Errors about damaged pages: reading failed, or a checksum or page ID was wrong.</summary>
+    public static readonly IReadOnlySet<int> DamageErrors = new HashSet<int> { 823, 824 };
+
     /// <summary>
-    /// Errors about damaged pages: reading failed, a checksum or page ID was wrong, or a read was retried.
+    /// A read SQL Server had to retry before it succeeded (VEY-249): the warning before a page cannot be read at all.
+    /// It has its own rule, counted over a day, so it is no severe error.
     /// </summary>
-    public static readonly IReadOnlySet<int> DamageErrors = new HashSet<int> { 823, 824, 825 };
+    public const int ReadRetryError = 825;
+
+    /// <summary>I/O requests that took longer than 15 seconds (VEY-249), counted over an hour by their own rule.</summary>
+    public const int SlowIoError = 833;
+
+    /// <summary>How far back the rule on retried reads counts: one a day is a disk to replace.</summary>
+    public static readonly TimeSpan ReadRetryWindow = TimeSpan.FromDays(1);
+
+    /// <summary>How far back the rule on slow I/O counts.</summary>
+    public static readonly TimeSpan SlowIoWindow = TimeSpan.FromHours(1);
+
+    /// <summary>The errors of the two disk rules, for storage to read only them over their longer windows.</summary>
+    public static readonly ActivityAttributeMatch DiskErrors = new("error_number", ["825", "833"], []);
 
     /// <summary>
     /// Errors about a client's connection that closed or broke while it logged in or sent a request (VEY-61). SQL
@@ -51,7 +67,8 @@ internal sealed class EventsViewBuilder(IDatabaseActivitySearch activity, TimePr
     /// those of the Veyra agent's own sessions, which it marks as it reads them (VEY-97).
     /// </summary>
     /// <param name="measure">
-    /// The rule's measure: <c>severe-errors</c>, <c>memory-errors</c>, or <c>login-failures</c>.
+    /// The rule's measure: <c>severe-errors</c>, <c>memory-errors</c>, <c>login-failures</c>, <c>read-retries</c>, or
+    /// <c>slow-io</c>.
     /// </param>
     /// <param name="shown">The event.</param>
     /// <returns><see langword="true"/> when the rule counts it.</returns>
@@ -66,6 +83,8 @@ internal sealed class EventsViewBuilder(IDatabaseActivitySearch activity, TimePr
                 && (shown.ErrorSeverity >= 20 || DamageErrors.Contains(shown.Error)),
             "memory-errors" => MemoryErrors.Contains(shown.Error),
             "login-failures" => shown.Name == "security_error_ring_buffer_recorded" && !shown.Own,
+            "read-retries" => shown.Name == "error_reported" && shown.Error == ReadRetryError,
+            "slow-io" => shown.Name == "error_reported" && shown.Error == SlowIoError,
             _ => false,
         };
     }

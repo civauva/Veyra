@@ -264,3 +264,23 @@ describe("formatThreshold for a rule on a log query", () => {
     expect(formatThreshold("log:00000000-0000-4000-8000-000000000000", 5)).toBe("5 lines");
   });
 });
+
+describe("the not-reporting rule (VEY-249)", () => {
+  const server = { kind: "database" as const, name: "microsoft.sql_server sql01", part: null };
+  const host = { kind: "host" as const, name: "web-01", part: null };
+
+  it("names the server or host that went silent, and for how long once it reports again", () => {
+    expect(ruleName("not-reporting")).toBe("Not reporting");
+    expect(formatMeasure("not-reporting", 7)).toBe("7 minutes");
+    expect(alertTitle("not-reporting", server, 7, false)).toBe("SQL Server sql01 stopped reporting");
+    expect(alertTitle("not-reporting", host, 7, false)).toBe("web-01 stopped reporting");
+    expect(alertTitle("not-reporting", host, 12, true)).toBe("web-01 was silent for 12 minutes");
+    expect(ruleSummary("not-reporting", 5, 300)).toBe("Not reporting · no figures for 5 min");
+    expect(ruleSentence("not-reporting", "Critical", 5, 300)).toBe(
+      "Built-in rule: critical when a database server or host sends no figures for 5 minutes, a warning when the " +
+        "server answers but refuses Veyra's agent. It clears once figures arrive again; until then, its other alerts " +
+        "stay open.",
+    );
+    expect(ruleOrder).toContain("not-reporting");
+  });
+});

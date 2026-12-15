@@ -31,10 +31,19 @@ flowchart LR
   success.
 - **Wrong keys.** After 20 wrong keys from one address in a minute, that address gets `429` or `RESOURCE_EXHAUSTED`
   for the rest of the minute, before any database lookup.
+- **What a key may send.** A key of one of Veyra's agents is marked as one when it is checked, from the Agents
+  module's list of keys, read with the key once per cache period. Only an agent's key may send a connection probe's
+  answer (ADR 0028). A browser key may send neither audit records nor any of the agents' records (database activity,
+  bookmarks, Windows service events, probe answers), since anyone who loads the page has it. Such records are refused,
+  told to the sender as rejected through OTLP partial success, and counted on the Data flow screen
+  (`forbiddenLastHour`). Activity rows and service events are still accepted from ordinary keys, which a Collector of
+  one's own uses ([SQL Server](../integrations/sqlserver.md#with-your-own-collector)).
 - **Browsers.** Web apps send to `/browser/v1/logs`, `/browser/v1/traces`, and `/browser/v1/metrics` on port 8080
   with a browser app's send key, `vbk_…` (ADR 0038). The request's `Origin` must be one of the app's sites, and a
   preflight is answered for any app's site. Bodies are limited to 256 KB. Each app has limits per visitor and per app,
-  in records a minute, counted in memory. Before the pipeline, `BrowserScrubber` sets every resource's service and
+  in records a minute, counted in memory. A visitor is one IPv4 address, or one IPv6 /64 network, the block a home or
+  a phone is given. At most 50,000 visitors of one app are counted in a minute; that app's new visitors are then
+  refused until the minute ends, and other apps are not affected. Before the pipeline, `BrowserScrubber` sets every resource's service and
   environment to the app's, keeps only the resource attributes that describe the app, strips query strings from URLs,
   masks e-mail addresses and secrets, shortens user agents, and drops end users, client addresses, and Veyra's own
   attributes. The two endpoints never accept each other's keys.
@@ -62,7 +71,12 @@ flowchart LR
   6). The line stores the type; the text is stored once per type in `storage.log_event_type`, upserted per batch with
   its first and last time seen. A line without a template has no type.
 - **Values.** Attribute and body values that are not strings become text; arrays and maps become JSON. The
-  instrumentation scope name is kept as the attribute `otel.scope.name`.
+  instrumentation scope name is kept as the attribute `otel.scope.name`. A map with the same key twice, which is
+  invalid OTLP, keeps the last value.
+- **Limits.** A log line or an audit record keeps at most 128 attributes, values up to 4 KB, an
+  `exception.stacktrace` up to 32 KB, and a body up to 64 KB; the rest is cut off. The rows of the agents' database
+  reads are not log lines and keep their whole body, since a query plan or a deadlock graph is only useful whole; the
+  Collector template caps those itself.
 - **IDs.** Trace and span IDs become lower-case hex; all-zero IDs mean none.
 
 ## Buffering and backpressure
@@ -136,7 +150,8 @@ flowchart LR
   either is full, the oldest goes; the listeners it would have reached get a `skipped` event with how many. Without
   anyone following logs, records are only counted.
 - **Listeners.** At most `Veyra:Query:LiveListeners` streams (50) are open on one instance, set on the Settings
-  screen. One more is answered `503`.
+  screen. One more is answered `503`. One person may hold at most 10 of them; one more of theirs is answered `429`,
+  so a single account cannot take every place.
 - **Rates.** Each signal is counted per environment and second, over the last ten whole seconds. Points that the
   series limit later drops are counted too: the rate says what arrives.
 - **Lost for Live only.** Records a listener skipped are still stored and searchable; Live shows that it skipped them.
@@ -158,7 +173,8 @@ Veyra answers success once records are queued, before they are written. That kee
   apps counts these refusals per app over the last hour, in memory, so a restart starts the counts again.
 - **Audit records.** Log records whose `event.name` starts with `Veyra:Ingestion:AuditPrefix` (`audit.`) go to a
   queue of their own and only to the audit trail (ADR 0041). Its writer chains them at once and, on a stop, writes
-  what is queued first, so only a crash in that moment loses them.
+  what is queued first, so only a crash in that moment loses them. Audit records from a browser key are refused (see
+  Receiving).
 - **Dropped by rule (ADR 0060, section 7).** Before a batch of log lines is queued, lines below their ingestion
   key's lowest level are removed (lines without a level are kept), then lines an Admin's drop rule matches, on
   Settings → Logs. The sender is not told: they count as accepted. Rules are read from `ingestion.drop_rule` at

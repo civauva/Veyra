@@ -1121,3 +1121,71 @@ a.ov-thing:focus-visible {
   padding: 18px 14px;
   color: var(--muted);
 }
+
+/* ---- What needs you, the Simple board's one list (ADR 0082) ---- */
+
+/* What is wrong is a link of its own above the row's link, which covers the row (VEY-82). */
+.ov-need-link {
+  position: relative;
+  z-index: 1;
+  color: var(--fg);
+  text-decoration: none;
+}
+
+.ov-need-link:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.ov-need-link.ov-bad {
+  color: var(--error-fg);
+}
+
+/* What is wrong is cut with an ellipsis rather than widening the table: the row opens it in full. */
+.ov-need-words {
+  display: inline-block;
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+
+/* A narrow tile, such as a phone's, keeps the name, the health, and the start of what is wrong side by side. */
+@container tile (max-width: 459px) {
+  .ov-need-words {
+    max-width: 110px;
+  }
+
+  .ov-need-table .ov-name {
+    max-width: 100px;
+  }
+}
+
+.ov-need-muted {
+  color: var(--muted);
+}
+
+/* Nothing needs you is the answer: as large as a row, never hidden as an empty panel (ADR 0054). */
+.ov-need-none {
+  color: var(--ok-fg);
+  font-weight: 500;
+}
+
+/* The foot says what more needs you on the left and what is fine on the right, wrapping on a phone. */
+.ov-need-foot {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin: 0;
+  color: var(--muted);
+}
+
+.ov-need-more {
+  font-weight: 500;
+}
+
+.ov-need-fine {
+  margin-left: auto;
+}

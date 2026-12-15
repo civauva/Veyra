@@ -102,6 +102,7 @@ internal static class AlertSummaries
         AlertRules.DatabaseAgentJob => settings.DatabaseAgentJob.Enabled,
         AlertRules.AgentLoss => settings.AgentLoss.Enabled,
         AlertRules.AgentOutdated => settings.AgentOutdated.Enabled,
+        AlertRules.NotReporting => settings.NotReporting.Enabled,
         AlertRules.UptimeDown => settings.UptimeDown.Enabled,
         AlertRules.CertificateExpiry => settings.CertificateExpiry.Enabled,
         AlertRules.NPlusOne => settings.NPlusOne.Enabled,

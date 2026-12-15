@@ -8,6 +8,7 @@ import { api } from "../api/client";
 import type { CodeSource } from "../api/types";
 import { SignedIn } from "../test/signedIn";
 import { sessionWith, settingsViewerAccess } from "../users/testAccess";
+import { inSimple } from "../test/simpleView";
 import { CodeSources } from "./CodeSources";
 
 vi.mock("../api/client", async (importOriginal) => {
@@ -153,5 +154,31 @@ describe("CodeSources", () => {
     const card = await screen.findByRole("article", { name: "shop-api" });
     expect(within(card).queryByRole("button")).toBeNull();
     expect(screen.queryByRole("button", { name: "+ Add code source" })).not.toBeInTheDocument();
+  });
+});
+
+describe("CodeSources in Simple (VEY-242)", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.mocked(api.codeSources).mockResolvedValue([shop, { ...shop, id: "c2", service: "shop-web" }]);
+  });
+
+  it("CodeSources_Simple_SaysHowManyWithAddAndLeavesTheListToAdvanced", async () => {
+    const { container } = render(
+      <MemoryRouter>
+        <CodeSources />
+      </MemoryRouter>,
+    );
+
+    const card = await screen.findByRole("article", { name: "shop-api" });
+    const counts = inSimple(container);
+
+    expect(counts.figures.length).toBeLessThanOrEqual(4);
+    expect(counts.charts.length).toBeLessThanOrEqual(1);
+    expect(container.querySelector(".monitor-summary")).toHaveTextContent(
+      "2 services show their code in stack traces · Show them",
+    );
+    expect(card.closest(".advanced-only")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "+ Add code source" }).closest(".advanced-only")).toBeNull();
   });
 });

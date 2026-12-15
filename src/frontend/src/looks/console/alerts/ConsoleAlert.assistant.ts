@@ -62,7 +62,7 @@ export const alertAssistant: AssistantEntry<AlertDetails> = {
       id: "chart",
       icon: "chart",
       title: "Chart",
-      says: "The measure around the alert in one sentence and a chart: now against the levels and how long it was above them; the levels tint the plot amber and red. A moment opens that minute in Explore.",
+      says: "The measure around the alert in one sentence and a chart: now against the levels and how long it was above them; the levels tint the plot amber and red. A moment opens that minute in Explore. For a server or host that stopped reporting, Why, as the agent sees it, says whether the agent cannot reach it, is refused, or stopped, with its error and the servers that went silent with it.",
     },
     {
       id: "fix",

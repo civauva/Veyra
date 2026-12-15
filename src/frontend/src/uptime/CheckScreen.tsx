@@ -301,7 +301,7 @@ export function CheckScreen() {
 
           {area.id === "now" && (
             <section className="up-figures" aria-label="Figures" data-assistant-part="figures">
-              <article className={`up-figure ${tone}`}>
+              <article className={`up-figure ${tone}`} data-figure>
                 <header>
                   <h2>State</h2>
                   <HelpTip label="State">
@@ -312,7 +312,7 @@ export function CheckScreen() {
                 <p className="up-figure-value">{stateLabels[check.state]}</p>
                 <small>{sinceWords(check, now)}</small>
               </article>
-              <article className="up-figure">
+              <article className="up-figure" data-figure>
                 <header>
                   <h2>Uptime</h2>
                   <HelpTip label="Uptime">
@@ -332,7 +332,7 @@ export function CheckScreen() {
                 )}
                 <small>{details.outages === 1 ? "1 outage" : `${details.outages} outages`} in the range</small>
               </article>
-              <article className="up-figure">
+              <article className="up-figure" data-figure>
                 <header>
                   <h2>Response</h2>
                   <HelpTip label="Response">
@@ -344,7 +344,7 @@ export function CheckScreen() {
                 <small>{intervalWords(check)}</small>
               </article>
               {certificate ? (
-                <article className={`up-figure ${certificate.tone}`}>
+                <article className={`up-figure ${certificate.tone}`} data-figure>
                   <header>
                     <h2>Certificate</h2>
                     <HelpTip label="Certificate">
@@ -358,7 +358,8 @@ export function CheckScreen() {
                   </small>
                 </article>
               ) : (
-                <article className="up-figure">
+                // When it last ran is plumbing, and the state already says how the last run ended (VEY-242).
+                <article className="up-figure advanced-only" data-figure>
                   <header>
                     <h2>Last run</h2>
                     <HelpTip label="Last run">When the check last ran, or when the service last sent an event.</HelpTip>

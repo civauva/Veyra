@@ -11,7 +11,7 @@ namespace Veyra.Access.Sessions;
 /// </summary>
 /// <param name="store">Where sessions are stored.</param>
 /// <param name="events">Where ending sessions by hand is recorded.</param>
-/// <param name="options">The Access settings, for the idle timeout.</param>
+/// <param name="options">The Access settings, for the idle timeout and the lifetime.</param>
 /// <param name="clock">The clock for start, activity, and end times.</param>
 internal sealed class SessionService(
     SessionStore store,
@@ -54,8 +54,8 @@ internal sealed class SessionService(
     /// </summary>
     /// <param name="sessionId">The session ID from the cookie.</param>
     /// <param name="cancellationToken">Cancels the check.</param>
-    /// <returns>The user, or <see langword="null"/> when the session is unknown, ended, idle too long, or its user
-    /// is switched off.</returns>
+    /// <returns>The user, or <see langword="null"/> when the session is unknown, ended, idle too long, older than
+    /// the session lifetime, or its user is switched off.</returns>
     public async Task<AccessUser?> ValidateAsync(string sessionId, CancellationToken cancellationToken)
     {
         var found = await store.FindWithUserAsync(sessionId, cancellationToken);
@@ -67,7 +67,11 @@ internal sealed class SessionService(
 
         var now = clock.GetUtcNow();
 
-        if (session.LastActiveAt < now - options.CurrentValue.SessionIdleTimeout)
+        var settings = options.CurrentValue;
+
+        // Idle too long, or older than the lifetime however busy: a stolen cookie kept in use ends too.
+        if (session.LastActiveAt < now - settings.SessionIdleTimeout
+            || session.StartedAt < now - settings.SessionLifetime)
         {
             return null;
         }

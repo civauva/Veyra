@@ -5,6 +5,7 @@ import { api } from "../api/client";
 import type { BrowserApp, BrowserAppInput, BrowserAppKey } from "../api/types";
 import { useAdminOnly } from "../session/useAdminOnly";
 import { HelpTip } from "../ui/HelpTip";
+import { ShowInAdvanced, useViewMode } from "../ui/ViewToggle";
 import { ago } from "./monitoringFormat";
 
 /** The limits a new app gets, as the server sets them when none are given (ADR 0038). */
@@ -49,9 +50,22 @@ function count(value: number): string {
 }
 
 /**
+ * Whether Veyra refused anything an app sent in the last hour, by site or by limit: the one thing about an app that
+ * needs someone, so Simple shows only these (VEY-242).
+ *
+ * @param app - The app.
+ * @returns True when anything was refused.
+ */
+function hadRefused(app: BrowserApp): boolean {
+  return app.lastHour.refusedByOrigin + app.lastHour.refusedByLimit > 0;
+}
+
+/**
  * Settings → Browser apps (ADR 0038): the web apps that send their errors, failed calls, and Web Vitals from the
  * browser. Each has a send key that can only send, its sites, and its limits; Admins add, change, re-key, and remove
- * them. A new key is shown once.
+ * them. A new key is shown once. Simple says in one line how many apps there are and how many had requests refused in
+ * the last hour, and shows only those, with what it means and how to fix it, a new key, and Add; Advanced adds the
+ * apps whose requests all arrive (VEY-242).
  *
  * @returns The page's content, inside the Settings screen.
  */
@@ -63,6 +77,7 @@ export function BrowserApps() {
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => new Date());
   const { mayChange } = useAdminOnly();
+  const [mode] = useViewMode();
 
   const load = useCallback(
     () =>
@@ -102,9 +117,21 @@ export function BrowserApps() {
   }
 
   const endpoint = `${window.location.origin}/browser/v1`;
+  const refused = apps?.filter(hadRefused).length ?? 0;
 
   return (
-    <div className="monitor">
+    <div className="monitor" data-view={mode}>
+      {apps && apps.length > 0 && (
+        <p className={`monitor-summary ${refused > 0 ? "wait" : "ok"}`}>
+          {apps.length} {apps.length === 1 ? "browser app" : "browser apps"} ·{" "}
+          {refused > 0
+            ? `${refused} had requests refused in the last hour`
+            : "everything they sent in the last hour arrived"}
+          {" · "}
+          <ShowInAdvanced>Show them</ShowInAdvanced>
+        </p>
+      )}
+
       <div className="monitor-bar">
         <div className="monitor-kinds">
           <span className="monitor-kind on">
@@ -146,7 +173,7 @@ export function BrowserApps() {
       )}
 
       {apps?.map((app) => (
-        <article key={app.id} className="monitor-card monitor-server" aria-label={app.name}>
+        <article key={app.id} className="monitor-card monitor-server advanced-only" aria-label={app.name}>
           <span className="monitor-icon">
             <BrowserIcon />
           </span>

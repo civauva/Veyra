@@ -74,6 +74,7 @@ public static class AgentsServiceCollectionExtensions
         services.AddSingleton<PostgresServerService>();
         services.AddSingleton<AgentsOverview>();
         services.AddSingleton<IAgentStatuses, AgentStatuses>();
+        services.AddSingleton<IDatabaseServerStatuses, DatabaseServerStatuses>();
         services.AddSingleton<OpAmpServer>();
         services.AddSingleton<EnrollmentStore>();
         services.AddSingleton<EnrollThrottle>();

@@ -21,6 +21,18 @@ const serverGrants = [
   "GRANT SELECT ON dbo.log_shipping_monitor_secondary TO [veyra_monitor];",
 ];
 
+/** The error watch every SQL Server script ends its master part with (VEY-249). */
+const errorWatch = [
+  "-- The error watch: errors 825 and 833 about the disks, which SQL Server writes only to its error log.",
+  "IF NOT EXISTS (SELECT 1 FROM sys.server_event_sessions WHERE name = N'veyra_errors')",
+  "  CREATE EVENT SESSION [veyra_errors] ON SERVER ADD EVENT sqlserver.error_reported " +
+    "(WHERE ([error_number] = (825) OR [error_number] = (833))) " +
+    "ADD TARGET package0.ring_buffer (SET max_memory = 1024) WITH (STARTUP_STATE = ON);",
+  "IF NOT EXISTS (SELECT 1 FROM sys.dm_xe_sessions WHERE name = N'veyra_errors')",
+  "  ALTER EVENT SESSION [veyra_errors] ON SERVER STATE = START;",
+  "GO",
+];
+
 describe("sqlServerScript", () => {
   const sql = { platform: "SqlServer", authentication: "sql", login: "veyra_monitor", password: "Abc123" } as const;
 
@@ -38,6 +50,8 @@ describe("sqlServerScript", () => {
         "GRANT VIEW ANY DEFINITION TO [veyra_monitor];",
         "GRANT CONNECT ANY DATABASE TO [veyra_monitor];",
         "GO",
+        "",
+        ...errorWatch,
         "",
         "USE msdb;",
         "IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'veyra_monitor')",
@@ -58,6 +72,8 @@ describe("sqlServerScript", () => {
     for (const grant of serverGrants) {
       expect(script).toContain(grant);
     }
+
+    expect(script).toContain(errorWatch.join("\n"));
   });
 
   it("sqlServerScript_WindowsLogin_CreatesItFromWindowsWithTheSameGrantsAndNoPassword", () => {

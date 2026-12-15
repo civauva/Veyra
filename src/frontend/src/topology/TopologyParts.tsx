@@ -703,6 +703,7 @@ export function NodeCard({
     tint ?? "",
     node.declared ? "declared" : "",
     node.quiet ? "quiet" : "",
+    node.silentSince ? "silent" : "",
     isNew ? "new" : "",
     selected ? "selected" : "",
     found ? "found" : "",

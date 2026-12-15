@@ -9,9 +9,10 @@ ASP.NET Core WebAPI on .NET 10, organized as a modular monolith.
 | `Veyra.Storage` | PostgreSQL persistence, migrations, retention enforcement. | Core |
 | `Veyra.Query` | Search, filtering, and correlation across signals. | Core |
 | `Veyra.Alerting` | Rule evaluation, incidents, email/webhook notifications. | Core |
-| `Veyra.Access` | Users, roles, sessions, ingestion keys, first-run setup (ADR 0008). | Core |
+| `Veyra.Access` | Users, roles, sessions, ingestion keys, AI agent keys, first-run setup (ADR 0008, 0084). | Core |
 | `Veyra.Agents` | Veyra's agents, the systems they read, and the OpAMP server that configures them (ADR 0019). | Core |
 | `Veyra.Uptime` | Uptime checks Veyra runs itself, and the Windows services agents watch (ADR 0049). | Core |
+| `Veyra.Mcp` | The read-only MCP server for AI agents, and the record of what they did (ADR 0084). | Core |
 | `Veyra.Api` | Host process: HTTP endpoints, auth, DI wiring, serves the frontend. | all modules |
 
 Rules:
