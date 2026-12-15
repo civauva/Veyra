@@ -102,6 +102,26 @@ test.describe("Explore (ADR 0058)", () => {
     await expect(table.getByRole("button", { name: "Filter duration" })).toBeVisible();
   });
 
+  for (const tab of ["traces", "metrics"] as const) {
+    test(`keeps a gap between the parts of ${tab}, as on their own pages`, async ({ page }) => {
+      await answerApi(page, { look: "console", view: "advanced" });
+      await page.goto(`/explore/${tab}`);
+      const section = page.getByRole("region", { name: tab === "traces" ? "Traces" : "Metrics" }).first();
+      await expect(section.locator(":scope > *").nth(1)).toBeVisible();
+
+      // Each part of the section stands at least 8 px under the one above it.
+      const gaps = await section.evaluate((root) => {
+        const boxes = Array.from(root.children)
+          .map((child) => child.getBoundingClientRect())
+          .filter((box) => box.height > 0);
+
+        return boxes.slice(0, -1).map((above, index) => (boxes[index + 1]?.top ?? above.bottom) - above.bottom);
+      });
+      expect(gaps.length).toBeGreaterThan(0);
+      expect(Math.min(...gaps)).toBeGreaterThanOrEqual(8);
+    });
+  }
+
   test("leads the old addresses to their tabs, with their filters in the query", async ({ page }) => {
     await answerApi(page, { look: "console" });
 

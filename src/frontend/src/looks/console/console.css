@@ -2205,3 +2205,11 @@ button.cn-pill {
     box-shadow: 0 -10px 30px rgb(11 21 37 / 18%);
   }
 }
+
+/* A screen shown inside Explore, as Traces and Metrics: its parts keep the gap they have on their own page. */
+.cn-embedded {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}

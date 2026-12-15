@@ -323,7 +323,7 @@ export function ConsoleTraces({ embedded = false, sentence, onSummary, filterSlo
  */
 function TracesFrame({ embedded, mode, children }: { embedded: boolean; mode: string; children: ReactNode }) {
   return embedded ? (
-    <section className="sq tr" aria-label="Traces">
+    <section className="sq tr cn-embedded" aria-label="Traces">
       {children}
     </section>
   ) : (

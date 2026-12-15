@@ -8,6 +8,11 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+### Fixed
+
+- **Explore keeps its cards apart**: on the Traces and Metrics tabs the figures, the charts, and the list no
+  longer touch; they keep the gap they have on their own pages.
+
 ## [0.6.13] - 2026-12-15
 
 Watch a SQL Server now: its Live tab reads every 5 seconds for 10 minutes, and long queries show reliably.

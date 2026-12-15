@@ -155,7 +155,7 @@ export function ConsoleMetrics({ embedded = false, scope = null, filterSlot = nu
  */
 function MetricsFrame({ embedded, mode, children }: { embedded: boolean; mode: ViewMode; children: ReactNode }) {
   return embedded ? (
-    <section className="sq mx" aria-label="Metrics">
+    <section className="sq mx cn-embedded" aria-label="Metrics">
       {children}
     </section>
   ) : (
