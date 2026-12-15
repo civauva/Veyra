@@ -8,6 +8,10 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+## [0.6.16] - 2026-12-15
+
+The lists open again in Simple.
+
 ### Fixed
 
 - **The lists open again in Simple**: Services, Databases, Hosts, and Containers crashed with a page error when
