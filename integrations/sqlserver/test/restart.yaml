@@ -1,0 +1,17 @@
+# Merged over ../collector.yaml by restart.sh only: what Veyra adds to an agent's configuration so a restart of its
+# Collector is cheap (ADR 0085). The statement text keeps its bookmark in a file, so after a restart it reads on instead
+# of reading every statement's text again. CollectorConfig writes the same for a real agent.
+extensions:
+  file_storage/veyra:
+    directory: /out/state
+    create_directory: true
+    # The Collector runs as root here; open, so the next run can clear the folder as the person running it.
+    directory_permissions: "0777"
+
+receivers:
+  sqlquery:
+    storage: file_storage/veyra
+
+service:
+  extensions:
+    - file_storage/veyra

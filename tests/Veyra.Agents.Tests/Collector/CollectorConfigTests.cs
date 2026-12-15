@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Veyra.Agents.Collector;
+using Veyra.Agents.Integrations;
 using Veyra.Agents.SqlServers;
 using Veyra.Core.Telemetry;
 using YamlDotNet.RepresentationModel;
@@ -274,6 +275,79 @@ public class CollectorConfigTests
             $"sqlquery/backups/{suffix}",
             Sequence(root, "service", "pipelines", $"logs/live/{suffix}", "receivers"));
         AssertEveryPipelineReceiverExists(root);
+    }
+
+    [Fact]
+    public void Build_WatchedServer_ReadsOnlyTheLiveViewEveryFiveSeconds()
+    {
+        var suffix = CollectorConfig.ComponentSuffix(_prod.Id);
+        var usual = Parse(CollectorConfig.Build(_connection, [new SqlServerTarget(_prod, "a")]));
+
+        var watched = Parse(CollectorConfig.Build(_connection, [new SqlServerTarget(_prod, "a", Watched: true)]));
+
+        Assert.Equal("30s", Scalar(usual, "receivers", $"sqlquery/live/{suffix}", "collection_interval"));
+        Assert.Equal("5s", Scalar(watched, "receivers", $"sqlquery/live/{suffix}", "collection_interval"));
+
+        foreach (var (key, receiver) in (YamlMappingNode)Node(usual, "receivers"))
+        {
+            var name = ((YamlScalarNode)key).Value ?? "";
+
+            if (name != $"sqlquery/live/{suffix}"
+                && ((YamlMappingNode)receiver).Children.ContainsKey(new YamlScalarNode("collection_interval")))
+            {
+                Assert.Equal(
+                    Scalar(usual, "receivers", name, "collection_interval"),
+                    Scalar(watched, "receivers", name, "collection_interval"));
+            }
+        }
+    }
+
+    [Fact]
+    public void Build_StateFolder_KeepsTheStatementTextBookmarkOnly()
+    {
+        var suffix = CollectorConfig.ComponentSuffix(_prod.Id);
+
+        var root = Parse(CollectorConfig.Build(
+            _connection,
+            [new SqlServerTarget(_prod, "a")],
+            stateFolder: "/var/lib/veyra-agent/collector"));
+
+        Assert.Equal(
+            "/var/lib/veyra-agent/collector",
+            Scalar(root, "extensions", CollectorConfig.StateStorage, "directory"));
+        Assert.Equal("true", Scalar(root, "extensions", CollectorConfig.StateStorage, "create_directory"));
+        Assert.Equal([CollectorConfig.StateStorage], Sequence(root, "service", "extensions"));
+        Assert.Equal(CollectorConfig.StateStorage, Scalar(root, "receivers", $"sqlquery/{suffix}", "storage"));
+        Assert.False(((YamlMappingNode)Node(root, "receivers", $"sqlquery/events/{suffix}")).Children.ContainsKey(
+            new YamlScalarNode("storage")));
+        Assert.False(((YamlMappingNode)Node(root, "receivers", $"sqlquery/live/{suffix}")).Children.ContainsKey(
+            new YamlScalarNode("storage")));
+    }
+
+    [Fact]
+    public void Build_NoStateFolder_KeepsNoState()
+    {
+        var root = Parse(CollectorConfig.Build(_connection, [new SqlServerTarget(_prod, "a")]));
+
+        Assert.False(root.Children.ContainsKey(new YamlScalarNode("extensions")));
+        Assert.False(((YamlMappingNode)Node(root, "service")).Children.ContainsKey(new YamlScalarNode("extensions")));
+    }
+
+    [Fact]
+    public void Build_WatchedServerWithActivityOff_DoesNotReadTheLiveView()
+    {
+        var off = _prod with
+        {
+            Modules = SqlServerModules.Defaults()
+                .Select(choice => choice.Id == "activity" ? choice with { Enabled = false } : choice)
+                .ToList(),
+        };
+        var suffix = CollectorConfig.ComponentSuffix(off.Id);
+
+        var root = Parse(CollectorConfig.Build(_connection, [new SqlServerTarget(off, "a", Watched: true)]));
+
+        Assert.False(((YamlMappingNode)Node(root, "receivers")).Children.ContainsKey(
+            new YamlScalarNode($"sqlquery/live/{suffix}")));
     }
 
     [Fact]

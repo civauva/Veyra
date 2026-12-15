@@ -6,6 +6,7 @@ using Microsoft.Extensions.Time.Testing;
 using Npgsql;
 using OpAmp.Proto.V1;
 using Veyra.Agents.Agents;
+using Veyra.Agents.Collector;
 using Veyra.Agents.OpAmp;
 using Veyra.Agents.PostgresServers;
 using Veyra.Agents.Probes;
@@ -306,6 +307,65 @@ public class OpAmpServerTests(PostgresFixture postgres)
         Assert.Equal(reads, body.Contains("windowseventlog/services", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("Microsoft Windows Server 2022 Datacenter", @"C:\ProgramData\Veyra Agent\state\collector")]
+    [InlineData("Alpine 3.22.2", "/var/lib/veyra-agent/collector")]
+    public async Task HandleAsync_AgentReadingASqlServer_KeepsItsBookmarksInItsStateFolder(string system, string folder)
+    {
+        await using var database = await AgentsDatabase.CreateAsync(postgres);
+        var (agent, key) = await SeedAgentAsync(database);
+        await AddServerAsync(database, agent);
+        var message = First();
+        message.AgentDescription.NonIdentifyingAttributes.Clear();
+        message.AgentDescription.NonIdentifyingAttributes.Add(Attribute("os.description", system));
+
+        var reply = await Server(database).HandleAsync(key, message, _veyra, CancellationToken.None);
+
+        var body = reply!.RemoteConfig.Config.ConfigMap[""].Body.ToStringUtf8();
+        Assert.Contains(CollectorConfig.StateStorage, body, StringComparison.Ordinal);
+        Assert.Contains(folder, body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task HandleAsync_PlatformNotYetReported_KeepsBookmarksInMemory()
+    {
+        await using var database = await AgentsDatabase.CreateAsync(postgres);
+        var (agent, key) = await SeedAgentAsync(database);
+        await AddServerAsync(database, agent);
+        var message = First();
+        message.AgentDescription.NonIdentifyingAttributes.Clear();
+
+        var reply = await Server(database).HandleAsync(key, message, _veyra, CancellationToken.None);
+
+        Assert.DoesNotContain(
+            CollectorConfig.StateStorage,
+            reply!.RemoteConfig.Config.ConfigMap[""].Body.ToStringUtf8(),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task HandleAsync_DuringAWatch_ChangesTheConfigurationOnlyWhenItStartsAndEnds()
+    {
+        await using var database = await AgentsDatabase.CreateAsync(postgres);
+        var (agent, key) = await SeedAgentAsync(database);
+        var server = await AddServerAsync(database, agent);
+        var watches = new SqlServerWatchStore(database);
+        var before = await Server(database).HandleAsync(key, First(), _veyra, CancellationToken.None);
+
+        await watches.SaveAsync(
+            new SqlServerWatch(server.Id, _clock.GetUtcNow(), "Lena Adler", _clock.GetUtcNow().AddMinutes(10)),
+            CancellationToken.None);
+        var started = await Server(database).HandleAsync(key, First(), _veyra, CancellationToken.None);
+        _clock.Advance(TimeSpan.FromMinutes(5));
+        var during = await Server(database).HandleAsync(key, First(), _veyra, CancellationToken.None);
+        _clock.Advance(TimeSpan.FromMinutes(5));
+        var ended = await Server(database).HandleAsync(key, First(), _veyra, CancellationToken.None);
+
+        Assert.NotEqual(before!.RemoteConfig.ConfigHash, started!.RemoteConfig.ConfigHash);
+        Assert.Equal(started.RemoteConfig.ConfigHash, during!.RemoteConfig.ConfigHash);
+        Assert.Equal(before.RemoteConfig.ConfigHash, ended!.RemoteConfig.ConfigHash);
+    }
+
     private static AgentToServer First() =>
         new()
         {
@@ -360,7 +420,8 @@ public class OpAmpServerTests(PostgresFixture postgres)
             new SqlServerPasswordProtector(_protection),
             _clock,
             new FakeMonitoringHistory(),
-            NullLogger<SqlServerService>.Instance);
+            NullLogger<SqlServerService>.Instance,
+            new SqlServerWatchStore(database));
 
     private PostgresServerService PostgresServers(NpgsqlDataSource database) =>
         new(

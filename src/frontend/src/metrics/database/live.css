@@ -48,9 +48,70 @@
   grid-template-columns: minmax(0, 1.45fr) minmax(320px, 1fr);
 }
 
-.live-screen > .live-fresh,
-.live-screen > .live-banner {
+.live-screen > .live-top {
   grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.live-top > .live-banner {
+  flex: 1 1 auto;
+}
+
+/* Watch now (ADR 0085): quiet when off, the same green as the freshness line while a watch runs. */
+.live-watch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+}
+
+.live-watch-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-weight: 600;
+}
+
+.live-watch-state small {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.live-watch.on .live-watch-state {
+  padding: 4px 12px;
+  border-radius: 999px;
+  color: var(--ok-fg);
+  background: color-mix(in srgb, var(--ok-fg) 12%, var(--panel));
+}
+
+.live-watch.on .live-watch-state i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ok-fg);
+  animation: live-watch-beat 1.2s ease-in-out infinite;
+}
+
+.live-watch-actions {
+  display: inline-flex;
+  gap: 8px;
+}
+
+@keyframes live-watch-beat {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-watch.on .live-watch-state i {
+    animation: none;
+  }
 }
 
 .live-main {

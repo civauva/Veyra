@@ -4034,6 +4034,28 @@ export interface LiveTiles {
   tempdbSizeBytes: number;
 }
 
+/** Whether a SQL Server is watched now (ADR 0085): its agent reads the live view every few seconds for a while. */
+export interface SqlServerWatch {
+  /** The server's name. */
+  server: string;
+  /** Whether it can be watched: its agent reads Activity and blocking. */
+  available: boolean;
+  /** Why it cannot be watched, or null. */
+  reason: string | null;
+  /** Whether a watch runs now. */
+  watching: boolean;
+  /** When the running watch was started or last extended. */
+  startedAt: string | null;
+  /** Who started or last extended it. */
+  startedBy: string | null;
+  /** When it ends by itself. */
+  until: string | null;
+  /** How often the live view is read while it runs, in seconds. */
+  intervalSeconds: number;
+  /** How long a watch lasts from a start or an extension, in minutes. */
+  lengthMinutes: number;
+}
+
 /** A SQL Server's Live tab (ADR 0020): its newest read, or the read at a chosen moment. */
 export interface DatabaseLive {
   /** The engine. */

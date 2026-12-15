@@ -97,6 +97,7 @@ Do not re-open these without a new ADR (see section 7).
 | Simple view | Lists in Simple ask the server for what needs you; the Overview's Simple board is one such list | `docs/adr/0082` |
 | Silent servers | Alert when a server or host stops reporting, with its reason; an error watch session catches 825 and 833 | `docs/adr/0083` |
 | MCP server | Read-only tools through the public API as an agent key's identity; masked, fenced, capped, audited | `docs/adr/0084` |
+| Watch now | A SQL Server's live read every 5 seconds for 10 minutes, by a click; bounded so it costs the server little | `docs/adr/0085` |
 | Monitoring scope | Targets, supported versions, and retention | `docs/architecture/monitoring-scope.md` |
 | Tech stack | Libraries and tools beyond the ADRs | `docs/architecture/tech-stack.md` |
 

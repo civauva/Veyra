@@ -169,6 +169,52 @@ test.describe("Database servers", () => {
     await expect(panel).toBeHidden();
   });
 
+  test("watches a server now from the Live tab, then stops", async ({ page }) => {
+    await openServer(page, "simple");
+
+    // The server's watch as the Agents module answers it (ADR 0085), started and stopped by the switch.
+    let watch = {
+      server: "sql-prod-01",
+      available: true,
+      reason: null as string | null,
+      watching: false,
+      startedAt: null as string | null,
+      startedBy: null as string | null,
+      until: null as string | null,
+      intervalSeconds: 5,
+      lengthMinutes: 10,
+    };
+    await page.route("**/api/v1/sql-servers/watch/sql-prod-01", (route) => {
+      const method = route.request().method();
+
+      if (method === "POST") {
+        const now = Date.now();
+        watch = {
+          ...watch,
+          watching: true,
+          startedAt: new Date(now).toISOString(),
+          startedBy: "Lena Adler",
+          until: new Date(now + 10 * 60_000).toISOString(),
+        };
+      } else if (method === "DELETE") {
+        watch = { ...watch, watching: false, startedAt: null, startedBy: null, until: null };
+      }
+
+      return route.fulfill({ json: watch });
+    });
+    await openTab(page, "Live");
+
+    const group = page.getByRole("group", { name: "Watch now" });
+    await group.getByRole("button", { name: "Watch now", exact: true }).click();
+
+    await expect(group.getByRole("status")).toContainText("Watching · every 5 s");
+    await expect(group).toContainText("started by Lena Adler");
+    expect(await scrollsSideways(page)).toBe(false);
+
+    await group.getByRole("button", { name: "Stop" }).click();
+    await expect(group.getByRole("button", { name: "Watch now", exact: true })).toBeVisible();
+  });
+
   test("leads a database to its details from its row, a finding, and an address on the Storage area", async ({
     page,
   }) => {

@@ -89,6 +89,7 @@ supersedes the old one and update both status lines.
 | [0082](0082-simple-shows-what-needs-you.md) | Simple shows what needs you: lists ask the server, one list on the Overview | Accepted |
 | [0083](0083-silent-servers-and-the-error-watch.md) | Silent servers and the error watch: alert when a block stops reporting; catch errors 825 and 833 | Accepted |
 | [0084](0084-mcp-server-for-ai-agents.md) | An MCP server for AI agents: read-only tools through the public API, agent keys, masking, audit | Accepted |
+| [0085](0085-watch-a-sql-server-now.md) | Watch a SQL Server now: the live read every 5 seconds for 10 minutes, by a click | Accepted |
 
 ## Template
 

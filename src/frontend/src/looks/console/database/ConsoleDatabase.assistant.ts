@@ -213,7 +213,8 @@ export const sqlServerAssistant: ReadingEntry<SqlServerPage> = {
       title: "Its areas",
       says:
         "Each area of the server, lit by its own alerts. Open one to see its details. Jobs, Events, and Server are " +
-        "in Advanced.",
+        "in Advanced. Live shows what runs now; Watch now there has the agent read it every 5 seconds for 10 " +
+        "minutes, then go back by itself.",
     },
     {
       id: "needs",

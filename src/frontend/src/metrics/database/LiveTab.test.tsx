@@ -13,7 +13,10 @@ import { liveQuietView, liveView, monthlyReportHash } from "./testDatabase";
 vi.mock("../../api/client", async (importOriginal) => {
   const original = await importOriginal<typeof client>();
 
-  return { ...original, api: { databaseLive: vi.fn() } };
+  // No Veyra agent reads the fixtures' server, so the tab offers no Watch now (ADR 0085).
+  const notManaged = () => Promise.reject(new original.ApiError(404, "Not found"));
+
+  return { ...original, api: { databaseLive: vi.fn(), sqlServerWatch: vi.fn(notManaged) } };
 });
 
 /** Shows the address, so a test can see what opening a session put into it. */

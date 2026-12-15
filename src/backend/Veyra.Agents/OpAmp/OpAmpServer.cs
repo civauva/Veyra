@@ -98,7 +98,8 @@ internal sealed class OpAmpServer(
                 HostReadsOf(agent),
                 postgresTargets,
                 probeTargets,
-                await ServiceWatchOfAsync(agent with { Report = report }, cancellationToken)));
+                await ServiceWatchOfAsync(agent with { Report = report }, cancellationToken),
+                StateFolderOf(report)));
 
         return new ServerToAgent
         {
@@ -123,6 +124,14 @@ internal sealed class OpAmpServer(
             ConnectionSettings = OwnLogs(veyraUrl, key),
         };
     }
+
+    // Where the Collector keeps its bookmarks (ADR 0085): below the supervisor's own state folder, which Veyra's
+    // installers and the agent image make for the agent's user (SupervisorConfig). Until the agent has said which
+    // system it runs on, the folder is unknown, and the bookmarks stay in memory as before.
+    private static string? StateFolderOf(AgentReport report) =>
+        report.OperatingSystem is null ? null
+        : report.IsWindows ? $@"{SupervisorConfig.WindowsDataFolder}\state\collector"
+        : $"{SupervisorConfig.LinuxDataFolder}/collector";
 
     // The host is read only when an Admin switched it on; the Event Log and IIS only count on a Windows agent, and
     // Docker only on a Linux one.

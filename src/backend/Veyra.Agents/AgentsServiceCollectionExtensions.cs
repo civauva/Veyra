@@ -16,6 +16,7 @@ using Veyra.Agents.SqlServers;
 using Veyra.Core;
 using Veyra.Core.Agents;
 using Veyra.Core.Schema;
+using Veyra.Core.Security;
 using Veyra.Core.Topology;
 
 namespace Veyra.Agents;
@@ -67,6 +68,8 @@ public static class AgentsServiceCollectionExtensions
         services.AddSingleton<BuiltInAgentSetup>();
         services.AddSingleton<SqlServerStore>();
         services.AddSingleton<SqlServerPasswordProtector>();
+        services.AddSingleton<SqlServerWatchStore>();
+        services.AddSingleton<SqlServerWatchService>();
         services.AddSingleton<SqlServerService>();
         services.AddSingleton<SqlServerSignals>();
         services.AddSingleton<PostgresServerStore>();
@@ -103,6 +106,9 @@ public static class AgentsServiceCollectionExtensions
         services.AddTransient(provider => new SqlServersController(
             provider.GetRequiredService<SqlServerService>(),
             provider.GetRequiredService<AgentsOverview>()));
+        services.AddTransient(provider => new SqlServerWatchController(
+            provider.GetRequiredService<SqlServerWatchService>(),
+            provider.GetRequiredService<ICallerAccess>()));
         services.AddTransient(provider => new IntegrationsController(
             provider.GetRequiredService<IntegrationService>(),
             provider.GetRequiredService<SqlServerService>(),

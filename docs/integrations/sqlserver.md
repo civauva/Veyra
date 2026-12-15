@@ -709,6 +709,36 @@ wrong** lists its alerts (each opening its page) and events (each opening **Even
 opens the sessions at its start on **Live**, and the **Statements**, **Waits**, **Blocking**, and **Events** of exactly
 that window.
 
+### Live and Watch now
+
+The **Live** area shows the agent's newest live read: what runs, waits, and blocks now. Simple leads with Veyra's
+finding, then four tiles, who waits for whom, and **Running now**, every running request longest first; Advanced adds
+the blocking tree and **Sessions**, every session that runs, blocks or waits, holds a transaction open, or holds over
+8 MB of tempdb. The line at the top says how old the newest read is. The agent reads every 30 seconds by default, so a
+request shows up to 30 seconds late, and one shorter than that may never show; idle connections are not listed.
+
+**Watch now** (ADR 0085), beside that line, has the agent read the live view every **5 seconds** for **10 minutes**,
+then go back to its interval by itself, and the tab asks every 2.5 seconds meanwhile. It starts with the agent's next
+check-in, within 30 seconds. **Keep watching** adds 10 minutes from then and **Stop** ends it at once; nothing
+extends it without a click, so a page left open does not keep a server watched. A watch belongs to the server:
+everyone on its Live tab sees it, who started it, and when it ends. Starting and stopping need Edit on Databases, and
+each start and stop is recorded in the settings history. Only SQL Servers a Veyra agent reads, with Activity and
+blocking switched on, can be watched.
+
+What a watch costs: only the live read runs more often; the server's other reads, the plan cache, and Query Store are
+untouched. Measured with `integrations/sqlserver/test/measure.sh` on SQL Server 2022 with 16,800 statements in its
+plan cache under load, one live read takes about 64 ms of CPU and 40 logical reads, so a watch costs about 1.3% of
+one core for its 10 minutes. The read never holds others up (see *Light on the server*).
+
+Starting and ending a watch change the agent's configuration, so its Collector restarts, as it does when a server, a
+probe, or a setting changes. A restart does not make the server do its work again: the heavy reads (plans, Query
+Store, indexes, configuration, backups) first run one interval after the Collector starts, and the statement text keeps
+its bookmark in a file on the agent's machine, so it reads on from where it was instead of reading the text of all the
+busiest 100 statements again.
+The file lies in the agent's own folder: `C:\ProgramData\Veyra Agent\state\collector` on Windows,
+`/var/lib/veyra-agent/collector` on Linux and in the agent container. Measured with
+`integrations/sqlserver/test/restart.sh`, a restart costs the server under 0.2 s of CPU.
+
 ### Waits
 
 The **Waits** area says what the server waited for over the range (ADR 0058). Simple has one sentence: the kind of
@@ -842,4 +872,13 @@ logical reads (see [What each read costs](#what-each-read-costs)). It takes abou
 ```bash
 bash integrations/sqlserver/test/measure.sh                           # the current version
 bash integrations/sqlserver/test/measure.sh ../collector.0.3.2.yaml   # the previous one
+```
+
+To see what a restart of the agent's Collector costs the server (ADR 0085), `restart.sh` restarts it twice under the
+same load and prints how often each read ran, with the bookmark kept as Veyra configures an agent, or without it
+(`plain`). It takes about 8 minutes:
+
+```bash
+bash integrations/sqlserver/test/restart.sh          # as Veyra configures an agent
+bash integrations/sqlserver/test/restart.sh plain    # the template alone
 ```

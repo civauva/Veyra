@@ -8,6 +8,19 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+## [0.6.13] - 2026-12-15
+
+Watch a SQL Server now: its Live tab reads every 5 seconds for 10 minutes, and long queries show reliably.
+
+### Added
+
+- **Watch now on a SQL Server's Live tab** (ADR 0085): its agent reads what runs every 5 seconds instead of every 30,
+  for 10 minutes, then goes back by itself; **Keep watching** adds 10 minutes, **Stop** ends it. Only that read runs
+  more often, measured at about 64 ms of CPU a read, so a watch costs the server about 1.3% of one core while it runs.
+  Everyone on the tab sees the watch; starting it needs Edit on Databases.
+- **Agents keep their place in SQL Server statement text across restarts**: after the agent's Collector restarts, for
+  a watch, a probe, or a changed setting, it reads on from where it was instead of reading all statements' text again.
+
 ## [0.6.12] - 2026-12-15
 
 AI agents read Veyra over MCP, safely and watched live; a server that goes silent raises an alert.

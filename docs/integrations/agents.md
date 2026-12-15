@@ -55,6 +55,7 @@ The machine needs outbound HTTPS to Veyra and to `github.com`, and access to its
 | Programs | `C:\Program Files\Veyra Agent` | `/opt/veyra-agent` |
 | Start-up file, with the key | `C:\ProgramData\Veyra Agent\supervisor.yaml` | `/etc/veyra-agent/supervisor.yaml` |
 | Supervisor's state | `C:\ProgramData\Veyra Agent\state` | `/var/lib/veyra-agent` |
+| SQL Server statement text bookmark (ADR 0085) | `C:\ProgramData\Veyra Agent\state\collector` | `/var/lib/veyra-agent/collector` |
 | Service | `veyra-agent`, "Veyra agent", starts with Windows | `veyra-agent.service` |
 | Runs as | Local System | the `veyra-agent` system user |
 | Readable by | the system and administrators only | that user and root only |

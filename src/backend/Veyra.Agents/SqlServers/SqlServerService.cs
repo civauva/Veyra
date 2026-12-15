@@ -17,13 +17,17 @@ namespace Veyra.Agents.SqlServers;
 /// <param name="clock">The clock for creation and change times.</param>
 /// <param name="history">The settings history, which names who changed which fields, never their values.</param>
 /// <param name="logger">Records changes in Veyra's log, without passwords.</param>
+/// <param name="watches">
+/// The servers watched now (ADR 0085), which their agents read faster; none when left out.
+/// </param>
 internal sealed partial class SqlServerService(
     SqlServerStore servers,
     AgentStore agents,
     SqlServerPasswordProtector passwords,
     TimeProvider clock,
     IMonitoringHistory history,
-    ILogger<SqlServerService> logger)
+    ILogger<SqlServerService> logger,
+    SqlServerWatchStore? watches = null)
 {
     /// <summary>The field a template version change touches, in the history.</summary>
     public const string VersionField = "version";
@@ -253,18 +257,21 @@ internal sealed partial class SqlServerService(
     /// <param name="agentId">The agent's ID.</param>
     /// <param name="cancellationToken">Cancels the query.</param>
     /// <returns>
-    /// The servers. A server whose password can no longer be decrypted, because the key ring was replaced, is left out
-    /// and logged: it needs its password entered again.
+    /// The servers, each marked when someone watches it now. A server whose password can no longer be decrypted,
+    /// because the key ring was replaced, is left out and logged: it needs its password entered again.
     /// </returns>
     public async Task<IReadOnlyList<SqlServerTarget>> TargetsAsync(Guid agentId, CancellationToken cancellationToken)
     {
         var targets = new List<SqlServerTarget>();
+        var watched = watches is null
+            ? new HashSet<Guid>()
+            : await watches.WatchedAsync(agentId, clock.GetUtcNow(), cancellationToken);
 
         foreach (var (server, protectedPassword) in await servers.ListForAgentAsync(agentId, cancellationToken))
         {
             if (passwords.Unprotect(protectedPassword) is { } password)
             {
-                targets.Add(new SqlServerTarget(server, password));
+                targets.Add(new SqlServerTarget(server, password, watched.Contains(server.Id)));
             }
             else
             {

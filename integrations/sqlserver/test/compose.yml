@@ -19,7 +19,8 @@ services:
       - --config=/etc/check/collector.yaml
       - --config=/etc/check/probe.yaml
       - --config=/etc/check/to-file.yaml
-      # measure.sh adds measure.yaml; the check merges to-file.yaml again, which changes nothing.
+      # measure.sh adds measure.yaml and restart.sh restart.yaml; the check merges to-file.yaml again, which changes
+      # nothing.
       - --config=/etc/check/${VEYRA_MORE:-to-file.yaml}
     environment:
       VEYRA_OTLP_ENDPOINT: http://unused:4318
@@ -41,6 +42,8 @@ services:
       - ../probe.yaml:/etc/check/probe.yaml:ro
       - ./to-file.yaml:/etc/check/to-file.yaml:ro
       - ./measure.yaml:/etc/check/measure.yaml:ro
+      # restart.sh merges what Veyra adds to an agent so a restart of its Collector is cheap (ADR 0085).
+      - ./restart.yaml:/etc/check/restart.yaml:ro
       # measure.sh writes to a folder of its own, so a check and a measurement can run side by side.
       - ${VEYRA_OUT:-./out}:/out
     depends_on:

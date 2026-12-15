@@ -78,6 +78,7 @@ import type {
   CatalogRule,
   DatabaseBlocking,
   DatabaseLive,
+  SqlServerWatch,
   DatabaseQueries,
   DatabaseQuery,
   DigestPreview,
@@ -832,6 +833,21 @@ export const api = {
    */
   databaseLive: (engine: string, server: string, at: string | null, filters: LiveFilterValues, signal?: AbortSignal) =>
     request<DatabaseLive>(databasePath(engine, server, "/live", { ...filters, ...(at ? { at } : {}) }), { signal }),
+
+  /**
+   * Whether a SQL Server is watched now (ADR 0085); 404 when no Veyra agent reads a server of that name, so it cannot
+   * be watched.
+   */
+  sqlServerWatch: (server: string, signal?: AbortSignal) =>
+    request<SqlServerWatch>(`/api/v1/sql-servers/watch/${encodeURIComponent(server)}`, { signal }),
+
+  /** Starts watching a SQL Server, or extends its watch from now (ADR 0085). Needs Edit on Databases. */
+  startSqlServerWatch: (server: string) =>
+    request<SqlServerWatch>(`/api/v1/sql-servers/watch/${encodeURIComponent(server)}`, { method: "POST" }),
+
+  /** Stops watching a SQL Server at once (ADR 0085). Needs Edit on Databases. */
+  stopSqlServerWatch: (server: string) =>
+    request<SqlServerWatch>(`/api/v1/sql-servers/watch/${encodeURIComponent(server)}`, { method: "DELETE" }),
 
   /** A database server's statements over the range (ADR 0020), ranked by the server by `sort` (VEY-66). */
   databaseQueries: (

@@ -1,4 +1,4 @@
-import { useCallback, useContext, useMemo, useRef } from "react";
+import { useCallback, useContext, useMemo, useRef, useState } from "react";
 
 import { Link, useNavigate, useSearchParams } from "react-router";
 
@@ -15,6 +15,7 @@ import { clock, doingWords, programName, shortCount } from "./liveFormat";
 import { FilterChip, FindingActions, LiveTile, WaitPill } from "./liveParts";
 import { SelectedSession } from "./selectedSession";
 import { SessionPanel } from "./SessionPanel";
+import { WatchNow } from "./WatchNow";
 import { SensitiveText } from "../../ui/HiddenValue";
 import { BusyBox } from "../../ui/BusyBox";
 import { DataTable, type TableColumn } from "../../ui/instruments";
@@ -24,6 +25,9 @@ import { DataTable, type TableColumn } from "../../ui/instruments";
  * Admin sets it (VEY-96); asking every 10 seconds shows each read soon after it arrives.
  */
 export const liveRefreshMilliseconds = 10_000;
+
+/** How often the tab asks while the server is watched (ADR 0085): its agent then reads every 5 seconds. */
+export const watchedRefreshMilliseconds = 2_500;
 
 /** What the Simple view's tiles mean, in words for whoever owns the application (VEY-60). */
 const simpleHelp = {
@@ -82,10 +86,16 @@ export function LiveTab({ engine, server, at, advanced, onNow, onAdvanced }: Liv
   const filters = useLiveFilters();
   // The server lists only the sessions that meet the filters, and the chains they are in (VEY-66).
   const values = filterValues(filters.filters);
+  // While someone watches the server, its agent reads every few seconds and the tab asks as often (ADR 0085).
+  const [watching, setWatching] = useState(false);
   const { data, notFound, error } = useMetricData(
     `live-${engine}-${server}-${at ?? "now"}`,
     (signal) => api.databaseLive(engine, server, at, values, signal),
-    { refreshMs: liveRefreshMilliseconds, paused: at !== null, choices: JSON.stringify(values) },
+    {
+      refreshMs: watching ? watchedRefreshMilliseconds : liveRefreshMilliseconds,
+      paused: at !== null,
+      choices: JSON.stringify(values),
+    },
   );
   const [params, setParams] = useSearchParams();
   const selected = sessionOf(params.get("session"));
@@ -142,7 +152,10 @@ export function LiveTab({ engine, server, at, advanced, onNow, onAdvanced }: Liv
 
   return (
     <div className={`live-screen ${session ? "with-panel" : ""}`}>
-      <LiveHeader live={data} error={error} onNow={onNow} />
+      <div className="live-top">
+        <LiveHeader live={data} error={error} onNow={onNow} />
+        {at === null && engine === "microsoft.sql_server" && <WatchNow server={server} onWatching={setWatching} />}
+      </div>
       <div className="live-main">
         <SelectedSession.Provider value={session ? session.id : null}>
           {advanced ? (

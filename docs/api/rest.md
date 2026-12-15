@@ -3518,6 +3518,38 @@ Installers in other networks use `GET /v1/agents/install.ps1` and `/v1/agents/in
 `text/yaml`, or `403` for a wrong, used, or expired code. The same scripts update an installed agent in place without a
 code, `Update-VeyraAgent` or `--update` (ADR 0076). See [`agents.md`](../integrations/agents.md).
 
+### Watching a SQL Server now: `/api/v1/sql-servers/watch/{server}`
+
+A watch (ADR 0085) has a SQL Server's agent read its live view every 5 seconds for 10 minutes, then go back to its
+interval. `{server}` is the server's name as its pages name it. Unlike the rest of this section it is not for Admins
+only: `GET` needs View on Databases, `POST` and `DELETE` Edit on Databases. A server outside the person's scope, or
+one no Veyra agent reads, answers `404`.
+
+| Method | What it does |
+| --- | --- |
+| `GET` | Whether the server is watched now |
+| `POST` | Starts a watch, or extends the running one to 10 minutes from now; `400` when Activity and blocking is off |
+| `DELETE` | Stops the watch at once |
+
+Each answers the watch:
+
+```json
+{
+  "server": "sql-prod-01",
+  "available": true,
+  "reason": null,
+  "watching": true,
+  "startedAt": "2026-12-15T09:00:00Z",
+  "startedBy": "Lena Adler",
+  "until": "2026-12-15T09:10:00Z",
+  "intervalSeconds": 5,
+  "lengthMinutes": 10
+}
+```
+
+`available` is false, with `reason`, for a server whose Activity and blocking is switched off. The agent reads faster
+from its next poll, within 30 seconds; each start and stop is in the settings history.
+
 ## Integrations: `/api/v1/integrations`
 
 Administrators only, because every answer names a login or a connection and probes carry passwords (ADR 0008,

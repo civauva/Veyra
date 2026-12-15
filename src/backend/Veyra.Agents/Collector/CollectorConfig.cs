@@ -36,6 +36,14 @@ internal static partial class CollectorConfig
     /// <summary>The template's processor that removes parameter values from plans before they leave (VEY-126).</summary>
     public const string PlanValuesStep = "transform/plans";
 
+    /// <summary>The extension that keeps the bookmarks of the reads that read on from them (ADR 0085).</summary>
+    public const string StateStorage = "file_storage/veyra";
+
+    // The statement reads keep their bookmark across restarts (ADR 0085): their text read picks the busiest 100
+    // statements cached since it, however old. The events read does not: after a long stop its bookmark would read
+    // every system_health file written since in one go, while its five-minute first read is cheap.
+    private const string _statementReads = "sqlquery";
+
     private const string _azureResource = "Veyra.Agents.Templates.azure-sql-database.yaml";
 
     // The reads that run whatever module they sit in, such as the login's permissions, which every screen needs to
@@ -97,6 +105,11 @@ internal static partial class CollectorConfig
     /// <param name="services">
     /// The Windows services to watch (ADR 0049), or <see langword="null"/> when no check watches one on its host.
     /// </param>
+    /// <param name="stateFolder">
+    /// A folder on the agent's machine where its Collector keeps the bookmarks of the reads that read on from them, so
+    /// a restart continues where they were instead of reading everything again (ADR 0085); <see langword="null"/>
+    /// keeps them in memory only, as before the agent's platform is known.
+    /// </param>
     /// <returns>The configuration as YAML, ready to send over OpAMP.</returns>
     public static string Build(
         AgentConnection connection,
@@ -104,7 +117,8 @@ internal static partial class CollectorConfig
         HostReads? host = null,
         IReadOnlyList<PostgresServerTarget>? postgres = null,
         IReadOnlyList<ProbeTarget>? probes = null,
-        ServiceWatch? services = null)
+        ServiceWatch? services = null,
+        string? stateFolder = null)
     {
         ArgumentNullException.ThrowIfNull(connection);
         ArgumentNullException.ThrowIfNull(servers);
@@ -114,7 +128,7 @@ internal static partial class CollectorConfig
 
         var root = servers.Count == 0 && host is null && postgres.Count == 0 && probes.Count == 0 && services is null
             ? Idle(connection)
-            : ForServers(connection, servers, host, postgres, probes, services);
+            : ForServers(connection, servers, host, postgres, probes, services, stateFolder);
 
         var writer = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
         writer.WriteLine("# Written by Veyra for this agent (ADR 0019). Veyra replaces it whenever it changes.");
@@ -200,9 +214,11 @@ internal static partial class CollectorConfig
         HostReads? host,
         IReadOnlyList<PostgresServerTarget> postgres,
         IReadOnlyList<ProbeTarget> probes,
-        ServiceWatch? services)
+        ServiceWatch? services,
+        string? stateFolder)
     {
         var current = SqlServerTemplates.Current.Root;
+        var stored = false;
         var shared = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["VEYRA_OTLP_ENDPOINT"] = connection.VeyraUrl.GetLeftPart(UriPartial.Authority)
@@ -239,9 +255,17 @@ internal static partial class CollectorConfig
 
             // The template's receivers with the queries this platform runs and the modules switched on, each at its
             // module's interval; one left with nothing to read is left out.
-            foreach (var (name, body) in ServerReceivers(target.Server))
+            foreach (var (name, body) in ServerReceivers(target.Server, target.Watched))
             {
-                receivers.Add($"{name}/{suffix}", WithDatasource(Fill(body, values), datasource));
+                var receiver = WithDatasource(Fill(body, values), datasource);
+
+                if (stateFolder is not null && name == _statementReads)
+                {
+                    receiver = With(receiver, "storage", new YamlScalarNode(StateStorage));
+                    stored = true;
+                }
+
+                receivers.Add($"{name}/{suffix}", receiver);
                 read.Add(name);
             }
 
@@ -298,13 +322,40 @@ internal static partial class CollectorConfig
             AddServices(services, shared, receivers, processors, pipelines);
         }
 
-        return new YamlMappingNode
+        var root = new YamlMappingNode();
+        var service = Service(pipelines, connection);
+
+        if (stored)
         {
-            { "receivers", receivers },
-            { "processors", processors },
-            { "exporters", exporters },
-            { "service", Service(pipelines, connection) },
-        };
+            // The folder is the supervisor's own state folder or below it, which its installer made and the agent's
+            // user owns; the extension makes the subfolder itself.
+            root.Add(
+                "extensions",
+                new YamlMappingNode
+                {
+                    {
+                        StateStorage,
+                        new YamlMappingNode { { "directory", stateFolder! }, { "create_directory", "true" } }
+                    },
+                });
+            service.Add("extensions", new YamlSequenceNode(new YamlScalarNode(StateStorage)));
+        }
+
+        root.Add("receivers", receivers);
+        root.Add("processors", processors);
+        root.Add("exporters", exporters);
+        root.Add("service", service);
+
+        return root;
+    }
+
+    // A copy of a receiver with one more setting.
+    private static YamlMappingNode With(YamlMappingNode receiver, string key, YamlNode value)
+    {
+        var copy = new YamlMappingNode(receiver.Children);
+        copy.Add(key, value);
+
+        return copy;
     }
 
     /// <summary>
@@ -695,7 +746,9 @@ internal static partial class CollectorConfig
     // The receivers a server's agent runs, by their name in the template, unfilled: the template's and, for an Azure
     // SQL Database, azure-sql-database.yaml's, each with the queries its platform runs and its module's switch and
     // interval. A receiver left with nothing to read is left out.
-    private static IEnumerable<(string Name, YamlMappingNode Body)> ServerReceivers(SqlServer server)
+    private static IEnumerable<(string Name, YamlMappingNode Body)> ServerReceivers(
+        SqlServer server,
+        bool watched = false)
     {
         var template = SqlServerTemplates.Resolve(server.TemplateVersion).Root;
         var platform = server.Platform;
@@ -714,7 +767,7 @@ internal static partial class CollectorConfig
         {
             if (body is not null && Shape(name, body, template, server.Choices) is { } shaped)
             {
-                yield return (name, shaped);
+                yield return (name, watched ? Watched(name, shaped) : shaped);
             }
         }
     }
@@ -753,6 +806,17 @@ internal static partial class CollectorConfig
             ? new KeyValuePair<YamlNode, YamlNode>(pair.Key, new YamlScalarNode(Interval(seconds)))
             : pair));
     }
+
+    // While someone watches the server (ADR 0085), its live view is read every few seconds; every other read keeps
+    // its interval, so a watch costs the server only the live read run more often.
+    private static YamlMappingNode Watched(string name, YamlMappingNode receiver) =>
+        name != SqlServerWatches.Receiver || !receiver.Children.ContainsKey(new YamlScalarNode("collection_interval"))
+            ? receiver
+            : new YamlMappingNode(receiver.Children.Select(pair => Text(pair.Key) == "collection_interval"
+                ? new KeyValuePair<YamlNode, YamlNode>(
+                    pair.Key,
+                    new YamlScalarNode(Interval(SqlServerWatches.IntervalSeconds)))
+                : pair));
 
     // The interval a template reads a module at: its first receiver's, or the module's default when the template has
     // none of the module's receivers.
