@@ -75,6 +75,24 @@ public class BrowserAppRulesTests
         Assert.Throws<AccessValidationException>(() => BrowserAppRules.Normalize(input));
     }
 
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(100.5)]
+    public void Normalize_TraceRateOutOfRange_IsRefused(double percent)
+    {
+        Assert.Throws<AccessValidationException>(() =>
+            BrowserAppRules.Normalize(Input() with { TraceRatePercent = percent }));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2.5)]
+    [InlineData(100)]
+    public void Normalize_TraceRateFromZeroToAHundred_IsKept(double percent)
+    {
+        Assert.Equal(percent, BrowserAppRules.Normalize(Input() with { TraceRatePercent = percent }).TraceRatePercent);
+    }
+
     [Fact]
     public void Normalize_NameAndServiceWithSpaceAround_AreTrimmed()
     {

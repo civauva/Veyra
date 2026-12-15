@@ -8,6 +8,20 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+### Added
+
+- **Where the time went** (ADR 0086): a trace opens with one bar of its time by layer — the browser, the network, the
+  backend, the database, and other calls — split from the spans' durations only, with the largest named. A click in a
+  browser app is traced from the click to the first paint with `trackAction`, and its spans are coloured by layer.
+  Under the bar the time is drilled into one step at a time, from a layer to a request's services, databases, and
+  outside calls, down to a span's details; steps stand side by side with arrows, fold into rails, or show one at a
+  time on a phone. See the
+  [guide](docs/guides/where-the-time-went.md).
+- **Clicks of a browser app**: its service screen splits each action at p50 and p95 from its newest click traces.
+  A share of each action's clicks is traced, about 30 an hour, adjusting itself, or fixed by an Admin per app.
+- **Catch rules**: trace the next clicks of an action, or only your own with **Trace me**, until the rule caught
+  enough or its time is up.
+
 ### Fixed
 
 - **Explore keeps its cards apart**: on the Traces and Metrics tabs the figures, the charts, and the list no

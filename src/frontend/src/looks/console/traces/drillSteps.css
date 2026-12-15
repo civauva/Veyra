@@ -1,0 +1,448 @@
+/* Where the time went, drilled into one step at a time (ADR 0086): columns, rails, and on a phone one step. */
+
+.ds {
+  display: grid;
+  gap: 10px;
+}
+
+.ds-cols {
+  position: relative;
+  display: flex;
+  gap: 22px;
+  align-items: flex-start;
+}
+
+.ds-col {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+}
+
+.ds-col.ds-now {
+  border: 1.5px solid var(--ts-layer);
+}
+
+.ds-col.ds-detail {
+  flex-grow: 1.35;
+}
+
+.ds-arrows {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.ds-arrow line {
+  stroke: var(--ts-layer);
+  stroke-width: 2;
+}
+
+.ds-arrow path {
+  fill: var(--ts-layer);
+}
+
+.ds-back {
+  justify-self: start;
+  max-width: 100%;
+  margin: 0 0 10px;
+  padding: 4px 12px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--fg) 4%, var(--panel));
+  color: var(--fg);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ds-back:hover {
+  border-color: color-mix(in srgb, var(--fg) 35%, var(--line));
+}
+
+.ds-head {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  min-width: 0;
+  margin-bottom: 8px;
+}
+
+.ds-head > div {
+  min-width: 0;
+}
+
+.ds-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--ts-layer);
+}
+
+.ds-head > .ds-dot {
+  margin-top: 7px;
+}
+
+.ds-title {
+  margin: 0;
+  overflow: hidden;
+  font-size: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ds-sub {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.ds-pieces {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  margin: 0 0 10px;
+}
+
+.ds-pieces > i {
+  min-width: 2px;
+  border-radius: 3px;
+  background: var(--ts-layer);
+}
+
+.ds-say {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.ds-rows {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ds-row {
+  display: grid;
+  grid-template-columns: 9px minmax(0, 1fr) auto 14px;
+  column-gap: 8px;
+  align-items: center;
+  width: 100%;
+  padding: 8px 10px 7px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--fg) 3%, var(--panel));
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ds-row:hover {
+  border-color: color-mix(in srgb, var(--ts-layer) 55%, var(--line));
+}
+
+.ds-row:focus-visible,
+.ds-rail:focus-visible,
+.ds-back:focus-visible,
+.ds-chip:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
+
+.ds-row[aria-pressed="true"] {
+  border: 1.5px solid var(--ts-layer);
+  background: color-mix(in srgb, var(--ts-layer) 14%, var(--panel));
+}
+
+.ds-name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ds-time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ds-go {
+  color: var(--muted);
+  font-size: 15px;
+  text-align: center;
+}
+
+.ds-inside {
+  grid-column: 2 / 4;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ds-meter {
+  grid-column: 2 / 4;
+  height: 3px;
+  margin-top: 5px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ts-layer) 16%, transparent);
+}
+
+.ds-meter > span {
+  display: block;
+  height: 100%;
+  background: var(--ts-layer);
+}
+
+.ds-quiet,
+.ds-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+/* A step folded into a rail keeps the row picked in it, its time, and its arrow. */
+.ds-rail {
+  display: flex;
+  flex: 0 0 40px;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+  width: 40px;
+  min-height: 230px;
+  padding: 12px 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.ds-rail:hover {
+  border-color: color-mix(in srgb, var(--ts-layer) 55%, var(--line));
+}
+
+.ds-rail-time,
+.ds-rail-name {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  white-space: nowrap;
+}
+
+.ds-rail-time {
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.ds-rail-name {
+  max-height: 150px;
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+/* Where the drill ends: a span's or a piece's details. */
+.ds-figures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 10px 0;
+}
+
+.ds-figures > div {
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--fg) 5%, var(--panel));
+}
+
+.ds-figures small {
+  display: block;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ds-figures b {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ds-label {
+  margin: 10px 0 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ds-place {
+  position: relative;
+  height: 16px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--fg) 6%, var(--panel));
+}
+
+.ds-place > i {
+  position: absolute;
+  top: 3px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--ts-layer);
+}
+
+.ds-place-ends {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.ds-code {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--fg) 6%, var(--panel));
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.ds-story {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.ds-kv {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 10px 0 0;
+  font-size: 12.5px;
+}
+
+.ds-kv dt {
+  color: var(--muted);
+}
+
+.ds-kv dd {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ds-fact {
+  display: contents;
+}
+
+.ds-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: stretch;
+  margin-top: 12px;
+}
+
+.ds-actions > a {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+/* On a phone: one step, the steps passed as chips above it, a span's details as a sheet. */
+.ds-one {
+  display: grid;
+  min-width: 0;
+}
+
+.ds-trail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  margin: 0 0 10px;
+}
+
+.ds-trail-step {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  min-width: 0;
+}
+
+.ds-sep {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ds-chip {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  max-width: 160px;
+  padding: 3px 10px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--fg) 4%, var(--panel));
+  color: var(--fg);
+  font: inherit;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ds-chip > .ds-dot {
+  width: 7px;
+  height: 7px;
+}
+
+.ds-sheet {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin: 12px 0 0;
+  padding: 10px 14px 14px;
+  border: 1px solid var(--line);
+  border-top-color: color-mix(in srgb, var(--fg) 22%, var(--line));
+  border-radius: 18px 18px 12px 12px;
+  background: var(--panel);
+  box-shadow: 0 -12px 28px -18px color-mix(in srgb, var(--fg) 60%, transparent);
+}
+
+.ds-grab {
+  display: block;
+  width: 40px;
+  height: 4px;
+  margin: 0 auto 10px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--fg) 25%, var(--line));
+}
+
+.ds-close {
+  margin: 12px 0 0;
+}

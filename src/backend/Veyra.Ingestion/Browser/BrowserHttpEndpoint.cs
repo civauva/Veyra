@@ -31,6 +31,9 @@ internal static class BrowserHttpEndpoint
     /// <summary>The largest body accepted, after decompression. A browser's batches are small.</summary>
     public const int MaxBodyBytes = 256 * 1024;
 
+    /// <summary>How long a browser keeps its app's configuration before it reads it again (ADR 0086).</summary>
+    public const int ConfigRefreshSeconds = 60;
+
     // A day: browsers keep the preflight's answer this long, so they rarely ask before an export.
     private const string _preflightMaxAge = "86400";
 
@@ -40,7 +43,7 @@ internal static class BrowserHttpEndpoint
     {
         foreach (var signal in new[] { "logs", "traces", "metrics" })
         {
-            endpoints.MapMethods($"/browser/v1/{signal}", [HttpMethods.Options], PreflightAsync)
+            endpoints.MapMethods($"/browser/v1/{signal}", [HttpMethods.Options], PreflightPostAsync)
                 .AllowAnonymous()
                 .WithName($"BrowserPreflight-{signal}");
         }
@@ -59,15 +62,37 @@ internal static class BrowserHttpEndpoint
             .AllowAnonymous()
             .WithMetadata(new RequestSizeLimitAttribute(MaxBodyBytes))
             .WithName("BrowserMetrics");
+
+        // Which clicks to trace and the active catch rules (ADR 0086), read by the page about once a minute.
+        endpoints.MapMethods("/browser/v1/config", [HttpMethods.Options], PreflightGetAsync)
+            .AllowAnonymous()
+            .WithName("BrowserPreflight-config");
+
+        endpoints.MapGet("/browser/v1/config", HandleConfigAsync)
+            .AllowAnonymous()
+            .WithName("BrowserConfig");
     }
 
     /// <summary>
     /// Answers a CORS preflight. It carries no key, so it is allowed for an origin that any app lists; the request
     /// that follows is checked against its own app.
     /// </summary>
+    private static Task<IResult> PreflightPostAsync(
+        HttpContext context,
+        IBrowserAppKeys keys,
+        CancellationToken cancellationToken) =>
+        PreflightAsync(context, keys, HttpMethods.Post, cancellationToken);
+
+    private static Task<IResult> PreflightGetAsync(
+        HttpContext context,
+        IBrowserAppKeys keys,
+        CancellationToken cancellationToken) =>
+        PreflightAsync(context, keys, HttpMethods.Get, cancellationToken);
+
     private static async Task<IResult> PreflightAsync(
         HttpContext context,
         IBrowserAppKeys keys,
+        string method,
         CancellationToken cancellationToken)
     {
         if (!await AllowCorsAsync(context, keys, cancellationToken))
@@ -76,7 +101,7 @@ internal static class BrowserHttpEndpoint
         }
 
         var headers = context.Response.Headers;
-        headers.AccessControlAllowMethods = HttpMethods.Post;
+        headers.AccessControlAllowMethods = method;
         headers.AccessControlAllowHeaders = "authorization, content-type";
         headers.AccessControlMaxAge = _preflightMaxAge;
 
@@ -107,6 +132,7 @@ internal static class BrowserHttpEndpoint
         IBrowserAppKeys keys,
         BrowserGate gate,
         SpanPipeline pipeline,
+        ClickCounter clicks,
         CancellationToken cancellationToken) =>
         HandleAsync(
             context,
@@ -118,7 +144,11 @@ internal static class BrowserHttpEndpoint
                 BrowserScrubber.Count,
                 BrowserScrubber.Scrub,
                 (request, key) => pipeline.Accept(request, key),
-                OtlpResponses.Traces),
+                OtlpResponses.Traces)
+            {
+                // What the clicks say: the traces rules caught, and how often each action is clicked (ADR 0086).
+                Observe = (request, app) => clicks.Observe(app.AppId, request),
+            },
             cancellationToken);
 
     private static Task<IResult> HandleMetricsAsync(
@@ -231,12 +261,73 @@ internal static class BrowserHttpEndpoint
         }
 
         gate.Traffic.Taken(app.AppId, result.Accepted);
+        signal.Observe?.Invoke(request, app);
 
         var response = signal.Respond(result);
 
         return mediaType == OtlpHttpBodies.Json
             ? Results.Text(OtlpJson.Format(response), OtlpHttpBodies.Json)
             : Results.Bytes(response.ToByteArray(), OtlpHttpBodies.Protobuf);
+    }
+
+    /// <summary>
+    /// Answers which clicks the app's pages trace (ADR 0086): the share per action, which adjusts itself unless an Admin
+    /// fixed it, and the active catch rules, a rule of one browser by the hash of its code only. Checked as the other
+    /// endpoints are: the app's key, from one of its sites.
+    /// </summary>
+    private static async Task<IResult> HandleConfigAsync(
+        HttpContext context,
+        IBrowserAppKeys keys,
+        BrowserGate gate,
+        ClickCounter clicks,
+        CatchRuleStore rules,
+        CancellationToken cancellationToken)
+    {
+        await AllowCorsAsync(context, keys, cancellationToken);
+
+        var client = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+
+        if (gate.Throttle.IsBlocked(client))
+        {
+            context.Response.Headers.RetryAfter = "60";
+
+            return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+        }
+
+        var app = await keys.ValidateAsync(OtlpHttpBodies.BearerToken(context.Request), cancellationToken);
+
+        if (app is null)
+        {
+            gate.Throttle.RecordFailure(client);
+            context.Response.Headers.WWWAuthenticate = "Bearer";
+
+            return Results.Unauthorized();
+        }
+
+        if (!app.Allows(context.Request.Headers.Origin.ToString()))
+        {
+            return Results.StatusCode(StatusCodes.Status403Forbidden);
+        }
+
+        var rates = TraceRates.For(clicks.ClicksPerHour(app.AppId), app.TraceRatePercent);
+        var active = await rules.ActiveAsync(app.Service, app.Environment, cancellationToken);
+
+        // Every page reads it about once a minute; a short cache spares Veyra the reads of a busy app's visitors.
+        context.Response.Headers.CacheControl = "private, max-age=15";
+
+        return Results.Ok(new BrowserConfigResponse(
+            ConfigRefreshSeconds,
+            Math.Round(rates.DefaultRate, 6),
+            rates.Rates.ToDictionary(pair => pair.Key, pair => Math.Round(pair.Value, 6), StringComparer.Ordinal),
+            [
+                .. active.Select(rule => new BrowserCatchRuleResponse(
+                    rule.Id,
+                    rule.Action,
+                    rule.Route,
+                    rule.CodeHash,
+                    rule.SlowerThanMs,
+                    rule.FailedOnly)),
+            ]));
     }
 
     /// <summary>
@@ -291,5 +382,9 @@ internal static class BrowserHttpEndpoint
         Func<TRequest, int> Count,
         Action<TRequest, BrowserAppCheck> Scrub,
         Func<TRequest, IngestionKeyCheck, IngestResult> Accept,
-        Func<IngestResult, TResponse> Respond);
+        Func<IngestResult, TResponse> Respond)
+    {
+        /// <summary>Reads what the accepted request says, after it is queued; nothing for most signals.</summary>
+        public Action<TRequest, BrowserAppCheck>? Observe { get; init; }
+    }
 }

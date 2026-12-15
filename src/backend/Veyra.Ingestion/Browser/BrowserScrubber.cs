@@ -21,7 +21,8 @@ namespace Veyra.Ingestion.Browser;
 /// <item>URLs lose their query and fragment; <c>url.template</c>, the page's route, stays.</item>
 /// <item>E-mail addresses, JSON Web Tokens, <c>Bearer</c> tokens, and secret values are masked in every string.</item>
 /// <item>User agents are shortened to the browser and its major version.</item>
-/// <item>End users, client addresses, and Veyra's own internal attributes are dropped.</item>
+/// <item>End users, client addresses, and Veyra's own internal attributes are dropped, but for what a click says about
+/// itself (ADR 0086).</item>
 /// </list>
 /// The request is changed in place.
 /// </remarks>
@@ -55,6 +56,12 @@ internal static partial class BrowserScrubber
         StringComparer.Ordinal);
 
     private static readonly string[] _droppedPrefixes = ["enduser.", "user."];
+
+    // What a click says about itself (ADR 0086), the only attributes of Veyra's own a browser may send: forging them
+    // can only make a rule end sooner or an estimate wrong, within the app's limits.
+    private static readonly HashSet<string> _clickKeys = new(
+        ["veyra.action", "veyra.sample.reason", "veyra.sample.rate", "veyra.catch"],
+        StringComparer.Ordinal);
 
     /// <summary>Cleans a logs request.</summary>
     /// <param name="request">The decoded request; changed in place.</param>
@@ -249,7 +256,7 @@ internal static partial class BrowserScrubber
     private static bool IsDropped(string key) =>
         _droppedKeys.Contains(key)
         || _droppedPrefixes.Any(prefix => key.StartsWith(prefix, StringComparison.Ordinal))
-        || key.StartsWith("veyra", StringComparison.OrdinalIgnoreCase);
+        || (key.StartsWith("veyra", StringComparison.OrdinalIgnoreCase) && !_clickKeys.Contains(key));
 
     private static AnyValue? Value(string key, AnyValue? value)
     {

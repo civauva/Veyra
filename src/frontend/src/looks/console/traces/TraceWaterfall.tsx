@@ -2,6 +2,7 @@ import type { Trace } from "../../../api/types";
 import { formatCount } from "../../../logs/format";
 import { spanRow } from "../../../traces/spanRows";
 import { waterfallRows } from "../../../traces/traceMath";
+import { drawnByLayer, layerColors, layerNames, layerOrder } from "../../../traces/timeSplit";
 import { runsPage, type FoldRunsState } from "../../../traces/useFoldRuns";
 import { HelpTip } from "../../../ui/HelpTip";
 import { Waterfall, type WaterfallMoment, type WaterfallRow, type WaterfallZoom } from "../../../ui/instruments";
@@ -57,8 +58,11 @@ export function TraceWaterfall({
   const path = new Set(summary.criticalPath);
   const repeated = new Set(summary.repeats.map((repeat) => repeat.firstSpanId));
   const runCount = spans.reduce((sum, span) => sum + (span.fold ? span.fold.count - 1 : 0), 0);
+  // A trace a browser started is drawn by layer (ADR 0086), so the waterfall tells the same story as the split.
+  const byLayer = drawnByLayer(summary.split);
+  const layerOf = new Map(spans.map((span) => [span.spanId, span.layer ?? null]));
 
-  const rows: WaterfallRow[] = waterfallRows(spans, collapsed).flatMap((row): WaterfallRow[] => {
+  const drawn: WaterfallRow[] = waterfallRows(spans, collapsed).flatMap((row): WaterfallRow[] => {
     const span = row.span;
     const fold = span.fold;
 
@@ -144,6 +148,13 @@ export function TraceWaterfall({
       },
     ];
   });
+  const rows = byLayer
+    ? drawn.map((row) => {
+        const layer = row.kind === "span" ? layerOf.get(row.spanId) : null;
+
+        return layer ? { ...row, color: layerColors[layer] } : row;
+      })
+    : drawn;
 
   return (
     <section className="cn-card" aria-labelledby="tr-waterfall" data-assistant-part="waterfall">
@@ -188,6 +199,16 @@ export function TraceWaterfall({
           <i className="tr-wf-mark on tr-wf-key" aria-hidden="true" /> marks the critical path: the spans the trace
           waited on
         </span>
+        {byLayer && (
+          <span className="tr-wf-layers">
+            Coloured by layer:
+            {layerOrder.map((layer) => (
+              <span key={layer}>
+                <i style={{ background: layerColors[layer] }} aria-hidden="true" /> {layerNames[layer]}
+              </span>
+            ))}
+          </span>
+        )}
         {errorsOnly && (
           <button type="button" className="link-button" onClick={() => onErrorsOnly(false)}>
             Show all {formatCount(summary.spans)} →

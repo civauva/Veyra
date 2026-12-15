@@ -98,6 +98,19 @@ internal sealed class BrowserAppKeys(
         return cached.Value.Contains(origin.TrimEnd('/'));
     }
 
+    /// <inheritdoc />
+    public async ValueTask<BrowserAppCheck?> FindAsync(
+        string service,
+        string environment,
+        CancellationToken cancellationToken)
+    {
+        var apps = await store.ListAsync(cancellationToken);
+        var app = apps.FirstOrDefault(candidate =>
+            candidate.Service == service && candidate.Environment == environment);
+
+        return app is null ? null : ToCheck(app);
+    }
+
     /// <summary>
     /// Drops everything cached, after an app was added, changed, given a new key, or removed.
     /// </summary>
@@ -114,7 +127,8 @@ internal sealed class BrowserAppKeys(
         app.Environment,
         app.Origins,
         app.VisitorRecordsPerMinute,
-        app.AppRecordsPerMinute);
+        app.AppRecordsPerMinute,
+        app.TraceRatePercent);
 
     private sealed record Cached<T>(T Value, DateTimeOffset RecheckAt);
 }

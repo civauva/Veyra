@@ -6,8 +6,15 @@ namespace Veyra.Storage.Traces;
 /// Stands in for <see cref="SpanStore"/> when no database is configured, so the modules can start; every use fails
 /// with a message that says what to set.
 /// </summary>
-internal sealed class UnconfiguredSpanStore : ISpanWriter, ITraceSearch
+internal sealed class UnconfiguredSpanStore : ISpanWriter, ITraceSearch, IClickTraceSearch
 {
+    /// <inheritdoc />
+    public Task<IReadOnlyList<Span>> ClickTracesAsync(
+        TraceQuery query,
+        int maxTraces,
+        CancellationToken cancellationToken) =>
+        throw new InvalidOperationException(StorageHealthCheck.NotConfiguredMessage);
+
     /// <inheritdoc />
     public Task WriteAsync(IReadOnlyList<Span> spans, CancellationToken cancellationToken) =>
         throw new InvalidOperationException(StorageHealthCheck.NotConfiguredMessage);

@@ -31,6 +31,9 @@ namespace Veyra.Query.Traces.Api;
 /// <param name="Fold">
 /// Set when the row stands for ten or more runs like it under one parent (VEY-166); <see langword="null"/> otherwise.
 /// </param>
+/// <param name="Layer">
+/// The layer it is drawn in (ADR 0086): <c>browser</c>, <c>network</c>, <c>backend</c>, <c>database</c>, or <c>other</c>.
+/// </param>
 public sealed record SpanResponse(
     string SpanId,
     string? ParentSpanId,
@@ -52,4 +55,5 @@ public sealed record SpanResponse(
     int Children = 0,
     bool MissingParent = false,
     bool AttributesHidden = false,
-    FoldResponse? Fold = null);
+    FoldResponse? Fold = null,
+    string? Layer = null);

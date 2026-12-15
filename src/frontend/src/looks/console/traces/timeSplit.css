@@ -1,0 +1,258 @@
+/* Where the time went (ADR 0086): the card on a trace, in the look of its mockup. */
+
+.ts-card {
+  --ts-browser: #7c5cf0;
+  --ts-network: #2f7fe8;
+  --ts-backend: #0891b2;
+  --ts-database: #14a372;
+  --ts-other: #c98a0c;
+  --ts-ink: #fff;
+
+  position: relative;
+  overflow: hidden;
+  border-color: color-mix(in srgb, var(--accent) 28%, var(--line));
+  background:
+    radial-gradient(circle at 100% 0, color-mix(in srgb, var(--ts-browser) 10%, transparent), transparent 420px),
+    radial-gradient(circle at 0 100%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 380px),
+    var(--panel);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent) 6%, transparent),
+    0 10px 34px -18px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+:root[data-theme="dark"] .ts-card {
+  --ts-browser: #a78bfa;
+  --ts-network: #60a5fa;
+  --ts-backend: #22d3ee;
+  --ts-database: #34d399;
+  --ts-other: #f5b942;
+  --ts-ink: #0b1020;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .ts-card {
+    --ts-browser: #a78bfa;
+    --ts-network: #60a5fa;
+    --ts-backend: #22d3ee;
+    --ts-database: #34d399;
+    --ts-other: #f5b942;
+    --ts-ink: #0b1020;
+  }
+}
+
+.ts-body {
+  display: grid;
+  gap: 18px;
+}
+
+.ts-sentence {
+  margin: 0;
+  max-width: 110ch;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.ts-word {
+  color: var(--ts-layer);
+  font-weight: 700;
+}
+
+.ts-browser {
+  --ts-layer: var(--ts-browser);
+}
+
+.ts-network {
+  --ts-layer: var(--ts-network);
+}
+
+.ts-backend {
+  --ts-layer: var(--ts-backend);
+}
+
+.ts-database {
+  --ts-layer: var(--ts-database);
+}
+
+.ts-other {
+  --ts-layer: var(--ts-other);
+}
+
+.ts-bar-wrap {
+  display: grid;
+  gap: 6px;
+}
+
+.ts-bar {
+  display: flex;
+  gap: 3px;
+  height: 44px;
+}
+
+.ts-part {
+  container-type: inline-size;
+  display: grid;
+  place-items: center;
+  min-width: 6px;
+  padding: 0 4px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 9px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ts-layer) 92%, #fff), var(--ts-layer));
+  box-shadow: 0 6px 18px -10px var(--ts-layer);
+  color: var(--ts-ink);
+  font: inherit;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    transform 0.12s ease,
+    filter 0.12s ease;
+}
+
+/* A part too narrow for its figure shows it only under the pointer. */
+@container (max-width: 58px) {
+  .ts-part > span {
+    display: none;
+  }
+}
+
+.ts-part:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.ts-part:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
+
+/* The browser drawing the answer after it arrived: the time people blame on the database most often. */
+.ts-part.ts-after {
+  outline: 2px dashed color-mix(in srgb, var(--ts-layer) 85%, var(--fg));
+  outline-offset: -4px;
+  background:
+    repeating-linear-gradient(135deg, transparent 0 8px, color-mix(in srgb, #fff 14%, transparent) 8px 16px),
+    var(--ts-layer);
+}
+
+.ts-ends {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.ts-compare {
+  display: grid;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--line);
+}
+
+.ts-compare h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.ts-quiet {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.ts-rows {
+  display: grid;
+  gap: 8px;
+}
+
+.ts-row {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 10px;
+  align-items: center;
+}
+
+.ts-row-label {
+  color: var(--muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ts-row-label b {
+  color: var(--fg);
+}
+
+.ts-thin {
+  display: flex;
+  gap: 2px;
+  height: 14px;
+}
+
+.ts-thin-part {
+  min-width: 3px;
+  border-radius: 5px;
+  background: var(--ts-layer);
+}
+
+.ts-thin-part:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 1px;
+}
+
+.ts-link {
+  justify-self: start;
+  font-size: 12.5px;
+}
+
+.ts-catch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  font-size: 12.5px;
+}
+
+@media (max-width: 640px) {
+  .ts-bar {
+    height: 36px;
+  }
+
+  .ts-part {
+    font-size: 11px;
+  }
+
+  .ts-row {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ts-part {
+    transition: none;
+  }
+
+  .ts-part:hover {
+    transform: none;
+  }
+}
+
+/* A layer drilled into (ADR 0086): its part of the bar stands forward, the others step back. */
+.ts-part.ts-dimmed {
+  opacity: 0.38;
+  filter: saturate(0.7);
+}
+
+.ts-part[aria-pressed="true"] {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}

@@ -12,6 +12,23 @@ import { ago } from "./monitoringFormat";
 const defaultVisitorLimit = 600;
 const defaultAppLimit = 20_000;
 
+/** What the server answers for a share of clicks outside 0 to 100, said the same before anything is sent (ADR 0086). */
+const traceRateRefused = "The share of clicks traced must be between 0 and 100 percent.";
+
+/**
+ * How an app's share of traced clicks reads in its row (ADR 0086).
+ *
+ * @param rate - The fixed share in percent, or null when it adjusts itself.
+ * @returns The words.
+ */
+function traceRateWords(rate: number | null | undefined): string {
+  if (rate === null || rate === undefined) {
+    return "clicks traced: adjusts itself, about 30 per action an hour";
+  }
+
+  return rate === 0 ? "clicks traced: only slow and failed ones" : `clicks traced: ${rate}%, fixed`;
+}
+
 /** What Veyra removes from every browser request before storing it, whatever the app sent (ADR 0038). */
 const removed = [
   "Query strings and fragments of URLs; the page's route in url.template stays",
@@ -187,6 +204,7 @@ export function BrowserApps() {
               {count(app.visitorRecordsPerMinute)} records a minute per visitor · {count(app.appRecordsPerMinute)} for
               the app · {app.lastUsedAt ? `last sent ${ago(app.lastUsedAt, now)}` : "nothing sent with this key yet"}
             </span>
+            <span className="monitor-meta">{traceRateWords(app.traceRatePercent)}</span>
             <Traffic app={app} />
           </div>
           <div className="monitor-actions">
@@ -341,8 +359,8 @@ interface BrowserAppPanelProps {
 }
 
 /**
- * The side panel that adds or changes a browser app: what it is, the sites it sends from, and its limits, with what
- * Veyra removes before storing anything.
+ * The side panel that adds or changes a browser app: what it is, the sites it sends from, its limits, and the share of
+ * clicks it traces (ADR 0086), with what Veyra removes before storing anything.
  */
 function BrowserAppPanel({ app, onClose, onSaved }: BrowserAppPanelProps) {
   const titleId = useId();
@@ -355,6 +373,11 @@ function BrowserAppPanel({ app, onClose, onSaved }: BrowserAppPanelProps) {
   const [appLimit, setAppLimit] = useState(String(app?.appRecordsPerMinute ?? defaultAppLimit));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A share left empty adjusts itself; a fixed one, 0 included, is the Admin's (ADR 0086).
+  const [adjusting, setAdjusting] = useState(app?.traceRatePercent === null || app?.traceRatePercent === undefined);
+  const [traceRate, setTraceRate] = useState(
+    app?.traceRatePercent === null || app?.traceRatePercent === undefined ? "10" : String(app.traceRatePercent),
+  );
 
   useEffect(() => {
     first.current?.focus();
@@ -383,11 +406,22 @@ function BrowserAppPanel({ app, onClose, onSaved }: BrowserAppPanelProps) {
         .filter((origin) => origin.length > 0),
       visitorRecordsPerMinute: Number(visitorLimit),
       appRecordsPerMinute: Number(appLimit),
+      traceRatePercent: adjusting ? null : Number(traceRate),
     };
   }
 
   async function save(event: FormEvent) {
     event.preventDefault();
+
+    // Said as the server says it, without a round trip: an empty box or a share outside 0 to 100 (ADR 0086).
+    const fixed = Number(traceRate);
+
+    if (!adjusting && (traceRate.trim() === "" || !Number.isFinite(fixed) || fixed < 0 || fixed > 100)) {
+      setError(traceRateRefused);
+
+      return;
+    }
+
     setBusy(true);
     setError(null);
 
@@ -525,9 +559,72 @@ function BrowserAppPanel({ app, onClose, onSaved }: BrowserAppPanelProps) {
               </div>
             </section>
 
-            <section className="monitor-step" aria-labelledby={`${titleId}-data`}>
+            <section className="monitor-step" aria-labelledby={`${titleId}-clicks`}>
               <span className="monitor-step-number" aria-hidden="true">
                 4
+              </span>
+              <div>
+                <h3 id={`${titleId}-clicks`}>
+                  Share of clicks traced{" "}
+                  <HelpTip label="Share of clicks traced">
+                    Slow and failed clicks are always traced. Beyond them, Veyra traces a share of clicks so each
+                    action&apos;s Clicks area can say where its time goes. Adjusting itself keeps about 30 traces per
+                    action per hour, within 60 a minute for the app, so a busy action is traced rarely and a rare one
+                    often. A fixed share traces that percent of every action&apos;s clicks; 0% traces only slow and
+                    failed ones.
+                  </HelpTip>
+                </h3>
+                <p>
+                  Slow and failed clicks are always traced. A share beyond them shows where a typical click&apos;s time
+                  goes.
+                </p>
+                <fieldset className="monitor-segments">
+                  <legend className="visually-hidden">Share of clicks traced</legend>
+                  <label className={adjusting ? "on" : undefined}>
+                    <input
+                      type="radio"
+                      name={`${titleId}-rate`}
+                      checked={adjusting}
+                      onChange={() => setAdjusting(true)}
+                    />
+                    Adjusts itself (recommended)
+                  </label>
+                  <label className={adjusting ? undefined : "on"}>
+                    <input
+                      type="radio"
+                      name={`${titleId}-rate`}
+                      checked={!adjusting}
+                      onChange={() => setAdjusting(false)}
+                    />
+                    A fixed share
+                  </label>
+                </fieldset>
+                {adjusting ? (
+                  <p className="monitor-why ok">
+                    About 30 traces per action per hour, within 60 a minute for the app; an action not seen yet is
+                    traced at 10%.
+                  </p>
+                ) : (
+                  <div className="monitor-fields">
+                    <label className="monitor-field narrow">
+                      <span>Percent of clicks</span>
+                      <input
+                        type="number"
+                        step="any"
+                        inputMode="decimal"
+                        value={traceRate}
+                        onChange={(event) => setTraceRate(event.target.value)}
+                      />
+                      <small>0 to 100; 0 traces only slow and failed clicks</small>
+                    </label>
+                  </div>
+                )}
+              </div>
+            </section>
+
+            <section className="monitor-step" aria-labelledby={`${titleId}-data`}>
+              <span className="monitor-step-number" aria-hidden="true">
+                5
               </span>
               <div>
                 <h3 id={`${titleId}-data`}>Personal data, removed before storing</h3>

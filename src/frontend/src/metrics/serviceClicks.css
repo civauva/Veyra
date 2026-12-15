@@ -1,0 +1,519 @@
+/*
+ * A browser app's Clicks area (ADR 0086): each action's time from the click to the screen, split by layer at p50 and
+ * p95, and the catch list. The layers wear one colour each, deeper in light so they hold on white and lighter in dark.
+ */
+
+.sc {
+  /* The same colours as the trace's card of where the time went, so a layer reads alike on both. */
+  --sc-browser: #7c5cf0;
+  --sc-network: #2f7fe8;
+  --sc-backend: #0891b2;
+  --sc-database: #14a372;
+  --sc-other: #c98a0c;
+  --sc-glow: rgba(0, 102, 239, 0.08);
+  --sc-track: rgba(11, 21, 37, 0.05);
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap-panel, 12px);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .sc {
+    --sc-browser: #a78bfa;
+    --sc-network: #60a5fa;
+    --sc-backend: #22d3ee;
+    --sc-backend: #22d3ee;
+    --sc-database: #34d399;
+    --sc-other: #f5b942;
+    --sc-glow: rgba(5, 216, 244, 0.1);
+    --sc-track: rgba(148, 180, 220, 0.08);
+  }
+}
+
+:root[data-theme="dark"] .sc {
+  --sc-browser: #a78bfa;
+  --sc-network: #60a5fa;
+  --sc-database: #34d399;
+  --sc-other: #f5b942;
+  --sc-glow: rgba(5, 216, 244, 0.1);
+  --sc-track: rgba(148, 180, 220, 0.08);
+}
+
+/* From 1920 pixels the split and the catch list stand side by side; the split takes the larger share. */
+@media (min-width: 1920px) {
+  .sc {
+    grid-template-columns: minmax(0, 3fr) minmax(360px, 2fr);
+    align-items: start;
+  }
+
+  .sc-ended {
+    grid-column: 2;
+  }
+}
+
+.sc-card {
+  position: relative;
+  box-shadow:
+    0 0 0 1px var(--sc-glow),
+    0 10px 30px -12px var(--sc-glow),
+    0 0 40px -18px var(--accent);
+}
+
+.sc-sentence {
+  margin: 2px 0 0;
+  color: var(--fg);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.sc-lean {
+  margin: 0;
+  padding: 7px 10px;
+  border-radius: var(--radius-control, 7px);
+  background: var(--warning-bg);
+  color: var(--warning-fg);
+  font-size: 12.5px;
+}
+
+/* ---- The layers' chips ---- */
+
+.sc-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 2px 0 4px;
+  padding: 0;
+  list-style: none;
+}
+
+.sc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px 3px 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel-2, var(--panel));
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sc-chip > span {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--sc-layer);
+  box-shadow: 0 0 8px var(--sc-layer);
+}
+
+.sc-browser {
+  --sc-layer: var(--sc-browser);
+}
+
+.sc-network {
+  --sc-layer: var(--sc-network);
+}
+
+.sc-backend {
+  --sc-layer: var(--sc-backend);
+}
+
+.sc-database {
+  --sc-layer: var(--sc-database);
+}
+
+.sc-other {
+  --sc-layer: var(--sc-other);
+}
+
+/* ---- Each action with its two bars ---- */
+
+.sc-actions {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sc-action {
+  display: grid;
+  gap: 5px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+.sc-action-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.sc-action-head b {
+  color: var(--fg);
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+
+.sc-action-head code {
+  color: var(--faint);
+  font-family: var(--mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.sc-count {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-bar-row {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) 68px;
+  align-items: center;
+  gap: 10px;
+}
+
+.sc-which {
+  color: var(--faint);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.sc-time {
+  color: var(--fg);
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.sc-track {
+  min-width: 0;
+  border-radius: 999px;
+  background: var(--sc-track);
+}
+
+.sc-bar {
+  display: flex;
+  gap: 2px;
+  min-width: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+}
+
+.sc-p50 .sc-bar {
+  height: 16px;
+}
+
+.sc-p95 .sc-bar {
+  height: 7px;
+  opacity: 0.85;
+}
+
+.sc-p95 .sc-time {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.sc-seg {
+  flex-basis: 0;
+  min-width: 3px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--sc-layer) 80%, #fff), var(--sc-layer));
+  transition:
+    filter 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.sc-seg:hover,
+.sc-seg:focus-visible {
+  filter: brightness(1.15);
+  box-shadow: 0 0 12px var(--sc-layer);
+}
+
+.sc-seg:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.sc-readout {
+  min-height: 1.4em;
+  margin: 0 0 0 40px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-few {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 8px 10px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-tile, 8px);
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.sc-few .button {
+  margin-left: auto;
+}
+
+/* ---- The catch list ---- */
+
+.sc-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sc-rules {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sc-rule {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-tile, 8px);
+  background: var(--panel-2, var(--panel));
+}
+
+.sc-rule.on {
+  border-left: 3px solid var(--accent);
+}
+
+.sc-rule-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.sc-rule-main b {
+  color: var(--fg);
+  font-size: 13px;
+}
+
+.sc-rule-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.sc-rule-chip {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.sc-rule-meta {
+  flex-basis: 100%;
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.sc-rule-caught {
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+  color: var(--fg);
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-rule-meter {
+  width: 72px;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--sc-track);
+}
+
+.sc-rule-meter > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+
+/* ---- The link of one browser, shown once ---- */
+
+.sc-link {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-tile, 8px);
+  background: var(--selected);
+}
+
+.sc-link p {
+  margin: 0;
+  color: var(--fg);
+  font-size: 13px;
+}
+
+.sc-link small {
+  color: var(--faint);
+}
+
+.sc-link-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.sc-link-row code {
+  flex: 1 1 240px;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: var(--radius-control, 7px);
+  background: var(--input);
+  font-family: var(--mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+/* ---- The form that makes a rule ---- */
+
+.sc-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-tile, 8px);
+  background: var(--panel-2, var(--panel));
+}
+
+.sc-field {
+  display: flex;
+  flex: 1 1 130px;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sc-field.wide {
+  flex: 2 1 220px;
+}
+
+.sc-field input,
+.sc-field select {
+  width: 100%;
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control, 7px);
+  background: var(--input);
+  color: var(--fg);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.sc-field small {
+  color: var(--faint);
+  font-weight: 500;
+}
+
+.sc-whose {
+  display: flex;
+  flex: 2 1 240px;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.sc-whose legend {
+  margin-bottom: 4px;
+  padding: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sc-whose label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control, 7px);
+  color: var(--muted);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.sc-whose label.on {
+  border-color: var(--accent);
+  background: var(--selected);
+  color: var(--fg);
+}
+
+.sc-check {
+  display: inline-flex;
+  flex-basis: 100%;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.sc-form-foot {
+  display: flex;
+  flex-basis: 100%;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* ---- A phone: the times under the bar, the rule's count under its words ---- */
+
+@media (max-width: 600px) {
+  .sc-bar-row {
+    grid-template-columns: 26px minmax(0, 1fr) 56px;
+    gap: 6px;
+  }
+
+  .sc-readout {
+    margin-left: 32px;
+  }
+
+  .sc-rule {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .sc-rule > .button {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}

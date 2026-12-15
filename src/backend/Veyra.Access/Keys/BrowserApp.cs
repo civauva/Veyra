@@ -14,6 +14,9 @@ namespace Veyra.Access.Keys;
 /// <param name="CreatedAt">When the app was added.</param>
 /// <param name="KeyReplacedAt">When its key was last replaced, or <see langword="null"/> if never.</param>
 /// <param name="LastUsedAt">When a browser last sent with the key, or <see langword="null"/> if never.</param>
+/// <param name="TraceRatePercent">
+/// The share of clicks it traces, fixed by an Admin; <see langword="null"/> when Veyra adjusts it per action (ADR 0086).
+/// </param>
 internal sealed record BrowserApp(
     Guid Id,
     string Name,
@@ -25,4 +28,5 @@ internal sealed record BrowserApp(
     string DisplayPrefix,
     DateTimeOffset CreatedAt,
     DateTimeOffset? KeyReplacedAt,
-    DateTimeOffset? LastUsedAt);
+    DateTimeOffset? LastUsedAt,
+    double? TraceRatePercent = null);

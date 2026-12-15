@@ -90,6 +90,7 @@ supersedes the old one and update both status lines.
 | [0083](0083-silent-servers-and-the-error-watch.md) | Silent servers and the error watch: alert when a block stops reporting; catch errors 825 and 833 | Accepted |
 | [0084](0084-mcp-server-for-ai-agents.md) | An MCP server for AI agents: read-only tools through the public API, agent keys, masking, audit | Accepted |
 | [0085](0085-watch-a-sql-server-now.md) | Watch a SQL Server now: the live read every 5 seconds for 10 minutes, by a click | Accepted |
+| [0086](0086-where-the-time-went.md) | Where the time went: a click as a span, the split by layer, a catch list, and a rate per action | Accepted |
 
 ## Template
 

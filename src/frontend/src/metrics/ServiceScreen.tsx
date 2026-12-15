@@ -37,7 +37,9 @@ import type { HeroAction, HeroFact } from "../things/ThingHero";
 import { termText } from "../logs/queryText";
 import { routesPick } from "./routeAddress";
 import { RoutesInstruments, ShortRoutes } from "./RoutesArea";
-import { serviceAreas, ServiceHead, useServiceThing } from "./ServiceHead";
+import { serviceAreasOf, ServiceHead, useServiceThing } from "./ServiceHead";
+import { ServiceClicks } from "./ServiceClicks";
+import { serviceClicksAssistant } from "./ServiceClicks.assistant";
 import "./routes.css";
 import { useAssistantPage } from "../assistant";
 import { serviceAssistant } from "./ServiceScreen.assistant";
@@ -53,6 +55,8 @@ import { serviceAssistant } from "./ServiceScreen.assistant";
  * - **Routes**: the busiest routes, each opening its own page; Advanced adds every request's time as a heat map and
  *   every route in a table the server sorts (sketch a1), what each request called from its traces (VEY-99), and its
  *   N+1 findings (ADR 0039).
+ * - **Clicks**, a browser app's only: each action's time from the click to the screen, split by layer at p50 and p95,
+ *   and the catch list that traces the next clicks (ADR 0086).
  * - **Runtime**, Advanced: CPU, memory, and the runtime, where the SDK sends them.
  * - **Dependencies**, Advanced: who calls it, what it calls, and what breaks if it fails (VEY-125).
  * - **Logs**, Advanced: its logs in the range.
@@ -62,7 +66,8 @@ export function ServiceScreen() {
   const { trailParents } = useShell();
   // Inside an incident (ADR 0058), the incident names the service's environment.
   const { service = "", area: asked, environment: given } = usePageParams();
-  const area = openArea(serviceAreas, asked);
+  // Clicks opens from its address before the vitals say the service is a browser app (ADR 0086).
+  const area = openArea(serviceAreasOf(true), asked);
   const [params, setParams] = useSearchParams();
   const range = rangeOf(params);
   const environment = given ?? params.get("environment");
@@ -83,17 +88,20 @@ export function ServiceScreen() {
   const calls = useRouteCalls(service, environment, traced);
   // What the reads every five minutes kept, since when and whether it is gone (ADR 0039).
   const findings = useNPlusOneFindings(service, environment, traced);
-  // How a browser app's pages feel to its visitors (ADR 0042), read only on Now, where they show. In Simple they take
-  // the place of the request figures, so Simple keeps to four figures (VEY-242).
-  const vitals = useWebVitals(service, environment, range, area.id !== "now");
+  // How a browser app's pages feel to its visitors (ADR 0042). In Simple they take the place of the request figures on
+  // Now, so Simple keeps to four figures (VEY-242); on every area they say whether the strip offers Clicks (ADR 0086).
+  const vitals = useWebVitals(service, environment, range);
   const browserApp = isBrowserApp(vitals);
   const thing = useServiceThing(service, environment);
   const { alerts, base } = thing;
   const explained = useMemo(() => (data ? { service, metrics: data, alerts } : null), [service, data, alerts]);
+  const clicksExplained = useMemo(() => ({ service }), [service]);
 
   // The Assistant explains Now (ADR 0070); the other areas get their entries later. A service that sends no request
   // metrics has none of the figures the entry reads, so the panel says it is not explained rather than wait.
   useAssistantPage(area.id === "now" && !notFound ? serviceAssistant : null, explained, thing.id);
+  // The Clicks area has its own entry (ADR 0086).
+  useAssistantPage(area.id === "clicks" ? serviceClicksAssistant : null, clicksExplained, thing.id);
 
   return (
     <PageRoot ref={page} className="metrics" data-view={mode} data-panels={panels}>
@@ -122,7 +130,8 @@ export function ServiceScreen() {
               service={service}
               thing={thing}
               open={area.id}
-              marked={area.id === "now"}
+              marked={area.id === "now" || area.id === "clicks"}
+              browserApp={browserApp}
               facts={data ? serviceFacts(data) : []}
               actions={serviceActions(service, params)}
             />
@@ -171,6 +180,8 @@ export function ServiceScreen() {
         {area.id === "routes" && !data && notFound && (
           <TracedRoutes service={service} calls={calls} findings={findings} advanced={!simple} />
         )}
+        {/* A browser app's clicks: where each action's time goes, and the catch list (ADR 0086). */}
+        {area.id === "clicks" && <ServiceClicks service={service} environment={environment} range={range} />}
         {area.id === "dependencies" && (
           <DependenciesPanel id={`service:${environment ?? ""}:${service}`} name={service} environment={environment} />
         )}

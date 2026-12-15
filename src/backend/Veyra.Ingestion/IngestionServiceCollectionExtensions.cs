@@ -13,6 +13,7 @@ using Veyra.Core.LogRules;
 using Veyra.Core.Schema;
 using Veyra.Core.Settings;
 using Veyra.Core.Telemetry;
+using Veyra.Core.Traces.Catching;
 using Veyra.Ingestion.Browser;
 using Veyra.Ingestion.Flow;
 using Veyra.Ingestion.Keeping;
@@ -80,6 +81,14 @@ public static class IngestionServiceCollectionExtensions
             provider.GetRequiredService<TimeProvider>()));
         services.AddSingleton<ILogDropRules>(provider => provider.GetRequiredService<LogDropRuleStore>());
         services.AddHostedService<LogDropRuleLoader>();
+
+        // Catch rules and the rate per action of browser apps (ADR 0086).
+        services.AddSingleton<ClickCounter>();
+        services.AddSingleton(provider => new CatchRuleStore(
+            DataSourceOrNull(provider),
+            provider.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<ICatchRules>(provider => provider.GetRequiredService<CatchRuleStore>());
+        services.AddHostedService<CatchCountWriter>();
         services.AddSingleton<LogPipeline>();
         services.AddHostedService<LogWriterService>();
         services.AddHostedService<AuditWriterService>();

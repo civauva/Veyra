@@ -36,6 +36,15 @@ public class TraceViewTests
     }
 
     [Fact]
+    public void Build_Summary_SaysWhereTheTimeWent()
+    {
+        var view = TraceView.Build("t", _trace, errorsOnly: false);
+
+        Assert.NotNull(view.Summary.Split);
+        Assert.Equal((100.0, "server"), (view.Summary.Split.TotalMs, view.Summary.Split.StartsAt));
+    }
+
+    [Fact]
     public void Build_CriticalPath_FollowsTheChildrenThatDecidedTheDuration()
     {
         var view = TraceView.Build("t", _trace, errorsOnly: false);

@@ -45,17 +45,20 @@ public sealed class TracesController : ControllerBase
     private readonly QueryOptions _options;
     private readonly TimeProvider _clock;
     private readonly ICallerAccess _access;
+    private readonly IClickTraceSearch _clicks;
 
     /// <summary>Creates the controller.</summary>
     /// <param name="search">Reads traces from storage.</param>
     /// <param name="options">The page size limit.</param>
     /// <param name="clock">The clock for the default window.</param>
     /// <param name="access">The person's access, whose environments every answer keeps to (ADR 0047).</param>
+    /// <param name="clicks">Reads a browser app's newest click traces (ADR 0086).</param>
     public TracesController(
         ITraceSearch search,
         IOptionsMonitor<QueryOptions> options,
         TimeProvider clock,
-        ICallerAccess access)
+        ICallerAccess access,
+        IClickTraceSearch clicks)
     {
         ArgumentNullException.ThrowIfNull(options);
 
@@ -63,6 +66,7 @@ public sealed class TracesController : ControllerBase
         _options = options.CurrentValue;
         _clock = clock;
         _access = access;
+        _clicks = clicks;
     }
 
     /// <summary>Lists traces by their root spans, in any column's order (VEY-165, ADR 0057).</summary>
@@ -359,6 +363,54 @@ public sealed class TracesController : ControllerBase
         var calls = await _search.RouteCallsAsync(query!, RouteCallsView.MaxRequests, cancellationToken);
 
         return Ok(RouteCallsView.Build(TraceMasks.Hide(calls, _access.Current)));
+    }
+
+    /// <summary>
+    /// A browser app's actions in the window (ADR 0086), each with where its time went at p50 and p95, from the app's
+    /// newest 200 click traces.
+    /// </summary>
+    /// <param name="filters">The window, exactly one service (the browser app's), and optionally its environment.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The actions, or 400 without exactly one service or with a query.</returns>
+    [HttpGet("actions")]
+    [ProducesResponseType<ActionsResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> ActionsAsync([FromQuery] TraceFilters filters, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(filters);
+
+        if (filters.Service is not { Length: 1 })
+        {
+            return Problem(title: "Name exactly one service.", statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        if (!string.IsNullOrWhiteSpace(filters.Q))
+        {
+            return Problem(
+                title: "The actions take no query: name the service and the environment.",
+                statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        if (TryBuildQuery(filters, out var query) is { } error)
+        {
+            return error;
+        }
+
+        if (query is null)
+        {
+            return Ok(ActionsView.Build([], ActionsView.MaxTraces));
+        }
+
+        var scope = _access.Current.Scope;
+        var spans = await _clicks.ClickTracesAsync(query, ActionsView.MaxTraces, cancellationToken);
+
+        // The server's spans of a click count only for a person who sees that service (ADR 0047).
+        if (scope.IsLimited)
+        {
+            spans = [.. spans.Where(span => Sees(scope, span))];
+        }
+
+        return Ok(ActionsView.Build(spans, ActionsView.MaxTraces));
     }
 
     /// <summary>Opens a trace with the spans that have arrived and the figures of all of them.</summary>

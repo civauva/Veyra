@@ -111,6 +111,7 @@ describe("BrowserApps", () => {
       origins: ["https://fleet.example.com", "https://staging.example.com"],
       visitorRecordsPerMinute: 100,
       appRecordsPerMinute: 20_000,
+      traceRatePercent: null,
     });
     const key = await screen.findByRole("region", { name: "The key of Fleet" });
     expect(within(key).getByLabelText("Send key and setup")).toHaveTextContent(`Key: ${secret}`);
@@ -170,6 +171,73 @@ describe("BrowserApps", () => {
     await user.click(within(panel).getByRole("button", { name: "Save" }));
 
     expect(api.updateBrowserApp).toHaveBeenCalledWith("b1", expect.objectContaining({ service: "shop-web" }));
+  });
+
+  it("BrowserApps_Row_SaysTheShareOfClicksTraced", async () => {
+    vi.mocked(api.browserApps).mockResolvedValue([
+      shop,
+      { ...shop, id: "b2", name: "Admin web app", traceRatePercent: 2.5 },
+      { ...shop, id: "b3", name: "Quiet web app", traceRatePercent: 0 },
+    ]);
+    show();
+
+    expect(await screen.findByRole("article", { name: "Shop web app" })).toHaveTextContent(
+      "clicks traced: adjusts itself, about 30 per action an hour",
+    );
+    expect(screen.getByRole("article", { name: "Admin web app" })).toHaveTextContent("clicks traced: 2.5%, fixed");
+    expect(screen.getByRole("article", { name: "Quiet web app" })).toHaveTextContent(
+      "clicks traced: only slow and failed ones",
+    );
+  });
+
+  it("BrowserApps_FixedShare_SendsItsPercentWithDecimals", async () => {
+    const user = userEvent.setup();
+    show();
+
+    const card = await screen.findByRole("article", { name: "Shop web app" });
+    await user.click(within(card).getByRole("button", { name: "Edit" }));
+    const panel = screen.getByRole("dialog", { name: "Change Shop web app" });
+    expect(within(panel).getByRole("radio", { name: "Adjusts itself (recommended)" })).toBeChecked();
+    expect(within(panel).getByText(/About 30 traces per action per hour/)).toBeInTheDocument();
+    await user.click(within(panel).getByRole("radio", { name: "A fixed share" }));
+    await user.clear(within(panel).getByLabelText(/^Percent of clicks/));
+    await user.type(within(panel).getByLabelText(/^Percent of clicks/), "2.5");
+    await user.click(within(panel).getByRole("button", { name: "Save" }));
+
+    expect(api.updateBrowserApp).toHaveBeenCalledWith("b1", expect.objectContaining({ traceRatePercent: 2.5 }));
+  });
+
+  it("BrowserApps_FixedShareOfZero_KeepsItFilledInAndSendsIt", async () => {
+    vi.mocked(api.browserApps).mockResolvedValue([{ ...shop, traceRatePercent: 0 }]);
+    const user = userEvent.setup();
+    show();
+
+    const card = await screen.findByRole("article", { name: "Shop web app" });
+    await user.click(within(card).getByRole("button", { name: "Edit" }));
+    const panel = screen.getByRole("dialog", { name: "Change Shop web app" });
+    expect(within(panel).getByRole("radio", { name: "A fixed share" })).toBeChecked();
+    expect(within(panel).getByLabelText(/^Percent of clicks/)).toHaveValue(0);
+    await user.click(within(panel).getByRole("button", { name: "Save" }));
+
+    expect(api.updateBrowserApp).toHaveBeenCalledWith("b1", expect.objectContaining({ traceRatePercent: 0 }));
+  });
+
+  it("BrowserApps_ShareOver100_SaysWhyAndSendsNothing", async () => {
+    const user = userEvent.setup();
+    show();
+
+    const card = await screen.findByRole("article", { name: "Shop web app" });
+    await user.click(within(card).getByRole("button", { name: "Edit" }));
+    const panel = screen.getByRole("dialog", { name: "Change Shop web app" });
+    await user.click(within(panel).getByRole("radio", { name: "A fixed share" }));
+    await user.clear(within(panel).getByLabelText(/^Percent of clicks/));
+    await user.type(within(panel).getByLabelText(/^Percent of clicks/), "150");
+    await user.click(within(panel).getByRole("button", { name: "Save" }));
+
+    expect(await within(panel).findByRole("alert")).toHaveTextContent(
+      "The share of clicks traced must be between 0 and 100 percent.",
+    );
+    expect(api.updateBrowserApp).not.toHaveBeenCalled();
   });
 
   it("lists them without Add, Edit, or Remove for a person who may only read Settings (ADR 0047)", async () => {

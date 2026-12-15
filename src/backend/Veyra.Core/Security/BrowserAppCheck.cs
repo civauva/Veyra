@@ -10,13 +10,17 @@ namespace Veyra.Core.Security;
 /// <param name="Origins">The sites the app's requests may come from, as lower-case origins.</param>
 /// <param name="VisitorRecordsPerMinute">Records a minute that one client address may send for the app.</param>
 /// <param name="AppRecordsPerMinute">Records a minute that the whole app may send.</param>
+/// <param name="TraceRatePercent">
+/// The share of clicks the app traces, fixed by an Admin; <see langword="null"/> when Veyra adjusts it (ADR 0086).
+/// </param>
 public sealed record BrowserAppCheck(
     Guid AppId,
     string Service,
     string Environment,
     IReadOnlyList<string> Origins,
     int VisitorRecordsPerMinute,
-    int AppRecordsPerMinute)
+    int AppRecordsPerMinute,
+    double? TraceRatePercent = null)
 {
     /// <summary>Whether the app's requests may come from the origin, ignoring case.</summary>
     /// <param name="origin">The request's <c>Origin</c> header.</param>

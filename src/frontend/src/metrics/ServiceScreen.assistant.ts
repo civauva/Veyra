@@ -130,7 +130,8 @@ export const serviceAssistant: ReadingEntry<ServicePage> = {
       title: "Its areas",
       says:
         "Each area of the service, lit by its own alerts. Open one to see its details. Simple offers Now, Routes, and " +
-        "Checks; the runtime, dependencies, and logs are in Advanced.",
+        "Checks, and a browser app adds Clicks, where its clicks spend their time; the runtime, dependencies, and logs " +
+        "are in Advanced.",
     },
     {
       id: "figures",

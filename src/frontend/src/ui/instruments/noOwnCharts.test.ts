@@ -62,6 +62,8 @@ const notCharts: Record<string, string> = {
   "ui/ZoomCanvas.tsx": "the zoom canvas the maps are drawn on (ADR 0048)",
   // One event drawn as what took part in it, not values.
   "looks/console/explore/DeadlockGraph.tsx": "a deadlock's sessions and the tables they held and waited for (ADR 0062)",
+  // Connections, not values.
+  "looks/console/traces/DrillSteps.tsx": "the arrows from a picked row to the step it opened (ADR 0086)",
   // Single figures drawn as a ring, which say one value in words beside them.
   "metrics/Ring.tsx": "one share as a ring, with its value in words",
   "users/Posture.tsx": "the security posture's one score as a ring",
@@ -84,6 +86,10 @@ const meters: Record<string, string> = {
     "a run's records processed, and each step's time against the longest, in its row",
   "metrics/ContainerPanel.tsx": "a container's memory against its limit, in its row",
   "metrics/RoutesArea.tsx": "a route's share of the time, in its row of the table",
+  "looks/console/traces/DrillSteps.tsx":
+    "a row's time against the largest of its step, in its row beside its time, and a span's place on the click",
+  "metrics/ServiceClicks.tsx":
+    "an action's click time against the slowest, in its row beside its time, and how much a catch rule caught of its most",
   "resources/ResourceScreen.tsx": "a share, such as a disk's fill, beside its percentage in a row",
   "traces/TraceTable.tsx": "a trace's duration against the slowest, in its row, which is the link",
   "twofactor/CodeField.tsx": "how long the code has left",

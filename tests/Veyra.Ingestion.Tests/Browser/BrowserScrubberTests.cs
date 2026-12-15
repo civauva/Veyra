@@ -94,6 +94,8 @@ public class BrowserScrubberTests
     [InlineData("network.peer.address")]
     [InlineData("veyra_record")]
     [InlineData("veyra.probe")]
+    [InlineData("veyra.actions")]
+    [InlineData("veyra.sample.rates")]
     public void Scrub_PersonalOrInternalAttributes_AreDropped(string key)
     {
         var record = OtlpRequests.Record("failed");
@@ -104,6 +106,22 @@ public class BrowserScrubberTests
         BrowserScrubber.Scrub(request, _app);
 
         Assert.Equal(["session.id"], record.Attributes.Select(attribute => attribute.Key));
+    }
+
+    [Theory]
+    [InlineData("veyra.action")]
+    [InlineData("veyra.sample.reason")]
+    [InlineData("veyra.sample.rate")]
+    [InlineData("veyra.catch")]
+    public void Scrub_ClickAttributesOfADR0086_AreKept(string key)
+    {
+        var record = OtlpRequests.Record("click");
+        record.Attributes.Add(OtlpRequests.Attribute(key, "value"));
+        var request = OtlpRequests.Single("x", null, record);
+
+        BrowserScrubber.Scrub(request, _app);
+
+        Assert.Equal([key], record.Attributes.Select(attribute => attribute.Key));
     }
 
     [Theory]

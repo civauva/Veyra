@@ -331,3 +331,91 @@ export const searchErrorLog: LogEntry = {
   },
   resourceAttributes: {},
 };
+
+/** A span of the order request, `at` and `ms` in milliseconds from its start. */
+export function orderSpan(
+  spanId: string,
+  parentSpanId: string | null,
+  name: string,
+  at: number,
+  ms: number,
+  more: Partial<TraceSpan> = {},
+): TraceSpan {
+  return {
+    spanId,
+    parentSpanId,
+    name,
+    kind: "Internal",
+    start: new Date(Date.UTC(2026, 11, 15, 10) + at).toISOString(),
+    durationMs: ms,
+    service: "shop-api",
+    host: "web-01",
+    attributes: {},
+    depth: 0,
+    layer: "backend",
+    ...more,
+  } as TraceSpan;
+}
+
+/** POST /api/orders: its own code, two statements, a call into inventory-api, and a payment Veyra cannot see into. */
+export const orderSpans: TraceSpan[] = [
+  orderSpan("a", null, "POST /api/orders", 0, 700, { kind: "Server" }),
+  orderSpan("b", "a", "OrdersController.Create", 60, 640),
+  orderSpan("c", "b", "OrdersService.Save", 100, 470),
+  orderSpan("d", "c", "SELECT orders", 150, 60, {
+    kind: "Client",
+    layer: "database",
+    attributes: { "db.namespace": "orders-db", "server.address": "sql-prod-01" },
+  }),
+  orderSpan("e", "c", "INSERT order_lines", 210, 70, {
+    kind: "Client",
+    layer: "database",
+    attributes: {
+      "db.namespace": "orders-db",
+      "server.address": "sql-prod-01",
+      "db.query.text": "INSERT INTO order_lines (order_id, sku, qty) VALUES (@id, @sku, @qty)",
+      "db.query.summary": "INSERT order_lines",
+    },
+  }),
+  orderSpan("f", "c", "POST /reserve", 280, 290, { kind: "Client", layer: "network" }),
+  orderSpan("g", "f", "ReserveStock", 290, 280, { kind: "Server", service: "inventory-api", depth: 4, children: 1 }),
+  orderSpan("h", "g", "UPDATE stock", 400, 60, {
+    kind: "Client",
+    service: "inventory-api",
+    layer: "database",
+    attributes: { "db.namespace": "stock-db", "server.address": "sql-prod-02" },
+  }),
+  orderSpan("i", "b", "POST /charge", 570, 130, {
+    kind: "Client",
+    layer: "other",
+    attributes: { "peer.service": "payments-api" },
+  }),
+];
+
+/** The order request under a click on Save order, with the split the server drew for it. */
+export const orderClick: Trace = {
+  traceId: "click",
+  spans: [
+    orderSpan("z", null, "Save order", -500, 1840, { layer: "browser", service: "shop-web" }),
+    ...orderSpans.map((span) => (span.spanId === "a" ? { ...span, parentSpanId: "z" } : span)),
+  ],
+  summary: {
+    start: new Date(Date.UTC(2026, 11, 15, 10) - 500).toISOString(),
+    durationMs: 1840,
+    split: {
+      totalMs: 1840,
+      browserMs: 930,
+      browserBeforeMs: 120,
+      browserAfterMs: 810,
+      networkMs: 210,
+      network: { dnsMs: 20, connectMs: 90, tlsMs: 50 },
+      backendMs: 380,
+      databaseMs: 190,
+      otherMs: 130,
+      startsAt: "click",
+      action: "Save order",
+      statements: 3,
+      otherTargets: ["payments-api"],
+    },
+  },
+} as unknown as Trace;

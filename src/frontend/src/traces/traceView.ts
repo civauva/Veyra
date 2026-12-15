@@ -6,6 +6,7 @@ import { exploreWith } from "../explore/exploreAddress";
 import { termText } from "../logs/queryText";
 import { routePagePath } from "../metrics/routeAddress";
 import { carryTime } from "../time/carryTime";
+import { readDrill, writeDrill } from "./drillSteps";
 import { isHidden } from "../ui/hidden";
 import type { WaterfallZoom } from "../ui/instruments";
 
@@ -58,6 +59,10 @@ export interface TraceView {
   span: string | null;
   /** Shows a span beside the waterfall, or none for null, and keeps it in the address. */
   setSpan: (spanId: string | null) => void;
+  /** The keys picked in where the time went (ADR 0086), the click's layer first; none while it shows the click. */
+  drill: string[];
+  /** Picks a path in where the time went; each pick is a step of the history, so Back walks it back. */
+  setDrill: (path: string[]) => void;
   /** The waterfall's zoom, or null for the whole trace. */
   zoom: WaterfallZoom | null;
   /** Zooms the waterfall, and keeps the window in the address. */
@@ -66,10 +71,11 @@ export interface TraceView {
 
 /**
  * A trace's view in the address (ADR 0058, "The address holds the view"): the span opened beside the waterfall, as
- * `span`, and the waterfall's zoom, as `zoom`. A reload and a shared link show the same view. Each change replaces
- * the address rather than adding to the history, so Back leaves the trace in one step.
+ * `span`, the waterfall's zoom, as `zoom`, and the path drilled into where the time went, as `drill`. A reload and a
+ * shared link show the same view. A span or a zoom replaces the address, so Back leaves the trace in one step; each
+ * step of the drill adds one, so Back walks the drill back the way the person came.
  *
- * @returns The span, the zoom, and the ways to change them.
+ * @returns The span, the zoom, the drill, and the ways to change them.
  */
 export function useTraceView(): TraceView {
   const [params, setParams] = useSearchParams();
@@ -98,6 +104,23 @@ export function useTraceView(): TraceView {
     setSpan: useCallback((spanId: string | null) => set("span", spanId ?? ""), [set]),
     zoom: readZoom(params.get("zoom")),
     setZoom: useCallback((zoom: WaterfallZoom | null) => set("zoom", zoom ? writeZoom(zoom) : null), [set]),
+    drill: readDrill(params.get("drill")),
+    setDrill: useCallback(
+      (path: string[]) =>
+        setParams((current) => {
+          const next = new URLSearchParams(current);
+          const value = writeDrill(path);
+
+          if (value === null) {
+            next.delete("drill");
+          } else {
+            next.set("drill", value);
+          }
+
+          return next;
+        }),
+      [setParams],
+    ),
   };
 }
 

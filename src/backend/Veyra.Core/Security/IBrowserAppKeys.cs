@@ -26,4 +26,13 @@ public interface IBrowserAppKeys
     /// <param name="cancellationToken">Cancels the check when the request is aborted.</param>
     /// <returns><see langword="true"/> when an app lists the origin, ignoring case.</returns>
     ValueTask<bool> AllowsOriginAsync(string origin, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Finds the browser app Veyra writes as a service and environment (ADR 0086), for the catch rules made on its page.
+    /// </summary>
+    /// <param name="service">The app's service.</param>
+    /// <param name="environment">The app's environment.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The app, or <see langword="null"/> when the service is no browser app.</returns>
+    ValueTask<BrowserAppCheck?> FindAsync(string service, string environment, CancellationToken cancellationToken);
 }

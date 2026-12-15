@@ -65,6 +65,11 @@ internal static class BrowserAppRules
             throw new AccessValidationException("The limit per visitor cannot be higher than the limit for the app.");
         }
 
+        if (input.TraceRatePercent is < 0 or > 100 || (input.TraceRatePercent is { } rate && double.IsNaN(rate)))
+        {
+            throw new AccessValidationException("The share of clicks traced must be between 0 and 100 percent.");
+        }
+
         return input with { Name = name, Service = service, Environment = environment, Origins = origins };
     }
 

@@ -27,6 +27,7 @@ import { useAssistantPage } from "../../../assistant";
 import { traceAssistant } from "./ConsoleTrace.assistant";
 import { NPlusOneCards } from "./NPlusOneCards";
 import { TraceStoryCard } from "./TraceStoryCard";
+import { TimeSplitCard } from "./TimeSplitCard";
 import { SpanAttributes } from "./SpanAttributes";
 import { TraceWaterfall } from "./TraceWaterfall";
 import { BusyBox } from "../../../ui/BusyBox";
@@ -297,6 +298,15 @@ function TraceView({ trace, root, at, error, errorsOnly, onErrorsOnly }: TraceVi
           service did not sample it.
         </p>
       )}
+
+      {/* Where the time went (ADR 0086): from the click to the screen, by layer. */}
+      <TimeSplitCard
+        trace={trace}
+        root={root}
+        path={view.drill}
+        onPath={view.setDrill}
+        onSpan={(spanId) => void show(spanId)}
+      />
 
       {failed && (
         <TraceStoryCard

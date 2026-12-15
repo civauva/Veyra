@@ -41,7 +41,8 @@ internal sealed partial class BrowserAppService(
             DisplayPrefix: IngestionKeyFormat.DisplayPrefix(secret),
             CreatedAt: clock.GetUtcNow(),
             KeyReplacedAt: null,
-            LastUsedAt: null);
+            LastUsedAt: null,
+            TraceRatePercent: normalized.TraceRatePercent);
 
         if (!await store.InsertAsync(app, IngestionKeyFormat.Hash(secret), createdBy, cancellationToken))
         {

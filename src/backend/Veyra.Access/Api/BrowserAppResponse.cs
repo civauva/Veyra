@@ -15,6 +15,7 @@ namespace Veyra.Access.Api;
 /// <param name="KeyReplacedAt">When its key was last replaced.</param>
 /// <param name="LastUsedAt">When a browser last sent with its key.</param>
 /// <param name="LastHour">Its records taken and refused over the last hour, counted since Veyra started.</param>
+/// <param name="TraceRatePercent">The share of clicks it traces, or null when Veyra adjusts it (ADR 0086).</param>
 public sealed record BrowserAppResponse(
     Guid Id,
     string Name,
@@ -27,4 +28,5 @@ public sealed record BrowserAppResponse(
     DateTimeOffset CreatedAt,
     DateTimeOffset? KeyReplacedAt,
     DateTimeOffset? LastUsedAt,
-    BrowserTrafficCounts LastHour);
+    BrowserTrafficCounts LastHour,
+    double? TraceRatePercent);

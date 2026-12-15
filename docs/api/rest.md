@@ -1,3 +1,7 @@
+| `GET /api/v1/traces/actions` | Viewer | One browser app's actions from its newest 200 click traces, split at p50 and p95 (ADR 0086) |
+| `GET /api/v1/traces/catch-rules` | Viewer | A browser app's catch rules, active and ended in the last day (ADR 0086) |
+| `POST /api/v1/traces/catch-rules` | Editor | Makes a catch rule; one of a single browser comes with its link, once |
+| `POST /api/v1/traces/catch-rules/{id}/stop` | Editor | Stops a catch rule at once |
 # REST API
 
 The API the Veyra UI uses, and that scripts can use too. All paths start with `/api/v1`. JSON uses camelCase,
@@ -1067,6 +1071,25 @@ offset, or limit; `404` when the trace or the span is not stored.
 ```json
 { "total": 4312, "runs": [{ "spanId": "b7ad6b7169203331", "name": "SELECT Deployment", "durationMs": 41.2, "…": "…" }] }
 ```
+
+## Where the time went: `GET /api/v1/traces/actions` and catch rules
+
+A trace's `summary.split` says where its time went (ADR 0086): `totalMs`, `browserMs` with `browserBeforeMs` and
+`browserAfterMs`, `networkMs` with `network` (`dnsMs`, `connectMs`, `tlsMs`) when the browser measured it,
+`backendMs`, `databaseMs`, `otherMs`, `startsAt` (`click`, `fetch`, or `server`), `action`, `statements`, and
+`otherTargets`. Each span has its `layer`. The split uses durations only: the network is the page's call minus the
+server's span, and no two clocks are compared.
+
+`GET /api/v1/traces/actions?service=shop-web&environment=production&from=…&to=…` reads one browser app's newest 200
+click traces and answers its actions, the most clicked first: `traces`, `clicks` (each sampled click counting as many
+as its rate stood for), `enough` (20 clicks or more), `p50` and `p95` split by layer, and the slowest click. `sampled`
+is false when only failed, slow, and caught clicks arrived. It needs exactly one service; `400` otherwise.
+
+`POST /api/v1/traces/catch-rules` takes `service`, `environment`, `action`, `route`, `onlyMine`, `slowerThanMs` (1 to
+600,000), `failedOnly`, `maxTraces` (1 to 1,000), and `minutes` (1 to 1,440, 30 when left out). It answers `201` with
+the rule and, for `onlyMine`, `link`: the app's first site with `?veyra-catch=<code>`, shown only now. `404` when the
+service is no browser app the person sees; `409` when the app has 10 active rules. `GET` lists them with what each
+caught, written every 10 seconds; `POST …/{id}/stop?service=…&environment=…` stops one.
 
 ## What a service's requests called: `GET /api/v1/traces/routes`
 

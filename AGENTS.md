@@ -98,6 +98,7 @@ Do not re-open these without a new ADR (see section 7).
 | Silent servers | Alert when a server or host stops reporting, with its reason; an error watch session catches 825 and 833 | `docs/adr/0083` |
 | MCP server | Read-only tools through the public API as an agent key's identity; masked, fenced, capped, audited | `docs/adr/0084` |
 | Watch now | A SQL Server's live read every 5 seconds for 10 minutes, by a click; bounded so it costs the server little | `docs/adr/0085` |
+| Where the time went | A click is a span; time split by layer from durations; per action from the newest traces; catch rules; rate per action | `docs/adr/0086` |
 | Monitoring scope | Targets, supported versions, and retention | `docs/architecture/monitoring-scope.md` |
 | Tech stack | Libraries and tools beyond the ADRs | `docs/architecture/tech-stack.md` |
 

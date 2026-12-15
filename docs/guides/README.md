@@ -28,3 +28,5 @@ Written pages:
   groups, and View as.
 - [`ai-agents.md`](ai-agents.md) — let an AI agent read Veyra over MCP: keys, connecting Claude Code and others,
   what stays safe, and watching what agents do.
+- [`where-the-time-went.md`](where-the-time-went.md) — trace a click to the screen: the browser app, `trackAction`,
+  the API's trace and methods, going inside the endpoint, and what to fix when it does not show.

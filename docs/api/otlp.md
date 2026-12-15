@@ -89,7 +89,7 @@ Web apps send from the visitor's browser to endpoints of their own (ADR 0038), o
 - **Key.** A browser app's send key from Settings → Browser apps, `Authorization: Bearer vbk_...`. It works only here,
   and a server's `vyk_` key does not; the key is not accepted in the query string.
 - **Origin.** The request's `Origin` must be one of the app's sites: `403` otherwise. A preflight (`OPTIONS`) is
-  answered `204` for any app's site, with `POST`, the headers `authorization` and `content-type`, and a day's
+  answered `204` for any app's site, with `POST` (`GET` for `/browser/v1/config`), the headers `authorization` and `content-type`, and a day's
   `Access-Control-Max-Age`; `403` for any other.
 - **Bodies.** The same formats as the server endpoints, at most 256 KB after decompression: `413` otherwise.
 - **Limits.** Records a minute per visitor (client address) and per app, set per app. Over either: `429` with
@@ -99,6 +99,30 @@ Web apps send from the visitor's browser to endpoints of their own (ADR 0038), o
   shortened, and end users, client addresses, and resource attributes other than the app's own are dropped.
 - **Other statuses.** `401` for a missing or wrong key, `415` for another body type, `400` for a body that does not
   parse, and `503` with `Retry-After` when Veyra's queue is full, as on the server endpoints.
+
+## Browsers: `GET /browser/v1/config`
+
+Which clicks the app's pages trace (ADR 0086), checked as the other browser endpoints are: the app's key, from one of
+its sites. Cached for 15 seconds; pages read it once a minute.
+
+```json
+{
+  "refreshSeconds": 60,
+  "defaultRate": 0.1,
+  "rates": { "Save order": 0.25 },
+  "rules": [
+    { "id": "…", "action": "Save order", "route": null, "codeHash": null, "slowerThanMs": 800, "failedOnly": false }
+  ]
+}
+```
+
+- **Rates** are shares from 0 to 1 per action; `defaultRate` is for an action not listed. Without a fixed share they
+  aim at about 30 traces an hour per action and 60 a minute per app.
+- **Rules** are the active catch rules. A rule of one browser has the SHA-256 hash of its code; the page compares the
+  hash of the code it holds.
+- **What a click sends.** Its root span carries `veyra.action`, and when kept `veyra.sample.reason` (`problem`,
+  `rate`, or `catch`), `veyra.sample.rate` for `rate`, and `veyra.catch` with the rule's ID. These are the only
+  `veyra.*` attributes a browser may send; Veyra removes the others.
 
 ## What happens next
 

@@ -193,7 +193,8 @@ internal static class TraceView
         Sorted(span.ResourceAttributes),
         span.Events,
         span.Links,
-        span.Dropped);
+        span.Dropped,
+        Layer: TimeSplit.LayerName(span));
 
     // By key, so every screen lists attributes in one order without sorting them itself (VEY-68).
     private static SortedDictionary<string, string> Sorted(IReadOnlyDictionary<string, string> attributes) =>
@@ -228,7 +229,8 @@ internal static class TraceView
             CriticalPath(spans),
             Cause(spans)?.SpanId,
             Repeats(spans),
-            Diagnose(spans));
+            Diagnose(spans),
+            TimeSplit.Of(spans));
     }
 
     /// <summary>
@@ -305,7 +307,7 @@ internal static class TraceView
     private static readonly string[] _databaseKeys =
         ["db.query.summary", "db.query.text", "db.statement", "db.system.name", "db.system", "db.operation.name"];
 
-    private static bool IsDatabase(Span span) => _databaseKeys.Any(span.Attributes.ContainsKey);
+    internal static bool IsDatabase(Span span) => _databaseKeys.Any(span.Attributes.ContainsKey);
 
     /// <summary>What a database span ran, named as the trace names it, the shortest form first.</summary>
     internal static string StatementOf(Span span) =>

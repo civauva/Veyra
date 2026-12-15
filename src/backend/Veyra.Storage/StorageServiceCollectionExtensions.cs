@@ -119,6 +119,7 @@ public static class StorageServiceCollectionExtensions
             services.AddSingleton<SpanStore>();
             services.AddSingleton<ISpanWriter>(provider => provider.GetRequiredService<SpanStore>());
             services.AddSingleton<ITraceSearch>(provider => provider.GetRequiredService<SpanStore>());
+            services.AddSingleton<IClickTraceSearch>(provider => provider.GetRequiredService<SpanStore>());
             services.AddSingleton<IRouteRequestSearch, RouteRequestStore>();
             services.AddSingleton<ISignalSearch, SignalSearchStore>();
             services.AddSingleton<IIngestCounts, IngestCountStore>();
@@ -168,6 +169,7 @@ public static class StorageServiceCollectionExtensions
             services.AddSingleton<UnconfiguredSpanStore>();
             services.AddSingleton<ISpanWriter>(provider => provider.GetRequiredService<UnconfiguredSpanStore>());
             services.AddSingleton<ITraceSearch>(provider => provider.GetRequiredService<UnconfiguredSpanStore>());
+            services.AddSingleton<IClickTraceSearch>(provider => provider.GetRequiredService<UnconfiguredSpanStore>());
             services.AddSingleton<IRouteRequestSearch, UnconfiguredRouteRequestStore>();
             services.AddSingleton<ISignalSearch, UnconfiguredSignalSearch>();
             services.AddSingleton<IIngestCounts, UnconfiguredIngestCounts>();

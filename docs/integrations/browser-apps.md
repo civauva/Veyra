@@ -105,6 +105,38 @@ already carries `traceparent`.
   deltas up into one series per page; cumulative histograms and sums from browsers are refused and reported as OTLP
   partial success (ADR 0042).
 
+## 4. Trace a click to the screen
+
+Wrap what a click does in `trackAction`, and Veyra splits its time from the click to the first paint into the
+**browser**, the **network**, the **backend**, the **database**, and **other calls** (ADR 0086):
+
+```ts
+import { trackAction } from "./otel";
+
+saveButton.onclick = () =>
+  trackAction("Save order", async () => {
+    await fetch("/api/orders", { method: "POST", body: JSON.stringify(order) });
+    renderOrders();
+  });
+```
+
+- **A click is a span** named after its action, with `veyra.action` and the page's `url.template`. The calls it
+  makes are its children, so the API's trace joins it, and it ends at the frame after the next: the first paint of
+  the answer.
+- **Which clicks are traced.** A failed or slow click always is (`veyra.sample.reason` `problem`). Otherwise a share
+  of each action's clicks, which Veyra serves from `GET /browser/v1/config` and the helper reads once a minute: about
+  30 an hour per action, at most 60 a minute per app, so a rare action is traced every time and a busy one rarely.
+  A kept click says its share as `veyra.sample.rate`, and Veyra counts it as that many clicks. An Admin can fix the
+  share per app on Settings → Browser apps, 0% included.
+- **Catch rules.** On the app's service screen, **Catch the next…** traces the next clicks of an action, slow or
+  failed ones only if asked, until the rule caught enough or its time is up: at most 10 rules an app, a day at most.
+  **Trace me** gives a link: open it in your browser, and every click of that tab is traced for 30 minutes. The code
+  stays in the tab; Veyra stores and serves only its hash.
+- **Where it shows.** A trace a browser started opens with **Where the time went**: one bar from the click to the
+  first paint, the largest layer named, the browser's drawing after the answer outlined; under it the time is drilled
+  into one step at a time, from a layer down to a span. The service's **Clicks**
+  area splits each action at p50 and p95. The [guide](../guides/where-the-time-went.md) sets it up end to end.
+
 ## What Veyra does with it
 
 - **Personal data is removed before storing**, whatever the app sent: query strings and fragments of URLs; e-mail

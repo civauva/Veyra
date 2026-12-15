@@ -3063,6 +3063,8 @@ export interface TraceSpan {
    * (VEY-166); the other runs are read a page at a time with `api.traceRuns`. Null or left out otherwise.
    */
   fold?: TraceFold | null;
+  /** The layer it is drawn in (ADR 0086). */
+  layer?: TimeLayer | null;
 }
 
 /** What a folded row of the waterfall stands for (VEY-166). */
@@ -3128,6 +3130,8 @@ export interface TraceSummary {
    * none does or the person's teams hide message bodies.
    */
   diagnosis?: TraceDiagnosis | null;
+  /** Where the time went, from the click to the screen when a browser started it (ADR 0086); null without spans. */
+  split?: TimeSplit | null;
 }
 
 /** What a failed trace's error means and how to fix it (VEY-217), from the catalogue of known errors (ADR 0062). */
@@ -6385,6 +6389,8 @@ export interface BrowserApp {
   lastUsedAt: string | null;
   /** What it sent over the last hour. */
   lastHour: BrowserTraffic;
+  /** The share of clicks traced, 0 to 100, when an Admin fixed it; null when it adjusts itself (ADR 0086). */
+  traceRatePercent?: number | null;
 }
 
 /** What an Admin sets for a browser app. */
@@ -6401,6 +6407,8 @@ export interface BrowserAppInput {
   visitorRecordsPerMinute: number;
   /** Records a minute the whole app may send. */
   appRecordsPerMinute: number;
+  /** The share of clicks traced, 0 to 100; null to let it adjust itself (ADR 0086). */
+  traceRatePercent?: number | null;
 }
 
 /** A browser app with its new send key, shown once. */
@@ -8024,4 +8032,176 @@ export interface AgentActivityTotals {
   tools: AgentActivityGroup[];
   /** Calls per hour with calls, oldest first. */
   hours: { hour: string; calls: number; refused: number }[];
+}
+
+/** The layer a span's time belongs to (ADR 0086). */
+export type TimeLayer = "browser" | "network" | "backend" | "database" | "other";
+
+/**
+ * Where one trace's time went (ADR 0086): from the click to the screen, split by layer from the spans' durations only,
+ * so no two machines' clocks are compared.
+ */
+export interface TimeSplit {
+  /** The whole, from the root's start to its end, in milliseconds. */
+  totalMs: number;
+  /** The page's own work: handling the click and drawing the answer. */
+  browserMs: number;
+  /** The browser's part before the first call out of the page. */
+  browserBeforeMs: number;
+  /** The browser's part after the last answer came back, drawing it. */
+  browserAfterMs: number;
+  /** Between the page and the server: the call minus the server's own span. */
+  networkMs: number;
+  /** What the network time was spent on, when the browser measured it; null otherwise. */
+  network: NetworkParts | null;
+  /** The services' own work. */
+  backendMs: number;
+  /** The database statements. */
+  databaseMs: number;
+  /** Calls to what Veyra cannot see into, such as a payment service, a queue, or an untraced service. */
+  otherMs: number;
+  /** Where the trace starts: `click` in the page, `fetch` a call the page made, `server` on a server. */
+  startsAt: "click" | "fetch" | "server";
+  /** The action the click was, such as `Save order`, when a browser started it. */
+  action: string | null;
+  /** How many database statements ran. */
+  statements: number;
+  /** What the other calls went to, at most three, the longest first. */
+  otherTargets: string[];
+}
+
+/** What a page's call spent on the network before it was sent, as the browser measured it (ADR 0086). */
+export interface NetworkParts {
+  /** Looking up the server's name. */
+  dnsMs: number;
+  /** Opening the connection. */
+  connectMs: number;
+  /** The TLS handshake, part of connecting. */
+  tlsMs: number;
+}
+
+/** One click's split, shared out by layer, at a percentile (ADR 0086). */
+export interface SplitShare {
+  /** The whole, in milliseconds. */
+  totalMs: number;
+  /** The browser's part. */
+  browserMs: number;
+  /** The network's part. */
+  networkMs: number;
+  /** The services' part. */
+  backendMs: number;
+  /** The database's part. */
+  databaseMs: number;
+  /** Other calls' part. */
+  otherMs: number;
+}
+
+/** One action of a browser app, from its newest click traces (ADR 0086). */
+export interface ClickAction {
+  /** The action, such as `Save order`. */
+  action: string;
+  /** The page it was clicked on most, as a route template, or null. */
+  route: string | null;
+  /** How many of its clicks were read. */
+  traces: number;
+  /** How many clicks those stand for, each sampled click counting as many as its rate stood for. */
+  clicks: number;
+  /** Whether enough clicks were read for a split at p50 and p95. */
+  enough: boolean;
+  /** The split of a typical click, or null when too few were read. */
+  p50: SplitShare | null;
+  /** The split of a slow click, or null when too few were read. */
+  p95: SplitShare | null;
+  /** The slowest click read, to open. */
+  slowestTraceId: string | null;
+  /** When the slowest click started, so its trace opens at the right time. */
+  slowestStart: string | null;
+}
+
+/** A browser app's actions, from its newest click traces (ADR 0086). */
+export interface ClickActions {
+  /** The actions, the most clicked first. */
+  actions: ClickAction[];
+  /** How many click traces were read. */
+  traces: number;
+  /** The most read. */
+  maxTraces: number;
+  /** Whether the clicks were sampled at a rate; false when only failed, slow, and caught clicks arrived. */
+  sampled: boolean;
+  /** How many clicks an action needs for a split. */
+  enoughFor: number;
+}
+
+/** A catch rule of a browser app (ADR 0086): which clicks it traces beyond its rate, until it caught enough. */
+export interface CatchRule {
+  /** The rule's ID. */
+  id: string;
+  /** The action it catches, or null for any. */
+  action: string | null;
+  /** The page it catches clicks on, or null for any. */
+  route: string | null;
+  /** Whether it catches only the clicks of the browser opened with its link. */
+  onlyMine: boolean;
+  /** It catches only clicks slower than this, when set. */
+  slowerThanMs: number | null;
+  /** Whether it catches only clicks that failed. */
+  failedOnly: boolean;
+  /** How many it catches before it ends, when set. */
+  maxTraces: number | null;
+  /** When it ends, whatever it caught. */
+  endsAt: string;
+  /** How many traces it caught, written every 10 seconds. */
+  caught: number;
+  /** Whether it still catches. */
+  active: boolean;
+  /** Who made it. */
+  createdByName: string;
+  /** When it was made. */
+  createdAt: string;
+  /** When someone stopped it early, if they did. */
+  stoppedAt: string | null;
+  /** Whether the person looking made it. */
+  mine: boolean;
+}
+
+/** A browser app's catch rules: the active ones and those that ended in the last day (ADR 0086). */
+export interface CatchRules {
+  /** The rules, the newest first. */
+  rules: CatchRule[];
+  /** How many still catch. */
+  active: number;
+  /** How many may catch at once. */
+  maxActive: number;
+  /** Whether the service is a browser app, the only kind that can have rules. */
+  browserApp: boolean;
+}
+
+/** A catch rule to make (ADR 0086). */
+export interface CatchRuleInput {
+  /** The browser app's service. */
+  service: string;
+  /** The browser app's environment. */
+  environment: string;
+  /** The action to catch; null for any. */
+  action: string | null;
+  /** The page to catch clicks on; null for any. */
+  route: string | null;
+  /** Whether to catch only the clicks of the browser opened with the rule's link. */
+  onlyMine: boolean;
+  /** Catch only clicks slower than this, 1 to 600,000 milliseconds; null for any. */
+  slowerThanMs: number | null;
+  /** Whether to catch only clicks that failed. */
+  failedOnly: boolean;
+  /** End after this many traces, 1 to 1,000; null to end only at its time. */
+  maxTraces: number | null;
+  /** How long it catches, 1 to 1,440 minutes. */
+  minutes: number;
+}
+
+/** A catch rule just made (ADR 0086). */
+export interface CreatedCatchRule {
+  /** The rule. */
+  rule: CatchRule;
+  /** For a rule of one browser, the link that marks that browser tab, shown once; null otherwise. */
+  link: string | null;
 }

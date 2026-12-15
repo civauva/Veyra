@@ -1308,3 +1308,23 @@ a.tr-span-tile:hover {
     border-top-color: transparent;
   }
 }
+
+/* The key of a waterfall drawn by layer (ADR 0086). */
+.tr-wf-layers {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+}
+
+.tr-wf-layers > span {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+}
+
+.tr-wf-layers i {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+}

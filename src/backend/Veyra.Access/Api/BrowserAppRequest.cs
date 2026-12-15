@@ -7,10 +7,14 @@ namespace Veyra.Access.Api;
 /// <param name="Origins">The sites its requests come from, such as <c>https://app.example.com</c>: one to twenty.</param>
 /// <param name="VisitorRecordsPerMinute">Records a minute one client address may send; leave out for 600.</param>
 /// <param name="AppRecordsPerMinute">Records a minute the whole app may send; leave out for 20,000.</param>
+/// <param name="TraceRatePercent">
+/// The share of clicks it traces, 0 to 100; leave out for Veyra to adjust it per action (ADR 0086).
+/// </param>
 public sealed record BrowserAppRequest(
     string Name,
     string Service,
     string Environment,
     IReadOnlyList<string> Origins,
     int? VisitorRecordsPerMinute,
-    int? AppRecordsPerMinute);
+    int? AppRecordsPerMinute,
+    double? TraceRatePercent = null);

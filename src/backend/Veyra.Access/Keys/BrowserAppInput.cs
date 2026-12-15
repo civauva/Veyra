@@ -10,10 +10,12 @@ namespace Veyra.Access.Keys;
 /// <param name="Origins">The sites its requests may come from, such as <c>https://app.example.com</c>.</param>
 /// <param name="VisitorRecordsPerMinute">Records a minute that one client address may send.</param>
 /// <param name="AppRecordsPerMinute">Records a minute that the whole app may send.</param>
+/// <param name="TraceRatePercent">The share of clicks it traces, or null for Veyra to adjust it (ADR 0086).</param>
 internal sealed record BrowserAppInput(
     string Name,
     string Service,
     string Environment,
     IReadOnlyList<string> Origins,
     int VisitorRecordsPerMinute,
-    int AppRecordsPerMinute);
+    int AppRecordsPerMinute,
+    double? TraceRatePercent = null);

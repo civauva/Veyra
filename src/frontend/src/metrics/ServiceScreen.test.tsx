@@ -34,6 +34,8 @@ vi.mock("../api/client", async (importOriginal) => {
       alerts: vi.fn(),
       uptimeChecks: vi.fn(() => new Promise(() => undefined)),
       topology: vi.fn(() => new Promise(() => undefined)),
+      clickActions: vi.fn(),
+      catchRules: vi.fn(),
     },
   };
 });
@@ -91,6 +93,14 @@ beforeEach(() => {
   vi.mocked(api.nPlusOneFindings).mockResolvedValue({ kept: true, findings: [] });
   vi.mocked(api.summarizeLogs).mockResolvedValue(logs);
   vi.mocked(api.searchLogs).mockResolvedValue({ items: [], nextCursor: null });
+  vi.mocked(api.clickActions).mockResolvedValue({
+    actions: [],
+    traces: 0,
+    maxTraces: 200,
+    sampled: true,
+    enoughFor: 20,
+  });
+  vi.mocked(api.catchRules).mockResolvedValue({ rules: [], active: 0, maxActive: 10, browserApp: true });
 });
 
 describe("ServiceScreen", () => {
@@ -150,5 +160,32 @@ describe("ServiceScreen", () => {
     expect(item("Logs")).toHaveClass("advanced-only");
     expect(item("Checks")).not.toHaveClass("advanced-only");
     expect(item("Routes")).not.toHaveClass("advanced-only");
+  });
+
+  it("ServiceScreen_BrowserApp_OffersClicksAfterRoutesInSimple", async () => {
+    vi.mocked(api.webVitals).mockResolvedValue(vitals);
+    renderAt("/services/shop-web/routes");
+
+    const strip = await screen.findByRole("navigation", { name: "Areas" });
+    const clicks = await within(strip).findByRole("link", { name: /^Clicks/ });
+    expect(clicks).toHaveAttribute("href", "/services/shop-web/clicks");
+    expect(clicks.closest("li")).not.toHaveClass("advanced-only");
+  });
+
+  it("ServiceScreen_Server_OffersNoClicks", async () => {
+    renderAt("/services/payments-gateway");
+
+    const strip = await screen.findByRole("navigation", { name: "Areas" });
+    await screen.findByRole("region", { name: "Key figures" });
+    expect(within(strip).queryByRole("link", { name: /^Clicks/ })).toBeNull();
+  });
+
+  it("ServiceScreen_ClicksArea_ShowsWhereTheTimeWentAndTheCatchList", async () => {
+    vi.mocked(api.webVitals).mockResolvedValue(vitals);
+    renderAt("/services/shop-web/clicks");
+
+    expect(await screen.findByRole("region", { name: "Where the time went" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Catch list" })).toBeInTheDocument();
+    expect(await screen.findByText(/No click was traced/)).toBeInTheDocument();
   });
 });

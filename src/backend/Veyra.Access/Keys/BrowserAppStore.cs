@@ -11,7 +11,7 @@ internal sealed class BrowserAppStore(NpgsqlDataSource dataSource)
 {
     private const string _columns =
         "id, name, service, environment, origins, visitor_records_per_minute, app_records_per_minute, display_prefix, "
-        + "created_at, key_replaced_at, last_used_at";
+        + "created_at, key_replaced_at, last_used_at, trace_rate_percent";
 
     // PostgreSQL's unique_violation, raised for a second app with the same service and environment.
     private const string _uniqueViolation = "23505";
@@ -32,8 +32,8 @@ internal sealed class BrowserAppStore(NpgsqlDataSource dataSource)
             """
             INSERT INTO access.browser_app
                 (id, name, service, environment, origins, visitor_records_per_minute, app_records_per_minute,
-                 display_prefix, key_hash, created_by, created_at)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+                 display_prefix, key_hash, created_by, created_at, trace_rate_percent)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
             """);
 
         command.Parameters.AddWithValue(app.Id);
@@ -47,6 +47,7 @@ internal sealed class BrowserAppStore(NpgsqlDataSource dataSource)
         command.Parameters.AddWithValue(hash);
         command.Parameters.AddWithValue(createdBy);
         command.Parameters.AddWithValue(app.CreatedAt);
+        command.Parameters.AddWithValue(NpgsqlDbType.Double, (object?)app.TraceRatePercent ?? DBNull.Value);
 
         try
         {
@@ -74,7 +75,7 @@ internal sealed class BrowserAppStore(NpgsqlDataSource dataSource)
             $"""
             UPDATE access.browser_app
             SET name = $2, service = $3, environment = $4, origins = $5, visitor_records_per_minute = $6,
-                app_records_per_minute = $7
+                app_records_per_minute = $7, trace_rate_percent = $8
             WHERE id = $1
             RETURNING {_columns}
             """);
@@ -86,6 +87,7 @@ internal sealed class BrowserAppStore(NpgsqlDataSource dataSource)
         command.Parameters.AddWithValue(NpgsqlDbType.Array | NpgsqlDbType.Text, input.Origins.ToArray());
         command.Parameters.AddWithValue(input.VisitorRecordsPerMinute);
         command.Parameters.AddWithValue(input.AppRecordsPerMinute);
+        command.Parameters.AddWithValue(NpgsqlDbType.Double, (object?)input.TraceRatePercent ?? DBNull.Value);
 
         try
         {
@@ -228,7 +230,8 @@ internal sealed class BrowserAppStore(NpgsqlDataSource dataSource)
                 DisplayPrefix: reader.GetString(7),
                 CreatedAt: reader.GetFieldValue<DateTimeOffset>(8),
                 KeyReplacedAt: reader.IsDBNull(9) ? null : reader.GetFieldValue<DateTimeOffset>(9),
-                LastUsedAt: reader.IsDBNull(10) ? null : reader.GetFieldValue<DateTimeOffset>(10)));
+                LastUsedAt: reader.IsDBNull(10) ? null : reader.GetFieldValue<DateTimeOffset>(10),
+                TraceRatePercent: reader.IsDBNull(11) ? null : reader.GetDouble(11)));
         }
 
         return apps;

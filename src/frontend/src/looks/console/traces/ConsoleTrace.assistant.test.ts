@@ -39,6 +39,35 @@ describe("a trace's reading", () => {
     expect(traceAssistant.question?.(trace)).toBe("Where did POST /api/checkout spend its time?");
   });
 
+  it("starts a fine click at where its time went", () => {
+    const trace = fine(checkoutTrace);
+    const clicked: Trace = {
+      ...trace,
+      summary: {
+        ...trace.summary,
+        split: {
+          totalMs: 1840,
+          browserMs: 930,
+          browserBeforeMs: 120,
+          browserAfterMs: 810,
+          networkMs: 210,
+          network: null,
+          backendMs: 380,
+          databaseMs: 190,
+          otherMs: 130,
+          startsAt: "click",
+          action: "Save order",
+          statements: 3,
+          otherTargets: [],
+        },
+      },
+    };
+    const reading = readTrace(clicked);
+
+    expect(reading.verdict.text).toContain("went to the browser: 51%");
+    expect(reading.start).toBe("split");
+  });
+
   it("says the logs of the trace are Advanced", () => {
     expect(traceAssistant.parts.find((part) => part.id === "tabs")?.says).toContain("in Advanced also the log lines");
   });

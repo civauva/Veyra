@@ -16,6 +16,25 @@ export const serviceAreas: AreaChoice[] = [
   { id: "checks", label: "Checks" },
 ];
 
+/** A browser app's Clicks area (ADR 0086): where each action's time goes, and the catch list. */
+export const clicksArea: AreaChoice = { id: "clicks", label: "Clicks" };
+
+/**
+ * The areas a service's page offers: its own, and Clicks after Routes for a browser app (ADR 0086).
+ *
+ * @param browserApp - Whether the service is a browser app.
+ * @returns The areas, Now first.
+ */
+export function serviceAreasOf(browserApp: boolean): AreaChoice[] {
+  if (!browserApp) {
+    return serviceAreas;
+  }
+
+  const routes = serviceAreas.findIndex((area) => area.id === "routes");
+
+  return [...serviceAreas.slice(0, routes + 1), clicksArea, ...serviceAreas.slice(routes + 1)];
+}
+
 /** What {@link useServiceThing} gives a service's pages. */
 export interface ServiceThing {
   /** Its open alerts, for the row, the banner, and the rail; null until read. */
@@ -66,6 +85,8 @@ export interface ServiceHeadProps {
    * with their numbers. Left out on an item's page, such as a route's, which has no entry yet.
    */
   marked?: boolean;
+  /** Whether it is a browser app, whose strip offers Clicks (ADR 0086). */
+  browserApp?: boolean;
 }
 
 /**
@@ -75,7 +96,15 @@ export interface ServiceHeadProps {
  *
  * @param props - The service, what was read about it, and the area to mark.
  */
-export function ServiceHead({ service, thing, open, facts = [], actions = [], marked = false }: ServiceHeadProps) {
+export function ServiceHead({
+  service,
+  thing,
+  open,
+  facts = [],
+  actions = [],
+  marked = false,
+  browserApp = false,
+}: ServiceHeadProps) {
   const { alerts, summary, pathOf } = thing;
   const hero = (
     <ThingHero
@@ -88,7 +117,9 @@ export function ServiceHead({ service, thing, open, facts = [], actions = [], ma
       actions={actions}
     />
   );
-  const strip = <AreaStrip areas={serviceAreas} open={open} summary={summary} pathOf={pathOf} />;
+  // An open Clicks area stays on the strip while the vitals that say it is a browser app are read.
+  const areas = serviceAreasOf(browserApp || open === clicksArea.id);
+  const strip = <AreaStrip areas={areas} open={open} summary={summary} pathOf={pathOf} />;
 
   if (!marked) {
     return (

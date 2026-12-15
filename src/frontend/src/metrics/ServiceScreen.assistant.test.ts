@@ -190,6 +190,7 @@ describe("the service's Assistant entry", () => {
     const says = (id: string) => serviceAssistant.parts.find((part) => part.id === id)?.says;
 
     expect(says("areas")).toContain("logs are in Advanced");
+    expect(says("areas")).toContain("a browser app adds Clicks");
     expect(says("figures")).toContain("Web Vitals in their place in Simple");
   });
 });

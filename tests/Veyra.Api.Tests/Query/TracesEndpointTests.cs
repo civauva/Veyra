@@ -91,6 +91,24 @@ public class TracesEndpointTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task GetActions_AppWithoutClicks_AnswersNoActions_AndNeedsExactlyOneService()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+
+        var empty = await admin.GetFromJsonAsync<JsonElement>("/api/v1/traces/actions?service=shop-web");
+        using var none = await admin.GetAsync(new Uri("/api/v1/traces/actions", UriKind.Relative));
+        using var query = await admin.GetAsync(
+            new Uri($"/api/v1/traces/actions?service=shop-web&q={Uri.EscapeDataString("host:web-1")}", UriKind.Relative));
+
+        // A browser app's actions with where their time went (ADR 0086).
+        Assert.Equal(0, empty.GetProperty("traces").GetInt32());
+        Assert.Equal(200, empty.GetProperty("maxTraces").GetInt32());
+        Assert.Empty(empty.GetProperty("actions").EnumerateArray());
+        Assert.Equal((HttpStatusCode.BadRequest, HttpStatusCode.BadRequest), (none.StatusCode, query.StatusCode));
+    }
+
+    [Fact]
     public async Task GetTraces_SmallLimit_PagesWithACursor()
     {
         await using var factory = await VeyraApiFactory.CreateAsync(postgres);

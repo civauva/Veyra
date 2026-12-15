@@ -23,7 +23,7 @@ namespace Veyra.Storage.Traces;
 /// <param name="dataSource">The PostgreSQL connection pool.</param>
 /// <param name="options">The Storage settings, with the attributes that name a job (ADR 0027).</param>
 internal sealed class SpanStore(NpgsqlDataSource dataSource, IOptionsMonitor<StorageOptions> options)
-    : ISpanWriter, ITraceSearch
+    : ISpanWriter, ITraceSearch, IClickTraceSearch
 {
     /// <summary>The partitioned table.</summary>
     public const string Table = "span";
@@ -1154,6 +1154,79 @@ internal sealed class SpanStore(NpgsqlDataSource dataSource, IOptionsMonitor<Sto
         }
 
         return attributes;
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<Span>> ClickTracesAsync(
+        TraceQuery query,
+        int maxTraces,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+
+        await using var command = CreateClickTracesCommand(query, maxTraces);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var spans = new List<Span>();
+
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            spans.Add(ReadSpan(reader));
+        }
+
+        return spans;
+    }
+
+    /// <summary>
+    /// Builds the statement behind <see cref="ClickTracesAsync"/>: the newest root spans of the window that a browser
+    /// of the service sent, read through the root-span index by service and start, then every span of those traces
+    /// through the trace index, within the trace margin of the window.
+    /// </summary>
+    /// <param name="query">The window, the service, the environments, and the blocks the person sees.</param>
+    /// <param name="maxTraces">The most traces read.</param>
+    /// <returns>The command; the caller disposes it.</returns>
+    internal NpgsqlCommand CreateClickTracesCommand(TraceQuery query, int maxTraces)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+
+        var command = dataSource.CreateCommand();
+        var roots = new StringBuilder(
+            "parent_span_id IS NULL AND start_time >= $1 AND start_time < $2 "
+            + "AND resource_attributes ->> 'telemetry.sdk.language' = 'webjs'");
+        command.Parameters.AddWithValue(query.From);
+        command.Parameters.AddWithValue(query.To);
+        roots.Append(Condition(command, "service_name = ANY({0})", (query.Services ?? []).ToArray()));
+
+        if (query.Environments is { } environments)
+        {
+            roots.Append(Condition(command, "environment = ANY({0})", environments.ToArray()));
+        }
+
+        // The blocks a person sees (ADR 0047): a click of a service they see.
+        BlockConditions.Append(roots, command, query.Blocks, "1", "service_name", host: "host_name");
+
+        command.Parameters.AddWithValue(maxTraces);
+        var limit = command.Parameters.Count;
+        command.Parameters.AddWithValue(query.From - _traceMargin);
+        var from = command.Parameters.Count;
+        command.Parameters.AddWithValue(query.To + _traceMargin);
+        var to = command.Parameters.Count;
+
+        command.CommandText =
+            $"""
+            WITH clicks AS (
+                SELECT trace_id
+                FROM storage.span
+                WHERE {roots}
+                ORDER BY start_time DESC, span_id DESC
+                LIMIT ${limit})
+            SELECT {_spanColumns}
+            FROM storage.span
+            WHERE trace_id IN (SELECT trace_id FROM clicks)
+              AND start_time >= ${from} AND start_time < ${to}
+            ORDER BY trace_id, start_time, span_id
+            """;
+
+        return command;
     }
 
     /// <summary>Builds the statement that reads every span of a trace. The plan tests explain it.</summary>

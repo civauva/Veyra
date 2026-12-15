@@ -36,6 +36,11 @@ import type {
   BrowserApp,
   BrowserAppInput,
   BrowserAppKey,
+  CatchRuleInput,
+  CatchRules,
+  CatchRule,
+  ClickActions,
+  CreatedCatchRule,
   RouteCalls,
   NPlusOneFindings,
   IssueDetails,
@@ -691,6 +696,40 @@ export const api = {
 
     return request<RouteCalls>(`/api/v1/traces/routes?${params}`, { signal });
   },
+
+  /**
+   * A browser app's actions from its newest click traces (ADR 0086): how often each is clicked, and where its time
+   * goes at p50 and p95.
+   */
+  clickActions: (
+    service: string,
+    environment: string | null,
+    window: { from: string; to: string },
+    signal?: AbortSignal,
+  ) => {
+    const params = new URLSearchParams({ service, from: window.from, to: window.to });
+
+    if (environment) {
+      params.set("environment", environment);
+    }
+
+    return request<ClickActions>(`/api/v1/traces/actions?${params}`, { signal });
+  },
+
+  /** A browser app's catch rules: the active ones and those that ended in the last day (ADR 0086). */
+  catchRules: (service: string, environment: string, signal?: AbortSignal) =>
+    request<CatchRules>(`/api/v1/traces/catch-rules?${new URLSearchParams({ service, environment })}`, { signal }),
+
+  /** Makes a catch rule; a rule of one browser comes with its link, shown once (ADR 0086). */
+  createCatchRule: (input: CatchRuleInput) =>
+    request<CreatedCatchRule>("/api/v1/traces/catch-rules", { method: "POST", body: input }),
+
+  /** Stops a catch rule at once; it keeps what it caught (ADR 0086). */
+  stopCatchRule: (id: string, service: string, environment: string) =>
+    request<CatchRule>(
+      `/api/v1/traces/catch-rules/${encodeURIComponent(id)}/stop?${new URLSearchParams({ service, environment })}`,
+      { method: "POST" },
+    ),
 
   /** A service's stored N+1 findings in a window, those still found first (VEY-99, ADR 0039). */
   nPlusOneFindings: (

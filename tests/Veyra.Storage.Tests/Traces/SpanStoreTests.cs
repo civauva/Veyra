@@ -535,6 +535,56 @@ public class SpanStoreTests(PostgresFixture postgres)
         Assert.Equal(("SELECT Secret FROM Orders", "mssql query"), (trace.Cause!.SpanName, trace.Cause.PlainName));
     }
 
+    [Fact]
+    public async Task ClickTracesAsync_BrowserRoots_ReadsTheNewestWithAllTheirSpans()
+    {
+        await using var database = await CreateAsync();
+        var store = TestStores.Spans(database);
+        var start = _day.AddHours(8);
+        var webjs = new Dictionary<string, string>
+        {
+            ["service.name"] = "shop-web",
+            ["telemetry.sdk.language"] = "webjs",
+        };
+        var spans = new List<Span>();
+
+        // Three clicks of shop-web, each with the API's span below it, its clock a few seconds behind.
+        for (var click = 1; click <= 3; click++)
+        {
+            spans.Add(Span(Trace(click), Id(click), null, "Save order", start.AddMinutes(click), 900) with
+            {
+                Kind = SpanKind.Internal,
+                ServiceName = "shop-web",
+                ResourceAttributes = webjs,
+            });
+            spans.Add(Span(
+                Trace(click),
+                Id(click * 100),
+                Id(click),
+                "POST /orders",
+                start.AddMinutes(click).AddSeconds(-5),
+                300));
+        }
+
+        // A server's own trace of shop-web's name and a click outside the window are not read.
+        spans.Add(Span(Trace(4), Id(4), null, "GET /", start.AddMinutes(2), 10) with { ServiceName = "shop-web" });
+        spans.Add(Span(Trace(5), Id(5), null, "Save order", start.AddHours(-2), 900) with
+        {
+            ServiceName = "shop-web",
+            ResourceAttributes = webjs,
+        });
+        await store.WriteAsync(spans, default);
+
+        var read = await store.ClickTracesAsync(
+            new TraceQuery(start, start.AddHours(1), ["shop-web"]),
+            maxTraces: 2,
+            default);
+
+        Assert.Equal(
+            [(Trace(2), Id(2)), (Trace(2), Id(200)), (Trace(3), Id(3)), (Trace(3), Id(300))],
+            read.Select(span => (span.TraceId, span.SpanId)).Order());
+    }
+
     private static Span Root(int trace, DateTimeOffset start, string route) =>
         Span(Trace(trace), Id(trace), null, $"GET {route}", start, 100) with
         {

@@ -67,6 +67,14 @@ exporter in front, routing by trace ID.
   the range. Click a dot or a row to open a trace.
 - A trace opens on a waterfall with the critical path, the span that caused the failure beside it, and the trace's
   log records. A span whose parent has not arrived is marked, because a trace is never sure to be complete.
+- **Where the time went** (ADR 0086) splits a trace's time by layer: the browser, the network, the backend, the
+  database, and calls Veyra cannot see into, with the largest named. Under the bar the time is drilled into one step
+  at a time: a layer, its requests or databases, a request's targets (its own code, each service, each database, each
+  outside call), a target's spans, down to a span's details with **Show on the waterfall**. Wide screens show the
+  steps side by side with arrows; steps without room fold into rails; a phone shows one step at a time. ‹, Esc, and
+  Back go back one step. Methods show only when the application makes spans for them. A
+  trace a browser started runs from the click to the first paint, and its spans are coloured by layer; see
+  [browser apps](browser-apps.md#4-trace-a-click-to-the-screen).
 - A log record with a trace ID opens its trace from the Log Explorer, and the trace view links back to its records.
 - A service's error-rate alert links to its failed traces of the alert's window, and a latency alert to its slow ones.
 - A root span that names a job, such as `job.name`, is also a run of that job on the Jobs screens, kept 30 days; see
