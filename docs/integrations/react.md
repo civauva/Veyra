@@ -3,7 +3,7 @@
 A React app sends its errors, its failed and slow API calls, and its Web Vitals from the visitor's browser with the
 standard OpenTelemetry JavaScript web SDK. No Veyra package is needed.
 
-Start with [`browser-apps.md`](browser-apps.md): add the app on Settings → Browser apps for its key, and take the SDK
+Start with [`browser-apps.md`](browser-apps.md): add the app on the Front ends page in Inventory for its key, and take the SDK
 setup it shows. Copy
 [`otel.ts`](../../samples/Veyra.Sample.BlazorWasm/browser-sdk/otel.ts) into the app, add its packages, and import it
 as a module: it exports `start`, `setPage`, and `reportError`. The snippets below are checked against React 19 and
@@ -19,7 +19,7 @@ import { RouterProvider } from "react-router";
 import { reportError, start } from "./otel";
 
 start({
-  endpoint: import.meta.env.VITE_VEYRA_ENDPOINT, // https://veyra.example.com/browser/v1
+  endpoint: import.meta.env.VITE_VEYRA_ENDPOINT, // https://veyra.example.com
   key: import.meta.env.VITE_VEYRA_KEY, // the browser app's vbk_ key
   slowMilliseconds: 2000,
 });

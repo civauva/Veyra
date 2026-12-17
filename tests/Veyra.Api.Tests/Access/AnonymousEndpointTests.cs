@@ -36,9 +36,15 @@ public class AnonymousEndpointTests(WebApplicationFactory<Program> factory)
         "OPTIONS /browser/v1/logs",
         "OPTIONS /browser/v1/metrics",
         "OPTIONS /browser/v1/traces",
+        // The same preflight on the address every sender uses (ADR 0087).
+        "OPTIONS /v1/logs",
+        "OPTIONS /v1/metrics",
+        "OPTIONS /v1/traces",
         // Which clicks to trace (ADR 0086), read with the same send key.
         "GET /browser/v1/config",
         "OPTIONS /browser/v1/config",
+        "GET /v1/config",
+        "OPTIONS /v1/config",
         // OpAMP checks agent keys itself (ADR 0019).
         "POST /v1/opamp",
         // Installers in other networks: the scripts, and the one-time code as the credential (VEY-40).

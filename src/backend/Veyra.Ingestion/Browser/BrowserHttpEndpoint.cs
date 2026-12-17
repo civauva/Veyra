@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using OpenTelemetry.Proto.Collector.Logs.V1;
 using OpenTelemetry.Proto.Collector.Metrics.V1;
 using OpenTelemetry.Proto.Collector.Trace.V1;
@@ -34,6 +35,10 @@ internal static class BrowserHttpEndpoint
     /// <summary>How long a browser keeps its app's configuration before it reads it again (ADR 0086).</summary>
     public const int ConfigRefreshSeconds = 60;
 
+    // A browser app's send key starts with this (ADR 0038); on the address every sender uses, it picks the browser
+    // path (ADR 0087).
+    private const string _browserKeyPrefix = "vbk_";
+
     // A day: browsers keep the preflight's answer this long, so they rarely ask before an export.
     private const string _preflightMaxAge = "86400";
 
@@ -46,6 +51,11 @@ internal static class BrowserHttpEndpoint
             endpoints.MapMethods($"/browser/v1/{signal}", [HttpMethods.Options], PreflightPostAsync)
                 .AllowAnonymous()
                 .WithName($"BrowserPreflight-{signal}");
+
+            // A page may send to the address every sender uses (ADR 0087); servers never ask before a POST.
+            endpoints.MapMethods($"/v1/{signal}", [HttpMethods.Options], PreflightPostAsync)
+                .AllowAnonymous()
+                .WithName($"OtlpPreflight-{signal}");
         }
 
         endpoints.MapPost("/browser/v1/logs", HandleLogsAsync)
@@ -71,6 +81,70 @@ internal static class BrowserHttpEndpoint
         endpoints.MapGet("/browser/v1/config", HandleConfigAsync)
             .AllowAnonymous()
             .WithName("BrowserConfig");
+
+        // The same on the address every sender uses, so a page needs only Veyra's address (ADR 0087).
+        endpoints.MapMethods("/v1/config", [HttpMethods.Options], PreflightGetAsync)
+            .AllowAnonymous()
+            .WithName("OtlpPreflight-config");
+
+        endpoints.MapGet("/v1/config", HandleConfigAsync)
+            .AllowAnonymous()
+            .WithName("OtlpBrowserConfig");
+    }
+
+    /// <summary>Whether the request carries a browser app's send key, so it takes the browser path (ADR 0087).</summary>
+    /// <param name="request">The request to <c>/v1/*</c>.</param>
+    /// <returns><see langword="true"/> for a <c>vbk_</c> key.</returns>
+    public static bool HasBrowserKey(HttpRequest request) =>
+        OtlpHttpBodies.BearerToken(request).StartsWith(_browserKeyPrefix, StringComparison.Ordinal);
+
+    /// <summary>Takes a browser's logs sent to the address every sender uses, as <c>/browser/v1/logs</c> does.</summary>
+    /// <param name="context">The request.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The same answer <c>/browser/v1/logs</c> gives.</returns>
+    public static Task<IResult> LogsAsync(HttpContext context, CancellationToken cancellationToken)
+    {
+        var services = context.RequestServices;
+
+        return HandleLogsAsync(
+            context,
+            services.GetRequiredService<IBrowserAppKeys>(),
+            services.GetRequiredService<BrowserGate>(),
+            services.GetRequiredService<LogPipeline>(),
+            cancellationToken);
+    }
+
+    /// <summary>Takes a browser's spans sent to the address every sender uses, as <c>/browser/v1/traces</c> does.</summary>
+    /// <param name="context">The request.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The same answer <c>/browser/v1/traces</c> gives.</returns>
+    public static Task<IResult> TracesAsync(HttpContext context, CancellationToken cancellationToken)
+    {
+        var services = context.RequestServices;
+
+        return HandleTracesAsync(
+            context,
+            services.GetRequiredService<IBrowserAppKeys>(),
+            services.GetRequiredService<BrowserGate>(),
+            services.GetRequiredService<SpanPipeline>(),
+            services.GetRequiredService<ClickCounter>(),
+            cancellationToken);
+    }
+
+    /// <summary>Takes a browser's metrics sent to the address every sender uses, as <c>/browser/v1/metrics</c> does.</summary>
+    /// <param name="context">The request.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The same answer <c>/browser/v1/metrics</c> gives.</returns>
+    public static Task<IResult> MetricsAsync(HttpContext context, CancellationToken cancellationToken)
+    {
+        var services = context.RequestServices;
+
+        return HandleMetricsAsync(
+            context,
+            services.GetRequiredService<IBrowserAppKeys>(),
+            services.GetRequiredService<BrowserGate>(),
+            services.GetRequiredService<MetricPipeline>(),
+            cancellationToken);
     }
 
     /// <summary>
@@ -232,7 +306,7 @@ internal static class BrowserHttpEndpoint
 
         if (!app.Allows(context.Request.Headers.Origin.ToString()))
         {
-            gate.Traffic.RefusedByOrigin(app.AppId, records);
+            gate.Traffic.RefusedByOrigin(app.AppId, records, context.Request.Headers.Origin.ToString());
 
             return Results.StatusCode(StatusCodes.Status403Forbidden);
         }
@@ -260,7 +334,7 @@ internal static class BrowserHttpEndpoint
             return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
         }
 
-        gate.Traffic.Taken(app.AppId, result.Accepted);
+        gate.Traffic.Taken(app.AppId, result.Accepted, context.Request.Headers.Origin.ToString());
         signal.Observe?.Invoke(request, app);
 
         var response = signal.Respond(result);

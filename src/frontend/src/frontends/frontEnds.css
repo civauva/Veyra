@@ -1,0 +1,230 @@
+/* The Front ends page and its Add sheet (ADR 0087). The list reuses the uptime screens' figures and card; the sheet
+   reuses the Settings side panel's. */
+
+.fe-figures {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 640px) {
+  .fe-figures {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.fe-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.fe-content {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px calc(var(--pad-panel) + 4px) var(--pad-panel);
+}
+
+.fe-content h3 {
+  margin: 6px 0 0;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.fe-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.fe-where {
+  justify-self: start;
+}
+
+.fe-steps {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 16px calc(var(--pad-panel) + 4px) 6px;
+  list-style: none;
+}
+
+.fe-steps li {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.fe-steps li:last-child {
+  flex: 0 0 auto;
+}
+
+.fe-steps li:not(:last-child)::after {
+  content: "";
+  flex: 1;
+  height: 1.5px;
+  margin-left: 6px;
+  background: var(--line);
+}
+
+.fe-steps li.on {
+  color: var(--fg);
+  font-weight: 700;
+}
+
+.fe-step-dot {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1.5px solid var(--faint, var(--line));
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.fe-steps li.on .fe-step-dot {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--panel);
+}
+
+.fe-steps li.done .fe-step-dot {
+  border-color: var(--ok-fg);
+  background: var(--ok-bg);
+  color: var(--ok-fg);
+}
+
+.fe-more {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.fe-more summary {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.fe-more summary span {
+  font-weight: 400;
+}
+
+.fe-more[open] summary {
+  margin-bottom: 12px;
+}
+
+.fe-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.fe-tabs button {
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.fe-tabs button.on {
+  border-color: transparent;
+  background: var(--selected);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.fe-tabs button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.fe-status {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-tile);
+  background: var(--chip);
+}
+
+.fe-status b {
+  font-size: 15px;
+}
+
+.fe-status p {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.fe-status .button {
+  margin-top: 10px;
+}
+
+.fe-status-icon {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  border-radius: 50%;
+}
+
+.fe-status.waiting .fe-status-icon {
+  border: 2.4px solid color-mix(in srgb, var(--accent) 20%, transparent);
+  border-top-color: var(--accent);
+  animation: fe-spin 1s linear infinite;
+}
+
+.fe-status.receiving {
+  border-color: color-mix(in srgb, var(--ok-fg) 30%, transparent);
+  background: var(--ok-bg);
+}
+
+.fe-status.receiving .fe-status-icon {
+  background: var(--ok-fg);
+}
+
+.fe-status.refused {
+  border-color: color-mix(in srgb, var(--error-fg) 30%, transparent);
+  background: var(--error-bg, var(--chip));
+}
+
+.fe-status.refused .fe-status-icon {
+  background: var(--error-fg);
+}
+
+.fe-foot-note {
+  margin-right: auto;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+@keyframes fe-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fe-status.waiting .fe-status-icon {
+    animation: none;
+  }
+}

@@ -123,7 +123,8 @@ public sealed class BrowserAppsController : ControllerBase
         request.Origins ?? [],
         request.VisitorRecordsPerMinute ?? BrowserAppRules.DefaultVisitorRecordsPerMinute,
         request.AppRecordsPerMinute ?? BrowserAppRules.DefaultAppRecordsPerMinute,
-        request.TraceRatePercent);
+        request.TraceRatePercent,
+        request.AllowLocalDevelopment);
 
     private BrowserAppResponse Describe(BrowserApp app) => new(
         app.Id,
@@ -138,5 +139,7 @@ public sealed class BrowserAppsController : ControllerBase
         app.KeyReplacedAt,
         app.LastUsedAt,
         _traffic.LastHour(app.Id),
-        app.TraceRatePercent);
+        app.TraceRatePercent,
+        app.AllowLocalDevelopment,
+        _traffic.LastSeen(app.Id));
 }

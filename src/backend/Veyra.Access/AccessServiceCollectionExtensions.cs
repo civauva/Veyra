@@ -233,6 +233,10 @@ public static class AccessServiceCollectionExtensions
         services.AddTransient(provider => new BrowserAppsController(
             provider.GetRequiredService<BrowserAppService>(),
             provider.GetRequiredService<IBrowserTraffic>()));
+        services.AddTransient(provider => new FrontEndsController(
+            provider.GetRequiredService<BrowserAppService>(),
+            provider.GetRequiredService<IBrowserTraffic>(),
+            provider.GetRequiredService<ICallerAccess>()));
         services.AddTransient(provider => new SettingsController(
             provider.GetRequiredService<SettingsService>(),
             provider.GetRequiredService<ICallerAccess>()));

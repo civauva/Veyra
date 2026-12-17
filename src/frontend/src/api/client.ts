@@ -8,6 +8,7 @@ import type {
   AlertLimit,
   AssistantRelated,
   AdviceList,
+  FrontEnd,
   Headline,
   AdviceQuery,
   ExploreCount,
@@ -2043,6 +2044,9 @@ export const api = {
   /** One AI agent call with exactly what the agent got, kept 7 days. */
   agentCall: (id: string, signal?: AbortSignal) =>
     request<AgentCall>(`/api/v1/agent-activity/calls/${encodeURIComponent(id)}`, { signal }),
+
+  /** The front ends the person sees, with whether each is connected (ADR 0087). */
+  frontEnds: (signal?: AbortSignal) => request<FrontEnd[]>("/api/v1/front-ends", { signal }),
 
   /** Every browser app, by service and environment, without keys (ADR 0038); Admins only. */
   browserApps: (signal?: AbortSignal) => request<BrowserApp[]>("/api/v1/browser-apps", { signal }),

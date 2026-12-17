@@ -9,7 +9,7 @@ import { RuleOnly, ruleOnlyTitle } from "../../../settings/RuleOnly";
 import { AgentsPanel } from "../../../settings/AgentsPanel";
 import { ClearTelemetry } from "../../../settings/ClearTelemetry";
 import { AiAccess } from "../../../settings/AiAccess";
-import { BrowserApps } from "../../../settings/BrowserApps";
+import { FrontEndsMoved } from "../../../settings/FrontEndsMoved";
 import { CodeSources } from "../../../settings/CodeSources";
 import { LogKeeping } from "../../../settings/LogKeeping";
 import { LogProperties } from "../../../settings/LogProperties";
@@ -239,7 +239,7 @@ function SectionBody({ editor }: { editor: SettingsEditor }) {
   }
 
   if (plain && section === "Browser") {
-    return <BrowserApps />;
+    return <FrontEndsMoved />;
   }
 
   if (plain && section === "Logs") {

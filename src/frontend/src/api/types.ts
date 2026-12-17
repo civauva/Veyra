@@ -6363,6 +6363,38 @@ export interface BrowserTraffic {
   refusedByLimit: number;
 }
 
+/** When and from which site a front end's records were last taken and last refused (ADR 0087). */
+export interface BrowserTrafficSeen {
+  /** When records were last queued for storage; null if never since Veyra started. */
+  takenAt: string | null;
+  /** The site they came from. */
+  takenOrigin: string | null;
+  /** When records were last refused because of their site; null if never. */
+  refusedAt: string | null;
+  /** The site they came from, as the browser said it. */
+  refusedOrigin: string | null;
+}
+
+/** A front end on the Front ends page in Inventory: a browser app as everyone who sees it may read it (ADR 0087). */
+export interface FrontEnd {
+  /** Its ID, the same as its browser app's. */
+  id: string;
+  /** What people call it. */
+  name: string;
+  /** The service its telemetry is written as, whose page is its page. */
+  service: string;
+  /** The environment it is written as. */
+  environment: string;
+  /** The websites it runs on, as origins. */
+  origins: string[];
+  /** Whether it also runs on a developer's machine, on any port of localhost. */
+  allowLocalDevelopment: boolean;
+  /** What it sent over the last hour. */
+  lastHour: BrowserTraffic;
+  /** When it was last seen, and from where. */
+  seen: BrowserTrafficSeen;
+}
+
 /** A web app that sends from the browser, without its send key (ADR 0038). */
 export interface BrowserApp {
   /** The app's ID. */
@@ -6391,6 +6423,10 @@ export interface BrowserApp {
   lastHour: BrowserTraffic;
   /** The share of clicks traced, 0 to 100, when an Admin fixed it; null when it adjusts itself (ADR 0086). */
   traceRatePercent?: number | null;
+  /** Whether it also takes telemetry from any port of localhost, 127.0.0.1, and [::1] (ADR 0087). */
+  allowLocalDevelopment?: boolean;
+  /** When and from which site it was last seen (ADR 0087). */
+  seen?: BrowserTrafficSeen;
 }
 
 /** What an Admin sets for a browser app. */
@@ -6409,6 +6445,8 @@ export interface BrowserAppInput {
   appRecordsPerMinute: number;
   /** The share of clicks traced, 0 to 100; null to let it adjust itself (ADR 0086). */
   traceRatePercent?: number | null;
+  /** Whether it also takes telemetry from any port of localhost, 127.0.0.1, and [::1] (ADR 0087). */
+  allowLocalDevelopment?: boolean;
 }
 
 /** A browser app with its new send key, shown once. */

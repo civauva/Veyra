@@ -300,6 +300,7 @@ see everything.
 | `DELETE /api/v1/ingestion-keys/{id}` | Admin | Revokes a key |
 | `DELETE /api/v1/ingestion-keys/{id}/permanently` | Admin | Deletes a revoked or expired key for good, so it leaves the list; `409` while the key still works (revoke it first), `404` for an unknown key |
 | `PUT /api/v1/ingestion-keys/{id}/minimum-level` | Admin | Sets the lowest log level the key keeps: `{"level": "Warning"}`, or `null` for all; lower lines are dropped as they arrive, lines without a level kept; `404` for an unknown or revoked key |
+| `GET /api/v1/front-ends` | Metrics view | The front ends the person's teams see, where each runs, its last hour, and when and from which site it was last taken and refused (ADR 0087) |
 | `GET /api/v1/browser-apps` | Admin | Browser apps with their sites, limits, and last hour, without keys (ADR 0038) |
 | `POST /api/v1/browser-apps` | Admin | Adds a browser app; the response holds its send key once |
 | `PUT /api/v1/browser-apps/{id}` | Admin | Changes a browser app; its key stays |
@@ -3775,17 +3776,30 @@ sites, and its limits. Admins only.
   "createdAt": "2026-11-30T09:00:00+00:00",
   "keyReplacedAt": null,
   "lastUsedAt": "2026-11-30T09:05:00+00:00",
-  "lastHour": { "taken": 4812, "refusedByOrigin": 3, "refusedByLimit": 0 }
+  "lastHour": { "taken": 4812, "refusedByOrigin": 3, "refusedByLimit": 0 },
+  "traceRatePercent": null,
+  "allowLocalDevelopment": false,
+  "seen": {
+    "takenAt": "2026-11-30T09:05:00+00:00",
+    "takenOrigin": "https://shop.example.com",
+    "refusedAt": null,
+    "refusedOrigin": null
+  }
 }
 ```
 
-- `POST` and `PUT` take `name`, `service`, `environment`, `origins`, and optionally `visitorRecordsPerMinute` (1 to
+- `POST` and `PUT` take `name`, `service`, `environment`, `origins`, `allowLocalDevelopment`, and optionally `visitorRecordsPerMinute` (1 to
   100,000, default 600) and `appRecordsPerMinute` (1 to 1,000,000, default 20,000; never below the visitor's).
-- `origins` are one to twenty sites as scheme, host, and an optional port, such as `https://shop.example.com`. Veyra
+- `origins` are up to twenty sites, at least one unless `allowLocalDevelopment` takes any port of localhost,
+  127.0.0.1, and [::1] (ADR 0087): scheme, host, and an optional port, such as `https://shop.example.com`. Veyra
   stores them in lower case without the scheme's default port.
 - `POST /api/v1/browser-apps` and `POST /api/v1/browser-apps/{id}/key` answer `{ "app": {…}, "secret": "vbk_…" }`.
   The secret is shown this once; only its hash is stored.
 - `lastHour` counts the records, spans, and points taken and refused since Veyra started, over the last hour.
+- `seen` says when records were last taken and last refused by site, and from which site, since Veyra started.
+- `GET /api/v1/front-ends` is the same list for everyone who sees metrics, kept to the services their teams see,
+  with `id`, `name`, `service`, `environment`, `origins`, `allowLocalDevelopment`, `lastHour`, and `seen` only. The
+  Front ends page reads it.
 
 **Errors.** `400` when a field breaks a rule, with the rule as the title; `409` when another app has the same service
 and environment; `404` on `PUT`, `POST …/key`, and `DELETE` for an unknown ID.

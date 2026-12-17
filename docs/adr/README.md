@@ -43,7 +43,7 @@ supersedes the old one and update both status lines.
 | [0036](0036-issues.md) | Issues: errors grouped by kind and place, and regressions after a release | Accepted |
 | [0034](0034-code-sources.md) | Code sources: the code around a stack frame, and how often it failed there | Accepted |
 | [0037](0037-weekly-digest.md) | The weekly digest: alerts, job runs, and Veyra's own use, by email once a week | Accepted |
-| [0038](0038-browser-ingestion.md) | Browser ingestion: send-only keys per app, allowed sites, limits, and personal data removed | Accepted |
+| [0038](0038-browser-ingestion.md) | Browser ingestion: send-only keys per app, allowed sites, limits, and personal data removed | Accepted; its separate endpoint superseded by 0087 |
 | [0039](0039-stored-n-plus-one-findings.md) | Stored N+1 findings: since when, gone, and back, from the reads every 5 minutes | Accepted |
 | [0040](0040-programs-on-a-host.md) | Programs on a host: processes added up per program in the Collector, the biggest 20 read | Accepted |
 | [0041](0041-audit-trail.md) | The audit trail: audit.* records apart from the logs, append-only, hash-chained, a year | Accepted |
@@ -91,6 +91,7 @@ supersedes the old one and update both status lines.
 | [0084](0084-mcp-server-for-ai-agents.md) | An MCP server for AI agents: read-only tools through the public API, agent keys, masking, audit | Accepted |
 | [0085](0085-watch-a-sql-server-now.md) | Watch a SQL Server now: the live read every 5 seconds for 10 minutes, by a click | Accepted |
 | [0086](0086-where-the-time-went.md) | Where the time went: a click as a span, the split by layer, a catch list, and a rate per action | Accepted |
+| [0087](0087-front-ends-one-address.md) | Front ends: one address for every sender, browser data marked by Veyra, and a set-up check | Accepted |
 
 ## Template
 

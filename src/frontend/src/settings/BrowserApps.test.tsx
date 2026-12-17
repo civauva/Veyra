@@ -112,6 +112,7 @@ describe("BrowserApps", () => {
       visitorRecordsPerMinute: 100,
       appRecordsPerMinute: 20_000,
       traceRatePercent: null,
+      allowLocalDevelopment: false,
     });
     const key = await screen.findByRole("region", { name: "The key of Fleet" });
     expect(within(key).getByLabelText("Send key and setup")).toHaveTextContent(`Key: ${secret}`);
@@ -119,6 +120,25 @@ describe("BrowserApps", () => {
     await user.click(within(key).getByRole("button", { name: "I copied it" }));
 
     expect(screen.queryByText(secret, { exact: false })).not.toBeInTheDocument();
+  });
+
+  it("adds an app for local development without a site", async () => {
+    // ADR 0087: any port of localhost, 127.0.0.1, and [::1], by one switch.
+    vi.mocked(api.browserApps).mockResolvedValue([]);
+    const user = userEvent.setup();
+    show();
+
+    await user.click(await screen.findByRole("button", { name: "+ Add browser app" }));
+    const panel = screen.getByRole("dialog", { name: "Add a browser app" });
+    await user.type(within(panel).getByLabelText(/^Name/), "Fleet on my machine");
+    await user.type(within(panel).getByLabelText(/^Service/), "fleet-web");
+    await user.click(within(panel).getByRole("checkbox", { name: /Local development/ }));
+    expect(within(panel).getByLabelText(/^Sites/)).not.toBeRequired();
+    await user.click(within(panel).getByRole("button", { name: "Add and show the key" }));
+
+    expect(api.createBrowserApp).toHaveBeenCalledWith(
+      expect.objectContaining({ origins: [], allowLocalDevelopment: true }),
+    );
   });
 
   it("shows the server's reason when an app cannot be saved", async () => {

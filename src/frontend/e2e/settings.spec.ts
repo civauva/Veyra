@@ -90,23 +90,14 @@ test.describe("Settings", () => {
     }
   });
 
-  test("lists the browser apps with their sites, limits, and last hour, in either look (VEY-95)", async ({ page }) => {
+  test("points Front ends to their own page, in either look (ADR 0087)", async ({ page }) => {
     for (const look of ["console", "forecast"] as const) {
       await answerApi(page, { look });
       await page.goto("/settings?section=Browser");
 
-      const card = page.getByRole("article", { name: "Shop web app" });
-      await expect(card).toContainText("shop-web · production · key vbk_AbCdEfGh…");
-      await expect(card).toContainText("3 refused by site");
-      await expect(card.getByRole("link", { name: "shop-web" })).toHaveAttribute("href", "/services/shop-web");
-      await expect(page.getByRole("button", { name: "+ Add browser app" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Front ends are on their own page" })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Open Front ends" })).toHaveAttribute("href", "/front-ends");
       expect(await scrollsSideways(page)).toBe(false);
-
-      await page.getByRole("button", { name: "+ Add browser app" }).click();
-      const panel = page.getByRole("dialog", { name: "Add a browser app" });
-      await expect(panel.getByText("Personal data, removed before storing")).toBeVisible();
-      expect(await scrollsSideways(page)).toBe(false);
-      await panel.getByRole("button", { name: "Close" }).click();
     }
   });
 

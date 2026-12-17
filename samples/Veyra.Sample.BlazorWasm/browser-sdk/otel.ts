@@ -26,7 +26,10 @@ import { onCLS, onINP, onLCP, onTTFB, type Metric } from "web-vitals";
 
 /** What Program.cs passes to start. */
 interface Options {
-  /** Veyra's browser endpoint, such as https://veyra.example.com/browser/v1. */
+  /**
+   * Veyra's address, such as https://veyra.example.com: the one the servers use, since Veyra tells a browser by its key
+   * (ADR 0087). An older `…/browser/v1` still works.
+   */
   endpoint: string;
   /** The browser app's send key from Settings → Browser apps. */
   key: string;
@@ -134,6 +137,7 @@ function start(options: Options): void {
   started = true;
 
   const headers = { Authorization: `Bearer ${options.key}` };
+  const veyra = options.endpoint.replace(/\/+$/, "").replace(/\/browser\/v1$/, "");
   // Veyra sets service.name and the environment from the key; these only describe the app.
   const resource = resourceFromAttributes({
     "service.name": "browser",
@@ -144,19 +148,19 @@ function start(options: Options): void {
   propagation.setGlobalPropagator(new W3CTraceContextPropagator());
 
   const spans = new BatchSpanProcessor({
-    exporter: new OTLPTraceExporter({ url: `${options.endpoint}/traces`, headers }),
+    exporter: new OTLPTraceExporter({ url: `${veyra}/v1/traces`, headers }),
   });
   problems = new ProblemSpanProcessor(spans, options.slowMilliseconds);
   slowMilliseconds = options.slowMilliseconds;
   trace.setGlobalTracerProvider(new TracerProvider({ resource, spanProcessors: [problems] }));
   keepCatchCode();
-  void readConfig(options.endpoint, headers);
+  void readConfig(`${veyra}/v1/config`, headers);
 
   logs.setGlobalLoggerProvider(
     new LoggerProvider({
       resource,
       processors: [
-        new BatchLogRecordProcessor({ exporter: new OTLPLogExporter({ url: `${options.endpoint}/logs`, headers }) }),
+        new BatchLogRecordProcessor({ exporter: new OTLPLogExporter({ url: `${veyra}/v1/logs`, headers }) }),
       ],
     }),
   );
@@ -168,7 +172,7 @@ function start(options: Options): void {
         new PeriodicExportingMetricReader({
           // Every visitor sends what its page recorded since the last export; Veyra adds them up (ADR 0042).
           exporter: new OTLPMetricExporter({
-            url: `${options.endpoint}/metrics`,
+            url: `${veyra}/v1/metrics`,
             headers,
             temporalityPreference: AggregationTemporalityPreference.DELTA,
           }),
@@ -184,7 +188,7 @@ function start(options: Options): void {
     instrumentations: [
       new FetchInstrumentation({
         // Veyra's own endpoints, the configuration read included, are never traced.
-        ignoreUrls: [new RegExp(`^${options.endpoint.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`)],
+        ignoreUrls: [new RegExp(`^${veyra.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`)],
         applyCustomAttributesOnSpan: (span, _request, result) => {
           const status = result instanceof Response ? result.status : (result.status ?? 0);
 
@@ -306,7 +310,7 @@ interface CatchRule {
   failedOnly: boolean;
 }
 
-/** Which clicks to trace, from GET /browser/v1/config (ADR 0086). */
+/** Which clicks to trace, from GET /v1/config (ADR 0086, ADR 0087). */
 interface TraceConfig {
   refreshSeconds: number;
   defaultRate: number;
@@ -324,9 +328,9 @@ const catchKey = "veyra-catch";
 let catchHash: string | null = null;
 
 /** Reads which clicks to trace, again every refreshSeconds; a failed read keeps the last answer. */
-async function readConfig(endpoint: string, headers: Record<string, string>): Promise<void> {
+async function readConfig(url: string, headers: Record<string, string>): Promise<void> {
   try {
-    const response = await fetch(`${endpoint}/config`, { headers });
+    const response = await fetch(url, { headers });
 
     if (response.ok) {
       config = (await response.json()) as TraceConfig;
@@ -335,7 +339,7 @@ async function readConfig(endpoint: string, headers: Record<string, string>): Pr
     // Offline or blocked: the last answer stands.
   }
 
-  window.setTimeout(() => void readConfig(endpoint, headers), Math.max(15, config.refreshSeconds) * 1000);
+  window.setTimeout(() => void readConfig(url, headers), Math.max(15, config.refreshSeconds) * 1000);
 }
 
 /**

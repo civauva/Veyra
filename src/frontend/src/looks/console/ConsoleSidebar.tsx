@@ -53,6 +53,7 @@ export const consoleIcons: Partial<Record<RouteId, ConsoleIconName>> = {
   traces: "traces",
   metrics: "metrics",
   services: "services",
+  "front-ends": "monitor",
   hosts: "hosts",
   databases: "database",
   jobs: "jobs",

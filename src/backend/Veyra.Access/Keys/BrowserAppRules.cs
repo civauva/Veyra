@@ -36,12 +36,14 @@ internal static class BrowserAppRules
         var service = Word(input.Service, "service", 200);
         var environment = Word(input.Environment, "environment", 100);
 
-        if (input.Origins is not { Count: > 0 })
+        // An app for a developer's own machine may list no site: local development covers it (ADR 0087).
+        if (input.Origins is not { Count: > 0 } && !input.AllowLocalDevelopment)
         {
-            throw new AccessValidationException("A browser app needs at least one site its requests come from.");
+            throw new AccessValidationException(
+                "A front end needs at least one site its requests come from, or local development allowed.");
         }
 
-        var origins = input.Origins.Select(Origin).Distinct(StringComparer.Ordinal).ToList();
+        var origins = (input.Origins ?? []).Select(Origin).Distinct(StringComparer.Ordinal).ToList();
 
         if (origins.Count > MaxOrigins)
         {

@@ -135,6 +135,7 @@ describe("the Console look's menu", () => {
         pinned: false,
         items: [
           "Services /services",
+          "Front ends /front-ends",
           "Databases /databases",
           "Hosts /hosts",
           "Containers /containers",
@@ -186,6 +187,7 @@ describe("the Forecast look's menu", () => {
           "Traces /explore/traces",
           "Metrics /explore/metrics",
           "Services /services",
+          "Front ends /front-ends",
           "Hosts /hosts",
           "Databases /databases",
           "Jobs /jobs",

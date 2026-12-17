@@ -10,4 +10,9 @@ public interface IBrowserTraffic
     /// <param name="appId">The browser app.</param>
     /// <returns>The counts; zero for an app that sent nothing since Veyra started.</returns>
     BrowserTrafficCounts LastHour(Guid appId);
+
+    /// <summary>When and from which site the app's records were last taken and last refused (ADR 0087).</summary>
+    /// <param name="appId">The browser app.</param>
+    /// <returns>What was seen; <see cref="BrowserTrafficSeen.Never"/> for an app that sent nothing since Veyra started.</returns>
+    BrowserTrafficSeen LastSeen(Guid appId);
 }

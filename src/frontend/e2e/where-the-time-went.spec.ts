@@ -210,3 +210,68 @@ for (const view of ["simple", "advanced"] as const) {
     });
   }
 }
+
+/** A request the API served, its statements named as stored procedures are: long, without a space to break at. */
+const longNames: Trace = {
+  ...checkoutTrace,
+  spans: checkoutTrace.spans.map((span, index) => {
+    const layer = (["network", "backend", "database", "database", "backend"] as const)[index % 5];
+
+    return {
+      ...span,
+      status: "Ok",
+      layer,
+      name:
+        layer === "database" ? `EXEC_dbo.usp_GetCustomerOrdersWithLinesAndPaymentsForThePeriod_${index}` : span.name,
+    };
+  }),
+  summary: {
+    ...checkoutTrace.summary,
+    failed: 0,
+    cause: null,
+    split: {
+      totalMs: 646,
+      browserMs: 0,
+      browserBeforeMs: 0,
+      browserAfterMs: 0,
+      networkMs: 168,
+      network: null,
+      backendMs: 195,
+      databaseMs: 282,
+      otherMs: 0,
+      startsAt: "fetch",
+      action: null,
+      statements: 2,
+      otherTargets: [],
+    },
+  },
+};
+
+test("long names without a space wrap inside their step, and every step stays in the card", async ({
+  page,
+}, testInfo) => {
+  await answerApi(page, { look: "console", view: "advanced" });
+  await page.route(
+    (url) => url.pathname === `/api/v1/traces/${checkoutId}`,
+    (route) => route.fulfill({ json: longNames }),
+  );
+  await page.goto(`/traces/${checkoutId}?drill=database`);
+
+  const card = page.getByRole("region", { name: "Where the time went" });
+  await card.getByRole("button", { name: /^database, / }).click();
+  await expect(card).toContainText("took the most");
+
+  const overflowing = async () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll(".ts-card, .ts-bar, .ds, .ds-cols, .ds-col, .ds-one, .ds-sheet")]
+        .filter((box) => box.scrollWidth > box.clientWidth + 1)
+        .map((box) => `${box.className} ${box.scrollWidth}>${box.clientWidth}`),
+    );
+  expect(await overflowing()).toEqual([]);
+
+  // The statement's details, with its long name, fit too.
+  await card.getByRole("button", { name: /^EXEC_dbo\.usp_\w+_3, / }).click();
+  await expect(card.getByText("Show on the waterfall")).toBeVisible();
+  expect(await overflowing()).toEqual([]);
+  await card.screenshot({ path: testInfo.outputPath("long-names.png") });
+});

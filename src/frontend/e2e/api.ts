@@ -16,6 +16,7 @@ import type {
   AgentCall,
   AgentKey,
   BrowserApp,
+  FrontEnd,
   WebVitals,
   HostPrograms,
   NPlusOneFindings,
@@ -489,6 +490,35 @@ const browserApps: BrowserApp[] = [
     keyReplacedAt: null,
     lastUsedAt: "2026-11-30T09:05:00Z",
     lastHour: { taken: 4_812, refusedByOrigin: 3, refusedByLimit: 0 },
+  },
+];
+
+/** The front ends everyone who sees metrics reads (ADR 0087): one receiving with a page refused since, one waiting. */
+const frontEnds: FrontEnd[] = [
+  {
+    id: "b1",
+    name: "Shop web app",
+    service: "shop-web",
+    environment: "production",
+    origins: ["https://shop.example.com", "https://staging.shop.example.com"],
+    allowLocalDevelopment: false,
+    lastHour: { taken: 4_812, refusedByOrigin: 3, refusedByLimit: 0 },
+    seen: {
+      takenAt: "2026-11-30T09:05:00Z",
+      takenOrigin: "https://shop.example.com",
+      refusedAt: "2026-11-30T09:06:00Z",
+      refusedOrigin: "https://shop-copy.example.net",
+    },
+  },
+  {
+    id: "b2",
+    name: "VP@Malac",
+    service: "vp-malac",
+    environment: "Development",
+    origins: [],
+    allowLocalDevelopment: true,
+    lastHour: { taken: 0, refusedByOrigin: 0, refusedByLimit: 0 },
+    seen: { takenAt: null, takenOrigin: null, refusedAt: null, refusedOrigin: null },
   },
 ];
 
@@ -1734,7 +1764,21 @@ export async function answerApi(
       case "/api/v1/agent-activity/live":
         return route.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: ": open\n\n" });
       case "/api/v1/browser-apps":
+        if (request.method() === "POST") {
+          const input = request.postDataJSON() as BrowserApp;
+
+          return route.fulfill({
+            status: 201,
+            json: {
+              app: { ...browserApps[0], ...input, id: "b9" },
+              secret: "vbk_TestOnly0000000000000000000000000000",
+            },
+          });
+        }
+
         return route.fulfill({ json: browserApps });
+      case "/api/v1/front-ends":
+        return route.fulfill({ json: frontEnds });
       case "/api/v1/logs/line":
         // What the server knows of an opened line (ADR 0062): the deadlock victim's, and nothing more of the others.
         return route.fulfill({

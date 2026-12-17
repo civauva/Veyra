@@ -8,6 +8,24 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
 
 ## [Unreleased]
 
+### Changed
+
+- **One address for every sender**: a browser app sends to the same address as servers, `/v1/logs`, `/v1/traces`,
+  `/v1/metrics`, and reads its clicks at `/v1/config`; Veyra tells it by its `vbk_` key. `/browser/v1` still works.
+- **Front ends** is a page of its own in Inventory. Admins add a web app there in three steps: name it and say where
+  it runs, put the address and key in the app, and open it; the sheet turns green when the first page arrives, or
+  names a refused site with a button that allows it. Settings → Browser apps now points there.
+- A front end can run **on my machine**: any port of localhost, 127.0.0.1, and [::1], with no site listed.
+
+### Fixed
+
+- **Clicks from any browser setup**: Veyra marks everything a browser key sends as the browser's, so clicks and the
+  split by layer show even when the page built its own resource without `telemetry.sdk.language`.
+- **Web Vitals in the SDK's default form**: cumulative histograms and sums from a browser are turned into deltas per
+  page load instead of being refused.
+- In **Where the time went**, a long name without a space, such as a stored procedure's, no longer pushes the steps
+  out of the card: it breaks inside its step, and a span's details show the whole name.
+
 ## [0.6.16] - 2026-12-15
 
 The lists open again in Simple.

@@ -8,7 +8,7 @@ using Veyra.Sample.BlazorWasm.Telemetry;
 // OpenTelemetry JavaScript web SDK (wwwroot/js/otel.js, built from browser-sdk/). Where to send is read from
 // wwwroot/appsettings.json:
 //
-//   "Telemetry": { "Endpoint": "https://veyra.example.com/browser/v1", "Key": "vbk_..." }
+//   "Telemetry": { "Endpoint": "https://veyra.example.com", "Key": "vbk_..." }
 //
 // The key is a browser app's send key from Veyra's Settings → Browser apps: it can only send, only from the app's own
 // sites. Without both values the app sends nothing. See docs/integrations/blazor-webassembly.md.

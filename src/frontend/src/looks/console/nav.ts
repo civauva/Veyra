@@ -15,6 +15,7 @@ export const consoleNav: NavGroup[] = [
     all: "inventory",
     entries: [
       { route: "services" },
+      { route: "front-ends" },
       { route: "databases" },
       { route: "hosts" },
       { route: "containers" },

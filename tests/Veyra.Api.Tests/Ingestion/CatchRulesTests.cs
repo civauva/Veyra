@@ -157,6 +157,26 @@ public class CatchRulesTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Config_OnTheAddressEverySenderUses_IsServedToo()
+    {
+        // ADR 0087: a page that knows only Veyra's address reads its clicks at /v1/config.
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        using var admin = await factory.CreateAdminClientAsync();
+        var key = await CreateAppAsync(admin, traceRatePercent: 2.5);
+        using var client = factory.CreateHttpsClient();
+        using var preflight = new HttpRequestMessage(HttpMethod.Options, new Uri("/v1/config", UriKind.Relative));
+        preflight.Headers.Add("Origin", _site);
+        preflight.Headers.Add("Access-Control-Request-Method", "GET");
+
+        using var browser = BrowserClient(factory, key);
+        var config = await browser.GetFromJsonAsync<JsonElement>("/v1/config");
+        using var allowed = await client.SendAsync(preflight);
+
+        Assert.Equal(0.025, config.GetProperty("defaultRate").GetDouble(), 6);
+        Assert.Equal(HttpStatusCode.NoContent, allowed.StatusCode);
+    }
+
+    [Fact]
     public async Task Config_FromAnotherSite_IsForbidden_AndItsPreflightAllowsGet()
     {
         await using var factory = await VeyraApiFactory.CreateAsync(postgres);

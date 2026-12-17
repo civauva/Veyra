@@ -77,16 +77,24 @@ function hadRefused(app: BrowserApp): boolean {
   return app.lastHour.refusedByOrigin + app.lastHour.refusedByLimit > 0;
 }
 
+/** Props for {@link BrowserApps}. */
+export interface BrowserAppsProps {
+  /** Whether it offers its own Add; false where the Add wizard adds them (ADR 0087). */
+  adds?: boolean;
+}
+
 /**
  * Settings → Browser apps (ADR 0038): the web apps that send their errors, failed calls, and Web Vitals from the
  * browser. Each has a send key that can only send, its sites, and its limits; Admins add, change, re-key, and remove
  * them. A new key is shown once. Simple says in one line how many apps there are and how many had requests refused in
  * the last hour, and shows only those, with what it means and how to fix it, a new key, and Add; Advanced adds the
- * apps whose requests all arrive (VEY-242).
+ * apps whose requests all arrive (VEY-242). On the Front ends page (ADR 0087) it is the Advanced part that changes each
+ * front end, re-keys it, and removes it; the Add wizard there adds them.
  *
- * @returns The page's content, inside the Settings screen.
+ * @param props - See {@link BrowserAppsProps}.
+ * @returns The front ends' settings.
  */
-export function BrowserApps() {
+export function BrowserApps({ adds = true }: BrowserAppsProps) {
   const [apps, setApps] = useState<BrowserApp[] | null>(null);
   const [editing, setEditing] = useState<{ app: BrowserApp | null } | null>(null);
   const [confirming, setConfirming] = useState<{ id: string; action: "key" | "remove" } | null>(null);
@@ -133,7 +141,8 @@ export function BrowserApps() {
     }
   }
 
-  const endpoint = `${window.location.origin}/browser/v1`;
+  // One address for every sender: Veyra tells a browser by its key (ADR 0087).
+  const endpoint = window.location.origin;
   const refused = apps?.filter(hadRefused).length ?? 0;
 
   return (
@@ -161,7 +170,7 @@ export function BrowserApps() {
             app&apos;s own service and environment, without personal data.
           </HelpTip>
         </div>
-        {mayChange && (
+        {mayChange && adds && (
           <div className="monitor-adds">
             <button type="button" className="button primary" onClick={() => setEditing({ app: null })}>
               + Add browser app
@@ -178,7 +187,7 @@ export function BrowserApps() {
 
       {shownKey && <KeyCard shown={shownKey} endpoint={endpoint} onDone={() => setShownKey(null)} />}
 
-      {apps?.length === 0 && !shownKey && (
+      {adds && apps?.length === 0 && !shownKey && (
         <div className="monitor-card monitor-empty">
           <b>No browser app yet</b>
           <p>
@@ -294,7 +303,7 @@ function Traffic({ app }: TrafficProps) {
 interface KeyCardProps {
   /** The app and its new key. */
   shown: BrowserAppKey;
-  /** Where browsers send, `https://<veyra>/browser/v1`. */
+  /** Where browsers send: Veyra's one address, `https://<veyra>`, the same the servers use (ADR 0087). */
   endpoint: string;
   /** Hides the key for good. */
   onDone: () => void;
@@ -306,7 +315,7 @@ function KeyCard({ shown, endpoint, onDone }: KeyCardProps) {
   const [failed, setFailed] = useState(false);
   const setup = [
     `Key:       ${shown.secret}`,
-    `Endpoint:  ${endpoint}/logs, /traces, /metrics`,
+    `Address:   ${endpoint}  (the same as your servers'; /v1/logs, /v1/traces, /v1/metrics)`,
     `Header:    Authorization: Bearer <key>`,
     `Service:   ${shown.app.service} in ${shown.app.environment}, set by Veyra`,
   ].join("\n");
@@ -369,6 +378,8 @@ function BrowserAppPanel({ app, onClose, onSaved }: BrowserAppPanelProps) {
   const [service, setService] = useState(app?.service ?? "");
   const [environment, setEnvironment] = useState(app?.environment ?? "production");
   const [origins, setOrigins] = useState(app?.origins.join("\n") ?? "");
+  // Any port of this machine, for a developer's own runs (ADR 0087).
+  const [localDevelopment, setLocalDevelopment] = useState(app?.allowLocalDevelopment ?? false);
   const [visitorLimit, setVisitorLimit] = useState(String(app?.visitorRecordsPerMinute ?? defaultVisitorLimit));
   const [appLimit, setAppLimit] = useState(String(app?.appRecordsPerMinute ?? defaultAppLimit));
   const [busy, setBusy] = useState(false);
@@ -407,6 +418,7 @@ function BrowserAppPanel({ app, onClose, onSaved }: BrowserAppPanelProps) {
       visitorRecordsPerMinute: Number(visitorLimit),
       appRecordsPerMinute: Number(appLimit),
       traceRatePercent: adjusting ? null : Number(traceRate),
+      allowLocalDevelopment: localDevelopment,
     };
   }
 
@@ -510,12 +522,23 @@ function BrowserAppPanel({ app, onClose, onSaved }: BrowserAppPanelProps) {
                   <span>Sites</span>
                   <textarea
                     value={origins}
-                    required
+                    required={!localDevelopment}
                     rows={3}
                     placeholder={"https://app.example.com\nhttps://staging.example.com"}
                     onChange={(event) => setOrigins(event.target.value)}
                   />
                   <small>One per line; up to twenty</small>
+                </label>
+                <label className="monitor-check">
+                  <input
+                    type="checkbox"
+                    checked={localDevelopment}
+                    onChange={(event) => setLocalDevelopment(event.target.checked)}
+                  />
+                  <span>
+                    <b>Local development</b> also takes it from this machine on any port: localhost, 127.0.0.1, and
+                    [::1]. A port that changes needs no new site.
+                  </span>
                 </label>
               </div>
             </section>

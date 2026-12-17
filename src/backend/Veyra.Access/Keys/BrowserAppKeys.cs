@@ -95,7 +95,9 @@ internal sealed class BrowserAppKeys(
             }
         }
 
-        return cached.Value.Contains(origin.TrimEnd('/'));
+        // An app that allows local development lists the marker in place of every local origin (ADR 0087).
+        return cached.Value.Contains(origin.TrimEnd('/'))
+            || (BrowserAppCheck.IsLocal(origin) && cached.Value.Contains(BrowserAppCheck.LocalDevelopment));
     }
 
     /// <inheritdoc />
@@ -128,7 +130,8 @@ internal sealed class BrowserAppKeys(
         app.Origins,
         app.VisitorRecordsPerMinute,
         app.AppRecordsPerMinute,
-        app.TraceRatePercent);
+        app.TraceRatePercent,
+        app.AllowLocalDevelopment);
 
     private sealed record Cached<T>(T Value, DateTimeOffset RecheckAt);
 }

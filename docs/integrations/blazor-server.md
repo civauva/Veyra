@@ -32,8 +32,8 @@ They appear on Metrics under the service; search for `aspnetcore.components`.
 
 How the page feels to the visitor, LCP, INP, CLS, and TTFB, can only be measured in the browser:
 
-1. Add a browser app on **Settings → Browser apps** with the **same service and environment** as the server, such as
-   `shop-web` in `production`, and the app's sites. Its Web Vitals then appear on the same service screen as the
+1. Add a front end on the **Front ends** page in Inventory with the **same service and environment** as the server,
+   set under More options, such as `shop-web` in `production`, and the app's site. Its Web Vitals then appear on the same service screen as the
    server's requests and circuits.
 2. Bundle [`otel.ts`](../../samples/Veyra.Sample.BlazorWasm/browser-sdk/otel.ts) as the Blazor WebAssembly sample
    does ([`blazor-webassembly.md`](blazor-webassembly.md#1-bundle-the-sdk)), load it in `App.razor` before

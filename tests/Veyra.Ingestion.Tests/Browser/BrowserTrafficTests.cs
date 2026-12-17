@@ -27,6 +27,33 @@ public class BrowserTrafficTests
     }
 
     [Fact]
+    public void LastSeen_KeepsTheNewestTakenAndRefusedSite()
+    {
+        // ADR 0087: the Add wizard says when the first page arrived, and names the site of a refused one.
+        var traffic = new BrowserTraffic(_clock);
+        var app = Guid.CreateVersion7();
+
+        traffic.Taken(app, 5, "https://localhost:7074");
+        _clock.Advance(TimeSpan.FromSeconds(30));
+        traffic.RefusedByOrigin(app, 2, "https://localhost:7080");
+
+        var seen = traffic.LastSeen(app);
+
+        Assert.Equal("https://localhost:7074", seen.TakenOrigin);
+        Assert.Equal(_clock.GetUtcNow().AddSeconds(-30), seen.TakenAt);
+        Assert.Equal("https://localhost:7080", seen.RefusedOrigin);
+        Assert.Equal(_clock.GetUtcNow(), seen.RefusedAt);
+    }
+
+    [Fact]
+    public void LastSeen_AppThatSentNothing_IsEmpty()
+    {
+        var traffic = new BrowserTraffic(_clock);
+
+        Assert.Equal(BrowserTrafficSeen.Never, traffic.LastSeen(Guid.CreateVersion7()));
+    }
+
+    [Fact]
     public void LastHour_MinutesOlderThanAnHour_AreForgotten()
     {
         var traffic = new BrowserTraffic(_clock);

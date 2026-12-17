@@ -17,6 +17,7 @@ export type RouteId =
   | "metrics"
   | "inventory"
   | "services"
+  | "front-ends"
   | "containers"
   | "container"
   | "hosts"
@@ -192,6 +193,18 @@ export const routes: AppRoute[] = [
     screen: lazyScreen(
       () => import("../resources/ServicesScreen"),
       (module) => module.ServicesScreen,
+    ),
+  },
+  {
+    id: "front-ends",
+    path: "/front-ends",
+    title: "Front ends",
+    icon: "globe",
+    place: "menu",
+    area: "metrics",
+    screen: lazyScreen(
+      () => import("../frontends/FrontEndsScreen"),
+      (module) => module.FrontEndsScreen,
     ),
   },
   {

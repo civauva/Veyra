@@ -5,7 +5,7 @@ browser. .NET in the browser has no mature OpenTelemetry exporter, so the app lo
 SDK next to Blazor and hands its errors to it. No Veyra package is needed. The sample in
 [`samples/Veyra.Sample.BlazorWasm`](../../samples/Veyra.Sample.BlazorWasm/Program.cs) does exactly this.
 
-Start with [`browser-apps.md`](browser-apps.md): add the app on Settings → Browser apps for its key, and set up the SDK
+Start with [`browser-apps.md`](browser-apps.md): add the app on the Front ends page in Inventory for its key, and set up the SDK
 as it shows. This page adds what is Blazor's own.
 
 ## 1. Bundle the SDK
@@ -30,7 +30,7 @@ The file sends nothing until the app starts it with an endpoint and a key, so an
 nothing but the download. The sample reads both from `wwwroot/appsettings.json`:
 
 ```json
-{ "Telemetry": { "Endpoint": "https://veyra.example.com/browser/v1", "Key": "vbk_..." } }
+{ "Telemetry": { "Endpoint": "https://veyra.example.com", "Key": "vbk_..." } }
 ```
 
 ## 2. Start it, and hand Blazor's errors to it

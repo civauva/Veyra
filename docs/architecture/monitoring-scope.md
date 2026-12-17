@@ -103,9 +103,10 @@ flowchart LR
     browser.
 - **What you see.** Core Web Vitals at the 75th percentile for the app and per page, JavaScript and Blazor errors, and
   failed and slow API calls, linked to the backend trace through the `traceparent` header.
-- **Browser endpoint.** Browsers send to `/browser/v1` with a send-only key per app and environment, only from the
-  app's own sites, within limits per visitor and per app; Veyra removes personal data before storage
-  ([ADR 0038](../adr/0038-browser-ingestion.md)). Browsers send metrics as deltas, which Veyra adds up into one series
+- **Browser endpoint.** Browsers send to the address servers use, told apart by a send-only key per app and
+  environment ([ADR 0087](../adr/0087-front-ends-one-address.md)), only from the app's own sites or, when allowed, local
+  development, within limits per visitor and per app; Veyra removes personal data before storage
+  ([ADR 0038](../adr/0038-browser-ingestion.md)). Browsers send metrics as deltas, or cumulative turned into deltas, which Veyra adds up into one series
   per page ([ADR 0042](../adr/0042-browser-metrics.md)).
 
 ### Further targets

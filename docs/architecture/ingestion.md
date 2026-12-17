@@ -38,18 +38,21 @@ flowchart LR
   told to the sender as rejected through OTLP partial success, and counted on the Data flow screen
   (`forbiddenLastHour`). Activity rows and service events are still accepted from ordinary keys, which a Collector of
   one's own uses ([SQL Server](../integrations/sqlserver.md#with-your-own-collector)).
-- **Browsers.** Web apps send to `/browser/v1/logs`, `/browser/v1/traces`, and `/browser/v1/metrics` on port 8080
-  with a browser app's send key, `vbk_…` (ADR 0038). The request's `Origin` must be one of the app's sites, and a
-  preflight is answered for any app's site. Bodies are limited to 256 KB. Each app has limits per visitor and per app,
+- **Browsers.** Web apps send to `/v1/logs`, `/v1/traces`, and `/v1/metrics` on port 8080, the address servers use,
+  with a browser app's send key, `vbk_…`; `OtlpHttpEndpoint` hands a `vbk_` request to `BrowserHttpEndpoint`, which
+  also answers `/browser/v1/*` (ADR 0038, ADR 0087). The request's `Origin` must be one of the app's sites, or a local
+  one when the app allows local development, and a preflight is answered for any app's site. Bodies are limited to 256 KB. Each app has limits per visitor and per app,
   in records a minute, counted in memory. A visitor is one IPv4 address, or one IPv6 /64 network, the block a home or
   a phone is given. At most 50,000 visitors of one app are counted in a minute; that app's new visitors are then
   refused until the minute ends, and other apps are not affected. Before the pipeline, `BrowserScrubber` sets every resource's service and
   environment to the app's, keeps only the resource attributes that describe the app, strips query strings from URLs,
-  masks e-mail addresses and secrets, shortens user agents, and drops end users, client addresses, and Veyra's own
-  attributes. The two endpoints never accept each other's keys.
-- **Browser metrics.** Browsers send metrics as deltas. `BrowserMetricAccumulator` adds every visitor's delta
+  masks e-mail addresses and secrets, shortens user agents, drops end users, client addresses, and Veyra's own
+  attributes, and marks every resource `telemetry.sdk.language` `webjs`. `/browser/v1/*` never accepts a server's key.
+- **Browser metrics.** Browsers send metrics as deltas, or cumulative, which `BrowserCumulativeDeltas` turns into
+  deltas per page load first: it keeps each stream's last point, at most 50,000 for 30 minutes (ADR 0087).
+  `BrowserMetricAccumulator` adds every visitor's delta
   histograms into one running cumulative histogram per app, metric, page, and bounds, kept in memory, and passes it on
-  as if one sender sent it (ADR 0042). Cumulative histograms and sums from browsers are refused as partial success.
+  as if one sender sent it (ADR 0042).
   At most 10,000 running histograms are kept; points of new series beyond that are refused. A restart starts them
   again with a new start time, which reading treats as a restart.
 

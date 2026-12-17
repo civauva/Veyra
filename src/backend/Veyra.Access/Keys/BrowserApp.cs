@@ -17,6 +17,9 @@ namespace Veyra.Access.Keys;
 /// <param name="TraceRatePercent">
 /// The share of clicks it traces, fixed by an Admin; <see langword="null"/> when Veyra adjusts it per action (ADR 0086).
 /// </param>
+/// <param name="AllowLocalDevelopment">
+/// Whether it also takes telemetry from any port of <c>localhost</c>, <c>127.0.0.1</c>, and <c>[::1]</c> (ADR 0087).
+/// </param>
 internal sealed record BrowserApp(
     Guid Id,
     string Name,
@@ -29,4 +32,5 @@ internal sealed record BrowserApp(
     DateTimeOffset CreatedAt,
     DateTimeOffset? KeyReplacedAt,
     DateTimeOffset? LastUsedAt,
-    double? TraceRatePercent = null);
+    double? TraceRatePercent = null,
+    bool AllowLocalDevelopment = false);

@@ -45,38 +45,61 @@ public class BrowserMetricAccumulatorTests
     }
 
     [Fact]
-    public void Accumulate_CumulativeHistogram_IsRefusedWithTheReason()
+    public void Accumulate_CumulativeHistogramsOfOnePage_AddOnlyWhatEachPointAdded()
     {
+        // ADR 0087: the SDK's default; one page load's running totals are turned into deltas first.
         var accumulator = new BrowserMetricAccumulator(_clock);
-        var point = Delta("/", [1, 0, 0]);
-        var request = Request(point);
-        Histogram(request).AggregationTemporality = AggregationTemporality.Cumulative;
+        var first = Cumulative(Request(Delta("/", [1, 0, 0])));
+        var second = Cumulative(Request(Delta("/", [1, 1, 0])));
 
-        var refused = accumulator.Accumulate(request);
+        var refusedFirst = accumulator.Accumulate(first);
+        var refusedSecond = accumulator.Accumulate(second);
 
-        Assert.Equal(1, refused.Points);
-        Assert.Contains("delta", refused.Reason, StringComparison.Ordinal);
-        Assert.Empty(Histogram(request).DataPoints);
+        Assert.Equal(0, refusedFirst.Points + refusedSecond.Points);
+        Assert.Equal([1UL, 1UL, 0UL], Histogram(second).DataPoints[0].BucketCounts);
+        Assert.Equal(2UL, Histogram(second).DataPoints[0].Count);
     }
 
     [Fact]
-    public void Accumulate_CumulativeSum_IsRefusedAndADeltaSumPasses()
+    public void Accumulate_CumulativeHistogramsOfTwoPageLoads_AddUp()
     {
         var accumulator = new BrowserMetricAccumulator(_clock);
-        var request = Request();
-        var scope = request.ResourceMetrics[0].ScopeMetrics[0];
-        var cumulative = new Sum { AggregationTemporality = AggregationTemporality.Cumulative, IsMonotonic = true };
-        cumulative.DataPoints.Add(new NumberDataPoint { AsInt = 3 });
-        var delta = new Sum { AggregationTemporality = AggregationTemporality.Delta, IsMonotonic = true };
-        delta.DataPoints.Add(new NumberDataPoint { AsInt = 2 });
-        scope.Metrics.Add(new Metric { Name = "clicks.total", Sum = cumulative });
-        scope.Metrics.Add(new Metric { Name = "clicks", Sum = delta });
+        var other = Delta("/", [0, 1, 0]);
+        other.StartTimeUnixNano += 5_000_000_000;
+        accumulator.Accumulate(Cumulative(Request(Delta("/", [1, 0, 0]))));
+        var second = Cumulative(Request(other));
 
-        var refused = accumulator.Accumulate(request);
+        accumulator.Accumulate(second);
 
-        Assert.Equal(1, refused.Points);
-        Assert.Empty(scope.Metrics.Single(metric => metric.Name == "clicks.total").Sum.DataPoints);
-        Assert.Single(scope.Metrics.Single(metric => metric.Name == "clicks").Sum.DataPoints);
+        Assert.Equal([1UL, 1UL, 0UL], Histogram(second).DataPoints[0].BucketCounts);
+    }
+
+    [Fact]
+    public void Accumulate_UnchangedCumulativeHistogram_AddsNothing()
+    {
+        var accumulator = new BrowserMetricAccumulator(_clock);
+        accumulator.Accumulate(Cumulative(Request(Delta("/", [1, 0, 0]))));
+        var again = Cumulative(Request(Delta("/", [1, 0, 0])));
+
+        var refused = accumulator.Accumulate(again);
+
+        Assert.Equal(0, refused.Points);
+        Assert.Empty(Histogram(again).DataPoints);
+    }
+
+    [Fact]
+    public void Accumulate_CumulativeSum_BecomesWhatItAddedSinceItsLastPoint()
+    {
+        var accumulator = new BrowserMetricAccumulator(_clock);
+        accumulator.Accumulate(SumRequest(3));
+        var second = SumRequest(5);
+
+        var refused = accumulator.Accumulate(second);
+
+        var sum = second.ResourceMetrics[0].ScopeMetrics[0].Metrics[0].Sum;
+        Assert.Equal(0, refused.Points);
+        Assert.Equal(AggregationTemporality.Delta, sum.AggregationTemporality);
+        Assert.Equal(2, Assert.Single(sum.DataPoints).AsInt);
     }
 
     [Fact]
@@ -140,6 +163,28 @@ public class BrowserMetricAccumulatorTests
         resourceMetrics.ScopeMetrics.Add(scope);
         var request = new ExportMetricsServiceRequest();
         request.ResourceMetrics.Add(resourceMetrics);
+
+        return request;
+    }
+
+    private static ExportMetricsServiceRequest Cumulative(ExportMetricsServiceRequest request)
+    {
+        Histogram(request).AggregationTemporality = AggregationTemporality.Cumulative;
+
+        return request;
+    }
+
+    private static ExportMetricsServiceRequest SumRequest(long value)
+    {
+        var request = Request();
+        var sum = new Sum { AggregationTemporality = AggregationTemporality.Cumulative, IsMonotonic = true };
+        sum.DataPoints.Add(new NumberDataPoint
+        {
+            StartTimeUnixNano = OtlpRequests.UnixNanos(OtlpRequests.Noon),
+            TimeUnixNano = OtlpRequests.UnixNanos(OtlpRequests.Noon.AddMinutes(1)),
+            AsInt = value,
+        });
+        request.ResourceMetrics[0].ScopeMetrics[0].Metrics.Add(new Metric { Name = "clicks.total", Sum = sum });
 
         return request;
     }

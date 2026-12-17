@@ -690,6 +690,28 @@
   font-weight: 500;
 }
 
+/* A switch under a field, such as a front end's local development (ADR 0087). */
+.monitor-check {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-top: 10px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.monitor-check input {
+  flex: none;
+  margin-top: 2px;
+  accent-color: var(--accent);
+}
+
+.monitor-check b {
+  color: var(--fg);
+}
+
 .monitor-password {
   display: flex;
   gap: 6px;

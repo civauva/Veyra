@@ -77,9 +77,8 @@ export const sections: SectionInfo[] = [
   },
   {
     id: "Browser",
-    title: "Browser apps",
-    intro:
-      "Web apps that send their errors, failed API calls, and Web Vitals from the browser, each with a key that can only send, its own sites, and its limits.",
+    title: "Front ends",
+    intro: "Web apps that send from the browser. They are added and changed on the Front ends page in Inventory.",
   },
   {
     id: "Topology",
@@ -185,7 +184,7 @@ export function sectionSummary(id: SectionId, page: SettingsPage, watched: Watch
     case "Code":
       return "Repositories behind stack traces";
     case "Browser":
-      return "Send keys, sites, and limits";
+      return "On the Front ends page";
     case "AiAccess":
       return value("Veyra:Access:AiAccessEnabled")?.value === "true" ? "On · keys and activity" : "Off";
     case "Topology":

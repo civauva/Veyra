@@ -1,7 +1,7 @@
 # 0038. Browser ingestion: send-only keys per app, allowed sites, limits, and personal data removed
 
 Date: 2026-11-30
-Status: Accepted
+Status: Accepted; its separate endpoint superseded by 0087
 
 ## Context
 

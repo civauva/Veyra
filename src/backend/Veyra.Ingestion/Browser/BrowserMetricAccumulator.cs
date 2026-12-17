@@ -16,7 +16,8 @@ namespace Veyra.Ingestion.Browser;
 /// <list type="bullet">
 /// <item>A running histogram is kept per series: resource, metric name and unit, point attributes, and bounds. It
 /// starts when its first delta arrives and again after a restart of Veyra, which reading treats as a restart.</item>
-/// <item>Cumulative histograms and sums cannot be added up across visitors and are refused with a reason.</item>
+/// <item>Cumulative histograms and sums, the SDK's default, are first turned into deltas per page load by
+/// <see cref="BrowserCumulativeDeltas"/> (ADR 0087).</item>
 /// <item>Gauges and delta sums pass as they are; storage adds up delta sums itself.</item>
 /// <item>At most <c>maxSeries</c> running histograms are kept; points of new series beyond that are refused.</item>
 /// </list>
@@ -29,17 +30,14 @@ internal sealed class BrowserMetricAccumulator(TimeProvider clock, int maxSeries
     /// <summary>The most running histograms kept by default.</summary>
     public const int MaxSeries = 10_000;
 
-    /// <summary>The reason sent back for cumulative points.</summary>
-    public const string CumulativeReason =
-        "Browser apps send metrics with delta temporality; cumulative histograms and sums from browsers are refused "
-        + "(ADR 0042).";
-
     /// <summary>The reason sent back for points of new series beyond the limit.</summary>
     public const string LimitReason = "Too many browser metric series; points of new series are refused (ADR 0042).";
 
     private readonly Lock _gate = new();
 
     private readonly Dictionary<string, Running> _series = new(StringComparer.Ordinal);
+
+    private readonly BrowserCumulativeDeltas _deltas = new();
 
     /// <summary>
     /// Turns the request's delta histograms into running cumulative ones and removes what cannot be kept.
@@ -62,9 +60,17 @@ internal sealed class BrowserMetricAccumulator(TimeProvider clock, int maxSeries
                 if (metric.DataCase == Metric.DataOneofCase.Sum
                     && metric.Sum.AggregationTemporality == AggregationTemporality.Cumulative)
                 {
-                    refused += metric.Sum.DataPoints.Count;
-                    reasons.Add(CumulativeReason);
-                    metric.Sum.DataPoints.Clear();
+                    var over = Cumulative(series => _deltas.Sum(
+                        $"{resource}\u001e{metric.Name}\u001e{metric.Unit}",
+                        metric.Sum,
+                        point => Canonical(point.Attributes),
+                        series));
+                    refused += over;
+
+                    if (over > 0)
+                    {
+                        reasons.Add(LimitReason);
+                    }
                 }
                 else if (metric.DataCase == Metric.DataOneofCase.Histogram)
                 {
@@ -80,16 +86,22 @@ internal sealed class BrowserMetricAccumulator(TimeProvider clock, int maxSeries
     {
         var histogram = metric.Histogram;
 
+        var refused = 0;
+
         if (histogram.AggregationTemporality != AggregationTemporality.Delta)
         {
-            var count = histogram.DataPoints.Count;
-            reasons.Add(CumulativeReason);
-            histogram.DataPoints.Clear();
+            refused = Cumulative(now => _deltas.Histogram(
+                $"{resource}\u001e{metric.Name}\u001e{metric.Unit}",
+                histogram,
+                point => $"{Canonical(point.Attributes)}\u001e{string.Join(',', point.ExplicitBounds)}",
+                now));
 
-            return count;
+            if (refused > 0)
+            {
+                reasons.Add(LimitReason);
+            }
         }
 
-        var refused = 0;
         var now = (ulong)(clock.GetUtcNow() - DateTimeOffset.UnixEpoch).Ticks * 100;
 
         lock (_gate)
@@ -112,6 +124,18 @@ internal sealed class BrowserMetricAccumulator(TimeProvider clock, int maxSeries
         histogram.AggregationTemporality = AggregationTemporality.Cumulative;
 
         return refused;
+    }
+
+    /// <summary>Runs a turn of cumulative points into deltas under the lock, at the current time.</summary>
+    /// <returns>How many points were refused.</returns>
+    private int Cumulative(Func<ulong, int> turn)
+    {
+        var now = (ulong)(clock.GetUtcNow() - DateTimeOffset.UnixEpoch).Ticks * 100;
+
+        lock (_gate)
+        {
+            return turn(now);
+        }
     }
 
     /// <summary>Adds one delta point to its running histogram and writes the running total into it.</summary>

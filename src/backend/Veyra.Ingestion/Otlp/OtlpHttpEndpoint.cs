@@ -7,6 +7,7 @@ using OpenTelemetry.Proto.Collector.Logs.V1;
 using OpenTelemetry.Proto.Collector.Metrics.V1;
 using OpenTelemetry.Proto.Collector.Trace.V1;
 using Veyra.Core.Security;
+using Veyra.Ingestion.Browser;
 using Veyra.Ingestion.Pipeline;
 
 namespace Veyra.Ingestion.Otlp;
@@ -21,6 +22,7 @@ namespace Veyra.Ingestion.Otlp;
 /// Bodies are protobuf (<c>application/x-protobuf</c>) or JSON (<c>application/json</c>), optionally gzipped.
 /// </item>
 /// <item>The sender's ingestion key comes in <c>Authorization: Bearer</c> (ADR 0008). Without a valid key: 401.</item>
+/// <item>A browser app's send key (<c>vbk_</c>) takes the browser path in full: its sites, limits, and filter (ADR 0087).</item>
 /// <item>After repeated wrong keys from one address: 429 for the rest of the minute.</item>
 /// <item>When the queue is full: 503 with <c>Retry-After</c>, so the SDK or Collector retries.</item>
 /// <item>Refused data, for example for a disallowed environment, is reported as partial success.</item>
@@ -65,7 +67,9 @@ internal static class OtlpHttpEndpoint
         FailedKeyThrottle throttle,
         SpanPipeline pipeline,
         CancellationToken cancellationToken) =>
-        HandleAsync(
+        BrowserHttpEndpoint.HasBrowserKey(context.Request)
+            ? BrowserHttpEndpoint.TracesAsync(context, cancellationToken)
+            : HandleAsync(
             context,
             keys,
             throttle,
@@ -81,7 +85,9 @@ internal static class OtlpHttpEndpoint
         FailedKeyThrottle throttle,
         LogPipeline pipeline,
         CancellationToken cancellationToken) =>
-        HandleAsync(
+        BrowserHttpEndpoint.HasBrowserKey(context.Request)
+            ? BrowserHttpEndpoint.LogsAsync(context, cancellationToken)
+            : HandleAsync(
             context,
             keys,
             throttle,
@@ -97,7 +103,9 @@ internal static class OtlpHttpEndpoint
         FailedKeyThrottle throttle,
         MetricPipeline pipeline,
         CancellationToken cancellationToken) =>
-        HandleAsync(
+        BrowserHttpEndpoint.HasBrowserKey(context.Request)
+            ? BrowserHttpEndpoint.MetricsAsync(context, cancellationToken)
+            : HandleAsync(
             context,
             keys,
             throttle,

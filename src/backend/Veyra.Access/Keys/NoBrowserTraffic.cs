@@ -10,4 +10,7 @@ internal sealed class NoBrowserTraffic : IBrowserTraffic
 {
     /// <inheritdoc/>
     public BrowserTrafficCounts LastHour(Guid appId) => BrowserTrafficCounts.None;
+
+    /// <inheritdoc/>
+    public BrowserTrafficSeen LastSeen(Guid appId) => BrowserTrafficSeen.Never;
 }

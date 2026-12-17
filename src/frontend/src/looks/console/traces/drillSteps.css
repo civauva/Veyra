@@ -2,7 +2,11 @@
 
 .ds {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
+  min-width: 0;
+  /* A name without a space, such as a stored procedure's, breaks where it must rather than widen its step. */
+  overflow-wrap: anywhere;
 }
 
 .ds-cols {
@@ -99,6 +103,12 @@
   font-size: 16px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* A span's details are where its whole name is read, so there it wraps. */
+.ds-detail .ds-title,
+.ds-sheet .ds-title {
+  white-space: normal;
 }
 
 .ds-sub {
@@ -375,6 +385,7 @@
 /* On a phone: one step, the steps passed as chips above it, a span's details as a sheet. */
 .ds-one {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
 }
 

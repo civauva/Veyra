@@ -21,6 +21,7 @@ namespace Veyra.Ingestion.Browser;
 /// <item>URLs lose their query and fragment; <c>url.template</c>, the page's route, stays.</item>
 /// <item>E-mail addresses, JSON Web Tokens, <c>Bearer</c> tokens, and secret values are masked in every string.</item>
 /// <item>User agents are shortened to the browser and its major version.</item>
+/// <item>Every resource is marked <c>telemetry.sdk.language = webjs</c>, because the key says a browser sent it.</item>
 /// <item>End users, client addresses, and Veyra's own internal attributes are dropped, but for what a click says about
 /// itself (ADR 0086).</item>
 /// </list>
@@ -31,6 +32,11 @@ internal static partial class BrowserScrubber
     private const string _serviceName = "service.name";
 
     private const string _environmentName = "deployment.environment.name";
+
+    private const string _sdkLanguage = "telemetry.sdk.language";
+
+    /// <summary>What Veyra writes as the SDK language of everything a browser key sends (ADR 0087).</summary>
+    public const string BrowserLanguage = "webjs";
 
     private static readonly HashSet<string> _resourceKeys =
         new(["service.version", "service.namespace", "user_agent.original"], StringComparer.Ordinal);
@@ -209,8 +215,9 @@ internal static partial class BrowserScrubber
         for (var index = attributes.Count - 1; index >= 0; index--)
         {
             var key = attributes[index].Key;
-            var describesTheApp = _resourceKeys.Contains(key)
-                || _resourcePrefixes.Any(prefix => key.StartsWith(prefix, StringComparison.Ordinal));
+            var describesTheApp = key != _sdkLanguage
+                && (_resourceKeys.Contains(key)
+                    || _resourcePrefixes.Any(prefix => key.StartsWith(prefix, StringComparison.Ordinal)));
 
             if (describesTheApp)
             {
@@ -224,6 +231,9 @@ internal static partial class BrowserScrubber
 
         attributes.Add(new KeyValue { Key = _serviceName, Value = new AnyValue { StringValue = app.Service } });
         attributes.Add(new KeyValue { Key = _environmentName, Value = new AnyValue { StringValue = app.Environment } });
+
+        // The key says a browser sent it, whatever the page built: clicks and the split by layer read this (ADR 0087).
+        attributes.Add(new KeyValue { Key = _sdkLanguage, Value = new AnyValue { StringValue = BrowserLanguage } });
 
         return resource;
     }

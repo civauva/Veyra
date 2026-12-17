@@ -82,6 +82,7 @@ public class BrowserHttpTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         var listed = await ListAppsAsync(factory);
         Assert.Equal(1, listed[0].LastHour.RefusedByOrigin);
+        Assert.Equal("https://evil.example.net", listed[0].Seen.RefusedOrigin);
     }
 
     [Fact]
@@ -112,15 +113,94 @@ public class BrowserHttpTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task PostLogs_BrowserKey_IsUnauthorizedOnTheServerEndpoint()
+    public async Task PostLogs_BrowserKeyOnTheServerAddress_AreStoredAsTheAppWithoutPersonalData()
     {
+        // ADR 0087: one address for every sender; the key says which path a request takes.
         await using var factory = await VeyraApiFactory.CreateAsync(postgres);
         var app = await CreateAppAsync(factory);
         using var client = BrowserClient(factory, app.Secret, _site);
 
+        using var response = await client.PostAsync(
+            new Uri("/v1/logs", UriKind.Relative),
+            Json(Logs("Sent from jane@example.com", service: "payments-api")));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(_site, Header(response, "Access-Control-Allow-Origin"));
+        var stored = await WaitForAsync(factory, "Sent from [email]");
+        Assert.Equal("vpower-web", stored.ServiceName);
+        Assert.False(stored.ResourceAttributes.ContainsKey("host.name"));
+        var listed = await ListAppsAsync(factory);
+        Assert.Equal(1, listed[0].LastHour.Taken);
+        Assert.Equal(_site, listed[0].Seen.TakenOrigin);
+    }
+
+    [Fact]
+    public async Task PostLogs_BrowserKeyOnTheServerAddressFromAnotherSite_AreRefused()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        var app = await CreateAppAsync(factory);
+        using var client = BrowserClient(factory, app.Secret, "https://evil.example.net");
+
         using var response = await client.PostAsync(new Uri("/v1/logs", UriKind.Relative), Json(Logs("x")));
 
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Preflight_ServerAddressListedSite_IsAllowed()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        await CreateAppAsync(factory);
+        using var client = factory.CreateHttpsClient();
+        using var request = Preflight("/v1/traces", _site);
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(_site, Header(response, "Access-Control-Allow-Origin"));
+    }
+
+    [Fact]
+    public async Task PostLogs_ResourceWithoutTheSdkLanguage_IsMarkedAsTheBrowsers()
+    {
+        // ADR 0087: Veyra knows a browser sent it from the key, not from how the page built its resource.
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        var app = await CreateAppAsync(factory);
+        using var client = BrowserClient(factory, app.Secret, _site);
+
+        using var response = await client.PostAsync(new Uri("/v1/logs", UriKind.Relative), Json(Logs("marked")));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var stored = await WaitForAsync(factory, "marked");
+        Assert.Equal("webjs", stored.ResourceAttributes["telemetry.sdk.language"]);
+    }
+
+    [Fact]
+    public async Task PostLogs_FromLocalhostOnAnyPort_AreStoredOnlyWhenLocalDevelopmentIsAllowed()
+    {
+        await using var factory = await VeyraApiFactory.CreateAsync(postgres);
+        var closed = await CreateAppAsync(factory);
+        using var refused = BrowserClient(factory, closed.Secret, "https://localhost:7074");
+
+        using var before = await refused.PostAsync(new Uri("/v1/logs", UriKind.Relative), Json(Logs("x")));
+
+        Assert.Equal(HttpStatusCode.Forbidden, before.StatusCode);
+
+        var open = await CreateAppAsync(
+            factory,
+            service: "vpower-dev",
+            environment: "development",
+            localDevelopment: true,
+            another: true);
+        using var allowed = BrowserClient(factory, open.Secret, "http://127.0.0.1:5173");
+        using var preflight = Preflight("/v1/logs", "https://localhost:7074");
+        using var preflightAnswer = await factory.CreateHttpsClient().SendAsync(preflight);
+
+        using var after = await allowed.PostAsync(new Uri("/v1/logs", UriKind.Relative), Json(Logs("from my machine")));
+
+        Assert.Equal(HttpStatusCode.NoContent, preflightAnswer.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, after.StatusCode);
+        Assert.Equal("vpower-dev", (await WaitForAsync(factory, "from my machine")).ServiceName);
     }
 
     [Fact]
@@ -217,32 +297,45 @@ public class BrowserHttpTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task PostMetrics_CumulativeHistogram_IsRefusedWithTheReason()
+    public async Task PostMetrics_CumulativeHistogramsOfOnePage_CountOnlyWhatEachAdded()
     {
+        // ADR 0087: the SDK's default is cumulative; Veyra turns each page's running totals into deltas.
         await using var factory = await VeyraApiFactory.CreateAsync(postgres);
         var app = await CreateAppAsync(factory);
         using var client = BrowserClient(factory, app.Secret, _site);
+        var start = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() * 1_000_000 - 60_000_000_000;
 
-        using var response = await client.PostAsync(
-            new Uri("/browser/v1/metrics", UriKind.Relative),
-            Json(Vitals("1", "0", "0", "1", temporality: 2)));
+        using var first = await client.PostAsync(
+            new Uri("/v1/metrics", UriKind.Relative),
+            Json(Vitals("1", "0", "0", "1", temporality: 2, start: start)));
+        using var second = await client.PostAsync(
+            new Uri("/v1/metrics", UriKind.Relative),
+            Json(Vitals("1", "1", "0", "2", temporality: 2, start: start)));
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var body = await response.Content.ReadAsStringAsync();
-        Assert.Matches(@"""rejectedDataPoints"":\s*""1""", body);
-        Assert.Contains("delta temporality", body, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.DoesNotContain("rejectedDataPoints", await second.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        using var admin = await SignInAsync(factory);
+        var vitals = await WaitForVitalsAsync(admin, count: 2);
+        Assert.Equal(2, Assert.Single(vitals.App).Count);
     }
 
     /// <summary>One LCP histogram point as the OpenTelemetry JavaScript exporter sends it: 1 is delta, 2 cumulative.</summary>
-    private static string Vitals(string good, string middle, string poor, string count, int temporality = 1)
+    private static string Vitals(
+        string good,
+        string middle,
+        string poor,
+        string count,
+        int temporality = 1,
+        long? start = null)
     {
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() * 1_000_000;
+        var from = start ?? now - 60_000_000_000;
 
         return $$$"""
             {"resourceMetrics":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"x"}}]},
              "scopeMetrics":[{"metrics":[{"name":"web_vitals.lcp","unit":"ms","histogram":{
               "aggregationTemporality":{{{temporality}}},
-              "dataPoints":[{"startTimeUnixNano":"{{{now - 60_000_000_000}}}","timeUnixNano":"{{{now}}}",
+              "dataPoints":[{"startTimeUnixNano":"{{{from}}}","timeUnixNano":"{{{now}}}",
                "count":"{{{count}}}","sum":3000,"bucketCounts":["{{{good}}}","{{{middle}}}","{{{poor}}}","0"],
                "explicitBounds":[2500,4000,6000],
                "attributes":[{"key":"url.template","value":{"stringValue":"/vehicles/{id}"}}]}]}}]}]}]}
@@ -267,18 +360,26 @@ public class BrowserHttpTests(PostgresFixture postgres)
         throw new Xunit.Sdk.XunitException("The app's Web Vitals never counted the visitors' values.");
     }
 
-    private static async Task<CreatedApp> CreateAppAsync(VeyraApiFactory factory, int? visitorLimit = null)
+    private static async Task<CreatedApp> CreateAppAsync(
+        VeyraApiFactory factory,
+        int? visitorLimit = null,
+        string service = "vpower-web",
+        string environment = "production",
+        bool localDevelopment = false,
+        bool another = false)
     {
-        using var admin = await factory.CreateAdminClientAsync();
+        // The first app sets Veyra up; another signs in as the Admin that set it up.
+        using var admin = another ? await SignInAsync(factory) : await factory.CreateAdminClientAsync();
         using var response = await admin.PostAsJsonAsync(
             "/api/v1/browser-apps",
             new
             {
-                name = "VPower 2",
-                service = "vpower-web",
-                environment = "production",
+                name = service,
+                service,
+                environment,
                 origins = new[] { _site },
                 visitorRecordsPerMinute = visitorLimit,
+                allowLocalDevelopment = localDevelopment,
             });
         response.EnsureSuccessStatusCode();
 
@@ -372,7 +473,7 @@ public class BrowserHttpTests(PostgresFixture postgres)
 
     private sealed record CreatedApp(AppSummary App, string Secret);
 
-    private sealed record ListedApp(Guid Id, BrowserTrafficCounts LastHour);
+    private sealed record ListedApp(Guid Id, BrowserTrafficCounts LastHour, BrowserTrafficSeen Seen);
 
     private sealed record Vital(string Name, string? Rating, long Count);
 

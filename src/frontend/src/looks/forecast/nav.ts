@@ -10,6 +10,7 @@ export const forecastNav: NavGroup[] = [
       { route: "traces" },
       { route: "metrics" },
       { route: "services" },
+      { route: "front-ends" },
       { route: "hosts", label: "Hosts" },
       { route: "databases" },
       { route: "jobs", label: "Jobs" },

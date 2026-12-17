@@ -10,6 +10,9 @@ namespace Veyra.Access.Api;
 /// <param name="TraceRatePercent">
 /// The share of clicks it traces, 0 to 100; leave out for Veyra to adjust it per action (ADR 0086).
 /// </param>
+/// <param name="AllowLocalDevelopment">
+/// Whether it also takes telemetry from any port of <c>localhost</c>, <c>127.0.0.1</c>, and <c>[::1]</c> (ADR 0087).
+/// </param>
 public sealed record BrowserAppRequest(
     string Name,
     string Service,
@@ -17,4 +20,5 @@ public sealed record BrowserAppRequest(
     IReadOnlyList<string> Origins,
     int? VisitorRecordsPerMinute,
     int? AppRecordsPerMinute,
-    double? TraceRatePercent = null);
+    double? TraceRatePercent = null,
+    bool AllowLocalDevelopment = false);

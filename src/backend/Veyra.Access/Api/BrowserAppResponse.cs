@@ -16,6 +16,10 @@ namespace Veyra.Access.Api;
 /// <param name="LastUsedAt">When a browser last sent with its key.</param>
 /// <param name="LastHour">Its records taken and refused over the last hour, counted since Veyra started.</param>
 /// <param name="TraceRatePercent">The share of clicks it traces, or null when Veyra adjusts it (ADR 0086).</param>
+/// <param name="AllowLocalDevelopment">
+/// Whether it also takes telemetry from any port of <c>localhost</c>, <c>127.0.0.1</c>, and <c>[::1]</c> (ADR 0087).
+/// </param>
+/// <param name="Seen">When and from which site its records were last taken and last refused (ADR 0087).</param>
 public sealed record BrowserAppResponse(
     Guid Id,
     string Name,
@@ -29,4 +33,6 @@ public sealed record BrowserAppResponse(
     DateTimeOffset? KeyReplacedAt,
     DateTimeOffset? LastUsedAt,
     BrowserTrafficCounts LastHour,
-    double? TraceRatePercent);
+    double? TraceRatePercent,
+    bool AllowLocalDevelopment,
+    BrowserTrafficSeen Seen);

@@ -13,7 +13,7 @@ flowchart LR
   api --> code["Your methods<br/>ActivitySource spans"]
   api --> db[("Database<br/>client spans")]
   api --> svc["Other services<br/>their own spans"]
-  click -.->|"/browser/v1/traces"| veyra["Veyra"]
+  click -.->|"/v1/traces"| veyra["Veyra"]
   api -.->|"OTLP, vyk_ key"| veyra
 ```
 
@@ -22,7 +22,7 @@ the trace on to the API in the `traceparent` header. Everything below makes that
 
 ## 1. The browser app
 
-1. On **Settings → Browser apps**, an Admin adds the app: its service (such as `shop-web`), its environment, and its
+1. On the **Front ends** page in Inventory, an Admin adds the app with **Add a front end**: its service (such as `shop-web`), its environment, and its
    sites (such as `https://shop.example.com`). Copy the send key, `vbk_…`; it is shown once.
 2. **Share of clicks traced** is empty by default: Veyra then picks the share itself, about 30 clicks an hour per
    action and at most 60 a minute for the app. A failed or slow click is always kept. Set a share only if you want a
@@ -31,8 +31,9 @@ the trace on to the API in the `traceparent` header. Everything below makes that
 ## 2. The page: the OpenTelemetry web SDK and `trackAction`
 
 Set up the SDK as [browser apps](../integrations/browser-apps.md) shows, with the send key and the endpoint
-`https://<veyra>/browser/v1`. The sample's [`otel.ts`](../../samples/Veyra.Sample.BlazorWasm/browser-sdk/otel.ts) is
-complete and can be copied as it is. Three things matter for a click:
+`https://<veyra>`, the address the servers use (ADR 0087). The sample's
+[`otel.ts`](../../samples/Veyra.Sample.BlazorWasm/browser-sdk/otel.ts) is complete and can be copied as it is.
+Three things matter for a click:
 
 - **The fetch instrumentation** must be registered. It makes each call a child span of the click and adds
   `traceparent` to calls to the page's own origin. When the API is on **another origin**, list it:
@@ -54,7 +55,7 @@ complete and can be copied as it is. Three things matter for a click:
   The span ends at the first paint after the work, so the time spent drawing the answer counts too. From Blazor,
   call `window.veyraTelemetry.trackAction(...)` through JS interop.
 
-- **The configuration read.** The helper reads `GET /browser/v1/config` once a minute: the share per action and the
+- **The configuration read.** The helper reads `GET /v1/config` once a minute: the share per action and the
   catch rules. Nothing else to do, but the request must not be blocked by a content security policy: allow the
   Veyra host in `connect-src`.
 
@@ -148,7 +149,7 @@ The address keeps the path (`drill`), so a link opens the same step.
 
 | What you see | Why, and the fix |
 | --- | --- |
-| No **Where the time went** card | The trace has no click span. Wrap the click in `trackAction`, or the page sends no traces: check `POST …/browser/v1/traces` answers `200`. |
+| No **Where the time went** card | The trace has no click span. Wrap the click in `trackAction`, or the page sends no traces: check `POST …/v1/traces` answers `200`. |
 | The browser's trace and the API's are separate | `traceparent` did not reach the API: list the API in `propagateTraceHeaderCorsUrls` and allow the header in CORS. |
 | The network takes almost all of it | The API sent no server span for the call: its trace was not sampled, or it does not send traces. Use a parent-based sampler. |
 | The endpoint is all **own code** | Only instrumentation's spans arrived. Add the database instrumentation, and `ActivitySource` spans for your methods. |

@@ -9,7 +9,7 @@ Veyra receives telemetry over OTLP only: logs, metrics, and traces. The behaviou
 | --- | --- | --- |
 | OTLP/gRPC | `http://127.0.0.1:4317` | `https://<host>` |
 | OTLP/HTTP | `http://127.0.0.1:4318/v1/logs`, `/v1/metrics`, `/v1/traces` | `https://<host>/v1/...`, the same paths |
-| Browsers, OTLP/HTTP | — | `https://<host>/browser/v1/logs`, `/traces`, `/metrics` (ADR 0038) |
+| Browsers, OTLP/HTTP | — | The same `/v1/logs`, `/v1/traces`, `/v1/metrics` with a `vbk_` key (ADR 0087); `/browser/v1/…` still works (ADR 0038) |
 
 Senders on the Veyra server itself, such as a Collector watching the host, can use the local ports. Everything else
 goes through Caddy, so the key never travels unencrypted.
@@ -81,14 +81,16 @@ The same statuses as for logs; `partial_success` counts the refused data points.
 
 The same statuses as for logs; `partial_success` counts the refused spans.
 
-## Browsers: `POST /browser/v1/logs`, `/browser/v1/traces`, `/browser/v1/metrics`
+## Browsers: `POST /v1/logs`, `/v1/traces`, `/v1/metrics` with a browser key
 
-Web apps send from the visitor's browser to endpoints of their own (ADR 0038), on the app's address:
-`https://<host>/browser/v1/...`. See [browser apps](../integrations/browser-apps.md).
+Web apps send from the visitor's browser to the same address as servers (ADR 0087): a request with a browser app's
+`vbk_` key takes the browser path below in full, whatever its path. `/browser/v1/logs`, `/browser/v1/traces`, and
+`/browser/v1/metrics` answer the same, for apps set up before. See [browser apps](../integrations/browser-apps.md).
 
-- **Key.** A browser app's send key from Settings → Browser apps, `Authorization: Bearer vbk_...`. It works only here,
-  and a server's `vyk_` key does not; the key is not accepted in the query string.
-- **Origin.** The request's `Origin` must be one of the app's sites: `403` otherwise. A preflight (`OPTIONS`) is
+- **Key.** A browser app's send key from the Front ends page in Inventory, `Authorization: Bearer vbk_...`, over HTTP only, not
+  gRPC. A server's `vyk_` key is refused on `/browser/v1/*`; the key is not accepted in the query string.
+- **Origin.** The request's `Origin` must be one of the app's sites, or any port of `localhost`, `127.0.0.1`, or
+  `[::1]` when the app allows local development: `403` otherwise. A preflight (`OPTIONS`) is
   answered `204` for any app's site, with `POST` (`GET` for `/browser/v1/config`), the headers `authorization` and `content-type`, and a day's
   `Access-Control-Max-Age`; `403` for any other.
 - **Bodies.** The same formats as the server endpoints, at most 256 KB after decompression: `413` otherwise.
@@ -96,11 +98,13 @@ Web apps send from the visitor's browser to endpoints of their own (ADR 0038), o
   `Retry-After` until the minute ends, and nothing of the request is stored.
 - **Stored as the app.** Veyra replaces `service.name` and `deployment.environment.name` with the app's and removes
   personal data before the pipeline: URLs lose their query, secrets and e-mail addresses are masked, user agents are
-  shortened, and end users, client addresses, and resource attributes other than the app's own are dropped.
+  shortened, and end users, client addresses, and resource attributes other than the app's own are dropped. Every
+  resource is marked `telemetry.sdk.language` `webjs`.
+- **Metrics.** Delta or cumulative; cumulative histograms and sums are turned into deltas per page load in memory.
 - **Other statuses.** `401` for a missing or wrong key, `415` for another body type, `400` for a body that does not
   parse, and `503` with `Retry-After` when Veyra's queue is full, as on the server endpoints.
 
-## Browsers: `GET /browser/v1/config`
+## Browsers: `GET /v1/config`, or `GET /browser/v1/config`
 
 Which clicks the app's pages trace (ADR 0086), checked as the other browser endpoints are: the app's key, from one of
 its sites. Cached for 15 seconds; pages read it once a minute.

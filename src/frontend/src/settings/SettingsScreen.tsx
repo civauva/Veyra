@@ -11,7 +11,7 @@ import { ClearTelemetry } from "./ClearTelemetry";
 import { DigestPreview } from "./DigestPreview";
 import { SingleSignOnTest } from "./SingleSignOnTest";
 import { AiAccess } from "./AiAccess";
-import { BrowserApps } from "./BrowserApps";
+import { FrontEndsMoved } from "./FrontEndsMoved";
 import { CodeSources } from "./CodeSources";
 import { LogKeeping } from "./LogKeeping";
 import { LogProperties } from "./LogProperties";
@@ -216,7 +216,7 @@ export function SettingsScreen() {
             ) : section === "AiAccess" && !query ? (
               <AiAccess />
             ) : section === "Browser" && !query ? (
-              <BrowserApps />
+              <FrontEndsMoved />
             ) : section === "Logs" && !query ? (
               <>
                 <LogProperties />

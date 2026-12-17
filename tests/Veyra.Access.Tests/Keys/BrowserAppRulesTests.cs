@@ -44,6 +44,16 @@ public class BrowserAppRulesTests
     }
 
     [Fact]
+    public void Normalize_NoSiteWithLocalDevelopment_IsKept()
+    {
+        // ADR 0087: a front end for a developer's own machine needs no site.
+        var normalized = BrowserAppRules.Normalize(Input() with { Origins = [], AllowLocalDevelopment = true });
+
+        Assert.Empty(normalized.Origins);
+        Assert.True(normalized.AllowLocalDevelopment);
+    }
+
+    [Fact]
     public void Normalize_MoreThanTwentySites_IsRefused()
     {
         var origins = Enumerable.Range(1, 21).Select(number => $"https://site{number}.example.com").ToArray();

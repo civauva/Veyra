@@ -3,7 +3,7 @@
 An Angular app sends its errors, its failed and slow API calls, and its Web Vitals from the visitor's browser with the
 standard OpenTelemetry JavaScript web SDK. No Veyra package is needed.
 
-Start with [`browser-apps.md`](browser-apps.md): add the app on Settings → Browser apps for its key, and take the SDK
+Start with [`browser-apps.md`](browser-apps.md): add the app on the Front ends page in Inventory for its key, and take the SDK
 setup it shows. Copy
 [`otel.ts`](../../samples/Veyra.Sample.BlazorWasm/browser-sdk/otel.ts) into the app, add its packages, and import it
 as a module: it exports `start`, `setPage`, and `reportError`. The snippets below are checked against Angular 22.
@@ -20,7 +20,7 @@ import { provideRouter } from "@angular/router";
 import { start } from "./otel";
 
 start({
-  endpoint: "https://veyra.example.com/browser/v1",
+  endpoint: "https://veyra.example.com",
   key: "vbk_...", // the browser app's send key, such as from environment.ts
   slowMilliseconds: 2000,
 });
