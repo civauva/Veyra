@@ -56,4 +56,16 @@ test.describe("Front ends (ADR 0087)", () => {
     await expect(settings.getByRole("article", { name: "Shop web app" })).toContainText("3 refused by site");
     await expect(settings.getByRole("button", { name: "+ Add browser app" })).toHaveCount(0);
   });
+
+  test("scrolls down to its last part at every size, a phone's too", async ({ page }) => {
+    await answerApi(page, { look: "console", view: "advanced" });
+    await page.goto("/front-ends");
+
+    const settings = page.getByRole("region", { name: "Settings of each front end" });
+    await expect(settings.getByRole("article", { name: "Shop web app" })).toBeVisible();
+    // Scrolled as a person does: a frame that only hides what is below the window would still move for a script.
+    await page.getByRole("heading", { name: "Front ends", level: 1 }).hover();
+    await page.mouse.wheel(0, 5000);
+    await expect(settings.getByRole("article", { name: "Shop web app" })).toBeInViewport();
+  });
 });

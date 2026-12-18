@@ -25,6 +25,11 @@ sentence, and its changes under Added, Changed, Fixed, or Removed, one line a ch
   page load instead of being refused.
 - In **Where the time went**, a long name without a space, such as a stored procedure's, no longer pushes the steps
   out of the card: it breaks inside its step, and a span's details show the whole name.
+- **Every screen scrolls to its end**: Front ends, Uptime checks, a check's page, Advice, and the Audit trail in both
+  looks, and an integration's page, a job's page, Settings, and an incident's confirmation in Forecast were cut off
+  below the window, on a phone above all.
+- In **Metrics**, choosing a service or host keeps the chart and its choices on screen, dimmed, while the next chart
+  is read, so a host being typed is no longer wiped out by the service chosen just before.
 
 ## [0.6.16] - 2026-12-15
 

@@ -726,6 +726,16 @@ function HealthWord({ health, silent, name }: HealthWordProps) {
 function Explorer({ range, scope }: { range: MetricRange; scope: MetricScope | null }) {
   const explorer = useMetricExplorer(range, scope);
   const { metric, names, chart } = explorer;
+  // While another service, host, or show of the same metric is read, the last chart stays, dimmed, with its choices,
+  // so a box being typed in is not taken away mid-word (VEY-265).
+  const [last, setLast] = useState<{ metric: string; chart: MetricChart } | null>(null);
+
+  if (metric && chart.data && last?.chart !== chart.data) {
+    setLast({ metric, chart: chart.data });
+  }
+
+  const reading = chart.data === null && !chart.notFound && !chart.error;
+  const shown = chart.data ?? (reading && last?.metric === metric ? last.chart : null);
 
   return (
     <div className="mx-explorer">
@@ -769,11 +779,11 @@ function Explorer({ range, scope }: { range: MetricRange; scope: MetricScope | n
         </footer>
       </section>
 
-      <div className="mx-chart-side" data-assistant-part="chart">
+      <div className="mx-chart-side" data-assistant-part="chart" aria-busy={shown !== null && reading}>
         {!metric ? (
           <p className="cn-empty mx-pick">Pick a metric to chart it.</p>
-        ) : chart.data ? (
-          <ChartPanels chart={chart.data} explorer={explorer} />
+        ) : shown ? (
+          <ChartPanels chart={shown} explorer={explorer} />
         ) : chart.notFound ? (
           <p className="cn-empty mx-pick">No series of {metric} in the range.</p>
         ) : (

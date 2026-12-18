@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Veyra.Access.Setup;
 using Veyra.Query.Search;
 using Veyra.Testing;
@@ -87,9 +88,21 @@ internal sealed class VeyraApiFactory(
         builder.UseEnvironment("Production");
         builder.UseSetting("Veyra:Storage:ConnectionString", connectionString);
 
-        // Tests run the alert rules themselves, when their records are in place. The background run at startup
-        // finds nothing; a later one must not race a test's own run.
+        // Tests run the alert rules themselves, when their records are in place. The background run is left out: its
+        // first pass starts with the host, and on a slow machine it was still running when a test wrote its records
+        // and ran the rule, so both opened the same alert (VEY-265). The interval stays long for any host that keeps it.
         builder.UseSetting("Veyra:Alerting:EvaluationInterval", "01:00:00");
+        builder.ConfigureTestServices(collection =>
+        {
+            foreach (var hosted in collection
+                .Where(service =>
+                    service.ServiceType == typeof(IHostedService)
+                    && service.ImplementationType?.Name == "AlertEvaluation")
+                .ToList())
+            {
+                collection.Remove(hosted);
+            }
+        });
 
         // A search group that runs out of its 150 ms answers with what it has, marked partial (ADR 0022). Tests check
         // what a search finds, not how fast a busy test machine answers a cold application, so their groups never run

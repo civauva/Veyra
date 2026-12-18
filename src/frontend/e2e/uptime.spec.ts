@@ -80,6 +80,10 @@ test.describe("Uptime checks (ADR 0049)", () => {
     await page.getByRole("navigation", { name: "Areas" }).getByRole("link", { name: "Outages" }).click();
     await expect(page).toHaveURL(new RegExp(`/checks/${shopCheck.id}/outages`));
     await expect(page.getByRole("region", { name: "Outages" })).toContainText("still down");
+    // The page scrolls itself inside the Console's frame, as every screen does, so nothing below the window is cut off.
+    await page.getByRole("heading", { level: 1, name: "Shop" }).hover();
+    await page.mouse.wheel(0, 5000);
+    await expect(page.getByRole("region", { name: "Outages" })).toBeInViewport();
 
     expect(await scrollsSideways(page)).toBe(false);
   });

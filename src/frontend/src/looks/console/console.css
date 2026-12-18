@@ -183,6 +183,15 @@
   flex-direction: column;
 }
 
+/* Every screen scrolls itself: the frame is the window's height and hides what overflows, so a screen whose own rules
+   forget this would be cut off below the window, on a phone above all (VEY-265). :where() keeps it at no weight, so a
+   screen that manages its own height, such as one filled by a map, still decides for itself. */
+:where(.cn-main) > :where(main) {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
 /* ---- The sidebar ---- */
 
 .cn-side {

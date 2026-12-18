@@ -268,6 +268,28 @@ describe("ConsoleMetrics", () => {
     expect(screen.getByRole("status", { name: "Address" })).toHaveTextContent("service=checkout-web");
   });
 
+  it("ConsoleMetrics_NextChartLoading_KeepsTheChoicesAndWhatIsTypedInThem", async () => {
+    const user = userEvent.setup();
+    renderAt(explorer);
+    const service = await screen.findByRole("combobox", { name: "Service" });
+    const host = screen.getByRole("combobox", { name: "Host" });
+    let answer: (chart: typeof durationChart) => void = () => {};
+    vi.mocked(api.metricChart).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+
+    await user.type(service, "checkout-web{Enter}");
+    await user.type(host, "web");
+
+    // While the next chart is read, the same boxes stay, with the last chart dimmed behind them.
+    expect(screen.getByRole("combobox", { name: "Host" })).toBe(host);
+    expect(host).toHaveValue("web");
+    expect(screen.getByRole("table", { name: "Series" })).toBeVisible();
+    expect(host.closest("[aria-busy]")).toHaveAttribute("aria-busy", "true");
+
+    answer(durationChart);
+    await waitFor(() => expect(host.closest("[aria-busy]")).toHaveAttribute("aria-busy", "false"));
+    expect(screen.getByRole("combobox", { name: "Host" })).toHaveValue("web");
+  });
+
   it("ConsoleMetrics_ShowPicked_KeepsItInTheAddress", async () => {
     const user = userEvent.setup();
     renderAt(explorer);

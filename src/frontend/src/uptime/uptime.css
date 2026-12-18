@@ -1,11 +1,16 @@
 /* The uptime screens (ADR 0049), shared by every look: the list of checks, a check's page, and its side panel. */
 
+/* The screen scrolls itself, as every screen in the Console's fixed frame does; without it whatever is below the
+   window is cut off, on a phone above all. */
 .upt {
   display: grid;
+  flex: 1;
   align-content: start;
   gap: 14px;
   padding: 8px clamp(12px, 2.4vw, 20px) 28px;
   min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .up-mono {
